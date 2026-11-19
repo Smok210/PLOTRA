@@ -36,6 +36,8 @@
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
   import SiteOverlay from './SiteOverlay.svelte';
+  import SiteMapScene from './location/SiteMapScene.svelte';
+  import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { siteAnalysis } from '../lib/workspace/siteAnalysis.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
   import { formatNumber } from '../lib/util/math';
@@ -1344,6 +1346,11 @@
 {/if}
 {#if siteAnalysis.showInScene && siteAnalysis.projectId === ws.projectId && host && ws.view}
   <SiteOverlay {host} view={ws.view} referencePoint={ws.referencePoint} />
+{/if}
+<!-- Standort-Tool: Reichweiten und Wege aus dem Analyseplan („In 3D zeigen“) – nur im Schritt „Baukörper“ (dorthin führt
+     die Übergabe, dort wird der Plan auch nachgeladen; in „Standort“ liegt der Plan davor, in den Auswertungen stört es) -->
+{#if siteMap.scene.on && siteMap.map && siteMap.projectId === ws.projectId && ws.step === 'design' && host && ws.view}
+  <SiteMapScene {host} view={ws.view} referencePoint={ws.referencePoint} />
 {/if}
 {#if ws.tool === 'measure' && host && ws.view}
   <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />

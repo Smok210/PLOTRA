@@ -10,8 +10,16 @@ import { accessFor, getProject, hasPerm, requireProject } from '../lib/permissio
 import { objectIdSchema, parse } from '../lib/validate.js';
 import { projectContext } from './project.js';
 import { listPlanEditsWithBase } from '../lib/planEditsLifecycle.js';
+import type { SiteMapResponse } from '../lib/site/mapTypes.js';
+import { createLimiter } from '../lib/rateLimit.js';
+import { resolvePlot, siteMapEdits, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap } from '../lib/site/siteMap.js';
 
 const P = PERMISSIONS;
+
+/** Standort-Pläne, die Betrachter eines Freigabe-Links je Variante und Stunde anstoßen dürfen (lokal, ~0,2–2 s Rechenzeit) */
+const SHARED_COMPUTE_PER_HOUR = 6;
+/** so lange wartet der Abruf auf den angestoßenen Lauf (ms), danach 'running' */
+const SHARED_WAIT_MS = 1500;
 
 interface ShareLinkRow {
   id: string;
@@ -26,6 +34,7 @@ interface ShareLinkRow {
 
 export function shareRouter(ctx: Ctx): Router {
   const r = Router();
+  const sharedCompute = createLimiter(SHARED_COMPUTE_PER_HOUR, 60 * 60 * 1000);
   r.use('/share-link', requireAuth(ctx));
 
   const toJson = (l: ShareLinkRow) => {
@@ -148,6 +157,40 @@ export function shareRouter(ctx: Ctx): Router {
       throw new HttpError(404, 'Scenario not found');
     }
     res.json({ edits: listPlanEditsWithBase(ctx.db, ev.project_id, ev.id) });
+  });
+
+  /**
+   * Standort-Plan der Variante, nur lesend. Nur der Plan zum Grundstück DIESER Variante gilt (nie der einer anderen Variante oder
+   * eines früheren Grundstücks). Fehlt er oder ist er veraltet (neue Grundlagen), rechnet der Server ihn bei Bedarf selbst – lokal
+   * aus den eigenen Dateien, ohne fremde Dienste, je Variante begrenzt (SHARED_COMPUTE_PER_HOUR). Läuft die Rechnung: 'running'
+   * (der Browser fragt nach); ein veralteter Plan desselben Grundstücks bleibt währenddessen sichtbar.
+   */
+  r.get('/shared/project/evaluation/:evaluationId/site-map', async (req, res) => {
+    const link = resolveToken(req.query.token);
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev || ev.project_id !== link.project_id || (link.evaluation_id && link.evaluation_id !== ev.id)) {
+      throw new HttpError(404, 'Scenario not found');
+    }
+    const plot = resolvePlot(ctx, ev.project_id, ev.id);
+    const own = () => {
+      const s = plot ? storedSiteMap(ctx, ev.project_id, plot) : null;
+      // storedSiteMap fällt ohne eigenen Plan auf den zuletzt gerechneten des Projekts zurück – der gehört zu einem anderen Grundstück
+      return s && s.plotHash === plot!.hash ? s : null;
+    };
+    let stored = own();
+    if (plot && !stored?.current && !siteMapRunning(ev.project_id, plot) && !siteMapUnavailable(ev.project_id, plot) && sharedCompute.hit(ev.id).ok) {
+      const job = startSiteMap(ctx, ev.project_id, false, plot);
+      await Promise.race([job, new Promise<void>((ok) => setTimeout(ok, SHARED_WAIT_MS))]);
+      stored = own();
+    }
+    const running = !!plot && siteMapRunning(ev.project_id, plot);
+    const reason = !plot ? 'no-plot' : stored || running ? null : (siteMapUnavailable(ev.project_id, plot) ?? 'error');
+    const status: SiteMapResponse['status'] = running ? 'running' : stored ? 'ready' : 'unavailable';
+    const { edits, version } = siteMapEdits(ctx, ev.project_id, stored?.origin ?? plot?.origin);
+    const head: Omit<SiteMapResponse, 'map'> = { status, edits, editsVersion: version, ...(status === 'unavailable' ? { reason: reason ?? 'error' } : {}) };
+    // gespeicherter JSON-Text unverändert eingesetzt (kein erneutes Parsen)
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/json').send(`${JSON.stringify(head).slice(0, -1)},"map":${stored ? stored.data : 'null'}}`);
   });
 
   return r;

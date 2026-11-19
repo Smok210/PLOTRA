@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Baukörper · Grundrisse · Auswerten.
-  // Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–4 (siehe Workspace).
+  // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Standort · Baukörper · Grundrisse · Auswerten
+  // (Standort seit 18.11.2026, Dok. 59). Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–5 (siehe Workspace).
   // Grenzpunkte auf einer Kante (Nutzer 18.11.2026: „die 4 Schritte als Punkte ikonischer“ als die Reiter), auf der
   // bühnengrünen Kopfleiste: Ring in Bühnentext, voller Punkt = aktiver Schritt, Beschriftung darunter.
   // Erreicht (stepReach: es gibt Inhalt dafür) = heller Ring und Kante in Flieder zum nächsten erreichten Schritt;
@@ -22,6 +22,7 @@
 
   const STEPS = $derived<{ key: Step; icon: string; label: string; hint: string }[]>([
     { key: 'site', icon: 'step-site', label: t('Site'), hint: t('Plot, zones, surroundings, map layers') },
+    { key: 'location', icon: 'step-location', label: t('Location'), hint: t('Reach, routes, structure and layers of the surroundings') },
     { key: 'design', icon: 'step-design', label: t('Massing'), hint: t('Generate and draw buildings, parking') },
     { key: 'plans', icon: 'step-plans', label: t('Floor plans'), hint: t('Unit division, rooms, plan export') },
     { key: 'review', icon: 'step-check', label: t('Review'), hint: t('Key figures, sun, scenarios, render, export') }
@@ -37,6 +38,7 @@
   /** Grund, warum ein Schritt noch nicht erreicht ist (Tooltip) */
   const notYet = $derived<Record<Step, string>>({
     site: '',
+    location: '',
     design: t('No buildings yet.'),
     plans: t('No detailed floor plans calculated yet.'),
     review: t('No buildings yet.')

@@ -18,6 +18,11 @@ export function toLocal([lon, lat]: LonLat, ref: LonLat): Point2 {
   return { x: round(x), y: round(y) };
 }
 
+/** Umkehrung von toLocal: lokale Meter (x Ost, y Nord) um ref → [lon, lat] (gleiche Projektion wie der Browser) */
+export function fromLocal(p: Point2, ref: LonLat): LonLat {
+  return [ref[0] + p.x / (M_PER_DEG_LON_EQ * Math.cos((ref[1] * Math.PI) / 180)), ref[1] + p.y / M_PER_DEG_LAT];
+}
+
 export function boundsCenter(b: number[]): LonLat {
   return [round((b[0]! + b[2]!) / 2, 7), round((b[1]! + b[3]!) / 2, 7)];
 }

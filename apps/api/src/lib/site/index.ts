@@ -8,9 +8,10 @@ import { fromJson, toJson } from '../../db.js';
 import { boundsCenter, outerRing, type LonLat } from '../geo.js';
 import { nowIso } from '../ids.js';
 import { landValuesAt } from './landValue.js';
-import { accessibilityAt } from './poi.js';
+import { accessibilityAt, localAccessibilityAt, type AccessPlot } from './poi.js';
 import { osmDbPath } from './osmDb.js';
 import { planningAt } from './planning.js';
+import { resolvePlot, type SitePlot } from './siteMap.js';
 import type { SiteAnalysis, SiteDeps, SiteSource } from './types.js';
 import { demographyAt } from './zensus.js';
 
@@ -49,14 +50,37 @@ export function sitePoint(p: Pick<ProjectSiteRow, 'context_bounds' | 'property'>
 
 const samePoint = (a: LonLat, b: LonLat) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
 
-/** gespeichertes Ergebnis, wenn es zur aktuellen Revision und zum Punkt passt */
-export function cachedSiteAnalysis(ctx: Ctx, projectId: string): SiteAnalysis | null {
+const accessPlot = (plot: SitePlot | null | undefined): AccessPlot | null => (plot ? { ring: plot.plot, origin: plot.origin } : null);
+
+/** eigene OSM-Datei für die Erreichbarkeit (null in Tests mit Ersatzdiensten und ohne Dateiablage) */
+function localOsmFile(ctx: Ctx): string | undefined {
+  return depsOverride || !ctx.cfg.filesDir ? undefined : osmDbPath(ctx.cfg);
+}
+
+/**
+ * gespeichertes Ergebnis, wenn es zur aktuellen Revision und zum Punkt passt. Die Luftlinien der Erreichbarkeit beziehen sich
+ * auf das Grundstück des Standort-Plans (resolvePlot: Grenze des Szenarios `scenarioId`, sonst des zuletzt bearbeiteten,
+ * sonst Flurstück). Hat es sich seit dem Lauf geändert, wird – mit eigener OSM-Datei, in Millisekunden, ohne fremde Dienste –
+ * nur die Erreichbarkeit neu bezogen und gespeichert; Zensus, Bodenrichtwert und Planung bleiben.
+ */
+export function cachedSiteAnalysis(ctx: Ctx, projectId: string, scenarioId?: string | null): SiteAnalysis | null {
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ?').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);
   if (!at) return null;
   const row = ctx.db.prepare('SELECT revision, point, data FROM site_analysis WHERE project_id = ?').get(projectId) as { revision: number; point: string; data: string } | undefined;
   if (!row || row.revision !== SITE_REVISION || !samePoint(fromJson<LonLat>(row.point, [0, 0]), at)) return null;
-  return fromJson<SiteAnalysis | null>(row.data, null);
+  const a = fromJson<SiteAnalysis | null>(row.data, null);
+  if (!a?.accessibility) return a;
+  const file = localOsmFile(ctx);
+  if (!file) return a;
+  const plot = resolvePlot(ctx, projectId, scenarioId);
+  if (!plot || a.plotHash === plot.hash) return a;
+  const acc = localAccessibilityAt(file, at, accessPlot(plot));
+  if (!acc) return a;
+  const next: SiteAnalysis = { ...a, accessibility: acc, plotHash: plot.hash };
+  // während eines Laufs nicht speichern (der Lauf schreibt die Zeile), aber auch nicht die Luftlinien eines anderen Grundstücks zeigen
+  if (!jobs.has(projectId)) store(ctx, projectId, at, next);
+  return next;
 }
 
 export function siteAnalysisRunning(projectId: string): boolean {
@@ -95,6 +119,7 @@ export async function computeSiteAnalysis(
   context: unknown[],
   deps: SiteDeps = depsOverride ?? DEFAULT_DEPS,
   onPartial?: (a: SiteAnalysis) => void,
+  plot?: SitePlot | null,
 ): Promise<SiteAnalysis> {
   const got: Partial<Record<Part, PromiseSettledResult<unknown>>> = {};
   const settle = (part: Part, p: Promise<unknown>) =>
@@ -106,11 +131,14 @@ export async function computeSiteAnalysis(
       },
     );
   const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, at, context))]);
-  const slow = settle('accessibility', accessibilityAt(deps, at, depsOverride || !ctx.cfg.filesDir ? undefined : osmDbPath(ctx.cfg)));
+  const slow = settle('accessibility', accessibilityAt(deps, at, localOsmFile(ctx), accessPlot(plot)));
   await fast;
   if (!got.accessibility && onPartial) onPartial(assemble(at, got));
   await slow;
-  return assemble(at, got);
+  const out = assemble(at, got);
+  // Luftlinien beziehen sich auf dieses Grundstück (nur, wenn die Erreichbarkeit aus diesem Lauf stammt)
+  if (plot && out.accessibility) out.plotHash = plot.hash;
+  return out;
 }
 
 /** gespeicherte Teile eines früheren Ergebnisses am selben Punkt übernehmen, wo der neue Lauf ausfiel oder noch läuft */
@@ -121,6 +149,11 @@ function mergePrevious(a: SiteAnalysis, prev: SiteAnalysis | null): SiteAnalysis
     if ((out.failed.includes(part) || out.pending?.includes(part)) && prev[part]) {
       (out as unknown as Record<string, unknown>)[part] = prev[part];
       out.failed = out.failed.filter((f) => f !== part);
+      // ältere Erreichbarkeit: deren Bezug gilt (fehlt er, bezieht cachedSiteAnalysis neu)
+      if (part === 'accessibility') {
+        if (prev.plotHash) out.plotHash = prev.plotHash;
+        else delete out.plotHash;
+      }
     }
   }
   if (!out.sources.length) out.sources = prev.sources;
@@ -139,25 +172,27 @@ export const RETRY_FAILED_AFTER_MS = 10 * 60 * 1000;
 
 /**
  * Standortanalyse anstoßen bzw. laufenden Lauf zurückgeben. `force`: auch bei passendem gespeichertem Ergebnis neu rechnen
- * (Nutzer: „Erneut laden“). Meldet das Ergebnis über das Projekt-Ereignis `siteAnalysisUpdated`.
+ * (Nutzer: „Erneut laden“). `scenarioId`: Grundstück dieses Szenarios für die Luftlinien der Erreichbarkeit (wie im
+ * Standort-Plan), sonst das des zuletzt bearbeiteten. Meldet das Ergebnis über das Projekt-Ereignis `siteAnalysisUpdated`.
  */
-export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false): Promise<SiteAnalysis | null> {
+export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, scenarioId: string | null = null): Promise<SiteAnalysis | null> {
   const running = jobs.get(projectId);
   if (running) return running;
   if (ctx.cfg.offlineLayers && !depsOverride) return Promise.resolve(null);
   if (!force) {
-    const cached = cachedSiteAnalysis(ctx, projectId);
+    const cached = cachedSiteAnalysis(ctx, projectId, scenarioId);
     if (cached && !cached.failed.length && !cached.pending?.length) return Promise.resolve(cached);
   }
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);
   if (!p || !at) return Promise.resolve(null);
-  const prev = cachedSiteAnalysis(ctx, projectId);
+  const prev = cachedSiteAnalysis(ctx, projectId, scenarioId);
+  const plot = resolvePlot(ctx, projectId, scenarioId);
   const job = computeSiteAnalysis(ctx, at, fromJson<unknown[]>(p.context_buildings, []), undefined, (partial) => {
     // Zwischenstand speichern und melden: Bodenrichtwert, Zensus und Planung sind da, die Erreichbarkeit folgt
     store(ctx, projectId, at, mergePrevious(partial, prev));
     ctx.rt.toProject(projectId, 'siteAnalysisUpdated', projectId);
-  })
+  }, plot)
     .then((a) => {
       const merged = mergePrevious(a, prev);
       store(ctx, projectId, at, merged);

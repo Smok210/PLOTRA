@@ -21,11 +21,19 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
+  /**
+   * embedded: als „Steckbrief“ im Schritt „Standort“ (LocationDetails). Dort misst die Ansicht „Erreichbarkeit“ entlang
+   * des Wegenetzes – die Luftlinien-Erreichbarkeit hier heißt dann ausdrücklich „Luftlinie (Übersicht)“, verweist auf die
+   * Netz-Ansicht (onShowReach) und hat keinen eigenen Schalter für die 3D-Szene (die Szene ist vom Blatt verdeckt; Reichweiten
+   * in 3D laufen über „In 3D zeigen“ des Standort-Tools).
+   */
+  let { embedded = false, onShowReach }: { embedded?: boolean; onShowReach?: () => void } = $props();
+
   const ws = getWorkspace();
   const canEdit = $derived(!ws.shareToken && !ws.readOnly);
 
   $effect(() => {
-    if (ws.projectId) siteAnalysis.open(ws.projectId);
+    if (ws.projectId) siteAnalysis.open(ws.projectId, ws.evaluationId || null);
   });
 
   const a = $derived(siteAnalysis.analysis);
@@ -136,9 +144,10 @@
               {/each}
             </svg>
             <figcaption class="muted">
-              <span class="hk-num">{lv.series[0]!.year}: {formatNumber(lv.series[0]!.value, 0)} €/m² → {lv.series[lv.series.length - 1]!.year}: {formatNumber(lv.series[lv.series.length - 1]!.value, 0)} €/m²</span>
+              <!-- Werte nicht mitten im Wert umbrechen („+2,1 | % p. a.“): je Teil eine Einheit -->
+              <span class="hk-num nb">{lv.series[0]!.year}: {formatNumber(lv.series[0]!.value, 0)} €/m²</span> → <span class="hk-num nb">{lv.series[lv.series.length - 1]!.year}: {formatNumber(lv.series[lv.series.length - 1]!.value, 0)} €/m²</span>
               {#if lv.changePa !== undefined}
-                · <span class="hk-num">{lv.changePa >= 0 ? '+' : '−'}{formatNumber(Math.abs(lv.changePa) * 100, 1)} % p. a.</span>
+                · <span class="hk-num nb">{lv.changePa >= 0 ? '+' : '−'}{formatNumber(Math.abs(lv.changePa) * 100, 1)} % p. a.</span>
               {/if}
             </figcaption>
           </figure>
@@ -159,12 +168,19 @@
     {/if}
     {#if acc}
       <section class="sec" aria-labelledby="site-acc">
-        <h3 id="site-acc" class="sec-title"><Icon name="walk" size={14} />{t('Accessibility')}</h3>
+        <h3 id="site-acc" class="sec-title"><Icon name="walk" size={14} />{embedded ? t('Straight line (overview)') : t('Accessibility')}</h3>
         <p class="muted">{t('Straight-line distance from the centre of the site; number within 500 m / 1 km.')}</p>
-        <div class="scene-opt">
-          <Toggle checked={siteAnalysis.showInScene} label={t('Show destinations in the scene')} onchange={(v) => (siteAnalysis.showInScene = v)} />
-        </div>
-        {#if siteAnalysis.showInScene}
+        {#if embedded}
+          {#if onShowReach}
+            <!-- Netzzeiten zeigt der Schritt selbst (Erreichbarkeit, Wege): nur ein Verweis, kein zweiter Knopf -->
+            <button type="button" class="reach-link" onclick={onShowReach}>{t('Show in Reach')} <Icon name="arrow-right" size={12} /></button>
+          {/if}
+        {:else}
+          <div class="scene-opt">
+            <Toggle checked={siteAnalysis.showInScene} label={t('Show destinations in the scene')} onchange={(v) => (siteAnalysis.showInScene = v)} />
+          </div>
+        {/if}
+        {#if !embedded && siteAnalysis.showInScene}
           <div class="chips" role="group" aria-label={t('Topics in the scene')}>
             {#each POI_GROUPS as g (g)}
               <button type="button" class="chip" class:on={siteAnalysis.sceneGroups.includes(g)} aria-pressed={siteAnalysis.sceneGroups.includes(g)} onclick={() => toggleGroup(g)}>
@@ -354,6 +370,30 @@
   }
   .scene-opt {
     padding: 2px 0;
+  }
+  .nb {
+    white-space: nowrap;
+  }
+  /* Verweis auf die Netz-Ansicht (Steckbrief im Schritt „Standort“) */
+  .reach-link {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    font-weight: 500;
+    color: var(--v-500);
+  }
+  .reach-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .reach-link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
   .chips {
     display: flex;

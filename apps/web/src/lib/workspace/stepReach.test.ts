@@ -11,14 +11,15 @@ function building(floorplanKey?: string): BuildingObject {
 }
 
 describe('stepReach', () => {
-  it('ohne Gebäude ist nur das Grundstück erreicht', () => {
-    expect(stepReach([])).toEqual({ site: true, design: false, plans: false, review: false });
+  it('ohne Gebäude sind nur Grundstück und Standort erreicht', () => {
+    expect(stepReach([])).toEqual({ site: true, location: true, design: false, plans: false, review: false });
   });
   it('ein Baukörper mit Wohnungsumrissen erreicht noch keine Grundrisse', () => {
     const r = stepReach([building()] as PlotraObject[]);
     expect(r.design).toBe(true);
     expect(r.review).toBe(true);
     expect(r.plans).toBe(false);
+    expect(r.location).toBe(true);
   });
   it('übernommener Grundriss (floorplanKey) erreicht die Grundrisse', () => {
     expect(stepReach([building('0:a')] as PlotraObject[]).plans).toBe(true);

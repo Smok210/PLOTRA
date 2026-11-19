@@ -25,6 +25,8 @@ import { HttpError } from '../lib/errors.js';
 import { buildingIdsOf, copyPlanEdits, prunePlanEdits } from '../lib/planEditsLifecycle.js';
 import { nowIso, objectId } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
+import type { LonLat } from '../lib/geo.js';
+import { plotChanged } from '../lib/site/siteMap.js';
 import { objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
 
 const P = PERMISSIONS;
@@ -250,6 +252,16 @@ export function evaluationRouter(ctx: Ctx): Router {
       checksum: saved.checksum,
       updatedBy: user.id,
     });
+    // Standort-Tool: Grundstücksgrenze geändert → offene Standort-Pläne laden neu (der Abruf rechnet für das neue Grundstück)
+    try {
+      if (plotChanged(fromJson<unknown[]>(ev.plotra_objects, []), objects as unknown[], fromJson<LonLat>(ev.reference_point, [0, 0]))) {
+        ctx.rt.toProject(ev.project_id, 'siteMapUpdated', { projectId: ev.project_id, evaluationId: ev.id, reason: 'plot' });
+        // Steckbrief: seine Luftlinien beziehen sich auf dasselbe Grundstück – der nächste Abruf bezieht sie neu
+        ctx.rt.toProject(ev.project_id, 'siteAnalysisUpdated', ev.project_id);
+      }
+    } catch (e) {
+      console.warn('[api] site plot check failed', (e as Error).message);
+    }
     res.json(evaluationSummary(ctx, saved, user.id));
   });
 

@@ -31,8 +31,14 @@
   import { t } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
-  import { siteAnalysis, categoryLabel, groupLabel, formatDistance, POI_GROUPS, GROUP_COLOR } from '../lib/workspace/siteAnalysis.svelte';
+  import { siteAnalysis, categoryLabel, groupLabel, formatDistance, POI_GROUPS, type PoiCategory } from '../lib/workspace/siteAnalysis.svelte';
+  import { MAP_GROUP_COLOR } from '../lib/workspace/siteMapDraw';
   import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
+  import { siteMap, MAP_VIEWS, MODE_VIEWS, VIEW_ICON, viewLabel, type MapView } from '../lib/workspace/siteMap.svelte';
+  import { siteMapContext } from '../lib/workspace/siteMapContext.svelte';
+  import { SPEED_KMH, type ReportSheet } from '../lib/workspace/siteMapTypes';
+  import { networkNearest, reportKey } from '../lib/workspace/siteMapReport';
+  import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
 
   interface Props {
     open: boolean;
@@ -137,10 +143,20 @@
   const envStatus = $derived(envData ? hazardStatusLines(envData, envHints) : []);
 
   // ---- Blätter ------------------------------------------------------------
-  type SheetKey = 'site' | 'location' | 'areas' | 'view' | 'plans' | 'env';
+  // Standort-Tool (Dok. 59): Planblätter A3 quer, die im Schritt „Standort“ übernommen wurden. Auswahl je Projekt auf dem
+  // Server (siteMap.report = SiteMapEdits.report), jedes Blatt mit festgehaltener Ansicht, Fortbewegung, Themen und Ebenen –
+  // der Bericht ist für alle gleich und ändert sich nicht mit der Bedienung im Schritt. Die Planblätter ersetzen den
+  // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
+  type MapSheetKey = `map-${string}`;
+  type SheetKey = 'site' | 'location' | MapSheetKey | 'areas' | 'view' | 'plans' | 'env';
+  type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet };
+  const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
+  const mapKey = (s: ReportSheet): MapSheetKey => `map-${reportKey(s)}`;
+  const mapTitle = (s: ReportSheet) =>
+    `${t('Location')}: ${viewLabel(s.view)}${MODE_VIEWS.includes(s.view) ? ` · ${s.mode === 'walk' ? t('On foot') : t('Bike')}` : ''}`;
   // Standortsteckbrief (Dok. 56 §4.3): Daten der Standortanalyse des Projekts
   $effect(() => {
-    if (open && ws.projectId) siteAnalysis.open(ws.projectId);
+    if (open && ws.projectId) siteAnalysis.open(ws.projectId, ws.evaluationId || null);
   });
   const site = $derived(siteAnalysis.projectId === ws.projectId ? siteAnalysis.analysis : null);
   const siteSpark = $derived.by(() => {
@@ -168,17 +184,96 @@
     '35': '§ 35 BauGB',
     unknown: '–'
   };
-  const SHEETS = $derived<{ key: SheetKey; icon: string; title: string; available: boolean }[]>([
+  /** Planblätter: übernommene in Berichtsreihenfolge; je Ansicht ohne Blatt ein Schalter, der den Stand des Schritts übernimmt */
+  const mapSheets = $derived.by<SheetDef[]>(() => {
+    const report = siteMap.report;
+    const out: SheetDef[] = [];
+    for (const v of MAP_VIEWS) {
+      const own = report.filter((s) => s.view === v);
+      const list = own.length ? own : [siteMap.currentSheet(v)];
+      for (const s of list) out.push({ key: mapKey(s), icon: VIEW_ICON[v], title: mapTitle(s), available: siteMapReady, map: s });
+    }
+    return out;
+  });
+  const SHEETS = $derived<SheetDef[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
+    ...mapSheets,
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding }
   ]);
-  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, location: true, areas: true, view: true, plans: true, env: true });
-  /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt */
-  const isChosen = (k: SheetKey) => $chosen[k] ?? true;
+  const siteMapReady = $derived(!!siteMap.map && siteMap.projectId === ws.projectId);
+  /** Plan je übernommenem Blatt (Schlüssel wie mapKey), außerhalb des Bildschirms im Blattmaßstab gezeichnet (nach dem Öffnen) */
+  let mapPlans = $state.raw<Partial<Record<MapSheetKey, RenderedPlan>>>({});
+  $effect(() => {
+    const m = siteMap.map;
+    const list = open && siteMapReady && m ? siteMap.report : [];
+    // Skizzen, Ausblenden und Verschieben ändern den Plan (Fortbewegung, Themen, Ebenen hält das Blatt selbst fest)
+    void siteMap.edits;
+    if (!list.length || !m) return;
+    // Blätter „Schichten“: Höhenlinien und Planungsbilder nachladen; das Neuzeichnen folgt, sobald sie da sind
+    void siteMapContext.terrain;
+    void siteMapContext.planning;
+    for (const s of list) {
+      if (s.view !== 'layers' || siteMap.sharedView) continue;
+      if (s.sheets.includes('ground') && !m.base.contours.length) siteMapContext.ensureTerrain(m.base.origin);
+      if (s.sheets.includes('planning') && siteMap.projectId) siteMapContext.ensurePlanning(siteMap.projectId, m.base.origin);
+    }
+    const timer = setTimeout(() => {
+      const next: Partial<Record<MapSheetKey, RenderedPlan>> = {};
+      for (const s of list) {
+        try {
+          next[mapKey(s)] = renderPlan(m, s.view, s);
+        } catch {
+          /* Blatt bleibt leer (Platzhalter) */
+        }
+      }
+      mapPlans = next;
+    }, 0);
+    return () => clearTimeout(timer);
+  });
+  function mapSheetSvg(s: ReportSheet, key: MapSheetKey): string {
+    const m = siteMap.map;
+    const r = mapPlans[key];
+    if (!m || !r) return '';
+    const no = pageNo(key);
+    return buildViewSheet(m, s.view, { project: ws.project?.name ?? '', variant: variantName(ws.evaluation?.name), number: String(no).padStart(2, '0'), page: `${no} / ${pages.length}`, date: today }, s, r);
+  }
+  /** nächstes Ziel zu Fuß entlang des Wegenetzes je Kategorie aus dem Analyseplan (Steckbrief), falls berechnet –
+   *  Name und Entfernung stammen dann vom selben Ziel (nicht der Name des luftliniennächsten Ziels) */
+  const walkByCategory = $derived(networkNearest(siteMapReady ? siteMap.map : null, 'walk'));
+  /** Zeile „Ziel“ / „Entfernung“: Netzroute, sonst Luftlinie der Standortanalyse */
+  function nearestRow(tp: { category: PoiCategory; nearest?: { name?: string; distance: number } }): { name?: string; value: string } {
+    const w = walkByCategory.get(tp.category);
+    if (w) return { name: w.poi?.name, value: `${Math.max(1, Math.round(w.route.minutes))} min · ${formatDistance(w.route.length, formatNumber)}` };
+    return { name: tp.nearest?.name, value: tp.nearest ? formatDistance(tp.nearest.distance, formatNumber) : '–' };
+  }
+  const nearestStopWalk = $derived.by(() => {
+    const s = siteMapReady ? siteMap.map?.structure.facts.nearestStop : undefined;
+    return s ? { ...s, min: Math.max(1, Math.round(s.net / ((SPEED_KMH.walk * 1000) / 60))) } : null;
+  });
+  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, areas: true, view: true, plans: true, env: true });
+  /** übernommene Planblätter im Bericht (ersetzen den Steckbrief) */
+  const hasMapSheets = $derived(siteMapReady && siteMap.report.length > 0);
+  /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt; Steckbrief nur ohne Planblätter */
+  const isChosen = (k: SheetKey) => {
+    if (isMapKey(k)) return siteMap.report.some((s) => mapKey(s) === k);
+    const c = ($chosen as Partial<Record<string, boolean>>)[k];
+    return c ?? (k === 'location' ? !hasMapSheets : true);
+  };
+  function toggleSheet(k: SheetKey) {
+    if (isMapKey(k)) {
+      const def = mapSheets.find((s) => s.key === k);
+      if (!def?.map) return;
+      if (isChosen(k)) siteMap.removeReportSheet(reportKey(def.map));
+      else siteMap.addReportSheet(def.map);
+      return;
+    }
+    const on = isChosen(k);
+    chosen.update((c) => ({ ...c, [k]: !on }));
+  }
   const pages = $derived(SHEETS.filter((s) => s.available && isChosen(s.key)));
   const pageNo = (k: SheetKey) => pages.findIndex((p) => p.key === k) + 1;
   const format = persisted<'a3' | 'a4'>('reportFormat', 'a3');
@@ -324,7 +419,8 @@
             disabled={!s.available}
             aria-pressed={s.available && isChosen(s.key)}
             title={s.available ? s.title : t('{sheet}: nothing to show yet', { sheet: s.title })}
-            onclick={() => chosen.update((c) => ({ ...c, [s.key]: !(c[s.key] ?? true) }))}
+            class:compact={isMapKey(s.key)}
+            onclick={() => toggleSheet(s.key)}
           >
             <Icon name={s.icon} size={16} /><span>{s.title}</span>
           </button>
@@ -351,6 +447,13 @@
       <div class="pages" bind:this={pagesEl} style:--k={scale}>
         {#each pages as pg (pg.key)}
           <div class="page-slot">
+            {#if pg.map && isMapKey(pg.key)}
+              <!-- Planblatt des Standort-Tools: dasselbe SVG wie „SVG herunterladen“, mit Seitenzahl -->
+              {@const sheetSvg = mapSheetSvg(pg.map, pg.key)}
+              <article class="page sheet-page" aria-label={pg.title} data-testid="report-site-map">
+                {#if sheetSvg}{@html sheetSvg}{:else}<p class="hint sheet-wait">{t('Drawing the plan…')}</p>{/if}
+              </article>
+            {:else}
             <article class="page" aria-label={pg.title}>
               {@render pageHead(pg.key, pg.title)}
 
@@ -541,26 +644,40 @@
                   </div>
                 </div>
               {:else if pg.key === 'location' && site}
-                <div class="p-body loc" data-testid="report-location">
+                <div class="p-body loc loc-compact" data-testid="report-location">
+                  <!-- Kennzahlen auf einen Blick; die Pläne der Ansichten folgen als eigene Blätter -->
+                  <div class="strip loc-strip">
+                    {@render figure('walk', t('Nearest stop'), nearestStopWalk ? `${nearestStopWalk.min} min` : '–', nearestStopWalk ? t('on foot') : undefined)}
+                    {@render figure('target', t('Land value'), site.landValues?.current ? formatNumber(site.landValues.current.value, 0) : '–', site.landValues?.current ? '€/m²' : undefined)}
+                    {@render figure('users', t('Residents within 1 km'), siteNum(site.demography?.km.population))}
+                    {@render figure('zone-site', t('Planning'), site.planning ? SITE_PARAGRAPH[site.planning.hint.paragraph] : '–')}
+                    {@render figure('tree', t('Green share'), siteMapReady && siteMap.map ? sitePct(siteMap.map.layers.greenShare500) : sitePct(site.accessibility?.greenShare300), siteMapReady ? '500 m' : '300 m')}
+                  </div>
+                  <div class="loc-row">
                   <section class="loc-main">
-                    <h3><Icon name="walk" size={18} />{t('Accessibility')}<span class="aside">{t('Straight-line distance from the centre of the site')}</span></h3>
+                    <h3><Icon name="walk" size={18} />{t('Accessibility')}<span class="aside">{walkByCategory.size ? t('On foot along the path network; otherwise straight line') : t('Straight-line distance from the centre of the site')}</span></h3>
                     {#if site.accessibility}
-                      <table class="tbl loc-tbl">
-                        <thead><tr><th>{t('Destination')}</th><th>{t('Nearest')}</th><th class="r">{t('Distance')}</th><th class="r">{t('500 m / 1 km')}</th></tr></thead>
-                        <tbody>
-                          {#each POI_GROUPS as g (g)}
-                            <tr class="grp-row"><td colspan="4"><i style:background={GROUP_COLOR[g]}></i>{groupLabel(g)}</td></tr>
-                            {#each site.accessibility.topics.filter((x) => x.group === g) as tp (tp.category)}
-                              <tr>
-                                <td>{categoryLabel(tp.category)}</td>
-                                <td class="nm">{tp.nearest?.name ?? ''}</td>
-                                <td class="r">{tp.nearest ? formatDistance(tp.nearest.distance, formatNumber) : '–'}</td>
-                                <td class="r">{tp.within500} / {tp.within1000}</td>
-                              </tr>
-                            {/each}
-                          {/each}
-                        </tbody>
-                      </table>
+                      <!-- zwei Spalten, damit alle Themen auf das Blatt passen; der Name des nächsten Ziels steht als zweite Zeile -->
+                      <div class="loc-tbls">
+                        {#each [POI_GROUPS.slice(0, 2), POI_GROUPS.slice(2)] as half, hi (hi)}
+                          <table class="tbl loc-tbl">
+                            <thead><tr><th>{t('Destination')}</th><th class="r">{t('Distance')}</th><th class="r">{t('500 m / 1 km')}</th></tr></thead>
+                            <tbody>
+                              {#each half as g (g)}
+                                <tr class="grp-row"><td colspan="3"><i style:background={MAP_GROUP_COLOR[g]}></i>{groupLabel(g)}</td></tr>
+                                {#each site.accessibility.topics.filter((x) => x.group === g) as tp (tp.category)}
+                                  {@const row = nearestRow(tp)}
+                                  <tr>
+                                    <td>{categoryLabel(tp.category)}{#if row.name}<span class="nm">{row.name}</span>{/if}</td>
+                                    <td class="r">{row.value}</td>
+                                    <td class="r">{tp.within500} / {tp.within1000}</td>
+                                  </tr>
+                                {/each}
+                              {/each}
+                            </tbody>
+                          </table>
+                        {/each}
+                      </div>
                       {#if site.accessibility.greenShare300 !== undefined}<p class="hint small">{t('Green and wooded area within 300 m')}: {sitePct(site.accessibility.greenShare300)}</p>{/if}
                     {:else}
                       <p class="hint small">{t('Accessibility data could not be loaded.')}</p>
@@ -570,7 +687,6 @@
                     <section class="blk">
                       <h3>{t('Land value')}</h3>
                       {#if site.landValues?.current}
-                        <p class="loc-big">{formatNumber(site.landValues.current.value, 0)} <small>€/m²</small></p>
                         <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', t('Reference date {date}', { date: site.landValues.current.stand })].filter(Boolean).join(' · ')}</p>
                         {#if siteSpark}
                           <svg viewBox="0 0 {siteSpark.W} {siteSpark.H}" width="100%" height={siteSpark.H} role="img" aria-label={t('Land value history')}>
@@ -581,7 +697,7 @@
                               <text x={p.x} y={siteSpark.H - 1} text-anchor="middle" font-size="10" fill="var(--ui-text-3)">{p.year}</text>
                             {/each}
                           </svg>
-                          {#if site.landValues.changePa !== undefined}<p class="hint small">{t('Average change')}: {site.landValues.changePa >= 0 ? '+' : '−'}{formatNumber(Math.abs(site.landValues.changePa) * 100, 1)} % p. a.</p>{/if}
+                          {#if site.landValues.changePa !== undefined}<p class="hint small">{t('Average change')}: {site.landValues.changePa >= 0 ? '+' : '−'}{formatNumber(Math.abs(site.landValues.changePa) * 100, 1)}&nbsp;%&nbsp;p.&nbsp;a.</p>{/if}
                         {/if}
                       {:else}
                         <p class="hint small">{site.landValues?.unavailable ? t('No official land value service for this state.') : t('No land value zone at the site.')}</p>
@@ -613,6 +729,7 @@
                       </section>
                     {/if}
                     <p class="hint small">{t('Indicative values from public data – they replace neither an expert opinion nor information from the planning authority.')} {site.sources.map((s) => s.attribution).join(' · ')}</p>
+                  </div>
                   </div>
                 </div>
               {:else if pg.key === 'env' && envBuilding}
@@ -668,6 +785,7 @@
 
               {@render pageFoot(pg.key)}
             </article>
+            {/if}
           </div>
         {/each}
       </div>
@@ -739,6 +857,32 @@
   .pick:focus-visible {
     outline: 2px solid var(--ui-select);
     outline-offset: 2px;
+  }
+  /* Planblätter des Standort-Tools: nur Symbol (Name im Tooltip), damit die Leiste nicht überläuft */
+  .pick.compact {
+    padding: 0 8px;
+  }
+  .pick.compact span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Planblatt A3: das SVG bringt Kopf, Rahmen und Fuß selbst mit */
+  .page.sheet-page {
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  .page.sheet-page :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .sheet-wait {
+    font-size: 15px;
   }
   .spacer {
     flex: 1;
@@ -1126,7 +1270,20 @@
     border-left: none;
   }
 
-  /* Blatt Standortsteckbrief */
+  /* Blatt Standortsteckbrief (kompakt: Kennzahlenzeile, darunter Tabelle und Spalte) */
+  .p-body.loc-compact {
+    flex-direction: column;
+    gap: 22px;
+  }
+  .loc-strip {
+    flex-shrink: 0;
+  }
+  .loc-row {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 36px;
+  }
   .loc-main {
     flex: 1;
     min-width: 0;
@@ -1141,8 +1298,24 @@
   .tbl.loc-tbl th {
     padding: 3px 10px 3px 0;
   }
+  .loc-tbls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .tbl.loc-tbl td {
+    vertical-align: top;
+  }
+  .tbl.loc-tbl .r {
+    white-space: nowrap;
+    padding-left: 8px;
+  }
   .loc-tbl .nm {
-    max-width: 260px;
+    display: block;
+    max-width: 230px;
+    font-size: 11.5px;
+    line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1158,14 +1331,6 @@
     height: 9px;
     border-radius: 50%;
     margin-right: 6px;
-  }
-  .loc-big {
-    margin: 0;
-    font: 500 34px/1.1 var(--font-family-mono);
-    color: var(--tinte);
-  }
-  .loc-big small {
-    font-size: 16px;
   }
 
   /* Blatt Umwelt */

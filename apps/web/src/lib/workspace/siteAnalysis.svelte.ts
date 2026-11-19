@@ -178,11 +178,25 @@ class SiteAnalysisStore {
   private off: (() => void) | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
 
-  /** Projekt öffnen: einmal laden und auf Aktualisierungen hören */
-  open(projectId: string) {
-    if (this.projectId === projectId) return;
+  /**
+   * offene Variante (evaluationId): ihr Grundstück bestimmt die Luftlinien der Erreichbarkeit (?scenario=), wie im
+   * Standort-Plan (siteMap.open); ohne: das zuletzt bearbeitete Szenario
+   */
+  scenarioId: string | null = null;
+
+  /** Projekt öffnen: einmal laden und auf Aktualisierungen hören. Variantenwechsel lädt neu (gleiche Regel wie siteMap.open). */
+  open(projectId: string, scenarioId: string | null = null) {
+    if (this.projectId === projectId) {
+      if (scenarioId === this.scenarioId) return;
+      // anderes Grundstück: alte Luftlinien nicht als die dieser Variante zeigen
+      this.scenarioId = scenarioId;
+      this.analysis = null;
+      void this.load();
+      return;
+    }
     this.close();
     this.projectId = projectId;
+    this.scenarioId = scenarioId;
     this.off = onSocket('siteAnalysisUpdated', (p) => (p === projectId || p?.projectId === projectId) && void this.load());
     void this.load();
   }
@@ -193,25 +207,33 @@ class SiteAnalysisStore {
     if (this.poll) clearTimeout(this.poll);
     this.poll = null;
     this.projectId = null;
+    this.scenarioId = null;
     this.analysis = null;
     this.status = 'idle';
     this.showInScene = false;
   }
 
+  /** Abfrage-Teil für die offene Variante */
+  private qs(): string {
+    return this.scenarioId ? `?scenario=${encodeURIComponent(this.scenarioId)}` : '';
+  }
+
   async load() {
     const id = this.projectId;
     if (!id) return;
+    const sc = this.scenarioId;
     if (!this.analysis) this.status = 'loading';
     try {
-      const r = await http.get<{ status: 'ready' | 'running' | 'none'; analysis: SiteAnalysis | null }>(`/site-analysis/${id}`, { timeout: TIMEOUT.long });
-      if (this.projectId !== id) return;
+      const r = await http.get<{ status: 'ready' | 'running' | 'none'; analysis: SiteAnalysis | null }>(`/site-analysis/${id}${this.qs()}`, { timeout: TIMEOUT.long });
+      // Antwort für ein anderes Projekt oder eine andere Variante verwerfen (inzwischen gewechselt)
+      if (this.projectId !== id || this.scenarioId !== sc) return;
       if (r.analysis) this.analysis = r.analysis;
       this.status = r.status === 'running' ? 'running' : r.analysis ? 'ready' : 'none';
       // Ereignis kann verloren gehen (Verbindung kurz weg): solange gerechnet wird, alle 8 s nachsehen
       if (this.poll) clearTimeout(this.poll);
       this.poll = r.status === 'running' ? setTimeout(() => void this.load(), 8000) : null;
     } catch {
-      if (this.projectId === id) this.status = this.analysis ? 'ready' : 'error';
+      if (this.projectId === id && this.scenarioId === sc) this.status = this.analysis ? 'ready' : 'error';
     }
   }
 
@@ -220,7 +242,7 @@ class SiteAnalysisStore {
     if (!id) return;
     this.status = 'running';
     try {
-      await http.post(`/site-analysis/${id}/refresh`, {});
+      await http.post(`/site-analysis/${id}/refresh${this.qs()}`, {});
       if (this.poll) clearTimeout(this.poll);
       this.poll = setTimeout(() => void this.load(), 8000);
     } catch {
