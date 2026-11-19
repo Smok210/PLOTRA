@@ -294,6 +294,11 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   for (const f0 of F0) {
     if (seeded.has(f0) || same0.has(f0) || f0.area < 0.05) continue;
     for (const f of roomOfFace.keys()) if (overlap(f0, f) > 0.05) return fail(`absorb:${roomOfFace.get(f)}`);
+    // … und sich nicht ändern, wenn sie zu einem Polygon der Variante gehört (Raum, dessen Fläche des Generators über mehrere Flächen
+    // des Graphen reicht – Diele der Stufe 2 ohne trennende Wand): sonst bliebe das Polygon stehen, während ein Nachbar in die Fläche
+    // wächst (Fuzz 19.11.: Wand um ihre Stärke verschoben – der Nachbar bekommt das alte Band, das Polygon der Diele behält das neue)
+    const h = units.length && f0.clear.length ? dtoRoomIndex(units, part.frame, faceSeed(f0)) : null;
+    if (h) return fail(`absorb:${units[h.ui]!.rooms[h.ri]!.label}`);
   }
   if (opts.keepRooms && (merged.length || split.length)) return fail(`topology:${[...merged.map((m) => `${m.drop}>${m.keep}`), ...split.map((x) => `${x.from}<${x.to}`)].join(',')}`);
 
@@ -366,7 +371,11 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   part.rooms = part.rooms.filter((r) => !dropped.has(r.id)).map((r) => {
     const g = geo.get(r.id);
     if (!g) return r;
-    const at = faceContains(g.f, r.at as Pt) && pointInRing(r.at as Pt, g.f.clear) ? r.at : rp(faceSeed(g.f));
+    // Schildpunkt bleibt, solange er sicher im neuen Polygon liegt – nicht auf dessen Rand (eine verlängerte offene Grenze, Stärke 0,
+    // kann genau durch ihn laufen; Fuzz 19.11.: der Raum fand sein Polygon nicht mehr)
+    const atB = toBuilding(part.frame, r.at as Pt);
+    const keepAt = faceContains(g.f, r.at as Pt) && pointInRing(r.at as Pt, g.f.clear) && inPoly(atB, g.poly) && ringDist([atB.x, atB.y], g.poly.map((q) => [q.x, q.y] as Pt)) > 0.01;
+    const at = keepAt ? r.at : rp(faceSeed(g.f));
     return { ...r, at, areaM2: r3(g.area), wallIds: g.f.wallIds.filter((id) => part.walls.some((w) => w.id === id)) };
   });
   for (const nf of newFaces) {
@@ -498,6 +507,21 @@ function writeWalls(part: FpModel, g0: WallGraph, g1: WallGraph, carry?: Readonl
         for (const f of part.windows) if (f.wallId === gw.id) f.t = r4(f.t - s);
         for (const o of part.openings ?? []) if (o.wallId === gw.id) o.t = r4(o.t - s);
         for (const b of part.balconies) if (b.facadeWallId === gw.id) b.t = r4(b.t - s);
+      }
+      // Vorsatzschalen (Keile vor der Wandfläche) gehören zur Wand: sie gehen mit ihr – längs bleiben sie stehen wie die Öffnungen,
+      // quer folgen sie der Fläche; dreht sich die Wand, starr mit ihr. Sonst blieben sie an der alten Stelle im Raum stehen und
+      // schnitten ihn als Schlitz ein bzw. ganz durch (minusLinings: nur das größte Stück bliebe – Fläche ginge verloren)
+      for (const l of part.linings ?? []) {
+        if (l.wallId !== gw.id) continue;
+        if (same) {
+          const dl = sub(e.a, old.a as Pt), along = dot(dl, d0);
+          l.poly = l.poly.map((q) => rp([q[0] + dl[0] - d0[0] * along, q[1] + dl[1] - d0[1] * along]));
+        } else {
+          l.poly = l.poly.map((q) => {
+            const v = sub(q as Pt, old.a as Pt), t = dot(v, d0), o = d0[0] * v[1] - d0[1] * v[0];
+            return rp([e.a[0] + d1[0] * t - d1[1] * o, e.a[1] + d1[1] * t + d1[0] * o]);
+          });
+        }
       }
       old.a = rp(e.a);
       old.b = rp(e.b);

@@ -723,8 +723,32 @@ function withPolygon(part: FpModel, rooms0: readonly FpModel['rooms'][number][],
   if (mr) {
     const at = toLocal(part.frame, innerPoint(poly));
     part.rooms = part.rooms.map((x) => (x.id === mr.id ? { ...x, at: [r4(at[0]), r4(at[1])], areaM2: r3(polyArea(poly)) } : x));
+    // weitere Modellräume im selben Polygon (Gebäudefuge: Diele und Flur in einem Polygon der Variante): ihr Schildpunkt bleibt im
+    // Polygon – sonst läge er nach dem Verschieben im Nachbarraum und fände dessen Polygon (Fuzz 19.11.)
+    for (const o of rooms0) {
+      if (o.id === mr.id || !inRing(fpModelToBuilding(part.frame, o.at), r.polygon) || inRing(fpModelToBuilding(part.frame, o.at), poly)) continue;
+      const q = toLocal(part.frame, pullInside(fpModelToBuilding(part.frame, o.at), poly));
+      part.rooms = part.rooms.map((x) => (x.id === o.id ? { ...x, at: [r4(q[0]), r4(q[1])] } : x));
+    }
   }
   return { ...r, polygon: poly, areaM2: Math.round(polyArea(poly) * 100) / 100 };
+}
+
+/** Punkt im Polygon nahe p: Lot auf die nächste Kante, 5 cm nach innen (bei zu schmalem Polygon dessen innerer Punkt) */
+function pullInside(p: PtM, poly: readonly PtM[]): PtM {
+  let best: { q: PtM; n: PtM } | null = null, bd = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+    if (!(l2 > 0)) continue;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2));
+    const q = { x: a.x + ex * t, y: a.y + ey * t };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    const l = Math.sqrt(l2);
+    if (d < bd) { bd = d; best = { q, n: { x: -ey / l, y: ex / l } }; }
+  }
+  if (best) for (const s of [1, -1]) { const c = { x: best.q.x + best.n.x * 0.05 * s, y: best.q.y + best.n.y * 0.05 * s }; if (inRing(c, poly)) return c; }
+  return innerPoint(poly);
 }
 
 /**

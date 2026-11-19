@@ -183,9 +183,22 @@ function selfIntersects(r: readonly Pt[]): boolean {
   const n = r.length;
   for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
     if (i === 0 && j === n - 1) continue;
-    if (segX(r[i]!, r[(i + 1) % n]!, r[j]!, r[(j + 1) % n]!, 1e-7)) return true;
+    if (segX(r[i]!, r[(i + 1) % n]!, r[j]!, r[(j + 1) % n]!, 1e-7) || overlapsOn(r[i]!, r[(i + 1) % n]!, r[j]!, r[(j + 1) % n]!)) return true;
   }
   return false;
+}
+/**
+ * liegen zwei Strecken deckungsgleich aufeinander (ein Stück lang)? Eine offene Raumgrenze (Stärke 0), an der auf beiden Seiten
+ * dieselbe Fläche liegt (Räume verbunden, die Grenze hängt nur noch an einer Wand), läuft der Umlauf hin und zurück auf ihrer Achse
+ * ab – ohne echten Schnitt, aber auf Millimeter gerundet überschlüge sich das Polygon
+ */
+function overlapsOn(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const u = sub(b, a), l = Math.hypot(u[0], u[1]);
+  if (l < 1e-9) return false;
+  const e: Pt = [u[0] / l, u[1] / l];
+  if (Math.abs(cross(e, sub(c, a))) > 2e-4 || Math.abs(cross(e, sub(d, a))) > 2e-4) return false;
+  const tc = dot(e, sub(c, a)), td = dot(e, sub(d, a));
+  return Math.min(l, Math.max(tc, td)) - Math.max(0, Math.min(tc, td)) > 1e-3;
 }
 
 /** selbstschneidenden Ring entwirren: größtes Teilstück der Vereinigung (gegen den Uhrzeigersinn, Löcher im Uhrzeigersinn) */
@@ -202,9 +215,11 @@ function untangle(outer: Pt[], holes: Pt[][]): { outer: Pt[]; holes: Pt[][]; pin
       if (a > bestA) { bestA = a; best = pg as Pt[][]; }
     }
     if (!best) return null;
-    const open = (r: Pt[]): Pt[] => (r.length > 1 && dist(r[0]!, r[r.length - 1]!) < 1e-12 ? r.slice(0, -1) : r);
-    const o = open(best[0]!);
-    const hs = best.slice(1).map(open);
+    // bereinigt wie bodyClear: deckungsgleich hin und zurück laufende Stücke (offene Raumgrenze mit derselben Fläche auf beiden
+    // Seiten) lässt die Vereinigung als Spitze ohne Breite stehen
+    const o = tidy(best[0]!);
+    const hs = best.slice(1).map(tidy).filter((h) => h.length >= 3);
+    if (o.length < 3) return null;
     return { outer: signedArea(o) >= 0 ? o : o.reverse(), holes: hs.map((h) => (signedArea(h) <= 0 ? h : h.reverse())), pinched: pieces > 1 };
   } catch {
     return null;

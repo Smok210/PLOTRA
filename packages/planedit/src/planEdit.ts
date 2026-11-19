@@ -1023,8 +1023,9 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
     else if (last && last.id === op.id && (last.op === 'furniture.add' || last.op === 'furniture.swap') && op.op === 'furniture.move') out[out.length - 1] = { ...last, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId ?? null : op.refWallId };
     else if (last && last.id === op.id && last.op === 'furniture.add' && op.op === 'furniture.swap') out[out.length - 1] = { ...last, type: op.type, w: op.w, d: op.d, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId : op.refWallId };
     else if (last && last.id === op.id && last.op === 'door.add' && op.op === 'door.move') out[out.length - 1] = { ...last, t: op.t };
-    // Hinzufügen und gleich wieder Entfernen hebt sich auf
-    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove') || (last.op === 'wall.add' && op.op === 'wall.remove'))) out.pop();
+    // Hinzufügen und gleich wieder Entfernen hebt sich auf – nicht bei Wänden: Teilen und wieder Verbinden leitet den Raum aus den
+    // Wänden ab, das Polygon des Generators (Keil an der 84°-Ecke) kommt nicht zurück (Fuzz 19.11.: gespeichert ≠ angezeigt)
+    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove'))) out.pop();
     else out.push(op);
   }
   return out;
