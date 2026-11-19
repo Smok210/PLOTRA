@@ -7,6 +7,7 @@ import { basicFloors, createFromDraw, registerBuildingNumbering } from './factor
 import type { JoinResult } from './joinBuildings';
 import type { AdoptBlock } from './adoptPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
+import { projectLoad } from './projectLoad.svelte';
 import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
 import type { ReferenceSync } from '../scene/layers/imageOverlays';
 import type {
@@ -247,16 +248,20 @@ export class WorkspaceStore {
     this.loadError = null;
     this.evaluationId = evaluationId;
     try {
+      // Ladebild (projectLoad): Projekt und Variante melden sich einzeln fertig
       const [project, evaluation] = await Promise.all([
-        this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId),
-        evaluationApi.get(evaluationId)
+        (this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId)).then((p) => (projectLoad.done('project'), p)),
+        evaluationApi.get(evaluationId).then((e) => (projectLoad.done('scenario'), e))
       ]);
       this.project = project;
+      projectLoad.name = project.name ?? '';
       this.applyEvaluation(evaluation);
+      projectLoad.start('scene');
       storage.set('lastScenarioByProject', { ...storage.get<Record<string, string>>('lastScenarioByProject', {}), [this.projectId]: evaluationId });
     } catch (e) {
       this.loadError = tServer((e as Error).message) || t('Could not load the scenario.');
       if ((e as ApiError).status === Status.UpgradeEvaluationFailed) this.loadError = t('Scenario is outdated. Please create a new one or contact support.');
+      projectLoad.cancel();
     } finally {
       this.loading = false;
     }

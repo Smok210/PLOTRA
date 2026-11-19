@@ -27,6 +27,7 @@
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import Button from '../components/ui/Button.svelte';
   import Icon from '../components/ui/Icon.svelte';
   import { WorkspaceStore, STEPS, type Step } from '../lib/workspace/store.svelte';
@@ -150,9 +151,12 @@
     if (st === 'location' || (st === 'design' && siteMap.scene.on)) untrack(() => siteMap.revalidate());
   });
   onDestroy(() => siteMap.close());
+  onDestroy(() => projectLoad.cancel());
 
   const offs: (() => void)[] = [];
   onMount(() => {
+    // Ladebild (App.svelte) nur beim Öffnen des Projekts; Variantenwechsel und Neuladen zeigen den kleinen Kreisel
+    projectLoad.begin(ws.projectId);
     void ws.load();
     joinProjectRoom(ws.projectId);
     offs.push(
@@ -345,7 +349,9 @@
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
 
-  {#if ws.loading}
+  {#if ws.loading && projectLoad.open}
+    <div class="center"></div>
+  {:else if ws.loading}
     <div class="center"><Spinner size={32} label={t('Loading scenario')} /><p class="muted">{t('Setting up your project')}</p></div>
   {:else if ws.loadError}
     <div class="center">
