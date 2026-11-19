@@ -36,7 +36,7 @@ vi.mock('../socket', () => ({
 }));
 vi.mock('../stores/ui', () => ({ notify: h.notify, storage: { get: (_k: string, f: unknown) => f, set: () => {} } }));
 
-import { siteMap, EDIT_LIMITS } from './siteMap.svelte';
+import { siteMap, EDIT_LIMITS, asMapView } from './siteMap.svelte';
 import type { SiteMap, SiteMapEdits, Sketch } from './siteMapTypes';
 
 /** kleinster Plan, den der Speicher braucht (Fingerabdruck: Revision, Zeit, Bezugspunkt) */
@@ -531,5 +531,27 @@ describe('siteMap store – sketch tone', () => {
     const { DEFAULT_SKETCH_TONE } = await import('./siteMap.svelte');
     expect(DEFAULT_SKETCH_TONE).toBe('ink');
     expect(siteMap.sketchTone).toBe('ink');
+  });
+});
+
+describe('Ansicht aus gespeicherten Einstellungen', () => {
+  it('entfallene Ansicht „scan“ und Unbekanntes → Erreichbarkeit', () => {
+    expect(asMapView('scan')).toBe('reach');
+    expect(asMapView(undefined)).toBe('reach');
+    expect(asMapView('network')).toBe('network');
+  });
+  it('Luftlinien-Ringe: Standard aus, Zuschaltung über setAirRings', () => {
+    expect(siteMap.airRings).toBe(false);
+    siteMap.setAirRings(true);
+    expect(siteMap.airRings).toBe(true);
+    expect(siteMap.currentSheet('reach').rings).toBe(true);
+    expect(siteMap.currentSheet('routes').rings).toBeUndefined();
+    siteMap.setAirRings(false);
+  });
+  it('Gebäudekonturen: Standard an, abschaltbar', () => {
+    expect(siteMap.contours).toBe(true);
+    siteMap.setContours(false);
+    expect(siteMap.contours).toBe(false);
+    siteMap.setContours(true);
   });
 });

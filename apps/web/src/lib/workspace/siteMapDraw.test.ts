@@ -30,10 +30,10 @@ import {
   poisInReach,
   ringPointAt,
   routeFor,
-  scanAngle,
-  scanCounts,
-  scanDist,
-  inScanRing,
+  airCounts,
+  airDist,
+  inAirRing,
+  ringLabel,
   axisTier,
   lineTouchesArea,
   networkEmphasis,
@@ -204,21 +204,22 @@ describe('mit Beispielplan', () => {
     const c = basePaths(map.base, 8);
     expect(c.buildings.length).toBeLessThanOrEqual(a.buildings.length);
   });
-  it('Ziele in Reichweite und Scan-Zählung', () => {
+  it('Ziele in Reichweite und Luftlinien-Zählung', () => {
     const r = poisInReach(map.pois, map.reach.walk, ['education']);
     expect(r.every((p) => p.group === 'education')).toBe(true);
     for (let i = 1; i < r.length; i++) expect(map.reach.walk.poiNet[r[i].id]).toBeGreaterThanOrEqual(map.reach.walk.poiNet[r[i - 1].id]);
-    const all = scanCounts(map.pois, ['education', 'supply']);
+    const all = airCounts(map.pois, ['education', 'supply']);
     expect(all.education[0]).toBeLessThanOrEqual(all.education[1]);
     expect(all.education[1]).toBeLessThanOrEqual(all.education[2]);
-    const none = scanCounts(map.pois, ['education'], -1);
-    expect(none.education).toEqual([0, 0, 0]);
+    expect(Object.keys(airCounts(map.pois, ['education']))).toEqual(['education']);
   });
-  it('Radarwinkel im Uhrzeigersinn ab Nord', () => {
-    expect(scanAngle([0, 10])).toBeCloseTo(0);
-    expect(scanAngle([10, 0])).toBeCloseTo(Math.PI / 2);
-    expect(scanAngle([0, -10])).toBeCloseTo(Math.PI);
-    expect(scanAngle([-10, 0])).toBeCloseTo(1.5 * Math.PI);
+  it('Ringbeschriftung im Nordosten außen am Ring, Fläche umschließt die Grundlinie', () => {
+    const l = ringLabel(500, 0.4, '500 m');
+    expect(l.x).toBeCloseTo(500 * 0.4 * Math.SQRT1_2 + 4);
+    expect(l.y).toBeCloseTo(-500 * 0.4 * Math.SQRT1_2 - 4);
+    expect(l.box.x).toBeLessThan(l.x);
+    expect(l.box.y).toBeLessThan(l.y);
+    expect(l.box.y + l.box.h).toBeGreaterThan(l.y);
   });
   it('Änderungen des Nutzers', () => {
     const ax = map.structure.axes[0];
@@ -292,6 +293,19 @@ describe('cullPins', () => {
     expect(cullPins(pts, { reserved: [{ x: 90, y: -40, w: 30, h: 50 }] }).pins).toEqual([0, 3, 4]);
     expect(cullPins(pts, { view: { x: -50, y: -100, w: 400, h: 200 } }).pins).toEqual([0, 2, 3]);
     expect(cullPins(pts, { max: 2 }).pins).toEqual([0, 2]);
+  });
+  it('pinnable: nur zugelassene Ziele werden Pin, alle anderen Punkte (auch mit freiem Platz)', () => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [300, 0],
+      [600, 0]
+    ];
+    const r = cullPins(pts, { pinnable: (i) => i === 1 || i === 3 });
+    expect(r.pins).toEqual([1, 3]);
+    expect(r.dots).toEqual([0, 2]);
+    // erzwungene (keep) stehen immer, auch wenn sie nicht zugelassen wären
+    expect(cullPins(pts, { pinnable: () => false, keep: (i) => i === 2 }).pins).toEqual([2]);
   });
   it('erzwungene Pins, die sich treffen, rücken seitlich statt zu überlappen', () => {
     const pts: [number, number][] = [
@@ -393,23 +407,23 @@ describe('Linien bündeln und Beschriftung kürzen', () => {
   });
 });
 
-describe('Umgebungs-Scan: ein Maß für Ringe, Punkte und Zählung', () => {
+describe('Luftlinien-Ringe: ein Maß für Ringe und Zählung', () => {
   const poi = (id: string, at: [number, number], air: number, group: 'education' | 'supply' = 'education') =>
-    ({ id, at, air, group, category: 'school', name: id }) as unknown as Parameters<typeof scanDist>[0] & { id: string; air: number; group: 'education' };
+    ({ id, at, air, group, category: 'school', name: id }) as unknown as Parameters<typeof airDist>[0] & { id: string; air: number; group: 'education' };
   it('zählt nach Abstand zum Schwerpunkt (Ringmitte), nicht zum Grundstücksrand', () => {
     // nah am Rand, aber außerhalb des 250-m-Kreises um die Mitte → nicht im ersten Ring
     const a = poi('a', [0, 260], 210);
     // weit vom Rand gemessen (großes Grundstück wäre umgekehrt), im Kreis → im ersten Ring
     const b = poi('b', [150, 150], 260);
-    expect(scanDist(a)).toBeCloseTo(260);
-    expect(inScanRing(a, 250)).toBe(false);
-    expect(inScanRing(b, 250)).toBe(true);
-    const c = scanCounts([a, b] as never, ['education']);
+    expect(airDist(a)).toBeCloseTo(260);
+    expect(inAirRing(a, 250)).toBe(false);
+    expect(inAirRing(b, 250)).toBe(true);
+    const c = airCounts([a, b] as never, ['education']);
     expect(c.education).toEqual([1, 2, 2]);
   });
   it('Beispielplan: jedes gezählte Ziel liegt innerhalb seines gezeichneten Kreises', () => {
     const map = sampleSiteMap();
-    const c = scanCounts(map.pois, ['education', 'supply', 'mobility', 'leisure', 'green']);
+    const c = airCounts(map.pois, ['education', 'supply', 'mobility', 'leisure', 'green']);
     for (const [k, r] of [250, 500, 1000].entries()) {
       const inCircle = map.pois.filter((p) => Math.hypot(p.at[0], p.at[1]) <= r).length;
       const counted = Object.values(c).reduce((s, v) => s + v[k], 0);

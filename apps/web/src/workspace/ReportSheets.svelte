@@ -36,8 +36,8 @@
   import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
   import { siteMap, MAP_VIEWS, MODE_VIEWS, VIEW_ICON, viewLabel, type MapView } from '../lib/workspace/siteMap.svelte';
   import { siteMapContext } from '../lib/workspace/siteMapContext.svelte';
-  import { SPEED_KMH, type ReportSheet } from '../lib/workspace/siteMapTypes';
-  import { networkNearest, reportKey } from '../lib/workspace/siteMapReport';
+  import { SPEED_KMH } from '../lib/workspace/siteMapTypes';
+  import { networkNearest, reportKey, type MapReportSheet as ReportSheet } from '../lib/workspace/siteMapReport';
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
 
   interface Props {

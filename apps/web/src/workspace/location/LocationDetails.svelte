@@ -7,22 +7,17 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import SitePanel from '../panels/SitePanel.svelte';
+  import TargetList from './TargetList.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, LAYER_SHEETS, MODE_VIEWS, sheetLabel, viewLabel, type MapView } from '../../lib/workspace/siteMap.svelte';
-  import { reportKey as reportKeyOf, sameSheet } from '../../lib/workspace/siteMapReport';
+  import { siteMap, LAYER_SHEETS, sheetLabel, viewLabel } from '../../lib/workspace/siteMap.svelte';
   import { siteAnalysis, groupLabel, categoryLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
   import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type MapRoute, type TravelMode } from '../../lib/workspace/siteMapTypes';
-  import { MAP_GROUP_COLOR, SCAN_RINGS, inScanRing, routeFor, scanAngle, topUses } from '../../lib/workspace/siteMapDraw';
+  import { AIR_RINGS, MAP_GROUP_COLOR, airCounts, routeFor, topUses } from '../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../lib/util/math';
-  import { notify } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
-  import { onDestroy } from 'svelte';
-  import { downloadSheet } from './sheetExport';
-  import { variantName } from '../../lib/workspace/variants';
   import { siteMapContext } from '../../lib/workspace/siteMapContext.svelte';
 
   const ws = getWorkspace();
-  const canEdit = $derived(!ws.readOnly && siteMap.canEdit);
 
   // Planungsrecht der Schichten kommt aus der Standortanalyse (Steckbrief)
   $effect(() => {
@@ -93,7 +88,6 @@
     if (f.nearestBridge) out.push({ glyph: 'bridge', text: t('Nearest bridge'), value: dist(f.nearestBridge.net) });
     return out;
   });
-  const editedAuto = $derived(siteMap.edits.hidden.length + Object.keys(siteMap.edits.moved).length);
 
   /* ---------------- Schichten ---------------- */
   const USE_LABEL: Record<BuildingUse, () => string> = {
@@ -113,16 +107,16 @@
   });
   const planning = $derived(siteAnalysis.analysis?.planning);
 
-  /* ---------------- Scan ---------------- */
-  const RINGS = SCAN_RINGS;
-  /** Anteil des Umlaufs ab Norden im Uhrzeigersinn (0–1) – die Zahlen laufen mit dem Strahl mit (siteMap.scanProgress) */
-  const sweep = (p: MapPoi) => scanAngle(p.at) / (2 * Math.PI);
-  const scanRows = $derived(
-    siteMap.groups.map((g) => ({
-      g,
-      counts: RINGS.map((r) => shown.filter((p) => p.group === g && inScanRing(p, r) && sweep(p) <= siteMap.scanProgress).length)
-    }))
-  );
+  /* ---------------- Im Umkreis (Luftlinie), aufklappbar in der Erreichbarkeit ---------------- */
+  /** zugeklappt beim Öffnen des Schritts */
+  let airOpen = $state(false);
+  /** Zählung kumulativ je Thema (airCounts: Abstand zum Schwerpunkt ≤ Radius) – „≤ 500 m“ enthält die Ziele bis 250 m */
+  const airRows = $derived.by(() => {
+    if (!map || siteMap.view !== 'reach' || !airOpen) return [];
+    const c = airCounts(map.pois, siteMap.groups);
+    return siteMap.groups.map((g) => ({ g, counts: c[g] }));
+  });
+  const ringHead = (r: number) => (r >= 1000 ? `${formatNumber(r / 1000, 0)} km` : `${formatNumber(r, 0)} m`);
 
   /* ---------------- gewähltes Ziel ---------------- */
   const sel = $derived(siteMap.selectedPoi ? poiById.get(siteMap.selectedPoi) : undefined);
@@ -133,64 +127,6 @@
     const id = siteMap.selectedPoi;
     if (siteMap.view !== 'routes') siteMap.setView('routes');
     siteMap.selectPoi(id);
-  }
-
-  /* ---------------- Ausgabe: Berichtsblatt, SVG, 3D ---------------- */
-  // Anschluss der Knöpfe im Blattkopf (LocationSheet): Blatt in den Bericht übernehmen, Reichweiten und Wege in 3D zeigen
-  /** Name eines Blatts: Ansicht, bei Erreichbarkeit und Wegen mit Fortbewegung (zu Fuß und Rad sind getrennte Blätter) */
-  const sheetName = (v: MapView) => (MODE_VIEWS.includes(v) ? `${viewLabel(v)} · ${siteMap.mode === 'walk' ? t('On foot') : t('Bike')}` : viewLabel(v));
-  /** Blatt mit dem aktuellen Stand (Fortbewegung, Themen, Ebenen) in den Bericht übernehmen bzw. dort auffrischen */
-  function addSheet(v: MapView = siteMap.view) {
-    const r = siteMap.addReportSheet(siteMap.currentSheet(v));
-    const view = sheetName(v);
-    if (r === 'added') notify.success(t('“{view}” is now a sheet in the presentation sheets (A3 landscape).', { view }), t('Report sheet added'));
-    else if (r === 'updated') notify.success(t('The sheet “{view}” in the report now shows the current settings.', { view }), t('Report sheet updated'));
-    else notify.info(t('“{view}” is already part of the presentation sheets.', { view }));
-  }
-  siteMap.requestSheet = (v) => addSheet(v);
-  /** Ansicht in 3D an/aus – hält Ansicht, Fortbewegung, Themen und gewähltes Ziel fest (die Szene folgt späteren Umschaltungen
-   *  im Schritt nicht). Nur eine Ziel-Ebene in der Szene: die ältere Luftlinien-Markierung (SiteOverlay) aus */
-  function setScene(on: boolean, v: MapView = siteMap.view) {
-    siteMap.scene = { on, view: v, mode: siteMap.mode, groups: [...siteMap.groups], poi: siteMap.selectedPoi };
-    if (on) siteAnalysis.showInScene = false;
-  }
-  /** die 3D-Szene zeigt gerade diese Ansicht (mit dieser Fortbewegung, wo sie wirkt) */
-  const sceneShowsView = $derived(
-    siteMap.scene.on && siteMap.scene.view === siteMap.view && (!MODE_VIEWS.includes(siteMap.view) || siteMap.scene.mode === siteMap.mode)
-  );
-  siteMap.showIn3d = (v) => {
-    setScene(true, v);
-    ws.setStep('design', false);
-  };
-  onDestroy(() => {
-    siteMap.requestSheet = null;
-    siteMap.showIn3d = null;
-  });
-  /** Blatt dieser Ansicht (und Fortbewegung) im Bericht: gleicher Stand → „Im Bericht“, anderer Stand → auffrischen */
-  const reportEntry = $derived(siteMap.reportEntry(siteMap.view));
-  const inReport = $derived(!!reportEntry && sameSheet(reportEntry, siteMap.currentSheet()));
-  const reportStale = $derived(!!reportEntry && !inReport);
-  function toggleReport() {
-    if (inReport && reportEntry) siteMap.removeReportSheet(reportKeyOf(reportEntry));
-    else addSheet();
-  }
-  let downloading = $state(false);
-  function download() {
-    if (downloading) return;
-    downloading = true;
-    // ein Bild Zeit lassen, damit der Knopf seinen Zustand zeigt; das Zeichnen des Blatts dauert einen Moment
-    setTimeout(async () => {
-      try {
-        // Schichten: Höhenlinien und Planungsbilder erst fertig laden, sonst fehlen sie im Blatt
-        const m = siteMap.map;
-        if (m && siteMap.view === 'layers' && !siteMap.sharedView) await siteMapContext.settle(siteMap.projectId, m.base.origin, siteMap.sheets, !m.base.contours.length);
-        if (!downloadSheet(siteMap.view, ws.project?.name ?? 'PLOTRA', variantName(ws.evaluation?.name))) notify.info(t('The analysis plan is not ready yet.'));
-      } catch {
-        notify.error(t('The sheet could not be created.'));
-      } finally {
-        downloading = false;
-      }
-    }, 30);
   }
 
   // Reiterwechsel: der gemeinsame Scrollbereich beginnt oben (sonst öffnet der Steckbrief mitten im Text)
@@ -205,6 +141,15 @@
   );
 </script>
 
+<!-- eine Zielliste für Erreichbarkeit und Wege (gleiche Zeilen, gleiche Reihenfolge); „Wege“ mit Umweg-Spalte -->
+{#snippet targets(detour: boolean)}
+  {#if nearest.length}
+    <TargetList rows={nearest} {mode} {detour} maxLength={bandMax} selected={siteMap.selectedPoi} onselect={(id) => siteMap.selectPoi(id)} />
+  {:else}
+    <p class="muted">{t('No destinations of the selected topics in the plan area.')}</p>
+  {/if}
+{/snippet}
+
 <div class="details">
   <div class="tabs" role="tablist" aria-label={t('Details')}>
     <button role="tab" class="tab" class:on={siteMap.detailTab === 'view'} aria-selected={siteMap.detailTab === 'view'} onclick={() => (siteMap.detailTab = 'view')}>{t('View')}</button>
@@ -216,8 +161,8 @@
 
   <div class="body hk-scroll" bind:this={body}>
     {#if siteMap.detailTab === 'profile' && !siteMap.sharedView}
-      <!-- Steckbrief im Schritt „Standort“: Erreichbarkeit nur als Luftlinien-Übersicht mit Verweis auf die Netz-Ansicht,
-           ohne eigenen 3D-Schalter (Reichweiten in 3D: Abschnitt „Ausgabe“ der Ansicht) -->
+      <!-- Steckbrief im Schritt „Standort“: statt der Luftlinien-Übersicht eine Zeile mit Verweis auf die Erreichbarkeit,
+           ohne eigenen 3D-Schalter (Reichweiten in 3D: Menü „Ausgabe“ in der Kopfzeile) -->
       <SitePanel
         embedded
         onShowReach={() => {
@@ -271,42 +216,41 @@
           {/each}
         </div>
         <header class="h"><h3>{t('Nearest destination per topic')}</h3></header>
-        {#if nearest.length}
-          <ul class="rows">
-            {#each nearest as { r, poi } (r.category)}
-              <li>
-                <button type="button" class="row" class:sel={siteMap.selectedPoi === poi.id} style:--c={MAP_GROUP_COLOR[poi.group]} onclick={() => siteMap.selectPoi(poi.id)}>
-                  <i class="dot" aria-hidden="true"></i>
-                  <span class="nm">{categoryLabel(r.category)}<small>{poi.name ?? ''}</small></span>
-                  <span class="v hk-num">{minutes(r.length)} min<small>{dist(r.length)}</small></span>
-                  <span class="bar" aria-hidden="true"><b style:width="{Math.min(100, (r.length / bandMax) * 100).toFixed(0)}%"></b></span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted">{t('No destinations of the selected topics in the plan area.')}</p>
-        {/if}
+        {@render targets(false)}
+        <!-- Luftlinie zum Vergleich mit der Reichweite entlang der Wege; aufklappbar, anfangs zu -->
+        <section class="fold" class:open={airOpen}>
+          <button type="button" class="fold-head" aria-expanded={airOpen} aria-controls="loc-air-table" onclick={() => (airOpen = !airOpen)}>
+            <span class="fold-title">{t('In the surroundings (straight line)')}</span>
+            <Icon name="chevron-down" size={16} />
+          </button>
+          {#if airOpen}
+            <div id="loc-air-table" class="fold-body">
+              <small class="fold-sub">{t('Number of destinations within the radius around the site')}</small>
+              <table class="tbl">
+                <thead>
+                  <tr><th>{t('Topic')}</th>{#each AIR_RINGS as r (r)}<th class="hk-num">≤ {ringHead(r)}</th>{/each}</tr>
+                </thead>
+                <tbody>
+                  {#each airRows as row (row.g)}
+                    <tr style:--c={MAP_GROUP_COLOR[row.g as PoiGroup]}>
+                      <td><i class="dot" aria-hidden="true"></i>{groupLabel(row.g)}</td>
+                      {#each row.counts as c, i (i)}<td class="hk-num">{c}</td>{/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+              {#if !siteMap.airRings}
+                <Button variant="ghost" size="small" onclick={() => siteMap.setAirRings(true)}>{t('Show rings on the plan')}</Button>
+              {/if}
+            </div>
+          {/if}
+        </section>
       {:else if siteMap.view === 'routes'}
         <header class="h">
-          <h3>{t('Routes to the nearest destination')}</h3>
+          <h3>{t('Nearest destination per topic')}</h3>
           <small>{mode === 'walk' ? t('Route length, walking time and detour compared with the straight line') : t('Route length, cycling time and detour compared with the straight line')}</small>
         </header>
-        {#if nearest.length}
-          <ul class="rows">
-            {#each nearest as { r, poi } (r.category)}
-              <li>
-                <button type="button" class="row" class:sel={siteMap.selectedPoi === poi.id} style:--c={MAP_GROUP_COLOR[poi.group]} onclick={() => siteMap.selectPoi(poi.id)}>
-                  <i class="dot" aria-hidden="true"></i>
-                  <span class="nm">{categoryLabel(r.category)}<small>{poi.name ? `${poi.name} · ` : ''}{t('detour')} <span class="hk-num" class:warn={r.detour >= 1.5}>{factor(r.detour)}</span></small></span>
-                  <span class="v hk-num">{minutes(r.length)} min<small>{dist(r.length)}</small></span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted">{t('No destinations of the selected topics in the plan area.')}</p>
-        {/if}
+        {@render targets(true)}
         <p class="hint">
           {t('A large detour points to barriers: rivers, railways, missing crossings.')}
           {#if detourMany}{detourMany === 1 ? t('One destination is reached only with a detour of 1.5× or more.') : t('{n} destinations are reached only with a detour of 1.5× or more.', { n: detourMany })}{/if}
@@ -334,14 +278,6 @@
         </ul>
         {#if map?.structure.transit.routeData === false}
           <p class="hint">{t('Bus routes and line numbers are not in the data basis; only stops are shown.')}</p>
-        {/if}
-        {#if canEdit}
-          <div class="actions">
-            <Button variant="secondary" size="small" icon="pencil" selected={siteMap.tool === 'edit'} onclick={() => (siteMap.tool = siteMap.tool === 'edit' ? 'select' : 'edit')}>{t('Edit axes and green corridors')}</Button>
-            {#if editedAuto}
-              <Button variant="ghost" size="small" icon="undo" onclick={() => siteMap.resetAuto()}>{t('Reset suggestions')}</Button>
-            {/if}
-          </div>
         {/if}
       {:else if siteMap.view === 'layers'}
         <header class="h">
@@ -376,58 +312,7 @@
             <span class="v hk-num">{terrainRange !== undefined ? `${formatNumber(terrainRange, 1)} m` : '–'}</span>
           </li>
         </ul>
-      {:else}
-        <header class="h">
-          <h3>{t('In the surroundings')}</h3>
-          <!-- Zählung kumulativ (inScanRing: Abstand ≤ Radius): „≤ 500 m“ enthält die Ziele bis 250 m mit, keine Ringbänder -->
-          <small>{t('Straight line, number of destinations within the radius')}</small>
-        </header>
-        <table class="tbl">
-          <thead>
-            <tr><th>{t('Topic')}</th>{#each RINGS as r (r)}<th class="hk-num">≤ {r >= 1000 ? `${formatNumber(r / 1000, 0)} km` : `${formatNumber(r, 0)} m`}</th>{/each}</tr>
-          </thead>
-          <tbody>
-            {#each scanRows as row (row.g)}
-              <tr style:--c={MAP_GROUP_COLOR[row.g as PoiGroup]}>
-                <td><i class="dot" aria-hidden="true"></i>{groupLabel(row.g)}</td>
-                {#each row.counts as c, i (i)}<td class="hk-num">{c}</td>{/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        <div class="actions">
-          <Button variant="secondary" size="small" icon="refresh" onclick={() => siteMap.rescan()}>{t('Repeat scan')}</Button>
-        </div>
       {/if}
-
-      <section class="out" aria-label={t('Output')}>
-        <header class="h"><h3>{t('Output')}</h3></header>
-        <div class="actions">
-          <Button
-            variant={inReport ? 'secondary' : 'primary'}
-            size="small"
-            icon={inReport ? 'check' : 'print'}
-            selected={inReport}
-            aria-pressed={inReport}
-            onclick={toggleReport}
-          >{inReport ? t('In the report') : reportStale ? t('Update report sheet') : t('Add as report sheet')}</Button>
-          <Button variant="secondary" size="small" icon="download" disabled={downloading} onclick={download}>{t('Download SVG')}</Button>
-        </div>
-        <Checkbox
-          checked={sceneShowsView}
-          label={t('Show this view in the 3D scene')}
-          onchange={(on) => setScene(on)}
-        />
-        {#if siteMap.scene.on}
-          <!-- Die 3D-Szene liegt im Schritt „Standort“ hinter dem Plan; gezeigt wird die Übergabe nur im Schritt „Baukörper“ -->
-          <p class="scene-hint" role="status">
-            <Icon name="cube" size={13} />
-            <span>{sceneShowsView ? t('Visible in the Massing step.') : t('The 3D scene shows a different view. Visible in the Massing step.')}</span>
-            <button type="button" class="link" onclick={() => ws.setStep('design', false)}>{t('Go to Massing')}</button>
-          </p>
-        {/if}
-        <small class="out-hint">{siteMap.report.length ? t('{n} map sheets in the presentation sheets', { n: siteMap.report.length }) : t('A3 landscape with legend, scale and sources. Printed with the presentation sheets.')}</small>
-      </section>
 
       <footer class="src">
         <span class="src-title">{t('Sources')}</span>
@@ -484,8 +369,7 @@
   .tab.on::after {
     transform: scaleX(1);
   }
-  .tab:focus-visible,
-  .row:focus-visible {
+  .tab:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
     border-radius: var(--r-reiter);
@@ -581,12 +465,6 @@
     border-radius: var(--r-reiter);
     transition: background-color 160ms var(--kurve);
   }
-  button.row:hover {
-    background: var(--hover);
-  }
-  .row.sel {
-    background: var(--v-50);
-  }
   .static .row {
     width: 100%;
     margin: 0;
@@ -605,33 +483,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .nm small .warn {
-    color: var(--v-500);
-    font-weight: 500;
-  }
   .v {
     font: 500 12.5px/1.3 var(--font-family-mono);
     text-align: right;
     white-space: nowrap;
     color: var(--tinte);
-  }
-  .v small {
-    display: block;
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--ui-text-3);
-  }
-  .bar {
-    grid-column: 2 / 4;
-    height: 3px;
-    border-radius: var(--r-balken);
-    background: var(--linie-2);
-    overflow: hidden;
-  }
-  .bar b {
-    display: block;
-    height: 100%;
-    background: var(--c);
   }
   .hint {
     margin: 0;
@@ -709,11 +565,6 @@
     stroke: var(--tinte-2);
     stroke-width: 1.6;
   }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   .checks {
     display: flex;
     flex-direction: column;
@@ -755,6 +606,57 @@
     gap: 7px;
     text-align: left;
     font: 400 var(--fs-ui) / 1.3 var(--font-family-sans);
+  }
+  /* aufklappbarer Block (Im Umkreis, Luftlinie): Kopfzeile wie die Überschriften, Pfeil dreht beim Öffnen */
+  .fold {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .fold-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+    padding: 4px;
+    border-radius: var(--r-reiter);
+    text-align: left;
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
+  }
+  .fold-head:hover {
+    background: var(--hover);
+  }
+  .fold-head:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  .fold-title {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .fold-head :global(svg) {
+    flex: none;
+    color: var(--ui-text-3);
+    transition: transform 160ms var(--kurve);
+  }
+  .fold.open .fold-head :global(svg) {
+    transform: rotate(180deg);
+  }
+  .fold-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .fold-sub {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
+    line-height: 1.4;
   }
   .card {
     display: flex;
@@ -808,46 +710,6 @@
     font: 500 12.5px/1.4 var(--font-family-mono);
     color: var(--tinte);
   }
-  .out {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--linie-2);
-  }
-  .scene-hint {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
-    margin: -2px 0 0;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.4;
-  }
-  .scene-hint :global(svg) {
-    color: var(--v-500);
-    flex: none;
-  }
-  .scene-hint .link {
-    font: inherit;
-    font-weight: 600;
-    color: var(--v-500);
-    border-radius: var(--r-marke);
-  }
-  .scene-hint .link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .scene-hint .link:focus-visible {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-  }
-  .out-hint {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
-    line-height: 1.4;
-  }
   .src {
     display: flex;
     flex-direction: column;
@@ -866,7 +728,9 @@
   @media (prefers-reduced-motion: reduce) {
     .tab,
     .tab::after,
-    .row {
+    .row,
+    .fold-head,
+    .fold-head :global(svg) {
       transition: none;
     }
   }

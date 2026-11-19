@@ -22,7 +22,6 @@
  "Go to Massing": "Naar ‘Bouwmassa’",
  "Green corridor without name": "Groene corridor zonder naam",
  "Hide in 3D": "Verbergen in 3D",
- "In the report": "In het rapport",
  "Isometric, not to scale": "Isometrisch, niet op schaal",
  "Location tool": "Locatietool",
  "Main axes at the site": "Hoofdassen bij het perceel",
@@ -40,7 +39,6 @@
  "Restore original course": "Oorspronkelijk verloop herstellen",
  "Rings": "Ringen",
  "Show again": "Weer tonen",
- "Show this view in the 3D scene": "Deze weergave in de 3D-scène tonen",
  "Sketches are hidden in the layer stack. Switch to another view to draw.": "Schetsen zijn verborgen in de lagen. Kies een andere weergave om te tekenen.",
  "Stop": "Halte",
  "Suggested axes and green corridors are edited in the view Network & structure.": "Voorgestelde assen en groene verbindingen bewerkt u in de weergave ‘Netwerk & structuur’.",
@@ -63,7 +61,7 @@
  "Contour line": "Hoogtelijn",
  "Planning map layer": "Kaartlaag planologie",
  "Further destination": "Overige bestemming",
- "up to {list} m": "tot {list} m",
  "Water; terrain model is loading": "Water; terreinmodel wordt geladen",
- "Water; nearly flat terrain (height difference {a})": "Water; vrijwel vlak terrein (hoogteverschil {a})"
+ "Water; nearly flat terrain (height difference {a})": "Water; vrijwel vlak terrein (hoogteverschil {a})",
+ "Straight line up to {list} m": "Hemelsbreed tot {list} m"
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REPORT, networkNearest, normalizeSheet, removeSheet, reportKey, reportOf, sameSheet, sheetFromState, upsertSheet } from './siteMapReport';
+import { DEFAULT_REPORT, dropLegacySheets, networkNearest, normalizeSheet, removeSheet, reportKey, reportOf, sameSheet, sheetFromState, upsertSheet } from './siteMapReport';
 import type { MapRoute, ReportSheet, SiteMap } from './siteMapTypes';
 
 const all = ['education', 'supply', 'mobility', 'leisure', 'green'] as ReportSheet['groups'];
@@ -15,7 +15,26 @@ describe('Planblätter im Bericht', () => {
   it('Schlüssel: Fortbewegung nur bei Erreichbarkeit und Wegen', () => {
     expect(reportKey(sh({ mode: 'bike' }))).toBe('reach-bike');
     expect(reportKey(sh({ view: 'network', mode: 'bike' }))).toBe('network');
-    expect(normalizeSheet(sh({ view: 'scan', mode: 'bike' })).mode).toBe('walk');
+    expect(normalizeSheet(sh({ view: 'layers', mode: 'bike' })).mode).toBe('walk');
+  });
+  it('ältere Blätter des entfallenen „Umgebungs-Scans“ werden nicht gezeigt und nie zurückgesendet', () => {
+    const stored = [sh({ view: 'scan' }), sh({ view: 'network' })];
+    expect(reportOf({ report: stored }).map(reportKey)).toEqual(['network']);
+    const e = dropLegacySheets({ hidden: [], moved: {}, sketches: [], report: stored });
+    expect(e.report?.map((s) => s.view)).toEqual(['network']);
+    // ohne solche Blätter: dasselbe Objekt
+    const clean = { hidden: [], moved: {}, sketches: [], report: [sh({})] };
+    expect(dropLegacySheets(clean)).toBe(clean);
+    expect(dropLegacySheets({ hidden: [], moved: {}, sketches: [] }).report).toBeUndefined();
+  });
+  it('Luftlinien-Ringe: nur bei der Erreichbarkeit, nur wenn an, zählen beim Vergleich', () => {
+    expect(normalizeSheet(sh({ rings: true })).rings).toBe(true);
+    expect('rings' in normalizeSheet(sh({ rings: false }))).toBe(false);
+    expect('rings' in normalizeSheet(sh({ view: 'routes', rings: true }))).toBe(false);
+    expect(sameSheet(sh({ rings: true }), sh({}))).toBe(false);
+    expect(sameSheet(sh({ rings: false }), sh({}))).toBe(true);
+    expect(sheetFromState('reach', 'walk', all, layers, true).rings).toBe(true);
+    expect(sheetFromState('network', 'walk', all, layers, true).rings).toBeUndefined();
   });
   it('Reichweite zu Fuß und mit dem Rad stehen nebeneinander, sortiert nach Ansicht', () => {
     let list = upsertSheet([], sh({ view: 'network' }));

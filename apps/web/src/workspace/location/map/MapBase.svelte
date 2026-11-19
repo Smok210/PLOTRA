@@ -5,7 +5,7 @@
   // Straßenbreiten in Metern, mit Mindestbreite in Pixeln, damit das Netz auch weit herausgezoomt trägt.
   import { STREET_MIN_PX, STREET_WIDTH, type BasePaths } from '../../../lib/workspace/siteMapDraw';
 
-  let { paths, k, faded = false }: { paths: BasePaths; k: number; faded?: boolean } = $props();
+  let { paths, k, faded = false, contours = true }: { paths: BasePaths; k: number; faded?: boolean; contours?: boolean } = $props();
 
   const px = (m: number, min: number) => Math.max(min, m * k);
 </script>
@@ -16,6 +16,11 @@
     <path d={w.d} class="m-water-l" stroke-width={px(w.width, 1)} vector-effect="non-scaling-stroke" />
   {/each}
   <path d={paths.water} class="m-water" vector-effect="non-scaling-stroke" />
+  <!-- weiße Straßen wie in der Mapbox-Karte: erst alle Kanten (1 px breiter je Seite), dann die Flächen darüber, damit sich
+       Kreuzungen ohne Kantenstrich verbinden -->
+  {#each paths.streets as s (s.cls)}
+    <path d={s.d} class="m-st-case" stroke-width={px(STREET_WIDTH[s.cls], STREET_MIN_PX[s.cls]) + 2} vector-effect="non-scaling-stroke" />
+  {/each}
   {#each paths.streets as s (s.cls)}
     <path d={s.d} class="m-st m-st-{s.cls}" stroke-width={px(STREET_WIDTH[s.cls], STREET_MIN_PX[s.cls])} vector-effect="non-scaling-stroke" />
   {/each}
@@ -26,7 +31,7 @@
   {#if paths.rail}
     <path d={paths.rail} class="m-rail" vector-effect="non-scaling-stroke" />
   {/if}
-  <path d={paths.buildings} class="m-b" vector-effect="non-scaling-stroke" />
+  <path d={paths.buildings} class="m-b" class:m-b-flat={!contours} vector-effect="non-scaling-stroke" />
   <path d={paths.trees} class="m-tree" />
   <path d={paths.plot} class="m-plot" />
 </g>

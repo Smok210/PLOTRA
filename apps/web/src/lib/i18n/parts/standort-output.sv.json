@@ -22,7 +22,6 @@
  "Go to Massing": "Till ”Volymer”",
  "Green corridor without name": "Grönstråk utan namn",
  "Hide in 3D": "Dölj i 3D",
- "In the report": "I rapporten",
  "Isometric, not to scale": "Isometrisk, ej skalenlig",
  "Location tool": "Platsverktyg",
  "Main axes at the site": "Huvudaxlar vid tomten",
@@ -40,7 +39,6 @@
  "Restore original course": "Återställ ursprunglig sträckning",
  "Rings": "Ringar",
  "Show again": "Visa igen",
- "Show this view in the 3D scene": "Visa denna vy i 3D-scenen",
  "Sketches are hidden in the layer stack. Switch to another view to draw.": "Skisser är dolda i lagren. Byt vy för att rita.",
  "Stop": "Hållplats",
  "Suggested axes and green corridors are edited in the view Network & structure.": "Föreslagna axlar och grönstråk redigeras i vyn ”Nät och struktur”.",
@@ -63,7 +61,7 @@
  "Contour line": "Höjdkurva",
  "Planning map layer": "Kartlager planering",
  "Further destination": "Ytterligare mål",
- "up to {list} m": "upp till {list} m",
  "Water; terrain model is loading": "Vatten; terrängmodellen laddas",
- "Water; nearly flat terrain (height difference {a})": "Vatten; nästan plan terräng (höjdskillnad {a})"
+ "Water; nearly flat terrain (height difference {a})": "Vatten; nästan plan terräng (höjdskillnad {a})",
+ "Straight line up to {list} m": "Fågelvägen upp till {list} m"
 }

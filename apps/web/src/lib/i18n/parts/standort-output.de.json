@@ -22,7 +22,6 @@
  "Go to Massing": "Zu „Baukörper“",
  "Green corridor without name": "Grünzug ohne Namen",
  "Hide in 3D": "In 3D ausblenden",
- "In the report": "Im Bericht",
  "Isometric, not to scale": "Isometrisch, ohne Maßstab",
  "Location tool": "Standort-Tool",
  "Main axes at the site": "Hauptachsen am Grundstück",
@@ -40,7 +39,6 @@
  "Restore original course": "Ursprünglichen Verlauf wiederherstellen",
  "Rings": "Ringe",
  "Show again": "Wieder einblenden",
- "Show this view in the 3D scene": "Diese Ansicht in der 3D-Szene zeigen",
  "Sketches are hidden in the layer stack. Switch to another view to draw.": "In den Schichten sind Skizzen ausgeblendet. Zum Zeichnen eine andere Ansicht wählen.",
  "Stop": "Haltestelle",
  "Suggested axes and green corridors are edited in the view Network & structure.": "Vorgeschlagene Achsen und Grünzüge bearbeiten Sie in der Ansicht „Netz & Struktur“.",
@@ -63,7 +61,7 @@
  "Contour line": "Höhenlinie",
  "Planning map layer": "Kartenbild Planungsrecht",
  "Further destination": "Weiteres Ziel",
- "up to {list} m": "bis {list} m",
  "Water; terrain model is loading": "Wasser; Geländemodell wird geladen",
- "Water; nearly flat terrain (height difference {a})": "Wasser; nahezu ebenes Gelände (Höhenunterschied {a})"
+ "Water; nearly flat terrain (height difference {a})": "Wasser; nahezu ebenes Gelände (Höhenunterschied {a})",
+ "Straight line up to {list} m": "Luftlinie bis {list} m"
 }

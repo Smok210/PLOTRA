@@ -24,16 +24,19 @@
 </script>
 
 <script lang="ts">
+  import { MAP_PALETTE } from '../../lib/mapPalette';
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
-  // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, gewähltes Ziel, Werkzeug, Scan-Lauf) und zeichnet als SVG:
+  // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
   //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
   //   – darüber eine Bildschirmebene (nur verschoben, Koordinaten x·k / −y·k), damit Linien, Pfeile, Pins und Schrift bei
   //     jedem Zoom scharf und gleich groß bleiben. Beim Verschieben ändert sich nur das transform-Attribut.
-  //   – fünf Ansichten wie im Mockup (Dok. 59): Erreichbarkeit, Wege, Netz & Struktur, Schichten, Umgebungs-Scan.
+  //   – vier Ansichten (Dok. 59): Erreichbarkeit (zuschaltbar mit Luftlinien-Ringen 250 / 500 / 1000 m), Wege,
+  //     Netz & Struktur, Schichten. Der frühere „Umgebungs-Scan“ ist keine eigene Ansicht mehr (Entscheidung 19.11.2026).
   // Bedienung: Ziehen verschiebt, Mausrad/Zwei-Finger-Geste zoomt, Knöpfe +/−/Einpassen, Pfeiltasten/+/−/0 per Tastatur.
   // Anfangs eingepasst auf die größte Isochrone der gewählten Fortbewegung (15 min zu Fuß / 6 min Rad). Ebenen über dem Plan kommen über `overlay` (SVG, Bildschirmebene)
   // und `hud` (HTML) und erreichen die Umrechnung über das Argument oder getLocationMap().
-  // Ohne Plan, solange gerechnet wird, läuft der Umgebungs-Scan als Ladeanzeige (`loading` erzwingt das).
+  // Ladeanzeige: solange der Plan geladen oder gerechnet wird, laufen Ringe und Radarstrahl um das Grundstück („Umgebung wird
+  // kartiert …“) – ohne Plan in der Mitte, beim Neuberechnen über dem bisherigen Plan (`loading` erzwingt die Anzeige).
   import { onDestroy, setContext, untrack, type Snippet } from 'svelte';
   import { siteMap, viewLabel, viewCaption, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
   import type { MapPoi, SiteMap, TravelMode } from '../../lib/workspace/siteMapTypes';
@@ -56,6 +59,9 @@
     poisInReach,
     routeFor,
     textWidth,
+    AIR_RINGS,
+    ringLabel,
+    MAP_GROUP_COLOR,
     type Box,
     type PlacedLabel
   } from '../../lib/workspace/siteMapDraw';
@@ -79,9 +85,9 @@
   interface Props {
     /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
     map?: SiteMap | null;
-    /** Ladeanzeige erzwingen (Umgebungs-Scan mit endlos drehendem Strahl) */
+    /** Ladeanzeige erzwingen (Ringe mit endlos umlaufendem Radarstrahl) */
     loading?: boolean;
-    /** ohne Bedienung und Animation (Blattexport); Scan zeigt alle Ziele */
+    /** ohne Bedienung und Animation (Blattexport) */
     still?: boolean;
     /** feste Größe (px), sonst füllt der Plan sein Elternelement */
     width?: number;
@@ -95,8 +101,6 @@
     overlay?: Snippet<[LocationMapApi]>;
     /** HTML über dem Plan (z. B. Texteingabe der Skizzen) */
     hud?: Snippet<[LocationMapApi]>;
-    /** Fortschritt des Scans (0–1), z. B. für die Zählung in der rechten Spalte */
-    onscan?: (fraction: number) => void;
     /** Untertitel der Ebene „Planungsrecht“; Standard aus der Standortanalyse (§ 30/34/35) */
     planningNote?: string;
     /** Ansicht statt siteMap.view (Blattexport je Ansicht) */
@@ -108,6 +112,10 @@
     groups?: PoiGroup[];
     sheets?: LayerSheet[];
     selected?: string | null;
+    /** Luftlinien-Ringe in der Erreichbarkeit statt siteMap.airRings (Berichtsblätter) */
+    rings?: boolean;
+    /** Gebäudekonturen statt siteMap.contours (Blattexport) */
+    contours?: boolean;
   }
   let {
     map: mapProp = undefined,
@@ -117,19 +125,19 @@
     height,
     caption = false,
     controls = true,
-    // ohne Vorgabe entscheidet die Breite des Plans (nicht des Fensters): unter LEGEND_OPEN_MIN_W startet die Legende
-    // eingeklappt (Telefon, Tablet, schmale Mittelspalte), sonst verdeckt sie einen Großteil des Plans
+    // ohne Vorgabe startet die Legende eingeklappt (einzeilige Vorschau der ersten Zeichen, Vereinfachung 19.11.2026)
     legendOpen = $bindable<boolean | undefined>(undefined),
     overlay,
     hud,
-    onscan,
     planningNote,
     view: viewProp = undefined,
     fixed = undefined,
     mode: modeProp = undefined,
     groups: groupsProp = undefined,
     sheets: sheetsProp = undefined,
-    selected: selectedProp = undefined
+    selected: selectedProp = undefined,
+    rings: ringsProp = undefined,
+    contours: contoursProp = undefined
   }: Props = $props();
 
   const pid = $props.id();
@@ -137,13 +145,19 @@
 
   /* ---------------- Daten ---------------- */
   const m = $derived(mapProp !== undefined ? mapProp : siteMap.map);
+  /** Ladeanzeige ohne Plan: erster Abruf bzw. erste Berechnung */
   const busy = $derived(loading || (!m && (siteMap.status === 'loading' || siteMap.status === 'running' || siteMap.status === 'idle')));
-  const view = $derived<MapView>(busy ? 'scan' : (viewProp ?? siteMap.view));
+  /** Neuberechnung mit sichtbarem bisherigem Plan (nur der Live-Plan im Schritt, nicht Vorschau oder Blattexport) */
+  const computing = $derived(!busy && !!m && !still && mapProp === undefined && siteMap.status === 'running');
+  const view = $derived<MapView>(viewProp ?? siteMap.view);
   const mode = $derived(modeProp ?? siteMap.mode);
   const reach = $derived(m?.reach[mode]);
   const groups = $derived(groupsProp ?? siteMap.groups);
   const sheets = $derived(sheetsProp ?? siteMap.sheets);
   const selectedId = $derived(selectedProp !== undefined ? selectedProp : siteMap.selectedPoi);
+  /** Luftlinien-Ringe: Zuschaltung der Erreichbarkeit */
+  const showContours = $derived(contoursProp ?? siteMap.contours);
+  const showRings = $derived(view === 'reach' && !!m && (ringsProp ?? siteMap.airRings));
   const edited = $derived(m ? applyEdits(m.structure, siteMap.edits) : { axes: [], corridors: [] });
   const poiById = $derived(new Map((m?.pois ?? []).map((p) => [p.id, p])));
   const selected = $derived(selectedId ? (poiById.get(selectedId) ?? null) : null);
@@ -217,9 +231,7 @@
   let fittedMode: TravelMode | '' = '';
 
   const kMin = $derived(kMinFor(m, W, H));
-  /** ab dieser Planbreite (px) ist die Legende anfangs aufgeklappt */
-  const LEGEND_OPEN_MIN_W = 720;
-  const legendShown = $derived(legendOpen ?? W >= LEGEND_OPEN_MIN_W);
+  const legendShown = $derived(legendOpen ?? false);
   /** Legende der Schichten-Ansicht (unten rechts, s. MapLegend .right: right 12 px, bottom 32 px) – der Stapel hält sie frei */
   let legendW = $state(0);
   let legendH = $state(0);
@@ -419,6 +431,8 @@
     const o: Box[] = [];
     if (plotBox) o.push({ x: plotBox.x * k - 4, y: -(plotBox.y + plotBox.h) * k - 4, w: plotBox.w * k + 8, h: plotBox.h * k + 8 });
     if (showPlotPin) o.push(pinBox(plotPin.x, plotPin.y, PLOT_PIN_S));
+    // Beschriftung der Luftlinien-Ringe: Pins und Minutenbeschriftung weichen ihr aus
+    if (showRings) for (const r of AIR_RINGS) o.push(ringLabel(r, k, `${formatNumber(r, 0)} m`).box);
     return o;
   });
 
@@ -452,9 +466,10 @@
   });
 
   /**
-   * Pins der Ansicht ohne Überlappung im Bildraum. Wichtigkeit: gewählt, nächstes Ziel je Kategorie (immer voll), dann Ziele
-   * in der mittleren Reichweite (10 min zu Fuß / 4 min Rad), dann der Rest nach Netzentfernung. Wer keinen freien Platz hat,
-   * wird ein kleiner Punkt. Höchstzahl nach Fläche, gezählt im sichtbaren Ausschnitt; Hineinzoomen zeigt mehr.
+   * Pins der Ansicht ohne Überlappung im Bildraum (Vereinfachung 19.11.2026: ruhigere Ziele). Pin wird nur das gewählte Ziel
+   * und das nächste Ziel je Kategorie der aktiven Themen (dieselben Zeilen wie die Zielliste rechts); alle übrigen Ziele in
+   * Reichweite stehen als kleiner Punkt in der Themenfarbe. Reihenfolge: gewählt, nächstes je Kategorie, dann Ziele in der
+   * mittleren Reichweite (10 min zu Fuß / 4 min Rad), dann der Rest nach Netzentfernung – so verdrängt kein Punkt einen Pin.
    */
   const pins = $derived.by((): { items: PinItem[]; dots: PinItem[] } => {
     if (!m || !reach || (view !== 'reach' && view !== 'routes')) return { items: [], dots: [] };
@@ -479,7 +494,8 @@
       reserved,
       hard: isoLabels.map((l) => l.box),
       view: viewBox,
-      max: view === 'reach' ? Math.max(14, Math.min(48, Math.round((W * H) / 22000))) : undefined,
+      // nur das gewählte und das nächste Ziel je Kategorie dürfen Pin werden; alles andere bleibt Punkt
+      pinnable: (i) => list[i].id === selected?.id || nearest.has(list[i].id),
       // erzwungen: das gewählte Ziel; in „Wege“ alle Wegziele (jede Beschriftung braucht ihren Pin, dichte rücken seitlich);
       // in „Erreichbarkeit“ das nächste je Kategorie – auf kleinen Flächen (Telefon) nur vorrangig, nicht erzwungen
       keep: (i) => list[i].id === selected?.id || view === 'routes' || (view === 'reach' && W * H >= 300000 && nearest.has(list[i].id))
@@ -546,16 +562,11 @@
     );
     return pl[0] ? { ...pl[0], text } : null;
   });
-  const scanPois = $derived((m?.pois ?? []).filter((p) => groups.includes(p.group)));
-
-  /** Scan-Fortschritt an den Speicher (rechte Spalte zählt mit) – nur der Live-Plan, nicht Vorschau oder Blattexport */
-  function scanProgress(f: number) {
-    if (!still && mapProp === undefined) siteMap.scanProgress = f;
-    onscan?.(f);
-  }
 
   /* ---------------- Tooltip ---------------- */
   let hover = $state<PinItem | null>(null);
+  /** Abstand des Tooltips über der Spitze: Pinkopf (38 px) oder Punkt (10 px) */
+  const hoverOff = $derived(hover && pins.dots.some((d) => d.poi.id === hover!.poi.id) ? 10 : 38);
   const hoverText = $derived.by(() => {
     if (!hover || !reach) return null;
     const p = hover.poi;
@@ -566,7 +577,9 @@
   });
 
   /* ---------------- Texte ---------------- */
-  const cap = $derived(busy ? { title: t('Scanning the surroundings…'), text: '' } : { title: viewLabel(view), text: viewCaption(view, mode) });
+  const cap = $derived(busy ? { title: t('Mapping the surroundings…'), text: '' } : { title: viewLabel(view), text: viewCaption(view, mode) });
+  /** Ringe der Ladeanzeige ohne Plan: 1-km-Ring auf gut ein Drittel der kürzeren Seite, Platz für die Beschriftung oben */
+  const kIdle = $derived(Math.min(W, H) / 2900);
   const emptyText = $derived.by(() => {
     if (m || busy) return null;
     if (siteMap.reason === 'no-plot') return t('Draw the site boundary first to analyse the surroundings.');
@@ -585,6 +598,20 @@
   bind:clientHeight={ch}
   style:width={width ? `${width}px` : undefined}
   style:height={height ? `${height}px` : undefined}
+  style:--map-ground={MAP_PALETTE.ground}
+  style:--map-road={MAP_PALETTE.road}
+  style:--map-road-edge={MAP_PALETTE.roadEdge}
+  style:--map-green={MAP_PALETTE.green}
+  style:--map-area={MAP_PALETTE.area}
+  style:--map-water={MAP_PALETTE.water}
+  style:--map-water-edge={MAP_PALETTE.waterEdge}
+  style:--map-building={MAP_PALETTE.building}
+  style:--map-building-line={MAP_PALETTE.buildingLine}
+  style:--grp-edu={MAP_GROUP_COLOR.education}
+  style:--grp-sup={MAP_GROUP_COLOR.supply}
+  style:--grp-mob={MAP_GROUP_COLOR.mobility}
+  style:--grp-lei={MAP_GROUP_COLOR.leisure}
+  style:--grp-grn={MAP_GROUP_COLOR.green}
   role="application"
   aria-roledescription={t('Site analysis plan')}
   aria-label={t('Site analysis plan')}
@@ -617,11 +644,13 @@
             {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
-            <MapBase {paths} {k} faded={view === 'network' || view === 'scan'} />
+            <MapBase {paths} {k} faded={view === 'network'} contours={showContours} />
           </g>
           <g transform="translate({tx} {ty})">
             {#if view === 'reach' && reach}
               <ReachLayer {reach} {k} {selected} />
+              <!-- Luftlinien-Ringe über den Isochronenflächen: wo die Isochrone innerhalb des Rings bleibt, ist der Weg ein Umweg -->
+              {#if showRings}<ScanLayer {k} {uid} {still} />{/if}
             {:else if view === 'routes' && reach}
               <RoutesLayer
                 {reach}
@@ -649,8 +678,6 @@
                 {zoom}
                 pinned={Object.keys(siteMap.edits.moved)}
               />
-            {:else if view === 'scan'}
-              <ScanLayer pois={scanPois} {k} {uid} run={siteMap.scanRun} loop={busy} {still} onprogress={scanProgress} />
             {/if}
 
             <!-- Grundstück noch einmal über den Linien: die einzige violette Fläche bleibt immer voll sichtbar -->
@@ -690,11 +717,26 @@
       {:else if busy}
         <!-- Ladeanzeige ohne Plan: Ringe und Strahl um die Mitte -->
         <g transform="translate({W / 2} {H / 2})">
-          <ScanLayer pois={[]} k={Math.min(W, H) / 2400} {uid} loop {still} />
+          <ScanLayer k={kIdle} {uid} sweep {still} />
           <g class="pin plot" transform="translate(0 -4) scale({PLOT_PIN_S})" aria-hidden="true">
             <path d={PIN_PATH} class="pin-b" />
             <use href="#{uid}-i-loc" x="-7" y="-27" width="14" height="14" class="pin-i" />
           </g>
+        </g>
+      {/if}
+
+      {#if computing}
+        <!-- Neuberechnung: bisheriger Plan gedämpft, Ringe und Strahl um das Grundstück (Schichten: um die Mitte) -->
+        <g class="busy-veil" aria-hidden="true">
+          <rect width={W} height={H} class="veil" />
+          {#if view === 'layers'}
+            <g transform="translate({W / 2} {H / 2})"><ScanLayer k={kIdle} {uid} sweep /></g>
+          {:else}
+            <g transform="translate({tx} {ty})">
+              <ScanLayer {k} {uid} sweep />
+              <path d={plotD} class="m-plot" />
+            </g>
+          {/if}
         </g>
       {/if}
 
@@ -722,7 +764,7 @@
   {/if}
 
   {#if controls && m && !busy}
-    <MapLegend {view} {mode} {groups} {uid} sketches={siteMap.edits.sketches.length > 0}
+    <MapLegend {view} {mode} {uid} targets={groups.length > 0} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
       planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34')}
       bind:open={() => legendShown, (v) => (legendOpen = v)}
       bind:width={legendW}
@@ -731,7 +773,7 @@
   {/if}
 
   {#if hover && hoverText && !still && hover.poi.id !== selectedId}
-    <div class="lm-tip" role="tooltip" style:left="{hover.x + (hover.dx ?? 0) + tx}px" style:top="{hover.y + (hover.dy ?? 0) + ty - 38}px">
+    <div class="lm-tip" role="tooltip" style:left="{hover.x + (hover.dx ?? 0) + tx}px" style:top="{hover.y + (hover.dy ?? 0) + ty - hoverOff}px">
       <b>{hoverText.title}</b>
       {#if hoverText.title !== hoverText.cat}<span>{hoverText.cat}</span>{/if}
       {#if hoverText.sub}<span class="hk-num">{hoverText.sub}</span>{/if}
@@ -742,20 +784,30 @@
     <div class="lm-empty hk-float"><p>{emptyText}</p></div>
   {/if}
 
+  {#if (busy || computing) && !still}
+    <div class="lm-busy hk-float" class:first={busy} role="status">
+      <b>{t('Mapping the surroundings…')}</b>
+      {#if busy}<span>{t('Paths, destinations and buildings come from our own OpenStreetMap file. The first calculation takes a few seconds.')}</span>{/if}
+    </div>
+  {/if}
+
   {#if hud && m && !still}{@render hud(api)}{:else if m && !still && mapProp === undefined}<SketchEditor {api} part="hud" />{/if}
 </div>
 
 <style>
   /* Farben nur aus den Tokens (tokens.css, ui.css); fehlende Plantöne als Mischungen davon. Vier Farben, kein Orange. */
   .lm {
-    --m-ground: var(--flaeche);
-    --m-street: var(--kipp-aus);
-    --m-bldg: var(--linie-2);
-    --m-bldg-line: color-mix(in srgb, var(--linie-knopf) 65%, var(--grey-400));
-    --m-green: var(--green-150);
-    /* Wasser kühl blaugrau, klar vom Grün getrennt (Wasser ist im Plan eine Barriere, kein Park) */
-    --m-water: color-mix(in srgb, var(--grey-300) 60%, var(--blue-100));
-    --m-water-edge: color-mix(in srgb, var(--m-water) 70%, var(--grey-400));
+    /* Grundkarte wie die Mapbox-Karte der 3D-Szene: eine Farbquelle (lib/mapPalette.ts, als --map-* am Element gesetzt).
+       Weiße Straßen mit feiner Kante auf salbeigrauem Grund, Wasser blau mit kräftigerer Uferlinie (Barriere) */
+    --m-ground: var(--map-ground);
+    --m-street: var(--map-road);
+    --m-street-edge: var(--map-road-edge);
+    --m-bldg: var(--map-building);
+    --m-bldg-line: var(--map-building-line);
+    --m-green: var(--map-green);
+    --m-area: var(--map-area);
+    --m-water: var(--map-water);
+    --m-water-edge: var(--map-water-edge);
     --m-tree: color-mix(in srgb, var(--green-300) 70%, var(--green-200));
     --m-plot: var(--v-500);
     --m-halo: var(--m-ground);
@@ -767,12 +819,13 @@
     --m-surface: var(--ui-surface);
     --pin: var(--tinte);
     --pin-ink: var(--white);
-    --c-edu: var(--v-500);
-    --c-sup: var(--green-500);
-    --c-mob: var(--tinte);
-    --c-lei: var(--v-300);
-    /* Naherholung heller als Nahversorgung (green-500) – sonst in Streifen, Punkten und Chips nicht zu unterscheiden */
-    --c-grn: var(--green-300);
+    /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
+       A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
+    --c-edu: var(--grp-edu, var(--grey-500));
+    --c-sup: var(--grp-sup, var(--green-500));
+    --c-mob: var(--grp-mob, var(--tinte));
+    --c-lei: var(--grp-lei, var(--v-300));
+    --c-grn: var(--grp-grn, var(--green-300));
     /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
     --m-green-line: var(--green-400);
     /* Einfassung des Wegs zum Grün */
@@ -813,6 +866,7 @@
   :global(:root[data-theme='dark']) .lm {
     --m-ground: var(--g-800);
     --m-street: var(--g-900);
+    --m-street-edge: var(--g-900);
     --m-bldg: var(--g-700);
     --m-bldg-line: var(--g-600);
     --m-green: color-mix(in srgb, var(--g-700) 60%, var(--green-500));
@@ -842,11 +896,16 @@
   .lm :global(.base) { transition: opacity var(--ui-fast) var(--ui-ease); }
   .lm :global(.base.faded) { opacity: 0.5; }
   .lm :global(.m-green) { fill: var(--m-green); }
-  .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 0.8; }
-  .lm :global(.m-water-l) { fill: none; stroke: var(--m-water); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 1; }
+  .lm :global(.m-water-l) { fill: none; stroke: var(--m-water-edge); stroke-linecap: round; stroke-linejoin: round; }
   .lm :global(.m-st) { fill: none; stroke: var(--m-street); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-st-case) { fill: none; stroke: var(--m-street-edge, var(--m-street)); stroke-linecap: round; stroke-linejoin: round; }
+  /* Ebene Erschließung (Schichten): dort sind die Straßen der Inhalt, also dunkel statt weiß */
+  .lm :global(.m-st-access) { stroke: var(--m-bldg-line); }
   .lm :global(.m-bridge) { fill: none; stroke: var(--m-bldg-line); stroke-linecap: butt; }
   .lm :global(.m-rail) { fill: none; stroke: var(--m-bldg-line); stroke-width: 1.4; stroke-dasharray: 6 3; }
+  /* Gebäudekonturen aus: weiße Gebäude ohne Haarlinie, sie verschmelzen mit den weißen Straßen; es bleiben die Blöcke */
+  .lm :global(.m-b.m-b-flat) { stroke: none; }
   .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.6; stroke-linejoin: round; }
   .lm :global(.m-tree) { fill: var(--m-tree); }
   .lm :global(.m-plot) { fill: var(--m-plot); }
@@ -876,21 +935,25 @@
   .lm :global(.g-mob) { --c: var(--c-mob); }
   .lm :global(.g-lei) { --c: var(--c-lei); }
   .lm :global(.g-grn) { --c: var(--c-grn); }
+  /* Pin: heller Kopf (Fläche), dunkles Piktogramm, Rahmen in der Themenfarbe; darunter ein Halo gegen den Kartengrund */
   .lm :global(.pin) { cursor: pointer; outline: none; }
-  .lm :global(.pin-b) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1.2; }
-  .lm :global(.pin-i) { color: var(--pin-ink); }
-  .lm :global(.pin-s) { fill: var(--c); }
-  .lm :global(.pin-gap) { fill: var(--m-halo); }
+  .lm :global(.pin-h) { fill: none; stroke: var(--m-halo); stroke-width: 4.4; stroke-linejoin: round; }
+  .lm :global(.pin-b) { fill: var(--m-surface); stroke: var(--c, var(--pin)); stroke-width: 1.8; stroke-linejoin: round; }
+  .lm :global(.pin-i) { color: var(--m-ink); }
   .lm :global(.pin:hover .pin-b),
-  .lm :global(.pin:focus-visible .pin-b) { stroke: var(--m-accent); stroke-width: 2; }
-  /* gewählt: der Pin bleibt dunkel (violett gefüllt ist nur das Grundstück), ein violetter Ring 2 px außen um den Halo */
-  .lm :global(.pin.sel .pin-b) { stroke: var(--m-halo); stroke-width: 2; }
-  .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 6; stroke-linejoin: round; }
+  .lm :global(.pin:focus-visible .pin-b) { stroke-width: 2.6; }
+  .lm :global(.pin:focus-visible .pin-h) { stroke: var(--m-accent-soft); stroke-width: 7; }
+  /* gewählt: Kopf bleibt hell (violett gefüllt ist nur das Grundstück), ein violetter Ring außen um den Halo */
+  .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 7.5; stroke-linejoin: round; }
   .lm :global(.pin.plot) { cursor: default; pointer-events: none; }
-  .lm :global(.pin.plot .pin-b) { fill: var(--m-plot); }
+  .lm :global(.pin.plot .pin-b) { fill: var(--m-plot); stroke: var(--m-halo); stroke-width: 1.2; }
   .lm :global(.pin.plot .pin-i) { color: var(--white); }
-  .lm :global(.pin-dot) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1; }
-  .lm :global(.pin-lead) { stroke: var(--pin); stroke-width: 1; opacity: 0.7; }
+  /* weiteres Ziel: kleiner Punkt in der Themenfarbe mit feinem Halo */
+  .lm :global(.pin-dot) { fill: var(--c, var(--pin)); stroke: var(--m-halo); stroke-width: 1; }
+  .lm :global(.pin-dot-g) { cursor: pointer; }
+  .lm :global(.pin-dot-hit) { fill: transparent; stroke: none; }
+  .lm :global(.pin-dot-g:hover .pin-dot) { stroke: var(--m-ink); stroke-width: 1.2; }
+  .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
   .lm :global(.iso) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
@@ -936,19 +999,15 @@
   .lm :global(.plan-hatch) { fill: none; stroke: var(--m-accent); opacity: 0.45; }
   .lm :global(.plan-area) { opacity: 0.55; }
 
-  /* ---------- Scan ---------- */
-  .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1; stroke-dasharray: 3 4; }
+  /* ---------- Luftlinien-Ringe und Ladeanzeige ---------- */
+  /* Ring: fein gepunktet in Tinte 2 – klar von der Isochrone (kräftiger, lang gestrichelt) getrennt */
+  .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1.1; stroke-dasharray: 2 4; stroke-linecap: round; }
+  .lm :global(.t-lab.ring-t) { font-family: var(--font-family-mono); font-size: 11px; font-weight: 500; fill: var(--m-ink2); }
   .lm :global(.sweep-s0) { stop-color: var(--m-accent); stop-opacity: 0.02; }
   .lm :global(.sweep-s1) { stop-color: var(--m-accent); stop-opacity: 0.18; }
   .lm :global(.sweep-l) { stroke: var(--m-accent); stroke-width: 1.5; }
-  .lm :global(.dot) { fill: var(--c); stroke: var(--m-halo); stroke-width: 1.5; transition: opacity 0.25s; }
-  .lm :global(.dot.off) { opacity: 0; }
-  .lm :global(.ripple) { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: 0; }
-  .lm :global(.ripple.go) { animation: lm-rip 1s ease-out; }
-  @keyframes -global-lm-rip {
-    0% { opacity: 0.9; r: 4px; }
-    100% { opacity: 0; r: 18px; }
-  }
+  .lm :global(.busy-veil) { pointer-events: none; }
+  .lm :global(.veil) { fill: var(--m-ground); opacity: 0.55; }
 
   /* ---------- Schichten ---------- */
   .lm :global(.sheet-bg) { fill: var(--m-surface); opacity: 0.94; }
@@ -1066,14 +1125,41 @@
   .lm-empty p {
     margin: 0;
   }
+  /* „Umgebung wird kartiert …“: oben mittig über den Ringen, ohne Plan mit kurzer Erklärung */
+  .lm-busy {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    max-width: min(380px, calc(100% - 32px));
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lm-busy b {
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .lm-busy span {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.4;
+  }
+  .lm-busy.first {
+    top: 16px;
+  }
   @media (max-width: 600px) {
     .lm-cap span {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .lm :global(.ripple.go) { animation: none; }
-    .lm :global(.dot) { transition: none; }
     .lm :global(.base) { transition: none; }
   }
 </style>

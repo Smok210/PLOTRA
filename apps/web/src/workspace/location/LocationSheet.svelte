@@ -2,15 +2,17 @@
   // Standort-Tool (Dok. 59, Nutzerentscheidung 18.11.2026): Blatt des Schritts „Standort“. Deckt die Szene ab wie das
   // Grundriss-Blatt (PlanSheet): rechts neben dem Schrittpanel, kein Inspektor. Mitte der 2D-Analyseplan (LocationMap),
   // rechts die Kennzahlen (LocationDetails, Reiter „Ansicht“ | „Steckbrief“). Schmale Blätter: Plan in voller Breite,
-  // Kennzahlen als Schublade von unten. Solange gerechnet wird, steht der Umgebungs-Scan als Ladeanzeige im Plan.
+  // Kennzahlen als Schublade von unten. Solange geladen oder gerechnet wird, zeigt der Plan selbst die Ladeanzeige (Ringe
+  // 250 / 500 / 1000 m mit umlaufendem Strahl, „Umgebung wird kartiert …“ – LocationMap).
   import Spinner from '../../components/ui/Spinner.svelte';
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import LocationMap from './LocationMap.svelte';
   import LocationDetails from './LocationDetails.svelte';
+  import OutputMenu from './OutputMenu.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, viewLabel, viewCaption, type MapView } from '../../lib/workspace/siteMap.svelte';
+  import { siteMap, viewLabel, viewCaption } from '../../lib/workspace/siteMap.svelte';
   import { notify } from '../../lib/stores/ui';
   import { t, intlLocale } from '../../lib/i18n/index.svelte';
 
@@ -18,7 +20,7 @@
   const canEdit = $derived(!ws.readOnly && siteMap.canEdit);
   const map = $derived(siteMap.map);
   const st = $derived(siteMap.status);
-  /** noch kein Plan, aber er kommt: Scan als Ladeanzeige */
+  /** noch kein Plan, aber er kommt: der Plan zeigt die Ladeanzeige */
   const waiting = $derived(!map && (st === 'idle' || st === 'loading' || st === 'running'));
   /** Plan zu sehen, aber nicht der des aktuellen Grundstücks: der Server liefert den zuletzt berechneten Plan des Projekts,
    *  wenn der für dieses Grundstück fehlt (Rechnung fehlgeschlagen, keine Kartendaten, kein Grundstück) */
@@ -32,22 +34,6 @@
     if (siteMap.selectedPoi) detailsOpen = true;
   });
 
-  // erster fertiger Plan, während der Scan offen ist: Scan einmal mit den echten Zielen abspielen
-  let hadMap = !!siteMap.map;
-  $effect(() => {
-    const has = !!map;
-    if (has && !hadMap && siteMap.view === 'scan') siteMap.rescan();
-    hadMap = has;
-  });
-
-  function sheet(v: MapView) {
-    if (siteMap.requestSheet) siteMap.requestSheet(v);
-    else notify.info(t('The sheet export is not connected yet.'));
-  }
-  function show3d(v: MapView) {
-    if (siteMap.showIn3d) siteMap.showIn3d(v);
-    else notify.info(t('Showing in 3D is not connected yet.'));
-  }
   function openProfile() {
     siteMap.detailTab = 'profile';
     detailsOpen = true;
@@ -104,11 +90,8 @@
       {#if canEdit && !updating}
         <IconButton size="small" icon="refresh" label={t('Recalculate')} description={t('Recalculate the analysis plan from the current plot and map data')} onclick={recalc} />
       {/if}
-      <IconButton size="small" icon="cube" label={t('Show in 3D')} description={t('Put this view into the 3D scene')} onclick={() => show3d(siteMap.view)} />
-      {#if canEdit}
-        <!-- Berichtsblätter gehören zum Projekt (Server): nur mit Schreibrecht -->
-        <IconButton size="small" icon="print" label={t('Add as report sheet')} description={t('A3 landscape with legend, scale and sources (SVG and PDF)')} onclick={() => sheet(siteMap.view)} />
-      {/if}
+      <!-- Ausgabe nur hier (Berichtsblatt, SVG, 3D): ein Menü statt Symbolknöpfen und Block in der rechten Spalte -->
+      <OutputMenu />
     {/if}
     <span class="details-toggle" class:hidden={solo}>
       <IconButton size="small" icon="panel" label={detailsOpen ? t('Hide key figures') : t('Show key figures')} pressed={detailsOpen} selected={detailsOpen} onclick={() => (detailsOpen = !detailsOpen)} />
@@ -141,30 +124,9 @@
 
   <div class="content" class:details-open={detailsOpen} class:solo>
     <div class="plan">
-      {#if map}
+      {#if map || waiting}
+        <!-- ohne Plan läuft darin die Ladeanzeige (Ringe und Strahl um die Mitte, „Umgebung wird kartiert …“) -->
         <LocationMap />
-      {:else if waiting}
-        <!-- Umgebungs-Scan als Ladeanzeige: Ringe 250 / 500 / 1000 m, Strahl läuft um, das Grundstück in der Mitte -->
-        <div class="state-box" role="status">
-          <svg class="radar" viewBox="-110 -110 220 220" aria-hidden="true">
-            <defs>
-              <radialGradient id="loc-sweep" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox">
-                <stop offset="0" stop-color="var(--v-500)" stop-opacity="0.02" />
-                <stop offset="1" stop-color="var(--v-500)" stop-opacity="0.18" />
-              </radialGradient>
-            </defs>
-            <circle r="100" class="ring" />
-            <circle r="50" class="ring" />
-            <circle r="25" class="ring" />
-            <g class="sweep">
-              <path d="M0 0 L0 -100 A100 100 0 0 1 70.7 -70.7 Z" fill="url(#loc-sweep)" />
-              <path d="M0 0 L70.7 -70.7" class="sweep-l" />
-            </g>
-            <path d="M-6 -5 6 -6 7 5 -5 6Z" class="plot" />
-          </svg>
-          <strong>{t('Scanning the surroundings…')}</strong>
-          <span>{t('Paths, destinations and buildings come from our own OpenStreetMap file. The first calculation takes a few seconds.')}</span>
-        </div>
       {:else if st === 'unavailable'}
         <div class="state-box">
           <Icon name="step-location" size={28} strokeWidth={1.4} />
@@ -377,39 +339,6 @@
   .state-box > :global(.btn) {
     margin-top: 6px;
   }
-  .radar {
-    width: min(260px, 60%);
-    height: auto;
-    margin-bottom: 6px;
-    overflow: visible;
-  }
-  .ring {
-    fill: none;
-    stroke: var(--tinte-2);
-    stroke-width: 0.8;
-    stroke-dasharray: 3 4;
-  }
-  .plot {
-    fill: var(--v-500);
-  }
-  .sweep-l {
-    stroke: var(--v-500);
-    stroke-width: 1.2;
-  }
-  .sweep {
-    transform-origin: 0 0;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .sweep {
-      animation: loc-sweep 2.4s linear infinite;
-    }
-  }
-  @keyframes loc-sweep {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   /* schmales Blatt: Plan in voller Breite, Kennzahlen als Schublade von unten (Knopf in der Kopfzeile) */
   @container loc-sheet (max-width: 820px) {
     .caption {

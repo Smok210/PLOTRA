@@ -1,11 +1,14 @@
 <script lang="ts">
-  // Standort-Tool (Dok. 59): linke Spalte im Schritt „Standort“ – Ansicht, Themen, Fortbewegung, Skizzieren.
+  // Standort-Tool (Dok. 59, Vereinfachung 19.11.2026): linke Spalte im Schritt „Standort“ – nur, was in der gewählten Ansicht
+  // wirkt: Ansicht (Erreichbarkeit mit zuschaltbaren Luftlinien-Ringen; Netz & Struktur mit „Vorschläge bearbeiten“),
+  // Themen und Fortbewegung (nur Erreichbarkeit und Wege), darunter Skizzieren. Die Schichten haben ihre Ebenen rechts.
   // Bausteine wie in den übrigen Schrittpanels: Gruppentitel (.hk-group-title), Segmentschalter, Symbolknöpfe mit Tooltip.
-  // Die Fortbewegung wirkt nur in Erreichbarkeit und Wege; sonst bleibt der Schalter sichtbar, aber gedämpft.
+  // Themenchips tragen die Themenfarbe als Punkt – die Legende des Plans wiederholt sie nicht.
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap, MAP_VIEWS, POI_GROUPS, VIEW_ICON, MODE_VIEWS, viewLabel, type MapTool } from '../../lib/workspace/siteMap.svelte';
   import { groupLabel } from '../../lib/workspace/siteAnalysis.svelte';
@@ -15,9 +18,8 @@
 
   const ws = getWorkspace();
   const canEdit = $derived(!ws.readOnly && siteMap.canEdit);
-  const modeActive = $derived(MODE_VIEWS.includes(siteMap.view));
-  // Themen wirken nicht auf die Schichten (dort zählen Nutzungen, Grün, Gelände)
-  const groupsActive = $derived(siteMap.view !== 'layers');
+  /** Themen und Fortbewegung wirken nur in Erreichbarkeit und Wege */
+  const targetView = $derived(MODE_VIEWS.includes(siteMap.view));
 
   const SKETCH: { kind: SketchKind; icon: string; label: () => string }[] = [
     { kind: 'arrow', icon: 'sketch-arrow', label: () => t('Draw arrow') },
@@ -29,7 +31,7 @@
   const toolHint = $derived(
     (
       {
-        select: t('Own arrows, lines, areas and notes go into the report sheet too.'),
+        select: t('Sketches also appear on the report sheet.'),
         arrow: t('Click the start and end point on the plan. Esc ends.'),
         line: t('Click the points of the line, double-click to finish. Esc ends.'),
         area: t('Click the corners of the area, double-click to close it. Esc ends.'),
@@ -62,35 +64,57 @@
         </li>
       {/each}
     </ul>
+    {#if siteMap.view !== 'layers'}
+      <!-- Gebäudekonturen aus: weiße Gebäude verschmelzen mit den weißen Straßen, es bleiben die Blöcke (Bildschirm und SVG-Blatt) -->
+      <div class="overlay">
+        <Toggle checked={siteMap.contours} label={t('Building outlines')} onchange={(on) => siteMap.setContours(on)} />
+      </div>
+    {/if}
+    {#if siteMap.view === 'reach'}
+      <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
+      <div class="overlay">
+        <Toggle checked={siteMap.airRings} label={t('Straight-line rings')} onchange={(on) => siteMap.setAirRings(on)} />
+        <p class="hint">{t('250 / 500 / 1,000 m around the site. Where the reach stays well inside a ring, paths make detours.')}</p>
+      </div>
+    {:else if siteMap.view === 'network' && canEdit}
+      <!-- Netz & Struktur: vorgeschlagene Achsen und Grünzüge verschieben oder ausblenden -->
+      <div class="overlay">
+        <div class="edit-row">
+          <Button variant="secondary" size="small" icon="pencil" selected={siteMap.tool === 'edit'} aria-pressed={siteMap.tool === 'edit'} onclick={() => pickTool('edit')}>{t('Edit suggestions')}</Button>
+          <Button variant="ghost" size="small" icon="undo" disabled={!editedAuto} onclick={() => siteMap.resetAuto()}>{t('Reset suggestions')}</Button>
+        </div>
+        {#if siteMap.tool === 'edit'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
+      </div>
+    {/if}
   </section>
 
-  <section class="grp" class:dim={!groupsActive} aria-labelledby="loc-groups">
-    <span id="loc-groups" class="hk-group-title">{t('Topics')}</span>
-    <div class="chips" role="group" aria-labelledby="loc-groups">
-      {#each POI_GROUPS as g (g)}
-        {@const on = siteMap.groups.includes(g)}
-        <button type="button" class="chip" class:on aria-pressed={on} style:--c={MAP_GROUP_COLOR[g]} onclick={() => siteMap.toggleGroup(g)}>
-          <i aria-hidden="true"></i>{groupLabel(g)}
-        </button>
-      {/each}
-    </div>
-    {#if !groupsActive}<p class="hint">{t('Topics have no effect on the layers.')}</p>{/if}
-  </section>
+  {#if targetView}
+    <section class="grp" aria-labelledby="loc-groups">
+      <span id="loc-groups" class="hk-group-title">{t('Topics')}</span>
+      <div class="chips" role="group" aria-labelledby="loc-groups">
+        {#each POI_GROUPS as g (g)}
+          {@const on = siteMap.groups.includes(g)}
+          <button type="button" class="chip" class:on aria-pressed={on} style:--c={MAP_GROUP_COLOR[g]} onclick={() => siteMap.toggleGroup(g)}>
+            <i aria-hidden="true"></i>{groupLabel(g)}
+          </button>
+        {/each}
+      </div>
+    </section>
 
-  <section class="grp" class:dim={!modeActive} aria-labelledby="loc-mode">
-    <span id="loc-mode" class="hk-group-title">{t('Travel mode')}</span>
-    <SegmentedControl
-      value={siteMap.mode}
-      label={t('Travel mode')}
-      stretch
-      options={[
-        { value: 'walk' as TravelMode, label: t('On foot'), icon: 'walk' },
-        { value: 'bike' as TravelMode, label: t('Bike'), icon: 'bike' }
-      ]}
-      onchange={(m) => siteMap.setMode(m)}
-    />
-    {#if !modeActive}<p class="hint">{t('Only affects reach and routes.')}</p>{/if}
-  </section>
+    <section class="grp" aria-labelledby="loc-mode">
+      <span id="loc-mode" class="hk-group-title">{t('Travel mode')}</span>
+      <SegmentedControl
+        value={siteMap.mode}
+        label={t('Travel mode')}
+        stretch
+        options={[
+          { value: 'walk' as TravelMode, label: t('On foot'), icon: 'walk' },
+          { value: 'bike' as TravelMode, label: t('Bike'), icon: 'bike' }
+        ]}
+        onchange={(m) => siteMap.setMode(m)}
+      />
+    </section>
+  {/if}
 
   {#if canEdit}
     <section class="grp" aria-labelledby="loc-sketch">
@@ -100,17 +124,13 @@
           <IconButton shape="square" size="medium" variant="secondary" icon={s.icon} label={s.label()} selected={siteMap.tool === s.kind} pressed={siteMap.tool === s.kind} onclick={() => pickTool(s.kind)} />
         {/each}
       </div>
-      <div class="edit-row">
-        <Button variant="secondary" size="small" icon="pencil" selected={siteMap.tool === 'edit'} aria-pressed={siteMap.tool === 'edit'} onclick={() => pickTool('edit')}>{t('Edit suggestions')}</Button>
-        <Button variant="ghost" size="small" icon="undo" disabled={!editedAuto} onclick={() => siteMap.resetAuto()}>{t('Reset suggestions')}</Button>
-      </div>
       {#if siteMap.selectedShape}
         <Button variant="ghost" size="small" icon="trash" onclick={() => {
           if (siteMap.selectedShape) siteMap.removeShape(siteMap.selectedShape);
           siteMap.selectedShape = null;
         }}>{t('Remove selected element')}</Button>
       {/if}
-      <p class="hint" aria-live="polite">{toolHint}</p>
+      {#if siteMap.tool !== 'edit'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
     </section>
   {/if}
 </div>
@@ -128,10 +148,6 @@
     flex-direction: column;
     gap: 8px;
     min-width: 0;
-  }
-  /* wirkt in dieser Ansicht nicht: bleibt bedienbar, tritt aber zurück */
-  .grp.dim > :global(:not(.hk-group-title):not(.hint)) {
-    opacity: 0.5;
   }
   .views {
     list-style: none;
@@ -176,6 +192,14 @@
   .chip:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 1px;
+  }
+  .overlay {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--linie-2);
   }
   .chips {
     display: flex;

@@ -7,7 +7,7 @@ import LocationMap from './LocationMap.svelte';
 import { siteMap, viewLabel, viewCaption, sheetLabel, MODE_VIEWS, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
 import { siteAnalysis, categoryLabel, groupLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
 import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type SiteMap, type TravelMode } from '../../lib/workspace/siteMapTypes';
-import { formatDetour, formatRoute, scanCounts, serializeMapSvg, SCAN_RINGS, topUses } from '../../lib/workspace/siteMapDraw';
+import { AIR_RINGS, airCounts, formatDetour, formatRoute, serializeMapSvg, topUses } from '../../lib/workspace/siteMapDraw';
 import {
   DEFAULT_PALETTE,
   buildSheetSvg,
@@ -97,8 +97,14 @@ export interface SheetState {
   mode: TravelMode;
   groups: PoiGroup[];
   sheets: LayerSheet[];
+  /** Luftlinien-Ringe 250 / 500 / 1000 m (nur Erreichbarkeit) */
+  rings?: boolean;
+  /** Gebäudekonturen im Plan (fehlt: an) */
+  contours?: boolean;
 }
-const liveState = (): SheetState => ({ mode: siteMap.mode, groups: siteMap.groups, sheets: siteMap.sheets });
+const liveState = (): SheetState => ({ mode: siteMap.mode, groups: siteMap.groups, sheets: siteMap.sheets, rings: siteMap.airRings, contours: siteMap.contours });
+/** Ringe wirken nur auf das Blatt der Erreichbarkeit */
+const ringsOn = (view: MapView, st: SheetState) => view === 'reach' && st.rings === true;
 
 /* ---------------- Plan zeichnen ---------------- */
 const cache = new Map<string, RenderedPlan>();
@@ -110,7 +116,7 @@ function cacheKey(map: SiteMap, view: MapView, st: SheetState) {
   // Schichten: nachgeladene Höhenlinien und Planungsbilder gehören zum Stand (sonst bliebe ein Plan ohne sie im Speicher)
   // (Stand des Höhenmodells statt nur „Linien ja/nein“: ein Blatt aus der Ladezeit darf nach einem Fehlschlag nicht bleiben)
   const extra = view === 'layers' ? [siteMapContext.terrainState(map.base.origin), siteMapContext.planningFor(siteMap.projectId, map.base.origin).map((r) => r.id)] : null;
-  return JSON.stringify([map.computedAt, map.base.origin, view, st.mode, st.groups, st.sheets, hidden, moved, sketches, siteAnalysis.analysis?.planning?.hint.paragraph, extra]);
+  return JSON.stringify([map.computedAt, map.base.origin, view, st.mode, st.groups, st.sheets, ringsOn(view, st), st.contours !== false, hidden, moved, sketches, siteAnalysis.analysis?.planning?.hint.paragraph, extra]);
 }
 
 /** `fn` ausführen, während die Planrand-Gruppen (`.furniture`) aus dem SVG genommen sind */
@@ -134,7 +140,7 @@ export function renderPlan(map: SiteMap, view: MapView, st: SheetState = liveSta
   const key = cacheKey(map, view, st);
   const hit = cache.get(key);
   if (hit) return hit;
-  const plan = sheetPlanView(map, view, st.mode, st.groups);
+  const plan = sheetPlanView(map, view, st.mode, st.groups, ringsOn(view, st));
   const host = document.createElement('div');
   // außerhalb des Bildschirms, aber sichtbar (sonst trügen alle Elemente „visibility:hidden“ in die Datei)
   host.style.cssText = `position:fixed;left:-${plan.wPx + 200}px;top:0;width:${plan.wPx}px;height:${plan.hPx}px;pointer-events:none;contain:strict;`;
@@ -144,7 +150,7 @@ export function renderPlan(map: SiteMap, view: MapView, st: SheetState = liveSta
   try {
     cmp = mount(LocationMap, {
       target: host,
-      props: { map, view, still: true, width: plan.wPx, height: plan.hPx, controls: false, caption: false, fixed: plan.fixed, mode: st.mode, groups: st.groups, sheets: st.sheets, selected: null }
+      props: { map, view, still: true, width: plan.wPx, height: plan.hPx, controls: false, caption: false, fixed: plan.fixed, mode: st.mode, groups: st.groups, sheets: st.sheets, rings: ringsOn(view, st), contours: st.contours !== false, selected: null }
     });
     flushSync();
     const svg = host.querySelector('svg');
@@ -192,6 +198,7 @@ export function sheetLegend(map: SiteMap, view: MapView, r: RenderedPlan, st: Sh
     items = [
       plot,
       { sym: 'iso', label: mode === 'walk' ? t('Reach on foot: {list} min', { list: ISO_MINUTES.walk.join(' / ') }) : t('Reach by bike: {list} min', { list: ISO_MINUTES.bike.join(' / ') }) },
+      ...(ringsOn(view, st) ? [{ sym: 'ring', label: ringsLabel() } as LegendItem] : []),
       ...groups.map((g): LegendItem => ({ sym: 'pin', label: groupLabel(g), color: P.groups[g] }))
     ];
   else if (view === 'routes')
@@ -210,7 +217,7 @@ export function sheetLegend(map: SiteMap, view: MapView, r: RenderedPlan, st: Sh
     if (s.corridors.length) items.push({ sym: 'corridor', label: t('Green corridor') });
     if (s.barriers.length) items.push({ sym: 'barrier', label: t('Barrier') });
     if (s.bridges.length) items.push({ sym: 'bridge', label: t('Bridge') });
-  } else if (view === 'layers')
+  } else
     items = [
       plot,
       { sym: 'conn', label: t('The site through all layers') },
@@ -218,9 +225,9 @@ export function sheetLegend(map: SiteMap, view: MapView, r: RenderedPlan, st: Sh
       ...(r.has?.contours ? [{ sym: 'contour', label: t('Contour line') } as LegendItem] : []),
       ...(r.has?.raster ? [{ sym: 'raster', label: t('Planning map layer') } as LegendItem] : r.has?.hatch ? [{ sym: 'hatch', label: t('Planning context (indicative)') } as LegendItem] : [])
     ];
-  else items = [plot, { sym: 'ring', label: t('Radius (straight line)') }, ...groups.map((g): LegendItem => ({ sym: 'dot', label: groupLabel(g), color: P.groups[g] }))];
-  // Ziele ohne Platz für einen Pin stehen im Plan als kleiner dunkler Punkt
-  if (r.has?.dots && (view === 'reach' || view === 'routes')) items.push({ sym: 'dot', label: t('Further destination'), color: P.ink });
+  // Pins: nächstes Ziel je Kategorie (Papier hat keine Themenchips – die Themenfarben stehen deshalb als Pinzeilen oben);
+  // alle übrigen Ziele als kleiner Punkt in der Themenfarbe (Zeichen hier neutral in Tinte 2)
+  if (r.has?.dots && (view === 'reach' || view === 'routes')) items.push({ sym: 'dot', label: t('Further destination'), color: P.ink2 });
   if (view !== 'layers') items.push(...sketchLegend(siteMap.edits.sketches, P, t('Own sketch')));
   return items;
 }
@@ -239,7 +246,14 @@ export function sheetFacts(map: SiteMap, view: MapView, st: SheetState = liveSta
       label: t('Destinations in {n} min', { n: b }),
       value: formatNumber(shown.filter((p) => (reach.poiNet[p.id] ?? Infinity) <= b * mpm(mode)).length, 0)
     }));
-    return [...bands, ...routes.slice(0, 9).map(({ r }) => ({ label: categoryLabel(r.category), value: formatRoute(r.minutes, r.length, formatNumber) }))];
+    // Luftlinien-Ringe: Ziele der gezeigten Themen je Ring (kumulativ, airCounts), eine Zeile direkt unter den Minutenbändern
+    const rings: { label: string; value: string }[] = [];
+    if (ringsOn(view, st)) {
+      const c = airCounts(map.pois, groups);
+      const sum = AIR_RINGS.map((_, k) => groups.reduce((a, g) => a + c[g][k], 0));
+      rings.push({ label: t('Straight line up to {list} m', { list: AIR_RINGS.map((r) => formatNumber(r, 0)).join(' / ') }), value: sum.map((n) => formatNumber(n, 0)).join(' / ') });
+    }
+    return [...bands, ...rings, ...routes.slice(0, 9).map(({ r }) => ({ label: categoryLabel(r.category), value: formatRoute(r.minutes, r.length, formatNumber) }))];
   }
   if (view === 'routes')
     return routes.slice(0, 14).map(({ r }) => ({ label: categoryLabel(r.category), value: `${formatRoute(r.minutes, r.length, formatNumber)} · ${formatDetour(r.detour, formatNumber)}` }));
@@ -271,12 +285,12 @@ export function sheetFacts(map: SiteMap, view: MapView, st: SheetState = liveSta
       ...(L.terrainRange !== undefined ? [{ label: t('Height difference'), value: `${formatNumber(L.terrainRange, 1)} m` }] : [])
     ];
   }
-  // Zählungen kumuliert (jeweils alle Ziele bis zum Radius, scanCounts): Kopfzeile „Im Umkreis · bis 250 / 500 / 1 000 m“
-  const counts = scanCounts(map.pois, groups);
-  return [
-    { label: t('In the surroundings'), value: t('up to {list} m', { list: SCAN_RINGS.map((r) => formatNumber(r, 0)).join(' / ') }) },
-    ...groups.map((g) => ({ label: groupLabel(g), value: counts[g].join(' / ') }))
-  ];
+  return [];
+}
+
+/** Legendenzeile der Luftlinien-Ringe: „Luftlinie 250 / 500 / 1.000 m“ */
+export function ringsLabel(): string {
+  return t('Straight line {list} m', { list: AIR_RINGS.map((r) => formatNumber(r, 0)).join(' / ') });
 }
 
 export function sheetSources(map: SiteMap, view?: MapView, sheets: LayerSheet[] = siteMap.sheets): string[] {

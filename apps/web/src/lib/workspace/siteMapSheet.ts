@@ -70,11 +70,19 @@ function grow(b: Rect, min: number): Rect {
   return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
 }
 
-/** Inhalt einer Ansicht (Planmeter), nach dem sich Maßstab und Mitte des Blatts richten; null = Schichten (ohne Maßstab) */
-export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], pois = map.pois): Rect | null {
+/** Rahmen der Luftlinien-Ringe (größter Ring 1000 m um den Schwerpunkt, mit Platz für die Beschriftung) */
+const RINGS_BOX: Rect = { x: -1050, y: -1050, w: 2100, h: 2100 };
+function union(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+/** Inhalt einer Ansicht (Planmeter), nach dem sich Maßstab und Mitte des Blatts richten; null = Schichten (ohne Maßstab).
+ *  `rings`: Luftlinien-Ringe in der Erreichbarkeit – der 1-km-Ring soll ganz aufs Blatt */
+export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], pois = map.pois, rings = false): Rect | null {
   if (view === 'layers') return null;
   const plot = map.base.plot;
-  if (view === 'scan') return { x: -1050, y: -1050, w: 2100, h: 2100 };
   if (view === 'routes') {
     const byId = new Map(pois.map((p) => [p.id, p]));
     const routes = map.reach[mode].routes.filter((r) => {
@@ -87,7 +95,8 @@ export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups
   const reach = view === 'network' ? map.reach.walk : map.reach[mode];
   const iso = [...reach.isochrones].sort((a, b) => b.minutes - a.minutes)[0];
   const b = bbox([plot, ...(iso?.rings ?? [])]);
-  return b ? grow(b, 600) : { x: -800, y: -800, w: 1600, h: 1600 };
+  const box = b ? grow(b, 600) : { x: -800, y: -800, w: 1600, h: 1600 };
+  return rings && view === 'reach' ? union(box, RINGS_BOX) : box;
 }
 
 export interface SheetPlanView {
@@ -100,11 +109,11 @@ export interface SheetPlanView {
   fixed?: { k: number; cx: number; cy: number };
 }
 /** Ausschnitt des Plans für das Blatt */
-export function sheetPlanView(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[]): SheetPlanView {
+export function sheetPlanView(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], rings = false): SheetPlanView {
   const f = SHEET_LAYOUT.frame;
   const wPx = Math.round(f.w / PX_MM);
   const hPx = Math.round(f.h / PX_MM);
-  const box = contentBox(map, view, mode, groups);
+  const box = contentBox(map, view, mode, groups, map.pois, rings);
   if (!box) return { scale: null, wPx, hPx };
   const scale = chooseScale(box);
   return { scale, wPx, hPx, fixed: { k: mmPerMetre(scale) / PX_MM, cx: box.x + box.w / 2, cy: box.y + box.h / 2 } };
@@ -181,18 +190,18 @@ export interface Palette {
 /** Werte der Tokens (ui.css / tokens.css) – Ersatz, wenn beim Export nichts aufgelöst werden kann (Tests, Server) */
 export const DEFAULT_PALETTE: Palette = {
   paper: '#ffffff',
-  ground: '#f3f5f4',
+  ground: '#f1f6f4',
   ink: '#16332f',
   ink2: '#4e6460',
   ink3: '#8a9a96',
   accent: '#5b4ba3',
   accentSoft: '#e6e0f4',
   line: '#dce4e1',
-  bldg: '#e5ece9',
-  bldgLine: '#a7b5b1',
+  bldg: '#ffffff',
+  bldgLine: '#b4c3be',
   green: '#3f9486',
   greenCase: '#2c7a6e',
-  groups: { education: '#5b4ba3', supply: '#2c7a6e', mobility: '#16332f', leisure: '#9c8ad0', green: '#3f9486' }
+  groups: { education: '#4e6460', supply: '#2c7a6e', mobility: '#16332f', leisure: '#9c8ad0', green: '#3f9486' }
 };
 
 /* ------------------------------------------------------------------ */
@@ -342,7 +351,8 @@ function legendSymbol(it: LegendItem, x: number, y: number, P: Palette): string 
     case 'air':
       return `<path d="M${x} ${mid}H${x2}" stroke="${c}" stroke-width="0.35" stroke-dasharray="0.6 1.2" fill="none"/>`;
     case 'pin':
-      return `<g transform="translate(${x + 6} ${mid + 3.4}) scale(0.19)"><path d="M-10-30h20q2 0 2 2v18q0 2-2 2h-6l-4 8-4-8h-6q-2 0-2-2v-18q0-2 2-2z" fill="${P.ink}"/><rect x="-10" y="-13.5" width="20" height="5" fill="${c}"/></g>`;
+      // wie im Plan: heller Kopf, Rahmen in der Themenfarbe (Pins.svelte .pin-b)
+      return `<g transform="translate(${x + 6} ${mid + 3.4}) scale(0.19)"><path d="M-10-30h20q2 0 2 2v18q0 2-2 2h-6l-4 8-4-8h-6q-2 0-2-2v-18q0-2 2-2z" fill="${P.paper}" stroke="${c}" stroke-width="3.2" stroke-linejoin="round"/></g>`;
     case 'axis':
       return `<path d="M${x} ${mid}H${x2 - 2.6}" stroke="${P.accent}" stroke-width="1.5" stroke-linecap="round"/><path d="M${x2 - 3} ${mid - 1.8}L${x2} ${mid}L${x2 - 3} ${mid + 1.8}Z" fill="${P.accent}"/>`;
     case 'node':

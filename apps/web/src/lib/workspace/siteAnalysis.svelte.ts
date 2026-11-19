@@ -4,6 +4,7 @@
 import { http, TIMEOUT } from '../api/http';
 import { on as onSocket } from '../socket';
 import { t } from '../i18n/index.svelte';
+import { MAP_GROUP_COLOR } from './siteMapDraw';
 
 export type LonLat = [number, number];
 export interface SiteSource {
@@ -156,14 +157,9 @@ export const CATEGORY_MARK: Record<PoiCategory, string> = {
   water: 'G'
 };
 
-/** Farbe je Thema – nur aus den Farben des Designsystems D (Grünblau-Stufen, Violett, Tinte; kein Orange) */
-export const GROUP_COLOR: Record<PoiGroup, string> = {
-  education: 'var(--v-500)',
-  supply: 'var(--tinte)',
-  mobility: 'var(--g-600)',
-  leisure: 'var(--v-300)',
-  green: 'var(--g-700)'
-};
+/** Farbe je Thema – dieselbe Quelle wie der Analyseplan des Schritts „Standort“ (siteMapDraw MAP_GROUP_COLOR): Panel,
+ *  Szenen-Overlay und Plan zeigen ein Thema immer in derselben Farbe (Designsystem D, kein Orange, Violett nur Grundstück) */
+export const GROUP_COLOR: Record<PoiGroup, string> = MAP_GROUP_COLOR;
 
 export type SiteStatus = 'idle' | 'loading' | 'running' | 'ready' | 'none' | 'error';
 

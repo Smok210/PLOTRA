@@ -9,10 +9,16 @@ import type { PoiGroup } from './siteAnalysis.svelte';
 import type { LonLat } from './siteAnalysis.svelte';
 import { EMPTY_EDITS, type ReportSheet, type SiteMap, type SiteMapEdits, type SiteMapEditsSaved, type SiteMapResponse, type Sketch, type SketchKind, type TravelMode } from './siteMapTypes';
 import { editsEqual, mergeEdits, reframeEdits, sameOrigin, SyncedEditHistory } from './siteMapMerge';
-import { removeSheet, reportKey, reportOf, sameSheet, sheetFromState, upsertSheet } from './siteMapReport';
+import { dropLegacySheets, removeSheet, reportKey, reportOf, sameSheet, sheetFromState, upsertSheet, type MapReportSheet } from './siteMapReport';
 
-export type MapView = 'reach' | 'routes' | 'network' | 'layers' | 'scan';
-export const MAP_VIEWS: MapView[] = ['reach', 'routes', 'network', 'layers', 'scan'];
+// Der frühere „Umgebungs-Scan“ ist keine eigene Ansicht mehr (Nutzerentscheidung 19.11.2026): seine Ringe sind eine
+// Zuschaltung der Erreichbarkeit („Luftlinien-Ringe“), sein Strahl die Ladeanzeige des Plans.
+export type MapView = 'reach' | 'routes' | 'network' | 'layers';
+export const MAP_VIEWS: MapView[] = ['reach', 'routes', 'network', 'layers'];
+/** gespeicherte Ansicht (Einstellungen, ältere Stände mit 'scan') → gültige Ansicht; Unbekanntes wird zur Erreichbarkeit */
+export function asMapView(v: unknown): MapView {
+  return MAP_VIEWS.includes(v as MapView) ? (v as MapView) : 'reach';
+}
 export type LayerSheet = 'planning' | 'use' | 'access' | 'green' | 'ground';
 export const LAYER_SHEETS: LayerSheet[] = ['planning', 'use', 'access', 'green', 'ground'];
 export const POI_GROUPS: PoiGroup[] = ['education', 'supply', 'mobility', 'leisure', 'green'];
@@ -21,7 +27,7 @@ export type MapTool = 'select' | SketchKind | 'edit';
 
 /** Name der Ansicht (Schrittpanel, Blattkopf, Bericht) */
 export function viewLabel(v: MapView): string {
-  return { reach: t('Reach'), routes: t('Routes'), network: t('Network & structure'), layers: t('Layer stack'), scan: t('Surroundings scan') }[v];
+  return { reach: t('Reach'), routes: t('Routes'), network: t('Network & structure'), layers: t('Layer stack') }[v];
 }
 /** Frage, die die Ansicht beantwortet (Untertitel über dem Plan, Blatt) */
 export function viewCaption(v: MapView, mode: TravelMode = 'walk'): string {
@@ -29,17 +35,16 @@ export function viewCaption(v: MapView, mode: TravelMode = 'walk'): string {
     reach: mode === 'walk' ? t('What can be reached on foot in 5, 10 and 15 minutes, along real paths.') : t('What can be reached by bike in 2, 4 and 6 minutes, along real paths.'),
     routes: t('Shortest route to the nearest destination per topic. Dotted: the straight line for comparison.'),
     network: t('How the site is connected: axes, nodes, rail lines and green corridors.'),
-    layers: t('Five topics stacked within the 10-minute area. The lines carry the site through all levels.'),
-    scan: t('What lies within 250 m, 500 m and 1 km.')
+    layers: t('Five topics stacked within the 10-minute area. The lines carry the site through all levels.')
   }[v];
 }
 /** Symbol der Ansicht (components/ui/Icon) */
-export const VIEW_ICON: Record<MapView, string> = { reach: 'view-reach', routes: 'view-routes', network: 'view-network', layers: 'view-layers', scan: 'view-scan' };
+export const VIEW_ICON: Record<MapView, string> = { reach: 'view-reach', routes: 'view-routes', network: 'view-network', layers: 'view-layers' };
 /** Name eines Blatts der Schichten-Ansicht (von oben nach unten) */
 export function sheetLabel(s: LayerSheet): string {
   return { planning: t('Planning law'), use: t('Uses'), access: t('Access'), green: t('Green and trees'), ground: t('Terrain and water') }[s];
 }
-/** Wirkt die Fortbewegung (zu Fuß / Rad) in dieser Ansicht? Schichten und Scan arbeiten mit festem Gebiet bzw. Luftlinie */
+/** Wirkt die Fortbewegung (zu Fuß / Rad) in dieser Ansicht? Netz und Schichten arbeiten mit festem Gebiet */
 export const MODE_VIEWS: MapView[] = ['reach', 'routes'];
 
 /** Inhalt des Plans in der 3D-Szene („In 3D zeigen“) */
@@ -50,6 +55,8 @@ export interface SceneState {
   groups: PoiGroup[];
   /** gewähltes Ziel (eigener Weg) beim Übergeben */
   poi: string | null;
+  /** Luftlinien-Ringe (nur Erreichbarkeit) */
+  rings?: boolean;
 }
 
 export type SiteMapStatus = 'idle' | 'loading' | 'running' | 'ready' | 'unavailable' | 'error';
@@ -87,11 +94,15 @@ function retryAfterSec(e: unknown): number | null {
   return typeof v === 'number' && v > 0 ? v : null;
 }
 
-/** Ansicht und Filter überdauern das Neuladen (je Browser) */
-type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[] };
+/** Ansicht und Filter überdauern das Neuladen (je Browser); `airRings`: Luftlinien-Ringe in der Erreichbarkeit; `contours`: Haarlinie um die Gebäude im Plan (aus: weiße Gebäude verschmelzen mit den Straßen, es bleiben die Blöcke) */
+type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[]; airRings: boolean; contours: boolean };
 const PREFS_KEY = 'siteMapPrefs';
 const prefs = {
-  get: (): Prefs => ({ view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) }),
+  get: (): Prefs => {
+    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], airRings: false, contours: true, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
+    // ältere Einstellungen mit der entfallenen Ansicht 'scan' → Erreichbarkeit
+    return { ...p, view: asMapView(p.view), airRings: p.airRings === true, contours: p.contours !== false };
+  },
   set: (p: Prefs) => storage.set(PREFS_KEY, p)
 };
 
@@ -118,17 +129,12 @@ class SiteMapStore {
   selectedPoi = $state<string | null>(null);
   /** gewähltes automatisches Element oder Skizze (Bearbeiten) */
   selectedShape = $state<string | null>(null);
-  /** Zähler: Scan neu abspielen */
-  scanRun = $state(0);
+  /** Luftlinien-Ringe 250 / 500 / 1000 m über der Erreichbarkeit (Zuschaltung, Standard aus) */
+  airRings = $state(false);
+  /** Gebäudekonturen im Plan (aus: nur die Blöcke zwischen den Straßen lesen sich) */
+  contours = $state(true);
   /** rechte Spalte: Kennzahlen der Ansicht oder Steckbrief (bisheriges Standort-Panel) */
   detailTab = $state<'view' | 'profile'>('view');
-  /** Fortschritt des Scans (0–1, Anteil des Umlaufs ab Norden im Uhrzeigersinn); setzt der Plan während der Animation,
-   *  die rechte Spalte zählt mit. 1 = fertig bzw. ohne Animation */
-  scanProgress = $state(1);
-  /** Ansicht als Berichtsblatt übernehmen (A3 quer, SVG und PDF) – setzt der Blattexport; null = noch nicht angeschlossen */
-  requestSheet: ((view: MapView) => void) | null = null;
-  /** Reichweiten und Wege in die 3D-Szene legen – setzt die 3D-Anbindung; null = noch nicht angeschlossen */
-  showIn3d: ((view: MapView) => void) | null = null;
 
   /* ---- Ausgabe und Bearbeiten (Skizzen, Berichtsblätter, 3D) ---- */
   /** Farbton für neue Skizzen: Tinte. Violett ist dem Grundstück und den Wegen vorbehalten und nur ausdrücklich wählbar */
@@ -142,7 +148,7 @@ class SiteMapStore {
   private history = new SyncedEditHistory();
 
   /** Planblätter im Bericht (A3 quer), je Projekt auf dem Server (SiteMapEdits.report); ohne Wahl die Grundauswahl */
-  get report(): ReportSheet[] {
+  get report(): MapReportSheet[] {
     return reportOf(this.edits);
   }
   /** Ansichten mit mindestens einem Blatt im Bericht */
@@ -185,15 +191,16 @@ class SiteMapStore {
     this.mode = p.mode;
     this.groups = p.groups;
     this.sheets = p.sheets;
+    this.airRings = p.airRings;
+    this.contours = p.contours;
   }
 
   private savePrefs() {
-    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets });
+    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets, airRings: this.airRings, contours: this.contours });
   }
   setView(v: MapView) {
     this.view = v;
     this.selectedPoi = null;
-    if (v === 'scan') this.scanRun++;
     this.savePrefs();
   }
   setMode(m: TravelMode) {
@@ -209,9 +216,15 @@ class SiteMapStore {
     this.savePrefs();
   }
 
-  /** Scan neu abspielen */
-  rescan() {
-    this.scanRun++;
+  /** Luftlinien-Ringe in der Erreichbarkeit zu- oder abschalten */
+  setAirRings(on: boolean) {
+    this.airRings = on;
+    this.savePrefs();
+  }
+  /** Gebäudekonturen ein- oder ausschalten */
+  setContours(on: boolean) {
+    this.contours = on;
+    this.savePrefs();
   }
   /** Ziel wählen (Plan oder rechte Spalte); null hebt die Wahl auf */
   selectPoi(id: string | null) {
@@ -531,16 +544,16 @@ class SiteMapStore {
 
   /* ---- Planblätter im Bericht (ohne Eintrag im Rückgängig-Verlauf) ---- */
   /** aktueller Stand der Bedienung als Berichtsblatt */
-  currentSheet(view: MapView = this.view): ReportSheet {
-    return sheetFromState(view, this.mode, this.groups, this.sheets);
+  currentSheet(view: MapView = this.view): MapReportSheet {
+    return sheetFromState(view, this.mode, this.groups, this.sheets, this.airRings);
   }
   /** Blatt mit gleichem Schlüssel wie der aktuelle Stand (Ansicht, bei Erreichbarkeit/Wegen auch Fortbewegung) */
-  reportEntry(view: MapView = this.view): ReportSheet | undefined {
+  reportEntry(view: MapView = this.view): MapReportSheet | undefined {
     const k = reportKey(this.currentSheet(view));
     return this.report.find((s) => reportKey(s) === k);
   }
   /** Blatt aufnehmen oder auf den aktuellen Stand bringen: 'added' | 'updated' | 'unchanged' */
-  addReportSheet(s: ReportSheet = this.currentSheet()): 'added' | 'updated' | 'unchanged' {
+  addReportSheet(s: MapReportSheet = this.currentSheet()): 'added' | 'updated' | 'unchanged' {
     const list = this.report;
     const old = list.find((x) => reportKey(x) === reportKey(s));
     if (old && sameSheet(old, s)) return 'unchanged';
@@ -556,7 +569,9 @@ class SiteMapStore {
 
   /** Änderungen anzeigen und 0,8 s nach der letzten speichern. Gesendet wird immer nur ein PUT zur Zeit (Reihenfolge),
    *  und immer der neueste Stand; schlägt er fehl, bleibt der Stand offen und wird wiederholt (siehe flushEdits). */
-  private writeEdits(next: SiteMapEdits) {
+  private writeEdits(edits: SiteMapEdits) {
+    // Blätter der entfallenen Ansicht 'scan' (ältere Stände) gehen nicht zurück an den Server
+    const next = dropLegacySheets(edits);
     this.edits = next;
     if (!this.projectId || !this.canEdit) return;
     this.dirty = next;

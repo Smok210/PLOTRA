@@ -18,11 +18,9 @@
  "No terrain model available": "Brak modelu terenu",
  "Node": "Węzeł",
  "Planning context (indicative)": "Ramy planistyczne (orientacyjnie)",
- "Radius (straight line)": "Promień (w linii prostej)",
  "Rail": "Kolej",
  "Residential {a}, mixed {b} within 500 m": "Mieszkalne {a}, mieszane {b} w promieniu 500 m",
  "Route along the network": "Trasa po sieci",
- "Route to {theme}": "Droga do: {theme}",
  "Secondary axis": "Oś drugorzędna",
  "Site analysis plan": "Plan analizy otoczenia",
  "Site and planning context": "Działka i ramy planistyczne",
@@ -39,5 +37,7 @@
  "{a} within 500 m": "{a} w promieniu 500 m",
  "Map layers: {a}": "Warstwy mapy: {a}",
  "Elevation data: {a}": "Dane wysokościowe: {a}",
- "Other destination": "Inny cel"
+ "Other destination": "Inny cel",
+ "Straight line {list} m": "W linii prostej {list} m",
+ "Nearest destination": "Najbliższy cel"
 }
