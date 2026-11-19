@@ -154,6 +154,19 @@ class PlanEditor {
     return { blocks, missing };
   }
 
+  /**
+   * Abschnitte, deren Bearbeitung vollständig zurückgenommen ist (keine Operationen, nicht mehr gespeichert), deren Ausgangsfassung aber
+   * lokal vorliegt. Sie zeigen die Ausgangsfassung, solange kein berechneter Plan geladen ist (Browsertest 19.11.: sonst fiel die Ansicht
+   * nach „alles rückgängig“ bis „Grundrisse berechnen“ auf die Vorschau zurück).
+   */
+  emptyBases(buildingId: string): { blockIndex: number; base: FpVariant }[] {
+    const out: { blockIndex: number; base: FpVariant }[] = [];
+    for (const e of Object.values(this.entries)) {
+      if (e.buildingId === buildingId && e.base && !e.ops.length && e.revision === 0) out.push({ blockIndex: e.blockIndex, base: e.base });
+    }
+    return out.sort((a, b) => a.blockIndex - b.blockIndex);
+  }
+
   /** Ausgangsfassung einer gespeicherten Bearbeitung nachladen (einmal je Abschnitt) */
   async ensureBase(buildingId: string, blockIndex: number): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
