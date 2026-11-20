@@ -8,6 +8,7 @@
   import Select from '../components/ui/Select.svelte';
   import SearchInput from '../components/ui/SearchInput.svelte';
   import Modal from '../components/ui/Modal.svelte';
+  import TextInput from '../components/ui/TextInput.svelte';
   import Avatar from '../components/ui/Avatar.svelte';
   import Icon from '../components/ui/Icon.svelte';
   import { projectApi } from '../lib/api/endpoints';
@@ -17,7 +18,7 @@
   import { MODE_PRESETS, WORK_MODES, isWorkMode, modePreset, DEFAULT_MODE, type WorkMode } from '../lib/modes/presets';
   import { OVERVIEW_COLUMNS, referenceProfile, sortByColumn, type OverviewColumnId } from '../lib/modes/overviewColumns';
   import { persisted, notify } from '../lib/stores/ui';
-  import { formatDate } from '../lib/util/math';
+  import { formatDate, isSanitizedName } from '../lib/util/math';
   import { staticPlotUrl } from '../lib/util/mapbox';
   import { navigate } from '../lib/router';
   import { tooltip } from '../lib/actions/tooltip';
@@ -69,6 +70,38 @@
     onError: (e: Error) => notify.error(tServer(e.message))
   });
 
+  // Umbenennen direkt in der Übersicht: nur der Name geht an den Server
+  let toRename = $state<Project | null>(null);
+  let renameDraft = $state('');
+  let renameError = $state<string | null>(null);
+  let renameInput: HTMLInputElement | undefined = $state();
+  function startRename(p: Project) {
+    toRename = p;
+    renameDraft = p.name ?? '';
+    renameError = null;
+    queueMicrotask(() => {
+      renameInput?.focus();
+      renameInput?.select();
+    });
+  }
+  const ren = createMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => projectApi.update(id, { name }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: qk.projects });
+      notify.success(t('Project renamed'));
+      toRename = null;
+    },
+    onError: (e: Error) => notify.error(tServer(e.message))
+  });
+  function saveRename(e: Event) {
+    e.preventDefault();
+    if (!toRename || $ren.isPending) return;
+    const name = renameDraft.trim();
+    if (!isSanitizedName(name)) return void (renameError = t('Names can be 1 to 100 characters without special characters.'));
+    if (name === toRename.name) return void (toRename = null);
+    $ren.mutate({ id: toRename._id, name });
+  }
+
   const isMine = (p: Project) => !p.creator?.userId || p.creator.userId === $user?._id;
 
   const list = $derived.by(() => {
@@ -106,6 +139,7 @@
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
   const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticPlotUrl(plotGeometry(p), p.contextBounds, 320, 200);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
+  const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
 
 <div class="page">
@@ -224,9 +258,10 @@
                   </dl>
                 </div>
               </a>
-              {#if canDelete(p)}
+              {#if canRename(p) || canDelete(p)}
                 <div class="deleteButtonWrapper">
-                  <IconButton icon="trash" label={t('Delete project {name}', { name: p.name ?? '' })} size="small" variant="secondary" onclick={() => (toDelete = p)} />
+                  {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: p.name ?? '' })} size="small" variant="secondary" onclick={() => startRename(p)} />{/if}
+                  {#if canDelete(p)}<IconButton icon="trash" label={t('Delete project {name}', { name: p.name ?? '' })} size="small" variant="secondary" onclick={() => (toDelete = p)} />{/if}
                 </div>
               {/if}
             </div>
@@ -273,7 +308,18 @@
                       {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
                     </span>
                   </td>
-                  <td>
+                  <td class="t-actions">
+                    {#if canRename(p)}
+                      <IconButton
+                        icon="pencil"
+                        label={t('Rename project {name}', { name: p.name ?? '' })}
+                        size="small"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          startRename(p);
+                        }}
+                      />
+                    {/if}
                     {#if canDelete(p)}
                       <IconButton
                         icon="trash"
@@ -305,6 +351,16 @@
   {#snippet footer()}
     <Button onclick={() => (toDelete = null)}>{t('Cancel')}</Button>
     <Button variant="danger" loading={$del.isPending} onclick={() => toDelete && $del.mutate(toDelete._id)}>{t('Delete project')}</Button>
+  {/snippet}
+</Modal>
+
+<Modal open={!!toRename} onclose={() => (toRename = null)} title={t('Rename project')} width="26rem">
+  <form id="rename-project" onsubmit={saveRename} novalidate>
+    <TextInput label={t('Project name')} bind:value={renameDraft} bind:inputEl={renameInput} error={renameError} maxlength={100} />
+  </form>
+  {#snippet footer()}
+    <Button onclick={() => (toRename = null)}>{t('Cancel')}</Button>
+    <Button type="submit" form="rename-project" variant="primary" loading={$ren.isPending}>{t('Save')}</Button>
   {/snippet}
 </Modal>
 
@@ -576,6 +632,8 @@
     top: 8px;
     right: 8px;
     z-index: var(--z-projectcard-delete-button);
+    display: flex;
+    gap: 6px;
     opacity: 0;
     transition: opacity 160ms var(--kurve);
   }
@@ -585,6 +643,10 @@
   }
   .table-wrap {
     overflow-x: auto;
+  }
+  .t-actions {
+    white-space: nowrap;
+    text-align: right;
   }
   /* Liste als Tabelle nach .s-vv: Kopf leise, Unterkante in Tinte, Zeilen mit leiser Haarlinie */
   .projects {
