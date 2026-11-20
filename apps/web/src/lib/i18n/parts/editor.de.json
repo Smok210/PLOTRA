@@ -282,7 +282,6 @@
   "Other end as pivot": "Anderes Ende als Drehpunkt",
   "Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.": "Bewegen dreht die Wand um ihr Ende, Klick übernimmt. Rastet parallel bzw. rechtwinklig zu Wänden und Fassade in der Nähe ein. Winkel eintippen; B anderes Ende als Drehpunkt, Alt frei, Esc bricht ab.",
   "Rotate wall": "Wand drehen",
-  "Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.": "Endgriffe ziehen verlängert bzw. schwenkt die Wand, Mitte oder Wand ziehen verschiebt sie. R dreht sie um ein Ende.",
   "Drawing tools": "Zeichenwerkzeuge",
   "Remove construction lines": "Hilfslinien entfernen",
   "{n} lines": "{n} Linien",
@@ -380,5 +379,16 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · über die Stirnseite neben {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · in der Ecke neben {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Seine Fläche kann nicht an den Nachbarraum gehen – über ihn werden andere Räume erschlossen.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} Möbel konnten nicht mitgenommen werden und stehen noch an der alten Stelle."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} Möbel konnten nicht mitgenommen werden und stehen noch an der alten Stelle.",
+  "Drag along the wall to shorten or lengthen it, along its wall to move the end": "Längs der Wand ziehen kürzt bzw. verlängert sie, längs ihrer Trägerwand verschiebt das Ende",
+  "Drag along the wall to shorten or lengthen it, sideways to move the end": "Längs der Wand ziehen kürzt bzw. verlängert sie, quer dazu verschiebt das Ende",
+  "Drag along the wall to shorten it": "Längs der Wand ziehen kürzt sie",
+  "Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.": "Endgriff längs der Wand ziehen kürzt bzw. verlängert sie (fängt an Anschlüssen), quer dazu schwenkt sie; Mitte oder Wand ziehen verschiebt sie. R dreht sie um ein Ende.",
+  "Delete room and join it with …": "Raum löschen und verbinden mit …",
+  "{room} (longest shared wall)": "{room} (längste gemeinsame Wand)",
+  "Door removed with the wall piece.": "Tür mit dem Wandstück entfernt.",
+  "Shortened wall": "Wand gekürzt",
+  "Lengthened wall": "Wand verlängert",
+  "Shortened wall ({place})": "Wand gekürzt ({place})",
+  "Lengthened wall ({place})": "Wand verlängert ({place})"
 }

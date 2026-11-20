@@ -282,7 +282,6 @@
   "Other end as pivot": "Otro extremo como pivote",
   "Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.": "Mueve para girar el muro sobre su extremo, haz clic para aplicar. Se ajusta paralelo o perpendicular a muros y fachada cercanos. Escribe un ángulo; B otro extremo como pivote, Alt libre, Esc cancela.",
   "Rotate wall": "Girar muro",
-  "Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.": "Arrastra los tiradores de los extremos para alargar u orientar el muro, el centro o el muro para moverlo. R lo gira sobre un extremo.",
   "Drawing tools": "Herramientas de dibujo",
   "Remove construction lines": "Quitar líneas auxiliares",
   "{n} lines": "{n} líneas",
@@ -380,5 +379,16 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · a todo el ancho del extremo junto a {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · en la esquina junto a {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Su superficie no puede pasar a la habitación vecina: a través de ella se accede a otras habitaciones.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} muebles no se pudieron trasladar y siguen en su lugar anterior."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} muebles no se pudieron trasladar y siguen en su lugar anterior.",
+  "Drag along the wall to shorten or lengthen it, along its wall to move the end": "Arrastre a lo largo del muro para acortarlo o alargarlo, a lo largo de su muro de apoyo para mover el extremo",
+  "Drag along the wall to shorten or lengthen it, sideways to move the end": "Arrastre a lo largo del muro para acortarlo o alargarlo, en perpendicular para mover el extremo",
+  "Drag along the wall to shorten it": "Arrastre a lo largo del muro para acortarlo",
+  "Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.": "Arrastre un tirador de extremo a lo largo del muro para acortarlo o alargarlo (se ajusta a las uniones), en perpendicular para orientarlo; arrastre el centro o el muro para moverlo. R lo gira sobre un extremo.",
+  "Delete room and join it with …": "Eliminar la estancia y unirla con …",
+  "{room} (longest shared wall)": "{room} (muro común más largo)",
+  "Door removed with the wall piece.": "Puerta eliminada con el tramo de muro.",
+  "Shortened wall": "Muro acortado",
+  "Lengthened wall": "Muro alargado",
+  "Shortened wall ({place})": "Muro acortado ({place})",
+  "Lengthened wall ({place})": "Muro alargado ({place})"
 }

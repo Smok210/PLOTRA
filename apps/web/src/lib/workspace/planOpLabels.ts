@@ -113,6 +113,12 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       const w = wall(op.id);
       return withPlace('Split wall', 'Split wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
+    case 'wall.trim': {
+      const w = wall(op.id);
+      const len = w ? Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) : null;
+      const shorter = len === null || op.len < len;
+      return withPlace(shorter ? 'Shortened wall' : 'Lengthened wall', shorter ? 'Shortened wall ({place})' : 'Lengthened wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
     case 'node.move': {
       const w = wall(op.id);
       return withPlace('Moved wall end', 'Moved wall end ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);

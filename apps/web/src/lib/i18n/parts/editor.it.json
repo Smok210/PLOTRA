@@ -282,7 +282,6 @@
   "Other end as pivot": "Altra estremità come perno",
   "Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.": "Muovi per ruotare la parete attorno alla sua estremità, clic per applicare. Si aggancia parallela o ortogonale alle pareti e alla facciata vicine. Digita un angolo; B altra estremità come perno, Alt libero, Esc annulla.",
   "Rotate wall": "Ruota parete",
-  "Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.": "Trascina le maniglie alle estremità per allungare o orientare la parete, il centro o la parete per spostarla. R la ruota attorno a un’estremità.",
   "Drawing tools": "Strumenti di disegno",
   "Remove construction lines": "Rimuovi linee di costruzione",
   "{n} lines": "{n} linee",
@@ -380,5 +379,16 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · su tutta la testata accanto a {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · nell'angolo accanto a {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "La sua superficie non può passare al locale vicino: attraverso di esso si accede ad altri locali.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} arredi non hanno potuto essere spostati e restano nella posizione precedente."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} arredi non hanno potuto essere spostati e restano nella posizione precedente.",
+  "Drag along the wall to shorten or lengthen it, along its wall to move the end": "Trascina lungo la parete per accorciarla o allungarla, lungo la parete di appoggio per spostare l’estremità",
+  "Drag along the wall to shorten or lengthen it, sideways to move the end": "Trascina lungo la parete per accorciarla o allungarla, di traverso per spostare l’estremità",
+  "Drag along the wall to shorten it": "Trascina lungo la parete per accorciarla",
+  "Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.": "Trascina una maniglia d’estremità lungo la parete per accorciarla o allungarla (aggancia ai giunti), di traverso per orientarla; trascina il centro o la parete per spostarla. R la ruota attorno a un’estremità.",
+  "Delete room and join it with …": "Elimina il locale e uniscilo a …",
+  "{room} (longest shared wall)": "{room} (parete comune più lunga)",
+  "Door removed with the wall piece.": "Porta rimossa con il tratto di parete.",
+  "Shortened wall": "Parete accorciata",
+  "Lengthened wall": "Parete allungata",
+  "Shortened wall ({place})": "Parete accorciata ({place})",
+  "Lengthened wall ({place})": "Parete allungata ({place})"
 }

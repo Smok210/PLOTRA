@@ -35,7 +35,7 @@
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
-  import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval } from '../lib/workspace/planGraphOps';
+  import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -57,7 +57,7 @@
   import PlanDrawLayer from './PlanDrawLayer.svelte';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, lastReason, partHit, snapNodeDrag, wallEnds, wallRotateSubject, type DrawReason, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
   import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
@@ -166,6 +166,7 @@
     if (a.kind === 'furniture') return a.change === 'rearranged' ? t('Furniture rearranged: {n}.', { n: a.count ?? 0 }) : t('Furniture moved along with the wall: {n}.', { n: a.count ?? 0 });
     if (a.kind === 'door' && a.change === 'flipped') return t('Door hinge switched.');
     if (a.kind === 'door' && a.change === 'reversed') return t('Door now opens into the other room.');
+    if (a.kind === 'door' && a.change === 'removed') return t('Door removed with the wall piece.');
     if (a.kind === 'door') return a.change === 'resized' ? t('Door narrowed ({from} → {to} m).', { from: m(a.from), to: m(a.to) }) : t('Door moved by {d} m.', { d: m(a.delta) });
     if (a.change === 'resized') return t('Window adjusted ({from} → {to} m).', { from: m(a.from), to: m(a.to) });
     if (a.change === 'added') return a.newRoom ? t('Window added in the new room.') : t('Window added for daylight.');
@@ -220,12 +221,15 @@
     // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
     // Raum löschen: mit dem Nachbarn derselben Wohnung verschmelzen, mit dem er die längste löschbare Wand teilt
-    const removal = part && hit ? roomRemoval(part, s.id) : null;
-    const into = removal && 'into' in removal ? (dtoRoomOf(it.variant, part!, removal.into)?.room.label ?? '') : null;
+    // auch mit Nachbarn, mit denen er nur ein Stück einer Wand teilt (Wand am Anschluss kürzen); mehrere Nachbarn: Auswahl
+    const removal = part && hit ? roomRemoval(part, s.id, { partial: true }) : null;
+    const nameOf = (id: string) => dtoRoomOf(it.variant, part!, id)?.room.label ?? '';
+    const into = removal && 'into' in removal ? nameOf(removal.into) : null;
+    const intoOptions = removal && 'options' in removal && removal.options && removal.options.length > 1 ? removal.options.map((o) => ({ into: o.into, label: nameOf(o.into), ops: o.ops })) : [];
     // Raum tauschen bzw. versetzen (planRoomDrag.ts): Ziele in derselben Wohnung
     const base = baseOf(blockIndex);
     const moves = part && hit && base ? roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, it.variant.units, s.id) : null;
-    return part && hit && moves ? { kind: 'room' as const, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, moves } : null;
+    return part && hit && moves ? { kind: 'room' as const, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, intoOptions, moves } : null;
   });
   /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
   const dims = $derived.by(() => {
@@ -450,9 +454,11 @@
     const ends = wallEnds(sel.part, sel.id);
     if (!ends) return null;
     const B = (p: readonly [number, number]) => fpModelToBuilding(sel.part.frame, [p[0], p[1]]);
-    return { ends, handles: ends.map((e) => ({ at: B(e.p), movable: e.movable, tJoint: !!e.host })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
+    // Wand kürzen bzw. verlängern (wall.trim): Spielraum je Ende – auch an einem sonst festen Ende (Außen-, Kernwand) lässt sich kürzen
+    const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
+    return { ends, trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
-  let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
+  let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; trim: TrimDragCtx | null; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
   /** Achse der gezogenen bzw. gedrehten Wand (gebäudelokal), rot wenn abgelehnt */
   const wallAxisFb = $derived.by(() => {
     if (nodeGrab?.moved) {
@@ -510,9 +516,11 @@
     planEditor.selection = null;
   }
   /** Raum löschen: alle löschbaren Wände zum gewählten Nachbarn als ein Rückgängig-Schritt; der größere Raum bleibt mit seiner Art */
-  function removeRoomSel() {
+  function removeRoomSel(into?: string) {
     if (sel?.kind !== 'room' || !building || !sel.removal || !('walls' in sel.removal)) return;
-    if (planEditor.pushGroup(building.id, sel.blockIndex, sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true })), 'room')) planEditor.selection = null;
+    // Nachbar aus der Auswahl (sonst der mit der längsten gemeinsamen Grenze); Wandstücke werden gekürzt (wall.trim), ganze Wände gelöscht
+    const ops = (into ? sel.intoOptions.find((o) => o.into === into)?.ops : undefined) ?? sel.removal.ops ?? sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
+    if (planEditor.pushGroup(building.id, sel.blockIndex, ops.map((o) => ({ ...o }) as PlanOp), 'room')) planEditor.selection = null;
   }
   // ---- Raum ziehen: tauschen bzw. versetzen (planRoomDrag.ts, Nutzerwunsch 20.11.) ----
   /** gedrückt halten (ms), bis ein nicht gewählter Raum am Zeiger hängt; ein gewählter Raum zieht gleich (ab ROOM_DRAG_PX) */
@@ -1305,12 +1313,14 @@
     // E3 Knotengriff der gewählten Wand
     const nodeEl = (e.target as Element | null)?.closest?.('[data-fp-node]') as SVGElement | null;
     if (nodeEl && sel?.kind === 'wall' && nodeHandles) {
-      const end = nodeHandles.ends[Number(nodeEl.dataset.fpNode)];
+      const k = Number(nodeEl.dataset.fpNode);
+      const end = nodeHandles.ends[k];
+      const range = nodeHandles.trims[k] ?? null;
       const item = detailed.find((x) => x.blockIndex === sel.blockIndex);
-      if (!end || !end.movable || !item) return true;
+      if (!end || (!end.movable && !range) || !item) return true;
       planEditor.begin(building.id, sel.blockIndex, item.variant);
       const variant = shown.find((x) => x.blockIndex === sel.blockIndex)?.variant ?? item.variant;
-      nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: sel.id, end, geom: snapGeometry(sel.part, variant.units, { walls: new Set([sel.id]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
+      nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: sel.id, end, trim: range ? { wallId: sel.id, end: k === 0 ? 'a' : 'b', range } : null, geom: snapGeometry(sel.part, variant.units, { walls: new Set([sel.id]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
       editBlock = sel.blockIndex;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return true;
@@ -1429,7 +1439,20 @@
       if (!ng.moved && Math.hypot(e.clientX - ng.x, e.clientY - ng.y) < 4) return true;
       const q = modelPoint(ng.part, e.clientX, e.clientY);
       if (!q) return true;
-      const r = snapNodeDrag({ geom: ng.geom, end: ng.end, wallId: ng.wallId }, q, snapOpts(ng.part, e));
+      const so = snapOpts(ng.part, e);
+      // längs der Achse (im Band um sie) bzw. an einem festen Ende: kürzen bzw. verlängern (wall.trim); sonst das Ende frei verschieben
+      if (ng.trim && (!ng.end.movable || inTrimBand(ng.trim.range, q, so.scale))) {
+        const r = snapWallTrim(ng.trim, q, so);
+        nodeGrab = { ...ng, moved: true, op: r.op, to: r.to };
+        dragging = true;
+        showSnap(ng.part, r.snap);
+        planEditor.setPreview(building.id, ng.blockIndex, r.op);
+        previewReason = r.op && previewRejected(ng.blockIndex) ? lastReason(r.op, ng.part, baseOf(ng.blockIndex)) : null;
+        dim = { blockIndex: ng.blockIndex, fields: [{ key: 'length', unit: 'm', value: Math.round(r.len * 1000) / 1000 }], texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
+        return true;
+      }
+      if (!ng.end.movable) return true;
+      const r = snapNodeDrag({ geom: ng.geom, end: ng.end, wallId: ng.wallId }, q, so);
       nodeGrab = { ...ng, moved: true, op: r.op, to: r.to };
       dragging = true;
       showSnap(ng.part, r.snap);
@@ -2052,7 +2075,7 @@
             {@const wl = wallLock(sel.part, sel.wall)}
             {#if lockReason}<span class="hint bad" role="status">{t(DRAW_REASON_TEXT[lockReason])}</span>
             {:else if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
-            {:else if nodeHandles}<span class="hint">{t('Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.')}</span>
+            {:else if nodeHandles}<span class="hint">{t('Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
@@ -2084,7 +2107,15 @@
                 {/each}
               </select>
             {/key}
-            {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={removeRoomSel} />{/if}
+            {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={() => removeRoomSel()} />{/if}
+            {#if sel.intoOptions.length > 1}
+              {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
+                <select class="room-type" title={t('Delete room and join it with …')} aria-label={t('Delete room and join it with …')} value="" onchange={(e) => removeRoomSel(e.currentTarget.value)}>
+                  <option value="" disabled>{t('Delete room and join it with …')}</option>
+                  {#each sel.intoOptions as o, i (o.into)}<option value={o.into}>{i === 0 ? t('{room} (longest shared wall)', { room: o.label }) : o.label}</option>{/each}
+                </select>
+              {/key}
+            {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
               <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
                 <option value="" disabled>{t('Add furniture …')}</option>

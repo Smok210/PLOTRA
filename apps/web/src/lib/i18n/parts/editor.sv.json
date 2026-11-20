@@ -282,7 +282,6 @@
   "Other end as pivot": "Andra änden som vridpunkt",
   "Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.": "Rör för att vrida väggen kring sin ände, klicka för att tillämpa. Fäster parallellt eller vinkelrätt mot väggar och fasad i närheten. Skriv en vinkel; B andra änden som vridpunkt, Alt fritt, Esc avbryter.",
   "Rotate wall": "Vrid vägg",
-  "Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.": "Dra ändhandtagen för att förlänga eller svänga väggen, mitten eller väggen för att flytta den. R vrider den kring en ände.",
   "Drawing tools": "Ritverktyg",
   "Remove construction lines": "Ta bort hjälplinjer",
   "{n} lines": "{n} linjer",
@@ -380,5 +379,16 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · över hela gaveln intill {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · i hörnet intill {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Ytan kan inte gå till grannrummet – andra rum nås genom det.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats.",
+  "Drag along the wall to shorten or lengthen it, along its wall to move the end": "Dra längs väggen för att korta eller förlänga den, längs bärväggen för att flytta änden",
+  "Drag along the wall to shorten or lengthen it, sideways to move the end": "Dra längs väggen för att korta eller förlänga den, tvärs för att flytta änden",
+  "Drag along the wall to shorten it": "Dra längs väggen för att korta den",
+  "Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.": "Dra ett ändhandtag längs väggen för att korta eller förlänga den (fäster vid anslutningar), tvärs för att vrida den; dra mitten eller väggen för att flytta den. R vrider den kring en ände.",
+  "Delete room and join it with …": "Ta bort rummet och slå ihop med …",
+  "{room} (longest shared wall)": "{room} (längsta gemensamma vägg)",
+  "Door removed with the wall piece.": "Dörr borttagen med väggstycket.",
+  "Shortened wall": "Vägg kortad",
+  "Lengthened wall": "Vägg förlängd",
+  "Shortened wall ({place})": "Vägg kortad ({place})",
+  "Lengthened wall ({place})": "Vägg förlängd ({place})"
 }

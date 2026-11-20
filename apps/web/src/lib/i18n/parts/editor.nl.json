@@ -282,7 +282,6 @@
   "Other end as pivot": "Ander uiteinde als draaipunt",
   "Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.": "Beweeg om de wand om zijn uiteinde te draaien, klik om toe te passen. Snapt evenwijdig of haaks aan wanden en gevel in de buurt. Typ een hoek; B ander uiteinde als draaipunt, Alt vrij, Esc annuleert.",
   "Rotate wall": "Wand draaien",
-  "Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.": "Sleep de eindgrepen om de wand te verlengen of te draaien, het midden of de wand om hem te verplaatsen. R draait hem om een uiteinde.",
   "Drawing tools": "Tekengereedschap",
   "Remove construction lines": "Hulplijnen verwijderen",
   "{n} lines": "{n} lijnen",
@@ -380,5 +379,16 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · over de kopse kant naast {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · in de hoek naast {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "De oppervlakte kan niet naar de buurruimte gaan – via deze ruimte worden andere ruimtes ontsloten.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubels konden niet worden meegenomen en staan nog op hun oude plek."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubels konden niet worden meegenomen en staan nog op hun oude plek.",
+  "Drag along the wall to shorten or lengthen it, along its wall to move the end": "Sleep langs de wand om hem in te korten of te verlengen, langs de dragende wand om het einde te verplaatsen",
+  "Drag along the wall to shorten or lengthen it, sideways to move the end": "Sleep langs de wand om hem in te korten of te verlengen, dwars erop om het einde te verplaatsen",
+  "Drag along the wall to shorten it": "Sleep langs de wand om hem in te korten",
+  "Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.": "Sleep een eindgreep langs de wand om hem in te korten of te verlengen (springt naar aansluitingen), dwars erop om hem te draaien; sleep het midden of de wand om hem te verplaatsen. R draait hem om een einde.",
+  "Delete room and join it with …": "Ruimte verwijderen en samenvoegen met …",
+  "{room} (longest shared wall)": "{room} (langste gemeenschappelijke wand)",
+  "Door removed with the wall piece.": "Deur met het wanddeel verwijderd.",
+  "Shortened wall": "Wand ingekort",
+  "Lengthened wall": "Wand verlengd",
+  "Shortened wall ({place})": "Wand ingekort ({place})",
+  "Lengthened wall ({place})": "Wand verlengd ({place})"
 }

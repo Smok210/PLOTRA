@@ -6,11 +6,11 @@ import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
 import { applyPlanOps } from './planEdit';
 import { toLocal, WALL_GRID_M } from './planWall';
-import { graphCapable, nodeLock } from './planGraphOps';
+import { graphCapable, nodeLock, type TrimRange } from './planGraphOps';
 import { graphAndFaces } from '../planGraph/faces';
 import { hostOf, wallAxis } from '../planGraph/graph';
 import { lastGraphFailure } from '../planGraph/sync';
-import { closestOnSegment, lineIntersect, snapAngle, snapPoint, type AngleCandidate, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
+import { closestOnSegment, lineIntersect, snapAngle, snapPoint, SNAP_RADIUS_PX, type AngleCandidate, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
 import type { SnapGeom, SnapOpts } from './planSnapBind';
 import { polar, segLen, trimSegment, MIN_PIECE_M, type DPt, type Seg } from './planDraw';
 import { normDelta, rotatePoint } from './planRotate';
@@ -265,6 +265,58 @@ export function snapNodeDrag(ctx: NodeDragCtx, q: DPt, o: SnapOpts): { op: PlanO
   const res = snap ?? { point: to, delta: [to[0] - q[0], to[1] - q[1]] as [number, number], kind: null, handle: 0, marker: null, dir: null, guides: [] };
   const t = rp(to);
   return { op: dist(t, end.p) < 5e-4 ? null : { op: 'node.move', id: ctx.wallId, p: rp(end.p), to: t }, snap: res, to: t };
+}
+
+// ---- Wand kürzen bzw. verlängern (Endgriff längs der Achse, `wall.trim`) ----
+
+/** Band um die Wandachse (px), in dem ein gezogener Endgriff die Wand kürzt bzw. verlängert statt das Ende frei zu verschieben */
+export const TRIM_BAND_PX = 12;
+/** Rauten (Anschlüsse) fangen weiter als andere Haltepunkte: Kürzen bis zum Anschluss ist der häufigste Fall */
+const JOINT_SNAP_FACTOR = 1.6;
+
+/** Liegt der Zeiger im Band um die (verlängerte) Achse der Wand? `range` aus wallTrimRange, `scale` Modellmeter je Pixel */
+export function inTrimBand(range: Pick<TrimRange, 'keep' | 'dir'>, q: DPt, scale: number): boolean {
+  const v: P = [q[0] - range.keep[0], q[1] - range.keep[1]];
+  return Math.abs(v[0] * range.dir[1] - v[1] * range.dir[0]) <= TRIM_BAND_PX * scale;
+}
+
+export interface TrimDragCtx { wallId: string; end: 'a' | 'b'; range: TrimRange }
+/**
+ * Endgriff längs der Achse ziehen: Länge = Lage des Zeigers auf der Achse ab dem stehen bleibenden Ende, begrenzt auf den Spielraum
+ * (planGraphOps.ts wallTrimRange); Fang an Rauten (bevorzugt), an der nächsten Wand und am bisherigen Ende, sonst Raster bzw. mm.
+ * Ergebnis: `wall.trim` (null ohne Änderung).
+ */
+export function snapWallTrim(ctx: TrimDragCtx, q: DPt, o: SnapOpts): { op: PlanOp | null; snap: SnapResult; to: P; len: number } {
+  const { range } = ctx;
+  const kinds = kindsOf(o);
+  const at = (s: number): P => [range.keep[0] + range.dir[0] * s, range.keep[1] + range.dir[1] * s];
+  const s0 = (q[0] - range.keep[0]) * range.dir[0] + (q[1] - range.keep[1]) * range.dir[1];
+  const clamp = (s: number) => Math.max(range.min, Math.min(range.max, s));
+  let len = clamp(s0);
+  let snap: SnapResult | null = null;
+  if (kinds.has('endpoint')) {
+    const r = (o.radiusPx ?? SNAP_RADIUS_PX) * o.scale;
+    let best: { d: number; stop: TrimRange['stops'][number] } | null = null;
+    for (const st of range.stops) {
+      if (st.len < range.min - 1e-6 || st.len > range.max + 1e-6) continue;
+      // Rauten wiegen leichter: bei gleichem Abstand gewinnen sie, und sie fangen von weiter her
+      const d = Math.abs(st.len - s0) / (st.kind === 'joint' ? JOINT_SNAP_FACTOR : 1);
+      if (d <= r && (!best || d < best.d)) best = { d, stop: st };
+    }
+    if (best) {
+      len = best.stop.len;
+      const p = at(len);
+      snap = { point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: 'endpoint', handle: 0, marker: [best.stop.p[0], best.stop.p[1]], dir: null, guides: [] };
+    }
+  }
+  if (!snap) {
+    const step = kinds.has('grid') ? WALL_GRID_M : 0.001;
+    len = clamp(Math.round(len / step) * step);
+    const p = at(len);
+    snap = { point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: kinds.has('grid') ? 'grid' : null, handle: 0, marker: null, dir: null, guides: [] };
+  }
+  const L = r4(len);
+  return { op: Math.abs(L - range.len) < 5e-4 ? null : { op: 'wall.trim', id: ctx.wallId, end: ctx.end, len: L }, snap, to: rp(at(len)), len: L };
 }
 
 // ---- Wand drehen ----
