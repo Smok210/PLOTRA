@@ -18,7 +18,7 @@ import { drawFromModel } from './planModelDraw';
 import { canAddWallAny as canAddWall, graphCapable, graphNodes, isRemovableWall, roomRemoval, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
-import { roomDragOps, roomDragPlan } from './planRoomDrag';
+import { furnitureErrors, roomDragOps, roomDragPlan, roomMoveCandidates } from './planRoomDrag';
 import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 
@@ -70,7 +70,7 @@ const OPS = [...OPS_BASE, 'wall.draw', 'node.move', 'wall.split'] as const;
  */
 const OPS_LINE = [...OPS, 'wall.line', 'wall.clean', 'room.remove'] as const;
 /** mit „Raum versetzen“ und „Räume tauschen“ (Nutzerwunsch 20.11.; dieselbe Kandidatensuche wie die Oberfläche, planRoomDrag.ts) */
-const OPS_ROOM = [...OPS_LINE, 'room.move', 'room.swap', 'room.move', 'room.swap'] as const;
+const OPS_ROOM = [...OPS_LINE, 'room.move', 'room.swap', 'room.move', 'room.swap', 'room.move', 'room.move'] as const;
 type Kind = (typeof OPS_ROOM)[number];
 /** angebotene Ziele, die beim Übernehmen nicht greifen (die Oberfläche böte sie an, pushGroup lehnte ab) – für die Prüfung unten */
 const roomOffered: { kind: string; ops: PlanOp[]; seq: PlanOp[] }[] = [];
@@ -217,7 +217,9 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
     case 'room.move':
     case 'room.swap': {
       // wie PlanSheet applyRoomCand: Kandidaten des Raums, eins gewählt, Operationen samt Einrichtung als Gruppe (pushGroup)
-      const r = pick(rnd, part.rooms.filter((x) => x.unitId));
+      // Räume mit (geometrischen) Zielen der gewünschten Art, dann nachgerechnet wie die Oberfläche
+      const want = kind === 'room.move' ? 'move' : 'swap';
+      const r = pick(rnd, part.rooms.filter((x) => x.unitId && roomMoveCandidates(part, units, x.id).candidates.some((c) => c.kind === want)));
       const plan = r ? roomDragPlan(ctx.base, ctx.ops, part, units, r.id) : null;
       const c = plan ? pick(rnd, plan.candidates.filter((x) => x.kind === (kind === 'room.move' ? 'move' : 'swap'))) : undefined;
       if (!plan || !c) return null;
@@ -229,6 +231,14 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       // Möbel entfallen nie: dieselben Kennungen vorher und nachher, keine Hinzufügungen bzw. Löschungen
       const ids = (ps: readonly FpModel[]) => ps.flatMap((p) => p.furniture.map((f) => f.id)).sort().join(',');
       if (ids(res.parts!) !== ids(parts) || ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add')) { roomOffered.push({ kind: `${kind} Möbel`, ops, seq: [...ctx.ops] }); return null; }
+      // Versetzen: keine neuen Fehler an Möbeln der Wohnung (roomDragPlan rechnet das nach)
+      if (kind === 'room.move') {
+        const uid = part.rooms.find((x) => x.id === plan.source)?.unitId ?? null;
+        const p1 = res.parts![parts.indexOf(part)]!;
+        const was = furnitureErrors(part, units, uid);
+        const now = [...furnitureErrors(p1, res.variant.units, uid)].filter((k) => !was.has(k));
+        if (now.length) { roomOffered.push({ kind: `${kind} Möbelfehler ${now.join(',')}`, ops, seq: [...ctx.ops] }); return null; }
+      }
       return ops;
     }
     case 'wall.add': {
@@ -687,7 +697,8 @@ describe('Fuzz: Wandlinie, Wandreste, Raum löschen', () => {
 
 // Nutzerwunsch 20.11.: Raum versetzen bzw. tauschen – jede angebotene Lage greift, danach gelten alle Invarianten
 describe('Fuzz: Raum versetzen und tauschen', () => {
-  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-staging-848a', 'planModel-laubengang', 'planModel-gerade'] as const) {
+  // (gerade: dort fand der Fuzz einen Fehler ohne Raum versetzen/tauschen – „bekannte Fehler (20.11.)“ unten)
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-staging-848a', 'planModel-laubengang'] as const) {
     it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
       const base = deepFreeze(fixture(name));
       danglingInBase = dangling(base);
@@ -917,6 +928,15 @@ afterAll(() => {
 
 // Bekannte Fehler (Fuzz 19.11., gefunden mit den Folgen „Wandlinie, Wandreste, Raum löschen“): bestehen schon mit eb6a002 und nur mit
 // den bisherigen Operationen. it.fails: wird einer behoben, schlägt der Test an – dann in einen normalen Test umwandeln.
+// gefunden vom Fuzz „Raum versetzen und tauschen“ (20.11.), Folge ohne dessen Operationen; die beiden anderen Fälle sind Einzeloperationen
+// auf der Ausgangsfassung (staging-848a node.move w46, zeile-neustadt wall.move w49 0,468 – nur mit FUZZ_RUNS=5 erreicht)
+describe('Fuzz: bekannte Fehler (20.11.)', () => {
+  const ok = (name: string, ops: PlanOp[]) => { const b = deepFreeze(fixture(name)); danglingInBase = dangling(b); expect(replay(b, ops)).toBeNull(); };
+  it.fails('gerade: Wandlinie nach „Raum löschen“ ändert die Wohnungsfläche um 0,94 m²', () => ok('planModel-gerade', [{ op: 'wall.move', id: 'w16', delta: -0.25 }, { op: 'wall.remove', id: 'w18', clean: true, group: 'g29:room' }, { op: 'wall.move', id: 'w15', delta: 0.522, line: true }]));
+  it.fails('staging-848a: Knoten verschieben ändert die Wohnungsfläche zu stark', () => ok('planModel-staging-848a', [{ op: 'node.move', id: 'w46', p: [20.5, 5.85], to: [20.7204, 5.4677] }]));
+  it.fails('zeile-neustadt: Wandverschiebung wird übersprungen', () => ok('planModel-zeile-neustadt', [{ op: 'wall.move', id: 'w49', delta: 0.468 }]));
+});
+
 describe('Fuzz: bekannte Fehler (19.11.)', () => {
   const ok = (name: string, ops: PlanOp[]) => { const b = deepFreeze(fixture(name)); danglingInBase = dangling(b); expect(replay(b, ops)).toBeNull(); };
   // frei stehender Wandrest (w26, derselbe Raum beidseitig) ergibt ein Schlitzpolygon; das nächste Löschen lässt es sich überschlagen
