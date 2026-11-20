@@ -255,6 +255,8 @@ export class GoogleTiles {
     camera.updateMatrixWorld();
     this.root.updateMatrixWorld(true);
     this.tiles.update();
+    // noch nie kalibriert (z. B. alle Kacheln geladen, aber zu wenige Treffer): weiter versuchen, nicht erst bei der nächsten Kachel
+    if (this.calibrations === 0) this.scheduleCalibration();
     // stats exists at runtime (TilesRendererBase) but is missing from the typings
     const stats = (this.tiles as unknown as { stats?: { downloading?: number; parsing?: number } }).stats ?? {};
     if ((stats.downloading ?? 0) > 0 || (stats.parsing ?? 0) > 0) this.busyUntil = performance.now() + FADE_MS;
@@ -285,18 +287,27 @@ export class GoogleTiles {
     this.root.updateMatrixWorld(true);
     const ray = new THREE.Raycaster();
     (ray as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true;
-    const d: number[] = [];
-    for (let i = 0; i < CAL_N; i++)
-      for (let j = 0; j < CAL_N; j++) {
-        const x = -CAL_R + (2 * CAL_R * i) / (CAL_N - 1);
-        const y = -CAL_R + (2 * CAL_R * j) / (CAL_N - 1);
-        if (this.clipped({ x, y })) continue;
-        ray.set(new THREE.Vector3(x, 2000, -y), new THREE.Vector3(0, -1, 0));
-        ray.far = 6000;
-        const hit = ray.intersectObject(this.tiles.group, true)[0];
-        if (hit) d.push(hit.point.y - this.groundAt(x, y));
-      }
-    if (d.length < 5) return; // too few tiles yet – the next load tries again
+    const free: number[] = [];
+    const all: number[] = [];
+    // Raster ±CAL_R und ein zweiter Ring ±2·CAL_R: große Zonen decken das innere Raster sonst fast ganz ab
+    for (const R of [CAL_R, 2 * CAL_R])
+      for (let i = 0; i < CAL_N; i++)
+        for (let j = 0; j < CAL_N; j++) {
+          if (R > CAL_R && i > 0 && i < CAL_N - 1 && j > 0 && j < CAL_N - 1) continue; // äußerer Ring: nur der Rand
+          const x = -R + (2 * R * i) / (CAL_N - 1);
+          const y = -R + (2 * R * j) / (CAL_N - 1);
+          ray.set(new THREE.Vector3(x, 2000, -y), new THREE.Vector3(0, -1, 0));
+          ray.far = 6000;
+          const hit = ray.intersectObject(this.tiles.group, true)[0];
+          if (!hit) continue;
+          const h = hit.point.y - this.groundAt(x, y);
+          all.push(h);
+          if (!this.clipped({ x, y })) free.push(h);
+        }
+    // Messpunkte außerhalb der Ausschnitte bevorzugt; reichen sie nicht, alle Treffer (sonst blieben die Kacheln bei
+    // großen Zonen unkalibriert ~150 m über der Szene – von oben unsichtbar, Nutzer 20.11.2026 Mickten)
+    const d = free.length >= 5 ? free : all;
+    if (d.length < 3) return; // too few tiles yet – the next load tries again
     d.sort((a, b) => a - b);
     const ground = d[Math.floor(CAL_PCT * (d.length - 1))];
     this.root.position.y -= ground;
