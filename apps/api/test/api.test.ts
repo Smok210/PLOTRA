@@ -716,6 +716,71 @@ describe('render, chat, misc', () => {
     }
   });
 
+  it('Stufe 2: Qwen-Image-Edit via fal.ai with line drawing, credits per model, admin compare (Dok. 64 §5)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.falKey = null;
+      const out = encodePng(16, 12, Buffer.alloc(16 * 12 * 4, 100)).toString('base64');
+      const calls: { url: string; headers: Record<string, string>; body: any }[] = [];
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+        if (url.startsWith('https://fal.run/')) return new Response(JSON.stringify({ images: [{ url: `data:image/png;base64,${out}`, content_type: 'image/png' }], has_nsfw_concepts: [false] }), { status: 200 });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: out } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 50, credits_license_max = 50 WHERE email = ?").run(email);
+      const send = (extra: Record<string, unknown>) => request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, capture: tinyPng(), lineDrawing: tinyPng(), aspectRatio: '16:9', ...extra });
+
+      // ohne FAL_KEY: nicht wählbar
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.providers.find((p: any) => p.id === 'qwen').available).toBe(false);
+      await send({ provider: 'qwen' }).expect(503);
+      ctx.cfg.falKey = 'fal-test';
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.providers.find((p: any) => p.id === 'qwen')).toMatchObject({ available: true, sizes: [{ size: '1K', credits: 1 }, { size: '2K', credits: 2 }] });
+      await send({ provider: 'qwen', outputSize: '4K' }).expect(400);
+
+      const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const q = await send({ provider: 'qwen', roof: 'green' }).expect(200);
+      const fal = calls.at(-1)!;
+      expect(fal.url).toBe('https://fal.run/fal-ai/qwen-image-edit-2511');
+      expect(fal.headers.authorization).toBe('Key fal-test');
+      expect(fal.body.image_urls).toHaveLength(2);
+      expect(fal.body.image_urls[0]).toMatch(/^data:image\/png;base64,/);
+      expect(fal.body.image_size).toEqual({ width: 2048, height: 1152 });
+      expect(fal.body).toMatchObject({ num_inference_steps: 28, guidance_scale: 4.5, sync_mode: true, num_images: 1 });
+      expect(fal.body.prompt).toContain('extensive green roof');
+      expect(fal.body.prompt).toContain('Image 2 is a line drawing');
+      expect(q.body).toMatchObject({ provider: 'qwen', outputSize: '2K' });
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(before - 2);
+      const row = ctx.db.prepare('SELECT params, cost_usd FROM renders WHERE id = ?').get(q.body._id) as { params: string; cost_usd: number };
+      expect(JSON.parse(row.params).model).toBe('fal-ai/qwen-image-edit-2511');
+      expect(row.cost_usd).toBeCloseTo((2048 * 1152 / 1e6) * 0.03, 3);
+
+      // Admin-Vergleich: gleiches Eingabebild, anderes Modell, keine Credits; Nicht-Admin 403
+      await request(app).post(`/api/render/${q.body._id}/compare`).set(bearer(token)).send({}).expect(403);
+      ctx.cfg.adminEmails = [email];
+      const credits = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const cmp = await request(app).post(`/api/render/${q.body._id}/compare`).set(bearer(token)).send({}).expect(200);
+      expect(cmp.body).toMatchObject({ provider: 'gemini', comparedTo: q.body._id, outputSize: '2K' });
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+      expect(calls.at(-1)!.body.contents[0].parts[0].text).toBe(JSON.parse(row.params).prompt);
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(credits);
+
+      // Gratis-Tarif: immer Gemini, auch wenn Qwen verlangt wird
+      ctx.db.prepare("UPDATE users SET plan_type = 'FREE' WHERE email = ?").run(email);
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+      ctx.cfg.freeRenderDailyBudgetUsd = 1e6;
+      const f = await send({ provider: 'qwen', outputSize: '1K' }).expect(200);
+      expect(f.body.provider).toBe('gemini');
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
   it('free plan: 1K only, watermark, monthly cap, limit per network and daily budget with admin mail (Dok. 64)', async () => {
     const realFetch = globalThis.fetch;
     const prev = { ...ctx.cfg };

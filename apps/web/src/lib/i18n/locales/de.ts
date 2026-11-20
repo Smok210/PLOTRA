@@ -3457,6 +3457,14 @@ const dict: Record<string, string> = {
   "Test capture (admin)": "Test-Capture (Admin)",
   "Input image for the model": "Eingabebild fürs Modell",
   "Line drawing for the edge check": "Linienzeichnung für die Kantenprüfung",
-  "characters": "Zeichen"
+  "characters": "Zeichen",
+  "Model": "Modell",
+  "Standard – faster and cheaper": "Standard – schneller und günstiger",
+  "Premium – highest quality": "Premium – höchste Qualität",
+  "Render again with Premium (Gemini)": "Mit Premium (Gemini) neu rechnen",
+  "Render again with Standard (Qwen)": "Mit Standard (Qwen) neu rechnen",
+  "The standard render model is not set up on this server yet.": "Das Standard-Modell ist auf diesem Server noch nicht eingerichtet.",
+  "The standard render model is not available right now.": "Das Standard-Modell ist gerade nicht verfügbar.",
+  "The standard model renders up to 2K.": "Das Standard-Modell rendert bis 2K."
 };
 export default dict;

@@ -66,6 +66,13 @@ export interface AppConfig {
    * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen und protokollieren (Standard, bis Erfahrungswerte vorliegen).
    */
   renderFidelityRetryBelow: number;
+  /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
+  falKey: string | null;
+  qwenModel: string;
+  qwenSteps: number;
+  qwenGuidance: number;
+  /** Credits je Größe für Qwen (günstiger als Gemini: ca. 0,03–0,09 $ je Bild) */
+  renderCostsQwen: Record<'1K' | '2K', number>;
   /** Express „trust proxy“: 'loopback' (Standard, Proxy auf demselben Rechner) oder Zahl der Proxy-Stufen (Docker: 1) */
   trustProxy: string | number;
   /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
@@ -199,6 +206,11 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderTemperature: Number(env.RENDER_TEMPERATURE ?? 1),
     renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
     renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0),
+    falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
+    qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
+    qwenSteps: Number(env.QWEN_STEPS ?? 28),
+    qwenGuidance: Number(env.QWEN_GUIDANCE ?? 4.5),
+    renderCostsQwen: { '1K': 1, '2K': 2 },
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
     floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),
