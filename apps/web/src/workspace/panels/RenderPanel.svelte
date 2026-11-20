@@ -148,10 +148,10 @@
   /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
   async function shoot() {
     const view = ws.view!;
-    const facadesWereOff = !ws.showFacades;
+    const facadesWereOff = !ws.showFacade;
     try {
       if (facadesWereOff) {
-        ws.showFacades = true;
+        ws.showFacade = true;
         await tick();
         await frames();
       }
@@ -173,7 +173,7 @@
       const shot = view.captureForRender({ width, height, crop, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
       return { shot, ...settings(withPhoto, aspectRatio) };
     } finally {
-      if (facadesWereOff) ws.showFacades = false;
+      if (facadesWereOff) ws.showFacade = false;
     }
   }
 
