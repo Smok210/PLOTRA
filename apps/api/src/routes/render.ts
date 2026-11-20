@@ -279,7 +279,10 @@ export function renderRouter(ctx: Ctx): Router {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
       if (!isPng(photo)) throw new HttpError(400, 'contextPhoto must be a base64 encoded PNG image');
     }
-    const provider: RenderProvider = user.plan_type === 'FREE' ? 'gemini' : (body.provider ?? 'gemini');
+    // Gratis-Tarif immer Gemini; mit Google-3D-Umgebung ebenfalls: Qwen gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
+    const googleScene = !!photo || body.googleBackdrop === true;
+    const requested: RenderProvider = body.provider ?? 'gemini';
+    const provider: RenderProvider = user.plan_type === 'FREE' || googleScene ? 'gemini' : requested;
     requireProvider(provider);
 
     const hourAgo = new Date(Date.now() - 3600_000).toISOString();
@@ -321,7 +324,7 @@ export function renderRouter(ctx: Ctx): Router {
         result,
         watermark: free,
         inputs: { png, photo, lines },
-        params: { ...params, provider, outputSize: size, aspectRatio, prompt },
+        params: { ...params, provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt },
         charge: { credits: cost, free },
         size,
         net,

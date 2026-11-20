@@ -34,7 +34,9 @@
   // Modell (Dok. 64 Stufe 2): „Standard“ = Qwen-Image-Edit (günstiger), „Premium“ = Gemini; Gratis-Tarif nur Gemini
   let provider = $state<'gemini' | 'qwen'>('gemini');
   const qwenAvailable = $derived(!!$quota.data?.providers?.find((p) => p.id === 'qwen' && p.available));
-  const activeProvider = $derived(provider === 'qwen' && qwenAvailable ? 'qwen' : 'gemini');
+  // mit Google-3D-Umgebung rendert immer Premium: Standard (Qwen) gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
+  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && ws.showGoogle3d);
+  const activeProvider = $derived(provider === 'qwen' && qwenAvailable && !ws.showGoogle3d ? 'qwen' : 'gemini');
   const providerSizes = $derived($quota.data?.providers?.find((p) => p.id === activeProvider)?.sizes ?? $quota.data?.sizes ?? []);
   const chosenSize = $derived.by(() => {
     const want = size ?? $quota.data?.defaultSize ?? '1K';
@@ -402,6 +404,7 @@
           { value: 'gemini', label: t('Premium – highest quality') }
         ]}
       />
+      {#if standardViaPremium}<p class="env-note">{t('With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.')}</p>{/if}
     {/if}
     <Select
       label={t('Image size')}
