@@ -418,6 +418,15 @@ function disposeObject(o: THREE.Object3D) {
   });
 }
 
+/**
+ * Flache Objekte unter dem Cursor: Parkflächen, Parks und Straßen liegen auf einer Zone und sind kleiner als sie – sie gehen
+ * der Zone vor, auch wenn deren Fläche darüber gezeichnet ist. Sonst wäre ein Parkplatz auf dem (gesperrten) Grundstück nicht
+ * mehr anwählbar (Nutzer 20.11.2026).
+ */
+function flatHit<T extends { object: THREE.Object3D }>(hits: T[]): T | undefined {
+  return hits.find((h) => h.object.userData.category !== 'zone') ?? hits[0];
+}
+
 export class SceneView {
   container: HTMLElement;
   renderer: THREE.WebGLRenderer;
@@ -2332,29 +2341,33 @@ export class SceneView {
       y = 0.12;
       category = 'park';
     }
+    const keepFill = o.type === 'parking';
     const fill = flatShape(poly, y);
     if (fill) {
       const m = new THREE.Mesh(
         fill,
         // selected zones: #286bff at ~40 %, other highlights as before
         new THREE.MeshBasicMaterial({
-          color: o.type === 'zone' && sel ? COLORS.selectedHovered : (hl ?? fillColor),
+          // Parkflächen behalten Farbe und Deckkraft (Asphalt mit weißer Markierung bleibt lesbar); Auswahl zeigt die Kontur
+          color: o.type === 'zone' && sel ? COLORS.selectedHovered : keepFill ? fillColor : (hl ?? fillColor),
           transparent: true,
-          opacity: o.type === 'zone' && sel ? 0.4 : hl ? 0.3 : Math.max(fillOpacity, 0.02),
+          opacity: o.type === 'zone' && sel ? 0.4 : hl && !keepFill ? 0.3 : Math.max(fillOpacity, 0.02),
           depthWrite: false,
           side: THREE.DoubleSide
         })
       );
       m.userData.category = category;
       m.userData.objectId = o.id;
-      m.userData.noTint = o.type === 'zone' && sel;
+      m.userData.noTint = (o.type === 'zone' && sel) || keepFill;
       m.renderOrder = 1;
       grp.add(m);
     }
     const l =
       o.type === 'zone'
         ? this.fatLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, 2, dashed && !sel)
-        : lineLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, dashed);
+        : keepFill && hl
+          ? this.fatLoop(poly, y + 0.05, sel ? COLORS.contextSelectedEdge : COLORS.contextHoverEdge, 2, false)
+          : lineLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, dashed);
     l.userData.category = category;
     l.renderOrder = 2;
     grp.add(l);
@@ -2547,7 +2560,7 @@ export class SceneView {
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Gebäude vor Flächen bevorzugen
     const b = hits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
-    return (b ?? hits[0])?.object.userData.objectId ?? null;
+    return (b ?? flatHit(hits))?.object.userData.objectId ?? null;
   }
 
   /**
@@ -2577,7 +2590,7 @@ export class SceneView {
       }
     }
     if (best) return { kind: (best as { kind: 'object' | 'context' | 'tree' }).kind, id: (best as { id: string }).id };
-    const flat = objectHits[0];
+    const flat = flatHit(objectHits);
     return flat ? { kind: 'object', id: flat.object.userData.objectId } : null;
   }
 

@@ -20,14 +20,14 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
 
   it('Statistik = Plan: Kennzahl und Generatormeldung zählen das 1. UG ohne die Nebenraumzone', () => {
     const gl = garageLevels(p, objs)!;
-    expect(gl.levels).toBeGreaterThanOrEqual(2);
+    // Hausanschluss und Technik liegen in Restflächen; Kellerabteile gibt es ohne Angabe am Gebäude nicht
     expect(gl.obstacles.length).toBeGreaterThan(0);
-    expect(gl.displaced).toBeGreaterThan(0);
+    expect(gl.displaced).toBeGreaterThanOrEqual(0);
     expect(gl.spots).toBe(gl.first.spots.length + gl.rest.spots.length * (gl.levels - 1));
     expect(r.stat('UNDERGROUND_PARKING_SPOTS')).toBe(gl.spots);
     const [, got] = r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/(\d+) of (\d+)/)!.map(Number);
     expect(got).toBe(gl.spots);
-    expect(r.result.messages.some((m) => m.message === `Parking: ${gl.displaced} spot(s) of the 1st basement give way to the cellar zone.`)).toBe(true);
+    expect(r.result.messages.some((m) => /give way to the cellar zone/.test(m.message))).toBe(gl.displaced > 0);
     // ohne gespeicherte meshDatas (Server) rechnet die Statistik sie nach: dieselbe Zahl
     expect(stat(strip(objs), 'UNDERGROUND_PARKING_SPOTS')).toBe(gl.spots);
   });
@@ -52,18 +52,31 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     const pr = p.properties;
     const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, pr);
     expect(gl.rest.spots.length).toBe(full.spots.length);
-    expect(gl.first.spots.length).toBeLessThan(full.spots.length);
+    expect(gl.first.spots.length).toBeLessThanOrEqual(full.spots.length);
   });
 
-  it('die Nebenraumzone liegt im Gebäude an den Kernen und deckt Kellerabteile je Wohnung', () => {
+  it('Kellerabteile nur für Wohnungen ohne Abstellraum (cellarUnits am Gebäude); sie liegen in Restflächen, bevor Stellplätze weichen', () => {
     const bs = objs.filter((o): o is Building => o.type === 'building');
-    const withUg = bs.map((b) => buildingBasement(b, objs)).filter((x) => !!x);
-    expect(withUg.length).toBeGreaterThan(0);
-    for (const bb of withUg) {
-      expect(bb!.zone.cellars.needed).toBe(bb!.units);
-      expect(bb!.zone.cellars.placed).toBeGreaterThan(0);
-      expect(zoneObstacles(bb!.zone).every((x) => x.kind !== 'cellar')).toBe(true);
+    // ohne Angabe: kein Abteil
+    for (const b of bs) {
+      const bb = buildingBasement(b, objs);
+      if (bb) expect(bb.zone.cellars).toEqual({ needed: 0, placed: 0 });
     }
+    // alle Wohnungen ohne Abstellraum: je Wohnung ein Abteil, alle untergebracht
+    const all = objs.map((o) => (o.type === 'building' ? ({ ...o, properties: { ...o.properties, cellarUnits: 9999 } } as PlotraObject) : o));
+    const p2 = garageOf(all);
+    const withUg = all.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, all)).filter((x) => !!x);
+    expect(withUg.length).toBeGreaterThan(0);
+    for (const bb of withUg) expect(bb!.zone.cellars.needed).toBe(bb!.units);
+    const units = withUg.reduce((n, bb) => n + bb!.units, 0);
+    expect(withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0)).toBe(units);
+    const gl = garageLevels(p2, all)!;
+    const none = garageLevels(p, objs)!;
+    // das volle Layout bleibt, im 1. UG weichen höchstens so viele Plätze, wie Abteile fehlen (zwei je Platz)
+    expect(gl.rest.spots.length).toBe(none.rest.spots.length);
+    expect(gl.displaced).toBeLessThanOrEqual(Math.ceil(units / 2));
+    // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
+    for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(convexOverlap(s0, o, 0.02)).toBe(false);
     // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage
     const b = bs[0]!;
     expect(basementBase(detailedMeshes(b))?.units).toBe(basementBase((b.detailing as { meshDatas?: never }).meshDatas)?.units);

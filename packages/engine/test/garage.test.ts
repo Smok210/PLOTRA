@@ -115,9 +115,10 @@ describe('garage sized to the demand', () => {
     expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(120 * 80);
   });
   it('more than the zone holds on one level → second level, then the limit', () => {
-    const g2 = planGarageSized(zone, parts, [], street, 400, 2, props)!;
+    // das Rasterlayout (20.11.2026) bringt auf 120 × 80 m rund 400 Plätze je Ebene unter
+    const g2 = planGarageSized(zone, parts, [], street, 600, 2, props)!;
     expect(g2.levels).toBe(2);
-    const g1 = planGarageSized(zone, parts, [], street, 900, 2, props)!;
+    const g1 = planGarageSized(zone, parts, [], street, 1200, 2, props)!;
     expect(g1.limited).toBe(true);
   });
 });

@@ -41,6 +41,7 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
   import { basementPlan } from '../lib/workspace/basementPlan';
+  import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
@@ -118,6 +119,19 @@
   // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
   setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
+  // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
+  // (properties.cellarUnits), damit Garage, Statistik und UG-Plan – auch auf dem Server – dasselbe rechnen. Ohne Eintrag in
+  // der Rückgängig-Liste; ohne Detailgrundriss bleibt die Angabe, wie sie ist.
+  $effect(() => {
+    if (ws.readOnly || ws.shareToken) return;
+    const changes: [string, number][] = [];
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+      const n = cellarUnitsFromPlans(o, effectivePlans(o));
+      if (n !== null && n !== (o.properties as { cellarUnits?: number }).cellarUnits) changes.push([o.id, n]);
+    }
+    if (changes.length) untrack(() => changes.forEach(([id, n]) => ws.update(id, (x) => ({ ...x, properties: { ...x.properties, cellarUnits: n } }) as typeof x, { record: false })));
+  });
 
   $effect(() => {
     if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;

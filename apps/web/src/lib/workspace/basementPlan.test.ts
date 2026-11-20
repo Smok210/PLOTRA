@@ -35,6 +35,8 @@ describe('basementPlan', () => {
     const garage = objs.find((o): o is ParkingObject => o.type === 'parking' && o.properties.type === 'underground-parking')!;
     expect(garage?.properties.garage).toBeTruthy();
     const buildings = objs.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed');
+    // Kellerabteile nur für Wohnungen ohne Abstellraum (properties.cellarUnits, Nutzer 20.11.2026): hier alle Wohnungen
+    for (const x of buildings) (x.properties as { cellarUnits?: number }).cellarUnits = 9999;
     const b = buildings.find((x) => basementLevels(x, objs) > 0)!;
     expect(b).toBeTruthy();
     const levels = Math.round(Number(garage.properties.numberOfStoreys));
@@ -52,7 +54,8 @@ describe('basementPlan', () => {
     const g1 = ug.garages.find((g) => g.id === garage.id)!;
     expect(g1.spots.length).toBe(gl.first.spots.length);
     expect(g1.displaced).toBe(engine - gl.first.spots.length);
-    expect(g1.displaced).toBeGreaterThan(0);
+    // Nebenräume liegen zuerst in Restflächen (Nutzer 20.11.2026): Plätze weichen nur, wenn die nicht reichen
+    expect(g1.displaced).toBeGreaterThanOrEqual(0);
     if (levels > 1) expect(bp.levels[1]!.garages.find((g) => g.id === garage.id)!.spots.length).toBe(engine);
     // Statistik = Plan (Nutzerentscheidung 20.11.2026): Kennzahl der App und der Engine = Summe der UG-Pläne
     const planTotal = bp.levels.reduce((s, l) => s + l.garages.filter((g) => g.id === garage.id).reduce((a, g) => a + g.spots.length, 0), 0);
@@ -60,14 +63,13 @@ describe('basementPlan', () => {
     expect(computeScenarioStatistics(objs as PlotraObject[]).quantities.numberOfParkingSpots).toBe(gl.spots);
     const eng = await import('@plotra/engine');
     expect((eng.computeStatistics(objs as never) as { name: string; value: number }[]).find((x) => x.name === 'UNDERGROUND_PARKING_SPOTS')!.value).toBe(gl.spots);
-    // Kellerabteile je Wohnung (Hausregel 4 m²), Technik, Kellergang
+    // Kellerabteile je Wohnung (Hausregel 4 m²; auf einem weichenden Stellplatz in dessen Breite), Technik beim nächsten Kern
     expect(bp.units).toBeGreaterThan(0);
     const cellars = ug.rooms.filter((r) => r.kind === 'cellar');
     expect(cellars.length).toBe(bp.cellars.placed);
     expect(bp.cellars.placed).toBeGreaterThan(0);
-    expect(cellars.every((c) => Math.abs(Math.abs(ringArea(c.ring)) - CELLAR_M2) < 1e-6)).toBe(true);
-    expect(ug.rooms.some((r) => r.kind === 'technical')).toBe(true);
-    expect(ug.rooms.some((r) => r.kind === 'corridor')).toBe(true);
+    expect(cellars.every((c) => Math.abs(ringArea(c.ring)) >= CELLAR_M2 - 1e-6)).toBe(true);
+    expect(ug.rooms.some((r) => r.kind === 'technical')).toBe(bp.technical);
     // keine zwei Kellerabteile überlappen
     for (let i = 0; i < cellars.length; i++)
       for (let j = i + 1; j < cellars.length; j++) {

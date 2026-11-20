@@ -34,7 +34,7 @@ import {
   v,
   type V,
 } from './geometry.js';
-import { planGarageSized, planSurfaceParking, RAMP_SLOPE } from './garage.js';
+import { planGarageSized, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
@@ -1321,8 +1321,10 @@ function generateZone(
       const streets = (rules.streets ?? []).map((s) => [s.a, s.b] as [V, V]);
       const maxLevels = Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2)));
       // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
-      const g = planGarageSized(zone, best.buildings.flatMap((b) => b.parts.map((p) => p.quad)), cores, streets, required - provided, maxLevels, lp);
-      if (g) {
+      const partQuads = best.buildings.flatMap((b) => b.parts.map((p) => p.quad));
+      const need0 = required - provided;
+      let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, lp);
+      const place = (g: GaragePlan) => {
         const area = polygonArea(g.polygon);
         push(
           g.polygon,
@@ -1336,6 +1338,25 @@ function generateZone(
           },
           (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited } }),
         );
+      };
+      // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen
+      // nicht gedeckt ist, wird die Garage größer geplant (um den Fehlbetrag), solange die Zone Platz hat
+      for (let tries = 0; g && tries < 3; tries++) {
+        const wasFirst: boolean = firstObj;
+        place(g);
+        const probe = garageLevels(objects[objects.length - 1] as Parking, [...assembled.map((a) => a.building), ...objects]);
+        // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
+        const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
+        if (got >= need0) break;
+        const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, lp);
+        // der neue Zuschnitt kann größer sein (gleiche Ebenenzahl) oder kleiner mit einer Ebene mehr – beides wird geprüft
+        if (!bigger || (Math.abs(polygonArea(bigger.polygon) - polygonArea(g.polygon)) <= 1 && bigger.levels === g.levels) || tries === 2) break;
+        objects.pop();
+        firstObj = wasFirst;
+        g = bigger;
+      }
+      if (g) {
+        const area = polygonArea(g.polygon);
         // the 1st basement loses the spots under the cellar zone of the buildings above (basement.ts) – counted like
         // the statistics and the UG plan; levels are added for it up to the limit, a remaining shortfall shows below
         const garageObj = objects[objects.length - 1] as Parking;
