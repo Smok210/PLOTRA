@@ -332,9 +332,13 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
   // reach over the plot there; without the corrections those parts counted twice and hid real violations.
   // (convex pieces: rect, strips; the plot may be concave – it is only ever the subject of a convex clip)
   const strips = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+  // A strip that only touches the rectangle along a line (wall on the street line: the area starts exactly on the plot
+  // edge) clips to a polygon without area. Used as a clip below it cuts nothing – every point lies "inside" a
+  // degenerate polygon – so the whole plot area was subtracted from `allowed` and the wall got a phantom "plot"
+  // violation of the size of the plot. Such leftovers are no strip part.
   const inRect = strips.map((st) => {
     const c = clipPolygon(st, r);
-    return c.length >= 3 ? ensureCCW(c) : null;
+    return c.length >= 3 && polygonArea(c) > 1e-6 ? ensureCCW(c) : null;
   });
   const sub = (a: V[] | null, clip: V[]) => {
     if (!a) return 0;
