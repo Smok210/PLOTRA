@@ -1024,6 +1024,9 @@
   }
 
   let lookFrom: { x: number; y: number } | null = null;
+  /** Läuft in der Capture-Phase am Container, also VOR den OrbitControls am Canvas. Vorher startete OrbitControls beim
+   *  Greifen eines Griffs schon das Drehen, verlor danach das pointerup (Capture lag am Container) und blieb im
+   *  Drehzustand hängen: jede weitere Mausbewegung drehte die Sicht, statt die Kante zu ziehen. */
   function onPointerDown(e: PointerEvent) {
     down = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (view?.walking) {
@@ -1421,7 +1424,7 @@
   class:moving={ws.transformMode !== 'none'}
   class:hovering={!!ws.hoverId || !!contextHoverId || !!treeHoverId}
   bind:this={host}
-  onpointerdown={onPointerDown}
+  onpointerdowncapture={onPointerDown}
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointerleave={() => {
