@@ -73,8 +73,10 @@ describe('facade per building (Dok. 64)', () => {
       ],
     });
     expect(p).toContain('Facades differ per building');
-    expect(p).toContain('the building on the left – red clinker brick');
-    expect(p).toContain('the 2 buildings in the centre, front right – smooth white mineral render');
+    expect(p).toContain('Counting the new buildings from left to right');
+    expect(p).toContain('building 1 – red clinker brick');
+    expect(p).toContain('buildings 2 and 3 – smooth white mineral render');
+    expect(p).toContain('building 1 on the left, building 2 in the centre, building 3 front right');
     expect(p).not.toContain('calm contemporary materials');
   });
   it('falls back to one facade line when all buildings share a material', () => {

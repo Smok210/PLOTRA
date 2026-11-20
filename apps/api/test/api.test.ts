@@ -714,8 +714,9 @@ describe('render, chat, misc', () => {
         .set(bearer(token))
         .send({ buildingMaterials: [{ material: 'woodCladding', x: -0.7, y: 0 }, { material: 'concrete', x: 0.6, y: 0.6 }] })
         .expect(200);
-      expect(pm.body.prompt).toContain('the building on the left – vertical timber cladding');
-      expect(pm.body.prompt).toContain('the building front right – smooth fair-faced concrete');
+      expect(pm.body.prompt).toContain('building 1 – vertical timber cladding');
+      expect(pm.body.prompt).toContain('building 2 – smooth fair-faced concrete');
+      expect(pm.body.prompt).toContain('building 2 front right');
       await request(app).post('/api/render/preview').set(bearer(token)).send({ buildingMaterials: [{ material: 'gold', x: 0, y: 0 }] }).expect(400);
       // ohne Capture: 400
       await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id }).expect(400);
