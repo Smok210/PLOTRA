@@ -37,7 +37,7 @@ import {
 import { planGarageSized, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -729,7 +729,8 @@ function chooseWithSetbacks(
     .sort((x, y) => x.score - y.score || x.i - y.i);
   if (variation > 0 && ranked.length > 1) {
     // a click draws among the layouts that score almost like the best one (the pool holds many per height cap)
-    const pick = pickVariant(ranked, ranked[0].score, 0.07, rng);
+    // nach Form ziehen (Dok. 66): sonst stellen die Höhenstufen derselben Form fast den ganzen Pool
+    const pick = pickDiverse(ranked, ranked[0].score, 0.07, rng, (x) => formKey(x.p.l));
     if (pick) return pick.p.l;
   }
   return ranked[0].p.l;

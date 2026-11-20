@@ -74,3 +74,32 @@ describe('Eckkappen (Dok. 66 P1)', () => {
     expect([...kinds].some((k) => k.split('+').some((n) => Number(n) >= 3))).toBe(true);
   });
 });
+
+describe('Durchgänge (Dok. 66 P3)', () => {
+  const rect: V[] = [{ x: -45, y: -35 }, { x: 45, y: -35 }, { x: 45, y: 35 }, { x: -45, y: 35 }];
+  const opts = {
+    inputs: {} as never,
+    cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+    allowed: new Set(['slab', 'L', 'U', 'O'] as const),
+    depth: { slab: 12, L: 12, U: 12, O: 12 },
+    point: { length: 20, width: 14, blocks: [] },
+    gaps: { facing: 12, gable: 9, point: 12, courtyard: 12 },
+  };
+
+  it('Ring mit Durchgang: offener Lauf über alle vier Seiten, Enden im Giebelabstand', () => {
+    const ls = generateCandidates(rect, opts);
+    const opened = ls.flatMap((l) => l.buildings).filter((b) => !b.closed && b.points.length >= 5);
+    expect(opened.length).toBeGreaterThan(0);
+    for (const b of opened) {
+      const gap = Math.hypot(b.points[0].x - b.points.at(-1)!.x, b.points[0].y - b.points.at(-1)!.y);
+      expect(gap).toBeGreaterThanOrEqual(9 - 1e-6);
+      expect(b.blocks.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('nur O: keine geöffneten Varianten (U/Zeile nicht gewählt)', () => {
+    const ls = generateCandidates(rect, { ...opts, allowed: new Set(['O'] as const) });
+    expect(ls.length).toBeGreaterThan(0);
+    for (const l of ls) for (const b of l.buildings) expect(b.closed).toBe(true);
+  });
+});

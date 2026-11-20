@@ -473,7 +473,79 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
     }
   }
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
+  // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
+  if (perimeterShapes.length) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
   return layouts;
+}
+
+/** Durchgänge je Layout höchstens; Schnittlagen auf der längsten Seite (Anteil der Seitenlänge, Mitte zuerst). */
+const OPENING_MAX_PER_LAYOUT = 2;
+const OPENING_POSITIONS = [0.5, 0.42, 0.58, 0.34, 0.66];
+/** Seiten kürzer als das bekommen keinen Durchgang (zwei Abschnitte + Lücke). */
+const OPENING_MIN_SIDE = 2 * PLAN.minBlock;
+
+/**
+ * Durchgänge (Dok. 66 P3, nach Spacios „Openness“, Dok. 65 §3.2): die längste Seite eines Gebäudes wird an einer Stelle
+ * geöffnet – ein Ring wird zum offenen Ring (Hof mit Zugang), ein U/L/eine lange Zeile zu zwei Gebäuden. Die Lücke ist der
+ * Giebelabstand der Zone (`gaps.gable`, mit Abstandsflächen 2 × Tiefe am Giebel). Gültig nur, was dieselben Prüfungen
+ * besteht wie jede Topologie: Teilung (`segmentRun`), Lage in der Zone, Abstände zu den anderen Gebäuden.
+ */
+function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions): Layout[] {
+  const out: Layout[] = [];
+  const gap = Math.max(PLAN.minGap, ctx.gaps.gable);
+  const shapeFor = (pts: V[]): Shape => (pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U');
+  const piece = (pts: V[], w: number): LayoutBuilding | null => {
+    for (let i = 0; i + 1 < pts.length; i++) if (dist(pts[i], pts[i + 1]) < (i === 0 || i === pts.length - 2 ? PLAN.minBlock / 2 : 1)) return null;
+    if (pts.length === 2 && dist(pts[0], pts[1]) < PLAN.minBlock - 1e-6) return null;
+    const shape = shapeFor(pts);
+    if (!opts.allowed.has(shape)) return null;
+    const blocks = segmentCached(ctx, pts, false, w, opts);
+    if (!blocks) return null;
+    const b = makeBuilding(shape, pts, false, w, blocks);
+    return buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance) ? b : null;
+  };
+  for (const l of layouts) {
+    let made = 0;
+    for (let bi = 0; bi < l.buildings.length && made < OPENING_MAX_PER_LAYOUT; bi++) {
+      const b = l.buildings[bi];
+      if (b.shape === 'point') continue;
+      const P = b.closed ? b.points.slice(0, -1) : b.points;
+      const m = b.closed ? P.length : P.length - 1;
+      // längste Seite
+      let k = -1;
+      let best = 0;
+      for (let i = 0; i < m; i++) {
+        const len = dist(P[i], P[(i + 1) % P.length]);
+        if (len > best) [best, k] = [len, i];
+      }
+      if (k < 0 || best < OPENING_MIN_SIDE + gap) continue;
+      const a = P[k];
+      const c = P[(k + 1) % P.length];
+      const d = norm(sub(c, a));
+      for (const t of OPENING_POSITIONS) {
+        const s = add(a, mul(d, t * best));
+        const e1 = sub(s, mul(d, gap / 2 + 0.01));
+        const e2 = add(s, mul(d, gap / 2 + 0.01));
+        let parts: (LayoutBuilding | null)[];
+        if (b.closed) {
+          // offener Ring: vom Schnitt über alle Ecken zurück zum Schnitt
+          const pts = [e2];
+          for (let j = 1; j <= P.length; j++) pts.push(P[(k + j) % P.length]);
+          pts.push(e1);
+          parts = [piece(pts, b.width)];
+        } else parts = [piece([...P.slice(0, k + 1), e1], b.width), piece([e2, ...P.slice(k + 1)], b.width)];
+        if (parts.some((x) => !x)) continue;
+        const others = l.buildings.filter((_, j) => j !== bi);
+        const next = [...others, ...(parts as LayoutBuilding[])];
+        const ok = (parts as LayoutBuilding[]).every((p, pi) => others.every((o) => buildingsCompatible(p, o, ctx.gaps)) && (parts as LayoutBuilding[]).every((q, qi) => qi <= pi || buildingsCompatible(p, q, ctx.gaps)));
+        if (!ok) continue;
+        out.push({ buildings: next });
+        made++;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** Ecken unter diesem Innenwinkel bekommen Kappen-Varianten: dort darf kein L/U/O-Eck stehen (`canJoin` ab 80°). */
@@ -981,6 +1053,36 @@ export function coverageTerm(inputs: { coverage?: number }, avgF: number, footpr
  * "Generieren" yields a new variant per click (new seed per click): random choice among the layouts whose
  * score is at most `variation` worse than the best, weighted towards the better ones (weight = 1 − Δ/variation, ≥ 0.15).
  */
+/** Formkennung eines Layouts: Formen und Lage der Gebäude (10-m-Raster der Mittellinienmitte). */
+export function formKey(l: Layout): string {
+  return l.buildings
+    .map((b) => {
+      const pts = b.closed ? b.points.slice(0, -1) : b.points;
+      const c = pts.reduce((a, p) => add(a, mul(p, 1 / pts.length)), v(0, 0));
+      return `${b.shape}${pts.length}@${Math.round(c.x / 10)},${Math.round(c.y / 10)}`;
+    })
+    .sort()
+    .join('|');
+}
+
+/**
+ * Wie `pickVariant`, aber erst nach Form (Dok. 66): unter den Layouts innerhalb `variation` des besten wird zuerst eine
+ * Form gezogen (Gewicht = bestes Gewicht der Form), dann deren bestes Layout. Sonst stellen die vielen Höhenstufen
+ * derselben Form den Großteil des Pools, und ein Klick auf „Generieren“ wechselt selten die Bebauungsform.
+ */
+export function pickDiverse<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng, key: (x: T) => string): T | null {
+  const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
+  if (!pool.length) return null;
+  const groups = new Map<string, T>();
+  for (const x of pool) {
+    const k = key(x);
+    const g = groups.get(k);
+    if (!g || x.score < g.score) groups.set(k, x);
+  }
+  const reps = [...groups.values()];
+  return pickVariant(reps, bestScore, variation, rng);
+}
+
 export function pickVariant<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng): T | null {
   const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
   if (!pool.length) return null;
