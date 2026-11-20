@@ -72,10 +72,10 @@
         : []
   );
 
-  /** Werkzeuge der Leiste mit Beschriftung (Nutzer 20.11.2026); Darstellung nennt den gewählten Modus */
-  const displayLabel = $derived(options.find((o) => o.mode === ws.colorBy)?.label ?? t('Display'));
-  const tools = $derived<{ id: 'display' | 'camera' | 'layers' | 'map'; icon: string; label: string; on: boolean }[]>([
-    { id: 'display', icon: 'facade', label: displayLabel, on: menu === 'display' },
+  /** Werkzeuge der Leiste: feste Symbole ohne Beschriftung (Nutzer 20.11.2026); der Tooltip der Darstellung nennt die Färbung */
+  const displayLabel = $derived(options.find((o) => o.mode === ws.colorBy)?.label ?? '');
+  const tools = $derived<{ id: 'display' | 'camera' | 'layers' | 'map'; icon: string; label: string; hint?: string; on: boolean }[]>([
+    { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
     { id: 'camera', icon: 'camera', label: t('Camera'), on: menu === 'camera' || ws.walkMode !== 'off' || ws.twoPoint },
     { id: 'layers', icon: 'layers', label: t('Layers'), on: menu === 'layers' },
     { id: 'map', icon: 'globe', label: t('Map'), on: menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none' || ws.showGoogle3d }
@@ -96,11 +96,7 @@
       {ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
     {#each tools as tool (tool.id)}
-      <button class="tool-btn" class:selected={tool.on} aria-haspopup="menu" aria-expanded={menu === tool.id} onclick={() => toggle(tool.id)}>
-        <Icon name={tool.icon} size={16} />
-        <span class="tool-label">{tool.label}</span>
-        <Icon name="chevron-down" size={11} />
-      </button>
+      <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />
     {/each}
     <span class="sep" aria-hidden="true"></span>
     <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
@@ -440,31 +436,6 @@
     padding: 4px;
   }
   /* „3D“/„2D“ ist ein Kürzel: DM Mono */
-  .tool-btn {
-    height: 40px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 8px 0 7px;
-    border-radius: var(--r-knopf-s);
-    font: 500 12px/1 var(--font-family, inherit);
-    letter-spacing: -0.005em;
-    color: var(--tinte);
-    white-space: nowrap;
-    transition: background-color 160ms var(--kurve);
-  }
-  .tool-btn:hover {
-    background: var(--hover);
-  }
-  .tool-btn.selected {
-    background: var(--v-50);
-    color: var(--v-500);
-    box-shadow: inset 0 0 0 1px var(--v-500);
-  }
-  .tool-btn:focus-visible {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-  }
   .text-btn {
     width: 40px;
     height: 40px;
