@@ -38,7 +38,9 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { setFloorPlanDetail } from '../lib/export/dxf';
+  import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
+  import { basementPlan } from '../lib/workspace/basementPlan';
+  import BasementSheet from './BasementSheet.svelte';
   import { persisted, notify } from '../lib/stores/ui';
   import { tooltip } from '../lib/actions/tooltip';
   import { user } from '../lib/stores/session';
@@ -111,7 +113,9 @@
   });
   // DXF-Export der Grundrisse: Räume und Wände aus dem wirksamen detaillierten Plan (lib/export/dxf.ts)
   setFloorPlanDetail((b) => effectivePlans(b));
-  onDestroy(() => setFloorPlanDetail(null));
+  // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
+  setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
+  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
 
   $effect(() => {
     if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;
@@ -397,7 +401,8 @@
           </button>
         {/if}
         {#if ws.step === 'plans' && plan.sheet}
-          <PlanSheet />
+          <!-- Untergeschosse (negative Geschossnummern): eigenes, vereinfachtes Blatt ohne Editor -->
+          {#if plan.floor < 0}<BasementSheet />{:else}<PlanSheet />{/if}
         {/if}
         {#if ws.step === 'location'}
           <LocationSheet />

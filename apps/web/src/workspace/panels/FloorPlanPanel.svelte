@@ -10,6 +10,9 @@
   import PlanEditorCard from './PlanEditorCard.svelte';
   import { hasEdits } from '../../lib/workspace/effectivePlans.svelte';
   import EnvironmentCard from './EnvironmentCard.svelte';
+  import BasementCard from './BasementCard.svelte';
+  import { basementLevels } from '../../lib/workspace/basementPlan';
+  import { floorName } from '../../lib/workspace/floorName';
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -52,7 +55,11 @@
     plan.unitKey = null;
     if (ws.selectedId !== id) ws.selectedId = null;
   }
-  const floors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  /** Untergeschosse des gewählten Hauses (Tiefgarage darunter) als negative Geschosse: −1 = UG, −2 = 2. UG (Nutzer 20.11.2026) */
+  const basements = $derived(building ? basementLevels(building, ws.objects) : 0);
+  const aboveFloors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  const floors = $derived(aboveFloors.length ? [...Array.from({ length: basements }, (_, i) => -(basements - i)), ...aboveFloors] : aboveFloors);
+  const basement = $derived(plan.floor < 0 && floors.includes(plan.floor));
   /** je Haus: Wohnungen und Fläche des gewählten Geschosses (Übersicht) */
   const houseRows = $derived(
     overview
@@ -63,7 +70,7 @@
       : []
   );
   $effect(() => {
-    if (floors.length && !floors.includes(plan.floor)) plan.floor = floors[Math.min(1, floors.length - 1)];
+    if (floors.length && !floors.includes(plan.floor)) plan.floor = aboveFloors[Math.min(1, aboveFloors.length - 1)];
   });
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
@@ -93,7 +100,7 @@
   const unit = $derived(fp?.units.find((u) => u.key === plan.unitKey) ?? null);
   const unitSchema = $derived(unit && fp ? roomSchema(unit, fp) : null);
 
-  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const floorLabel = floorName;
   const busy = $derived(ws.computing === 'building');
   const issueText = (i: Issue) =>
     i.kind === 'facade' ? t('no facade') : i.kind === 'width' ? t('{room} {w} m wide', { room: t(i.room ?? ''), w: formatNumber(i.value ?? 0, 2) }) : t('{room} {a} m²', { room: t(i.room ?? ''), a: formatNumber(i.value ?? 0, 1) });
@@ -169,6 +176,8 @@
     </ul>
     <p class="hint">{t('Click a house – in the plan or here – to see its unit division and calculate floor plans.')}</p>
   </div>
+  {:else if basement}
+  <BasementCard {building} level={-plan.floor} />
   {:else}
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
   <PlanEditorCard {building} readOnly={ws.readOnly} />
