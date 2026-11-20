@@ -18,7 +18,7 @@
   import RankBars from '../../components/charts/RankBars.svelte';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../../lib/workspace/report';
   import { formatNumber } from '../../lib/util/math';
-  import { persisted, storage } from '../../lib/stores/ui';
+  import { persisted } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
@@ -60,7 +60,7 @@
   // Grafik oder Tabelle
   const mode = statisticsView;
   const report = $derived(
-    buildReport(scope, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: storage.get<any[]>('buildableAreasInputs', []), zoneId: zoneId === 'all' ? undefined : zoneId })
+    buildReport(scope, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: ws.savedZoneInputs, zoneId: zoneId === 'all' ? undefined : zoneId })
   );
   const A = $derived(report.areas);
   const Q = $derived(report.quantities);

@@ -114,7 +114,7 @@
     i.updatedBy ? t('{status} by {name} on {date}', { status: checklistStatusLabel(i.status), name: i.updatedBy, date: date(i.updatedAt) }) : t('{status} on {date}', { status: checklistStatusLabel(i.status), date: date(i.updatedAt) });
 
   /* ---- Berichtsblatt ---- */
-  const inReport = $derived(!!data?.report);
+  const inReport = $derived(suitability.inReport); // ausdrücklich gewählt, sonst Berichtsvorlage des Modus (Dok. 61 §5.4)
   async function toggleReport() {
     const on = !inReport;
     if (await suitability.setReport(on)) {

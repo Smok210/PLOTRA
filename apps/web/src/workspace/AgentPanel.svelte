@@ -15,6 +15,7 @@
   import { tooltip, clickOutside } from '../lib/actions/tooltip';
   import type { AgentMode } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
+  import { modePreset } from '../lib/modes/presets';
 
   interface Part {
     type: 'text' | 'tool' | 'approval' | 'error';
@@ -46,6 +47,8 @@
   let { dock, width, onDock, onMinimize, onResize, floating = false, onFloat }: Props = $props();
 
   const ws = getWorkspace();
+  // Begrüßung und Vorschläge je Arbeitsmodus des Projekts (Dok. 61 §5.5); der Server nennt dem Modell den Modus ebenfalls
+  const assistant = $derived(modePreset(ws.project?.effectiveMode).assistant);
   /** readable names of the agent's tools (English source texts, translated at render) */
   const TOOL_LABELS: Record<string, string> = {
     get_scenario: 'Read the scenario',
@@ -270,10 +273,10 @@
   <div class="messages" bind:this={list} onscroll={() => list && (atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40)}>
     {#if !messages.length}
       <div class="empty-state intro">
-        <p class="intro-title">{t('Ask PLOTRA to explore your site.')}</p>
+        <p class="intro-title">{assistant.greeting()}</p>
         <p class="muted">{t('Example requests')}</p>
         <div class="examples">
-          {#each [t('See what fits on the site'), t('Explore program options'), t('Analyse the site')] as ex (ex)}
+          {#each assistant.prompts() as ex (ex)}
             <button class="example" onclick={() => (input = ex)}>{ex}</button>
           {/each}
         </div>

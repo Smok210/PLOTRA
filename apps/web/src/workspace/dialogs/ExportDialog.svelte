@@ -21,6 +21,7 @@
   import { plan } from '../../lib/workspace/planState.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
   import type { BuildingObject, ContextBuildingNormalized } from '../../lib/types';
+  import { exportSubtitle, reportTemplate } from '../../lib/modes/reportTemplates';
 
   interface Props {
     open: boolean;
@@ -35,7 +36,9 @@
     id: Format;
     title: string;
     ext: string;
+    /** englischer Quelltext (übersetzt beim Anzeigen) oder fertiger Text (`descText`) */
     desc: string;
+    descText?: () => string;
     icon: string;
     /** "Include context" applies */
     context?: boolean;
@@ -45,7 +48,8 @@
       title: 'Present',
       icon: 'layout',
       formats: [
-        { id: 'sheets', title: 'Presentation sheets', ext: 'PDF', desc: 'Finished A3/A4 sheets: site potential, areas, visualisation, floor plan.', icon: 'layout' },
+        // Berichtsvorlage des Projektmodus (Dok. 61 §5.4): „Grundstücksexposé – Übersicht, Lage, Eignung, Bebauung, Kennzahlen“
+        { id: 'sheets', title: 'Presentation sheets', ext: 'PDF', desc: '', descText: () => exportSubtitle(reportTemplate(ws.project?.effectiveMode)), icon: 'layout' },
         { id: 'png', title: 'Image', ext: 'PNG', desc: 'Image of the 3D view as shown on screen.', icon: 'image', context: true },
         { id: 'pdf', title: 'Short report', ext: 'PDF', desc: 'One-page report with a 3D snapshot and key statistics.', icon: 'file', context: true }
       ]
@@ -188,7 +192,7 @@
               <span class="ic"><Icon name={f.icon} size={16} /></span>
               <span class="tx">
                 <span class="ti">{t(f.title)}</span>
-                <span class="d">{off ?? t(f.desc)}</span>
+                <span class="d">{off ?? (f.descText ? f.descText() : t(f.desc))}</span>
               </span>
               <span class="ext">{f.ext}</span>
             </button>

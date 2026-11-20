@@ -583,6 +583,8 @@ function migrate(db: DB) {
   migratePlanTypes(db);
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
   if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban'))");
+  // Arbeitsmodi Stufe 3: Generator-Ziele je Variante (Ziel-GFZ/GRZ, Mix je Zone; vorher nur im Browser) – lib/generatorTargets.ts
+  if (!cols('evaluations').has('generator_targets')) db.exec('ALTER TABLE evaluations ADD COLUMN generator_targets TEXT');
   // Standort-Tool: site_map hatte anfangs eine Zeile je Projekt; jetzt je (Projekt, Grundstück). Reiner Rechenspeicher – neu anlegen
   const sm = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'site_map'").get() as { sql: string } | undefined;
   if (sm && !sm.sql.includes('PRIMARY KEY (project_id, plot_hash)')) {
@@ -594,6 +596,11 @@ function migrate(db: DB) {
   if (!cols('site_map_edits').has('version')) db.exec('ALTER TABLE site_map_edits ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
   // Eignungsprofil Stufe 2: Berichtsblatt am Projekt; Häkchen „Altlastenauskunft fehlt“ → Prüfliste (eine Stelle für dieselbe Sache)
   if (!cols('suitability_settings').has('report')) db.exec('ALTER TABLE suitability_settings ADD COLUMN report INTEGER NOT NULL DEFAULT 0');
+  // Berichtsvorlage je Modus (Dok. 61 §5.4, Stufe 2): ausdrücklich gewählt? Sonst gilt die Vorlage. Bisher aufgenommene Blätter gelten als gewählt
+  if (!cols('suitability_settings').has('report_chosen')) {
+    db.exec('ALTER TABLE suitability_settings ADD COLUMN report_chosen INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE suitability_settings SET report_chosen = 1 WHERE report = 1');
+  }
   // Eignungsprofil Stufe 5 (Entscheidung B): angepasste Gewichte je Profil als JSON { [profil]: { subAreas?, criteria? } }
   if (!cols('suitability_settings').has('weights')) db.exec('ALTER TABLE suitability_settings ADD COLUMN weights TEXT');
   db.exec(`INSERT OR IGNORE INTO suitability_checklist (project_id, scenario_key, item, status, note, user_id, updated_at)

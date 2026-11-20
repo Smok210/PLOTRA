@@ -76,7 +76,10 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
   node.addEventListener('mousedown', hide);
   return {
     update(n: TooltipOpts | string) {
+      const was = opts?.disabled;
       opts = typeof n === 'string' ? { text: n } : n;
+      // abgeschaltet (z. B. Menü des Knopfs geöffnet): ein wartender bzw. gezeigter Tooltip verschwindet sofort
+      if (opts.disabled && !was) hide();
     },
     destroy() {
       hide();

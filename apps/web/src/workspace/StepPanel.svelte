@@ -15,6 +15,9 @@
   import RenderPanel from './panels/RenderPanel.svelte';
   import DesignPanel from './panels/DesignPanel.svelte';
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
+  import ModeOverviewPanel from './panels/ModeOverviewPanel.svelte';
+  import { modePreset } from '../lib/modes/presets';
+  import { foldedUnder, stepLayout, stepName } from '../lib/modes/stepBar';
   import { getWorkspace } from '../lib/workspace/context';
   import { persisted } from '../lib/stores/ui';
   import type { ContextBuildingNormalized } from '../lib/types';
@@ -34,8 +37,13 @@
   let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
-  const SUBS = $derived<Record<Step, { key: Sub; icon: string; label: string }[]>>({
+  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'scenarios' | 'render';
+  /** `step`: Unterreiter, der in einen anderen Schritt wechselt (eingeklappte Grundrisse, Dok. 61 §5.2) */
+  type SubTab = { key: Sub; icon: string; label: string; step?: Step };
+  const mode = $derived(ws.project?.effectiveMode);
+  const preset = $derived(modePreset(mode));
+  const layout = $derived(stepLayout(mode));
+  const SUBS = $derived<Record<Step, SubTab[]>>({
     // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
     site: [
       { key: 'objects', icon: 'list', label: t('Objects') },
@@ -45,18 +53,38 @@
     ],
     // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
     location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
-    design: [{ key: 'generator', icon: 'zone-gen', label: t('Generator') }],
-    plans: [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
+    // Entwicklung: Grundrisse eingeklappt unter Baukörper – als zweiter Unterreiter, der in den Schritt Grundrisse wechselt
+    design: [
+      { key: 'generator', icon: 'zone-gen', label: t('Generator') },
+      ...foldedUnder(mode, 'design').map((st) => ({ key: 'plans' as Sub, icon: 'step-plans', label: stepName(st, mode), step: st }))
+    ],
+    // eingeklappt (Entwicklung) bzw. ausgeblendet (Städtebau): der Weg zurück zum Elternschritt steht als erster Reiter da
+    plans:
+      layout.folded.plans || layout.hidden.includes('plans')
+        ? [
+            { key: 'generator', icon: 'zone-gen', label: stepName('design', mode), step: 'design' },
+            { key: 'plans', icon: 'step-plans', label: t('Floor plans') }
+          ]
+        : [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
+    // rechte Spalte in Auswerten je Modus: Entwicklung/Städtebau zuerst eine Übersicht, Entwurf wie bisher die Kennzahlen
     review: [
+      ...(preset.review.length ? [{ key: 'overview' as Sub, icon: 'chart', label: t('Overview') }] : []),
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       { key: 'sun', icon: 'sun', label: t('Sun & Shadow') },
       { key: 'render', icon: 'image', label: t('AI render') }
     ]
   });
-  const subStore = persisted<Record<Step, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
+  const subStore = persisted<Record<string, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
   const subs = $derived(SUBS[ws.step]);
-  const sub = $derived(subs.find((s) => s.key === $subStore[ws.step])?.key ?? subs[0].key);
-  const pick = (k: Sub) => subStore.update((m) => ({ ...m, [ws.step]: k }));
+  /** gemerkter Reiter je Schritt; in Auswerten je Modus (die Übersicht steht nur in Entwicklung und Städtebau vorn) */
+  const subKey = $derived(ws.step === 'review' && preset.review.length ? `review.${preset.id}` : ws.step);
+  // Reiter, die nur in einen anderen Schritt wechseln, sind nie der Inhalt dieses Schritts
+  const own = $derived(subs.filter((s) => !s.step));
+  const sub = $derived(own.find((s) => s.key === $subStore[subKey])?.key ?? own[0].key);
+  function pick(s: SubTab) {
+    if (s.step) ws.setStep(s.step);
+    else subStore.update((m) => ({ ...m, [subKey]: s.key }));
+  }
 
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
@@ -69,7 +97,8 @@
     {#if subs.length > 1}
       <div class="subs" role="tablist" aria-label={t('Sections')}>
         {#each subs as s (s.key)}
-          <button role="tab" class="sub" class:on={sub === s.key} aria-selected={sub === s.key} onclick={() => pick(s.key)}>{s.label}</button>
+          {@const on = !s.step && sub === s.key}
+          <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
         {/each}
       </div>
     {:else}
@@ -108,7 +137,8 @@
   {/if}
 
   <div class="body hk-scroll">
-    {#if sub === 'objects'}<SiteObjectsPanel />
+    {#if sub === 'overview'}<ModeOverviewPanel sections={preset.review} />
+    {:else if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
     {:else if sub === 'analysis'}<LocationControls />
     {:else if sub === 'generator'}<DesignPanel />

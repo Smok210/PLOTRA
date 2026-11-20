@@ -217,6 +217,8 @@ export interface Evaluation {
   checksum?: string;
   invalid?: boolean;
   favouriteId?: string;
+  /** Generator-Ziele je Zone (Arbeitsmodi Stufe 3; lib/modes/generatorPresets.ts), null ohne gespeicherte Ziele */
+  generatorTargets?: unknown;
 }
 
 export interface BuildingFunction { id: string; name: string; color: string }

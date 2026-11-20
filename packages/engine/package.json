@@ -33,6 +33,10 @@
     "./clearances": {
       "types": "./dist/clearances.d.ts",
       "import": "./dist/clearances.js"
+    },
+    "./siteFigures": {
+      "types": "./dist/siteFigures.d.ts",
+      "import": "./dist/siteFigures.js"
     }
   },
   "files": [

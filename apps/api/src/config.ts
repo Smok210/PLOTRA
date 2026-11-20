@@ -89,6 +89,13 @@ export interface AppConfig {
   learningDebounceMs: number;
   /** Benchmark-Gate vor globalen Anpassungen (Probelauf des Generators an Referenzblöcken); LEARNING_GATE=off schaltet es ab */
   learningGate: boolean;
+  /**
+   * Eignung für die Projektübersicht im Hintergrund rechnen (Dok. 61 Stufe 2), wenn die Liste Eignungs-, ÖPNV- oder Lärmspalten zeigt
+   * und die Kurzform fehlt oder veraltet ist. SUITABILITY_BACKGROUND=off schaltet ab; in Tests (VITEST) aus, außer ausdrücklich gesetzt.
+   */
+  suitabilityBackground: boolean;
+  /** gleichzeitige Hintergrund-Läufe (1–2; die Läufe fragen öffentliche Dienste ab) */
+  suitabilityBackgroundConcurrency: number;
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
@@ -171,6 +178,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
     learningGate: (env.LEARNING_GATE ?? 'on') !== 'off',
+    suitabilityBackground: flag(env.SUITABILITY_BACKGROUND, !env.VITEST),
+    suitabilityBackgroundConcurrency: Math.max(1, Math.min(2, Number(env.SUITABILITY_BACKGROUND_CONCURRENCY ?? 1) || 1)),
     ...overrides,
   };
   return cfg;

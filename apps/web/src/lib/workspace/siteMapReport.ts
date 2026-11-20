@@ -47,8 +47,9 @@ export function reportKey(s: Pick<ReportSheet, 'view' | 'mode'>): string {
 
 /** Blätter des Projekts (gespeicherte Auswahl oder Grundauswahl), sortiert nach Ansicht, zu Fuß vor Rad. Blätter des
  *  entfallenen „Umgebungs-Scans“ ('scan') aus älteren Ständen bleiben weg – beim nächsten Speichern fallen sie heraus */
-export function reportOf(edits: Pick<SiteMapEdits, 'report'>): MapReportSheet[] {
-  return sortReport((edits.report ?? DEFAULT_REPORT).filter(isMapSheet).map(normalizeSheet));
+export function reportOf(edits: Pick<SiteMapEdits, 'report'>, fallback: readonly ReportSheet[] = DEFAULT_REPORT): MapReportSheet[] {
+  // fallback: Grundauswahl der Berichtsvorlage des Modus (Dok. 61 §5.4), sonst DEFAULT_REPORT
+  return sortReport((edits.report ?? [...fallback]).filter(isMapSheet).map(normalizeSheet));
 }
 
 /** Änderungen ohne Blätter des entfallenen 'scan' (ältere Stände) – der Browser sendet sie nie zurück; ohne solche Blätter

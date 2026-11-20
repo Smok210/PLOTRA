@@ -22,6 +22,7 @@ import {
   type EvaluationRow,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
+import { parseGeneratorTargets, sanitizeGeneratorTargets, upsertZoneTargets } from '../lib/generatorTargets.js';
 import { buildingIdsOf, copyPlanEdits, prunePlanEdits } from '../lib/planEditsLifecycle.js';
 import { nowIso, objectId } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
@@ -114,6 +115,8 @@ export function evaluationRouter(ctx: Ctx): Router {
         referencePoint: fromJson(src.reference_point, projectReferencePoint(ctx, access.project)),
         config: fromJson(src.config, userSettings(getUser(ctx, user.id)!).projectDefaults),
         seed: src.seed,
+        // Einstellungen der generativen Zonen (gleiche Zonen-ids) – Generator-Ziele mitnehmen
+        generatorTargets: parseGeneratorTargets(src.generator_targets),
       });
       ctx.rt.toProject(projectId, 'evaluationCreated', { projectId, evaluationId: ev.id, sourceEvaluationId: src.id });
       res.json(evaluationFull(ctx, ev, user.id));
@@ -150,6 +153,7 @@ export function evaluationRouter(ctx: Ctx): Router {
       statistics: fromJson(src.statistics, []),
       seed: src.seed,
       imgUrl: src.img_url,
+      generatorTargets: parseGeneratorTargets(src.generator_targets),
     });
     // Grundriss-Bearbeitungen gehören zur Variante: mitkopieren
     copyPlanEdits(ctx.db, src.project_id, src.id, copy.id);
@@ -187,6 +191,43 @@ export function evaluationRouter(ctx: Ctx): Router {
     throw new HttpError(501, 'PDF export is not available yet.');
   });
 
+  /**
+   * Generator-Ziele einer Zone speichern (Arbeitsmodi Stufe 3): `{ zoneId, inputs, preset? }` setzt, `{ zoneId, inputs: null }`
+   * entfernt; `{ zones: {…} }` übernimmt mehrere Zonen auf einmal (Migration aus dem Browser – vorhandene Server-Ziele gewinnen).
+   * Ändert weder Objekte noch Prüfsumme (kein Konflikt mit dem automatischen Speichern), wohl aber „zuletzt geändert“ der Variante,
+   * damit die Kennwerte der Projektübersicht neu gerechnet werden. Kostenlos.
+   */
+  r.put('/evaluation/:evaluationId/generator-targets', (req, res) => {
+    const { user } = authOf(req);
+    const ev = loadEval(req.params.evaluationId);
+    requireProject(ctx, user.id, ev.project_id, P.CREATE_EVALUATION);
+    const inputsSchema = z.record(z.string(), z.unknown());
+    const body = parse(
+      z.union([
+        z.object({ zoneId: z.string().min(1).max(64), inputs: inputsSchema.nullable(), preset: z.string().max(40).optional() }),
+        z.object({ zones: z.record(z.string().min(1).max(64), z.object({ inputs: inputsSchema, preset: z.string().max(40).optional() })) }),
+      ]),
+      req.body,
+    );
+    const now = nowIso();
+    let next = parseGeneratorTargets(ev.generator_targets);
+    try {
+      if ('zoneId' in body) next = upsertZoneTargets(next, body.zoneId, body.inputs ? { inputs: body.inputs, ...(body.preset ? { preset: body.preset } : {}) } : null, now);
+      else
+        for (const [zoneId, z] of Object.entries(body.zones)) {
+          if (next?.zones[zoneId]) continue;
+          next = upsertZoneTargets(next, zoneId, { inputs: z.inputs, ...(z.preset ? { preset: z.preset } : {}) }, now);
+        }
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+    const clean = sanitizeGeneratorTargets(next) ?? { zones: {} };
+    ctx.db
+      .prepare('UPDATE evaluations SET generator_targets = ?, updated_at = ? WHERE id = ?')
+      .run(Object.keys(clean.zones).length ? toJson(clean) : null, now, ev.id);
+    res.json({ generatorTargets: clean });
+  });
+
   r.get('/evaluation/:evaluationId', (req, res) => {
     const { user } = authOf(req);
     const ev = loadEval(req.params.evaluationId);
@@ -219,6 +260,7 @@ export function evaluationRouter(ctx: Ctx): Router {
           statisticsRaw: stats.raw ?? undefined,
           seed: ev.seed,
           imgUrl: ev.img_url,
+          generatorTargets: parseGeneratorTargets(ev.generator_targets),
         });
       })();
       copyPlanEdits(ctx.db, ev.project_id, ev.id, copy.id);

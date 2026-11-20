@@ -327,6 +327,8 @@ export interface SuitabilityResponse {
   checklist: SuitabilityChecklistItem[];
   /** Berichtsblatt „Eignungsprofil“ in den Präsentationsblättern (am Projekt, für alle gleich) */
   report: boolean;
+  /** `report` wurde am Projekt ausdrücklich gewählt (PUT /report); sonst gilt die Berichtsvorlage des Modus (Dok. 61 §5.4) */
+  reportChosen?: boolean;
   /** Markt-Kennzahlen ohne Note (fehlt ohne Grundstück) */
   market?: SuitabilityMarket;
   computedAt: string;

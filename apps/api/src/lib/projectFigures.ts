@@ -17,18 +17,16 @@ import type { Ctx } from '../context.js';
 import { fromJson, toJson } from '../db.js';
 import { loadEngine } from '../engine.js';
 import type { EvaluationRow } from './domain.js';
+import { parseGeneratorTargets, scenarioTargetSummary } from './generatorTargets.js';
 import { nowIso } from './ids.js';
 import type { SuitabilityResponse } from './site/suitabilityTypes.js';
+import { estimateResidents, openSpaceArea } from '@plotra/engine/siteFigures';
 
 /** Fassung der Berechnung: erhöhen, wenn sich Felder oder Rechenweg ändern (alle Projekte rechnen dann einmal neu) */
-export const FIGURES_REVISION = 1;
+export const FIGURES_REVISION = 2; // 2: Generator-Ziele (GRZ/GFZ gegen Ziel), Freifläche nach openSpaceArea
 
-/**
- * Belegung je Wohnungstyp (Einwohner je Wohnung, Annahme für die Dichte „Einwohner je ha (geschätzt)“): Studio (1 Zi.) 1,3 ·
- * 1-bed (2 Zi.) 1,7 · 2-bed (3 Zi.) 2,4 · 3-bed (4 Zi.) 3,1 · 4-bed (5 Zi.) 3,6; ohne Typ 2,0 (mittlere Haushaltsgröße DE).
- */
-export const OCCUPANCY: Record<string, number> = { Studio: 1.3, '1-bed': 1.7, '2-bed': 2.4, '3-bed': 3.1, '4-bed': 3.6 };
-const OCCUPANCY_DEFAULT = 2.0;
+/** Belegung je Wohnungstyp: eine Quelle in @plotra/engine/siteFigures (auch Web: Blatt „Dichte und Freiraum“, Übersicht Auswerten) */
+export { OCCUPANCY } from '@plotra/engine/siteFigures';
 
 export interface ScenarioFigures {
   id: string;
@@ -45,7 +43,7 @@ export interface ScenarioFigures {
   /** Grundstücks- bzw. Zonenfläche (m²); null ohne Zone */
   siteArea: number | null;
   footprint: number;
-  /** unbebaute Fläche des Grundstücks (m²) */
+  /** Freifläche (m²): unbebaut ohne Verkehr und Stellplätze (openSpaceArea) */
   openArea: number | null;
   /** GFZ / GRZ */
   far: number | null;
@@ -58,6 +56,11 @@ export interface ScenarioFigures {
   residentsEst: number;
   unitsPerHa: number | null;
   residentsPerHa: number | null;
+  /**
+   * Ziele der letzten Generierung (Dok. 61 §5.1 „GRZ / GFZ gegen Ziel“): Ziel-GFZ und GRZ-Spanne flächengewichtet über die
+   * generativen Zonen (scenarioTargetSummary). null = keine Ziele gespeichert (Zonen nur mit Grundwerten zählen nicht als Ziel).
+   */
+  target: { far: number; scrMin: number; scrMax: number } | null;
   /** Wände mit Abstandsflächen-Verstoß (eigene Baukörper und Grundstücksgrenze, ohne Nachbargebäude); null = nicht geprüft */
   setbackViolations: number | null;
   /** Grundrisse: Geschosse in Abschnitten mit Teilung (Grundriss vorhanden) von allen Geschossen, bearbeitete Abschnitte */
@@ -91,6 +94,8 @@ export interface SuitabilitySummary {
   /** Grünanteil im Umfeld (Anteil 0–1, Kriterium green_share) */
   greenShare: number | null;
   computedAt: string;
+  /** Fassung der Eignungsberechnung (SUITABILITY_REVISION); fehlt bei älteren Kurzformen → gilt als veraltet */
+  revision?: number;
 }
 
 export interface ProjectFigures {
@@ -102,6 +107,8 @@ export interface ProjectFigures {
   lastChanged: string;
   landValue: ProjectFiguresData['landValue'];
   suitability: SuitabilitySummary | null;
+  /** Eignung wird gerade im Hintergrund berechnet bzw. wartet darauf (lib/suitabilityBackground.ts) */
+  suitabilityPending?: boolean;
 }
 
 /* ---------------- Variante ---------------- */
@@ -169,7 +176,7 @@ const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 /** Kennwerte einer Variante (rein, ohne Datenbank; Abstandsflächen werden übergeben) */
 export function scenarioFigures(
-  ev: Pick<EvaluationRow, 'id' | 'name' | 'updated_at' | 'statistics' | 'statistics_raw' | 'plotra_objects'>,
+  ev: Pick<EvaluationRow, 'id' | 'name' | 'updated_at' | 'statistics' | 'statistics_raw' | 'plotra_objects'> & Partial<Pick<EvaluationRow, 'generator_targets'>>,
   opts: { setbackViolations?: number | null; editedBlocks?: number; objects?: unknown[] } = {},
 ): ScenarioFigures {
   const raw = rawOf(ev);
@@ -183,14 +190,16 @@ export function scenarioFigures(
   const siteArea = siteAreaOf(raw);
   const unitsByType: Record<string, number> = {};
   for (const [k, v] of Object.entries(q.unitsByType ?? {})) if (num(v) > 0) unitsByType[k] = Math.round(num(v));
-  const typed = Object.values(unitsByType).reduce((s, n) => s + n, 0);
-  const residentsEst = Object.entries(unitsByType).reduce((s, [k, n]) => s + n * (OCCUPANCY[k] ?? OCCUPANCY_DEFAULT), 0) + Math.max(0, units - typed) * OCCUPANCY_DEFAULT;
+  const residentsEst = estimateResidents(units, unitsByType);
   const parkingSpots = num(q.numberOfParkingSpots);
   const ha = siteArea && siteArea > 0 ? siteArea / 10_000 : null;
   const far = numOrNull(r.floorAreaRatio) ?? (siteArea ? gfa / siteArea : null);
   const scr = numOrNull(r.siteCoverageRatio) ?? (siteArea ? footprint / siteArea : null);
-  const openArea = numOrNull(a.openArea) ?? (siteArea ? Math.max(0, siteArea - footprint - num(a.parkingArea) - num(a.roadArea)) : null);
+  // Freifläche: unbebaut ohne Verkehr und Stellplätze (eine Definition mit Berichtsblatt und Auswerten, @plotra/engine/siteFigures)
+  const openArea = openSpaceArea({ siteArea, footprintArea: footprint, roadArea: num(a.roadArea), parkingArea: num(a.parkingArea) });
   const objects = opts.objects ?? fromJson<unknown[]>(ev.plotra_objects, []);
+  const ts = scenarioTargetSummary(objects, parseGeneratorTargets(ev.generator_targets));
+  const target = ts && ts.storedShare > 0 ? { far: round(ts.far, 3), scrMin: round(ts.scrMin, 3), scrMax: round(ts.scrMax, 3) } : null;
   return {
     id: ev.id,
     name: ev.name,
@@ -212,6 +221,7 @@ export function scenarioFigures(
     residentsEst: Math.round(residentsEst),
     unitsPerHa: ha ? round(units / ha, 1) : null,
     residentsPerHa: ha ? round(residentsEst / ha, 1) : null,
+    target,
     setbackViolations: opts.setbackViolations ?? null,
     floorplans: floorplanState(objects, opts.editedBlocks ?? 0),
   };
@@ -244,8 +254,8 @@ function landValueOf(ctx: Ctx, projectId: string): ProjectFiguresData['landValue
 /** Kennwerte aller Varianten eines Projekts neu rechnen (ohne zu speichern) */
 export async function computeProjectFigures(ctx: Ctx, projectId: string, check?: SetbackCheck | null): Promise<ProjectFiguresData> {
   const rows = ctx.db
-    .prepare('SELECT id, name, updated_at, statistics, statistics_raw, plotra_objects FROM evaluations WHERE project_id = ? ORDER BY created_at')
-    .all(projectId) as Pick<EvaluationRow, 'id' | 'name' | 'updated_at' | 'statistics' | 'statistics_raw' | 'plotra_objects'>[];
+    .prepare('SELECT id, name, updated_at, statistics, statistics_raw, plotra_objects, generator_targets FROM evaluations WHERE project_id = ? ORDER BY created_at')
+    .all(projectId) as Pick<EvaluationRow, 'id' | 'name' | 'updated_at' | 'statistics' | 'statistics_raw' | 'plotra_objects' | 'generator_targets'>[];
   const edited = new Map(
     (ctx.db.prepare('SELECT scenario_id AS id, COUNT(*) AS n FROM floorplan_edits WHERE project_id = ? GROUP BY scenario_id').all(projectId) as { id: string; n: number }[]).map((r) => [r.id, r.n]),
   );
@@ -362,6 +372,7 @@ export function summarizeSuitability(body: SuitabilityResponse): SuitabilitySumm
     ...(noise?.below ? { noiseBelow: true } : {}),
     greenShare: green?.value ?? null,
     computedAt: body.computedAt,
+    revision: body.revision,
   };
 }
 

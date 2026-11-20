@@ -1,10 +1,12 @@
-// Arbeitsmodi (Dok. 61): zentrale Voreinstellungen je Modus – Namen, Auswahlkarte, Spalten der Projektübersicht, Startansicht.
-// Modi sind Voreinstellungen, keine Sperren: alles bleibt in jedem Modus erreichbar. Spätere Stufen (Schrittleiste, Generator,
-// Assistent, Berichtsvorlage) ergänzen diese Tabelle statt Abfragen über die App zu verteilen.
+// Arbeitsmodi (Dok. 61): zentrale Voreinstellungen je Modus – Namen, Auswahlkarte, Spalten der Projektübersicht, Startansicht;
+// Stufe 3: Schrittleiste (stepBar.ts), rechte Spalte in Auswerten, Generator-Voreinstellung (generatorPresets.ts), Assistent.
+// Modi sind Voreinstellungen, keine Sperren: alles bleibt in jedem Modus erreichbar. Weitere Stufen (Berichtsvorlage) ergänzen
+// diese Tabelle statt Abfragen über die App zu verteilen.
 import { t } from '../i18n/index.svelte';
 import type { Step } from '../workspace/store.svelte';
 import type { MapView } from '../workspace/siteMap.svelte';
 import type { OverviewColumnId } from './overviewColumns';
+import type { StepLayout } from './stepBar';
 
 export type WorkMode = 'development' | 'design' | 'urban';
 export const WORK_MODES: readonly WorkMode[] = ['development', 'design', 'urban'];
@@ -20,6 +22,16 @@ export interface StartView {
   detailTab?: 'view' | 'profile' | 'suitability';
 }
 
+/**
+ * Abschnitte der rechten Spalte in Auswerten (erster Reiter des Schritts, Dok. 61 §5.2 „Rechte Spalte in Auswerten“).
+ * Entwicklung: Eignung, Fläche und Ertrag, Markt · Städtebau: Dichte, Maß der Nutzung, Freifläche und Grün, ÖPNV, Lärm.
+ * Entwurf: keine Übersicht – dort steht wie bisher „Kennzahlen“ (DIN 277, Abstandsflächen) vorn, dann Sonne.
+ */
+export type ReviewSection = 'suitability' | 'yield' | 'market' | 'density' | 'ratios' | 'openSpace' | 'transit' | 'noise';
+
+/** Generator-Voreinstellung (Dok. 61 §5.3; Werte in generatorPresets.ts) */
+export type GeneratorPresetId = 'yield' | 'typology' | 'density';
+
 export interface ModePreset {
   id: WorkMode;
   icon: string;
@@ -34,6 +46,14 @@ export interface ModePreset {
   /** Kennwertspalten der Projektübersicht (Tabelle); die ersten drei stehen in der Kachel unter dem Vorschaubild */
   columns: OverviewColumnId[];
   start: StartView;
+  /** Schrittleiste (Stufe 3) */
+  steps: StepLayout;
+  /** Übersicht als erster Reiter in Auswerten; leer = Kennzahlen vorn (Entwurf) */
+  review: ReviewSection[];
+  /** Voreinstellung neuer Generierungen */
+  generator: GeneratorPresetId;
+  /** Assistent: Begrüßung und Vorschläge im leeren Chat (Dok. 61 §5.5) */
+  assistant: { greeting: () => string; prompts: () => string[] };
 }
 
 export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
@@ -46,6 +66,13 @@ export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
     firstProject: () => t('Add your first site'),
     columns: ['suitability', 'siteArea', 'livingArea', 'units', 'landValue', 'openChecks', 'status'],
     start: { step: 'location', detailTab: 'suitability' },
+    steps: { bar: ['site', 'location', 'design', 'review'], folded: { plans: 'design' }, hidden: [], labels: {} },
+    review: ['suitability', 'yield', 'market'],
+    generator: 'yield',
+    assistant: {
+      greeting: () => t('Ask about suitability, yield and the market of your sites.'),
+      prompts: () => [t('Shall I compare the three sites?'), t('How much living space fits on the site?'), t('What speaks against this site?')],
+    },
   },
   design: {
     id: 'design',
@@ -56,6 +83,13 @@ export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
     firstProject: () => t('Choose a site for the design'),
     columns: ['gfa', 'nia', 'unitsMix', 'ratios', 'setbacks', 'parkingPerUnit', 'floorplans'],
     start: { step: 'design' },
+    steps: { bar: ['site', 'location', 'design', 'plans', 'review'], folded: {}, hidden: [], labels: {} },
+    review: [],
+    generator: 'typology',
+    assistant: {
+      greeting: () => t('Ask PLOTRA about massing, floor plans and the key figures.'),
+      prompts: () => [t('Shall I calculate a variant with more two-room flats?'), t('Are the setback areas kept?'), t('Explain the GFA and usable area after DIN 277')],
+    },
   },
   urban: {
     id: 'urban',
@@ -66,6 +100,13 @@ export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
     firstProject: () => t('Define the study area'),
     columns: ['areaHa', 'density', 'ratios', 'openSpace', 'transit', 'noise', 'followUp'],
     start: { step: 'location', mapView: 'network', detailTab: 'view' },
+    steps: { bar: ['site', 'location', 'design', 'review'], folded: {}, hidden: ['plans'], labels: { site: 'area', design: 'development' } },
+    review: ['density', 'ratios', 'openSpace', 'transit', 'noise'],
+    generator: 'density',
+    assistant: {
+      greeting: () => t('Ask about density, open space and access of the area.'),
+      prompts: () => [t('Shall I calculate a density variant with 120 homes per hectare?'), t('How green is the surrounding area?'), t('How well is the area served by public transport?')],
+    },
   },
 };
 

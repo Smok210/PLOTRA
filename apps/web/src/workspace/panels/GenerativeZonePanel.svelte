@@ -17,24 +17,26 @@
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { DEFAULT_GENERATION_INPUTS, farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution } from '../../lib/far';
+  import { farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution } from '../../lib/far';
   import { centroid, footprintPolygon, pointInPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
-  import { deepClone, formatNumber, normalizeNumberInput } from '../../lib/util/math';
-  import { storage, persisted, notify } from '../../lib/stores/ui';
+  import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
+  import { persisted, notify } from '../../lib/stores/ui';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { siteTargets } from '../../lib/workspace/report';
+  import { suitability } from '../../lib/workspace/suitability.svelte';
+  import { modePreset } from '../../lib/modes/presets';
+  import { DENSITY_IDS, DENSITY_SCENARIOS, MIX_PROPOSAL_IDS, applyDensity, applyMixProposal, matchingDensity, matchingMixProposal, type DensityId, type MixProposalId } from '../../lib/modes/generatorPresets';
   import { t } from '../../lib/i18n/index.svelte';
 
   let { zone }: { zone: ZoneObject } = $props();
   const ws = getWorkspace();
 
+  // Eingaben der Zone (Arbeitsmodi Stufe 3): gespeicherte Ziele der Variante (Server; einmal aus dem alten Browserwert übernommen),
+  // sonst – neue Generierung – die Voreinstellung des Arbeitsmodus (lib/modes/generatorPresets.ts)
   function restore(): GenerateOnParcelInputs {
-    const saved = storage.get<any[]>('buildableAreasInputs', []).find((e) => e.parcelId === zone.id);
-    const r = { ...deepClone(DEFAULT_GENERATION_INPUTS), ...(saved?.inputs ?? {}) };
-    r.setbackRules = { ...DEFAULT_GENERATION_INPUTS.setbackRules!, ...(r.setbackRules ?? {}) };
-    return r;
+    return ws.generatorInputsFor(zone.id, suitability.data?.profile ?? null).inputs;
   }
   let inputs = $state<GenerateOnParcelInputs>(restore());
   let lastZone = zone.id;
@@ -44,6 +46,21 @@
       inputs = restore();
     }
   });
+
+  // Voreinstellung des Modus (Dok. 61 §5.3): Entwicklung drei Mix-Vorschläge, Städtebau Dichteszenarien; Entwurf wählt die
+  // Typologie wie bisher. Alles bleibt danach frei einstellbar.
+  const genPreset = $derived(modePreset(ws.project?.effectiveMode).generator);
+  const mixPick = $derived(matchingMixProposal(inputs));
+  const densityPick = $derived(matchingDensity(inputs));
+  const MIX_LABEL = $derived<Record<MixProposalId, string>>({ compact: t('Compact'), balanced: t('Balanced'), family: t('Family') });
+  const DENSITY_LABEL = $derived<Record<DensityId, string>>({ low: t('Low'), medium: t('Medium'), high: t('High') });
+  function pickMix(id: MixProposalId) {
+    inputs = applyMixProposal(inputs, id);
+  }
+  function pickDensity(id: DensityId) {
+    inputs = applyDensity(inputs, id);
+  }
+  const presetTag = $derived(genPreset === 'yield' && mixPick ? `mix:${mixPick}` : genPreset === 'density' && densityPick ? `density:${densityPick}` : undefined);
 
   const secondary = persisted<'floors' | 'scr'>('secondaryTarget', 'floors');
   let showDetails = $state(false);
@@ -97,7 +114,7 @@
     if (!hasBuildings) return '';
     const z = ws.stats.statisticsZones.find((s) => s.zoneId === zone.id);
     const v = z?.ratios.siteCoverageRatio;
-    const tg = siteTargets(ws.objects, storage.get<any[]>('buildableAreasInputs', []), zone.id);
+    const tg = siteTargets(ws.objects, ws.savedZoneInputs, zone.id);
     if (v === undefined || !tg) return '';
     const f = (x: number) => formatNumber(x, 2);
     if (v > tg.scrMax + 1e-9) return t('{label} {d} above the maximum {m}', { label: t('SCR'), d: f(v - tg.scrMax), m: f(tg.scrMax) });
@@ -134,7 +151,7 @@
     const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     // the parking mode shown decides (saved inputs from before planned parking have no flag)
     const snap = { ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard' };
-    await ws.generateOnParcel(z, snap);
+    await ws.generateOnParcel(z, snap, presetTag);
   }
 
   function clearZone() {
@@ -155,6 +172,19 @@
 </script>
 
 <div class="gz">
+  {#if genPreset === 'yield'}
+    <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->
+    <div class="group preset" data-preset="yield">
+      <span class="hk-group-title" use:tooltip={{ text: t('Mix proposals'), description: t('Highest yield within the limits: setback areas kept, below the high-rise limit. Pick one of three unit mixes; everything stays adjustable below.') }}>{t('Mix proposals')}</span>
+      <SegmentedControl label={t('Mix proposals')} stretch value={(mixPick ?? '') as MixProposalId} onchange={(v) => pickMix(v)} options={MIX_PROPOSAL_IDS.map((id) => ({ value: id, label: MIX_LABEL[id] }))} />
+    </div>
+  {:else if genPreset === 'density'}
+    <!-- 0 · Städtebau: Dichteszenarien, Baukörper als Volumen (Grundrisse nur auf Wunsch) -->
+    <div class="group preset" data-preset="density">
+      <span class="hk-group-title" use:tooltip={{ text: t('Density scenario'), description: t('Sets FAR, average storeys and coverage. The result is building volumes; detailed floor plans are only calculated on request.') }}>{t('Density scenario')}</span>
+      <SegmentedControl label={t('Density scenario')} stretch value={(densityPick ?? '') as DensityId} onchange={(v) => pickDensity(v)} options={DENSITY_IDS.map((id) => ({ value: id, label: `${DENSITY_LABEL[id]} · ${formatNumber(DENSITY_SCENARIOS[id].far, 1)}` }))} />
+    </div>
+  {/if}
   <!-- 1 · Form: how and with which shapes the zone is built (pictograms instead of drop-downs) -->
   <div class="group">
     <div class="group-head"><span class="hk-group-title">{t('Building shapes')}</span>

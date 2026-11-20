@@ -28,7 +28,12 @@
   type Sort = 'createdDate' | 'az' | 'numberOfEvaluations';
 
   const client = useQueryClient();
-  const projects = createQuery({ queryKey: qk.projects, queryFn: projectApi.list });
+  // Eignung im Hintergrund (Dok. 61 Stufe 2): fertige Läufe melden sich per Socket ('projectFiguresUpdated'); ohne Socket alle 20 s nachsehen
+  const projects = createQuery({
+    queryKey: qk.projects,
+    queryFn: projectApi.list,
+    refetchInterval: (q) => (Array.isArray(q.state.data) && (q.state.data as Project[]).some((p) => p.figures?.suitabilityPending) ? 20_000 : false)
+  });
 
   let filter = $state<Filter>('all');
   // Arbeitsmodus (Dok. 61 §4/§5.1): die Übersicht folgt dem Modus des Nutzers; Filter „Modus“ zeigt nur Projekte eines Modus

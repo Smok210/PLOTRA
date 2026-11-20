@@ -23,7 +23,8 @@ const FORWARDED = [
   'floorPlanProgress',
   'floorPlanReady',
   'siteMapUpdated',
-  'siteMapEditsUpdated'
+  'siteMapEditsUpdated',
+  'projectFiguresUpdated'
 ];
 
 export function connectSocket() {
@@ -50,6 +51,8 @@ export function connectSocket() {
   });
   on('userInvitedToProject', () => queryClient.invalidateQueries({ queryKey: qk.invitations }));
   on('projectUpdated', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
+  // Kennwerte der Projektübersicht (Eignung im Hintergrund fertig, Dok. 61 Stufe 2)
+  on('projectFiguresUpdated', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
   on('contextReady', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
   on('contextFailed', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
 }
