@@ -18,8 +18,11 @@ export const WINDOW_FRAMES = ['auto', 'anthracite', 'white', 'timber', 'aluminiu
 export const GROUND_FLOORS = ['auto', 'shops', 'residential', 'office'] as const;
 export const BACKGROUNDS = ['auto', 'urban', 'suburban', 'rural', 'studio'] as const;
 export const VEGETATIONS = ['auto', 'streetTrees', 'meadow', 'lawn', 'none'] as const;
-export const WEATHERS = ['clear', 'partlyCloudy', 'overcast', 'rain', 'snow'] as const;
-export const LIGHTS = ['auto', 'morning', 'noon', 'evening', 'dusk'] as const;
+export const WEATHERS = ['clear', 'partlyCloudy', 'overcast', 'rain', 'snow', 'fog'] as const;
+/** Tageszeit (Wert `light` aus Kompatibilitätsgründen): evening = goldene Stunde, dusk = blaue Stunde */
+export const LIGHTS = ['auto', 'morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'] as const;
+export const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'] as const;
+export const MOODS = ['natural', 'warm', 'crisp', 'soft', 'dramatic', 'hazy'] as const;
 /** Seitenverhältnisse, die das Bildmodell kennt (Gemini 3 Pro Image) */
 export const ASPECT_RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
 
@@ -44,6 +47,8 @@ export interface RenderPromptInput {
   vegetation?: Of<typeof VEGETATIONS>;
   weather?: Of<typeof WEATHERS>;
   light?: Of<typeof LIGHTS>;
+  season?: Of<typeof SEASONS>;
+  mood?: Of<typeof MOODS>;
   timeOfDayMinutes?: number;
   dayOfYear?: number;
   showPeopleAndCars?: boolean;
@@ -143,13 +148,31 @@ const WEATHER: Record<Of<typeof WEATHERS>, string> = {
   overcast: 'overcast sky with soft, diffuse light',
   rain: 'light rain, wet reflective ground',
   snow: 'light snow on roofs and ground',
+  fog: 'light morning fog softening the distance',
 };
 
 const LIGHT: Record<Exclude<Of<typeof LIGHTS>, 'auto'>, string> = {
   morning: 'low, cool morning sun',
   noon: 'high midday sun with crisp shadows',
-  evening: 'low, warm evening sun with long shadows',
-  dusk: 'blue hour at dusk, warm light in the windows',
+  afternoon: 'warm afternoon sun from the side, soft long shadows',
+  evening: 'golden hour – low, warm evening sun with long shadows and glowing facades',
+  dusk: 'blue hour at dusk – deep blue sky, warm light in the windows and street lamps just on',
+  night: 'night – dark blue sky, warmly lit windows, street lamps and facade lighting, no daylight',
+};
+
+const SEASON: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
+  spring: 'spring, fresh light-green leaves and blossoming trees',
+  summer: 'summer, full green foliage',
+  autumn: 'autumn, warm-coloured leaves',
+  winter: 'winter, bare deciduous trees',
+};
+
+const MOOD: Record<Exclude<Of<typeof MOODS>, 'natural'>, string> = {
+  warm: 'Light mood: warm and inviting, golden tones, gentle contrast.',
+  crisp: 'Light mood: bright and crisp, clean whites, high clarity, saturated but true colours.',
+  soft: 'Light mood: soft and calm, low contrast, pale airy tones, open shadows.',
+  dramatic: 'Light mood: dramatic, strong contrast between sunlit facades and deep shadows, sculpted clouds.',
+  hazy: 'Light mood: hazy and atmospheric, slight haze in the distance, muted colours.',
 };
 
 function lightFromTime(minutes?: number): string {
@@ -161,12 +184,13 @@ function lightFromTime(minutes?: number): string {
   return LIGHT.noon;
 }
 
-function season(day?: number): string {
+function season(day?: number, chosen?: Of<typeof SEASONS>): string {
+  if (chosen && chosen !== 'auto') return SEASON[chosen];
   if (day === undefined) return '';
-  if (day < 80 || day >= 355) return 'winter, bare deciduous trees';
-  if (day < 172) return 'spring, fresh green leaves';
-  if (day < 266) return 'summer, full green foliage';
-  return 'autumn, warm-coloured leaves';
+  if (day < 80 || day >= 355) return SEASON.winter;
+  if (day < 172) return SEASON.spring;
+  if (day < 266) return SEASON.summer;
+  return SEASON.autumn;
 }
 
 /** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
@@ -275,9 +299,13 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   }
 
   if (style !== 'physicalModel') {
-    const light = p.light && p.light !== 'auto' ? LIGHT[p.light] : lightFromTime(p.timeOfDayMinutes);
-    const atmo = [WEATHER[p.weather ?? 'partlyCloudy'], light, season(p.dayOfYear)].filter(Boolean).join(', ');
+    const chosenLight = p.light && p.light !== 'auto';
+    const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
+    const atmo = [WEATHER[p.weather ?? 'partlyCloudy'], light, season(p.dayOfYear, p.season)].filter(Boolean).join(', ');
     lines.push(`Atmosphere: ${atmo}.`);
+    // gewählte Tageszeit weicht oft vom Sonnenstand der Szene ab: Schatten im Eingabebild nur als Anhalt
+    if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
+    if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);
     lines.push(p.showPeopleAndCars === false ? 'No people and no cars.' : 'A few people on the paths and some parked or passing cars, to scale.');
   }
 

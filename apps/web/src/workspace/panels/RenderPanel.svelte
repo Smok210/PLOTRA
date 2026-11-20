@@ -101,6 +101,8 @@
   let background = $state('auto');
   let vegetation = $state('auto');
   let light = $state('auto');
+  let season = $state('auto');
+  let mood = $state('natural');
   let weather = $state('partlyCloudy');
   let people = $state(true);
   let notes = $state('');
@@ -185,6 +187,8 @@
       background,
       vegetation,
       light,
+      season,
+      mood,
       aspectRatio,
       hasFacades: ws.facadeCount > 0,
       googleBackdrop: withPhoto,
@@ -423,15 +427,42 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
-        label={t('Light')}
+        label={t('Time of day')}
         stretch
         bind:value={light}
         options={[
           ['auto', 'From the sun position'],
           ['morning', 'Morning'],
           ['noon', 'Midday'],
-          ['evening', 'Evening sun'],
-          ['dusk', 'Dusk']
+          ['afternoon', 'Afternoon'],
+          ['evening', 'Golden hour'],
+          ['dusk', 'Blue hour'],
+          ['night', 'Night']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Season')}
+        stretch
+        bind:value={season}
+        options={[
+          ['auto', 'From the sun date'],
+          ['spring', 'Spring'],
+          ['summer', 'Summer'],
+          ['autumn', 'Autumn'],
+          ['winter', 'Winter']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Light mood')}
+        stretch
+        bind:value={mood}
+        options={[
+          ['natural', 'Natural'],
+          ['warm', 'Warm and inviting'],
+          ['crisp', 'Bright and crisp'],
+          ['soft', 'Soft and calm'],
+          ['dramatic', 'Dramatic'],
+          ['hazy', 'Hazy and atmospheric']
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
@@ -443,7 +474,8 @@
           ['partlyCloudy', 'Partly cloudy'],
           ['overcast', 'Overcast'],
           ['rain', 'Rain'],
-          ['snow', 'Snow']
+          ['snow', 'Snow'],
+          ['fog', 'Fog']
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Checkbox bind:checked={people} label={t('Show people & cars')} />

@@ -91,3 +91,22 @@ describe('facade per building (Dok. 64)', () => {
     expect(p).not.toContain('differ per building');
   });
 });
+
+describe('time of day, season and light mood (Dok. 64)', () => {
+  it('uses the chosen time of day with a relight note, the chosen season over the sun date and the mood line', () => {
+    const p = buildRenderPrompt({ light: 'night', season: 'winter', dayOfYear: 180, mood: 'dramatic', weather: 'fog' });
+    expect(p).toContain('night – dark blue sky, warmly lit windows');
+    expect(p).toContain('winter, bare deciduous trees');
+    expect(p).not.toContain('summer');
+    expect(p).toContain('light morning fog');
+    expect(p).toContain('Relight the whole scene');
+    expect(p).toContain('Light mood: dramatic');
+  });
+  it('keeps automatic values silent: no relight note and no mood line', () => {
+    const p = buildRenderPrompt({ timeOfDayMinutes: 12 * 60, dayOfYear: 120, mood: 'natural' });
+    expect(p).toContain('high midday sun');
+    expect(p).toContain('spring, fresh light-green leaves');
+    expect(p).not.toContain('Relight');
+    expect(p).not.toContain('Light mood');
+  });
+});
