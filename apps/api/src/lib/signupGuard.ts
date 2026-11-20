@@ -47,23 +47,38 @@ export function isDisposableEmail(ctx: Ctx, email: string): boolean {
 
 export const DISPOSABLE_MESSAGE = 'Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.';
 
-/** Turnstile-Token bei Cloudflare prüfen (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) */
-export async function verifyTurnstile(ctx: Ctx, token: string | undefined, ip: string | undefined): Promise<void> {
+/** Aktion des Widgets auf der Registrierungsseite (data-action / render({ action })) */
+export const TURNSTILE_ACTION = 'signup';
+
+/**
+ * Turnstile-Token bei Cloudflare prüfen (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/):
+ * Token 1–2048 Zeichen, siteverify erfolgreich, Aktion `signup` und Hostname aus der Freigabeliste (TURNSTILE_HOSTNAMES,
+ * sonst der Host von PUBLIC_BASE_URL). Tokens sind einmalig – eine Wiederholung lehnt Cloudflare ab.
+ */
+export async function verifyTurnstile(ctx: Ctx, token: unknown, ip: string | undefined): Promise<void> {
   if (!ctx.cfg.turnstileSecret) return;
-  if (!token) throw new HttpError(400, 'Please complete the security check.');
-  let ok = false;
+  if (typeof token !== 'string' || token.length === 0) throw new HttpError(400, 'Please complete the security check.');
+  if (token.length > 2048 || ctx.cfg.turnstileHostnames.length === 0) throw new HttpError(400, 'The security check failed. Please try again.');
+  let result: { success?: boolean; action?: string; hostname?: string; 'error-codes'?: string[] };
   try {
     const form = new URLSearchParams({ secret: ctx.cfg.turnstileSecret, response: token });
     if (ip) form.set('remoteip', ip);
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form, signal: AbortSignal.timeout(10_000) });
-    const json = (await res.json()) as { success?: boolean; 'error-codes'?: string[] };
-    ok = json.success === true;
-    if (!ok) console.warn(`[signup] Turnstile abgelehnt: ${(json['error-codes'] ?? []).join(',') || '-'}`);
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`siteverify ${res.status}`);
+    result = (await res.json()) as typeof result;
   } catch (e) {
-    console.warn('[signup] Turnstile nicht erreichbar:', (e as Error).name);
+    console.warn('[signup] Turnstile nicht erreichbar:', (e as Error).message);
     throw new HttpError(503, 'The security check is not reachable right now. Please try again in a moment.');
   }
-  if (!ok) throw new HttpError(400, 'The security check failed. Please try again.');
+  if (result.success !== true || result.action !== TURNSTILE_ACTION || !ctx.cfg.turnstileHostnames.includes(String(result.hostname))) {
+    console.warn(`[signup] Turnstile abgelehnt: success=${result.success} action=${result.action ?? '-'} host=${result.hostname ?? '-'} codes=${(result['error-codes'] ?? []).join(',') || '-'}`);
+    throw new HttpError(400, 'The security check failed. Please try again.');
+  }
 }
 
 /** neue Konten aus diesem Netz in den letzten 24 h */

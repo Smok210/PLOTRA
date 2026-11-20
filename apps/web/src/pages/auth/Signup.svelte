@@ -115,6 +115,7 @@
         if (cancelled || !turnstile()) return;
         turnstileWidget = turnstile()!.render(el, {
           sitekey: turnstileSiteKey,
+          action: 'signup',
           callback: (tok: string) => (turnstileToken = tok),
           'expired-callback': () => (turnstileToken = ''),
           'error-callback': () => (turnstileToken = ''),

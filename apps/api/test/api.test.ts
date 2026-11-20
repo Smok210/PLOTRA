@@ -789,16 +789,27 @@ describe('render, chat, misc', () => {
       ctx.cfg.turnstileSecret = '0x-secret';
       expect((await request(app).get('/api/auth/signup-config')).body.turnstileSiteKey).toBe('0x-site');
       await request(app).post('/api/auth/signup').send({ ...base, email: `d${Date.now()}@example.com` }).expect(400);
-      let verdict = false;
+      let reply: { status: number; body: Record<string, unknown> } = { status: 200, body: { success: false, 'error-codes': ['invalid-input-response'] } };
       let form = '';
       vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
         expect(url).toContain('challenges.cloudflare.com/turnstile/v0/siteverify');
         form = String(init.body);
-        return new Response(JSON.stringify({ success: verdict, 'error-codes': verdict ? [] : ['invalid-input-response'] }), { status: 200 });
+        return new Response(JSON.stringify(reply.body), { status: reply.status });
       });
-      await request(app).post('/api/auth/signup').send({ ...base, email: `e${Date.now()}@example.com`, turnstileToken: 'tok' }).expect(400);
-      verdict = true;
-      await request(app).post('/api/auth/signup').send({ ...base, email: `f${Date.now()}@example.com`, turnstileToken: 'tok' }).expect(200);
+      const signup = (n: string, token: unknown = 'tok') => request(app).post('/api/auth/signup').send({ ...base, email: `${n}${Date.now()}@example.com`, turnstileToken: token });
+      await signup('e').expect(400);
+      await signup('e2', 'x'.repeat(2049)).expect(400);
+      // falsche Aktion oder fremder Hostname: abgelehnt
+      reply = { status: 200, body: { success: true, action: 'login', hostname: 'localhost' } };
+      await signup('e3').expect(400);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'evil.example' } };
+      await signup('e4').expect(400);
+      // Cloudflare nicht erreichbar / Fehlerstatus: 503, kein Konto
+      reply = { status: 500, body: {} };
+      await signup('e5').expect(503);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'localhost' } };
+      expect(ctx.cfg.turnstileHostnames).toEqual(['localhost']);
+      await signup('f').expect(200);
       expect(form).toContain('secret=0x-secret');
       expect(form).toContain('response=tok');
     } finally {

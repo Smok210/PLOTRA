@@ -48,6 +48,8 @@ export interface AppConfig {
   /** Cloudflare Turnstile bei der Registrierung: Site-Key (öffentlich) und Secret (nur Server); ohne Secret keine Prüfung */
   turnstileSiteKey: string | null;
   turnstileSecret: string | null;
+  /** Frontend-Hostnamen, die siteverify melden darf (TURNSTILE_HOSTNAMES, sonst Host von PUBLIC_BASE_URL); in Produktion nie localhost */
+  turnstileHostnames: string[];
   /** neue Konten je Netz (IP bzw. IPv6-/64) und 24 h */
   signupsPerNetPerDay: number;
   /** zusätzliche Wegwerf-Mail-Domains (kommagetrennt, ergänzt die eingebaute Liste) */
@@ -134,6 +136,14 @@ function readEnvLocal(key: string): string | null {
   }
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
 function flag(v: string | undefined, def: boolean): boolean {
   if (v === undefined || v === '') return def;
   return !['0', 'false', 'off', 'no'].includes(v.toLowerCase());
@@ -170,6 +180,10 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderCostUsd: { '1K': 0.134, '2K': 0.134, '4K': 0.24 },
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || readEnvLocal('TURNSTILE_SITE_KEY') || null,
     turnstileSecret: env.TURNSTILE_SECRET_KEY || readEnvLocal('TURNSTILE_SECRET_KEY') || null,
+    turnstileHostnames: (env.TURNSTILE_HOSTNAMES ?? readEnvLocal('TURNSTILE_HOSTNAMES') ?? hostOf(env.PUBLIC_BASE_URL ?? 'http://localhost:5173'))
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
     signupsPerNetPerDay: Number(env.SIGNUPS_PER_NET_PER_DAY ?? 3),
     extraDisposableDomains: (env.DISPOSABLE_EMAIL_DOMAINS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     geminiApiKey: env.GEMINI_API_KEY || readEnvLocal('GEMINI_API_KEY') || null,
