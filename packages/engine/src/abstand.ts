@@ -241,8 +241,32 @@ export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules =
   return areas;
 }
 
+/** Bounding boxes, cached per polygon: most pairs of areas / parts are far apart and need no clipping at all. */
+type Box = [number, number, number, number];
+const boxes = new WeakMap<V[], Box>();
+const boxOf = (p: V[]): Box => {
+  let b = boxes.get(p);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of p) {
+      if (q.x < b[0]) b[0] = q.x;
+      if (q.y < b[1]) b[1] = q.y;
+      if (q.x > b[2]) b[2] = q.x;
+      if (q.y > b[3]) b[3] = q.y;
+    }
+    boxes.set(p, b);
+  }
+  return b;
+};
+const apart = (a: V[], b: V[]): boolean => {
+  const x = boxOf(a);
+  const y = boxOf(b);
+  return x[2] <= y[0] || y[2] <= x[0] || x[3] <= y[1] || y[3] <= x[1];
+};
+
 /** Overlap of a convex rectangle with any simple polygon. */
 const overlapArea = (rect: V[], other: V[]) => {
+  if (apart(rect, other)) return 0;
   const c = clipPolygon(ensureCCW(other), ensureCCW(rect));
   return c.length >= 3 ? polygonArea(c) : 0;
 };
@@ -321,6 +345,17 @@ export function streetHalfFor(a: V, b: V, streets: { a: V; b: V; half: number }[
   return hits >= 0.6 * N ? h : 0;
 }
 
+/** The street strips of a plot, computed once per plot object (they were rebuilt for every single wall area). */
+const stripCache = new WeakMap<SetbackPlot, V[][]>();
+const stripsOf = (plot: SetbackPlot): V[][] => {
+  let st = stripCache.get(plot);
+  if (!st) {
+    st = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+    stripCache.set(plot, st);
+  }
+  return st;
+};
+
 /** Area of convex `rect` outside the plot and outside the street halves in front of it. */
 function outsideArea(rect: V[], plot: SetbackPlot): number {
   const r = ensureCCW(rect);
@@ -331,12 +366,13 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
   // allowed = plot ∪ street strips, by inclusion–exclusion: strips overlap each other at reentrant plot corners and may
   // reach over the plot there; without the corrections those parts counted twice and hid real violations.
   // (convex pieces: rect, strips; the plot may be concave – it is only ever the subject of a convex clip)
-  const strips = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+  const strips = stripsOf(plot);
   // A strip that only touches the rectangle along a line (wall on the street line: the area starts exactly on the plot
   // edge) clips to a polygon without area. Used as a clip below it cuts nothing – every point lies "inside" a
   // degenerate polygon – so the whole plot area was subtracted from `allowed` and the wall got a phantom "plot"
   // violation of the size of the plot. Such leftovers are no strip part.
   const inRect = strips.map((st) => {
+    if (apart(st, r)) return null;
     const c = clipPolygon(st, r);
     return c.length >= 3 && polygonArea(c) > 1e-6 ? ensureCCW(c) : null;
   });
