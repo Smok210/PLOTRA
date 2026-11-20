@@ -143,8 +143,10 @@ export async function generateRenderImage(
     throw new HttpError(502, timeout ? 'The image service took too long. Please try again.' : 'Failed to generate the render.');
   }
   if (!res.ok) {
-    const detail = (await res.text().catch(() => '')).slice(0, 300).replace(/\s+/g, ' ');
+    const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 900);
     console.warn(`[render] Gemini HTTP ${res.status}: ${detail}`);
+    // 429 mit „quota/billing“ = Kontingent des Schlüssels erschöpft oder keine Abrechnung (Bildmodelle haben kein Freikontingent)
+    if (res.status === 429 && /quota|billing/i.test(detail)) throw new HttpError(503, 'AI rendering is currently unavailable: the image service quota is used up.');
     if (res.status === 429) throw new HttpError(503, 'The image service is busy right now. Please try again in a minute.');
     throw new HttpError(502, 'Failed to generate the render.');
   }

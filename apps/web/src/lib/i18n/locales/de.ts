@@ -1239,6 +1239,7 @@ const dict: Record<string, string> = {
   "Surroundings: Google 3D (photorealistic)": "Umgebung: Google 3D (fotorealistisch)",
   "AI rendering is not set up on this server yet.": "Das KI-Rendering ist auf diesem Server noch nicht eingerichtet.",
   "The image service took too long. Please try again.": "Der Bilddienst hat zu lange gebraucht. Bitte noch einmal versuchen.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "Das KI-Rendering ist gerade nicht verfügbar: Das Kontingent des Bilddienstes ist aufgebraucht.",
   "The image service is busy right now. Please try again in a minute.": "Der Bilddienst ist gerade ausgelastet. Bitte in einer Minute noch einmal versuchen.",
   "The image service declined this request. Please change the notes and try again.": "Der Bilddienst hat die Anfrage abgelehnt. Bitte die Notizen ändern und noch einmal versuchen.",
   "Google 3D tiles could not be loaded.": "Google-3D-Kacheln konnten nicht geladen werden.",
