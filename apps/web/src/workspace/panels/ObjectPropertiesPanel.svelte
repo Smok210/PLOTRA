@@ -121,6 +121,8 @@
         <Select label={t('Road type')} stretch value={o.properties.roadType} onchange={(v) => setProp('roadType', v)} options={[{ value: 'street', label: t('Street') }, { value: 'path', label: t('Path') }]} />
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
+      {:else if o.type === 'zone' && o.properties.type === 'google-clip'}
+        <p class="muted small">{t('The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.')}</p>
       {:else if o.type === 'zone' && o.properties.type === 'statistics-zone'}
         <p class="muted small">{t('Statistics for this zone are shown in the Statistics panel.')}</p>
       {/if}

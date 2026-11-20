@@ -292,7 +292,8 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
     }
   }
   const statisticsZones = objects
-    .filter((o): o is ZoneObject => o.type === 'zone')
+    // Ausblendflächen für Google 3D sind keine Planungsflächen
+    .filter((o): o is ZoneObject => o.type === 'zone' && o.properties.type !== 'google-clip')
     .map((z) => {
       const poly = worldPoly(z);
       const area = polygonArea(poly);

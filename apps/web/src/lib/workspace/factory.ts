@@ -14,6 +14,7 @@ export const ZONE_LABEL: Record<ZoneTool, string> = {
   'site-boundary': 'Site boundary',
   'generative-zone': 'Generative zone',
   'statistics-zone': 'Statistics zone',
+  'google-clip': 'Hide in Google 3D',
   parking: 'Parking',
   road: 'Road',
   park: 'Park'

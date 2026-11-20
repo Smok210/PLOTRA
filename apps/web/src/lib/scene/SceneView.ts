@@ -2431,6 +2431,12 @@ export class SceneView {
         fillColor = line = COLORS.siteBoundary;
         fillOpacity = 0.0;
         dashed = true;
+      } else if (t === 'google-clip') {
+        // Ausblendfläche Google 3D: grau gestrichelt, kaum Fläche (darunter liegt die ebene Bodenfläche des Ausschnitts)
+        fillColor = line = COLORS.setbackExisting;
+        fillOpacity = 0.05;
+        dashed = true;
+        y = 0.4;
       }
     } else if (o.type === 'parking') {
       const ground = o.properties.type === 'ground-parking';

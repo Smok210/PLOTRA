@@ -100,7 +100,8 @@ export interface BuildingObject {
   properties: BaseProperties;
 }
 
-export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone';
+/** google-clip: Fläche, in der das Google-3D-Mesh ausgeblendet wird (Bestand, der in den Umgebungsdaten fehlt) – keine Planung */
+export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone' | 'google-clip';
 export interface ZoneObject {
   id: string;
   type: 'zone';
