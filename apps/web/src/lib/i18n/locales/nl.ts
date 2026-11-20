@@ -3406,6 +3406,10 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind.",
   "The ramp must start at a street, not at a neighbouring plot": "De hellingbaan moet aan een straat beginnen, niet aan het buurperceel",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "De hellingbaan begint niet aan een straat – de toegang zou over een buurperceel lopen. Plaats hem automatisch of verplaats hem naar een straatkant.",
-  "two areas": "twee zones"
+  "two areas": "twee zones",
+  "Note: past the street middle": "Opmerking: voorbij het midden van de straat",
+  "Note: {n} area(s) reach past the street middle": "Opmerking: {n} vlak(ken) reiken voorbij het midden van de straat",
+  "Past the street middle (note)": "Voorbij het midden van de straat (opmerking)",
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Een vlak dat voorbij het midden van de straat reikt, wordt alleen als opmerking getoond: in bebouwde straten regelt de rooilijn of een afwijking dit meestal."
 };
 export default dict;

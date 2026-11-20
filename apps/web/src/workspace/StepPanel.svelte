@@ -123,6 +123,7 @@
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
           {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(3, 1)} m</span></span>{/if}
+          {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
         <!-- Schalter als Wertzeile wie auf der Website: Name links gedämpft, Kippschalter rechts -->
         <span class="check-show">
@@ -132,7 +133,7 @@
     </div>
     {#if ws.showSetbacks && ws.setbacks}
       <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
-      <div class="check-legend"><Legend legend={setbackLegend(!!ws.setbacks.context?.length)} compact /></div>
+      <div class="check-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length, !!ws.setbacks?.notes)} compact /></div>
     {/if}
   {/if}
 
@@ -317,6 +318,12 @@
     color: var(--tinte-2);
   }
   /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in DM Sans, nur die Werte in DM Mono */
+  .check-state :global(.street-note) {
+    display: block;
+    color: #a86b12;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
   .check-state :global(.rule) {
     display: block;
     color: var(--tinte-2);

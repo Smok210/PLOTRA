@@ -611,9 +611,10 @@ function chooseWithSetbacks(
       const roofAdd = roofAdditionParts(inputs.roof, Math.max(inputs.slabDepth, inputs.lDepth, inputs.uDepth, inputs.oDepth, 18));
       const d = setbackDepth(heightOf(f, inputs) + roofAdd.eaves, rules);
       const dGable = setbackDepth(heightOf(f, inputs) + roofAdd.full, rules);
-      // along streets the area may reach the street middle → smaller (or no) distance to those edges
-      // building lines (Fluchten) of the neighbours: facades step back to them where the setbacks allow
-      const varInset = rules.streets?.length ? insetPolygonVar(genZone, (a, b) => Math.max(0, d - streetHalfFor(a, b, rules.streets), align(a, b))) : null;
+      // along streets the facade may stand on the street line: an area reaching past the street middle (§ 6 Abs. 2) is
+      // only a note since 20.11.2026 (user), not a reason to step back. Building lines (Fluchten) of the neighbours:
+      // street facades step back to them.
+      const varInset = rules.streets?.length ? insetPolygonVar(genZone, (a, b) => (streetHalfFor(a, b, rules.streets) > 0 ? align(a, b) : Math.max(d, align(a, b)))) : null;
       const uni = varInset ? null : insetPolygon(genZone, d);
       const insetPoly = varInset ?? uni?.polygon ?? null;
       if (!insetPoly || polygonArea(insetPoly) < PLAN.minBlock * PLAN.minBlock) continue;
@@ -643,13 +644,6 @@ function chooseWithSetbacks(
       // the plot) the result was this broken layout, although the next ones would have fitted. So the search goes on
       // down the list until enough feasible layouts are known.
       const ranked = rankLayouts(ls, zoneArea, capped, noneFlag);
-      // building lines: a cap whose setback depth pushes a street facade behind the neighbours' line is penalised
-      // (≙ 10 % target miss), so heights that keep the line win unless they miss the target clearly
-      const misaligned = genZone.some((a, i) => {
-        const b = genZone[(i + 1) % genZone.length];
-        const al = align(a, b);
-        return al > 0 && d - streetHalfFor(a, b, rules.streets) > al + 0.3;
-      });
       const scoreOf = (x: ScoredLayout, rem: number) => {
         const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
         const S = x.buildings.reduce((a, b) => a + b.perFloor, 0);
@@ -657,7 +651,7 @@ function chooseWithSetbacks(
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty;
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];

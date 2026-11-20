@@ -3406,6 +3406,10 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} Fahrgasse(n) sind nur von einem Ende erreichbar (Sackgasse): am Ende eine Wendemöglichkeit vorsehen.",
   "The ramp must start at a street, not at a neighbouring plot": "Die Rampe muss an einer Straße beginnen, nicht am Nachbargrundstück",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Die Rampe beginnt nicht an einer Straße – die Zufahrt führte über ein Nachbargrundstück. Rampe automatisch setzen oder an eine Straßenkante verschieben.",
-  "two areas": "zwei Bereiche"
+  "two areas": "zwei Bereiche",
+  "Note: past the street middle": "Hinweis: über die Straßenmitte",
+  "Note: {n} area(s) reach past the street middle": "Hinweis: {n} Fläche(n) reichen über die Straßenmitte",
+  "Past the street middle (note)": "Über die Straßenmitte (Hinweis)",
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Reicht eine Fläche über die Straßenmitte, erscheint das nur als Hinweis: In bebauten Straßen regelt das meist die Bauflucht oder eine Abweichung."
 };
 export default dict;

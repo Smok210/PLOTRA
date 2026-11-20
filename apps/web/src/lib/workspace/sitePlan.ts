@@ -222,11 +222,11 @@ export interface SitePlanSvgOptions {
    * Abstandsflächen über Zonen, unter den Gebäuden (Berichtsblatt „Abstandsflächen“): frei schraffiert dunkelgrün, Bestand
    * gestrichelt grau, Konflikt flächig rot – wie die Schicht in der Szene (SETBACK_STYLE). Der Ausschnitt wächst mit.
    */
-  setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' }[];
+  setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' | 'street' }[];
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: '#16332f', existing: '#8a9a96', conflict: '#c4320a' } as const;
+export const SETBACK_COLORS = { free: '#16332f', existing: '#8a9a96', conflict: '#c4320a', street: '#a86b12' } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
@@ -270,9 +270,10 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     const gap = Math.max(0.8, u * 0.9);
     out.push(
       `<defs><pattern id="sb-hatch" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.free}" stroke-opacity="0.45" stroke-width="${n2(u * 0.09)}"/></pattern>` +
+        `<pattern id="sb-hatch-st" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.street}" stroke-opacity="0.55" stroke-width="${n2(u * 0.09)}"/></pattern>` +
         `<pattern id="sb-hatch-ex" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.existing}" stroke-opacity="0.5" stroke-width="${n2(u * 0.09)}"/></pattern></defs>`
     );
-    const layer = (kind: 'free' | 'existing' | 'conflict', attrs: string) => {
+    const layer = (kind: 'free' | 'existing' | 'conflict' | 'street', attrs: string) => {
       const list = sb.filter((x) => x.kind === kind);
       if (!list.length) return;
       out.push(`<g id="setbacks-${kind}" ${attrs}>`);
@@ -281,6 +282,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     };
     layer('existing', `fill="url(#sb-hatch-ex)" stroke="${S.existing}" stroke-width="${n2(u * 0.1)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
     layer('free', `fill="url(#sb-hatch)" stroke="${S.free}" stroke-opacity="0.9" stroke-width="${n2(u * 0.1)}"`);
+    layer('street', `fill="url(#sb-hatch-st)" stroke="${S.street}" stroke-width="${n2(u * 0.12)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
     layer('conflict', `fill="${S.conflict}" fill-opacity="0.38" stroke="${S.conflict}" stroke-width="${n2(u * 0.18)}"`);
   }
   group('building', `fill="${C.building}" stroke="${C.buildingLine}" stroke-width="${n2(u * 0.22)}" stroke-linejoin="round"`, (s) =>

@@ -427,6 +427,23 @@
     untrack(() => view?.setGoogleTiles(on, GOOGLE_MAPS_KEY, ref ?? null, (s) => (ws.google3dNote = s)));
   });
 
+  // Google 3D zeigt den heutigen Bestand: in Zonen mit Neubau und unter den eigenen Gebäuden wird das Mesh
+  // ausgeschnitten, sonst ragt der Altbau auf dem Grundstück vor bzw. durch den Neubau (Nutzer 20.11.2026)
+  $effect(() => {
+    if (!view || !ws.showGoogle3d) return;
+    const objs = ws.objects;
+    const polys: Point2[][] = [];
+    const buildings = objs.filter((o) => o.type === 'building' && o.properties?.isVisible !== false && 'footprint' in o && o.footprint);
+    const footprints = buildings.map((o) => transformPoints(footprintPolygon((o as any).footprint), o.transformation)).filter((p) => p.length >= 3);
+    polys.push(...footprints);
+    for (const z of objs) {
+      if (z.type !== 'zone' || (z.properties as any)?.type !== 'generative-zone' || z.properties?.isVisible === false) continue;
+      const poly = transformPoints((z as any).footprint.polygon, z.transformation);
+      if (footprints.some((f) => pointInPolygon(centroid(f), poly))) polys.push(poly);
+    }
+    untrack(() => view?.setGoogleClip(polys));
+  });
+
   $effect(() => {
     view?.setViewMode(ws.viewMode);
   });
