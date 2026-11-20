@@ -3350,9 +3350,17 @@ export class SceneView {
    * Ansicht (Kanten der geplanten Gebäude und ihrer Fassaden dunkel auf weiß) für die Treueprüfung auf dem Server.
    * Breite/Höhe = gewünschtes Seitenverhältnis bei `longSide` Pixeln an der langen Kante.
    */
-  captureForRender(opts: { width: number; height: number; buildingColor: string; crop?: { x: number; y: number; w: number; h: number } }): { image: string; lines: string } {
+  captureForRender(opts: {
+    width: number;
+    height: number;
+    buildingColor: string;
+    /** Material je Gebäude: Farbe je Objekt-ID (sonst buildingColor) */
+    buildingColors?: Record<string, string>;
+    crop?: { x: number; y: number; w: number; h: number };
+  }): { image: string; lines: string; positions: Record<string, { x: number; y: number }> } {
     const { width, height } = opts;
     // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
+    let onProject: (() => void) | undefined;
     const shoot = () => {
       const css = new THREE.Vector2();
       this.renderer.getSize(css);
@@ -3364,6 +3372,7 @@ export class SceneView {
       this.renderer.setSize(width, height, false);
       if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
       cam.setViewOffset(css.x, css.y, crop.x, crop.y, crop.w, crop.h);
+      onProject?.();
       this.renderer.render(this.scene, this.camera);
       const url = this.renderer.domElement.toDataURL('image/png');
       cam.clearViewOffset();
@@ -3397,6 +3406,33 @@ export class SceneView {
     const building = new THREE.MeshLambertMaterial({ color: new THREE.Color(opts.buildingColor) });
     const context = new THREE.MeshLambertMaterial({ color: new THREE.Color('#d9d9d5') });
     temp.push(building, context);
+    const byColor = new Map<string, THREE.Material>();
+    const colored = (c: string) => {
+      let m = byColor.get(c);
+      if (!m) {
+        m = new THREE.MeshLambertMaterial({ color: new THREE.Color(c) });
+        byColor.set(c, m);
+        temp.push(m);
+      }
+      return m;
+    };
+    // Bildposition je Gebäude (Mitte der Hülle, −1…1 im zugeschnittenen Bild; y nach unten = vorn) für den Prompt
+    const positions: Record<string, { x: number; y: number }> = {};
+    onProject = () => {
+      this.camera.updateMatrixWorld();
+      const boxes = new Map<string, THREE.Box3>();
+      this.objects.traverse((o) => {
+        const id = o.userData.objectId as string | undefined;
+        if (!id || o.userData.category !== 'building' || !(o as THREE.Mesh).isMesh) return;
+        const b = new THREE.Box3().setFromObject(o);
+        const have = boxes.get(id);
+        boxes.set(id, have ? have.union(b) : b);
+      });
+      for (const [id, b] of boxes) {
+        const v = b.getCenter(new THREE.Vector3()).project(this.camera);
+        if (Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2 && v.z < 1) positions[id] = { x: Math.round(v.x * 100) / 100, y: Math.round(-v.y * 100) / 100 };
+      }
+    };
     try {
       // 1) Bild fürs Modell
       this.scene.traverse((o) => {
@@ -3417,7 +3453,8 @@ export class SceneView {
           else if (cat === 'context-edge') swap(m, new THREE.LineBasicMaterial({ color: 0x9c9c98 }));
         } else if (m.isMesh && cat === 'building') {
           swapped.push([m, m.material]);
-          m.material = building;
+          const own = opts.buildingColors?.[String(o.userData.objectId ?? '')];
+          m.material = own ? colored(own) : building;
         } else if (m.isMesh && cat === 'context') {
           swapped.push([m, m.material]);
           m.material = context;
@@ -3432,6 +3469,7 @@ export class SceneView {
       });
       this.scene.background = new THREE.Color('#dde6ec');
       const image = shoot();
+      onProject = undefined;
       restoreMaterials();
 
       // 2) Linienzeichnung: alles weiß, Kanten der geplanten Gebäude (samt Fassade) schwarz, Nachbarkanten hellgrau (zählen nicht)
@@ -3473,7 +3511,7 @@ export class SceneView {
         e.parent?.remove(e);
         disposeObject(e);
       }
-      return { image, lines };
+      return { image, lines, positions };
     } finally {
       restoreMaterials();
       this.scene.background = bg;

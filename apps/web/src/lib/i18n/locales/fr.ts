@@ -3470,6 +3470,8 @@ const dict: Record<string, string> = {
   "Hide in Google 3D": "Masquer dans Google 3D",
   "Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.": "Dessiner une zone dans laquelle le modèle Google 3D est masqué – p. ex. un bâtiment existant absent des données d’environnement.",
   "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "Le modèle Google 3D est masqué dans cette zone (au-dessus de 0,35 m) et fermé par un sol plat. Aucun effet sur le projet, les indicateurs ou les prospects.",
-  "With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.": "Avec l'environnement Google 3D, le rendu utilise Premium – Standard ne sait pas traiter l'environnement réel."
+  "With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.": "Avec l'environnement Google 3D, le rendu utilise Premium – Standard ne sait pas traiter l'environnement réel.",
+  "Material per building": "Matériau par bâtiment",
+  "Facade material (other buildings)": "Matériau de façade (autres bâtiments)"
 };
 export default dict;
