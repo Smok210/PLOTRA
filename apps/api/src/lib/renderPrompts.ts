@@ -179,17 +179,21 @@ function where(x: number, y: number): string {
   return `${v} ${h}`;
 }
 
-/** Fassaden je Gebäude, gruppiert nach Material; null, wenn alle gleich (dann gilt die allgemeine Fassadenzeile) */
+/**
+ * Fassaden je Gebäude; null, wenn alle gleich (dann gilt die allgemeine Fassadenzeile). Die Gebäude werden von links nach rechts
+ * gezählt (bei gleicher Lage von hinten nach vorn) – grobe Lagewörter allein unterschieden Häuser in einer Reihe nicht (Probe Cotta 21.11.).
+ */
 function facadesPerBuilding(list?: BuildingMaterial[]): string | null {
   if (!list?.length || new Set(list.map((b) => b.material)).size < 2) return null;
-  const groups = new Map<string, BuildingMaterial[]>();
-  for (const b of list) groups.set(b.material, [...(groups.get(b.material) ?? []), b]);
-  const parts = [...groups].map(([mat, bs]) => {
-    const places = [...new Set(bs.map((b) => where(b.x, b.y)))].join(', ');
-    const subject = bs.length === 1 ? `the building ${places}` : `the ${bs.length} buildings ${places}`;
-    return `${subject} – ${FACADE[mat as Of<typeof FACADE_MATERIALS>].replace(/^Facades: /, '').replace(/\.$/, '')}`;
-  });
-  return `Facades differ per building – each volume is tinted in its material colour in the input: ${parts.join('; ')}.`;
+  const sorted = [...list].sort((a, b) => a.x - b.x || a.y - b.y);
+  const groups = new Map<string, number[]>();
+  sorted.forEach((b, i) => groups.set(b.material, [...(groups.get(b.material) ?? []), i + 1]));
+  const join = (n: number[]) => (n.length === 1 ? `building ${n[0]}` : `buildings ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`);
+  const parts = [...groups].map(
+    ([mat, nums]) => `${join(nums)} – ${FACADE[mat as Of<typeof FACADE_MATERIALS>].replace(/^Facades: /, '').replace(/\.$/, '')}`,
+  );
+  const hint = sorted.length > 1 ? ` (${sorted.map((b, i) => `building ${i + 1} ${where(b.x, b.y)}`).join(', ')})` : '';
+  return `Facades differ per building – each volume is tinted in its material colour in the input. Counting the new buildings from left to right${hint}: ${parts.join('; ')}.`;
 }
 
 function storeysLine(floorCounts?: number[]): string {

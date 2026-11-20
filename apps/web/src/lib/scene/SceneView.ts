@@ -1881,10 +1881,18 @@ export class SceneView {
     const g = this.google;
     if (!g) return false;
     const until = performance.now() + maxMs;
-    // ein paar Frames abwarten, damit update() die Kamera gesetzt und Ladevorgänge angestoßen hat
-    await new Promise((r) => setTimeout(r, 400));
-    while (this.google === g && !g.error && g.loading && performance.now() < until) {
+    // Kacheln selbst anstoßen: in einem Hintergrund-Tab pausiert der Browser die Render-Schleife, update() liefe nie, `loading` bliebe
+    // falsch und das Capture hätte keinen Hintergrund (Probe 21.11.). Mindestens drei Runden, dann bis nichts mehr lädt.
+    const tick = () => {
+      g.update(this.camera, this.renderer);
       this.dirty = true;
+    };
+    for (let i = 0; i < 3; i++) {
+      tick();
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    while (this.google === g && !g.error && g.loading && performance.now() < until) {
+      tick();
       await new Promise((r) => setTimeout(r, 200));
     }
     return this.google === g && !g.error && !g.loading;
