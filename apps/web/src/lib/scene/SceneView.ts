@@ -74,8 +74,7 @@ export const COLORS = {
   trunk: 0x8a9a96
 };
 
-/** Darstellung der Baukörper: `facade` = Fassade aus dem Grundriss, wo es einen gibt (sonst wie `none`) */
-export type ColorBy = 'none' | 'facade' | 'function' | 'unit' | 'heights';
+export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
 export type ViewMode = '3d' | '2d';
 
 /**
@@ -2189,7 +2188,7 @@ export class SceneView {
 
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
-    if (colorBy === 'heights' || colorBy === 'facade') colorBy = 'none';
+    if (colorBy === 'heights') colorBy = 'none';
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#e6e0f4' : fid === 'apartments' ? '#ffffff' : '#eceeed');
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);

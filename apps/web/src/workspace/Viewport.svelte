@@ -374,7 +374,7 @@
   const facadeCache = new Map<string, FacadeMeshes | null>();
   $effect(() => {
     if (!view) return;
-    const on = ws.colorBy === 'facade' && ws.viewMode === '3d';
+    const on = ws.showFacade && ws.viewMode === '3d';
     const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
     let withPlans = 0;
     for (const o of ws.objects) {

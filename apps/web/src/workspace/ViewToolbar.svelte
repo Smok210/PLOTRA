@@ -43,7 +43,7 @@
   });
   const m1 = (v: number) => formatNumber(v, 1);
 
-  type Mode = 'facade' | 'none' | 'function' | 'unit' | 'heights';
+  type Mode = 'none' | 'function' | 'unit' | 'heights';
   /** up to three names, else "a, b and n more" */
   const summary = (names: string[]) => (names.length <= 3 ? names.join(', ') : t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 }));
 
@@ -58,8 +58,7 @@
   });
 
   const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
-    { mode: 'facade', label: t('Facade'), description: t('Windows, doors and balconies from the floor plans'), swatch: ['#ffffff', '#7d9299', '#3a4044'] },
-    { mode: 'none', label: t('Massing'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #e9f1ee)', 'var(--grey-300)'] },
+    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #e9f1ee)', 'var(--grey-300)'] },
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
     { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
     { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#5b4ba3', '#8fc4b5', '#c9bfe4'] }
@@ -83,7 +82,6 @@
   ]);
   function choose(mode: Mode) {
     ws.colorBy = mode;
-    ws.colorByAuto = false;
     menu = null;
   }
 </script>
@@ -99,9 +97,9 @@
     </button>
     {#each tools as tool (tool.id)}
       <button class="tool-btn" class:selected={tool.on} aria-haspopup="menu" aria-expanded={menu === tool.id} onclick={() => toggle(tool.id)}>
-        <Icon name={tool.icon} size={18} />
+        <Icon name={tool.icon} size={16} />
         <span class="tool-label">{tool.label}</span>
-        <Icon name="chevron-down" size={12} />
+        <Icon name="chevron-down" size={11} />
       </button>
     {/each}
     <span class="sep" aria-hidden="true"></span>
@@ -143,14 +141,15 @@
             : t('Turn on 3D terrain to show heights above sea level (NN).')}
         </span>
       {/if}
-      {#if ws.colorBy === 'facade'}
+      <div class="menu-sep"></div>
+      <Toggle checked={ws.showFacade} label={t('Facade from floor plan')} onchange={(v) => ws.setShowFacade(v)} />
+      {#if ws.showFacade}
         <span class="note">
           {#if ws.viewMode !== '3d'}{t('Visible in the 3D view.')}
           {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
           {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
         </span>
       {/if}
-      <div class="menu-sep"></div>
       <Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} />
     </div>
   {:else if menu === 'map'}
@@ -445,10 +444,11 @@
     height: 40px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 10px 0 9px;
+    gap: 5px;
+    padding: 0 8px 0 7px;
     border-radius: var(--r-knopf-s);
-    font: 500 13px/1 var(--font-family, inherit);
+    font: 500 12px/1 var(--font-family, inherit);
+    letter-spacing: -0.005em;
     color: var(--tinte);
     white-space: nowrap;
     transition: background-color 160ms var(--kurve);

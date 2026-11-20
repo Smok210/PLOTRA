@@ -142,10 +142,16 @@ export class WorkspaceStore {
   uploadOpen = $state(false);
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
-  /** Darstellung der Baukörper; Standard „Fassade“: Häuser mit detailliertem Grundriss zeigen ihn als Fassade, die übrigen den Baukörper */
-  colorBy = $state<ColorBy>('facade');
-  /** die Wohnungsgrößen wurden beim Betreten des Grundriss-Schritts automatisch gewählt (nicht vom Nutzer) */
-  colorByAuto = false;
+  colorBy = $state<ColorBy>('none');
+  /**
+   * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
+   * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
+   */
+  showFacade = $state<boolean>(storage.get('showFacade', true));
+  setShowFacade(v: boolean) {
+    this.showFacade = v;
+    storage.set('showFacade', v);
+  }
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
   /** Gebäude mit detailliertem Grundriss (für die Darstellung „Fassade“) */
