@@ -426,6 +426,8 @@ export interface CandidateOptions {
   obstacles?: V[][];
   /** distance new buildings keep from the obstacles (their own setback depth) */
   obstacleClearance?: number;
+  /** Varianten-Operatoren (Durchgänge, Rücksprünge, Dok. 66 P3) – nur mit Variation */
+  variants?: boolean;
   /** Nordrichtung in Zonenkoordinaten (Galerieseite des Laubengangs, Regel LG-7); Standard +y */
   north?: V;
 }
@@ -474,7 +476,8 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
   }
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
   // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
-  if (perimeterShapes.length) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
+  // nur mit Variation (Klick auf „Generieren“): ohne bleibt das bisher beste Layout das Ergebnis
+  if (perimeterShapes.length && opts.variants) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
   return layouts;
 }
 
@@ -483,6 +486,8 @@ const OPENING_MAX_PER_LAYOUT = 2;
 const OPENING_POSITIONS = [0.5, 0.42, 0.58, 0.34, 0.66];
 /** Seiten kürzer als das bekommen keinen Durchgang (zwei Abschnitte + Lücke). */
 const OPENING_MIN_SIDE = 2 * PLAN.minBlock;
+/** lichte Breite eines Durchgangs mindestens (Spacio: 8 m bzw. Brandabstand); schmaler wäre nur ein Schlitz im Ring */
+const OPENING_MIN_WIDTH = 8;
 /** Rücksprung eines abgetrennten Zeilenstücks nach innen (m), der erste passende gilt. */
 const RECESS_STEPS = [2, 4];
 
@@ -494,7 +499,7 @@ const RECESS_STEPS = [2, 4];
  */
 function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions): Layout[] {
   const out: Layout[] = [];
-  const gap = Math.max(PLAN.minGap, ctx.gaps.gable);
+  const gap = Math.max(OPENING_MIN_WIDTH, ctx.gaps.gable);
   const shapeFor = (pts: V[]): Shape => (pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U');
   const piece = (pts: V[], w: number): LayoutBuilding | null => {
     for (let i = 0; i + 1 < pts.length; i++) if (dist(pts[i], pts[i + 1]) < (i === 0 || i === pts.length - 2 ? PLAN.minBlock / 2 : 1)) return null;

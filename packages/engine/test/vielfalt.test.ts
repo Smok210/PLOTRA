@@ -84,6 +84,7 @@ describe('Durchgänge (Dok. 66 P3)', () => {
     depth: { slab: 12, L: 12, U: 12, O: 12 },
     point: { length: 20, width: 14, blocks: [] },
     gaps: { facing: 12, gable: 9, point: 12, courtyard: 12 },
+    variants: true,
   };
 
   it('Ring mit Durchgang: offener Lauf über alle vier Seiten, Enden im Giebelabstand', () => {
@@ -93,8 +94,14 @@ describe('Durchgänge (Dok. 66 P3)', () => {
     for (const b of opened) {
       const gap = Math.hypot(b.points[0].x - b.points.at(-1)!.x, b.points[0].y - b.points.at(-1)!.y);
       expect(gap).toBeGreaterThanOrEqual(9 - 1e-6);
+      expect(gap).toBeGreaterThanOrEqual(8);
       expect(b.blocks.length).toBeGreaterThan(0);
     }
+  });
+
+  it('ohne Variation keine Durchgänge (das beste Layout bleibt wie bisher)', () => {
+    const ls = generateCandidates(rect, { ...opts, variants: false });
+    expect(ls.flatMap((l) => l.buildings).some((b) => !b.closed && b.points.length >= 5)).toBe(false);
   });
 
   it('nur O: keine geöffneten Varianten (U/Zeile nicht gewählt)', () => {
