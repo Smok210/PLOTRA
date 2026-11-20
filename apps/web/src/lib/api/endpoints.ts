@@ -279,10 +279,14 @@ export interface RenderQuota {
   /** nur Gratis-Tarif: Renders dieses Monats und ob Gratis-Renders heute pausiert sind */
   free: { used: number; limit: number; paused: boolean } | null;
   watermark: boolean;
+  /** Admin: sieht Prompt und Treuewert der Renderings */
+  admin?: boolean;
 }
 
 export const renderApi = {
   quota: () => http.get<RenderQuota>('/render/quota'),
+  /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
+  preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })

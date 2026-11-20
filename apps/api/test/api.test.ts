@@ -637,8 +637,8 @@ describe('render, chat, misc', () => {
 
       // mit echter Ansicht (Google 3D): beide Bilder, Foto zuerst
       await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: tinyPng() }).expect(200);
-      expect(sent!.body.contents[0].parts).toHaveLength(3);
-      expect(sent!.body.contents[0].parts[0].text).toContain('Google 3D city tiles');
+      expect(sent!.body.contents[0].parts).toHaveLength(2);
+      expect(sent!.body.contents[0].parts[0].text).toContain('photogrammetric 3D scan');
       await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: 'bm90IGEgcG5n' }).expect(400);
 
       // Fehler beim Bilddienst: 502, keine Credits, kein Eintrag
@@ -652,6 +652,67 @@ describe('render, chat, misc', () => {
     } finally {
       vi.stubGlobal('fetch', realFetch);
       ctx.cfg.geminiApiKey = prevKey;
+    }
+  });
+
+  it('render capture: prompt blocks, aspect ratio, retry without image, fidelity and admin-only prompt (Dok. 64 Stufe 1)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      // Ergebnis = Linienbild selbst → Treue 1; erster Aufruf ohne Bild (RECITATION) → zweiter Versuch
+      const W = 96, H = 72;
+      const linePx = Buffer.alloc(W * H * 4, 255);
+      for (let x = 10; x < 86; x++) for (const y of [20, 50]) linePx.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+      for (let y = 20; y < 51; y++) for (const x of [10, 85]) linePx.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+      const lines = encodePng(W, H, linePx).toString('base64');
+      const bodies: any[] = [];
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        const answer = bodies.length === 1 ? { candidates: [{ finishReason: 'RECITATION', content: { parts: [{ text: 'no' }] } }] } : { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: lines } }] } }] };
+        return new Response(JSON.stringify(answer), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 50, credits_license_max = 50 WHERE email = ?").run(email);
+      const res = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: tinyPng(), lineDrawing: lines, aspectRatio: '16:9', hasFacades: true, roof: 'green', windowFrames: 'timber', background: 'urban', light: 'evening', cameraPitchDeg: 50, floorCounts: [5] })
+        .expect(200);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1].generationConfig).toMatchObject({ temperature: 1, topP: 0.95, imageConfig: { aspectRatio: '16:9', imageSize: '2K' } });
+      expect(bodies[1].generationConfig.seed).toBe(bodies[0].generationConfig.seed + 1);
+      const prompt = bodies[1].contents[0].parts[0].text as string;
+      expect(prompt.split('\n')[0]).toMatch(/^Keep the camera/);
+      expect(prompt.trim().split('\n').at(-1)).toMatch(/do not add new buildings/);
+      expect(prompt).toContain('Aerial architectural photograph');
+      expect(prompt).toContain('extensive green roof');
+      expect(prompt).toContain("Match the input – windows, doors and balconies");
+      expect(prompt).toContain('natural oak');
+      expect(prompt).toContain('European city quarter');
+      expect(prompt).toContain('warm evening sun');
+      expect(prompt).toContain('5 storeys');
+      expect(bodies[1].contents[0].parts).toHaveLength(2); // Linienzeichnung geht nicht ans Modell
+      // Nutzer sieht Einstellungen und Seitenverhältnis, aber weder Prompt noch Treuewert
+      expect(res.body).toMatchObject({ aspectRatio: '16:9', roof: 'green', outputSize: '2K' });
+      expect(res.body.prompt).toBeUndefined();
+      expect(res.body.fidelity).toBeUndefined();
+      const row = ctx.db.prepare('SELECT params, cost_usd FROM renders WHERE id = ?').get(res.body._id) as { params: string; cost_usd: number };
+      const params = JSON.parse(row.params);
+      expect(params).toMatchObject({ prompt, attempts: 2, model: ctx.cfg.geminiImageModel });
+      expect(params.fidelity).toBeGreaterThan(0.9);
+      expect(row.cost_usd).toBeCloseTo(0.268);
+      // Admin sieht Prompt und Treuewert
+      ctx.cfg.adminEmails = [email];
+      const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+      expect(list.body[0]).toMatchObject({ prompt, attempts: 2 });
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.admin).toBe(true);
+      // ohne Capture: 400
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id }).expect(400);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
     }
   });
 

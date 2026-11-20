@@ -1,6 +1,7 @@
 <script lang="ts">
-  // KI-Render: Stil/Material/Wetter/Leute/Notizen → POST /api/render/image mit farbcodiertem PNG der Szene.
-  import { onDestroy, onMount } from 'svelte';
+  // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
+  // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
+  import { onDestroy, onMount, tick } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { GOOGLE_MAPS_KEY } from '../../lib/config';
   import PanelHeader from './PanelHeader.svelte';
@@ -39,6 +40,12 @@
   let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
+  let roof = $state('auto');
+  let windowFrames = $state('auto');
+  let groundFloor = $state('auto');
+  let background = $state('auto');
+  let vegetation = $state('auto');
+  let light = $state('auto');
   let weather = $state('partlyCloudy');
   let people = $state(true);
   let notes = $state('');
@@ -87,31 +94,115 @@
     return list;
   }
 
+  /** Grundfarbe der geplanten Gebäude im Capture je Fassadenmaterial (das Modell veredelt nur, die Farbe gibt die Richtung vor) */
+  const FACADE_COLOR: Record<string, string> = {
+    mixed: '#ece7de',
+    redBrick: '#a5553f',
+    lightBrick: '#d9c8a5',
+    whiteRender: '#f3f1ec',
+    woodCladding: '#b58a5e',
+    glassAndSteel: '#93a8b1',
+    zinc: '#6e767b',
+    concrete: '#bebcb6'
+  };
+  /** Seitenverhältnisse des Bildmodells (wie apps/api/src/lib/renderPrompts.ts) */
+  const RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
+  function nearestRatio(w: number, h: number) {
+    const r = w / Math.max(1, h);
+    let best: (typeof RATIOS)[number] = '4:3';
+    let diff = Infinity;
+    for (const a of RATIOS) {
+      const [x, y] = a.split(':').map(Number);
+      const d = Math.abs(Math.log(r / (x / y)));
+      if (d < diff) [best, diff] = [a, d];
+    }
+    return best;
+  }
+  const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+  /** Einstellungen, die den Prompt bestimmen (für Rendering und Test-Capture) */
+  function settings(withPhoto: boolean, aspectRatio: string) {
+    return {
+      style,
+      roof,
+      windowFrames,
+      groundFloor,
+      background,
+      vegetation,
+      light,
+      aspectRatio,
+      hasFacades: ws.facadeCount > 0,
+      googleBackdrop: withPhoto,
+      weather,
+      timeOfDayMinutes: ws.sun.minutes,
+      dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
+      showPeopleAndCars: people,
+      facadeMaterial,
+      notes: notes.slice(0, 300),
+      floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
+      buildingFunctions: functionsPayload(),
+      ...(ws.view?.cameraParams() ?? {})
+    };
+  }
+
+  /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
+  async function shoot() {
+    const view = ws.view!;
+    const facadesWereOff = !ws.showFacades;
+    try {
+      if (facadesWereOff) {
+        ws.showFacades = true;
+        await tick();
+        await frames();
+      }
+      const withPhoto = !!(ws.showGoogle3d && (await view.waitForGoogleTiles()));
+      // sichtbarer Teil des Canvas: ohne den Streifen unter dem Seitenpanel (das Canvas reicht darunter)
+      const rect = view.renderer.domElement.getBoundingClientRect();
+      const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
+      const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
+      const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
+      const aspectRatio = nearestRatio(vis.w, vis.h);
+      const [rw, rh] = aspectRatio.split(':').map(Number);
+      // auf das Seitenverhältnis zuschneiden (mittig im sichtbaren Teil)
+      const cw = Math.min(vis.w, (vis.h * rw) / rh);
+      const ch = Math.min(vis.h, (vis.w * rh) / rw);
+      const crop = { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch };
+      const long = 1536;
+      const width = rw >= rh ? long : Math.round((long * rw) / rh);
+      const height = rw >= rh ? Math.round((long * rh) / rw) : long;
+      const shot = view.captureForRender({ width, height, crop, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
+      return { shot, ...settings(withPhoto, aspectRatio) };
+    } finally {
+      if (facadesWereOff) ws.showFacades = false;
+    }
+  }
+
+  // Admin: Test-Capture – Eingabebild, Linienzeichnung und Prompt ansehen, ohne das Modell aufzurufen
+  let testShot = $state<{ image: string; lines: string; prompt: string; model: string } | null>(null);
+  async function testCapture() {
+    if (!ws.view) return;
+    try {
+      const { shot, ...body } = await shoot();
+      const p = await renderApi.preview(body);
+      testShot = { image: shot.image, lines: shot.lines, prompt: p.prompt, model: p.model };
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+
   async function generate() {
-    const view = ws.view;
-    if (!view) return;
+    if (!ws.view) return;
     loading = true;
     try {
-      // echte Ansicht mit Google-3D-Umgebung (falls an und geladen) + farbcodierte Maske der geplanten Gebäude
-      let contextPhoto: string | undefined;
-      if (ws.showGoogle3d && (await view.waitForGoogleTiles())) contextPhoto = view.capturePNG(1024, 768).replace(/^data:image\/png;base64,/, '');
-      const colorCoded = view.captureColorCoded(1024, 768).replace(/^data:image\/png;base64,/, '');
+      const { shot, ...body } = await shoot();
+      const b64 = (u: string) => u.replace(/^data:image\/png;base64,/, '');
       const res = await renderApi.create({
         evaluationId: ws.evaluationId,
-        style,
-        weather,
-        timeOfDayMinutes: ws.sun.minutes,
-        dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
-        showPeopleAndCars: people,
-        backdrop: 'studio',
-        facadeMaterial,
-        notes: notes.slice(0, 300),
-        colorCoded,
-        contextPhoto,
-        floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
-        buildingFunctions: functionsPayload(),
+        ...body,
         outputSize: chosenSize,
-        ...view.cameraParams()
+        backdrop: 'studio',
+        capture: b64(shot.image),
+        lineDrawing: b64(shot.lines)
       });
       spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
@@ -166,8 +257,7 @@
       { value: 'collage', label: t('Collage') }
     ]}
   />
-  <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('Advanced')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
-  {#if advanced}
+  {#if style !== 'physicalModel'}
     <Select
       label={t('Facade material')}
       stretch
@@ -183,19 +273,98 @@
         ['concrete', 'Concrete']
       ].map(([value, label]) => ({ value, label: t(label) }))}
     />
-    <Select
-      label={t('Weather')}
-      stretch
-      bind:value={weather}
-      options={[
-        ['clear', 'Clear'],
-        ['partlyCloudy', 'Partly cloudy'],
-        ['overcast', 'Overcast'],
-        ['rain', 'Rain'],
-        ['snow', 'Snow']
-      ].map(([value, label]) => ({ value, label: t(label) }))}
-    />
-    <Checkbox bind:checked={people} label={t('Show people & cars')} />
+  {/if}
+  <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
+  {#if advanced}
+    {#if style !== 'physicalModel'}
+      <Select
+        label={t('Roof')}
+        stretch
+        bind:value={roof}
+        options={[
+          ['auto', 'Automatic'],
+          ['gravel', 'Gravel'],
+          ['green', 'Green roof'],
+          ['solar', 'Solar panels'],
+          ['clayTile', 'Clay tiles'],
+          ['standingSeam', 'Standing-seam metal']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Window frames')}
+        stretch
+        bind:value={windowFrames}
+        options={[
+          ['auto', 'Automatic'],
+          ['anthracite', 'Anthracite'],
+          ['white', 'White'],
+          ['timber', 'Timber'],
+          ['aluminium', 'Aluminium']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Ground floor')}
+        stretch
+        bind:value={groundFloor}
+        options={[
+          ['auto', 'From the building uses'],
+          ['shops', 'Shops and cafés'],
+          ['residential', 'Apartments with front gardens'],
+          ['office', 'Offices']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      {#if !ws.showGoogle3d}
+        <Select
+          label={t('Surroundings')}
+          stretch
+          bind:value={background}
+          options={[
+            ['auto', 'From the 3D context'],
+            ['urban', 'City quarter'],
+            ['suburban', 'Suburb'],
+            ['rural', 'Countryside'],
+            ['studio', 'Plain backdrop']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+      {/if}
+      <Select
+        label={t('Planting')}
+        stretch
+        bind:value={vegetation}
+        options={[
+          ['auto', 'Automatic'],
+          ['streetTrees', 'Trees'],
+          ['meadow', 'Wild meadow'],
+          ['lawn', 'Lawn and shrubs'],
+          ['none', 'No added planting']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Light')}
+        stretch
+        bind:value={light}
+        options={[
+          ['auto', 'From the sun position'],
+          ['morning', 'Morning'],
+          ['noon', 'Midday'],
+          ['evening', 'Evening sun'],
+          ['dusk', 'Dusk']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Weather')}
+        stretch
+        bind:value={weather}
+        options={[
+          ['clear', 'Clear'],
+          ['partlyCloudy', 'Partly cloudy'],
+          ['overcast', 'Overcast'],
+          ['rain', 'Rain'],
+          ['snow', 'Snow']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Checkbox bind:checked={people} label={t('Show people & cars')} />
+    {/if}
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
@@ -217,6 +386,7 @@
   {/if}
   {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
   <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
+  {#if $quota.data?.admin}<Button stretch onclick={testCapture}>{t('Test capture (admin)')}</Button>{/if}
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">
@@ -238,6 +408,23 @@
         <IconButton icon="trash" label={t('Delete render')} variant="secondary" onclick={() => (confirmDelete = true)} />
       </div>
     </div>
+    {#if $quota.data?.admin && lightbox.prompt}
+      <details class="admin">
+        <summary>{t('Prompt and check (admin)')}</summary>
+        <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} · {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
+        <pre>{lightbox.prompt}</pre>
+      </details>
+    {/if}
+  {/if}
+</Modal>
+<Modal open={!!testShot} onclose={() => (testShot = null)} title={t('Test capture (admin)')} width="min(1100px, 94vw)">
+  {#if testShot}
+    <div class="test-shots">
+      <figure><img src={testShot.image} alt={t('Input image for the model')} /><figcaption>{t('Input image for the model')}</figcaption></figure>
+      <figure><img src={testShot.lines} alt={t('Line drawing for the edge check')} /><figcaption>{t('Line drawing for the edge check')}</figcaption></figure>
+    </div>
+    <p class="meta">{testShot.model} · {testShot.prompt.length} {t('characters')}</p>
+    <pre class="test-prompt">{testShot.prompt}</pre>
   {/if}
 </Modal>
 <Modal bind:open={confirmDelete} title={t('Delete render')} width="24rem">
@@ -316,6 +503,55 @@
   .result-frame img {
     width: 100%;
     border-radius: var(--r-kasten);
+  }
+  .test-shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .test-shots figure {
+    margin: 0;
+  }
+  .test-shots img {
+    width: 100%;
+    border-radius: var(--r-kasten);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .test-shots figcaption,
+  .meta {
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
+  .test-prompt {
+    white-space: pre-wrap;
+    max-height: 16rem;
+    overflow: auto;
+    padding: 10px;
+    border-radius: var(--r-kasten);
+    background: var(--flaeche);
+    font-size: 0.75rem;
+  }
+  .admin {
+    margin-top: 10px;
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
+  .admin summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .admin .meta {
+    margin: 6px 0;
+  }
+  .admin pre {
+    white-space: pre-wrap;
+    max-height: 18rem;
+    overflow: auto;
+    padding: 10px;
+    border-radius: var(--r-kasten);
+    background: var(--flaeche);
+    font-size: 0.75rem;
   }
   .result-actions {
     position: absolute;

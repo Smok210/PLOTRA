@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { buildRenderPrompt, nearestAspectRatio } from '../src/lib/renderPrompts.js';
+
+describe('render prompt blocks (Dok. 64 Stufe 1)', () => {
+  it('frames the prompt with the geometry lock and keeps "auto" options silent', () => {
+    const p = buildRenderPrompt({});
+    const lines = p.split('\n');
+    expect(lines[0]).toMatch(/^Keep the camera/);
+    expect(lines.at(-1)).toMatch(/No text, labels, logos or watermarks\.$/);
+    expect(p).not.toMatch(/roofs?:/i);
+    expect(p).toContain('Architectural photograph at eye level');
+    expect(p).toContain('shaded 3D model view');
+    expect(p.length).toBeLessThan(1500);
+  });
+
+  it('switches eye level / aerial by camera pitch and derives light, season and shopfronts from the project', () => {
+    const p = buildRenderPrompt({ cameraPitchDeg: 60, timeOfDayMinutes: 19 * 60, dayOfYear: 300, buildingFunctions: [{ floors: [{ name: 'Retail' }, { name: 'Residential' }] }] });
+    expect(p).toContain('Aerial architectural photograph');
+    expect(p).toContain('warm evening sun');
+    expect(p).toContain('autumn');
+    expect(p).toContain('shopfront');
+  });
+
+  it('physical model skips materials, surroundings and people; line and wash only hints at the facade', () => {
+    const m = buildRenderPrompt({ style: 'physicalModel', facadeMaterial: 'redBrick', roof: 'green', background: 'urban' });
+    expect(m).toContain('physical architectural model');
+    expect(m).not.toContain('brick');
+    expect(m).not.toContain('green roof');
+    expect(m).not.toContain('people');
+    const l = buildRenderPrompt({ style: 'lineAndWash', facadeMaterial: 'zinc' });
+    expect(l).toContain('Washes hint at the facade material');
+  });
+
+  it('with the Google 3D view describes foreground and photogrammetric backdrop', () => {
+    const p = buildRenderPrompt({ withPhoto: true, locationName: 'Dresden-Mickten', background: 'rural' });
+    expect(p).toContain('photogrammetric 3D scan of the real neighbourhood of Dresden-Mickten');
+    expect(p).not.toContain('open fields'); // Hintergrund kommt aus dem Foto
+  });
+
+  it('maps viewport sizes to the nearest supported aspect ratio', () => {
+    expect(nearestAspectRatio(1920, 1080)).toBe('16:9');
+    expect(nearestAspectRatio(1000, 800)).toBe('5:4');
+    expect(nearestAspectRatio(800, 1000)).toBe('4:5');
+    expect(nearestAspectRatio(2560, 1080)).toBe('21:9');
+    expect(nearestAspectRatio(500, 500)).toBe('1:1');
+  });
+});
