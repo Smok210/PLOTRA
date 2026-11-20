@@ -118,8 +118,8 @@
   async function toggleReport() {
     const on = !inReport;
     if (await suitability.setReport(on)) {
-      if (on) notify.success(t('“Suitability profile” is now a sheet in the presentation sheets.'), t('Report sheet added'));
-      else notify.info(t('The sheet “Suitability profile” was removed from the presentation sheets.'));
+      if (on) notify.success(t('The suitability profile is now in the presentation sheets: overview, location and environment, risks/planning law/market.'), t('Report sheets added'));
+      else notify.info(t('The suitability sheets were removed from the presentation sheets.'));
     }
   }
 
@@ -219,9 +219,18 @@
       <h3>{t('Suitability profile')}</h3>
       {#if canEdit && profile}
         <!-- Berichtsblätter gehören zum Projekt (Server): nur mit Schreibrecht -->
-        <Button size="small" variant="secondary" icon={inReport ? 'check' : 'print'} selected={inReport} disabled={suitability.savingReport} aria-pressed={inReport} onclick={() => void toggleReport()}>
-          {inReport ? t('In the report') : t('Add to report')}
-        </Button>
+        <span class="rep">
+          <Button size="small" variant="secondary" icon={inReport ? 'check' : 'print'} selected={inReport} disabled={suitability.savingReport} aria-pressed={inReport} title={t('Three sheets: overview, location and environment, risks/planning law/market')} onclick={() => void toggleReport()}>
+            {inReport ? t('In the report') : t('Add to report')}
+          </Button>
+          <!-- Anhang (alle Kriterien, Prüfliste, Gewichte, Quellen) nur auf Wunsch; Wahl je Gerät, auch als Blattchip im Bericht -->
+          {#if inReport}
+            <label class="annex" title={t('Annex with all criteria, the site checklist, weights, market figures and all sources')}>
+              <input type="checkbox" checked={suitability.annex} onchange={(e) => suitability.setAnnex(e.currentTarget.checked)} />
+              {t('with annex')}
+            </label>
+          {/if}
+        </span>
       {/if}
     </div>
     <small>{t('Sub-scores 0–100 per use from existing data, with open weights and data basis')}</small>
@@ -473,6 +482,24 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .rep {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .annex {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--ui-fs-1, 12px);
+    color: var(--ui-text-2);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .annex input {
+    margin: 0;
+    accent-color: var(--tinte);
   }
   .h-row {
     display: flex;

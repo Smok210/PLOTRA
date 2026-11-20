@@ -12,7 +12,10 @@
   import Icon from '../components/ui/Icon.svelte';
   import { projectApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
-  import { user, planType } from '../lib/stores/session';
+  import { user, planType, userSettings } from '../lib/stores/session';
+  import ModePickerDialog from '../components/modes/ModePickerDialog.svelte';
+  import { MODE_PRESETS, WORK_MODES, isWorkMode, modePreset, DEFAULT_MODE, type WorkMode } from '../lib/modes/presets';
+  import { OVERVIEW_COLUMNS, referenceProfile, sortByColumn, type OverviewColumnId } from '../lib/modes/overviewColumns';
   import { persisted, notify } from '../lib/stores/ui';
   import { formatDate } from '../lib/util/math';
   import { staticPlotUrl } from '../lib/util/mapbox';
@@ -28,6 +31,26 @@
   const projects = createQuery({ queryKey: qk.projects, queryFn: projectApi.list });
 
   let filter = $state<Filter>('all');
+  // Arbeitsmodus (Dok. 61 §4/§5.1): die Übersicht folgt dem Modus des Nutzers; Filter „Modus“ zeigt nur Projekte eines Modus
+  const myMode = $derived<WorkMode>(isWorkMode($userSettings.mode) ? $userSettings.mode : isWorkMode($user?.suggestedMode) ? $user!.suggestedMode! : DEFAULT_MODE);
+  const preset = $derived(modePreset(myMode));
+  const columns = $derived(preset.columns.map((id) => OVERVIEW_COLUMNS[id]));
+  const cardColumns = $derived(columns.slice(0, 3));
+  let modeFilter = $state<'all' | WorkMode>('all');
+  /** Sortierung nach Kennwertspalte (Klick auf den Spaltenkopf); null = Sortierung der Auswahl oben */
+  let colSort = $state<OverviewColumnId | null>(null);
+  let colAsc = $state(false);
+  function sortBy(id: OverviewColumnId) {
+    if (colSort === id) colAsc = !colAsc;
+    else {
+      colSort = id;
+      colAsc = false;
+    }
+  }
+  $effect(() => {
+    // anderer Modus → andere Spalten: Spaltensortierung zurücksetzen, wenn die Spalte fehlt
+    if (colSort && !preset.columns.includes(colSort)) colSort = null;
+  });
   let search = $state('');
   let sort = $state<Sort>('createdDate');
   let ascending = $state(false);
@@ -52,6 +75,7 @@
     let l: Project[] = Array.isArray($projects.data) ? [...$projects.data] : [];
     if (filter === 'mine') l = l.filter(isMine);
     if (filter === 'shared') l = l.filter((p) => !isMine(p));
+    if (modeFilter !== 'all') l = l.filter((p) => (p.effectiveMode ?? DEFAULT_MODE) === modeFilter);
     const q = search.trim().toLowerCase();
     if (q) l = l.filter((p) => [p.name, p.city, p.district].some((s) => s?.toLowerCase().includes(q)));
     const dir = ascending ? 1 : -1;
@@ -60,12 +84,17 @@
       if (sort === 'numberOfEvaluations') return dir * ((a.numberOfEvaluations ?? 0) - (b.numberOfEvaluations ?? 0));
       return dir * (new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
     });
+    if (colSort) l = sortByColumn(l, OVERVIEW_COLUMNS[colSort], (p) => p.figures, colAsc);
     return l;
   });
 
   // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const totalParts = $derived(t('Total: {n} projects', { n: MARK }).split(MARK));
+
+  // Eignung nur bei gleichem Profil vergleichbar: Bezug = häufigstes Profil der gezeigten Projekte
+  const colCtx = $derived({ refProfile: referenceProfile(list.map((p) => p.figures)) });
+  const modeLabel = (m: unknown) => modePreset(m).label();
 
   const heading = $derived(filter === 'all' ? t('All projects') : filter === 'mine' ? t('Created by me') : t('Shared with me'));
 
@@ -125,6 +154,7 @@
           <Select
             bind:value={sort}
             variant="quiet"
+            onchange={() => (colSort = null)}
             ariaLabel={t('Sort projects by')}
             options={[
               { value: 'createdDate', label: t('Created at') },
@@ -136,7 +166,18 @@
             size="small"
             icon={ascending ? 'sort-asc' : 'sort-desc'}
             label={ascending ? t('Sort ascending') : t('Sort descending')}
-            onclick={() => (ascending = !ascending)}
+            onclick={() => {
+              ascending = !ascending;
+              colSort = null;
+            }}
+          />
+        </div>
+        <div class="mode-filter">
+          <Select
+            bind:value={modeFilter}
+            variant="quiet"
+            ariaLabel={t('Filter by work mode')}
+            options={[{ value: 'all', label: t('All modes') }, ...WORK_MODES.map((m) => ({ value: m, label: MODE_PRESETS[m].label() }))]}
           />
         </div>
         <p class="total">{totalParts[0]}<span class="wert">{list.length}</span>{totalParts[1]}</p>
@@ -153,6 +194,14 @@
         </div>
       {:else if $projects.isError}
         <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
+      {:else if !list.length && filter === 'all' && modeFilter === 'all' && !search.trim()}
+        <!-- leere Startseite: erster Schritt passend zum Modus (Dok. 61 §3.2) -->
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true"><Icon name={preset.icon} size={22} /></span>
+          <h2>{preset.firstProject()}</h2>
+          <p>{preset.subtitle()} · {t('Mode: {mode}', { mode: preset.label() })}</p>
+          <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
+        </div>
       {:else if $view === 'grid'}
         <div class="grid">
           {#each list as p (p._id)}
@@ -166,6 +215,13 @@
                   <span class="project-name">{p.name}</span>
                   {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
                   <span class="created-at-text"><span class="datum">{formatDate(p.createdAt)}</span> · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
+                  <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
+                  <dl class="figures">
+                    {#each cardColumns as col (col.id)}
+                      {@const c = col.cell(p.figures, colCtx)}
+                      <div title={c.title}><dt>{col.label()}</dt><dd class:muted={c.muted}>{c.text}</dd></div>
+                    {/each}
+                  </dl>
                 </div>
               </a>
               {#if canDelete(p)}
@@ -180,15 +236,38 @@
         <div class="table-wrap">
           <table class="projects">
             <thead>
-              <tr><th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th><th scope="col">{t('Name')}</th><th scope="col">{t('Created')}</th><th scope="col">{t('Creator')}</th><th scope="col">{t('Members')}</th><th></th></tr>
+              <tr>
+                <th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th>
+                <th scope="col">{t('Name')}</th>
+                {#each columns as col (col.id)}
+                  <th scope="col" class="fig" aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
+                    {#if col.pending}
+                      <span use:tooltip={col.hint?.() ?? ''}>{col.label()}</span>
+                    {:else}
+                      <button class="th-sort" class:on={colSort === col.id} onclick={() => sortBy(col.id)} use:tooltip={col.hint?.() ?? t('Sort by {column}', { column: col.label() })}>
+                        {col.label()}{#if colSort === col.id}<Icon name={colAsc ? 'chevron-up' : 'chevron-down'} size={12} />{/if}
+                      </button>
+                    {/if}
+                  </th>
+                {/each}
+                <th scope="col">{t('Members')}</th>
+                <th></th>
+              </tr>
             </thead>
             <tbody>
               {#each list as p (p._id)}
                 <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
                   <td class="t-thumb">{#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}</td>
-                  <td><a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>{#if p.city}<br /><span class="muted">{p.city}</span>{/if}</td>
-                  <td class="datum">{formatDate(p.createdAt)}</td>
-                  <td>{[p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')}</td>
+                  <td class="t-name">
+                    <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>
+                    <br /><span class="muted">{[p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>
+                  </td>
+                  {#each columns as col (col.id)}
+                    {@const c = col.cell(p.figures, colCtx)}
+                    <td class="fig" class:muted={c.muted} class:pending={col.pending} title={c.title}>
+                      <span class="fig-v">{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
+                    </td>
+                  {/each}
                   <td>
                     <span class="stack">
                       {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
@@ -219,6 +298,7 @@
 </div>
 
 <InviteToPlotraModal bind:open={inviteOpen} />
+<ModePickerDialog />
 
 <Modal open={!!toDelete} onclose={() => (toDelete = null)} title={t('Delete project')} width="28rem">
   <p>{t('This action cannot be undone. All data will be lost, and if there are more members in the project, they will lose access to it.')}</p>
@@ -527,10 +607,6 @@
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
-  .projectRow td.datum {
-    font-size: 12.5px;
-    color: var(--tinte-2);
-  }
   .projectRow {
     cursor: pointer;
   }
@@ -548,6 +624,7 @@
   }
   .t-thumb {
     width: 3.5rem;
+    min-width: 3.5rem;
   }
   .t-thumb img {
     display: block;
@@ -559,6 +636,125 @@
   }
   .stack {
     display: inline-flex;
+  }
+  /* Kennwertspalten (Dok. 61 §5.1): Zahl in Tinte mit Tabellenziffern, Zusatz klein darunter, grau = nicht vergleichbar/fehlt */
+  th.fig {
+    white-space: nowrap;
+  }
+  /* sieben Kennwertspalten + Name + Mitglieder passen so bei 1440 px ohne waagerechtes Schieben */
+  th.fig,
+  .projectRow td.fig {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+  .th-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font: inherit;
+    color: inherit;
+    padding: 0;
+  }
+  .th-sort:hover,
+  .th-sort.on {
+    color: var(--tinte);
+  }
+  .projectRow td.fig {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .fig-v {
+    display: block;
+  }
+  .fig-sub {
+    display: block;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .projectRow td.fig.muted .fig-v {
+    color: var(--tinte-2);
+  }
+  .projectRow td.fig.pending .fig-v {
+    color: var(--tinte-3, var(--tinte-2));
+    font-style: italic;
+    font-size: 12px;
+  }
+  .t-name {
+    min-width: 10rem;
+  }
+  .mode-tag {
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-marke);
+    font-size: 11px;
+  }
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 8px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .figures div {
+    min-width: 0;
+  }
+  .figures dt {
+    font-size: 11px;
+    color: var(--tinte-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .figures dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tinte);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .figures dd.muted {
+    color: var(--tinte-2);
+    font-weight: 400;
+  }
+  .mode-filter {
+    display: flex;
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 48px 0;
+    max-width: 30rem;
+  }
+  .empty-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-knopf);
+    background: var(--v-50);
+    color: var(--v-500);
+  }
+  .empty h2 {
+    margin: 4px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
+  }
+  .empty p {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+    color: var(--tinte-2);
   }
   .stack :global(.itemCircle + .itemCircle) {
     margin-left: -6px;

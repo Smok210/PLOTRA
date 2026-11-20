@@ -42,6 +42,7 @@ import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
+import { isStep, projectStepKey } from '../modes/startView';
 
 export type SunMode = 'shadows' | 'sun' | 'vsc';
 export interface SunSettings {
@@ -98,7 +99,9 @@ export class WorkspaceStore {
 
   selectedId = $state<string | null>(null);
   hoverId = $state<string | null>(null);
-  step = $state<Step>(((v) => ((STEPS as string[]).includes(v) ? v : 'design'))(storage.get<string>('workspaceStep', 'design')) as Step);
+  // je Projekt gemerkter Schritt (Arbeitsmodi, lib/modes/startView.ts), sonst der zuletzt allgemein gewählte; beim ersten Öffnen
+  // eines Projekts setzt Workspace.svelte die Startansicht des Modus
+  step = $state<Step>('design');
   /** left step panel open (collapsed state persisted) */
   panelOpen = $state<boolean>(storage.get<boolean>('stepPanelOpen', true));
   setPanelOpen(v: boolean) {
@@ -108,6 +111,7 @@ export class WorkspaceStore {
   setStep(s: Step, open = true) {
     this.step = s;
     storage.set('workspaceStep', s);
+    storage.set(projectStepKey(this.projectId), s);
     if (open) this.setPanelOpen(true);
   }
   tool = $state<Tool>('select');
@@ -236,6 +240,8 @@ export class WorkspaceStore {
 
   constructor(projectId: string, evaluationId: string) {
     this.projectId = projectId;
+    const remembered = storage.get<string | null>(projectStepKey(projectId), null) ?? storage.get<string>('workspaceStep', 'design');
+    this.step = isStep(remembered) ? remembered : 'design';
     this.contextBuildings = new ContextBuildingsStore(projectId, (cmd) => this.recordCommand(cmd), false);
     this.contextTrees = new ContextTreesStore(projectId, (cmd) => this.recordCommand(cmd));
     this.evaluationId = evaluationId;

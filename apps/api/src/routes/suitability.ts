@@ -33,6 +33,7 @@ import { HttpError } from '../lib/errors.js';
 import { toLocal } from '../lib/geo.js';
 import { nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
+import { rememberSuitability } from '../lib/projectFigures.js';
 import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, sitePoint, startSiteAnalysis } from '../lib/site/index.js';
 import { buildMarket, marketEnabled, marketRunning, marketStale, startMarket, storedMarket, type MarketInputs } from '../lib/site/market.js';
 import type { SiteMap } from '../lib/site/mapTypes.js';
@@ -321,6 +322,13 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, market, computedAt };
 }
 
+/** Antwort nach einer Änderung; die Kurzform für die Projektübersicht (Dok. 61 §5.1) wird mit festgehalten */
+async function respondAndRemember(ctx: Ctx, projectId: string, scenario: string | null): Promise<SuitabilityResponse> {
+  const body = await respond(ctx, projectId, scenario, false, false);
+  rememberSuitability(ctx, projectId, scenario, body);
+  return body;
+}
+
 export function suitabilityRouter(ctx: Ctx): Router {
   const r = Router();
   r.use('/suitability', requireAuth(ctx));
@@ -329,6 +337,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
     const projectId = req.params.projectId as string;
     const access = requireProject(ctx, authOf(req).user.id, projectId);
     const body = await respond(ctx, projectId, scenarioOf(req), true, access.permissions.includes(PERMISSIONS.UPDATE_PROJECT));
+    rememberSuitability(ctx, projectId, scenarioOf(req), body);
     res.setHeader('Cache-Control', 'no-store');
     res.json(body);
   });
@@ -344,7 +353,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
       .run(projectId, parsed.data.profile, nowIso(), user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+    res.json(await respondAndRemember(ctx, projectId, scenarioOf(req)));
   });
 
   r.put('/suitability/:projectId/marks', async (req, res) => {
@@ -368,7 +377,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
     }
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id, ...(key ? { evaluationId: key } : {}) });
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+    res.json(await respondAndRemember(ctx, projectId, scenarioOf(req)));
   });
 
   r.put('/suitability/:projectId/checklist', async (req, res) => {
@@ -381,7 +390,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
     writeChecklist(ctx, projectId, key, parsed.data.item, parsed.data.status, parsed.data.note, user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id, ...(key ? { evaluationId: key } : {}) });
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+    res.json(await respondAndRemember(ctx, projectId, scenarioOf(req)));
   });
 
   r.put('/suitability/:projectId/report', async (req, res) => {
@@ -395,7 +404,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
       .run(projectId, parsed.data.report ? 1 : 0, nowIso(), user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+    res.json(await respondAndRemember(ctx, projectId, scenarioOf(req)));
   });
 
   r.put('/suitability/:projectId/weights', async (req, res) => {
@@ -426,7 +435,7 @@ export function suitabilityRouter(ctx: Ctx): Router {
       .run(projectId, json, nowIso(), user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+    res.json(await respondAndRemember(ctx, projectId, scenarioOf(req)));
   });
 
   return r;

@@ -8,8 +8,11 @@
     import StepTabs from './StepTabs.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { tooltip } from '../lib/actions/tooltip';
-  import { t } from '../lib/i18n/index.svelte';
+  import { t, tServer } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
+  import { MODE_PRESETS, WORK_MODES, modePreset, type WorkMode } from '../lib/modes/presets';
+  import { projectApi } from '../lib/api/endpoints';
+  import { notify } from '../lib/stores/ui';
 
   interface Props {
     onShare: () => void;
@@ -37,6 +40,21 @@
     // unveränderter Anzeigename (z. B. übersetztes „Variante 2“) → gespeicherten Standardnamen behalten
     if (draft.trim() === variantName(ws.evaluation?.name)) return;
     await ws.rename(draft);
+  }
+
+  // Arbeitsmodus des Projekts (Dok. 61 §4): wirksamer Modus (am Projekt oder vom Ersteller); ändern setzt projects.mode
+  const mode = $derived(modePreset(ws.project?.effectiveMode));
+  const canSetMode = $derived(!ws.readOnly && !ws.shareToken && !!ws.project?.userPermissions?.includes('UPDATE:PROJECT'));
+  async function setMode(m: WorkMode) {
+    if (!ws.project || m === ws.project.effectiveMode) return;
+    const prev = { mode: ws.project.mode, effectiveMode: ws.project.effectiveMode };
+    ws.project = { ...ws.project, mode: m, effectiveMode: m };
+    try {
+      await projectApi.update(ws.projectId, { mode: m });
+    } catch (e) {
+      if (ws.project) ws.project = { ...ws.project, ...prev };
+      notify.error(tServer((e as Error).message));
+    }
   }
 
   const sync = $derived.by(() => {
@@ -86,6 +104,19 @@
           use:tooltip={{ text: t('Double-click to rename'), placement: 'bottom' }}
           aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}</button
         >
+      {/if}
+      {#if ws.project}
+        <label class="mode" use:tooltip={{ text: t('Work mode of this project'), description: mode.subtitle(), placement: 'bottom' }}>
+          <Icon name={mode.icon} size={14} />
+          {#if canSetMode}
+            <select aria-label={t('Work mode of this project')} value={mode.id} onchange={(e) => setMode((e.currentTarget as HTMLSelectElement).value as WorkMode)}>
+              {#each WORK_MODES as m (m)}<option value={m}>{MODE_PRESETS[m].label()}</option>{/each}
+            </select>
+            <Icon name="chevron-down" size={12} />
+          {:else}
+            <span>{mode.label()}</span>
+          {/if}
+        </label>
       {/if}
       {#if ws.readOnly}<span class="nur-ansehen">{t('View only')}</span>{:else if sync.tone !== 'ok'}
         <button
@@ -177,6 +208,48 @@
     outline: none;
     width: 11rem;
   }
+  /* Arbeitsmodus: leise Marke neben der Variante, wie die Projektzeile gedämpft; Auswahl als natives Menü */
+  .mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    margin-left: 6px;
+    padding: 2px 6px 2px 7px;
+    border: 1px solid var(--g-linie-stark);
+    border-radius: var(--r-marke);
+    color: var(--g-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
+  }
+  .mode:hover,
+  .mode:focus-within {
+    background: var(--g-hover);
+    color: #fff;
+  }
+  .mode select {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    outline: none;
+  }
+  .mode select option {
+    color: var(--tinte);
+    background: #fff;
+  }
+  .mode:has(select:focus-visible) {
+    outline: 2px solid var(--v-300);
+    outline-offset: 1px;
+  }
   .nur-ansehen {
     flex: none;
     margin-left: 6px;
@@ -215,6 +288,7 @@
     gap: 2px;
   }
   @media (max-width: 1024px) {
+    .mode,
     .project,
     .sep {
       display: none;

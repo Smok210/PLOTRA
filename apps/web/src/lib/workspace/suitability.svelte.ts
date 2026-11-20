@@ -8,7 +8,7 @@
 // Die Knöpfe ändern einen Entwurf (Anteil sofort sichtbar), gespeichert wird 400 ms nach dem letzten Klick.
 import { http, TIMEOUT } from '../api/http';
 import { on as onSocket } from '../socket';
-import { notify } from '../stores/ui';
+import { notify, storage } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
 import { normalizeWeights } from './suitabilityText';
 import { WEIGHT_MAX, WEIGHT_MIN, type ChecklistItemId, type ChecklistStatus, type CriterionId, type SubAreaId, type SuitabilityProfile, type SuitabilityProfileId, type SuitabilityResponse } from './suitabilityTypes';
@@ -43,6 +43,11 @@ class SuitabilityStore {
   savingItem = $state<ChecklistItemId | null>(null);
   /** Berichtsblatt wird gerade umgeschaltet */
   savingReport = $state(false);
+  /**
+   * Anhang der Berichtsblätter (Kriterientabelle, Prüfliste, Gewichte, alle Quellen; Konzept 61 §6): nur auf Wunsch, Vorgabe aus.
+   * Wahl je Gerät (wie die übrigen Blattchips im Bericht), im Reiter „Eignung“ und im Bericht umschaltbar.
+   */
+  annex = $state<boolean>(storage.get('reportSuitabilityAnnex', false));
   /** Gewichte anpassen: Knöpfe je Zeile sichtbar */
   editWeights = $state(false);
   /** noch nicht gespeicherte Gewichte */
@@ -184,6 +189,11 @@ class SuitabilityStore {
     } finally {
       this.savingReport = false;
     }
+  }
+
+  setAnnex(on: boolean) {
+    this.annex = on;
+    storage.set('reportSuitabilityAnnex', on);
   }
 
   /* ---------------- Gewichte (Stufe 5) ---------------- */

@@ -26,6 +26,8 @@ import { HttpError } from '../lib/errors.js';
 import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
 import { nowIso, objectId, uuid } from '../lib/ids.js';
 import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
+import { WORK_MODES } from '../lib/modes.js';
+import { favouritesByProject, projectFiguresFor } from '../lib/projectFigures.js';
 import { hexColor, lowercaseEmail, objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
 
 const P = PERMISSIONS;
@@ -47,6 +49,8 @@ const projectUpdate = z.object({
       description: z.string().max(5000).optional(),
       defaultBuildingWidth: z.number().min(3).max(1000).optional(),
       unitDistributionSettings: unitDistributionSettings.optional(),
+      /** Arbeitsmodus am Projekt (Dok. 61 §4); null = wieder dem Modus des Erstellers folgen */
+      mode: z.enum(WORK_MODES).nullable().optional(),
     })
     .strict(),
 });
@@ -92,7 +96,7 @@ export function projectRouter(ctx: Ctx): Router {
 
   /* ---------------- list / create / update ---------------- */
 
-  r.get('/project', (req, res) => {
+  r.get('/project', async (req, res) => {
     const { user } = authOf(req);
     const rows = ctx.db
       .prepare(
@@ -100,7 +104,19 @@ export function projectRouter(ctx: Ctx): Router {
          WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC`,
       )
       .all(user.id) as ProjectRow[];
-    res.json(rows.map((p) => projectToJson(ctx, p, user.id)));
+    // Kennwerte der Projektübersicht je Modus (Dok. 61 §5.1): aus dem Zwischenspeicher, bei geändertem Stand einmal neu gerechnet
+    const favs = favouritesByProject(ctx, user.id);
+    const out = [];
+    for (const p of rows) {
+      let figures: Awaited<ReturnType<typeof projectFiguresFor>> | null = null;
+      try {
+        figures = await projectFiguresFor(ctx, p, favs.get(p.id) ?? null);
+      } catch (e) {
+        console.warn('[api] project figures failed', p.id, (e as Error).message);
+      }
+      out.push({ ...projectToJson(ctx, p, user.id), figures });
+    }
+    res.json(out);
   });
 
   r.post('/project', (req, res) => {
@@ -143,7 +159,7 @@ export function projectRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `UPDATE projects SET name = ?, city = ?, district = ?, description = ?, default_building_width = ?,
-           unit_distribution_settings = ?, updated_at = ? WHERE id = ?`,
+           unit_distribution_settings = ?, mode = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         u.name ?? p.name,
@@ -152,7 +168,9 @@ export function projectRouter(ctx: Ctx): Router {
         u.description ?? p.description,
         u.defaultBuildingWidth ?? p.default_building_width,
         u.unitDistributionSettings ? toJson(u.unitDistributionSettings) : p.unit_distribution_settings,
-        nowIso(),
+        u.mode === undefined ? (p.mode ?? null) : u.mode,
+        // nur der Arbeitsmodus geändert: kein inhaltlicher Stand – „zuletzt geändert“ der Projektübersicht bleibt
+        Object.keys(u).every((k) => k === 'mode') ? p.updated_at : nowIso(),
         p.id,
       );
     const updated = projectToJson(ctx, getProject(ctx, p.id)!, user.id);

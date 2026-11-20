@@ -41,7 +41,8 @@
   import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
   import { basementPlan } from '../lib/workspace/basementPlan';
   import BasementSheet from './BasementSheet.svelte';
-  import { persisted, notify } from '../lib/stores/ui';
+  import { persisted, notify, storage } from '../lib/stores/ui';
+  import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
   import { user } from '../lib/stores/session';
   import { joinProjectRoom, leaveProjectRoom, on } from '../lib/socket';
@@ -142,6 +143,27 @@
   /** Zusatz im Chip des eingeklappten Panels, wenn der Schritt einen hat („Standort · Erreichbarkeit“); sonst nur der Schrittname */
   const stepSubtitle = (s: Step): string | null => (s === 'location' ? viewLabel(siteMap.view) : null);
   const chipSub = $derived(stepSubtitle(ws.step));
+
+  // Startansicht je Arbeitsmodus (Dok. 61 §5.2): einmal je Öffnen, sobald das Projekt (und sein Modus) geladen ist – nur ohne
+  // gemerkten Schritt des Projekts (lib/modes/startView.ts); danach gilt die eigene Navigation
+  let startApplied = false;
+  $effect(() => {
+    if (startApplied || ws.loading || ws.loadError || !ws.project) return;
+    startApplied = true;
+    untrack(() => {
+      const start = startViewFor(ws.project?.effectiveMode, storage.get<string | null>(projectStepKey(ws.projectId), null), !!ws.shareToken);
+      if (!start) return;
+      if (ws.step !== start.step) ws.setStep(start.step, false);
+      else storage.set(projectStepKey(ws.projectId), start.step);
+      if (!start.fromMode) return;
+      // Ansicht und Reiter des Standort-Plans ohne die gespeicherte Vorliebe zu überschreiben
+      if (start.mapView && siteMap.view !== start.mapView) {
+        siteMap.view = start.mapView;
+        siteMap.selectedPoi = null;
+      }
+      if (start.detailTab) siteMap.detailTab = start.detailTab;
+    });
+  });
 
   // Standort-Tool (Dok. 59): Speicher öffnen, sobald das Projekt geladen ist (lädt den Analyseplan im Hintergrund, der
   // Plan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen

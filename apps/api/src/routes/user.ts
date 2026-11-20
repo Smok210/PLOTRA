@@ -11,6 +11,7 @@ import { getUser, marketingConsent, userSettings, userToJson } from '../lib/doma
 import { HttpError } from '../lib/errors.js';
 import { LEARNING_MODES, applyLearningMode } from '../lib/learning.js';
 import { nowIso } from '../lib/ids.js';
+import { WORK_MODES } from '../lib/modes.js';
 import { parse, sanitizedName } from '../lib/validate.js';
 
 const num = z.number().finite();
@@ -48,6 +49,8 @@ const settingsPatch = z
     learning: z.enum(LEARNING_MODES).optional(),
     /** Kartenebenen vorladen (Dok. 56 §3): 'all' im Hintergrund beim Anlegen/Öffnen (Standard), 'onDemand' erst beim Einschalten */
     preloadLayers: z.enum(['all', 'onDemand']).optional(),
+    /** Arbeitsmodus (Dok. 61): Standard für neue Projekte und die Projektübersicht */
+    mode: z.enum(WORK_MODES).optional(),
   })
   .strict();
 
@@ -158,6 +161,7 @@ export function userRouter(ctx: Ctx): Router {
       ...(body.aiChatMode ? { aiChatMode: body.aiChatMode } : {}),
       ...(body.learning ? { learning: body.learning } : {}),
       ...(body.preloadLayers ? { preloadLayers: body.preloadLayers } : {}),
+      ...(body.mode ? { mode: body.mode } : {}),
     };
     ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
     if (body.learning) applyLearningMode(ctx.db, user.id, body.learning);

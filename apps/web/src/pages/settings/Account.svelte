@@ -4,7 +4,9 @@
   import Card from './Section.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
-  import { user, planType, userSettings } from '../../lib/stores/session';
+  import { user, planType, userSettings, setUserMode } from '../../lib/stores/session';
+  import ModeCards from '../../components/modes/ModeCards.svelte';
+  import { DEFAULT_MODE, isWorkMode, modePreset, type WorkMode } from '../../lib/modes/presets';
   import { userApi } from '../../lib/api/endpoints';
   import { notify } from '../../lib/stores/ui';
   import { formatDate } from '../../lib/util/math';
@@ -35,6 +37,16 @@
       userSettings.update((x) => ({ ...x, ...(s ?? {}), uiLanguage: v }));
     } catch {
       /* die Gerätewahl gilt trotzdem */
+    }
+  }
+  // Arbeitsmodus (Dok. 61): Standard für neue Projekte und Spalten der Projektübersicht
+  let workMode = $state<WorkMode>(isWorkMode($userSettings.mode) ? $userSettings.mode : isWorkMode($user?.suggestedMode) ? $user!.suggestedMode! : DEFAULT_MODE);
+  async function chooseMode(m: WorkMode) {
+    try {
+      await setUserMode(m);
+      notify.success(t('Work mode: {mode}', { mode: modePreset(m).label() }));
+    } catch (e) {
+      notify.error((e as Error).message);
     }
   }
   const planName = $derived($planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : '–');
@@ -91,6 +103,10 @@
       />
       <p class="help">{t('Names of the key figures in panels, tables and exports, independent of the interface language.')}</p>
     </div>
+  </Card>
+  <Card title={t('Work mode')}>
+    <ModeCards bind:value={workMode} onchange={chooseMode} compact />
+    <p class="help mode-help">{t('Sets the columns of your project overview and the start view of new projects. Each project can use its own mode (switch at the top of the project).')}</p>
   </Card>
   <Card title={t('Email preferences')}>
     <div class="checks">
@@ -164,6 +180,9 @@
     font-size: 12.5px;
     line-height: 1.45;
     color: var(--tinte-2);
+  }
+  .mode-help {
+    margin: 10px 0 0;
   }
   .checks {
     display: flex;
