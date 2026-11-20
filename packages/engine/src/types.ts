@@ -338,7 +338,7 @@ export interface GenerateOnParcelInputs {
   /** Abstandsflächen (MBO/SächsBO § 6) – enabled by default, see abstand.ts */
   /** intern: Straßenkanten der Zone (aus streetHalfWidths) – Zufahrt der Tiefgarage nur von dort */
   accessStreets?: { a: Point2; b: Point2; half: number }[];
-  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean };
+  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean };
   /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
   alignToContext?: boolean;
   /** Stagger the section heights after the neighbouring buildings (default on) */

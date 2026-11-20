@@ -614,7 +614,11 @@ function chooseWithSetbacks(
       // along streets the facade may stand on the street line: an area reaching past the street middle (§ 6 Abs. 2) is
       // only a note since 20.11.2026 (user), not a reason to step back. Building lines (Fluchten) of the neighbours:
       // street facades step back to them.
-      const varInset = rules.streets?.length ? insetPolygonVar(genZone, (a, b) => (streetHalfFor(a, b, rules.streets) > 0 ? align(a, b) : Math.max(d, align(a, b)))) : null;
+      // Grenzbebauung: neighbour edges need no distance either
+      const varInset =
+        rules.streets?.length || rules.boundaryBuilding
+          ? insetPolygonVar(genZone, (a, b) => (streetHalfFor(a, b, rules.streets) > 0 ? align(a, b) : rules.boundaryBuilding ? 0 : Math.max(d, align(a, b))))
+          : null;
       const uni = varInset ? null : insetPolygon(genZone, d);
       const insetPoly = varInset ?? uni?.polygon ?? null;
       if (!insetPoly || polygonArea(insetPoly) < PLAN.minBlock * PLAN.minBlock) continue;
@@ -1453,6 +1457,8 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
       streets: P.map((a, i) => ({ a: { x: a.x, y: a.y }, b: { x: P[(i + 1) % P.length].x, y: P[(i + 1) % P.length].y }, half: Number(halves[i]) || 0 })).filter((s) => s.half > 0),
     };
   }
+  // Grenzbebauung an Nachbargrenzen (Zonen-Schalter, Nutzer 20.11.2026)
+  if (inputs.setbackRules?.enabled && (zone.properties as { boundaryBuilding?: boolean }).boundaryBuilding) inputs.setbackRules = { ...inputs.setbackRules, boundaryBuilding: true };
   const global = resolveGlobalInputs(req.globalInputs);
   const seed = req.seed ?? hashString(zone.id ?? 'zone');
   // Per-click variants – the score tolerance within which another layout may be chosen (0 = always the best)

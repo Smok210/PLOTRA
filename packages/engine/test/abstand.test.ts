@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildingLineOffset, buildingSolid, checkSetbacks, insetPolygonVar, streetFronts, generateOnParcel, partRoof, roofAddition, scenarioSetbackCheck, setbackAreas, setbackDepth } from '../src/index.js';
 import type { Roof } from '../src/index.js';
-import { allInside, floorsOf, makeZone, rect, run } from './helpers.js';
+import { allInside, buildingQuads, floorsOf, makeZone, rect, run, worldZone } from './helpers.js';
 import { computeStatistics } from '../src/index.js';
 import { polygonArea } from '../src/geometry.js';
 import type { Building } from '../src/types.js';
@@ -475,5 +475,64 @@ describe('Überdeckung innerhalb eines Gebäudes (Nutzerschalter)', () => {
     expect(checkSetbacks([a, b], plot, { ...rules, overlapSameBuilding: true }).violations).toBe(0);
     // without a shared group they stay separate buildings
     expect(checkSetbacks([{ ...a, group: undefined }, { ...b, group: undefined }], plot, { ...rules, overlapSameBuilding: true }).violations).toBeGreaterThan(0);
+  });
+});
+
+describe('Grenzbebauung (geschlossene Bauweise, Zonen-Schalter boundaryBuilding)', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const plot = box(0, 0, 60, 40);
+  // slab standing on the west plot line (x = 0), a neighbour edge
+  const slab = { id: 's', parts: [{ quad: box(0, 10, 12, 30), height: 16.8 }] };
+
+  it('without the switch the wall on the neighbour edge violates, with it the area falls away (note only)', () => {
+    expect(checkSetbacks([slab], { polygon: plot }).violations).toBeGreaterThan(0);
+    const r = checkSetbacks([slab], { polygon: plot, boundaryBuilding: true });
+    expect(r.violations).toBe(0);
+    const west = r.areas.find((a) => a.normal.x < -0.9)!;
+    expect(west.notes).toEqual(['boundary']);
+    expect(r.notes).toBe(0); // no "past the street middle" note
+  });
+
+  it('a wall 2 m off the neighbour edge still needs its area (only walls on the line are exempt)', () => {
+    const off = { id: 'o', parts: [{ quad: box(2, 10, 14, 30), height: 16.8 }] };
+    expect(checkSetbacks([off], { polygon: plot, boundaryBuilding: true }).violations).toBeGreaterThan(0);
+  });
+
+  it('a street edge stays a street edge: no Grenzbebauung exemption there', () => {
+    const streets = [{ a: { x: 0, y: 40 }, b: { x: 0, y: 0 }, half: 2 }];
+    const r = checkSetbacks([slab], { polygon: plot, streets, boundaryBuilding: true });
+    const west = r.areas.find((a) => a.normal.x < -0.9)!;
+    expect(west.notes).toEqual(['street']);
+  });
+
+  it("the neighbour's firewall on the boundary throws no area onto the plot", () => {
+    const inner = { id: 'n', parts: [{ quad: box(0, 10, 12, 30), height: 16.8 }] };
+    // neighbour building west of the plot, its east wall on x = 0
+    const neighbour = { id: 'context:1', parts: [{ quad: box(-12, 5, 0, 35), height: 18 }] };
+    const without = checkSetbacks([inner], { polygon: plot }, undefined, 0.5, [neighbour]);
+    expect(without.context?.some((a) => !a.ok)).toBe(true);
+    const withIt = checkSetbacks([inner], { polygon: plot, boundaryBuilding: true }, undefined, 0.5, [neighbour]);
+    expect(withIt.violations).toBe(0);
+  });
+
+  it('generator: with the switch the buildings move onto the neighbour edge (Neustadt, Flurstück 848/a +2)', () => {
+    const Z = [{ x: -17.137, y: 38.871 }, { x: -21.563, y: -0.888 }, { x: -23.727, y: -24.824 }, { x: -25.047, y: -38.871 }, { x: 24.997, y: -38.869 }, { x: 25.047, y: -10.525 }, { x: 24.788, y: 37.53 }];
+    const gap = (boundaryBuilding: boolean) => {
+      const zone = makeZone(Z, 35.52, 'z1', { x: -3.198, y: 0.627 });
+      Object.assign(zone.properties, { streetHalfWidths: [6.5, 6.1, 6, 7.2, 13.3, 14.6, 0], ...(boundaryBuilding ? { boundaryBuilding } : {}) });
+      const r = generateOnParcel({ generativeZone: zone, inputs: { targetFloorAreaRatio: 3, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 7, maxHeight: 100, setbackRules: { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 } }, plotraObjects: [], seed: 1 });
+      const zw = worldZone(zone);
+      const a = zw[6];
+      const b = zw[0];
+      const segd = (p: { x: number; y: number }) => {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+        return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+      };
+      const quads = r.plotraObjects.filter((o) => o.type === 'building').flatMap((o) => buildingQuads(o as Building));
+      return Math.min(...quads.flat().map(segd));
+    };
+    expect(gap(false)).toBeGreaterThan(3);
+    expect(gap(true)).toBeLessThan(0.5);
   });
 });

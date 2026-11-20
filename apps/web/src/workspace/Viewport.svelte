@@ -526,7 +526,8 @@
   $effect(() => {
     if (!view) return;
     const s = ws.setbacks;
-    view.setSetbackAreas(ws.showSetbacks && s ? [...s.areas, ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
+    // Grenzbebauung: Wände auf der Nachbargrenze haben keine Fläche (Hinweis 'boundary') – nicht zeichnen
+    view.setSetbackAreas(ws.showSetbacks && s ? [...s.areas.filter((a) => !a.notes?.includes('boundary')), ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
   });
 
   // ---- Flurstücke: shown while picking parcels or when "Parcel boundaries" is switched on (View options) ----

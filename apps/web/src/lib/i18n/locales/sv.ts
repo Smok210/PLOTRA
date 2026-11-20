@@ -3418,6 +3418,8 @@ const dict: Record<string, string> = {
   "The image service took too long. Please try again.": "Bildtjänsten tog för lång tid. Försök igen.",
   "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering är inte tillgänglig just nu: bildtjänstens kvot är förbrukad.",
   "The image service is busy right now. Please try again in a minute.": "Bildtjänsten är upptagen just nu. Försök igen om en minut.",
-  "The image service declined this request. Please change the notes and try again.": "Bildtjänsten avböjde begäran. Ändra anteckningarna och försök igen."
+  "The image service declined this request. Please change the notes and try again.": "Bildtjänsten avböjde begäran. Ändra anteckningarna och försök igen.",
+  "Build on the neighbour boundary": "Bygga i tomtgräns",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Sluten bebyggelse (t.ex. kvarter): väggar i gränsen mot en granntomt behöver ingen avståndsyta där, och grannars brandväggar i den gränsen kastar ingen på tomten (§ 6 st. 1 mening 3 MBO/SächsBO). Bara om detaljplanen eller omgivningen kräver det."
 };
 export default dict;

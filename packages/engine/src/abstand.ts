@@ -32,6 +32,12 @@ export interface SetbackRules {
    * shared underground garage) count as one building.
    */
   overlapSameBuilding?: boolean;
+  /**
+   * Grenzbebauung (Nutzer 20.11.2026, geschlossene Bauweise, § 6 Abs. 1 S. 3 MBO/SächsBO): a wall standing on a plot
+   * edge to a neighbour (no street) needs no setback area there – neither the new wall nor a neighbour's wall on that
+   * line (firewall). Per zone: `zone.properties.boundaryBuilding`; the generator passes it here.
+   */
+  boundaryBuilding?: boolean;
 }
 
 export const DEFAULT_SETBACK_RULES: SetbackRules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
@@ -126,7 +132,7 @@ export interface SetbackArea {
    * (§ 6 Abs. 2 MBO/SächsBO). Since 20.11.2026 (user) only a note – in built-up streets this is common and usually
    * settled by the building line or a deviation (Abweichung).
    */
-  notes?: 'street'[];
+  notes?: ('street' | 'boundary')[];
   /** area (m²) beyond the street middle (note 'street') */
   streetExcess?: number;
 }
@@ -135,7 +141,7 @@ export interface SetbackCheck {
   areas: SetbackArea[];
   violations: number;
   conflictArea: number;
-  /** areas with a note only (past the street middle), not counted in `violations` */
+  /** areas with a note 'street' only (past the street middle), not counted in `violations`; Grenzbebauung walls carry 'boundary' */
   notes: number;
   /** m² beyond the street middle */
   streetExcessArea: number;
@@ -290,6 +296,33 @@ const overlapArea = (rect: V[], other: V[]) => {
 export interface SetbackPlot {
   polygon: V[];
   streets?: { a: V; b: V; half: number }[];
+  /** Grenzbebauung allowed on the neighbour edges of this plot (see SetbackRules.boundaryBuilding) */
+  boundaryBuilding?: boolean;
+}
+
+/**
+ * Does the wall a→b (of a setback area) stand on a neighbour edge (no street) of the plot, facing across it?
+ * Both wall ends within `tol` of the same edge, parallel, the area (outward normal `n`) lying outside the plot.
+ */
+export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35): boolean {
+  if (dist(a, b) < 1) return false;
+  const P = plot.polygon;
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 1) continue;
+    const d = norm(sub(q, p));
+    const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
+    const along = (v: V) => dot(sub(v, p), d);
+    if (off(a) > tol || off(b) > tol) continue;
+    if (Math.min(along(a), along(b)) < -tol || Math.max(along(a), along(b)) > L + tol) continue;
+    if (streetHalfFor(p, q, plot.streets) > 0) return false;
+    // the area must lie on the far side of the edge (outside the plot)
+    const mid = add(mul(add(a, b), 0.5), mul(n, 0.5));
+    return !pointInPolygon(mid, P);
+  }
+  return false;
 }
 
 /** Strips in front of the street edges (outside the plot, depth = half street width). */
@@ -405,6 +438,29 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
   return Math.max(0, polygonArea(r) - allowed);
 }
 
+/** A neighbour's area whose wall lies on a neighbour edge of `plot` and points into it (firewall on the boundary). */
+function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
+  const a = e.polygon[0];
+  const b = e.polygon[1];
+  if (dist(a, b) < 1) return false;
+  const P = plot.polygon;
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 1) continue;
+    const d = norm(sub(q, p));
+    const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
+    if (off(a) > tol || off(b) > tol) continue;
+    const along = (v: V) => dot(sub(v, p), d);
+    // overlapping the edge at all (the neighbour's wall may be longer than our edge)
+    if (Math.max(along(a), along(b)) < 0 || Math.min(along(a), along(b)) > L) continue;
+    if (streetHalfFor(p, q, plot.streets) > 0) return false;
+    return pointInPolygon(add(mul(add(a, b), 0.5), mul(e.normal, 0.5)), P);
+  }
+  return false;
+}
+
 /**
  * The plot with its street strips reaching far across the street (instead of to the middle): what an area covers
  * beyond the street middle counts as allowed here, so `outsideArea` against it leaves only the hard part (neighbour
@@ -434,7 +490,11 @@ export function checkSetbacks(
   tolArea = 0.5,
   existing: SetbackBuilding[] = [],
 ): SetbackCheck {
-  const areas = setbackAreas(buildings, rules);
+  const all = setbackAreas(buildings, rules);
+  // Grenzbebauung: areas of walls on a neighbour edge fall away (kept with a note, not checked)
+  const boundaryOk = (p: SetbackPlot | null) => !!p && (!!p.boundaryBuilding || !!rules.boundaryBuilding);
+  const exempt: SetbackArea[] = [];
+  const areas: SetbackArea[] = [];
   const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
   const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
   const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
@@ -447,6 +507,13 @@ export function checkSetbacks(
     }
     return plots.get(id)!;
   };
+  for (const a of all) {
+    const pl = plotFor(a.buildingId);
+    if (boundaryOk(pl) && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl!)) {
+      a.notes = ['boundary'];
+      exempt.push(a);
+    } else areas.push(a);
+  }
   for (const a of areas) {
     const plotCCW = plotFor(a.buildingId);
     if (plotCCW) {
@@ -511,11 +578,14 @@ export function checkSetbacks(
   let context: SetbackArea[] | undefined;
   if (existing.length) {
     const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
+    // Grenzbebauung: a neighbour's wall on our neighbour edge (firewall) throws no area onto our plot
+    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => boundaryOk(p) && onEdgeInto(e, p));
     context = setbackAreas(existing, rules).filter(
       (e) =>
-        plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
-        areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
-        buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea)),
+        !onOurBoundary(e) &&
+        (plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
+          areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
+          buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea))),
     );
     for (const e of context) {
       for (const a of areas) {
@@ -543,12 +613,13 @@ export function checkSetbacks(
   for (const a of [...areas, ...(context ?? [])]) {
     a.ok = a.issues.length === 0;
     if (!a.ok) violations++;
-    else if (a.notes?.length) notes++;
+    else if (a.notes?.includes('street')) notes++;
     conflictArea += a.conflictArea;
     streetExcessArea += a.streetExcess ?? 0;
   }
+  for (const a of exempt) a.ok = true;
   return {
-    areas,
+    areas: [...areas, ...exempt],
     violations,
     conflictArea: Math.round(conflictArea * 10) / 10,
     notes,

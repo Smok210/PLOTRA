@@ -62,6 +62,6 @@ export function setbackPlanAreas(c: SetbackCheckJson | null): { pts: Point2[]; k
   if (!c) return [];
   return [
     ...(c.context ?? []).map((a) => ({ pts: a.polygon, kind: (a.ok ? 'existing' : 'conflict') as 'existing' | 'conflict' })),
-    ...c.areas.map((a) => ({ pts: a.polygon, kind: (!a.ok ? 'conflict' : a.notes?.includes('street') ? 'street' : 'free') as 'free' | 'conflict' | 'street' })),
+    ...c.areas.filter((a) => !a.notes?.includes('boundary')).map((a) => ({ pts: a.polygon, kind: (!a.ok ? 'conflict' : a.notes?.includes('street') ? 'street' : 'free') as 'free' | 'conflict' | 'street' })),
   ];
 }

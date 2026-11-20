@@ -3418,6 +3418,8 @@ const dict: Record<string, string> = {
   "The image service took too long. Please try again.": "De beelddienst deed er te lang over. Probeer het opnieuw.",
   "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering is momenteel niet beschikbaar: het quotum van de beelddienst is op.",
   "The image service is busy right now. Please try again in a minute.": "De beelddienst is nu bezet. Probeer het over een minuut opnieuw.",
-  "The image service declined this request. Please change the notes and try again.": "De beelddienst heeft dit verzoek geweigerd. Pas de notities aan en probeer het opnieuw."
+  "The image service declined this request. Please change the notes and try again.": "De beelddienst heeft dit verzoek geweigerd. Pas de notities aan en probeer het opnieuw.",
+  "Build on the neighbour boundary": "Op de perceelgrens bouwen",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Gesloten bebouwing (bv. bouwblok): wanden op een grens met een buurperceel hebben daar geen afstandsvlak nodig, en brandmuren van de buren op die grens werpen er geen op het perceel (§ 6 lid 1 zin 3 MBO/SächsBO). Alleen als het bestemmingsplan of de omgeving dat vraagt."
 };
 export default dict;

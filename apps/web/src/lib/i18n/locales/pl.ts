@@ -3418,6 +3418,8 @@ const dict: Record<string, string> = {
   "The image service took too long. Please try again.": "Usługa obrazów odpowiadała zbyt długo. Spróbuj ponownie.",
   "AI rendering is currently unavailable: the image service quota is used up.": "Wizualizacje AI są obecnie niedostępne: limit usługi obrazów został wyczerpany.",
   "The image service is busy right now. Please try again in a minute.": "Usługa obrazów jest teraz zajęta. Spróbuj ponownie za minutę.",
-  "The image service declined this request. Please change the notes and try again.": "Usługa obrazów odrzuciła to żądanie. Zmień notatki i spróbuj ponownie."
+  "The image service declined this request. Please change the notes and try again.": "Usługa obrazów odrzuciła to żądanie. Zmień notatki i spróbuj ponownie.",
+  "Build on the neighbour boundary": "Budować na granicy z sąsiadem",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Zabudowa zwarta (np. kwartał): ściany na granicy z działką sąsiednią nie wymagają tam pola odległości, a ściany ogniowe sąsiadów na tej granicy nie rzutują go na działkę (§ 6 ust. 1 zd. 3 MBO/SächsBO). Tylko jeśli wymaga tego plan zagospodarowania lub otoczenie."
 };
 export default dict;

@@ -112,6 +112,8 @@ export interface ZoneObject {
     offset?: number;
     /** half width of the public street in front of each polygon edge (0 = neighbour plot), from ALKIS */
     streetHalfWidths?: number[];
+    /** Grenzbebauung: walls on a neighbour edge need no setback area (closed development) */
+    boundaryBuilding?: boolean;
   };
 }
 
