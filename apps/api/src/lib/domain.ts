@@ -14,6 +14,7 @@ import { boundsCenter, centroid, outerRing, round, toLocal, type LonLat, type Po
 import { nowIso, objectId } from './ids.js';
 import { accessFor, type ProjectRow } from './permissions.js';
 import { effectiveProjectMode, modeFromRole } from './modes.js';
+import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets.js';
 
 /* ---------------- users ---------------- */
 
@@ -233,6 +234,8 @@ export interface EvaluationRow {
   plotra_objects: string;
   reference_point: string;
   config: string;
+  /** JSON GeneratorTargets (Arbeitsmodi Stufe 3); NULL = keine gespeicherten Ziele (ältere Varianten: Ziele lagen im Browser) */
+  generator_targets?: string | null;
   checksum: string;
   version: number;
   invalid: number;
@@ -285,6 +288,8 @@ export function evaluationFull(ctx: Ctx, e: EvaluationRow, userId: string | null
     // Kennzahlen, die der Browser beim Speichern aus der vollen Geometrie berechnet hat (Variantenliste/-vergleich: nicht geöffnete
     // Varianten – aus den gespeicherten Objekten fehlen die Geometriedaten der detaillierten Gebäude)
     statisticsRaw: e.statistics_raw ? fromJson<unknown>(e.statistics_raw, null) : null,
+    // Generator-Ziele je Zone (Ziel-GFZ, Geschosse → GRZ-Spanne, Mix); lib/generatorTargets.ts
+    generatorTargets: parseGeneratorTargets(e.generator_targets),
   };
 }
 
@@ -299,6 +304,8 @@ export interface InsertEvaluationInput {
   statisticsRaw?: unknown;
   imgUrl?: string | null;
   seed?: number;
+  /** Generator-Ziele übernehmen (weitere Variante, Kopie) */
+  generatorTargets?: GeneratorTargets | null;
 }
 
 export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): EvaluationRow {
@@ -307,8 +314,8 @@ export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): Evalua
   ctx.db
     .prepare(
       `INSERT INTO evaluations (id, project_id, name, statistics, statistics_raw, seed, img_url, creator_id, plotra_objects,
-        reference_point, config, checksum, version, invalid, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+        reference_point, config, checksum, version, invalid, created_at, updated_at, generator_targets)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
     )
     .run(
       id,
@@ -325,6 +332,7 @@ export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): Evalua
       computeChecksum(input.plotraObjects, input.config),
       now,
       now,
+      input.generatorTargets && Object.keys(input.generatorTargets.zones).length ? toJson(input.generatorTargets) : null,
     );
   touchProject(ctx, input.projectId);
   return ctx.db.prepare('SELECT * FROM evaluations WHERE id = ?').get(id) as EvaluationRow;

@@ -269,3 +269,24 @@ describe('Kennwerte der Projektübersicht', () => {
     expect(otherList.body.some((x: { _id: string }) => x._id === p.id)).toBe(false);
   });
 });
+
+describe('Projekt umbenennen', () => {
+  it('Name speichern mit leerer Stadt und leerem Stadtteil (Dialog schickt beide Felder mit); leerer Name bleibt verboten', async () => {
+    const owner = await signup();
+    const created = await request(app).post('/api/project').set(bearer(owner.token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+    const projectId = created.body._id as string;
+    const [a] = (await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { name: ' Hafenkante ', city: '', district: '', description: '' } }).expect(200)).body;
+    expect(a.name).toBe('Hafenkante');
+    // nur der Name (Projektübersicht)
+    const [b] = (await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { name: 'Hafenkante 2' } }).expect(200)).body;
+    expect(b.name).toBe('Hafenkante 2');
+    // Stadt setzen und wieder leeren
+    const [c] = (await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { city: 'Dresden' } }).expect(200)).body;
+    expect(c.city).toBe('Dresden');
+    const [d] = (await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { city: '' } }).expect(200)).body;
+    expect(d.city ?? '').toBe('');
+    expect(d.name).toBe('Hafenkante 2');
+    await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { name: '  ' } }).expect(400);
+    await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { city: 'a<b' } }).expect(400);
+  });
+});

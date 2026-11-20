@@ -6,12 +6,17 @@
   // Erreicht (stepReach: es gibt Inhalt dafür) = heller Ring und Kante in Flieder zum nächsten erreichten Schritt;
   // noch nicht erreicht = gedämpfter Ring, leisere Beschriftung, der Grund steht im Tooltip.
   // Eine Stiftbreite (Ring und Kante 2 px), feste Zellbreite, damit der aktive Schritt nichts verschiebt.
-  import { tooltip } from '../lib/actions/tooltip';
+  // Schrittleiste je Arbeitsmodus (Dok. 61 §5.2, lib/modes/stepBar.ts): Entwicklung und Städtebau zeigen vier Schritte; Grundrisse
+  // stehen dort eingeklappt unter Baukörper (Entwicklung, Unterreiter im Panel) bzw. im Menü „Weitere Schritte“ am Ende der Leiste
+  // (Städtebau). Ist ein Schritt außerhalb der Leiste aktiv, leuchtet sein Elternschritt.
+  import { tooltip, clickOutside } from '../lib/actions/tooltip';
+  import Icon from '../components/ui/Icon.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { stepReach } from '../lib/workspace/stepReach';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { barStepFor, keyForStep, stepHint, stepLayout, stepName } from '../lib/modes/stepBar';
 
   interface Props {
     panelOpen: boolean;
@@ -20,13 +25,29 @@
   let { panelOpen, onToggle }: Props = $props();
   const ws = getWorkspace();
 
-  const STEPS = $derived<{ key: Step; icon: string; label: string; hint: string }[]>([
-    { key: 'site', icon: 'step-site', label: t('Site'), hint: t('Plot, zones, surroundings, map layers') },
-    { key: 'location', icon: 'step-location', label: t('Location'), hint: t('Reach, routes, structure and layers of the surroundings') },
-    { key: 'design', icon: 'step-design', label: t('Massing'), hint: t('Generate and draw buildings, parking') },
-    { key: 'plans', icon: 'step-plans', label: t('Floor plans'), hint: t('Unit division, rooms, plan export') },
-    { key: 'review', icon: 'step-check', label: t('Review'), hint: t('Key figures, sun, scenarios, render, export') }
-  ]);
+  const mode = $derived(ws.project?.effectiveMode);
+  const layout = $derived(stepLayout(mode));
+  const STEPS = $derived<{ key: Step; label: string; hint: string }[]>(layout.bar.map((key) => ({ key, label: stepName(key, mode), hint: stepHint(key, mode) })));
+  /** Schritt der Leiste, der für den aktiven Schritt leuchtet */
+  const activeBar = $derived(barStepFor(mode, ws.step));
+  /** ausgeblendete Schritte (Menü am Ende der Leiste) */
+  const hidden = $derived(layout.hidden);
+  let menuOpen = $state(false);
+  let moreBtn: HTMLButtonElement | undefined = $state();
+  /** Menü als festes Overlay (die Mitte der Kopfleiste schneidet Überhänge ab) */
+  let menuPos = $state({ top: 0, right: 0 });
+  // Schrittwechsel (Taste, Sprung aus einem Panel) schließt das Menü
+  $effect(() => {
+    void ws.step;
+    menuOpen = false;
+  });
+  function toggleMenu() {
+    if (!menuOpen && moreBtn) {
+      const r = moreBtn.getBoundingClientRect();
+      menuPos = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
+    }
+    menuOpen = !menuOpen;
+  }
 
   function pick(s: Step) {
     if (ws.step === s) onToggle();
@@ -46,15 +67,19 @@
   const reached = $derived(stepReach(ws.objects, (b) => detailedPlans.selected(b).length > 0));
 </script>
 
+<svelte:window onkeydown={(e) => menuOpen && e.key === 'Escape' && (menuOpen = false)} />
+
 <nav class="steps" aria-label={t('Workflow')}>
   {#each STEPS as s, i (s.key)}
+    {@const on = activeBar === s.key}
     <button
       class="step"
-      class:active={ws.step === s.key}
+      class:active={on}
       class:ahead={!reached[s.key]}
-      aria-current={ws.step === s.key ? 'step' : undefined}
+      data-step={s.key}
+      aria-current={on ? 'step' : undefined}
       aria-expanded={ws.step === s.key ? panelOpen : undefined}
-      use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: `${i + 1}`, placement: 'bottom' }}
+      use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom' }}
       onclick={() => pick(s.key)}
     >
       {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
@@ -62,6 +87,40 @@
       <span class="name">{s.label}</span>
     </button>
   {/each}
+  {#if hidden.length}
+    <!-- ausgeblendete Schritte des Modus (Städtebau: Grundrisse) bleiben erreichbar: Menü am Ende der Leiste -->
+    <div class="more" use:clickOutside={() => (menuOpen = false)}>
+      <button
+        bind:this={moreBtn}
+        class="more-btn"
+        class:on={hidden.includes(ws.step)}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-label={t('More steps')}
+        use:tooltip={{ text: t('More steps'), description: hidden.map((h) => stepName(h, mode)).join(', '), placement: 'bottom', disabled: menuOpen }}
+        onclick={toggleMenu}
+      ><Icon name="more" size={16} /></button>
+      {#if menuOpen}
+        <div class="menu" role="menu" style:top="{menuPos.top}px" style:right="{menuPos.right}px">
+          {#each hidden as h (h)}
+            <button
+              role="menuitem"
+              class="item"
+              class:on={ws.step === h}
+              onclick={() => {
+                menuOpen = false;
+                pick(h);
+              }}
+            >
+              <span>{stepName(h, mode)}</span>
+              <span class="hint">{t('optional')}</span>
+              <kbd>{keyForStep(mode, h)}</kbd>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </nav>
 
 <style>
@@ -151,6 +210,65 @@
   }
   .kante.done::after {
     transform: scaleX(1);
+  }
+  /* Menü „Weitere Schritte“ (Städtebau): leiser Knopf am Ende der Leiste, Liste wie die Auswahlmenüs */
+  .more {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin-left: 2px;
+  }
+  .more-btn {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-reiter, 5px);
+    color: var(--g-text-2, #9db8b0);
+    transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
+  }
+  .more-btn:hover,
+  .more-btn.on {
+    color: var(--g-text, #e4f0ec);
+    background: var(--g-hover, rgba(255, 255, 255, 0.08));
+  }
+  .more-btn:focus-visible {
+    outline: 2px solid var(--v-300, #9c8ad0);
+  }
+  .menu {
+    position: fixed;
+    z-index: 60;
+    min-width: 200px;
+    padding: 4px;
+    border-radius: var(--r-panel, 10px);
+    background: var(--panel, #fff);
+    border: 1px solid var(--linie, #dfe6e3);
+    box-shadow: var(--ui-float-shadow);
+  }
+  .item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--r-reiter, 5px);
+    color: var(--tinte);
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .item:hover,
+  .item.on {
+    background: var(--hover);
+  }
+  .item .hint {
+    flex: 1;
+    color: var(--tinte-2);
+    font-size: 11.5px;
+  }
+  .item kbd {
+    font: 500 11px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {
     .kante::after,

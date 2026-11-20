@@ -26,6 +26,8 @@ export interface ScenarioFigures {
   residentsEst: number;
   unitsPerHa: number | null;
   residentsPerHa: number | null;
+  /** Ziele der letzten Generierung (Ziel-GFZ, GRZ-Spanne); null = keine Ziele gespeichert */
+  target?: { far: number; scrMin: number; scrMax: number } | null;
   setbackViolations: number | null;
   floorplans: { floors: number; totalFloors: number; editedBlocks: number };
 }
@@ -43,6 +45,7 @@ export interface SuitabilitySummary {
   noiseBelow?: boolean;
   greenShare: number | null;
   computedAt: string;
+  revision?: number;
 }
 
 export interface ProjectFigures {
@@ -52,6 +55,8 @@ export interface ProjectFigures {
   lastChanged: string;
   landValue: { value: number; year?: number } | null;
   suitability: SuitabilitySummary | null;
+  /** Eignung wird im Hintergrund berechnet (Stufe 2; Liste lädt nach dem Socket-Ereignis 'projectFiguresUpdated' neu) */
+  suitabilityPending?: boolean;
 }
 
 export type OverviewColumnId =
@@ -108,7 +113,27 @@ const dec = (v: number | null | undefined, d = 2) => (v === null || v === undefi
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? DASH : `${formatNumber(v * 100, 0)} %`);
 const sc = (f: ProjectFigures | null | undefined) => f?.scenario ?? null;
 const massing = (f: ProjectFigures | null | undefined) => (f?.scenario?.hasMassing ? f.scenario : null);
+/** Abweichung vom Ziel als neutrale Marke (±5 % gilt als erreicht): ▲ über, ▼ unter, ≈ am Ziel */
+export function targetMark(value: number | null, target: number): '▲' | '▼' | '≈' | '' {
+  if (value === null || !Number.isFinite(value) || !(target > 0)) return '';
+  const r = value / target;
+  return r > 1.05 ? '▲' : r < 0.95 ? '▼' : '≈';
+}
+/** „GFZ 1,06 / Ziel 3,00 ▼“ bzw. „kein Ziel“ */
+export function targetText(s: Pick<ScenarioFigures, 'far' | 'target'>): string {
+  if (!s.target) return t('no target');
+  return `${t('FAR {v} / target {t}', { v: dec(s.far), t: dec(s.target.far) })} ${targetMark(s.far, s.target.far)}`.trim();
+}
+function targetTitle(s: Pick<ScenarioFigures, 'far' | 'scr' | 'target'>): string {
+  if (!s.target) return t('No generator targets stored for this scenario');
+  const m = targetMark(s.far, s.target.far);
+  const where = m === '▲' ? t('above the target') : m === '▼' ? t('below the target') : t('at the target');
+  return t('FAR {where}; target SCR {lo}–{hi}', { where, lo: dec(s.target.scrMin), hi: dec(s.target.scrMax) });
+}
 const noMassing = (): Cell => ({ text: DASH, muted: true, title: t('No buildings in this scenario yet') });
+/** Eignung fehlt noch: im Hintergrund in Arbeit oder (ohne Grundstück bzw. abgeschaltet) nicht berechnet */
+const notYet = (f: ProjectFigures | null | undefined): Cell =>
+  f?.suitabilityPending ? { text: t('calculating…'), muted: true, title: t('The suitability is being calculated in the background.') } : { text: DASH, muted: true, title: t('Not calculated yet: needs a plot; opening the suitability tab in the Location step calculates it.') };
 const PENDING: Cell = { text: '', muted: true };
 
 /** Mix als Anteile 1/2/3/4/5 Zimmer (Studio = 1 Zi., n-bed = n+1 Zi.) */
@@ -146,15 +171,15 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
   suitability: {
     id: 'suitability',
     label: () => t('Suitability'),
-    hint: () => t('Comparable only with the same profile and standard weights. Calculated when the suitability tab is opened.'),
+    hint: () => t('Comparable only with the same profile and standard weights. Calculated in the background for projects with a plot.'),
     // gesperrt/ohne Note sortiert hinter jede Note
     value: (f) => (f?.suitability?.score ?? null),
     cell: (f, c) => {
       const s = f?.suitability;
-      if (!s) return { text: DASH, muted: true, title: t('Not calculated yet: open the suitability tab in the Location step.') };
+      if (!s) return notYet(f);
       const comparable = suitabilityComparable(s, c);
       const why = !comparable ? (s.customWeights ? t('Adjusted weights: not comparable with other projects') : t('Different profile: not comparable with the other projects')) : undefined;
-      const provisional = s.status === 'running';
+      const provisional = s.status === 'running' || !!f?.suitabilityPending;
       if (s.score === null) return { text: t('blocked'), sub: profileName(s.profile), muted: true, title: why ?? t('No overall score until the exclusion reasons and open checks are cleared') };
       return { text: formatNumber(s.score, 0), sub: profileName(s.profile), muted: !comparable || provisional, title: why ?? (provisional ? t('Provisional: some data is still being calculated') : undefined) };
     },
@@ -196,7 +221,7 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
     value: (f) => (f?.suitability ? f.suitability.blocks.exclusion * 100 + f.suitability.openChecks + f.suitability.problemChecks : null),
     cell: (f) => {
       const s = f?.suitability;
-      if (!s) return { text: DASH, muted: true };
+      if (!s) return notYet(f);
       const ex = s.blocks.exclusion;
       return {
         text: ex ? (ex === 1 ? t('1 exclusion reason') : t('{n} exclusion reasons', { n: ex })) : t('{n} open', { n: s.openChecks + s.problemChecks }),
@@ -236,11 +261,12 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
   ratios: {
     id: 'ratios',
     label: () => t('SCR / FAR'),
-    hint: () => t('Comparison with the target follows in a later stage'),
+    hint: () => t('Site coverage and floor area ratio of the scenario; below: FAR against the target of the last generation'),
     value: (f) => massing(f)?.far ?? null,
     cell: (f) => {
       const s = massing(f);
-      return s ? { text: `${dec(s.scr)} / ${dec(s.far)}` } : noMassing();
+      if (!s) return noMassing();
+      return { text: `${dec(s.scr)} / ${dec(s.far)}`, sub: targetText(s), title: targetTitle(s) };
     },
   },
   setbacks: {
@@ -300,7 +326,7 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
   openSpace: {
     id: 'openSpace',
     label: () => t('Open space and green'),
-    hint: () => t('Unbuilt share of the plot; green share within 500 m from the suitability'),
+    hint: () => t('Open space (excluding traffic and parking) as share of the plot; green share within 500 m from the suitability'),
     value: (f) => {
       const s = sc(f);
       return s?.openArea !== null && s?.openArea !== undefined && s.siteArea ? s.openArea / s.siteArea : null;
@@ -309,8 +335,8 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
       const s = sc(f);
       const open = s?.openArea !== null && s?.openArea !== undefined && s.siteArea ? s.openArea / s.siteArea : null;
       const green = f?.suitability?.greenShare ?? null;
-      if (open === null && green === null) return { text: DASH, muted: true };
-      return { text: open === null ? DASH : t('{p} open', { p: pct(open) }), sub: green === null ? undefined : t('Green {p}', { p: pct(green) }) };
+      if (open === null && green === null) return f?.suitabilityPending ? notYet(f) : { text: DASH, muted: true };
+      return { text: open === null ? DASH : t('{p} open', { p: pct(open) }), sub: green === null ? (f?.suitabilityPending ? t('Green: calculating…') : undefined) : t('Green {p}', { p: pct(green) }) };
     },
   },
   transit: {
@@ -320,7 +346,7 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
     value: (f) => f?.suitability?.transitPerHour ?? null,
     cell: (f) => {
       const v = f?.suitability?.transitPerHour;
-      return v === null || v === undefined ? { text: DASH, muted: true, title: t('Not calculated yet: open the suitability tab in the Location step.') } : { text: t('{n} dep./h', { n: formatNumber(v, 0) }) };
+      return v === null || v === undefined ? (f?.suitability && !f.suitabilityPending ? { text: DASH, muted: true, title: t('No timetable data for this site.') } : notYet(f)) : { text: t('{n} dep./h', { n: formatNumber(v, 0) }) };
     },
   },
   noise: {
@@ -330,7 +356,7 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
     value: (f) => f?.suitability?.noiseLden ?? null,
     cell: (f) => {
       const s = f?.suitability;
-      if (!s || s.noiseLden === null) return { text: DASH, muted: true };
+      if (!s || s.noiseLden === null) return !s || f?.suitabilityPending ? notYet(f) : { text: DASH, muted: true };
       return { text: `${s.noiseBelow ? '< ' : ''}${formatNumber(s.noiseLden, 0)} dB`, sub: 'Lden' };
     },
   },

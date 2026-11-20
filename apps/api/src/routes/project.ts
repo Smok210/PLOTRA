@@ -26,9 +26,10 @@ import { HttpError } from '../lib/errors.js';
 import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
 import { nowIso, objectId, uuid } from '../lib/ids.js';
 import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
-import { WORK_MODES } from '../lib/modes.js';
+import { userModeOf, WORK_MODES } from '../lib/modes.js';
 import { favouritesByProject, projectFiguresFor } from '../lib/projectFigures.js';
-import { hexColor, lowercaseEmail, objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
+import { queueOverviewSuitability } from '../lib/suitabilityBackground.js';
+import { hexColor, lowercaseEmail, objectIdSchema, optionalSanitizedName, parse, sanitizedName } from '../lib/validate.js';
 
 const P = PERMISSIONS;
 
@@ -44,8 +45,9 @@ const projectUpdate = z.object({
   updates: z
     .object({
       name: sanitizedName.optional(),
-      city: sanitizedName.optional(),
-      district: sanitizedName.optional(),
+      // Stadt und Stadtteil sind freiwillig: leer leert das Feld (sonst scheitert jedes Speichern ohne Stadt)
+      city: optionalSanitizedName.optional(),
+      district: optionalSanitizedName.optional(),
       description: z.string().max(5000).optional(),
       defaultBuildingWidth: z.number().min(3).max(1000).optional(),
       unitDistributionSettings: unitDistributionSettings.optional(),
@@ -106,11 +108,16 @@ export function projectRouter(ctx: Ctx): Router {
       .all(user.id) as ProjectRow[];
     // Kennwerte der Projektübersicht je Modus (Dok. 61 §5.1): aus dem Zwischenspeicher, bei geändertem Stand einmal neu gerechnet
     const favs = favouritesByProject(ctx, user.id);
+    // Eignung im Hintergrund (Stufe 2), nur wenn die Liste Spalten daraus zeigt: Entwicklung (Eignung, offene Prüfungen) und
+    // Städtebau (ÖPNV, Lärm, Grünanteil); Entwurf braucht sie nicht
+    const viewerMode = userModeOf(user);
+    const wantsSuitability = viewerMode === 'development' || viewerMode === 'urban';
     const out = [];
     for (const p of rows) {
       let figures: Awaited<ReturnType<typeof projectFiguresFor>> | null = null;
       try {
         figures = await projectFiguresFor(ctx, p, favs.get(p.id) ?? null);
+        if (wantsSuitability && queueOverviewSuitability(ctx, user.id, p, figures)) figures.suitabilityPending = true;
       } catch (e) {
         console.warn('[api] project figures failed', p.id, (e as Error).message);
       }
@@ -162,7 +169,7 @@ export function projectRouter(ctx: Ctx): Router {
            unit_distribution_settings = ?, mode = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
-        u.name ?? p.name,
+        u.name?.trim() ?? p.name,
         u.city ?? p.city,
         u.district ?? p.district,
         u.description ?? p.description,

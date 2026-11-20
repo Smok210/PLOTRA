@@ -140,8 +140,10 @@ export function profileOf(ctx: Ctx, projectId: string): SuitabilityProfileId {
 
 type WeightsByProfile = Partial<Record<SuitabilityProfileId, SuitabilityWeights>>;
 
-function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileId; report: boolean; weights: WeightsByProfile } {
-  const row = ctx.db.prepare('SELECT profile, report, weights FROM suitability_settings WHERE project_id = ?').get(projectId) as { profile: string; report: number; weights: string | null } | undefined;
+function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileId; report: boolean; reportChosen: boolean; weights: WeightsByProfile } {
+  const row = ctx.db.prepare('SELECT profile, report, report_chosen, weights FROM suitability_settings WHERE project_id = ?').get(projectId) as
+    | { profile: string; report: number; report_chosen: number; weights: string | null }
+    | undefined;
   const profile = SUITABILITY_PROFILE_IDS.includes(row?.profile as SuitabilityProfileId) ? (row!.profile as SuitabilityProfileId) : 'family';
   const raw = fromJson<Record<string, SuitabilityWeights> | null>(row?.weights ?? null, null);
   const weights: WeightsByProfile = {};
@@ -149,7 +151,7 @@ function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileI
     const w = raw && typeof raw === 'object' ? compactWeights(p, raw[p]) : null;
     if (w) weights[p] = w;
   }
-  return { profile, report: !!row?.report, weights };
+  return { profile, report: !!row?.report, reportChosen: !!row?.report_chosen, weights };
 }
 
 const userName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ').trim();
@@ -239,12 +241,12 @@ function marketOf(ctx: Ctx, mk: ReturnType<typeof storedMarket>, mkRunning: bool
  * Antwort zusammensetzen. `kick`: fehlende Eingaben anstoßen (GET); `canStartAnalysis`: Schreibrecht (Standortanalyse fragt rund
  * 20 Dienste ab und startet daher nur für Mitglieder mit Schreibrecht).
  */
-async function respond(ctx: Ctx, projectId: string, scenario: string | null, kick: boolean, canStartAnalysis: boolean): Promise<SuitabilityResponse> {
-  const { profile, report, weights } = settingsOf(ctx, projectId);
+export async function respond(ctx: Ctx, projectId: string, scenario: string | null, kick: boolean, canStartAnalysis: boolean): Promise<SuitabilityResponse> {
+  const { profile, report, reportChosen, weights } = settingsOf(ctx, projectId);
   const plot: SitePlot | null = resolvePlot(ctx, projectId, scenario);
   const computedAt = nowIso();
   const checklist = checklistOf(ctx, projectId, scenario ?? '');
-  if (!plot) return { status: 'unavailable', reason: 'no-plot', revision: SUITABILITY_REVISION, profile, profiles: null, inputs: { siteMap: 'unavailable', environment: 'unavailable', analysis: 'unavailable' }, checklist: checklistItems(checklist), report, computedAt };
+  if (!plot) return { status: 'unavailable', reason: 'no-plot', revision: SUITABILITY_REVISION, profile, profiles: null, inputs: { siteMap: 'unavailable', environment: 'unavailable', analysis: 'unavailable' }, checklist: checklistItems(checklist), report, reportChosen, computedAt };
 
   const waits: Promise<unknown>[] = [];
   // Standort-Plan
@@ -319,7 +321,7 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   const mkRunning = marketRunning(projectId);
   const market = marketOf(ctx, mk, mkRunning, analysis, anRunning || (!analysis && canStartAnalysis && !ctx.cfg.offlineLayers));
   const running = mapState === 'running' || envState === 'running' || anState === 'running' || grad?.missing === 'pending' || mkRunning;
-  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, market, computedAt };
+  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, reportChosen, market, computedAt };
 }
 
 /** Antwort nach einer Änderung; die Kurzform für die Projektübersicht (Dok. 61 §5.1) wird mit festgehalten */
@@ -400,7 +402,9 @@ export function suitabilityRouter(ctx: Ctx): Router {
     const parsed = reportSchema.safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, 'Invalid report flag');
     ctx.db
-      .prepare("INSERT INTO suitability_settings (project_id, profile, report, updated_at, updated_by) VALUES (?, 'family', ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET report = excluded.report, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
+      .prepare(
+        "INSERT INTO suitability_settings (project_id, profile, report, report_chosen, updated_at, updated_by) VALUES (?, 'family', ?, 1, ?, ?) ON CONFLICT(project_id) DO UPDATE SET report = excluded.report, report_chosen = 1, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+      )
       .run(projectId, parsed.data.report ? 1 : 0, nowIso(), user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
@@ -440,3 +444,6 @@ export function suitabilityRouter(ctx: Ctx): Router {
 
   return r;
 }
+
+/** Eignung rechnen ohne Anfrage (Hintergrund der Projektübersicht, lib/suitabilityBackground.ts) */
+export { respond as suitabilityFor };

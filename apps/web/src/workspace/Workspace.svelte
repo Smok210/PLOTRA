@@ -31,7 +31,8 @@
   import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import Button from '../components/ui/Button.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import { WorkspaceStore, STEPS, type Step } from '../lib/workspace/store.svelte';
+  import { WorkspaceStore, type Step } from '../lib/workspace/store.svelte';
+  import { isStepKey, keyForStep, stepAfterKey, stepName } from '../lib/modes/stepBar';
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
@@ -138,8 +139,9 @@
     lastStep = st;
   });
 
-  // Leiste des eingeklappten Panels: Name des Schritts, Taste 1–5
-  const stepLabel = (s: Step) => ({ site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
+  // Leiste des eingeklappten Panels: Name des Schritts im Arbeitsmodus (Städtebau: Gebiet, Bebauung), Taste 1–5 (lib/modes/stepBar.ts)
+  const workMode = $derived(ws.project?.effectiveMode);
+  const stepLabel = (s: Step) => stepName(s, workMode);
   /** Zusatz im Chip des eingeklappten Panels, wenn der Schritt einen hat („Standort · Erreichbarkeit“); sonst nur der Schrittname */
   const stepSubtitle = (s: Step): string | null => (s === 'location' ? viewLabel(siteMap.view) : null);
   const chipSub = $derived(stepSubtitle(ws.step));
@@ -269,8 +271,19 @@
 
   function onKeydown(e: KeyboardEvent) {
     if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude
-    if (plan.editing) return;
+    // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude.
+    // Ausnahme Ziffern 1–5: nutzt der Editor sie nicht (Maßeingabe → defaultPrevented), wechseln sie den Schritt wie sonst. Erst nach
+    // dem Ende der Auslieferung entscheiden – der Editor hört ebenfalls am Fenster und kann nach uns an der Reihe sein.
+    if (plan.editing && ws.step === 'plans') {
+      if (isStepKey(e)) {
+        const key = e.key;
+        setTimeout(() => {
+          const target = stepAfterKey(workMode, key, { consumed: e.defaultPrevented });
+          if (target) pickStep(target);
+        });
+      }
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
     // Schritt „Standort“: das Blatt deckt die Szene ab – Kamera-, Objekt- und Rückgängig-Tasten der 3D-Szene greifen nicht
     if (ws.step === 'location' && locationKey(e, mod)) return;
@@ -315,8 +328,10 @@
       }
     } else if (k === 'Enter' && ws.tool === 'select' && !mod) {
       ws.setTool(ws.lastTool);
-    } else if (['1', '2', '3', '4', '5'].includes(k) && !mod && !e.altKey) {
-      pickStep(STEPS[Number(k) - 1]);
+    } else if (isStepKey(e)) {
+      // Tasten je Arbeitsmodus: 1–4 = sichtbare Leiste, 5 = eingeklappter/ausgeblendeter Schritt (Entwurf: 1–5 wie bisher)
+      const target = stepAfterKey(workMode, k);
+      if (target) pickStep(target);
     } else if (k === '6' && !mod && !e.altKey) {
       // KI-Assistent klappt wie die Schritt-Panels ein und aus
       toggleAgent();
@@ -417,7 +432,7 @@
           />
         {:else}
           <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
-          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: `${STEPS.indexOf(ws.step) + 1}`, placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
+          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
             <span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
             <Icon name="chevron-right" size={16} />
           </button>

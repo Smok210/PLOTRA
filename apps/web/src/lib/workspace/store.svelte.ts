@@ -43,6 +43,7 @@ import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
 import { isStep, projectStepKey } from '../modes/startView';
+import { legacyToMigrate, parseGeneratorTargets, restoreGeneratorInputs, savedZoneInputs, type GeneratorTargets, type LegacyZoneInputs } from '../modes/generatorPresets';
 
 export type SunMode = 'shadows' | 'sun' | 'vsc';
 export interface SunSettings {
@@ -275,6 +276,7 @@ export class WorkspaceStore {
 
   applyEvaluation(evaluation: Evaluation) {
     this.evaluation = evaluation;
+    this.generatorTargets = parseGeneratorTargets(evaluation.generatorTargets);
     this.objects = Array.isArray(evaluation.plotraObjects) ? evaluation.plotraObjects : [];
     this.undoStack = [];
     this.redoStack = [];
@@ -283,6 +285,55 @@ export class WorkspaceStore {
     this.saveState = 'saved';
     void this.hydrateMeshes();
     if (!this.readOnly) warmupLocalEngine();
+    void this.migrateGeneratorTargets();
+  }
+
+  // ---------------- Generator-Ziele (Arbeitsmodi Stufe 3) ----------------
+  /** Ziele je generativer Zone, an der Variante auf dem Server (`evaluation.generatorTargets`) */
+  generatorTargets = $state.raw<GeneratorTargets | null>(null);
+
+  private legacyTargets(): LegacyZoneInputs[] {
+    const v = storage.get<unknown>('buildableAreasInputs', []);
+    return Array.isArray(v) ? (v as LegacyZoneInputs[]) : [];
+  }
+
+  /** Eingaben einer Zone: gespeichert (Server, sonst alter Browserwert) oder die Voreinstellung des Arbeitsmodus (neue Generierung) */
+  generatorInputsFor(zoneId: string, profile?: string | null) {
+    return restoreGeneratorInputs(zoneId, { server: this.generatorTargets, legacy: this.legacyTargets(), mode: this.project?.effectiveMode, profile });
+  }
+
+  /** Ziele aller Zonen für Kennzahlen und Bericht (siteTargets): Server; alte Browserwerte nur, solange der Server keine hat */
+  get savedZoneInputs() {
+    return savedZoneInputs(this.generatorTargets, this.legacyTargets(), this.evaluationId);
+  }
+
+  /** Ziele einer Zone speichern (Server; der Browserwert wird für Teile mitgeschrieben, die ihn noch lesen) */
+  async saveGeneratorTargets(zoneId: string, inputs: GenerateOnParcelInputs, preset?: string) {
+    storage.set('buildableAreasInputs', [{ inputs, parcelId: zoneId, evaluationId: this.evaluationId }, ...this.legacyTargets().filter((e) => e?.parcelId !== zoneId)].slice(0, 100));
+    const prev = this.generatorTargets;
+    this.generatorTargets = { zones: { ...(prev?.zones ?? {}), [zoneId]: { inputs, ...(preset ? { preset } : {}), updatedAt: new Date().toISOString() } } };
+    if (this.readOnly || this.shareToken) return;
+    try {
+      const res = await evaluationApi.saveGeneratorTargets(this.evaluationId, { zoneId, inputs: inputs as unknown as Record<string, unknown>, ...(preset ? { preset } : {}) });
+      this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
+    } catch (e) {
+      console.warn('[generator] Ziele nicht gespeichert', e);
+    }
+  }
+
+  /** einmalige Übernahme der alten Browserwerte dieser Variante auf den Server */
+  private async migrateGeneratorTargets() {
+    if (this.readOnly || this.shareToken || !this.evaluationId) return;
+    const zoneIds = this.objects.filter((o) => o.type === 'zone' && o.properties.type === 'generative-zone').map((o) => o.id);
+    const todo = legacyToMigrate(this.generatorTargets, this.legacyTargets(), this.evaluationId, zoneIds);
+    if (!Object.keys(todo).length) return;
+    const evaluationId = this.evaluationId;
+    try {
+      const res = await evaluationApi.saveGeneratorTargets(evaluationId, { zones: todo as Record<string, { inputs: Record<string, unknown> }> });
+      if (evaluationId === this.evaluationId) this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
+    } catch (e) {
+      console.warn('[generator] Übernahme der Browser-Ziele fehlgeschlagen', e);
+    }
   }
 
   async reloadEvaluation(reason?: 'save-conflict' | 'remote') {
@@ -703,7 +754,7 @@ export class WorkspaceStore {
     return [...keep, ...res.plotraObjects];
   }
 
-  async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs): Promise<boolean> {
+  async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
     this.computing = 'generate';
     const before = this.objects;
     const body = {
@@ -732,10 +783,8 @@ export class WorkspaceStore {
       }
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
-      storage.set('buildableAreasInputs', [
-        { inputs, parcelId: zone.id, evaluationId: this.evaluationId },
-        ...storage.get<any[]>('buildableAreasInputs', []).filter((e) => e.parcelId !== zone.id)
-      ].slice(0, 100));
+      // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
+      void this.saveGeneratorTargets(zone.id, inputs, preset);
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
       return true;
     } catch (e) {

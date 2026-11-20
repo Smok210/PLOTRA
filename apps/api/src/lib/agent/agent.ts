@@ -7,14 +7,16 @@
  * - Write tools respect the chat mode. In "ask for approval" mode the loop pauses: the turn's tool calls are stored as
  *   `pending`, the approval card is shown, and `/approve` continues the loop on its own SSE stream. `/deny` records the
  *   refusal; it reaches the model with the next message.
- * - Context (open scenario, selection, mode, UI language) is sent as a text block in each user turn, not in the
- *   system prompt, so the cached prefix (tools + system) stays stable.
+ * - Context (open scenario, selection, chat mode, work mode of the project, UI language) is sent as a text block in each user
+ *   turn, not in the system prompt, so the cached prefix (tools + system) stays stable. The work mode (Dok. 61 §5.5:
+ *   development / design / urban) decides the vocabulary of the answers.
  */
 import type { BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam, BetaToolUseBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { Ctx } from '../../context.js';
 import { fromJson, toJson } from '../../db.js';
 import type { UserRow } from '../auth.js';
-import { getEvaluation } from '../domain.js';
+import { getEvaluation, getUser } from '../domain.js';
+import { effectiveProjectMode, type WorkMode } from '../modes.js';
 import { nowIso, uuid } from '../ids.js';
 import type { ProjectAccess } from '../permissions.js';
 import { claudeLLM, type AgentLLM } from './llm.js';
@@ -49,6 +51,7 @@ How to work:
 - Use the tools to read the open scenario before answering questions about it or changing it. Never invent numbers; quote figures from tool results, with units (m, m², floors).
 - The scenario changes in the app between your turns (the user generates, edits, moves things). Each message carries the scenario's current version and key figures. Figures from tool results earlier in the conversation are outdated as soon as the version differs: answer from the current key figures or call the read tools again – never from an older tool result.
 - Areas: GFA = BGF (gross floor area), NIA = NUF (net usable area), FAR = GFZ, site coverage = GRZ. Use the German terms when you answer in German.
+- Work mode: each message names the project's work mode (development, design or urban design) with the terms to lead with. It only sets emphasis and vocabulary – every function stays available, and you answer any question in any mode.
 - Generating (generate_zone): work only from the user's request – never take over settings from earlier generations or the zone panel (GFA/BGF, FAR/GFZ, floors, parking) and never make up a density. Before calling generate_zone you need the density (FAR/GFZ, or a GFA/BGF target ÷ zone area) and the parking (type and spots per unit). If one of them is missing, ask ONE short question that names all missing items, each with a sensible suggestion (e.g. "GFZ 2,0? Tiefgarage mit 1,0 Stellplätzen je Wohnung?"), and wait for the answer. Floors, typologies, roof and setbacks you may take from the request or leave at the tool defaults – say which defaults you used.
 - Directions and positions: get_scenario and generate_zone give every building and section a position (metres east/north of the site centre, compass direction; N = up on the map). Use them for requests like "towards the south-east corner". A high point (Hochpunkt) is set in generate_zone via highPoint {floors, direction, shape}; use shape "point" when the user wants a point house / Punkthochhaus / tower with its own (square or rectangular) footprint or an inner core, else "section". For existing buildings: raise the section in that direction with update_building, or turn it into a point house with section_to_tower (then set its floors with update_building). A requested high point always gets exactly the requested floors (only the max. height limits it); if it exceeds the Abstandsflächen, the generator says so – report it as a note, not as a failure.
 - Location questions (walking or cycling minutes to the nearest school, supermarket or stop, what lies within 10 minutes, transit lines, main axes touching the site, green corridors): use get_site_map – its times and distances follow the real foot and bike path network. get_site_analysis adds census, land value, planning documents and straight-line distances.
@@ -108,17 +111,34 @@ export interface TurnInput {
 
 const toolResult = (id: string, content: string, isError = false): BetaToolResultBlockParam => ({ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) });
 
-function contextNote(i: TurnInput): string {
+export function contextNote(i: TurnInput): string {
   const ev = i.evaluationId ? getEvaluation(i.ctx, i.evaluationId) : undefined;
   const lines = [
     `Chat mode: ${i.mode}${i.mode === 'read-only' ? ' (no changes allowed)' : i.mode === 'ask-for-approval' ? ' (each change needs the user’s approval)' : ' (changes run right away)'}`,
     `UI language: ${i.lang}`,
+    workModeLine(effectiveProjectMode(i.access.project.mode, getUser(i.ctx, i.access.project.creator_id))),
     ev ? `Open scenario: "${ev.name}" (id ${ev.id})` : 'Open scenario: none',
     ...(ev ? scenarioState(ev) : []),
     i.selection.length ? `Selected objects: ${i.selection.join(', ')}` : 'Selected objects: none',
   ];
   if (!canWrite(i.access)) lines.push('The user may not edit this project (viewer).');
   return `<context>\n${lines.join('\n')}\n</context>`;
+}
+
+/**
+ * Arbeitsmodus des Projekts (Dok. 61 §5.5) als Kontextzeile: Schwerpunkt und Begriffe der Antworten.
+ * Entwicklung: Wohnfläche (WoFlV) und vermietbare Fläche, Eignung, Markt · Entwurf: BGF/NUF nach DIN 277, Abstandsflächen,
+ * Grundrisse · Städtebau: GRZ/GFZ, Dichte (WE/ha, EW/ha), Freiflächen, Erschließung.
+ */
+export function workModeLine(mode: WorkMode): string {
+  switch (mode) {
+    case 'development':
+      return 'Work mode: development (Projektentwicklung) – lead with yield and site assessment: living area (Wohnfläche after WoFlV; PLOTRA approximates it from the unit plans – say so) and lettable area, number of units, suitability, land value and rents; mention GFA only as a secondary figure.';
+    case 'urban':
+      return 'Work mode: urban design (Städtebau) – lead with GRZ/GFZ, density (homes per hectare WE/ha, residents per hectare EW/ha), open and green space, public transport and noise; building volumes rather than floor plans.';
+    default:
+      return 'Work mode: design (Entwurf) – lead with BGF/NUF after DIN 277, setback areas (Abstandsflächen), sun, typologies and floor plans / unit mix.';
+  }
 }
 
 /** current version and key figures of the scenario (stored statistics, as last saved by the app or the agent) */

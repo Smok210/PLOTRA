@@ -37,7 +37,7 @@ import {
 import { planGarageSized, planSurfaceParking } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickByTarget, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -646,24 +646,45 @@ function chooseWithSetbacks(
         const al = align(a, b);
         return al > 0 && d - streetHalfFor(a, b, rules.streets) > al + 0.3;
       });
+      const scoreOf = (x: ScoredLayout, rem: number) => {
+        const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
+        const S = x.buildings.reduce((a, b) => a + b.perFloor, 0);
+        const avgF = S > 0 ? x.gfa / S : 0;
+        // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
+        // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
+        const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
+      };
       let feasibleCount = 0;
+      const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
       for (let k = 0; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
         const sc = ranked[k];
         const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
         const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing, { target: T, hi: f }).remaining;
         if (rem === 0) feasibleCount++;
-        const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
-        const S = feasible.buildings.reduce((a, b) => a + b.perFloor, 0);
-        const avgF = S > 0 ? feasible.gfa / S : 0;
-        // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
-        // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
-        const shortfall = Math.max(0, 0.95 * T - feasible.gfa) / Math.max(T, 1);
-        const score =
-          Math.abs(feasible.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
-        pool.push({ l: feasible, score, rem });
-        if (score < bestScore - 1e-9) {
-          bestScore = score;
-          best = feasible;
+        ofCap.push({ l: feasible, score: scoreOf(feasible, rem), rem });
+      }
+      // The cap sets the distance to the plot boundary and the start storeys. Single sections may rise above it up to
+      // the band maximum where their areas stay free (street sides, the wide part of a courtyard), so a wide layout is
+      // credited with what it can really hold. That costs many checks, so only the layouts that matter get it: the
+      // best-scored one and the one with the largest footprint of this cap, if they miss the target.
+      if (f < hi) {
+        const clean = ofCap.filter((p) => p.rem === 0 && p.l.gfa < 0.98 * T);
+        const fp = (p: { l: ScoredLayout }) => p.l.buildings.reduce((a, b) => a + b.perFloor, 0);
+        const chosen = new Set([...[...clean].sort((x, y) => x.score - y.score).slice(0, 1), ...[...clean].sort((x, y) => fp(y) - fp(x)).slice(0, 1)]);
+        for (const p of chosen) {
+          const up: ScoredLayout = { ...p.l, floors: [...p.l.floors], blockFloors: p.l.blockFloors?.map((x) => [...x]) };
+          if (enforceSetbacks(up, genZone, inputs, rules, existing, { target: T }).remaining === 0 && up.gfa > p.l.gfa + 1) {
+            p.l = up;
+            p.score = scoreOf(up, 0);
+          }
+        }
+      }
+      for (const p of ofCap) {
+        pool.push(p);
+        if (p.score < bestScore - 1e-9) {
+          bestScore = p.score;
+          best = p.l;
         }
       }
     }
@@ -679,25 +700,37 @@ function chooseWithSetbacks(
   };
   const { best } = tryCaps(spread(hi));
   if (!anyLayout) return 'empty';
-  if (variation > 0 && pool.length > 1) {
-    // a new variant may come from another height cap, but only one that lands within an absolute GFA window of the
-    // target (so a click never drops to a far-undershoot cap); every cap is already inside the band.
-    // never a layout that breaks the Abstandsflächen while one exists that keeps them
-    const clean = pool.filter((p) => p.rem === 0);
-    let cands = clean.length ? clean : pool;
-    // … and never a variant that misses the target noticeably while others reach it: if a layout gets within 5 % of the
-    // target only those are drawn from; if none does, only those close to the best one (3 % of the target). Since the
-    // pool holds many layouts per height cap (not one), the window is at most 6 % – variety comes from the layouts.
-    const reach = cands.filter((p) => p.l.gfa >= 0.95 * T);
-    if (reach.length) cands = reach;
-    else {
-      const bestErr = Math.min(...cands.map((p) => Math.abs(p.l.gfa - T)));
-      cands = cands.filter((p) => Math.abs(p.l.gfa - T) <= bestErr + 0.03 * T);
-    }
-    const pick = pickByTarget(cands.map((p) => ({ ...p, gfa: p.l.gfa })), T, Math.min(variation, 0.06), rng);
-    if (pick) return pick.l;
+  if (!pool.length) return best;
+  // never a layout that breaks the Abstandsflächen while one exists that keeps them
+  const clean = pool.filter((p) => p.rem === 0);
+  let cands = clean.length ? clean : pool;
+  const c = Math.max(0, Math.min(1, inputs.coverage ?? 0.5));
+  // The target comes first (user, 20.11.2026): if layouts get within 5 % of it, only those are candidates; if none
+  // does, only those about as close as the best one (3 % of the target). „Überbauung“ then decides among them how
+  // the floor area is reached – it never trades floor area for footprint.
+  const reach = cands.filter((p) => p.l.gfa >= 0.95 * T);
+  if (reach.length) cands = reach;
+  else {
+    const bestErr = Math.min(...cands.map((p) => Math.abs(p.l.gfa - T)));
+    cands = cands.filter((p) => Math.abs(p.l.gfa - T) <= bestErr + 0.03 * T);
   }
-  return best;
+  // „Überbauung“ (20.11.2026). Before, a click drew the variant by its distance to the target alone – the slider took
+  // no part in the draw – and its footprint term (0.4·(0.5 − c)·GRZ) moved the score by a few hundredths at most: at
+  // the app defaults it changed nothing. Now the footprint share is ranked within the candidates (0 = smallest,
+  // 1 = largest) and weighs up to ±0.25, far more than the few percent the candidates differ in the target: at 0 the
+  // small footprint with the storeys used up wins, at 1 the large footprint with few storeys. At 0.5 the term is zero.
+  const share = (p: { l: ScoredLayout }) => p.l.buildings.reduce((a, b) => a + b.perFloor, 0) / zoneArea;
+  const gMin = Math.min(...cands.map(share));
+  const gMax = Math.max(...cands.map(share));
+  const ranked = cands
+    .map((p, i) => ({ p, i, score: p.score - (gMax - gMin > 0.02 ? 0.5 * (2 * c - 1) * ((share(p) - gMin) / (gMax - gMin) - 0.5) : 0) }))
+    .sort((x, y) => x.score - y.score || x.i - y.i);
+  if (variation > 0 && ranked.length > 1) {
+    // a click draws among the layouts that score almost like the best one (the pool holds many per height cap)
+    const pick = pickVariant(ranked, ranked[0].score, 0.07, rng);
+    if (pick) return pick.p.l;
+  }
+  return ranked[0].p.l;
 }
 
 /**
@@ -710,6 +743,8 @@ function chooseWithSetbacks(
  * Topping up (`target`): while the floor area is below the target, sections are raised by one storey (lowest first, up
  * to `hi`) wherever the areas stay free – that takes back what the lowering cost elsewhere.
  *
+ * `fixed` sections (a high point) are neither lowered nor raised: the sections around them give way.
+ *
  * A section that still violates at `lo` keeps `lo` and is reported (`remaining`). Writes `blockFloors`, `floors`
  * (lowest section per building) and `gfa`.
  */
@@ -719,13 +754,15 @@ function enforceSetbacks(
   inputs: GenerateOnParcelInputs,
   rules: SetbackRules,
   existing: SetbackBuilding[] = [],
-  opts: { target?: number; hi?: number } = {},
+  opts: { target?: number; hi?: number; fixed?: [number, number][] } = {},
 ): { remaining: number } {
   const band = floorBounds(inputs);
   const floor = Math.max(1, band.lo);
   const hi = Math.max(floor, opts.hi ?? band.hi);
   const bf = l.buildings.map((b, i) => b.blocks.map((_, k) => l.blockFloors?.[i]?.[k] ?? l.floors[i]));
   const plot = { polygon: zone, streets: rules.streets };
+  // sections that keep their storeys (a high point): the others give way
+  const fixed = new Set((opts.fixed ?? []).map(([i, k]) => `${i}:${k}`));
   /** violations and the sections (i:k) whose walls throw a violating area */
   const check = (): { count: number; bad: [number, number][] } => {
     const { solids, owner } = setbackSolids(l, inputs, bf);
@@ -749,7 +786,7 @@ function enforceSetbacks(
     remaining = c.count;
     if (!c.count) break;
     let pick: [number, number] | null = null;
-    for (const [i, k] of c.bad) if (bf[i][k] > floor && (!pick || bf[i][k] > bf[pick[0]][pick[1]])) pick = [i, k];
+    for (const [i, k] of c.bad) if (bf[i][k] > floor && !fixed.has(`${i}:${k}`) && (!pick || bf[i][k] > bf[pick[0]][pick[1]])) pick = [i, k];
     if (!pick) break;
     bf[pick[0]][pick[1]] -= 1;
   }
@@ -762,7 +799,7 @@ function enforceSetbacks(
     for (let guard = 0; guard < 400 && gfa < T; guard++) {
       const cands: { i: number; k: number; a: number }[] = [];
       l.buildings.forEach((b, i) => b.blocks.forEach((_, k) => {
-        if (bf[i][k] < hi && !blocked.has(`${i}:${k}`)) cands.push({ i, k, a: sectionAreaOf(b, k) });
+        if (bf[i][k] < hi && !blocked.has(`${i}:${k}`) && !fixed.has(`${i}:${k}`)) cands.push({ i, k, a: sectionAreaOf(b, k) });
       }));
       cands.sort((x, y) => bf[x.i][x.k] - bf[y.i][y.k] || y.a - x.a || x.i - y.i || x.k - y.k);
       let raised = false;
@@ -790,7 +827,7 @@ function enforceSetbacks(
       let pick: { i: number; k: number; a: number } | null = null;
       l.buildings.forEach((b, i) => b.blocks.forEach((_, k) => {
         const a = sectionAreaOf(b, k);
-        if (bf[i][k] <= floor || Math.abs(gfa - a - T) >= Math.abs(gfa - T)) return;
+        if (bf[i][k] <= floor || fixed.has(`${i}:${k}`) || Math.abs(gfa - a - T) >= Math.abs(gfa - T)) return;
         if (!pick || bf[i][k] > bf[pick.i][pick.k] || (bf[i][k] === bf[pick.i][pick.k] && a < pick.a)) pick = { i, k, a };
       }));
       if (!pick) break;
@@ -1003,23 +1040,53 @@ function generateZone(
       [top[a], top[b]] = [top[b], top[a]];
     }
     const base0 = rules.enabled ? quickViolations() : 0;
-    let found: { i: number; k: number; f: number } | null = null;
+    let found: { i: number; k: number; f: number; floors?: number[][] } | null = null;
     // explicit storey count (user/agent): the Abstandsflächen are no exclusion criterion – the best-placed section gets
     // exactly these storeys (only the max. height limits it); violations are reported afterwards (deviation possible)
     if (inputs.accentFloors && top.length) found = { i: top[0].i, k: top[0].k, f: top[0].to };
-    for (const c of found ? [] : top) {
+    // With Abstandsflächen the high point may make the sections around it give way (20.11.2026): it is set, the
+    // sections whose areas now collide (the wing across the courtyard) come down, and the lost floor area is put back
+    // on the sections that still have room. Before, the high point was only taken where nothing else had to change –
+    // in dense layouts practically never, so the slider did nothing. It may cost 2 % (weak) to 6 % (strong) of the
+    // floor area.
+    const gfa0 = blockFloors.reduce((s0, fl, i) => s0 + fl.reduce((t, f, k) => t + f * sectionAreaOf(best.buildings[i], k), 0), 0);
+    const redistribute = (c: { i: number; k: number }, f: number): number[][] | null => {
+      const trial: ScoredLayout = { ...best, floors: [...best.floors], blockFloors: blockFloors.map((r) => [...r]) };
+      trial.blockFloors![c.i][c.k] = f;
+      const res = enforceSetbacks(trial, zone, inputs, rules, existing, { target: gfa0, fixed: [[c.i, c.k]] });
+      if (res.remaining > enforcedRemaining || trial.gfa < (1 - (0.02 + 0.04 * strength)) * gfa0) return null;
+      return trial.blockFloors!;
+    };
+    // the best-placed sections first; with Abstandsflächen then the remaining ones in the order of their rank, until
+    // one can take the high point (on narrow streets half the street width caps the wall height – the well-placed
+    // corner often cannot rise, a section on the wider street can)
+    const order = rules.enabled && !inputs.accentDirection ? [...top, ...cands.filter((c) => !top.includes(c)).slice(0, 10)] : top;
+    for (const c of found ? [] : order) {
       const keep = blockFloors[c.i][c.k];
       let f = c.to;
+      let floors: number[][] | undefined;
       for (; f > keep + 1; f--) {
+        if (!rules.enabled) break;
         blockFloors[c.i][c.k] = f;
-        if (!rules.enabled || quickViolations() <= base0) break;
+        const plain = quickViolations() <= base0;
+        blockFloors[c.i][c.k] = keep;
+        if (plain) break;
+        const r = redistribute(c, f);
+        if (r) {
+          floors = r;
+          break;
+        }
       }
-      blockFloors[c.i][c.k] = keep;
-      if (f > keep + 1 && (!found || f > found.f)) found = { i: c.i, k: c.k, f };
+      if (f > keep + 1 && (!found || f > found.f)) found = { i: c.i, k: c.k, f, floors };
       if (found && found.f >= c.to && variation > 0) break;
       if (found && inputs.accentDirection) break; // the requested direction: the best-placed feasible section
+      if (found && !top.includes(c)) break; // beyond the best-placed ones: the first that works
     }
     if (found) {
+      if (found.floors) {
+        found.floors.forEach((fl, i) => fl.forEach((f, k) => (blockFloors[i][k] = f)));
+        best.floors = blockFloors.map((fl, i) => (fl.length ? Math.min(...fl) : best.floors[i]));
+      }
       blockFloors[found.i][found.k] = found.f;
       accents.push({ i: found.i, k: found.k });
     }

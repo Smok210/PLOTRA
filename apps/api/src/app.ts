@@ -61,6 +61,7 @@ export function closeContext(ctx: Ctx) {
   for (const t of ctx.timers) clearTimeout(t);
   ctx.timers.clear();
   ctx.floorplans?.dispose();
+  ctx.suitabilityQueue?.dispose();
   ctx.rt.io?.close();
   ctx.db.close();
 }

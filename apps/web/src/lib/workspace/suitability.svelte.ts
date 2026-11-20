@@ -43,6 +43,14 @@ class SuitabilityStore {
   savingItem = $state<ChecklistItemId | null>(null);
   /** Berichtsblatt wird gerade umgeschaltet */
   savingReport = $state(false);
+  /** Vorgabe der Berichtsvorlage des Projektmodus (Dok. 61 §5.4), solange am Projekt nicht ausdrücklich gewählt */
+  reportDefault = $state(false);
+  /** Eignungsblätter im Bericht: ausdrücklich gewählt (am Projekt), sonst die Vorlage */
+  get inReport(): boolean {
+    const d = this.data;
+    if (d?.report) return true;
+    return d?.reportChosen ? false : this.reportDefault;
+  }
   /**
    * Anhang der Berichtsblätter (Kriterientabelle, Prüfliste, Gewichte, alle Quellen; Konzept 61 §6): nur auf Wunsch, Vorgabe aus.
    * Wahl je Gerät (wie die übrigen Blattchips im Bericht), im Reiter „Eignung“ und im Bericht umschaltbar.

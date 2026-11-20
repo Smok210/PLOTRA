@@ -1,7 +1,9 @@
 <script lang="ts">
   // Layout-Blätter für die Präsentation (Lauf 2, 2026-11-10): fertige Seiten im Querformat aus dem aktuellen Szenario –
-  // Grundstückspotenzial (Lageplan + Kennzahlen), Flächen & Wohnungen, Visualisierung, Grundriss.
+  // Grundstückspotenzial (Lageplan + Kennzahlen), Flächen & Wohnungen, Visualisierung, Grundriss, Standort, Eignung, Umwelt, Dichte.
+  // Berichtsvorlage je Modus (Dok. 61 §5.4, lib/modes/reportTemplates.ts): Auswahl und Reihenfolge ohne gespeicherte Wahl des Projekts.
   // Jede Seite hat das logische Maß 1400 × 990 px (Seitenverhältnis DIN A); Vorschau und Druck skalieren sie nur.
+  import { untrack } from 'svelte';
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
@@ -14,7 +16,8 @@
   import FloorPlanFigure from './FloorPlanFigure.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../lib/workspace/report';
-  import { PLAN_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
+  import { PLAN_COLORS, SETBACK_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
+  import { setbackHeadline, setbackPlanAreas, setbackSummary } from '../lib/workspace/setbackSheet';
   import { extractFloor, unitFloors } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { objectLabel } from '../lib/workspace/factory';
@@ -44,6 +47,9 @@
   import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketAreaText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
   import { annexSources, checklistCounts, keyStatements, licenceCredits, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
   import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
+  import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
+  import { openSpaceArea } from '@plotra/engine/siteFigures';
+  import { BAUNVO_17, DENSITY_BANDS, SCALE_MAX, bandLabel, densityBand, densityFigures, densityHeadline, fitsBaugebiet, scalePos, suitabilityValue } from '../lib/workspace/densitySheet';
 
   interface Props {
     open: boolean;
@@ -56,7 +62,7 @@
   // ---- Inhalt -------------------------------------------------------------
   const norm = persisted<StatNorm>('statisticsNorm', 'din');
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
-  const report = $derived(buildReport(ws.stats, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: storage.get<any[]>('buildableAreasInputs', []) }));
+  const report = $derived(buildReport(ws.stats, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: ws.savedZoneInputs }));
   const A = $derived(report.areas);
   const Q = $derived(report.quantities);
   const R = $derived(report.ratios);
@@ -100,6 +106,15 @@
   /** frame of the site plan on sheet 1 (px): 800 × 716 */
   const planSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 800 / 716, title: t('Site plan') }));
   const planLayers = $derived(new Set(model.shapes.map((s) => s.layer)));
+  // Abstandsflächen (Vorlage Entwurf): Prüfung der App (ws.setbacks, mit Nachbargebäuden), Lageplan mit den Flächen
+  const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
+  const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
+  /** Planrahmen des Blatts (px): 860 × 700 */
+  const sbSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 860 / 700, title: t('Setback areas'), setbacks: setbackPlanAreas(ws.setbacks) }));
+  // Bericht offen, Prüfung fehlt (z. B. direkt aus Grundstück geöffnet): einmal anstoßen
+  $effect(() => {
+    if (open && !ws.setbacks && !ws.setbacksLoading && Q.numberOfBuildings > 0) untrack(() => void ws.refreshSetbacks());
+  });
 
   /** elevation and slope on the plot (only with a loaded terrain model) */
   const terrain = $derived.by(() => {
@@ -154,7 +169,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'view' | 'plans' | 'env';
+  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -345,6 +360,37 @@
     if (k === 'suit-risks') return suitCredits3;
     return suitCreditsAnnex;
   }
+  // Dichte und Freiraum (Vorlage Städtebau, Dok. 61 §5.4): Kennwerte wie die Projektübersicht, Umfeld aus der Eignung (alle Profile)
+  const densNoise = $derived(suitabilityValue(suitData?.profiles, 'noise_lden'));
+  // Pflichtangaben für das Blatt: Grünanteil und ÖPNV-Takt kommen aus OSM bzw. Fahrplandaten (ODbL, CC BY 4.0)
+  const densCredits = $derived(
+    licenceCredits(['green_share', 'transit_frequency', 'noise_lden'].map((id) => suitabilityValue(suitData?.profiles, id)?.source))
+  );
+  const dens = $derived(
+    densityFigures({
+      siteArea: A.siteArea,
+      units: Q.numberOfUnits,
+      unitsByType: Q.unitsByType,
+      far: R.floorAreaRatio,
+      scr: R.siteCoverageRatio,
+      openArea: openSpaceArea(A),
+      greenShare: suitabilityValue(suitData?.profiles, 'green_share')?.value,
+      transitPerHour: suitabilityValue(suitData?.profiles, 'transit_frequency')?.value,
+      noiseLden: densNoise?.value,
+      noiseBelow: densNoise?.below
+    })
+  );
+  const densHead = $derived(densityHeadline(dens));
+  const densBand = $derived(densityBand(dens.unitsPerHa));
+  const densFit = $derived(fitsBaugebiet(dens.grz, dens.gfz));
+  /** Umfeldwert fehlt: noch in Arbeit oder keine Daten */
+  const densMissing = $derived(!suitData || suitData.status === 'running' ? t('being calculated') : t('no data'));
+  /** Marken der Orientierungswerte je Leiste, gleiche Werte zusammengefasst („WA · MI 1,2“) */
+  function densTicks(field: 'grz' | 'gfz') {
+    const m = new Map<number, string[]>();
+    for (const b of BAUNVO_17) m.set(b[field], [...(m.get(b[field]) ?? []), b.id]);
+    return [...m].map(([v, ids]) => ({ v, label: `${ids.join(' · ')} ${formatNumber(v, 1)}` }));
+  }
   const SHEETS = $derived<SheetDef[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
@@ -357,9 +403,11 @@
     { key: 'suit-annex-market', icon: 'table', title: t('Annex: checklist, weights, market'), available: !!suit, parent: 'suit-annex' },
     { key: 'suit-annex-sources', icon: 'table', title: t('Annex: sources and licences'), available: !!suit, parent: 'suit-annex' },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
+    { key: 'setbacks', icon: 'ruler', title: t('Setback areas'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
-    { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding }
+    { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
+    { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined }
   ]);
   const siteMapReady = $derived(!!siteMap.map && siteMap.projectId === ws.projectId);
 
@@ -412,21 +460,51 @@
     const s = siteMapReady ? siteMap.map?.structure.facts.nearestStop : undefined;
     return s ? { ...s, min: Math.max(1, Math.round(s.net / ((SPEED_KMH.walk * 1000) / 60))) } : null;
   });
-  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, areas: true, view: true, plans: true, env: true });
-  /** übernommene Planblätter im Bericht (ersetzen den Steckbrief) */
-  const hasMapSheets = $derived(siteMapReady && siteMap.report.length > 0);
-  /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt; Steckbrief nur ohne Planblätter */
+  // ---- Berichtsvorlage je Modus (Dok. 61 §5.4) ----------------------------------
+  // Auswahl der festen Blätter je Projekt und Gerät (reportSheets:<Projekt>); ohne Eintrag gilt die Vorlage des Projektmodus. Die
+  // Planblätter (siteMap.report) und die Eignungsblätter (suitability.data.report) liegen am Projekt auf dem Server; ohne dortige Wahl
+  // gilt ebenfalls die Vorlage (siteMap.reportDefault, suitability.reportDefault).
+  const tpl = $derived(reportTemplate(ws.project?.effectiveMode));
+  $effect(() => {
+    siteMap.reportDefault = templateMapReport(tpl);
+    suitability.reportDefault = templateIncludes(tpl, 'suitability');
+  });
+  let saved = $state<Partial<Record<string, boolean>> | null>(null);
+  $effect(() => {
+    const id = ws.projectId;
+    saved = id ? storage.get<Partial<Record<string, boolean>> | null>(reportSelectionKey(id), null) : null;
+  });
+  function saveSelection(next: Partial<Record<string, boolean>> | null) {
+    saved = next;
+    if (!ws.projectId) return;
+    if (next) storage.set(reportSelectionKey(ws.projectId), next);
+    else storage.remove(reportSelectionKey(ws.projectId));
+  }
+  /** Vorgabe der Vorlage für einen Schalter */
+  function templateDefault(k: SheetKey): boolean {
+    if (isMapKey(k)) return templateMapReport(tpl).some((s) => mapEntryKey(s) === k);
+    return templateIncludes(tpl, k);
+  }
+  /** Auswahl weicht von der Vorlage ab (nur verfügbare Schalter zählen) */
+  const offTemplate = $derived(SHEETS.some((s) => !s.parent && s.available && isChosen(s.key) !== templateDefault(s.key)));
+  /** Vorlage wiederherstellen: eigene Auswahl löschen, Plan- und Eignungsblätter (mit Schreibrecht) auf die Vorlage, Anhang aus */
+  function resetTemplate() {
+    saveSelection(null);
+    if (siteMapReady && siteMap.canEdit && !siteMap.sharedView) siteMap.setReport(templateMapReport(tpl));
+    if (suitCanEdit && suitData && suitability.inReport !== templateIncludes(tpl, 'suitability')) void suitability.setReport(templateIncludes(tpl, 'suitability'));
+    suitability.setAnnex(false);
+  }
+  /** gewählt: eigene Auswahl des Projekts, sonst die Vorlage */
   const isChosen = (k: SheetKey): boolean => {
     if (isMapKey(k)) return siteMap.report.some((s) => mapKey(s) === k);
     const parent = SHEETS.find((s) => s.key === k)?.parent;
     if (parent) return isChosen(parent);
     if (k === 'suit-annex') return suitability.annex;
     if (k === 'suitability') {
-      const local = ($chosen as Partial<Record<string, boolean>>).suitability;
-      return !suitCanEdit && local !== undefined ? local : !!suitData?.report;
+      const local = saved?.suitability;
+      return !suitCanEdit && local !== undefined ? local : suitability.inReport;
     }
-    const c = ($chosen as Partial<Record<string, boolean>>)[k];
-    return c ?? (k === 'location' ? !hasMapSheets : true);
+    return chosenWithTemplate(saved, k, tpl);
   };
   function toggleSheet(k: SheetKey) {
     if (isMapKey(k)) {
@@ -445,9 +523,11 @@
       void suitability.setReport(!on);
       return;
     }
-    chosen.update((c) => ({ ...c, [k]: !on }));
+    saveSelection({ ...saved, [k]: !on });
   }
-  const pages = $derived(SHEETS.filter((s) => s.available && isChosen(s.key)));
+  /** Blätter in der Reihenfolge der Vorlage, übrige dahinter */
+  const ordered = $derived(orderSheets(SHEETS, tpl));
+  const pages = $derived(ordered.filter((s) => s.available && isChosen(s.key)));
   const pageNo = (k: SheetKey) => pages.findIndex((p) => p.key === k) + 1;
   const format = persisted<'a3' | 'a4'>('reportFormat', 'a3');
 
@@ -482,6 +562,8 @@
   }
   // dev hook like __plotraView: lets the browser check measure the print layout without the plan gate
   if (import.meta.env.DEV) (window as any).__plotraPrintSheets = () => printPages();
+  // dev hook: open the sheets without the export dialog (layout checks with Playwright)
+  if (import.meta.env.DEV) (window as any).__plotraOpenSheets = () => (open = true);
   function printPages() {
     if (!pagesEl) return;
     const k = PAPER[$format] / PAGE_W;
@@ -505,7 +587,7 @@
     document.body.appendChild(root);
     document.documentElement.classList.add('hk-printing');
     const title = document.title;
-    document.title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name)}`.trim();
+    document.title = `${ws.project?.name ?? 'PLOTRA'} – ${tpl.name()} – ${variantName(ws.evaluation?.name)}`.trim();
     let done = false;
     const cleanup = () => {
       if (done) return;
@@ -567,7 +649,8 @@
 {#snippet pageFoot(key: SheetKey)}
   <footer class="p-foot">
     <span class="p-brand">PLOTRA</span>
-    <span class="p-note">{report.approximate ? t('Figures partly estimated from the massing; not a substitute for a survey.') : t('Figures calculated from the scenario geometry.')}</span>
+    <span class="p-tpl">{tpl.name()}</span>
+    <span class="p-note">{report.approximate ? t('Figures partly estimated from the massing; not a substitute for a survey.') : t('Figures calculated from the scenario geometry.')}{#if key === 'density' && densCredits.length} · {t('Data')}: {densCredits.join(' · ')}{/if}</span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
@@ -585,10 +668,59 @@
     </span>
   </header>
 {/snippet}
+{#snippet statementHead(key: SheetKey, kicker: string, headline: string)}
+  <header class="p-head s-head">
+    <span class="p-no">{String(pageNo(key)).padStart(2, '0')}</span>
+    <div class="s-titles">
+      <span class="s-kicker">{kicker}</span>
+      <h2 data-testid="report-statement-headline">{headline}</h2>
+    </div>
+    <span class="p-proj">
+      <strong>{ws.project?.name ?? ''}</strong>
+      <span>{variantName(ws.evaluation?.name)}</span>
+    </span>
+  </header>
+{/snippet}
+{#snippet densFig(label: string, value: string | null, unit: string, sub: string)}
+  <div class="dn-fig" class:missing={value === null}>
+    <span class="s-label">{label}</span>
+    <span class="dn-v">{value ?? '–'}{#if value !== null && unit}<small>{unit}</small>{/if}</span>
+    <small class="dn-sub">{sub}</small>
+  </div>
+{/snippet}
+{#snippet densScale(label: string, value: number | null, max: number, digits: number, ticks: { v: number; label: string }[], bands?: { min: number; max: number; label: string; on: boolean }[])}
+  <div class="dn-scale">
+    <div class="dn-sh"><span class="s-label">{label}</span><b class="num">{value === null ? '–' : formatNumber(value, digits)}</b></div>
+    <div class="dn-track">
+      {#each bands ?? [] as b (b.label)}
+        <i class="dn-band" class:on={b.on} style:left="{scalePos(b.min, max) * 100}%" style:width="{(scalePos(b.max, max) - scalePos(b.min, max)) * 100}%"></i>
+      {/each}
+      {#each ticks as tk (tk.v)}<i class="dn-tick" style:left="calc({scalePos(tk.v, max) * 100}% - {scalePos(tk.v, max) * 2}px)"></i>{/each}
+      {#if value !== null}<i class="dn-mark" class:over={value > max} style:left="{scalePos(value, max) * 100}%"></i>{/if}
+    </div>
+    {#if ticks.length}
+      <div class="dn-labels">
+        {#each ticks as tk (tk.v)}
+          {@const p = scalePos(tk.v, max)}
+          <!-- Beschriftung am Rand nach innen ausgerichtet, damit sie nicht über die Leiste hinausragt -->
+          <span class="dn-tl" class:end={p > 0.92} class:start={p < 0.08} style:left="{p * 100}%">{tk.label}</span>
+        {/each}
+      </div>
+    {/if}
+    {#if bands?.length}
+      <ul class="dn-legend">
+        {#each bands as b (b.label)}
+          <li class:on={b.on}><i></i><span>{b.label}</span><small class="num">{formatNumber(b.min, 0)}–{formatNumber(b.max, 0)}</small></li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
 {#snippet suitFoot(key: SuitKey)}
   {@const credits = suitCreditsOf(key)}
   <footer class="p-foot s-foot">
     <span class="p-brand">PLOTRA</span>
+    <span class="p-tpl">{tpl.name()}</span>
     <span class="p-note s-credits">
       {#if credits.length}{t('Data')}: {credits.join(' · ')}{/if}{#if suitability.annex && !key.startsWith('suit-annex')}{credits.length ? ' · ' : ''}{t('all sources in the annex')}{/if}
     </span>
@@ -608,8 +740,13 @@
     <header class="bar">
       <IconButton icon="arrow-left" label={t('Back to the model')} placement="bottom" onclick={() => (open = false)} />
       <span class="bar-title"><Icon name="layout" size={18} />{t('Presentation sheets')}</span>
+      <!-- Berichtsvorlage des Projektmodus; „zurücksetzen“ nur, wenn die Auswahl abweicht -->
+      <span class="tpl" data-testid="report-template">
+        {t('Template')}: <strong>{tpl.name()}</strong>
+        {#if offTemplate}<span aria-hidden="true">·</span><button class="tpl-reset" onclick={resetTemplate} title={t('Restore the sheets and order of the template')}>{t('reset')}</button>{/if}
+      </span>
       <div class="picks" role="group" aria-label={t('Sheets')}>
-        {#each SHEETS.filter((x) => !x.parent) as s (s.key)}
+        {#each ordered.filter((x) => !x.parent) as s (s.key)}
           <button
             class="pick"
             class:on={s.available && isChosen(s.key)}
@@ -652,7 +789,7 @@
               </article>
             {:else}
             <article class="page" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1176,6 +1313,86 @@
                     {#each suitAnnexSources as s (s.name)}<li><strong>{s.name}</strong>{#if s.detail}<span>{s.detail}</span>{/if}</li>{/each}
                   </ol>
                 </div>
+              {:else if pg.key === 'setbacks'}
+                <!-- Abstandsflächen: Lageplan mit den Flächen und Verstößen, kurze Tabelle mit Regel und Zahlen -->
+                <div class="p-body sb" data-testid="report-setbacks">
+                  <div class="plan-col">
+                    <div class="plan-frame sb-frame">
+                      {#if sbSvg}{@html sbSvg}{:else}<p class="hint">{t('Draw a site boundary or buildings to see the site plan.')}</p>{/if}
+                    </div>
+                    <ul class="legend">
+                      <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><defs><pattern id="sb-lg-h" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke={SETBACK_COLORS.free} stroke-opacity="0.6" stroke-width="1" /></pattern></defs><rect x="1" y="1" width="24" height="14" fill="url(#sb-lg-h)" stroke={SETBACK_COLORS.free} stroke-width="1" /></svg>{t('Setback area')}</li>
+                      {#if sbSum?.contextAreas}<li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill="none" stroke={SETBACK_COLORS.existing} stroke-width="1.2" stroke-dasharray="3 2" /></svg>{t('Setback area of neighbouring buildings')}</li>{/if}
+                      <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill={SETBACK_COLORS.conflict} fill-opacity="0.38" stroke={SETBACK_COLORS.conflict} stroke-width="1.6" /></svg>{t('Conflict: off the plot or overlapping')}</li>
+                      <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /></svg>{t('Building')}</li>
+                    </ul>
+                  </div>
+                  <div class="side">
+                    {#if !sbSum}
+                      <p class="hint">{ws.setbacksLoading ? t('Checking…') : t('No buildings to check.')}</p>
+                    {:else}
+                      <div class="hero" class:sb-bad={sbSum.violations > 0}>
+                        <span class="hero-l"><Icon name="ruler" size={20} />{t('Walls with a violation')}</span>
+                        <span class="hero-v">{n0(sbSum.violations)}<small>/ {n0(sbSum.areas)}</small></span>
+                      </div>
+                      <section class="blk">
+                        <h3>{t('Check')}</h3>
+                        <dl class="sb-kv">
+                          <div><dt>{t('Setback areas (walls)')}</dt><dd class="num">{n0(sbSum.areas)}</dd></div>
+                          {#if sbSum.violations}
+                            <div class="sub"><dt>{t('off the plot')}</dt><dd class="num">{n0(sbSum.byIssue.plot)}</dd></div>
+                            <div class="sub"><dt>{t('overlapping another area')}</dt><dd class="num">{n0(sbSum.byIssue.overlap)}</dd></div>
+                            <div class="sub"><dt>{t('on another building')}</dt><dd class="num">{n0(sbSum.byIssue.building)}</dd></div>
+                          {/if}
+                          <div><dt>{t('Conflict area')}</dt><dd><span class="num">{n0(Math.round(sbSum.conflictArea))}</span> m²</dd></div>
+                          {#if sbSum.minDepthUsed !== null && sbSum.maxDepth !== null}<div><dt>{t('Depth of the areas')}</dt><dd><span class="num">{sbSum.minDepthUsed === sbSum.maxDepth ? formatNumber(sbSum.maxDepth, 1) : `${formatNumber(sbSum.minDepthUsed, 1)}–${formatNumber(sbSum.maxDepth, 1)}`}</span> m</dd></div>{/if}
+                          <div><dt>{t('Neighbouring buildings')}</dt><dd>{sbSum.contextAreas === 1 ? t('1 area on the plot') : sbSum.contextAreas ? t('{n} areas on the plot', { n: n0(sbSum.contextAreas) }) : t('none on the plot')}</dd></div>
+                        </dl>
+                      </section>
+                    {/if}
+                    <section class="blk">
+                      <h3>{t('Rule')}</h3>
+                      <p class="sb-rule"><b>{formatNumber(sbSum?.factor ?? 0.4, 1)} H</b>, {t('at least')} <b>{formatNumber(sbSum?.minDepth ?? 3, 0)} m</b></p>
+                      <p class="hint small">{t('Depth of the setback area in front of each wall: share of the wall height H, at least the minimum depth (§ 6 MBO; Saxony and most states 0.4 H, min. 3 m). Areas must lie on the plot (half the public road may be used) and must not overlap; walls at more than 75° to each other are exempt.')}</p>
+                    </section>
+                    <p class="hint small">{t('Check of the massing for orientation – not a substitute for the proof of setback areas in the building application.')}</p>
+                  </div>
+                </div>
+              {:else if pg.key === 'density'}
+                <!-- Dichte und Freiraum: acht Kennwerte, eine Grafik (Dichte gegen übliche Spannen und Orientierungswerte § 17 BauNVO) -->
+                <div class="p-body dn" data-testid="report-density">
+                  <section class="dn-figs">
+                    {@render densFig(t('Units per hectare'), dens.unitsPerHa === null ? null : formatNumber(dens.unitsPerHa, 0), t('units/ha'), dens.ha === null ? t('needs a site boundary') : t('{n} units on {ha} ha', { n: formatNumber(dens.units, 0), ha: formatNumber(dens.ha, 2) }))}
+                    {@render densFig(t('Residents per hectare'), dens.residentsPerHa === null ? null : formatNumber(dens.residentsPerHa, 0), t('res./ha'), t('estimated, ≈ {n} residents', { n: formatNumber(dens.residents, 0) }))}
+                    {@render densFig(T.far, dens.gfz === null ? null : formatNumber(dens.gfz, 2), '', t('gross floor area / site area'))}
+                    {@render densFig(T.scr, dens.grz === null ? null : formatNumber(dens.grz, 2), '', t('built-up area / site area'))}
+                    {@render densFig(t('Open space'), dens.openShare === null ? null : pct(dens.openShare), '%', t('unbuilt share of the plot, without traffic and parking'))}
+                    {@render densFig(t('Green share within 500 m'), dens.greenShare === null ? null : pct(dens.greenShare), '%', dens.greenShare === null ? densMissing : t('surroundings, from the suitability'))}
+                    {@render densFig(t('Public transport'), dens.transitPerHour === null ? null : formatNumber(dens.transitPerHour, 0), t('dep./h'), dens.transitPerHour === null ? densMissing : t('departures in the 10-minute area, 7–9 am'))}
+                    {@render densFig(t('Noise'), dens.noiseLden === null ? null : `${dens.noiseBelow ? '< ' : ''}${formatNumber(dens.noiseLden, 0)}`, 'dB', dens.noiseLden === null ? densMissing : t('Lden on the loud side'))}
+                  </section>
+                  <section class="dn-side">
+                    <h3>{t('Density compared')}<span class="aside">{t('Guide values')}</span></h3>
+                    {@render densScale(
+                      t('Units per hectare'),
+                      dens.unitsPerHa,
+                      SCALE_MAX.unitsPerHa,
+                      0,
+                      [],
+                      DENSITY_BANDS.map((b) => ({ min: b.min, max: b.max, label: bandLabel(b.id), on: b.id === densBand }))
+                    )}
+                    {@render densScale(T.far, dens.gfz, SCALE_MAX.gfz, 2, densTicks('gfz'))}
+                    {@render densScale(T.scr, dens.grz, SCALE_MAX.grz, 2, densTicks('grz'))}
+                    <p class="dn-fit">
+                      {#if dens.grz === null && dens.gfz === null}{t('No ratios yet.')}
+                      {:else if densFit}{t('Within the guide values for {area} (§ 17 BauNVO).', { area: densFit })}
+                      {:else}{t('Above the guide values for core areas (MK, § 17 BauNVO).')}{/if}
+                    </p>
+                    <p class="hint small dn-ref">
+                      {t('Guide values only, not a test of permissibility: upper limits for GRZ/GFZ by § 17 BauNVO (2021) for general residential (WA), mixed (MI), urban (MU) and core areas (MK); units per hectare of net building land: typical ranges in urban design. Residents estimated from the apartment types.')}
+                    </p>
+                  </section>
+                </div>
               {:else if pg.key === 'env' && envBuilding}
                 <div class="p-body env" data-testid="report-environment">
                   <section class="env-main">
@@ -1265,6 +1482,38 @@
     font-weight: 600;
     margin-right: 8px;
     white-space: nowrap;
+  }
+  /* Berichtsvorlage des Modus (Dok. 61 §5.4) */
+  .tpl {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text-2);
+    white-space: nowrap;
+  }
+  .tpl strong {
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+  .tpl-reset {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--ui-accent-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .tpl-reset:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 2px;
+  }
+  .p-tpl {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ui-text-2);
   }
   .picks {
     display: flex;
@@ -1842,6 +2091,184 @@
   }
   .num {
     font-family: var(--font-family-mono);
+  }
+
+  /* Dichte und Freiraum (Vorlage Städtebau): acht Kennwerte links, Vergleichsleisten rechts */
+  .p-body.dn {
+    padding-top: 40px;
+    gap: 72px;
+  }
+  .dn-figs {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: min-content;
+    column-gap: 48px;
+    row-gap: 36px;
+    align-content: start;
+  }
+  .dn-fig {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-left: 18px;
+    border-left: 3px solid var(--grey-300);
+  }
+  .dn-v {
+    font: 500 56px/1 var(--font-family-mono);
+    letter-spacing: -0.03em;
+    color: var(--tinte);
+  }
+  .dn-v small {
+    margin-left: 8px;
+    font: 400 20px/1 var(--font-family-mono);
+    letter-spacing: 0;
+    color: var(--tinte-2);
+  }
+  .dn-fig.missing .dn-v {
+    color: var(--ui-text-3);
+  }
+  .dn-sub {
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--tinte-2);
+  }
+  .dn-side {
+    width: 600px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+  }
+  .dn-side h3 {
+    margin: 0;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .dn-side h3 .aside {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tinte-2);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .dn-scale {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .dn-sh {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .dn-sh b {
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  .dn-track {
+    position: relative;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--segment);
+  }
+  .dn-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--grey-300);
+    border-right: 2px solid var(--ui-surface, #fff);
+  }
+  .dn-band.on {
+    background: var(--tinte-2);
+  }
+  .dn-tick {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    background: var(--tinte-2);
+  }
+  .dn-mark {
+    position: absolute;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border-radius: 50%;
+    background: var(--tinte);
+    border: 3px solid var(--ui-surface, #fff);
+    box-shadow: 0 0 0 1px var(--tinte);
+  }
+  .dn-mark.over {
+    border-radius: 3px;
+  }
+  .dn-labels {
+    position: relative;
+    height: 18px;
+  }
+  .dn-legend {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+    row-gap: 6px;
+  }
+  .dn-legend li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 8px;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--ui-text-3);
+  }
+  .dn-legend i {
+    width: 12px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--grey-300);
+  }
+  .dn-legend small {
+    font-size: 12px;
+  }
+  .dn-legend li.on {
+    color: var(--tinte);
+    font-weight: 500;
+  }
+  .dn-legend li.on i {
+    background: var(--tinte-2);
+  }
+  .dn-tl.start {
+    transform: none;
+  }
+  .dn-tl.end {
+    transform: translateX(-100%);
+  }
+  .dn-tl {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font: 400 12px/1.2 var(--font-family-mono);
+    color: var(--tinte-2);
+    white-space: nowrap;
+  }
+  .dn-fit {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  .dn-ref {
+    margin-top: auto;
+    line-height: 1.4;
   }
 
   /* Blatt 1: Übersicht */
@@ -2459,6 +2886,47 @@
   }
   .env-list.src {
     font-size: 12px;
+  }
+
+  /* Abstandsflächen */
+  .hero.sb-bad .hero-v {
+    color: #c4320a;
+  }
+  .sb-kv {
+    margin: 0;
+  }
+  .sb-kv > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--ui-line);
+    font-size: 15px;
+  }
+  .sb-kv dt {
+    color: var(--ui-text-2);
+  }
+  .sb-kv dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 500;
+  }
+  .sb-kv .num {
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
+  }
+  .sb-kv > div.sub dt {
+    padding-left: 14px;
+    font-size: 14px;
+  }
+  .sb-rule {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 500;
+  }
+  .sb-rule b {
+    font-weight: 600;
   }
 
   /* Blatt 4 */

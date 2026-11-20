@@ -55,3 +55,4 @@ export { laubengangNoiseAlternative } from './noiseAlternative.js';
 export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';
 export { galleryLegConflicts } from './teilungCheck.js';
 export type { GalleryCheckBlock } from './teilungCheck.js';
+export { OCCUPANCY, OCCUPANCY_DEFAULT, estimateResidents, openSpaceArea, openSpaceShare } from './siteFigures.js';

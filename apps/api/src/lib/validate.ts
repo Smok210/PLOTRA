@@ -19,6 +19,13 @@ export const sanitizedName = z
   .refine((s) => s.length <= 100, 'Name must be shorter than or equal to 100 characters')
   .refine((s) => !/(:\/\/|[<>{}])/.test(s), 'Special characters may not be used');
 
+/** Freiwilliges Namensfeld (Stadt, Stadtteil): wie sanitizedName, ein leerer Wert leert das Feld. */
+export const optionalSanitizedName = z
+  .string()
+  .refine((s) => s.length <= 100, 'Name must be shorter than or equal to 100 characters')
+  .refine((s) => !/(:\/\/|[<>{}])/.test(s), 'Special characters may not be used')
+  .transform((s) => s.trim());
+
 export const lowercaseEmail = z
   .string()
   .trim()

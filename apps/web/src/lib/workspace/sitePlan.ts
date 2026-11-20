@@ -218,14 +218,24 @@ export interface SitePlanSvgOptions {
   standalone?: boolean;
   /** highlighted building */
   selectedId?: string | null;
+  /**
+   * Abstandsflächen über Zonen, unter den Gebäuden (Berichtsblatt „Abstandsflächen“): frei schraffiert dunkelgrün, Bestand
+   * gestrichelt grau, Konflikt flächig rot – wie die Schicht in der Szene (SETBACK_STYLE). Der Ausschnitt wächst mit.
+   */
+  setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' }[];
 }
+
+/** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
+export const SETBACK_COLORS = { free: '#16332f', existing: '#8a9a96', conflict: '#c4320a' } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
  * damit Druck, Export und eingebettete Grafik gleich aussehen.
  */
 export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): string {
-  const win = planWindow(m.bounds, o.aspect ?? 1.4);
+  const sb = o.setbacks?.filter((x) => x.pts.length >= 3) ?? [];
+  const bounds = sb.length ? boundsOf([[{ x: m.bounds.minX, y: m.bounds.minY }, { x: m.bounds.maxX, y: m.bounds.maxY }], ...sb.map((x) => x.pts)]) : m.bounds;
+  const win = planWindow(bounds, o.aspect ?? 1.4, sb.length ? 0.06 : 0.14);
   const u = win.w / 100; // 1 % of the width – lettering and line weights follow the window
   const Y = (y: number) => -y;
   const vb = `${n2(win.x)} ${n2(Y(win.y + win.h))} ${n2(win.w)} ${n2(win.h)}`;
@@ -254,6 +264,24 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     out.push(`<g id="trees" fill="${C.tree}" fill-opacity="0.28" stroke="${C.tree}" stroke-width="${n2(u * 0.1)}">`);
     for (const p of m.trees) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(Math.max(2.2, u * 0.9))}"/>`);
     out.push('</g>');
+  }
+  if (sb.length) {
+    const S = SETBACK_COLORS;
+    const gap = Math.max(0.8, u * 0.9);
+    out.push(
+      `<defs><pattern id="sb-hatch" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.free}" stroke-opacity="0.45" stroke-width="${n2(u * 0.09)}"/></pattern>` +
+        `<pattern id="sb-hatch-ex" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.existing}" stroke-opacity="0.5" stroke-width="${n2(u * 0.09)}"/></pattern></defs>`
+    );
+    const layer = (kind: 'free' | 'existing' | 'conflict', attrs: string) => {
+      const list = sb.filter((x) => x.kind === kind);
+      if (!list.length) return;
+      out.push(`<g id="setbacks-${kind}" ${attrs}>`);
+      for (const x of list) out.push(`<path d="${d(x.pts)}"/>`);
+      out.push('</g>');
+    };
+    layer('existing', `fill="url(#sb-hatch-ex)" stroke="${S.existing}" stroke-width="${n2(u * 0.1)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
+    layer('free', `fill="url(#sb-hatch)" stroke="${S.free}" stroke-opacity="0.9" stroke-width="${n2(u * 0.1)}"`);
+    layer('conflict', `fill="${S.conflict}" fill-opacity="0.38" stroke="${S.conflict}" stroke-width="${n2(u * 0.18)}"`);
   }
   group('building', `fill="${C.building}" stroke="${C.buildingLine}" stroke-width="${n2(u * 0.22)}" stroke-linejoin="round"`, (s) =>
     o.selectedId && s.id === o.selectedId ? ` fill="${C.buildingLine}"` : ''

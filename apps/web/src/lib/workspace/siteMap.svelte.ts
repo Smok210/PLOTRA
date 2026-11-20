@@ -148,8 +148,10 @@ class SiteMapStore {
 
   /** Planblätter im Bericht (A3 quer), je Projekt auf dem Server (SiteMapEdits.report); ohne Wahl die Grundauswahl */
   get report(): MapReportSheet[] {
-    return reportOf(this.edits);
+    return reportOf(this.edits, this.reportDefault ?? undefined);
   }
+  /** Grundauswahl ohne gespeicherte Wahl: Planblätter der Berichtsvorlage des Projektmodus (Dok. 61 §5.4); null = DEFAULT_REPORT */
+  reportDefault = $state.raw<MapReportSheet[] | null>(null);
   /** Ansichten mit mindestens einem Blatt im Bericht */
   get reportViews(): MapView[] {
     const r = this.report;
