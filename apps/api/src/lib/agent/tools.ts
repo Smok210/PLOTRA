@@ -275,8 +275,11 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
       rules: { factor: r.rules?.factor, minDepth: r.rules?.minDepth },
       violations: r.violations,
       conflictArea: r.conflictArea,
+      notes: (r as { notes?: number }).notes ?? 0,
+      streetExcessArea: (r as { streetExcessArea?: number }).streetExcessArea ?? 0,
       buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
       issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building stands inside the area' },
+      notesMeaning: 'walls whose area reaches past the middle of an adjoining street – a note for the user, not a violation',
     };
   },
 };

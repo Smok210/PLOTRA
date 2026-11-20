@@ -24,6 +24,9 @@ export interface SetbackSummary {
   minDepthUsed: number | null;
   /** Verstöße nach Art (eine Wand kann mehrere haben) */
   byIssue: { plot: number; overlap: number; building: number };
+  /** Hinweise (kein Verstoß): Flächen über die Straßenmitte, Anzahl und m² */
+  streetNotes: number;
+  streetExcessArea: number;
 }
 
 export function setbackSummary(c: SetbackCheckJson): SetbackSummary {
@@ -41,6 +44,8 @@ export function setbackSummary(c: SetbackCheckJson): SetbackSummary {
     maxDepth: depths.length ? Math.max(...depths) : null,
     minDepthUsed: depths.length ? Math.min(...depths) : null,
     byIssue,
+    streetNotes: c.notes ?? 0,
+    streetExcessArea: c.streetExcessArea ?? 0,
   };
 }
 
@@ -53,10 +58,10 @@ export function setbackHeadline(s: SetbackSummary | null, loading = false): stri
 }
 
 /** Flächen für den Lageplan: eigene (frei bzw. Konflikt) und die der Nachbargebäude auf dem Grundstück */
-export function setbackPlanAreas(c: SetbackCheckJson | null): { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' }[] {
+export function setbackPlanAreas(c: SetbackCheckJson | null): { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' | 'street' }[] {
   if (!c) return [];
   return [
     ...(c.context ?? []).map((a) => ({ pts: a.polygon, kind: (a.ok ? 'existing' : 'conflict') as 'existing' | 'conflict' })),
-    ...c.areas.map((a) => ({ pts: a.polygon, kind: (a.ok ? 'free' : 'conflict') as 'free' | 'conflict' })),
+    ...c.areas.map((a) => ({ pts: a.polygon, kind: (!a.ok ? 'conflict' : a.notes?.includes('street') ? 'street' : 'free') as 'free' | 'conflict' | 'street' })),
   ];
 }

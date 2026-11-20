@@ -121,12 +121,24 @@ export interface SetbackArea {
   issues: SetbackIssue[];
   /** area (m²) of the rectangle falling off the plot or onto another area/building */
   conflictArea: number;
+  /**
+   * Notes that do not count as a violation. 'street': the area reaches past the middle of an adjoining street
+   * (§ 6 Abs. 2 MBO/SächsBO). Since 20.11.2026 (user) only a note – in built-up streets this is common and usually
+   * settled by the building line or a deviation (Abweichung).
+   */
+  notes?: 'street'[];
+  /** area (m²) beyond the street middle (note 'street') */
+  streetExcess?: number;
 }
 
 export interface SetbackCheck {
   areas: SetbackArea[];
   violations: number;
   conflictArea: number;
+  /** areas with a note only (past the street middle), not counted in `violations` */
+  notes: number;
+  /** m² beyond the street middle */
+  streetExcessArea: number;
   /** setback areas of existing (context) buildings that reach onto the checked plots, with their conflicts */
   context?: SetbackArea[];
 }
@@ -394,6 +406,21 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
 }
 
 /**
+ * The plot with its street strips reaching far across the street (instead of to the middle): what an area covers
+ * beyond the street middle counts as allowed here, so `outsideArea` against it leaves only the hard part (neighbour
+ * plots). Cached per plot object; null without streets.
+ */
+const FAR_STREET = 60;
+const farCache = new WeakMap<SetbackPlot, SetbackPlot | null>();
+function farStreetPlot(plot: SetbackPlot): SetbackPlot | null {
+  if (!farCache.has(plot)) {
+    const st = plot.streets?.filter((x) => x.half > 0) ?? [];
+    farCache.set(plot, st.length ? { polygon: plot.polygon, streets: st.map((x) => ({ ...x, half: Math.max(x.half, FAR_STREET) })) } : null);
+  }
+  return farCache.get(plot)!;
+}
+
+/**
  * Check all setback areas: on the plot (if given), no overlap with each other (inner-corner exemption for walls of the
  * same building at > 75°), no building inside another building's area.
  * `existing`: buildings that already stand (context / neighbours). They throw setback areas as well: the new
@@ -425,8 +452,18 @@ export function checkSetbacks(
     if (plotCCW) {
       const off = outsideArea(a.polygon, plotCCW);
       if (off > tolArea) {
-        a.issues.push('plot');
-        a.conflictArea += off;
+        // the part in front of a street edge but past its middle is only a note; the rest (neighbour plots) stays hard
+        const far = farStreetPlot(plotCCW);
+        const hard = far ? Math.min(off, outsideArea(a.polygon, far)) : off;
+        const street = off - hard;
+        if (hard > tolArea) {
+          a.issues.push('plot');
+          a.conflictArea += hard;
+        }
+        if (street > tolArea) {
+          a.notes = ['street'];
+          a.streetExcess = street;
+        }
       }
     }
     for (const b of [...buildings, ...existing]) {
@@ -501,12 +538,23 @@ export function checkSetbacks(
   }
   let violations = 0;
   let conflictArea = 0;
+  let notes = 0;
+  let streetExcessArea = 0;
   for (const a of [...areas, ...(context ?? [])]) {
     a.ok = a.issues.length === 0;
     if (!a.ok) violations++;
+    else if (a.notes?.length) notes++;
     conflictArea += a.conflictArea;
+    streetExcessArea += a.streetExcess ?? 0;
   }
-  return { areas, violations, conflictArea: Math.round(conflictArea * 10) / 10, ...(context ? { context } : {}) };
+  return {
+    areas,
+    violations,
+    conflictArea: Math.round(conflictArea * 10) / 10,
+    notes,
+    streetExcessArea: Math.round(streetExcessArea * 10) / 10,
+    ...(context ? { context } : {}),
+  };
 }
 
 /** Height of a building with `floors` storeys. */

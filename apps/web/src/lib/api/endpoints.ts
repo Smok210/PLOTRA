@@ -119,11 +119,18 @@ export interface SetbackAreaJson {
   ok: boolean;
   issues: ('plot' | 'overlap' | 'building')[];
   conflictArea: number;
+  /** note only, no violation: 'street' = the area reaches past the middle of an adjoining street */
+  notes?: 'street'[];
+  /** m² past the street middle */
+  streetExcess?: number;
 }
 export interface SetbackCheckJson {
   areas: SetbackAreaJson[];
   violations: number;
   conflictArea: number;
+  /** walls with a note only (past the street middle) – not violations */
+  notes?: number;
+  streetExcessArea?: number;
   rules: { factor: number; minDepth: number };
   /** areas of context (neighbour) buildings reaching onto the plot */
   context?: SetbackAreaJson[];

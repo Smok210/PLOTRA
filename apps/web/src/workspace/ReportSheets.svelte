@@ -1323,6 +1323,7 @@
                     <ul class="legend">
                       <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><defs><pattern id="sb-lg-h" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke={SETBACK_COLORS.free} stroke-opacity="0.6" stroke-width="1" /></pattern></defs><rect x="1" y="1" width="24" height="14" fill="url(#sb-lg-h)" stroke={SETBACK_COLORS.free} stroke-width="1" /></svg>{t('Setback area')}</li>
                       {#if sbSum?.contextAreas}<li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill="none" stroke={SETBACK_COLORS.existing} stroke-width="1.2" stroke-dasharray="3 2" /></svg>{t('Setback area of neighbouring buildings')}</li>{/if}
+                      {#if sbSum?.streetNotes}<li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill="none" stroke={SETBACK_COLORS.street} stroke-width="1.4" stroke-dasharray="3 2" /></svg>{t('Note: past the street middle')}</li>{/if}
                       <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill={SETBACK_COLORS.conflict} fill-opacity="0.38" stroke={SETBACK_COLORS.conflict} stroke-width="1.6" /></svg>{t('Conflict: off the plot or overlapping')}</li>
                       <li><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /></svg>{t('Building')}</li>
                     </ul>
@@ -1344,6 +1345,7 @@
                             <div class="sub"><dt>{t('overlapping another area')}</dt><dd class="num">{n0(sbSum.byIssue.overlap)}</dd></div>
                             <div class="sub"><dt>{t('on another building')}</dt><dd class="num">{n0(sbSum.byIssue.building)}</dd></div>
                           {/if}
+                          {#if sbSum.streetNotes}<div><dt>{t('Past the street middle (note)')}</dt><dd><span class="num">{n0(sbSum.streetNotes)}</span> · <span class="num">{n0(Math.round(sbSum.streetExcessArea))}</span> m²</dd></div>{/if}
                           <div><dt>{t('Conflict area')}</dt><dd><span class="num">{n0(Math.round(sbSum.conflictArea))}</span> m²</dd></div>
                           {#if sbSum.minDepthUsed !== null && sbSum.maxDepth !== null}<div><dt>{t('Depth of the areas')}</dt><dd><span class="num">{sbSum.minDepthUsed === sbSum.maxDepth ? formatNumber(sbSum.maxDepth, 1) : `${formatNumber(sbSum.minDepthUsed, 1)}–${formatNumber(sbSum.maxDepth, 1)}`}</span> m</dd></div>{/if}
                           <div><dt>{t('Neighbouring buildings')}</dt><dd>{sbSum.contextAreas === 1 ? t('1 area on the plot') : sbSum.contextAreas ? t('{n} areas on the plot', { n: n0(sbSum.contextAreas) }) : t('none on the plot')}</dd></div>
@@ -1353,7 +1355,7 @@
                     <section class="blk">
                       <h3>{t('Rule')}</h3>
                       <p class="sb-rule"><b>{formatNumber(sbSum?.factor ?? 0.4, 1)} H</b>, {t('at least')} <b>{formatNumber(sbSum?.minDepth ?? 3, 0)} m</b></p>
-                      <p class="hint small">{t('Depth of the setback area in front of each wall: share of the wall height H, at least the minimum depth (§ 6 MBO; Saxony and most states 0.4 H, min. 3 m). Areas must lie on the plot (half the public road may be used) and must not overlap; walls at more than 75° to each other are exempt.')}</p>
+                      <p class="hint small">{t('Depth of the setback area in front of each wall: share of the wall height H, at least the minimum depth (§ 6 MBO; Saxony and most states 0.4 H, min. 3 m). Areas must lie on the plot (half the public road may be used) and must not overlap; walls at more than 75° to each other are exempt.')} {t('An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.')}</p>
                     </section>
                     <p class="hint small">{t('Check of the massing for orientation – not a substitute for the proof of setback areas in the building application.')}</p>
                   </div>

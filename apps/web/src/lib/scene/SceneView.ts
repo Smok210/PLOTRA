@@ -142,7 +142,9 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 export const SETBACK_STYLE = {
   free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: false },
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
-  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false }
+  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
+  /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
+  street: { fill: 0xa86b12, line: 0xa86b12, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
 } as const;
 
 /** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
@@ -591,20 +593,23 @@ export class SceneView {
   // ---------------- Abstandsflächen ----------------
   /** Setback areas on the ground: dark-green hatch where free, red where they leave the plot or overlap. null clears. */
   /** `existing`: areas of context (neighbour) buildings – grey hatch with a dashed edge; red when in conflict */
-  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null = null;
-  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null) {
+  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null = null;
+  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null) {
     this.lastSetbacks = areas;
     disposeObject(this.setbackGroup);
     this.setbackGroup.clear();
     if (areas?.length) {
       const y = 0.22;
-      for (const [ok, existing] of [
-        [true, true],
-        [true, false],
-        [false, true],
-        [false, false]
-      ] as [boolean, boolean][]) {
-        const list = areas.filter((a) => a.ok === ok && !!a.existing === existing);
+      // Hinweis „über die Straßenmitte“: eigene Fläche ohne Verstoß, aber mit Notiz
+      const isStreet = (a: { ok: boolean; existing?: boolean; notes?: string[] }) => a.ok && !a.existing && !!a.notes?.includes('street');
+      for (const [ok, existing, street] of [
+        [true, true, false],
+        [true, false, false],
+        [true, false, true],
+        [false, true, false],
+        [false, false, false]
+      ] as [boolean, boolean, boolean][]) {
+        const list = areas.filter((a) => a.ok === ok && !!a.existing === existing && isStreet(a) === street);
         if (!list.length) continue;
         const geos: THREE.BufferGeometry[] = [];
         const segs: number[] = [];
@@ -620,7 +625,7 @@ export class SceneView {
         }
         const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
         // halbtransparente Fläche mit klarer Kante: Gebäude, Grundstücksgrenze und Beschriftung bleiben lesbar; Konflikte rot und kräftiger
-        const st = ok ? (existing ? SETBACK_STYLE.existing : SETBACK_STYLE.free) : SETBACK_STYLE.conflict;
+        const st = !ok ? SETBACK_STYLE.conflict : existing ? SETBACK_STYLE.existing : street ? SETBACK_STYLE.street : SETBACK_STYLE.free;
         const map = st.hatch > 0 ? hatchTexture(st.fill, st.hatch, st.fillOpacity) : null;
         const mat = map
           ? new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide })
@@ -1336,6 +1341,14 @@ export class SceneView {
       return g;
     };
     const plane = new THREE.Mesh(groundGeo(), mat);
+    // tiefster Punkt des Geländes → Außenkarte darunter legen
+    {
+      const pos = plane.geometry.getAttribute('position');
+      let lo = 0;
+      if (relief) for (let i = 0; i < pos.count; i++) lo = Math.min(lo, pos.getZ(i));
+      this.reliefMin = lo;
+      for (const c of this.surround.children) c.position.y = this.surroundY();
+    }
     plane.rotation.x = -Math.PI / 2;
     plane.receiveShadow = true;
     plane.userData.category = 'ground';
@@ -1426,7 +1439,7 @@ export class SceneView {
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: SURROUND_OPACITY, depthWrite: false });
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       plane.rotation.x = -Math.PI / 2;
-      plane.position.copy(toV3(center.x, center.y, -0.12));
+      plane.position.copy(toV3(center.x, center.y, this.surroundY()));
       plane.renderOrder = -1;
       plane.raycast = () => {};
       plane.userData.category = 'surround';
@@ -1438,6 +1451,12 @@ export class SceneView {
   }
 
   private surroundMat: THREE.MeshBasicMaterial | null = null;
+  /** tiefste Geländehöhe im Projektboden (3D-Gelände), sonst 0 – die Außenkarte liegt knapp darunter */
+  private reliefMin = 0;
+  /** Höhe der Außenkarte: unter dem tiefsten Punkt des Projektbodens, sonst schneidet sie das Gelände und scheint durch */
+  private surroundY() {
+    return Math.min(0, this.reliefMin) - 0.12;
+  }
   /** Sockel-/Schnittkanten-Materialien des Geländes (umgekehrt zur Außenkarte eingeblendet) */
   private plinthMats: THREE.Material[] = [];
   /**
@@ -1450,7 +1469,13 @@ export class SceneView {
     const span = Math.max(this.extent.w, this.extent.h, 1);
     const near = span * 1.3;
     const far = span * 2.4;
-    const dist = this.camera instanceof THREE.OrthographicCamera ? far : this.camera.position.distanceTo(this.controls.target);
+    // 2D (Draufsicht): sichtbare Höhe des Ausschnitts statt Kameraabstand. Vorher stand hier fest `far` – im 2D lag die
+    // blasse Außenkarte mit ihren groben Gebäudeumrissen damit auch beim Reinzoomen voll da und schien überall durch,
+    // wo das 3D-Gelände tiefer als der Bezugspunkt liegt (Nutzer 20.11.2026, „verpixelte 2D-Gebäude“).
+    const dist =
+      this.camera instanceof THREE.OrthographicCamera
+        ? (this.camera.top - this.camera.bottom) / Math.max(1e-6, this.camera.zoom)
+        : this.camera.position.distanceTo(this.controls.target);
     const t = Math.min(1, Math.max(0, (dist - near) / Math.max(1, far - near)));
     const mat = this.surroundMat;
     if (mat) {
@@ -1765,14 +1790,20 @@ export class SceneView {
   /** switch the Google 3D tiles on/off; while on, the base map ground and the context buildings are hidden */
   setGoogleTiles(on: boolean, key: string, ref: [number, number] | null, onNote: (s: string) => void) {
     if (on && !this.google && key && ref) {
-      const g = new GoogleTiles(key, ref, () => {
-        this.dirty = true;
-        // on an error the base map stays visible
-        if (g.error) this.ground.visible = true;
-        onNote(g.error ? g.error : g.attributions());
-      });
+      const g = new GoogleTiles(
+        key,
+        ref,
+        () => {
+          this.dirty = true;
+          // on an error the base map stays visible
+          if (g.error) this.ground.visible = true;
+          onNote(g.error ? g.error : g.attributions());
+        },
+        (x, y) => this.relief?.(x, y) ?? 0
+      );
       this.google = g;
-      this.scene.add(g.root);
+      this.scene.add(g.root, g.fill);
+      g.setClip(this.googleClip);
     } else if (!on && this.google) {
       this.google.dispose();
       this.google = null;
@@ -1780,6 +1811,13 @@ export class SceneView {
     }
     this.ground.visible = !on;
     this.dirty = true;
+  }
+
+  private googleClip: Point2[][] = [];
+  /** Bereiche, in denen das Google-Mesh ausgeschnitten wird (Zonen mit Neubau, eigene Gebäude); gilt auch für später */
+  setGoogleClip(polys: Point2[][]) {
+    this.googleClip = polys;
+    this.google?.setClip(polys);
   }
 
   /**

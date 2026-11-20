@@ -40,7 +40,7 @@
       const g = bandLegend(mode);
       if (g) out.push(g);
     }
-    if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length));
+    if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length, !!ws.setbacks.notes));
     // offenes Planblatt: dessen Kopf trägt die Wohnungstypen schon – hier nicht wiederholen (und die Statuszeile nicht verdecken)
     const sheetOpen = ws.step === 'plans' && !!plan.sheet;
     if (!sheetOpen && (ws.colorBy === 'function' || ws.colorBy === 'unit')) {

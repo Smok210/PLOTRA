@@ -3394,6 +3394,10 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} körgång(ar) nås bara från ena änden (återvändsgränd): planera en vändyta i slutet.",
   "The ramp must start at a street, not at a neighbouring plot": "Rampen måste börja vid en gata, inte vid grannfastigheten",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Rampen börjar inte vid en gata – infarten skulle gå över grannfastigheten. Placera den automatiskt eller flytta den till en gatukant.",
-  "two areas": "två zoner"
+  "two areas": "två zoner",
+  "Note: past the street middle": "Obs: förbi gatans mitt",
+  "Note: {n} area(s) reach past the street middle": "Obs: {n} yta/ytor når förbi gatans mitt",
+  "Past the street middle (note)": "Förbi gatans mitt (obs)",
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "En yta som når förbi gatans mitt visas bara som anmärkning: i bebyggda gator avgörs det oftast av byggnadslinjen eller en avvikelse."
 };
 export default dict;
