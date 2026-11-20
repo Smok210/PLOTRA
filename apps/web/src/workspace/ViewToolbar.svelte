@@ -223,12 +223,13 @@
       <Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} />
       {#if ws.showSetbacks}
         <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
-        <div class="setback-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length)} compact /></div>
+        <div class="setback-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length, !!ws.setbacks?.notes)} compact /></div>
         <span class="note" class:bad={!!ws.setbacks?.violations}>
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
           {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{formatNumber(0.4, 2)} H · {t('min.')} {formatNumber(3, 1)} m</span>{/if}
+          {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
       {/if}
     </div>
@@ -625,6 +626,10 @@
   }
   .note.bad {
     color: var(--ui-warn-text);
+  }
+  .note :global(.street-note) {
+    display: block;
+    color: #a86b12;
   }
   .note :global(.rule) {
     display: block;

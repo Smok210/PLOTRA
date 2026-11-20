@@ -515,6 +515,7 @@
         {#if ws.setbacksLoading && !ws.setbacks}<span>{t('Checking…')}</span>
         {:else if ws.setbacks?.violations}<span class="bad">{t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations })}</span>
         {:else if ws.setbacks}<span>{t('Setback areas kept')}</span>{/if}
+        {#if ws.setbacks?.notes}<span>{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
       </div>
       <div class="result-actions">
         {#if !locked}

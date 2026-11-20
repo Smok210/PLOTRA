@@ -50,7 +50,7 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
     }
   });
 
-  it('areas may extend onto a public street up to its middle, never onto a neighbour plot', () => {
+  it('areas may extend onto a public street; past its middle only a note, onto a neighbour plot a violation', () => {
     const plot = box(0, 0, 60, 40);
     // slab 16.8 m high standing on the south line (y = 0): its area (6.72 m) falls south of the plot
     const slab = { id: 's', parts: [{ quad: box(10, 0, 50, 12), height: 16.8 }] };
@@ -59,9 +59,19 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
     // south edge borders a 15 m street → half 7.5 m ≥ 6.72 m: fine
     const street = { polygon: plot, streets: [{ a: { x: 0, y: 0 }, b: { x: 60, y: 0 }, half: 7.5 }] };
     expect(checkSetbacks([slab], street).areas.filter((a) => a.issues.includes('plot'))).toHaveLength(0);
-    // narrow lane (half 2 m) is not enough
+    // narrow lane (half 2 m): the area reaches past the middle → a note only (20.11.2026), not a violation
     const lane = { polygon: plot, streets: [{ a: { x: 0, y: 0 }, b: { x: 60, y: 0 }, half: 2 }] };
-    expect(checkSetbacks([slab], lane).areas.some((a) => a.issues.includes('plot'))).toBe(true);
+    const r = checkSetbacks([slab], lane);
+    expect(r.violations).toBe(0);
+    const south = r.areas.find((a) => a.normal.y < -0.9)!;
+    expect(south.ok).toBe(true);
+    expect(south.notes).toEqual(['street']);
+    expect(south.streetExcess).toBeCloseTo(40 * (6.72 - 2), 0);
+    expect(r.notes).toBe(1);
+    // the same slab reaching sideways over the west plot line stays a violation even with the street
+    const wide = { id: 'w', parts: [{ quad: box(0, 0, 50, 12), height: 16.8 }] };
+    const rw = checkSetbacks([wide], lane);
+    expect(rw.areas.find((a) => a.normal.x < -0.9)!.issues).toContain('plot');
   });
 
   it('at a street corner (junction) the area may reach into the corner between both streets', () => {
@@ -97,12 +107,14 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
       { a: { x: 30, y: 20 }, b: { x: 30, y: 50 }, half: 10 },
     ];
     // building on the plot below the reentrant corner, 37.5 m high → 15 m areas. Its north area (x 30–45, y 20–35)
-    // lies in both street strips (counted twice before) and 5 m beyond them: 25 m² on foreign ground.
+    // lies in both street strips (counted twice before) and 5 m beyond them: 25 m² past the street middle – a note
+    // (20.11.2026), counted once, and nothing on foreign ground.
     const b = { id: 'b', parts: [{ quad: [{ x: 30, y: 15 }, { x: 45, y: 15 }, { x: 45, y: 20 }, { x: 30, y: 20 }], height: 37.5 }] };
     const res = checkSetbacks([b], { polygon: plot, streets });
     const north = res.areas.find((a) => a.normal.y > 0.9)!;
-    expect(north.issues).toContain('plot');
-    expect(north.conflictArea).toBeCloseTo(25, 0);
+    expect(north.issues).not.toContain('plot');
+    expect(north.notes).toEqual(['street']);
+    expect(north.streetExcess).toBeCloseTo(25, 0);
   });
 
   it('generator uses the street side: buildings may stand on the street line', () => {

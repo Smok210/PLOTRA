@@ -1,28 +1,86 @@
 // Google Photorealistic 3D Tiles – Map Tiles API with the user's own key (VITE_GOOGLE_MAPS_API_KEY).
 // The tiles are re-centred on the project's reference point (ReorientationPlugin: +Y up, Z north, X west) and turned by
-// 180° about Y into the scene frame (X east, −Z north). Their ground height is matched to the scene's 0 by a ray down at
-// the reference point while the tiles load. Tiles are streamed only (no caching beyond the session, Google terms); the
-// attribution from the tiles has to stay visible.
+// 180° about Y into the scene frame (X east, −Z north). Their ground height is matched to the scene's ground by rays
+// down around the reference point while the tiles load (see calibrate). Tiles are streamed only (no caching beyond the
+// session, Google terms); the attribution from the tiles has to stay visible.
+//
+// Ausschneiden (Nutzer 20.11.2026): Das Fotogrammetrie-Mesh enthält den heutigen Bestand. Steht ein Neubau auf dem
+// Grundstück, ragte der Altbau aus dem Mesh vor bzw. durch den Neubau. Die Flächen aus setClip() (Zonen mit Neubau,
+// Grundrisse der eigenen Gebäude) werden deshalb im Shader oberhalb von CLIP_MIN_Y verworfen und mit einer ebenen
+// Bodenfläche geschlossen.
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins';
+import type { Point2 } from '../types';
 
 const DEG = Math.PI / 180;
 /** fade time of a tile plus a margin: the scene keeps rendering this long after the last load/visibility change */
 const FADE_MS = 350;
+/** mesh parts in the clip areas are cut above this height (m over the scene ground) */
+const CLIP_MIN_Y = 0.35;
+/** clip areas are widened by this much: photogrammetry edges are soft and lean outwards */
+const CLIP_BUFFER = 1.2;
+/** height calibration: rays on a grid of ±CAL_R m around the reference point, ground = this percentile of the hits */
+const CAL_R = 45;
+const CAL_N = 9;
+const CAL_PCT = 0.2;
+
+/** shader uniforms shared by all tile materials */
+const clipUniforms = {
+  clipMask: { value: null as THREE.Texture | null },
+  clipRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  clipOn: { value: 0 },
+  clipMinY: { value: CLIP_MIN_Y },
+};
+const CLIPPED = Symbol('plotraClip');
+
+function patchMaterial(m: THREE.Material) {
+  const mm = m as THREE.Material & { [CLIPPED]?: boolean };
+  if (mm[CLIPPED]) return;
+  mm[CLIPPED] = true;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev?.call(m, shader, renderer);
+    Object.assign(shader.uniforms, clipUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(/void\s+main\(\)\s*{/, (v) => `varying vec3 vClipW;\n${v}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vClipW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace(
+      /void\s+main\(\)\s*{/,
+      (v) => `varying vec3 vClipW;
+uniform sampler2D clipMask;
+uniform vec4 clipRect;
+uniform float clipOn;
+uniform float clipMinY;
+${v}
+  if (clipOn > 0.5 && vClipW.y > clipMinY) {
+    vec2 cuv = (vClipW.xz - clipRect.xy) / clipRect.zw;
+    if (cuv.x > 0.0 && cuv.x < 1.0 && cuv.y > 0.0 && cuv.y < 1.0 && texture2D(clipMask, cuv).r > 0.5) discard;
+  }
+`,
+    );
+  };
+  m.needsUpdate = true;
+}
 
 export class GoogleTiles {
   readonly root = new THREE.Group();
+  /** ebene Bodenflächen in den ausgeschnittenen Bereichen (Weltkoordinaten, nicht mit den Kacheln verschoben) */
+  readonly fill = new THREE.Group();
   private tiles: TilesRenderer;
   private draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
   private calibrations = 0;
+  private calTimer: ReturnType<typeof setTimeout> | null = null;
+  private clipPolys: Point2[][] = [];
   error: string | null = null;
 
   constructor(
     key: string,
     ref: [number, number],
     private onChange: () => void,
+    /** scene ground height at local (x, y) – the 3D terrain if on, else 0 */
+    private groundAt: (x: number, y: number) => number = () => 0,
   ) {
     const tiles = new TilesRenderer();
     tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true }));
@@ -34,8 +92,14 @@ export class GoogleTiles {
     this.root.name = 'google-3d-tiles';
     this.root.rotation.y = Math.PI;
     this.root.add(tiles.group);
-    tiles.addEventListener('load-model', () => {
-      this.calibrate();
+    this.fill.name = 'google-3d-clip-fill';
+    tiles.addEventListener('load-model', (e: { scene?: THREE.Object3D }) => {
+      e.scene?.traverse((o) => {
+        const mat = (o as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach(patchMaterial);
+        else if (mat) patchMaterial(mat);
+      });
+      this.scheduleCalibration();
       this.onChange();
     });
     tiles.addEventListener('tiles-load-end', () => this.onChange());
@@ -50,6 +114,90 @@ export class GoogleTiles {
           : 'Google 3D tiles could not be loaded.';
       this.onChange();
     });
+  }
+
+  /**
+   * Bereiche (lokale Meter, Szene x/y), in denen das Mesh oberhalb des Bodens ausgeschnitten wird: Zonen mit Neubau
+   * und die Grundrisse der eigenen Gebäude. Leere Liste schaltet das Ausschneiden ab.
+   */
+  setClip(polys: Point2[][]) {
+    const list = polys.filter((p) => p.length >= 3);
+    const key = JSON.stringify(list);
+    if (key === JSON.stringify(this.clipPolys)) return;
+    this.clipPolys = list;
+    for (const c of [...this.fill.children]) {
+      const m = c as THREE.Mesh;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      this.fill.remove(c);
+    }
+    clipUniforms.clipMask.value?.dispose();
+    clipUniforms.clipMask.value = null;
+    clipUniforms.clipOn.value = 0;
+    if (list.length) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of list.flat()) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+      const m = CLIP_BUFFER + 2;
+      minX -= m;
+      minY -= m;
+      maxX += m;
+      maxY += m;
+      const W = maxX - minX;
+      const H = maxY - minY;
+      const ppm = Math.min(5, 2048 / Math.max(W, H));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(2, Math.ceil(W * ppm));
+      canvas.height = Math.max(2, Math.ceil(H * ppm));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // Maske in Welt-xz: u = (x − minX)/W, v = (z − zMin)/H mit z = −y → Zeile 0 = Norden (größtes y)
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = '#fff';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 2 * CLIP_BUFFER * ppm;
+        for (const poly of list) {
+          ctx.beginPath();
+          poly.forEach((p, i) => {
+            const px = (p.x - minX) * ppm;
+            const py = (maxY - p.y) * ppm;
+            if (i) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.flipY = false;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        clipUniforms.clipMask.value = tex;
+        clipUniforms.clipRect.value.set(minX, -maxY, W, H);
+        clipUniforms.clipOn.value = 1;
+      }
+      // ebener Boden in den Bereichen: unter einem weggeschnittenen Dach hat das Mesh keinen Boden
+      const mat = new THREE.MeshLambertMaterial({ color: 0xd3cfc6 });
+      for (const poly of list) {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, p.y))));
+        g.rotateX(-Math.PI / 2);
+        const pos = g.getAttribute('position');
+        // Höhe je Ecke vom Szenenboden (3D-Gelände), knapp unter der Schnitthöhe
+        for (let i = 0; i < pos.count; i++) pos.setY(i, this.groundAt(pos.getX(i), -pos.getZ(i)) + CLIP_MIN_Y - 0.1);
+        pos.needsUpdate = true;
+        g.computeVertexNormals();
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.receiveShadow = true;
+        mesh.raycast = () => {};
+        this.fill.add(mesh);
+      }
+    }
+    this.onChange();
   }
 
   /**
@@ -81,15 +229,41 @@ export class GoogleTiles {
     return performance.now() < this.busyUntil;
   }
 
-  /** ground height at the reference point → scene height 0 (repeated while finer tiles come in) */
+  private scheduleCalibration() {
+    if (this.calibrations > 30 || this.calTimer) return;
+    this.calTimer = setTimeout(() => {
+      this.calTimer = null;
+      this.calibrate();
+    }, 250);
+  }
+
+  /**
+   * Bodenhöhe des Meshes → Szenenboden. Vorher ein einziger Strahl genau am Bezugspunkt: lag dort ein Dach oder ein
+   * Baum, sank die ganze Google-Umgebung um diese Höhe ab und der Neubau schwebte (Nutzer 20.11.2026). Jetzt ein Raster
+   * von Strahlen um den Bezugspunkt (ohne die ausgeschnittenen Bereiche); der Boden ist ein niedriges Perzentil der
+   * Treffer (Straßen und Höfe statt Dächer und Kronen), jeweils gegen den Szenenboden an dieser Stelle gerechnet.
+   */
   private calibrate() {
-    if (this.calibrations > 40) return;
     this.root.updateMatrixWorld(true);
-    const ray = new THREE.Raycaster(new THREE.Vector3(0, 2000, 0), new THREE.Vector3(0, -1, 0), 0, 6000);
-    const hit = ray.intersectObject(this.tiles.group, true)[0];
-    if (!hit) return;
-    this.root.position.y -= hit.point.y;
+    const ray = new THREE.Raycaster();
+    (ray as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true;
+    const d: number[] = [];
+    for (let i = 0; i < CAL_N; i++)
+      for (let j = 0; j < CAL_N; j++) {
+        const x = -CAL_R + (2 * CAL_R * i) / (CAL_N - 1);
+        const y = -CAL_R + (2 * CAL_R * j) / (CAL_N - 1);
+        if (this.clipPolys.some((p) => inside({ x, y }, p))) continue;
+        ray.set(new THREE.Vector3(x, 2000, -y), new THREE.Vector3(0, -1, 0));
+        ray.far = 6000;
+        const hit = ray.intersectObject(this.tiles.group, true)[0];
+        if (hit) d.push(hit.point.y - this.groundAt(x, y));
+      }
+    if (d.length < 5) return; // too few tiles yet – the next load tries again
+    d.sort((a, b) => a - b);
+    const ground = d[Math.floor(CAL_PCT * (d.length - 1))];
+    this.root.position.y -= ground;
     this.calibrations++;
+    this.onChange();
   }
 
   /** attribution text required by Google (copyright strings of the visible tiles) */
@@ -102,8 +276,21 @@ export class GoogleTiles {
   }
 
   dispose() {
+    if (this.calTimer) clearTimeout(this.calTimer);
+    this.setClip([]);
     this.tiles.dispose();
     this.draco.dispose();
     this.root.removeFromParent();
+    this.fill.removeFromParent();
   }
+}
+
+function inside(p: Point2, poly: Point2[]): boolean {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
 }

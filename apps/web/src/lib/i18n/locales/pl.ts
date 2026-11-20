@@ -3406,6 +3406,24 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu.",
   "The ramp must start at a street, not at a neighbouring plot": "Rampa musi zaczynać się przy ulicy, nie przy działce sąsiedniej",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Rampa nie zaczyna się przy ulicy – wjazd prowadziłby przez działkę sąsiednią. Ustaw ją automatycznie lub przesuń do krawędzi przy ulicy.",
-  "two areas": "dwie strefy"
+  "two areas": "dwie strefy",
+  "Note: past the street middle": "Uwaga: poza osią ulicy",
+  "Note: {n} area(s) reach past the street middle": "Uwaga: {n} pole/pola sięgają poza oś ulicy",
+  "Past the street middle (note)": "Poza osią ulicy (uwaga)",
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Pole sięgające poza oś ulicy jest pokazywane tylko jako uwaga: w zabudowanych ulicach rozstrzyga to zwykle linia zabudowy lub odstępstwo.",
+  "Image size": "Rozmiar obrazu",
+  "{size} · {credits} credits": "{size} · {credits} kredytów",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Pozostało {left} z {limit} darmowych wizualizacji w tym miesiącu · 1K ze znakiem wodnym",
+  "Upgrade for 2K/4K without watermark": "Przejdź na płatny plan, aby uzyskać 2K/4K bez znaku wodnego",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Darmowe wizualizacje są dziś wstrzymane. Spróbuj jutro lub zmień plan.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Wyższe rozdzielczości (2K, 4K) są dostępne w płatnych planach.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Wykorzystano darmowe wizualizacje w tym miesiącu. Przejdź na płatny plan, aby tworzyć kolejne.",
+  "The free render limit for your network has been reached for today.": "Dzisiejszy limit darmowych wizualizacji dla Twojej sieci został osiągnięty.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Użyj stałego adresu e-mail. Adresów jednorazowych nie można używać w PLOTRA.",
+  "Please complete the security check.": "Ukończ weryfikację bezpieczeństwa.",
+  "The security check failed. Please try again.": "Weryfikacja bezpieczeństwa nie powiodła się. Spróbuj ponownie.",
+  "The security check is not reachable right now. Please try again in a moment.": "Weryfikacja bezpieczeństwa jest teraz niedostępna. Spróbuj ponownie za chwilę.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "Nie udało się załadować weryfikacji bezpieczeństwa. Sprawdź połączenie lub wyłącz blokowanie treści.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Z Twojej sieci utworzono dziś zbyt wiele kont. Spróbuj ponownie jutro."
 };
 export default dict;

@@ -27,6 +27,14 @@
   const ws = getWorkspace();
   const client = useQueryClient();
   const renders = createQuery({ queryKey: qk.renders(ws.evaluationId), queryFn: () => renderApi.list(ws.evaluationId) });
+  // Bildgrößen mit Credits; im Gratis-Tarif nur 1K, Monatsdeckel und Wasserzeichen (Dok. 64)
+  const quota = createQuery({ queryKey: qk.renderQuota(), queryFn: () => renderApi.quota() });
+  let size = $state<'1K' | '2K' | '4K' | null>(null);
+  const chosenSize = $derived(size ?? $quota.data?.defaultSize ?? '1K');
+  const sizeCost = $derived($quota.data?.sizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  const freeQuota = $derived($quota.data?.free ?? null);
+  const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
+  const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
 
   let style = $state('photorealistic');
   let advanced = $state(false);
@@ -102,18 +110,25 @@
         contextPhoto,
         floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
         buildingFunctions: functionsPayload(),
+        outputSize: chosenSize,
         ...view.cameraParams()
       });
-      spendCredits(3);
+      spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
     } catch (e) {
       const err = e as ApiError;
-      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      const reason = err.body?.reason;
+      if (err.status === Status.RequiresPlanUpgrade && (reason === 'FREE_RENDERS_USED' || reason === 'RENDER_SIZE_PLAN')) {
+        notify.error(tServer(err.message));
+        openUpgrade(ws.creditTrigger());
+      } else if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else if (err.status === 429 && err.message !== 'The render limit has been reached.') notify.error(tServer(err.message));
       else if (err.status === 429) notify.error(t('The render limit has been reached.'));
       else notify.error(tServer(err.message) || t('Failed to generate the render.'));
     } finally {
       loading = false;
+      client.invalidateQueries({ queryKey: qk.renderQuota() });
     }
   }
 
@@ -184,8 +199,24 @@
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
+  {#if $quota.data}
+    <Select
+      label={t('Image size')}
+      stretch
+      value={chosenSize}
+      onchange={(v: string) => (size = v as '1K' | '2K' | '4K')}
+      options={$quota.data.sizes.map((x) => ({ value: x.size, label: t('{size} · {credits} credits', { size: x.size, credits: x.credits }), disabled: !x.allowed }))}
+    />
+    {#if freeQuota}
+      <p class="env-note">
+        {#if freeQuota.paused}{t('Free renders are paused for today. Please try again tomorrow or upgrade your plan.')}
+        {:else}{t('{left} of {limit} free renders left this month · 1K with watermark', { left: freeLeft ?? 0, limit: freeQuota.limit })}{/if}
+        <button type="button" class="link" onclick={() => openUpgrade(ws.creditTrigger())}>{t('Upgrade for 2K/4K without watermark')}</button>
+      </p>
+    {/if}
+  {/if}
   {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
-  <Button variant="primary" stretch {loading} disabled={ws.readOnly} onclick={generate}>{t('Generate render')}</Button>
+  <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">
@@ -222,6 +253,13 @@
     margin: 0;
     font-size: 0.8rem;
     color: var(--tinte-2);
+  }
+  .env-note .link {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8rem;
+    color: var(--v-600, var(--tinte));
+    text-decoration: underline;
   }
   /* Website-Sprache (18.11.2026): Bilder mit Radius 8 auf Arbeitsfläche, Aufklapper 13/600. */
   .form {

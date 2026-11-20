@@ -119,7 +119,7 @@ export interface RenderImageResult {
 /** Ruft Gemini auf; wirft HttpError mit einer für Nutzer lesbaren Meldung, nie mit Schlüssel oder Rohantwort. */
 export async function generateRenderImage(
   opts: { apiKey: string; model: string; timeoutMs?: number },
-  input: { png: Buffer; photo?: Buffer; prompt: string },
+  input: { png: Buffer; photo?: Buffer; prompt: string; imageSize?: '1K' | '2K' | '4K' },
 ): Promise<RenderImageResult> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
   let res: Response;
@@ -138,7 +138,7 @@ export async function generateRenderImage(
             ],
           },
         ],
-        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '4:3' } },
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '4:3', ...(input.imageSize ? { imageSize: input.imageSize } : {}) } },
       }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 150_000),
     });
