@@ -8,7 +8,7 @@
   import { authStatus, bootstrap } from './lib/stores/session';
   import Toasts from './components/ui/Toasts.svelte';
   import UpgradeModal from './components/layout/UpgradeModal.svelte';
-  import Spinner from './components/ui/Spinner.svelte';
+  import PageLoader from './components/ui/PageLoader.svelte';
   import NotificationBanners from './components/layout/NotificationBanners.svelte';
   import AgreementGate from './pages/auth/AgreementGate.svelte';
   import ProjectLoader from './workspace/ProjectLoader.svelte';
@@ -93,7 +93,8 @@
   {#if ($authStatus === 'agreement' || $authStatus === 'onboarding') && match?.route.access !== 'public'}
     <AgreementGate />
   {:else if blockedByAuth || !Page}
-    <div class="boot"><Spinner size={32} /></div>
+    <!-- beim Start sofort, beim Nachladen einer Seite erst nach kurzer Wartezeit; unter dem Projekt-Ladebild unsichtbar -->
+    <PageLoader delay={$authStatus !== 'loading'} />
   {:else}
     {#key match?.route.path + JSON.stringify(match?.params)}
       <Page params={match?.params ?? {}} />
@@ -105,12 +106,3 @@
   <UpgradeModal />
   <Toasts />
 </QueryClientProvider>
-
-<style>
-  .boot {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-</style>
