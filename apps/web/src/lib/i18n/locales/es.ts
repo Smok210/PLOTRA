@@ -3472,6 +3472,21 @@ const dict: Record<string, string> = {
   "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "En esta área se oculta el modelo Google 3D (por encima de 0,35 m) y se cierra con un suelo plano. No afecta al proyecto, a los indicadores ni a los retranqueos.",
   "With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.": "Con el entorno de Google 3D se usa Premium: Estándar no puede tratar el entorno real.",
   "Material per building": "Material por edificio",
-  "Facade material (other buildings)": "Material de fachada (demás edificios)"
+  "Facade material (other buildings)": "Material de fachada (demás edificios)",
+  "Time of day": "Hora del día",
+  "Afternoon": "Tarde",
+  "Golden hour": "Hora dorada",
+  "Blue hour": "Hora azul",
+  "Night": "Noche",
+  "Season": "Estación",
+  "From the sun date": "Según la fecha del sol",
+  "Light mood": "Ambiente de luz",
+  "Natural": "Natural",
+  "Warm and inviting": "Cálida y acogedora",
+  "Bright and crisp": "Clara y nítida",
+  "Soft and calm": "Suave y tranquila",
+  "Dramatic": "Dramática",
+  "Hazy and atmospheric": "Brumosa y atmosférica",
+  "Fog": "Niebla"
 };
 export default dict;
