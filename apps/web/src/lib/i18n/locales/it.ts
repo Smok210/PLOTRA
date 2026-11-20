@@ -2652,6 +2652,7 @@ const dict: Record<string, string> = {
   "Source": "Fonte",
   "Sources": "Fonti",
   "Sources and licences": "Fonti e licenze",
+  "Sources and notes": "Fonti e note",
   "South": "Sud",
   "Space efficiency: share of the usable floor area in the BGF.": "Efficienza spaziale: quota della superficie utile rispetto alla SLP.",
   "Special area": "Area di intervento",

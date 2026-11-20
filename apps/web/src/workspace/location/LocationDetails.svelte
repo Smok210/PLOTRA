@@ -7,11 +7,12 @@
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
+  import Modal from '../../components/ui/Modal.svelte';
   import SitePanel from '../panels/SitePanel.svelte';
   import SuitabilityPanel from './SuitabilityPanel.svelte';
   import TargetList from './TargetList.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, LAYER_SHEETS, sheetLabel, viewLabel } from '../../lib/workspace/siteMap.svelte';
+  import { siteMap, LAYER_SHEETS, sheetLabel } from '../../lib/workspace/siteMap.svelte';
   import { siteAnalysis, groupLabel, categoryLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
   import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type MapRoute, type TravelMode } from '../../lib/workspace/siteMapTypes';
   import { AIR_RINGS, MAP_GROUP_COLOR, airCounts, routeFor, topUses } from '../../lib/workspace/siteMapDraw';
@@ -150,9 +151,19 @@
     if (body) body.scrollTop = 0;
   });
 
-  const sourcesLine = $derived(
-    (map?.sources ?? []).map((s) => `${s.attribution} · ${s.license}${s.stand ? ` · ${t('Status: {date}', { date: s.stand })}` : ''}`)
-  );
+  /* ---------------- Quellen und Hinweise: ein Dialog für alle drei Reiter (20.11.2026: Quellen nicht mehr in der Spalte) ---------------- */
+  let sourcesOpen = $state(false);
+  const sourceLines = $derived.by(() => {
+    if (!sourcesOpen) return [];
+    const line = (attribution: string, license?: string, stand?: string) => [attribution, license, stand ? t('Status: {date}', { date: stand }) : ''].filter(Boolean).join(' · ');
+    const out: string[] = [];
+    for (const x of map?.sources ?? []) out.push(line(x.attribution, x.license, x.stand));
+    for (const x of siteAnalysis.analysis?.sources ?? []) out.push(line(x.attribution, x.license, x.stand));
+    for (const x of siteAnalysis.analysis?.planning?.bplanSources ?? []) out.push(line(x.attribution, x.license));
+    for (const c of suitability.profile?.subAreas.flatMap((a) => a.criteria) ?? []) if (c.source) out.push(line(c.source.name, undefined, c.source.stand ?? undefined));
+    for (const x of suitability.data?.market?.sources ?? []) out.push(line(x.attribution, x.license, x.stand ?? undefined));
+    return [...new Set(out)];
+  });
 </script>
 
 <!-- eine Zielliste für Erreichbarkeit und Wege (gleiche Zeilen, gleiche Reihenfolge); „Wege“ mit Umweg-Spalte -->
@@ -226,7 +237,6 @@
         <header class="h">
           <!-- Minuten und Tempo im Titel: das Rad rechnet mit kürzeren Zeiten (2 / 4 / 6 min) als zu Fuß (5 / 10 / 15 min) -->
           <h3>{mode === 'walk' ? t('Reachable on foot in {list} min', { list: bands.join(' / ') }) : t('Reachable by bike in {list} min', { list: bands.join(' / ') })}</h3>
-          <small>{t('Destinations along the path network, {speed} km/h', { speed: formatNumber(SPEED_KMH[mode], Number.isInteger(SPEED_KMH[mode]) ? 0 : 1) })}</small>
         </header>
         <div class="stats">
           {#each bands as b, i (b)}
@@ -243,7 +253,6 @@
           </button>
           {#if airOpen}
             <div id="loc-air-table" class="fold-body">
-              <small class="fold-sub">{t('Number of destinations within the radius around the site')}</small>
               <table class="tbl">
                 <thead>
                   <tr><th>{t('Topic')}</th>{#each AIR_RINGS as r (r)}<th class="hk-num">≤ {ringHead(r)}</th>{/each}</tr>
@@ -264,20 +273,13 @@
           {/if}
         </section>
       {:else if siteMap.view === 'routes'}
-        <header class="h">
-          <h3>{t('Nearest destination per topic')}</h3>
-          <small>{mode === 'walk' ? t('Route length, walking time and detour compared with the straight line') : t('Route length, cycling time and detour compared with the straight line')}</small>
-        </header>
+        <header class="h"><h3>{t('Nearest destination per topic')}</h3></header>
         {@render targets(true)}
-        <p class="hint">
-          {t('A large detour points to barriers: rivers, railways, missing crossings.')}
-          {#if detourMany}{detourMany === 1 ? t('One destination is reached only with a detour of 1.5× or more.') : t('{n} destinations are reached only with a detour of 1.5× or more.', { n: detourMany })}{/if}
-        </p>
+        {#if detourMany}
+          <p class="hint">{detourMany === 1 ? t('One destination is reached only with a detour of 1.5× or more.') : t('{n} destinations are reached only with a detour of 1.5× or more.', { n: detourMany })}</p>
+        {/if}
       {:else if siteMap.view === 'network'}
-        <header class="h">
-          <h3>{t('Connection')}</h3>
-          <small>{t('Detected automatically, can be changed')}</small>
-        </header>
+        <header class="h"><h3>{t('Connection')}</h3></header>
         <ul class="finds">
           {#each findings as f, i (i)}
             <li class:muted-row={f.muted}>
@@ -298,10 +300,7 @@
           <p class="hint">{t('Bus routes and line numbers are not in the data basis; only stops are shown.')}</p>
         {/if}
       {:else if siteMap.view === 'layers'}
-        <header class="h">
-          <h3>{t('Layers')}</h3>
-          <small>{t('Order from top to bottom')}</small>
-        </header>
+        <header class="h"><h3>{t('Layers')}</h3></header>
         <div class="checks">
           {#each LAYER_SHEETS as s (s)}
             <Checkbox checked={siteMap.sheets.includes(s)} label={sheetLabel(s)} onchange={() => siteMap.toggleSheet(s)} />
@@ -332,15 +331,22 @@
         </ul>
       {/if}
 
-      <footer class="src">
-        <span class="src-title">{t('Sources')}</span>
-        {#each sourcesLine as l, i (i)}<span>{l}</span>{/each}
-        <span>{t('Routes: own calculation along the path network, walking {walk} km/h, cycling {bike} km/h.', { walk: formatNumber(SPEED_KMH.walk, 1), bike: formatNumber(SPEED_KMH.bike, 0) })}</span>
-        <span>{t('As of {date}', { date: new Date(map.computedAt).toLocaleDateString() })} · {viewLabel(siteMap.view)}</span>
-      </footer>
     {/if}
+    <!-- Quellen, Lizenzen und der Hinweis zur Verbindlichkeit: ein Knopf am Fuß der Spalte statt Fußzeilen in jedem Reiter -->
+    <button type="button" class="src-btn" onclick={() => (sourcesOpen = true)}>{t('Sources and notes')}</button>
   </div>
 </div>
+
+<Modal bind:open={sourcesOpen} title={t('Sources and notes')} width="34rem">
+  <div class="src-dialog">
+    <p>{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
+    <ul>
+      {#each sourceLines as l, i (i)}<li>{l}</li>{/each}
+      <li>{t('Routes: own calculation along the path network, walking {walk} km/h, cycling {bike} km/h.', { walk: formatNumber(SPEED_KMH.walk, 1), bike: formatNumber(SPEED_KMH.bike, 0) })}</li>
+    </ul>
+    {#if map}<p class="src-date">{t('As of {date}', { date: new Date(map.computedAt).toLocaleDateString() })}</p>{/if}
+  </div>
+</Modal>
 
 <style>
   .details {
@@ -419,11 +425,6 @@
     font-weight: 600;
     color: var(--tinte);
     letter-spacing: -0.005em;
-  }
-  .h small {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
-    line-height: 1.4;
   }
   .stats {
     display: grid;
@@ -671,11 +672,6 @@
     gap: 8px;
     align-items: flex-start;
   }
-  .fold-sub {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
-    line-height: 1.4;
-  }
   .card {
     display: flex;
     flex-direction: column;
@@ -728,21 +724,6 @@
     font: 500 12.5px/1.4 var(--font-family-mono);
     color: var(--tinte);
   }
-  .src {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--linie-2);
-    font-size: 11px;
-    line-height: 1.45;
-    color: var(--ui-text-3);
-  }
-  .src-title {
-    font-weight: 600;
-    color: var(--tinte-2);
-  }
   @media (prefers-reduced-motion: reduce) {
     .tab,
     .tab::after,
@@ -751,5 +732,43 @@
     .fold-head :global(svg) {
       transition: none;
     }
+  }
+  .src-btn {
+    align-self: flex-start;
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 11px;
+    color: var(--ui-text-3);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .src-btn:hover {
+    color: var(--tinte);
+  }
+  .src-btn:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  .src-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: var(--ui-fs-1);
+    line-height: 1.5;
+    color: var(--tinte-2);
+  }
+  .src-dialog p {
+    margin: 0;
+  }
+  .src-dialog ul {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow-wrap: anywhere;
+  }
+  .src-date {
+    color: var(--ui-text-3);
   }
 </style>

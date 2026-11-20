@@ -83,6 +83,10 @@ export interface PlanningHit {
   group: string;
   label: string;
   details: { key: string; value: string }[];
+  /** Bebauungsplan: Stand, Lage (ganz / Teilfläche) und Seite des Plans */
+  status?: 'in-force' | 'in-progress';
+  share?: 'site' | 'part';
+  link?: string;
 }
 export interface SiteAnalysis {
   revision: number;
@@ -96,6 +100,8 @@ export interface SiteAnalysis {
     checked: { layerId: string; layerName: string; ok: boolean }[];
     hint: { paragraph: '30' | '34' | '35' | 'unknown'; reason: string };
     noBplanData: boolean;
+    bplanCoverage?: 'complete' | 'partial' | 'none';
+    bplanSources?: { id: string; attribution: string; license: string }[];
   };
   failed: ('accessibility' | 'demography' | 'landValues' | 'planning')[];
   /** noch in Arbeit (Zwischenstand) */

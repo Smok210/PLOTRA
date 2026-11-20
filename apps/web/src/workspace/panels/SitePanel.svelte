@@ -94,7 +94,7 @@
 </script>
 
 <div class="site" data-testid="site-panel">
-  <p class="lead">{t('Location factors of the site from public data. Indicative values – they replace neither an expert opinion nor information from the planning authority.')}</p>
+  {#if !embedded}<p class="lead">{t('Location factors of the site from public data. Indicative values – they replace neither an expert opinion nor information from the planning authority.')}</p>{/if}
 
   {#if st === 'loading' || (st === 'running' && !a)}
     <p class="state"><Spinner size={13} /> {t('Collecting location data… (about 20–60 s)')}</p>
@@ -222,7 +222,7 @@
               {/each}
             </tbody>
           </table>
-          <p class="muted">{t('Census 2022, reference date {date}. Small cells are partly withheld (–).', { date: dem.stand })}</p>
+          {#if !embedded}<p class="muted">{t('Census 2022, reference date {date}. Small cells are partly withheld (–).', { date: dem.stand })}</p>{/if}
         {/if}
       </section>
     {/if}
@@ -241,28 +241,35 @@
             {#each pl.hits as h, i (i)}
               <li>
                 <span class="h-layer">{h.layerName}</span>
-                <span class="h-label">{h.label}</span>
+                {#if h.link}
+                  <a class="h-label link" href={h.link} target="_blank" rel="noopener noreferrer">{h.label} <Icon name="external" size={11} /></a>
+                {:else}
+                  <span class="h-label">{h.label}</span>
+                {/if}
                 {#if h.details.length > 1}
                   <span class="muted">{h.details.filter((d) => d.value !== h.label).slice(0, 3).map((d) => `${d.key}: ${d.value}`).join(' · ')}</span>
                 {/if}
               </li>
             {/each}
           </ul>
-        {:else}
+        {:else if !embedded}
           <p class="muted">{t('No plan or protected area found at the site in: {layers}.', { layers: pl.checked.filter((c) => c.ok).map((c) => c.layerName).join(', ') || '–' })}</p>
         {/if}
-        {#if pl.noBplanData}
+        {#if pl.noBplanData && !embedded}
           <p class="muted">{t('Binding land-use plans are not available state-wide here – ask the municipality.')}</p>
         {/if}
       </section>
     {/if}
 
+    <!-- im Schritt „Standort“ stehen die Quellen im Dialog „Quellen und Hinweise“ der Spalte -->
+    {#if !embedded}
     <footer class="sources">
       <span class="src-title">{t('Sources')}</span>
       {#each a.sources as s (s.id)}
         <span>{s.attribution} · {s.license}{s.stand ? ` · ${t('Status: {date}', { date: s.stand })}` : ''}</span>
       {/each}
     </footer>
+    {/if}
   {/if}
 </div>
 

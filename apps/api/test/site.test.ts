@@ -8,7 +8,9 @@ import { layerImageSize } from '../src/lib/layerImages.js';
 import { parseEsriXml, parseFeatureInfo, parsePlain, wmsPartsOf } from '../src/lib/site/featureInfo.js';
 import { changePerYear, landValueFromBe, landValueFromNw, landValueFromSn, landValuesAt } from '../src/lib/site/landValue.js';
 import { analyseAccessibility, classifyPoi } from '../src/lib/site/poi.js';
-import { planningHint, readableDetails } from '../src/lib/site/planning.js';
+import { planningHint, readableDetails, surroundingBuildings } from '../src/lib/site/planning.js';
+import { bplanProbes, bplansAt, bplanSourcesAt } from '../src/lib/site/bplanSources.js';
+import { parseGml, parseJson } from '../src/lib/site/featureInfo.js';
 import { parseZensusInfo } from '../src/lib/site/zensus.js';
 import { setDatasetYear } from '../src/lib/datasetYears.js';
 import type { SiteDeps } from '../src/lib/site/types.js';
@@ -163,6 +165,61 @@ describe('Planungsrecht: nur ein Hinweis', () => {
     expect(planningHint([hit('a_bp_iv', 'I-201')], false, 12).reason).toContain('§ 33');
     expect(planningHint([], true, 1).paragraph).toBe('35');
     expect(planningHint([], true, 5).paragraph).toBe('unknown');
+    // ohne Gebäudedaten (Projekt gerade angelegt) keine Aussage – nicht „Außenbereich“
+    expect(planningHint([], true, null)).toMatchObject({ paragraph: 'unknown', noBuildingData: true });
+  });
+  it('Gebäude der Umgebung: Abstand zum Grundstücksrand, ohne Daten null', () => {
+    // Grundstück 200 m × 40 m (Ost–West) um den Bezugspunkt; ein Haus 30 m östlich des Rands (130 m vom Schwerpunkt), eins 300 m entfernt
+    const at: [number, number] = [13.7, 51.06];
+    const mx = 1 / (111_195 * Math.cos((51.06 * Math.PI) / 180)), my = 1 / 111_195;
+    const box = (x: number, y: number, w: number, h: number): [number, number][] => [[at[0] + (x - w) * mx, at[1] + (y - h) * my], [at[0] + (x + w) * mx, at[1] + (y - h) * my], [at[0] + (x + w) * mx, at[1] + (y + h) * my], [at[0] + (x - w) * mx, at[1] + (y + h) * my]];
+    const house = (x: number, y: number) => ({ parts: [{ footprints: [[box(x, y, 5, 5)]] }] });
+    const context = [house(130, 0), house(400, 0)];
+    expect(surroundingBuildings(at, context, { plot: box(0, 0, 100, 20) })).toBe(1);
+    expect(surroundingBuildings(at, context)).toBe(0); // ohne Ring: 100 m um den Bezugspunkt
+    expect(surroundingBuildings(at, [])).toBeNull();
+  });
+  it('Bebauungsplan-Dienste: Stand aus den Attributen, Teilfläche, vollständiger Stadtdienst vor dem Landesdienst', async () => {
+    const at: [number, number] = [13.7358, 51.0638];
+    expect(bplanSourcesAt(at).map((s) => s.id)).toEqual(['dd-bplan', 'dd-vbplan', 'sn-rapis-bplan']);
+    expect(bplanSourcesAt([11.57, 48.14])).toEqual([]); // München: kein angebundener Dienst
+    const plot: [number, number][] = [[13.735, 51.0635], [13.7366, 51.0635], [13.7366, 51.0641], [13.735, 51.0641]];
+    expect(bplanProbes(at, plot)).toHaveLength(5);
+    const fc = (props: Record<string, string>[]) => JSON.stringify({ type: 'FeatureCollection', features: props.map((properties) => ({ type: 'Feature', properties })) });
+    let n = 0;
+    const deps = {
+      timeoutMs: 1000,
+      fetch: async (url: string) => {
+        const text = url.includes('NodeId=489')
+          ? // erste Abfrage = Schwerpunkt: Plan im Verfahren; an den Randstellen zusätzlich ein Plan in Kraft
+            fc(n++ === 0 ? [{ name1: 'Neustadt Nr. 47', verf_nr: '3093', plan_stand: 'Öffentliche Auslegung' }] : [{ name1: 'Neustadt Nr. 39', verf_nr: '357 B', plan_stand: 'In Kraft getreten', ab_dat: '11.06.2020 00:00:00', verfahrensartdetail: '§ 30 Abs. 1 BauGB' }])
+          : url.includes('NodeId=759')
+            ? fc([])
+            : '<FeatureInfoResponse><FIELDS NAME="BPlan RAPIS" STATUS="rechtskräftig"/></FeatureInfoResponse>';
+        return { ok: true, status: 200, text: async () => text };
+      },
+    };
+    const r = await bplansAt(deps, at, plot);
+    expect(r.coverage).toBe('complete');
+    expect(r.hits.map((h) => [h.layerId, h.label, h.status, h.share])).toEqual([
+      ['dd-bplan', 'Neustadt Nr. 47 (3093)', 'in-progress', 'site'],
+      ['dd-bplan', 'Neustadt Nr. 39 (357 B)', 'in-force', 'part'],
+    ]);
+    expect(r.hits[1]!.details).toContainEqual({ key: 'in Kraft seit', value: '11.06.2020' });
+    // Auslegung ist kein festgesetzter Plan; der Plan in Kraft erfasst nur einen Teil → Einordnung nach der Umgebung, beides genannt
+    const hint = planningHint(r.hits, false, 19, r.coverage);
+    expect(hint.paragraph).toBe('34');
+    expect(hint.reason).toContain('§ 33');
+    expect(hint.reason).toContain('Teil des Grundstücks');
+    expect(planningHint([{ ...r.hits[1]!, share: 'site' }], false, 19, 'complete').paragraph).toBe('30');
+    // Teilabdeckung: kein Treffer ist keine Aussage
+    expect(planningHint([], false, 19, 'partial').reason).toContain('nicht vollständig');
+  });
+  it('Antwortformate: leere FeatureCollection ohne features (deegree), GML-FeatureCollection (Thüringen)', () => {
+    expect(parseJson('{ "type": "FeatureCollection" }')).toEqual([]);
+    const gml = '<wfs:FeatureCollection xmlns:kommunal="k"><gml:featureMember><kommunal:komm_bp><kommunal:Name>Wohnquartier Nord</kommunal:Name><kommunal:Rechtsstand_Beschreibung>Inkraftgetreten</kommunal:Rechtsstand_Beschreibung><kommunal:geom><gml:Polygon><gml:posList>1 2 3 4</gml:posList></gml:Polygon></kommunal:geom></kommunal:komm_bp></gml:featureMember></wfs:FeatureCollection>';
+    expect(parseGml(gml)).toEqual([{ layer: '', properties: { Name: 'Wohnquartier Nord', Rechtsstand_Beschreibung: 'Inkraftgetreten' } }]);
+    expect(parseGml('<wfs:FeatureCollection></wfs:FeatureCollection>')).toEqual([]);
   });
   it('lesbare Eigenschaften ohne technische Felder', () => {
     expect(readableDetails({ OBJECTID: '1', Shape: 'Polygon', planname: 'I-200', url: 'https://x', festsetzung: 'WA' }).map((d) => d.key)).toEqual(['planname', 'festsetzung']);
