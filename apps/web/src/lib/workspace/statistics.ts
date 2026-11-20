@@ -1,7 +1,7 @@
 // Client-Kennzahlen. Detaillierte Gebäude: Summen aus meshDatas-Properties;
 // basic/volume: Client-Formeln. Ohne meshDatas (Server entfernt sie beim Speichern) → Näherung aus Blöcken.
 import type { BuildingObject, PlotraObject, MeshData, Point2, ZoneObject } from '../types';
-import { groundParkingLayout, plannedGarageLayout } from './parkingLayout';
+import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
 import { t } from '../i18n/index.svelte';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
 
@@ -174,7 +174,7 @@ function objArea(o: PlotraObject): number {
   return polygonArea(footprintPolygon(o.footprint));
 }
 
-function parkingSpots(o: PlotraObject, filter?: (pt: Point2) => boolean): number {
+function parkingSpots(o: PlotraObject, objects: readonly PlotraObject[], filter?: (pt: Point2) => boolean): number {
   if (o.type !== 'parking') return 0;
   const area = objArea(o);
   const per = Number(o.properties.areaPerParkingSpot ?? 25);
@@ -184,8 +184,9 @@ function parkingSpots(o: PlotraObject, filter?: (pt: Point2) => boolean): number
     return filter ? l.spotCenters.filter((c) => filter(c)).length : l.spotCount;
   }
   // a garage planned by the generator counts the spots of its layout per level (recomputed, so edits of the
-  // garage outline update the count)
-  if (o.properties.garage) return plannedGarageLayout(o).spots.length * Number(o.properties.numberOfStoreys ?? 1);
+  // garage outline update the count); the 1st basement without the cellar zone of the buildings above (= UG plan)
+  const gl = o.properties.garage ? plannedGarageLevels(o, objects) : null;
+  if (gl) return gl.spots;
   return per <= 0 ? 0 : (area / per) * Number(o.properties.numberOfStoreys ?? 1); // DK – keine Rundung
 }
 
@@ -202,7 +203,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     if (o.properties?.isVisible === false) continue;
     // ground parking in a zone: its spots inside the zone count, regardless of the centroid
     if (filter && o.type === 'parking' && o.properties.type === 'ground-parking') {
-      const n = parkingSpots(o, filter);
+      const n = parkingSpots(o, objects, filter);
       if (n > 0) {
         spots += n;
         required += Number(o.properties.requiredSpots ?? 0);
@@ -233,7 +234,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       road += fp.type === 'polyline' ? polylineLength(fp.points) * fp.width : polygonArea(fp.polygon); // dgt
     } else if (o.type === 'parking') {
       parking += objArea(o);
-      spots += parkingSpots(o);
+      spots += parkingSpots(o, objects);
       required += Number(o.properties.requiredSpots ?? 0);
     }
   }

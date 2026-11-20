@@ -356,14 +356,19 @@ export function convexParts(poly: V[], aisle: number, depth = 0): V[][] {
   return parts.flatMap((p) => convexParts(p, aisle, depth + 1));
 }
 
-/** layout of one garage level (all in one frame) */
-export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps): GarageLayout {
+/**
+ * layout of one garage level (all in one frame)
+ * @param obstacles further convex rectangles on this level, treated like cores (no spot on them, no access aisle into
+ *   them, a drive ring where one stands in an aisle) – the cellar zone of the 1st basement (basement.ts)
+ */
+export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][] = []): GarageLayout {
   const { w, d, a } = gp(props);
   const P = ensureCCW(outline);
   const zones = ramp && ramp.length === 4 ? rampZones(ramp, a) : null;
   const rampBlock = zones ? [zones.occupied, ...zones.maneuvering] : [];
-  const coreSolid = cores.map((c) => grow(ensureCCW(c), 0.3));
-  const coreRing = cores.map((c) => grow(ensureCCW(c), a));
+  const solids = obstacles.length ? [...cores, ...obstacles.filter((o) => o.length === 4)] : cores;
+  const coreSolid = solids.map((c, i) => (i < cores.length ? grow(ensureCCW(c), 0.3) : ensureCCW(c)));
+  const coreRing = solids.map((c) => grow(ensureCCW(c), a));
   const spots: V[][] = [];
   /** a spot is free of the cores, of the ring around cores standing in an aisle and of the ramp zones, and its access aisle runs into neither a core nor the ramp */
   const ok = (s: V[], rings: V[][]) => {
@@ -382,7 +387,7 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
     const pts = [...c, mul(c.reduce((s0, p) => add(s0, p), { x: 0, y: 0 }), 1 / c.length)];
     return pts.some((p) => inRegion(p, perimeterLines) && !inRegion(p, islands));
   };
-  const baseRings = coreRing.filter((_, i) => inPerimeterAisle(cores[i]));
+  const baseRings = coreRing.filter((_, i) => inPerimeterAisle(solids[i]));
 
   // perimeter rows: fronts on the outline inset by the spot depth, spots outwards to the wall
   const perimeter: V[][] = [];

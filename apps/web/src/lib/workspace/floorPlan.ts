@@ -5,9 +5,10 @@
 //    Aufenthaltsräume an der Fassade, Nasszone/Flur an der Kernseite, Raumprogramm nach Wohnungstyp,
 //    Prüfung von Mindestbreiten und -flächen. Ohne Möblierung, ohne Fenster-Geometrie.
 import type { BuildingObject } from '../types';
+import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
 
-export type P = [number, number];
-export type Ring = P[];
+// Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
+export { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring };
 
 export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null };
 
@@ -38,148 +39,10 @@ export interface FloorPlan {
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
-const EPS = 0.02;
 /** the subset of the engine's MeshData read here (web types keep these fields optional) */
 interface MD {
   properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number };
   mesh: { positions: number[]; indices: number[] };
-}
-
-/** bottom face triangles (all three vertices at the mesh's lowest z) projected to XY */
-export function bottomTriangles(positions: number[], indices: number[]): P[][] {
-  let zmin = Infinity;
-  for (let i = 2; i < positions.length; i += 3) zmin = Math.min(zmin, positions[i]);
-  const out: P[][] = [];
-  for (let i = 0; i + 2 < indices.length; i += 3) {
-    const tri = [indices[i], indices[i + 1], indices[i + 2]];
-    if (tri.every((k) => Math.abs(positions[k * 3 + 2] - zmin) < EPS)) out.push(tri.map((k) => [positions[k * 3], positions[k * 3 + 1]] as P));
-  }
-  return out;
-}
-
-/** T-junction tolerance (m): the engine rounds to mm – a vertex this close to an edge lies on it */
-const T_EPS = 0.004;
-const mmKey = (p: P) => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
-
-/**
- * Outer boundary loops of a triangle set, collinear points removed.
- * Directed edges: every triangle is turned counter-clockwise, an edge inside the set occurs once in each direction
- * and cancels – the diagonal of a box face as well as the seam between two touching boxes. Edges are split at
- * T-junctions first (an L-shaped unit has corners on the edge of the neighbouring box; Nutzer 11.11.2026: eine
- * Wohnung = ein Umriss). Undirected counting split the diagonals of thin boxes (wall bridges of 0,1–0,2 m) at nearby
- * corners as well, a real boundary edge then counted three times and vanished – the outline fell apart or jumped
- * diagonally (Nutzer 11.11.2026 „zerschnittene Wohnungen“). Where two parts only touch at a corner, the walk takes
- * the sharpest left turn, so every loop stays simple.
- */
-export function boundaryRings(tris: P[][]): Ring[] {
-  const verts = new Map<string, P>();
-  for (const t of tris) for (const p of t) if (!verts.has(mmKey(p))) verts.set(mmKey(p), p);
-  const vlist = [...verts.values()];
-  const split = (a: P, b: P): P[] => {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const l2 = dx * dx + dy * dy;
-    if (l2 < 1e-9) return [a, b];
-    const inner: { t: number; p: P }[] = [];
-    for (const p of vlist) {
-      const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
-      if (t <= 1e-6 || t >= 1 - 1e-6) continue;
-      const qx = a[0] + t * dx, qy = a[1] + t * dy;
-      if (Math.hypot(p[0] - qx, p[1] - qy) < T_EPS) inner.push({ t, p });
-    }
-    inner.sort((x, y) => x.t - y.t);
-    return [a, ...inner.map((x) => x.p), b];
-  };
-  // net count per undirected segment: +1 for a→b (a < b by key), −1 for b→a
-  const net = new Map<string, { a: P; b: P; n: number }>();
-  for (const t0 of tris) {
-    const area2 = (t0[1][0] - t0[0][0]) * (t0[2][1] - t0[0][1]) - (t0[1][1] - t0[0][1]) * (t0[2][0] - t0[0][0]);
-    if (Math.abs(area2) < 1e-9) continue;
-    const t = area2 > 0 ? t0 : [t0[0], t0[2], t0[1]];
-    for (let i = 0; i < 3; i++) {
-      const pts = split(t[i], t[(i + 1) % 3]);
-      for (let j = 0; j + 1 < pts.length; j++) {
-        const ka = mmKey(pts[j]);
-        const kb = mmKey(pts[j + 1]);
-        if (ka === kb) continue;
-        const fwd = ka < kb;
-        const k = fwd ? `${ka}|${kb}` : `${kb}|${ka}`;
-        const e = net.get(k) ?? net.set(k, { a: verts.get(fwd ? ka : kb)!, b: verts.get(fwd ? kb : ka)!, n: 0 }).get(k)!;
-        e.n += fwd ? 1 : -1;
-      }
-    }
-  }
-  // directed boundary edges (interior on the left)
-  const out = new Map<string, P[]>();
-  let left = 0;
-  for (const { a, b, n } of net.values()) {
-    if (n === 0) continue;
-    const [p, q] = n > 0 ? [a, b] : [b, a];
-    (out.get(mmKey(p)) ?? out.set(mmKey(p), []).get(mmKey(p))!).push(q);
-    left++;
-  }
-  const rings: Ring[] = [];
-  const take = (from: P, to: P) => {
-    const l = out.get(mmKey(from))!;
-    l.splice(l.indexOf(to), 1);
-    left--;
-  };
-  let guard = 0;
-  while (left > 0 && guard++ < 100000) {
-    const startK = [...out.keys()].find((k) => out.get(k)!.length > 0);
-    if (!startK) break;
-    const start = verts.get(startK)!;
-    let prev = start;
-    let cur = out.get(startK)![0]!;
-    take(prev, cur);
-    const ring: P[] = [start];
-    let steps = 0;
-    while (mmKey(cur) !== startK && steps++ < 100000) {
-      ring.push(cur);
-      const cands = out.get(mmKey(cur)) ?? [];
-      if (!cands.length) break;
-      // sharpest left turn relative to the incoming direction
-      const din = Math.atan2(cur[1] - prev[1], cur[0] - prev[0]);
-      let best = cands[0]!;
-      let bestTurn = -Infinity;
-      for (const c of cands) {
-        let turn = Math.atan2(c[1] - cur[1], c[0] - cur[0]) - din;
-        while (turn <= -Math.PI) turn += 2 * Math.PI;
-        while (turn > Math.PI) turn -= 2 * Math.PI;
-        if (turn > bestTurn) {
-          bestTurn = turn;
-          best = c;
-        }
-      }
-      take(cur, best);
-      prev = cur;
-      cur = best;
-    }
-    if (ring.length >= 3) rings.push(simplify(ring));
-  }
-  return rings.filter((r) => r.length >= 3);
-}
-
-function simplify(r: Ring): Ring {
-  const out: Ring = [];
-  for (let i = 0; i < r.length; i++) {
-    const a = r[(i - 1 + r.length) % r.length];
-    const b = r[i];
-    const c = r[(i + 1) % r.length];
-    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
-    if (len > 1e-9 && Math.abs(cross) / len > 1e-3) out.push(b);
-  }
-  return out;
-}
-
-export function ringArea(r: Ring): number {
-  let a = 0;
-  for (let i = 0; i < r.length; i++) {
-    const p = r[i];
-    const q = r[(i + 1) % r.length];
-    a += p[0] * q[1] - q[0] * p[1];
-  }
-  return a / 2;
 }
 
 /**
@@ -222,16 +85,6 @@ export function labelPoint(r: Ring): P {
     step /= 4;
   }
   return best;
-}
-
-export function pointInRing(p: P, r: Ring): boolean {
-  let inside = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i];
-    const [xj, yj] = r[j];
-    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 /** number of apartment floors of a detailed building (0 when it has no unit division) */

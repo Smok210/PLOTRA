@@ -132,4 +132,55 @@ describe('Selbstblockade des Generators', () => {
     expect(Math.abs(r.far - 3)).toBeLessThan(0.15);
     expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
   });
+
+  // Regler (20.11.2026): „Überbauung“ ging nicht in die Ziehung der Variante ein, der Hochpunkt entstand nur, wo sich
+  // sonst nichts ändern musste. Jeder Lauf mit eigenem Seed und Variation wie in der App.
+  const runs = (inputs: Record<string, unknown>, n = 6) =>
+    Array.from({ length: n }, (_, s) => {
+      const z0 = makeZone(NEUSTADT, 35.52);
+      const zone = { ...z0, properties: { ...z0.properties, streetHalfWidths: [8.3, 8.3, 8.4, 8.4, 20, 12.2, 0] } } as typeof z0;
+      const result = generateOnParcel({ generativeZone: zone, inputs: { ...SETBACKS, ...inputs }, plotraObjects: [], seed: (s + 1) * 104729, variation: 0.12 });
+      const buildings = result.plotraObjects.filter((o): o is Building => o.type === 'building');
+      const stat = (name: string) => computeStatistics(result.plotraObjects, polygonArea(NEUSTADT)).find((x) => x.name === name)?.value ?? 0;
+      const floors = buildings.flatMap((b) => (b.detailing.type === 'detailed' ? b.detailing.blocks.map((bl) => bl.numberOfFloors) : []));
+      const footprint = buildings.reduce((a, b) => a + (b.detailing.type === 'detailed' ? b.detailing.blocks.reduce((t, bl) => t + bl.centerline.slice(1).reduce((l, p, j) => l + Math.hypot(p.x - bl.centerline[j].x, p.y - bl.centerline[j].y), 0) * (b.footprint as { width: number }).width, 0) : 0), 0);
+      return { zone, result, buildings, floors, far: stat('FLOOR_AREA_RATIO'), grz: footprint / polygonArea(NEUSTADT) };
+    });
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  it('Überbauung, Ziel erreichbar (GFZ 3, 5–12 G): wenig → schlank und hoch, viel → flächig und niedrig, Ziel bleibt', () => {
+    const low = runs({ targetFloorAreaRatio: 3, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 12, coverage: 0, heightAccent: 0 });
+    const high = runs({ targetFloorAreaRatio: 3, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 12, coverage: 1, heightAccent: 0 });
+    expect(mean(high.map((r) => r.grz))).toBeGreaterThan(mean(low.map((r) => r.grz)) + 0.2);
+    expect(mean(low.map((r) => Math.max(...r.floors)))).toBeGreaterThan(mean(high.map((r) => Math.max(...r.floors))) + 3);
+    for (const r of [...low, ...high]) {
+      // bei „viel“ darf der flächige Block mit den Mindestgeschossen das Ziel um bis zu 10 % übertreffen
+      expect(Math.abs(r.far - 3)).toBeLessThan(0.35);
+      expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
+    }
+  });
+
+  it('Überbauung, Ziel bewusst zu hoch (GFZ 4, 5–9 G): bei „viel“ der flächige Block statt des U mit durchgehend 9 Geschossen', () => {
+    const low = runs({ targetFloorAreaRatio: 4, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 9, coverage: 0, heightAccent: 0 }, 3);
+    const high = runs({ targetFloorAreaRatio: 4, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 9, coverage: 1, heightAccent: 0 }, 3);
+    expect(mean(high.map((r) => r.grz))).toBeGreaterThan(mean(low.map((r) => r.grz)) + 0.1);
+    expect(mean(high.map((r) => mean(r.floors)))).toBeLessThan(mean(low.map((r) => mean(r.floors))) - 1.5);
+    // der Tausch kostet höchstens ein Viertel der Fläche des Maximums
+    expect(mean(high.map((r) => r.far))).toBeGreaterThan(0.75 * mean(low.map((r) => r.far)));
+    for (const r of [...low, ...high]) expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
+  });
+
+  it('Höhenakzent (GFZ 2,5, 4–7 G): ohne keiner, bei voller Stärke in den meisten Läufen ein Hochpunkt; Fläche und Abstandsflächen bleiben', () => {
+    const base = { targetFloorAreaRatio: 2.5, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7 };
+    const highPoint = (r: ReturnType<typeof runs>[number]) => r.result.messages.some((m) => /High point/.test(m.message));
+    const none = runs({ ...base, heightAccent: 0 }, 8);
+    const full = runs({ ...base, heightAccent: 1 }, 8);
+    expect(none.filter(highPoint).length).toBe(0);
+    expect(full.filter(highPoint).length).toBeGreaterThanOrEqual(5);
+    for (const r of full) {
+      expect(Math.abs(r.far - 2.5)).toBeLessThan(0.3);
+      expect(Math.max(...r.floors)).toBeLessThanOrEqual(7);
+      expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
+    }
+  });
 });

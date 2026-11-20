@@ -26,6 +26,10 @@
       "types": "./dist/garage.d.ts",
       "import": "./dist/garage.js"
     },
+    "./basement": {
+      "types": "./dist/basement.d.ts",
+      "import": "./dist/basement.js"
+    },
     "./sun": {
       "types": "./dist/environment/sun.d.ts",
       "import": "./dist/environment/sun.js"
