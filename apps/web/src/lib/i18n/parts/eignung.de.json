@@ -202,5 +202,19 @@
  "adjusted weighting": "angepasste Gewichtung",
  "Adjust weights": "Gewichte anpassen",
  "Restore default": "Standard wiederherstellen",
- "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Gewichte werden je Ebene auf 100 normiert; für die Kriterien einen Teilbereich aufklappen. Gewichte heben keine Ausschlussgründe auf."
+ "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Gewichte werden je Ebene auf 100 normiert; für die Kriterien einen Teilbereich aufklappen. Gewichte heben keine Ausschlussgründe auf.",
+ "Market": "Markt",
+ "figures without score": "Kennzahlen ohne Note",
+ "Standard land value": "Bodenrichtwert",
+ "Net cold rent": "Nettokaltmiete",
+ "Vacancy rate": "Leerstandsquote",
+ "Market-active vacancy": "Marktaktiver Leerstand",
+ "Owner-occupier rate": "Eigentümerquote",
+ "Living space per flat": "Wohnfläche je Wohnung",
+ "data services switched off": "Datendienste abgeschaltet",
+ "{pct} per year since {year}": "{pct} pro Jahr seit {year}",
+ "above the 10 km area": "über dem 10-km-Umfeld",
+ "below the 10 km area": "unter dem 10-km-Umfeld",
+ "about the same as the 10 km area": "etwa wie das 10-km-Umfeld",
+ "Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.": "Zensus-2022-Gitterzellen; Deutschland: Nettokaltmiete {v} €/m². Nicht Teil der Noten."
 }

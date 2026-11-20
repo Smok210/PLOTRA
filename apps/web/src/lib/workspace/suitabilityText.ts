@@ -3,7 +3,7 @@
 import { t } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { categoryLabel, formatDistance } from './siteAnalysis.svelte';
-import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfile, SuitabilityProfileId } from './suitabilityTypes';
+import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MarketFigure, MarketFigureId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfile, SuitabilityProfileId } from './suitabilityTypes';
 
 export function profileLabel(p: SuitabilityProfileId): string {
   return { family: t('Residential – family'), compact: t('Residential – compact'), senior: t('Residential – seniors'), office: t('Office / commercial'), mixed: t('Mixed use') }[p];
@@ -433,4 +433,94 @@ export function blockText(blocks: SuitabilityBlock[]): string {
 /** Punkte mit einer Nachkommastelle, ganze ohne */
 export function pointsText(v: number): string {
   return formatNumber(v, Number.isInteger(v) ? 0 : 1);
+}
+
+/* ---------------- Markt (Konzept §4.6, Entscheidung D: Kennzahlen ohne Note) ---------------- */
+
+export function marketLabel(id: MarketFigureId): string {
+  return {
+    land_value: t('Standard land value'),
+    rent: t('Net cold rent'),
+    vacancy: t('Vacancy rate'),
+    market_vacancy: t('Market-active vacancy'),
+    owner_share: t('Owner-occupier rate'),
+    flat_size: t('Living space per flat'),
+  }[id];
+}
+
+/** Zahl mit Einheit; null = „–“ */
+export function marketNumber(f: Pick<MarketFigure, 'id' | 'unit'>, v: number | null | undefined): string {
+  if (v === null || v === undefined) return '–';
+  if (f.unit === 'share') return `${formatNumber(v * 100, 1)} %`;
+  if (f.unit === 'sqm') return `${formatNumber(v, 0)} m²`;
+  return `${formatNumber(v, f.id === 'land_value' ? 0 : 2)} €/m²`;
+}
+
+/** Einheit für die Spaltenköpfe der Tabelle (Zahlen ohne Einheit, damit vier Spalten in Reiter und Blatt passen) */
+export function marketUnit(f: Pick<MarketFigure, 'unit'>): string {
+  return f.unit === 'share' ? '%' : f.unit === 'sqm' ? 'm²' : '€/m²';
+}
+
+/** Zahl ohne Einheit; null = „–“ */
+export function marketPlain(f: Pick<MarketFigure, 'id' | 'unit'>, v: number | null | undefined): string {
+  if (v === null || v === undefined) return '–';
+  if (f.unit === 'share') return formatNumber(v * 100, 1);
+  if (f.unit === 'sqm') return formatNumber(v, 0);
+  return formatNumber(v, f.id === 'land_value' ? 0 : 2);
+}
+
+/** Wert am Grundstück bzw. Grund, warum er fehlt */
+export function marketValue(f: MarketFigure): string {
+  if (f.missing) return f.missing === 'service-off' ? t('data services switched off') : missingLabel(f.missing);
+  return marketNumber(f, f.value);
+}
+
+/**
+ * Neutrale Einordnung ohne Note: Viertel (1 km, sonst Grundstück) gegen die 10-km-Umgebung; ±5 % gelten als „etwa wie“.
+ * Bodenrichtwert: mittlere Änderung je Jahr seit dem ersten Wert der Reihe.
+ */
+export function marketHint(f: MarketFigure): string {
+  if (f.id === 'land_value') {
+    const ch = f.note?.changePa;
+    if (typeof ch !== 'number' || f.note?.since === undefined) return '';
+    return t('{pct} per year since {year}', { pct: `${ch >= 0 ? '+' : '−'}${formatNumber(Math.abs(ch) * 100, 1)} %`, year: String(f.note.since) });
+  }
+  const own = f.km ?? f.value;
+  const ref = f.compare.find((c) => c.level === 'region')?.value;
+  if (own === null || own === undefined || ref === undefined || !(ref > 0)) return '';
+  const r = own / ref;
+  return r > 1.05 ? t('above the 10 km area') : r < 0.95 ? t('below the 10 km area') : t('about the same as the 10 km area');
+}
+
+export function marketCompare(f: MarketFigure, level: 'region' | 'germany'): number | undefined {
+  return f.compare.find((c) => c.level === level)?.value;
+}
+
+/** Hinweise, die in der kurzen Quellenangabe bleiben müssen (Lizenz, Urheber, „nicht angebunden“) */
+const SOURCE_KEEP = /CC BY|ODbL|Lizenz|licen|Daten:|©|nicht|not /i;
+
+/**
+ * Kurzname einer Quelle für das Berichtsblatt: ohne Erläuterung nach „ – “, ohne erläuternde Zusätze nach Komma (auf oberster
+ * Klammerebene) und ohne lange Klammern; Lizenz- und Urheberhinweise (CC BY 4.0, „Daten: DELFI e.V.“) und „nicht angebunden“ bleiben.
+ */
+export function shortSourceName(name: string): string {
+  const base = name.split(' – ')[0]!.trim();
+  const segs: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (let i = 0; i < base.length; i++) {
+    const ch = base[i]!;
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (depth === 0 && ch === ',' && base[i + 1] === ' ') {
+      segs.push(cur.trim());
+      cur = '';
+      i++;
+      continue;
+    }
+    cur += ch;
+  }
+  segs.push(cur.trim());
+  const first = segs[0]!.replace(/\s*\(([^()]*)\)/g, (m, inner: string) => (inner.length <= 24 || SOURCE_KEEP.test(inner) ? m : '')).trim();
+  return [first, ...segs.slice(1).filter((x) => SOURCE_KEEP.test(x))].filter(Boolean).join(', ');
 }

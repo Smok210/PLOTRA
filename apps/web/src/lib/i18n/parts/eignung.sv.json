@@ -202,5 +202,19 @@
  "adjusted weighting": "anpassad viktning",
  "Adjust weights": "Anpassa vikter",
  "Restore default": "Återställ standard",
- "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Vikterna normeras till 100 per nivå; fäll ut ett delområde för dess kriterier. Vikter häver inga uteslutningsgrunder."
+ "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Vikterna normeras till 100 per nivå; fäll ut ett delområde för dess kriterier. Vikter häver inga uteslutningsgrunder.",
+ "Market": "Marknad",
+ "figures without score": "nyckeltal utan poäng",
+ "Standard land value": "Riktvärde för mark",
+ "Net cold rent": "Nettohyra",
+ "Vacancy rate": "Vakansgrad",
+ "Market-active vacancy": "Marknadsaktiv vakans",
+ "Owner-occupier rate": "Andel ägarboende",
+ "Living space per flat": "Bostadsyta per lägenhet",
+ "data services switched off": "datatjänster avstängda",
+ "{pct} per year since {year}": "{pct} per år sedan {year}",
+ "above the 10 km area": "över 10 km-området",
+ "below the 10 km area": "under 10 km-området",
+ "about the same as the 10 km area": "ungefär som 10 km-området",
+ "Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.": "Rutor från folkräkningen 2022; Tyskland: nettohyra {v} €/m². Ingår inte i poängen."
 }

@@ -10,6 +10,8 @@
 // Stufe 5 (ohne Markt – der braucht eine lizenzierte Quelle): Profile „Büro / Gewerbe“ und „Mischnutzung“, Gastronomie, Steigung auf
 // den Alltagswegen (Senioren), Straßenanbindung und Erdgeschoss-Frequenz; Gewichte je Projekt und Profil änderbar (Entscheidung B,
 // Kennzeichnung „angepasste Gewichtung“ in Reiter und Bericht).
+// Markt (Entscheidung D, Nutzerentscheidung 19.11.: zunächst nur kostenlose Quellen): Kennzahlen ohne Note, nicht in der Gewichtung –
+// Bodenrichtwert (BORIS) und Zensus 2022 (Nettokaltmiete, Leerstand, Eigentümerquote, Wohnungsgröße) mit Vergleichswerten.
 //
 // Der Server rechnet alle Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
 // (Kennungen statt Sätze), nur Quellennamen kommen als Eigennamen vom Server.
@@ -323,7 +325,58 @@ export interface SuitabilityResponse {
   checklist: SuitabilityChecklistItem[];
   /** Berichtsblatt „Eignungsprofil“ in den Präsentationsblättern (am Projekt, für alle gleich) */
   report: boolean;
+  /** Markt-Kennzahlen ohne Note (fehlt ohne Grundstück) */
+  market?: SuitabilityMarket;
   computedAt: string;
+}
+
+/* ---------------- Markt (Konzept §4.6, Entscheidung D: Kennzahlen ohne Note) ---------------- */
+
+/** Bodenrichtwert · Nettokaltmiete · Leerstandsquote · marktaktive Leerstandsquote · Eigentümerquote · Wohnfläche je Wohnung */
+export type MarketFigureId = 'land_value' | 'rent' | 'vacancy' | 'market_vacancy' | 'owner_share' | 'flat_size';
+export const MARKET_FIGURE_IDS: readonly MarketFigureId[] = ['land_value', 'rent', 'vacancy', 'market_vacancy', 'owner_share', 'flat_size'];
+
+/** eur_sqm: €/m² · share: Anteil 0–1 · sqm: m² */
+export type MarketUnit = 'eur_sqm' | 'share' | 'sqm';
+
+/**
+ * Vergleichswert: region = 10-km-Gitterzelle des Zensus um das Grundstück (Gemeinde- und Kreiswerte gibt es frei nur nach Anmeldung,
+ * siehe Konzept §4.6) · germany = Bundeswert (nur, wo veröffentlicht und geprüft)
+ */
+export interface MarketCompare {
+  level: 'region' | 'germany';
+  value: number;
+}
+
+/**
+ * Kennzahl ohne Note. Zensus: `value` = 100-m-Zelle des Grundstücks, `km` = 1-km-Zelle (Viertel); geheimgehaltene oder leere Zellen
+ * fehlen (null), nicht 0. Bodenrichtwert: `value` = Zone am Grundstück, Zusatz in `note` (year, changePa – mittlere Änderung je Jahr
+ * 0–1 –, use, zone). `missing`, wenn weder Grundstück noch Viertel einen Wert haben.
+ */
+export interface MarketFigure {
+  id: MarketFigureId;
+  unit: MarketUnit;
+  value: number | null;
+  km?: number | null;
+  compare: MarketCompare[];
+  missing?: MissingReason;
+  source: CriterionSource | null;
+  note?: Record<string, string | number>;
+}
+
+/** Quelle mit Lizenz für die Namensnennung (Reiter und Bericht) */
+export interface MarketSource {
+  id: string;
+  name: string;
+  attribution: string;
+  license: string;
+  stand?: string;
+  url?: string;
+}
+
+export interface SuitabilityMarket {
+  figures: MarketFigure[];
+  sources: MarketSource[];
 }
 
 export interface SuitabilityProfileBody {

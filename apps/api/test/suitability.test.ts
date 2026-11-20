@@ -16,6 +16,8 @@ import type { OsmElement } from '../src/lib/site/poi.js';
 import { cachedSiteAnalysis, SITE_REVISION, sitePoint } from '../src/lib/site/index.js';
 import { noiseForPlot, plotNoiseOf, quietSamplePoints, quietSide, setSiteEnvironmentDepsOverride } from '../src/lib/site/siteEnvironment.js';
 import { setSiteMapDepsOverride } from '../src/lib/site/siteMap.js';
+import { setMarketDepsOverride } from '../src/lib/site/market.js';
+import { fakeMarketFetch } from './fixtures/market.js';
 import {
   checklistItems,
   computeProfile,
@@ -638,6 +640,7 @@ describe('API /api/suitability', () => {
     ctx.db.prepare('UPDATE projects SET property = ? WHERE id = ?').run(JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...PLOT, PLOT[0]]] }, properties: {} }), projectId);
     setSiteMapDepsOverride({ planFeatures: () => town().raw, osmElements: () => ({ elements: town().elements }), stamp: () => 'A' });
     setSiteEnvironmentDepsOverride({ fetch: fakeEnvFetch, timeoutMs: 2000 });
+    setMarketDepsOverride({ fetch: fakeMarketFetch, timeoutMs: 2000 });
     // Standortanalyse mit beantworteten Schutzgebiets-Ebenen (ohne Dienste: offlineLayers)
     const p = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string };
     const at = sitePoint(p)!;
@@ -649,6 +652,7 @@ describe('API /api/suitability', () => {
   afterAll(() => {
     setSiteMapDepsOverride(undefined);
     setSiteEnvironmentDepsOverride(undefined);
+    setMarketDepsOverride(undefined);
     closeContext(ctx);
     fs.rmSync(filesDir, { recursive: true, force: true });
   });
@@ -682,6 +686,11 @@ describe('API /api/suitability', () => {
     expect(crit(fam, 'transit_frequency')).toMatchObject({ score: null, missing: 'no-timetable' });
     expect(['no-crossing-data', 'no-answer']).toContain(crit(fam, 'school_route').missing);
     expect(crit(fam, 'sun_march')).toMatchObject({ score: null, missing: 'no-buildings' });
+    // Markt (Entscheidung D): Kennzahlen ohne Note aus den Zensus-Zellen; Bodenrichtwert fehlt in der eingespielten Analyse – benannt
+    expect(r.market?.figures.find((f) => f.id === 'rent')).toMatchObject({ value: 6.36, km: 10.66, compare: [{ level: 'region', value: 7.2 }, { level: 'germany', value: 7.28 }] });
+    expect(r.market?.figures.find((f) => f.id === 'land_value')).toMatchObject({ value: null, missing: 'service-failed' });
+    expect(r.market?.sources.map((s) => s.id)).toEqual(['zensus2022']);
+    expect(JSON.stringify(r.profiles)).not.toMatch(/land_value|owner_share/);
   });
 
   it('PUT marks: geprüft hebt die Sperre auf (je Variante), zurücknehmen sperrt wieder', async () => {

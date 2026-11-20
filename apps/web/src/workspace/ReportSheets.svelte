@@ -41,7 +41,7 @@
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, marketCompare, marketLabel, marketPlain, marketUnit, marketValue, pointsText, profileLabel, shortSourceName, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -220,16 +220,25 @@
   const suitCols = $derived(suit ? [suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment'), suit.subAreas.filter((a) => a.id === 'risks' || a.id === 'planning')] : []);
   /** Quellen: jede einmal, mit Stand */
   const suitSources = $derived.by(() => {
-    // auf dem Blatt nur der Anbieter ohne Erläuterung nach „ – “ (Klammern bleiben: Lizenzhinweise wie CC BY 4.0), je Anbieter
-    // einmal; die Erläuterungen stehen im Reiter „Eignung“. Sonst lief die Quellenliste über den Blattrand
+    // auf dem Blatt nur der Anbieter (shortSourceName: ohne Erläuterungen, Lizenz- und Urheberhinweise bleiben), je Anbieter einmal;
+    // die Erläuterungen stehen im Reiter „Eignung“. Sonst lief die Quellenliste über den Blattrand (mit dem Markt-Block erst recht)
     const seen = new Map<string, string>();
     for (const c of suitCrits) {
       if (!c.source) continue;
-      const short = c.source.name.split(' – ')[0].trim();
+      const short = shortSourceName(c.source.name);
       if (!seen.has(short)) seen.set(short, c.source.stand ? `${short} (${c.source.stand})` : short);
+    }
+    // Markt: Namensnennung mit Lizenz (Datenlizenz Deutschland – Namensnennung 2.0 als dl-de/by-2.0)
+    for (const m of suitData?.market?.sources ?? []) {
+      const short = shortSourceName(m.name);
+      const lic = /Namensnennung 2\.0/.test(m.license) ? 'dl-de/by-2.0' : /Zero 2\.0/.test(m.license) ? 'dl-de/zero-2.0' : m.license;
+      seen.set(short, `${short} (${[m.stand, lic].filter(Boolean).join(', ')})`);
     }
     return [...seen.values()];
   });
+  /** Markt (Entscheidung D): Kennzahlen ohne Note, kompakt in der Seitenspalte */
+  const suitMarket = $derived(suitData?.market?.figures ?? []);
+  const suitRentDe = $derived(suitMarket.find((f) => f.id === 'rent')?.compare.find((c) => c.level === 'germany')?.value);
   const suitPct = (v: number) => `${formatNumber(v * 100, 0)} %`;
   const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
   const suitPts = (c: SuitabilityCriterion) => (c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–');
@@ -845,6 +854,29 @@
                         <p class="hint small">{checklistLabel(i.id)} ({checklistStatusLabel(i.status)}): {i.note}</p>
                       {/each}
                     </section>
+                    {#if suitMarket.length}
+                      <section class="blk suit-mk" data-testid="report-suitability-market">
+                        <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
+                        <table class="tbl mk-tbl">
+                          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">10 km</th></tr></thead>
+                          <tbody>
+                            {#each suitMarket as f (f.id)}
+                              <tr class:none={!!f.missing}>
+                                <td>{marketLabel(f.id)}<small class="u">{marketUnit(f)}</small></td>
+                                {#if f.missing}
+                                  <td class="r miss" colspan="3">{marketValue(f)}</td>
+                                {:else}
+                                  <td class="r">{marketPlain(f, f.value)}</td>
+                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
+                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'region'))}</td>
+                                {/if}
+                              </tr>
+                            {/each}
+                          </tbody>
+                        </table>
+                        <p class="hint mk-note">{t('Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.', { v: formatNumber(suitRentDe ?? 7.28, 2) })}</p>
+                      </section>
+                    {/if}
                     <section class="blk">
                       <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
                       <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
@@ -1595,9 +1627,50 @@
   .suit-tbl td.excl {
     color: var(--ui-danger, #a33a3a);
   }
-  .suit-src {
-    font-size: 11.5px;
-    line-height: 1.4;
+  /* .hint.small setzt 13px – erst mit drei Klassen greift die kleinere Schrift (vorher lief die Quellenliste so über das Blatt) */
+  .hint.small.suit-src {
+    font-size: 10.5px;
+    line-height: 1.35;
+  }
+  /* Markt (Entscheidung D): Kennzahlen ohne Note; Zahlen ohne Einheit (Einheit klein am Namen), Zeilen eng wie die Kriterientabelle */
+  .side > .blk.suit-mk {
+    gap: 6px;
+  }
+  .mk-tbl {
+    width: 100%;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .tbl.mk-tbl td,
+  .tbl.mk-tbl th {
+    padding: 1px 0 1px 8px;
+  }
+  .tbl.mk-tbl td:first-child,
+  .tbl.mk-tbl th:first-child {
+    padding-left: 0;
+  }
+  .tbl.mk-tbl .r {
+    text-align: right;
+    font-family: var(--font-family-mono);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .tbl.mk-tbl td.miss {
+    font-family: inherit;
+    white-space: normal;
+    color: var(--ui-text-3);
+  }
+  .mk-tbl .u {
+    margin-left: 6px;
+    font: 400 10px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+  }
+  .mk-tbl tr.none td:first-child {
+    color: var(--ui-text-3);
+  }
+  .mk-note {
+    font-size: 10.5px;
+    line-height: 1.35;
   }
 
   /* Blatt Umwelt */

@@ -336,6 +336,13 @@ CREATE TABLE IF NOT EXISTS site_environment (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, plot_hash)
 );
+-- Markt-Kennzahlen am Grundstück (Dok. 60 §4.6, Zensus-Gitterzellen; Punkt und Revision stehen in data), Rechenspeicher
+CREATE TABLE IF NOT EXISTS site_market (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 -- Besonnung des Baufelds (Dok. 60 Stufe 3) je Projekt und Kennung (Grundstück + Nachbargebäude + Verfahren), Rechenspeicher
 CREATE TABLE IF NOT EXISTS site_sun (
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
