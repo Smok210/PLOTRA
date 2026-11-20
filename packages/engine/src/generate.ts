@@ -169,6 +169,90 @@ export const topFloorLevel = (n: number, first: number, fh: number) => (n <= 1 ?
 export const maxStoreysBelowHighRise = (first: number, fh: number) => Math.max(1, Math.floor((HIGH_RISE_LEVEL - first) / Math.max(fh, 0.1) + 1e-9) + 2);
 
 /**
+ * Höhenverlauf (Dok. 66 P4, nach Spacio, Dok. 65 §3.2 Punkt 6): Wahrscheinlichkeit, mit der eine Generierung mit
+ * Variation (Klick auf „Generieren“) ohne gesetztes `heightGradient` von sich aus einen schwachen Verlauf wählt.
+ * 0,35 ≈ jede dritte Variante: der Verlauf soll beim Durchklicken sichtbar vorkommen, aber nicht die Regel werden –
+ * gleichmäßige Höhen bleiben für die meisten Grundstücke der bessere Vorschlag, und Staffel zu den Nachbarn und
+ * Hochpunkt bringen schon eigene Höhenunterschiede. Spacio legt den Verlauf auf jeden Seed, weil es dort die einzige
+ * Höhenvielfalt ist.
+ */
+export const AUTO_GRADIENT_PROBABILITY = 0.35;
+/** Stärke des automatischen Verlaufs: ±0,75 Geschosse um die Basis, also 1–2 Geschosse Anstieg über die Zone */
+export const AUTO_GRADIENT_STRENGTH = 0.5;
+/** größter Anstieg (Geschosse) über die Zone bei Stärke 1 */
+const GRADIENT_MAX_SPAN = 3;
+
+/** Stärke und Richtung (Grad im Uhrzeigersinn ab Nord, Weltkoordinaten) des Höhenverlaufs oder null (aus). */
+function resolveGradient(inputs: GenerateOnParcelInputs, variation: number, gradRng: Rng | undefined): { strength: number; deg: number } | null {
+  let strength = inputs.heightGradient;
+  if (strength == null) {
+    // eigener Zufallsstrom (abgeleiteter Seed): der Haupt-rng bleibt unberührt, Ergebnisse ohne Verlauf bleiben gleich
+    if (!(variation > 0) || !gradRng || gradRng.next() >= AUTO_GRADIENT_PROBABILITY) return null;
+    strength = AUTO_GRADIENT_STRENGTH;
+  }
+  strength = Math.max(0, Math.min(1, Number(strength) || 0));
+  if (strength <= 0) return null;
+  let deg = inputs.gradientDirection;
+  if (deg == null || !Number.isFinite(deg)) deg = variation > 0 && gradRng ? gradRng.next() * 360 : 0;
+  return { strength, deg };
+}
+
+/**
+ * Linearer Höhenverlauf über die Zone: jeder Abschnitt bekommt nach der Lage seines Mittelpunkts entlang `dirLocal`
+ * (t ∈ [0,1]) Basis + Stärke · Spanne · (t − ½) Geschosse (Spanne ≤ 3, im Band [lo,hi]); benachbarte Abschnitte eines
+ * Gebäudes danach höchstens 1 Geschoss auseinander. Der ganze Verlauf wird gemeinsam verschoben, bis die BGF das Ziel T
+ * trifft (bevorzugt T … 1,05 T), so bleibt seine Form beim GFZ-Ausgleich erhalten. null = kein Verlauf möglich.
+ */
+function gradientHeights(l: ScoredLayout, base: number[][], strength: number, dirLocal: V, inputs: GenerateOnParcelInputs, T: number): number[][] | null {
+  const { lo, hi } = floorBounds(inputs);
+  const span = strength * Math.min(GRADIENT_MAX_SPAN, hi - lo);
+  if (span < 0.5 || !l.buildings.length) return null;
+  const proj = l.buildings.map((b) =>
+    b.blocks.map((bl) => {
+      const c = mul(bl.centerline.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / Math.max(1, bl.centerline.length));
+      return dot(c, dirLocal);
+    }),
+  );
+  const all = proj.flat();
+  if (!all.length) return null;
+  const pMin = Math.min(...all);
+  const pMax = Math.max(...all);
+  if (pMax - pMin < 1) return null; // alle Abschnitte auf einer Linie quer zur Richtung: kein Verlauf
+  const area = l.buildings.map((b, i) => b.blocks.map((_, k) => sectionAreaOf(b, k)));
+  const profile = (shift: number): number[][] => {
+    const fl = base.map((row, i) => row.map((f, k) => Math.max(lo, Math.min(hi, Math.round(f + span * ((proj[i][k] - pMin) / (pMax - pMin) - 0.5) + shift)))));
+    // Glättung: benachbarte Abschnitte (ringförmig bei geschlossenen Gebäuden) höchstens 1 Geschoss Unterschied – der
+    // höhere gibt nach (lo bleibt gewahrt, der niedrigere ist ≥ lo)
+    fl.forEach((row, i) => {
+      const n = row.length;
+      if (n < 2) return;
+      const pairs: [number, number][] = [];
+      for (let k = 0; k + 1 < n; k++) pairs.push([k, k + 1]);
+      if (l.buildings[i].closed && n > 2) pairs.push([n - 1, 0]);
+      for (let guard = 0; guard < 4 * n * (hi + 1); guard++) {
+        let changed = false;
+        for (const [a, b] of pairs) {
+          if (row[a] - row[b] > 1) (row[a] = row[b] + 1), (changed = true);
+          else if (row[b] - row[a] > 1) (row[b] = row[a] + 1), (changed = true);
+        }
+        if (!changed) break;
+      }
+    });
+    return fl;
+  };
+  const gfaOf = (fl: number[][]) => fl.reduce((s, row, i) => s + row.reduce((t, f, k) => t + f * area[i][k], 0), 0);
+  let best: { fl: number[][]; gfa: number } | null = null;
+  const score = (g: number) => (g >= T - 1e-6 && g <= 1.05 * T ? g - T : Math.abs(g - T) + 1e9);
+  const reach = hi - lo + GRADIENT_MAX_SPAN + 1;
+  for (let s = -reach; s <= reach + 1e-9; s += 0.1) {
+    const fl = profile(s);
+    const g = gfaOf(fl);
+    if (!best || score(g) < score(best.gfa) - 1e-6) best = { fl, gfa: g };
+  }
+  return best ? best.fl : null;
+}
+
+/**
  * Height accent („Hochpunkt“): one section is raised towards the max. storeys, the other sections
  * are lowered afterwards so the floor area stays (see the caller). The section is chosen by urban-design rules:
  * corner sections and building heads on a street, street corners, tall neighbours nearby – not at a neighbour plot
@@ -875,6 +959,7 @@ function generateZone(
   alignPolys: V[][] = [],
   heightRefs: { polygon: V[]; height: number }[] = [],
   variation = 0,
+  gradRng?: Rng,
 ): ZoneResult {
   const messages: ComputeMessage[] = [];
   const zone = cleanPolygon(ensureCCW(polyLocal));
@@ -961,13 +1046,40 @@ function generateZone(
   // per-section storeys: the storeys found per section, staggered after the neighbouring buildings' heights
   let blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map((_, k) => best.blockFloors?.[i]?.[k] ?? best.floors[i]));
   const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
+  // Höhenverlauf (Dok. 66 P4): nach der Staffel zu den Nachbarn, vor dem Hochpunkt
+  const gradient = resolveGradient(inputs, variation, gradRng);
+  const gradFloors = gradient
+    ? gradientHeights(best, blockFloors, gradient.strength, rotate({ x: Math.sin((gradient.deg * Math.PI) / 180), y: Math.cos((gradient.deg * Math.PI) / 180) }, -frame.rotation), inputs, T)
+    : null;
+  let gradientApplied = false;
   let enforcedRemaining = 0;
+  if (!rules.enabled && gradFloors) {
+    blockFloors = gradFloors;
+    best.blockFloors = gradFloors.map((fl) => [...fl]);
+    best.floors = gradFloors.map((fl, i) => (fl.length ? Math.min(...fl) : best.floors[i]));
+    best.gfa = gradFloors.reduce((s, fl, i) => s + fl.reduce((t, f, k) => t + f * sectionAreaOf(best.buildings[i], k), 0), 0);
+    gradientApplied = true;
+  }
   if (rules.enabled) {
     // plot = the whole zone (the cut-out neighbour areas belong to it; overlaps with them are checked via `existing`).
     // The staggered section storeys are fitted to the Abstandsflächen and topped up towards the target.
     best.blockFloors = blockFloors;
-    const fixed = enforceSetbacks(best, zone, inputs, rules, existing, { target: T });
-    blockFloors = best.blockFloors.map((fl) => [...fl]);
+    let fixed: { remaining: number };
+    if (gradFloors) {
+      // Verlauf und Stand ohne Verlauf beide an die Abstandsflächen anpassen; der Verlauf bleibt nur, wenn er keine
+      // zusätzlichen Verstöße erzeugt und das Ziel nicht verfehlt, wo es ohne ihn erreicht wird
+      const plain: ScoredLayout = { ...best, floors: [...best.floors], blockFloors: blockFloors.map((r) => [...r]) };
+      const fPlain = enforceSetbacks(plain, zone, inputs, rules, existing, { target: T });
+      const trial: ScoredLayout = { ...best, floors: [...best.floors], blockFloors: gradFloors.map((r) => [...r]) };
+      const fTrial = enforceSetbacks(trial, zone, inputs, rules, existing, { target: T });
+      gradientApplied = fTrial.remaining <= fPlain.remaining && !(trial.gfa < 0.95 * T && plain.gfa >= 0.95 * T);
+      const win = gradientApplied ? trial : plain;
+      fixed = gradientApplied ? fTrial : fPlain;
+      best.blockFloors = win.blockFloors;
+      best.floors = win.floors;
+      best.gfa = win.gfa;
+    } else fixed = enforceSetbacks(best, zone, inputs, rules, existing, { target: T });
+    blockFloors = (best.blockFloors ?? blockFloors).map((fl) => [...fl]);
     enforcedRemaining = fixed.remaining;
     if (fixed.remaining > 0) messages.push({ message: `Abstandsflächen: ${fixed.remaining} wall(s) still violate the setback rules.` });
     if (best.gfa < T * 0.95) {
@@ -1097,7 +1209,7 @@ function generateZone(
   const sectionArea = (i: number, k: number) => polylineLength(best.buildings[i].blocks[k].centerline) * best.buildings[i].width;
   const gfaNow = () => blockFloors.reduce((s, fl, i) => s + fl.reduce((t, f, k) => t + f * sectionArea(i, k), 0), 0);
   // floor area before the high point: with Abstandsflächen the fitted section storeys, else the building storeys
-  const gfaBefore = rules.enabled ? best.gfa : best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
+  const gfaBefore = rules.enabled || gradientApplied ? best.gfa : best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
   const assembleAll = (): AssembledBuilding[] => {
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
@@ -1464,6 +1576,8 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
   // Per-click variants – the score tolerance within which another layout may be chosen (0 = always the best)
   const variation = Math.max(0, Math.min(0.3, req.variation ?? 0));
   const rng = createRng(seed);
+  // eigener Zufallsstrom für den Höhenverlauf (Auto-Wurf, Richtung): lässt die Folge des Haupt-rng unverändert
+  const gradRng = createRng((seed ^ 0x9e3779b1) >>> 0);
   const frame: ZoneFrame = { position: { x: zone.transformation?.position?.x ?? 0, y: zone.transformation?.position?.y ?? 0 }, rotation: zone.transformation?.rotation ?? 0 };
   const poly = zone.footprint.polygon.map((p) => ({ x: p.x, y: p.y }));
   // neighbours in zone coordinates (inverse of the zone frame), only those near the zone
@@ -1484,7 +1598,7 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
     const messages: ComputeMessage[] = [];
     let any = false;
     for (const p of parts) {
-      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation);
+      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng);
       if (r.ok) any = true;
       objects.push(...r.objects);
       for (const m of r.messages) if (!messages.some((x) => x.message === m.message)) messages.push(m);
@@ -1492,7 +1606,7 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
     if (any) return { plotraObjects: objects, messages: messages.filter((m) => m.message !== TOO_SMALL_MESSAGE), success: true };
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
-  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation);
+  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng);
   return { plotraObjects: r.objects, messages: r.messages, success: r.ok };
 }
 
