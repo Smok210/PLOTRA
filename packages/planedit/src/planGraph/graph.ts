@@ -137,7 +137,11 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
       const oa = ends[ends.indexOf(o)]!.p, ob = ends[ends.indexOf(o) + 1]!.p;
       const ou = unit(sub(ob, oa));
       if (Math.abs(cross(u, ou)) < PARALLEL_SIN) {
-        // gleichgerichtet: an das nähere Ende
+        // gleichgerichtet: an das nähere Ende. Parallel versetzt (die Wandkörper berühren sich quer zur Achse nicht) nur am Baukörper
+        // (Stufe der Trenn- bzw. Außenwände); Innenwände so nie – das sind Wandreste nach dem Löschen bzw. Verschieben, der
+        // Schrägschluss teilte den Raum (Fuzz 20.11.)
+        const side = Math.abs(cross(u, sub(oa, E)));
+        if (side > (e.w.thickness + o.w.thickness) / 2 + END_TOL_M && (e.w.kind === 'innen' || o.w.kind === 'innen')) continue;
         for (const q of [oa, ob]) { const d = dist(q, E); if (d <= GAP_TOL_M && d < Math.abs(bestExt)) { bestExt = d; best = q; } }
         continue;
       }

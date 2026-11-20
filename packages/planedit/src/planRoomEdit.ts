@@ -149,6 +149,9 @@ export function removeWall(part: FpModel, units: FpUnit[], wallId: string): { un
   const leftKeeps = PL.areaM2 >= PR.areaM2;
   const keep = leftKeeps ? rl : rr, drop = leftKeeps ? rr : rl;
   const hk = leftKeeps ? hl : hr, hd = leftKeeps ? hr : hl;
+  // das Polygon des wegfallenden Raums teilt noch ein anderer Modellraum (Flur und Diele über eine offene Grenze in einem Polygon):
+  // das zusammengelegte Polygon nähme ihn mit, er fände dasselbe Polygon wie der bleibende Raum (Fuzz 20.11., Raum versetzen)
+  if (part.rooms.some((r) => { if (r.id === rl.id || r.id === rr.id || !r.unitId) return false; const h = dtoRoomAt(units, part.frame, r.at); return !!h && h.ui === hd.ui && h.ri === hd.ri; })) return null;
   const areaM2 = r2(polyArea(merged));
 
   // Möbel mit der Wand als Bezug: Rückseite merken, bevor die Wand verschwindet
