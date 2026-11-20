@@ -76,6 +76,10 @@ export class GoogleTiles {
   }
   private camera: THREE.Camera | null = null;
   private busyUntil = 0;
+  /** true while tiles are still downloading, parsing or fading in (set by update()) */
+  get loading(): boolean {
+    return performance.now() < this.busyUntil;
+  }
 
   /** ground height at the reference point → scene height 0 (repeated while finer tiles come in) */
   private calibrate() {

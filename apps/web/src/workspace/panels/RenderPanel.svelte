@@ -1,6 +1,8 @@
 <script lang="ts">
   // KI-Render: Stil/Material/Wetter/Leute/Notizen → POST /api/render/image mit farbcodiertem PNG der Szene.
+  import { onDestroy, onMount } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { GOOGLE_MAPS_KEY } from '../../lib/config';
   import PanelHeader from './PanelHeader.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -36,6 +38,19 @@
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
 
+  // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
+  const googleAvailable = !!GOOGLE_MAPS_KEY;
+  let switchedGoogleOn = false;
+  onMount(() => {
+    if (googleAvailable && !ws.showGoogle3d) {
+      ws.showGoogle3d = true;
+      switchedGoogleOn = true;
+    }
+  });
+  onDestroy(() => {
+    if (switchedGoogleOn) ws.showGoogle3d = false;
+  });
+
   function functionsPayload() {
     const view = ws.view;
     const fnName = new Map(ws.buildingFunctions.map((f) => [f.id, f.name]));
@@ -69,6 +84,9 @@
     if (!view) return;
     loading = true;
     try {
+      // echte Ansicht mit Google-3D-Umgebung (falls an und geladen) + farbcodierte Maske der geplanten Gebäude
+      let contextPhoto: string | undefined;
+      if (ws.showGoogle3d && (await view.waitForGoogleTiles())) contextPhoto = view.capturePNG(1024, 768).replace(/^data:image\/png;base64,/, '');
       const colorCoded = view.captureColorCoded(1024, 768).replace(/^data:image\/png;base64,/, '');
       const res = await renderApi.create({
         evaluationId: ws.evaluationId,
@@ -81,6 +99,7 @@
         facadeMaterial,
         notes: notes.slice(0, 300),
         colorCoded,
+        contextPhoto,
         floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
         buildingFunctions: functionsPayload(),
         ...view.cameraParams()
@@ -165,6 +184,7 @@
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
+  {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
   <Button variant="primary" stretch {loading} disabled={ws.readOnly} onclick={generate}>{t('Generate render')}</Button>
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
@@ -198,6 +218,11 @@
 </Modal>
 
 <style>
+  .env-note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
   /* Website-Sprache (18.11.2026): Bilder mit Radius 8 auf Arbeitsfläche, Aufklapper 13/600. */
   .form {
     display: flex;
