@@ -583,22 +583,65 @@ describe('share links', () => {
 /* ---------------- render / chat / misc ---------------- */
 
 describe('render, chat, misc', () => {
-  it('placeholder render stores the PNG and costs 3 credits', async () => {
+  it('render calls Gemini, stores the image and costs 3 credits only on success', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { evaluation } = await demoScenario(token);
-    const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
-    const res = await request(app)
-      .post('/api/render/image')
-      .set(bearer(token))
-      .send({ evaluationId: evaluation._id, style: 'photorealistic', weather: 'partlyCloudy', colorCoded: tinyPng(), cameraHeadingDeg: 315 })
-      .expect(200);
-    expect(res.body.imageUrl).toMatch(/^\/api\/files\/.+\/render\.png$/);
-    await request(app).get(res.body.imageUrl).expect(200).expect('Content-Type', /png/);
-    const after = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
-    expect(after).toBe(before - 3);
-    const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
-    expect(list.body[0]._id).toBe(res.body._id);
-    await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: 'bm90IGEgcG5n' }).expect(400);
+    const credits = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.free as number;
+    const prevKey = ctx.cfg.geminiApiKey;
+    const realFetch = globalThis.fetch;
+    try {
+      // ohne Schlüssel: 503, keine Credits
+      ctx.cfg.geminiApiKey = null;
+      const c0 = await credits();
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(503);
+      expect(await credits()).toBe(c0);
+
+      ctx.cfg.geminiApiKey = 'test-key';
+      let sent: { url: string; headers: Record<string, string>; body: any } | null = null;
+      const answer = { ok: true, body: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: tinyPng() } }] } }] } as unknown };
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        sent = { url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) };
+        return new Response(JSON.stringify(answer.body), { status: answer.ok ? 200 : 500 });
+      });
+      const before = await credits();
+      const res = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, style: 'photorealistic', weather: 'partlyCloudy', facadeMaterial: 'redBrick', notes: 'Markt auf dem Platz', colorCoded: tinyPng(), floorCounts: [4, 6], cameraHeadingDeg: 315 })
+        .expect(200);
+      expect(sent!.url).toContain(':generateContent');
+      expect(sent!.headers['x-goog-api-key']).toBe('test-key');
+      const prompt = sent!.body.contents[0].parts[0].text as string;
+      expect(prompt).toContain('red clinker brick');
+      expect(prompt).toContain('4 to 6 storeys');
+      expect(prompt).toContain('Markt auf dem Platz');
+      expect(sent!.body.contents[0].parts[1].inlineData.mimeType).toBe('image/png');
+      expect(res.body.imageUrl).toMatch(/^\/api\/files\/.+\/render\.png$/);
+      expect(res.body.isPlaceholder).toBe(false);
+      await request(app).get(res.body.imageUrl).expect(200).expect('Content-Type', /png/);
+      await request(app).get(res.body.thumbnailUrl).expect(200);
+      expect(await credits()).toBe(before - 3);
+      const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+      expect(list.body[0]._id).toBe(res.body._id);
+
+      // mit echter Ansicht (Google 3D): beide Bilder, Foto zuerst
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: tinyPng() }).expect(200);
+      expect(sent!.body.contents[0].parts).toHaveLength(3);
+      expect(sent!.body.contents[0].parts[0].text).toContain('Google 3D city tiles');
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: 'bm90IGEgcG5n' }).expect(400);
+
+      // Fehler beim Bilddienst: 502, keine Credits, kein Eintrag
+      answer.ok = false;
+      const c1 = await credits();
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(502);
+      expect(await credits()).toBe(c1);
+      expect((await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token))).body.length).toBe(list.body.length + 1);
+
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: 'bm90IGEgcG5n' }).expect(400);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      ctx.cfg.geminiApiKey = prevKey;
+    }
   });
 
   it('chat answers statistics questions via SSE and renames with approval', async () => {

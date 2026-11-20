@@ -1782,6 +1782,23 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /**
+   * Wartet, bis die Google-3D-Kacheln der aktuellen Ansicht geladen sind (für Aufnahmen wie das KI-Rendering).
+   * true = Google 3D ist an und ohne Fehler geladen; false = aus, Fehler oder Zeit abgelaufen mit noch ladenden Kacheln.
+   */
+  async waitForGoogleTiles(maxMs = 15_000): Promise<boolean> {
+    const g = this.google;
+    if (!g) return false;
+    const until = performance.now() + maxMs;
+    // ein paar Frames abwarten, damit update() die Kamera gesetzt und Ladevorgänge angestoßen hat
+    await new Promise((r) => setTimeout(r, 400));
+    while (this.google === g && !g.error && g.loading && performance.now() < until) {
+      this.dirty = true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return this.google === g && !g.error && !g.loading;
+  }
+
   // ---------------- underground view ----------------
   private undergroundOn = false;
   /** basement level shown (1 = upper basement) */

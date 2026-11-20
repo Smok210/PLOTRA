@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -10,6 +11,7 @@ import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
+import { buildRenderPrompt, generateRenderImage } from '../lib/renderImage.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
@@ -27,6 +29,8 @@ const renderSchema = z
       .optional(),
     notes: z.string().max(300).optional(),
     colorCoded: z.string().min(1, 'colorCoded should not be empty'),
+    /** optionale echte Ansicht (Google-3D-Umgebung + geplante Gebäude als Massenmodell), base64-PNG */
+    contextPhoto: z.string().max(20_000_000).optional(),
     floorCounts: z.array(z.number().int().min(1)).optional(),
     buildingFunctions: z.array(z.record(z.string(), z.unknown())).max(30).optional(),
     cameraHeadingDeg: z.number().min(0).max(360).optional(),
@@ -57,12 +61,12 @@ export function renderRouter(ctx: Ctx): Router {
     createdAt: row.created_at,
     imageUrl: `/api/files/${row.image_path}`,
     thumbnailUrl: `/api/files/${row.thumbnail_path}`,
-    isPlaceholder: true,
+    isPlaceholder: false,
     ...fromJson<Record<string, unknown>>(row.params, {}),
   });
 
-  /** Placeholder render: no external AI – stores the colour-coded PNG from the request as the render image. 3 credits. */
-  r.post('/render/image', (req, res) => {
+  /** KI-Rendering: farbcodiertes PNG + Prompt → Gemini-Bildmodell. 3 Credits, nur bei Erfolg abgebucht. */
+  r.post('/render/image', async (req, res) => {
     const { user } = authOf(req);
     const body = parse(renderSchema, req.body);
     const ev = getEvaluation(ctx, body.evaluationId);
@@ -72,45 +76,76 @@ export function renderRouter(ctx: Ctx): Router {
     const b64 = body.colorCoded.replace(/^data:image\/[a-z+]+;base64,/i, '');
     const png = Buffer.from(b64, 'base64');
     if (!isPng(png)) throw new HttpError(400, 'colorCoded must be a base64 encoded PNG image');
+    let photo: Buffer | undefined;
+    if (body.contextPhoto) {
+      photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
+      if (!isPng(photo)) throw new HttpError(400, 'contextPhoto must be a base64 encoded PNG image');
+    }
+    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
 
     const hourAgo = new Date(Date.now() - 3600_000).toISOString();
     const recent = (ctx.db.prepare('SELECT COUNT(*) AS n FROM renders WHERE user_id = ? AND created_at > ?').get(user.id, hourAgo) as { n: number }).n;
     if (recent >= ctx.cfg.renderLimitPerHour) throw new HttpError(429, 'The render limit has been reached.');
 
-    // pre-check so no file is written when the user is out of credits
+    // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
     const credits = getCredits(ctx, user.id);
     if ((user.plan_type === 'FREE' ? credits.free : credits.license) < ctx.cfg.renderCost) {
       chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', ev.id); // throws 461
     }
 
+    const image = await generateRenderImage(
+      { apiKey: ctx.cfg.geminiApiKey, model: ctx.cfg.geminiImageModel },
+      { png, photo, prompt: buildRenderPrompt({ ...body, withPhoto: !!photo }) },
+    );
+    const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
+    let thumb: Buffer = image.data;
+    try {
+      const img = await loadImage(image.data);
+      const w = 480;
+      const h = Math.max(1, Math.round((img.height / img.width) * w));
+      const c = createCanvas(w, h);
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      thumb = await c.encode('jpeg', 85);
+    } catch {
+      /* Vorschau = Originalbild */
+    }
+    const thumbExt = thumb === image.data ? ext : 'jpg';
+
     const id = objectId();
     const dir = path.posix.join(ev.project_id, 'renders', ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
     const abs = path.join(ctx.cfg.filesDir, dir);
     fs.mkdirSync(abs, { recursive: true });
-    fs.writeFileSync(path.join(abs, 'render.png'), png);
-    fs.writeFileSync(path.join(abs, 'thumbnail.png'), png);
+    fs.writeFileSync(path.join(abs, `render.${ext}`), image.data);
+    fs.writeFileSync(path.join(abs, `thumbnail.${thumbExt}`), thumb);
+    fs.writeFileSync(path.join(abs, 'input.png'), png);
+    if (photo) fs.writeFileSync(path.join(abs, 'context.png'), photo);
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { colorCoded, evaluationId, ...params } = body;
+    const { colorCoded, contextPhoto, evaluationId, ...params } = body;
     const row: RenderRow = {
       id,
       evaluation_id: ev.id,
       project_id: ev.project_id,
       user_id: user.id,
-      image_path: `${dir}/render.png`,
-      thumbnail_path: `${dir}/thumbnail.png`,
+      image_path: `${dir}/render.${ext}`,
+      thumbnail_path: `${dir}/thumbnail.${thumbExt}`,
       params: toJson(params),
       created_at: nowIso(),
     };
-    ctx.db.transaction(() => {
-      chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', id);
-      ctx.db
-        .prepare(
-          `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, created_at)
-           VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @created_at)`,
-        )
-        .run(row);
-    })();
+    try {
+      ctx.db.transaction(() => {
+        chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', id);
+        ctx.db
+          .prepare(
+            `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, created_at)
+             VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @created_at)`,
+          )
+          .run(row);
+      })();
+    } catch (e) {
+      fs.rmSync(abs, { recursive: true, force: true });
+      throw e;
+    }
     res.json(toJsonRender(row));
   });
 
