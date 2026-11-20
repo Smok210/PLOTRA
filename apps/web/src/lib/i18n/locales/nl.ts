@@ -3398,6 +3398,26 @@ const dict: Record<string, string> = {
   "Note: past the street middle": "Opmerking: voorbij het midden van de straat",
   "Note: {n} area(s) reach past the street middle": "Opmerking: {n} vlak(ken) reiken voorbij het midden van de straat",
   "Past the street middle (note)": "Voorbij het midden van de straat (opmerking)",
-  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Een vlak dat voorbij het midden van de straat reikt, wordt alleen als opmerking getoond: in bebouwde straten regelt de rooilijn of een afwijking dit meestal."
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Een vlak dat voorbij het midden van de straat reikt, wordt alleen als opmerking getoond: in bebouwde straten regelt de rooilijn of een afwijking dit meestal.",
+  "Image size": "Afbeeldingsgrootte",
+  "{size} · {credits} credits": "{size} · {credits} credits",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Nog {left} van {limit} gratis renders deze maand · 1K met watermerk",
+  "Upgrade for 2K/4K without watermark": "Upgrade voor 2K/4K zonder watermerk",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Gratis renders zijn voor vandaag gepauzeerd. Probeer het morgen opnieuw of upgrade je abonnement.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Hogere resoluties (2K, 4K) zijn beschikbaar in betaalde abonnementen.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Je hebt de gratis renders van deze maand gebruikt. Upgrade voor meer renders.",
+  "The free render limit for your network has been reached for today.": "De limiet voor gratis renders vanuit je netwerk is voor vandaag bereikt.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Gebruik een permanent e-mailadres. Wegwerpadressen kunnen niet voor PLOTRA worden gebruikt.",
+  "Please complete the security check.": "Voltooi de beveiligingscontrole.",
+  "The security check failed. Please try again.": "De beveiligingscontrole is mislukt. Probeer het opnieuw.",
+  "The security check is not reachable right now. Please try again in a moment.": "De beveiligingscontrole is nu niet bereikbaar. Probeer het zo opnieuw.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "De beveiligingscontrole kon niet worden geladen. Controleer je verbinding of schakel contentblokkers uit.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Er zijn vandaag te veel nieuwe accounts vanuit je netwerk aangemaakt. Probeer het morgen opnieuw.",
+  "Surroundings: Google 3D (photorealistic)": "Omgeving: Google 3D (fotorealistisch)",
+  "AI rendering is not set up on this server yet.": "AI-rendering is op deze server nog niet ingesteld.",
+  "The image service took too long. Please try again.": "De beelddienst deed er te lang over. Probeer het opnieuw.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering is momenteel niet beschikbaar: het quotum van de beelddienst is op.",
+  "The image service is busy right now. Please try again in a minute.": "De beelddienst is nu bezet. Probeer het over een minuut opnieuw.",
+  "The image service declined this request. Please change the notes and try again.": "De beelddienst heeft dit verzoek geweigerd. Pas de notities aan en probeer het opnieuw."
 };
 export default dict;

@@ -35,6 +35,8 @@ export const authApi = {
   login: (email: string, password: string) => http.post<{ accessToken: string }>('/auth/login', { email, password }, { anonymous: true }),
   logout: () => http.del('/auth/logout'),
   signup: (body: AnyObj) => http.post<AnyObj>('/auth/signup', body, { anonymous: true }),
+  /** öffentliche Einstellungen der Registrierung (Turnstile-Site-Key, null = keine Prüfung) */
+  signupConfig: () => http.get<{ turnstileSiteKey: string | null }>('/auth/signup-config', { anonymous: true }),
   sendConfirmationMail: (email: string) => http.post('/auth/send-confirmation-mail', { email }, { anonymous: true }),
   confirmEmail: (email: string, code: string) => http.patch<AnyObj>('/auth/confirm-email', { email, code }, { anonymous: true }),
   sendResetCode: (email: string) => http.post('/auth/send-reset-password-code', { email }, { anonymous: true }),
@@ -270,7 +272,17 @@ export const shareApi = {
     (await http.get<{ edits: { edit: PlanEdit; base: unknown }[] }>(`/shared/project/evaluation/${evaluationId}/plan-edits`, { query: { token }, anonymous: true })).edits ?? []
 };
 
+export interface RenderQuota {
+  plan: string;
+  sizes: { size: '1K' | '2K' | '4K'; credits: number; allowed: boolean }[];
+  defaultSize: '1K' | '2K' | '4K';
+  /** nur Gratis-Tarif: Renders dieses Monats und ob Gratis-Renders heute pausiert sind */
+  free: { used: number; limit: number; paused: boolean } | null;
+  watermark: boolean;
+}
+
 export const renderApi = {
+  quota: () => http.get<RenderQuota>('/render/quota'),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
