@@ -3457,6 +3457,7 @@ const dict: Record<string, string> = {
   "Test capture (admin)": "Capture de test (admin)",
   "Input image for the model": "Image d'entrée pour le modèle",
   "Line drawing for the edge check": "Dessin au trait pour le contrôle des arêtes",
-  "characters": "caractères"
+  "characters": "caractères",
+  "Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).": "La génération remplace les bâtiments projetés de cette zone. Les bâtiments existants affichés restent et sont contournés – masquez-les pour les démolir (aussi dans Google 3D)."
 };
 export default dict;

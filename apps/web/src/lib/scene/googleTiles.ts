@@ -5,9 +5,10 @@
 // session, Google terms); the attribution from the tiles has to stay visible.
 //
 // Ausschneiden (Nutzer 20.11.2026): Das Fotogrammetrie-Mesh enthält den heutigen Bestand. Steht ein Neubau auf dem
-// Grundstück, ragte der Altbau aus dem Mesh vor bzw. durch den Neubau. Die Flächen aus setClip() (Zonen mit Neubau,
-// Grundrisse der eigenen Gebäude) werden deshalb im Shader oberhalb von CLIP_MIN_Y verworfen und mit einer ebenen
-// Bodenfläche geschlossen.
+// Grundstück, ragte der Altbau aus dem Mesh vor bzw. durch den Neubau. setClip() bekommt drei Listen: `cut` (Zonen mit
+// Neubau), `keep` (eingeblendete Bestandsgebäude darin – bleiben stehen) und `over` (eigene Gebäude, ausgeblendete
+// Bestandsgebäude – immer weg). Maske = cut − keep + over; sie wird im Shader oberhalb von CLIP_MIN_Y verworfen und mit
+// einer ebenen Bodenfläche geschlossen.
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { TilesRenderer } from '3d-tiles-renderer';
@@ -21,6 +22,17 @@ const FADE_MS = 350;
 const CLIP_MIN_Y = 0.35;
 /** clip areas are widened by this much: photogrammetry edges are soft and lean outwards */
 const CLIP_BUFFER = 1.2;
+/** kept existing buildings are widened by this much, so their soft mesh edges stay whole */
+const KEEP_BUFFER = 1.0;
+
+export interface ClipAreas {
+  /** cut out (generative zones with a new building) */
+  cut: Point2[][];
+  /** spared inside `cut` (existing buildings that stay) */
+  keep?: Point2[][];
+  /** always cut out, also over `keep` (own buildings, hidden existing buildings) */
+  over?: Point2[][];
+}
 /** height calibration: rays on a grid of ±CAL_R m around the reference point, ground = this percentile of the hits */
 const CAL_R = 45;
 const CAL_N = 9;
@@ -74,7 +86,7 @@ export class GoogleTiles {
   private draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
   private calibrations = 0;
   private calTimer: ReturnType<typeof setTimeout> | null = null;
-  private clipPolys: Point2[][] = [];
+  private clip: Required<ClipAreas> = { cut: [], keep: [], over: [] };
   error: string | null = null;
 
   constructor(
@@ -118,15 +130,12 @@ export class GoogleTiles {
     });
   }
 
-  /**
-   * Bereiche (lokale Meter, Szene x/y), in denen das Mesh oberhalb des Bodens ausgeschnitten wird: Zonen mit Neubau
-   * und die Grundrisse der eigenen Gebäude. Leere Liste schaltet das Ausschneiden ab.
-   */
-  setClip(polys: Point2[][]) {
-    const list = polys.filter((p) => p.length >= 3);
-    const key = JSON.stringify(list);
-    if (key === JSON.stringify(this.clipPolys)) return;
-    this.clipPolys = list;
+  /** Ausschnitt: Maske = cut − keep + over (lokale Meter, Szene x/y). Leere Listen schalten das Ausschneiden ab. */
+  setClip(areas: ClipAreas) {
+    const ok = (l?: Point2[][]) => (l ?? []).filter((p) => p.length >= 3);
+    const next = { cut: ok(areas.cut), keep: ok(areas.keep), over: ok(areas.over) };
+    if (JSON.stringify(next) === JSON.stringify(this.clip)) return;
+    this.clip = next;
     for (const c of [...this.fill.children]) {
       const m = c as THREE.Mesh;
       m.geometry.dispose();
@@ -136,9 +145,10 @@ export class GoogleTiles {
     clipUniforms.clipMask.value?.dispose();
     clipUniforms.clipMask.value = null;
     clipUniforms.clipOn.value = 0;
-    if (list.length) {
+    const filled = [...next.cut, ...next.over];
+    if (filled.length) {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const p of list.flat()) {
+      for (const p of filled.flat()) {
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
         maxX = Math.max(maxX, p.x);
@@ -158,22 +168,27 @@ export class GoogleTiles {
       const ctx = canvas.getContext('2d');
       if (ctx) {
         // Maske in Welt-xz: u = (x − minX)/W, v = (z − zMin)/H mit z = −y → Zeile 0 = Norden (größtes y)
-        ctx.fillStyle = '#fff';
-        ctx.strokeStyle = '#fff';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = 2 * CLIP_BUFFER * ppm;
-        for (const poly of list) {
-          ctx.beginPath();
-          poly.forEach((p, i) => {
-            const px = (p.x - minX) * ppm;
-            const py = (maxY - p.y) * ppm;
-            if (i) ctx.lineTo(px, py);
-            else ctx.moveTo(px, py);
-          });
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
+        const draw = (list: Point2[][], color: string, buffer: number) => {
+          ctx.fillStyle = color;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2 * buffer * ppm;
+          for (const poly of list) {
+            ctx.beginPath();
+            poly.forEach((p, i) => {
+              const px = (p.x - minX) * ppm;
+              const py = (maxY - p.y) * ppm;
+              if (i) ctx.lineTo(px, py);
+              else ctx.moveTo(px, py);
+            });
+            ctx.closePath();
+            ctx.fill();
+            if (buffer > 0) ctx.stroke();
+          }
+        };
+        draw(next.cut, '#fff', CLIP_BUFFER);
+        draw(next.keep, '#000', KEEP_BUFFER);
+        draw(next.over, '#fff', CLIP_BUFFER);
         const tex = new THREE.CanvasTexture(canvas);
         tex.flipY = false;
         tex.minFilter = THREE.LinearFilter;
@@ -183,10 +198,20 @@ export class GoogleTiles {
         clipUniforms.clipRect.value.set(minX, -maxY, W, H);
         clipUniforms.clipOn.value = 1;
       }
-      // ebener Boden in den Bereichen: unter einem weggeschnittenen Dach hat das Mesh keinen Boden
+      // ebener Boden in den Bereichen: unter einem weggeschnittenen Dach hat das Mesh keinen Boden. Stehen bleibender
+      // Bestand bekommt ein Loch, sonst läge die Fläche über seinem Sockel.
       const mat = new THREE.MeshLambertMaterial({ color: 0xd3cfc6 });
-      for (const poly of list) {
-        const g = new THREE.ShapeGeometry(new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, p.y))));
+      const shape = (poly: Point2[], holes: Point2[][]) => {
+        const sh = new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, p.y)));
+        for (const h of holes) sh.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, p.y))));
+        return sh;
+      };
+      const pieces: THREE.Shape[] = [
+        ...next.cut.map((poly) => shape(poly, next.keep.filter((k) => k.every((p) => inside(p, poly)) && !next.over.some((o) => overlaps(o, k))))),
+        ...next.over.map((poly) => shape(poly, [])),
+      ];
+      for (const sh of pieces) {
+        const g = new THREE.ShapeGeometry(sh);
         g.rotateX(-Math.PI / 2);
         const pos = g.getAttribute('position');
         // Höhe je Ecke vom Szenenboden (3D-Gelände), knapp unter der Schnitthöhe
@@ -200,6 +225,13 @@ export class GoogleTiles {
       }
     }
     this.onChange();
+  }
+
+  /** liegt (x, y) im ausgeschnittenen Bereich (ohne Puffer)? */
+  private clipped(p: Point2): boolean {
+    const c = this.clip;
+    if (c.over.some((q) => inside(p, q))) return true;
+    return c.cut.some((q) => inside(p, q)) && !c.keep.some((q) => inside(p, q));
   }
 
   /**
@@ -254,7 +286,7 @@ export class GoogleTiles {
       for (let j = 0; j < CAL_N; j++) {
         const x = -CAL_R + (2 * CAL_R * i) / (CAL_N - 1);
         const y = -CAL_R + (2 * CAL_R * j) / (CAL_N - 1);
-        if (this.clipPolys.some((p) => inside({ x, y }, p))) continue;
+        if (this.clipped({ x, y })) continue;
         ray.set(new THREE.Vector3(x, 2000, -y), new THREE.Vector3(0, -1, 0));
         ray.far = 6000;
         const hit = ray.intersectObject(this.tiles.group, true)[0];
@@ -279,12 +311,17 @@ export class GoogleTiles {
 
   dispose() {
     if (this.calTimer) clearTimeout(this.calTimer);
-    this.setClip([]);
+    this.setClip({ cut: [] });
     this.tiles.dispose();
     this.draco.dispose();
     this.root.removeFromParent();
     this.fill.removeFromParent();
   }
+}
+
+/** grob: teilen sich zwei Polygone Fläche (eine Ecke im anderen)? */
+function overlaps(a: Point2[], b: Point2[]): boolean {
+  return a.some((p) => inside(p, b)) || b.some((p) => inside(p, a));
 }
 
 function inside(p: Point2, poly: Point2[]): boolean {

@@ -521,7 +521,7 @@
   <!-- Hinweis, Knopf, Ergebnis und Entfernen in einer haftenden Fußzeile: die Rückmeldung steht dort, wo generiert wird -->
   <div class="footer">
     {#if hasBuildings}
-      <p class="note">{t('Generating will replace all existing buildings on this zone.')}</p>
+      <p class="note">{t('Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).')}</p>
     {/if}
     <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
     {#if hasBuildings}
