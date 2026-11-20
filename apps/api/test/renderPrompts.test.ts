@@ -16,7 +16,12 @@ describe('render prompt blocks (Dok. 64 Stufe 1)', () => {
   });
 
   it('switches eye level / aerial by camera pitch and derives light, season and shopfronts from the project', () => {
-    const p = buildRenderPrompt({ cameraPitchDeg: 60, timeOfDayMinutes: 19 * 60, dayOfYear: 300, buildingFunctions: [{ floors: [{ name: 'Retail' }, { name: 'Residential' }] }] });
+    const p = buildRenderPrompt({
+      cameraPitchDeg: 60,
+      timeOfDayMinutes: 19 * 60,
+      dayOfYear: 300,
+      buildingFunctions: [{ floors: [{ name: 'Retail' }, { name: 'Residential' }] }],
+    });
     expect(p).toContain('Aerial architectural photograph');
     expect(p).toContain('warm evening sun');
     expect(p).toContain('autumn');
@@ -55,5 +60,32 @@ describe('Qwen output size (Dok. 64 Stufe 2)', () => {
     expect(qwenSize('4:5', '1K')).toEqual({ width: 816, height: 1024 });
     expect(qwenSize('1:1', '1K')).toEqual({ width: 1024, height: 1024 });
     expect(qwenCostUsd(1024, 1024)).toBeCloseTo(0.0315, 3);
+  });
+});
+
+describe('facade per building (Dok. 64)', () => {
+  it('groups buildings by material with their image position', () => {
+    const p = buildRenderPrompt({
+      buildingMaterials: [
+        { material: 'redBrick', x: -0.6, y: 0.1 },
+        { material: 'whiteRender', x: 0.1, y: 0 },
+        { material: 'whiteRender', x: 0.7, y: 0.5 },
+      ],
+    });
+    expect(p).toContain('Facades differ per building');
+    expect(p).toContain('the building on the left – red clinker brick');
+    expect(p).toContain('the 2 buildings in the centre, front right – smooth white mineral render');
+    expect(p).not.toContain('calm contemporary materials');
+  });
+  it('falls back to one facade line when all buildings share a material', () => {
+    const p = buildRenderPrompt({
+      facadeMaterial: 'mixed',
+      buildingMaterials: [
+        { material: 'zinc', x: 0, y: 0 },
+        { material: 'zinc', x: 0.5, y: 0 },
+      ],
+    });
+    expect(p).toContain('Facades: standing-seam zinc');
+    expect(p).not.toContain('differ per building');
   });
 });

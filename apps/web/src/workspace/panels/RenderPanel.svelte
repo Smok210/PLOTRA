@@ -24,6 +24,7 @@
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
+  import { objectLabel } from '../../lib/workspace/factory';
 
   const ws = getWorkspace();
   const client = useQueryClient();
@@ -50,6 +51,21 @@
   let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
+  // Material je Gebäude (Dok. 64): nur im Panel, die Variante bleibt unverändert (jedes Speichern kostet einen Credit)
+  let perBuilding = $state(false);
+  let buildingMats = $state<Record<string, string>>({});
+  const renderBuildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
+  const FACADE_OPTIONS = [
+    ['mixed', 'Mixed'],
+    ['redBrick', 'Red brick'],
+    ['lightBrick', 'Light brick'],
+    ['whiteRender', 'White render'],
+    ['woodCladding', 'Wood cladding'],
+    ['glassAndSteel', 'Glass and steel'],
+    ['zinc', 'Zinc'],
+    ['concrete', 'Concrete']
+  ];
+  const matOf = (id: string) => (perBuilding ? (buildingMats[id] ?? facadeMaterial) : facadeMaterial);
   let roof = $state('auto');
   let windowFrames = $state('auto');
   let groundFloor = $state('auto');
@@ -180,8 +196,13 @@
       const long = 1536;
       const width = rw >= rh ? long : Math.round((long * rw) / rh);
       const height = rw >= rh ? Math.round((long * rh) / rw) : long;
-      const shot = view.captureForRender({ width, height, crop, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
-      return { shot, ...settings(withPhoto, aspectRatio) };
+      const buildingColors = perBuilding ? Object.fromEntries(renderBuildings.map((b) => [b.id, FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed])) : undefined;
+      const shot = view.captureForRender({ width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
+      // Material je Gebäude mit Bildposition (nur Gebäude, die im Bild sind)
+      const buildingMaterials = perBuilding
+        ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
+        : undefined;
+      return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials };
     } finally {
       if (facadesWereOff) ws.showFacade = false;
     }
@@ -284,20 +305,27 @@
   />
   {#if style !== 'physicalModel'}
     <Select
-      label={t('Facade material')}
+      label={perBuilding ? t('Facade material (other buildings)') : t('Facade material')}
       stretch
       bind:value={facadeMaterial}
-      options={[
-        ['mixed', 'Mixed'],
-        ['redBrick', 'Red brick'],
-        ['lightBrick', 'Light brick'],
-        ['whiteRender', 'White render'],
-        ['woodCladding', 'Wood cladding'],
-        ['glassAndSteel', 'Glass and steel'],
-        ['zinc', 'Zinc'],
-        ['concrete', 'Concrete']
-      ].map(([value, label]) => ({ value, label: t(label) }))}
+      options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
     />
+    {#if renderBuildings.length > 1}
+      <Checkbox bind:checked={perBuilding} label={t('Material per building')} />
+      {#if perBuilding}
+        <div class="per-building">
+          {#each renderBuildings as b (b.id)}
+            <Select
+              label={objectLabel(b)}
+              stretch
+              value={matOf(b.id)}
+              onchange={(v: string) => (buildingMats = { ...buildingMats, [b.id]: v })}
+              options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+            />
+          {/each}
+        </div>
+      {/if}
+    {/if}
   {/if}
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
@@ -572,6 +600,13 @@
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
+  }
+  .per-building {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-left: 12px;
+    border-left: 2px solid var(--linie);
   }
   .admin {
     margin-top: 10px;

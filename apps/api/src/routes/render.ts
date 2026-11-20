@@ -49,6 +49,11 @@ const renderFields = z
     showPeopleAndCars: z.boolean().optional(),
     backdrop: z.enum(['studio', 'room']).optional(),
     facadeMaterial: z.enum(FACADE_MATERIALS).optional(),
+    /** Material je Gebäude mit Bildposition (−1…1) aus dem Capture */
+    buildingMaterials: z
+      .array(z.object({ material: z.enum(FACADE_MATERIALS), x: z.number().min(-2).max(2), y: z.number().min(-2).max(2) }))
+      .max(30)
+      .optional(),
     roof: z.enum(ROOFS).optional(),
     windowFrames: z.enum(WINDOW_FRAMES).optional(),
     groundFloor: z.enum(GROUND_FLOORS).optional(),

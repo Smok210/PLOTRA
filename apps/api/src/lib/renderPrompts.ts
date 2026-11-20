@@ -25,9 +25,18 @@ export const ASPECT_RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '
 
 type Of<T extends readonly string[]> = T[number];
 
+export interface BuildingMaterial {
+  material: Of<typeof FACADE_MATERIALS>;
+  /** Bildposition der Gebäudemitte im Eingabebild, −1 (links/oben) … 1 (rechts/unten) */
+  x: number;
+  y: number;
+}
+
 export interface RenderPromptInput {
   style?: Of<typeof RENDER_STYLES>;
   facadeMaterial?: Of<typeof FACADE_MATERIALS>;
+  /** Material je Gebäude (Dok. 64): mit Bildposition, damit das Modell die Gebäude zuordnen kann */
+  buildingMaterials?: BuildingMaterial[];
   roof?: Of<typeof ROOFS>;
   windowFrames?: Of<typeof WINDOW_FRAMES>;
   groundFloor?: Of<typeof GROUND_FLOORS>;
@@ -160,6 +169,29 @@ function season(day?: number): string {
   return 'autumn, warm-coloured leaves';
 }
 
+/** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
+function where(x: number, y: number): string {
+  const h = x < -0.33 ? 'left' : x > 0.33 ? 'right' : '';
+  const v = y > 0.33 ? 'front' : y < -0.33 ? 'back' : '';
+  if (!h && !v) return 'in the centre';
+  if (!v) return `on the ${h}`;
+  if (!h) return v === 'front' ? 'in the foreground' : 'in the background';
+  return `${v} ${h}`;
+}
+
+/** Fassaden je Gebäude, gruppiert nach Material; null, wenn alle gleich (dann gilt die allgemeine Fassadenzeile) */
+function facadesPerBuilding(list?: BuildingMaterial[]): string | null {
+  if (!list?.length || new Set(list.map((b) => b.material)).size < 2) return null;
+  const groups = new Map<string, BuildingMaterial[]>();
+  for (const b of list) groups.set(b.material, [...(groups.get(b.material) ?? []), b]);
+  const parts = [...groups].map(([mat, bs]) => {
+    const places = [...new Set(bs.map((b) => where(b.x, b.y)))].join(', ');
+    const subject = bs.length === 1 ? `the building ${places}` : `the ${bs.length} buildings ${places}`;
+    return `${subject} – ${FACADE[mat as Of<typeof FACADE_MATERIALS>].replace(/^Facades: /, '').replace(/\.$/, '')}`;
+  });
+  return `Facades differ per building – each volume is tinted in its material colour in the input: ${parts.join('; ')}.`;
+}
+
 function storeysLine(floorCounts?: number[]): string {
   const floors = (floorCounts ?? []).filter((n) => Number.isFinite(n) && n > 0);
   if (!floors.length) return '';
@@ -201,7 +233,9 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   const storeys = storeysLine(p.floorCounts);
   if (storeys) lines.push(storeys);
 
-  if (realistic) lines.push(FACADE[p.facadeMaterial ?? 'mixed']);
+  const perBuilding = facadesPerBuilding(p.buildingMaterials);
+  const single = p.buildingMaterials?.length && !perBuilding ? p.buildingMaterials[0]!.material : (p.facadeMaterial ?? 'mixed');
+  if (realistic) lines.push(perBuilding ?? FACADE[single]);
   else if (style === 'lineAndWash' && p.facadeMaterial && p.facadeMaterial !== 'mixed')
     lines.push(`Washes hint at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
 

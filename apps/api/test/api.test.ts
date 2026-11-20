@@ -708,6 +708,15 @@ describe('render, chat, misc', () => {
       const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
       expect(list.body[0]).toMatchObject({ prompt, attempts: 2 });
       expect((await request(app).get('/api/render/quota').set(bearer(token))).body.admin).toBe(true);
+      // Material je Gebäude kommt mit Bildposition im Prompt an
+      const pm = await request(app)
+        .post('/api/render/preview')
+        .set(bearer(token))
+        .send({ buildingMaterials: [{ material: 'woodCladding', x: -0.7, y: 0 }, { material: 'concrete', x: 0.6, y: 0.6 }] })
+        .expect(200);
+      expect(pm.body.prompt).toContain('the building on the left – vertical timber cladding');
+      expect(pm.body.prompt).toContain('the building front right – smooth fair-faced concrete');
+      await request(app).post('/api/render/preview').set(bearer(token)).send({ buildingMaterials: [{ material: 'gold', x: 0, y: 0 }] }).expect(400);
       // ohne Capture: 400
       await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id }).expect(400);
     } finally {
