@@ -361,6 +361,17 @@ export interface GenerateOnParcelInputs {
   accentFloors?: number;
   /** Compass direction of the high point within the zone (N, NE, E, SE, S, SW, W, NW); implies a high point */
   accentDirection?: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+  /**
+   * „Höhenverlauf“ (0 … 1, default 0 = off; Dok. 66 P4): the section storeys rise linearly across the zone in
+   * `gradientDirection`, by up to strength · 3 storeys, neighbouring sections of a building at most 1 storey apart,
+   * the target FAR kept by shifting the whole profile. Not set and variation > 0: a weak gradient on some clicks.
+   */
+  heightGradient?: number;
+  /**
+   * Direction of the rise in world coordinates, degrees clockwise from north (0 = north is high, south low;
+   * 90 = east high). Missing: random per click with variation, otherwise 0.
+   */
+  gradientDirection?: number;
   /** Shape of the high point – 'section' (raised section of the block, default) or 'point' (free-standing point house with inner core) */
   accentShape?: 'section' | 'point';
   /** Keep every section below the high-rise limit (SächsBO § 2 (4) Nr. 1: top floor level ≤ 22 m) */
