@@ -10,5 +10,8 @@
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "En mittkorridor kräver 15–18,5 m djup; djupet har justerats.",
   "Mittelgang": "Mittkorridor",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "En mittkorridor är möjlig för raka byggnader 24–28 m långa (15–18,5 m djupa) eller 46–56 m långa (15–16 m djupa); denna byggnad delades in utan den.",
-  "Set per side": "Inställt per sida"
+  "Set per side": "Inställt per sida",
+  "Wing length {l} m": "Flygel {l} m",
+  "adjacent wings {l} m": "angränsande flyglar {l} m",
+  "Moved {d} m": "Flyttad {d} m"
 }

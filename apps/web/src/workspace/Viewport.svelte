@@ -11,6 +11,7 @@
   import { snapDraggedCorner } from '../lib/scene/snap';
   import { pushPointOnWall } from '../lib/workspace/contextBuildings.svelte';
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
+  import { extendLeg, legOfFace, moveLeg, segmentLengths } from '../lib/workspace/legEdit';
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
   import { garageLayout, rampNear, rampProblem } from '@plotra/engine/garage';
@@ -83,7 +84,9 @@
           : null
   );
   // direct editing – handle being dragged (height / section / corner) and context building being moved
-  let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null } | null = null;
+  let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null; pts?: Point2[] | null } | null = null;
+  // Baukörper direkt verschieben (Nutzer 20.11.2026): das gewählte Gebäude am Dach greifen und ziehen
+  let bodyMove: { id: string; start: Point2; level: number | null; pos: Point2; rot: number; d: Point2 } | null = null;
   let ctxMove: { id: number; start: Point2; d: Point2 } | null = null;
   let editLabel = $state<{ x: number; y: number; text: string } | null>(null);
   let hoverRaf = 0;
@@ -557,7 +560,7 @@
       }
       if (view?.walking && view.walkKey(e.key, true)) return true;
     }
-    if ((handleDrag || ctxMove) && e.key === 'Escape') {
+    if ((handleDrag || ctxMove || bodyMove) && e.key === 'Escape') {
       cancelEdit();
       return true;
     }
@@ -628,10 +631,29 @@
             hs.push({ kind: 'section', at, z: blockTop(bl) + 1, objectId: b.id, index: k });
           });
         // push/pull grips on every outer face of every section (the section becomes a rectangular building of its own)
+        // Schenkel umformen: Fassaden, die auf einer Längsseite oder einem freien Giebel der Bezugslinie liegen, verschieben
+        // den Schenkel (Nachbarschenkel strecken sich) bzw. verlängern ihn; Shift behält das Herauslösen des Abschnitts
+        const legPts = fp.type === 'polyline' ? transformPoints(fp.points, b.transformation) : null;
+        const legOf = (w: { a: Point2; b: Point2; n: Point2 }) =>
+          legPts && fp.type === 'polyline' ? legOfFace(legPts, footprintDepths(fp), fp.alignment ?? 'center', w) ?? undefined : undefined;
         if (d.type === 'detailed')
           d.blocks.forEach((bl, k) => {
-            for (const w of sectionWalls(b, k)) hs.push({ kind: 'wall', at: w.mid, z: Math.max(1, blockTop(bl) / 2), faceTop: blockTop(bl), objectId: b.id, index: k, wall: { a: w.a, b: w.b, n: w.n } });
+            for (const w of sectionWalls(b, k)) hs.push({ kind: 'wall', at: w.mid, z: Math.max(1, blockTop(bl) / 2), faceTop: blockTop(bl), objectId: b.id, index: k, wall: { a: w.a, b: w.b, n: w.n }, leg: legOf(w) });
           });
+        else if (legPts && fp.type === 'polyline') {
+          // ungeteiltes Liniengebäude: Griffe auf den Fassaden des Umrisses (nur Schenkel, kein Herauslösen)
+          let P = transformPoints(footprintPolygon(fp), b.transformation);
+          if (area(P) < 0) P = [...P].reverse();
+          const top = buildingHeight(b);
+          P.forEach((a, i) => {
+            const c = P[(i + 1) % P.length];
+            const L = Math.hypot(c.x - a.x, c.y - a.y);
+            if (L < 2) return;
+            const w = { a, b: c, n: { x: (c.y - a.y) / L, y: -(c.x - a.x) / L } };
+            const leg = legOf(w);
+            if (leg) hs.push({ kind: 'wall', at: { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, z: Math.max(1, top / 2), faceTop: top, objectId: b.id, wall: w, leg });
+          });
+        }
         const pts = fp.type === 'polyline' ? fp.points : fp.polygon;
         const n = fp.type === 'polyline' && isClosedPts(pts) ? pts.length - 1 : pts.length;
         transformPoints(pts.slice(0, n), b.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: b.id, index: i }));
@@ -702,6 +724,33 @@
   function dragHandle(e: PointerEvent) {
     if (!view || !handleDrag) return;
     const h = handleDrag.h;
+    if (h.kind === 'wall' && h.wall && h.objectId && h.leg && (!e.shiftKey || h.index === undefined)) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const p0 = handleDrag.vertex;
+      const o = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+      if (!p || !p0 || !o || o.footprint.type !== 'polyline') return;
+      handleDrag.ramp = null;
+      const fp = o.footprint;
+      const off = Math.round(((p.x - p0.x) * h.wall.n.x + (p.y - p0.y) * h.wall.n.y) * 10) / 10;
+      const world = transformPoints(fp.points, o.transformation);
+      const leg = h.leg;
+      const next = off === 0 ? world : leg.end !== undefined ? extendLeg(world, leg.end, off) : moveLeg(world, leg.seg, h.wall.n, off);
+      if (!next) return; // Nachbarschenkel würde verschwinden: letzte gültige Lage bleibt
+      handleDrag.value = off;
+      handleDrag.pts = next;
+      view.previewOutline(polylineToPolygon(next, footprintDepths({ ...fp, points: next }), fp.alignment ?? 'center'), true);
+      const L = segmentLengths(next);
+      const sign = `${off > 0 ? '+' : ''}${formatNumber(off, 1)}`;
+      if (leg.end !== undefined) {
+        editLabel = { x: e.clientX, y: e.clientY, text: `${sign} m · ${t('Wing length {l} m', { l: formatNumber(L[leg.seg], 1) })}` };
+      } else {
+        const ring = isClosedPts(next);
+        const nSeg = L.length;
+        const adj = [ring ? (leg.seg - 1 + nSeg) % nSeg : leg.seg - 1, ring ? (leg.seg + 1) % nSeg : leg.seg + 1].filter((k, i, a) => k >= 0 && k < nSeg && k !== leg.seg && a.indexOf(k) === i);
+        editLabel = { x: e.clientX, y: e.clientY, text: adj.length ? `${sign} m · ${t('adjacent wings {l} m', { l: adj.map((k) => formatNumber(L[k], 1)).join(' / ') })}` : `${sign} m` };
+      }
+      return;
+    }
     if (h.kind === 'wall' && h.wall && h.objectId) {
       const p = view.groundPoint(e.clientX, e.clientY);
       const p0 = handleDrag.vertex;
@@ -709,6 +758,7 @@
       if (!p || !p0 || !b) return;
       const off = Math.round(((p.x - p0.x) * h.wall.n.x + (p.y - p0.y) * h.wall.n.y) * 10) / 10;
       handleDrag.value = off;
+      handleDrag.pts = null;
       const rect = pushedSectionRect(b, h.index!, h.wall, off);
       handleDrag.ramp = rect;
       if (rect) {
@@ -835,15 +885,37 @@
     editLabel = { x: e.clientX, y: e.clientY, text: d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH) };
   }
 
+  /** neue Bezugslinie (lokal) eines Liniengebäudes übernehmen: geteilte Gebäude neu erzeugen, einfache neu teilen */
+  async function commitLinePoints(o: (typeof ws.objects)[number], pts: Point2[]) {
+    if (!('footprint' in o) || o.footprint?.type !== 'polyline') return;
+    const fp = { ...o.footprint, points: pts };
+    if (o.type === 'building' && o.detailing.type === 'detailed') {
+      await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
+    } else {
+      ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
+      // Dok. 63: ein einfaches Liniengebäude wird nach der Änderung geteilt (z. B. erst lang genug), außer der Nutzer hat die
+      // Typengrundrisse ausdrücklich entfernt
+      const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
+      if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) void ws.divideDrawn(nb);
+    }
+  }
+
   async function commitHandle() {
     if (!view || !handleDrag) return;
     const { h, value, vertex } = handleDrag;
     const handleDrag_ramp = handleDrag.ramp ?? null;
+    const pts = handleDrag.pts ?? null;
     handleDrag = null;
     editLabel = null;
     view.controls.enabled = true;
     if (h.kind === 'wall') {
       view.previewOutline(null);
+      if (pts && h.objectId) {
+        // Schenkel verschoben / verlängert
+        const o = ws.objects.find((x) => x.id === h.objectId);
+        if (o && 'footprint' in o && o.footprint?.type === 'polyline' && value) await commitLinePoints(o, pts.map((q) => toLocal(q, o.transformation)));
+        return;
+      }
       if (h.wall && h.contextId && value) ws.contextBuildings.pushWall(Number(h.contextId), h.wall, value, ws.referencePoint);
       if (h.wall && h.objectId && value && handleDrag_ramp) {
         const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
@@ -876,16 +948,7 @@
         const pts = o.footprint.points.map((p) => ({ ...p }));
         pts[h.index!] = loc;
         if (closed && h.index === 0) pts[pts.length - 1] = { ...loc };
-        const fp = { ...o.footprint, points: pts };
-        if (o.type === 'building' && o.detailing.type === 'detailed') {
-          await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
-        } else {
-          ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
-          // Dok. 63: ein einfaches Liniengebäude wird nach der Änderung geteilt (z. B. erst lang genug), außer der Nutzer hat die
-          // Typengrundrisse ausdrücklich entfernt
-          const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
-          if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) void ws.divideDrawn(nb);
-        }
+        await commitLinePoints(o, pts);
       } else {
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
@@ -944,6 +1007,10 @@
       view.previewContextOffset(String(ctxMove.id), null);
       ctxMove = null;
     }
+    if (bodyMove) {
+      view.previewTransform(bodyMove.id, bodyMove.pos, bodyMove.rot);
+      bodyMove = null;
+    }
     editLabel = null;
     view.controls.enabled = true;
   }
@@ -966,6 +1033,20 @@
         view.controls.enabled = false;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         return;
+      }
+      // das gewählte eigene Gebäude am Körper (Dach) greifen: Ziehen verschiebt es, Antippen bleibt ein Klick
+      const sel = ws.selected;
+      if (sel?.type === 'building' && !sel.properties?.isLocked) {
+        // in der Höhe des gegriffenen Punkts rechnen: das Dach bleibt unter dem Mauszeiger
+        const level = view.pick(e.clientX, e.clientY) === sel.id ? view.objectHitHeight(e.clientX, e.clientY, sel.id) : null;
+        const p = level !== null ? view.levelPoint(e.clientX, e.clientY, level) : null;
+        if (p && level !== null) {
+          bodyMove = { id: sel.id, start: p, level, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0, d: { x: 0, y: 0 } };
+          view.hideHover();
+          view.controls.enabled = false;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          return;
+        }
       }
       // drag the selected context building to move it
       const cid = ws.contextBuildings.selectedId;
@@ -1162,6 +1243,15 @@
       dragHandle(e);
       return;
     }
+    if (bodyMove) {
+      const p = bodyMove.level !== null ? view.levelPoint(e.clientX, e.clientY, bodyMove.level) : view.groundPoint(e.clientX, e.clientY);
+      if (p && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+        bodyMove.d = { x: Math.round((p.x - bodyMove.start.x) * 10) / 10, y: Math.round((p.y - bodyMove.start.y) * 10) / 10 };
+        view.previewTransform(bodyMove.id, { x: bodyMove.pos.x + bodyMove.d.x, y: bodyMove.pos.y + bodyMove.d.y }, bodyMove.rot);
+        editLabel = { x: e.clientX, y: e.clientY, text: t('Moved {d} m', { d: formatNumber(Math.hypot(bodyMove.d.x, bodyMove.d.y), 1) }) };
+      }
+      return;
+    }
     if (ctxMove) {
       const p = view.groundPoint(e.clientX, e.clientY);
       if (p && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
@@ -1256,6 +1346,20 @@
       view.controls.enabled = true;
       view.previewOutline(null);
     }
+    if (bodyMove) {
+      const m = bodyMove;
+      bodyMove = null;
+      editLabel = null;
+      view.controls.enabled = true;
+      if (Math.hypot(m.d.x, m.d.y) > 0.05) {
+        down = null;
+        const pos = { x: m.pos.x + m.d.x, y: m.pos.y + m.d.y };
+        ws.update(m.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
+        return;
+      }
+      view.previewTransform(m.id, m.pos, m.rot);
+      // no movement: an ordinary click (selection / section) below
+    }
     if (ctxMove) {
       const m = ctxMove;
       ctxMove = null;
@@ -1343,7 +1447,7 @@
 <div
   class="scene-canvas-container"
   class:drawing={ws.tool !== 'select' || ws.walkMode === 'placing'}
-  class:moving={ws.transformMode !== 'none'}
+  class:moving={ws.transformMode !== 'none' || (ws.tool === 'select' && !!ws.hoverId && ws.hoverId === ws.selectedId && ws.selected?.type === 'building' && !ws.selected.properties?.isLocked && !ws.readOnly)}
   class:hovering={!!ws.hoverId || !!contextHoverId || !!treeHoverId}
   bind:this={host}
   onpointerdown={onPointerDown}

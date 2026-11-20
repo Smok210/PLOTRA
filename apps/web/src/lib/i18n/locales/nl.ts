@@ -3387,6 +3387,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "rijbaan {m} m",
   "one-way": "eenrichting",
   "{n} dead end(s)": "{n} doodlopend(e)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind.",
+  "Wing length {l} m": "Vleugel {l} m",
+  "adjacent wings {l} m": "aangrenzende vleugels {l} m",
+  "Moved {d} m": "Verplaatst {d} m",
 };
 export default dict;

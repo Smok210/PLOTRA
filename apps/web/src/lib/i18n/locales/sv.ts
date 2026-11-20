@@ -3387,6 +3387,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "körgång {m} m",
   "one-way": "enkelriktad",
   "{n} dead end(s)": "{n} återvändsgränd(er)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} körgång(ar) nås bara från ena änden (återvändsgränd): planera en vändyta i slutet."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} körgång(ar) nås bara från ena änden (återvändsgränd): planera en vändyta i slutet.",
+  "Wing length {l} m": "Flygel {l} m",
+  "adjacent wings {l} m": "angränsande flyglar {l} m",
+  "Moved {d} m": "Flyttad {d} m",
 };
 export default dict;

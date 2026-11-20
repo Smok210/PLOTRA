@@ -3387,6 +3387,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "pasillo {m} m",
   "one-way": "sentido único",
   "{n} dead end(s)": "{n} fondo(s) de saco",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} pasillo(s) solo tienen acceso por un extremo (fondo de saco): prever una zona de giro al final."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} pasillo(s) solo tienen acceso por un extremo (fondo de saco): prever una zona de giro al final.",
+  "Wing length {l} m": "Ala {l} m",
+  "adjacent wings {l} m": "alas contiguas {l} m",
+  "Moved {d} m": "Desplazado {d} m",
 };
 export default dict;

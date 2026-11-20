@@ -3387,6 +3387,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "droga {m} m",
   "one-way": "jednokierunkowa",
   "{n} dead end(s)": "{n} ślepy(ch) zaułek(ów)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu.",
+  "Wing length {l} m": "Skrzydło {l} m",
+  "adjacent wings {l} m": "sąsiednie skrzydła {l} m",
+  "Moved {d} m": "Przesunięto o {d} m",
 };
 export default dict;

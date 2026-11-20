@@ -215,6 +215,8 @@ export interface EditHandle {
   index?: number;
   /** wall faces: height of the face top above ground (the face spans 0 … faceTop) */
   faceTop?: number;
+  /** wall faces of a line building: the wing (segment of the reference line) the face moves; `end` = gable at a free end */
+  leg?: { seg: number; end?: 0 | 1 };
 }
 
 /**
@@ -2617,6 +2619,24 @@ export class SceneView {
     return { x: v.x, y: -v.z };
   }
 
+  /** world height (three.js y) of the first visible mesh of scenario object `id` under the cursor, null if none */
+  objectHitHeight(clientX: number, clientY: number, id: string): number | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const meshes: THREE.Object3D[] = [];
+    this.objectGroups.get(id)?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible && o.userData.objectId === id) meshes.push(o);
+    });
+    return this.raycaster.intersectObjects(meshes, false)[0]?.point.y ?? null;
+  }
+
+  /** plan point under the cursor on the horizontal plane at world height `y` (e.g. the roof that was grabbed) */
+  levelPoint(clientX: number, clientY: number, y: number): Point2 | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const v = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
   /**
    * Plan position of what is visible under the cursor: the first hit on a (context or scenario) building, projected
    * vertically onto the ground, otherwise the ground point. Used by the parcel picker so clicking a building picks
@@ -2819,6 +2839,7 @@ export class SceneView {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
     let best: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
+    const solidD = new Map<string, number>();
     for (const h of this.handles) {
       if (h.kind !== 'wall' || !h.wall) continue;
       const { a, b, n } = h.wall;
@@ -2834,9 +2855,24 @@ export class SceneView {
       const top = h.faceTop ?? h.z * 2;
       if (t < 0 || t > L || hit.y < base || hit.y > base + top) continue;
       const d = hit.distanceTo(ray.ray.origin);
+      // eine Fassade hinter dem eigenen Körper (z. B. unter dem Dach) ist verdeckt: das Dach greift den Baukörper
+      if (h.objectId && d > this.solidDistance(ray, h.objectId, solidD) + 0.5) continue;
       if (!best || d < best.d) best = { h, p: hit, d };
     }
     return best ? { h: best.h, p: best.p } : null;
+  }
+
+  /** distance along `ray` to the nearest visible mesh of scenario object `id` (cached per call in `cache`) */
+  private solidDistance(ray: THREE.Raycaster, id: string, cache: Map<string, number>): number {
+    const c = cache.get(id);
+    if (c !== undefined) return c;
+    const meshes: THREE.Object3D[] = [];
+    this.objectGroups.get(id)?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible && o.userData.objectId === id) meshes.push(o);
+    });
+    const d = ray.intersectObjects(meshes, false)[0]?.distance ?? Infinity;
+    cache.set(id, d);
+    return d;
   }
 
   /** pointer moved (no drag): show the corner near it or tint the face under it with a push/pull arrow */
@@ -2849,7 +2885,11 @@ export class SceneView {
       return Math.hypot(s.x - clientX, s.y - clientY) < 70;
     });
     const v = this.vertexNear(clientX, clientY, 28);
-    const f = v ? null : this.faceAt(clientX, clientY);
+    let f = v ? null : this.faceAt(clientX, clientY);
+    if (!v && !f) {
+      const e = this.roofEdgeNear(clientX, clientY, 8);
+      if (e) f = { h: e, p: new THREE.Vector3() };
+    }
     const key = [
       ...arrows.map((h) => `${h.kind}:${h.index ?? ''}`),
       v ? `v:${v.objectId ?? v.contextId}:${v.index}` : '',
@@ -2924,7 +2964,30 @@ export class SceneView {
     if (best) return best;
     const v = this.vertexNear(clientX, clientY, 12);
     if (v) return v;
-    return this.faceAt(clientX, clientY)?.h ?? null;
+    return this.faceAt(clientX, clientY)?.h ?? this.roofEdgeNear(clientX, clientY, 8);
+  }
+
+  /** wall whose top edge passes within `px` screen pixels (plan view from above, where the faces are edge-on) */
+  private roofEdgeNear(clientX: number, clientY: number, px: number): EditHandle | null {
+    let best: EditHandle | null = null;
+    let bestD = px;
+    for (const h of this.handles) {
+      if (h.kind !== 'wall' || !h.wall) continue;
+      const top = h.faceTop ?? h.z * 2;
+      const A = this.toScreen(h.wall.a, top);
+      const B = this.toScreen(h.wall.b, top);
+      const dx = B.x - A.x;
+      const dy = B.y - A.y;
+      const L2 = dx * dx + dy * dy;
+      if (L2 < 16) continue;
+      const t = Math.max(0, Math.min(1, ((clientX - A.x) * dx + (clientY - A.y) * dy) / L2));
+      const d = Math.hypot(A.x + dx * t - clientX, A.y + dy * t - clientY);
+      if (d < bestD) {
+        bestD = d;
+        best = h;
+      }
+    }
+    return best;
   }
 
   /** height (m) under the pointer on a vertical axis through `at` (plane facing the camera) */

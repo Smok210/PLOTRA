@@ -10,5 +10,8 @@
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Korytarz środkowy wymaga 15–18,5 m głębokości; głębokość została dopasowana.",
   "Mittelgang": "Korytarz środkowy",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Korytarz środkowy jest możliwy w prostych budynkach o długości 24–28 m (głębokość 15–18,5 m) lub 46–56 m (głębokość 15–16 m); ten budynek podzielono bez niego.",
-  "Set per side": "Ustawione dla każdej strony"
+  "Set per side": "Ustawione dla każdej strony",
+  "Wing length {l} m": "Skrzydło {l} m",
+  "adjacent wings {l} m": "sąsiednie skrzydła {l} m",
+  "Moved {d} m": "Przesunięto o {d} m"
 }

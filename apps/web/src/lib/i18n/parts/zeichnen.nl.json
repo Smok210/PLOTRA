@@ -10,5 +10,8 @@
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Een middengang vraagt 15–18,5 m diepte; de diepte is aangepast.",
   "Mittelgang": "Middengang",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Een middengang is mogelijk bij rechte gebouwen van 24–28 m (15–18,5 m diep) of 46–56 m (15–16 m diep); dit gebouw is zonder ingedeeld.",
-  "Set per side": "Per zijde ingesteld"
+  "Set per side": "Per zijde ingesteld",
+  "Wing length {l} m": "Vleugel {l} m",
+  "adjacent wings {l} m": "aangrenzende vleugels {l} m",
+  "Moved {d} m": "Verplaatst {d} m"
 }

@@ -3387,6 +3387,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "Gasse {m} m",
   "one-way": "Einbahn",
   "{n} dead end(s)": "{n} Sackgasse(n)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} Fahrgasse(n) sind nur von einem Ende erreichbar (Sackgasse): am Ende eine Wendemöglichkeit vorsehen."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} Fahrgasse(n) sind nur von einem Ende erreichbar (Sackgasse): am Ende eine Wendemöglichkeit vorsehen.",
+  "Wing length {l} m": "Schenkel {l} m",
+  "adjacent wings {l} m": "Nachbarschenkel {l} m",
+  "Moved {d} m": "Verschoben um {d} m",
 };
 export default dict;
