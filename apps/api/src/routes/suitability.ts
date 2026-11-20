@@ -18,6 +18,8 @@
  *   dem Schulweg (Standort-Plan + Querungshilfen der Plan-Datei) und ÖPNV-Takt (Fahrplandatei gtfs.sqlite).
  * - Stufe 5: Gastronomie (Standort-Plan; Ziel-Datei mit meta.gastro), Steigung auf den Alltagswegen (Terrain Tiles, Laden im
  *   Hintergrund – solange: status 'running'), angepasste Gewichte je Profil (suitability_settings.weights).
+ * - Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note aus Zensus-Gitterzellen (site_market, im Hintergrund wie die
+ *   Umweltdaten) und dem Bodenrichtwert der Standortanalyse; Feld `market`, nicht in der Gewichtung.
  * Altlastenauskunft: Häkchen über /marks (criterion contamination, kind missing) schreibt in die Prüfliste – eine Stelle.
  * Solange etwas läuft: status 'running' mit dem Profil aus dem, was schon da ist (Fehlendes als „wird berechnet“).
  */
@@ -30,7 +32,8 @@ import { HttpError } from '../lib/errors.js';
 import { toLocal } from '../lib/geo.js';
 import { nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
-import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
+import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, sitePoint, startSiteAnalysis } from '../lib/site/index.js';
+import { buildMarket, marketEnabled, marketRunning, marketStale, startMarket, storedMarket, type MarketInputs } from '../lib/site/market.js';
 import type { SiteMap } from '../lib/site/mapTypes.js';
 import { plotEnvironmentRunning, plotEnvironmentStale, siteEnvironmentEnabled, startPlotEnvironment, storedPlotEnvironment } from '../lib/site/siteEnvironment.js';
 import { planDbPath } from '../lib/site/planDb.js';
@@ -62,6 +65,7 @@ import {
   type MissingReason,
   type SchoolRouteInputs,
   type SuitabilityInputs,
+  type SuitabilityMarket,
   type TransitInputs,
   type SuitabilityMark,
   type SuitabilityProfileId,
@@ -206,6 +210,24 @@ export function marksOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<C
   return out;
 }
 
+function sitePointOf(ctx: Ctx, projectId: string) {
+  const p = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
+  return p ? sitePoint(p) : null;
+}
+
+/** Markt-Kennzahlen: Zensus aus site_market, Bodenrichtwert aus der Standortanalyse; Fehlendes mit Grund */
+function marketOf(ctx: Ctx, mk: ReturnType<typeof storedMarket>, mkRunning: boolean, analysis: ReturnType<typeof cachedSiteAnalysis>, analysisPending: boolean): SuitabilityMarket {
+  const inp: MarketInputs = {
+    zensus: mk?.zensus ?? null,
+    ...(mk?.zensus ? {} : { zensusMissing: mkRunning ? 'pending' : !marketEnabled(ctx) ? 'service-off' : mk?.failed ? 'service-failed' : 'pending' }),
+    landValues: analysis?.landValues ?? null,
+    ...(analysis?.landValues
+      ? {}
+      : { landValuesMissing: analysisPending || analysis?.pending?.includes('landValues') ? 'pending' : ctx.cfg.offlineLayers && !analysis ? 'service-off' : 'service-failed' }),
+  };
+  return buildMarket(inp);
+}
+
 /**
  * Antwort zusammensetzen. `kick`: fehlende Eingaben anstoßen (GET); `canStartAnalysis`: Schreibrecht (Standortanalyse fragt rund
  * 20 Dienste ab und startet daher nur für Mitglieder mit Schreibrecht).
@@ -229,11 +251,16 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   let analysis = cachedSiteAnalysis(ctx, projectId, scenario);
   const retryFailed = !!analysis && (analysis.failed.includes('planning') || !!analysis.pending?.includes('planning')) && Date.now() - Date.parse(analysis.computedAt) > RETRY_FAILED_AFTER_MS;
   if (kick && canStartAnalysis && (!analysis || retryFailed) && !siteAnalysisRunning(projectId)) waits.push(startSiteAnalysis(ctx, projectId, false, scenario));
+  // Markt: Zensus-Gitterzellen am Abfragepunkt der Standortanalyse (Mitte des Flurstücks bzw. Geländes)
+  const at = sitePointOf(ctx, projectId);
+  let mk = at ? storedMarket(ctx, projectId, at) : null;
+  if (kick && at && marketEnabled(ctx) && marketStale(mk) && !marketRunning(projectId)) waits.push(startMarket(ctx, projectId, at));
   if (waits.length) {
     await Promise.race([Promise.allSettled(waits), new Promise<void>((ok) => setTimeout(ok, WAIT_MS))]);
     stored = storedSiteMap(ctx, projectId, plot);
     env = storedPlotEnvironment(ctx, projectId, plot);
     analysis = cachedSiteAnalysis(ctx, projectId, scenario);
+    mk = at ? storedMarket(ctx, projectId, at) : null;
   }
 
   // nur der Plan dieses Grundstücks zählt (der zuletzt gerechnete eines anderen Grundstücks hätte andere Wege)
@@ -282,8 +309,10 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
     massing: massingOf(ctx, projectId, scenario),
   };
   const profiles = computeSuitability(inputs, marksOf(ctx, projectId, scenario ?? ''), checklist, weights);
-  const running = mapState === 'running' || envState === 'running' || anState === 'running' || grad?.missing === 'pending';
-  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, computedAt };
+  const mkRunning = marketRunning(projectId);
+  const market = marketOf(ctx, mk, mkRunning, analysis, anRunning || (!analysis && canStartAnalysis && !ctx.cfg.offlineLayers));
+  const running = mapState === 'running' || envState === 'running' || anState === 'running' || grad?.missing === 'pending' || mkRunning;
+  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, market, computedAt };
 }
 
 export function suitabilityRouter(ctx: Ctx): Router {

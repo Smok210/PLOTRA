@@ -8,6 +8,7 @@
   // „Als Berichtsblatt übernehmen“ (Blatt „Eignungsprofil“ in den Präsentationsblättern, am Projekt gespeichert).
   // Stufe 5: fünf Profile; „Gewichte anpassen“ (Schreibrecht) zeigt je Teilbereich und Kriterium einen kleinen Zähler (Schritt 5,
   // Eingabewert) mit dem normierten Anteil; „Standard wiederherstellen“; Kennzeichen „angepasste Gewichtung“ an der Gesamtnote.
+  // Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note unter der Prüfliste – Grundstück, Viertel (1 km), Umgebung (10 km).
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import Icon from '../../components/ui/Icon.svelte';
@@ -38,6 +39,12 @@
     criterionValue,
     curveText,
     exclusionText,
+    marketCompare,
+    marketHint,
+    marketLabel,
+    marketPlain,
+    marketUnit,
+    marketValue,
     missingInfoLabel,
     pointsText,
     profileLabel,
@@ -374,6 +381,34 @@
             </div>
           {/each}
         {/each}
+      </section>
+    {/if}
+
+    {#if data.market}
+      <!-- Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note, nicht in der Gewichtung; nur kostenlose Quellen -->
+      <section class="mk" aria-label={t('Market')} data-testid="suitability-market">
+        <span class="hk-group-title">{t('Market')}<small>{t('figures without score')}</small></span>
+        <table class="mk-tbl">
+          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">10 km</th></tr></thead>
+          <tbody>
+            {#each data.market.figures as f (f.id)}
+              <tr class:none={!!f.missing}>
+                <td>{marketLabel(f.id)} <small class="u">{marketUnit(f)}</small>{#if !f.missing && marketHint(f)}<small class="mk-hint">{marketHint(f)}</small>{/if}</td>
+                {#if f.missing}
+                  <td class="r miss" colspan="3">{marketValue(f)}</td>
+                {:else}
+                  <td class="r hk-num">{marketPlain(f, f.value)}</td>
+                  <td class="r hk-num">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
+                  <td class="r hk-num">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'region'))}</td>
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <small class="mk-note">
+          {t('Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.', { v: formatNumber(marketCompare(data.market.figures.find((x) => x.id === 'rent')!, 'germany') ?? 7.28, 2) })}
+          {#if data.market.sources.length}{t('Sources')}: {data.market.sources.map((x) => `${x.attribution}${x.stand ? ` (${x.stand})` : ''}, ${x.license}`).join(' · ')}{/if}
+        </small>
       </section>
     {/if}
 
@@ -861,6 +896,76 @@
   .cl-note-in:focus {
     outline: 2px solid var(--v-500);
     outline-offset: 0;
+  }
+  /* Markt: Kennzahlen ohne Note, Zahlen ohne Einheit (Einheit am Namen), damit vier Spalten in die Spalte passen */
+  .mk {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mk .hk-group-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mk .hk-group-title small {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--ui-text-3);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .mk-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ui-fs-1);
+  }
+  .mk-tbl th {
+    font-weight: 500;
+    font-size: 10.5px;
+    color: var(--ui-text-3);
+    text-align: left;
+    padding: 0 0 2px;
+  }
+  .mk-tbl td {
+    padding: 4px 0;
+    border-top: 1px solid var(--linie-2);
+    vertical-align: top;
+    line-height: 1.3;
+  }
+  .mk-tbl .r {
+    text-align: right;
+    padding-left: 8px;
+    white-space: nowrap;
+  }
+  .mk-tbl td.r {
+    padding-left: 6px;
+    font: 400 10.5px/1.3 var(--font-family-mono);
+  }
+  .mk-tbl td.miss {
+    font-family: inherit;
+    white-space: normal;
+    color: var(--ui-text-3);
+  }
+  .mk-tbl .u {
+    font: 400 10px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+  }
+  .mk-hint {
+    display: block;
+    margin-top: 1px;
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: var(--ui-text-3);
+  }
+  .mk-tbl tr.none td:first-child {
+    color: var(--ui-text-3);
+  }
+  .mk-note {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--ui-text-3);
   }
   .src {
     display: flex;

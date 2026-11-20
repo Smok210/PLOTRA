@@ -202,5 +202,19 @@
  "adjusted weighting": "pondération ajustée",
  "Adjust weights": "Ajuster les pondérations",
  "Restore default": "Rétablir le standard",
- "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Les pondérations sont ramenées à 100 par niveau ; ouvrez un sous-domaine pour ses critères. Les pondérations ne lèvent pas les motifs d’exclusion."
+ "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Les pondérations sont ramenées à 100 par niveau ; ouvrez un sous-domaine pour ses critères. Les pondérations ne lèvent pas les motifs d’exclusion.",
+ "Market": "Marché",
+ "figures without score": "indicateurs sans note",
+ "Standard land value": "Valeur foncière de référence",
+ "Net cold rent": "Loyer net hors charges",
+ "Vacancy rate": "Taux de vacance",
+ "Market-active vacancy": "Vacance active sur le marché",
+ "Owner-occupier rate": "Taux de propriétaires occupants",
+ "Living space per flat": "Surface habitable par logement",
+ "data services switched off": "services de données désactivés",
+ "{pct} per year since {year}": "{pct} par an depuis {year}",
+ "above the 10 km area": "au-dessus de la zone de 10 km",
+ "below the 10 km area": "en dessous de la zone de 10 km",
+ "about the same as the 10 km area": "proche de la zone de 10 km",
+ "Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.": "Carreaux du recensement 2022 ; Allemagne : loyer net hors charges {v} €/m². Non pris en compte dans les notes."
 }

@@ -202,5 +202,19 @@
  "adjusted weighting": "aangepaste weging",
  "Adjust weights": "Wegingen aanpassen",
  "Restore default": "Standaard herstellen",
- "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Wegingen worden per niveau op 100 genormeerd; klap een deelgebied open voor de criteria. Wegingen heffen geen uitsluitingsgronden op."
+ "Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.": "Wegingen worden per niveau op 100 genormeerd; klap een deelgebied open voor de criteria. Wegingen heffen geen uitsluitingsgronden op.",
+ "Market": "Markt",
+ "figures without score": "kengetallen zonder score",
+ "Standard land value": "Richtwaarde grond",
+ "Net cold rent": "Kale huur",
+ "Vacancy rate": "Leegstand",
+ "Market-active vacancy": "Marktactieve leegstand",
+ "Owner-occupier rate": "Aandeel eigenaar-bewoners",
+ "Living space per flat": "Woonoppervlak per woning",
+ "data services switched off": "datadiensten uitgeschakeld",
+ "{pct} per year since {year}": "{pct} per jaar sinds {year}",
+ "above the 10 km area": "boven de omgeving van 10 km",
+ "below the 10 km area": "onder de omgeving van 10 km",
+ "about the same as the 10 km area": "ongeveer gelijk aan de omgeving van 10 km",
+ "Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.": "Rastercellen van de volkstelling 2022; Duitsland: kale huur {v} €/m². Geen onderdeel van de scores."
 }
