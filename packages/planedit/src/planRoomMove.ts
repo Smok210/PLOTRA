@@ -77,8 +77,15 @@ export interface RoomMoveCandidate {
   dropDoors: string[];
   /** Raum der Wohnung, an den das Rechteck außer dem Ziel am längsten grenzt (Beschriftung „neben …“), sonst null */
   next: string | null;
+  /**
+   * Möbelkonflikte nach dem Nachrechnen (setzt die Oberfläche, apps/web planRoomDrag.ts roomDragPlan): Möbel des Ziels (Hauptmöbel), das
+   * danach keinen Platz findet (noroom), vor der neuen Tür steht (door), in die neue Wand ragt (wall) bzw. zu wenig Bewegungsfläche hat
+   * (clearance). Fehlt bzw. leer = freie Lage
+   */
+  conflict?: RoomMoveConflict[];
   notes: RoomMoveNote[];
 }
+export interface RoomMoveConflict { id: string; type: string; why: 'noroom' | 'door' | 'wall' | 'clearance' }
 export type RoomMoveCand = RoomSwapCandidate | RoomMoveCandidate;
 export interface RoomMoveCandidates {
   /** gezogener Raum */

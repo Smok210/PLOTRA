@@ -231,8 +231,9 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       // Möbel entfallen nie: dieselben Kennungen vorher und nachher, keine Hinzufügungen bzw. Löschungen
       const ids = (ps: readonly FpModel[]) => ps.flatMap((p) => p.furniture.map((f) => f.id)).sort().join(',');
       if (ids(res.parts!) !== ids(parts) || ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add')) { roomOffered.push({ kind: `${kind} Möbel`, ops, seq: [...ctx.ops] }); return null; }
-      // Versetzen: keine neuen Fehler an Möbeln der Wohnung (roomDragPlan rechnet das nach)
-      if (kind === 'room.move') {
+      // Versetzen auf eine freie Lage: keine neuen Fehler an Möbeln der Wohnung (roomDragPlan rechnet das nach); Konfliktlagen dürfen neue
+      // Befunde haben (Nutzerentscheidung 20.11.), die Möbelzahl prüft die Zeile oben
+      if (kind === 'room.move' && !(c.kind === 'move' && c.conflict?.length)) {
         const uid = part.rooms.find((x) => x.id === plan.source)?.unitId ?? null;
         const p1 = res.parts![parts.indexOf(part)]!;
         const was = furnitureErrors(part, units, uid);

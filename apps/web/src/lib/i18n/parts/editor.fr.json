@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · sur toute la largeur du fond, à côté de {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · dans l'angle, à côté de {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Sa surface ne peut pas revenir à la pièce voisine – d'autres pièces sont desservies par elle.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubles n'ont pas pu être déplacés et restent à leur ancienne place."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubles n'ont pas pu être déplacés et restent à leur ancienne place.",
+  "Double bed": "Lit double",
+  "Single bed": "Lit simple",
+  "Wardrobe": "Armoire",
+  "Built-in cupboard": "Placard intégré",
+  "Desk": "Bureau",
+  "Dining table": "Table à manger",
+  "Chair": "Chaise",
+  "Sofa": "Canapé",
+  "Kitchen run": "Cuisine linéaire",
+  "Kitchen island": "Îlot de cuisine",
+  "Shower": "Douche",
+  "{f} no longer fits into {room}": "{f} ne tient plus dans {room}",
+  "{f} stands in front of the new door": "{f} se trouve devant la nouvelle porte",
+  "{f} reaches into the new wall": "{f} empiète sur le nouveau mur",
+  "{f} lacks clearance": "{f} manque de surface de dégagement",
+  "{text} – with conflict: {why}": "{text} – avec conflit : {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Pièce déplacée – {why}. Veuillez déplacer ou retirer les meubles."
 }

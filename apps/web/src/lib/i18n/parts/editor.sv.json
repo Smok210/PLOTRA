@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · över hela gaveln intill {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · i hörnet intill {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Ytan kan inte gå till grannrummet – andra rum nås genom det.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats.",
+  "Double bed": "Dubbelsäng",
+  "Single bed": "Enkelsäng",
+  "Wardrobe": "Garderob",
+  "Built-in cupboard": "Inbyggd garderob",
+  "Desk": "Skrivbord",
+  "Dining table": "Matbord",
+  "Chair": "Stol",
+  "Sofa": "Soffa",
+  "Kitchen run": "Köksrad",
+  "Kitchen island": "Köksö",
+  "Shower": "Dusch",
+  "{f} no longer fits into {room}": "{f} får inte längre plats i {room}",
+  "{f} stands in front of the new door": "{f} står framför den nya dörren",
+  "{f} reaches into the new wall": "{f} sticker in i den nya väggen",
+  "{f} lacks clearance": "{f} saknar rörelseyta",
+  "{text} – with conflict: {why}": "{text} – med konflikt: {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Rum flyttat – {why}. Flytta eller ta bort möblerna."
 }

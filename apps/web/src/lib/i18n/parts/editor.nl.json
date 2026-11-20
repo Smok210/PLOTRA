@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · over de kopse kant naast {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · in de hoek naast {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "De oppervlakte kan niet naar de buurruimte gaan – via deze ruimte worden andere ruimtes ontsloten.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubels konden niet worden meegenomen en staan nog op hun oude plek."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubels konden niet worden meegenomen en staan nog op hun oude plek.",
+  "Double bed": "Tweepersoonsbed",
+  "Single bed": "Eenpersoonsbed",
+  "Wardrobe": "Kledingkast",
+  "Built-in cupboard": "Inbouwkast",
+  "Desk": "Bureau",
+  "Dining table": "Eettafel",
+  "Chair": "Stoel",
+  "Sofa": "Bank",
+  "Kitchen run": "Keukenblok",
+  "Kitchen island": "Kookeiland",
+  "Shower": "Douche",
+  "{f} no longer fits into {room}": "{f} past daarna niet meer in {room}",
+  "{f} stands in front of the new door": "{f} staat voor de nieuwe deur",
+  "{f} reaches into the new wall": "{f} steekt in de nieuwe wand",
+  "{f} lacks clearance": "{f} heeft te weinig bewegingsruimte",
+  "{text} – with conflict: {why}": "{text} – met conflict: {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Ruimte verplaatst – {why}. Zet de meubels anders neer of verwijder ze."
 }
