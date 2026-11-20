@@ -3,7 +3,7 @@
 import { t } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { categoryLabel, formatDistance } from './siteAnalysis.svelte';
-import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MarketFigure, MarketFigureId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfile, SuitabilityProfileId } from './suitabilityTypes';
+import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MarketCompare, MarketFigure, MarketFigureId, SuitabilityMarket, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfile, SuitabilityProfileId } from './suitabilityTypes';
 
 export function profileLabel(p: SuitabilityProfileId): string {
   return { family: t('Residential – family'), compact: t('Residential – compact'), senior: t('Residential – seniors'), office: t('Office / commercial'), mixed: t('Mixed use') }[p];
@@ -181,7 +181,8 @@ export function missingLabel(r: MissingReason): string {
     'no-timetable': t('timetable data missing'),
     'no-buildings': t('no neighbouring buildings loaded'),
     'partial-coverage': t('service covers only part of the state – no hit is not an all-clear'),
-    'no-gastro-data': t('restaurant data missing (POI file not yet rebuilt)')
+    'no-gastro-data': t('restaurant data missing (POI file not yet rebuilt)'),
+    'no-access': t('access to the census database not set up')
   }[r];
 }
 
@@ -445,28 +446,125 @@ export function marketLabel(id: MarketFigureId): string {
     market_vacancy: t('Market-active vacancy'),
     owner_share: t('Owner-occupier rate'),
     flat_size: t('Living space per flat'),
+    offer_rent: t('Asking rent (re-letting)'),
+    completions: t('New flats per 1,000 inhabitants'),
+    pop_change: t('Population change, 5 years'),
+    pop_forecast: t('Population forecast'),
+    income: t('Household income per inhabitant'),
   }[id];
+}
+
+/** Nachkommastellen je Kennzahl (INKAR-Angebotsmieten sind auf ganze Euro gerundet veröffentlicht) */
+function marketDigits(f: Pick<MarketFigure, 'id' | 'unit'>): number {
+  if (f.id === 'land_value' || f.id === 'offer_rent' || f.unit === 'eur_month' || f.unit === 'sqm') return 0;
+  if (f.unit === 'per_1000') return 1;
+  return 2;
 }
 
 /** Zahl mit Einheit; null = „–“ */
 export function marketNumber(f: Pick<MarketFigure, 'id' | 'unit'>, v: number | null | undefined): string {
   if (v === null || v === undefined) return '–';
-  if (f.unit === 'share') return `${formatNumber(v * 100, 1)} %`;
-  if (f.unit === 'sqm') return `${formatNumber(v, 0)} m²`;
-  return `${formatNumber(v, f.id === 'land_value' ? 0 : 2)} €/m²`;
+  return `${marketPlain(f, v)} ${marketUnit(f)}`;
 }
 
-/** Einheit für die Spaltenköpfe der Tabelle (Zahlen ohne Einheit, damit vier Spalten in Reiter und Blatt passen) */
+/** Einheit für die Spaltenköpfe der Tabelle (Zahlen ohne Einheit, damit die Spalten in Reiter und Blatt passen) */
 export function marketUnit(f: Pick<MarketFigure, 'unit'>): string {
-  return f.unit === 'share' ? '%' : f.unit === 'sqm' ? 'm²' : '€/m²';
+  switch (f.unit) {
+    case 'share':
+    case 'change':
+      return '%';
+    case 'sqm':
+      return 'm²';
+    case 'per_1000':
+      return '‰';
+    case 'eur_month':
+      return t('€/month');
+    default:
+      return '€/m²';
+  }
 }
 
-/** Zahl ohne Einheit; null = „–“ */
+/** Zahl ohne Einheit; Veränderungen mit Vorzeichen; null = „–“ */
 export function marketPlain(f: Pick<MarketFigure, 'id' | 'unit'>, v: number | null | undefined): string {
   if (v === null || v === undefined) return '–';
   if (f.unit === 'share') return formatNumber(v * 100, 1);
-  if (f.unit === 'sqm') return formatNumber(v, 0);
-  return formatNumber(v, f.id === 'land_value' ? 0 : 2);
+  if (f.unit === 'change') return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${formatNumber(Math.abs(v) * 100, 1)}`;
+  return formatNumber(v, marketDigits(f));
+}
+
+/** Jahrgang bzw. Zeitraum einer Kreiskennzahl (INKAR) */
+export function marketVintage(f: MarketFigure): string {
+  const p = f.note?.period;
+  if (typeof p === 'string' && p) return p;
+  return f.note?.year !== undefined ? String(f.note.year) : '';
+}
+
+/**
+ * Spalten Gemeinde/Kreis der Zensus-Tabelle: nur, wo mindestens eine Kennzahl einen Wert hat; kreisfreie Stadt → eine Spalte
+ * „Stadt“ (der Server liefert dort nur den Kreiswert).
+ */
+export function marketAreaColumns(m: SuitabilityMarket): { level: 'municipality' | 'district'; label: string; title: string }[] {
+  const grid = marketGrid(m.figures);
+  const has = (level: 'municipality' | 'district') => grid.some((f) => f.compare.some((c) => c.level === level));
+  const out: { level: 'municipality' | 'district'; label: string; title: string }[] = [];
+  if (has('municipality')) out.push({ level: 'municipality', label: t('Municipal'), title: m.area?.municipality?.name ?? '' });
+  if (has('district')) out.push({ level: 'district', label: m.area?.cityDistrict ? t('City') : t('County'), title: m.area?.district?.name ?? '' });
+  return out;
+}
+
+/** Gemeinde und Kreis in Worten, dazu warum Gemeinde-/Kreiswerte fehlen („Zugang … nicht eingerichtet“) */
+export function marketAreaText(m: SuitabilityMarket): string {
+  const a = m.area;
+  if (!a) return '';
+  const parts: string[] = [];
+  if (a.cityDistrict && a.district) parts.push(t('City: {name}', { name: a.district.name }));
+  else {
+    if (a.municipality) parts.push(t('Municipality: {name}', { name: a.municipality.name }));
+    if (a.district) parts.push(t('County: {name}', { name: a.district.name }));
+  }
+  if (a.missing) parts.push(t('Municipality and county: {reason}', { reason: missingLabel(a.missing) }));
+  else if (a.compareMissing) parts.push(t('Municipality/county values: {reason}', { reason: missingLabel(a.compareMissing) }));
+  return parts.join(' · ');
+}
+
+/** Kurzname einer Kreiskennzahl für die Zeile auf dem Berichtsblatt */
+function marketShortLabel(id: MarketFigureId): string {
+  switch (id) {
+    case 'offer_rent':
+      return t('Asking rent');
+    case 'completions':
+      return t('New builds');
+    case 'pop_change':
+      return t('Population');
+    case 'pop_forecast':
+      return t('Forecast');
+    default:
+      return marketLabel(id);
+  }
+}
+
+/**
+ * Kreiswerte (INKAR) als eine Zeile für das Berichtsblatt: „Kreis Dresden, Stadt (INKAR): Angebotsmiete 9 €/m² (2024) · …“ –
+ * spart gegenüber Tabellenzeilen Platz in der Seitenspalte. Fehlende Werte fallen weg; ohne Werte leer.
+ */
+export function marketDistrictLine(m: SuitabilityMarket, ids: readonly MarketFigureId[]): string {
+  const items = marketDistrict(m.figures)
+    .filter((f) => ids.includes(f.id) && !f.missing && f.value !== null)
+    .map((f) => {
+      const v = marketVintage(f);
+      return `${marketShortLabel(f.id)} ${marketNumber(f, f.value)}${v ? ` (${v})` : ''}`;
+    });
+  if (!items.length) return '';
+  const head = m.area?.district ? t('County {name} (INKAR)', { name: m.area.district.name }) : t('County (INKAR)');
+  return `${head}: ${items.join(' · ')}`;
+}
+
+/** Zensus-Kennzahlen (Grundstück, Viertel, Umgebung, Gemeinde, Kreis) bzw. INKAR-Kreiswerte */
+export function marketGrid(figures: MarketFigure[]): MarketFigure[] {
+  return figures.filter((f) => f.scope !== 'district');
+}
+export function marketDistrict(figures: MarketFigure[]): MarketFigure[] {
+  return figures.filter((f) => f.scope === 'district');
 }
 
 /** Wert am Grundstück bzw. Grund, warum er fehlt */
@@ -485,6 +583,18 @@ export function marketHint(f: MarketFigure): string {
     if (typeof ch !== 'number' || f.note?.since === undefined) return '';
     return t('{pct} per year since {year}', { pct: `${ch >= 0 ? '+' : '−'}${formatNumber(Math.abs(ch) * 100, 1)} %`, year: String(f.note.since) });
   }
+  if (f.scope === 'district') {
+    // Kreis gegen Bund: Veränderungen nach Prozentpunkten (±0,5), sonst ±5 %
+    const de = f.compare.find((c) => c.level === 'germany')?.value;
+    if (f.value === null || de === undefined) return '';
+    if (f.unit === 'change') {
+      const d = (f.value - de) * 100;
+      return d > 0.5 ? t('above the German average') : d < -0.5 ? t('below the German average') : t('about the German average');
+    }
+    if (!(de > 0)) return '';
+    const q = f.value / de;
+    return q > 1.05 ? t('above the German average') : q < 0.95 ? t('below the German average') : t('about the German average');
+  }
   const own = f.km ?? f.value;
   const ref = f.compare.find((c) => c.level === 'region')?.value;
   if (own === null || own === undefined || ref === undefined || !(ref > 0)) return '';
@@ -492,7 +602,7 @@ export function marketHint(f: MarketFigure): string {
   return r > 1.05 ? t('above the 10 km area') : r < 0.95 ? t('below the 10 km area') : t('about the same as the 10 km area');
 }
 
-export function marketCompare(f: MarketFigure, level: 'region' | 'germany'): number | undefined {
+export function marketCompare(f: MarketFigure, level: MarketCompare['level']): number | undefined {
   return f.compare.find((c) => c.level === level)?.value;
 }
 

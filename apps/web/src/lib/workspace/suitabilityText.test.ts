@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { marketHint, marketPlain, shortSourceName } from './suitabilityText';
-import type { MarketFigure } from './suitabilityTypes';
+import { marketAreaColumns, marketAreaText, marketDistrictLine, marketHint, marketPlain, marketVintage, shortSourceName } from './suitabilityText';
+import type { MarketFigure, SuitabilityMarket } from './suitabilityTypes';
 
 describe('Quellen-Kurzname (Berichtsblatt)', () => {
   it('Erläuterungen fallen weg, Lizenz- und Urheberhinweise bleiben', () => {
@@ -26,5 +26,41 @@ describe('Markt: Zahlen und neutrale Einordnung', () => {
     expect(marketHint(f({ km: 0.02 }))).toMatch(/below|unter/);
     expect(marketHint(f({ km: 0.039 }))).toMatch(/about|etwa/);
     expect(marketHint(f({ compare: [] }))).toBe('');
+  });
+});
+
+describe('Markt: Gemeinde/Kreis und INKAR-Kreiszeilen', () => {
+  const rent = (compare: MarketFigure['compare']): MarketFigure => ({ id: 'rent', unit: 'eur_sqm', value: 6.36, km: 10.66, compare, source: null });
+  const inkar = (p: Partial<MarketFigure>): MarketFigure => ({ id: 'pop_change', unit: 'change', value: 0.0151, scope: 'district', compare: [{ level: 'germany', value: 0.0053 }], source: null, note: { year: 2023, period: '2018–2023' }, ...p });
+  it('Spalten nur mit Werten; kreisfreie Stadt eine Spalte', () => {
+    const none: SuitabilityMarket = { figures: [rent([{ level: 'region', value: 7.2 }])], sources: [], area: { compareMissing: 'no-access' } };
+    expect(marketAreaColumns(none)).toEqual([]);
+    expect(marketAreaText(none)).toMatch(/census database|Zensus-Datenbank/);
+    const city: SuitabilityMarket = { figures: [rent([{ level: 'district', value: 6.95 }])], sources: [], area: { district: { key: '14612', name: 'Dresden, Stadt' }, cityDistrict: true } };
+    expect(marketAreaColumns(city).map((c) => c.level)).toEqual(['district']);
+    expect(marketAreaText(city)).toMatch(/Dresden, Stadt/);
+    const two: SuitabilityMarket = { figures: [rent([{ level: 'municipality', value: 7.4 }, { level: 'district', value: 6.1 }])], sources: [], area: { municipality: { key: '146270210210', name: 'Radebeul' }, district: { key: '14627', name: 'Meißen' } } };
+    expect(marketAreaColumns(two).map((c) => [c.level, c.title])).toEqual([['municipality', 'Radebeul'], ['district', 'Meißen']]);
+  });
+  it('Veränderung mit Vorzeichen, Zeitraum als Jahrgang, Einordnung gegen den Bund', () => {
+    expect(marketPlain(inkar({}), 0.0151)).toMatch(/^\+1[.,]5$/);
+    expect(marketPlain(inkar({}), -0.0803)).toMatch(/^−8[.,]0$/);
+    expect(marketVintage(inkar({}))).toBe('2018–2023');
+    expect(marketVintage(inkar({ id: 'income', unit: 'eur_month', note: { year: 2022 } }))).toBe('2022');
+    expect(marketHint(inkar({}))).toMatch(/above|über/);
+    expect(marketHint(inkar({ value: 0.008 }))).toMatch(/about|etwa/);
+    expect(marketPlain(inkar({ id: 'offer_rent', unit: 'eur_sqm' }), 9)).toBe('9');
+    expect(marketHint(inkar({ id: 'income', unit: 'eur_month', value: 1941, compare: [{ level: 'germany', value: 2170 }] }))).toMatch(/below|unter/);
+  });
+  it('Berichtsblatt: Kreiswerte als eine Zeile mit Jahrgang, fehlende fallen weg', () => {
+    const m: SuitabilityMarket = {
+      figures: [inkar({ id: 'offer_rent', unit: 'eur_sqm', value: 9, note: { year: 2024 } }), inkar({}), inkar({ id: 'income', unit: 'eur_month', value: null, missing: 'no-answer' })],
+      sources: [],
+      area: { district: { key: '14612', name: 'Dresden, Stadt' }, cityDistrict: true },
+    };
+    const line = marketDistrictLine(m, ['offer_rent', 'pop_change', 'income']);
+    expect(line).toMatch(/^(County|Kreis) Dresden, Stadt \(INKAR\): /);
+    expect(line).toMatch(/9 €\/m² \(2024\) · .*\+1[.,]5 % \(2018–2023\)$/);
+    expect(marketDistrictLine({ figures: [], sources: [] }, ['offer_rent'])).toBe('');
   });
 });

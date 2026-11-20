@@ -632,7 +632,7 @@ describe('API /api/suitability', () => {
 
   beforeAll(async () => {
     filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-suitability-'));
-    ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
+    ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, zensusDbUser: null, zensusDbPassword: null, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
     app = createApp(ctx);
     token = (await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200)).body.accessToken;
     projectId = (await request(app).get('/api/project').set(auth()).expect(200)).body[0]._id;
@@ -689,7 +689,10 @@ describe('API /api/suitability', () => {
     // Markt (Entscheidung D): Kennzahlen ohne Note aus den Zensus-Zellen; Bodenrichtwert fehlt in der eingespielten Analyse – benannt
     expect(r.market?.figures.find((f) => f.id === 'rent')).toMatchObject({ value: 6.36, km: 10.66, compare: [{ level: 'region', value: 7.2 }, { level: 'germany', value: 7.28 }] });
     expect(r.market?.figures.find((f) => f.id === 'land_value')).toMatchObject({ value: null, missing: 'service-failed' });
-    expect(r.market?.sources.map((s) => s.id)).toEqual(['zensus2022']);
+    expect(r.market?.sources.map((s) => s.id)).toEqual(['zensus2022', 'inkar', 'bkg-vg250']);
+    // Gemeinde/Kreis aus VG250 (eingespielt: Dresden); ohne Zugang zur Zensus-Datenbank benannt, INKAR-Kreiswerte aus der Datei
+    expect(r.market?.area).toMatchObject({ district: { key: '14612', name: 'Dresden, Stadt' }, cityDistrict: true, compareMissing: 'no-access' });
+    expect(r.market?.figures.find((f) => f.id === 'offer_rent')).toMatchObject({ scope: 'district', value: 9, note: { year: 2024 } });
     expect(JSON.stringify(r.profiles)).not.toMatch(/land_value|owner_share/);
   });
 

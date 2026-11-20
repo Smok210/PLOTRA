@@ -39,12 +39,17 @@
     criterionValue,
     curveText,
     exclusionText,
+    marketAreaColumns,
+    marketAreaText,
     marketCompare,
+    marketDistrict,
+    marketGrid,
     marketHint,
     marketLabel,
     marketPlain,
     marketUnit,
     marketValue,
+    marketVintage,
     missingInfoLabel,
     pointsText,
     profileLabel,
@@ -385,29 +390,64 @@
     {/if}
 
     {#if data.market}
-      <!-- Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note, nicht in der Gewichtung; nur kostenlose Quellen -->
+      {@const mkCols = marketAreaColumns(data.market)}
+      {@const mkDistrict = marketDistrict(data.market.figures)}
+      {@const mkArea = marketAreaText(data.market)}
+      <!-- Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note, nicht in der Gewichtung; Gemeinde/Kreis aus der Zensus-Datenbank
+           (nur mit Zugang auf dem Server), Kreiswerte aus INKAR mit Jahrgang -->
       <section class="mk" aria-label={t('Market')} data-testid="suitability-market">
         <span class="hk-group-title">{t('Market')}<small>{t('figures without score')}</small></span>
         <table class="mk-tbl">
-          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">10 km</th></tr></thead>
+          <thead>
+            <tr>
+              <th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">10 km</th>
+              {#each mkCols as c (c.level)}<th class="r" title={c.title}>{c.label}</th>{/each}
+            </tr>
+          </thead>
           <tbody>
-            {#each data.market.figures as f (f.id)}
+            {#each marketGrid(data.market.figures) as f (f.id)}
               <tr class:none={!!f.missing}>
                 <td>{marketLabel(f.id)} <small class="u">{marketUnit(f)}</small>{#if !f.missing && marketHint(f)}<small class="mk-hint">{marketHint(f)}</small>{/if}</td>
                 {#if f.missing}
-                  <td class="r miss" colspan="3">{marketValue(f)}</td>
+                  <td class="r miss" colspan={3 + mkCols.length}>{marketValue(f)}</td>
                 {:else}
                   <td class="r hk-num">{marketPlain(f, f.value)}</td>
                   <td class="r hk-num">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
                   <td class="r hk-num">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'region'))}</td>
+                  {#each mkCols as c (c.level)}<td class="r hk-num">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, c.level))}</td>{/each}
                 {/if}
               </tr>
             {/each}
           </tbody>
         </table>
+        {#if mkDistrict.length}
+          <table class="mk-tbl" data-testid="suitability-market-district">
+            <thead>
+              <tr>
+                <th>{data.market.area?.district ? t('County {name} (INKAR)', { name: data.market.area.district.name }) : t('County (INKAR)')}</th>
+                <th class="r">{data.market.area?.cityDistrict ? t('City') : t('County')}</th><th class="r">{t('Germany')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each mkDistrict as f (f.id)}
+                <tr class:none={!!f.missing}>
+                  <!-- Jahrgang bzw. Zeitraum an der Einheit (eine Spalte weniger – der Reiter ist schmal) -->
+                  <td>{marketLabel(f.id)} <small class="u">{marketUnit(f)}{#if marketVintage(f)} · {marketVintage(f)}{/if}</small>{#if !f.missing && marketHint(f)}<small class="mk-hint">{marketHint(f)}</small>{/if}</td>
+                  {#if f.missing}
+                    <td class="r miss" colspan="2">{marketValue(f)}</td>
+                  {:else}
+                    <td class="r hk-num">{marketPlain(f, f.value)}</td>
+                    <td class="r hk-num">{marketPlain(f, marketCompare(f, 'germany'))}</td>
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
         <small class="mk-note">
           {t('Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.', { v: formatNumber(marketCompare(data.market.figures.find((x) => x.id === 'rent')!, 'germany') ?? 7.28, 2) })}
-          {#if data.market.sources.length}{t('Sources')}: {data.market.sources.map((x) => `${x.attribution}${x.stand ? ` (${x.stand})` : ''}, ${x.license}`).join(' · ')}{/if}
+          {#if mkArea}{mkArea}.{/if}
+          {#if data.market.sources.length}{t('Sources')}: {[...new Set(data.market.sources.map((x) => `${x.attribution}${x.stand ? ` (${x.stand})` : ''}, ${x.license}`))].join(' · ')}{/if}
         </small>
       </section>
     {/if}
@@ -966,6 +1006,8 @@
     font-size: 10.5px;
     line-height: 1.4;
     color: var(--ui-text-3);
+    /* lange Quellenadressen (BKG-Datenquellen) umbrechen statt über den Rand laufen */
+    overflow-wrap: anywhere;
   }
   .src {
     display: flex;
