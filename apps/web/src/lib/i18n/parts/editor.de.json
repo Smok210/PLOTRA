@@ -397,5 +397,11 @@
   "{f} reaches into the new wall": "{f} ragt in die neue Wand",
   "{f} lacks clearance": "{f} fehlt Bewegungsfläche",
   "{text} – with conflict: {why}": "{text} – mit Konflikt: {why}",
-  "Room moved – {why}. Please rearrange or remove the furniture.": "Raum versetzt – {why}. Bitte Möbel umstellen oder entfernen."
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Raum versetzt – {why}. Bitte Möbel umstellen oder entfernen.",
+  "The run stops at the next wall, door, low window or piece of furniture.": "Die Zeile endet an der nächsten Wand, Tür, niedrigen Brüstung oder am nächsten Möbel.",
+  "The minimum length is {n} m.": "Die Mindestlänge beträgt {n} m.",
+  "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Ziehen Sie ein Ende, um die Länge frei zu verlängern oder zu kürzen (in 1-cm-Schritten; mit Umschalt rastet sie auf 30 cm), das andere Ende bleibt stehen. Tippen Sie beim Ziehen eine Zahl für eine genaue Länge.",
+  "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Ende ziehen ändert die Länge (Umschalt: 30-cm-Raster), Mitte ziehen verschiebt.",
+  "Drag to change the length": "Ziehen ändert die Länge",
+  "Changed length of {item} to {w} cm": "Länge von {item} auf {w} cm geändert"
 }

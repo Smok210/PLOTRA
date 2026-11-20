@@ -397,5 +397,11 @@
   "{f} reaches into the new wall": "{f} sticker in i den nya väggen",
   "{f} lacks clearance": "{f} saknar rörelseyta",
   "{text} – with conflict: {why}": "{text} – med konflikt: {why}",
-  "Room moved – {why}. Please rearrange or remove the furniture.": "Rum flyttat – {why}. Flytta eller ta bort möblerna."
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Rum flyttat – {why}. Flytta eller ta bort möblerna.",
+  "The run stops at the next wall, door, low window or piece of furniture.": "Köksinredningen slutar vid närmaste vägg, dörr, låga fönster eller möbel.",
+  "The minimum length is {n} m.": "Minsta längd är {n} m.",
+  "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Dra i en ände för att förlänga eller förkorta fritt (steg om 1 cm; Skift fäster på moduler om 30 cm), den andra änden står kvar. Skriv ett tal medan du drar för en exakt längd.",
+  "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Dra i en ände för att ändra längden (Skift: moduler om 30 cm), mitten för att flytta.",
+  "Drag to change the length": "Dra för att ändra längden",
+  "Changed length of {item} to {w} cm": "Längden på {item} ändrad till {w} cm"
 }

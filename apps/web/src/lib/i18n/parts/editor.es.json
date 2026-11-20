@@ -397,5 +397,11 @@
   "{f} reaches into the new wall": "{f} invade el nuevo muro",
   "{f} lacks clearance": "A {f} le falta espacio de movimiento",
   "{text} – with conflict: {why}": "{text} – con conflicto: {why}",
-  "Room moved – {why}. Please rearrange or remove the furniture.": "Habitación trasladada: {why}. Reorganice o retire los muebles."
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Habitación trasladada: {why}. Reorganice o retire los muebles.",
+  "The run stops at the next wall, door, low window or piece of furniture.": "El módulo termina en el siguiente muro, puerta, ventana baja o mueble.",
+  "The minimum length is {n} m.": "La longitud mínima es de {n} m.",
+  "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Arrastre un extremo para alargarlo o acortarlo a cualquier longitud (en pasos de 1 cm; con Mayús se ajusta a módulos de 30 cm); el otro extremo permanece fijo. Escriba un número mientras arrastra para una longitud exacta.",
+  "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Arrastre un extremo para cambiar la longitud (Mayús: módulos de 30 cm), el centro para moverlo.",
+  "Drag to change the length": "Arrastre para cambiar la longitud",
+  "Changed length of {item} to {w} cm": "Longitud de {item} cambiada a {w} cm"
 }

@@ -121,7 +121,8 @@ export function furnitureShapes(type: string, w: number, d: number): Shape[] {
       break;
     case 'kuechenzeile':
       if (w >= 0.8) out.push(rect(-h + 0.2, 0.1, -h + 0.6, 0.5));
-      if (w >= 1.7) out.push(...hob(-h + Math.min(w - 0.7, 1.2) + 0.29, 0.3));
+      // Kochfeld ab 1,20 m (frei gezogene Längen, planFurnitureResize.ts): neben der Spüle, höchstens bis 0,30 m vor das Ende
+      if (w >= 1.2 - 1e-9) out.push(...hob(-h + Math.min(Math.max(Math.min(w - 0.7, 1.2) + 0.29, 0.9), w - 0.3), 0.3));
       break;
     case 'kochinsel':
       out.push(...hob(0, d / 2), seg(-h, d / 2 - 0.3, -h + 0.05, d / 2 - 0.3));
