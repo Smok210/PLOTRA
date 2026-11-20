@@ -5,10 +5,15 @@
  *  2. Punkthäuser wurden nur gierig von den Ecken her gesetzt → Reihen-Packung
  *  3. je Höhenstufe wurde nur das bestbewertete Layout geprüft, und zwar mit überstehenden Rechtecken statt der
  *     gehrten Baukörper → Phantomverstöße an schiefen Ecken verwarfen das größte Layout
+ * Neustadt, Flurstück 848/a +2 (20.11.2026):
+ *  4. eine Wand genau auf der Straßenkante bekam einen Phantomverstoß in Grundstücksgröße (abstand.ts outsideArea)
+ *  5. bei einem Konflikt wurde das ganze Gebäude um ein Geschoss gesenkt statt nur der betroffene Abschnitt
  */
 import { describe, expect, it } from 'vitest';
 import { polygonArea, polygonInside, removeEars, type V } from '../src/geometry.js';
-import { generateOnParcel } from '../src/index.js';
+import { computeStatistics, generateOnParcel, scenarioSetbackCheck } from '../src/index.js';
+import { DEFAULT_SETBACK_RULES, checkSetbacks } from '../src/abstand.js';
+import type { Building } from '../src/types.js';
 import { makeZone, run } from './helpers.js';
 
 // Zone in Zonenkoordinaten: rund 137 × 53 m, links abgeschrägt, oben eine 6 × 6 m große Ausbuchtung (Zufahrt zur Straße)
@@ -76,5 +81,55 @@ describe('Selbstblockade des Generators', () => {
       if (r.plotraObjects.some((o) => o.type === 'parking')) garages++;
     }
     expect(garages).toBeGreaterThanOrEqual(10);
+  });
+
+  // Neustadt, Flurstück 848/a +2 (20.11.2026): rund 46 × 78 m, links leicht schräg, Straßen an sechs von sieben Kanten
+  const NEUSTADT: V[] = [
+    { x: -17.137, y: 38.871 },
+    { x: -21.563, y: -0.888 },
+    { x: -23.726, y: -24.823 },
+    { x: -25.047, y: -38.871 },
+    { x: 24.997, y: -38.869 },
+    { x: 25.047, y: -10.525 },
+    { x: 24.788, y: 37.53 },
+  ];
+  const neustadt = (inputs: Record<string, unknown>) => {
+    const z0 = makeZone(NEUSTADT, 35.52);
+    const zone = { ...z0, properties: { ...z0.properties, streetHalfWidths: [8.3, 8.3, 8.4, 8.4, 20, 12.2, 0] } } as typeof z0;
+    const result = generateOnParcel({ generativeZone: zone, inputs: { ...SETBACKS, ...inputs }, plotraObjects: [] });
+    const buildings = result.plotraObjects.filter((o): o is Building => o.type === 'building');
+    const far = computeStatistics(result.plotraObjects, polygonArea(NEUSTADT)).find((x) => x.name === 'FLOOR_AREA_RATIO')?.value ?? 0;
+    const floors = buildings.flatMap((b) => (b.detailing.type === 'detailed' ? b.detailing.blocks.map((bl) => bl.numberOfFloors) : []));
+    return { zone, result, buildings, far, floors };
+  };
+
+  it('Wand auf der Straßenkante: kein Phantomverstoß in Grundstücksgröße (Streifen ohne Fläche als Schnittmaske)', () => {
+    // Riegel genau auf der unteren Straßenkante des Neustadt-Grundstücks (5 m von beiden Ecken), 13 m tief, 19 m hoch.
+    // Vorher: „plot“-Verstoß über 3.566 m² (= ganze Grundstücksfläche) an der Giebelwand.
+    const streets = NEUSTADT.map((a, i) => ({ a, b: NEUSTADT[(i + 1) % NEUSTADT.length], half: [8.3, 8.3, 8.4, 8.4, 20, 12.2, 0][i] })).filter((x) => x.half > 0);
+    const a = NEUSTADT[3];
+    const e = NEUSTADT[4];
+    const L = Math.hypot(e.x - a.x, e.y - a.y);
+    const d = { x: (e.x - a.x) / L, y: (e.y - a.y) / L };
+    const at = (t: number, w: number): V => ({ x: a.x + d.x * t - d.y * w, y: a.y + d.y * t + d.x * w });
+    const bar = { id: 'a', parts: [{ quad: [at(5, 0), at(45, 0), at(45, 13), at(5, 13)], height: 19 }] };
+    const c = checkSetbacks([bar], { polygon: NEUSTADT, streets }, { ...DEFAULT_SETBACK_RULES, streets });
+    expect(c.violations).toBe(0);
+    for (const x of c.areas) expect(x.conflictArea).toBeLessThan(1);
+  });
+
+  it('Neustadt, Ziel 3,5 bei 5–7 Geschossen: Abschnitte einzeln abgesenkt und aufgestockt statt das ganze Gebäude (vorher GFZ 3,0 mit Meldung)', () => {
+    const r = neustadt({ targetFloorAreaRatio: 3.5, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 7 });
+    expect(r.far).toBeGreaterThanOrEqual(3.5 * 0.95);
+    expect(r.result.messages.some((m) => /target FAR|still violate/.test(m.message))).toBe(false);
+    expect(Math.min(...r.floors)).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...r.floors)).toBeLessThanOrEqual(7);
+    expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
+  });
+
+  it('Neustadt, Ziel 3 bei 5–7 Geschossen: Ziel erreicht, Abstandsflächen frei', () => {
+    const r = neustadt({ targetFloorAreaRatio: 3, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 7 });
+    expect(Math.abs(r.far - 3)).toBeLessThan(0.15);
+    expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBe(0);
   });
 });
