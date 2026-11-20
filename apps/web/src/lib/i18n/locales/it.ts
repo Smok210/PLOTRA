@@ -3487,6 +3487,16 @@ const dict: Record<string, string> = {
   "Soft and calm": "Morbida e tranquilla",
   "Dramatic": "Drammatica",
   "Hazy and atmospheric": "Velata e atmosferica",
-  "Fog": "Nebbia"
+  "Fog": "Nebbia",
+  "Recent generations": "Generazioni recenti",
+  "The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.": "Gli ultimi risultati di «Genera» su questa zona. Clicca per ripristinarne uno (annulla con Ctrl/⌘ + Z). Conservati fino al ricaricamento della pagina.",
+  "Ring": "Anello",
+  "{n} rings": "{n} anelli",
+  "Row": "Stecca",
+  "{n} rows": "{n} stecche",
+  "Block": "Blocco",
+  "{n} blocks": "{n} blocchi",
+  "{n} buildings · BGF {gfa} m²": "{n} edifici · SLP {gfa} m²",
+  "Generated at {time} · seed {seed}": "Generato alle {time} · seed {seed}"
 };
 export default dict;
