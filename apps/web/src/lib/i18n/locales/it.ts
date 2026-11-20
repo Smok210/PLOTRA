@@ -3464,6 +3464,14 @@ const dict: Record<string, string> = {
   "Input image for the model": "Immagine di input per il modello",
   "Line drawing for the edge check": "Disegno a linee per la verifica dei bordi",
   "characters": "caratteri",
-  "Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).": "La generazione sostituisce gli edifici di progetto in questa zona. Gli edifici esistenti visibili restano e vengono aggirati – nascondili per demolirli (anche in Google 3D)."
+  "Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).": "La generazione sostituisce gli edifici di progetto in questa zona. Gli edifici esistenti visibili restano e vengono aggirati – nascondili per demolirli (anche in Google 3D).",
+  "Model": "Modello",
+  "Standard – faster and cheaper": "Standard – più veloce ed economico",
+  "Premium – highest quality": "Premium – massima qualità",
+  "Render again with Premium (Gemini)": "Rigenera con Premium (Gemini)",
+  "Render again with Standard (Qwen)": "Rigenera con Standard (Qwen)",
+  "The standard render model is not set up on this server yet.": "Il modello standard non è ancora configurato su questo server.",
+  "The standard render model is not available right now.": "Il modello standard non è disponibile al momento.",
+  "The standard model renders up to 2K.": "Il modello standard arriva fino a 2K."
 };
 export default dict;

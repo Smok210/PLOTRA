@@ -281,12 +281,16 @@ export interface RenderQuota {
   watermark: boolean;
   /** Admin: sieht Prompt und Treuewert der Renderings */
   admin?: boolean;
+  /** Modelle (Dok. 64 Stufe 2): Gemini „Premium“, Qwen „Standard“ (nur zahlende Tarife, wenn eingerichtet) */
+  providers?: { id: 'gemini' | 'qwen'; available: boolean; sizes: { size: '1K' | '2K' | '4K'; credits: number }[] }[];
 }
 
 export const renderApi = {
   quota: () => http.get<RenderQuota>('/render/quota'),
   /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
   preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
+  /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
+  compare: (renderId: string) => http.post<Render>(`/render/${renderId}/compare`, {}, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })

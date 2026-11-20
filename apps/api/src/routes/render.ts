@@ -12,6 +12,8 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
 import { generateRenderImage } from '../lib/renderImage.js';
+import { QWEN_LINES_NOTE, generateQwenImage, qwenCostUsd, qwenSize } from '../lib/renderQwen.js';
+import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
 import {
   ASPECT_RATIOS,
@@ -32,6 +34,9 @@ import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
 const png64 = z.string().max(40_000_000);
+/** Modelle: Gemini 3 Pro Image („Premium“) und Qwen-Image-Edit-2511 über fal.ai („Standard“, Dok. 64 Stufe 2) */
+export const RENDER_PROVIDERS = ['gemini', 'qwen'] as const;
+type RenderProvider = (typeof RENDER_PROVIDERS)[number];
 
 const renderFields = z
   .object({
@@ -52,6 +57,8 @@ const renderFields = z
     notes: z.string().max(300).optional(),
     /** Bildgröße; Gratis-Tarif nur 1K, sonst Standard 2K */
     outputSize: z.enum(RENDER_SIZES).optional(),
+    /** Modell; Gratis-Tarif immer Gemini */
+    provider: z.enum(RENDER_PROVIDERS).optional(),
     /** Seitenverhältnis des Ergebnisses (aus dem Viewport) */
     aspectRatio: z.enum(ASPECT_RATIOS).optional(),
     /** Render-Capture: schattierte 3D-Ansicht mit Materialien und Kanten (base64-PNG) – das Eingabebild fürs Modell */
@@ -107,6 +114,148 @@ export function renderRouter(ctx: Ctx): Router {
     };
   };
 
+  const qwenReady = () => !!ctx.cfg.falKey;
+  /** Modell verfügbar? Gemini braucht GEMINI_API_KEY, Qwen (fal.ai) FAL_KEY */
+  const requireProvider = (p: RenderProvider) => {
+    if (p === 'gemini' && !ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+    if (p === 'qwen' && !qwenReady()) throw new HttpError(503, 'The standard render model is not set up on this server yet.');
+  };
+  const creditsFor = (p: RenderProvider, size: RenderSize) =>
+    p === 'qwen' ? ctx.cfg.renderCostsQwen[size === '4K' ? '2K' : size] : ctx.cfg.renderCosts[size];
+
+  interface ModelResult {
+    image: { data: Buffer; mimeType: string };
+    attempts: number;
+    fidelity: number | null;
+    model: string;
+    costUsd: number;
+    elapsedMs: number;
+  }
+
+  /** Modellaufruf mit Treueprüfung (und, falls eingestellt, Zweitlauf bei schwachem Treuewert) */
+  async function runModel(o: {
+    provider: RenderProvider;
+    image: Buffer;
+    lines?: Buffer;
+    prompt: string;
+    size: RenderSize;
+    aspectRatio: string;
+    allowRetry: boolean;
+  }): Promise<ModelResult> {
+    const started = Date.now();
+    const seed = Math.floor(Math.random() * 1e9);
+    let call: (seed: number) => Promise<{ data: Buffer; mimeType: string; attempts: number }>;
+    let model: string;
+    let unitUsd: number;
+    if (o.provider === 'qwen') {
+      const { width, height } = qwenSize(o.aspectRatio, o.size === '4K' ? '2K' : o.size);
+      const opts = { falKey: ctx.cfg.falKey!, model: ctx.cfg.qwenModel, steps: ctx.cfg.qwenSteps, guidance: ctx.cfg.qwenGuidance };
+      const images = o.lines ? [o.image, o.lines] : [o.image];
+      const prompt = o.lines ? `${o.prompt}\n${QWEN_LINES_NOTE}` : o.prompt;
+      call = (s) => generateQwenImage(opts, { images, prompt, width, height, seed: s });
+      model = ctx.cfg.qwenModel;
+      unitUsd = qwenCostUsd(width, height);
+    } else {
+      const opts = {
+        apiKey: ctx.cfg.geminiApiKey!,
+        model: ctx.cfg.geminiImageModel,
+        temperature: ctx.cfg.renderTemperature,
+        topP: ctx.cfg.renderTopP,
+      };
+      call = (s) => generateRenderImage(opts, { images: [o.image], prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
+      model = ctx.cfg.geminiImageModel;
+      unitUsd = ctx.cfg.renderCostUsd[o.size];
+    }
+    let image = await call(seed);
+    let attempts = image.attempts;
+    // Treueprüfung gegen die Linienzeichnung; bei schwachem Wert (falls eingestellt, nur zahlende Konten) ein zweiter Lauf
+    let fidelity = o.lines ? await edgeFidelity(image.data, o.lines) : null;
+    const retryBelow = ctx.cfg.renderFidelityRetryBelow;
+    if (o.allowRetry && o.lines && fidelity !== null && retryBelow > 0 && fidelity < retryBelow) {
+      const second = await call(seed + 1000).catch(() => null);
+      if (second) {
+        attempts += second.attempts;
+        const f2 = await edgeFidelity(second.data, o.lines);
+        console.log(`[render] Treueprüfung ${fidelity} < ${retryBelow} → zweiter Lauf ${f2}`);
+        if (f2 !== null && f2 > fidelity) {
+          image = second;
+          fidelity = f2;
+        }
+      }
+    }
+    return { image, attempts, fidelity, model, costUsd: unitUsd * attempts, elapsedMs: Date.now() - started };
+  }
+
+  /** Bild (ggf. mit Wasserzeichen), Vorschau und Eingaben ablegen, Credits abbuchen und die Zeile schreiben */
+  async function storeRender(o: {
+    ev: { id: string; project_id: string };
+    userId: string;
+    result: ModelResult;
+    watermark: boolean;
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer };
+    params: Record<string, unknown>;
+    charge: { credits: number; free: boolean } | null;
+    size: RenderSize;
+    net: string;
+  }): Promise<RenderRow> {
+    const image = o.watermark ? await applyWatermark(o.result.image.data, o.result.image.mimeType) : o.result.image;
+    const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
+    let thumb: Buffer = image.data;
+    try {
+      const img = await loadImage(image.data);
+      const w = 480;
+      const h = Math.max(1, Math.round((img.height / img.width) * w));
+      const c = createCanvas(w, h);
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      thumb = await c.encode('jpeg', 85);
+    } catch {
+      /* Vorschau = Originalbild */
+    }
+    const thumbExt = thumb === image.data ? ext : 'jpg';
+    const id = objectId();
+    const dir = path.posix.join(o.ev.project_id, 'renders', o.ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
+    const abs = path.join(ctx.cfg.filesDir, dir);
+    fs.mkdirSync(abs, { recursive: true });
+    fs.writeFileSync(path.join(abs, `render.${ext}`), image.data);
+    fs.writeFileSync(path.join(abs, `thumbnail.${thumbExt}`), thumb);
+    fs.writeFileSync(path.join(abs, 'input.png'), o.inputs.png);
+    if (o.inputs.photo) fs.writeFileSync(path.join(abs, 'context.png'), o.inputs.photo);
+    if (o.inputs.lines) fs.writeFileSync(path.join(abs, 'lines.png'), o.inputs.lines);
+    const row: RenderRow = {
+      id,
+      evaluation_id: o.ev.id,
+      project_id: o.ev.project_id,
+      user_id: o.userId,
+      image_path: `${dir}/render.${ext}`,
+      thumbnail_path: `${dir}/thumbnail.${thumbExt}`,
+      // Protokoll (Dok. 64 §4.4): vollständiger Prompt, Modell, Laufzeit, Versuche und Treuewert – Grundlage zum Nachjustieren der Bausteine
+      params: toJson({
+        ...o.params,
+        watermark: o.watermark,
+        model: o.result.model,
+        attempts: o.result.attempts,
+        elapsedMs: o.result.elapsedMs,
+        fidelity: o.result.fidelity,
+      }),
+      created_at: nowIso(),
+    };
+    try {
+      ctx.db.transaction(() => {
+        if (o.charge) chargeCredits(ctx, o.userId, o.charge.credits, 'render', id);
+        ctx.db
+          .prepare(
+            `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, free, output_size, cost_usd, net, created_at)
+             VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @free, @output_size, @cost_usd, @net, @created_at)`,
+          )
+          .run({ ...row, free: o.charge?.free ? 1 : 0, output_size: o.size, cost_usd: o.result.costUsd, net: o.net });
+      })();
+    } catch (e) {
+      fs.rmSync(abs, { recursive: true, force: true });
+      throw e;
+    }
+    return row;
+  }
+
   /** KI-Rendering: farbcodiertes PNG + Prompt → Gemini-Bildmodell. Credits je Bildgröße (1K/2K 3, 4K 6), nur bei Erfolg abgebucht. */
   r.post('/render/image', async (req, res) => {
     const { user } = authOf(req);
@@ -126,7 +275,8 @@ export function renderRouter(ctx: Ctx): Router {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
       if (!isPng(photo)) throw new HttpError(400, 'contextPhoto must be a base64 encoded PNG image');
     }
-    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+    const provider: RenderProvider = user.plan_type === 'FREE' ? 'gemini' : (body.provider ?? 'gemini');
+    requireProvider(provider);
 
     const hourAgo = new Date(Date.now() - 3600_000).toISOString();
     const recent = (ctx.db.prepare('SELECT COUNT(*) AS n FROM renders WHERE user_id = ? AND created_at > ?').get(user.id, hourAgo) as { n: number })
@@ -135,7 +285,8 @@ export function renderRouter(ctx: Ctx): Router {
 
     const free = user.plan_type === 'FREE';
     const size = body.outputSize ?? (free ? '1K' : '2K');
-    const cost = ctx.cfg.renderCosts[size];
+    if (provider === 'qwen' && size === '4K') throw new HttpError(400, 'The standard model renders up to 2K.');
+    const cost = creditsFor(provider, size);
     // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
     const credits = getCredits(ctx, user.id);
     if ((free ? credits.free : credits.license) < cost) {
@@ -146,106 +297,65 @@ export function renderRouter(ctx: Ctx): Router {
     const guard = free ? reserveFreeRender(ctx, { userId: user.id, net, size }) : null;
 
     try {
-      const started = Date.now();
       const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true });
       const aspectRatio = body.aspectRatio ?? '4:3';
-      const model = {
-        apiKey: ctx.cfg.geminiApiKey,
-        model: ctx.cfg.geminiImageModel,
-        temperature: ctx.cfg.renderTemperature,
-        topP: ctx.cfg.renderTopP,
-      };
-      const seed = Math.floor(Math.random() * 1e9);
-      const input = { images: [photo ?? png], prompt, imageSize: size, aspectRatio, seed };
-      let image = await generateRenderImage(model, input);
-      let attempts = image.attempts;
-      // Treueprüfung gegen die Linienzeichnung; bei schwachem Wert (falls eingestellt, nur zahlende Konten) ein zweiter Lauf
-      let fidelity = lines ? await edgeFidelity(image.data, lines) : null;
-      const retryBelow = ctx.cfg.renderFidelityRetryBelow;
-      if (!free && lines && fidelity !== null && retryBelow > 0 && fidelity < retryBelow) {
-        const second = await generateRenderImage(model, { ...input, seed: seed + 1000 }).catch(() => null);
-        if (second) {
-          attempts += second.attempts;
-          const f2 = await edgeFidelity(second.data, lines);
-          console.log(`[render] Treueprüfung ${fidelity} < ${retryBelow} → zweiter Lauf ${f2}`);
-          if (f2 !== null && f2 > fidelity) {
-            image = second;
-            fidelity = f2;
-          }
-        }
-      }
-      if (free) image = { ...(await applyWatermark(image.data, image.mimeType)), attempts };
-      const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
-      let thumb: Buffer = image.data;
-      try {
-        const img = await loadImage(image.data);
-        const w = 480;
-        const h = Math.max(1, Math.round((img.height / img.width) * w));
-        const c = createCanvas(w, h);
-        c.getContext('2d').drawImage(img, 0, 0, w, h);
-        thumb = await c.encode('jpeg', 85);
-      } catch {
-        /* Vorschau = Originalbild */
-      }
-      const thumbExt = thumb === image.data ? ext : 'jpg';
-
-      const id = objectId();
-      const dir = path.posix.join(ev.project_id, 'renders', ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
-      const abs = path.join(ctx.cfg.filesDir, dir);
-      fs.mkdirSync(abs, { recursive: true });
-      fs.writeFileSync(path.join(abs, `render.${ext}`), image.data);
-      fs.writeFileSync(path.join(abs, `thumbnail.${thumbExt}`), thumb);
-      fs.writeFileSync(path.join(abs, 'input.png'), png);
-      if (photo) fs.writeFileSync(path.join(abs, 'context.png'), photo);
-      if (lines) fs.writeFileSync(path.join(abs, 'lines.png'), lines);
-
+      const result = await runModel({ provider, image: photo ?? png, lines, prompt, size, aspectRatio, allowRetry: !free });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { colorCoded, capture, lineDrawing, contextPhoto, evaluationId, ...params } = body;
-      const row: RenderRow = {
-        id,
-        evaluation_id: ev.id,
-        project_id: ev.project_id,
-        user_id: user.id,
-        image_path: `${dir}/render.${ext}`,
-        thumbnail_path: `${dir}/thumbnail.${thumbExt}`,
-        // Protokoll (Dok. 64 §4.4): vollständiger Prompt, Modell, Laufzeit, Versuche und Treuewert – Grundlage zum Nachjustieren der Bausteine
-        params: toJson({
-          ...params,
-          outputSize: size,
-          aspectRatio,
-          watermark: free,
-          prompt,
-          model: ctx.cfg.geminiImageModel,
-          attempts,
-          elapsedMs: Date.now() - started,
-          fidelity,
-        }),
-        created_at: nowIso(),
-      };
-      try {
-        ctx.db.transaction(() => {
-          chargeCredits(ctx, user.id, cost, 'render', id);
-          ctx.db
-            .prepare(
-              `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, free, output_size, cost_usd, net, created_at)
-             VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @free, @output_size, @cost_usd, @net, @created_at)`,
-            )
-            .run({
-              ...row,
-              free: free ? 1 : 0,
-              output_size: size,
-              cost_usd: ctx.cfg.renderCostUsd[size] * attempts,
-              net,
-            });
-        })();
-      } catch (e) {
-        fs.rmSync(abs, { recursive: true, force: true });
-        throw e;
-      }
+      const row = await storeRender({
+        ev,
+        userId: user.id,
+        result,
+        watermark: free,
+        inputs: { png, photo, lines },
+        params: { ...params, provider, outputSize: size, aspectRatio, prompt },
+        charge: { credits: cost, free },
+        size,
+        net,
+      });
       res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
     } finally {
       guard?.release();
     }
+  });
+
+  /**
+   * Admin: dasselbe Eingabebild mit dem anderen (oder gewählten) Modell neu rechnen – für den Vergleich Gemini ↔ Qwen auf echten
+   * Szenen (Dok. 64 §7). Gleicher Prompt, Ergebnis als eigenes Rendering mit Verweis `comparedTo`; keine Credits, Kosten im Protokoll.
+   */
+  r.post('/render/:renderId/compare', async (req, res) => {
+    const { user } = authOf(req);
+    if (!isLearningAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can compare render models.');
+    const src = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(req.params.renderId) as RenderRow | undefined;
+    if (!src) throw new HttpError(404, 'Render not found');
+    const ev = getEvaluation(ctx, src.evaluation_id);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, user.id, ev.project_id);
+    const old = fromJson<Record<string, unknown>>(src.params, {});
+    const { provider: wanted } = parse(z.object({ provider: z.enum(RENDER_PROVIDERS).optional() }), req.body ?? {});
+    const provider: RenderProvider = wanted ?? (old.provider === 'qwen' ? 'gemini' : 'qwen');
+    requireProvider(provider);
+    const dir = path.join(ctx.cfg.filesDir, path.posix.dirname(src.image_path));
+    const read = (f: string) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f)) : undefined);
+    const png = read('input.png');
+    if (!png || typeof old.prompt !== 'string') throw new HttpError(409, 'This render has no stored input to compare with.');
+    const photo = read('context.png');
+    const lines = read('lines.png');
+    const size = (old.outputSize === '4K' && provider === 'qwen' ? '2K' : (old.outputSize as RenderSize | undefined)) ?? '2K';
+    const aspectRatio = typeof old.aspectRatio === 'string' ? old.aspectRatio : '4:3';
+    const result = await runModel({ provider, image: photo ?? png, lines, prompt: old.prompt, size, aspectRatio, allowRetry: false });
+    const row = await storeRender({
+      ev,
+      userId: user.id,
+      result,
+      watermark: false,
+      inputs: { png, photo, lines },
+      params: { ...old, provider, outputSize: size, comparedTo: src.id },
+      charge: null,
+      size,
+      net: netHash(ctx, req.ip),
+    });
+    res.json(toJsonRender(row, true));
   });
 
   /** Admin: Prompt zu den Einstellungen ansehen, ohne das Modell aufzurufen (Test-Capture im Panel, Dok. 64 §4.4) */
@@ -273,6 +383,15 @@ export function renderRouter(ctx: Ctx): Router {
         credits: ctx.cfg.renderCosts[s],
         allowed: !free || s === '1K',
       })),
+      /** Modelle mit Credits je Größe; Qwen nur für zahlende Tarife und mit FAL_KEY */
+      providers: [
+        { id: 'gemini', available: !!ctx.cfg.geminiApiKey, sizes: RENDER_SIZES.map((s) => ({ size: s, credits: ctx.cfg.renderCosts[s] })) },
+        {
+          id: 'qwen',
+          available: !free && qwenReady(),
+          sizes: (['1K', '2K'] as const).map((s) => ({ size: s, credits: ctx.cfg.renderCostsQwen[s] })),
+        },
+      ],
       defaultSize: free ? '1K' : '2K',
       free: free ? freeRenderQuota(ctx, user.id) : null,
       watermark: free,
