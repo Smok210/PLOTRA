@@ -3424,12 +3424,6 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "La verificación de seguridad ha fallado. Inténtalo de nuevo.",
   "The security check is not reachable right now. Please try again in a moment.": "La verificación de seguridad no está disponible en este momento. Inténtalo de nuevo en un momento.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "No se pudo cargar la verificación de seguridad. Comprueba tu conexión o desactiva los bloqueadores de contenido.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "Hoy se han creado demasiadas cuentas desde tu red. Inténtalo de nuevo mañana.",
-  "Surroundings: Google 3D (photorealistic)": "Entorno: Google 3D (fotorrealista)",
-  "AI rendering is not set up on this server yet.": "El render con IA aún no está configurado en este servidor.",
-  "The image service took too long. Please try again.": "El servicio de imágenes tardó demasiado. Inténtalo de nuevo.",
-  "AI rendering is currently unavailable: the image service quota is used up.": "El render con IA no está disponible ahora: la cuota del servicio de imágenes se ha agotado.",
-  "The image service is busy right now. Please try again in a minute.": "El servicio de imágenes está ocupado. Inténtalo de nuevo en un minuto.",
-  "The image service declined this request. Please change the notes and try again.": "El servicio de imágenes rechazó esta solicitud. Cambia las notas e inténtalo de nuevo."
+  "Too many new accounts from your network today. Please try again tomorrow.": "Hoy se han creado demasiadas cuentas desde tu red. Inténtalo de nuevo mañana."
 };
 export default dict;

@@ -3424,12 +3424,6 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "Säkerhetskontrollen misslyckades. Försök igen.",
   "The security check is not reachable right now. Please try again in a moment.": "Säkerhetskontrollen går inte att nå just nu. Försök igen om en stund.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "Säkerhetskontrollen kunde inte laddas. Kontrollera anslutningen eller stäng av innehållsblockerare.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "För många nya konton har skapats från ditt nätverk i dag. Försök igen i morgon.",
-  "Surroundings: Google 3D (photorealistic)": "Omgivning: Google 3D (fotorealistisk)",
-  "AI rendering is not set up on this server yet.": "AI-rendering är ännu inte konfigurerad på den här servern.",
-  "The image service took too long. Please try again.": "Bildtjänsten tog för lång tid. Försök igen.",
-  "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering är inte tillgänglig just nu: bildtjänstens kvot är förbrukad.",
-  "The image service is busy right now. Please try again in a minute.": "Bildtjänsten är upptagen just nu. Försök igen om en minut.",
-  "The image service declined this request. Please change the notes and try again.": "Bildtjänsten avböjde begäran. Ändra anteckningarna och försök igen."
+  "Too many new accounts from your network today. Please try again tomorrow.": "För många nya konton har skapats från ditt nätverk i dag. Försök igen i morgon."
 };
 export default dict;

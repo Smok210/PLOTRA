@@ -3424,12 +3424,6 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "De beveiligingscontrole is mislukt. Probeer het opnieuw.",
   "The security check is not reachable right now. Please try again in a moment.": "De beveiligingscontrole is nu niet bereikbaar. Probeer het zo opnieuw.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "De beveiligingscontrole kon niet worden geladen. Controleer je verbinding of schakel contentblokkers uit.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "Er zijn vandaag te veel nieuwe accounts vanuit je netwerk aangemaakt. Probeer het morgen opnieuw.",
-  "Surroundings: Google 3D (photorealistic)": "Omgeving: Google 3D (fotorealistisch)",
-  "AI rendering is not set up on this server yet.": "AI-rendering is op deze server nog niet ingesteld.",
-  "The image service took too long. Please try again.": "De beelddienst deed er te lang over. Probeer het opnieuw.",
-  "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering is momenteel niet beschikbaar: het quotum van de beelddienst is op.",
-  "The image service is busy right now. Please try again in a minute.": "De beelddienst is nu bezet. Probeer het over een minuut opnieuw.",
-  "The image service declined this request. Please change the notes and try again.": "De beelddienst heeft dit verzoek geweigerd. Pas de notities aan en probeer het opnieuw."
+  "Too many new accounts from your network today. Please try again tomorrow.": "Er zijn vandaag te veel nieuwe accounts vanuit je netwerk aangemaakt. Probeer het morgen opnieuw."
 };
 export default dict;
