@@ -45,3 +45,13 @@ describe('render prompt blocks (Dok. 64 Stufe 1)', () => {
     expect(nearestAspectRatio(500, 500)).toBe('1:1');
   });
 });
+
+import { qwenCostUsd, qwenSize } from '../src/lib/renderQwen.js';
+describe('Qwen output size (Dok. 64 Stufe 2)', () => {
+  it('uses 1024/2048 on the long side in multiples of 16', () => {
+    expect(qwenSize('16:9', '2K')).toEqual({ width: 2048, height: 1152 });
+    expect(qwenSize('4:5', '1K')).toEqual({ width: 816, height: 1024 });
+    expect(qwenSize('1:1', '1K')).toEqual({ width: 1024, height: 1024 });
+    expect(qwenCostUsd(1024, 1024)).toBeCloseTo(0.0315, 3);
+  });
+});

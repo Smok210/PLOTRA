@@ -31,8 +31,16 @@
   // Bildgrößen mit Credits; im Gratis-Tarif nur 1K, Monatsdeckel und Wasserzeichen (Dok. 64)
   const quota = createQuery({ queryKey: qk.renderQuota(), queryFn: () => renderApi.quota() });
   let size = $state<'1K' | '2K' | '4K' | null>(null);
-  const chosenSize = $derived(size ?? $quota.data?.defaultSize ?? '1K');
-  const sizeCost = $derived($quota.data?.sizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  // Modell (Dok. 64 Stufe 2): „Standard“ = Qwen-Image-Edit (günstiger), „Premium“ = Gemini; Gratis-Tarif nur Gemini
+  let provider = $state<'gemini' | 'qwen'>('gemini');
+  const qwenAvailable = $derived(!!$quota.data?.providers?.find((p) => p.id === 'qwen' && p.available));
+  const activeProvider = $derived(provider === 'qwen' && qwenAvailable ? 'qwen' : 'gemini');
+  const providerSizes = $derived($quota.data?.providers?.find((p) => p.id === activeProvider)?.sizes ?? $quota.data?.sizes ?? []);
+  const chosenSize = $derived.by(() => {
+    const want = size ?? $quota.data?.defaultSize ?? '1K';
+    return providerSizes.some((x) => x.size === want) ? want : (providerSizes.at(-1)?.size ?? '1K');
+  });
+  const sizeCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
   const freeQuota = $derived($quota.data?.free ?? null);
   const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
   const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
@@ -200,6 +208,7 @@
         evaluationId: ws.evaluationId,
         ...body,
         outputSize: chosenSize,
+        provider: activeProvider,
         backdrop: 'studio',
         capture: b64(shot.image),
         lineDrawing: b64(shot.lines)
@@ -220,6 +229,20 @@
     } finally {
       loading = false;
       client.invalidateQueries({ queryKey: qk.renderQuota() });
+    }
+  }
+
+  let comparing = $state(false);
+  async function compare(r: Render) {
+    comparing = true;
+    try {
+      const res = await renderApi.compare(r._id);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (e) {
+      notify.error(tServer((e as Error).message) || t('Failed to generate the render.'));
+    } finally {
+      comparing = false;
     }
   }
 
@@ -369,12 +392,27 @@
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
   {#if $quota.data}
+    {#if qwenAvailable}
+      <Select
+        label={t('Model')}
+        stretch
+        bind:value={provider}
+        options={[
+          { value: 'qwen', label: t('Standard – faster and cheaper') },
+          { value: 'gemini', label: t('Premium – highest quality') }
+        ]}
+      />
+    {/if}
     <Select
       label={t('Image size')}
       stretch
       value={chosenSize}
       onchange={(v: string) => (size = v as '1K' | '2K' | '4K')}
-      options={$quota.data.sizes.map((x) => ({ value: x.size, label: t('{size} · {credits} credits', { size: x.size, credits: x.credits }), disabled: !x.allowed }))}
+      options={providerSizes.map((x) => ({
+        value: x.size,
+        label: t('{size} · {credits} credits', { size: x.size, credits: x.credits }),
+        disabled: !($quota.data?.sizes.find((y) => y.size === x.size)?.allowed ?? true)
+      }))}
     />
     {#if freeQuota}
       <p class="env-note">
@@ -413,6 +451,7 @@
         <summary>{t('Prompt and check (admin)')}</summary>
         <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} · {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
         <pre>{lightbox.prompt}</pre>
+        <Button loading={comparing} onclick={() => lightbox && compare(lightbox)}>{lightbox.provider === 'qwen' ? t('Render again with Premium (Gemini)') : t('Render again with Standard (Qwen)')}</Button>
       </details>
     {/if}
   {/if}

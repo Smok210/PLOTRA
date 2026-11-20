@@ -3458,6 +3458,14 @@ const dict: Record<string, string> = {
   "Input image for the model": "Indatabild för modellen",
   "Line drawing for the edge check": "Linjeteckning för kantkontrollen",
   "characters": "tecken",
-  "Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).": "Generering ersätter de planerade byggnaderna i zonen. Synliga befintliga byggnader står kvar och byggs runt – dölj dem för att riva dem (även i Google 3D)."
+  "Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).": "Generering ersätter de planerade byggnaderna i zonen. Synliga befintliga byggnader står kvar och byggs runt – dölj dem för att riva dem (även i Google 3D).",
+  "Model": "Modell",
+  "Standard – faster and cheaper": "Standard – snabbare och billigare",
+  "Premium – highest quality": "Premium – högsta kvalitet",
+  "Render again with Premium (Gemini)": "Rendera om med Premium (Gemini)",
+  "Render again with Standard (Qwen)": "Rendera om med Standard (Qwen)",
+  "The standard render model is not set up on this server yet.": "Standardmodellen är ännu inte konfigurerad på den här servern.",
+  "The standard render model is not available right now.": "Standardmodellen är inte tillgänglig just nu.",
+  "The standard model renders up to 2K.": "Standardmodellen renderar upp till 2K."
 };
 export default dict;
