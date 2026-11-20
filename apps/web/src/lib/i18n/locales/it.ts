@@ -3466,6 +3466,9 @@ const dict: Record<string, string> = {
   "Render again with Standard (Qwen)": "Rigenera con Standard (Qwen)",
   "The standard render model is not set up on this server yet.": "Il modello standard non è ancora configurato su questo server.",
   "The standard render model is not available right now.": "Il modello standard non è disponibile al momento.",
-  "The standard model renders up to 2K.": "Il modello standard arriva fino a 2K."
+  "The standard model renders up to 2K.": "Il modello standard arriva fino a 2K.",
+  "Hide in Google 3D": "Nascondi in Google 3D",
+  "Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.": "Disegna un’area in cui il modello Google 3D viene nascosto, ad es. un edificio esistente che manca nei dati del contesto.",
+  "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "In quest’area il modello Google 3D è nascosto (sopra 0,35 m) e chiuso con un suolo piano. Non influisce su progetto, indici o distanze."
 };
 export default dict;

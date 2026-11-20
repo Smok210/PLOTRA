@@ -441,7 +441,11 @@
     const context = entities.length && ref[0] ? normalizeContextBuildings(entities, ref).filter((c) => c.polygon.length >= 3) : [];
     const keep = context.filter((c) => !c.hidden && cut.some((z) => pointInPolygon(centroid(c.polygon), z))).map((c) => c.polygon);
     const hidden = context.filter((c) => c.hidden).map((c) => c.polygon);
-    untrack(() => view?.setGoogleClip({ cut, keep, over: [...footprints, ...hidden] }));
+    // Ausblendflächen (Zonentyp google-clip): immer ausgeschnitten
+    const drawn = objs
+      .filter((o) => o.type === 'zone' && (o.properties as any)?.type === 'google-clip' && o.properties?.isVisible !== false)
+      .map((o) => transformPoints((o as any).footprint.polygon, o.transformation));
+    untrack(() => view?.setGoogleClip({ cut, keep, over: [...footprints, ...hidden, ...drawn] }));
   });
 
   $effect(() => {

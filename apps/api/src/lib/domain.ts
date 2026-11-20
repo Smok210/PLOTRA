@@ -348,8 +348,8 @@ export function nextScenarioName(ctx: Ctx, projectId: string): string {
   return `Scenario ${i}`;
 }
 
-/** Zonen, die eine weitere Variante übernimmt: Grundstück, generative Zonen und Statistik-Zonen. */
-export const VARIANT_BASE_ZONE_TYPES = ['site-boundary', 'generative-zone', 'statistics-zone'] as const;
+/** Zonen, die eine weitere Variante übernimmt: Grundstück, generative Zonen, Statistik-Zonen und Google-3D-Ausblendflächen (Bestand). */
+export const VARIANT_BASE_ZONE_TYPES = ['site-boundary', 'generative-zone', 'statistics-zone', 'google-clip'] as const;
 
 /**
  * Grundlage einer weiteren Variante (Vergleichbarkeit): Kopie der Grundstücks-, generativen und Statistik-Zonen sowie

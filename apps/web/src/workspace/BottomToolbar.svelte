@@ -26,7 +26,8 @@
     plans: [],
     review: [{ zone: 'statistics-zone', icon: 'zone-stats' }]
   };
-  const zones = $derived(ZONES[ws.step] ?? []);
+  // Ausblendfläche für Google 3D (Nutzer 20.11.2026): nur solange Google 3D an ist, in jedem Schritt
+  const zones = $derived([...(ZONES[ws.step] ?? []), ...(ws.showGoogle3d ? [{ zone: 'google-clip' as ZoneTool, icon: 'eye-off' }] : [])]);
   const showBuilding = $derived(ws.step === 'design');
 
   function pickZone(z: ZoneTool) {
@@ -61,7 +62,7 @@
       />
     {/if}
     {#each zones as z (z.zone)}
-      <IconButton shape="square" icon={z.icon} label={t(ZONE_LABEL[z.zone])} placement="top" selected={isZone(z.zone)} pressed={isZone(z.zone)} onclick={() => pickZone(z.zone)} />
+      <IconButton shape="square" icon={z.icon} label={t(ZONE_LABEL[z.zone])} description={z.zone === 'google-clip' ? t('Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.') : undefined} placement="top" selected={isZone(z.zone)} pressed={isZone(z.zone)} onclick={() => pickZone(z.zone)} />
     {/each}
   </div>
 
