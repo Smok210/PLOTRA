@@ -1,0 +1,12 @@
+{
+  "Recent generations": "Generazioni recenti",
+  "The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.": "Gli ultimi risultati di «Genera» su questa zona. Clicca per ripristinarne uno (annulla con Ctrl/⌘ + Z). Conservati fino al ricaricamento della pagina.",
+  "Ring": "Anello",
+  "{n} rings": "{n} anelli",
+  "Row": "Stecca",
+  "{n} rows": "{n} stecche",
+  "Block": "Blocco",
+  "{n} blocks": "{n} blocchi",
+  "{n} buildings · BGF {gfa} m²": "{n} edifici · SLP {gfa} m²",
+  "Generated at {time} · seed {seed}": "Generato alle {time} · seed {seed}"
+}
