@@ -3475,6 +3475,7 @@ const dict: Record<string, string> = {
   "The standard model renders up to 2K.": "Het standaardmodel rendert tot 2K.",
   "Hide in Google 3D": "Verbergen in Google 3D",
   "Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.": "Teken een vlak waarin het Google 3D-model wordt verborgen, bv. een bestaand gebouw dat in de omgevingsdata ontbreekt.",
-  "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "In dit vlak wordt het Google 3D-model verborgen (boven 0,35 m) en met een vlakke grond gesloten. Geen invloed op ontwerp, kengetallen of afstandsvlakken."
+  "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "In dit vlak wordt het Google 3D-model verborgen (boven 0,35 m) en met een vlakke grond gesloten. Geen invloed op ontwerp, kengetallen of afstandsvlakken.",
+  "With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.": "Met Google 3D-omgeving rendert Premium – Standaard kan de echte omgeving niet vormgeven."
 };
 export default dict;

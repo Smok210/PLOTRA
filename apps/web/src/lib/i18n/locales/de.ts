@@ -3475,6 +3475,7 @@ const dict: Record<string, string> = {
   "The standard model renders up to 2K.": "Das Standard-Modell rendert bis 2K.",
   "Hide in Google 3D": "In Google 3D ausblenden",
   "Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.": "Fläche zeichnen, in der das Google-3D-Modell ausgeblendet wird – z. B. ein Bestandsgebäude, das in den Umgebungsdaten fehlt.",
-  "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "In dieser Fläche wird das Google-3D-Modell ausgeblendet (ab 0,35 m) und mit ebenem Boden geschlossen. Auf Planung, Kennzahlen und Abstandsflächen hat sie keinen Einfluss."
+  "The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.": "In dieser Fläche wird das Google-3D-Modell ausgeblendet (ab 0,35 m) und mit ebenem Boden geschlossen. Auf Planung, Kennzahlen und Abstandsflächen hat sie keinen Einfluss.",
+  "With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.": "Mit Google-3D-Umgebung rendert Premium – Standard kann die echte Umgebung nicht gestalten."
 };
 export default dict;

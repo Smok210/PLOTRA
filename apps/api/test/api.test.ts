@@ -770,6 +770,13 @@ describe('render, chat, misc', () => {
       expect(calls.at(-1)!.body.contents[0].parts[0].text).toBe(JSON.parse(row.params).prompt);
       expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(credits);
 
+      // mit Google-3D-Umgebung rendert Standard als Premium (Gemini-Credits), vermerkt als requestedProvider
+      const creditsG = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const g = await send({ provider: 'qwen', googleBackdrop: true }).expect(200);
+      expect(g.body).toMatchObject({ provider: 'gemini', requestedProvider: 'qwen' });
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(creditsG - 3);
+
       // Gratis-Tarif: immer Gemini, auch wenn Qwen verlangt wird
       ctx.db.prepare("UPDATE users SET plan_type = 'FREE' WHERE email = ?").run(email);
       ctx.cfg.freeRendersPerNetPerDay = 1e6;
