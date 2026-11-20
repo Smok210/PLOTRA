@@ -308,6 +308,73 @@
     }, 'width');
   }
 
+  // Erschließung für das ganze Gebäude (Dok. 63, nach Hektars „Sectional | Corridor | Gallery“): schreibt den Schalter aller Seiten;
+  // Laubengang trägt die Engine nur bei 9,5–12 m Tiefe – die Tiefe wird dafür wie bei Hektar in den Bereich gezogen
+  type Access = 'auto' | 'sp' | 'lg' | 'mg';
+  /** Mittelgang (Dok. 63): Giebelspänner je Abschnitt, nur gerade Gebäude (zwei Punkte), Tiefe 15–18,5 m (Engine MG_W) */
+  const MG_W: [number, number] = [15, 18.5];
+  const straightLine = $derived(building.footprint.type === 'polyline' && building.footprint.points.length === 2);
+  const lineSides = $derived(building.footprint.type === 'polyline' ? Math.max(1, building.footprint.points.length - 1) : 0);
+  const buildingAccess = $derived.by<Access | 'mixed'>(() => {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline') return 'auto';
+    if (fp.mittelgang?.some((x) => x === true) && straightLine) return 'mg';
+    const lg = Array.from({ length: lineSides }, (_, i) => fp.laubengang?.[i] ?? null);
+    const depthOf = (i: number) => (fp.widths?.[i] && fp.widths[i] > 0 ? fp.widths[i] : fp.width);
+    const v = lg.map((x, i): Access => (x === null || (x && !lgPossible(depthOf(i))) ? 'auto' : x ? 'lg' : 'sp'));
+    return v.every((x) => x === v[0]) ? v[0] : 'mixed';
+  });
+  function setBuildingAccess(v: Access) {
+    if (building.footprint.type !== 'polyline' || locked || busy || v === buildingAccess) return;
+    if (v === 'mg' && !straightLine) {
+      notify.info(t('A central corridor is available for straight buildings (two points) for now.'), t('Mittelgang'));
+      return;
+    }
+    const fit = (w: number) => (v === 'lg' ? Math.min(12, Math.max(9.5, w)) : v === 'mg' ? Math.min(MG_W[1], Math.max(MG_W[0], w)) : w);
+    const changedDepth =
+      (v === 'lg' && (!lgPossible(width) || (building.footprint.widths ?? []).some((w) => w > 0 && !lgPossible(w)))) || (v === 'mg' && fit(width) !== width);
+    if (changedDepth && v === 'lg') notify.info(t('Gallery access needs a depth of 9.5–12 m; the depth was adjusted.'), t('Laubengang'));
+    if (changedDepth && v === 'mg') notify.info(t('A central corridor needs a depth of 15–18.5 m; the depth was adjusted.'), t('Mittelgang'));
+    void regenerate(
+      (b) => {
+        const fp = b.footprint as any;
+        fp.width = fit(fp.width);
+        if (fp.widths?.length) fp.widths = fp.widths.map((w: number) => (w > 0 ? fit(w) : w));
+        if (v === 'auto' || v === 'mg') delete fp.laubengang;
+        else fp.laubengang = Array.from({ length: lineSides }, () => v === 'lg');
+        if (v === 'mg') fp.mittelgang = Array.from({ length: lineSides }, () => true);
+        else delete fp.mittelgang;
+        delete (b.properties as Record<string, unknown>).plainVolume;
+      },
+      // 'width' schneidet die Abschnitte neu zu (wie setSideAccess); Tiefen je Seite bleiben dabei erhalten
+      'width',
+      { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } }
+    );
+  }
+
+  // Länge eines geraden Liniengebäudes (zwei Punkte): der Endpunkt wandert in Achsrichtung, danach wird neu geteilt (Dok. 63)
+  const lineLength = $derived.by(() => {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline' || fp.points.length !== 2) return null;
+    return Math.hypot(fp.points[1].x - fp.points[0].x, fp.points[1].y - fp.points[0].y);
+  });
+  function setLength(L: number) {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline' || fp.points.length !== 2 || lineLength === null || lineLength < 1e-6) return;
+    L = clampStep(L, 5, 300, 0.1);
+    if (Math.abs(L - lineLength) < 0.05) return;
+    const [a, b0] = fp.points;
+    const d = { x: (b0.x - a.x) / lineLength, y: (b0.y - a.y) / lineLength };
+    const pts = [{ ...a }, { x: a.x + d.x * L, y: a.y + d.y * L }];
+    const edited = { ...$state.snapshot(fp), points: pts };
+    if (det) void ws.regenerateBuilding({ ...deepClone($state.snapshot(building) as BuildingObject), footprint: edited as any }, { changedParameter: 'reference_line', editedFootprint: edited });
+    else {
+      ws.update(building.id, (o) => ({ ...o, footprint: edited }) as typeof o);
+      const nb = ws.objects.find((o) => o.id === building.id) as BuildingObject | undefined;
+      if (nb && !(nb.properties as Record<string, unknown>).plainVolume) void ws.divideDrawn(nb);
+    }
+  }
+
   function resetSideDepths() {
     setWidth(width);
   }
@@ -320,7 +387,7 @@
   }
 
   function generateTypePlans() {
-    void regenerate(() => undefined, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
+    void regenerate((b) => delete (b.properties as Record<string, unknown>).plainVolume, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
   }
 
   function removeTypePlans() {
@@ -330,6 +397,8 @@
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
       b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
+      // bleibt ein Volumen: Längenänderungen teilen es nicht wieder automatisch (Dok. 63)
+      b.properties = { ...b.properties, plainVolume: true } as typeof b.properties;
       return b;
     });
     notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Type plans removed'));
@@ -340,6 +409,28 @@
 </script>
 
 <div class="building-panel" aria-busy={busy}>
+  {#if building.footprint.type === 'polyline'}
+    <div class="field access" use:tooltip={{ text: t('Access'), description: t('How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.') }}>
+      <span class="lbl">{t('Access')}</span>
+      <!-- Auswahlliste statt Segmentschiene: vier Erschließungsformen passen nicht lesbar in die Panelbreite -->
+      <Select
+        size="small"
+        stretch
+        ariaLabel={t('Access')}
+        value={buildingAccess === 'mixed' ? null : buildingAccess}
+        placeholder={t('Set per side')}
+        disabled={locked || busy}
+        options={[
+          { value: 'auto', label: t('Automatic') },
+          { value: 'sp', label: t('Stair access') },
+          { value: 'lg', label: t('Laubengang') },
+          ...(straightLine ? [{ value: 'mg' as Access, label: t('Mittelgang') }] : [])
+        ]}
+        onchange={(v) => v && setBuildingAccess(v as Access)}
+      />
+      {#if buildingAccess === 'mixed'}<p class="side-note">{t('Set per side under Generative settings.')}</p>{/if}
+    </div>
+  {/if}
   <Select
     ariaLabel={t('Select building section')}
     placeholder={t('Select building section')}
@@ -388,6 +479,13 @@
     <span class="lbl">{t('Floors')}</span>
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
+
+  {#if lineLength !== null}
+    <div class="row-field">
+      <span class="lbl" use:tooltip={{ text: t('Length'), description: t('Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.') }}>{t('Length')}</span>
+      <NumberStepper value={Math.round(lineLength * 10) / 10} min={5} max={300} step={1} decimals={1} label={t('Length')} size="sm" disabled={locked || busy} onchange={setLength} />
+    </div>
+  {/if}
 
   <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
 

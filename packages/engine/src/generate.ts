@@ -41,12 +41,12 @@ import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mit
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
-import { segmentRun } from './segmentation.js';
+import { segmentRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
+import { chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
 import { parkingDemand } from './parkingDemand.js';
 import { parkingRuleById } from './parkingRules.js';
 import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
@@ -54,6 +54,7 @@ import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
 const LG_DEFAULT_DEPTH = 10.5;
 import type {
+  BasicDetailing,
   Block,
   Building,
   ComputeMessage,
@@ -1562,16 +1563,66 @@ function resegment(
   rotationDeg = 0,
   /** vorgegebene Galerieseite je Seite (segmentRun opts.galleryCourt; Laubengang an der Lärmseite, noiseAlternative.ts) */
   galleryCourt?: readonly (boolean | null | undefined)[],
+  /** Mittelgang je Seite (Dok. 63; nur gerade Gebäude aus zwei Punkten) */
+  mgSides?: readonly (boolean | null | undefined)[],
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
   const sides = closed ? ring.length : ring.length - 1;
   const wOf = (k: number): number => widths?.[k] ?? width;
+  if (!closed && ring.length === 2 && mittelgangFor(wOf(0), mgSides?.[0])) {
+    const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables);
+    if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+    // keine Mittelgang-Teilung für diese Länge: wie ohne Mittelgang teilen (regenerateBuilding meldet es)
+  }
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+}
+
+/** Mittelgang-Abschnitte (Dok. 63): bevorzugt 25 m, 23–28 m – ein Kern je Abschnitt (Giebelspänner) */
+export const MG_BLOCK = { min: 23, preferred: 25, max: 28 } as const;
+/** zwei Mittelgang-Abschnitte nur bis zu dieser Tiefe (tiefer werden die durchgesteckten Eckwohnungen an der Haustrennwand 4–5-Zi-Felder
+ *  ohne Grundriss, Messreihe 20.11.2026) */
+export const MG_TWO_MAX_W = 16;
+/** ein einzelner Mittelgang-Abschnitt erst ab dieser Länge (23 m: Nordwohnung 8,65 × 6,0 m ohne Grundriss) */
+export const MG_ONE_MIN_L = 24;
+
+/** Gerade Linie in gleich lange Mittelgang-Abschnitte teilen; null, wenn kein Abschnitt in MG_BLOCK passt */
+function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }): SegBlock[] | null {
+  const [a, b] = pts;
+  const L = dist(a, b);
+  // Abschnittszahl mit der Länge nächst dem bevorzugten Maß (alle zulässigen Zahlen geprüft)
+  let cnt: number | undefined;
+  for (let c = Math.max(1, Math.ceil(L / MG_BLOCK.max - 1e-9)); c <= Math.floor(L / MG_BLOCK.min + 1e-9); c++)
+    if (cnt === undefined || Math.abs(L / c - MG_BLOCK.preferred) < Math.abs(L / cnt - MG_BLOCK.preferred)) cnt = c;
+  // höchstens zwei Abschnitte: jeder hat dann einen Giebel; Mittelstücke ohne Giebel trägt der Giebelspänner des Generators nicht
+  // verlässlich (Messreihe 20.11.2026) – längere Gebäude teilen wie ohne Mittelgang (resegment)
+  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6) || (cnt === 1 && L < MG_ONE_MIN_L - 1e-6)) return null;
+  const out: SegBlock[] = [];
+  for (let i = 0; i < cnt; i++) {
+    const p0 = add(a, mul(sub(b, a), i / cnt));
+    const p1 = add(a, mul(sub(b, a), (i + 1) / cnt));
+    const ctx = { width, length: L / cnt, startGable: i === 0 && gables.start, endGable: i === cnt - 1 && gables.end, corner: false, mittelgang: true };
+    const typologyId = chooseFamily(ctx, cfg);
+    if (!isMittelgangId(typologyId)) return null;
+    out.push({ centerline: [p0, p1], widths: [width], corner: false, startGable: ctx.startGable, endGable: ctx.endGable, typologyId, length: L / cnt });
+  }
+  return out;
+}
+
+/** Geschosse, Höhen, Nutzungen und Dach eines einfachen Gebäudes als Vorlage für die Abschnitte beim ersten Teilen */
+export function basicAsBlockTemplate(d: BasicDetailing): Partial<Block> {
+  const fl = d.floors;
+  return {
+    numberOfFloors: fl.length,
+    firstFloorHeight: fl[0]?.height ?? 4,
+    floorHeight: fl[1]?.height ?? fl[0]?.height ?? 3,
+    floorFunctionIds: fl.map((f) => f.functionId || 'apartments'),
+    ...(d.roof ? { roof: d.roof } : {}),
+  };
 }
 
 /**
@@ -1798,8 +1849,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     b.detailing?.type === 'detailed' ? (b.detailing as DetailedDetailing) : { type: 'detailed', blocks: [], facadeAlignment: 'left' };
   const blocks = det.blocks ?? [];
   const params = new Map((req.blockPlanGenerationParamsList ?? []).map((p) => [p.blockIndex, p]));
-  const first = blocks[0];
-  const floors = blocks.length ? Math.max(...blocks.map((x) => x.numberOfFloors)) : 6;
+  // ein einfaches (z. B. gezeichnetes) Gebäude behält beim ersten Teilen seine Geschosse, Höhen, Nutzungen und sein Dach
+  // (Dok. 63 §3: vorher galten ohne Abschnitte pauschal 6 Geschosse mit 4/3 m – wie bei Hektars createDetailedBuilding)
+  const basic = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing : null;
+  const first: Partial<Block> | undefined = blocks[0] ?? (basic ? basicAsBlockTemplate(basic) : undefined);
+  const floors = blocks.length ? Math.max(...blocks.map((x) => x.numberOfFloors)) : (first?.numberOfFloors ?? 6);
   const heights = { first: first?.firstFloorHeight ?? 4, floor: first?.floorHeight ?? 3 };
   const width = fp.width > 0 ? fp.width : 13;
   // Tiefe je Schenkel und Laubengang je Seite: aus dem (bearbeiteten) Footprint, sonst vom bisherigen Umriss übertragen
@@ -1814,6 +1868,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const resetSides = cp === 'width' && !fp.widths?.length;
   const widths = resetSides ? undefined : footprintSideWidths({ points: fp.points, width, widths: inheritSides(fp.widths, oldFp?.widths) });
   const lgSides = inheritSides(fp.laubengang, oldFp?.laubengang);
+  const mgSides = inheritSides(fp.mittelgang, oldFp?.mittelgang);
   const centerline = centerlineFromFootprint(fp, widths);
   const distribution = opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution;
   const workBuilding: Building = { ...b, footprint: fp, targets: { ...(b.targets ?? {}), targetUnitDistribution: distribution } };
@@ -1844,7 +1899,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt);
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
@@ -1944,7 +1999,13 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   else delete ofp.widths;
   if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
   else delete ofp.laubengang;
+  if (mgSides?.some((v) => v === true)) ofp.mittelgang = mgSides.slice();
+  else delete ofp.mittelgang;
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
+  // Mittelgang gewählt, aber nicht möglich (Länge außerhalb 21–56 m, Ecken): Hinweis, die Teilung ist die ohne Mittelgang
+  const mgBlocks = (out.detailing as DetailedDetailing).blocks?.filter((bl) => isMittelgangId(bl.typologyId)).length ?? 0;
+  if (mgSides?.some((v) => v === true) && !mgBlocks)
+    result.messages.push({ message: 'A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.' });
   if (carried?.lost.length) result.messages.push({ message: `The unit division you set in the floor plan editor no longer fits section ${carried.lost.map((i) => i + 1).join(', ')} and was recalculated.` });
   // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative). Nur auf Anfrage
   // (Server vor den Grundrissen, environment/teilung.ts): die zweite Neuberechnung kostet mehrere Sekunden und gehört nicht in jede

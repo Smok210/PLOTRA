@@ -41,8 +41,10 @@ export interface Teilung {
   fields: TeilungField[];
   typologyId: string;
   variantId: string;
-  /** Erschließungsform; fehlt = Spänner */
-  access?: 'laubengang';
+  /** Erschließungsform; fehlt = Spänner; 'mittelgang' (Dok. 63): Giebelspänner mit Flur in der Tiefenmitte */
+  access?: 'laubengang' | 'mittelgang';
+  /** Mittelgang: Flur(e) der Teilung (nur Darstellung; den Flur legt das Giebelspänner-Gerüst des Generators selbst an) */
+  corridors?: TeilungGallery[];
   /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */
   galleries?: TeilungGallery[];
   /** Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster), wenn diese Teilung keinen Grundriss bekommt */

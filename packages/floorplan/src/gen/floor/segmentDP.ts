@@ -812,6 +812,9 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const coreRects = layout.cores.map((c) => c.placement.rect);
   // Laubengang: Galeriestreifen ohne die Podeste (Erschließung, nie Wohnfläche)
   const galleryRects = layout.circulation.filter((c) => c.kind === 'GALLERY').map((c) => c.rect);
+  // Mittelgang (Dok. 63): der Flur des Giebelspänners ist Erschließung wie die Galerie – Fanglinie, nie Wohnfläche, zählt zur Deckung
+  const mittelgang = Object.values(sk.typologyByArm).some((t) => t === 'Mittelgang');
+  if (mittelgang) galleryRects.push(...layout.circulation.filter((c) => c.kind === 'CORRIDOR').map((c) => c.rect));
   // Laubengang: die Kante der Galerie liegt wie die Wandachse nicht auf dem 125-mm-Raster (Umriss − 0,35 − 1,50 m) – sie ist
   // eine Fanglinie wie Rahmen und Kerne, sonst bliebe zwischen Feld und Galerie ein Spalt (kein Eingang)
   const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
@@ -949,7 +952,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const perCore = Math.round(built.length / Math.max(1, coreRects.length));
   // Laubengang der Teilung: alle Wohnungen hängen an der Galerie (Muster LG-*, C-H7), nicht an einem Spänner-Podest
   const gallerySkeleton = Object.values(sk.typologyByArm).some((t) => t === 'Laubengang');
-  const fieldTypology: Typology = gallerySkeleton ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+  const fieldTypology: Typology = gallerySkeleton ? 'Laubengang' : mittelgang ? 'Mittelgang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
   const slots: Slot[] = [];
   for (let i = 0; i < built.length; i++) {
     const b = built[i] as Built;
@@ -963,8 +966,8 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     // Laubengang: die Wohnung liegt zwischen Galerie und Gartenfassade wie im freien Laubengang-Slot ('dual', auch mit der Kerbe
     // hinter dem Kern und am Giebel); Eingang von der Galerie (der Galeriestreifen ist keine Fassade der Wohnung)
     const kind: SlotKind = gallerySkeleton ? 'dual' : b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
-    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : 'LANDING', minLen: layout.entryMin });
-    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : 'Podest'}`);
+    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : mittelgang ? 'CORRIDOR' : 'LANDING', minLen: layout.entryMin });
+    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : mittelgang ? 'Flur' : 'Podest'}`);
     const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
     const iv = segInterval(e.seg);
     const off = side === 'S' || side === 'N' ? b.bbox.x0 : b.bbox.y0;

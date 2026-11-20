@@ -626,7 +626,7 @@ export class WorkspaceStore {
     return (blocks.length ? blocks : [null]).map((_, i, arr) => ({ buildingId: b.id, blockIndex: i, isStartGable: i === 0, isEndGable: i === arr.length - 1 }));
   }
 
-  async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>): Promise<boolean> {
+  async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>, opts: { quiet?: boolean } = {}): Promise<boolean> {
     this.computing = 'building';
     const before = this.objects;
     const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
@@ -648,7 +648,7 @@ export class WorkspaceStore {
       const res = await computeApi.regenerateBuilding(req);
       preview.settle(before, res);
       if (!res.success) {
-        notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
+        if (!opts.quiet) notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
         return false;
       }
       const nb = res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
@@ -664,6 +664,19 @@ export class WorkspaceStore {
     } finally {
       this.computing = null;
     }
+  }
+
+  /**
+   * Gezeichnetes Liniengebäude sofort teilen (Dok. 63, wie Hektars „Detailed building“): Abschnitte, Kerne und Wohnungen über die
+   * Engine-Teilung, die der Grundrissgenerator als feste Vorgabe übernimmt; Geschosse, Höhen und Nutzungen bleiben (Engine
+   * basicAsBlockTemplate). Zu kurze oder zu flache Linien bleiben ein einfaches Volumen, mit Hinweis statt Fehlermeldung.
+   */
+  async divideDrawn(b: BuildingObject): Promise<boolean> {
+    if (this.readOnly || b.footprint.type !== 'polyline' || b.detailing.type !== 'basic') return false;
+    const ok = await this.regenerateBuilding(b, { changedParameter: 'unit_mix', targetUnitDistribution: b.targets?.targetUnitDistribution }, { quiet: true });
+    if (!ok && this.objects.some((o) => o.id === b.id))
+      notify.info(t('The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.'), t('No unit division'));
+    return ok;
   }
 
   /**

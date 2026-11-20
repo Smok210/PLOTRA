@@ -3362,6 +3362,18 @@ const dict: Record<string, string> = {
   "discretionary": "discrétionnaire",
   "up to {p} %": "jusqu’à {p} %",
   "Public transport access": "Desserte en transports publics",
-  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Largeur minimale d’allée selon {law} : {min} m pour des places de {w} m"
+  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Largeur minimale d’allée selon {law} : {min} m pour des places de {w} m",
+  "The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.": "Le bâtiment est trop court ou trop peu profond pour être divisé en logements et reste un volume simple. Allongez-le pour le diviser.",
+  "No unit division": "Pas de division en logements",
+  "Length {l} m": "Longueur {l} m",
+  "Gallery access needs a depth of 9.5–12 m; the depth was adjusted.": "Une coursive exige 9,5–12 m de profondeur ; la profondeur a été ajustée.",
+  "Set per side under Generative settings.": "Défini par côté dans les paramètres génératifs.",
+  "Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.": "Longueur du bâtiment le long de sa ligne de référence. Le point final se déplace et le bâtiment est à nouveau divisé. Vous pouvez aussi faire glisser un point final dans la scène.",
+  "How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.": "Accès aux logements : automatique selon la profondeur, par cages d’escalier, par coursive (9,5–12 m) ou, pour les bâtiments droits, par couloir central (15–18,5 m). Le bâtiment est à nouveau divisé.",
+  "A central corridor is available for straight buildings (two points) for now.": "Le couloir central est pour l’instant disponible pour les bâtiments droits (deux points).",
+  "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Un couloir central exige 15–18,5 m de profondeur ; la profondeur a été ajustée.",
+  "Mittelgang": "Couloir central",
+  "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Un couloir central est possible pour les bâtiments droits de 24–28 m (15–18,5 m de profondeur) ou de 46–56 m (15–16 m de profondeur) ; ce bâtiment a été divisé sans lui.",
+  "Set per side": "Défini par côté"
 };
 export default dict;

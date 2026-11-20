@@ -3362,6 +3362,18 @@ const dict: Record<string, string> = {
   "discretionary": "skönsmässigt",
   "up to {p} %": "upp till {p} %",
   "Public transport access": "Kollektivtrafikläge",
-  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Minsta körgångsbredd enligt {law}: {min} m vid {w} m breda platser"
+  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Minsta körgångsbredd enligt {law}: {min} m vid {w} m breda platser",
+  "The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.": "Byggnaden är för kort eller för grund för en lägenhetsindelning och förblir en enkel volym. Förläng den för att dela in den.",
+  "No unit division": "Ingen lägenhetsindelning",
+  "Length {l} m": "Längd {l} m",
+  "Gallery access needs a depth of 9.5–12 m; the depth was adjusted.": "Loftgång kräver 9,5–12 m djup; djupet har justerats.",
+  "Set per side under Generative settings.": "Inställt per sida under Generativa inställningar.",
+  "Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.": "Byggnadens längd längs referenslinjen. Slutpunkten flyttas och byggnaden delas in på nytt. Du kan också dra en slutpunkt i scenen.",
+  "How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.": "Hur lägenheterna nås: automatiskt efter djup, via trapphus, loftgång (9,5–12 m) eller för raka byggnader en mittkorridor (15–18,5 m). Byggnaden delas in på nytt.",
+  "A central corridor is available for straight buildings (two points) for now.": "Mittkorridor finns tills vidare för raka byggnader (två punkter).",
+  "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "En mittkorridor kräver 15–18,5 m djup; djupet har justerats.",
+  "Mittelgang": "Mittkorridor",
+  "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "En mittkorridor är möjlig för raka byggnader 24–28 m långa (15–18,5 m djupa) eller 46–56 m långa (15–16 m djupa); denna byggnad delades in utan den.",
+  "Set per side": "Inställt per sida"
 };
 export default dict;

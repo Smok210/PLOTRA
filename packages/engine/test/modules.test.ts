@@ -219,7 +219,8 @@ describe('floor plan per block', () => {
   });
   it('every apartment touches a staircase core (all families, lengths, corner blocks)', () => {
     const cases: { cl: { x: number; y: number }[]; w: number; units: string[]; id: string }[] = [];
-    for (const f of FAMILIES) {
+    // Mittelgang (Dok. 63): die Wohnungen gegenüber dem Kern liegen am Flur, nicht am Kern
+    for (const f of FAMILIES.filter((x) => !x.mittelgang)) {
       for (const r of f.ranges) {
         const w = (r.w[0] + r.w[1]) / 2;
         for (const L of [r.L[0], (r.L[0] + r.L[1]) / 2, r.L[1]]) {

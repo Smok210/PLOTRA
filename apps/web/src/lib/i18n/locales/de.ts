@@ -3362,6 +3362,18 @@ const dict: Record<string, string> = {
   "discretionary": "Ermessen",
   "up to {p} %": "bis {p} %",
   "Public transport access": "ÖPNV-Erschließung",
-  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Mindestbreite der Fahrgasse nach {law}: {min} m bei {w} m breiten Stellplätzen"
+  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Mindestbreite der Fahrgasse nach {law}: {min} m bei {w} m breiten Stellplätzen",
+  "The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.": "Das Gebäude ist für eine Wohnungsteilung zu kurz oder zu flach und bleibt ein einfaches Volumen. Verlängern Sie es, um es zu teilen.",
+  "No unit division": "Keine Wohnungsteilung",
+  "Length {l} m": "Länge {l} m",
+  "Gallery access needs a depth of 9.5–12 m; the depth was adjusted.": "Ein Laubengang braucht 9,5–12 m Tiefe; die Tiefe wurde angepasst.",
+  "Set per side under Generative settings.": "Je Seite unter „Generative Einstellungen“ festgelegt.",
+  "Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.": "Länge des Gebäudes entlang der Bezugslinie. Der Endpunkt wandert mit, das Gebäude wird neu geteilt. Sie können auch einen Endpunkt in der Szene ziehen.",
+  "How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.": "Wie die Wohnungen erschlossen werden: automatisch nach Tiefe, über Treppenhäuser (Spänner), einen Laubengang (9,5–12 m Tiefe) oder bei geraden Gebäuden über einen Mittelgang (15–18,5 m Tiefe). Das Gebäude wird neu geteilt.",
+  "A central corridor is available for straight buildings (two points) for now.": "Den Mittelgang gibt es vorerst für gerade Gebäude (zwei Punkte).",
+  "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Ein Mittelgang braucht 15–18,5 m Tiefe; die Tiefe wurde angepasst.",
+  "Mittelgang": "Mittelgang",
+  "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Ein Mittelgang ist bei geraden Gebäuden mit 24–28 m Länge (15–18,5 m tief) oder 46–56 m Länge (15–16 m tief) möglich; dieses Gebäude wurde ohne ihn geteilt.",
+  "Set per side": "Je Seite festgelegt"
 };
 export default dict;
