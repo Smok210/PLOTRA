@@ -430,8 +430,10 @@
   // Google 3D zeigt den heutigen Bestand: in Zonen mit Neubau und unter den eigenen Gebäuden wird das Mesh
   // ausgeschnitten, sonst ragt der Altbau auf dem Grundstück vor bzw. durch den Neubau (Nutzer 20.11.2026)
   $effect(() => {
-    if (!view || !ws.showGoogle3d) return;
+    // Abhängigkeiten zuerst lesen: `view` ist nicht reaktiv – ein früher Abbruch davor ließ den Effekt nie wieder laufen
+    const on = ws.showGoogle3d;
     const objs = ws.objects;
+    if (!view || !on) return;
     const polys: Point2[][] = [];
     const buildings = objs.filter((o) => o.type === 'building' && o.properties?.isVisible !== false && 'footprint' in o && o.footprint);
     const footprints = buildings.map((o) => transformPoints(footprintPolygon((o as any).footprint), o.transformation)).filter((p) => p.length >= 3);
