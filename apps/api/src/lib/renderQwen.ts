@@ -20,10 +20,16 @@ export interface QwenInput {
   width: number;
   height: number;
   seed?: number;
+  negativePrompt?: string;
 }
 
 const mimeOf = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : 'image/png');
 const dataUri = (b: Buffer) => `data:${mimeOf(b)};base64,${b.toString('base64')}`;
+
+/** Qwen bleibt sonst nah am Modell-Look des Eingabebilds (Vergleich 20.11.: Illustration statt Foto) */
+export const QWEN_PHOTO_PREFIX = 'A real photograph, not an illustration, not a 3D render, not a physical model.';
+export const QWEN_NEGATIVE =
+  'illustration, drawing, sketch, cartoon, 3d render, cgi, clay model, white model, architectural model, flat shading, flat white ground, plain grey surfaces, low detail, blurry, text, watermark';
 
 /** Zusatz zum Prompt, wenn die Linienzeichnung als zweites Bild mitgeht */
 export const QWEN_LINES_NOTE =
@@ -50,6 +56,7 @@ export async function generateQwenImage(opts: QwenOptions, input: QwenInput): Pr
       headers: { 'content-type': 'application/json', authorization: `Key ${opts.falKey}` },
       body: JSON.stringify({
         prompt: input.prompt,
+        ...(input.negativePrompt ? { negative_prompt: input.negativePrompt } : {}),
         image_urls: input.images.map(dataUri),
         image_size: { width: input.width, height: input.height },
         num_inference_steps: opts.steps,

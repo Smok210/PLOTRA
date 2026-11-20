@@ -51,9 +51,9 @@ export interface RenderPromptInput {
 }
 
 const LOCK =
-  'Keep the camera, perspective and framing of the input image exactly – no reframing, no cropping, no change of viewpoint. Change only surfaces, light and surroundings.';
+  'Keep the camera, perspective and framing of the input image exactly – same zoom, no closer crop, no reframing, no change of viewpoint: the four image edges must show the same content as the input. Change only surfaces, light and surroundings.';
 const LOCK_END =
-  'Keep the camera, perspective and framing of the input image exactly. Match the geometry of the input: do not extend the buildings, do not add storeys and do not add new buildings. No text, labels, logos or watermarks.';
+  'Keep the framing of the input exactly: same zoom and the same content at all four image edges. Match the geometry of the input: do not extend the buildings, do not add storeys and do not add new buildings. No text, labels, logos or watermarks.';
 
 /** Stil je Blickhöhe (Augenhöhe unter 35° Neigung, sonst Luftbild) */
 const STYLE: Record<Of<typeof RENDER_STYLES>, { eye: string; aerial: string }> = {
@@ -192,8 +192,9 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     );
   } else {
     lines.push(
-      'The input is a shaded 3D model view: the new buildings are the coloured volumes with dark outlines, neighbouring buildings are pale grey, the ground is light grey. ' +
-        'Turn the model into a finished image; keep every volume where it is.',
+      'The input is a shaded 3D model view: the new buildings are the coloured volumes with dark outlines, neighbouring buildings are pale grey. ' +
+        'The ground is a pale map: white bands are streets – make them asphalt roads with pavements and kerbs; pale green areas are lawns and planting; the light grey-green rest is a mix of paving, gardens and grass. ' +
+        'Replace every flat model surface with real materials; keep every volume where it is.',
     );
   }
   lines.push('Keep every building with its exact outline, height and roof shape.');

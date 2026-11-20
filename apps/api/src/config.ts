@@ -63,7 +63,7 @@ export interface AppConfig {
   renderTopP: number;
   /**
    * Treueprüfung (Kanten des Ergebnisses ↔ Linienzeichnung, 0–1): liegt der Wert darunter, wird für zahlende Konten einmal mit neuem
-   * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen und protokollieren (Standard, bis Erfahrungswerte vorliegen).
+   * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen. Standard 0,7 (Vergleich 20.11.: Gemini zoomte heran → 0,65, Qwen 0,81).
    */
   renderFidelityRetryBelow: number;
   /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
@@ -205,7 +205,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-3-pro-image-preview',
     renderTemperature: Number(env.RENDER_TEMPERATURE ?? 1),
     renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
-    renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0),
+    renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0.7),
     falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
     qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
     qwenSteps: Number(env.QWEN_STEPS ?? 28),

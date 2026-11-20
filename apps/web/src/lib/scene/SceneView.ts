@@ -3468,6 +3468,13 @@ export class SceneView {
         } else if (m.isMesh && cat === 'context') {
           swapped.push([m, m.material]);
           m.material = context;
+        } else if (m.isMesh && (cat === 'ground' || cat === 'surround') && 'color' in (m.material as THREE.MeshLambertMaterial)) {
+          // Kartenboden etwas abdunkeln und ins Grüngraue ziehen: das gleißende Weiß las das Modell als „Modellbau“ (Vergleich 20.11.)
+          const c = (m.material as THREE.MeshLambertMaterial).clone();
+          c.color.multiply(new THREE.Color(0.86, 0.9, 0.84));
+          swap(m, c);
+        } else if (m.isMesh && (cat === 'road' || cat === 'park' || cat === 'parking')) {
+          swap(m, new THREE.MeshLambertMaterial({ color: new THREE.Color(cat === 'road' ? '#7b7f82' : cat === 'park' ? '#8eab6c' : '#9a9c9e') }));
         }
       });
       this.scene.background = new THREE.Color('#dde6ec');

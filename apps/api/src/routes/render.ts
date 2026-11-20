@@ -12,7 +12,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
 import { generateRenderImage } from '../lib/renderImage.js';
-import { QWEN_LINES_NOTE, generateQwenImage, qwenCostUsd, qwenSize } from '../lib/renderQwen.js';
+import { QWEN_LINES_NOTE, QWEN_NEGATIVE, QWEN_PHOTO_PREFIX, generateQwenImage, qwenCostUsd, qwenSize } from '../lib/renderQwen.js';
 import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
 import {
@@ -141,6 +141,8 @@ export function renderRouter(ctx: Ctx): Router {
     size: RenderSize;
     aspectRatio: string;
     allowRetry: boolean;
+    /** fotorealistischer Stil (Qwen bekommt dann Foto-Vorsatz und Negativ-Prompt) */
+    photoStyle?: boolean;
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
@@ -151,8 +153,10 @@ export function renderRouter(ctx: Ctx): Router {
       const { width, height } = qwenSize(o.aspectRatio, o.size === '4K' ? '2K' : o.size);
       const opts = { falKey: ctx.cfg.falKey!, model: ctx.cfg.qwenModel, steps: ctx.cfg.qwenSteps, guidance: ctx.cfg.qwenGuidance };
       const images = o.lines ? [o.image, o.lines] : [o.image];
-      const prompt = o.lines ? `${o.prompt}\n${QWEN_LINES_NOTE}` : o.prompt;
-      call = (s) => generateQwenImage(opts, { images, prompt, width, height, seed: s });
+      // nur bei photorealistischen Stilen auf „Foto“ drängen; Arbeitsmodell/Collage/Laviert sollen ihren Look behalten
+      const photo = o.photoStyle !== false;
+      const prompt = [photo ? QWEN_PHOTO_PREFIX : '', o.prompt, o.lines ? QWEN_LINES_NOTE : ''].filter(Boolean).join('\n');
+      call = (s) => generateQwenImage(opts, { images, prompt, width, height, seed: s, negativePrompt: photo ? QWEN_NEGATIVE : undefined });
       model = ctx.cfg.qwenModel;
       unitUsd = qwenCostUsd(width, height);
     } else {
@@ -299,7 +303,16 @@ export function renderRouter(ctx: Ctx): Router {
     try {
       const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true });
       const aspectRatio = body.aspectRatio ?? '4:3';
-      const result = await runModel({ provider, image: photo ?? png, lines, prompt, size, aspectRatio, allowRetry: !free });
+      const result = await runModel({
+        provider,
+        image: photo ?? png,
+        lines,
+        prompt,
+        size,
+        aspectRatio,
+        allowRetry: !free,
+        photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
+      });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { colorCoded, capture, lineDrawing, contextPhoto, evaluationId, ...params } = body;
       const row = await storeRender({
@@ -343,7 +356,16 @@ export function renderRouter(ctx: Ctx): Router {
     const lines = read('lines.png');
     const size = (old.outputSize === '4K' && provider === 'qwen' ? '2K' : (old.outputSize as RenderSize | undefined)) ?? '2K';
     const aspectRatio = typeof old.aspectRatio === 'string' ? old.aspectRatio : '4:3';
-    const result = await runModel({ provider, image: photo ?? png, lines, prompt: old.prompt, size, aspectRatio, allowRetry: false });
+    const result = await runModel({
+      provider,
+      image: photo ?? png,
+      lines,
+      prompt: old.prompt,
+      size,
+      aspectRatio,
+      allowRetry: false,
+      photoStyle: (old.style ?? 'photorealistic') === 'photorealistic',
+    });
     const row = await storeRender({
       ev,
       userId: user.id,
