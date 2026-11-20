@@ -140,10 +140,11 @@ function staggerHeights(l: ScoredLayout, blockFloors: number[][], refs: { polygo
     const known = ref.map((f, k) => ({ f, w: polylineLength(b.blocks[k].centerline) })).filter((x): x is { f: number; w: number } => x.f !== null);
     if (known.length < 2) return;
     const mean = known.reduce((s, x) => s + x.f * x.w, 0) / known.reduce((s, x) => s + x.w, 0);
-    const F = l.floors[i];
     b.blocks.forEach((_, k) => {
       const f = ref[k];
       if (f === null) return;
+      // around the section's own storeys (they may already differ per section after the Abstandsflächen fit)
+      const F = l.blockFloors?.[i]?.[k] ?? l.floors[i];
       const delta = Math.max(-3, Math.min(3, Math.round(f - mean)));
       // within the requested storey band (an explicit 4–5 must not become 3 next to low neighbours, nor 7 next to tall)
       const next = Math.max(Math.max(1, lo), Math.min(maxF, F + delta));
@@ -537,14 +538,39 @@ const heightOf = (floors: number, inputs: GenerateOnParcelInputs) => storeyHeigh
 const joinedByGarage = (inputs: GenerateOnParcelInputs) =>
   !!inputs.setbackRules?.overlapSameBuilding && (inputs.parkingSolution ?? []).some((p) => p === 'undergroundParking' || p === 'underCourtyardParking');
 
-function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs): SetbackBuilding[] {
+/** floor area of one section (block) per storey */
+const sectionAreaOf = (b: LayoutBuilding, k: number) => polylineLength(b.blocks[k].centerline) * b.width;
+
+/**
+ * The layout as solids, one part per section piece with the section's own height. Exact outline pieces (mitred at the
+ * corners), as in the scenario check (abstandScenario.ts `buildingSolid`): the plain rectangles of `parts` overshoot
+ * oblique corners and threw Abstandsflächen from wall pieces that do not exist. `owner[i][p]` = section of part p.
+ */
+function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs, sections?: number[][]): { solids: SetbackBuilding[]; owner: number[][] } {
   const group = joinedByGarage(inputs) ? 'garage' : undefined;
-  // exact outline pieces (mitred at the corners), as in the scenario check (abstandScenario.ts): the plain rectangles of
-  // `parts` overshoot oblique corners and threw Abstandsflächen from wall pieces that do not exist – a few m² off the
-  // plot were enough to reject the layout with the largest footprint
-  const outline = (b: LayoutBuilding) => (b.shape === 'point' || !b.points?.length ? b.parts : mitredParts(b.points, b.closed, b.width));
-  return l.buildings.map((b, i) => ({ id: String(i), ...(group ? { group } : {}), parts: outline(b).map((p) => ({ quad: p.quad, height: heightOf(l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) })) }));
+  const owner: number[][] = [];
+  const solids = l.buildings.map((b, i) => {
+    const parts: SetbackBuilding['parts'] = [];
+    const own: number[] = [];
+    b.blocks.forEach((bl, k) => {
+      const h = heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs);
+      for (const p of mitredParts(bl.centerline, false, bl.widths?.length ? bl.widths : b.width)) {
+        parts.push({ quad: p.quad, height: h, roof: partRoof(inputs.roof, p.quad) });
+        own.push(k);
+      }
+    });
+    owner.push(own);
+    return { id: String(i), ...(group ? { group } : {}), parts };
+  });
+  return { solids, owner };
 }
+
+const distToSeg = (p: V, a: V, b: V): number => {
+  const ab = sub(b, a);
+  const L2 = ab.x * ab.x + ab.y * ab.y;
+  const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / L2)) : 0;
+  return dist(p, add(a, mul(ab, t)));
+};
 
 /**
  * Try several height caps: for a cap of f storeys the buildings keep the setback depth d(f) from the zone boundary
@@ -624,13 +650,16 @@ function chooseWithSetbacks(
       for (let k = 0; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
         const sc = ranked[k];
         const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
-        const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing).remaining;
+        const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing, { target: T, hi: f }).remaining;
         if (rem === 0) feasibleCount++;
         const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
         const S = feasible.buildings.reduce((a, b) => a + b.perFloor, 0);
         const avgF = S > 0 ? feasible.gfa / S : 0;
+        // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
+        // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
+        const shortfall = Math.max(0, 0.95 * T - feasible.gfa) / Math.max(T, 1);
         const score =
-          Math.abs(feasible.gfa - T) / Math.max(T, 1) + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
+          Math.abs(feasible.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
         pool.push({ l: feasible, score, rem });
         if (score < bestScore - 1e-9) {
           bestScore = score;
@@ -655,31 +684,125 @@ function chooseWithSetbacks(
     // target (so a click never drops to a far-undershoot cap); every cap is already inside the band.
     // never a layout that breaks the Abstandsflächen while one exists that keeps them
     const clean = pool.filter((p) => p.rem === 0);
-    const pick = pickByTarget((clean.length ? clean : pool).map((p) => ({ ...p, gfa: p.l.gfa })), T, variation, rng);
+    let cands = clean.length ? clean : pool;
+    // … and never a variant that misses the target noticeably while others reach it: if a layout gets within 5 % of the
+    // target only those are drawn from; if none does, only those close to the best one (3 % of the target). Since the
+    // pool holds many layouts per height cap (not one), the window is at most 6 % – variety comes from the layouts.
+    const reach = cands.filter((p) => p.l.gfa >= 0.95 * T);
+    if (reach.length) cands = reach;
+    else {
+      const bestErr = Math.min(...cands.map((p) => Math.abs(p.l.gfa - T)));
+      cands = cands.filter((p) => Math.abs(p.l.gfa - T) <= bestErr + 0.03 * T);
+    }
+    const pick = pickByTarget(cands.map((p) => ({ ...p, gfa: p.l.gfa })), T, Math.min(variation, 0.06), rng);
     if (pick) return pick.l;
   }
   return best;
 }
 
 /**
- * Safety net: lower the tallest violating building until every setback area is free, but never below the requested
- * minimum storeys `lo`. A building that still violates at `lo` keeps `lo` (and is reported) instead of collapsing to a
- * single storey – lowering below the band was the "whole building dropped to 1" over-staffelung symptom.
+ * Fit the storeys to the Abstandsflächen, section by section (19.11./20.11.2026).
+ *
+ * Lowering: the section whose wall throws a violating area loses a storey (tallest first), never below the requested
+ * minimum `lo`. Before, the whole building was lowered: 4 m² of overlap at the narrow end of a courtyard cost every
+ * section a storey (−17 % floor area) and the target was missed although the rest of the building had room.
+ *
+ * Topping up (`target`): while the floor area is below the target, sections are raised by one storey (lowest first, up
+ * to `hi`) wherever the areas stay free – that takes back what the lowering cost elsewhere.
+ *
+ * A section that still violates at `lo` keeps `lo` and is reported (`remaining`). Writes `blockFloors`, `floors`
+ * (lowest section per building) and `gfa`.
  */
-function enforceSetbacks(l: ScoredLayout, zone: V[], inputs: GenerateOnParcelInputs, rules: SetbackRules, existing: SetbackBuilding[] = []): { remaining: number } {
-  const { lo } = floorBounds(inputs);
-  const floor = Math.max(1, lo);
-  for (let iter = 0; iter < 200; iter++) {
-    const check = checkSetbacks(setbackSolids(l, inputs), { polygon: zone, streets: rules.streets }, rules, 0.5, existing);
-    if (!check.violations) return { remaining: 0 };
-    const bad = new Set(check.areas.filter((a) => !a.ok).map((a) => Number(a.buildingId)));
-    let idx = -1;
-    for (const i of bad) if (l.floors[i] > floor && (idx === -1 || l.floors[i] > l.floors[idx])) idx = i;
-    if (idx === -1) return { remaining: check.violations };
-    l.floors[idx] -= 1;
-    l.gfa = l.buildings.reduce((s, b, i) => s + b.perFloor * l.floors[i], 0);
+function enforceSetbacks(
+  l: ScoredLayout,
+  zone: V[],
+  inputs: GenerateOnParcelInputs,
+  rules: SetbackRules,
+  existing: SetbackBuilding[] = [],
+  opts: { target?: number; hi?: number } = {},
+): { remaining: number } {
+  const band = floorBounds(inputs);
+  const floor = Math.max(1, band.lo);
+  const hi = Math.max(floor, opts.hi ?? band.hi);
+  const bf = l.buildings.map((b, i) => b.blocks.map((_, k) => l.blockFloors?.[i]?.[k] ?? l.floors[i]));
+  const plot = { polygon: zone, streets: rules.streets };
+  /** violations and the sections (i:k) whose walls throw a violating area */
+  const check = (): { count: number; bad: [number, number][] } => {
+    const { solids, owner } = setbackSolids(l, inputs, bf);
+    const c = checkSetbacks(solids, plot, rules, 0.5, existing);
+    if (!c.violations) return { count: 0, bad: [] };
+    const bad = new Map<string, [number, number]>();
+    for (const a of c.areas) {
+      if (a.ok) continue;
+      const i = Number(a.buildingId);
+      const m = mul(add(a.polygon[0], a.polygon[1]), 0.5);
+      solids[i].parts.forEach((p, pi) => {
+        const q = p.quad;
+        if (q.some((v, e) => distToSeg(m, v, q[(e + 1) % q.length]) < 0.1)) bad.set(`${i}:${owner[i][pi]}`, [i, owner[i][pi]]);
+      });
+    }
+    return { count: c.violations, bad: [...bad.values()] };
+  };
+  let remaining = 0;
+  for (let iter = 0; iter < 400; iter++) {
+    const c = check();
+    remaining = c.count;
+    if (!c.count) break;
+    let pick: [number, number] | null = null;
+    for (const [i, k] of c.bad) if (bf[i][k] > floor && (!pick || bf[i][k] > bf[pick[0]][pick[1]])) pick = [i, k];
+    if (!pick) break;
+    bf[pick[0]][pick[1]] -= 1;
   }
-  return { remaining: checkSetbacks(setbackSolids(l, inputs), { polygon: zone, streets: rules.streets }, rules, 0.5, existing).violations };
+  const gfaOf = () => l.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + bf[i][k] * sectionAreaOf(b, k), 0), 0);
+  if (remaining === 0 && opts.target && opts.target > 0) {
+    const T = opts.target;
+    let gfa = gfaOf();
+    // a section that could not take one more storey never can later (the others only grow)
+    const blocked = new Set<string>();
+    for (let guard = 0; guard < 400 && gfa < T; guard++) {
+      const cands: { i: number; k: number; a: number }[] = [];
+      l.buildings.forEach((b, i) => b.blocks.forEach((_, k) => {
+        if (bf[i][k] < hi && !blocked.has(`${i}:${k}`)) cands.push({ i, k, a: sectionAreaOf(b, k) });
+      }));
+      cands.sort((x, y) => bf[x.i][x.k] - bf[y.i][y.k] || y.a - x.a || x.i - y.i || x.k - y.k);
+      let raised = false;
+      for (const c of cands) {
+        if (Math.abs(gfa + c.a - T) >= Math.abs(gfa - T)) continue; // would not come closer to the target
+        bf[c.i][c.k] += 1;
+        if (check().count === 0) {
+          gfa += c.a;
+          raised = true;
+          break;
+        }
+        bf[c.i][c.k] -= 1;
+        blocked.add(`${c.i}:${c.k}`);
+      }
+      if (!raised) break;
+    }
+  }
+  if (remaining === 0 && opts.target && opts.target > 0) {
+    // … and the other way round: the staggering after the neighbours cannot go below `lo`, so next to tall
+    // neighbours it only adds. The profile stays, but a surplus of more than 5 % over the target comes down again,
+    // tallest sections first, as long as that brings the floor area closer.
+    const T = opts.target;
+    let gfa = gfaOf();
+    for (let guard = 0; guard < 400 && gfa > 1.05 * T; guard++) {
+      let pick: { i: number; k: number; a: number } | null = null;
+      l.buildings.forEach((b, i) => b.blocks.forEach((_, k) => {
+        const a = sectionAreaOf(b, k);
+        if (bf[i][k] <= floor || Math.abs(gfa - a - T) >= Math.abs(gfa - T)) return;
+        if (!pick || bf[i][k] > bf[pick.i][pick.k] || (bf[i][k] === bf[pick.i][pick.k] && a < pick.a)) pick = { i, k, a };
+      }));
+      if (!pick) break;
+      const p: { i: number; k: number; a: number } = pick;
+      bf[p.i][p.k] -= 1;
+      gfa -= p.a;
+    }
+  }
+  l.blockFloors = bf;
+  l.floors = bf.map((fl, i) => (fl.length ? Math.min(...fl) : l.floors[i]));
+  l.gfa = gfaOf();
+  return { remaining };
 }
 
 // ---------------------------------------------------------------------------
@@ -796,10 +919,16 @@ function generateZone(
   if (picked === 'empty') return tooSmall();
   const best = picked;
   if (!best) return { objects: [], messages: [{ message: 'The max. building height does not allow any floor.' }], ok: false };
+  // per-section storeys: the storeys found per section, staggered after the neighbouring buildings' heights
+  let blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map((_, k) => best.blockFloors?.[i]?.[k] ?? best.floors[i]));
+  const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
   let enforcedRemaining = 0;
   if (rules.enabled) {
-    // plot = the whole zone (the cut-out neighbour areas belong to it; overlaps with them are checked via `existing`)
-    const fixed = enforceSetbacks(best, zone, inputs, rules, existing);
+    // plot = the whole zone (the cut-out neighbour areas belong to it; overlaps with them are checked via `existing`).
+    // The staggered section storeys are fitted to the Abstandsflächen and topped up towards the target.
+    best.blockFloors = blockFloors;
+    const fixed = enforceSetbacks(best, zone, inputs, rules, existing, { target: T });
+    blockFloors = best.blockFloors.map((fl) => [...fl]);
     enforcedRemaining = fixed.remaining;
     if (fixed.remaining > 0) messages.push({ message: `Abstandsflächen: ${fixed.remaining} wall(s) still violate the setback rules.` });
     if (best.gfa < T * 0.95) {
@@ -819,9 +948,6 @@ function generateZone(
   const toWorld = toWorldFn(frame);
   const courtyardHint = toWorld(centroid(genZone));
   const ids = best.buildings.map(() => rng.uuid());
-  // per-section storeys: the building's storeys, staggered after the neighbouring buildings' heights
-  const blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map(() => best.floors[i]));
-  const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
   // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
   const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection);
@@ -901,7 +1027,8 @@ function generateZone(
   }
   const sectionArea = (i: number, k: number) => polylineLength(best.buildings[i].blocks[k].centerline) * best.buildings[i].width;
   const gfaNow = () => blockFloors.reduce((s, fl, i) => s + fl.reduce((t, f, k) => t + f * sectionArea(i, k), 0), 0);
-  const gfaBefore = best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
+  // floor area before the high point: with Abstandsflächen the fitted section storeys, else the building storeys
+  const gfaBefore = rules.enabled ? best.gfa : best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
   const assembleAll = (): AssembledBuilding[] => {
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>

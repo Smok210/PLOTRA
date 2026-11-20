@@ -130,10 +130,11 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
 
   it('generated buildings get the chosen roof; the setbacks include it', () => {
     const roof = { type: 'gable' as const, angle: 42, rotated: false };
-    // 120×80 at FAR 3 so the setbacks bind cleanly (no violations either way): the roof then genuinely lowers the
-    // achievable density. On a smaller plot both would reach FAR 2 and the comparison would be rounding noise.
-    const flat = run(rect(120, 80), { targetFloorAreaRatio: 3, setbackRules: { enabled: true } });
-    const pitched = run(rect(120, 80), { targetFloorAreaRatio: 3, setbackRules: { enabled: true }, roof });
+    // 120×80 at FAR 4 so the setbacks bind cleanly (no violations either way): the roof then genuinely lowers the
+    // achievable density (flat ≈ 3.15, gable ≈ 2.92). Since the storeys are fitted per section (20.11.2026) both reach
+    // FAR 3 within 3 %, so at FAR 3 the comparison was rounding noise – as before on smaller plots at FAR 2.
+    const flat = run(rect(120, 80), { targetFloorAreaRatio: 4, setbackRules: { enabled: true } });
+    const pitched = run(rect(120, 80), { targetFloorAreaRatio: 4, setbackRules: { enabled: true }, roof });
     expect(pitched.buildings.every((b) => b.detailing.type === 'detailed' && b.detailing.blocks.every((bl) => bl.roof?.type === 'gable'))).toBe(true);
     expect(scenarioSetbackCheck([...pitched.buildings, pitched.zone]).violations).toBe(0);
     // the roof enlarges the areas → the flat variant may stand closer / be denser

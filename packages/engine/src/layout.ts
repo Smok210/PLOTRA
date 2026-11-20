@@ -62,7 +62,10 @@ export interface Layout {
 }
 
 export interface ScoredLayout extends Layout {
+  /** storeys per building (with `blockFloors`: the lowest section) */
   floors: number[];
+  /** storeys per section (block) of each building, once the Abstandsflächen were fitted per section */
+  blockFloors?: number[][];
   gfa: number;
   score: number;
 }
