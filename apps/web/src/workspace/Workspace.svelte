@@ -145,12 +145,22 @@
     }
   });
 
-  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step)
+  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step) – solange noch kein Haus einen
+  // detaillierten Grundriss hat; danach zeigt die Darstellung automatisch die Fassade aus dem Grundriss (Nutzer 20.11.2026)
   let lastStep = ws.step;
   $effect(() => {
     const st = ws.step;
-    if (st === 'plans' && lastStep !== 'plans') ws.colorBy = 'unit';
+    if (st === 'plans' && lastStep !== 'plans' && untrack(() => ws.facadeCount === 0 && (ws.colorBy === 'facade' || ws.colorBy === 'none'))) {
+      ws.colorBy = 'unit';
+      ws.colorByAuto = true;
+    }
     lastStep = st;
+  });
+  $effect(() => {
+    if (ws.facadeCount > 0 && ws.colorBy === 'unit' && untrack(() => ws.colorByAuto)) {
+      ws.colorBy = 'facade';
+      ws.colorByAuto = false;
+    }
   });
 
   // Leiste des eingeklappten Panels: Name des Schritts im Arbeitsmodus (Städtebau: Gebiet, Bebauung), Taste 1–5 (lib/modes/stepBar.ts)

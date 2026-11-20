@@ -122,6 +122,13 @@
     const f = ws.cameraFov;
     untrack(() => view?.setFov(f));
   });
+  $effect(() => {
+    const e = ws.eyeHeight, tp = ws.twoPoint;
+    untrack(() => {
+      view?.setEyeHeight(e);
+      view?.setTwoPoint(tp);
+    });
+  });
 
   // pedestrian view off (toolbar button, Esc) → back to the previous camera
   $effect(() => {
@@ -367,13 +374,15 @@
   const facadeCache = new Map<string, FacadeMeshes | null>();
   $effect(() => {
     if (!view) return;
-    const on = ws.showFacades && ws.viewMode === '3d';
+    const on = ws.colorBy === 'facade' && ws.viewMode === '3d';
     const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
-    if (on) {
-      for (const o of ws.objects) {
-        if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
-        const plans = effectivePlans(o);
-        if (!plans.length) continue;
+    let withPlans = 0;
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
+      const plans = effectivePlans(o);
+      if (!plans.length) continue;
+      withPlans++;
+      if (on) {
         const blocks = o.detailing.blocks;
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
         const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
@@ -389,7 +398,7 @@
     }
     untrack(() => {
       view?.setFacades(items);
-      ws.facadeCount = items.filter((x) => x.meshes).length;
+      ws.facadeCount = withPlans;
     });
   });
 

@@ -74,7 +74,8 @@ export const COLORS = {
   trunk: 0x8a9a96
 };
 
-export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
+/** Darstellung der Baukörper: `facade` = Fassade aus dem Grundriss, wo es einen gibt (sonst wie `none`) */
+export type ColorBy = 'none' | 'facade' | 'function' | 'unit' | 'heights';
 export type ViewMode = '3d' | '2d';
 
 /**
@@ -530,7 +531,8 @@ export class SceneView {
     this.resize();
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
-      const changed = this.walk ? this.walkStep() : this.controls.update();
+      let changed = this.walk ? this.walkStep() : this.controls.update();
+      if (this.applyTwoPoint()) changed = true;
       if (changed || this.dirty) this.updateSurroundFade();
       if (this.google && this.google.update(this.camera, this.renderer)) this.dirty = true;
       if (this.relief) this.reliefPass();
@@ -790,7 +792,59 @@ export class SceneView {
 
   // ---------------- pedestrian perspective ----------------
   /** eye height above ground (m) */
-  static readonly EYE = 1.7;
+  /** Augenhöhe der Fußgängerperspektive über Gelände (m) */
+  eye = 1.6;
+  setEyeHeight(m: number) {
+    this.eye = Math.max(0.5, Math.min(3, m));
+    if (this.walk) {
+      const p = this.perspective.position;
+      p.y = this.eye + this.heightAt({ x: p.x, y: -p.z });
+      this.applyWalkView();
+    }
+    this.dirty = true;
+  }
+
+  /**
+   * 2-Fluchtpunkt-Perspektive: die Kamera bleibt waagerecht (senkrechte Kanten stehen senkrecht), der Bildausschnitt wird wie beim
+   * Shift-Objektiv verschoben, damit das Ziel an derselben Bildstelle bleibt. Bei steilem Blick (> 50°) gilt die normale Perspektive.
+   */
+  twoPoint = false;
+  private shiftOn = false;
+  setTwoPoint(on: boolean) {
+    this.twoPoint = on;
+    this.dirty = true;
+  }
+  private applyTwoPoint(): boolean {
+    const cam = this.perspective;
+    const active = this.twoPoint && !this.walk && this.camera === cam;
+    if (!active) {
+      if (!this.shiftOn) return false;
+      this.shiftOn = false;
+      cam.lookAt(this.controls.target);
+      cam.updateProjectionMatrix();
+      return true;
+    }
+    const t = this.controls.target;
+    const dx = t.x - cam.position.x, dz = t.z - cam.position.z, dy = t.y - cam.position.y;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-3 || Math.atan2(-dy, d) > (50 * Math.PI) / 180) {
+      if (!this.shiftOn) return false;
+      this.shiftOn = false;
+      cam.lookAt(t);
+      cam.updateProjectionMatrix();
+      return true;
+    }
+    cam.lookAt(cam.position.x + dx, cam.position.y, cam.position.z + dz);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    const e = cam.projectionMatrix.elements;
+    // ndc.y = f·y/d − m9 (Kamera waagerecht, y = Höhe des Ziels über der Kamera) → Ziel in der Bildmitte
+    e[9] = (e[5]! * dy) / d;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    const was = this.shiftOn;
+    this.shiftOn = true;
+    return !was;
+  }
   private walk: {
     yaw: number;
     pitch: number;
@@ -822,7 +876,7 @@ export class SceneView {
     cam.fov = Math.max(this.fovDeg, 60); // eye level: at least a natural 60° view
     cam.near = 0.1;
     cam.updateProjectionMatrix();
-    cam.position.copy(toV3(at.x, at.y, SceneView.EYE + this.heightAt(at)));
+    cam.position.copy(toV3(at.x, at.y, this.eye + this.heightAt(at)));
     this.walk = { yaw, pitch: 0.05, keys: new Set(), last: performance.now(), saved };
     this.applyWalkView();
   }
@@ -887,7 +941,7 @@ export class SceneView {
     const p = this.perspective.position;
     const x = p.x + fx * f + fy * r;
     const y = -p.z + fy * f - fx * r;
-    p.set(x, SceneView.EYE + this.heightAt({ x, y }), -y);
+    p.set(x, this.eye + this.heightAt({ x, y }), -y);
     this.applyWalkView();
     return true;
   }
@@ -2135,7 +2189,7 @@ export class SceneView {
 
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
-    if (colorBy === 'heights') colorBy = 'none';
+    if (colorBy === 'heights' || colorBy === 'facade') colorBy = 'none';
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#e6e0f4' : fid === 'apartments' ? '#ffffff' : '#eceeed');
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);

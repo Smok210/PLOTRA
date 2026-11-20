@@ -99,6 +99,7 @@
     ushape: '<path d="M4 5h5v9h6V5h5v14H4z"/>',
     oshape: '<path d="M4 4h16v16H4z"/><path d="M9 9h6v6H9z"/>',
     flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+    camera: '<path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     walk: '<circle cx="13" cy="4" r="2"/><path d="M9 21l2-6 3 3v3M7 12l2-4 4 1 2 3 3 1M11 9l-1 6"/>',
     play: '<path d="M7 5v14l11-7z"/>',
     // Standort-Tool (Dok. 59): Schritt, fünf Ansichten, Skizzierwerkzeuge, Rad

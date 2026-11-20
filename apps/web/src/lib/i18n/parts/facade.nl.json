@@ -2,5 +2,11 @@
   "Visible in the 3D view.": "Zichtbaar in de 3D-weergave.",
   "No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.": "Nog geen plattegronden – bereken eerst gedetailleerde plattegronden in de stap ‘Plattegronden’.",
   "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Ramen, deuren en balkons van de gekozen plattegronden aan {n} gebouw(en).",
-  "Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.": "Ramen, deuren, balkons en loggia’s van de gekozen plattegronden op het 3D-model, verdieping voor verdieping."
+  "Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.": "Ramen, deuren, balkons en loggia’s van de gekozen plattegronden op het 3D-model, verdieping voor verdieping.",
+  "Display": "Weergave",
+  "Eye height": "Ooghoogte",
+  "Two-point perspective": "Tweepuntsperspectief",
+  "End pedestrian view": "Voetgangersweergave beëindigen",
+  "Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.": "Verticale randen blijven verticaal: de camera blijft horizontaal en het beeld wordt verschoven zoals met een shiftobjectief. Niet voor steile bovenaanzichten.",
+  "Windows, doors and balconies from the floor plans": "Ramen, deuren en balkons uit de plattegronden"
 }

@@ -142,12 +142,13 @@ export class WorkspaceStore {
   uploadOpen = $state(false);
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
-  colorBy = $state<ColorBy>('none');
+  /** Darstellung der Baukörper; Standard „Fassade“: Häuser mit detailliertem Grundriss zeigen ihn als Fassade, die übrigen den Baukörper */
+  colorBy = $state<ColorBy>('facade');
+  /** die Wohnungsgrößen wurden beim Betreten des Grundriss-Schritts automatisch gewählt (nicht vom Nutzer) */
+  colorByAuto = false;
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
-  /** Fassade aus dem Grundriss im 3D (Fenster, Türen, Balkone der berechneten bzw. bearbeiteten Grundrisse) */
-  showFacades = $state(false);
-  /** Gebäude, deren Fassade gerade aus einem Grundriss gezeigt wird (Hinweis in den Ansichtsoptionen) */
+  /** Gebäude mit detailliertem Grundriss (für die Darstellung „Fassade“) */
   facadeCount = $state(0);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
@@ -160,6 +161,17 @@ export class WorkspaceStore {
   setCameraFov(v: number) {
     this.cameraFov = v;
     storage.set('cameraFov', v);
+  }
+  /** Augenhöhe der Fußgängerperspektive (m) und 2-Fluchtpunkt-Perspektive */
+  eyeHeight = $state<number>(storage.get('eyeHeight', 1.6));
+  twoPoint = $state<boolean>(storage.get('twoPoint', false));
+  setEyeHeight(v: number) {
+    this.eyeHeight = v;
+    storage.set('eyeHeight', v);
+  }
+  setTwoPoint(v: boolean) {
+    this.twoPoint = v;
+    storage.set('twoPoint', v);
   }
   setShowNavHelp(v: boolean) {
     this.showNavHelp = v;

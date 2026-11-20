@@ -265,7 +265,7 @@
 
     <Disclosure id="fp-output" icon="download" title={t('Output')} summary="SVG · DXF · PDF">
       <p class="hint">{t('SVG and DXF of this building: in the plan, top right. PDF sheet and lists: step "Review" → presentation sheets and export.')}</p>
-      <div class="opt"><span>{t('Facade from floor plan')}</span><Toggle checked={ws.showFacades} label={t('Facade from floor plan')} hideLabel onchange={(v) => { ws.showFacades = v; if (v) ws.viewMode = '3d'; }} /></div>
+      <div class="opt"><span>{t('Facade from floor plan')}</span><Toggle checked={ws.colorBy === 'facade'} label={t('Facade from floor plan')} hideLabel onchange={(v) => { ws.colorBy = v ? 'facade' : 'none'; ws.colorByAuto = false; if (v) ws.viewMode = '3d'; }} /></div>
       <p class="hint">{t('Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.')}</p>
     </Disclosure>
   </div>

@@ -161,3 +161,24 @@ describe('Ausrichtung am Volumen', () => {
     expect(alignToVolume(facadeLayout(v), []).openings[0]!.a.y).toBeCloseTo(0, 5);
   });
 });
+
+describe('schiefwinkliger Planrahmen (schiefe Ecke)', () => {
+  it('Normalen stehen senkrecht auf der Wand, Bauteile bleiben rechtwinklig', () => {
+    const v = variantOf('planModel-gerade');
+    const md = (v.model as FpModel[])[0]!;
+    // Rahmen scheren: oy kippt um ~12° gegen ox (wie ein zurückgedrehter Eckplan)
+    const o = { x: 0, y: 0 }, ox = { x: 100, y: 0 }, oy = { x: 21, y: 98 };
+    const sheared = { ...md, frame: { o, ox, oy } };
+    const outer = md.walls.filter((w) => w.kind === 'aussen');
+    const xs = outer.flatMap((w) => [w.a[0], w.b[0]]), ys = outer.flatMap((w) => [w.a[1], w.b[1]]);
+    const th = outer[0]!.thickness / 2;
+    const [x0, x1, y0, y1] = [Math.min(...xs) - th, Math.max(...xs) + th, Math.min(...ys) - th, Math.max(...ys) + th];
+    const outline = ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][]).map((p) => fpModelToBuilding(sheared.frame, p));
+    const l = facadeLayout({ ...v, model: [sheared], outline });
+    expect(l.openings.length).toBeGreaterThan(0);
+    for (const x of [...l.openings, ...l.freisitze]) {
+      const ux = x.b.x - x.a.x, uy = x.b.y - x.a.y;
+      expect(Math.abs((ux * x.n.x + uy * x.n.y) / Math.hypot(ux, uy))).toBeLessThan(1e-9);
+    }
+  });
+});
