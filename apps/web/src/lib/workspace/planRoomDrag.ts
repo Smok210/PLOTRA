@@ -7,12 +7,12 @@
 //   Versetzen gehört sie dann zum Nachbarn, der die alte Fläche übernimmt); die Oberfläche meldet die Zahl.
 
 import { applyPlanOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
-import { roomMoveCandidates, roomMoveOps, type RoomMoveCand, type RoomMoveCandidates } from './planRoomMove';
+import { roomMoveCandidates, roomMoveOps, type RoomMoveCand, type RoomMoveCandidates, type RoomMoveConflict } from './planRoomMove';
 import { toLocal } from './planWall';
 import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 import { checkClearances } from '@plotra/engine/clearances';
 
-export { roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates };
+export { roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates, type RoomMoveConflict };
 
 /** Kennungen neuer Bauteile: `prefix` + laufende Nummer (die Oberfläche gibt eine im Modell freie Kennung) */
 export type NewId = (kind: 'wall' | 'furniture', k: number) => string;
@@ -145,7 +145,7 @@ function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomI
 }
 
 /** Schritt „Raum versetzen“ bzw. „Räume tauschen“: Operationen und die Zahl der Möbel, die an ihrer alten Stelle bleiben */
-export interface RoomDragStep { ops: PlanOp[]; left: number; /** Möbel des Ziels, die im neuen Raum bzw. in seiner Wand stehen blieben */ stranded?: number }
+export interface RoomDragStep { ops: PlanOp[]; left: number; /** Möbel des Ziels, die im neuen Raum bzw. in seiner Wand stehen blieben (Hauptmöbel der Gruppen) */ stranded?: string[] }
 
 /**
  * Operationen für einen Kandidaten (ohne Gruppe) samt Einrichtung. Möbel entfallen nie: sie wandern als ganze Gruppe an eine freie Lage
@@ -191,7 +191,7 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const displaced = groupsIn(part, cand.target).map(live).filter((g) => g.some(hits));
   const back = after.rooms.some((x) => x.id === cand.target) ? moveGroups(sim, after, r.variant.units, cand.target, displaced) : { ops: [], left: displaced };
   const res = moveGroups(sim, after, r.variant.units, fresh.id, groups.map(live).filter((g) => g.length));
-  return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left), ...(back.left.length ? { stranded: count(back.left) } : {}) };
+  return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left), ...(back.left.length ? { stranded: back.left.map((g) => g[0]!.id) } : {}) };
 }
 
 /** wie roomDragStep, nur die Operationen */
@@ -210,24 +210,51 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const check = ([{ op: 'room.set', id: roomId, type: N?.type, label }, ...plan.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }))] as PlanOp[]).map((o): PlanOp => ({ ...o, group: 'g0:roommove' }));
   const r0 = applyPlanOps(base, ops);
   if (applyPlanOps(base, [...ops, ...check]).skipped !== r0.skipped) return { ...plan, candidates: plan.candidates.filter((c) => c.kind === 'swap'), reason: 'blocked' };
-  // jede Lage nachrechnen (samt Einrichtung): keine neuen Fehler an Möbeln, nichts gestrandet (höchstens ROOM_SIM_MAX Lagen)
-  const before = furnitureErrors(part, units, part.rooms.find((r) => r.id === roomId)?.unitId ?? null);
+  // jede Lage nachrechnen (samt Einrichtung, höchstens ROOM_SIM_MAX): ohne neue Fehler an Möbeln frei; sonst Konfliktlage mit den Möbeln
+  // des Ziels, die keinen Platz finden bzw. neue Fehler haben (Nutzerentscheidung 20.11.). Feste Objekte an Leitungen (Küchenzeile,
+  // Kochinsel, Sanitärobjekte) in der neuen Wand bzw. im neuen Raum sperren die Lage weiterhin.
+  const unitId = part.rooms.find((r) => r.id === roomId)?.unitId ?? null;
+  const before = furnitureErrors(part, units, unitId);
   let n = 0;
-  const candidates = plan.candidates.filter((c) => {
-    if (c.kind === 'swap') return true;
-    if (n++ >= ROOM_SIM_MAX) return false;
-    const st = roomDragStep(base, ops, part, units, plan, c, (k, i) => `__sim${k[0]}${i}`);
-    if (!st.ops.length) return false;
+  const candidates: RoomMoveCand[] = [];
+  for (const c of plan.candidates) {
+    if (c.kind === 'swap') { candidates.push(c); continue; }
+    if (n++ >= ROOM_SIM_MAX) continue;
+    const st = roomDragStep(base, ops, part, units, plan, c, (k, i) => `${SIM_ID}${k[0]}${i}`);
+    if (!st.ops.length) continue;
     const r = applyPlanOps(base, [...ops, ...st.ops.map((o) => ({ ...o, group: 'g0:roommove' }))]);
     const p1 = r.parts?.find((p) => p.walls[0]?.id === part.walls[0]?.id);
-    if (r.skipped !== r0.skipped || !p1) return false;
-    // Einrichtung des Ziels, die nicht in seinen Rest passt, stünde im neuen Raum bzw. in der neuen Wand: nicht anbieten
-    if (st.stranded) return false;
-    const after = furnitureErrors(p1, r.variant.units, part.rooms.find((x) => x.id === roomId)?.unitId ?? null);
-    return [...after].every((k) => before.has(k));
-  });
-  return candidates.length === plan.candidates.length ? plan : { ...plan, candidates, ...(candidates.some((c) => c.kind === 'move') || plan.reason ? {} : { reason: 'nospot' as const }) };
+    if (r.skipped !== r0.skipped || !p1) continue;
+    const conflicts = new Map<string, RoomMoveConflict>();
+    const mainOf = (id: string): FpModelFurniture | undefined => { const f = p1.furniture.find((x) => x.id === id); return f?.group && f.group !== f.id ? (p1.furniture.find((x) => x.id === f.group) ?? f) : f; };
+    const note = (id: string, why: RoomMoveConflict['why']): void => {
+      const f = mainOf(id);
+      if (!f) return;
+      const prev = conflicts.get(f.id);
+      if (!prev || CONFLICT_RANK[why] < CONFLICT_RANK[prev.why]) conflicts.set(f.id, { id: f.id, type: f.type, why });
+    };
+    let hard = false;
+    for (const id of st.stranded ?? []) { const f = mainOf(id); if (f && FIXED.has(f.type)) hard = true; note(id, 'noroom'); }
+    for (const k of furnitureErrors(p1, r.variant.units, unitId)) {
+      if (before.has(k)) continue;
+      const [code, id = '', , other = ''] = k.split('|');
+      const why: RoomMoveConflict['why'] = code === 'AUSSERHALB' || (other.startsWith(SIM_ID) && !other.endsWith('.d')) ? 'wall' : code === 'MOEBEL-TUER' || other.endsWith('.d') ? 'door' : 'clearance';
+      const f = p1.furniture.find((x) => x.id === id);
+      if (f && FIXED.has(mainOf(id)?.type ?? f.type) && why === 'wall') hard = true;
+      note(id, why);
+    }
+    if (hard) continue;
+    candidates.push(conflicts.size ? { ...c, conflict: [...conflicts.values()].sort((x, y) => CONFLICT_RANK[x.why] - CONFLICT_RANK[y.why] || (x.id < y.id ? -1 : 1)) } : c);
+  }
+  return { ...plan, candidates, ...(candidates.some((c) => c.kind === 'move') || plan.reason ? {} : { reason: 'nospot' as const }) };
 }
+
+/** Kennungen der Wände beim Nachrechnen (nie im Modell) */
+const SIM_ID = '__sim';
+/** feste Objekte an Leitungen: dürfen nie in einer neuen Wand bzw. im neuen Raum stehen bleiben */
+const FIXED: ReadonlySet<string> = new Set(['kuechenzeile', 'kochinsel', 'wc', 'waschtisch', 'handwaschbecken', 'dusche', 'badewanne']);
+/** Reihenfolge der Gründe je Möbel (der schwerste zählt) */
+const CONFLICT_RANK: Record<RoomMoveConflict['why'], number> = { door: 0, noroom: 1, wall: 2, clearance: 3 };
 
 /** höchstens so viele Lagen je Raum nachrechnen (die Kandidatensuche liefert sie nach Zielraum und Ecke geordnet) */
 const ROOM_SIM_MAX = 20;
@@ -299,4 +326,4 @@ export function roomDragTarget(plan: RoomMoveCandidates, part: FpModel, units: r
 }
 
 /** Vorschau beim Ziehen (PlanRoomDragLayer.svelte): Ring gebäudelokal */
-export interface RoomDragShape { ring: PtM[]; kind: 'source' | 'move' | 'swap'; active: boolean; label?: string }
+export interface RoomDragShape { ring: PtM[]; kind: 'source' | 'move' | 'swap'; active: boolean; label?: string; /** Konfliktlage (Warnfarbe) mit Begründung */ conflict?: string }

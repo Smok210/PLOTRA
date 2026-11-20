@@ -22,11 +22,15 @@
 
 <g class="room-drag" pointer-events="none" aria-hidden="true">
   {#each shown as s, i (i)}
-    <path d={s.d} class={s.kind} class:active={s.active} />
+    <path d={s.d} class={s.kind} class:active={s.active} class:conflict={!!s.conflict} />
   {/each}
   {#each shown as s, i (i)}
     {#if s.label && (s.active || s.kind === 'move')}
-      <text x={s.cx} y={s.cy} dy="0.35em" font-size={fs * (s.active ? 0.6 : 0.45)} text-anchor="middle" class:active={s.active}>{s.label}</text>
+      <text x={s.cx} y={s.cy} dy="0.35em" font-size={fs * (s.active ? 0.6 : 0.45)} text-anchor="middle" class:active={s.active} class:conflict={!!s.conflict}>{s.label}</text>
+    {/if}
+    <!-- Konfliktlage unter dem Zeiger: Begründung unter der Fläche -->
+    {#if s.active && s.conflict}
+      <text x={s.cx} y={s.cy} dy="1.6em" font-size={fs * 0.45} text-anchor="middle" class="conflict note">{s.conflict}</text>
     {/if}
   {/each}
 </g>
@@ -59,6 +63,16 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
     opacity: 0.75;
+  }
+  .room-drag path.conflict {
+    stroke: var(--ui-warn);
+  }
+  .room-drag path.conflict.active {
+    fill: var(--ui-warn-soft);
+    fill-opacity: 0.6;
+  }
+  .room-drag text.conflict {
+    fill: var(--ui-warn-text);
   }
   .room-drag text.active {
     font-weight: 600;

@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · na całą szerokość końca obok: {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · w narożniku obok: {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Jego powierzchnia nie może przejść do sąsiedniego pomieszczenia – przez nie prowadzi dojście do innych pomieszczeń.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "Nie udało się przenieść mebli ({n}) – stoją nadal w dotychczasowym miejscu."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "Nie udało się przenieść mebli ({n}) – stoją nadal w dotychczasowym miejscu.",
+  "Double bed": "Łóżko podwójne",
+  "Single bed": "Łóżko pojedyncze",
+  "Wardrobe": "Szafa",
+  "Built-in cupboard": "Szafa wnękowa",
+  "Desk": "Biurko",
+  "Dining table": "Stół jadalny",
+  "Chair": "Krzesło",
+  "Sofa": "Sofa",
+  "Kitchen run": "Zabudowa kuchenna",
+  "Kitchen island": "Wyspa kuchenna",
+  "Shower": "Prysznic",
+  "{f} no longer fits into {room}": "{f} nie mieści się już w: {room}",
+  "{f} stands in front of the new door": "{f} stoi przed nowymi drzwiami",
+  "{f} reaches into the new wall": "{f} wchodzi w nową ścianę",
+  "{f} lacks clearance": "{f}: za mało miejsca na ruch",
+  "{text} – with conflict: {why}": "{text} – z konfliktem: {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Pomieszczenie przeniesione – {why}. Przestaw lub usuń meble."
 }

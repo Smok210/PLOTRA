@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · su tutta la testata accanto a {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · nell'angolo accanto a {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "La sua superficie non può passare al locale vicino: attraverso di esso si accede ad altri locali.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} arredi non hanno potuto essere spostati e restano nella posizione precedente."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} arredi non hanno potuto essere spostati e restano nella posizione precedente.",
+  "Double bed": "Letto matrimoniale",
+  "Single bed": "Letto singolo",
+  "Wardrobe": "Armadio",
+  "Built-in cupboard": "Armadio a muro",
+  "Desk": "Scrivania",
+  "Dining table": "Tavolo da pranzo",
+  "Chair": "Sedia",
+  "Sofa": "Divano",
+  "Kitchen run": "Cucina lineare",
+  "Kitchen island": "Isola cucina",
+  "Shower": "Doccia",
+  "{f} no longer fits into {room}": "{f} non entra più in {room}",
+  "{f} stands in front of the new door": "{f} si trova davanti alla nuova porta",
+  "{f} reaches into the new wall": "{f} sporge nella nuova parete",
+  "{f} lacks clearance": "A {f} manca lo spazio di manovra",
+  "{text} – with conflict: {why}": "{text} – con conflitto: {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Locale spostato – {why}. Riposizionare o rimuovere gli arredi."
 }

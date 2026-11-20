@@ -589,7 +589,10 @@
     const far = cand.notes.includes('shaft');
     const done = cand.kind === 'swap' ? (far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.');
     // Möbel ohne freien Platz im anderen Raum bleiben stehen (nie gelöscht)
-    noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
+    // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
+    const why = conflictText(cand, part, units);
+    if (why) noteRoom(t('Room moved – {why}. Please rearrange or remove the furniture.', { why }));
+    else noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
   /** Auswahl in der Leiste (Tastatur): Tausch bzw. Lage nach Index in den Kandidaten des gewählten Raums */
   function pickRoomCand(value: string) {
@@ -598,7 +601,26 @@
     if (c) applyRoomCand(sel.blockIndex, sel.part, sel.units, sel.moves, c);
   }
   /** Beschriftung eines Ziels in der Leiste */
+  /** Möbel nach Art (Begründung einer Konfliktlage) */
+  const FURNITURE_NAME: Record<string, string> = { 'bett-doppel': 'Double bed', 'bett-einzel': 'Single bed', kleiderschrank: 'Wardrobe', einbauschrank: 'Built-in cupboard', schreibtisch: 'Desk', esstisch: 'Dining table', stuhl: 'Chair', sofa: 'Sofa', sessel: 'Armchair', couchtisch: 'Coffee table', kuechenzeile: 'Kitchen run', kochinsel: 'Kitchen island', wc: 'WC', waschtisch: 'Washbasin', handwaschbecken: 'Hand basin', dusche: 'Shower', badewanne: 'Bathtub', waschmaschine: 'Washing machine' };
+  const furnitureName = (type: string): string => t(FURNITURE_NAME[type] ?? 'Furniture');
+  /** Begründung einer Konfliktlage: das erste Möbel (der schwerste Grund), weitere als Zahl */
+  function conflictText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string | null {
+    if (c.kind !== 'move' || !c.conflict?.length) return null;
+    const x = c.conflict[0]!;
+    const f = furnitureName(x.type), room = dtoRoomOf({ units }, part, c.target)?.room.label ?? '';
+    const why = x.why === 'noroom' ? t('{f} no longer fits into {room}', { f, room })
+      : x.why === 'door' ? t('{f} stands in front of the new door', { f })
+      : x.why === 'wall' ? t('{f} reaches into the new wall', { f })
+      : t('{f} lacks clearance', { f });
+    return c.conflict.length > 1 ? `${why} (+${c.conflict.length - 1})` : why;
+  }
   function roomCandText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
+    const base = roomCandBase(c, part, units);
+    const why = conflictText(c, part, units);
+    return why ? t('{text} – with conflict: {why}', { text: base, why }) : base;
+  }
+  function roomCandBase(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
     const room = dtoRoomOf({ units }, part, c.target)?.room.label ?? '';
     if (c.kind === 'swap') return c.notes.length ? t('{room} (away from the pipes)', { room }) : room;
     const area = formatNumber(c.area, 1);
@@ -617,7 +639,7 @@
     if (src) out.push({ ring: src.polygon, kind: 'source', active: false });
     for (const c of d.plan.candidates) {
       const active = d.hover === c;
-      if (c.kind === 'move') out.push({ ring: c.rect.map(B), kind: 'move', active, label: `${formatNumber(c.area, 1)} m²` });
+      if (c.kind === 'move') { const why = conflictText(c, d.part, d.units); out.push({ ring: c.rect.map(B), kind: 'move', active, label: `${formatNumber(c.area, 1)} m²`, ...(why ? { conflict: why } : {}) }); }
       else if (active) { const r = roomOf(c.target); if (r) out.push({ ring: r.polygon, kind: 'swap', active, label: t('Swap with {room}', { room: r.label }) }); }
     }
     return out;

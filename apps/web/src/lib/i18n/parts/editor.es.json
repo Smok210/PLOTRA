@@ -380,5 +380,22 @@
   "{room} · across the end next to {next}, {area} m²": "{room} · a todo el ancho del extremo junto a {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · en la esquina junto a {next}, {area} m²",
   "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Su superficie no puede pasar a la habitación vecina: a través de ella se accede a otras habitaciones.",
-  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} muebles no se pudieron trasladar y siguen en su lugar anterior."
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} muebles no se pudieron trasladar y siguen en su lugar anterior.",
+  "Double bed": "Cama doble",
+  "Single bed": "Cama individual",
+  "Wardrobe": "Armario",
+  "Built-in cupboard": "Armario empotrado",
+  "Desk": "Escritorio",
+  "Dining table": "Mesa de comedor",
+  "Chair": "Silla",
+  "Sofa": "Sofá",
+  "Kitchen run": "Cocina en línea",
+  "Kitchen island": "Isla de cocina",
+  "Shower": "Ducha",
+  "{f} no longer fits into {room}": "{f} ya no cabe en {room}",
+  "{f} stands in front of the new door": "{f} queda delante de la nueva puerta",
+  "{f} reaches into the new wall": "{f} invade el nuevo muro",
+  "{f} lacks clearance": "A {f} le falta espacio de movimiento",
+  "{text} – with conflict: {why}": "{text} – con conflicto: {why}",
+  "Room moved – {why}. Please rearrange or remove the furniture.": "Habitación trasladada: {why}. Reorganice o retire los muebles."
 }
