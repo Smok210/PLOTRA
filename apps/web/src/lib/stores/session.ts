@@ -5,6 +5,7 @@ import { writable, derived, get } from 'svelte/store';
 import { authApi, userApi, miscApi } from '../api/endpoints';
 import { ApiError, refreshAccessToken, setAccessToken, setRefreshFailedHandler, Status } from '../api/http';
 import type { Credits, User, UserSettings } from '../types';
+import type { WorkMode } from '../modes/presets';
 import { connectSocket, disconnectSocket } from '../socket';
 import { queryClient } from '../query';
 import { banners, storage, toast } from './ui';
@@ -15,6 +16,8 @@ export const authStatus = writable<AuthStatus>('loading');
 export const user = writable<User | null>(null);
 export const credits = writable<Credits>({});
 export const userSettings = writable<UserSettings>({});
+/** Einstellungen vom Server geladen (vorher ist `userSettings` leer – z. B. fehlt `mode` dann nur scheinbar) */
+export const settingsLoaded = writable(false);
 
 export const FREE_MAX_CREDITS = 50;
 export const planType = derived(user, (u) => String(u?.planType ?? u?.plan ?? 'FREE').toUpperCase());
@@ -53,6 +56,7 @@ async function loadInitialData() {
     loadCredits(),
     userApi.settings().then((s) => {
       userSettings.set(s ?? {});
+      settingsLoaded.set(true);
       // account language applies on this device unless a language was chosen here explicitly
       if (s?.uiLanguage && isLocale(s.uiLanguage) && !hasStoredLocale()) void setLocale(s.uiLanguage, false);
     }),
@@ -121,6 +125,7 @@ function resetLocal() {
   user.set(null);
   credits.set({});
   userSettings.set({});
+  settingsLoaded.set(false);
   disconnectSocket();
   queryClient.clear();
 }
@@ -179,3 +184,11 @@ export async function retryPendingEvaluationSave() {
 
 export const displayName = derived(user, (u) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || '');
 export const initials = derived(user, (u) => (u?.firstName?.[0] ?? u?.email?.[0] ?? '?').toUpperCase());
+
+/** Arbeitsmodus des Nutzers setzen (Dok. 61): Standard für neue Projekte und Spalten der Projektübersicht */
+export async function setUserMode(mode: WorkMode) {
+  const s = await userApi.updateSettings({ mode });
+  userSettings.update((x) => ({ ...x, ...(s ?? {}), mode }));
+  settingsLoaded.set(true);
+  void queryClient.invalidateQueries({ queryKey: ['projects'] });
+}

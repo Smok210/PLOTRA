@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS projects (
   image_overlays TEXT NOT NULL DEFAULT '[]',
   context_buildings TEXT NOT NULL DEFAULT '[]',
   context_trees TEXT NOT NULL DEFAULT '[]',
+  -- Arbeitsmodus (Dok. 61): development | design | urban; NULL = Modus des Erstellers
+  mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT
@@ -389,6 +391,24 @@ CREATE TABLE IF NOT EXISTS suitability_checklist (
   PRIMARY KEY (project_id, scenario_key, item)
 );
 
+-- Projektübersicht (Dok. 61 §5.1): Kennwerte aller Varianten eines Projekts als JSON (lib/projectFigures.ts), Rechenspeicher;
+-- stamp = Stand der Eingaben (Varianten, Standortanalyse, Grundriss-Bearbeitungen) – weicht er ab, wird beim Abruf neu gerechnet
+CREATE TABLE IF NOT EXISTS project_figures (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  stamp TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+-- Eignung je Projekt und Variante in Kurzform für die Projektübersicht (Profil, Note bzw. gesperrt, offene Punkte, ÖPNV-Takt,
+-- Lärm, Grünanteil); geschrieben, wenn die Eignung berechnet wird (GET/PUT /api/suitability), scenario_key wie suitability_marks
+CREATE TABLE IF NOT EXISTS suitability_summary (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scenario_key TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, scenario_key)
+);
+
 CREATE TABLE IF NOT EXISTS floorplan_cache (
   key TEXT PRIMARY KEY,
   dto TEXT NOT NULL,
@@ -561,6 +581,8 @@ function migrate(db: DB) {
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
   if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
   migratePlanTypes(db);
+  // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
+  if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban'))");
   // Standort-Tool: site_map hatte anfangs eine Zeile je Projekt; jetzt je (Projekt, Grundstück). Reiner Rechenspeicher – neu anlegen
   const sm = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'site_map'").get() as { sql: string } | undefined;
   if (sm && !sm.sql.includes('PRIMARY KEY (project_id, plot_hash)')) {

@@ -21,6 +21,8 @@ export interface ProjectRow {
   image_overlays: string;
   context_buildings: string;
   context_trees: string;
+  /** Arbeitsmodus (Dok. 61); NULL = Modus des Erstellers */
+  mode?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

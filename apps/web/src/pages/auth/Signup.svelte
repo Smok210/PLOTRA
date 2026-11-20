@@ -20,6 +20,8 @@
   import { setAccessToken } from '../../lib/api/http';
   import { ApiError } from '../../lib/api/http';
   import { t, tServer } from '../../lib/i18n/index.svelte';
+  import ModeCards from '../../components/modes/ModeCards.svelte';
+  import { isWorkMode, modeFromRole, type WorkMode } from '../../lib/modes/presets';
 
   let { params = {} }: { params?: Record<string, string> } = $props();
 
@@ -33,7 +35,9 @@
     company: string;
     role: string;
     intent: string;
-    scale: string;
+    /** Arbeitsmodus (Dok. 61 §3.2, ersetzt „Maßstab“); `modeTouched`: selbst gewählt, sonst Vorauswahl aus der Rolle */
+    mode: string;
+    modeTouched: boolean;
     agreedToTermsAndPrivacyPolicy: boolean;
     addToNewsletter: boolean;
     personalizedEmailsOptIn: boolean;
@@ -48,7 +52,8 @@
     company: '',
     role: '',
     intent: '',
-    scale: '',
+    mode: '',
+    modeTouched: false,
     agreedToTermsAndPrivacyPolicy: false,
     addToNewsletter: false,
     personalizedEmailsOptIn: false
@@ -68,6 +73,12 @@
   const STEPS = ['', 'password', 'user-info', 'work-info', 'intent', 'confirm-email'];
   const step = $derived(params.step ?? '');
   const stepIndex = $derived(Math.max(1, STEPS.indexOf(step) + 1));
+
+  // „Womit starten Sie?“: Vorauswahl aus der Rolle des vorigen Schritts, solange nicht selbst gewählt
+  $effect(() => {
+    if (step === 'intent' && (!s.modeTouched || !isWorkMode(s.mode))) s.mode = modeFromRole(s.role);
+  });
+  const mode = $derived<WorkMode>(isWorkMode(s.mode) ? s.mode : modeFromRole(s.role));
 
   let error = $state<string | null>(null);
   let loading = $state(false);
@@ -116,7 +127,8 @@
             agreedToTermsAndPrivacyPolicy: true,
             addToNewsletter: s.addToNewsletter,
             personalizedEmailsOptIn: s.personalizedEmailsOptIn,
-            partnerOptIn: false
+            partnerOptIn: false,
+            mode
           });
           navigate('/signup/confirm-email');
           break;
@@ -129,6 +141,8 @@
             await userApi
               .updateProfile({ firstName: s.firstName, lastName: s.lastName, country: s.country, jobTitle: s.role || undefined, company: s.company ? { name: s.company } : undefined })
               .catch(() => undefined);
+            // Modus auch nachtragen, falls er bei /auth/signup nicht ankam (ältere API); Fehler: einmalige Auswahl beim Start
+            await userApi.updateSettings({ mode }).catch(() => undefined);
             await validateSession();
           } else {
             await loginWithPassword(s.email, s.password).catch(() => undefined);
@@ -204,12 +218,15 @@
           </button>
         {/each}
       </div>
-      <span class="label">{t('Scale')}</span>
-      <div class="scales">
-        {#each ['Urban', 'Parcel', 'Type Plan'] as sc (sc)}
-          <button type="button" class="option-box small" class:selected={s.scale === sc} aria-pressed={s.scale === sc} onclick={() => (s.scale = sc)}>{t(sc)}</button>
-        {/each}
-      </div>
+      <span class="label">{t('What would you like to start with?')}</span>
+      <ModeCards
+        value={mode}
+        onchange={(m) => {
+          s.mode = m;
+          s.modeTouched = true;
+        }}
+      />
+      <p class="hint">{t('You can switch the mode at any time at the top of a project or in the settings.')}</p>
       <Checkbox bind:checked={s.agreedToTermsAndPrivacyPolicy}>
         <span
           >{@html t('I agree to the {terms} and {privacy}', {
@@ -270,15 +287,10 @@
     background: var(--v-50);
     box-shadow: inset 0 0 0 0.5px var(--v-500);
   }
-  .option-box.small {
-    padding: 0.5rem 0.75rem;
-    flex: 1;
-    text-align: center;
-    align-items: center;
-  }
-  .scales {
-    display: flex;
-    gap: 0.5rem;
+  .hint {
+    margin: -4px 0 0;
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .alt {
     font-size: 13px;

@@ -36,12 +36,14 @@
   import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
   import { siteMap, MAP_VIEWS, MODE_VIEWS, VIEW_ICON, viewLabel, type MapView } from '../lib/workspace/siteMap.svelte';
   import { siteMapContext } from '../lib/workspace/siteMapContext.svelte';
-  import { SPEED_KMH } from '../lib/workspace/siteMapTypes';
+  import { ISO_MINUTES, SPEED_KMH } from '../lib/workspace/siteMapTypes';
   import { networkNearest, reportKey, type MapReportSheet as ReportSheet } from '../lib/workspace/siteMapReport';
-  import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
+  import { buildViewSheet, renderPlan, sheetSources, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, marketCompare, marketLabel, marketPlain, marketDistrictLine, marketUnit, marketValue, pointsText, profileLabel, shortSourceName, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketAreaText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
+  import { annexSources, checklistCounts, keyStatements, licenceCredits, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
+  import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
 
   interface Props {
     open: boolean;
@@ -151,8 +153,10 @@
   // der Bericht ist für alle gleich und ändert sich nicht mit der Bedienung im Schritt. Die Planblätter ersetzen den
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
-  type SheetKey = 'site' | 'location' | MapSheetKey | 'suitability' | 'areas' | 'view' | 'plans' | 'env';
-  type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet };
+  type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
+  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'view' | 'plans' | 'env';
+  /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
+  type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
   const mapKey = (s: ReportSheet): MapSheetKey => `map-${reportKey(s)}`;
   const mapTitle = (s: ReportSheet) =>
@@ -198,64 +202,160 @@
     }
     return out;
   });
-  // Eignungsprofil (Dok. 60, Stufe 2): Blatt mit dem am Projekt gewählten Profil. Aufnahme in den Bericht am Projekt (Server,
-  // suitability.data.report, im Reiter „Eignung“ oder hier umschaltbar); ohne Schreibrecht wählt der Betrachter nur lokal ab/zu.
+  // Eignungsprofil (Dok. 60; neu Konzept 61 §6, Rückmeldung 20.11.2026): drei Blätter – Übersicht, Lage und Umwelt, Risiken/Recht/
+  // Markt – mit je einer Aussage als Überschrift, höchstens etwa acht Zahlen und Quellen als eine Fußzeile; Anhang (Kriterien,
+  // Prüfliste, Gewichte, Markt, alle Quellen) nur auf Wunsch. Aufnahme der drei Blätter am Projekt (Server, suitability.data.report,
+  // im Reiter „Eignung“ oder hier umschaltbar; ohne Schreibrecht nur lokal), Anhang je Gerät (suitability.annex).
   const suitCanEdit = $derived(!ws.readOnly && !ws.shareToken);
   $effect(() => {
     if (open && ws.projectId) suitability.open(ws.projectId, ws.evaluationId || null, suitCanEdit);
   });
   const suitData = $derived(suitability.projectId === ws.projectId ? suitability.data : null);
   const suit = $derived(suitData?.profiles?.[suitData.profile] ?? null);
+  const suitList = $derived(suitData?.checklist ?? []);
   const suitCrits = $derived(suit ? suit.subAreas.flatMap((a) => a.criteria) : []);
   const suitFound = $derived(suitCrits.filter((c) => c.exclusion?.kind === 'found'));
-  const suitProblems = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'problem'));
-  const suitOpen = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'open'));
-  const suitChecked = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'checked').length);
+  const suitProblems = $derived(suitList.filter((i) => i.status === 'problem'));
   /** Prüflisten-Kriterien (Altlasten) erscheinen in der Prüfliste, nicht als zweite offene Prüfung */
   const suitMissing = $derived.by(() => {
-    const via = new Set((suitData?.checklist ?? []).map((i) => i.criterion).filter(Boolean));
+    const via = new Set(suitList.map((i) => i.criterion).filter(Boolean));
     return suitCrits.filter((c) => c.exclusion?.kind === 'missing' && !c.exclusion.checked && !via.has(c.id));
   });
+  /** fehlende Auskünfte, die über die Prüfliste laufen und noch offen sind (Altlastenauskunft) */
+  const suitListBlocks = $derived(suitList.filter((i) => i.status === 'open' && i.blocksWhenOpen));
+  const suitCounts = $derived(checklistCounts(suitList));
+  // Blatt 1
+  const suitHead1 = $derived(suit ? overviewHeadline(suit, suitList) : '');
+  const suitKeys = $derived(suit ? keyStatements(suit, suitList) : []);
+  // Blatt 2
+  const suitHead2 = $derived(suit ? locationHeadline(suit) : '');
+  const suitTop = $derived(
+    suit ? suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment').map((a) => ({ a, crits: topCriteria(a, 3) })) : []
+  );
+  // Blatt 3
+  const suitHead3 = $derived(suit ? riskHeadline(suit, suitList, suitData?.market) : '');
+  const suitRisks = $derived(suit ? riskRows(suit) : []);
+  const suitPlanning = $derived(suit ? planningSentence(suit) : '');
+  const suitRent = $derived(marketBars(suitData?.market, 'rent'));
+  const suitVacancy = $derived(marketBars(suitData?.market, 'vacancy', false));
+  /** Angebotsmiete (INKAR, Kreis) gegen den Bund – eine Zeile unter dem Mietvergleich */
+  const suitOffer = $derived.by(() => {
+    const f = suitData?.market?.figures.find((x) => x.id === 'offer_rent' && x.scope === 'district');
+    if (!f || f.missing || f.value === null) return null;
+    return { f, de: marketCompare(f, 'germany'), year: marketVintage(f) };
+  });
+  const suitOfferText = $derived.by(() => {
+    if (!suitOffer) return '';
+    const area = suitData?.market?.area?.cityDistrict ? t('City') : t('County');
+    const parts = [`${t('Asking rent (re-letting)')}, ${area}: ${marketNumber(suitOffer.f, suitOffer.f.value)}`];
+    if (suitOffer.de !== undefined) parts.push(`${t('Germany')} ${marketNumber(suitOffer.f, suitOffer.de)}`);
+    return parts.join(' · ') + (suitOffer.year ? ` (${suitOffer.year})` : '');
+  });
+  const barMax = (bars: { value: number }[]) => Math.max(...bars.map((b) => b.value), 0) || 1;
+  /** kleiner Erreichbarkeitsplan (Blatt 2): Blatt „Erreichbarkeit zu Fuß“ des Berichts, sonst alle Themen; gezeichnet wie die A3-Planblätter */
+  const SUIT_REACH: ReportSheet = { view: 'reach', mode: 'walk', groups: ['education', 'supply', 'mobility', 'leisure', 'green'], sheets: [] };
+  let suitReach = $state.raw<{ svg: string; plan: RenderedPlan; legend: { label: string; color: string; sym: 'plot' | 'iso' | 'pin' }[]; scale: string } | null>(null);
+  $effect(() => {
+    const m = siteMap.map;
+    const want = open && siteMapReady && !!m && !!suit && isChosen('suitability');
+    void siteMap.edits;
+    if (!want || !m) {
+      suitReach = null;
+      return;
+    }
+    const st = siteMap.report.find((s) => s.view === 'reach' && s.mode === 'walk') ?? SUIT_REACH;
+    const timer = setTimeout(() => {
+      try {
+        const r = renderPlan(m, 'reach', { ...st, rings: false });
+        const { inner, viewBox } = unwrapSvg(prefixIds(r.svg, 'suitreach-'));
+        const P = r.palette;
+        // Maßstab auf dem gedruckten Blatt: Planrahmen A3 (288 mm) erscheint hier in SUIT_MAP_W von 1400 px Blattbreite (420 mm)
+        const denom = r.plan.scale ? Math.round((r.plan.scale * SHEET_LAYOUT.frame.w) / ((SUIT_MAP_W / PAGE_W) * 420) / 500) * 500 : null;
+        suitReach = {
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${t('Reach on foot')}">${inner}</svg>`,
+          plan: r,
+          scale: denom ? `${t('Scale')} 1 : ${formatNumber(denom, 0)} (A3)` : '',
+          legend: [
+            { sym: 'plot', label: t('Site'), color: P.accent },
+            { sym: 'iso', label: t('Reach on foot: {list} min', { list: ISO_MINUTES.walk.join(' / ') }), color: P.ink },
+            ...st.groups.map((g) => ({ sym: 'pin' as const, label: groupLabel(g), color: P.groups[g] }))
+          ]
+        };
+      } catch {
+        suitReach = null;
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  });
+  // Fußzeilen: Pflichtangaben der Lizenzen der Daten, die das Blatt zeigt (vollständige Liste im Anhang)
+  const mkSources = (pick: (id: string) => boolean) => (suitData?.market?.sources ?? []).filter((s) => pick(s.id));
+  const suitCredits1 = $derived(licenceCredits(suitCrits.map((c) => c.source)));
+  const suitCredits2 = $derived(licenceCredits(suitTop.flatMap((x) => x.crits.map((c) => c.source)), [], { osm: !!suitReach }));
+  const suitCredits3 = $derived(
+    licenceCredits(
+      // Risikoliste und der Satz zum Planungsrecht (Grundlage, Geschossfläche)
+      suit ? suit.subAreas.flatMap((a) => a.criteria.filter((c) => a.id === 'risks' || c.id === 'planning_basis' || c.id === 'floor_area').map((c) => c.source)) : [],
+      mkSources((id) => (/zensus/i.test(id) && !!(suitRent || suitVacancy)) || (id === 'inkar' && !!suitOffer) || (/vg250/i.test(id) && !!suitRent?.bars.some((b) => b.level === 'area' && b.label !== t('Surroundings (10 km)'))))
+    )
+  );
+  const suitCreditsAnnex = $derived(licenceCredits(suitCrits.map((c) => c.source), suitData?.market?.sources ?? [], { osm: !!suitReach }));
+  const suitMapSources = $derived(suitReach && siteMap.map ? sheetSources(siteMap.map, 'reach', []) : []);
+  // Anhang
   /** Kriterientabelle in zwei Spalten: Lage + Umwelt | Risiken + Planungsrecht */
   const suitCols = $derived(suit ? [suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment'), suit.subAreas.filter((a) => a.id === 'risks' || a.id === 'planning')] : []);
-  /** Quellen: jede einmal, mit Stand */
-  const suitSources = $derived.by(() => {
-    // auf dem Blatt nur der Anbieter (shortSourceName: ohne Erläuterungen, Lizenz- und Urheberhinweise bleiben), je Anbieter einmal;
-    // die Erläuterungen stehen im Reiter „Eignung“. Sonst lief die Quellenliste über den Blattrand (mit dem Markt-Block erst recht)
-    const seen = new Map<string, string>();
-    for (const c of suitCrits) {
-      if (!c.source) continue;
-      const short = shortSourceName(c.source.name);
-      if (!seen.has(short)) seen.set(short, c.source.stand ? `${short} (${c.source.stand})` : short);
-    }
-    // Markt: Namensnennung mit Lizenz (Datenlizenz Deutschland – Namensnennung 2.0 als dl-de/by-2.0)
-    for (const m of suitData?.market?.sources ?? []) {
-      const short = shortSourceName(m.name);
-      const lic = /Namensnennung 2\.0/.test(m.license) ? 'dl-de/by-2.0' : /Zero 2\.0/.test(m.license) ? 'dl-de/zero-2.0' : m.license;
-      seen.set(short, `${short} (${[m.stand, lic].filter(Boolean).join(', ')})`);
-    }
-    return [...seen.values()];
-  });
-  /**
-   * Markt (Entscheidung D): Kennzahlen ohne Note, kompakt in der Seitenspalte. Platz (gemessen 20.11.2026, headless Chrome 1400 × 990,
-   * A3): vier INKAR-Tabellenzeilen brechen um (je 41 px) – darum Zensus-Zeilen ohne marktaktiven Leerstand und Wohnfläche (stehen im
-   * Reiter), dritte Spalte = Kreis aus der Zensus-Datenbank (ohne Zugang: 10 km), INKAR als eine Textzeile (ohne Einkommen).
-   */
-  const SUIT_MK_SHEET = new Set(['land_value', 'rent', 'vacancy', 'owner_share']);
-  const SUIT_MK_INKAR = ['offer_rent', 'completions', 'pop_change', 'pop_forecast'] as const;
-  const suitMarket = $derived((suitData?.market?.figures ?? []).filter((f) => SUIT_MK_SHEET.has(f.id)));
-  const suitMkDistrict = $derived(suitMarket.some((f) => f.compare.some((c) => c.level === 'district')));
-  const suitMkInkar = $derived(suitData?.market ? marketDistrictLine(suitData.market, SUIT_MK_INKAR) : '');
-  const suitRentDe = $derived(suitMarket.find((f) => f.id === 'rent')?.compare.find((c) => c.level === 'germany')?.value);
-  const suitPct = (v: number) => `${formatNumber(v * 100, 0)} %`;
+  const suitAnnexSources = $derived(annexSources(suitCrits.map((c) => c.source), suitData?.market?.sources ?? [], suitMapSources));
+  const suitMkGrid = $derived(suitData?.market ? marketGrid(suitData.market.figures) : []);
+  const suitMkDistrictRows = $derived(suitData?.market ? marketDistrict(suitData.market.figures) : []);
+  const suitMkArea = $derived(suitMkGrid.some((f) => f.compare.some((c) => c.level === 'district')) ? 'district' : 'region');
+  const suitPct = (v: number) => `${formatNumber(v * 100, 0)}\u202F%`; // schmales Leerzeichen: in DM Mono wirkte das normale wie ein doppeltes
   const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
   const suitPts = (c: SuitabilityCriterion) => (c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–');
   const suitDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }) : '');
+  const suitChecked = (c: SuitabilityCriterion) =>
+    c.exclusion?.checked ? (c.exclusion.checkedBy ? t('checked by {name} on {date}', { name: c.exclusion.checkedBy, date: suitDate(c.exclusion.checkedAt) }) : t('checked on {date}', { date: suitDate(c.exclusion.checkedAt) })) : t('not checked');
+  /** Breite des kleinen Erreichbarkeitsplans auf Blatt 2 (px des Blatts) */
+  const SUIT_MAP_W = 800;
+  const isSuit = (k: SheetKey): k is SuitKey => k === 'suitability' || k.startsWith('suit-');
+  /** Zeile über der Überschrift: Blattname und Profil */
+  function suitKicker(k: SuitKey): string {
+    const name = {
+      suitability: t('Suitability – overview'),
+      'suit-location': t('Location and environment'),
+      'suit-risks': t('Risks, planning law, market'),
+      'suit-annex': t('Suitability – annex'),
+      'suit-annex-market': t('Suitability – annex'),
+      'suit-annex-sources': t('Suitability – annex')
+    }[k];
+    return suit ? `${name} · ${profileLabel(suit.id)}` : name;
+  }
+  /** Überschrift als Aussage (Blätter 1–3), im Anhang der Inhalt */
+  function suitHeadline(k: SuitKey): string {
+    return {
+      suitability: suitHead1,
+      'suit-location': suitHead2,
+      'suit-risks': suitHead3,
+      'suit-annex': t('All criteria with value, weight and points'),
+      'suit-annex-market': t('Site checklist, weights and market figures'),
+      'suit-annex-sources': t('Sources and licences')
+    }[k];
+  }
+  function suitCreditsOf(k: SuitKey): string[] {
+    if (k === 'suitability') return suitCredits1;
+    if (k === 'suit-location') return suitCredits2;
+    if (k === 'suit-risks') return suitCredits3;
+    return suitCreditsAnnex;
+  }
   const SHEETS = $derived<SheetDef[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
     ...mapSheets,
+    // Eignungsprofil: ein Schalter für die drei Blätter, einer für den Anhang
     { key: 'suitability', icon: 'chart', title: t('Suitability profile'), available: !!suit },
+    { key: 'suit-location', icon: 'chart', title: t('Location and environment'), available: !!suit, parent: 'suitability' },
+    { key: 'suit-risks', icon: 'chart', title: t('Risks, planning law, market'), available: !!suit, parent: 'suitability' },
+    { key: 'suit-annex', icon: 'table', title: t('Suitability – annex'), available: !!suit },
+    { key: 'suit-annex-market', icon: 'table', title: t('Annex: checklist, weights, market'), available: !!suit, parent: 'suit-annex' },
+    { key: 'suit-annex-sources', icon: 'table', title: t('Annex: sources and licences'), available: !!suit, parent: 'suit-annex' },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
@@ -316,8 +416,11 @@
   /** übernommene Planblätter im Bericht (ersetzen den Steckbrief) */
   const hasMapSheets = $derived(siteMapReady && siteMap.report.length > 0);
   /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt; Steckbrief nur ohne Planblätter */
-  const isChosen = (k: SheetKey) => {
+  const isChosen = (k: SheetKey): boolean => {
     if (isMapKey(k)) return siteMap.report.some((s) => mapKey(s) === k);
+    const parent = SHEETS.find((s) => s.key === k)?.parent;
+    if (parent) return isChosen(parent);
+    if (k === 'suit-annex') return suitability.annex;
     if (k === 'suitability') {
       const local = ($chosen as Partial<Record<string, boolean>>).suitability;
       return !suitCanEdit && local !== undefined ? local : !!suitData?.report;
@@ -334,6 +437,10 @@
       return;
     }
     const on = isChosen(k);
+    if (k === 'suit-annex') {
+      suitability.setAnnex(!on);
+      return;
+    }
     if (k === 'suitability' && suitCanEdit) {
       void suitability.setReport(!on);
       return;
@@ -465,6 +572,30 @@
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
 {/snippet}
+{#snippet suitHead(key: SuitKey)}
+  <header class="p-head s-head">
+    <span class="p-no">{String(pageNo(key)).padStart(2, '0')}</span>
+    <div class="s-titles">
+      <span class="s-kicker">{suitKicker(key)}</span>
+      <h2 data-testid="report-suitability-headline">{suitHeadline(key)}</h2>
+    </div>
+    <span class="p-proj">
+      <strong>{ws.project?.name ?? ''}</strong>
+      <span>{variantName(ws.evaluation?.name)}</span>
+    </span>
+  </header>
+{/snippet}
+{#snippet suitFoot(key: SuitKey)}
+  {@const credits = suitCreditsOf(key)}
+  <footer class="p-foot s-foot">
+    <span class="p-brand">PLOTRA</span>
+    <span class="p-note s-credits">
+      {#if credits.length}{t('Data')}: {credits.join(' · ')}{/if}{#if suitability.annex && !key.startsWith('suit-annex')}{credits.length ? ' · ' : ''}{t('all sources in the annex')}{/if}
+    </span>
+    <span class="p-date">{today}</span>
+    <span class="p-page">{pageNo(key)} / {pages.length}</span>
+  </footer>
+{/snippet}
 {#snippet figure(icon: string, label: string, value: string, unit?: string)}
   <div class="fig">
     <span class="fig-l"><Icon name={icon} size={18} />{label}</span>
@@ -478,7 +609,7 @@
       <IconButton icon="arrow-left" label={t('Back to the model')} placement="bottom" onclick={() => (open = false)} />
       <span class="bar-title"><Icon name="layout" size={18} />{t('Presentation sheets')}</span>
       <div class="picks" role="group" aria-label={t('Sheets')}>
-        {#each SHEETS as s (s.key)}
+        {#each SHEETS.filter((x) => !x.parent) as s (s.key)}
           <button
             class="pick"
             class:on={s.available && isChosen(s.key)}
@@ -521,7 +652,7 @@
               </article>
             {:else}
             <article class="page" aria-label={pg.title}>
-              {@render pageHead(pg.key, pg.title)}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -799,99 +930,251 @@
                   </div>
                 </div>
               {:else if pg.key === 'suitability' && suit && suitData}
-                <div class="p-body suit" data-testid="report-suitability">
-                  <section class="suit-main">
-                    <div class="suit-total" class:blocked={suit.score === null}>
-                      <span class="suit-prof">{profileLabel(suit.id)}{suit.score !== null ? ':' : ''}</span>
-                      {#if suit.score !== null}<b class="suit-score">{suit.score}</b>{/if}
-                      <!-- Stufe 5 (Entscheidung B): angepasste Gewichte sind auf dem Blatt gekennzeichnet -->
-                      {#if suit.customWeights}<span class="suit-custom" data-testid="report-suitability-custom">{t('adjusted weighting')}</span>{/if}
-                      <span class="suit-data">{t('Data {pct}', { pct: suitPct(suit.dataBasis) })}</span>
-                      {#if suit.score === null}<span class="suit-reason">{blockText(suit.blocks)}</span>{/if}
+                <!-- Blatt 1: Gesamtnote (oder Sperre), vier Teilnoten, drei Kernaussagen, Ausschlussgründe -->
+                <div class="p-body s1" data-testid="report-suitability">
+                  <section class="s1-score">
+                    <div class="s1-total" class:blocked={suit.score === null}>
+                      <span class="s-label">{t('Overall score')}</span>
+                      {#if suit.score !== null}
+                        <span class="s1-num"><b>{suit.score}</b><small>/ 100</small></span>
+                      {:else}
+                        <span class="s1-blocked">{blockText(suit.blocks)}</span>
+                      {/if}
+                      <span class="s1-meta">
+                        <span>{t('Data basis')} <b>{suitPct(suit.dataBasis)}</b></span>
+                        <!-- Stufe 5 (Entscheidung B): angepasste Gewichte sind auf dem Blatt gekennzeichnet -->
+                        {#if suit.customWeights}<span class="s-pill" data-testid="report-suitability-custom">{t('adjusted weighting')}</span>{/if}
+                      </span>
                     </div>
-                    <div class="suit-areas">
+                    <div class="s1-areas">
                       {#each suit.subAreas as a (a.id)}
-                        <div class="suit-area" class:prov={a.provisional}>
-                          <span class="sa-name">{subAreaLabel(a.id)}<small>{t('weight {n}', { n: a.weight })}</small></span>
-                          <span class="sa-bar"><i style:width={suitBar(a)}></i></span>
-                          <b class="sa-score">{a.score ?? '–'}</b>
-                          <small class="sa-data">{t('Data {pct}', { pct: suitPct(a.dataBasis) })}{#if a.provisional} · {t('provisional')}{/if}</small>
+                        <div class="s1-area" class:prov={a.provisional}>
+                          <span class="s1-an">{subAreaLabel(a.id)}{#if a.provisional}<small>{t('provisional')}</small>{/if}</span>
+                          <b class="s1-as">{a.score ?? '–'}</b>
+                          <span class="s-bar"><i style:width={suitBar(a)}></i></span>
                         </div>
                       {/each}
                     </div>
-                    <div class="suit-tbls">
-                      {#each suitCols as col, ci (ci)}
-                        <table class="tbl suit-tbl">
-                          <thead><tr><th>{t('Criterion')}</th><th class="r">{t('Value')}</th><th class="r">{t('Points')}</th></tr></thead>
-                          <tbody>
-                            {#each col as a (a.id)}
-                              <tr class="grp-row"><td colspan="3">{subAreaLabel(a.id)}</td></tr>
-                              {#each a.criteria as c (c.id)}
-                                <tr class:none={c.score === null}>
-                                  <td>{criterionLabel(c.id)}<small class="w">{c.weight}</small></td>
-                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}</td>
-                                  <td class="r">{suitPts(c)}</td>
-                                </tr>
-                              {/each}
-                            {/each}
-                          </tbody>
-                        </table>
-                      {/each}
-                    </div>
                   </section>
-                  <div class="side">
-                    <section class="blk">
+                  <section class="s1-side">
+                    <ol class="s1-keys">
+                      {#each suitKeys as k (k.kind)}
+                        <li class="s1-key {k.kind}" class:problem={k.problem}>
+                          <span class="s-label">{k.label}</span>
+                          <strong>{k.text}</strong>
+                          {#if k.value}<span class="s1-kv" class:num={/\d/.test(k.value)}>{k.value}</span>{/if}
+                          <small>{k.note}</small>
+                        </li>
+                      {/each}
+                    </ol>
+                    <section class="s1-excl" class:has={suitFound.some((c) => !c.exclusion?.checked) || suitProblems.length > 0}>
                       <h3>{t('Exclusion reasons')}</h3>
-                      <ul class="env-list">
-                        {#each suitProblems as i (i.id)}<li class="high"><strong>{t('Site checklist')}</strong> · {checklistLabel(i.id)}{#if i.note}: {i.note}{/if} – {t('problem')}</li>{/each}
+                      <ul>
+                        {#each suitProblems as i (i.id)}<li class="high"><strong>{checklistLabel(i.id)}</strong> – {t('problem in the site checklist')}</li>{/each}
                         {#each suitFound as c (c.id)}
-                          <li class:high={!c.exclusion?.checked}><strong>{criterionLabel(c.id)}</strong> · {exclusionText(c)} – {c.exclusion?.checked ? (c.exclusion.checkedBy ? t('checked by {name} on {date}', { name: c.exclusion.checkedBy, date: suitDate(c.exclusion.checkedAt) }) : t('checked on {date}', { date: suitDate(c.exclusion.checkedAt) })) : t('not checked')}</li>
+                          <li class:high={!c.exclusion?.checked}><strong>{criterionLabel(c.id)}</strong>: {exclusionText(c)} – {c.exclusion?.checked ? t('checked') : t('not checked')}</li>
                         {/each}
-                        {#each suitMissing as c (c.id)}<li class="st">{t('{name} is missing', { name: criterionLabel(c.id) })} – {t('open')}</li>{/each}
-                        {#if !suitProblems.length && !suitFound.length && !suitMissing.length}<li class="st">{t('No exclusion reason found in the available data.')}</li>{/if}
+                        {#each suitMissing as c (c.id)}<li>{t('{name} is missing', { name: missingInfoLabel(c.id) })} – {t('open')}</li>{/each}
+                        {#each suitListBlocks as i (i.id)}<li>{checklistLabel(i.id)} – {t('open')}</li>{/each}
+                        {#if !suitProblems.length && !suitFound.length && !suitMissing.length && !suitListBlocks.length}<li>{t('No exclusion reason found in the available data.')}</li>{/if}
                       </ul>
                     </section>
-                    <section class="blk">
-                      <h3>{t('Site checklist')}<span class="aside">{t('{n} checked, {m} open', { n: suitChecked, m: suitOpen.length })}</span></h3>
-                      {#if suitOpen.length}
-                        <p class="hint small"><strong>{t('Open')}:</strong> {suitOpen.map((i) => checklistLabel(i.id)).join(', ')}</p>
-                      {:else}
-                        <p class="hint small">{t('All checklist items are dealt with.')}</p>
-                      {/if}
-                      {#each (suitData.checklist ?? []).filter((i) => i.status !== 'open' && i.note) as i (i.id)}
-                        <p class="hint small">{checklistLabel(i.id)} ({checklistStatusLabel(i.status)}): {i.note}</p>
-                      {/each}
-                    </section>
-                    {#if suitMarket.length}
-                      <section class="blk suit-mk" data-testid="report-suitability-market">
-                        <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
-                        <table class="tbl mk-tbl">
-                          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">{suitMkDistrict ? (suitData.market?.area?.cityDistrict ? t('City') : t('County')) : '10 km'}</th></tr></thead>
-                          <tbody>
-                            {#each suitMarket as f (f.id)}
-                              <tr class:none={!!f.missing}>
-                                <td>{marketLabel(f.id)}<small class="u">{marketUnit(f)}</small></td>
-                                {#if f.missing}
-                                  <td class="r miss" colspan="3">{marketValue(f)}</td>
-                                {:else}
-                                  <td class="r">{marketPlain(f, f.value)}</td>
-                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
-                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, suitMkDistrict ? 'district' : 'region'))}</td>
-                                {/if}
-                              </tr>
-                            {/each}
-                          </tbody>
-                        </table>
-                        <p class="hint mk-note">{t('Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.', { v: formatNumber(suitRentDe ?? 7.28, 2) })}</p>
-                        {#if suitMkInkar}<p class="hint mk-note">{suitMkInkar}</p>{/if}
-                      </section>
+                  </section>
+                </div>
+              {:else if pg.key === 'suit-location' && suit}
+                <!-- Blatt 2: kleiner Erreichbarkeitsplan, je Teilbereich die drei wichtigsten Kriterien -->
+                <div class="p-body s2" data-testid="report-suitability-location">
+                  <section class="s2-map" style:width="{SUIT_MAP_W}px">
+                    <div class="s2-frame">
+                      {#if suitReach}{@html suitReach.svg}{:else}<p class="hint">{siteMapReady ? t('Drawing the plan…') : t('No location plan for this project yet.')}</p>{/if}
+                    </div>
+                    {#if suitReach}
+                      <ul class="s2-legend">
+                        {#each suitReach.legend as l (l.label)}
+                          <li><i class="sym {l.sym}" style:--c={l.color}></i>{l.label}</li>
+                        {/each}
+                        {#if suitReach.scale}<li class="s2-scale">{suitReach.scale}</li>{/if}
+                      </ul>
                     {/if}
-                    <section class="blk">
-                      <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
-                      <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
-                      <p class="hint small suit-src">{t('Sources')}: {suitSources.join(' · ')}</p>
-                    </section>
-                  </div>
+                  </section>
+                  <section class="s2-side">
+                    {#each suitTop as x (x.a.id)}
+                      <div class="s2-group">
+                        <h3>{subAreaLabel(x.a.id)}<span class="s2-sub"><b>{x.a.score ?? '–'}</b> / 100</span></h3>
+                        <ul class="s2-crits">
+                          {#each x.crits as c (c.id)}
+                            {@const d = c.sides ? t('loud side / quiet side') : criterionDetail(c)}
+                            {@const v = criterionValue(c)}
+                            <li>
+                              <span class="s2-cn">{criterionLabel(c.id)}</span>
+                              <span class="s2-cv" class:num={/\d/.test(v)}>{v}</span>
+                              {#if d}<small>{d}</small>{/if}
+                            </li>
+                          {/each}
+                          {#if !x.crits.length}<li class="hint">{t('No data yet.')}</li>{/if}
+                        </ul>
+                      </div>
+                    {/each}
+                    <p class="hint small">{t('The three criteria with the highest weight in the profile; all criteria in the annex.')}</p>
+                  </section>
+                </div>
+              {:else if pg.key === 'suit-risks' && suit && suitData}
+                <!-- Blatt 3: Risiken mit Status, Planungsrecht in einem Satz, Mietvergleich -->
+                <div class="p-body s3" data-testid="report-suitability-risks">
+                  <section class="s3-risks">
+                    <h3>{subAreaLabel('risks')}</h3>
+                    <ul class="s3-list">
+                      {#each suitRisks as r (r.c.id)}
+                        <li class="s3-row {r.status}" class:excl={r.exclusion && r.status === 'found'}>
+                          <span class="s3-name">{criterionLabel(r.c.id)}</span>
+                          <span class="s3-st">{riskStatusLabel(r.status, !!r.c.exclusion)}</span>
+                          {#if r.text}<small>{r.text}</small>{/if}
+                        </li>
+                      {/each}
+                    </ul>
+                    <p class="s3-check">
+                      <strong>{t('Site checklist')}</strong>
+                      {t('{n} checked, {m} open', { n: suitCounts.checked, m: suitCounts.open })}{#if suitCounts.problem} · <span class="s3-problem">{t('{n} with a problem', { n: suitCounts.problem })}</span>{/if}
+                    </p>
+                  </section>
+                  <section class="s3-side">
+                    <div class="s3-block">
+                      <h3>{subAreaLabel('planning')}</h3>
+                      <p class="s3-sentence">{suitPlanning || t('No planning law information yet.')}</p>
+                      <p class="hint small">{t('hint from the site analysis, not an official statement')}</p>
+                    </div>
+                    <div class="s3-block" data-testid="report-suitability-market">
+                      <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
+                      {#if suitRent}
+                        {@const max = barMax(suitRent.bars)}
+                        <p class="s-label">{marketLabel('rent')} · {marketUnit(suitRent.figure)}</p>
+                        <ul class="s3-bars">
+                          {#each suitRent.bars as b (b.level)}
+                            <li class={b.level}><span>{b.label}</span><span class="s-bar"><i style:width="{(b.value / max) * 100}%"></i></span><b>{marketPlain(suitRent.figure, b.value)}</b></li>
+                          {/each}
+                        </ul>
+                      {/if}
+                      {#if suitVacancy}
+                        {@const max = barMax(suitVacancy.bars)}
+                        <p class="s-label">{marketLabel('vacancy')} · {marketUnit(suitVacancy.figure)}</p>
+                        <ul class="s3-bars">
+                          {#each suitVacancy.bars as b (b.level)}
+                            <li class={b.level}><span>{b.label}</span><span class="s-bar"><i style:width="{(b.value / max) * 100}%"></i></span><b>{marketPlain(suitVacancy.figure, b.value)}</b></li>
+                          {/each}
+                        </ul>
+                      {/if}
+                      {#if suitOffer}
+                        <p class="s3-offer">{suitOfferText}</p>
+                      {/if}
+                      {#if !suitRent && !suitVacancy}<p class="hint">{t('No market figures for this site.')}</p>{/if}
+                    </div>
+                  </section>
+                </div>
+              {:else if pg.key === 'suit-annex' && suit}
+                <!-- Anhang 1: vollständige Kriterientabelle -->
+                <div class="p-body sa" data-testid="report-suitability-annex">
+                  {#each suitCols as col, ci (ci)}
+                    <table class="tbl sa-tbl">
+                      <thead><tr><th>{t('Criterion')}</th><th class="r">{t('Weight')}</th><th class="r">{t('Value')}</th><th class="r">{t('Points')}</th></tr></thead>
+                      <tbody>
+                        {#each col as a (a.id)}
+                          <tr class="grp-row"><td colspan="4">{subAreaLabel(a.id)}<span class="sa-w">{t('weight {n}', { n: a.weight })} · {t('Data {pct}', { pct: suitPct(a.dataBasis) })}</span></td></tr>
+                          {#each a.criteria as c (c.id)}
+                            <tr class:none={c.score === null}>
+                              <td>{criterionLabel(c.id)}</td>
+                              <td class="r">{c.weight}</td>
+                              <td class="r v" class:excl={c.exclusion?.kind === 'found' && !c.exclusion.checked}>{criterionValue(c)}</td>
+                              <td class="r">{suitPts(c)}</td>
+                            </tr>
+                          {/each}
+                        {/each}
+                      </tbody>
+                    </table>
+                  {/each}
+                </div>
+              {:else if pg.key === 'suit-annex-market' && suit && suitData}
+                <!-- Anhang 2: Prüfliste, Gewichte und Prüfvermerke, Markt-Kennzahlen -->
+                <div class="p-body sa">
+                  <section class="sa-col">
+                    <h3>{t('Site checklist')}<span class="aside">{t('{n} checked, {m} open', { n: suitCounts.checked, m: suitCounts.open })}</span></h3>
+                    <table class="tbl sa-tbl">
+                      <tbody>
+                        {#each suitList as i (i.id)}
+                          <tr>
+                            <td>{checklistLabel(i.id)}{#if i.note}<small class="sa-note">{i.note}</small>{/if}</td>
+                            <td class="r st" class:excl={i.status === 'problem'}>{checklistStatusLabel(i.status)}</td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    <h3 class="sa-h">{t('Weights')}{#if suit.customWeights}<span class="s-pill">{t('adjusted weighting')}</span>{/if}</h3>
+                    <table class="tbl sa-tbl">
+                      <tbody>
+                        {#each suit.subAreas as a (a.id)}
+                          <tr><td>{subAreaLabel(a.id)}</td><td class="r">{a.weight}{#if a.weight !== a.defaultWeight}<small class="sa-note">{t('standard {n}', { n: a.defaultWeight })}</small>{/if}</td></tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
+                    {#if suitFound.length}
+                      <h3 class="sa-h">{t('Exclusion reasons')}</h3>
+                      <ul class="sa-list">
+                        {#each suitFound as c (c.id)}<li class:excl={!c.exclusion?.checked}><strong>{criterionLabel(c.id)}</strong> · {exclusionText(c)} – {suitChecked(c)}</li>{/each}
+                      </ul>
+                    {/if}
+                  </section>
+                  <section class="sa-col">
+                    <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
+                    {#if suitMkGrid.length}
+                      <table class="tbl sa-tbl">
+                        <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">{suitMkArea === 'district' ? (suitData.market?.area?.cityDistrict ? t('City') : t('County')) : '10 km'}</th><th class="r">{t('Germany')}</th></tr></thead>
+                        <tbody>
+                          {#each suitMkGrid as f (f.id)}
+                            <tr class:none={!!f.missing}>
+                              <td>{marketLabel(f.id)}<small class="sa-unit">{marketUnit(f)}</small></td>
+                              {#if f.missing}
+                                <td class="r miss" colspan="4">{marketValue(f)}</td>
+                              {:else}
+                                <td class="r">{marketPlain(f, f.value)}</td>
+                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
+                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, suitMkArea))}</td>
+                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'germany'))}</td>
+                              {/if}
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                    {/if}
+                    {#if suitMkDistrictRows.length}
+                      <h3 class="sa-h">{suitData.market?.area?.district ? t('County {name} (INKAR)', { name: suitData.market.area.district.name }) : t('County (INKAR)')}</h3>
+                      <table class="tbl sa-tbl">
+                        <thead><tr><th></th><th class="r">{suitData.market?.area?.cityDistrict ? t('City') : t('County')}</th><th class="r">{t('Germany')}</th><th class="r">{t('Year')}</th></tr></thead>
+                        <tbody>
+                          {#each suitMkDistrictRows as f (f.id)}
+                            <tr class:none={!!f.missing}>
+                              <td>{marketLabel(f.id)}<small class="sa-unit">{marketUnit(f)}</small></td>
+                              {#if f.missing}
+                                <td class="r miss" colspan="3">{marketValue(f)}</td>
+                              {:else}
+                                <td class="r">{marketPlain(f, f.value)}</td>
+                                <td class="r">{marketPlain(f, marketCompare(f, 'germany'))}</td>
+                                <td class="r">{marketVintage(f)}</td>
+                              {/if}
+                            </tr>
+                          {/each}
+                        </tbody>
+                      </table>
+                    {/if}
+                    {#if suitData.market}<p class="hint small">{marketAreaText(suitData.market)}</p>{/if}
+                    <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
+                  </section>
+                </div>
+              {:else if pg.key === 'suit-annex-sources' && suit}
+                <!-- Anhang 3: alle Quellen mit Stand, Urhebervermerk und Lizenz -->
+                <div class="p-body sa">
+                  <ol class="sa-src">
+                    {#each suitAnnexSources as s (s.name)}<li><strong>{s.name}</strong>{#if s.detail}<span>{s.detail}</span>{/if}</li>{/each}
+                  </ol>
                 </div>
               {:else if pg.key === 'env' && envBuilding}
                 <div class="p-body env" data-testid="report-environment">
@@ -944,7 +1227,7 @@
                 </div>
               {/if}
 
-              {@render pageFoot(pg.key)}
+              {#if isSuit(pg.key)}{@render suitFoot(pg.key)}{:else}{@render pageFoot(pg.key)}{/if}
             </article>
             {/if}
           </div>
@@ -1494,192 +1777,628 @@
     margin-right: 6px;
   }
 
-  /* Blatt Eignungsprofil (Dok. 60): Gesamtnote, Teilnoten als Balken in Tinte (keine Ampel), Kriterien kompakt, rechts Ausschluss,
-     Prüfliste, Hinweis und Quellen; Rot nur für Ausschlussgründe */
-  .p-body.suit {
-    gap: 36px;
+  /* Eignungsprofil (Konzept 61 §6): drei Blätter + Anhang in Designsystem D – eine Aussage als Überschrift, viel Weißraum, Zahlen in
+     DM Mono, Balken in Tinte auf Segmentgrau (keine Ampel), Rot nur für Ausschlussgründe und Probleme der Prüfliste */
+  .s-head {
+    align-items: flex-end;
   }
-  .suit-main {
+  .s-titles {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 6px;
   }
-  .suit-total {
-    display: flex;
-    flex-wrap: wrap;
+  .s-kicker {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tinte-2);
+    letter-spacing: 0.01em;
+  }
+  .s-head h2 {
+    font-size: 32px;
+    color: var(--tinte);
+  }
+  .s-head .p-no {
+    align-self: flex-end;
+    padding-bottom: 6px;
+  }
+  .s-foot {
     align-items: baseline;
-    gap: 4px 12px;
-    padding: 12px 16px;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: 8px;
   }
-  .suit-prof {
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--tinte);
+  .s-credits {
+    font-size: 11px;
+    line-height: 1.35;
   }
-  .suit-score {
-    font: 500 40px/1 var(--font-family-mono);
-    color: var(--tinte);
+  .s-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tinte-2);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
   }
-  .suit-custom {
+  .s-pill {
+    display: inline-block;
     padding: 2px 10px;
-    border: 1px solid var(--ui-line-strong);
+    border: 1px solid var(--grey-300);
     border-radius: 999px;
     font-size: 13px;
+    font-weight: 500;
     color: var(--tinte-2);
+    text-transform: none;
+    letter-spacing: 0;
   }
-  .suit-data {
-    margin-left: auto;
-    font: 400 13px/1.3 var(--font-family-mono);
-    color: var(--ui-text-2);
-  }
-  .suit-reason {
-    flex-basis: 100%;
-    font-size: 14px;
-    color: var(--tinte-2);
-  }
-  .suit-areas {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .suit-area {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr) 44px 150px;
-    align-items: center;
-    gap: 14px;
-    font-size: 15px;
-  }
-  .sa-name small {
-    margin-left: 8px;
-    font: 400 12px/1 var(--font-family-mono);
-    color: var(--ui-text-2);
-  }
-  .sa-bar {
+  .s-bar {
     height: 10px;
     border-radius: 5px;
     background: var(--segment);
     overflow: hidden;
   }
-  .sa-bar i {
+  .s-bar i {
     display: block;
     height: 100%;
     background: var(--tinte);
     border-radius: 5px;
   }
-  .sa-score {
-    font: 500 20px/1 var(--font-family-mono);
+  .num {
+    font-family: var(--font-family-mono);
+  }
+
+  /* Blatt 1: Übersicht */
+  .p-body.s1 {
+    padding-top: 44px;
+    gap: 72px;
+  }
+  .s1-score {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  .s1-total {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .s1-num {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    color: var(--tinte);
+  }
+  .s1-num b {
+    font: 500 168px/0.9 var(--font-family-mono);
+    letter-spacing: -0.04em;
+  }
+  .s1-num small {
+    font: 400 28px/1 var(--font-family-mono);
+    color: var(--tinte-2);
+  }
+  .s1-blocked {
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--tinte);
+    max-width: 640px;
+  }
+  .s1-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 15px;
+    color: var(--tinte-2);
+  }
+  .s1-meta b {
+    font: 500 15px/1 var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .s1-areas {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .s1-area {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px;
+    grid-template-rows: auto 12px;
+    column-gap: 16px;
+    row-gap: 8px;
+    align-items: baseline;
+  }
+  .s1-an {
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  .s1-an small {
+    margin-left: 10px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ui-text-3);
+  }
+  .s1-as {
+    font: 500 28px/1 var(--font-family-mono);
     text-align: right;
     color: var(--tinte);
   }
-  .sa-data {
-    font: 400 12px/1.3 var(--font-family-mono);
-    color: var(--ui-text-2);
+  .s1-area .s-bar {
+    grid-column: 1 / -1;
+    height: 12px;
+    border-radius: 6px;
   }
-  .suit-area.prov .sa-name,
-  .suit-area.prov .sa-score {
+  .s1-area.prov .s1-an,
+  .s1-area.prov .s1-as {
     color: var(--ui-text-3);
   }
-  .suit-area.prov .sa-bar i {
+  .s1-area.prov .s-bar i {
     background: var(--kipp-aus);
   }
-  .suit-tbls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 28px;
-    align-items: start;
-    min-height: 0;
+  .s1-side {
+    width: 560px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
   }
-  /* Stufe 3 brachte vier Zeilen dazu: feste Spalten (Kriterium breit, Punkte schmal), Werte dürfen umbrechen, damit beide Spalten auf das Blatt passen */
-  .suit-tbl {
-    font-size: 10.5px;
-    width: 100%;
-    table-layout: fixed;
+  .s1-keys {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
   }
-  .tbl.suit-tbl td,
-  .tbl.suit-tbl th {
-    padding: 1px 8px 1px 0;
+  .s1-key {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 20px;
+    border-left: 3px solid var(--grey-300);
   }
-  .tbl.suit-tbl td:first-child,
-  .tbl.suit-tbl th:first-child {
-    width: 58%;
+  .s1-key.plus {
+    border-left-color: var(--green-500);
   }
-  .tbl.suit-tbl .grp-row td {
-    width: auto;
+  .s1-key.weakness {
+    border-left-color: var(--v-400);
   }
-  .tbl.suit-tbl .r {
-    text-align: right;
+  .s1-key.check {
+    border-left-color: var(--tinte);
+  }
+  .s1-key.problem {
+    border-left-color: var(--ui-danger);
+  }
+  .s1-key strong {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--tinte);
+  }
+  .s1-kv {
+    font-size: 18px;
+    line-height: 1.35;
+    color: var(--tinte);
+  }
+  .s1-kv.num {
     font-family: var(--font-family-mono);
-    font-size: 10px;
   }
-  .tbl.suit-tbl td.r:last-child,
-  .tbl.suit-tbl th.r:last-child {
-    width: 15%;
-    white-space: nowrap;
-    padding-right: 0;
+  .s1-key small {
+    font-size: 14px;
+    color: var(--tinte-2);
   }
-  .suit-tbl .grp-row td {
-    padding-top: 8px;
+  .s1-excl {
+    padding: 20px 24px;
+    border: 1px solid var(--grey-300);
+    border-radius: 10px;
+  }
+  .s1-excl.has {
+    border-color: var(--ui-danger);
+  }
+  .s1-excl h3 {
+    margin-bottom: 10px;
+  }
+  .s1-excl ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 15px;
+    color: var(--tinte-2);
+  }
+  .s1-excl li.high,
+  .s1-excl li.high strong {
+    color: var(--ui-danger);
+  }
+  .s1-excl strong {
+    color: var(--tinte);
     font-weight: 600;
   }
-  .suit-tbl .w {
-    margin-left: 6px;
-    font: 400 10.5px/1 var(--font-family-mono);
-    color: var(--ui-text-3);
+
+  /* Blatt 2: Lage und Umwelt */
+  .p-body.s2 {
+    padding-top: 28px;
+    gap: 56px;
   }
-  .suit-tbl tr.none td {
-    color: var(--ui-text-3);
+  .s2-map {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
   }
-  .suit-tbl td.excl {
-    color: var(--ui-danger, #a33a3a);
+  .s2-frame {
+    flex: 1;
+    min-height: 0;
+    max-height: 690px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--linie);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--grey-50);
   }
-  /* .hint.small setzt 13px – erst mit drei Klassen greift die kleinere Schrift (vorher lief die Quellenliste so über das Blatt) */
-  .hint.small.suit-src {
-    font-size: 10.5px;
-    line-height: 1.35;
+  .s2-frame :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
-  /* Markt (Entscheidung D): Kennzahlen ohne Note; Zahlen ohne Einheit (Einheit klein am Namen), Zeilen eng wie die Kriterientabelle */
-  .side > .blk.suit-mk {
+  .s2-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 13px;
+    color: var(--tinte-2);
+  }
+  .s2-legend li {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
   }
-  .mk-tbl {
-    width: 100%;
-    font-size: 11px;
+  .s2-legend .sym {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+  }
+  .s2-legend .sym.plot {
+    background: var(--c);
+    border-radius: 2px;
+  }
+  .s2-legend .sym.iso {
+    height: 0;
+    width: 22px;
+    border-top: 2px dashed var(--c);
+  }
+  .s2-legend .sym.pin {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2.5px solid var(--c);
+    background: #fff;
+    box-sizing: border-box;
+  }
+  .s2-legend .s2-scale {
+    margin-left: auto;
+    font-family: var(--font-family-mono);
+  }
+  .s2-side {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  .s2-group h3 {
+    font-size: 20px;
+    margin-bottom: 14px;
+    align-items: baseline;
+  }
+  .s2-sub {
+    margin-left: auto;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--tinte-2);
+  }
+  .s2-sub b {
+    font: 500 22px/1 var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .s2-crits {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .s2-crits li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .s2-crits li:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .s2-cn {
+    font-size: 15px;
+    color: var(--tinte-2);
+  }
+  .s2-cv {
+    font-size: 20px;
+    font-weight: 600;
     line-height: 1.3;
+    color: var(--tinte);
   }
-  .tbl.mk-tbl td,
-  .tbl.mk-tbl th {
-    padding: 1px 0 1px 8px;
+  .s2-cv.num {
+    font: 500 22px/1.3 var(--font-family-mono);
   }
-  .tbl.mk-tbl td:first-child,
-  .tbl.mk-tbl th:first-child {
-    padding-left: 0;
+  .s2-crits small {
+    font-size: 13px;
+    color: var(--ui-text-3);
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
-  .tbl.mk-tbl .r {
+
+  /* Blatt 3: Risiken, Recht, Markt */
+  .p-body.s3 {
+    padding-top: 32px;
+    gap: 72px;
+  }
+  .s3-risks {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .s3-risks h3,
+  .s3-block h3 {
+    font-size: 20px;
+    margin-bottom: 10px;
+  }
+  .s3-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .s3-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--linie-2);
+    align-items: baseline;
+  }
+  .s3-name {
+    font-size: 16px;
+    color: var(--tinte);
+  }
+  .s3-st {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tinte-2);
+  }
+  .s3-row small {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    color: var(--tinte-2);
+  }
+  .s3-row.ok .s3-name,
+  .s3-row.ok .s3-st {
+    color: var(--ui-text-3);
+    font-weight: 400;
+  }
+  .s3-row.found .s3-st {
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .s3-row.excl .s3-name,
+  .s3-row.excl .s3-st,
+  .s3-row.excl small {
+    color: var(--ui-danger);
+  }
+  .s3-row.excl .s3-name {
+    font-weight: 600;
+  }
+  .s3-check {
+    margin: 14px 0 0;
+    font-size: 15px;
+    color: var(--tinte-2);
+  }
+  .s3-check strong {
+    color: var(--tinte);
+    margin-right: 8px;
+  }
+  .s3-problem {
+    color: var(--ui-danger);
+  }
+  .s3-side {
+    width: 600px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  .s3-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .s3-block h3 .aside {
+    font-size: 13px;
+  }
+  .s3-sentence {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.35;
+    color: var(--tinte);
+  }
+  .s3-offer {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--tinte-2);
+  }
+  .s3-block .s-label {
+    margin: 8px 0 0;
+  }
+  .s3-bars {
+    list-style: none;
+    margin: 0 0 6px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .s3-bars li {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr) 72px;
+    align-items: center;
+    gap: 14px;
+    font-size: 15px;
+    color: var(--tinte-2);
+  }
+  .s3-bars b {
+    font: 500 18px/1 var(--font-family-mono);
+    text-align: right;
+    color: var(--tinte);
+  }
+  .s3-bars .s-bar {
+    height: 14px;
+    border-radius: 3px;
+  }
+  .s3-bars .s-bar i {
+    border-radius: 3px;
+    background: var(--grey-400);
+  }
+  .s3-bars li.plot .s-bar i,
+  .s3-bars li.km .s-bar i {
+    background: var(--tinte);
+  }
+  /* Bezugswert Deutschland: helles Grün statt Lila (Lila gehört dem Grundstück) */
+  .s3-bars li.germany .s-bar i {
+    background: var(--green-300);
+  }
+
+  /* Anhang: Kriterien, Prüfliste/Gewichte/Markt, Quellen */
+  .p-body.sa {
+    gap: 48px;
+    padding-top: 26px;
+  }
+  .sa-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sa-h {
+    margin-top: 14px;
+  }
+  .sa-tbl {
+    flex: 1;
+    width: 100%;
+    font-size: 13px;
+    align-self: flex-start;
+  }
+  .sa-col .sa-tbl {
+    flex: none;
+  }
+  .tbl.sa-tbl td,
+  .tbl.sa-tbl th {
+    padding: 3px 10px 3px 0;
+  }
+  .tbl.sa-tbl .r {
     text-align: right;
     font-family: var(--font-family-mono);
-    font-size: 10.5px;
+    font-size: 12.5px;
     white-space: nowrap;
   }
-  .tbl.mk-tbl td.miss {
+  .tbl.sa-tbl td.v {
+    white-space: normal;
+    max-width: 230px;
+  }
+  .tbl.sa-tbl td.r:last-child,
+  .tbl.sa-tbl th.r:last-child {
+    padding-right: 0;
+  }
+  .tbl.sa-tbl td.st {
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .tbl.sa-tbl td:first-child {
+    text-align: left;
+  }
+  .tbl.sa-tbl td.miss {
     font-family: inherit;
     white-space: normal;
     color: var(--ui-text-3);
   }
-  .mk-tbl .u {
+  .sa-tbl .grp-row td {
+    padding-top: 12px;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .sa-w {
+    margin-left: 10px;
+    font: 400 12px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+  }
+  .sa-tbl tr.none td {
+    color: var(--ui-text-3);
+  }
+  .sa-tbl .excl,
+  .sa-list .excl {
+    color: var(--ui-danger);
+  }
+  .sa-note {
+    display: block;
+    font-size: 12px;
+    color: var(--ui-text-3);
+  }
+  .sa-unit {
     margin-left: 6px;
-    font: 400 10px/1 var(--font-family-mono);
+    font: 400 11px/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
-  .mk-tbl tr.none td:first-child {
-    color: var(--ui-text-3);
+  .sa-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: var(--tinte-2);
   }
-  .mk-note {
-    font-size: 10.5px;
-    line-height: 1.35;
+  .sa-src {
+    margin: 0;
+    padding-left: 22px;
+    columns: 2;
+    column-gap: 48px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--tinte-2);
+  }
+  .sa-src li {
+    break-inside: avoid;
+    margin-bottom: 8px;
+  }
+  .sa-src strong {
+    display: block;
+    color: var(--tinte);
+    font-weight: 500;
+  }
+  .sa-src span {
+    display: block;
+    word-break: break-word;
   }
 
   /* Blatt Umwelt */

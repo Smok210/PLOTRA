@@ -19,6 +19,7 @@ import { CONTRACTS, DEFAULT_MARKETING_CONSENT, DEFAULT_USER_SETTINGS } from '../
 import { getUser, getUserByEmail, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256, sixDigitCode } from '../lib/ids.js';
+import { WORK_MODES } from '../lib/modes.js';
 import { lowercaseEmail, parse, sanitizedName, securePassword, sixDigit } from '../lib/validate.js';
 import { mails, sendMail } from '../lib/mail.js';
 import { freeCreditPeriod } from '../lib/credits.js';
@@ -100,6 +101,8 @@ export function authRouter(ctx: Ctx): Router {
         personalizedEmailsOptIn: z.boolean().optional(),
         phone: z.string().max(40).optional(),
         utmParameters: z.record(z.string(), z.string()).optional(),
+        /** Arbeitsmodus aus „Womit starten Sie?“ (Dok. 61 §3.2) */
+        mode: z.enum(WORK_MODES).optional(),
       }),
       req.body,
     );
@@ -127,7 +130,7 @@ export function authRouter(ctx: Ctx): Router {
         body.utmParameters ? toJson(body.utmParameters) : null,
         sha256(code),
         Date.now() + CODE_TTL_MS,
-        toJson(DEFAULT_USER_SETTINGS),
+        toJson(body.mode ? { ...DEFAULT_USER_SETTINGS, mode: body.mode } : DEFAULT_USER_SETTINGS),
         toJson({
           ...DEFAULT_MARKETING_CONSENT,
           newsletterOptIn: body.addToNewsletter,

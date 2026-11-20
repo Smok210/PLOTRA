@@ -1,3 +1,5 @@
+import type { WorkMode } from './modes/presets';
+import type { ProjectFigures } from './modes/overviewColumns';
 // Datenmodell (Feldnamen exakt wie in der API).
 // Bewusst lokal definiert (keine Build-Abhängigkeit zu @plotra/engine), aber feldkompatibel.
 
@@ -248,6 +250,12 @@ export interface Project {
   lastEvaluationId?: string;
   evaluations?: { _id: string; name?: string }[];
   defaultEvaluationId?: string;
+  /** Arbeitsmodus am Projekt (Dok. 61); null = Modus des Erstellers */
+  mode?: WorkMode | null;
+  /** wirksamer Modus (am Projekt oder vom Ersteller) */
+  effectiveMode?: WorkMode;
+  /** Kennwerte der Projektübersicht (nur in der Projektliste) */
+  figures?: ProjectFigures | null;
   [k: string]: unknown;
 }
 
@@ -260,6 +268,8 @@ export interface User {
   createdAt?: string;
   ssoProviders?: string[];
   hasPassword?: boolean;
+  /** Vorauswahl des Arbeitsmodus aus der Rolle (solange settings.mode fehlt) */
+  suggestedMode?: WorkMode;
   [k: string]: unknown;
 }
 
@@ -276,6 +286,8 @@ export interface UserSettings {
   learning?: 'on' | 'office' | 'off';
   /** Kartenebenen im Hintergrund vorladen (Dok. 56 §3): 'all' Standard, 'onDemand' erst beim Einschalten */
   preloadLayers?: 'all' | 'onDemand';
+  /** Arbeitsmodus (Dok. 61): fehlt = noch nicht gewählt (einmalige Auswahl beim nächsten Start) */
+  mode?: WorkMode;
 }
 
 export type AgentMode = 'read-only' | 'ask-for-approval' | 'accept-edits';

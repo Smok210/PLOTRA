@@ -13,6 +13,7 @@ import {
 import { boundsCenter, centroid, outerRing, round, toLocal, type LonLat, type Point2 } from './geo.js';
 import { nowIso, objectId } from './ids.js';
 import { accessFor, type ProjectRow } from './permissions.js';
+import { effectiveProjectMode, modeFromRole } from './modes.js';
 
 /* ---------------- users ---------------- */
 
@@ -58,6 +59,8 @@ export function userToJson(ctx: Ctx, u: UserRow) {
     hasPassword: !!u.password_hash,
     authProviders: [{ provider: 'local' }],
     settings: userSettings(u),
+    /** Arbeitsmodus-Vorauswahl aus der Rolle (Dok. 61 §3.2) für die einmalige Auswahl, solange settings.mode fehlt */
+    suggestedMode: modeFromRole(u.job_title),
     credits: getCredits(ctx, u.id),
     createdAt: u.created_at,
     updatedAt: u.updated_at,
@@ -160,6 +163,10 @@ export function projectToJson(ctx: Ctx, p: ProjectRow, userId: string | null, op
     thumbnail: p.thumbnail ?? null,
     zoomedThumbnail: p.zoomed_thumbnail ?? null,
     imageOverlays: fromJson(p.image_overlays, [] as unknown[]),
+    /** Arbeitsmodus am Projekt (Dok. 61 §4); null = Modus des Erstellers */
+    mode: p.mode ?? null,
+    /** wirksamer Modus: am Projekt gesetzt, sonst der des Erstellers */
+    effectiveMode: effectiveProjectMode(p.mode, getUser(ctx, p.creator_id)),
   };
 }
 
