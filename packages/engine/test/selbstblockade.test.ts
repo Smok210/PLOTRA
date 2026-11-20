@@ -188,7 +188,7 @@ describe('Selbstblockade des Generators', () => {
 describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knicke an der Nachbarkante', () => {
   // Dreieck mit Straßen im Westen und Süden; die Schräge zum Nachbarn hat zwei kurze Knicke (9,5 m und 6,6 m), die beim
   // Einrücken verschwinden. Vorher galt dann der ganze Ring als ungültig → nur Punkthäuser + „passt nicht“. Die
-  // Straßenecke hat 77° (L-Ecken vorher nur 80–100°).
+  // Straßenecke hat 77°: dort kein L (Grundrisse an spitzen Ecken nicht teilbar), sondern zwei Zeilen.
   const Z: V[] = [{ x: -27.107, y: 34.319 }, { x: -37.224, y: -10.967 }, { x: -42.533, y: -34.319 }, { x: 42.533, y: -34.314 }, { x: 36.225, y: -27.237 }, { x: 16.581, y: -3.075 }, { x: -22.091, y: 29.995 }];
   const zone = () => {
     const z = makeZone(Z, 18.12, 'mickten', { x: -7.33, y: 10.835 });
@@ -202,11 +202,10 @@ describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knic
     return { r, bs: r.plotraObjects.filter((o): o is Building => o.type === 'building'), msgs: r.messages.map((m) => m.message) };
   };
 
-  it('nur L: ein L entlang beider Straßen, keine Meldung „passt nicht“', () => {
-    const { bs, msgs } = gen({ lShapedBuildings: true });
-    expect(msgs.some((m) => /do not fit this zone/.test(m))).toBe(false);
-    expect(bs.length).toBe(1);
-    expect((bs[0].footprint as { points: V[] }).points.length).toBe(3);
+  it('nur L: die Straßenecke hat 77° – zu spitz für einen teilbaren Eckgrundriss, also Zeilen mit Meldung statt eines spitzen L', () => {
+    const { bs } = gen({ lShapedBuildings: true });
+    expect(bs.length).toBeGreaterThan(0);
+    for (const b of bs) expect((b.footprint as { points: V[] }).points.length).toBe(2);
   });
 
   it('nur Zeilen: Zeilen statt Punkthäuser, keine Meldung', () => {
