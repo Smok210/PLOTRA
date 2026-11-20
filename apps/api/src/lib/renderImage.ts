@@ -102,6 +102,11 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   lines.push(`Atmosphere: ${WEATHER[p.weather ?? 'partlyCloudy'] ?? WEATHER.partlyCloudy}${when ? `, ${when}` : ''}.`);
   lines.push(p.showPeopleAndCars === false ? 'No people and no cars.' : 'Add a few people on the paths and some parked or passing cars, to scale.');
   if (p.notes?.trim()) lines.push(`Designer notes (follow them): ${p.notes.trim()}`);
+  lines.push(
+    'IMPORTANT: the colours are only a code. The result must not contain any of the flat code colours: no pure red, blue, green, yellow or grey ' +
+      'shapes, dots or blobs may remain – every coded area becomes a real material (blue areas = realistic existing buildings with windows and roofs, ' +
+      'green dots = real trees, grey = real paving or asphalt).',
+  );
   lines.push('No text, labels, logos or watermarks in the image.');
   return lines.join('\n');
 }

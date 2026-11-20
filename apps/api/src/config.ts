@@ -143,7 +143,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
     geminiApiKey: env.GEMINI_API_KEY || readEnvLocal('GEMINI_API_KEY') || null,
-    geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image',
+    geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-3-pro-image-preview',
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
     floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),
