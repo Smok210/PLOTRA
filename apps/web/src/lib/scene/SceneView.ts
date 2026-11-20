@@ -528,7 +528,7 @@ export class SceneView {
       this.raf = requestAnimationFrame(loop);
       const changed = this.walk ? this.walkStep() : this.controls.update();
       if (changed || this.dirty) this.updateSurroundFade();
-      if (this.google) this.google.update(this.camera, this.renderer);
+      if (this.google && this.google.update(this.camera, this.renderer)) this.dirty = true;
       if (this.relief) this.reliefPass();
       if (this.heightLabels.visible && (changed || this.heightLabelsDirty)) {
         this.heightLabelsDirty = false;
