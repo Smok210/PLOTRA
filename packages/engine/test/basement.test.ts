@@ -89,3 +89,36 @@ describe('ohne Tiefgarage unverändert', () => {
     expect(r.result.messages.some((m) => /cellar zone/.test(m.message))).toBe(false);
   });
 });
+
+describe('Stellplatzbedarf nach Ortsrecht im Generator', () => {
+  const base = { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } };
+  const required = (r: ReturnType<typeof run>) => Number(r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/of (\d+)/)![1]);
+  const unitsOf = (r: ReturnType<typeof run>) => computeStatistics(r.result.plotraObjects).find((s) => s.name === 'NUMBER_OF_APTS')!.value;
+
+  it('rechnet mit der Regel statt mit dem Schlüssel und legt die Herleitung am Parkobjekt ab', () => {
+    const plain = run(rect(80, 60), base as never);
+    const rule = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'dresden' }, garageLand: 'SN' } as never);
+    const n = unitsOf(rule);
+    expect(unitsOf(plain)).toBe(n);
+    expect(required(plain)).toBe(n);
+    expect(required(rule)).toBe(Math.ceil(n * 0.8 - 1e-6));
+    const p = rule.result.plotraObjects.find((o) => o.type === 'parking' && (o.properties as { demand?: unknown }).demand) as { properties: { requiredSpots: number; demand: { ruleId: string; required: number } } };
+    expect(p.properties.demand.ruleId).toBe('dresden');
+    expect(p.properties.requiredSpots).toBe(p.properties.demand.required);
+    expect(rule.result.messages.some((m) => /^Parking: demand \d+ spot\(s\) by Dresden \(.+; base [\d.]+, reduction 0 %\)\.$/.test(m.message))).toBe(true);
+  });
+
+  it('Minderung und Carsharing-Stellplätze: weniger notwendige, die Carsharing-Plätze werden mitgebaut', () => {
+    const r = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'dresden', choices: { reductions: { 'oepnv-1-300': true, carsharing: 2 } } } } as never);
+    const n = unitsOf(r);
+    expect(required(r)).toBe(Math.ceil(n * 0.8 * 0.7 - 10 - 1e-6) + 2);
+  });
+
+  it('unbekannte Regel: Rückfall auf den Schlüssel; zu schmale Fahrgasse wird gegen die Garagenverordnung gemeldet', () => {
+    const r = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'gibt-es-nicht' }, garageLand: 'BY', parkingLayout: { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 5.5 } } as never);
+    expect(required(r)).toBe(unitsOf(r));
+    expect(r.result.messages.some((m) => /^Garage: aisle width 5\.5 m is below the minimum 6 m \(GaStellV .+\)\.$/.test(m.message))).toBe(true);
+    const sn = run(rect(80, 60), { ...base, garageLand: 'SN', parkingLayout: { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 5.5 } } as never);
+    expect(sn.result.messages.some((m) => /^Garage: aisle width/.test(m.message))).toBe(false);
+  });
+});

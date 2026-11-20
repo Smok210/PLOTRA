@@ -14,6 +14,9 @@
   import Callout from '../../components/ui/Callout.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
+  import ParkingDemandCard from './ParkingDemandCard.svelte';
+  import { parkingRuleById } from '@plotra/engine/parkingRules';
+  import { garageRuleOf, minAisleByRule } from '@plotra/engine/garageRules';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -142,6 +145,10 @@
       m === 'courtyard' ? ['underCourtyardParking', 'undergroundParking'] : m === 'both' ? ['groundParking', 'undergroundParking'] : m === 'surface' ? ['groundParking'] : ['undergroundParking'];
   }
   const pl = $derived(inputs.parkingLayout ?? { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 });
+  // Mindestmaß der Fahrgasse nach der Garagenverordnung des Landes (ohne eigenes Maßwerk: Muster-Garagenverordnung)
+  const garage = $derived(garageRuleOf(inputs.garageLand));
+  const garageLaw = $derived(`${garage.fallback ? 'M-GarVO' : garage.rule.short}${garage.rule.refs?.spotAisle && !garage.fallback ? ` ${garage.rule.refs.spotAisle}` : ''}`);
+  const garageMin = $derived(inputs.garageLand ? minAisleByRule(garage.geometry, pl.spotWidth ?? 2.5, pl.spotAngle ?? 90) : null);
   function setParkingLayout(patch: Partial<NonNullable<GenerateOnParcelInputs['parkingLayout']>>) {
     inputs.parkingLayout = { ...pl, ...patch };
   }
@@ -439,7 +446,7 @@
       />
     </Disclosure>
 
-    <Disclosure id="gz-parking" icon="parking" title={t('Parking')} summary={`${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
+    <Disclosure id="gz-parking" icon="parking" title={t('Parking')} summary={`${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}${inputs.parkingDemand ? ` · ${parkingRuleById(inputs.parkingDemand.ruleId)?.name ?? ''}` : ''}`}>
       <PictoPicker
         label={t('Parking solution')}
         compact
@@ -453,7 +460,10 @@
         disabled={locked}
         onchange={(v) => setParkingMode(v as ParkingMode)}
       />
-      <Slider label={t('Parking ratio')} unit={t('spots/unit')} value={inputs.targetParkingRatio} min={0} max={2} step={0.05} decimals={2} onchange={(v) => (inputs.targetParkingRatio = v)} />
+      <ParkingDemandCard bind:inputs {locked} />
+      {#if !inputs.parkingDemand}
+        <Slider label={t('Parking ratio')} unit={t('spots/unit')} value={inputs.targetParkingRatio} min={0} max={2} step={0.05} decimals={2} onchange={(v) => (inputs.targetParkingRatio = v)} />
+      {/if}
       {#if parkingMode !== 'courtyard'}
         {#if parkingMode !== 'surface'}
           <div class="metric">
@@ -474,6 +484,11 @@
           </div>
         {/if}
         <Slider label={t('Drive aisle width')} unit="m" value={pl.aisleWidth ?? 6.5} min={parkingMode === 'garage' ? 5.5 : minAisleWidth(pl.spotAngle ?? 90)} max={10} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ aisleWidth: v })} />
+        {#if garageMin !== null && parkingMode !== 'surface'}
+          <p class="hint" class:warn={(pl.aisleWidth ?? 6.5) < garageMin - 0.005}>
+            {t('Minimum aisle width by {law}: {min} m for {w} m wide spots', { law: garageLaw, min: formatNumber(garageMin, 2), w: formatNumber(pl.spotWidth ?? 2.5, 2) })}
+          </p>
+        {/if}
         <Slider label={t('Spot width')} unit="m" value={pl.spotWidth ?? 2.5} min={2} max={4} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotWidth: v })} />
         <Slider label={t('Spot depth')} unit="m" value={pl.spotDepth ?? 5} min={4} max={7} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotDepth: v })} />
       {:else}
@@ -649,6 +664,9 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: 1.45;
+  }
+  .hint.warn {
+    color: var(--ui-warn-text);
   }
   .pick-name {
     font-size: 11.5px;

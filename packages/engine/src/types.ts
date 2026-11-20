@@ -211,6 +211,8 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
+  demand?: import('./parkingDemand.js').ParkingDemand;
   /** Underground garage planned by the generator (object-relative coordinates) */
   garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
 }
@@ -367,6 +369,13 @@ export interface GenerateOnParcelInputs {
    * garage.ts). Off = underground/courtyard parking sized by area, none for ground.
    */
   plannedParking?: boolean;
+  /**
+   * Stellplatzbedarf nach Ortsrecht (parkingDemand.ts): Regel aus parkingRules.ts über ihre Id, dazu Zone, gewählte Minderungen und
+   * Anteil geförderter Wohnungen. Ohne Angabe (oder mit unbekannter Id) gilt Wohnungen × targetParkingRatio.
+   */
+  parkingDemand?: { ruleId: string; choices?: import('./parkingDemand.js').ParkingChoices };
+  /** Bundesland des Standorts (ISO 3166-2 ohne „DE-“): die Garage wird gegen dessen Garagenverordnung geprüft (garageRules.ts) */
+  garageLand?: string;
   /**
    * Laubengang (14.11.2026): gerade Abschnitte als Laubengang (Galerie an der Kernfassade, Wohnungen nebeneinander) bei
    * Gebäudetiefen von 9,5 bis 12 m. Ohne Angabe nur automatisch bei 9,5 bis unter 11 m (dort gibt es sonst keine Teilung);

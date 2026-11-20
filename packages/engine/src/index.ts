@@ -56,3 +56,9 @@ export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.j
 export { galleryLegConflicts } from './teilungCheck.js';
 export type { GalleryCheckBlock } from './teilungCheck.js';
 export { OCCUPANCY, OCCUPANCY_DEFAULT, estimateResidents, openSpaceArea, openSpaceShare } from './siteFigures.js';
+
+export { parkingDemand, suggestChoices, transitMatch, baseSpotsOfUnit, chosenPct } from './parkingDemand.js';
+export type { ParkingRule, ParkingChoices, ParkingDemand, ParkingDemandStep, ParkingReduction, ParkingZone, TransitCriteria, TransitStop } from './parkingDemand.js';
+export { PARKING_RULES, PLANNING_RULE, parkingRuleById, parkingRulesFor } from './parkingRules.js';
+export { GARAGE_RULES, garageRuleOf, minAisleByRule, checkGarage } from './garageRules.js';
+export type { GarageRule, GarageGeometry, GarageFinding } from './garageRules.js';

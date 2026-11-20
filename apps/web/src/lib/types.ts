@@ -133,6 +133,8 @@ export interface ParkingObject {
     typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel' | null;
     /** required spots of the zone (units × parking ratio) on the zone's first generated parking */
     requiredSpots?: number;
+    /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
+    demand?: import('@plotra/engine/parkingDemand').ParkingDemand;
     /** underground garage planned by the generator (object-relative coordinates) */
     garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
   };
@@ -362,6 +364,10 @@ export interface GenerateOnParcelInputs {
   plannedParking?: boolean;
   maxUndergroundLevels?: number;
   parkingLayout?: { spotAngle?: number; spotWidth?: number; spotDepth?: number; aisleWidth?: number };
+  /** Stellplatzbedarf nach Ortsrecht: Regel (Id aus @plotra/engine/parkingRules), Zone, Minderungen, Anteil geförderter Wohnungen */
+  parkingDemand?: { ruleId: string; choices?: { zone?: string; reductions?: Record<string, boolean | number>; subsidizedShare?: number } };
+  /** Bundesland des Standorts für die Prüfung der Garage gegen die Garagenverordnung */
+  garageLand?: string;
 }
 
 export interface ContextBuildingNormalized {

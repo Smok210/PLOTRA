@@ -16,6 +16,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
+import { parkingSiteFor } from '../lib/site/parkingSite.js';
 import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
 
 /** neue Läufe je Nutzer und Stunde (jeder Lauf fragt rund 20 öffentliche Dienste ab) */
@@ -60,6 +61,16 @@ export function siteRouter(ctx: Ctx): Router {
     }
     void startSiteAnalysis(ctx, projectId, true, scenarioOf(req.query.scenario));
     res.json({ status: 'running' });
+  });
+
+  // Stellplatzregel am Standort: Satzung der Gemeinde bzw. Landesrecht, Haltestellen mit Takt und der daraus abgeleitete Vorschlag
+  // für Zone und Minderungen (lib/site/parkingSite.ts). Gesendet wird an den Gemeindedienst nur die Koordinate.
+  r.get('/parking-site/:projectId', requireAuth(ctx), async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const site = await parkingSiteFor(ctx, projectId, scenarioOf(req.query.scenario));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ site });
   });
 
   return r;

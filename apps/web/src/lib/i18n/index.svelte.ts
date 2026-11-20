@@ -133,6 +133,12 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
     ['max', 'far']
   ],
+  [/^Parking: demand (\d+) spot\(s\) by (.+?) \((.+); base ([\d.]+), reduction (\d+) %\)\.$/, 'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).', ['n', 'rule', 'src', 'base', 'p']],
+  [/^Garage: spot length ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot length {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: spot width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: aisle width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: aisle width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: ramp slope ([\d.]+) % exceeds the maximum ([\d.]+) % \((.+)\)\.$/, 'Garage: ramp slope {v} % exceeds the maximum {max} % ({law}).', ['v', 'max', 'law']],
+  [/^Garage: a level has (\d+) m², more than one fire or smoke section of (\d+) m² \((.+)\)\.$/, 'Garage: a level has {a} m², more than one fire or smoke section of {max} m² ({law}).', ['a', 'max', 'law']],
   [/^Parking: (\d+) of (\d+) required spots provided\.$/, 'Parking: {got} of {need} required spots provided.', ['got', 'need']],
   [/^Parking: the underground garage is limited to (\d+) level\(s\)\.$/, 'Parking: the underground garage is limited to {n} level(s).', ['n']],
   [/^Parking: (\d+) spot\(s\) of the 1st basement give way to the cellar zone\.$/, 'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.', ['n']],

@@ -41,6 +41,18 @@
     "./siteFigures": {
       "types": "./dist/siteFigures.d.ts",
       "import": "./dist/siteFigures.js"
+    },
+    "./parkingDemand": {
+      "types": "./dist/parkingDemand.d.ts",
+      "import": "./dist/parkingDemand.js"
+    },
+    "./parkingRules": {
+      "types": "./dist/parkingRules.d.ts",
+      "import": "./dist/parkingRules.js"
+    },
+    "./garageRules": {
+      "types": "./dist/garageRules.d.ts",
+      "import": "./dist/garageRules.js"
     }
   },
   "files": [

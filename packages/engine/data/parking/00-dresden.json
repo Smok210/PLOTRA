@@ -1,0 +1,172 @@
+{
+  "quelle": "Recherche 20.11.2026, von Hand am Satzungstext übertragen",
+  "rules": [
+    {
+      "id": "dresden",
+      "scope": "municipality",
+      "name": "Dresden",
+      "land": "SN",
+      "ags": "14612000",
+      "source": {
+        "title": "Stellplatzsatzung Dresden (StGaFaS)",
+        "date": "29.06.2018, Anlage 1 geändert 26.06.2026",
+        "url": "https://www.dresden.de/media/pdf/stadtplanung/sonstiges/StGaFaS-neu-2018.pdf",
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0.8
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.6,
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "reductions": [
+        {
+          "id": "oepnv-1-300",
+          "kind": "publicTransport",
+          "group": "oepnv",
+          "label": "ÖPNV Kategorie I, unter 300 m",
+          "condition": "S-Bahn-Station oder Straßenbahn im 5-Minuten-Takt, Fußweg vom Haupteingang unter 300 m",
+          "pct": 30,
+          "byRight": false,
+          "auto": [
+            {
+              "maxDistanceM": 300,
+              "distance": "walk",
+              "modes": [
+                "rail"
+              ]
+            },
+            {
+              "maxDistanceM": 300,
+              "distance": "walk",
+              "modes": [
+                "tram"
+              ],
+              "minPerHour": 12
+            }
+          ],
+          "ref": "§ 4 Abs. 3"
+        },
+        {
+          "id": "oepnv-1-500",
+          "kind": "publicTransport",
+          "group": "oepnv",
+          "label": "ÖPNV Kategorie I, unter 500 m",
+          "condition": "S-Bahn-Station oder Straßenbahn im 5-Minuten-Takt, Fußweg vom Haupteingang unter 500 m",
+          "pct": 20,
+          "byRight": false,
+          "auto": [
+            {
+              "maxDistanceM": 500,
+              "distance": "walk",
+              "modes": [
+                "rail"
+              ]
+            },
+            {
+              "maxDistanceM": 500,
+              "distance": "walk",
+              "modes": [
+                "tram"
+              ],
+              "minPerHour": 12
+            }
+          ],
+          "ref": "§ 4 Abs. 3"
+        },
+        {
+          "id": "oepnv-2-300",
+          "kind": "publicTransport",
+          "group": "oepnv",
+          "label": "ÖPNV Kategorie II, unter 300 m",
+          "condition": "Straßenbahn mit längerem Takt als 5 Minuten, Fußweg unter 300 m",
+          "pct": 20,
+          "byRight": false,
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "modes": [
+              "tram"
+            ]
+          },
+          "ref": "§ 4 Abs. 3"
+        },
+        {
+          "id": "oepnv-2-500",
+          "kind": "publicTransport",
+          "group": "oepnv",
+          "label": "ÖPNV Kategorie II, unter 500 m",
+          "condition": "Straßenbahn mit längerem Takt als 5 Minuten, Fußweg unter 500 m",
+          "pct": 10,
+          "byRight": false,
+          "auto": {
+            "maxDistanceM": 500,
+            "distance": "walk",
+            "modes": [
+              "tram"
+            ]
+          },
+          "ref": "§ 4 Abs. 3"
+        },
+        {
+          "id": "oepnv-3-300",
+          "kind": "publicTransport",
+          "group": "oepnv",
+          "label": "ÖPNV Kategorie III, unter 300 m",
+          "condition": "60er-Buslinie im 10-Minuten-Takt oder Regionalbahnstation, Fußweg unter 300 m",
+          "pct": 10,
+          "byRight": false,
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 6
+          },
+          "ref": "§ 4 Abs. 3"
+        },
+        {
+          "id": "fahrrad-dach",
+          "kind": "bikeSubstitution",
+          "label": "Alle Fahrradabstellplätze überdacht",
+          "condition": "alle notwendigen Fahrradabstellplätze des Vorhabens sind überdacht",
+          "pct": 5,
+          "byRight": false,
+          "ref": "§ 4 Abs. 2"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Carsharing-Stellplätze",
+          "condition": "vertraglich gebundener Betreiber mit Blauem Engel (RAL-UZ 100) oder vergleichbarem Nachweis",
+          "replaces": 5,
+          "byRight": true,
+          "ref": "§ 4 Abs. 5"
+        }
+      ],
+      "rounding": "ceil",
+      "bike": {
+        "perArea": {
+          "m2": 40,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebührenzone I": 10000,
+          "Gebührenzone II": 6500,
+          "Übriges Stadtgebiet": 3500
+        }
+      },
+      "verified": true,
+      "note": "Der Takt der ÖPNV-Minderung ist der Grundtakt Montag bis Freitag 10–11 Uhr; die Standortprüfung rechnet mit den Abfahrten 7–9 Uhr aller Linien der Haltestelle. Stellplätze für Menschen mit Behinderungen sind vorab herauszurechnen und voll herzustellen (§ 4 Abs. 6)."
+    }
+  ]
+}

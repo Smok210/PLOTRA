@@ -34,7 +34,7 @@ import {
   v,
   type V,
 } from './geometry.js';
-import { planGarageSized, planSurfaceParking } from './garage.js';
+import { planGarageSized, planSurfaceParking, RAMP_SLOPE } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
@@ -47,6 +47,9 @@ import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
 import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
+import { parkingDemand } from './parkingDemand.js';
+import { parkingRuleById } from './parkingRules.js';
+import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
 
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
 const LG_DEFAULT_DEPTH = 10.5;
@@ -433,7 +436,7 @@ export function createStreetNetwork(req: StreetNetworkRequest): StreetNetworkRes
 // Parking & trees
 
 function chooseParkingType(inputs: GenerateOnParcelInputs, zoneArea: number, rotation: number): ParkingType | null {
-  if (!(inputs.targetParkingRatio > 0)) return null;
+  if (!(inputs.targetParkingRatio > 0) && !inputs.parkingDemand) return null;
   const sol = inputs.parkingSolution ?? [];
   const rotated = Math.abs(((rotation % 90) + 90) % 90) > 1e-6;
   const courtyard = sol.includes('underCourtyardParking');
@@ -1266,7 +1269,13 @@ function generateZone(
   const planned = !!inputs.plannedParking;
   const wantSurface = planned && sol.includes('groundParking');
   const wantGarage = planned && (sol.includes('undergroundParking') || sol.includes('parkingGarage'));
-  const required = units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  // demand: by the local parking rule (statute of the municipality / state law, with zone and reductions) if one is set,
+  // else units × parking ratio
+  const demandRule = inputs.parkingDemand ? parkingRuleById(inputs.parkingDemand.ruleId) : undefined;
+  const demand = demandRule && units > 0 ? parkingDemand(assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => ({ area: u.area })))), demandRule, inputs.parkingDemand?.choices) : null;
+  // car-sharing spots replace required spots but are built too
+  const required = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  if (demand) messages.push({ message: `Parking: demand ${demand.required} spot(s) by ${demand.ruleName} (${demand.source.title}; base ${Math.round(demand.base * 10) / 10}, reduction ${Math.round(demand.reductionPct)} %).` });
   const ptype = wantSurface || wantGarage ? null : chooseParkingType(inputs, zoneArea, frame.rotation);
   if (required > 0 && (wantSurface || wantGarage)) {
     const lp = { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5, ...(inputs.parkingLayout ?? {}) };
@@ -1282,7 +1291,7 @@ function generateZone(
         type: 'parking',
         footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
         transformation: { position: center, rotation: 0 },
-        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required } : {}) } as Parking['properties'],
+        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
       } as Parking);
       firstObj = false;
     };
@@ -1346,11 +1355,19 @@ function generateZone(
         provided += spots;
         if (g.limited) messages.push({ message: `Parking: the underground garage is limited to ${maxLevels} level(s).` });
         if (!g.ramp) messages.push({ message: 'Parking: no place for the garage ramp was found; please add it manually.' });
+        // dimensions against the garage regulation of the state (model regulation without one of its own)
+        const gr = garageRuleOf(inputs.garageLand);
+        for (const f of checkGarage(gr.geometry, { spotWidth: lp.spotWidth, spotDepth: lp.spotDepth, aisleWidth: lp.aisleWidth, spotAngle: lp.spotAngle, rampSlopePct: 100 / RAMP_SLOPE, levelAreaM2: area }, gr.rule.refs)) {
+          const law = `${gr.fallback ? GARAGE_RULES.MBO!.short : gr.rule.short}${f.ref ? ` ${f.ref}` : ''}`;
+          if (f.id === 'section') messages.push({ message: `Garage: a level has ${Math.round(f.value)} m², more than one fire or smoke section of ${f.required} m² (${law}).` });
+          else if (f.id === 'rampSlope') messages.push({ message: `Garage: ramp slope ${Math.round(f.value * 10) / 10} % exceeds the maximum ${f.required} % (${law}).` });
+          else messages.push({ message: `Garage: ${{ spotLength: 'spot length', spotWidth: 'spot width', aisleWidth: 'aisle width' }[f.id]} ${Math.round(f.value * 100) / 100} m is below the minimum ${f.required} m (${law}).` });
+        }
       }
     }
     messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
   } else if (ptype && units > 0) {
-    const spots = units * inputs.targetParkingRatio;
+    const spots = demand ? required : units * inputs.targetParkingRatio;
     const spotSize = global.parkingConfig.parkingSizeUnderGround;
     const placed = placeParking(zone, best.buildings, ptype, spots * spotSize);
     if (placed) {

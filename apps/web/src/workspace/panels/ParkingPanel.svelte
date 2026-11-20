@@ -39,6 +39,8 @@
     ground ? (layout?.spotCount ?? 0) : garage ? (garageLv?.spots ?? 0) : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
   );
   const required = $derived(ws.objects.reduce((s, o) => s + (o.type === 'parking' ? Number((o as ParkingObject).properties.requiredSpots ?? 0) : 0), 0));
+  // Herleitung des Bedarfs nach Ortsrecht (vom Generator am ersten Parkobjekt der Zone abgelegt)
+  const demands = $derived(ws.objects.flatMap((o) => (o.type === 'parking' && (o as ParkingObject).properties.demand ? [(o as ParkingObject).properties.demand!] : [])));
   const providedAll = $derived(
     ws.objects.reduce((s, o) => {
       if (o.type !== 'parking') return s;
@@ -113,6 +115,12 @@
         <div class="kv"><span>{t('Spots in the garage')}</span><b>{formatNumber(spots, 0)}</b></div>
         {#if required > 0}
           <div class="kv"><span>{t('Required (all parking)')}</span><b>{formatNumber(required, 0)}</b></div>
+          {#each demands as d (d.ruleId)}
+            <div class="kv sub"><span>{t('Demand by {rule}', { rule: d.ruleName })}</span><b>{formatNumber(d.required, 0)}</b></div>
+            {#each d.steps.filter((s) => s.kind !== 'cap') as s (s.id)}
+              <div class="kv sub"><span>{s.kind === 'base' ? t('Base figure') : s.label}{s.pct !== undefined && s.kind !== 'base' ? ` (${formatNumber(s.pct, 0)} %)` : ''}</span><b>{s.kind === 'base' ? '' : s.delta > 0 ? '+' : '−'}{formatNumber(Math.abs(s.kind === 'base' ? s.spots : s.delta), 1)}</b></div>
+            {/each}
+          {/each}
           <div class="kv" class:short={providedAll < required}><span>{t('Provided − required')}</span><b>{providedAll - required > 0 ? '+' : ''}{formatNumber(providedAll - required, 0)}</b></div>
         {/if}
       </div>
@@ -245,5 +253,10 @@
   .small {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
+  }
+  .kv.sub {
+    padding-left: 12px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
 </style>
