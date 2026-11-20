@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import AuthLayout from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
-  import Spinner from '../../components/ui/Spinner.svelte';
+  import PageLoader from '../../components/ui/PageLoader.svelte';
   import { refreshAccessToken } from '../../lib/api/http';
   import { validateSession } from '../../lib/stores/session';
   import { navigate, query } from '../../lib/router';
@@ -34,7 +34,7 @@
     <Button variant="primary" stretch href="/login">{t('Back to sign in')}</Button>
   </AuthLayout>
 {:else}
-  <div class="center"><Spinner size={32} label={t('Signing in')} /></div>
+  <PageLoader label={t('Signing in')} />
 {/if}
 
 <style>

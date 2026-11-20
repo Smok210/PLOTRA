@@ -4,7 +4,7 @@
   import ReadOnlyScene from '../workspace/ReadOnlyScene.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
   import { miscApi } from '../lib/api/endpoints';
   import { squareBounds } from '../lib/util/geo';
@@ -69,7 +69,7 @@
 </script>
 
 {#if !ws}
-  <div class="center"><Spinner size={32} /></div>
+  <PageLoader />
 {:else}
   <ReadOnlyScene {ws}>
     {#snippet header()}
@@ -84,12 +84,6 @@
 {/if}
 
 <style>
-  .center {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
   .bar {
     height: 44px;
     display: flex;

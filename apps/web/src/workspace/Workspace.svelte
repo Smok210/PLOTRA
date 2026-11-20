@@ -27,6 +27,7 @@
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import Button from '../components/ui/Button.svelte';
   import Icon from '../components/ui/Icon.svelte';
@@ -355,7 +356,7 @@
   {#if ws.loading && projectLoad.open}
     <div class="center"></div>
   {:else if ws.loading}
-    <div class="center"><Spinner size={32} label={t('Loading scenario')} /><p class="muted">{t('Setting up your project')}</p></div>
+    <div class="center laden"><PageLoader fixed={false} label={t('Loading scenario')} /></div>
   {:else if ws.loadError}
     <div class="center">
       <p>{tServer(ws.loadError)}</p>
@@ -488,6 +489,11 @@
     gap: 1rem;
     padding: 16px;
     text-align: center;
+  }
+  /* Wechsel der Variante: das Ladebild füllt den Bereich unter der Kopfleiste */
+  .center.laden {
+    align-items: stretch;
+    padding: 0;
   }
   .body {
     flex: 1;
