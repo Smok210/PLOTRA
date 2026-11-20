@@ -51,10 +51,35 @@
   let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
-  // Material je Gebäude (Dok. 64): nur im Panel, die Variante bleibt unverändert (jedes Speichern kostet einen Credit)
-  let perBuilding = $state(false);
-  let buildingMats = $state<Record<string, string>>({});
+  // Material je Gebäude (Dok. 64): gespeichert an der Variante als `properties.renderFacade` je Gebäude (normales Speichern mit Undo)
   const renderBuildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
+  const savedFacade = (o: { properties?: Record<string, unknown> }) => {
+    const v = o.properties?.renderFacade;
+    return typeof v === 'string' && FACADE_OPTIONS.some(([k]) => k === v) ? v : null;
+  };
+  // eingeschaltet, sobald ein Gebäude ein eigenes Material hat; Ausschalten entfernt die gespeicherten Materialien
+  let perBuilding = $state(false);
+  let perBuildingInit = false;
+  $effect(() => {
+    if (perBuildingInit || !ws.objects.length) return;
+    perBuildingInit = true;
+    perBuilding = ws.objects.some((o) => o.type === 'building' && savedFacade(o));
+  });
+  function setPerBuilding(on: boolean) {
+    perBuilding = on;
+    if (on || ws.readOnly) return;
+    if (!ws.objects.some((o) => o.type === 'building' && savedFacade(o))) return;
+    ws.commit(
+      ws.objects.map((o) => {
+        if (o.type !== 'building' || !('renderFacade' in (o.properties ?? {}))) return o;
+        const { renderFacade: _r, ...rest } = o.properties as Record<string, unknown>;
+        return { ...o, properties: rest } as typeof o;
+      })
+    );
+  }
+  function setBuildingFacade(id: string, v: string) {
+    ws.update(id, (o) => ({ ...o, properties: { ...o.properties, renderFacade: v } }) as typeof o);
+  }
   const FACADE_OPTIONS = [
     ['mixed', 'Mixed'],
     ['redBrick', 'Red brick'],
@@ -65,7 +90,11 @@
     ['zinc', 'Zinc'],
     ['concrete', 'Concrete']
   ];
-  const matOf = (id: string) => (perBuilding ? (buildingMats[id] ?? facadeMaterial) : facadeMaterial);
+  const matOf = (id: string) => {
+    if (!perBuilding) return facadeMaterial;
+    const b = ws.objects.find((o) => o.id === id);
+    return (b && savedFacade(b)) ?? facadeMaterial;
+  };
   let roof = $state('auto');
   let windowFrames = $state('auto');
   let groundFloor = $state('auto');
@@ -311,7 +340,7 @@
       options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
     />
     {#if renderBuildings.length > 1}
-      <Checkbox bind:checked={perBuilding} label={t('Material per building')} />
+      <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
       {#if perBuilding}
         <div class="per-building">
           {#each renderBuildings as b (b.id)}
@@ -319,7 +348,8 @@
               label={objectLabel(b)}
               stretch
               value={matOf(b.id)}
-              onchange={(v: string) => (buildingMats = { ...buildingMats, [b.id]: v })}
+              disabled={ws.readOnly}
+              onchange={(v: string) => setBuildingFacade(b.id, v)}
               options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
             />
           {/each}
