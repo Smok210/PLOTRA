@@ -12,6 +12,7 @@
   import { floorName } from '../lib/workspace/floorName';
   import type { Ring } from '../lib/workspace/floorPlan';
   import { sheetAngle } from '../lib/workspace/planOrientation';
+  import { sheetFrame } from '../lib/workspace/sheetFrame';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   import { formatNumber } from '../lib/util/math';
@@ -24,7 +25,9 @@
   const bp = $derived(building ? basementPlan(building, ws.objects, effectivePlans(building)) : null);
   const lv = $derived(bp?.levels.find((l) => l.level === -plan.floor) ?? null);
 
-  const ang = $derived(building && lv ? sheetAngle(lv.above[0], building.transformation.rotation) : 0);
+  // derselbe Rahmen wie die Geschosspläne (sheetFrame.ts): Ausrichtung und Ausschnitt gleich, das Gebäude bleibt an seiner Stelle
+  const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
+  const ang = $derived(building && lv ? sheetAngle(frame?.angleRing ?? lv.above[0], building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
@@ -53,7 +56,7 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of lv ? [...lv.outline, ...lv.above] : [])
+    for (const r of lv ? (frame?.rings.length ? frame.rings : [...lv.outline, ...lv.above]) : [])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
@@ -79,8 +82,9 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
 
-  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e3e9e6', utility: '#e6e0f4', technical: '#e6e0f4', bike: '#e1efe7' };
-  const named = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'utility' || r.kind === 'technical' || r.kind === 'bike'));
+  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e3e9e6', utility: '#e6e0f4', technical: '#e6e0f4', bike: '#e1efe7', waste: '#efe9dc', storage: '#f3f1ec', installation: '#e9ecea' };
+  const named = $derived((lv?.rooms ?? []).filter((r) => r.kind !== 'cellar' && r.kind !== 'cellarRoom' && r.kind !== 'corridor'));
+  const has = (k: BasementRoom['kind']) => (lv?.rooms ?? []).some((r) => r.kind === k);
   const cellars = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'cellar'));
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
@@ -121,7 +125,9 @@
       <span class="spacer"></span>
       <span class="legend">
         {#if cellars.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.cellar} stroke="#5c706c" /></svg>{t('Cellar')}</span>{/if}
-        {#if named.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke="#5c706c" /></svg>{t('Plant room')}</span>{/if}
+        {#if has('utility') || has('technical')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke="#5c706c" /></svg>{t('Plant room')}</span>{/if}
+        {#if has('bike')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke="#5c706c" /></svg>{t('Bicycle room')}</span>{/if}
+        {#if has('waste') || has('storage') || has('installation')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.storage} stroke="#5c706c" /></svg>{t('Ancillary room')}</span>{/if}
         {#if lv.garages.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill="#fff" stroke="#8a9a96" /></svg>{t('Parking space')}</span>{/if}
         <span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke="#16332f" stroke-width="1.2" stroke-dasharray="4 2" /></svg>{t('Building above')}</span>
       </span>

@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "Den sammanlagda ytan för alla våningsplan, inklusive ytter- och innerväggar.",
   "The total FAR includes all buildings placed inside a site boundary.": "Det totala exploateringstalet omfattar alla byggnader inom en tomtgräns.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "Garaget får så många plan som behovet kräver, högst så många; ett underskott rapporteras.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Garaget planeras med 90°-platser och dubbelriktade körgångar (rader längs väggarna, dubbelrader, körgångar runt kärnorna).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "Garaget får den uppställning som ger flest platser (vinkelrätt eller snett, körgångar längs eller tvärs). Körgångarna är så breda som delstatens garageförordning kräver; kärnor står aldrig i en körgång. Uppställningen kan ändras på garaget.",
   "The unit mix could not be optimised.": "Lägenhetsfördelningen kunde inte optimeras.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Lägenhetsfördelningen ligger redan så nära målet som byggnaderna tillåter ({p} %).",
   "The view of the 3D model could not be captured.": "Vyn av 3D-modellen kunde inte fångas.",
@@ -3362,6 +3362,19 @@ const dict: Record<string, string> = {
   "discretionary": "skönsmässigt",
   "up to {p} %": "upp till {p} %",
   "Public transport access": "Kollektivtrafikläge",
-  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Minsta körgångsbredd enligt {law}: {min} m vid {w} m breda platser"
+  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Minsta körgångsbredd enligt {law}: {min} m vid {w} m breda platser",
+  "Spot arrangement": "Uppställning",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Vinkelräta eller snedställda platser, körgångar längs eller tvärs den långa sidan. Snedställda platser kräver enkelriktade körgångar. Siffran är antalet platser per plan.",
+  "along": "längs",
+  "across": "tvärs",
+  "aisles along the long side": "körgångar längs",
+  "aisles across": "körgångar tvärs",
+  "Ancillary room": "Biutrymme",
+  "Waste room": "Soprum",
+  "Installation space": "Installationsutrymme",
+  "aisle {m} m": "körgång {m} m",
+  "one-way": "enkelriktad",
+  "{n} dead end(s)": "{n} återvändsgränd(er)",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} körgång(ar) nås bara från ena änden (återvändsgränd): planera en vändyta i slutet."
 };
 export default dict;

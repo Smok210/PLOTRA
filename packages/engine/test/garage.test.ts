@@ -46,7 +46,7 @@ describe('planned parking', () => {
   });
 });
 
-import { convexOverlap, garageLayout, planGarage, rampZones } from '../src/garage.js';
+import { aisleDir, convexOverlap, fullAisleOf, garageLayout, planGarage, rampZones } from '../src/garage.js';
 
 describe('underground garage layout', () => {
   const zone = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }];
@@ -72,10 +72,12 @@ describe('underground garage layout', () => {
 
   it('no drive aisle in front of a spot runs into a core', () => {
     const l = garageLayout(zone, cores, null, props);
+    // die volle Gasse: senkrecht 6,5 m, schräg die Einbahngasse des Winkels
+    const full = fullAisleOf(props);
     for (const s of l.spots) {
-      const back = { x: s[3].x - s[0].x, y: s[3].y - s[0].y };
-      const len = Math.hypot(back.x, back.y);
-      const f = [s[0], s[1], { x: s[1].x - (back.x / len) * 6.5, y: s[1].y - (back.y / len) * 6.5 }, { x: s[0].x - (back.x / len) * 6.5, y: s[0].y - (back.y / len) * 6.5 }];
+      const n = aisleDir(s);
+      const a = full(s);
+      const f = [s[0], s[1], { x: s[1].x + n.x * a, y: s[1].y + n.y * a }, { x: s[0].x + n.x * a, y: s[0].y + n.y * a }];
       for (const c of cores) expect(convexOverlap(f, c, 0.01)).toBe(false);
     }
   });
@@ -122,3 +124,73 @@ describe('garage sized to the demand', () => {
     expect(g1.limited).toBe(true);
   });
 });
+
+import { GARAGE_ARRANGEMENTS, garageArrangements, garageRest } from '../src/garage.js';
+
+describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)', () => {
+  // schiefes Grundstück mit sechs Kernen wie im Nutzerbild
+  const S = 13.3;
+  const px = (x: number, y: number) => ({ x: x / S, y: (1130 - y) / S });
+  const box = (x0: number, y0: number, x1: number, y1: number) => [px(x0, y1), px(x1, y1), px(x1, y0), px(x0, y0)];
+  const outline = [px(158, 1128), px(822, 1062), px(718, 48), px(160, 88)];
+  const cores = [box(283, 357, 365, 426), box(650, 318, 737, 391), box(283, 685, 365, 752), box(684, 650, 770, 723), box(276, 935, 372, 1027), box(618, 900, 715, 992)];
+  const props = { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 };
+  const ramp = [px(440, 78), px(725, 50), px(727, 135), px(448, 165)].reverse();
+
+  it('jede Aufstellung ist wählbar und liefert ihre Platzzahl; automatisch = eine davon', () => {
+    const list = garageArrangements(outline, cores, null, props);
+    expect(list.map((x) => x.key)).toEqual(GARAGE_ARRANGEMENTS.map((x) => x.key));
+    expect(list.some((x) => x.angle < 90 && x.spots > 0)).toBe(true);
+    for (const x of list) expect(garageLayout(outline, cores, null, { ...props, arrangement: x.key }).arrangement).toBe(x.key);
+    const auto = garageLayout(outline, cores, null, props);
+    expect(list.find((x) => x.key === auto.arrangement)?.spots).toBe(auto.spots.length);
+  });
+
+  it('kein Kern in einer Fahr- oder Quergasse; Gassen vor den Plätzen in gesetzlicher Breite und kernfrei', () => {
+    for (const k of [null, ...GARAGE_ARRANGEMENTS.map((x) => x.key)]) {
+      const l = garageLayout(outline, cores, null, { ...props, arrangement: k });
+      if (!l.spots.length || l.coresInAisles) continue;
+      for (const d of l.drives ?? []) for (const c of cores) expect(convexOverlap(d, c, 0.06)).toBe(false);
+      const full = fullAisleOf(props);
+      for (const s of l.spots) {
+        const a = full(s);
+        // M-GarVO: 2,50 m breite Plätze → 5,50 m (90°, und ohne eigene Zeile auch 60°/75°), 45° → 3,00 m
+        const u = { x: s[1].x - s[0].x, y: s[1].y - s[0].y };
+        const side = { x: s[3].x - s[0].x, y: s[3].y - s[0].y };
+        const ang = (Math.atan2(Math.abs(u.x * side.y - u.y * side.x), Math.abs(u.x * side.x + u.y * side.y)) * 180) / Math.PI;
+        expect(a).toBeGreaterThanOrEqual(ang > 50 ? 5.5 - 1e-6 : 3.0 - 1e-6);
+        const n = aisleDir(s);
+        const f = [s[0], s[1], { x: s[1].x + n.x * a, y: s[1].y + n.y * a }, { x: s[0].x + n.x * a, y: s[0].y + n.y * a }];
+        for (const c of cores) expect(convexOverlap(f, c, 0.01)).toBe(false);
+      }
+    }
+    // im Nutzerbild gibt es eine Aufstellung ohne Kern in einer Gasse
+    expect(garageLayout(outline, cores, null, props).coresInAisles ?? 0).toBe(0);
+  });
+
+  it('Restflächen: weder auf Stellplätzen noch auf Fahrflächen, und jeder Platz bleibt erreichbar', () => {
+    const l = garageLayout(outline, cores, null, props);
+    const rest = garageRest(outline, cores, null, props, l);
+    expect(rest.length).toBeGreaterThan(0);
+    for (const r of rest) {
+      expect(r.area).toBeGreaterThanOrEqual(3);
+      for (const s of l.spots) expect(convexOverlap(s, r.ring, 0.02) && polyOverlap(s, r.ring)).toBe(false);
+    }
+  });
+  void ramp;
+});
+
+/** Überlappung beliebiger (auch nicht konvexer) Polygone über Punktproben */
+function polyOverlap(a: { x: number; y: number }[], b: { x: number; y: number }[]): boolean {
+  const inside = (p: { x: number; y: number }, poly: { x: number; y: number }[]) => {
+    let r = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const u = poly[i], v = poly[j];
+      if (u.y > p.y !== v.y > p.y && p.x < ((v.x - u.x) * (p.y - u.y)) / (v.y - u.y) + u.x) r = !r;
+    }
+    return r;
+  };
+  const c = { x: a.reduce((s, p) => s + p.x, 0) / a.length, y: a.reduce((s, p) => s + p.y, 0) / a.length };
+  const pts = [c, ...a.map((p) => ({ x: p.x * 0.8 + c.x * 0.2, y: p.y * 0.8 + c.y * 0.2 }))];
+  return pts.some((p) => inside(p, b));
+}

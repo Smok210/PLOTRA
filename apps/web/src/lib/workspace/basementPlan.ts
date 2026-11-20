@@ -98,6 +98,12 @@ function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
   return v;
 }
 
+/** Umrisse der Tiefgaragen unter dem Gebäude (gebäudelokal) – für den gemeinsamen Blattrahmen (sheetFrame.ts) */
+export function basementFrameRings(b: BuildingObject, objects: readonly PlotraObject[]): Ring[] {
+  const bb = basementOf(b, objects);
+  return bb ? [...bb.garages.map((g) => g.outline), ...bb.outline] : [];
+}
+
 /** Zahl der Untergeschosse eines Gebäudes (0 = keins) */
 export function basementLevels(b: BuildingObject, objects: readonly PlotraObject[]): number {
   const bb = basementOf(b, objects);

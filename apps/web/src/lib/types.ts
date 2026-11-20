@@ -136,7 +136,7 @@ export interface ParkingObject {
     /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
     demand?: import('@plotra/engine/parkingDemand').ParkingDemand;
     /** underground garage planned by the generator (object-relative coordinates) */
-    garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
+    garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; arrangement?: string | null; land?: string | null };
   };
 }
 

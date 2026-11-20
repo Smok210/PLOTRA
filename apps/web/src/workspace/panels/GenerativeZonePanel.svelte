@@ -472,7 +472,7 @@
           </div>
         {/if}
         {#if parkingMode === 'garage'}
-          <p class="hint">{t('The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).')}</p>
+          <p class="hint">{t('The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.')}</p>
         {:else}
           <div class="chips-row">
             <span class="mini-lbl plain"><Glyph kind="spot" value={pl.spotAngle ?? 90} size={18} />{t('Spot angle')}</span>

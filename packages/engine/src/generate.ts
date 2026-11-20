@@ -1323,7 +1323,7 @@ function generateZone(
       // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
       const partQuads = best.buildings.flatMap((b) => b.parts.map((p) => p.quad));
       const need0 = required - provided;
-      let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, lp);
+      let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, land: inputs.garageLand ?? null });
       const place = (g: GaragePlan) => {
         const area = polygonArea(g.polygon);
         push(
@@ -1336,7 +1336,7 @@ function generateZone(
             areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
             ...lp,
           },
-          (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited } }),
+          (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null } }),
         );
       };
       // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen
@@ -1348,7 +1348,7 @@ function generateZone(
         // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
         const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
         if (got >= need0) break;
-        const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, lp);
+        const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, land: inputs.garageLand ?? null });
         // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
         if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
         objects.pop();

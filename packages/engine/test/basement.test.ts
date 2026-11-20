@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, garageLevels, zoneObstacles } from '../src/basement.js';
-import { convexOverlap, garageLayout } from '../src/garage.js';
+import { basementBase, buildingBasement, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
+import { aisleDir, fullAisleOf, garageLayout } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
 import { rect, run } from './helpers.js';
+import polygonClipping from 'polygon-clipping';
+
+/** exakte Schnittfläche zweier Polygone (Räume sind nach dem Zuschlagen von Resten nicht immer konvex) */
+function overlapArea(a: { x: number; y: number }[], b: { x: number; y: number }[]): number {
+  const r = (q: { x: number; y: number }[]) => [q.map((v) => [v.x, v.y] as [number, number])];
+  let area = 0;
+  for (const pg of polygonClipping.intersection(r(a), r(b)))
+    for (const [k, ring] of pg.entries()) {
+      let s = 0;
+      for (let i = 0; i + 1 < ring.length; i++) s += ring[i]![0] * ring[i + 1]![1] - ring[i + 1]![0] * ring[i]![1];
+      area += (k === 0 ? 1 : -1) * Math.abs(s / 2);
+    }
+  return area;
+}
 
 // Nutzerentscheidung 20.11.2026: Stellplatzzahl der Statistik = UG-Plan. Das 1. UG verliert die Plätze unter der
 // Nebenraumzone (Kellerabteile, Kellergang, Technik, Fahrradraum an den Kernen); tiefere UG behalten das volle Layout.
@@ -34,14 +48,15 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
 
   it('kein Stellplatz des 1. UG liegt auf einem Nebenraum, keine Zufahrt läuft hinein', () => {
     const gl = garageLevels(p, objs)!;
+    // die volle Gasse vor jedem Platz: senkrecht die eingestellte Breite, schräg die Einbahngasse des Winkels
+    const full = fullAisleOf(garagePropsOf(p.properties));
     for (const s of gl.first.spots) {
-      const back = { x: s[3].x - s[0].x, y: s[3].y - s[0].y };
-      const len = Math.hypot(back.x, back.y);
-      const a = Math.max(p.properties.aisleWidth ?? 6.5, 5.5);
-      const front = [s[0], s[1], { x: s[1].x - (back.x / len) * a, y: s[1].y - (back.y / len) * a }, { x: s[0].x - (back.x / len) * a, y: s[0].y - (back.y / len) * a }];
+      const n = aisleDir(s);
+      const a = full(s);
+      const front = [s[0], s[1], { x: s[1].x + n.x * a, y: s[1].y + n.y * a }, { x: s[0].x + n.x * a, y: s[0].y + n.y * a }];
       for (const o of gl.obstacles) {
-        expect(convexOverlap(s, o, 0.01)).toBe(false);
-        expect(convexOverlap(front, o, 0.01)).toBe(false);
+        expect(overlapArea(s, o)).toBeLessThan(0.02);
+        expect(overlapArea(front, o)).toBeLessThan(0.02);
       }
     }
   });
@@ -76,7 +91,7 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     expect(gl.rest.spots.length).toBe(none.rest.spots.length);
     expect(gl.displaced).toBeLessThanOrEqual(Math.ceil(units / 2));
     // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
-    for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(convexOverlap(s0, o, 0.02)).toBe(false);
+    for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(overlapArea(s0, o)).toBeLessThan(0.02);
     // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage
     const b = bs[0]!;
     expect(basementBase(detailedMeshes(b))?.units).toBe(basementBase((b.detailing as { meshDatas?: never }).meshDatas)?.units);

@@ -28,6 +28,7 @@
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
+  import { sheetFrame } from '../lib/workspace/sheetFrame';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
@@ -962,7 +963,9 @@
   /** zoom factor of the sheet (1 = whole plan) */
   let zoom = $state(1);
 
-  const ang = $derived(building ? sheetAngle(fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
+  // gemeinsamer Rahmen aller Geschosse und des UG (sheetFrame.ts): das Gebäude bleibt beim Geschosswechsel an seiner Stelle
+  const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
+  const ang = $derived(building ? sheetAngle(frame?.angleRing ?? fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
@@ -999,7 +1002,7 @@
           }
       return { minX, minY, maxX, maxY };
     }
-    for (const r of [...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
+    for (const r of [...(frame?.rings ?? []), ...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);

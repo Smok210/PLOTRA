@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "Surface totale de tous les niveaux, murs extérieurs et intérieurs inclus.",
   "The total FAR includes all buildings placed inside a site boundary.": "Le COS total inclut tous les bâtiments situés à l'intérieur d'une limite de site.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "Le parking souterrain reçoit autant de niveaux que nécessaire, au plus ce nombre ; un déficit est signalé.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Le parking souterrain est conçu avec des places à 90° et des allées à double sens (rangées le long des murs, rangées doubles, allées autour des noyaux).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "Le parking souterrain reçoit la disposition offrant le plus de places (perpendiculaire ou en épi, allées en long ou en travers). Les allées ont la largeur exigée par le règlement des garages du Land ; les noyaux ne se trouvent jamais dans une allée. La disposition se modifie sur le parking.",
   "The unit mix could not be optimised.": "Le mix de logements n'a pas pu être optimisé.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Le mix de logements est déjà aussi proche de l'objectif que les bâtiments le permettent ({p} %).",
   "The view of the 3D model could not be captured.": "La vue du modèle 3D n'a pas pu être capturée.",
@@ -3362,6 +3362,19 @@ const dict: Record<string, string> = {
   "discretionary": "discrétionnaire",
   "up to {p} %": "jusqu’à {p} %",
   "Public transport access": "Desserte en transports publics",
-  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Largeur minimale d’allée selon {law} : {min} m pour des places de {w} m"
+  "Minimum aisle width by {law}: {min} m for {w} m wide spots": "Largeur minimale d’allée selon {law} : {min} m pour des places de {w} m",
+  "Spot arrangement": "Disposition des places",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Places perpendiculaires ou en épi, allées le long ou en travers du grand côté. Les places en épi exigent des allées à sens unique. Le chiffre indique les places par niveau.",
+  "along": "en long",
+  "across": "en travers",
+  "aisles along the long side": "allées en long",
+  "aisles across": "allées en travers",
+  "Ancillary room": "Local annexe",
+  "Waste room": "Local poubelles",
+  "Installation space": "Espace technique",
+  "aisle {m} m": "allée {m} m",
+  "one-way": "sens unique",
+  "{n} dead end(s)": "{n} impasse(s)",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} allée(s) ne sont accessibles que d’un côté (impasse) : prévoir une aire de retournement au bout."
 };
 export default dict;
