@@ -407,5 +407,11 @@
   "Shortened wall": "Wand ingekort",
   "Lengthened wall": "Wand verlengd",
   "Shortened wall ({place})": "Wand ingekort ({place})",
-  "Lengthened wall ({place})": "Wand verlengd ({place})"
+  "Lengthened wall ({place})": "Wand verlengd ({place})",
+  "The run stops at the next wall, door, low window or piece of furniture.": "Het keukenblok stopt bij de volgende wand, deur, lage borstwering of het volgende meubel.",
+  "The minimum length is {n} m.": "De minimale lengte is {n} m.",
+  "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Sleep een uiteinde om vrij te verlengen of in te korten (stappen van 1 cm; Shift springt naar modules van 30 cm), het andere uiteinde blijft staan. Typ tijdens het slepen een getal voor een exacte lengte.",
+  "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Sleep een uiteinde om de lengte te wijzigen (Shift: modules van 30 cm), het midden om te verplaatsen.",
+  "Drag to change the length": "Sleep om de lengte te wijzigen",
+  "Changed length of {item} to {w} cm": "Lengte van {item} gewijzigd naar {w} cm"
 }

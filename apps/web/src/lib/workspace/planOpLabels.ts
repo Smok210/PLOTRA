@@ -4,6 +4,7 @@
 import { applyPlanOps, dtoRoomOf, partOfRoom, type PlanOp } from './planEdit';
 import type { FpModel, FpVariant } from './floorPlanDto';
 import { FURNITURE_CATALOG } from './planFurniture';
+import { RESIZABLE } from './planFurnitureResize';
 import { faceAt, graphAndFaces } from '../planGraph/faces';
 import { changeRange, groupKind } from './planEditor.svelte';
 
@@ -71,6 +72,8 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       return { key: 'Added {item}', values: { item: furnitureText(op.type, op.w, op.d) } };
     case 'furniture.swap': {
       const f = furniture(op.id);
+      // Länge am Ende gezogen (gleiche Art und Tiefe, planFurnitureResize.ts)
+      if (f && f.type === op.type && Math.abs(f.d - op.d) < 0.005 && RESIZABLE[op.type]) return { key: 'Changed length of {item} to {w} cm', values: { item: furnitureText(f.type, f.w, f.d), w: Math.round(op.w * 100) } };
       return { key: 'Replaced {from} with {to}', values: { from: f ? furnitureText(f.type, f.w, f.d) : FALLBACK_FURNITURE, to: furnitureText(op.type, op.w, op.d) } };
     }
     case 'door.move': return withPlace('Moved door', 'Moved door ({place})', doorRooms(op.id));

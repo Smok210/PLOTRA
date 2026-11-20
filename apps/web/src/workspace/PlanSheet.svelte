@@ -37,6 +37,7 @@
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -271,6 +272,7 @@
     draw.setTool(null);
     draw.clearGuides();
     nodeGrab = null;
+    endGrab = null;
     previewReason = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
@@ -459,6 +461,19 @@
     return { ends, trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
   let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; trim: TrimDragCtx | null; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
+  // ---- Endgriffe der gewählten Küchenzeile bzw. Kochinsel: Länge stufenlos ziehen, das andere Ende bleibt (planFurnitureResize.ts) ----
+  const furnEnds = $derived.by(() => {
+    const s = sel;
+    if (!editing || s?.kind !== 'furniture' || !resizable(s.f) || rotMode.active || draw.active || tool || dragging) return null;
+    const ends = furnitureEnds(s.part, s.f);
+    return ends ? ends.map((p) => fpModelToBuilding(s.part.frame, p)) : null;
+  });
+  let endGrab = $state<{ blockIndex: number; part: FpModel; f: FpModelFurniture; end: 0 | 1; rooms: PtM[][]; op: PlanOp | null; w: number; limited: 'min' | 'max' | null; x: number; y: number; moved: boolean } | null>(null);
+  /** Maßeingabe der Länge beim Ziehen am Ende: freie Werte (auf 1 cm), Grenzen wie beim Ziehen */
+  const dimOfEnd = (g: NonNullable<typeof endGrab>): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> => ({
+    blockIndex: g.blockIndex, fields: [{ key: 'length', unit: 'm', value: g.w }],
+    apply: (vals) => { const r = resizeTo(g.part, g.f, g.end, vals[0]!, { rooms: g.rooms }); return r && Math.abs(r.w - g.f.w) >= 0.0005 ? r.op : null; }
+  });
   /** Achse der gezogenen bzw. gedrehten Wand (gebäudelokal), rot wenn abgelehnt */
   const wallAxisFb = $derived.by(() => {
     if (nodeGrab?.moved) {
@@ -1209,7 +1224,12 @@
   function openDim(initial: string | null): boolean {
     if (!building) return false;
     let base: Pick<DimSession, 'blockIndex' | 'fields' | 'apply' | 'done'> | null = null;
-    if (grab?.moved) {
+    if (endGrab?.moved) {
+      base = dimOfEnd(endGrab);
+      endGrab = null;
+      dragging = false;
+      moved = true;
+    } else if (grab?.moved) {
       base = dimOfGrab(grab);
       if (!base) return false;
       grab = null;
@@ -1344,6 +1364,18 @@
       const variant = shown.find((x) => x.blockIndex === sel.blockIndex)?.variant ?? item.variant;
       nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: sel.id, end, trim: range ? { wallId: sel.id, end: k === 0 ? 'a' : 'b', range } : null, geom: snapGeometry(sel.part, variant.units, { walls: new Set([sel.id]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
       editBlock = sel.blockIndex;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return true;
+    }
+    // Endgriff der gewählten Küchenzeile
+    const endEl = (e.target as Element | null)?.closest?.('[data-fp-fend]') as SVGElement | null;
+    if (endEl && sel?.kind === 'furniture' && furnEnds) {
+      const item = detailed.find((x) => x.blockIndex === sel.blockIndex);
+      if (!item) return true;
+      planEditor.begin(building.id, sel.blockIndex, item.variant);
+      endGrab = { blockIndex: sel.blockIndex, part: sel.part, f: sel.f, end: endEl.dataset.fpFend === '0' ? 0 : 1, rooms: roomPolys(sel.blockIndex), op: null, w: sel.f.w, limited: null, x: e.clientX, y: e.clientY, moved: false };
+      editBlock = sel.blockIndex;
+      dim = null;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return true;
     }
@@ -1487,6 +1519,22 @@
       dim = { blockIndex: ng.blockIndex, fields: [{ key: 'length', unit: 'm', value: Math.round(len * 1000) / 1000 }, { key: 'angle', unit: '°', value: deg }], texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
       return true;
     }
+    if (endGrab && building) {
+      const eg = endGrab;
+      if (!eg.moved && Math.hypot(e.clientX - eg.x, e.clientY - eg.y) < 4) return true;
+      const q = modelPoint(eg.part, e.clientX, e.clientY);
+      if (!q) return true;
+      // stufenlos auf 1 cm, mit Umschalt auf das Modulmaß
+      const r = resizeAt(eg.part, eg.f, eg.end, q, { rooms: eg.rooms, module: e.shiftKey });
+      const op = r && Math.abs(r.w - eg.f.w) >= 0.0005 ? r.op : null;
+      const g = { ...eg, moved: true, op, w: r?.w ?? eg.f.w, limited: r?.limited ?? null };
+      endGrab = g;
+      dragging = true;
+      snapFb = null;
+      planEditor.setPreview(building.id, g.blockIndex, op);
+      dim = { ...dimOfEnd(g), texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y };
+      return true;
+    }
     if (tool && editing) { toolAt(e.clientX, e.clientY, e); return true; }
     if (rotMode.active && rotMode.target && editing) { const q = modelPoint(rotMode.target.part, e.clientX, e.clientY); if (q) rotPreview(rotMode.move(q, rotMods(e))); return true; }
     if (editing && !grab) showLockTip(lockAt(e), e.clientX, e.clientY);
@@ -1567,6 +1615,16 @@
       if (ng.moved && ng.op && !bad) pushOp(ng.blockIndex, ng.op);
       else planEditor.setPreview(building.id, ng.blockIndex, null);
       if (bad) lockReason = bad;
+      moved = true;
+      return true;
+    }
+    if (endGrab && building) {
+      const eg = endGrab;
+      endGrab = null;
+      dragging = false;
+      if (dim && !dim.editing) dim = null;
+      if (eg.moved && eg.op) pushOp(eg.blockIndex, eg.op);
+      else planEditor.setPreview(building.id, eg.blockIndex, null);
       moved = true;
       return true;
     }
@@ -1674,7 +1732,7 @@
         if (e.key === 'Escape') { if (draw.busy) draw.cancel(); else selectDrawTool(null); dim = null; snapFb = null; e.preventDefault(); return; }
       }
       // Werkzeuge per Kürzel (V Auswahl, W Wand, N Rechteck, P Polygon, L Hilfslinie, D Messen)
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !grab && !nodeGrab && !rotMode.active) {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !grab && !nodeGrab && !endGrab && !rotMode.active) {
         const d = DRAW_TOOLS.find((x) => x.key === e.key.toUpperCase());
         if (d && (d.tool !== null || draw.active)) { selectDrawTool(d.tool); e.preventDefault(); return; }
       }
@@ -1682,6 +1740,7 @@
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
         if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
         else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
+        else if (endGrab) { const eg = endGrab; endGrab = null; dragging = false; moved = true; dim = null; planEditor.setPreview(building.id, eg.blockIndex, null); }
         else if (rotMode.active) cancelRotate();
         else if (tool) cancelTool();
         else planEditor.selection = null;
@@ -1936,7 +1995,7 @@
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
-            {#if editing && (rotHandle() || rotMode.active)}<PlanRotateLayer handle={rotHandle()} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
+            {#if editing && (rotHandle() || rotMode.active || furnEnds)}<PlanRotateLayer handle={rotHandle()} ends={furnEnds} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
@@ -2040,7 +2099,10 @@
                 {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
               </select>
             {/if}
-            <span class="hint" title={t('Drag to move or type a value. R rotates freely, Del removes.')}>{t('Drag to move or type a value. R rotates freely, Del removes.')}</span>
+            {#if endGrab?.limited === 'max'}<span class="hint" role="status">{t('The run stops at the next wall, door, low window or piece of furniture.')}</span>
+            {:else if endGrab?.limited === 'min'}<span class="hint" role="status">{t('The minimum length is {n} m.', { n: formatNumber(RESIZABLE[endGrab.f.type]?.min ?? 0, 2) })}</span>
+            {:else if furnEnds || endGrab}<span class="hint" title={t('Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.')}>{t('Drag an end to change the length (Shift: 30 cm units), the middle to move it.')}</span>
+            {:else}<span class="hint" title={t('Drag to move or type a value. R rotates freely, Del removes.')}>{t('Drag to move or type a value. R rotates freely, Del removes.')}</span>{/if}
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
