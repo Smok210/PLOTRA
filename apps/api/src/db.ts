@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS users (
   credits_license INTEGER NOT NULL DEFAULT 0,
   credits_license_max INTEGER NOT NULL DEFAULT 0,
   login_count INTEGER NOT NULL DEFAULT 0,
+  signup_net TEXT,                            -- gehashtes Netz (IP bzw. IPv6-/64) der Registrierung, für das Konten-Limit je Netz
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -164,6 +165,10 @@ CREATE TABLE IF NOT EXISTS renders (
   image_path TEXT NOT NULL,
   thumbnail_path TEXT NOT NULL,
   params TEXT NOT NULL DEFAULT '{}',
+  free INTEGER NOT NULL DEFAULT 0,            -- im Gratis-Tarif erzeugt (Monatsdeckel, Tagesbudget)
+  output_size TEXT,                           -- 1K | 2K | 4K
+  cost_usd REAL NOT NULL DEFAULT 0,           -- geschätzte Kosten beim Bilddienst
+  net TEXT,                                   -- gehashtes Netz des Aufrufs (Gratis-Limit je Netz)
   created_at TEXT NOT NULL
 );
 
@@ -576,6 +581,14 @@ function migrate(db: DB) {
   // Grundriss-Bearbeitungen: Nachrechnung des Servers (Dok. 57 E4)
   if (!cols('floorplan_edits').has('server_result')) db.exec('ALTER TABLE floorplan_edits ADD COLUMN server_result TEXT');
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
+  // Gratis-Schutz der KI-Renderings (Dok. 64, 20.11.2026)
+  if (!cols('users').has('signup_net')) db.exec('ALTER TABLE users ADD COLUMN signup_net TEXT');
+  const rc = cols('renders');
+  if (!rc.has('free')) db.exec('ALTER TABLE renders ADD COLUMN free INTEGER NOT NULL DEFAULT 0');
+  if (!rc.has('output_size')) db.exec('ALTER TABLE renders ADD COLUMN output_size TEXT');
+  if (!rc.has('cost_usd')) db.exec('ALTER TABLE renders ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0');
+  if (!rc.has('net')) db.exec('ALTER TABLE renders ADD COLUMN net TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS renders_user_created ON renders (user_id, created_at); CREATE INDEX IF NOT EXISTS renders_free_created ON renders (free, created_at);');
   // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
   const lp = cols('learned_preferences');
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");

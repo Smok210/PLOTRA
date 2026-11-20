@@ -12,6 +12,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
 import { buildRenderPrompt, generateRenderImage } from '../lib/renderImage.js';
+import { RENDER_SIZES, applyWatermark, freeRenderQuota, netHash, reserveFreeRender } from '../lib/renderGuard.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
@@ -28,6 +29,8 @@ const renderSchema = z
       .enum(['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete'])
       .optional(),
     notes: z.string().max(300).optional(),
+    /** Bildgröße; Gratis-Tarif nur 1K, sonst Standard 2K */
+    outputSize: z.enum(RENDER_SIZES).optional(),
     colorCoded: z.string().min(1, 'colorCoded should not be empty'),
     /** optionale echte Ansicht (Google-3D-Umgebung + geplante Gebäude als Massenmodell), base64-PNG */
     contextPhoto: z.string().max(20_000_000).optional(),
@@ -65,7 +68,7 @@ export function renderRouter(ctx: Ctx): Router {
     ...fromJson<Record<string, unknown>>(row.params, {}),
   });
 
-  /** KI-Rendering: farbcodiertes PNG + Prompt → Gemini-Bildmodell. 3 Credits, nur bei Erfolg abgebucht. */
+  /** KI-Rendering: farbcodiertes PNG + Prompt → Gemini-Bildmodell. Credits je Bildgröße (1K/2K 3, 4K 6), nur bei Erfolg abgebucht. */
   r.post('/render/image', async (req, res) => {
     const { user } = authOf(req);
     const body = parse(renderSchema, req.body);
@@ -87,66 +90,100 @@ export function renderRouter(ctx: Ctx): Router {
     const recent = (ctx.db.prepare('SELECT COUNT(*) AS n FROM renders WHERE user_id = ? AND created_at > ?').get(user.id, hourAgo) as { n: number }).n;
     if (recent >= ctx.cfg.renderLimitPerHour) throw new HttpError(429, 'The render limit has been reached.');
 
+    const free = user.plan_type === 'FREE';
+    const size = body.outputSize ?? (free ? '1K' : '2K');
+    const cost = ctx.cfg.renderCosts[size];
     // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
     const credits = getCredits(ctx, user.id);
-    if ((user.plan_type === 'FREE' ? credits.free : credits.license) < ctx.cfg.renderCost) {
-      chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', ev.id); // throws 461
+    if ((free ? credits.free : credits.license) < cost) {
+      chargeCredits(ctx, user.id, cost, 'render', ev.id); // throws 461
     }
+    // Gratis-Tarif: Monatsdeckel, nur 1K, Limit je Netz, gemeinsames Tagesbudget (Dok. 64) – reserviert bis zum Ende des Aufrufs
+    const net = netHash(ctx, req.ip);
+    const guard = free ? reserveFreeRender(ctx, { userId: user.id, net, size }) : null;
 
-    const image = await generateRenderImage(
-      { apiKey: ctx.cfg.geminiApiKey, model: ctx.cfg.geminiImageModel },
-      { png, photo, prompt: buildRenderPrompt({ ...body, withPhoto: !!photo }) },
-    );
-    const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
-    let thumb: Buffer = image.data;
     try {
-      const img = await loadImage(image.data);
-      const w = 480;
-      const h = Math.max(1, Math.round((img.height / img.width) * w));
-      const c = createCanvas(w, h);
-      c.getContext('2d').drawImage(img, 0, 0, w, h);
-      thumb = await c.encode('jpeg', 85);
-    } catch {
-      /* Vorschau = Originalbild */
-    }
-    const thumbExt = thumb === image.data ? ext : 'jpg';
+      let image = await generateRenderImage(
+        { apiKey: ctx.cfg.geminiApiKey, model: ctx.cfg.geminiImageModel },
+        { png, photo, prompt: buildRenderPrompt({ ...body, withPhoto: !!photo }), imageSize: size },
+      );
+      if (free) image = await applyWatermark(image.data, image.mimeType);
+      const ext = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
+      let thumb: Buffer = image.data;
+      try {
+        const img = await loadImage(image.data);
+        const w = 480;
+        const h = Math.max(1, Math.round((img.height / img.width) * w));
+        const c = createCanvas(w, h);
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        thumb = await c.encode('jpeg', 85);
+      } catch {
+        /* Vorschau = Originalbild */
+      }
+      const thumbExt = thumb === image.data ? ext : 'jpg';
 
-    const id = objectId();
-    const dir = path.posix.join(ev.project_id, 'renders', ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
-    const abs = path.join(ctx.cfg.filesDir, dir);
-    fs.mkdirSync(abs, { recursive: true });
-    fs.writeFileSync(path.join(abs, `render.${ext}`), image.data);
-    fs.writeFileSync(path.join(abs, `thumbnail.${thumbExt}`), thumb);
-    fs.writeFileSync(path.join(abs, 'input.png'), png);
-    if (photo) fs.writeFileSync(path.join(abs, 'context.png'), photo);
+      const id = objectId();
+      const dir = path.posix.join(ev.project_id, 'renders', ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
+      const abs = path.join(ctx.cfg.filesDir, dir);
+      fs.mkdirSync(abs, { recursive: true });
+      fs.writeFileSync(path.join(abs, `render.${ext}`), image.data);
+      fs.writeFileSync(path.join(abs, `thumbnail.${thumbExt}`), thumb);
+      fs.writeFileSync(path.join(abs, 'input.png'), png);
+      if (photo) fs.writeFileSync(path.join(abs, 'context.png'), photo);
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { colorCoded, contextPhoto, evaluationId, ...params } = body;
-    const row: RenderRow = {
-      id,
-      evaluation_id: ev.id,
-      project_id: ev.project_id,
-      user_id: user.id,
-      image_path: `${dir}/render.${ext}`,
-      thumbnail_path: `${dir}/thumbnail.${thumbExt}`,
-      params: toJson(params),
-      created_at: nowIso(),
-    };
-    try {
-      ctx.db.transaction(() => {
-        chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', id);
-        ctx.db
-          .prepare(
-            `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, created_at)
-             VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @created_at)`,
-          )
-          .run(row);
-      })();
-    } catch (e) {
-      fs.rmSync(abs, { recursive: true, force: true });
-      throw e;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { colorCoded, contextPhoto, evaluationId, ...params } = body;
+      const row: RenderRow = {
+        id,
+        evaluation_id: ev.id,
+        project_id: ev.project_id,
+        user_id: user.id,
+        image_path: `${dir}/render.${ext}`,
+        thumbnail_path: `${dir}/thumbnail.${thumbExt}`,
+        params: toJson({ ...params, outputSize: size, watermark: free }),
+        created_at: nowIso(),
+      };
+      try {
+        ctx.db.transaction(() => {
+          chargeCredits(ctx, user.id, cost, 'render', id);
+          ctx.db
+            .prepare(
+              `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, free, output_size, cost_usd, net, created_at)
+             VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @free, @output_size, @cost_usd, @net, @created_at)`,
+            )
+            .run({
+              ...row,
+              free: free ? 1 : 0,
+              output_size: size,
+              cost_usd: ctx.cfg.renderCostUsd[size],
+              net,
+            });
+        })();
+      } catch (e) {
+        fs.rmSync(abs, { recursive: true, force: true });
+        throw e;
+      }
+      res.json(toJsonRender(row));
+    } finally {
+      guard?.release();
     }
-    res.json(toJsonRender(row));
+  });
+
+  /** Bildgrößen mit Credits und – im Gratis-Tarif – verbleibende Renders des Monats */
+  r.get('/render/quota', (req, res) => {
+    const { user } = authOf(req);
+    const free = user.plan_type === 'FREE';
+    res.json({
+      plan: user.plan_type,
+      sizes: RENDER_SIZES.map((s) => ({
+        size: s,
+        credits: ctx.cfg.renderCosts[s],
+        allowed: !free || s === '1K',
+      })),
+      defaultSize: free ? '1K' : '2K',
+      free: free ? freeRenderQuota(ctx, user.id) : null,
+      watermark: free,
+    });
   });
 
   r.get('/render/evaluation/:evaluationId', (req, res) => {

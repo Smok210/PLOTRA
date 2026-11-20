@@ -12,6 +12,7 @@ import { setEngineOverride } from '../src/engine.js';
 import { signJwt } from '../src/lib/auth.js';
 import { freeCreditPeriod, getCredits } from '../src/lib/credits.js';
 import { encodePng } from '../src/lib/png.js';
+import { resetRenderGuard } from '../src/lib/renderGuard.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 import { attachSocket } from '../src/socket.js';
 
@@ -22,7 +23,7 @@ let filesDir: string;
 
 beforeAll(() => {
   filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-api-test-'));
-  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
+  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, signupsPerNetPerDay: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
   app = createApp(ctx);
 });
 
@@ -82,6 +83,16 @@ async function demoScenario(token: string) {
   const list = await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token)).expect(200);
   const ev = await request(app).get(`/api/evaluation/${list.body[0]._id}`).set(bearer(token)).expect(200);
   return { projectId, evaluation: ev.body };
+}
+
+async function ownScenario(token: string) {
+  const created = await request(app).post('/api/project').set(bearer(token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+  let project = created.body;
+  for (let i = 0; i < 100 && project.numberOfEvaluations < 1; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    project = (await request(app).get(`/api/project/${created.body._id}`).set(bearer(token)).expect(200)).body;
+  }
+  return demoScenario(token);
 }
 
 const tinyPng = () => encodePng(2, 2, Buffer.alloc(16, 200)).toString('base64');
@@ -641,6 +652,171 @@ describe('render, chat, misc', () => {
     } finally {
       vi.stubGlobal('fetch', realFetch);
       ctx.cfg.geminiApiKey = prevKey;
+    }
+  });
+
+  it('free plan: 1K only, watermark, monthly cap, limit per network and daily budget with admin mail (Dok. 64)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const mails: { to: string; subject: string }[] = [];
+    const prevMailer = ctx.mailer;
+    resetRenderGuard();
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.adminEmails = ['admin@plotra.test'];
+      ctx.mailer = { send: async (m) => void mails.push({ to: m.to, subject: m.subject }) };
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+      const geminiPng = encodePng(64, 48, Buffer.alloc(64 * 48 * 4, 120)).toString('base64');
+      let calls = 0;
+      let sent: any = null;
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        calls++;
+        sent = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: geminiPng } }] } }] }), { status: 200 });
+      });
+      const { token } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      const render = (extra: Record<string, unknown> = {}) => request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), ...extra });
+
+      const q0 = await request(app).get('/api/render/quota').set(bearer(token)).expect(200);
+      expect(q0.body).toMatchObject({ plan: 'FREE', defaultSize: '1K', watermark: true, free: { used: 0, limit: 3, paused: false } });
+      expect(q0.body.sizes.find((s: any) => s.size === '4K')).toMatchObject({ credits: 6, allowed: false });
+
+      // 2K im Gratis-Tarif: abgelehnt, bevor der Bilddienst gerufen wird
+      const big = await render({ outputSize: '2K' }).expect(461);
+      expect(big.body.reason).toBe('RENDER_SIZE_PLAN');
+      expect(calls).toBe(0);
+
+      // 1K mit Wasserzeichen (Bild verändert, Parameter vermerkt)
+      const ok = await render().expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('1K');
+      expect(ok.body).toMatchObject({ outputSize: '1K', watermark: true });
+      const file = await request(app).get(ok.body.imageUrl).buffer(true).expect(200);
+      expect(Buffer.from(file.body).equals(Buffer.from(geminiPng, 'base64'))).toBe(false);
+      const row = ctx.db.prepare('SELECT free, output_size, cost_usd, net FROM renders WHERE id = ?').get(ok.body._id) as any;
+      expect(row).toMatchObject({ free: 1, output_size: '1K', cost_usd: 0.134 });
+      expect(row.net).toMatch(/^[0-9a-f]{24}$/);
+
+      // Monatsdeckel
+      ctx.cfg.freeMonthlyRenders = 1;
+      const cap = await render().expect(461);
+      expect(cap.body.reason).toBe('FREE_RENDERS_USED');
+      ctx.cfg.freeMonthlyRenders = 3;
+
+      // Limit je Netz über alle Gratiskonten
+      ctx.cfg.freeRendersPerNetPerDay = 1;
+      await render().expect(429);
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+
+      // Tagesbudget: 80 %-Meldung, dann Pause mit Meldung (je Tag nur einmal)
+      const spent = (ctx.db.prepare("SELECT SUM(cost_usd) AS s FROM renders WHERE free = 1 AND created_at >= ?").get(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z') as any).s as number;
+      ctx.cfg.freeRenderDailyBudgetUsd = spent + 0.15;
+      await render().expect(200);
+      expect(mails.some((m) => m.subject.includes('80 %'))).toBe(true);
+      const callsBefore = calls;
+      const paused = await render().expect(503);
+      expect(paused.body.reason).toBe('FREE_RENDER_BUDGET');
+      await render().expect(503);
+      expect(calls).toBe(callsBefore);
+      expect(mails.filter((m) => m.subject.includes('pausiert'))).toHaveLength(1);
+      expect(mails.filter((m) => m.subject.includes('Gratis-Renderings')).every((m) => m.to === 'admin@plotra.test')).toBe(true);
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.free.paused).toBe(true);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+      ctx.mailer = prevMailer;
+      resetRenderGuard();
+    }
+  });
+
+  it('paid plans: 2K by default, 4K costs 6 credits, no watermark, outside the free budget', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.freeRenderDailyBudgetUsd = 0; // Gratis-Renders aus – zahlende Konten rendern trotzdem
+      const answer = encodePng(8, 8, Buffer.alloc(8 * 8 * 4, 90)).toString('base64');
+      let sent: any = null;
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        sent = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: answer } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const r2 = await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('2K');
+      expect(r2.body).toMatchObject({ outputSize: '2K', watermark: false });
+      const file = await request(app).get(r2.body.imageUrl).buffer(true).expect(200);
+      expect(Buffer.from(file.body).equals(Buffer.from(answer, 'base64'))).toBe(true);
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), outputSize: '4K' }).expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('4K');
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(100 - 3 - 6);
+      const q = await request(app).get('/api/render/quota').set(bearer(token)).expect(200);
+      expect(q.body).toMatchObject({ defaultSize: '2K', free: null, watermark: false });
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('signup protection: disposable domains, accounts per network, Turnstile', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const base = { password: 'super-secret-pass', firstName: 'Erika', lastName: 'Muster', country: 'Germany', agreedToTermsAndPrivacyPolicy: true, addToNewsletter: false, partnerOptIn: false };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // Wegwerf-Adressen (auch Subdomains und zusätzliche Domains aus der Konfiguration)
+      const v = await request(app).post('/api/auth/validate-email').send({ email: 'x@mailinator.com' }).expect(200);
+      expect(v.body.disposable).toBe(true);
+      expect((await request(app).post('/api/auth/validate-email').send({ email: 'x@gmail.com' })).body.disposable).toBe(false);
+      const d = await request(app).post('/api/auth/signup').send({ ...base, email: `a${Date.now()}@inbox.yopmail.com` }).expect(400);
+      expect(d.body.reason).toBe('DISPOSABLE_EMAIL');
+      ctx.cfg.extraDisposableDomains = ['wegwerf.example'];
+      await request(app).post('/api/auth/signup').send({ ...base, email: `b${Date.now()}@wegwerf.example` }).expect(400);
+
+      // Konten je Netz und 24 h
+      const net = (ctx.db.prepare('SELECT signup_net FROM users WHERE signup_net IS NOT NULL LIMIT 1').get() as { signup_net: string }).signup_net;
+      const fromNet = (ctx.db.prepare('SELECT COUNT(*) AS n FROM users WHERE signup_net = ?').get(net) as { n: number }).n;
+      ctx.cfg.signupsPerNetPerDay = fromNet;
+      await request(app).post('/api/auth/signup').send({ ...base, email: `c${Date.now()}@example.com` }).expect(429);
+      ctx.cfg.signupsPerNetPerDay = 1e6;
+
+      // Turnstile: Site-Key nur mit Secret, Token Pflicht, Antwort von Cloudflare entscheidet
+      expect((await request(app).get('/api/auth/signup-config').expect(200)).body.turnstileSiteKey).toBeNull();
+      ctx.cfg.turnstileSiteKey = '0x-site';
+      ctx.cfg.turnstileSecret = '0x-secret';
+      expect((await request(app).get('/api/auth/signup-config')).body.turnstileSiteKey).toBe('0x-site');
+      await request(app).post('/api/auth/signup').send({ ...base, email: `d${Date.now()}@example.com` }).expect(400);
+      let reply: { status: number; body: Record<string, unknown> } = { status: 200, body: { success: false, 'error-codes': ['invalid-input-response'] } };
+      let form = '';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        expect(url).toContain('challenges.cloudflare.com/turnstile/v0/siteverify');
+        form = String(init.body);
+        return new Response(JSON.stringify(reply.body), { status: reply.status });
+      });
+      const signup = (n: string, token: unknown = 'tok') => request(app).post('/api/auth/signup').send({ ...base, email: `${n}${Date.now()}@example.com`, turnstileToken: token });
+      await signup('e').expect(400);
+      await signup('e2', 'x'.repeat(2049)).expect(400);
+      // falsche Aktion oder fremder Hostname: abgelehnt
+      reply = { status: 200, body: { success: true, action: 'login', hostname: 'localhost' } };
+      await signup('e3').expect(400);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'evil.example' } };
+      await signup('e4').expect(400);
+      // Cloudflare nicht erreichbar / Fehlerstatus: 503, kein Konto
+      reply = { status: 500, body: {} };
+      await signup('e5').expect(503);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'localhost' } };
+      expect(ctx.cfg.turnstileHostnames).toEqual(['localhost']);
+      await signup('f').expect(200);
+      expect(form).toContain('secret=0x-secret');
+      expect(form).toContain('response=tok');
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+      log.mockRestore();
+      warn.mockRestore();
     }
   });
 

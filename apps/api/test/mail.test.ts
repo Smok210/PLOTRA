@@ -16,7 +16,7 @@ let filesDir: string;
 
 beforeAll(() => {
   filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-mail-test-'));
-  ctx = createContext({ dbPath: ':memory:', filesDir, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, logCodes: false }, { seed: false });
+  ctx = createContext({ dbPath: ':memory:', filesDir, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, logCodes: false, signupsPerNetPerDay: 1e6 }, { seed: false });
   ctx.mailer = { send: async (m) => void outbox.push(m) };
   app = createApp(ctx);
 });

@@ -3410,6 +3410,26 @@ const dict: Record<string, string> = {
   "Note: past the street middle": "Remarque : au-delà du milieu de la rue",
   "Note: {n} area(s) reach past the street middle": "Remarque : {n} zone(s) dépassent le milieu de la rue",
   "Past the street middle (note)": "Au-delà du milieu de la rue (remarque)",
-  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Une zone qui dépasse le milieu de la rue n’est signalée qu’à titre indicatif : dans les rues bâties, l’alignement ou une dérogation règle généralement ce point."
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Une zone qui dépasse le milieu de la rue n’est signalée qu’à titre indicatif : dans les rues bâties, l’alignement ou une dérogation règle généralement ce point.",
+  "Surroundings: Google 3D (photorealistic)": "Environnement : Google 3D (photoréaliste)",
+  "AI rendering is not set up on this server yet.": "Le rendu IA n'est pas encore configuré sur ce serveur.",
+  "The image service took too long. Please try again.": "Le service d'images a mis trop de temps. Veuillez réessayer.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "Le rendu IA est actuellement indisponible : le quota du service d'images est épuisé.",
+  "The image service is busy right now. Please try again in a minute.": "Le service d'images est occupé. Veuillez réessayer dans une minute.",
+  "The image service declined this request. Please change the notes and try again.": "Le service d'images a refusé cette demande. Modifiez les notes et réessayez.",
+  "Image size": "Taille de l'image",
+  "{size} · {credits} credits": "{size} · {credits} crédits",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Encore {left} sur {limit} rendus gratuits ce mois-ci · 1K avec filigrane",
+  "Upgrade for 2K/4K without watermark": "Passer à une offre payante pour 2K/4K sans filigrane",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Les rendus gratuits sont suspendus pour aujourd'hui. Réessayez demain ou changez d'offre.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Les résolutions supérieures (2K, 4K) sont disponibles dans les offres payantes.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Vous avez utilisé les rendus gratuits de ce mois. Passez à une offre payante pour en obtenir davantage.",
+  "The free render limit for your network has been reached for today.": "La limite de rendus gratuits pour votre réseau est atteinte pour aujourd'hui.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Veuillez utiliser une adresse e-mail permanente. Les adresses jetables ne peuvent pas être utilisées pour PLOTRA.",
+  "Please complete the security check.": "Veuillez effectuer la vérification de sécurité.",
+  "The security check failed. Please try again.": "La vérification de sécurité a échoué. Veuillez réessayer.",
+  "The security check is not reachable right now. Please try again in a moment.": "La vérification de sécurité est momentanément inaccessible. Veuillez réessayer dans un instant.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "La vérification de sécurité n'a pas pu être chargée. Vérifiez votre connexion ou désactivez les bloqueurs de contenu.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Trop de nouveaux comptes ont été créés depuis votre réseau aujourd'hui. Veuillez réessayer demain."
 };
 export default dict;

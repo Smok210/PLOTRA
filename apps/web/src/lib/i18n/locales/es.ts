@@ -3410,6 +3410,26 @@ const dict: Record<string, string> = {
   "Note: past the street middle": "Nota: más allá del eje de la calle",
   "Note: {n} area(s) reach past the street middle": "Nota: {n} área(s) sobrepasan el eje de la calle",
   "Past the street middle (note)": "Más allá del eje de la calle (nota)",
-  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Un área que sobrepasa el eje de la calle solo se indica como nota: en calles edificadas suele resolverse con la alineación o una excepción."
+  "An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.": "Un área que sobrepasa el eje de la calle solo se indica como nota: en calles edificadas suele resolverse con la alineación o una excepción.",
+  "Image size": "Tamaño de imagen",
+  "{size} · {credits} credits": "{size} · {credits} créditos",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Quedan {left} de {limit} renders gratuitos este mes · 1K con marca de agua",
+  "Upgrade for 2K/4K without watermark": "Mejora tu plan para 2K/4K sin marca de agua",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Los renders gratuitos están en pausa por hoy. Inténtalo mañana o mejora tu plan.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Las resoluciones mayores (2K, 4K) están disponibles en los planes de pago.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Has usado los renders gratuitos de este mes. Mejora tu plan para obtener más.",
+  "The free render limit for your network has been reached for today.": "Se ha alcanzado por hoy el límite de renders gratuitos para tu red.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Usa una dirección de correo permanente. Las direcciones desechables no se pueden usar en PLOTRA.",
+  "Please complete the security check.": "Completa la verificación de seguridad.",
+  "The security check failed. Please try again.": "La verificación de seguridad ha fallado. Inténtalo de nuevo.",
+  "The security check is not reachable right now. Please try again in a moment.": "La verificación de seguridad no está disponible en este momento. Inténtalo de nuevo en un momento.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "No se pudo cargar la verificación de seguridad. Comprueba tu conexión o desactiva los bloqueadores de contenido.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Hoy se han creado demasiadas cuentas desde tu red. Inténtalo de nuevo mañana.",
+  "Surroundings: Google 3D (photorealistic)": "Entorno: Google 3D (fotorrealista)",
+  "AI rendering is not set up on this server yet.": "El render con IA aún no está configurado en este servidor.",
+  "The image service took too long. Please try again.": "El servicio de imágenes tardó demasiado. Inténtalo de nuevo.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "El render con IA no está disponible ahora: la cuota del servicio de imágenes se ha agotado.",
+  "The image service is busy right now. Please try again in a minute.": "El servicio de imágenes está ocupado. Inténtalo de nuevo en un minuto.",
+  "The image service declined this request. Please change the notes and try again.": "El servicio de imágenes rechazó esta solicitud. Cambia las notas e inténtalo de nuevo."
 };
 export default dict;
