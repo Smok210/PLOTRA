@@ -7,6 +7,7 @@ import type { SitePlanModel, PlanLayer } from '../workspace/sitePlan';
 import { labelPoint, roman } from '../workspace/sitePlan';
 import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, ZI_TO_UNIT, type FpVariant, type PtM } from '../workspace/floorPlanDto';
+import type { BasementLevel, BasementPlan } from '../workspace/basementPlan';
 
 export type DxfEntity =
   | { kind: 'polyline'; layer: string; pts: Point2[]; closed?: boolean }
@@ -139,19 +140,67 @@ export function setFloorPlanDetail(fn: FloorPlanDetail | null): void {
   detailSource = fn;
 }
 
+/** Untergeschosse (vereinfachter UG-Plan, basementPlan.ts): zusätzliche Layer für Stellplätze und Rampe */
+export const BASEMENT_LAYERS = {
+  spot: { name: 'HK_STELLPLAETZE', color: 8 },
+  ramp: { name: 'HK_RAMPE', color: 3 }
+} satisfies Record<string, DxfLayer>;
+/** UG-Plan eines Gebäudes, wie ihn der Arbeitsbereich zeigt (Tiefgaragen der Szene); null = kein UG */
+export type FloorPlanBasement = (b: BuildingObject) => BasementPlan | null;
+let basementSource: FloorPlanBasement | null = null;
+/** Quelle der Untergeschosse für floorPlanDXF (der Arbeitsbereich setzt basementPlan mit den Objekten der Szene) */
+export function setFloorPlanBasement(fn: FloorPlanBasement | null): void {
+  basementSource = fn;
+}
+
+/** ein Untergeschoss: Umriss, Kerne, Nebenräume mit Beschriftung, Stellplätze und Rampe (gebäudelokal → Lageplan) */
+function basementEntities(lv: BasementLevel, L: typeof FLOOR_LAYERS, B: typeof BASEMENT_LAYERS, world: (r: Ring) => Point2[], label: (s: string) => string): DxfEntity[] {
+  const es: DxfEntity[] = [];
+  for (const r of lv.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
+  for (const r of [...lv.cores, ...lv.otherCores, ...lv.stairs, ...lv.lifts, ...lv.shafts]) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
+  for (const g of lv.garages) {
+    for (const s of g.spots) es.push({ kind: 'polyline', layer: B.spot.name, pts: world(s) });
+    if (g.ramp) {
+      es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.ramp) });
+      const c = centroid(world(g.ramp));
+      es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: 0.35, text: label('Ramp'), center: true });
+    }
+  }
+  for (const r of lv.rooms) {
+    if (r.kind === 'cellarRoom') continue;
+    const pts = world(r.ring);
+    es.push({ kind: 'polyline', layer: L.room.name, pts });
+    const c = centroid(pts);
+    const text = r.kind === 'cellar' ? `${label('Cellar')} ${r.no}` : `${label(r.label)} ${r.area.toFixed(1)} m2`;
+    if (r.kind !== 'corridor') es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: r.kind === 'cellar' ? 0.22 : 0.3, text, center: true });
+  }
+  return es;
+}
+
 /**
  * Floor plans of one building. Coordinates in the site system (same origin as the site plan), so floors lie on top of
- * each other and on the site plan. One layer set per floor (suffix _EG, _OG1 …) when several floors are written.
+ * each other and on the site plan. One layer set per floor (suffix _UG1, _EG, _OG1 …) when several floors are written.
+ * Basement levels are negative floor numbers (−1 = 1. UG); 'all' includes them when the building has a basement.
  * @param label translated names: unit types and rooms
  */
-export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s, detailed: { blockIndex: number; variant: FpVariant }[] = detailSource?.(b) ?? []): string {
-  const list = floors === 'all' ? unitFloors(b) : floors;
+export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s, detailed: { blockIndex: number; variant: FpVariant }[] = detailSource?.(b) ?? [], basement: BasementPlan | null = basementSource?.(b) ?? null): string {
+  const list = floors === 'all' ? [...(basement?.levels ?? []).map((l) => -l.level).sort((x, y) => x - y), ...unitFloors(b)] : floors;
   const es: DxfEntity[] = [];
   const layers: DxfLayer[] = [];
   const world = (r: Ring): Point2[] => transformPoints(r.map(([x, y]) => ({ x, y })), b.transformation);
   const worldM = (r: readonly PtM[]): Point2[] => transformPoints(r.map((p) => ({ x: p.x, y: p.y })), b.transformation);
   const det = new Map(detailed.filter((d) => d.variant.units.length).map((d) => [d.blockIndex, d.variant]));
   for (const f of list) {
+    if (f < 0) {
+      const lv = basement?.levels.find((l) => l.level === -f);
+      if (!lv) continue;
+      const suffix = list.length > 1 ? `_UG${-f}` : '';
+      const L = Object.fromEntries(Object.entries(FLOOR_LAYERS).map(([k, l]) => [k, { name: l.name + suffix, color: l.color }])) as typeof FLOOR_LAYERS;
+      const B = Object.fromEntries(Object.entries(BASEMENT_LAYERS).map(([k, l]) => [k, { name: l.name + suffix, color: l.color }])) as typeof BASEMENT_LAYERS;
+      layers.push(...Object.values(L), ...Object.values(B));
+      es.push(...basementEntities(lv, L, B, world, label));
+      continue;
+    }
     const fp = extractFloor(b, f);
     if (!fp) continue;
     const suffix = list.length > 1 ? `_${f === 0 ? 'EG' : `OG${f}`}` : '';

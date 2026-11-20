@@ -1,0 +1,100 @@
+<script lang="ts">
+  // Kennzahlen eines Untergeschosses im Panel „Grundrisse“ (Nutzer 20.11.2026): BGF getrennt von der Wohnfläche, Kellerabteile,
+  // Technik, Fahrradraum, Stellplätze. Daten aus dem vereinfachten UG-Plan (lib/workspace/basementPlan.ts).
+  import { t } from '../../lib/i18n/index.svelte';
+  import type { BuildingObject } from '../../lib/types';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
+  import { basementPlan } from '../../lib/workspace/basementPlan';
+  import { floorName } from '../../lib/workspace/floorName';
+  import { formatNumber } from '../../lib/util/math';
+
+  interface Props { building: BuildingObject; level: number }
+  let { building, level }: Props = $props();
+  const ws = getWorkspace();
+
+  const bp = $derived(basementPlan(building, ws.objects, effectivePlans(building)));
+  const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
+  const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
+  const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.removed.length, 0));
+  const area = (kind: string) => (lv?.rooms ?? []).filter((r) => r.kind === kind).reduce((s, r) => s + r.area, 0);
+</script>
+
+{#if bp && lv}
+  <div class="group">
+    <div class="row-head">
+      <span class="hk-group-title">{t('Basement')} · {floorName(-level)}</span>
+      <span class="tag">{t('simplified')}</span>
+    </div>
+    <div class="kv"><span>{t('GFA of this basement level')}</span><b>{formatNumber(lv.gfa, 0)} m²</b></div>
+    {#if bp.levels.length > 1}<div class="kv"><span>{t('GFA of all basement levels')}</span><b>{formatNumber(totalGfa, 0)} m²</b></div>{/if}
+    <p class="hint">{t('Basement areas count towards the GFA below ground, not towards the living area.')}</p>
+    {#if level === 1}
+      <div class="kv" class:short={bp.cellars.placed < bp.cellars.needed}><span>{t('Cellar compartments')}</span><b>{bp.cellars.placed} / {bp.cellars.needed} × {formatNumber(bp.cellars.areaEach, 1)} m²</b></div>
+      {#if bp.technical}<div class="kv"><span>{t('Utility connection and plant room')}</span><b>{formatNumber(area('utility') + area('technical'), 1)} m²</b></div>{/if}
+      {#if bp.bikes.placed}<div class="kv"><span>{t('Bicycle room')}</span><b>{bp.bikes.placed} · {formatNumber(area('bike'), 1)} m²</b></div>{/if}
+    {/if}
+    {#if lv.garages.length}
+      <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots} / {lv.spotsEngine}</b></div>
+    {/if}
+    {#if level === 1 && bp.cellars.placed < bp.cellars.needed}
+      <p class="hint warn">{t('{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.', { n: bp.cellars.needed - bp.cellars.placed })}</p>
+    {/if}
+    {#if level === 1 && bp.bikes.spaces > 0 && !bp.bikes.placed}
+      <p class="hint">{t('No room left for the bicycle room in the basement – plan it at ground level.')}</p>
+    {/if}
+    {#if removed}
+      <p class="hint">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: removed })}</p>
+    {/if}
+    <p class="hint">{t('State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.')}</p>
+  </div>
+{/if}
+
+<style>
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .tag {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--salbei-2);
+    color: var(--tinte-2);
+  }
+  .kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte-2);
+    font-size: var(--fs-wert);
+  }
+  .kv b {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
+    white-space: nowrap;
+  }
+  .kv.short b {
+    color: var(--ui-danger);
+  }
+  .hint {
+    margin: 6px 0 0;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
+  }
+  .hint.warn {
+    color: var(--ui-warn);
+  }
+</style>
