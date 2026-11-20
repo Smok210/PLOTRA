@@ -244,6 +244,8 @@ interface ZoneCtx {
   sideLen: number[];
   dirs: V[];
   rings: Map<number, V[] | null>;
+  /** zone sides that vanish in the ring of depth w (no building along them) */
+  dropped: Map<number, Set<number>>;
   cfg: BlockPlanConfig;
   gaps: Gaps;
   obstacles: V[][];
@@ -255,15 +257,35 @@ function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obs
   const angles = zone.map((p, i) => interiorAngle(zone[(i - 1 + n) % n], p, zone[(i + 1) % n]));
   const sideLen = zone.map((p, i) => dist(p, zone[(i + 1) % n]));
   const dirs = zone.map((p, i) => norm(sub(zone[(i + 1) % n], p)));
-  return { zone, n, angles, sideLen, dirs, rings: new Map(), cfg, gaps, obstacles, clearance };
+  return { zone, n, angles, sideLen, dirs, rings: new Map(), dropped: new Map(), cfg, gaps, obstacles, clearance };
 }
 
+/**
+ * Centreline ring of the buildings of depth w: the zone inset by w/2, one point per zone vertex (start of that side).
+ * Short zone sides may vanish in the inset (Mickten 20.11.2026: two short kinks of a diagonal neighbour edge – before,
+ * the whole ring was discarded then, and no slab, L or U fitted any more, only point houses). Now the surviving sides
+ * keep their inset piece: the point of a vanished side is the start of the next surviving one, and `dropped` lists the
+ * vanished sides – no building may run along them.
+ */
 function ring(ctx: ZoneCtx, w: number): V[] | null {
   if (ctx.rings.has(w)) return ctx.rings.get(w)!;
   const r = insetPolygon(ctx.zone, w / 2);
   let res: V[] | null = null;
+  const dropped = new Set<number>();
   if (r && r.polygon.length === ctx.n && r.edgeSource.every((s, i) => s === i)) res = r.polygon;
+  else if (r && r.polygon.length >= 3 && r.edgeSource.every((s, i) => i === 0 || s > r.edgeSource[i - 1])) {
+    // edgeSource strictly increasing: the inset keeps the order of the sides (only some vanished)
+    const startOf = new Map(r.edgeSource.map((e, j) => [e, r.polygon[j]] as const));
+    res = new Array<V>(ctx.n);
+    for (let v = 0; v < ctx.n; v++) {
+      if (!startOf.has(v)) dropped.add(v);
+      let k = v;
+      while (!startOf.has(k % ctx.n)) k++;
+      res[v] = startOf.get(k % ctx.n)!;
+    }
+  }
   ctx.rings.set(w, res);
+  ctx.dropped.set(w, dropped);
   return res;
 }
 
@@ -320,7 +342,9 @@ interface Topology {
 function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): Topology[] {
   const n = ctx.n;
   const out: Topology[] = [];
-  const canJoin = ctx.angles.map((a) => a >= 80 && a <= 100);
+  // L/U corners: 70–110° (vorher 80–100°: eine Straßenecke mit 77° ließ kein L zu, Mickten 20.11.2026). Ob der
+  // schiefe Eckgrundriss planbar ist, prüft segmentRun (Spännerschenkel); Ringe (O) erlauben schon 60–120°.
+  const canJoin = ctx.angles.map((a) => a >= 70 && a <= 110);
   const pointOk = ctx.angles.map((a) => allowPoint && a >= 60 && a <= 135);
   const restricted = n > 5;
   if (n > 12) {
@@ -496,6 +520,8 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
     const rg = ring(ctx, r.depth);
     if (!rg) return null;
     const w = r.depth;
+    const gone = ctx.dropped.get(w)!;
+    if (r.sides.some((s) => gone.has(s)) || (r.closed && gone.size)) return null;
     if (r.closed) {
       // ring corners: right angles by default; the corner typologies also handle moderately oblique corners
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
