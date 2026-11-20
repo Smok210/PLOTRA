@@ -250,6 +250,8 @@ interface ZoneCtx {
   gaps: Gaps;
   obstacles: V[][];
   clearance: number;
+  /** Teilungen je Mittellinie (gleiche Läufe kommen in vielen Topologien und Kappenzonen vor) */
+  seg: Map<string, SegBlock[] | null>;
 }
 
 function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obstacles: V[][] = [], clearance = 0): ZoneCtx {
@@ -257,7 +259,7 @@ function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obs
   const angles = zone.map((p, i) => interiorAngle(zone[(i - 1 + n) % n], p, zone[(i + 1) % n]));
   const sideLen = zone.map((p, i) => dist(p, zone[(i + 1) % n]));
   const dirs = zone.map((p, i) => norm(sub(zone[(i + 1) % n], p)));
-  return { zone, n, angles, sideLen, dirs, rings: new Map(), dropped: new Map(), cfg, gaps, obstacles, clearance };
+  return { zone, n, angles, sideLen, dirs, rings: new Map(), dropped: new Map(), cfg, gaps, obstacles, clearance, seg: new Map() };
 }
 
 /**
@@ -450,9 +452,116 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
       const l = buildTopology(ctx, t, opts);
       if (l) push(l);
     }
+    // Eckkappen (Dok. 66 P1, nach Spacio Dok. 65 §3.3): spitze Zonenecken werden in Varianten gekappt; auf der
+    // gekappten Zone entstehen Ringe, U und L mit einem Kopf vor der Spitze, die Kappenfläche bleibt frei. Die Gebäude
+    // liegen in der gekappten Zone, also auch in der ursprünglichen – alle Prüfungen bleiben dieselben.
+    const w = Math.max(...perimeterShapes.map((s) => opts.depth[s as Exclude<Shape, 'point'>]));
+    const cornerShapes = perimeterShapes.some((s) => s !== 'slab');
+    const orig = new Set(zone.map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`));
+    for (const capped of cornerShapes ? cornerCapZones(zone, w, ctx.gaps) : []) {
+      const cctx = { ...makeCtx(capped, opts.cfg, ctx.gaps, ctx.obstacles, ctx.clearance), seg: ctx.seg };
+      // Kappenseiten = Seiten mit einem neuen Eckpunkt; nur Topologien, die eine davon bebauen, bringen neue Formen (die
+      // übrigen wiederholen die Zeilen der ungekappten Zone, nur kürzer)
+      // Kappenecken = neue Eckpunkte; nur Topologien mit einer Gebäudeecke ('join') an einer davon bringen neue Formen
+      // (L/U/O mit Kopf) – Zeilen auf der gekappten Zone wiederholen nur die der ungekappten Zone, kürzer
+      const isNew = capped.map((q) => !orig.has(`${q.x.toFixed(2)},${q.y.toFixed(2)}`));
+      for (const t of enumerateTopologies(cctx, false, CAP_TOPOLOGY_LIMIT)) {
+        if (!t.vs.some((st, i) => st === 'join' && isNew[i])) continue;
+        const l = buildTopology(cctx, t, opts);
+        if (l) push(l);
+      }
+    }
   }
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
   return layouts;
+}
+
+/** Ecken unter diesem Innenwinkel bekommen Kappen-Varianten: dort darf kein L/U/O-Eck stehen (`canJoin` ab 80°). */
+export const CAP_MAX_DEG = 80;
+/** Topologien je gekappter Zone (die ungekappte Zone hat 6000): die Kappen vervielfachen die Zonen. */
+const CAP_TOPOLOGY_LIMIT = 2500;
+
+/**
+ * Zonenvarianten mit gekappten spitzen Ecken (Dok. 66 P1). Je Ecke < `CAP_MAX_DEG` drei Schnittrichtungen – senkrecht zur
+ * Winkelhalbierenden (zwei gleiche Ecken 90° + θ/2) und senkrecht zu je einer der beiden Seiten (eine rechtwinklige Ecke,
+ * an der ein L oder U ansetzen kann) – mit zwei Kopflängen: Zeile am Kopf (w + Mindestabschnitt) und Hof dahinter
+ * (2 w + Hofabstand). Dazu bei mehreren spitzen Ecken alle zugleich gekappt (Winkelhalbierende). Eine Kappe darf höchstens
+ * 35 % der Zone abschneiden. Rückgabe: gegen den Uhrzeigersinn, ohne fast gerade Ecken.
+ */
+export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS): V[][] {
+  const zone = ensureCCW(zoneIn);
+  const n = zone.length;
+  const area = polygonArea(zone);
+  const lengths = [...new Set([w + PLAN.minBlock, 2 * w + (gaps.courtyard ?? gaps.facing)].map((c) => Math.round(c * 2) / 2))];
+  const out: V[][] = [];
+  const seen = new Set<string>();
+  const add1 = (poly: V[] | null) => {
+    if (!poly || poly.length < 3) return;
+    const p = dropStraightCorners(ensureCCW(poly));
+    const a = polygonArea(p);
+    if (a < 0.65 * area || a < PLAN.minBlock * PLAN.minBlock) return;
+    const key = p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(';');
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(p);
+  };
+  const acute: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ang = interiorAngle(zone[(i - 1 + n) % n], zone[i], zone[(i + 1) % n]);
+    if (ang > 1 && ang < CAP_MAX_DEG) acute.push(i);
+  }
+  const cutAt = (poly: V[], i: number, mode: 'bis' | 'a' | 'b', c: number): V[] | null => {
+    const m = poly.length;
+    const V0 = poly[i];
+    const uA = norm(sub(poly[(i - 1 + m) % m], V0));
+    const uB = norm(sub(poly[(i + 1) % m], V0));
+    const nrm = mode === 'bis' ? norm(add(uA, uB)) : mode === 'a' ? uA : uB;
+    const ka = dot(uA, nrm);
+    const kb = dot(uB, nrm);
+    if (ka < 0.05 || kb < 0.05) return null;
+    // Länge der Schnittkante zwischen den beiden Seiten je Meter Abstand s vom Eckpunkt
+    const k = dist(mul(uA, 1 / ka), mul(uB, 1 / kb));
+    if (k < 1e-6) return null;
+    return clipHalfPlane(poly, V0, nrm, c / k);
+  };
+  for (const i of acute)
+    for (const mode of ['bis', 'a', 'b'] as const)
+      for (const c of lengths) add1(cutAt(zone, i, mode, c));
+  // beide Enden einer Seite rechtwinklig zu ihr gekappt: U mit zwei Köpfen über dieser Seite
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (!acute.includes(i) || !acute.includes(j)) continue;
+    for (const c of lengths) {
+      // erst j (Schnitt senkrecht zur Seite i–j: dort ist sie die Vorgängerseite 'a'), dann i (dort Nachfolgerseite 'b')
+      const first = cutAt(zone, j, 'a', c);
+      if (!first) continue;
+      const k = first.findIndex((q) => dist(q, zone[i]) < 1e-6);
+      add1(k >= 0 ? cutAt(first, k, 'b', c) : null);
+    }
+  }
+  if (acute.length >= 2)
+    for (const c of lengths) {
+      // alle spitzen Ecken zugleich: von der letzten zur ersten, damit die Indizes der früheren gültig bleiben
+      let poly: V[] | null = zone;
+      for (const i of [...acute].sort((x, y) => y - x)) poly = poly ? cutAt(poly, i, 'bis', c) : null;
+      add1(poly);
+    }
+  return out;
+}
+
+/** Teil des Polygons mit dot(x − p, n) ≥ s (Sutherland–Hodgman an einer Geraden). */
+function clipHalfPlane(poly: V[], p: V, nrm: V, s: number): V[] | null {
+  const f = (q: V) => dot(sub(q, p), nrm) - s;
+  const res: V[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const fa = f(a);
+    const fb = f(b);
+    if (fa >= 0) res.push(a);
+    if ((fa >= 0) !== (fb >= 0)) res.push(add(a, mul(sub(b, a), fa / (fa - fb))));
+  }
+  return res.length >= 3 ? res : null;
 }
 
 /**
@@ -527,7 +636,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
       // courtyard
       for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
-      const blocks = segmentRun(rg, true, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
+      const blocks = segmentCached(ctx, rg, true, w, opts);
       if (!blocks) return null;
       const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
       if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -555,7 +664,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       const s = r.sides[i];
       if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
     }
-    const blocks = segmentRun(pts, false, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
+    const blocks = segmentCached(ctx, pts, false, w, opts);
     if (!blocks) return null;
     const b = makeBuilding(r.shape, pts, false, w, blocks);
     if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -566,6 +675,14 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
     for (let j = i + 1; j < buildings.length; j++) if (!buildingsCompatible(buildings[i], buildings[j], ctx.gaps)) return null;
   }
   return { buildings };
+}
+
+/** `segmentRun` mit Zwischenspeicher je Zonenkontext; liefert eine Kopie, weil die Blöcke später ergänzt werden. */
+function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts: CandidateOptions): SegBlock[] | null {
+  const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north }));
+  const r = ctx.seg.get(key)!;
+  return r ? structuredClone(r) : null;
 }
 
 /** Trim (positive = shorten, negative = extend) at a run end. */

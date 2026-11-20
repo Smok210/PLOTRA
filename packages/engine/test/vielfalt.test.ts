@@ -1,0 +1,76 @@
+// Typologievielfalt (Dok. 66): Eckkappen (P1)
+import { describe, expect, it } from 'vitest';
+import { CAP_MAX_DEG, cornerCapZones, generateCandidates } from '../src/layout.js';
+import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
+import { ensureCCW, insetPolygon, interiorAngle, polygonArea, pointInPolygonTol, type V } from '../src/geometry.js';
+import { generateOnParcel } from '../src/index.js';
+import type { Building } from '../src/types.js';
+import { makeZone } from './helpers.js';
+
+const MICKTEN: V[] = [{ x: -27.107, y: 34.319 }, { x: -37.224, y: -10.967 }, { x: -42.533, y: -34.319 }, { x: 42.533, y: -34.314 }, { x: 36.225, y: -27.237 }, { x: 16.581, y: -3.075 }, { x: -22.091, y: 29.995 }];
+const angles = (p: V[]) => p.map((q, i) => interiorAngle(p[(i - 1 + p.length) % p.length], q, p[(i + 1) % p.length]));
+
+describe('Eckkappen (Dok. 66 P1)', () => {
+  const zone = insetPolygon(ensureCCW(MICKTEN), 3)!.polygon;
+
+  it('cornerCapZones: Varianten liegen in der Zone, schneiden höchstens 35 % ab und tragen eine rechtwinklige Kappenecke', () => {
+    const caps = cornerCapZones(zone, 10.5, { facing: 12, gable: 12, point: 12, courtyard: 12 });
+    expect(caps.length).toBeGreaterThanOrEqual(6);
+    const A = polygonArea(zone);
+    let right = 0;
+    for (const c of caps) {
+      expect(polygonArea(c)).toBeGreaterThanOrEqual(0.65 * A - 1e-6);
+      expect(polygonArea(c)).toBeLessThan(A);
+      for (const q of c) expect(pointInPolygonTol(q, zone, 0.01)).toBe(true);
+      if (angles(c).some((a) => Math.abs(a - 90) < 0.5)) right++;
+    }
+    expect(right).toBeGreaterThan(0);
+  });
+
+  it('Rechteck: keine spitze Ecke → keine Kappen', () => {
+    const r: V[] = [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 40 }, { x: 0, y: 40 }];
+    expect(cornerCapZones(r, 12)).toEqual([]);
+    expect(CAP_MAX_DEG).toBe(80);
+  });
+
+  it('Kandidaten auf Mickten: L und U mit Kopf vor einer spitzen Ecke, alle Gebäudeecken 80–110°', () => {
+    const ls = generateCandidates(zone, {
+      inputs: { laubengang: true } as never,
+      cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+      allowed: new Set(['slab', 'L', 'U', 'O'] as const),
+      depth: { slab: 10.5, L: 10.5, U: 10.5, O: 10.5 },
+      point: { length: 20, width: 14, blocks: [] },
+      gaps: { facing: 12, gable: 12, point: 12, courtyard: 12 },
+    });
+    const shapes = new Set(ls.flatMap((l) => l.buildings.map((b) => b.shape)));
+    expect(shapes.has('L')).toBe(true);
+    expect(shapes.has('U')).toBe(true);
+    for (const l of ls)
+      for (const b of l.buildings) {
+        const p = b.closed ? b.points.slice(0, -1) : b.points;
+        for (let i = b.closed ? 0 : 1; i < (b.closed ? p.length : p.length - 1); i++) {
+          const a = interiorAngle(p[(i - 1 + p.length) % p.length], p[i], p[(i + 1) % p.length]);
+          const d = Math.min(a, 360 - a);
+          expect(d).toBeGreaterThanOrEqual(79.5);
+          expect(d).toBeLessThanOrEqual(110.5);
+        }
+      }
+  });
+
+  it('generateOnParcel auf Mickten: über 8 Seeds mehr als eine Form (vorher immer zwei Zeilen), keine Abstandsflächen-Verstöße', () => {
+    const base = { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 7, maxHeight: 100, laubengang: true, setbackRules: { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75, overlapSameBuilding: true } };
+    const typ = { pointHouseBuildings: false, slabBuildings: true, lShapedBuildings: true, uShapedBuildings: true, oShapedBuildings: true };
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const z = makeZone(MICKTEN, 18.12, 'mickten', { x: -7.33, y: 10.835 });
+      Object.assign(z.properties, { streetHalfWidths: [10.7, 20, 12.8, 0, 0, 0, 0] });
+      const r = generateOnParcel({ generativeZone: z, inputs: { ...base, ...typ } as never, plotraObjects: [], seed, variation: 0.12 });
+      const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
+      expect(bs.length).toBeGreaterThan(0);
+      expect(r.messages.some((m) => /still violate/.test(m.message))).toBe(false);
+      kinds.add(bs.map((b) => (b.footprint as { points: V[] }).points.length).sort().join('+'));
+    }
+    expect(kinds.size).toBeGreaterThan(1);
+    expect([...kinds].some((k) => k.split('+').some((n) => Number(n) >= 3))).toBe(true);
+  });
+});

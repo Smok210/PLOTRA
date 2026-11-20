@@ -202,10 +202,21 @@ describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knic
     return { r, bs: r.plotraObjects.filter((o): o is Building => o.type === 'building'), msgs: r.messages.map((m) => m.message) };
   };
 
-  it('nur L: die Straßenecke hat 77° – zu spitz für einen teilbaren Eckgrundriss, also Zeilen mit Meldung statt eines spitzen L', () => {
+  it('nur L: kein L in der 77°-Straßenecke (Grundriss dort nicht teilbar) – seit den Eckkappen (Dok. 66 P1) ein L an einer gekappten, rechtwinkligen Ecke', () => {
     const { bs } = gen({ lShapedBuildings: true });
     expect(bs.length).toBeGreaterThan(0);
-    for (const b of bs) expect((b.footprint as { points: V[] }).points.length).toBe(2);
+    for (const b of bs) {
+      const pts = (b.footprint as { points: V[] }).points;
+      // jede Gebäudeecke 80–110° (canJoin): kein L in einer spitzen Ecke der Zone
+      for (let i = 1; i + 1 < pts.length; i++) {
+        const a = Math.atan2(pts[i - 1].y - pts[i].y, pts[i - 1].x - pts[i].x);
+        const c = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x);
+        let d = Math.abs(((a - c) * 180) / Math.PI) % 360;
+        if (d > 180) d = 360 - d;
+        expect(d).toBeGreaterThanOrEqual(79.5);
+        expect(d).toBeLessThanOrEqual(110.5);
+      }
+    }
   });
 
   it('nur Zeilen: Zeilen statt Punkthäuser, keine Meldung', () => {
