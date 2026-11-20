@@ -3424,6 +3424,8 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "La vérification de sécurité a échoué. Veuillez réessayer.",
   "The security check is not reachable right now. Please try again in a moment.": "La vérification de sécurité est momentanément inaccessible. Veuillez réessayer dans un instant.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "La vérification de sécurité n'a pas pu être chargée. Vérifiez votre connexion ou désactivez les bloqueurs de contenu.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "Trop de nouveaux comptes ont été créés depuis votre réseau aujourd'hui. Veuillez réessayer demain."
+  "Too many new accounts from your network today. Please try again tomorrow.": "Trop de nouveaux comptes ont été créés depuis votre réseau aujourd'hui. Veuillez réessayer demain.",
+  "Build on the neighbour boundary": "Construire en limite séparative",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Ordre continu (p. ex. îlot) : les murs implantés en limite avec une parcelle voisine n’ont pas besoin de prospect de ce côté, et les murs coupe-feu des voisins sur cette limite n’en projettent pas sur la parcelle (§ 6 al. 1 phrase 3 MBO/SächsBO). Seulement si le plan d’urbanisme ou l’environnement l’imposent."
 };
 export default dict;

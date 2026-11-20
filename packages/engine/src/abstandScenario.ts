@@ -107,7 +107,8 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
 const zonePlot = (z: Zone): SetbackPlot => {
   const P = z.footprint.polygon.map(toWorld(z.transformation));
   const halves = (z.properties as { streetHalfWidths?: number[] }).streetHalfWidths ?? [];
-  return { polygon: P, streets: P.map((a, i) => ({ a, b: P[(i + 1) % P.length], half: Number(halves[i]) || 0 })).filter((s) => s.half > 0) };
+  const boundaryBuilding = !!(z.properties as { boundaryBuilding?: boolean }).boundaryBuilding;
+  return { polygon: P, streets: P.map((a, i) => ({ a, b: P[(i + 1) % P.length], half: Number(halves[i]) || 0 })).filter((s) => s.half > 0), ...(boundaryBuilding ? { boundaryBuilding } : {}) };
 };
 
 /** An existing (context) building for the setback check: footprint in scenario coordinates, wall height H in m. */

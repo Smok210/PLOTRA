@@ -3424,6 +3424,8 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "De beveiligingscontrole is mislukt. Probeer het opnieuw.",
   "The security check is not reachable right now. Please try again in a moment.": "De beveiligingscontrole is nu niet bereikbaar. Probeer het zo opnieuw.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "De beveiligingscontrole kon niet worden geladen. Controleer je verbinding of schakel contentblokkers uit.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "Er zijn vandaag te veel nieuwe accounts vanuit je netwerk aangemaakt. Probeer het morgen opnieuw."
+  "Too many new accounts from your network today. Please try again tomorrow.": "Er zijn vandaag te veel nieuwe accounts vanuit je netwerk aangemaakt. Probeer het morgen opnieuw.",
+  "Build on the neighbour boundary": "Op de perceelgrens bouwen",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Gesloten bebouwing (bv. bouwblok): wanden op een grens met een buurperceel hebben daar geen afstandsvlak nodig, en brandmuren van de buren op die grens werpen er geen op het perceel (§ 6 lid 1 zin 3 MBO/SächsBO). Alleen als het bestemmingsplan of de omgeving dat vraagt."
 };
 export default dict;

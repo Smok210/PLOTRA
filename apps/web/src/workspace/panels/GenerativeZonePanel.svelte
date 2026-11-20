@@ -379,6 +379,23 @@
             }}
           />
         </div>
+        <!-- Grenzbebauung (Nutzer 20.11.2026): an Nachbargrenzen ohne Abstand bauen, wie im geschlossenen Block -->
+        <div class="box-head">
+          <span
+            class="mini-lbl"
+            use:tooltip={{
+              text: t('Build on the neighbour boundary'),
+              description: t('Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours\' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.')
+            }}>{t('Build on the neighbour boundary')}</span
+          >
+          <Toggle
+            checked={!!zone.properties.boundaryBuilding}
+            label={t('Build on the neighbour boundary')}
+            hideLabel
+            disabled={locked}
+            onchange={(v) => ws.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, boundaryBuilding: v } }) as typeof o)}
+          />
+        </div>
         <div class="grid2">
           <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>
           <label class="mini"><span class="ml">{lbl('Min. depth [m]')}</span><span class="fld"><input type="number" min="0" max="10" step="0.5" bind:value={inputs.setbackRules!.minDepth} /><span class="u">m</span></span></label>

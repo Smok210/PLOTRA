@@ -122,7 +122,7 @@ export interface SetbackAreaJson {
   issues: ('plot' | 'overlap' | 'building')[];
   conflictArea: number;
   /** note only, no violation: 'street' = the area reaches past the middle of an adjoining street */
-  notes?: 'street'[];
+  notes?: ('street' | 'boundary')[];
   /** m² past the street middle */
   streetExcess?: number;
 }

@@ -3424,6 +3424,8 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "Weryfikacja bezpieczeństwa nie powiodła się. Spróbuj ponownie.",
   "The security check is not reachable right now. Please try again in a moment.": "Weryfikacja bezpieczeństwa jest teraz niedostępna. Spróbuj ponownie za chwilę.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "Nie udało się załadować weryfikacji bezpieczeństwa. Sprawdź połączenie lub wyłącz blokowanie treści.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "Z Twojej sieci utworzono dziś zbyt wiele kont. Spróbuj ponownie jutro."
+  "Too many new accounts from your network today. Please try again tomorrow.": "Z Twojej sieci utworzono dziś zbyt wiele kont. Spróbuj ponownie jutro.",
+  "Build on the neighbour boundary": "Budować na granicy z sąsiadem",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Zabudowa zwarta (np. kwartał): ściany na granicy z działką sąsiednią nie wymagają tam pola odległości, a ściany ogniowe sąsiadów na tej granicy nie rzutują go na działkę (§ 6 ust. 1 zd. 3 MBO/SächsBO). Tylko jeśli wymaga tego plan zagospodarowania lub otoczenie."
 };
 export default dict;

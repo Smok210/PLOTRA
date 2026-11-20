@@ -3424,6 +3424,8 @@ const dict: Record<string, string> = {
   "The security check failed. Please try again.": "Säkerhetskontrollen misslyckades. Försök igen.",
   "The security check is not reachable right now. Please try again in a moment.": "Säkerhetskontrollen går inte att nå just nu. Försök igen om en stund.",
   "The security check could not be loaded. Please check your connection or disable content blockers.": "Säkerhetskontrollen kunde inte laddas. Kontrollera anslutningen eller stäng av innehållsblockerare.",
-  "Too many new accounts from your network today. Please try again tomorrow.": "För många nya konton har skapats från ditt nätverk i dag. Försök igen i morgon."
+  "Too many new accounts from your network today. Please try again tomorrow.": "För många nya konton har skapats från ditt nätverk i dag. Försök igen i morgon.",
+  "Build on the neighbour boundary": "Bygga i tomtgräns",
+  "Closed development (e.g. perimeter blocks): walls standing on a boundary to a neighbour plot need no setback area there, and neighbours' firewalls on that boundary throw none onto the plot (§ 6 (1) sentence 3 MBO/SächsBO). Only if the development plan or the surroundings call for it.": "Sluten bebyggelse (t.ex. kvarter): väggar i gränsen mot en granntomt behöver ingen avståndsyta där, och grannars brandväggar i den gränsen kastar ingen på tomten (§ 6 st. 1 mening 3 MBO/SächsBO). Bara om detaljplanen eller omgivningen kräver det."
 };
 export default dict;
