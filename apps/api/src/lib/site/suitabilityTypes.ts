@@ -90,7 +90,8 @@ export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' |
  * no-crossing-data = Plan-Datei noch ohne Querungshilfen (vor dem Neuaufbau) · no-timetable = keine Fahrplandatei (GTFS) auf dem
  * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung · partial-coverage = der
  * Landesdienst erfasst nur einen Teil des Landes bzw. der Objekte (Stufe 4, Denkmal): kein Treffer ist keine Freigabe ·
- * no-gastro-data = Ziel-Datei (pois.sqlite) noch ohne Gastronomie (vor dem Neuaufbau, Stufe 5)
+ * no-gastro-data = Ziel-Datei (pois.sqlite) noch ohne Gastronomie (vor dem Neuaufbau, Stufe 5) · no-access = Zugang zu einer
+ * anmeldepflichtigen Quelle auf dem Server nicht eingerichtet (Markt: Zensus-Datenbank)
  */
 export type MissingReason =
   | 'pending'
@@ -106,7 +107,8 @@ export type MissingReason =
   | 'no-timetable'
   | 'no-buildings'
   | 'partial-coverage'
-  | 'no-gastro-data';
+  | 'no-gastro-data'
+  | 'no-access';
 
 export interface CriterionSource {
   id: string;
@@ -332,32 +334,51 @@ export interface SuitabilityResponse {
 
 /* ---------------- Markt (Konzept §4.6, Entscheidung D: Kennzahlen ohne Note) ---------------- */
 
-/** Bodenrichtwert · Nettokaltmiete · Leerstandsquote · marktaktive Leerstandsquote · Eigentümerquote · Wohnfläche je Wohnung */
-export type MarketFigureId = 'land_value' | 'rent' | 'vacancy' | 'market_vacancy' | 'owner_share' | 'flat_size';
-export const MARKET_FIGURE_IDS: readonly MarketFigureId[] = ['land_value', 'rent', 'vacancy', 'market_vacancy', 'owner_share', 'flat_size'];
+/**
+ * Bodenrichtwert · Nettokaltmiete · Leerstandsquote · marktaktive Leerstandsquote · Eigentümerquote · Wohnfläche je Wohnung (Zensus 2022)
+ * · Kreiswerte aus INKAR (BBSR): Angebotsmiete (Wiedervermietung) · Neubauwohnungen je 1.000 Einwohner · Bevölkerungsentwicklung
+ * 5 Jahre · prognostizierte Bevölkerungsentwicklung 2022–2040 · monatliches Haushaltseinkommen je Einwohner
+ */
+export type MarketFigureId =
+  | 'land_value'
+  | 'rent'
+  | 'vacancy'
+  | 'market_vacancy'
+  | 'owner_share'
+  | 'flat_size'
+  | 'offer_rent'
+  | 'completions'
+  | 'pop_change'
+  | 'pop_forecast'
+  | 'income';
+export const MARKET_FIGURE_IDS: readonly MarketFigureId[] = ['land_value', 'rent', 'vacancy', 'market_vacancy', 'owner_share', 'flat_size', 'offer_rent', 'completions', 'pop_change', 'pop_forecast', 'income'];
 
-/** eur_sqm: €/m² · share: Anteil 0–1 · sqm: m² */
-export type MarketUnit = 'eur_sqm' | 'share' | 'sqm';
+/** eur_sqm: €/m² · share: Anteil 0–1 · sqm: m² · per_1000: je 1.000 Einwohner · change: Veränderung als Anteil (0,015 = +1,5 %) · eur_month: € je Monat */
+export type MarketUnit = 'eur_sqm' | 'share' | 'sqm' | 'per_1000' | 'change' | 'eur_month';
 
 /**
- * Vergleichswert: region = 10-km-Gitterzelle des Zensus um das Grundstück (Gemeinde- und Kreiswerte gibt es frei nur nach Anmeldung,
- * siehe Konzept §4.6) · germany = Bundeswert (nur, wo veröffentlicht und geprüft)
+ * Vergleichswert: region = 10-km-Gitterzelle des Zensus um das Grundstück · municipality / district = Gemeinde bzw. Kreis des
+ * Grundstücks (Zensus-Datenbank, nur mit Zugang auf dem Server) · germany = Bundeswert (Zensus-Datenbank, sonst nur, wo
+ * veröffentlicht und geprüft; INKAR: Bundeswert derselben Ausgabe)
  */
 export interface MarketCompare {
-  level: 'region' | 'germany';
+  level: 'region' | 'municipality' | 'district' | 'germany';
   value: number;
 }
 
 /**
  * Kennzahl ohne Note. Zensus: `value` = 100-m-Zelle des Grundstücks, `km` = 1-km-Zelle (Viertel); geheimgehaltene oder leere Zellen
  * fehlen (null), nicht 0. Bodenrichtwert: `value` = Zone am Grundstück, Zusatz in `note` (year, changePa – mittlere Änderung je Jahr
- * 0–1 –, use, zone). `missing`, wenn weder Grundstück noch Viertel einen Wert haben.
+ * 0–1 –, use, zone). `missing`, wenn weder Grundstück noch Viertel einen Wert haben. INKAR (`scope` 'district'): `value` = Wert
+ * des Kreises, `note.year` = Jahrgang, `note.period` = Zeitraum („2018–2023“, „2022–2040“).
  */
 export interface MarketFigure {
   id: MarketFigureId;
   unit: MarketUnit;
   value: number | null;
   km?: number | null;
+  /** 'district': `value` gilt für den Kreis, nicht für das Grundstück */
+  scope?: 'district';
   compare: MarketCompare[];
   missing?: MissingReason;
   source: CriterionSource | null;
@@ -374,9 +395,23 @@ export interface MarketSource {
   url?: string;
 }
 
+/**
+ * Gemeinde und Kreis am Grundstück (BKG VG250): Schlüssel (Gemeinde: ARS 12 Stellen, Kreis: 5 Stellen) und Name; `cityDistrict`:
+ * kreisfreie Stadt (Gemeinde = Kreis). `compareMissing`: warum Gemeinde- und Kreiswerte der Zensus-Datenbank fehlen (no-access =
+ * Zugang auf dem Server nicht eingerichtet). `missing`: Gemeinde/Kreis nicht bestimmbar.
+ */
+export interface MarketArea {
+  municipality?: { key: string; name: string };
+  district?: { key: string; name: string };
+  cityDistrict?: boolean;
+  compareMissing?: MissingReason;
+  missing?: MissingReason;
+}
+
 export interface SuitabilityMarket {
   figures: MarketFigure[];
   sources: MarketSource[];
+  area?: MarketArea;
 }
 
 export interface SuitabilityProfileBody {

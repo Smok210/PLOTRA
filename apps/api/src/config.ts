@@ -74,6 +74,13 @@ export interface AppConfig {
   /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
   topoexportApiKey: string | null;
   /**
+   * Zensus-Datenbank (ergebnisse.zensus2022.de, GENESIS REST 2020) für Gemeinde-/Kreiswerte im Markt-Block des Eignungsprofils:
+   * Nutzername bzw. API-Token (ZENSUS_DB_USER) und Passwort (ZENSUS_DB_PASSWORD, bei Token leer). Nur Server-Umgebung oder .env.local,
+   * nie geloggt; leer → Vergleich „Zugang zur Zensus-Datenbank nicht eingerichtet“.
+   */
+  zensusDbUser: string | null;
+  zensusDbPassword: string | null;
+  /**
    * Lernen aus Korrekturen (Dok. 52 §3): Admins = Nutzer mit einer dieser E-Mail-Adressen (ADMIN_EMAILS, kommagetrennt). Sie bekommen
    * die Meldungen zum stillen Nachjustieren per Mail und dürfen Präferenzversionen zurücknehmen.
    */
@@ -159,6 +166,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mapboxPublicToken: [env.VITE_MAPBOX_TOKEN, readEnvLocal('VITE_MAPBOX_TOKEN'), env.MAPBOX_TOKEN].find((t) => t?.startsWith('pk.')) ?? null,
     offlineLayers: flag(env.OFFLINE_LAYERS, false),
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
+    zensusDbUser: env.ZENSUS_DB_USER || readEnvLocal('ZENSUS_DB_USER') || null,
+    zensusDbPassword: env.ZENSUS_DB_PASSWORD || readEnvLocal('ZENSUS_DB_PASSWORD') || null,
     adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
     learningGate: (env.LEARNING_GATE ?? 'on') !== 'off',

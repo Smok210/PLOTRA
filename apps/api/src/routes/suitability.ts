@@ -18,8 +18,9 @@
  *   dem Schulweg (Standort-Plan + Querungshilfen der Plan-Datei) und ÖPNV-Takt (Fahrplandatei gtfs.sqlite).
  * - Stufe 5: Gastronomie (Standort-Plan; Ziel-Datei mit meta.gastro), Steigung auf den Alltagswegen (Terrain Tiles, Laden im
  *   Hintergrund – solange: status 'running'), angepasste Gewichte je Profil (suitability_settings.weights).
- * - Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note aus Zensus-Gitterzellen (site_market, im Hintergrund wie die
- *   Umweltdaten) und dem Bodenrichtwert der Standortanalyse; Feld `market`, nicht in der Gewichtung.
+ * - Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note aus Zensus-Gitterzellen, Gemeinde/Kreis (BKG VG250) mit Werten
+ *   der Zensus-Datenbank (nur mit Zugang) und INKAR-Kreiswerten (site_market, im Hintergrund wie die Umweltdaten) und dem
+ *   Bodenrichtwert der Standortanalyse; Feld `market`, nicht in der Gewichtung.
  * Altlastenauskunft: Häkchen über /marks (criterion contamination, kind missing) schreibt in die Prüfliste – eine Stelle.
  * Solange etwas läuft: status 'running' mit dem Profil aus dem, was schon da ist (Fehlendes als „wird berechnet“).
  */
@@ -35,6 +36,7 @@ import { requireProject } from '../lib/permissions.js';
 import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, sitePoint, startSiteAnalysis } from '../lib/site/index.js';
 import { buildMarket, marketEnabled, marketRunning, marketStale, startMarket, storedMarket, type MarketInputs } from '../lib/site/market.js';
 import type { SiteMap } from '../lib/site/mapTypes.js';
+import { zensusDbCreds } from '../lib/site/zensusDb.js';
 import { plotEnvironmentRunning, plotEnvironmentStale, siteEnvironmentEnabled, startPlotEnvironment, storedPlotEnvironment } from '../lib/site/siteEnvironment.js';
 import { planDbPath } from '../lib/site/planDb.js';
 import { fileStamp, resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
@@ -220,6 +222,10 @@ function marketOf(ctx: Ctx, mk: ReturnType<typeof storedMarket>, mkRunning: bool
   const inp: MarketInputs = {
     zensus: mk?.zensus ?? null,
     ...(mk?.zensus ? {} : { zensusMissing: mkRunning ? 'pending' : !marketEnabled(ctx) ? 'service-off' : mk?.failed ? 'service-failed' : 'pending' }),
+    ...(mk && mk.area !== undefined ? { area: mk.area } : { areaMissing: mkRunning || !mk ? (marketEnabled(ctx) ? 'pending' : 'service-off') : 'service-failed' }),
+    ...(mk?.zensusDb
+      ? { zensusDb: mk.zensusDb }
+      : { zensusDbMissing: mk?.zensusDbState === 'no-access' || (!mk && !zensusDbCreds(ctx)) ? 'no-access' : mkRunning || !mk ? (marketEnabled(ctx) ? 'pending' : 'service-off') : 'service-failed' }),
     landValues: analysis?.landValues ?? null,
     ...(analysis?.landValues
       ? {}
@@ -254,7 +260,7 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   // Markt: Zensus-Gitterzellen am Abfragepunkt der Standortanalyse (Mitte des Flurstücks bzw. Geländes)
   const at = sitePointOf(ctx, projectId);
   let mk = at ? storedMarket(ctx, projectId, at) : null;
-  if (kick && at && marketEnabled(ctx) && marketStale(mk) && !marketRunning(projectId)) waits.push(startMarket(ctx, projectId, at));
+  if (kick && at && marketEnabled(ctx) && marketStale(mk, ctx) && !marketRunning(projectId)) waits.push(startMarket(ctx, projectId, at));
   if (waits.length) {
     await Promise.race([Promise.allSettled(waits), new Promise<void>((ok) => setTimeout(ok, WAIT_MS))]);
     stored = storedSiteMap(ctx, projectId, plot);

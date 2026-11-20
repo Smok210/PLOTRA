@@ -31,6 +31,7 @@ import { renderRouter } from './routes/render.js';
 import { shareRouter } from './routes/share.js';
 import { userRouter } from './routes/user.js';
 import { seedDemo } from './seed.js';
+import { zensusDbSelfCheck, zensusDbStatus } from './lib/site/zensusDb.js';
 
 export function createContext(overrides: Partial<AppConfig> = {}, opts: { seed?: boolean } = {}): Ctx {
   const cfg = loadConfig(overrides);
@@ -126,7 +127,9 @@ export function createApp(ctx: Ctx) {
   api.get('/health', async (_req, res) => {
     const engine = await loadEngine();
     const floorplan = await loadFloorplan();
-    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), replayPool: replayPoolLoad(), time: new Date().toISOString() });
+    // Zensus-Datenbank: Zustand ohne Zugangsdaten; stößt einmal je Prozess eine Prüfabfrage an (Ergebnis beim nächsten Aufruf)
+    zensusDbSelfCheck(ctx);
+    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), replayPool: replayPoolLoad(), zensusDb: zensusDbStatus(ctx), time: new Date().toISOString() });
   });
   // Hochgeladene und erzeugte Dateien: nur Bilder und PDF, in einer Sandbox ohne Skripte (gleiche Origin wie die App)
   api.use('/files', (req, res, next) => {

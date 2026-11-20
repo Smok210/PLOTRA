@@ -343,6 +343,15 @@ CREATE TABLE IF NOT EXISTS site_market (
   data TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- Zensus-Datenbank (GENESIS): Wohnungskennzahlen je Tabelle, Ebene (municipality/district/germany) und Gebietsschlüssel, 30 Tage gültig
+CREATE TABLE IF NOT EXISTS zensus_db_cache (
+  table_code TEXT NOT NULL,
+  level TEXT NOT NULL,
+  region_key TEXT NOT NULL,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (table_code, level, region_key)
+);
 -- Besonnung des Baufelds (Dok. 60 Stufe 3) je Projekt und Kennung (Grundstück + Nachbargebäude + Verfahren), Rechenspeicher
 CREATE TABLE IF NOT EXISTS site_sun (
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

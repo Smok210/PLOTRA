@@ -41,7 +41,7 @@
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, marketCompare, marketLabel, marketPlain, marketUnit, marketValue, pointsText, profileLabel, shortSourceName, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, marketCompare, marketLabel, marketPlain, marketDistrictLine, marketUnit, marketValue, pointsText, profileLabel, shortSourceName, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -236,8 +236,16 @@
     }
     return [...seen.values()];
   });
-  /** Markt (Entscheidung D): Kennzahlen ohne Note, kompakt in der Seitenspalte */
-  const suitMarket = $derived(suitData?.market?.figures ?? []);
+  /**
+   * Markt (Entscheidung D): Kennzahlen ohne Note, kompakt in der Seitenspalte. Platz (gemessen 20.11.2026, headless Chrome 1400 × 990,
+   * A3): vier INKAR-Tabellenzeilen brechen um (je 41 px) – darum Zensus-Zeilen ohne marktaktiven Leerstand und Wohnfläche (stehen im
+   * Reiter), dritte Spalte = Kreis aus der Zensus-Datenbank (ohne Zugang: 10 km), INKAR als eine Textzeile (ohne Einkommen).
+   */
+  const SUIT_MK_SHEET = new Set(['land_value', 'rent', 'vacancy', 'owner_share']);
+  const SUIT_MK_INKAR = ['offer_rent', 'completions', 'pop_change', 'pop_forecast'] as const;
+  const suitMarket = $derived((suitData?.market?.figures ?? []).filter((f) => SUIT_MK_SHEET.has(f.id)));
+  const suitMkDistrict = $derived(suitMarket.some((f) => f.compare.some((c) => c.level === 'district')));
+  const suitMkInkar = $derived(suitData?.market ? marketDistrictLine(suitData.market, SUIT_MK_INKAR) : '');
   const suitRentDe = $derived(suitMarket.find((f) => f.id === 'rent')?.compare.find((c) => c.level === 'germany')?.value);
   const suitPct = (v: number) => `${formatNumber(v * 100, 0)} %`;
   const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
@@ -858,7 +866,7 @@
                       <section class="blk suit-mk" data-testid="report-suitability-market">
                         <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
                         <table class="tbl mk-tbl">
-                          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">10 km</th></tr></thead>
+                          <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">{suitMkDistrict ? (suitData.market?.area?.cityDistrict ? t('City') : t('County')) : '10 km'}</th></tr></thead>
                           <tbody>
                             {#each suitMarket as f (f.id)}
                               <tr class:none={!!f.missing}>
@@ -868,13 +876,14 @@
                                 {:else}
                                   <td class="r">{marketPlain(f, f.value)}</td>
                                   <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
-                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'region'))}</td>
+                                  <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, suitMkDistrict ? 'district' : 'region'))}</td>
                                 {/if}
                               </tr>
                             {/each}
                           </tbody>
                         </table>
                         <p class="hint mk-note">{t('Census 2022 grid cells; Germany: net cold rent {v} €/m². Not part of the scores.', { v: formatNumber(suitRentDe ?? 7.28, 2) })}</p>
+                        {#if suitMkInkar}<p class="hint mk-note">{suitMkInkar}</p>{/if}
                       </section>
                     {/if}
                     <section class="blk">
