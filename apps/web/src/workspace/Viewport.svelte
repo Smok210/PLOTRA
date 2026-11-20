@@ -406,7 +406,9 @@
 
   $effect(() => {
     if (!view) return;
-    view.context.visible = ws.showContext && !ws.showGoogle3d;
+    // Google 3D ersetzt die Kontextgebäude – außer es meldet einen Fehler („Google 3D: …“), dann bleibt der Kontext sichtbar
+    const googleShown = ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D');
+    view.context.visible = ws.showContext && !googleShown;
     view.invalidate();
   });
 

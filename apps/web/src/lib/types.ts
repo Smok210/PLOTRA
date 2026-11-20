@@ -317,6 +317,12 @@ export interface Render {
   createdAt: string;
   imageUrl: string;
   thumbnailUrl?: string;
+  /** nur für Admins: vollständiger Prompt, Modell, Treuewert (0–1), Aufrufe und Laufzeit (Dok. 64 §4.4) */
+  prompt?: string;
+  model?: string;
+  fidelity?: number | null;
+  attempts?: number;
+  elapsedMs?: number;
   [k: string]: unknown;
 }
 
