@@ -429,23 +429,28 @@
     untrack(() => view?.setGoogleTiles(on, GOOGLE_MAPS_KEY, ref ?? null, (s) => (ws.google3dNote = s)));
   });
 
-  // Google 3D zeigt den heutigen Bestand: in Zonen mit Neubau und unter den eigenen Gebäuden wird das Mesh
-  // ausgeschnitten, sonst ragt der Altbau auf dem Grundstück vor bzw. durch den Neubau (Nutzer 20.11.2026)
+  // Google 3D zeigt den heutigen Bestand (Nutzer 20.11.2026). Es folgt der Sichtbarkeit in unserem Modell:
+  // Zonen mit Neubau werden ausgeschnitten, eingeblendete Bestandsgebäude darin bleiben stehen (der Generator baut um
+  // sie herum), ausgeblendete Bestandsgebäude und die eigenen Gebäude werden immer ausgeschnitten.
   $effect(() => {
     // Abhängigkeiten zuerst lesen: `view` ist nicht reaktiv – ein früher Abbruch davor ließ den Effekt nie wieder laufen
     const on = ws.showGoogle3d;
     const objs = ws.objects;
+    const entities = ws.contextBuildings.entities;
+    const ref = ws.referencePoint;
     if (!view || !on) return;
-    const polys: Point2[][] = [];
     const buildings = objs.filter((o) => o.type === 'building' && o.properties?.isVisible !== false && 'footprint' in o && o.footprint);
     const footprints = buildings.map((o) => transformPoints(footprintPolygon((o as any).footprint), o.transformation)).filter((p) => p.length >= 3);
-    polys.push(...footprints);
+    const cut: Point2[][] = [];
     for (const z of objs) {
       if (z.type !== 'zone' || (z.properties as any)?.type !== 'generative-zone' || z.properties?.isVisible === false) continue;
       const poly = transformPoints((z as any).footprint.polygon, z.transformation);
-      if (footprints.some((f) => pointInPolygon(centroid(f), poly))) polys.push(poly);
+      if (footprints.some((f) => pointInPolygon(centroid(f), poly))) cut.push(poly);
     }
-    untrack(() => view?.setGoogleClip(polys));
+    const context = entities.length && ref[0] ? normalizeContextBuildings(entities, ref).filter((c) => c.polygon.length >= 3) : [];
+    const keep = context.filter((c) => !c.hidden && cut.some((z) => pointInPolygon(centroid(c.polygon), z))).map((c) => c.polygon);
+    const hidden = context.filter((c) => c.hidden).map((c) => c.polygon);
+    untrack(() => view?.setGoogleClip({ cut, keep, over: [...footprints, ...hidden] }));
   });
 
   $effect(() => {

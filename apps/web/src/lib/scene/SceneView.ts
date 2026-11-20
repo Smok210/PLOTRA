@@ -1,7 +1,7 @@
 // Three.js-Szene des Arbeitsbereichs. Koordinaten: lokal (x Ost, y Nord, z oben) → three (x, z, −y).
 import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
-import { GoogleTiles } from './googleTiles';
+import { GoogleTiles, type ClipAreas } from './googleTiles';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -1866,11 +1866,11 @@ export class SceneView {
     this.dirty = true;
   }
 
-  private googleClip: Point2[][] = [];
-  /** Bereiche, in denen das Google-Mesh ausgeschnitten wird (Zonen mit Neubau, eigene Gebäude); gilt auch für später */
-  setGoogleClip(polys: Point2[][]) {
-    this.googleClip = polys;
-    this.google?.setClip(polys);
+  private googleClip: ClipAreas = { cut: [] };
+  /** Ausschnitt des Google-Mesh: Zonen mit Neubau minus stehen bleibender Bestand plus eigene/ausgeblendete Gebäude */
+  setGoogleClip(areas: ClipAreas) {
+    this.googleClip = areas;
+    this.google?.setClip(areas);
   }
 
   /**
