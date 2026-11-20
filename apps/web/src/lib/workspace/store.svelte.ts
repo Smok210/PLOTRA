@@ -145,6 +145,10 @@ export class WorkspaceStore {
   colorBy = $state<ColorBy>('none');
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
+  /** Fassade aus dem Grundriss im 3D (Fenster, Türen, Balkone der berechneten bzw. bearbeiteten Grundrisse) */
+  showFacades = $state(false);
+  /** Gebäude, deren Fassade gerade aus einem Grundriss gezeigt wird (Hinweis in den Ansichtsoptionen) */
+  facadeCount = $state(0);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
   /** map display: base map style and terrain analysis overlay */

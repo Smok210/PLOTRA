@@ -19,6 +19,7 @@ import { roofCaps, roofGeometry } from './roofs';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
+import { FACADE_MATERIALS, type FacadeMaterial, type FacadeMeshes } from './facade3d';
 
 export const COLORS = {
   // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
@@ -450,6 +451,9 @@ export class SceneView {
   analysis = new THREE.Group();
   /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“, Dok. 49) */
   envBands = new THREE.Group();
+  /** Fassade aus dem Grundriss (Darstellungsoption „Fassade“): Fenster, Türen, Balkone je Gebäude (facade3d.ts) */
+  facades = new THREE.Group();
+  private facadeKeys = new Map<string, string>();
   /** NN height labels ("Höhen" display mode): roof, terrain and neighbour heights above sea level */
   private heightLabels = new THREE.Group();
 
@@ -516,7 +520,7 @@ export class SceneView {
     this.sun.shadow.radius = 6;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.parcelGroup, this.setbackGroup);
+    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.facades, this.parcelGroup, this.setbackGroup);
     this.heightLabels.visible = false;
     this.scene.add(this.heightLabels);
 
@@ -1040,7 +1044,7 @@ export class SceneView {
   private reliefPass() {
     const h = this.relief!;
     let any = false;
-    for (const root of [this.objects, this.context, this.setbackGroup, this.parcelGroup, this.analysis, this.envBands, this.overlay, this.hoverGroup, ...this.drapedRoots]) {
+    for (const root of [this.objects, this.context, this.setbackGroup, this.parcelGroup, this.analysis, this.envBands, this.facades, this.overlay, this.hoverGroup, ...this.drapedRoots]) {
       for (const c of root.children) {
         if (c.userData.reliefDone) continue;
         c.userData.reliefDone = true;
@@ -2542,6 +2546,12 @@ export class SceneView {
       g.position.y = base;
       this.reliefBase.set(id, base);
     } else if (this.relief) g.position.y = 0;
+    // Fassade aus dem Grundriss geht mit
+    for (const f of this.facades.children) {
+      if (f.userData.solidOf !== id) continue;
+      f.position.set(g.position.x, g.position.y, g.position.z);
+      f.rotation.y = g.rotation.y;
+    }
     this.dirty = true;
   }
 
@@ -2688,6 +2698,75 @@ export class SceneView {
         grp.add(m);
       }
       this.envBands.add(grp);
+    }
+    this.dirty = true;
+  }
+
+  private static facadeMats: Partial<Record<FacadeMaterial, THREE.Material>> = {};
+  /** Materialien der Fassade: Glas dunkel grünblau mit Glanzlicht, Rahmen anthrazit, Platten hellgrau (Farbkonzept: ruhig, nicht bunt) */
+  private static facadeMaterial(k: FacadeMaterial): THREE.Material {
+    const have = SceneView.facadeMats[k];
+    if (have) return have;
+    const lam = (color: string, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, ...extra });
+    const m: THREE.Material =
+      k === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color('#7d9299'), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
+      : k === 'frame' ? lam('#3a4044')
+      : k === 'rail' ? lam('#41474b')
+      : k === 'sill' ? lam('#cfd5d2')
+      : k === 'slab' ? lam('#e6eae8')
+      : k === 'door' ? lam('#5d6468')
+      : k === 'recess' ? lam('#7f8a87')
+      : new THREE.MeshLambertMaterial({ color: new THREE.Color('#a9c2c4'), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+    SceneView.facadeMats[k] = m;
+    return m;
+  }
+
+  /**
+   * Fassade aus dem Grundriss je Gebäude (Dreiecke je Material, gebäudelokal). Unveränderte Gebäude (gleicher `key`) behalten ihre
+   * Meshes, nur Lage und Drehung werden nachgeführt. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
+   */
+  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[]) {
+    const keep = new Set<string>();
+    for (const it of items) {
+      if (!it.meshes) continue;
+      keep.add(it.id);
+      let grp = this.facades.children.find((c) => c.userData.solidOf === it.id) as THREE.Group | undefined;
+      if (grp && this.facadeKeys.get(it.id) !== it.key) {
+        this.facades.remove(grp);
+        disposeObject(grp);
+        grp = undefined;
+      }
+      if (!grp) {
+        grp = new THREE.Group();
+        grp.userData.solidOf = it.id;
+        grp.userData.category = 'facade';
+        for (const k of FACADE_MATERIALS) {
+          const tri = it.meshes[k];
+          if (!tri.length) continue;
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
+          g.computeVertexNormals();
+          const mesh = new THREE.Mesh(g, SceneView.facadeMaterial(k));
+          mesh.castShadow = k === 'slab' || k === 'frame' || k === 'sill' || k === 'rail';
+          mesh.receiveShadow = k !== 'railGlass';
+          mesh.userData.category = 'facade';
+          mesh.raycast = () => {};
+          if (k === 'railGlass') mesh.renderOrder = 3;
+          grp.add(mesh);
+        }
+        this.facades.add(grp);
+        this.facadeKeys.set(it.id, it.key);
+      }
+      grp.position.copy(toV3(it.position.x, it.position.y, 0));
+      grp.rotation.y = rotationToRad(it.rotation);
+      // Gelände: wie das Gebäude (reliefPass setzt die Höhe beim nächsten Durchlauf)
+      grp.userData.reliefDone = false;
+    }
+    for (const c of [...this.facades.children]) {
+      if (keep.has(String(c.userData.solidOf))) continue;
+      this.facades.remove(c);
+      disposeObject(c);
+      this.facadeKeys.delete(String(c.userData.solidOf));
     }
     this.dirty = true;
   }
@@ -3215,7 +3294,7 @@ export class SceneView {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.controls.dispose();
-    for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands]) disposeObject(g);
+    for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.facades]) disposeObject(g);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

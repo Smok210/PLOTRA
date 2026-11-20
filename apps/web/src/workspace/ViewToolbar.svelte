@@ -196,6 +196,14 @@
       <Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} />
       <Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} />
       <Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} />
+      <Toggle checked={ws.showFacades} label={t('Facade from floor plan')} onchange={(v) => (ws.showFacades = v)} />
+      {#if ws.showFacades}
+        <span class="note">
+          {#if ws.viewMode !== '3d'}{t('Visible in the 3D view.')}
+          {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
+          {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
+        </span>
+      {/if}
       {#if GOOGLE_MAPS_KEY}
         <Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} />
       {/if}

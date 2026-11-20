@@ -31,6 +31,9 @@
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
+  import { buildingFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
   import { projectApi, shareApi } from '../lib/api/endpoints';
@@ -358,6 +361,36 @@
             .map((b) => ({ id: b.id, position: b.transformation.position, rotation: b.transformation.rotation, bands: facadeStrips(b, environmentData.of(b), mode) }));
     view.setFacadeBands(items);
     view.invalidate();
+  });
+
+  // ---- Fassade aus dem Grundriss (Darstellungsoption „Fassade“): Fenster, Türen, Balkone der wirksamen Grundrisse ----
+  const facadeCache = new Map<string, FacadeMeshes | null>();
+  $effect(() => {
+    if (!view) return;
+    const on = ws.showFacades && ws.viewMode === '3d';
+    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
+    if (on) {
+      for (const o of ws.objects) {
+        if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
+        const plans = effectivePlans(o);
+        if (!plans.length) continue;
+        const blocks = o.detailing.blocks;
+        // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
+        const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
+          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? ''].join('/')).join(';');
+        let meshes = facadeCache.get(`${o.id}@${key}`);
+        if (meshes === undefined) {
+          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas);
+          facadeCache.set(`${o.id}@${key}`, meshes);
+          if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
+        }
+        items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes });
+      }
+    }
+    untrack(() => {
+      view?.setFacades(items);
+      ws.facadeCount = items.filter((x) => x.meshes).length;
+    });
   });
 
   // ---- Uploads (image overlays): persist changes + shared stack order with map layers ----
