@@ -8,16 +8,20 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
 
 import type { PlanOp } from './planEditTypes.js';
-import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
-import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphRemoveWall, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
+import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
-import { adjustOpenings, openingState, slideDoors, type OpeningState, type PlanAdjustment } from './planAdjust.js';
+import { adjustOpenings, openingState, slideDoors, turnDoors, type OpeningState, type PlanAdjustment as OpeningAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
-import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked } from './planFit.js';
+import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked, swingClear } from './planFit.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
-export type { PlanAdjustment } from './planAdjust.js';
+/**
+ * automatische Anpassung durch eine Wand-Operation: Türen, Fenster, Möbel (planAdjust.ts) bzw. 'wall': beim Löschen mit `clean`
+ * entfernte Wandreste (change 'removed', id leer, Zahl in `count`)
+ */
+export type PlanAdjustment = OpeningAdjustment | (Omit<OpeningAdjustment, 'kind'> & { kind: 'wall' });
 
 export interface PlanEditResult {
   /** Variante mit bearbeitetem Modell und umbenannten Räumen; `drawing` bleibt die der Ausgangsfassung */
@@ -448,6 +452,9 @@ export class PlanOpsTimeout extends Error {
   }
 }
 
+/** Gruppe „Raum versetzen“ bzw. „Räume tauschen“ (g<n>:roommove, g<n>:roomswap) */
+const ROOM_DRAG_GROUP = /:(roommove|roomswap)$/;
+
 /** Operationen auf die Ausgangsfassung anwenden */
 export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: ApplyPlanOpsOptions = {}): PlanEditResult {
   const parsed = parseFpModel(base);
@@ -542,7 +549,36 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     for (const id of opSplit) if (!r.split.includes(id)) r.split.push(id);
     if (!last) continue;
     run = null;
+    const rests = cleanRests(r);
     settleRun(r, i);
+    // (nicht, wenn planAdjust den Abschnitt zurückgenommen hat)
+    if (rests && !skippedAt.includes(i)) adjusted.push({ op: i, kind: 'wall', id: '', change: 'removed', count: rests });
+  }
+  /**
+   * Wandreste nach dem Löschen mit `clean` (planGraphOps.ts wallRests): nach der letzten Operation des Abschnitts gegen den Stand davor
+   * (eine Gruppe „Raum löschen“ entfernt erst alle gemeinsamen Wände, dann die Reste); nur über den Wandgraphen, eine Sammelzeile
+   */
+  function cleanRests(r: Run): number {
+    if (!r.snap || !r.idx.some((k) => { const o = ops[k]!; return o.op === 'wall.remove' && o.clean === true && !skippedAt.includes(k); })) return 0;
+    let n = 0;
+    // ein misslungenes Mitnehmen ist kein Grund für die Statuszeile: Kennung der Operationen bleibt
+    const why = lastGraphFailure;
+    parts.forEach((part, k) => {
+      const prior = r.snap![k];
+      if (!prior || !useGraph(part)) return;
+      for (const id of wallRests(part, prior)) {
+        if (!part.walls.some((w) => w.id === id)) continue;
+        const res = graphRemoveWall(part, units, id);
+        if (!res) continue;
+        units = res.units;
+        const ids = r.walls.get(part) ?? r.walls.set(part, []).get(part)!;
+        for (const x of res.touched) { touchedWalls.add(x); if (!ids.includes(x)) ids.push(x); }
+        touchedWalls.delete(id);
+        n++;
+      }
+    });
+    if (why) setGraphFailure(why); else clearGraphFailure();
+    return n;
   }
   /** Türen, Fenster und Möbel nach dem Abschnitt `r` (letzte Operation `i`) abstimmen */
   function settleRun(r: Run, i: number): void {
@@ -593,6 +629,13 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
         const slid = slideDoors(part, units, slide, doorTriggered(part, prior), doorFit(part, prior), i);
         adjusted.push(...slid);
         for (const s of slid) { const d = part.doors.find((x) => x.id === s.id); if (d) touchedWalls.add(d.wallId); }
+        // hilft auch das nicht: Anschlag bzw. Aufschlag wechseln (planAdjust.ts turnDoors) – nachgeführte Türen nur an ihrer Lage,
+        // Türen, deren Anschlag bzw. Aufschlag der Nutzer gesetzt hat, nie
+        const fixed = new Set(ops.slice(0, i + 1).filter((o) => o.op === 'door.flip' || (o.op === 'door.set' && o.swing !== undefined)).map((o) => o.id));
+        const swings = swingClear(part, prior);
+        const turned = turnDoors(part, units, [...slide, ...moved], doorTriggered(part, prior), () => { const f = doorFit(part, prior); return (d) => swings(d) && f(d); }, i, moved, fixed);
+        adjusted.push(...turned);
+        for (const s of turned) { const d = part.doors.find((x) => x.id === s.id); if (d) touchedWalls.add(d.wallId); }
       }
     }
   }
@@ -619,7 +662,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
       // der Raum folgt der neuen Lage (Möbel dürfen den Raum wechseln; sonst unterschieden sich Hinzufügen + Verschieben und
       // Hinzufügen an der neuen Stelle, die compactOps daraus macht – Fuzz 18.11.)
-      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
+      // ebenso beim Raum versetzen bzw. tauschen (apps/web planRoomDrag.ts): die Einrichtung wandert in den anderen Raum
+      if (catalog.has(f.id) || ROOM_DRAG_GROUP.test(op.group ?? '')) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
     } else if (op.op === 'furniture.remove') {
       const part = partOfFurniture(parts, op.id);
       if (!part) { skipped++; return; }
@@ -659,7 +703,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     } else if (op.op === 'wall.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
-      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part)) : null;
+      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part), op.line === true) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -1094,7 +1138,8 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
     if (merged !== undefined) { out.pop(); if (merged) out.push(merged); continue; }
     // Wandversatz nur in derselben Richtung zusammenfassen: hin und zurück ist nicht dasselbe wie die Summe – gehaltene Anschlusswände
     // bleiben beim Hinschieben stehen und folgen danach nicht mehr (Fuzz 18.11.: nach dem Speichern sah der Plan anders aus)
-    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta)) {
+    // (ganze Wandlinie und einzelnes Stück nie zusammen)
+    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta) && (last.line === true) === (op.line === true)) {
       out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
     } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;
     // Hinzufügen und gleich danach Verschieben bzw. Tauschen: ein Hinzufügen in der neuen Lage

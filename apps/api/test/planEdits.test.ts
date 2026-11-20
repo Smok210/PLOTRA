@@ -126,6 +126,9 @@ describe('reine Funktionen', () => {
   it('Operationen des Editors E2b/E2c und des Möbelkatalogs werden angenommen', () => {
     const all = [
       { op: 'wall.remove', id: 'w31' },
+      // Wandreste mitnehmen bzw. ganze Wandlinie (Nutzerbefund 19.11.); „Raum löschen“ = Gruppe solcher wall.remove
+      { op: 'wall.remove', id: 'w46', clean: true, group: 'g2:room' },
+      { op: 'wall.move', id: 'w48', delta: -0.5, line: true },
       { op: 'wall.add', id: 'nw.1', roomId: 'r4', p: [1.6, 3], angle: 90, type: 'ZIMMER', label: 'Zimmer', door: true },
       { op: 'wall.add', id: 'nw.2', roomId: 'r4', p: [-3.25, 0], angle: 0 },
       { op: 'door.add', id: 'nd1', wallId: 'w28', t: 0.6 },
@@ -372,6 +375,8 @@ describe('Grenzen', () => {
       [{ op: 'wall.move', id: 'w1' }],
       [{ op: 'wall.move', id: 'w1', delta: 51 }],
       [{ op: 'wall.move', id: 'w1', delta: '0.5' }],
+      [{ op: 'wall.move', id: 'w1', delta: 0.5, line: 'yes' }],
+      [{ op: 'wall.remove', id: 'w1', clean: 1 }],
       { op: 'furniture.remove', id: 'f1' },
     ];
     for (const c of cases) {

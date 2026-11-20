@@ -13,5 +13,6 @@
  "recommended {n} cm": "zalecane {n} cm",
  "Barrier-free": "Bez barier",
  "Check clearance zones for barrier-free use (DIN 18040-2)": "Sprawdź powierzchnie manewrowe pod kątem dostępności (DIN 18040-2)",
- "Standards": "Normy"
+ "Standards": "Normy",
+ "The furniture stands in the clearance area at a door ({src}).": "Mebel stoi w polu manewrowym przy drzwiach ({src})."
 }

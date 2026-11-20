@@ -10,3 +10,4 @@ export { withEditedMetrics, planMetrics } from './planMetrics.js';
 export { replayPlanEdit, PlanReplayError, type PlanReplay, type ReplayLimits, type ReplayErrorCode } from './replay.js';
 export { compareVariants, diffPlanRooms, RESIZE_MIN_M2, type PlanRoomDiff, type PlanState, type RoomRef, type FurnitureRef, type VariantComparison } from './compare.js';
 export { checkFacades, type FacadeIssue } from './planFacade.js';
+export { roomMoveCandidates, roomMoveOps, roomMinArea, roomMinWidth, type RoomMoveCand, type RoomMoveCandidate, type RoomSwapCandidate, type RoomMoveCandidates, type RoomMoveNote, type RoomMoveReason } from './planRoomMove.js';

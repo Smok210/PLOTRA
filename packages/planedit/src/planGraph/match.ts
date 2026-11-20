@@ -156,8 +156,11 @@ export function matchRoom(part: Pick<FpModel, 'walls' | 'linings'>, room: { area
   // Fassung 3 vor Abzug der Keile: die Keile stehen nicht im Wandkörper
   const body = raw === null ? null : raw - (f.area - area);
   // die Wände bestätigen die Ableitung; die Fläche des Generators darf davon nur wenig abweichen (Rundung der Teilung, halbierte
-  // Außenwände an der Gebäudefuge: höchstens 1 %, mindestens 3 dm²) – sonst fehlt im Modell eine Wand (Fläche läuft aus)
-  const plausible = [room.areaM2, dto].some((ref) => ref !== null && Math.abs(area - ref) <= Math.max(BODY_SLACK_M2, ref * BODY_SLACK_REL));
+  // Außenwände an der Gebäudefuge: höchstens 3 dm²). Mehr ist eine Basisabweichung (unten), auch wenn sie unter 1 % der Fläche
+  // bleibt (Fuzz 19.11., Altplan: Wohnküche 30,90 m², Wände 30,78 m² – die virtuelle Grenze zur Diele läuft im Graphen schräg zum
+  // Wandknoten; als „Rundung“ durchgelassen sprang die Fläche beim ersten Eingriff unvermerkt um 12 dm², die Diele daneben um
+  // dieselbe Grenze dagegen als Basisabweichung)
+  const plausible = [room.areaM2, dto].some((ref) => ref !== null && Math.abs(area - ref) <= BODY_SLACK_M2);
   if (near(body) && plausible) return { ok: true, area, model: room.areaM2, dto, body, by: 'body' };
   // Altplan: die Wände bestätigen die Ableitung (wie oben höchstens 1 %, mindestens 3 dm²), die Fläche des Generators liegt im Rahmen
   // der Basisabweichung – Ausgangsfehler des Generators statt fehlender Wand

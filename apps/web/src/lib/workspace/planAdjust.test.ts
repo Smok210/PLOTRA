@@ -11,7 +11,7 @@ import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 import { graphFailure } from '../planGraph/reasons';
 import { wallChain, wallMoveRange } from './planWall';
-import { doorMinWidth } from '@plotra/planedit/planAdjust';
+import { doorMinWidth, reverseInto } from '@plotra/planedit/planAdjust';
 
 const neustadt = fixture('planModel-zeile-neustadt');
 const p0 = applyPlanOps(neustadt, []).parts![0]!;
@@ -246,5 +246,29 @@ describe('Gleichlauf und Rückmeldung', () => {
     const { res } = run([{ op: 'door.flip', id: 'd2', hinge: 'b' }, { op: 'wall.move', id: 'w38', delta: 0.337 }]);
     expect(openings(res).map((a) => a.op)).toEqual([1]);
     expect(run([{ op: 'door.flip', id: 'd2', hinge: 'b' }]).res.adjusted).toBeUndefined();
+  });
+});
+
+describe('Aufschlagrichtung nach der Generatorregel (reverseInto)', () => {
+  const door = (id: string) => structuredClone(p0.doors.find((d) => d.id === id)!);
+  const type = (id: string | null) => p0.rooms.find((r) => r.id === id)?.type;
+  it('Innentür: in den anderen Raum; Badtür nur aus dem Bad hinaus, nie hinein', () => {
+    const d = door('d16');
+    expect(type(d.swingInto)).toBe('BAD');
+    expect(type(reverseInto(p0, d))).toBe('DIELE');
+    // schlägt sie schon nach außen (barrierefrei bzw. Generator normDoors), bleibt die Richtung
+    d.swingInto = d.rooms.find((r) => r !== d.swingInto)!;
+    expect(reverseInto(p0, d)).toBeNull();
+    const a = door('d3');
+    expect(type(a.swingInto)).toBe('ABSTELL');
+    expect(type(reverseInto(p0, a))).toBe('DIELE');
+  });
+  it('Wohnungseingang, Freisitz und Schiebetür: nie', () => {
+    expect(door('d1').kind).toBe('wohnungseingang');
+    expect(reverseInto(p0, door('d1'))).toBeNull();
+    expect(door('d4').kind).toBe('freisitz');
+    expect(reverseInto(p0, door('d4'))).toBeNull();
+    expect(reverseInto(p0, { ...door('d3'), swing: 'sliding' })).toBeNull();
+    expect(reverseInto(p0, { ...door('d3'), kind: 'treppenhaus' })).toBeNull();
   });
 });

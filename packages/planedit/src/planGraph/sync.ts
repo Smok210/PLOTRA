@@ -46,11 +46,19 @@ function ringB(frame: FpModel['frame'], r: readonly Pt[]): PtM[] {
     if (!pts.length || Math.hypot(m.x - pts[pts.length - 1]!.x, m.y - pts[pts.length - 1]!.y) >= 0.0005) pts.push(m);
   }
   while (pts.length > 3 && Math.hypot(pts[0]!.x - pts[pts.length - 1]!.x, pts[0]!.y - pts[pts.length - 1]!.y) < 0.0005) pts.pop();
+  // Ecken, die der Ring zweimal durchläuft (Steg eines Schlüssellochs, keyholeRing: Anfang am äußeren Ring und am Loch), bleiben –
+  // liegt der Steg in der Flucht einer Kante (Wandrest frei im Raum, Steg längs seiner Fläche), fiele seine Rückkehr sonst als
+  // „gerade durchlaufend“ weg und der Ring überschlüge sich (Fuzz 19.11.)
+  const key = (p: PtM): string => `${p.x},${p.y}`;
+  const count = new Map<string, number>();
+  for (const p of pts) count.set(key(p), (count.get(key(p)) ?? 0) + 1);
+  const bridge = (p: PtM): boolean => (count.get(key(p)) ?? 0) > 1;
   for (let changed = true; changed && pts.length > 3;) {
     changed = false;
     const out: PtM[] = [];
     for (let i = 0; i < pts.length; i++) {
       const a = out.length ? out[out.length - 1]! : pts[pts.length - 1]!, p = pts[i]!, b = pts[(i + 1) % pts.length]!;
+      if (bridge(p)) { out.push(p); continue; }
       const l = Math.hypot(b.x - a.x, b.y - a.y);
       const off = l > 1e-9 ? Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l : 0;
       const back = (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) < 0;
@@ -340,8 +348,14 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
         if (a0 - ba > Math.max(BASE_SLACK_M2, a0 * BASE_SLACK_REL)) return fail(`mismatch:${id}:overlap`);
         const ring = best.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }));
         clipped.set(f, signedArea(ring.map((q) => [q.x, q.y] as Pt)) >= 0 ? ring : ring.reverse());
+        // die abgegebene Fläche ist Teil der Basisabweichung: vermerkt wird nur, was die Fläche tatsächlich springt – gibt der Raum den
+        // ganzen Streifen ab, bleibt seine Fläche die des Generators und der Vermerk folgt erst, wenn der Streifen frei wird (Fuzz 19.11.:
+        // Diele vermerkt, ohne zu springen; als der Nachbar den Streifen räumte, sprang sie unvermerkt um 10 dm²)
+        const b = based.find((x) => x.id === id);
+        if (b) b.base = r4(b.base - (a0 - ba));
       }
     }
+    for (let i = based.length - 1; i >= 0; i--) if (Math.abs(based[i]!.base) <= BASE_OVERLAP_M2) based.splice(i, 1);
   }
 
   // ---- Wände schreiben ----

@@ -1,0 +1,67 @@
+<script lang="ts">
+  // Raum ziehen (tauschen bzw. versetzen, planRoomDrag.ts): angebotene Lagen gestrichelt, die beim Loslassen gewählte hervorgehoben,
+  // mit Fläche bzw. Ziel des Tauschs. Koordinaten gebäudelokal; `tf` bildet sie aufs Blatt ab wie im übrigen PlanSheet. Fängt keine Klicks.
+  import type { RoomDragShape } from '../lib/workspace/planRoomDrag';
+  interface Props {
+    shapes: RoomDragShape[];
+    tf: (x: number, y: number) => [number, number];
+    /** Schriftgröße in Planeinheiten */
+    fs: number;
+  }
+  let { shapes, tf, fs }: Props = $props();
+
+  const shown = $derived(
+    shapes.map((s) => {
+      const pts = s.ring.map((p) => tf(p.x, p.y));
+      const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(3)} ${y.toFixed(3)}`).join(' ') + 'Z';
+      const cx = pts.reduce((a, p) => a + p[0], 0) / (pts.length || 1), cy = pts.reduce((a, p) => a + p[1], 0) / (pts.length || 1);
+      return { ...s, d, cx, cy };
+    })
+  );
+</script>
+
+<g class="room-drag" pointer-events="none" aria-hidden="true">
+  {#each shown as s, i (i)}
+    <path d={s.d} class={s.kind} class:active={s.active} />
+  {/each}
+  {#each shown as s, i (i)}
+    {#if s.label && (s.active || s.kind === 'move')}
+      <text x={s.cx} y={s.cy} dy="0.35em" font-size={fs * (s.active ? 0.6 : 0.45)} text-anchor="middle" class:active={s.active}>{s.label}</text>
+    {/if}
+  {/each}
+</g>
+
+<style>
+  .room-drag path {
+    fill: none;
+    stroke: var(--ui-select);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
+  }
+  .room-drag path.source {
+    fill: var(--ui-select);
+    fill-opacity: 0.08;
+    stroke-dasharray: none;
+    stroke-opacity: 0.5;
+  }
+  .room-drag path.active {
+    fill: var(--ui-select);
+    fill-opacity: 0.22;
+    stroke-width: 2;
+  }
+  .room-drag text {
+    fill: var(--ui-select);
+    font-weight: 500;
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.75;
+  }
+  .room-drag text.active {
+    font-weight: 600;
+    opacity: 1;
+  }
+</style>

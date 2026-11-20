@@ -79,9 +79,9 @@ function roomChecks(part: FpModel, units: readonly FpUnit[]): { roomId: string; 
   return out;
 }
 
-/** Wand verschieben (Kette, Versatz längs der linken Normalen der Wand) */
-export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number): GraphOpOut | null {
-  const chain = wallChain(part, wallId);
+/** Wand verschieben (Kette bzw. mit `line` ganze Wandlinie, Versatz längs der linken Normalen der Wand) */
+export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number, line = false): GraphOpOut | null {
+  const chain = wallChain(part, wallId, { line });
   if (!Number.isFinite(delta)) return setGraphFailure('invalid');
   if (!chain) return setGraphFailure(fixedReason(part, wallId));
   const [lo, hi] = wallMoveRange(part, chain);
@@ -106,14 +106,81 @@ function fixedReason(part: FpModel, wallId: string): string {
   return 'range';
 }
 
-/** löschbare Wand: Innenwand zwischen zwei Räumen derselben Wohnung bzw. eine vom Nutzer gezeichnete Innenwand */
+/**
+ * löschbare Wand: Innenwand zwischen zwei Räumen derselben Wohnung, ein Wandrest mit demselben Raum auf beiden Seiten (frei stehend
+ * bzw. einseitig angeschlossen, nachdem Nachbarwände gelöscht wurden – Löschen verschmilzt dann nichts) bzw. eine vom Nutzer
+ * gezeichnete Innenwand
+ */
 export function isRemovableWall(part: FpModel, wallId: string): boolean {
   const w = part.walls.find((x) => x.id === wallId);
   if (!w || w.kind !== 'innen' || !(w.thickness > 0)) return false;
   if (isUserWall(w)) return true;
-  if (!w.roomLeft || !w.roomRight || w.roomLeft === w.roomRight) return false;
+  if (!w.roomLeft || !w.roomRight) return false;
   const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
   return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
+}
+
+/** Wandrest: Innenwand mit demselben Raum (einer Wohnung) auf beiden Seiten */
+export function isWallRest(part: FpModel, wallId: string): boolean {
+  const w = part.walls.find((x) => x.id === wallId);
+  return !!w && w.kind === 'innen' && w.thickness > 0 && !!w.roomLeft && w.roomLeft === w.roomRight && !!part.rooms.find((r) => r.id === w.roomLeft)?.unitId;
+}
+
+/**
+ * Wandreste nach dem Löschen (Vergleich mit dem Stand `prior` davor): Innenwände, die vorher verschiedene Räume trennten und jetzt
+ * beidseitig an denselben Raum grenzen – die kollineare Fortsetzung bzw. die angestoßene Wand der gelöschten Wand. Nur solche, die
+ * nichts tragen (keine Tür, kein Fenster, keine Öffnung); mit Tür bleiben sie stehen (löschbar über isRemovableWall).
+ */
+export function wallRests(part: FpModel, prior: FpModel): string[] {
+  const carries = new Set([...part.doors, ...part.windows, ...(part.openings ?? [])].map((o) => o.wallId));
+  return part.walls.filter((w) => {
+    if (carries.has(w.id) || !isWallRest(part, w.id)) return false;
+    const p = prior.walls.find((x) => x.id === w.id);
+    return !!p && p.roomLeft !== p.roomRight;
+  }).map((w) => w.id);
+}
+
+/**
+ * Raum löschen (mit einem Nachbarraum derselben Wohnung verschmelzen): Nachbar, mit dem er die längste löschbare Wand teilt (bei
+ * Gleichstand die größere gemeinsame Länge); alle löschbaren Wände zwischen beiden, die längste zuerst. Der größere Raum bleibt
+ * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts). `avoid`: Raumarten, die nur zum Zug
+ * kommen, wenn kein anderer Nachbar in Frage kommt (Raum versetzen: die Fläche eines Abstellraums soll nicht ans Bad gehen)
+ */
+export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: ReadonlySet<string> } = {}): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
+  const r = part.rooms.find((x) => x.id === roomId);
+  if (!r?.unitId) return { reason: 'nounit' };
+  const by = new Map<string, { id: string; len: number }[]>();
+  // Räume beiderseits einer Wand nach den Flächen des Graphen (roomLeft/roomRight nennen je Seite nur einen: eine Wand, an die auf einer
+  // Seite eine andere stößt, grenzt dort an zwei Räume – ihr Löschen verbände alle drei; Nutzerstand Cotta 19.11., Abstellraum versetzen)
+  const { faces } = graphAndFaces(part.walls as never);
+  const roomOfFace = new Map(part.rooms.map((x) => [faceAt(faces, x.at as Pt), x.id] as const));
+  const sides = (w: FpModelWall): Set<string | null> => {
+    const out = new Set<string | null>();
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (!(len > 0)) return out;
+    const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+    for (let k = 1; k < 8; k++) for (const sg of [1, -1]) {
+      const t = (len * k) / 8, o = sg * (w.thickness / 2 + 0.03);
+      const f = faceAt(faces, [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]);
+      out.add(f ? roomOfFace.get(f) ?? null : null);
+    }
+    return out;
+  };
+  for (const w of part.walls) {
+    const other = w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null;
+    if (!other || other === roomId || !isRemovableWall(part, w.id)) continue;
+    if (part.rooms.find((x) => x.id === other)?.unitId !== r.unitId) continue;
+    if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
+    by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
+  }
+  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[]; avoided: boolean } | null = null;
+  for (const [into, ws] of by) {
+    const max = Math.max(...ws.map((x) => x.len)), sum = ws.reduce((s, x) => s + x.len, 0);
+    const avoided = !!opts.avoid?.has(part.rooms.find((x) => x.id === into)?.type ?? '');
+    if (!best || (best.avoided && !avoided) || (best.avoided === avoided && (max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)))) best = { into, max, sum, walls: ws, avoided };
+  }
+  if (!best) return { reason: 'noneighbor' };
+  return { into: best.into, walls: [...best.walls].sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1)).map((x) => x.id) };
 }
 
 /** Wand löschen: angrenzende Räume verschmelzen (der größere bleibt) */
@@ -355,15 +422,15 @@ function fallback(move = false): boolean {
   return why === '' || why === 'edit' || why.startsWith('edit:') || why === 'pinched' || why === 'nosplit' || why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || (move && why.startsWith('shared:'));
 }
 /** Wand verschieben: über den Graphen, wo er das Teilstück wiedergibt (`capable`), sonst bzw. im Rückfall mit Polygonen */
-export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean): { units: FpUnit[]; touched: string[]; res?: GraphEditResult } | null {
+export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean, line = false): { units: FpUnit[]; touched: string[]; res?: GraphEditResult } | null {
   clearGraphFailure();
-  if (!capable) return legacyMoveWall(part, units, wallId, delta);
-  return graphMoveWall(part, units, wallId, delta) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta) : null);
+  if (!capable) return legacyMoveWall(part, units, wallId, delta, line);
+  return graphMoveWall(part, units, wallId, delta, line) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta, line) : null);
 }
 export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null; res?: GraphEditResult } | null {
   clearGraphFailure();
-  // vom Nutzer gezeichnete Wände (auch frei endende) kennt nur der Graph
-  if (!capable && !isUserWallId(part, wallId)) return legacyRemoveWall(part, units, wallId);
+  // vom Nutzer gezeichnete Wände (auch frei endende) und Wandreste kennt nur der Graph
+  if (!capable && !isUserWallId(part, wallId) && !isWallRest(part, wallId)) return legacyRemoveWall(part, units, wallId);
   return graphRemoveWall(part, units, wallId) ?? (fallback() ? legacyRemoveWall(part, units, wallId) : null);
 }
 export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string; res?: GraphEditResult } | null {

@@ -8,9 +8,10 @@
 //
 //   Tür       Eine Lage ist frei, wenn die Tür dort keinen Befund an Möbeln erzeugt, den es vor der Operation nicht gab:
 //             Möbel im Aufschlag bzw. zu nah an der Leibung (MOEBEL-TUER), Aufschlag über mehr als der halben Bewegungsfläche
-//             (MOEBEL-TUERSCHWENK) und Möbel im Durchgang (lichte Breite × lichte Breite auf der Seite ohne Aufschlag, bei Schiebetüren
-//             auf beiden Seiten). planAdjust nimmt die nächste freie Lage (vor der nächsten belegten).
-//   Schwenk   Gibt es keine freie Lage, rückt das Möbel im Aufschlag bzw. Durchgang längs seiner Wand (Rückseite bleibt an der Wand),
+//             (MOEBEL-TUERSCHWENK) – genau die Befunde der Prüfung (checkClearances), keine eigene Durchgangszone (Nutzerfestlegung
+//             19.11.: Fehler nur nach Norm-Mindestabständen; Bewegungsflächen vor Türen verlangt DIN 18040-2 nur rollstuhlgerecht,
+//             dort prüft sie checkClearances). planAdjust nimmt die nächste freie Lage (vor der nächsten belegten).
+//   Schwenk   Gibt es keine freie Lage, rückt das Möbel im Aufschlag bzw. mit Befund längs seiner Wand (Rückseite bleibt an der Wand),
 //             bis die Tür frei ist – nur, wenn es dabei in kein Möbel, keine Wand und keinen Aufschlag gerät und im Raum bleibt
 //             (wie planCarry.ts). Sonst bleibt der Befund.
 //   Umstellen Steht ein Möbel nach dem Mitführen neu in einer Wand, sucht es (samt Gruppe, starr) eine Lage im selben Raum: zuerst
@@ -20,10 +21,10 @@
 
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto.js';
 import { checkClearances, type ClearanceFinding, type CPart } from '@plotra/engine/clearances';
-import { obstacles, overlapDepth, rectOf, swingRing, swingSide } from './planCarry.js';
+import { obstacles, overlapDepth, rectOf, swingRing } from './planCarry.js';
 
 type Ring = FpModelPt[];
-/** Überdeckung, ab der ein Möbel im Aufschlag bzw. Durchgang steht (wie checkClearances MOEBEL-TUER) */
+/** Überdeckung, ab der ein Möbel im Aufschlag steht (wie checkClearances MOEBEL-TUER) */
 const DOOR_HIT_M = 0.01;
 /** Raster der Suche (m) */
 const STEP_M = 0.05;
@@ -95,24 +96,14 @@ const ringInPoly = (part: FpModel, r: readonly FpModelPt[], poly: readonly PtM[]
 
 /* ---------------- Tür ↔ Möbel ---------------- */
 
-/** Durchgang: lichte Breite × lichte Breite vor der Wandfläche auf der Seite ohne Aufschlag (Schiebetür: beide Seiten) */
-function passRings(part: FpModel, d: FpModelDoor): Ring[] {
-  if (d.kind === 'freisitz') return [];
-  const w = part.walls.find((x) => x.id === d.wallId);
-  if (!w) return [];
-  const cw = d.clearWidth && d.clearWidth > 0 ? d.clearWidth : d.width;
-  const e = w.thickness / 2, a = d.t - cw / 2, b = d.t + cw / 2;
-  const box = (s: 1 | -1): Ring => [fpWallPoint(w, a, s * e), fpWallPoint(w, b, s * e), fpWallPoint(w, b, s * (e + cw)), fpWallPoint(w, a, s * (e + cw))];
-  if (d.swing === 'sliding') return [box(1), box(-1)];
-  return [box(swingSide(part, d, w) === 1 ? -1 : 1)];
-}
-/** Möbelgruppen im Aufschlag bzw. Durchgang einer Tür (nur Geometrie, schnell) */
+/** Möbelgruppen im Aufschlag einer Tür (nur Geometrie, schnell; dasselbe Maß wie checkClearances MOEBEL-TUER) */
 function doorBlockers(part: FpModel, d: FpModelDoor): Set<string> {
-  const zones = [swingRing(part, d), ...passRings(part, d)].filter((r): r is Ring => !!r);
   const out = new Set<string>();
+  const z = swingRing(part, d);
+  if (!z) return out;
   for (const f of part.furniture) {
     const r = ringOf(part, f);
-    if (r && zones.some((z) => overlapDepth(r, z) > DOOR_HIT_M)) out.add(`P|${groupOf(f)}`);
+    if (r && overlapDepth(r, z) > DOOR_HIT_M) out.add(`P|${groupOf(f)}`);
   }
   return out;
 }
@@ -199,8 +190,36 @@ export function doorTriggered(part: FpModel, prior: FpModel | null): (d: FpModel
   };
 }
 
+/** Überdeckung, ab der sich zwei Aufschläge bzw. ein Aufschlag und eine Wand treffen (wie planCarry.ts HIT_M) */
+const SWING_HIT_M = 0.01;
 /**
- * Schwenk freiräumen: Möbel, die nach dem Nachführen neu im Aufschlag bzw. Durchgang der Türen `doorIds` stehen (oder neu einen
+ * Prüfer für Anschlag- und Aufschlagwechsel (planAdjust.ts turnDoors), zusätzlich zu doorFit: der Aufschlag der Tür trifft keinen
+ * Aufschlag einer anderen Tür und keine Wand (außer ihrer eigenen), die er vor der Operation (`prior`) nicht traf.
+ */
+export function swingClear(part: FpModel, prior: FpModel | null): (d: FpModelDoor) => boolean {
+  let bands: Bands | null = null;
+  return (d) => {
+    const ring = swingRing(part, d);
+    if (!ring) return true;
+    const d0 = prior?.doors.find((x) => x.id === d.id);
+    const r0 = d0 && prior ? swingRing(prior, d0) : null;
+    for (const x of part.doors) {
+      if (x.id === d.id) continue;
+      const q = swingRing(part, x);
+      if (!q || overlapDepth(ring, q) <= SWING_HIT_M) continue;
+      const x0 = prior?.doors.find((y) => y.id === x.id);
+      const q0 = x0 && prior ? swingRing(prior, x0) : null;
+      if (!r0 || !q0 || overlapDepth(r0, q0) <= SWING_HIT_M) return false;
+    }
+    const hits = wallHits((bands ??= wallBands(part)).filter((o) => o.wall !== d.wallId), [ring]);
+    if (!hits.size) return true;
+    const had = r0 && prior ? wallHits(wallBands(prior).filter((o) => hits.has(o.wall!)), [r0]) : new Set<string>();
+    return [...hits].every((w) => had.has(w));
+  };
+}
+
+/**
+ * Schwenk freiräumen: Möbel, die nach dem Nachführen neu im Aufschlag der Türen `doorIds` stehen (oder neu einen
  * Befund an ihnen haben), rücken längs ihrer Wand, bis die Tür frei ist (siehe oben). Gibt die Zahl der bewegten Möbel zurück.
  */
 export function clearDoorSwings(part: FpModel, units: readonly FpUnit[], prior: FpModel | null, doorIds: readonly string[]): number {
@@ -223,9 +242,13 @@ export function clearDoorSwings(part: FpModel, units: readonly FpUnit[], prior: 
   return count;
 }
 
-/** Tür samt Aufschlag, Durchgang und Möbeln im Umkreis wie vor der Operation (dann kann kein neuer Befund an ihr entstehen)? */
+/** Tür samt Leibungen, Aufschlag und Möbeln im Umkreis wie vor der Operation (dann kann kein neuer Befund an ihr entstehen)? */
 function sameAround(part: FpModel, d: FpModelDoor, prior: FpModel, d0: FpModelDoor): boolean {
-  const zones = (p: FpModel, x: FpModelDoor): Ring[] => [swingRing(p, x), ...passRings(p, x)].filter((r): r is Ring => !!r);
+  const zones = (p: FpModel, x: FpModelDoor): Ring[] => {
+    const w = p.walls.find((y) => y.id === x.wallId);
+    const jambs: Ring = w ? [fpWallPoint(w, x.t - x.width / 2), fpWallPoint(w, x.t + x.width / 2)] : [];
+    return [jambs, swingRing(p, x)].filter((r): r is Ring => !!r);
+  };
   const z1 = zones(part, d), z0 = zones(prior, d0);
   const same = (a: readonly FpModelPt[] | null, b: readonly FpModelPt[] | null): boolean => !!a && !!b && a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i]![0]) < 1e-6 && Math.abs(p[1] - b[i]![1]) < 1e-6);
   if (z1.length !== z0.length || !z1.every((r, i) => same(r, z0[i]!))) return false;
@@ -250,7 +273,7 @@ function shoveGroup(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, g: 
   const u: FpModelPt = [Math.cos(rad), Math.sin(rad)];
   const ids = new Set(members.map((f) => f.id));
   const obs = [...obstacles(part, (f) => (ids.has(f.id) ? null : ringOf(part, f)), false).items.filter((o) => o.group !== g), ...bands];
-  const doorZones = [swingRing(part, d), ...passRings(part, d)].filter((r): r is Ring => !!r);
+  const doorZones = [swingRing(part, d)].filter((r): r is Ring => !!r);
   const shift = (r: Ring, s: number): Ring => r.map((p) => [p[0] + u[0] * s, p[1] + u[1] * s]);
   const steps: number[] = [];
   for (let k = 1; k * STEP_M <= 3 + 1e-9; k++) steps.push(r3(k * STEP_M), r3(-k * STEP_M));

@@ -13,5 +13,6 @@
  "recommended {n} cm": "rekommenderat {n} cm",
  "Barrier-free": "Tillgänglig",
  "Check clearance zones for barrier-free use (DIN 18040-2)": "Kontrollera rörelseytor för tillgänglig användning (DIN 18040-2)",
- "Standards": "Normer"
+ "Standards": "Normer",
+ "The furniture stands in the clearance area at a door ({src}).": "Möbeln står i rörelseytan vid en dörr ({src})."
 }

@@ -44,12 +44,14 @@ describe('Wandgraph im Editor', () => {
         expect(graphCapable(p, v.units ?? []), name).toBe(true);
         const mm = graphMismatches(p, v.units ?? []);
         // Stufe 2 (DTO 29, vor G3): das Modell hat Lücken (Wände bis 9 cm neben ihrem Knoten), die Modellflächen kommen aus der Teilung
-        // und weichen von den eigenen Wänden um 6–49 dm² ab (r10 Flur: Fläche der Teilung reicht nicht bis zur Wand). Der Graph
+        // und weichen von den eigenen Wänden um 6–49 dm² ab (r10 Flur: Fläche der Teilung reicht nicht bis zur Wand; r11 Zimmer 7 dm², unter 1 %
+        // – über 3 dm² zählt das nicht mehr als Rundung, Fuzz 19.11.). Der Graph
         // schließt die Lücken, die Wände bestätigen die Ableitung: Basisabweichung, die Räume rechnen trotzdem über den Graphen
         // (siehe „Altpläne“ unten)
         expect(mm, name).toEqual([]);
         const base = graphBaseDeviations(p, v.units ?? []).map((m) => m.roomId).sort();
-        expect(base, name).toEqual(name === 'planModel-stufe2' ? ['r10', 'r13', 'r18', 'r9'] : []);
+        // Stufe 4: Diele r2 6,88 m², Wände 6,91 m² (3,2 dm²)
+        expect(base, name).toEqual(name === 'planModel-stufe2' ? ['r10', 'r11', 'r13', 'r18', 'r9'] : name === 'planModel-stufe4' ? ['r2'] : []);
       }
     }
   });
@@ -297,10 +299,11 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
   // rechtwinkliger Altplan aus der lokalen Datenbank (mit Wohnungen der Variante): Diele r2 Teilung 8,20 m², Wände 8,30 m² (1,2 %)
   const alt = fixture('planModel-alt-diele');
 
-  it('Stufe 2: r9/r10/r13/r18 mit Basisabweichung, keine Ablehnung mehr', () => {
+  it('Stufe 2: r9/r10/r11/r13/r18 mit Basisabweichung, keine Ablehnung mehr', () => {
     const base = new Map(graphBaseDeviations(part(stufe2), []).map((m) => [m.roomId, m.base]));
     expect(base.get('r9')).toBeCloseTo(0.115, 2);
     expect(base.get('r10')).toBeCloseTo(0.492, 2);
+    expect(base.get('r11')).toBeCloseTo(0.071, 2);
     expect(base.get('r13')).toBeCloseTo(-0.061, 2);
     expect(base.get('r18')).toBeCloseTo(-0.22, 2);
     expect(graphMismatches(part(stufe2), [])).toEqual([]);
@@ -312,7 +315,7 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     const a0 = wallArea(p, 'r10');
     const mv = graphMoveWall(p, [], 'w24', 0.1);
     expect(mv, lastGraphFailure ?? '').not.toBeNull();
-    expect(mv!.res.based).toEqual([{ id: 'r10', base: expect.closeTo(0.492, 2) as unknown as number }]);
+    expect(mv!.res.based).toEqual([{ id: 'r10', base: expect.closeTo(0.492, 2) as unknown as number }, { id: 'r11', base: expect.closeTo(0.071, 2) as unknown as number }]);
     const r10 = p.rooms.find((r) => r.id === 'r10')!;
     expect(r10.areaM2).toBeCloseTo(wallArea(p, 'r10'), 2);
     expect(Math.abs(r10.areaM2 - a0)).toBeGreaterThan(0.05);
@@ -324,7 +327,7 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     p = s2();
     const rm = graphRemoveWall(p, [], 'w32');
     expect(rm, lastGraphFailure ?? '').not.toBeNull();
-    expect(rm!.res.based!.map((b) => b.id).sort()).toEqual(['r10', 'r9']);
+    expect(rm!.res.based!.map((b) => b.id).sort()).toEqual(['r10', 'r11', 'r9']);
     // freie Wand quer durch jeden der vier Räume: Teilung, Bilanz gegen die Fläche aus den Wänden (nicht die der Teilung)
     for (const [id, deg] of [['r9', 8], ['r10', 8], ['r13', 8], ['r18', 98]] as const) {
       p = s2();
@@ -346,8 +349,10 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     const p0 = part(alt);
     expect(graphMismatches(p0, alt.units)).toEqual([]);
     const base = graphBaseDeviations(p0, alt.units);
-    expect(base.map((b) => b.roomId)).toEqual(['r2']);
+    // Diele r2 und Wohnküche r4 an derselben Grenze (virtuelle Wand w30, im Graphen schräg zum Wandknoten): +10 bzw. −12 dm²
+    expect(base.map((b) => b.roomId)).toEqual(['r2', 'r4']);
     expect(base[0]!.base).toBeCloseTo(0.102, 2);
+    expect(base[1]!.base).toBeCloseTo(-0.12, 2);
     const ops: PlanOp[] = [
       { op: 'wall.move', id: 'w12', delta: 0.25 },
       { op: 'wall.move', id: 'w10', delta: -0.25 },
@@ -389,7 +394,8 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
   it('applyPlanOps vermerkt die Basisabweichung je Raum einmal (erste Operation), der Editor nennt sie nach dem letzten Schritt', async () => {
     const ops: PlanOp[] = [{ op: 'wall.move', id: 'w12', delta: 0.25 }, { op: 'wall.move', id: 'w12', delta: -0.25 }];
     const res = applyPlanOps(alt, ops);
-    expect(res.based).toEqual([{ roomId: 'r2', base: expect.closeTo(0.102, 2) as unknown as number, op: 0 }]);
+    // die Kette reicht bis an die Wohnküche: auch sie (−12 dm²)
+    expect(res.based).toEqual([{ roomId: 'r2', base: expect.closeTo(0.102, 2) as unknown as number, op: 0 }, { roomId: 'r4', base: expect.closeTo(-0.12, 2) as unknown as number, op: 0 }]);
     // ohne Eingriff in die Diele: kein Vermerk
     expect(applyPlanOps(alt, [{ op: 'room.rename', id: 'r2', label: 'Flur' }]).based).toBeUndefined();
     const { planEditor } = await import('./planEditor.svelte');
@@ -397,7 +403,7 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     planEditor.begin('bB', 0, alt);
     expect(planEditor.push('bB', 0, ops[0]!)).toBe(true);
     const notes = planEditor.baseNotes('bB', 0);
-    expect(notes.map((n) => n.roomId)).toEqual(['r2']);
+    expect(notes.map((n) => n.roomId)).toEqual(['r2', 'r4']);
     expect(notes[0]!.delta).toBeCloseTo(0.102, 2);
     expect(notes[0]!.label).toBeTruthy();
     // zweiter Eingriff in denselben Raum: die Fläche passt schon zu den Wänden – kein erneuter Hinweis
@@ -405,7 +411,7 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     expect(planEditor.baseNotes('bB', 0)).toEqual([]);
     // Rückgängig bis vor den ersten Eingriff: wieder der erste Schritt in der Diele
     planEditor.undo('bB', 0);
-    expect(planEditor.baseNotes('bB', 0).map((n) => n.roomId)).toEqual(['r2']);
+    expect(planEditor.baseNotes('bB', 0).map((n) => n.roomId)).toEqual(['r2', 'r4']);
     // Schritt außerhalb der Diele danach: kein Hinweis mehr
     const f = part(alt).furniture.find((x) => x.roomId !== 'r2' && (x.group === undefined || x.group === x.id))!;
     expect(planEditor.push('bB', 0, { op: 'furniture.remove', id: f.id })).toBe(true);
