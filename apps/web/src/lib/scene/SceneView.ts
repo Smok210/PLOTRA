@@ -3390,6 +3390,139 @@ export class SceneView {
     return url;
   }
 
+  /**
+   * Render-Capture für die KI-Visualisierung (Dok. 64 Stufe 1): dieselbe Kamera, aber ohne Werkzeuge, Zonen, Analysen und Auswahl,
+   * die geplanten Gebäude in der Grundfarbe des gewählten Fassadenmaterials, Nachbarn hellgrau, Kanten dunkel, Himmel hell.
+   * Sonne, Schatten, Gelände und – falls an – Fassade aus dem Grundriss und Google 3D bleiben. Dazu eine Linienzeichnung derselben
+   * Ansicht (Kanten der geplanten Gebäude und ihrer Fassaden dunkel auf weiß) für die Treueprüfung auf dem Server.
+   * Breite/Höhe = gewünschtes Seitenverhältnis bei `longSide` Pixeln an der langen Kante.
+   */
+  captureForRender(opts: { width: number; height: number; buildingColor: string; crop?: { x: number; y: number; w: number; h: number } }): { image: string; lines: string } {
+    const { width, height } = opts;
+    // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
+    const shoot = () => {
+      const css = new THREE.Vector2();
+      this.renderer.getSize(css);
+      const crop = opts.crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+      const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+      const prevAspect = this.perspective.aspect;
+      const ratio = this.renderer.getPixelRatio();
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, crop.x, crop.y, crop.w, crop.h);
+      this.renderer.render(this.scene, this.camera);
+      const url = this.renderer.domElement.toDataURL('image/png');
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(css.x, css.y, false);
+      return url;
+    };
+    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline']);
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    for (const g of [this.overlay, this.hoverGroup, this.analysis, this.envBands, this.setbackGroup, this.parcelGroup, ...this.drapedRoots]) hide(g);
+    const swapped: [THREE.Mesh | THREE.Line, THREE.Material | THREE.Material[]][] = [];
+    const temp: THREE.Material[] = [];
+    const swap = (o: THREE.Mesh | THREE.Line, m: THREE.Material) => {
+      swapped.push([o, o.material]);
+      temp.push(m);
+      o.material = m;
+    };
+    const restoreMaterials = () => {
+      for (const [o, m] of swapped.splice(0)) o.material = m;
+      for (const m of temp.splice(0)) m.dispose();
+    };
+    const bg = this.scene.background;
+    const building = new THREE.MeshLambertMaterial({ color: new THREE.Color(opts.buildingColor) });
+    const context = new THREE.MeshLambertMaterial({ color: new THREE.Color('#d9d9d5') });
+    temp.push(building, context);
+    try {
+      // 1) Bild fürs Modell
+      this.scene.traverse((o) => {
+        const cat = o.userData.category as string | undefined;
+        if (!cat) return;
+        if (hideCats.has(cat) || cat.startsWith('analysis')) return hide(o);
+        const m = o as THREE.Mesh & THREE.Line;
+        if (!m.material) return;
+        const fat = (m.material as LineMaterial).isLineMaterial ? (m.material as LineMaterial) : null;
+        if (fat) {
+          // dicke Linien (LineSegments2): Breite gilt in Pixeln der Auflösung → auf die Capture-Größe setzen
+          const c = fat.clone();
+          c.resolution.set(width, height);
+          if (cat.startsWith('building')) c.color.set(0x2b2f31);
+          swap(m, c);
+        } else if (m.isLine) {
+          if (cat.startsWith('building')) swap(m, new THREE.LineBasicMaterial({ color: 0x2b2f31 }));
+          else if (cat === 'context-edge') swap(m, new THREE.LineBasicMaterial({ color: 0x9c9c98 }));
+        } else if (m.isMesh && cat === 'building') {
+          swapped.push([m, m.material]);
+          m.material = building;
+        } else if (m.isMesh && cat === 'context') {
+          swapped.push([m, m.material]);
+          m.material = context;
+        }
+      });
+      this.scene.background = new THREE.Color('#dde6ec');
+      const image = shoot();
+      restoreMaterials();
+
+      // 2) Linienzeichnung: alles weiß, Kanten der geplanten Gebäude (samt Fassade) schwarz, Nachbarkanten hellgrau (zählen nicht)
+      const white = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      temp.push(white);
+      const added: THREE.Object3D[] = [];
+      if (this.google) {
+        hide(this.google.root);
+        hide(this.google.fill);
+      }
+      this.scene.traverse((o) => {
+        const m = o as THREE.Mesh & THREE.Line;
+        if (!m.material || !o.visible) return;
+        const cat = (o.userData.category as string | undefined) ?? '';
+        if ((o as THREE.InstancedMesh).isInstancedMesh) return hide(o); // Bäume u. Ä.: Instanzfarben färbten das Weiß ein
+        const fat = (m.material as LineMaterial).isLineMaterial ? (m.material as LineMaterial) : null;
+        if (fat) {
+          const c = fat.clone();
+          c.resolution.set(width, height);
+          c.color.set(cat.startsWith('building') ? 0x000000 : 0xcfcfcf);
+          c.opacity = 1;
+          c.linewidth = Math.max(1.5, fat.linewidth);
+          swap(m, c);
+        } else if (m.isLine) {
+          swap(m, new THREE.LineBasicMaterial({ color: cat.startsWith('building') ? 0x000000 : 0xcfcfcf }));
+        } else if (m.isMesh) {
+          swapped.push([m, m.material]);
+          m.material = white;
+          if (cat === 'facade' && m.geometry) {
+            const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), new THREE.LineBasicMaterial({ color: 0x000000 }));
+            m.add(e);
+            added.push(e);
+          }
+        }
+      });
+      this.scene.background = new THREE.Color(0xffffff);
+      const lines = shoot();
+      for (const e of added) {
+        e.parent?.remove(e);
+        disposeObject(e);
+      }
+      return { image, lines };
+    } finally {
+      restoreMaterials();
+      this.scene.background = bg;
+      hidden.forEach((o) => (o.visible = true));
+      this.resize();
+      this.dirty = true;
+    }
+  }
+
   cameraParams() {
     const t = this.controls.target;
     const off = this.camera.position.clone().sub(t);

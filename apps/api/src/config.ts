@@ -58,6 +58,14 @@ export interface AppConfig {
   geminiApiKey: string | null;
   /** Gemini-Bildmodell für Renderings */
   geminiImageModel: string;
+  /** Sampling des Bildmodells (Vorform nutzt 1 / 0,95) */
+  renderTemperature: number;
+  renderTopP: number;
+  /**
+   * Treueprüfung (Kanten des Ergebnisses ↔ Linienzeichnung, 0–1): liegt der Wert darunter, wird für zahlende Konten einmal mit neuem
+   * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen und protokollieren (Standard, bis Erfahrungswerte vorliegen).
+   */
+  renderFidelityRetryBelow: number;
   /** Express „trust proxy“: 'loopback' (Standard, Proxy auf demselben Rechner) oder Zahl der Proxy-Stufen (Docker: 1) */
   trustProxy: string | number;
   /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
@@ -188,6 +196,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     extraDisposableDomains: (env.DISPOSABLE_EMAIL_DOMAINS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     geminiApiKey: env.GEMINI_API_KEY || readEnvLocal('GEMINI_API_KEY') || null,
     geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-3-pro-image-preview',
+    renderTemperature: Number(env.RENDER_TEMPERATURE ?? 1),
+    renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
+    renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0),
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
     floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),

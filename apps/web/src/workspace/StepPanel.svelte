@@ -373,10 +373,10 @@
      ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
   @media (prefers-reduced-motion: no-preference) {
     .step-panel {
-      animation: panel-in 240ms var(--kurve) both;
+      animation: panel-in 240ms var(--kurve) backwards;
     }
     .body > :global(*) {
-      animation: panel-rise 420ms var(--kurve) both;
+      animation: panel-rise 420ms var(--kurve) backwards;
     }
     .body > :global(:nth-child(2)) {
       animation-delay: 50ms;
