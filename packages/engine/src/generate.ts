@@ -1349,8 +1349,8 @@ function generateZone(
         const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
         if (got >= need0) break;
         const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, lp);
-        // der neue Zuschnitt kann größer sein (gleiche Ebenenzahl) oder kleiner mit einer Ebene mehr – beides wird geprüft
-        if (!bigger || (Math.abs(polygonArea(bigger.polygon) - polygonArea(g.polygon)) <= 1 && bigger.levels === g.levels) || tries === 2) break;
+        // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
+        if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
         objects.pop();
         firstObj = wasFirst;
         g = bigger;

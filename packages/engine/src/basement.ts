@@ -688,7 +688,12 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const boxes = blockers.map((q) => ({ q, x0: Math.min(...q.map((v) => v.x)), x1: Math.max(...q.map((v) => v.x)), y0: Math.min(...q.map((v) => v.y)), y1: Math.max(...q.map((v) => v.y)) }));
   const outlineRing: Ring = outline.map((q) => [q.x, q.y]);
   const admissible = (m: V[]) => {
-    for (const q of m) if (!pointInRing([q.x, q.y], outlineRing)) return false;
+    // Ecken dürfen auf dem Umriss liegen (Räume an der Grenze): 3 cm nach innen geprüft
+    const cx = m.reduce((a0, q) => a0 + q.x, 0) / m.length, cy = m.reduce((a0, q) => a0 + q.y, 0) / m.length;
+    for (const q of m) {
+      const l = Math.hypot(cx - q.x, cy - q.y) || 1;
+      if (!pointInRing([q.x + ((cx - q.x) / l) * 0.03, q.y + ((cy - q.y) / l) * 0.03], outlineRing)) return false;
+    }
     const x0 = Math.min(...m.map((v) => v.x)), x1 = Math.max(...m.map((v) => v.x)), y0 = Math.min(...m.map((v) => v.y)), y1 = Math.max(...m.map((v) => v.y));
     for (const b of boxes) if (b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1 && convexOverlap(m, b.q, 0.02)) return false;
     return true;
@@ -699,7 +704,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const toW = (x: number, y: number): V => ({ x: x * cosA - y * sinA, y: x * sinA + y * cosA });
   const loc = outline.map((q) => ({ x: q.x * cosA + q.y * sinA, y: -q.x * sinA + q.y * cosA }));
   const lx0 = Math.min(...loc.map((q) => q.x)), lx1 = Math.max(...loc.map((q) => q.x)), ly0 = Math.min(...loc.map((q) => q.y)), ly1 = Math.max(...loc.map((q) => q.y));
-  type Mod = { ring: V[]; d: number; house: string; col: number; row: number };
+  type Mod = { ring: V[]; d: number; house: string; col: number; row: number; strip?: boolean };
   const NEAR_M = 30;
   const modules = (swap: boolean): Mod[] => {
     const out: Mod[] = [];
@@ -723,8 +728,46 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       }
     return out;
   };
-  const ma = modules(false), mb = modules(true);
-  const cand = (mb.length > ma.length ? mb : ma).sort((x, y) => x.d - y.d);
+  // Bandlayout: Nebenräume nur in die Randstreifen hinter eingerückten Kernen (Nutzer 20.11.2026: unzugängliche Randflächen
+  // werden Keller); was dort nicht unterkommt, nimmt weiter unten die Stellplätze neben den Kernen. Ohne Randstreifen (andere
+  // Layouts) wie bisher alle Restflächen.
+  const strips = rest.strips ?? [];
+  // Abteile im Randstreifen: Reihen entlang der Grenze, 2,0 m tief und 2,0 m breit. Ab 5 m Streifentiefe zwei Reihen (an der
+  // Grenze und an der Stellplatzreihe) mit dem Gang dazwischen, darunter eine Reihe an der Grenze mit dem Gang davor.
+  const stripCells = (): Mod[] => {
+    const out: Mod[] = [];
+    strips.forEach((q, si) => {
+      const [A, B, , D] = q;
+      const L = Math.hypot(B.x - A.x, B.y - A.y), g = Math.hypot(D.x - A.x, D.y - A.y);
+      if (L < CELLAR_W || g < CELLAR_W) return;
+      const u = { x: (B.x - A.x) / L, y: (B.y - A.y) / L }, v = { x: (D.x - A.x) / g, y: (D.y - A.y) / g };
+      const mid = (p0: V, p1: V) => ({ x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 });
+      const wallAtA = distToPolygonBoundary(mid(A, B), outline) <= distToPolygonBoundary(mid(D, q[2]), outline);
+      const depth = g >= 2 * CELLAR_W + AISLE_W ? CELLAR_W : Math.min(g, Math.max(CELLAR_W, g - AISLE_W));
+      const len = Math.max(CELLAR_W, Math.ceil((CELLAR_M2 / depth) * 10) / 10);
+      const rows = g >= 2 * CELLAR_W + AISLE_W ? [0, g - CELLAR_W] : [wallAtA ? 0 : g - depth];
+      rows.forEach((v0, ri) => {
+        let k = 0;
+        for (let t = 0.15; t + len <= L - 0.15; t += len, k++) {
+          const at = (du: number, dv: number): V => ({ x: A.x + u.x * du + v.x * dv, y: A.y + u.y * du + v.y * dv });
+          const ring = [at(t, v0), at(t + len, v0), at(t + len, v0 + depth), at(t, v0 + depth)];
+          const n = near(mid(ring[0], ring[2]));
+          if (!admissible(ring)) continue;
+          out.push({ ring, d: n.d, house: n.house, col: 1000 + si * 2 + ri, row: k, strip: true });
+        }
+      });
+    });
+    return out;
+  };
+  // Bandlayout: Nebenräume nur in die Randstreifen hinter eingerückten Kernen (Nutzer 20.11.2026: unzugängliche Randflächen
+  // werden Keller); was dort nicht unterkommt, nimmt weiter unten die Stellplätze neben den Kernen. Ohne Bandlayout wie bisher
+  // alle Restflächen im Modulraster.
+  let cand: Mod[];
+  if (rest.strips) cand = stripCells().sort((x, y) => x.d - y.d);
+  else {
+    const ma = modules(false), mb = modules(true);
+    cand = (mb.length > ma.length ? mb : ma).sort((x, y) => x.d - y.d);
+  }
 
   // Bedarf in Modulen: Hausanschluss, Technik, Abteile (je Gebäude), Fahrrad
   const rooms: GarageRoom[] = [];
@@ -761,7 +804,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   // Abteile mitten im Fahrbereich
   const rectDist = (m: V[], q: V[]) => polygonDistance(m, q);
   const attached = (m: Mod, set: Mod[]) =>
-    cores.some((c) => rectDist(m.ring, c) <= 0.8) || distToOutline(m.ring) <= 0.8 || set.some((o) => rectDist(m.ring, o.ring) <= AISLE_W + 0.1);
+    !!m.strip || cores.some((c) => rectDist(m.ring, c) <= 0.8) || distToOutline(m.ring) <= 0.8 || set.some((o) => rectDist(m.ring, o.ring) <= AISLE_W + 0.1);
   const distToOutline = (m: V[]) => Math.min(...m.map((q) => distToPolygonBoundary(q, outline)));
   let pool = cand;
   const fill = (count: number): Mod[] => {
@@ -843,7 +886,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     if (taken.some((q) => q.col === m.col && q.row === m.row - 1 && rooms[idxOf.get(q)!]!.kind === r.kind && rooms[idxOf.get(q)!]!.building === r.building && !used.has(idxOf.get(q)!))) return; // beginnt weiter vorn
     run.forEach((k) => used.add(k));
     const a0 = taken[run[0]!]!.ring, a1 = taken[run[run.length - 1]!]!.ring;
-    merged.push({ ...r, ring: [a0[0], a0[1], a1[2], a1[3]].map((q) => [q.x, q.y] as P), area: CELLAR_M2 * run.length });
+    // Modulraster: die Folge läuft quer zur ersten Kante, im Randstreifen entlang der ersten Kante
+    const ring = m.strip ? [a0[0], a1[1], a1[2], a0[3]] : [a0[0], a0[1], a1[2], a1[3]];
+    const rr = ring.map((q) => [q.x, q.y] as P);
+    merged.push({ ...r, ring: rr, area: Math.round(Math.abs(ringArea(rr)) * 10) / 10 });
   });
   taken.forEach((_, i) => { if (!used.has(i) && rooms[i]!.kind !== 'cellar' && taken[i]!.col >= 0 && !merged.includes(rooms[i]!)) merged.push(rooms[i]!); });
 
