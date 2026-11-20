@@ -77,7 +77,8 @@ export function parseJson(text: string): InfoFeature[] | null {
   if (!t.startsWith('{')) return null;
   try {
     const j = JSON.parse(t) as { features?: { id?: string; properties?: Record<string, unknown> }[] };
-    if (!Array.isArray(j.features)) return null;
+    // deegree (XPlanungsplattform) lässt bei null Treffern `features` weg
+    if (!Array.isArray(j.features)) return (j as { type?: string }).type === 'FeatureCollection' ? [] : null;
     return j.features.map((f) => ({
       layer: String(f.id ?? '').replace(/\.\d+$/, ''),
       properties: Object.fromEntries(Object.entries(f.properties ?? {}).filter(([, v]) => v !== null && typeof v !== 'object').map(([k, v]) => [k, String(v)])),
@@ -95,7 +96,8 @@ export function parseEsriXml(text: string): InfoFeature[] | null {
   const out: InfoFeature[] = [];
   for (const m of text.matchAll(/<FIELDS\s+([^>]*?)\/?>/g)) {
     const props: Record<string, string> = {};
-    for (const a of m[1]!.matchAll(/([\w:.-]+)="([^"]*)"/g)) props[a[1]!] = decodeXml(a[2]!).trim();
+    // Attributnamen mit Umlauten („Veröffentlichung“, „Begründung“ – NRW, Leipzig)
+    for (const a of m[1]!.matchAll(/([\p{L}\p{N}_:.-]+)="([^"]*)"/gu)) props[a[1]!] = decodeXml(a[2]!).trim();
     out.push({ layer: '', properties: props });
   }
   return out;
@@ -118,11 +120,29 @@ export function parseGeobak(text: string): InfoFeature[] | null {
   return Object.keys(props).length ? [{ layer: '', properties: props }] : [];
 }
 
+/**
+ * GML-FeatureCollection (deegree, z. B. Thüringen): je featureMember die Blattelemente (<ns:Feld>Wert</ns:Feld>); Geometrie
+ * (gml:*) bleibt weg. Eine leere FeatureCollection ist eine gültige leere Antwort.
+ */
+export function parseGml(text: string): InfoFeature[] | null {
+  if (!/<(?:[\w-]+:)?FeatureCollection[\s>]/.test(text)) return null;
+  const out: InfoFeature[] = [];
+  for (const fm of text.matchAll(/<(?:[\w-]+:)?featureMembers?>([\s\S]*?)<\/(?:[\w-]+:)?featureMembers?>/g)) {
+    const props: Record<string, string> = {};
+    for (const m of fm[1]!.matchAll(/<(?!gml:)(?:[\w-]+:)?([\w.-]+)(?:\s[^>]*)?>([^<>]{1,400})<\/(?:[\w-]+:)?\1>/g)) {
+      const v = decodeXml(m[2]!).trim();
+      if (v) props[m[1]!] = v;
+    }
+    if (Object.keys(props).length) out.push({ layer: '', properties: props });
+  }
+  return out;
+}
+
 /** text/plain-Hinweis „keine Sachinformationen“ (Geoportal Sachsen) ist eine leere, gültige Antwort */
 const plainEmpty = (text: string): InfoFeature[] | null => (/keine Sachinformationen/i.test(text) ? [] : null);
 
 export function parseFeatureInfo(text: string): InfoFeature[] | null {
-  return parsePlain(text) ?? parseJson(text) ?? parseEsriXml(text) ?? parseGeobak(text) ?? plainEmpty(text);
+  return parsePlain(text) ?? parseJson(text) ?? parseEsriXml(text) ?? parseGeobak(text) ?? parseGml(text) ?? plainEmpty(text);
 }
 
 /** Abfrage; null = keine lesbare Antwort (Fehler, ServiceException) */

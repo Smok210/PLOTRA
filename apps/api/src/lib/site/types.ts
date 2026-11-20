@@ -141,6 +141,12 @@ export interface PlanningHit {
   details: { key: string; value: string }[];
   /** Teilebene laut Antwort des Dienstes (z. B. Berlin b_bp_fs = festgesetzt, a_bp_iv = im Verfahren) */
   sublayer?: string;
+  /** Bebauungsplan aus bplanSources: Stand laut Attributen des Plans */
+  status?: 'in-force' | 'in-progress';
+  /** site: am Schwerpunkt des Grundstücks; part: nur an einer Stelle nahe dem Rand (Teilfläche) */
+  share?: 'site' | 'part';
+  /** Seite des Plans beim Träger */
+  link?: string;
 }
 
 export interface Planning {
@@ -148,9 +154,14 @@ export interface Planning {
   /** geprüfte Ebenen (auch ohne Treffer), für „keine Festsetzung gefunden“ */
   checked: { layerId: string; layerName: string; ok: boolean }[];
   /** planungsrechtliche Einordnung – nur ein Hinweis, keine Auskunft */
-  hint: { paragraph: '30' | '34' | '35' | 'unknown'; reason: string };
+  /** noBuildingData: weder Plan-Datei noch Umgebungsgebäude lagen vor – beim nächsten Abruf neu einordnen */
+  hint: { paragraph: '30' | '34' | '35' | 'unknown'; reason: string; noBuildingData?: boolean };
   /** für das Land gibt es keine landesweiten Bebauungspläne */
   noBplanData: boolean;
+  /** Abdeckung der Bebauungsplan-Dienste am Ort: complete = kein Treffer heißt „kein Bebauungsplan“; partial = kein Treffer ist keine Aussage */
+  bplanCoverage?: 'complete' | 'partial' | 'none';
+  /** Quellen der Bebauungsplan-Dienste, die geantwortet haben */
+  bplanSources?: { id: string; attribution: string; license: string }[];
 }
 
 export interface SiteAnalysis {

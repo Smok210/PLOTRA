@@ -10,6 +10,8 @@ import { layersAt, type CatalogLayer } from '../layerCatalog.js';
 import type { AppConfig } from '../../config.js';
 import { getFeatureInfoAny, wmsPartsOf, type InfoFeature } from './featureInfo.js';
 import { haversine } from './geo.js';
+import { planFeaturesAround } from './planDb.js';
+import { bplansAt } from './bplanSources.js';
 import type { LonLat, Planning, PlanningHit, SiteDeps } from './types.js';
 
 /** Umweltebenen, die für die Bebaubarkeit rechtlich zählen (die übrigen Umweltdaten stehen in Dok. 49) */
@@ -78,20 +80,70 @@ export function buildingsWithin(context: unknown[], at: LonLat, radius: number):
   return n;
 }
 
-export function planningHint(hits: PlanningHit[], noBplanData: boolean, buildings100: number): Planning['hint'] {
-  const bplan = hits.filter((h) => BPLAN_LAYERS.has(h.layerId));
-  const fixed = bplan.find((h) => !/verfahren|iv\b|a_bp_iv|imverfahren/i.test(`${h.sublayer ?? ''} ${h.label} ${h.details.map((d) => d.value).join(' ')}`));
-  if (fixed) return { paragraph: '30', reason: `Das Grundstück liegt im Geltungsbereich eines festgesetzten Bebauungsplans (${fixed.label}).` };
-  const pre = bplan.length ? ' Ein Bebauungsplan im Verfahren berührt das Grundstück (§ 33 BauGB möglich).' : '';
-  const basis = noBplanData ? 'Für dieses Land gibt es keine landesweiten Bebauungspläne; die Einordnung beruht nur auf der Bebauung der Umgebung.' : 'Kein festgesetzter Bebauungsplan gefunden.';
-  if (buildings100 >= 8) return { paragraph: '34', reason: `${basis} Im Umkreis von 100 m stehen ${buildings100} Gebäude – vermutlich Innenbereich.${pre}` };
-  if (buildings100 <= 2) return { paragraph: '35', reason: `${basis} Im Umkreis von 100 m stehen nur ${buildings100} Gebäude – möglicherweise Außenbereich.${pre}` };
-  return { paragraph: 'unknown', reason: `${basis} Im Umkreis von 100 m stehen ${buildings100} Gebäude – Innen- oder Außenbereich ist so nicht zu entscheiden.${pre}` };
+/** Abstand (m) eines Punkts zum Grundstück: 0 innerhalb, sonst zur nächsten Kante; ohne Ring zum Bezugspunkt */
+function distanceToPlot(p: LonLat, at: LonLat, plot: LonLat[] | undefined): number {
+  if (!plot || plot.length < 3) return haversine(at, p);
+  const kx = 111_195 * Math.cos((at[1] * Math.PI) / 180), ky = 111_195;
+  const x = (p[0] - at[0]) * kx, y = (p[1] - at[1]) * ky;
+  let inside = false, best = Infinity;
+  for (let i = 0, j = plot.length - 1; i < plot.length; j = i++) {
+    const ax = (plot[i]![0] - at[0]) * kx, ay = (plot[i]![1] - at[1]) * ky;
+    const bx = (plot[j]![0] - at[0]) * kx, by = (plot[j]![1] - at[1]) * ky;
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const u = len2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(x - ax - u * dx, y - ay - u * dy));
+  }
+  return inside ? 0 : best;
 }
 
-export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, context: unknown[]): Promise<Planning> {
+const centroid = (ring: number[][]): LonLat => [ring.reduce((s, q) => s + (q[0] ?? 0), 0) / ring.length, ring.reduce((s, q) => s + (q[1] ?? 0), 0) / ring.length];
+
+/**
+ * Gebäude im Umkreis von `radius` m um das Grundstück (Mittelpunkt der Grundfläche; Abstand zum Grundstücksrand, ohne Ring zum
+ * Bezugspunkt). Quelle: die Plan-Datei (eigener OSM-Auszug, unabhängig vom Projekt), sonst die Umgebungsgebäude des Projekts.
+ * null, wenn keins von beiden vorliegt – die Umgebungsgebäude werden erst einige Sekunden nach dem Anlegen des Projekts gespeichert;
+ * „0 Gebäude“ hieß dann fälschlich Außenbereich (Staging 19./20.11.2026, Dresden-Neustadt und Leipzig).
+ */
+export function surroundingBuildings(at: LonLat, context: unknown[], opts: { plot?: LonLat[]; planFile?: string } = {}, radius = 100): number | null {
+  const reach = opts.plot?.length ? Math.max(...opts.plot.map((q) => haversine(at, q))) : 0;
+  const plan = opts.planFile ? planFeaturesAround(opts.planFile, at, radius + reach + 20) : null;
+  if (plan) return plan.buildings.filter((b) => b.ring.length >= 3 && distanceToPlot(centroid(b.ring), at, opts.plot) <= radius).length;
+  if (!context.length) return null;
+  let n = 0;
+  for (const b of context) {
+    const ring = (b as { parts?: { footprints?: number[][][][] }[] })?.parts?.[0]?.footprints?.[0]?.[0];
+    if (Array.isArray(ring) && ring.length && distanceToPlot(centroid(ring), at, opts.plot) <= radius) n++;
+  }
+  return n;
+}
+
+const IN_PROGRESS = /verfahren|iv\b|a_bp_iv|imverfahren|aufstellung/i;
+/** Bebauungsplan-Treffer: aus bplanSources (Stand in `status`) oder aus den Katalogebenen Berlin/Hamburg (Stand aus Ebene/Text) */
+const isBplan = (h: PlanningHit) => !!h.status || BPLAN_LAYERS.has(h.layerId);
+const bplanFixed = (h: PlanningHit) => (h.status ? h.status === 'in-force' : !IN_PROGRESS.test(`${h.sublayer ?? ''} ${h.label} ${h.details.map((d) => d.value).join(' ')}`));
+
+/**
+ * `buildings100`: Gebäude im Umkreis von 100 m um das Grundstück; null = Bebauung der Umgebung liegt (noch) nicht vor.
+ * `coverage`: Abdeckung der Bebauungsplan-Dienste – nur bei „complete“ heißt kein Treffer „kein Bebauungsplan“.
+ */
+export function planningHint(hits: PlanningHit[], noBplanData: boolean, buildings100: number | null, coverage: Planning['bplanCoverage'] = noBplanData ? 'none' : 'complete'): Planning['hint'] {
+  const bplan = hits.filter(isBplan);
+  const fixed = bplan.find((h) => bplanFixed(h) && h.share !== 'part');
+  if (fixed) return { paragraph: '30', reason: `Im Geltungsbereich eines Bebauungsplans in Kraft (${fixed.label}).` };
+  const part = bplan.find((h) => bplanFixed(h));
+  const pending = bplan.find((h) => !bplanFixed(h));
+  const pre = (part ? ` Ein Bebauungsplan in Kraft erfasst einen Teil des Grundstücks (${part.label}).` : '') + (pending ? ` Ein Bebauungsplan im Verfahren berührt das Grundstück${pending.status ? ` (${pending.label})` : ''} (§ 33 BauGB möglich).` : '');
+  const basis = coverage === 'complete' ? 'Kein Bebauungsplan in Kraft am Grundstück.' : coverage === 'partial' ? 'Kein Bebauungsplan in den erfassten Plänen gefunden (nicht vollständig).' : 'Bebauungspläne sind hier nicht abrufbar.';
+  if (buildings100 === null) return { paragraph: 'unknown', reason: `${basis} Die Bebauung der Umgebung liegt noch nicht vor.${pre}`, noBuildingData: true };
+  if (buildings100 >= 8) return { paragraph: '34', reason: `${basis} ${buildings100} Gebäude im Umkreis von 100 m – vermutlich Innenbereich.${pre}` };
+  if (buildings100 <= 2) return { paragraph: '35', reason: `${basis} Nur ${buildings100} Gebäude im Umkreis von 100 m – möglicherweise Außenbereich.${pre}` };
+  return { paragraph: 'unknown', reason: `${basis} ${buildings100} Gebäude im Umkreis von 100 m – Innen- oder Außenbereich ist so nicht zu entscheiden.${pre}` };
+}
+
+export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, context: unknown[], opts: { plot?: LonLat[]; planFile?: string } = {}): Promise<Planning> {
   const layers = layersAt(cfg, at[0], at[1]).filter((l) => !l.isLive && (l.metadata.group === 'planning' || l.metadata.group === 'protection' || ENV_LAYERS.has(l.layerId) || l.layerId.endsWith('-brw')));
-  const results = await Promise.all(layers.map(async (l) => ({ l, res: await query(deps, l, at) })));
+  const [results, bplans] = await Promise.all([Promise.all(layers.map(async (l) => ({ l, res: await query(deps, l, at) }))), bplansAt(deps, at, opts.plot)]);
   const hits: PlanningHit[] = [];
   for (const { l, res } of results) {
     if (!res) continue;
@@ -103,6 +155,11 @@ export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, con
     for (const f of res.slice(0, 3)) hits.push(hitOf(l, f));
   }
   const checked = results.filter(({ l }) => !l.layerId.endsWith('-brw')).map(({ l, res }) => ({ layerId: l.layerId, layerName: l.layerName, ok: !!res }));
-  const noBplanData = !layers.some((l) => BPLAN_LAYERS.has(l.layerId));
-  return { hits, checked, hint: planningHint(hits, noBplanData, buildingsWithin(context, at, 100)), noBplanData };
+  // Bebauungspläne der Stadt- und Landesdienste voran (bplanSources); Berlin und Hamburg kommen aus dem Kartenkatalog
+  hits.unshift(...bplans.hits);
+  checked.push(...bplans.checked);
+  const catalog = layers.some((l) => BPLAN_LAYERS.has(l.layerId));
+  const bplanCoverage: Planning['bplanCoverage'] = catalog ? 'complete' : bplans.coverage;
+  const noBplanData = bplanCoverage === 'none';
+  return { hits, checked, hint: planningHint(hits, noBplanData, surroundingBuildings(at, context, opts), bplanCoverage), noBplanData, bplanCoverage, ...(bplans.sources.length ? { bplanSources: bplans.sources } : {}) };
 }

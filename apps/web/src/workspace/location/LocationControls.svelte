@@ -68,7 +68,6 @@
       <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
       <div class="overlay">
         <Toggle checked={siteMap.airRings} label={t('Straight-line rings')} onchange={(on) => siteMap.setAirRings(on)} />
-        <p class="hint">{t('250 / 500 / 1,000 m around the site. Where the reach stays well inside a ring, paths make detours.')}</p>
       </div>
     {:else if siteMap.view === 'network' && canEdit}
       <!-- Netz & Struktur: vorgeschlagene Achsen und Grünzüge verschieben oder ausblenden -->
@@ -124,7 +123,8 @@
           siteMap.selectedShape = null;
         }}>{t('Remove selected element')}</Button>
       {/if}
-      {#if siteMap.tool !== 'edit'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
+      <!-- Hinweis nur, solange ein Zeichenwerkzeug aktiv ist -->
+      {#if siteMap.tool !== 'edit' && siteMap.tool !== 'select'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
     </section>
   {/if}
 </div>

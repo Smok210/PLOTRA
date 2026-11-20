@@ -10,6 +10,7 @@ import { nowIso } from '../ids.js';
 import { landValuesAt } from './landValue.js';
 import { accessibilityAt, localAccessibilityAt, type AccessPlot } from './poi.js';
 import { osmDbPath } from './osmDb.js';
+import { planDbPath } from './planDb.js';
 import { planningAt } from './planning.js';
 import { resolvePlot, type SitePlot } from './siteMap.js';
 import type { SiteAnalysis, SiteDeps, SiteSource } from './types.js';
@@ -18,7 +19,9 @@ import { demographyAt } from './zensus.js';
 export type * from './types.js';
 
 /** Version des Verfahrens: höher → gespeicherte Ergebnisse werden neu gerechnet */
-export const SITE_REVISION = 2;
+// 4 (20.11.2026): Innen-/Außenbereich aus den Gebäuden der Plan-Datei um das Grundstück statt aus den (anfangs leeren)
+// Umgebungsgebäuden; Bebauungspläne aus Stadt- und Landesdiensten (bplanSources)
+export const SITE_REVISION = 4;
 
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };
 let depsOverride: SiteDeps | undefined;
@@ -53,6 +56,10 @@ const samePoint = (a: LonLat, b: LonLat) => Math.abs(a[0] - b[0]) < 1e-6 && Math
 const accessPlot = (plot: SitePlot | null | undefined): AccessPlot | null => (plot ? { ring: plot.plot, origin: plot.origin } : null);
 
 /** eigene OSM-Datei für die Erreichbarkeit (null in Tests mit Ersatzdiensten und ohne Dateiablage) */
+function localPlanFile(ctx: Ctx): string | undefined {
+  return depsOverride || !ctx.cfg.filesDir ? undefined : planDbPath(ctx.cfg);
+}
+
 function localOsmFile(ctx: Ctx): string | undefined {
   return depsOverride || !ctx.cfg.filesDir ? undefined : osmDbPath(ctx.cfg);
 }
@@ -130,7 +137,7 @@ export async function computeSiteAnalysis(
         console.warn(`[api] site analysis part ${part} failed:`, (reason as Error)?.message);
       },
     );
-  const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, at, context))]);
+  const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, at, context, { plot: plot?.plot, planFile: localPlanFile(ctx) }))]);
   const slow = settle('accessibility', accessibilityAt(deps, at, localOsmFile(ctx), accessPlot(plot)));
   await fast;
   if (!got.accessibility && onPartial) onPartial(assemble(at, got));
@@ -167,6 +174,11 @@ function store(ctx: Ctx, projectId: string, at: LonLat, a: SiteAnalysis) {
     .run(projectId, SITE_REVISION, toJson(at), toJson(a), nowIso());
 }
 
+function hasContextBuildings(ctx: Ctx, projectId: string): boolean {
+  const r = ctx.db.prepare('SELECT length(context_buildings) AS n FROM projects WHERE id = ?').get(projectId) as { n: number | null } | undefined;
+  return (r?.n ?? 0) > 2;
+}
+
 /** nach einem Teilausfall frühestens so viel später automatisch neu versuchen (ms) – keine Dauerschleife gegen die Dienste */
 export const RETRY_FAILED_AFTER_MS = 10 * 60 * 1000;
 
@@ -181,7 +193,9 @@ export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, sc
   if (ctx.cfg.offlineLayers && !depsOverride) return Promise.resolve(null);
   if (!force) {
     const cached = cachedSiteAnalysis(ctx, projectId, scenarioId);
-    if (cached && !cached.failed.length && !cached.pending?.length) return Promise.resolve(cached);
+    // ohne Gebäudedaten eingeordnet (Projekt war gerade angelegt): neu rechnen, sobald die Umgebungsgebäude da sind
+    const stale = !!cached?.planning?.hint.noBuildingData && hasContextBuildings(ctx, projectId);
+    if (cached && !stale && !cached.failed.length && !cached.pending?.length) return Promise.resolve(cached);
   }
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);
