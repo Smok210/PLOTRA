@@ -360,6 +360,9 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
       case 'wall.split':
         m.set(`wall.split:${o.id}`, { t: o.t });
         break;
+      case 'wall.trim':
+        m.set(`wall.trim:${o.id}`, { end: o.end, len: o.len });
+        break;
     }
   }
   return m;
@@ -372,7 +375,7 @@ export interface FeedbackSignal {
   signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
     | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap'
     | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost'
-    | 'node.move' | 'wall.split' | 'unit.retype';
+    | 'node.move' | 'wall.split' | 'wall.trim' | 'unit.retype';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -558,7 +561,7 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
       const t0 = room ? typeOf(room.id, before) : null;
       out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m, frei endend)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { ...detail0, freeEnd: true }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
-    } else if (kind === 'node.move' || kind === 'wall.split') {
+    } else if (kind === 'node.move' || kind === 'wall.split' || kind === 'wall.trim') {
       // nur Protokoll (ohne Lage)
       if (!b) continue;
       const w = idx.walls.get(id);
@@ -566,7 +569,7 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const room = [w?.roomLeft, w?.roomRight].map((r) => (r ? idx.rooms.get(r) : undefined)).find((r) => r?.unitId);
       const v = b as { p?: [number, number]; to?: [number, number] };
       const dist = v.p && v.to ? Math.hypot(v.to[0] - v.p[0], v.to[1] - v.p[1]) : null;
-      out.push({ op: kind, signal: kind, elementId: id, roomType: types[0] ?? null, otherType: types[1] ?? null, value: null, valueM: dist === null ? null : r2(dist), dir: 0, label_de: kind === 'node.move' ? `Wandende um ${de(dist ?? 0)} m verschoben (${types.join('/')})` : `Wand geteilt (${types.join('/')})`, detail: { wallKind: w?.kind ?? null }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
+      out.push({ op: kind, signal: kind, elementId: id, roomType: types[0] ?? null, otherType: types[1] ?? null, value: null, valueM: dist === null ? null : r2(dist), dir: 0, label_de: kind === 'node.move' ? `Wandende um ${de(dist ?? 0)} m verschoben (${types.join('/')})` : kind === 'wall.trim' ? `Wand auf ${de((b as { len?: number }).len ?? 0)} m gekürzt bzw. verlängert (${types.join('/')})` : `Wand geteilt (${types.join('/')})`, detail: { wallKind: w?.kind ?? null }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
     } else if (kind === 'door.add' || kind === 'door.remove') {
       if (!b) continue;
       const wallId = kind === 'door.add' ? (b as { wallId: string }).wallId : idx.doors.get(id)?.wallId;
@@ -640,7 +643,7 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
 /* ---------------- Raumvergleich (Dok. 57 E4) ---------------- */
 
 /** Operationen, die Wände ändern (Schlüssel aus netEffect) – ihnen werden Raumänderungen zugeordnet */
-const WALL_KINDS = new Set(['wall', 'wall.remove', 'wall.add', 'wall.draw', 'node.move', 'wall.split']);
+const WALL_KINDS = new Set(['wall', 'wall.remove', 'wall.add', 'wall.draw', 'node.move', 'wall.split', 'wall.trim']);
 
 /**
  * Signale aus dem Vergleich der Server-Ergebnisse vor und nach der Änderung. `changed`: geänderte Schlüssel der Netto-Wirkung (für die

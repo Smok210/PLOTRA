@@ -189,7 +189,8 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   const F1 = deriveFaces(g1);
   // gleiche Flächen vorher/nachher (Ecken bis 1 mm): Räume darin bleiben unberührt
   const same0 = new Set<Face>(), same1 = new Set<Face>();
-  for (const f1 of F1) for (const f0 of F0) if (!same0.has(f0) && sameFace(f0, f1)) { same0.add(f0); same1.add(f1); break; }
+  const sameOf = new Map<Face, Face>();
+  for (const f1 of F1) for (const f0 of F0) if (!same0.has(f0) && sameFace(f0, f1)) { same0.add(f0); same1.add(f1); sameOf.set(f1, f0); break; }
   const changedF1 = F1.filter((f) => !same1.has(f));
   // eingeschnürte Fläche (zwei Teile, nur über einen Wandkopf verbunden): nicht eindeutig ableitbar
   for (const f of changedF1) if (f.pinched) return fail('pinched');
@@ -399,7 +400,11 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   }
   // Verweise der geänderten Räume neu bestimmen (Lage in den neuen Flächen)
   const ids = new Set<string>([...roomOfFace.values(), ...dropped, ...unitInvolved.map((r) => r.id)]);
-  rehomeRefs(part, ids, roomOfFace, changedF1, new Set(touched));
+  // unveränderte Flächen mit ihrem (einzigen) Raum: eine Wandseite, die an einen geänderten und einen unveränderten Raum grenzt (Wand
+  // gekürzt bzw. geteilt, Raute dazwischen), zählt beide (sonst nennte sie nur den geänderten – die Wand gälte als Wandrest)
+  const stay = new Map<Face, string>();
+  for (const [f1, f0] of sameOf) { const rs = roomsIn.get(f0); if (rs?.length === 1 && !dropped.has(rs[0]!)) stay.set(f1, rs[0]!); }
+  rehomeRefs(part, ids, roomOfFace, changedF1, new Set(touched), stay);
 
   // ---- Variante ----
   let next = units;
@@ -604,11 +609,19 @@ function rehomeFurniture(part: FpModel, back: Pt, rotation: number, w: number): 
  * Verweise auf die geänderten Räume (`ids`) neu bestimmen: Wandseiten (Mehrheit von Proben längs der Wand), Türen und Öffnungen
  * (beide Seiten an ihrer Lage), Fenster (Innenseite), Möbel (Mitte), Freisitze.
  */
-function rehomeRefs(part: FpModel, ids: ReadonlySet<string>, roomOfFace: ReadonlyMap<Face, string>, faces: readonly Face[], touched: ReadonlySet<string>): void {
+function rehomeRefs(part: FpModel, ids: ReadonlySet<string>, roomOfFace: ReadonlyMap<Face, string>, faces: readonly Face[], touched: ReadonlySet<string>, stay: ReadonlyMap<Face, string> = new Map()): void {
   const roomAt = (p: Pt): string | null => {
     let best: Face | null = null;
     for (const f of faces) if (roomOfFace.has(f) && faceContains(f, p) && (!best || f.axisArea < best.axisArea)) best = f;
     return best ? roomOfFace.get(best)! : null;
+  };
+  /** Raum an p auch in unveränderten Flächen (nur für die Wandseiten) */
+  const roomAtAny = (p: Pt): string | null => {
+    const r = roomAt(p);
+    if (r) return r;
+    let best: Face | null = null;
+    for (const f of stay.keys()) if (faceContains(f, p) && (!best || f.axisArea < best.axisArea)) best = f;
+    return best ? stay.get(best)! : null;
   };
   const sides = (w: FpModelWall, t: number, e: number): [string | null, string | null] => [roomAt(wallPt(w, t, w.thickness / 2 + e)), roomAt(wallPt(w, t, -(w.thickness / 2 + e)))];
   for (const w of part.walls) {
@@ -619,7 +632,7 @@ function rehomeRefs(part: FpModel, ids: ReadonlySet<string>, roomOfFace: Readonl
       // nur Seiten an geänderten Räumen, und neue bzw. geänderte Wände ohne Verweis (außer Trennwänden: sie tragen keine)
       if (cur !== undefined ? !ids.has(cur) : !touched.has(w.id) || (w.kind !== 'innen' && w.kind !== 'virtuell')) continue;
       const votes = new Map<string, number>();
-      for (let k = 1; k < 8; k++) { const r = roomAt(wallPt(w, (len * k) / 8, sgn * (w.thickness / 2 + 0.03))); if (r) votes.set(r, (votes.get(r) ?? 0) + 1); }
+      for (let k = 1; k < 8; k++) { const r = roomAtAny(wallPt(w, (len * k) / 8, sgn * (w.thickness / 2 + 0.03))); if (r) votes.set(r, (votes.get(r) ?? 0) + 1); }
       let best: string | undefined, bv = 0;
       for (const [r, v] of votes) if (v > bv) { bv = v; best = r; }
       if (best) w[side] = best;

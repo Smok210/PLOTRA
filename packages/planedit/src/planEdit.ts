@@ -8,7 +8,7 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
 
 import type { PlanOp } from './planEditTypes.js';
-import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphRemoveWall, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
@@ -479,6 +479,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   const adjusted: PlanAdjustment[] = [];
   /** Räume, die die laufende Wand-Operation geteilt hat (alter und neuer Raum; Belichtung nachführen) */
   let opSplit: string[] = [];
+  /** Öffnungen, die die laufende Wand-Operation mit ihrem Wandstück entfernt hat (wall.trim; gemeldet, wenn der Abschnitt bleibt) */
+  let opDropped: PlanAdjustment[] = [];
   let opIndex = 0;
   /** Basisabweichung einer Wand-Operation über den Graphen vermerken (je Raum die erste) */
   const noteBased = (r: { res?: GraphEditResult }): void => {
@@ -504,6 +506,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     /** Wand verschoben bzw. Knoten bewegt (Möbel mitgeführt) */
     move: boolean;
     carried: number;
+    dropped: PlanAdjustment[];
   }
   let run: Run | null = null;
   const inGroup = (k: number, g: string | undefined): boolean => g !== undefined && k >= 0 && k < ops.length && ops[k]!.group === g;
@@ -516,6 +519,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     const poses = groupPoses(parts);
     opWalls = null;
     opSplit = [];
+    opDropped = [];
     const first = !inGroup(i - 1, op.group), last = !inGroup(i + 1, op.group);
     if (first) {
       let j = i;
@@ -526,7 +530,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
         pre: walls ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null,
         // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
         snap: walls ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null,
-        unitsBefore: units, basedLen: based.length, idx: [], walls: new Map(), split: [], move: false, carried: 0
+        unitsBefore: units, basedLen: based.length, idx: [], walls: new Map(), split: [], move: false, carried: 0, dropped: []
       };
     }
     const r = run!;
@@ -547,10 +551,12 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (carryPre) r.move = true;
     }
     for (const id of opSplit) if (!r.split.includes(id)) r.split.push(id);
+    r.dropped.push(...opDropped);
     if (!last) continue;
     run = null;
     const rests = cleanRests(r);
     settleRun(r, i);
+    if (r.dropped.length && !skippedAt.includes(i)) adjusted.push(...r.dropped);
     // (nicht, wenn planAdjust den Abschnitt zurückgenommen hat)
     if (rests && !skippedAt.includes(i)) adjusted.push({ op: i, kind: 'wall', id: '', change: 'removed', count: rests });
   }
@@ -757,6 +763,19 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
       noteBased(r);
+    } else if (op.op === 'wall.trim') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part && useGraph(part) ? graphTrimWall(part, units, op.id, op.end, op.len) : (part ? setGraphFailure('nograph') : null);
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
+      for (const id of r.res.newRooms) newRooms.add(id);
+      for (const m of r.res.merged) newRooms.delete(m.drop);
+      opSplit = r.res.split.flatMap((x) => [x.from, x.to]);
+      // Türen auf dem entfallenden Stück: nie still (Statuszeile)
+      for (const id of r.dropped) opDropped.push({ op: opIndex, kind: 'door', id, change: 'removed' });
     } else if (op.op === 'door.add') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);

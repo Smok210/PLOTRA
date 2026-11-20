@@ -293,9 +293,12 @@ export function splitWall(g: WallGraph, id: string, p: Pt): { first: GWall; seco
   const ax = wallAxis(g, w);
   const l = onSeg(ax.A, ax.B, p);
   if (l.t < MIN_WALL_M || l.t > l.len - MIN_WALL_M) { opFailure = 'split'; return null; }
-  const nn = addNode(g, add(ax.A, mul(ax.d, l.t)));
+  // am Anschluss einer anderen Wand (Raute): deren Knoten (sonst lägen zwei Knoten übereinander – die Fläche wäre eingeschnürt)
+  const at = add(ax.A, mul(ax.d, l.t));
+  const joint = [...g.nodes.values()].find((n) => n.id !== w.a && n.id !== w.b && dist(n.p, at) <= ON_AXIS_M);
+  const nn = joint ?? addNode(g, at);
   // genau auf der Achse (nicht auf 0,1 mm gerundet): die Teile bleiben gleichgerichtet, die Flächen daneben unverändert
-  nn.p = add(ax.A, mul(ax.d, l.t));
+  if (!joint) nn.p = at;
   const first: GWall = { ...w, id: `${id}.1`, b: nn.id, trimB: 0, parent: id };
   const second: GWall = { ...w, id: `${id}.2`, a: nn.id, trimA: 0, parent: id };
   if (g.walls.has(first.id) || g.walls.has(second.id)) return null;
@@ -401,4 +404,132 @@ export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: 
   if (wall.trimA + wall.trimB > dist(na.p, nb.p) - MIN_WALL_M) { opFailure = 'short'; return null; }
   g.walls.set(wall.id, wall);
   return { wall, snaps: [ea.snap, eb.snap] };
+}
+
+// ---- Wand kürzen bzw. verlängern (Nutzerbefund Cotta 20.11.: Abstellraum zur Wohnküche schlagen) ----
+
+/** kürzeste Wand, auf die „Wand kürzen“ frei (ohne Anschluss) kürzen darf */
+export const TRIM_MIN_M = 0.3;
+
+/** Anschluss bzw. Halt längs einer Wand, gemessen vom stehen bleibenden Ende (m) */
+export interface TrimStop { len: number; kind: 'joint' | 'wall' | 'end'; p: Pt }
+/** Spielraum für „Wand kürzen“ an einem Ende: Länge jetzt, kürzeste und längste Länge, Haltepunkte (Rauten, nächste Wand) */
+export interface TrimRange { len: number; min: number; max: number; stops: TrimStop[]; free: boolean; keep: Pt; dir: Pt }
+
+/** Enden einer Wand: stehen bleibender Knoten K, gezogener Knoten M, Richtung K → M */
+function trimEnds(g: WallGraph, w: GWall, end: 'a' | 'b'): { K: string; M: string; u: Pt; L: number } {
+  const K = end === 'a' ? w.b : w.a, M = end === 'a' ? w.a : w.b;
+  const pk = g.nodes.get(K)!.p, pm = g.nodes.get(M)!.p;
+  return { K, M, u: unit(sub(pm, pk)), L: dist(pk, pm) };
+}
+
+/** Knoten im Inneren der Achse (T-Stöße anderer Wände, Rauten der Oberfläche): Abstand vom Ende K */
+function jointsOn(g: WallGraph, w: GWall, K: string): { len: number; id: string }[] {
+  const ax = wallAxis(g, w);
+  const pk = g.nodes.get(K)!.p;
+  return nodesOnAxis(g, w, ax).map((id) => ({ id, len: dist(pk, g.nodes.get(id)!.p) })).sort((x, y) => x.len - y.len);
+}
+
+/** erste Wand auf dem Strahl über das freie Ende M hinaus: Abstand von K und Punkt auf ihrer Achse */
+function firstHit(g: WallGraph, w: GWall, K: string, M: string, u: Pt, L: number): { len: number; p: Pt; host: GWall | null; node: string | null } | null {
+  const pk = g.nodes.get(K)!.p;
+  let best: { len: number; p: Pt; host: GWall | null; node: string | null } | null = null;
+  for (const x of g.walls.values()) {
+    if (x.id === w.id) continue;
+    const ax = wallAxis(g, x);
+    if (Math.abs(cross(u, ax.d)) < 0.05) continue;
+    const X = lineX(pk, u, ax.A, ax.d);
+    if (!X) continue;
+    const s = dot(sub(X, pk), u);
+    const l = onSeg(ax.A, ax.B, X);
+    if (s <= L + 1e-6 || l.t < -ON_AXIS_M || l.t > l.len + ON_AXIS_M) continue;
+    if (best && s >= best.len) continue;
+    const atEnd = l.t <= ON_AXIS_M ? x.a : l.t >= l.len - ON_AXIS_M ? x.b : null;
+    best = { len: s, p: atEnd ? g.nodes.get(atEnd)!.p : X, host: atEnd ? null : x, node: atEnd };
+  }
+  // ein Knoten auf dem Strahl ohne Wand quer dazu (gleichgerichtete Fortsetzung): dort endet die Verlängerung ebenso
+  for (const n of g.nodes.values()) {
+    if (n.id === M || n.id === K) continue;
+    const l = onSeg(pk, add(pk, u), n.p);
+    if (Math.abs(l.off) > ON_AXIS_M || l.t <= L + 1e-6) continue;
+    if (!best || l.t < best.len - 1e-6) best = { len: l.t, p: n.p, host: null, node: n.id };
+  }
+  return best;
+}
+
+/**
+ * Spielraum für „Wand kürzen“: Kürzen bis zum nächsten Anschluss (Raute) vom gezogenen Ende aus bzw. ohne Anschluss bis TRIM_MIN_M;
+ * Verlängern nur an einem freien Ende, bis zur nächsten Wand. null, wenn es die Wand nicht gibt.
+ */
+export function trimRange(g: WallGraph, id: string, end: 'a' | 'b'): TrimRange | null {
+  const w = g.walls.get(id);
+  if (!w) return null;
+  const { K, M, u, L } = trimEnds(g, w, end);
+  const joints = jointsOn(g, w, K);
+  const free = wallsAt(g, M).length === 1 && !hostOf(g, M);
+  const stops: TrimStop[] = joints.map((j) => ({ len: j.len, kind: 'joint' as const, p: g.nodes.get(j.id)!.p }));
+  stops.push({ len: L, kind: 'end', p: g.nodes.get(M)!.p });
+  let max = L;
+  if (free) {
+    const hit = firstHit(g, w, K, M, u, L);
+    if (hit) { max = hit.len; stops.push({ len: hit.len, kind: 'wall', p: hit.p }); }
+  }
+  const min = joints.length ? joints[joints.length - 1]!.len : Math.min(L, TRIM_MIN_M);
+  return { len: L, min, max, stops, free, keep: g.nodes.get(K)!.p, dir: u };
+}
+
+/**
+ * Wand kürzen bzw. verlängern: das Ende `end` rückt längs der Achse, bis die Wand `len` lang ist (Achse von Knoten zu Knoten); das
+ * andere Ende bleibt. Kürzen löst die Wand vom bisherigen Knoten (die Wände dort bleiben) und endet am Anschluss an dieser Stelle
+ * (Raute) bzw. frei; über einen Anschluss hinweg nicht (`passes`). Verlängern nur an einem freien Ende, höchstens bis zur nächsten
+ * Wand (dort T-Stoß bzw. Knoten; an Außen-, Kern- und Schachtwänden endet der Körper an der Fläche).
+ */
+export function trimWall(g: WallGraph, id: string, end: 'a' | 'b', len: number): boolean {
+  const w = g.walls.get(id);
+  if (!w || !Number.isFinite(len)) return false;
+  const { K, M, u, L } = trimEnds(g, w, end);
+  if (Math.abs(len - L) < 1e-4) return true;
+  if (len < MIN_WALL_M) return no('short');
+  const pk = g.nodes.get(K)!.p;
+  const P = add(pk, mul(u, len));
+  const trimKey = end === 'a' ? 'trimA' : 'trimB';
+  if (len < L) {
+    const joints = jointsOn(g, w, K);
+    if (joints.some((j) => j.len > len + ON_AXIS_M && j.len < L - ON_AXIS_M)) return no('passes');
+    const at = joints.find((j) => Math.abs(j.len - len) <= ON_AXIS_M);
+    let nid: string;
+    if (at) nid = at.id;
+    else {
+      const nn = addNode(g, P);
+      nn.p = [P[0], P[1]];
+      nid = nn.id;
+    }
+    w[end] = nid;
+    w[trimKey] = 0;
+    pruneNodes(g);
+    return valid(g);
+  }
+  // verlängern: nur ein freies Ende
+  if (wallsAt(g, M).length !== 1 || hostOf(g, M)) return no('joint');
+  const hit = firstHit(g, w, K, M, u, L);
+  if (hit && len > hit.len + 0.01) return no('cross');
+  const m = g.nodes.get(M)!;
+  if (hit && Math.abs(len - hit.len) <= 0.01) {
+    if (hit.node) { w[end] = hit.node; g.nodes.delete(M); }
+    else m.p = [hit.p[0], hit.p[1]];
+    const host = hit.host;
+    const s = host ? Math.abs(cross(u, wallAxis(g, host).d)) : 0;
+    w[trimKey] = host && FACE_END.has(host.kind) && s > 0.05 ? host.thickness / 2 / s : 0;
+    return valid(g);
+  }
+  // freies Ende: nicht im Körper einer Wand
+  for (const x of g.walls.values()) {
+    if (x.id === w.id) continue;
+    const ax = wallAxis(g, x);
+    const l = onSeg(ax.A, ax.B, P);
+    if (Math.abs(l.off) < x.thickness / 2 + w.thickness / 2 && l.t > -x.thickness / 2 && l.t < l.len + x.thickness / 2) return no('inwall');
+  }
+  m.p = [P[0], P[1]];
+  w[trimKey] = 0;
+  return valid(g);
 }

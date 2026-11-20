@@ -14,7 +14,7 @@
     guides: readonly { a: PtM; b: PtM }[];
     measure: { a: PtM; b: PtM; length: number } | null;
     /** Knotengriffe der gewählten Wand (Index 0/1) und Mitte */
-    handles: readonly { at: PtM; movable: boolean; tJoint: boolean }[];
+    handles: readonly { at: PtM; movable: boolean; tJoint: boolean; trim?: 'both' | 'only' }[];
     mid: PtM | null;
     wallId: string | null;
     blockIndex: number | null;
@@ -70,7 +70,8 @@
     {#each handles as h, i (i)}
       {@const c = P(h.at)}
       {#if h.movable}
-        <rect class="grip" class:t={h.tJoint} data-fp-node={i} x={c[0] - px * 5} y={c[1] - px * 5} width={px * 10} height={px * 10} role="button" aria-label={h.tJoint ? t('Drag the end along its wall') : t('Drag the end of the wall')}><title>{h.tJoint ? t('Drag the end along its wall') : t('Drag the end of the wall')}</title></rect>
+        {@const tip = h.trim === 'only' ? t('Drag along the wall to shorten it') : h.trim ? (h.tJoint ? t('Drag along the wall to shorten or lengthen it, along its wall to move the end') : t('Drag along the wall to shorten or lengthen it, sideways to move the end')) : h.tJoint ? t('Drag the end along its wall') : t('Drag the end of the wall')}
+        <rect class="grip" class:t={h.tJoint} data-fp-node={i} x={c[0] - px * 5} y={c[1] - px * 5} width={px * 10} height={px * 10} role="button" aria-label={tip}><title>{tip}</title></rect>
       {:else}
         <rect class="grip fixed" x={c[0] - px * 4} y={c[1] - px * 4} width={px * 8} height={px * 8} pointer-events="none" />
       {/if}
