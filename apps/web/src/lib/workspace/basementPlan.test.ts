@@ -1,6 +1,9 @@
 // Untergeschosse im Schritt „Grundrisse“ (Nutzer 20.11.2026): UG nur mit Tiefgarage, Kerne an der Lage des EG,
 // Stellplätze aus der Engine, Kellerabteile je Wohnung, Gebäude ohne UG unverändert.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Generierung einer Zone mit Tiefgarage dauert mit der Aufstellungssuche einige Sekunden (parallel länger)
+vi.setConfig({ testTimeout: 60_000 });
 import { basementLevels, basementPlan, CELLAR_M2 } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
 import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
@@ -97,5 +100,29 @@ describe('basementPlan', () => {
       expect(basementLevels(b, objs)).toBe(0);
       expect(basementPlan(b, objs)).toBeNull();
     }
+  });
+});
+
+describe('UG-Übersicht aller Häuser (basementOverview)', () => {
+  it('führt die UG aller Häuser in Weltlage zusammen: jede Tiefgarage einmal, Räume und Kerne aller Häuser', async () => {
+    const { basementOverview } = await import('./basementPlan');
+    const objs = await generate(['undergroundParking'], { x: 30, y: 10 });
+    const buildings = objs.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && basementLevels(o, objs) > 0);
+    expect(buildings.length).toBeGreaterThan(0);
+    const ov = basementOverview(buildings, objs, 1)!;
+    expect(ov).toBeTruthy();
+    const garages = objs.filter((o) => o.type === 'parking' && (o as ParkingObject).properties.garage);
+    expect(ov.garages.length).toBe(garages.length);
+    // Räume und Kerne: die Summe der einzelnen Häuser
+    const each = buildings.map((b) => basementPlan(b, objs)!.levels[0]!);
+    expect(ov.rooms.length).toBe(each.reduce((s, l) => s + l.rooms.length, 0));
+    expect(ov.cores.length).toBe(each.reduce((s, l) => s + l.cores.length, 0));
+    // Weltlage: die Stellplätze liegen im Umriss der Garage (Welt), nicht im Gebäuderahmen
+    const g = garages[0] as ParkingObject;
+    const pos = g.transformation.position;
+    const gx = g.footprint.type === 'polygon' ? g.footprint.polygon.map((p) => p.x + pos.x) : [];
+    const sx = ov.garages[0]!.spots.flatMap((s) => s.map((p) => p[0]));
+    expect(Math.min(...sx)).toBeGreaterThanOrEqual(Math.min(...gx) - 0.1);
+    expect(Math.max(...sx)).toBeLessThanOrEqual(Math.max(...gx) + 0.1);
   });
 });

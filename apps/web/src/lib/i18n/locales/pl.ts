@@ -3375,6 +3375,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "droga {m} m",
   "one-way": "jednokierunkowa",
   "{n} dead end(s)": "{n} ślepy(ch) zaułek(ów)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu.",
+  "The ramp must start at a street, not at a neighbouring plot": "Rampa musi zaczynać się przy ulicy, nie przy działce sąsiedniej",
+  "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Rampa nie zaczyna się przy ulicy – wjazd prowadziłby przez działkę sąsiednią. Ustaw ją automatycznie lub przesuń do krawędzi przy ulicy.",
+  "two areas": "dwie strefy"
 };
 export default dict;

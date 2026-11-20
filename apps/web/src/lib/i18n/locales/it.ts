@@ -3375,6 +3375,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "corsia {m} m",
   "one-way": "senso unico",
   "{n} dead end(s)": "{n} vicolo/i cieco/i",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} corsia/e sono raggiungibili da un solo lato (vicolo cieco): prevedere un’area di inversione in fondo."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} corsia/e sono raggiungibili da un solo lato (vicolo cieco): prevedere un’area di inversione in fondo.",
+  "The ramp must start at a street, not at a neighbouring plot": "La rampa deve partire da una strada, non dal lotto confinante",
+  "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "La rampa non parte da una strada: l’accesso attraverserebbe un lotto confinante. Posizionarla automaticamente o spostarla su un lato verso strada.",
+  "two areas": "due zone"
 };
 export default dict;

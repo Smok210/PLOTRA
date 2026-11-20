@@ -3375,6 +3375,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "rijbaan {m} m",
   "one-way": "eenrichting",
   "{n} dead end(s)": "{n} doodlopend(e)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind.",
+  "The ramp must start at a street, not at a neighbouring plot": "De hellingbaan moet aan een straat beginnen, niet aan het buurperceel",
+  "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "De hellingbaan begint niet aan een straat – de toegang zou over een buurperceel lopen. Plaats hem automatisch of verplaats hem naar een straatkant.",
+  "two areas": "twee zones"
 };
 export default dict;

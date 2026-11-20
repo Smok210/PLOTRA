@@ -8,7 +8,7 @@
   import { objectLabel } from '../lib/workspace/factory';
   import { plan } from '../lib/workspace/planState.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
-  import { basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
+  import { basementOverview, basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
   import { floorName } from '../lib/workspace/floorName';
   import type { Ring } from '../lib/workspace/floorPlan';
   import { sheetAngle } from '../lib/workspace/planOrientation';
@@ -22,13 +22,17 @@
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
+  // Übersicht aller Häuser (kein Haus gewählt): alle UG in Weltlage, genordet – wie die Übersicht der Obergeschosse (PlanSheet)
+  const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const overview = $derived(!building && allBuildings.length > 1);
   const bp = $derived(building ? basementPlan(building, ws.objects, effectivePlans(building)) : null);
-  const lv = $derived(bp?.levels.find((l) => l.level === -plan.floor) ?? null);
+  const lv = $derived(overview ? basementOverview(allBuildings, ws.objects, -plan.floor, (b) => effectivePlans(b)) : (bp?.levels.find((l) => l.level === -plan.floor) ?? null));
 
   // derselbe Rahmen wie die Geschosspläne (sheetFrame.ts): Ausrichtung und Ausschnitt gleich, das Gebäude bleibt an seiner Stelle
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
   const ang = $derived(building && lv ? sheetAngle(frame?.angleRing ?? lv.above[0], building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
+    if (overview) return [x, -y];
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
   };
@@ -56,7 +60,7 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of lv ? (frame?.rings.length ? frame.rings : [...lv.outline, ...lv.above]) : [])
+    for (const r of lv ? (!overview && frame?.rings.length ? frame.rings : [...lv.outline, ...lv.above]) : [])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
@@ -76,7 +80,7 @@
     return text.length * size * 0.54 + size * 0.4 <= w && lines * size * 1.3 <= h;
   };
   const north = $derived.by(() => {
-    if (!building) return 0;
+    if (!building || overview) return 0;
     const r = -rotationToRad(building.transformation.rotation);
     const [X, Y] = rot(-Math.sin(r), Math.cos(r));
     return (Math.atan2(X, -Y) * 180) / Math.PI;
@@ -115,11 +119,11 @@
   }
 </script>
 
-{#if building && lv}
+{#if (building || overview) && lv}
   <section class="sheet" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Basement plan')}>
     <header class="bar">
       <Icon name="basement" size={16} />
-      <span class="title">{objectLabel(building)}</span>
+      <span class="title">{building ? objectLabel(building) : t('All houses')}</span>
       <span class="floor">{label}</span>
       <span class="mode">{t('Simplified basement plan')}</span>
       <span class="spacer"></span>

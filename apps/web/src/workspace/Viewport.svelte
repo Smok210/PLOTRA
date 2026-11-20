@@ -13,7 +13,8 @@
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
-  import { garageLayout, rampNear, rampProblem } from '@plotra/engine/garage';
+  import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
+  import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
   import { loadDem, overlayTerrain } from '../lib/scene/terrain';
@@ -739,14 +740,15 @@
       const width = Math.max(pr.aisleWidth ?? 6.5, 5.5);
       const ramp = rampNear(outline, p, width);
       if (!ramp) return;
-      const problem = rampProblem(outline, cores, ramp, width);
+      // Zufahrt nur aus dem Straßenraum: die Einfahrt muss an einer Straßenkante der Zone liegen
+      const problem = rampProblem(outline, cores, ramp, width) ?? (rampOnStreet(ramp, streetEdgesOf(ws.objects)) ? null : 'street');
       handleDrag.ramp = problem ? null : ramp;
       view.previewOutline(ramp, true, { p: { x: (ramp[0].x + ramp[1].x) / 2, y: (ramp[0].y + ramp[1].y) / 2 }, snapped: !problem, guides: [] });
       const n = problem ? 0 : garageLayout(outline, cores, ramp, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null }).spots.length;
       editLabel = {
         x: e.clientX,
         y: e.clientY,
-        text: problem === 'core' ? t('Ramp collides with a core') : problem ? t('Ramp leaves the garage') : t('{n} spots per level', { n })
+        text: problem === 'core' ? t('Ramp collides with a core') : problem === 'street' ? t('The ramp must start at a street, not at a neighbouring plot') : problem ? t('Ramp leaves the garage') : t('{n} spots per level', { n })
       };
       return;
     }

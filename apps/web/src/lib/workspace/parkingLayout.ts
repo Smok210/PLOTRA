@@ -80,3 +80,22 @@ export function plannedGarageLevels(o: PlotraObject, objects: readonly PlotraObj
   levelsCache.set(o, { key, levels });
   return levels;
 }
+
+// Straßenkanten der Zonen (properties.streetHalfWidths je Kante, > 0 = Straße) in Weltkoordinaten – die Zufahrt der Tiefgarage
+// liegt nur dort (Nutzer 20.11.2026: nie über ein Nachbargrundstück; bevorzugt die Nebenstraße = schmalste Straße)
+import type { StreetEdge } from '@plotra/engine/garage';
+
+export function streetEdgesOf(objects: readonly PlotraObject[]): StreetEdge[] {
+  const out: StreetEdge[] = [];
+  for (const o of objects) {
+    if (o.type !== 'zone' || o.footprint.type !== 'polygon') continue;
+    const halves = (o.properties as { streetHalfWidths?: number[] }).streetHalfWidths;
+    if (!Array.isArray(halves)) continue;
+    const P = transformPoints(o.footprint.polygon, o.transformation);
+    P.forEach((a, i) => {
+      const h = Number(halves[i]) || 0;
+      if (h > 0) out.push([a, P[(i + 1) % P.length]!, h]);
+    });
+  }
+  return out;
+}

@@ -1318,7 +1318,7 @@ function generateZone(
           if (!cores.some((k) => dist(centroid(k), c) < 0.5)) cores.push(quad);
         }
       }
-      const streets = (rules.streets ?? []).map((s) => [s.a, s.b] as [V, V]);
+      const streets = (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]);
       const maxLevels = Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2)));
       // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
       const partQuads = best.buildings.flatMap((b) => b.parts.map((p) => p.quad));
@@ -1446,6 +1446,11 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
   }
   // Plot edges bordering public streets (zone.properties.streetHalfWidths, one value per polygon edge)
   const halves = (zone.properties as { streetHalfWidths?: number[] }).streetHalfWidths;
+  // Zufahrt der Tiefgarage nur aus dem Straßenraum (Nutzer 20.11.2026) – unabhängig davon, ob Abstandsflächen geprüft werden
+  if (Array.isArray(halves) && halves.some((h) => h > 0)) {
+    const P = zone.footprint.polygon;
+    inputs.accessStreets = P.map((a, i) => ({ a: { x: a.x, y: a.y }, b: { x: P[(i + 1) % P.length].x, y: P[(i + 1) % P.length].y }, half: Number(halves[i]) || 0 })).filter((s) => s.half > 0);
+  }
   if (inputs.setbackRules?.enabled && Array.isArray(halves) && halves.some((h) => h > 0)) {
     const P = zone.footprint.polygon;
     inputs.setbackRules = {

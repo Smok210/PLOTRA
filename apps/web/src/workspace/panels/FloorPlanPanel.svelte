@@ -56,7 +56,7 @@
     if (ws.selectedId !== id) ws.selectedId = null;
   }
   /** Untergeschosse des gewählten Hauses (Tiefgarage darunter) als negative Geschosse: −1 = UG, −2 = 2. UG (Nutzer 20.11.2026) */
-  const basements = $derived(building ? basementLevels(building, ws.objects) : 0);
+  const basements = $derived(building ? basementLevels(building, ws.objects) : Math.max(0, ...buildings.map((b) => basementLevels(b, ws.objects))));
   const aboveFloors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
   const floors = $derived(aboveFloors.length ? [...Array.from({ length: basements }, (_, i) => -(basements - i)), ...aboveFloors] : aboveFloors);
   const basement = $derived(plan.floor < 0 && floors.includes(plan.floor));

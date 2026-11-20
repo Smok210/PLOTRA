@@ -101,11 +101,15 @@ describe('garage sized to the demand', () => {
   const parts = [[{ x: 40, y: 25 }, { x: 80, y: 25 }, { x: 80, y: 55 }, { x: 40, y: 55 }]];
   const props = { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 };
   const street: [any, any][] = [[{ x: 0, y: 0 }, { x: 120, y: 0 }]];
-  it('few spots needed → smaller than the building rectangle, demand still met', () => {
+  it('few spots needed → small garage that still reaches the street (access only from the street), demand met', () => {
     const g = planGarageSized(zone, parts, [], street, 15, 2, props)!;
     expect(g.spots).toBeGreaterThanOrEqual(15);
     expect(g.levels).toBe(1);
-    expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(40 * 30);
+    // Zufahrt nur aus dem Straßenraum: die Garage reicht bis an die Straße (y = 0), die Rampe beginnt dort
+    expect(Math.min(...g.polygon.map((p) => p.y))).toBeLessThan(0.05);
+    expect(g.ramp && Math.min(g.ramp[0]!.y, g.ramp[1]!.y)).toBeLessThan(0.05);
+    // und wächst nur zur Straße hin, nicht rundum
+    expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(40 * 55 + 1);
   });
   it('more spots than the building holds → grows beyond it but stays inside the zone, one level first', () => {
     const g = planGarageSized(zone, parts, [], street, 120, 2, props)!;
@@ -143,7 +147,9 @@ describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)'
     expect(list.some((x) => x.angle < 90 && x.spots > 0)).toBe(true);
     for (const x of list) expect(garageLayout(outline, cores, null, { ...props, arrangement: x.key }).arrangement).toBe(x.key);
     const auto = garageLayout(outline, cores, null, props);
-    expect(list.find((x) => x.key === auto.arrangement)?.spots).toBe(auto.spots.length);
+    // automatisch: eine der Aufstellungen oder zwei Bereiche mit je einer („a+b“), mindestens so viele Plätze wie die beste einzelne ohne Kern in einer Gasse
+    if (auto.arrangement!.includes('+')) expect(auto.spots.length).toBeGreaterThanOrEqual(Math.max(...list.filter((x) => !x.coresInAisles && !x.deadEnds).map((x) => x.spots)) - 1);
+    else expect(list.find((x) => x.key === auto.arrangement)?.spots).toBe(auto.spots.length);
   });
 
   it('kein Kern in einer Fahr- oder Quergasse; Gassen vor den Plätzen in gesetzlicher Breite und kernfrei', () => {

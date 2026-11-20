@@ -200,3 +200,42 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
   }
   return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical };
 }
+
+/**
+ * UG-Übersicht aller Häuser (Nutzer 20.11.2026: „UG erscheint nur bei Haus 1 oder 2, nicht bei Alle Häuser“): die UG-Pläne der
+ * Häuser in Weltkoordinaten zusammengeführt – jede Tiefgarage einmal, Räume, Kerne und Umrisse aller Häuser. Wie die Übersicht
+ * der Obergeschosse genordet in echter Lage (Blatt: x, −y).
+ */
+export function basementOverview(
+  buildings: readonly BuildingObject[],
+  objects: readonly PlotraObject[],
+  level: number,
+  plansOf: (b: BuildingObject) => readonly { variant: FpVariant }[] = () => []
+): BasementLevel | null {
+  const parts = buildings
+    .map((b) => ({ b, lv: basementPlan(b, objects, plansOf(b))?.levels.find((l) => l.level === level) ?? null }))
+    .filter((x): x is { b: BuildingObject; lv: BasementLevel } => !!x.lv);
+  if (!parts.length) return null;
+  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], lifts: [], shafts: [], otherCores: [], garages: [], rooms: [], gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  const seen = new Set<string>();
+  for (const { b, lv } of parts) {
+    const w = worldOf(b as never);
+    const W = (r: Ring): Ring => r.map(([x, y]) => toP(w({ x, y })));
+    out.outline.push(...lv.outline.map(W));
+    out.above.push(...lv.above.map(W));
+    out.cores.push(...lv.cores.map(W));
+    out.stairs.push(...lv.stairs.map(W));
+    out.lifts.push(...lv.lifts.map(W));
+    out.shafts.push(...lv.shafts.map(W));
+    out.rooms.push(...lv.rooms.map((r) => ({ ...r, ring: W(r.ring) })));
+    for (const g of lv.garages) {
+      if (seen.has(g.id)) continue;
+      seen.add(g.id);
+      out.garages.push({ ...g, outline: W(g.outline), spots: g.spots.map(W), aisles: g.aisles.map(W), ramp: g.ramp ? W(g.ramp) : null });
+      out.spots += g.spots.length;
+    }
+    out.gfa = Math.max(out.gfa, lv.gfa);
+  }
+  out.bounds = boundsOf([...out.outline, ...out.above]);
+  return out;
+}

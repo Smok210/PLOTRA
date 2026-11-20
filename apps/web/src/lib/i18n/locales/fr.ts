@@ -3375,6 +3375,9 @@ const dict: Record<string, string> = {
   "aisle {m} m": "allée {m} m",
   "one-way": "sens unique",
   "{n} dead end(s)": "{n} impasse(s)",
-  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} allée(s) ne sont accessibles que d’un côté (impasse) : prévoir une aire de retournement au bout."
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} allée(s) ne sont accessibles que d’un côté (impasse) : prévoir une aire de retournement au bout.",
+  "The ramp must start at a street, not at a neighbouring plot": "La rampe doit partir d’une rue, pas de la parcelle voisine",
+  "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "La rampe ne part pas d’une rue : l’accès traverserait une parcelle voisine. Placez-la automatiquement ou déplacez-la vers un bord sur rue.",
+  "two areas": "deux zones"
 };
 export default dict;

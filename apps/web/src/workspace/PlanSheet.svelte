@@ -29,6 +29,7 @@
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { sheetFrame } from '../lib/workspace/sheetFrame';
+  import { basementOverview } from '../lib/workspace/basementPlan';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
@@ -1000,6 +1001,11 @@
             const [X, Y] = h.tf(x, y);
             minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
           }
+      // derselbe Ausschnitt wie die UG-Übersicht (BasementSheet): Tiefgaragen in Weltlage einbeziehen
+      for (const r of basementOverview(allBuildings, ws.objects, 1)?.outline ?? [])
+        for (const [x, y] of r) {
+          minX = Math.min(minX, x); minY = Math.min(minY, -y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, -y);
+        }
       return { minX, minY, maxX, maxY };
     }
     for (const r of [...(frame?.rings ?? []), ...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
