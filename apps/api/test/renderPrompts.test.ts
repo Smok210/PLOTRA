@@ -10,7 +10,9 @@ describe('render prompt blocks (Dok. 64 Stufe 1)', () => {
     expect(p).not.toMatch(/roofs?:/i);
     expect(p).toContain('Architectural photograph at eye level');
     expect(p).toContain('shaded 3D model view');
-    expect(p.length).toBeLessThan(1500);
+    expect(p).toContain('white bands are streets');
+    expect(p).toContain('four image edges');
+    expect(p.length).toBeLessThan(1800);
   });
 
   it('switches eye level / aerial by camera pitch and derives light, season and shopfronts from the project', () => {

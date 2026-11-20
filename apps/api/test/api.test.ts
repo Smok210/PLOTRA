@@ -752,6 +752,8 @@ describe('render, chat, misc', () => {
       expect(fal.body).toMatchObject({ num_inference_steps: 28, guidance_scale: 4.5, sync_mode: true, num_images: 1 });
       expect(fal.body.prompt).toContain('extensive green roof');
       expect(fal.body.prompt).toContain('Image 2 is a line drawing');
+      expect(fal.body.prompt.split('\n')[0]).toMatch(/^A real photograph, not an illustration/);
+      expect(fal.body.negative_prompt).toContain('illustration');
       expect(q.body).toMatchObject({ provider: 'qwen', outputSize: '2K' });
       expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(before - 2);
       const row = ctx.db.prepare('SELECT params, cost_usd FROM renders WHERE id = ?').get(q.body._id) as { params: string; cost_usd: number };
