@@ -22,8 +22,12 @@ const FADE_MS = 350;
 const CLIP_MIN_Y = 0.35;
 /** clip areas are widened by this much: photogrammetry edges are soft and lean outwards */
 const CLIP_BUFFER = 1.2;
-/** kept existing buildings are widened by this much, so their soft mesh edges stay whole */
-const KEEP_BUFFER = 1.0;
+/**
+ * kept existing buildings are widened by this much, so their mesh stays whole. Must clearly exceed CLIP_BUFFER: a building
+ * on the street line had its street facade cut by the zone's outer rim (1.2 m) – photogrammetry facades also stand up to
+ * ~2 m off the cadastral outline (Nutzer 20.11.2026, Neustadt).
+ */
+const KEEP_BUFFER = 3;
 
 export interface ClipAreas {
   /** cut out (generative zones with a new building) */
