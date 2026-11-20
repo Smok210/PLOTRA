@@ -1,0 +1,79 @@
+<script lang="ts">
+  // Allgemeines Ladebild (20.11.: „Die Ladeanimation sollte überall verwendet werden“, statt weißer Seite mit Kreisel):
+  // dieselbe dunkle Fläche und dasselbe Zeichen wie beim Öffnen eines Projekts (workspace/ProjectLoader.svelte), nur ohne
+  // bekannte Schritte – das Zeichen wird in einer Schleife vermessen. Die Zeile darunter steht immer (notfalls leer),
+  // damit das Zeichen an derselben Stelle sitzt wie im Projekt-Ladebild und der Übergang nicht springt.
+  import { onMount } from 'svelte';
+  import LoaderMark from './LoaderMark.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  interface Props {
+    /** was gerade geschieht, z. B. „Anmelden“; ohne Angabe nur für Screenreader „Laden“ */
+    label?: string;
+    /** Vollbild über der Seite (Standard) oder Füllung des umgebenden Bereichs */
+    fixed?: boolean;
+    /** kurz warten, bevor das Ladebild erscheint: schnelle Seitenwechsel sollen nicht dunkel aufblitzen */
+    delay?: boolean;
+  }
+  let { label, fixed = true, delay = false }: Props = $props();
+
+  // Schleife: Punkt für Punkt (0…5), dann schließt sich der Umriss kurz, dann von vorn
+  let step = $state(0);
+  const lit = $derived(Math.min(step, 5));
+  const complete = $derived(step >= 6);
+  onMount(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      step = 6;
+      return;
+    }
+    const timer = setInterval(() => (step = step >= 7 ? 0 : step + 1), 440);
+    return () => clearInterval(timer);
+  });
+</script>
+
+<div class="loader" class:fixed class:delay role="status" aria-label={label ?? t('Loading')}>
+  <div class="inner">
+    <LoaderMark {lit} {complete} />
+    <p class="zeile" aria-hidden="true">{label ?? ' '}</p>
+  </div>
+</div>
+
+<style>
+  .loader {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 240px;
+    padding: 24px 16px;
+    background: var(--g-800);
+    color: var(--g-text);
+  }
+  .loader.fixed {
+    position: fixed;
+    inset: 0;
+    z-index: 890;
+  }
+  .loader.delay {
+    animation: zeigen 160ms ease-out 140ms both;
+  }
+  .inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(100%, 360px);
+  }
+  .zeile {
+    margin: 26px 0 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--g-text);
+  }
+  @keyframes zeigen {
+    from {
+      opacity: 0;
+    }
+  }
+</style>

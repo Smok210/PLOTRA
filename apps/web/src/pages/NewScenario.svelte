@@ -2,7 +2,7 @@
   // /project/:id/new erzeugt beim Laden eine leere Evaluation (createEvaluation) und leitet weiter.
   import { onMount } from 'svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { evaluationApi } from '../lib/api/endpoints';
   import { navigate } from '../lib/router';
   import { notify, openUpgrade } from '../lib/stores/ui';
@@ -27,13 +27,4 @@
   });
 </script>
 
-<div class="c"><Spinner size={32} label={t('Creating scenario')} /></div>
-
-<style>
-  .c {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-</style>
+<PageLoader label={t('Creating scenario')} />

@@ -66,6 +66,13 @@ export type PlanOpBody =
   | { op: 'wall.draw'; id: string; a: [number, number]; b: [number, number]; thickness?: number; type?: string; label?: string; door?: boolean }
   /** Wand an Lage t (m ab a) teilen: `<id>.1` und `<id>.2` (Eltern-ID `id`); Türen, Fenster und Möbel gehen nach Lage an die Teile */
   | { op: 'wall.split'; id: string; t: number }
+  /**
+   * Wand kürzen bzw. verlängern (Innenwand): das Ende `end` rückt längs der Achse, bis die Wand `len` m lang ist (Achse von Knoten zu
+   * Knoten, das andere Ende bleibt). Kürzen endet an einem Anschluss (T-Stoß) bzw. frei, nie über einen hinweg; hebt es eine Raumgrenze
+   * auf, verschmelzen die Räume (der größere bleibt). Verlängern nur an einem freien Ende, bis zur nächsten Wand. Türen auf dem
+   * entfallenden Stück entfallen (Statuszeile), die übrigen werden nachgeführt
+   */
+  | { op: 'wall.trim'; id: string; end: 'a' | 'b'; len: number }
   /** Raum: Art und Name setzen (wie room.rename; der Wohnungstyp wird nachgezählt) */
   | { op: 'room.set'; id: string; label?: string; type?: string };
 

@@ -17,7 +17,7 @@
 // die Kette endet (Kernwand am Treppenhaus), folgen nicht – die Kette darf nur so weit wandern, wie ihr Ende auf ihnen bleibt.
 
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
-import { fpModelToBuilding, type FpModel, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto.js';
+import { fpModelToBuilding, type FpModel, type FpModelDoor, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto.js';
 
 /** Ausbauraster (Dok. 52 §2.2) */
 export const WALL_GRID_M = 0.0625;
@@ -272,7 +272,10 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     }
     if (sc === null) continue;
     const face = th / 2 / Math.abs(g);
-    const dir = d.t > sc ? 1 : -1;
+    // Seite der Tür: die ihres Raums (die Tür kann über dem Kettenende stehen – auf die anstoßende Wand geschoben, clampDoorT kennt
+    // keine anstoßenden Wände; dann läge ihre Mitte schon jenseits der Kette, Fuzz 20.11.), sonst die ihrer Mitte
+    const side = doorSide(part, chain, d);
+    const dir = side !== 0 ? side * Math.sign(g) : d.t > sc ? 1 : -1;
     // Hindernisse hinter der Tür (von der Kette aus): anstoßende Wände (außer der Kette), andere Öffnungen, Wandende mit Pfeiler
     let stop = dir > 0 ? hax.len - ACCESS_PIER_M : ACCESS_PIER_M;
     for (const o of part.walls) {
@@ -302,6 +305,30 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     else lo = Math.max(lo, -lim);
   }
   return [Math.min(0, lo), Math.max(0, hi)];
+}
+
+/**
+ * Auf welcher Seite der Kette liegt der Raum, in den die Zugangstür führt (+1: Seite der Normalen n, −1: Gegenseite, 0: unbekannt)?
+ * Erst über die Räume an den Wänden der Kette, sonst über den Schildpunkt des Raums.
+ */
+function doorSide(part: FpModel, chain: WallChain, d: FpModelDoor): number {
+  const rooms = new Set(d.rooms.filter((r): r is string => !!r && part.rooms.some((x) => x.id === r && x.unitId)));
+  if (!rooms.size) return 0;
+  for (const id of chain.ids) {
+    const w = part.walls.find((x) => x.id === id);
+    if (!w) continue;
+    const ax = axisOf(w);
+    const same = ax.ex * chain.ax.ex + ax.ey * chain.ax.ey > 0 ? 1 : -1;
+    const l = w.roomLeft && rooms.has(w.roomLeft), r = w.roomRight && rooms.has(w.roomRight);
+    if (l && !r) return same;
+    if (r && !l) return -same;
+  }
+  for (const r of part.rooms) {
+    if (!rooms.has(r.id)) continue;
+    const o = local(chain.ax, r.at).o;
+    if (Math.abs(o) > 1e-6) return Math.sign(o);
+  }
+  return 0;
 }
 
 /** Pfeiler neben Zugangstüren, den eine verschobene Wand freilässt (wie MIN_PIER_M in planEdit.ts) */

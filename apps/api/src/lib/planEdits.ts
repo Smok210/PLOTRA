@@ -99,6 +99,8 @@ const planOpSchema = z.discriminatedUnion('op', [
     door: z.boolean().optional(),
   }),
   z.object({ ...group, op: z.literal('wall.split'), id, t: num.refine((n) => n > 0 && n <= 1000, 'must be between 0 and 1000 m') }),
+  // Wand kürzen bzw. verlängern: Ende a oder b, neue Länge (Achse, m)
+  z.object({ ...group, op: z.literal('wall.trim'), id, end: z.enum(['a', 'b']), len: num.refine((n) => n > 0 && n <= 1000, 'must be between 0 and 1000 m') }),
   z.object({ ...group, op: z.literal('room.set'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
 ]);
 
@@ -127,6 +129,7 @@ export const PLAN_OP_NAMES = [
   'node.move',
   'wall.draw',
   'wall.split',
+  'wall.trim',
   'room.set',
 ] as const;
 

@@ -11,10 +11,11 @@
 // Teilen/Verbinden von Räumen ergibt sich aus dem Flächenvergleich (planGraph/sync.ts), der Wohnungstyp wird nachgezählt.
 
 import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpUnit, PtM } from './floorPlanDto.js';
+import type { PlanOpBody } from './planEditTypes.js';
 import { followOutline } from './planGraph/outline.js';
 import { wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
 import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
-import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall } from './planGraph/ops.js';
+import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
 import { dist, onSeg, segDist, sub, unit, type Pt } from './planGraph/geom.js';
 import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall.js';
@@ -33,6 +34,8 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 
 type Origin = { origin?: 'generator' | 'nutzer'; parent?: string };
 const isUserWall = (w: FpModelWall): boolean => (w as FpModelWall & Origin).origin === 'nutzer';
+
+export type { TrimRange, TrimStop } from './planGraph/ops.js';
 
 export interface GraphOpOut { units: FpUnit[]; touched: string[]; res: GraphEditResult }
 
@@ -140,20 +143,39 @@ export function wallRests(part: FpModel, prior: FpModel): string[] {
   }).map((w) => w.id);
 }
 
+/** ein Weg, einen Raum zu löschen: Nachbar, der ihn aufnimmt, ganze Wände und Operationen (Gruppe „Raum löschen“) */
+export interface RoomRemovalOption {
+  into: string;
+  /** ganz zu löschende Wände (wall.remove) */
+  walls: string[];
+  /** Operationen der Gruppe in Folge: Wandstücke kürzen bzw. teilen (wall.trim, wall.split), dann ganze Wände löschen (clean) */
+  ops: PlanOpBody[];
+  /** längste gemeinsame löschbare Grenze (m) */
+  len: number;
+  /** Nassraum als Ziel (nur, wenn kein anderer in Frage kommt) */
+  avoided: boolean;
+}
+
 /**
  * Raum löschen (mit einem Nachbarraum derselben Wohnung verschmelzen): Nachbar, mit dem er die längste löschbare Wand teilt (bei
  * Gleichstand die größere gemeinsame Länge); alle löschbaren Wände zwischen beiden, die längste zuerst. Der größere Raum bleibt
  * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts). `avoid`: Raumarten, die nur zum Zug
- * kommen, wenn kein anderer Nachbar in Frage kommt (Raum versetzen: die Fläche eines Abstellraums soll nicht ans Bad gehen)
+ * kommen, wenn kein anderer Nachbar in Frage kommt (Raum versetzen: die Fläche eines Abstellraums soll nicht ans Bad gehen).
+ *
+ * `partial` (Raumleiste, Nutzerbefund Cotta 20.11.): auch Nachbarn, mit denen der Raum nur ein Stück einer Wand teilt (die Wand läuft
+ * an einem Anschluss – Raute – an einem anderen Raum weiter). Das gemeinsame Stück entfällt über „Wand kürzen“ (wall.trim) bzw. in der
+ * Mitte der Wand über Teilen und Kürzen; gewählt wird wie oben nach der längsten gemeinsamen Grenze. Dann kommen zusätzlich `ops`
+ * (Operationen der Gruppe) und `options` (alle Nachbarn, der gewählte zuerst) zurück; ohne `partial` alles wie bisher.
  */
-export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: ReadonlySet<string> } = {}): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
+export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: ReadonlySet<string>; partial?: boolean } = {}): { into: string; walls: string[]; ops?: PlanOpBody[]; options?: RoomRemovalOption[] } | { reason: 'nounit' | 'noneighbor' } {
   const r = part.rooms.find((x) => x.id === roomId);
   if (!r?.unitId) return { reason: 'nounit' };
   const by = new Map<string, { id: string; len: number }[]>();
   // Räume beiderseits einer Wand nach den Flächen des Graphen (roomLeft/roomRight nennen je Seite nur einen: eine Wand, an die auf einer
   // Seite eine andere stößt, grenzt dort an zwei Räume – ihr Löschen verbände alle drei; Nutzerstand Cotta 19.11., Abstellraum versetzen)
-  const { faces } = graphAndFaces(part.walls as never);
+  const { g, faces } = graphAndFaces(part.walls as never);
   const roomOfFace = new Map(part.rooms.map((x) => [faceAt(faces, x.at as Pt), x.id] as const));
+  const roomAtPt = (p: Pt): string | null => { const f = faceAt(faces, p); return f ? roomOfFace.get(f) ?? null : null; };
   const sides = (w: FpModelWall): Set<string | null> => {
     const out = new Set<string | null>();
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -161,26 +183,87 @@ export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: Reado
     const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
     for (let k = 1; k < 8; k++) for (const sg of [1, -1]) {
       const t = (len * k) / 8, o = sg * (w.thickness / 2 + 0.03);
-      const f = faceAt(faces, [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]);
-      out.add(f ? roomOfFace.get(f) ?? null : null);
+      out.add(roomAtPt([w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]));
     }
     return out;
   };
+  const whole = new Set<string>();
   for (const w of part.walls) {
     const other = w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null;
     if (!other || other === roomId || !isRemovableWall(part, w.id)) continue;
     if (part.rooms.find((x) => x.id === other)?.unitId !== r.unitId) continue;
     if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
     by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
+    whole.add(w.id);
   }
-  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[]; avoided: boolean } | null = null;
-  for (const [into, ws] of by) {
-    const max = Math.max(...ws.map((x) => x.len)), sum = ws.reduce((s, x) => s + x.len, 0);
+  // Stücke von Wänden (zwischen Anschlüssen), die der Raum mit einem Nachbarn teilt
+  const pieces = new Map<string, { ops: PlanOpBody[]; len: number }[]>();
+  if (opts.partial) {
+    const ids = new Set(part.walls.map((w) => w.id));
+    for (const w of part.walls) {
+      if (whole.has(w.id) || w.kind !== 'innen' || !(w.thickness > 0)) continue;
+      const gw = g.walls.get(w.id);
+      const tr = gw ? trimRange(g, w.id, 'b') : null;
+      if (!gw || !tr) continue;
+      const A = tr.keep, u = tr.dir, L = tr.len;
+      const cuts = [0, ...tr.stops.filter((x) => x.kind === 'joint').map((x) => x.len), L];
+      const segs: { s0: number; s1: number; other: string }[] = [];
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const s0 = cuts[i]!, s1 = cuts[i + 1]!;
+        if (s1 - s0 < 0.05) continue;
+        const m = (s0 + s1) / 2, o = w.thickness / 2 + 0.03;
+        const at = (sg: number): Pt => [A[0] + u[0] * m - u[1] * o * sg, A[1] + u[1] * m + u[0] * o * sg];
+        const l = roomAtPt(at(1)), rr = roomAtPt(at(-1));
+        const other = l === roomId ? rr : rr === roomId ? l : null;
+        if (!other || other === roomId) { segs.push({ s0, s1, other: '' }); continue; }
+        segs.push({ s0, s1, other });
+      }
+      // zusammenhängende Stücke mit demselben Nachbarn
+      const runs: { s0: number; s1: number; other: string }[] = [];
+      for (const sg of segs) {
+        const last = runs[runs.length - 1];
+        if (last && last.other === sg.other && Math.abs(last.s1 - sg.s0) < 1e-6) last.s1 = sg.s1;
+        else runs.push({ ...sg });
+      }
+      const best = new Map<string, { s0: number; s1: number }>();
+      for (const x of runs) {
+        if (!x.other || part.rooms.find((y) => y.id === x.other)?.unitId !== r.unitId) continue;
+        if (x.s0 < 1e-6 && x.s1 > L - 1e-6) continue; // ganze Wand: oben (bzw. nicht löschbar)
+        const b = best.get(x.other);
+        if (!b || x.s1 - x.s0 > b.s1 - b.s0) best.set(x.other, x);
+      }
+      const r4l = (n: number) => Math.round(n * 10000) / 10000;
+      for (const [other, x] of best) {
+        let ops: PlanOpBody[];
+        if (x.s0 < 1e-6) ops = [{ op: 'wall.trim', id: w.id, end: 'a', len: r4l(L - x.s1) }];
+        else if (x.s1 > L - 1e-6) ops = [{ op: 'wall.trim', id: w.id, end: 'b', len: r4l(x.s0) }];
+        else {
+          // Mitte: an der hinteren Raute teilen, das vordere Teil bis zur vorderen kürzen (Lage t ab Modellpunkt a)
+          if (ids.has(`${w.id}.1`) || ids.has(`${w.id}.2`)) continue;
+          ops = [{ op: 'wall.split', id: w.id, t: r4l(x.s1 - gw.trimA) }, { op: 'wall.trim', id: `${w.id}.1`, end: 'b', len: r4l(x.s0) }];
+        }
+        pieces.set(other, [...(pieces.get(other) ?? []), { ops, len: x.s1 - x.s0 }]);
+      }
+    }
+  }
+  const options: RoomRemovalOption[] = [];
+  for (const into of new Set([...by.keys(), ...pieces.keys()])) {
+    const ws = by.get(into) ?? [], ps = pieces.get(into) ?? [];
+    const lens = [...ws.map((x) => x.len), ...ps.map((x) => x.len)];
+    const walls = [...ws].sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1)).map((x) => x.id);
     const avoided = !!opts.avoid?.has(part.rooms.find((x) => x.id === into)?.type ?? '');
-    if (!best || (best.avoided && !avoided) || (best.avoided === avoided && (max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)))) best = { into, max, sum, walls: ws, avoided };
+    // je Wand höchstens ein Stück (ein zweites Kürzen derselben Wand rechnete mit der alten Länge)
+    const seen = new Set<string>();
+    const trims = [...ps].sort((a, b) => b.len - a.len).filter((p) => { const id = (p.ops[0] as { id: string }).id; if (seen.has(id)) return false; seen.add(id); return true; });
+    options.push({ into, walls, ops: [...trims.flatMap((p) => p.ops), ...walls.map((id): PlanOpBody => ({ op: 'wall.remove', id, clean: true }))], len: Math.max(...lens), avoided, sum: lens.reduce((s, x) => s + x, 0) } as RoomRemovalOption & { sum: number });
   }
+  const sumOf = (o: RoomRemovalOption) => (o as RoomRemovalOption & { sum: number }).sum;
+  options.sort((a, b) => (a.avoided !== b.avoided ? (a.avoided ? 1 : -1) : Math.abs(a.len - b.len) > 1e-6 ? b.len - a.len : Math.abs(sumOf(a) - sumOf(b)) > 1e-6 ? sumOf(b) - sumOf(a) : 0));
+  for (const o of options) delete (o as Partial<RoomRemovalOption & { sum: number }>).sum;
+  const best = options[0];
   if (!best) return { reason: 'noneighbor' };
-  return { into: best.into, walls: [...best.walls].sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1)).map((x) => x.id) };
+  if (!opts.partial) return { into: best.into, walls: best.walls };
+  return { into: best.into, walls: best.walls, ops: best.ops, options };
 }
 
 /** Wand löschen: angrenzende Räume verschmelzen (der größere bleibt) */
@@ -388,6 +471,55 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
     if (o.t < lo || o.t > hi) o.t = r4(Math.max(lo, Math.min(hi, o.t)));
   }
   return { units: res.units, touched: res.touched, res };
+}
+
+/** Spielraum für „Wand kürzen“ an einem Ende (planGraph/ops.ts trimRange); null für Wände, die sich so nicht ändern lassen */
+export function wallTrimRange(part: FpModel, wallId: string, end: 'a' | 'b'): TrimRange | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w || w.kind !== 'innen' || !(w.thickness > 0)) return null;
+  return trimRange(graphAndFaces(part.walls as never).g, wallId, end);
+}
+
+/**
+ * Wand kürzen bzw. verlängern (`wall.trim`): Ende `end` längs der Achse, bis die Wand `len` lang ist (Knoten zu Knoten). Nur
+ * Innenwände. Hebt das Kürzen die Grenze zweier Räume auf, verschmelzen sie (der größere bleibt, wie wall.remove); schließt das
+ * Verlängern einen Raum ab, entsteht ein neuer. Türen und Wandöffnungen, deren Mitte auf dem entfallenden Stück liegt, entfallen
+ * (`dropped`, für die Statuszeile); die übrigen führt applyPlanOps nach (planAdjust.ts) – abgelehnt wird, wenn die Wand kürzer
+ * als die kleinste zulässige Breite einer verbleibenden Öffnung würde.
+ */
+export function graphTrimWall(part: FpModel, units: FpUnit[], wallId: string, end: 'a' | 'b', len: number): (GraphOpOut & { dropped: string[] }) | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w || !Number.isFinite(len) || (end !== 'a' && end !== 'b')) return setGraphFailure('invalid');
+  if (w.kind !== 'innen' || !(w.thickness > 0)) return setGraphFailure(fixedReason(part, wallId));
+  const { g: g0 } = graphAndFaces(part.walls as never);
+  const gw = g0.walls.get(wallId);
+  if (!gw) return setGraphFailure('invalid');
+  const range = trimRange(g0, wallId, end)!;
+  if (Math.abs(len - range.len) < 1e-4) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] }, dropped: [] };
+  if (len < range.min - 1e-3 || len > range.max + 1e-3) return setGraphFailure('range');
+  // Lage der Öffnungen im Graphen: Abstand vom stehen bleibenden Ende (Modellpunkt a liegt um trimA neben dem Knoten)
+  const ax = { A: g0.nodes.get(gw.a)!.p, B: g0.nodes.get(gw.b)!.p };
+  const fromKeep = (t: number): number => { const s = gw.trimA + t; return end === 'b' ? s : dist(ax.A, ax.B) - s; };
+  const spans = [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((o) => o.wallId === wallId);
+  const gone = new Set(spans.filter((o) => fromKeep(o.t) > len).map((o) => o.id));
+  // verbleibende Öffnungen müssen in der kürzeren Wand wenigstens schmal Platz haben
+  for (const o of spans) {
+    if (gone.has(o.id)) continue;
+    const min = 'kind' in o && (o as FpModelDoor).kind !== 'freisitz' && 'swing' in o ? doorMinWidth(o as FpModelDoor) : o.width;
+    if (min > len) return setGraphFailure('opening');
+  }
+  let room = `${wallId}~t`;
+  for (let k = 2; part.rooms.some((r) => r.id === room || r.id.startsWith(`${room}`)); k++) room = `${wallId}~t.${k}`;
+  const res = applyGraphEdit(part, units, (g) => trimWall(g, wallId, end, len), { newRoomId: room, tolerant: true });
+  if (!res) return null;
+  // Öffnungen auf dem entfallenden Stück: entfallen (writeWalls hat t mit dem Ende a nachgeführt – sie liegen außerhalb der Wand)
+  const dropped: string[] = [];
+  if (gone.size) {
+    part.doors = part.doors.filter((d) => !gone.has(d.id) || (dropped.push(d.id), false));
+    part.windows = part.windows.filter((f) => !gone.has(f.id) || (dropped.push(f.id), false));
+    if (part.openings) part.openings = part.openings.filter((o) => !gone.has(o.id) || (dropped.push(o.id), false));
+  }
+  return { units: res.units, touched: res.touched, res, dropped };
 }
 
 /**

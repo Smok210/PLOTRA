@@ -4,6 +4,7 @@
 import { applyPlanOps, dtoRoomOf, partOfRoom, type PlanOp } from './planEdit';
 import type { FpModel, FpVariant } from './floorPlanDto';
 import { FURNITURE_CATALOG } from './planFurniture';
+import { RESIZABLE } from './planFurnitureResize';
 import { faceAt, graphAndFaces } from '../planGraph/faces';
 import { changeRange, groupKind } from './planEditor.svelte';
 
@@ -71,6 +72,8 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       return { key: 'Added {item}', values: { item: furnitureText(op.type, op.w, op.d) } };
     case 'furniture.swap': {
       const f = furniture(op.id);
+      // Länge am Ende gezogen (gleiche Art und Tiefe, planFurnitureResize.ts)
+      if (f && f.type === op.type && Math.abs(f.d - op.d) < 0.005 && RESIZABLE[op.type]) return { key: 'Changed length of {item} to {w} cm', values: { item: furnitureText(f.type, f.w, f.d), w: Math.round(op.w * 100) } };
       return { key: 'Replaced {from} with {to}', values: { from: f ? furnitureText(f.type, f.w, f.d) : FALLBACK_FURNITURE, to: furnitureText(op.type, op.w, op.d) } };
     }
     case 'door.move': return withPlace('Moved door', 'Moved door ({place})', doorRooms(op.id));
@@ -112,6 +115,12 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
     case 'wall.split': {
       const w = wall(op.id);
       return withPlace('Split wall', 'Split wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'wall.trim': {
+      const w = wall(op.id);
+      const len = w ? Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) : null;
+      const shorter = len === null || op.len < len;
+      return withPlace(shorter ? 'Shortened wall' : 'Lengthened wall', shorter ? 'Shortened wall ({place})' : 'Lengthened wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
     case 'node.move': {
       const w = wall(op.id);

@@ -5,7 +5,7 @@
   import Wordmark from '../components/ui/Wordmark.svelte';
   import Select from '../components/ui/Select.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
   import { shareApi } from '../lib/api/endpoints';
   import { query, navigate } from '../lib/router';
@@ -62,7 +62,7 @@
 </script>
 
 {#if status === 'loading'}
-  <div class="center"><Spinner size={32} /></div>
+  <PageLoader label={t('Opening project')} />
 {:else if status === 'unavailable' || !ws}
   <main class="center">
     <Wordmark />
