@@ -8,7 +8,7 @@
   import { PARKING_ANGLES, PARKING_DEFAULTS, availableTypologies, minAisleWidth, type ParkingTypology } from '@plotra/engine/parking';
   import { getWorkspace } from '../../lib/workspace/context';
   import { groundParkingLayout, plannedGarageLevels } from '../../lib/workspace/parkingLayout';
-  import { bestRamp } from '@plotra/engine/garage';
+  import { bestRamp, garageArrangements, garageLayout } from '@plotra/engine/garage';
   import { t } from '../../lib/i18n/index.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
@@ -56,10 +56,30 @@
     if (!garage) return;
     const t0 = parking.transformation;
     const toW = (q: { x: number; y: number }[]) => transformPoints(q, t0);
-    const r = bestRamp(world, garage.cores.map(toW), [], { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth });
+    const r = bestRamp(world, garage.cores.map(toW), [], { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: garage.arrangement ?? null, land: garage.land ?? null });
     if (!r.ramp) return;
     const rel = r.ramp.map((q) => ({ x: +(q.x - t0.position.x).toFixed(3), y: +(q.y - t0.position.y).toFixed(3) }));
     set({ garage: { ...garage, ramp: rel, spotsPerLevel: r.spots } });
+  }
+
+  // Aufstellung der Tiefgarage (Nutzer 20.11.2026): senkrecht oder schräg, Fahrgassen längs oder quer zur langen Seite –
+  // jede mit ihrer Platzzahl je Ebene; „Automatisch“ nimmt die mit den meisten Plätzen
+  const arrangementInfo = $derived.by(() => {
+    if (!garage) return { list: [], auto: null as ReturnType<typeof garageLayout> | null };
+    const t0 = parking.transformation;
+    const ramp = garage.ramp ? transformPoints(garage.ramp, t0) : null;
+    const cores = garage.cores.map((k) => transformPoints(k, t0));
+    const props = { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, land: garage.land ?? null };
+    return { list: garageArrangements(world, cores, ramp, props), auto: garageLayout(world, cores, ramp, props) };
+  });
+  const arrangements = $derived(arrangementInfo.list);
+  const autoKey = $derived(arrangementInfo.auto?.arrangement ?? null);
+  const autoN = $derived(arrangementInfo.auto?.spots.length ?? 0);
+  const bestN = $derived(Math.max(0, ...arrangements.map((a) => a.spots)));
+  function setArrangement(key: string | null) {
+    if (!garage) return;
+    const n = key ? (arrangements.find((a) => a.key === key)?.spots ?? garage.spotsPerLevel) : autoN;
+    set({ garage: { ...garage, arrangement: key, spotsPerLevel: n } });
   }
 
   const TYPO: Record<ParkingTypology, { label: string; tooltip: string }> = {
@@ -124,6 +144,22 @@
           <div class="kv" class:short={providedAll < required}><span>{t('Provided − required')}</span><b>{providedAll - required > 0 ? '+' : ''}{formatNumber(providedAll - required, 0)}</b></div>
         {/if}
       </div>
+      {#if arrangements.length}
+        <div class="arr" role="radiogroup" aria-label={t('Spot arrangement')}>
+          <span class="lbl" use:tooltip={{ text: t('Spot arrangement'), description: t('Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.') }}>{t('Spot arrangement')}</span>
+          <button role="radio" class="opt" aria-checked={!garage.arrangement} class:on={!garage.arrangement} disabled={locked} onclick={() => setArrangement(null)}>
+            <span class="name">{t('Automatic')}{#if autoKey && autoKey !== 'ring'}<span class="muted"> · {autoKey.split('-')[0]}° {autoKey.endsWith('long') ? t('along') : t('across')}</span>{/if}</span>
+            <b class="hk-num">{formatNumber(autoN, 0)}</b>
+          </button>
+          {#each arrangements as a (a.key)}
+            <button role="radio" class="opt" aria-checked={garage.arrangement === a.key} class:on={garage.arrangement === a.key} class:best={a.spots === bestN && a.spots > 0} disabled={locked || a.spots === 0} onclick={() => setArrangement(a.key)}>
+              <span class="name"><Glyph kind="spot" value={a.angle} size={16} /><span>{a.angle}° · {a.dir === 'long' ? t('aisles along the long side') : t('aisles across')}<span class="sub">{t('aisle {m} m', { m: formatNumber(a.aisle, 2) })}{a.angle < 90 ? ` · ${t('one-way')}` : ''}{a.deadEnds ? ` · ${t('{n} dead end(s)', { n: a.deadEnds })}` : ''}</span></span></span>
+              <b class="hk-num">{formatNumber(a.spots, 0)}</b>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if garageLv && (garageLv.rest.deadEnds ?? 0) > 0}<p class="muted small">{t('{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.', { n: garageLv.rest.deadEnds ?? 0 })}</p>{/if}
       {#if garageLv && garageLv.displaced > 0}<p class="muted small">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: garageLv.displaced })}</p>{/if}
       <p class="muted small">{t('Move the ramp with its grip in the underground view; it snaps to the garage edge.')}</p>
       <button class="link" disabled={locked} onclick={autoRamp}>{t('Place ramp automatically')}</button>
@@ -253,6 +289,60 @@
   .small {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
+  }
+  .arr {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .arr .lbl {
+    margin-bottom: 4px;
+  }
+  .opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: var(--r-reiter);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    text-align: left;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .opt .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .opt b {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
+  }
+  .opt .sub {
+    display: block;
+    font-size: 11px;
+    color: var(--tinte-2);
+  }
+  .opt.best b {
+    color: var(--v-500);
+  }
+  .opt:hover:not(:disabled) {
+    background: var(--segment);
+    color: var(--tinte);
+  }
+  .opt.on {
+    background: #fff;
+    color: var(--tinte);
+    box-shadow: 0 0 0 1px var(--v-500);
+  }
+  .opt:disabled {
+    opacity: 0.45;
+  }
+  .opt:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .kv.sub {
     padding-left: 12px;

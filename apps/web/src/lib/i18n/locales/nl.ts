@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "De totale oppervlakte van alle verdiepingen samen, inclusief buiten- en binnenwanden.",
   "The total FAR includes all buildings placed inside a site boundary.": "De totale FSI omvat alle gebouwen binnen een terreingrens.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "De garage krijgt zoveel lagen als nodig, maximaal dit aantal; een tekort wordt gemeld.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "De parkeergarage wordt ingedeeld met plaatsen van 90° en rijbanen in twee richtingen (rijen langs de wanden, dubbele rijen, rijbanen rond de kernen).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "De ondergrondse garage krijgt de opstelling met de meeste plaatsen (haaks of schuin, rijbanen langs of dwars). De rijbanen zijn zo breed als de garageverordening van de deelstaat vraagt; kernen staan nooit in een rijbaan. De opstelling is bij de garage te wijzigen.",
   "The unit mix could not be optimised.": "De woningmix kon niet worden geoptimaliseerd.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "De woningmix ligt al zo dicht bij het doel als de gebouwen toelaten ({p} %).",
   "The view of the 3D model could not be captured.": "Het aanzicht van het 3D-model kon niet worden vastgelegd.",
@@ -3374,6 +3374,19 @@ const dict: Record<string, string> = {
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Een middengang vraagt 15–18,5 m diepte; de diepte is aangepast.",
   "Mittelgang": "Middengang",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Een middengang is mogelijk bij rechte gebouwen van 24–28 m (15–18,5 m diep) of 46–56 m (15–16 m diep); dit gebouw is zonder ingedeeld.",
-  "Set per side": "Per zijde ingesteld"
+  "Set per side": "Per zijde ingesteld",
+  "Spot arrangement": "Opstelling",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Haaks of schuin parkeren, rijbanen langs of dwars op de lange zijde. Schuine plaatsen vragen eenrichtingsrijbanen. Het getal is het aantal plaatsen per laag.",
+  "along": "langs",
+  "across": "dwars",
+  "aisles along the long side": "rijbanen langs",
+  "aisles across": "rijbanen dwars",
+  "Ancillary room": "Nevenruimte",
+  "Waste room": "Afvalruimte",
+  "Installation space": "Installatieruimte",
+  "aisle {m} m": "rijbaan {m} m",
+  "one-way": "eenrichting",
+  "{n} dead end(s)": "{n} doodlopend(e)",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} rijbaan/rijbanen zijn maar van één kant bereikbaar (doodlopend): voorzie een keerruimte aan het eind."
 };
 export default dict;

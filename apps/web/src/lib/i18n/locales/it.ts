@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "Superficie totale di tutti i piani insieme, incluse le pareti esterne e interne.",
   "The total FAR includes all buildings placed inside a site boundary.": "L'IF totale comprende tutti gli edifici collocati entro il confine di un lotto.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "L'autorimessa riceve tanti piani quanti ne servono, al massimo questo numero; il deficit viene segnalato.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Il garage interrato è progettato con posti a 90° e corsie a doppio senso (file lungo i muri, file doppie, corsie attorno ai nuclei).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "L’autorimessa interrata riceve la disposizione con più posti (a pettine o inclinati, corsie in lungo o trasversali). Le corsie hanno la larghezza richiesta dal regolamento del Land; i nuclei non stanno mai in una corsia. La disposizione si può cambiare sull’autorimessa.",
   "The unit mix could not be optimised.": "Il mix di alloggi non è stato ottimizzato.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Il mix di alloggi è già il più vicino possibile all'obiettivo consentito dagli edifici ({p} %).",
   "The view of the 3D model could not be captured.": "Impossibile acquisire la vista del modello 3D.",
@@ -3374,6 +3374,19 @@ const dict: Record<string, string> = {
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Un corridoio centrale richiede 15–18,5 m di profondità; la profondità è stata adattata.",
   "Mittelgang": "Corridoio centrale",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Un corridoio centrale è possibile per edifici rettilinei di 24–28 m (profondi 15–18,5 m) o di 46–56 m (profondi 15–16 m); questo edificio è stato suddiviso senza.",
-  "Set per side": "Impostato per lato"
+  "Set per side": "Impostato per lato",
+  "Spot arrangement": "Disposizione dei posti",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Posti a pettine o inclinati, corsie lungo o trasversali al lato lungo. I posti inclinati richiedono corsie a senso unico. Il numero indica i posti per piano.",
+  "along": "in lungo",
+  "across": "trasversale",
+  "aisles along the long side": "corsie in lungo",
+  "aisles across": "corsie trasversali",
+  "Ancillary room": "Locale accessorio",
+  "Waste room": "Locale rifiuti",
+  "Installation space": "Vano impianti",
+  "aisle {m} m": "corsia {m} m",
+  "one-way": "senso unico",
+  "{n} dead end(s)": "{n} vicolo/i cieco/i",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} corsia/e sono raggiungibili da un solo lato (vicolo cieco): prevedere un’area di inversione in fondo."
 };
 export default dict;

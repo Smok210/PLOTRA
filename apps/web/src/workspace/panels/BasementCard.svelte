@@ -33,6 +33,9 @@
       <div class="kv" class:short={bp.cellars.placed < bp.cellars.needed}><span>{t('Cellar compartments')}</span><b>{bp.cellars.placed} / {bp.cellars.needed} × {formatNumber(bp.cellars.areaEach, 1)} m²</b></div>
       {#if bp.technical}<div class="kv"><span>{t('Utility connection and plant room')}</span><b>{formatNumber(area('utility') + area('technical'), 1)} m²</b></div>{/if}
       {#if bp.bikes.placed}<div class="kv"><span>{t('Bicycle room')}</span><b>{bp.bikes.placed} · {formatNumber(area('bike'), 1)} m²</b></div>{/if}
+      {#if area('waste')}<div class="kv"><span>{t('Waste room')}</span><b>{formatNumber(area('waste'), 1)} m²</b></div>{/if}
+      {#if area('storage')}<div class="kv"><span>{t('Storage rooms')}</span><b>{formatNumber(area('storage'), 1)} m²</b></div>{/if}
+      {#if area('installation')}<div class="kv"><span>{t('Installation space')}</span><b>{formatNumber(area('installation'), 1)} m²</b></div>{/if}
     {/if}
     {#if lv.garages.length}
       <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots}</b></div>

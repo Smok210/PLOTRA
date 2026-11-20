@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "Łączna powierzchnia wszystkich kondygnacji wraz ze ścianami zewnętrznymi i wewnętrznymi.",
   "The total FAR includes all buildings placed inside a site boundary.": "Łączny WIZ obejmuje wszystkie budynki w granicach terenu.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "Garaż otrzymuje tyle kondygnacji, ile wymaga zapotrzebowanie, najwyżej tyle; niedobór jest zgłaszany.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Garaż podziemny jest planowany z miejscami pod kątem 90° i dwukierunkowymi drogami (rzędy przy ścianach, rzędy podwójne, drogi wokół trzonów).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "Garaż podziemny otrzymuje układ z największą liczbą miejsc (prostopadle lub skośnie, drogi wzdłuż lub w poprzek). Drogi manewrowe mają szerokość wymaganą przez rozporządzenie garażowe landu; trzony nigdy nie stoją w drodze. Układ można zmienić w garażu.",
   "The unit mix could not be optimised.": "Nie udało się zoptymalizować struktury mieszkań.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Struktura mieszkań jest już tak bliska celu, jak pozwalają budynki ({p} %).",
   "The view of the 3D model could not be captured.": "Nie udało się zapisać widoku modelu 3D.",
@@ -3374,6 +3374,19 @@ const dict: Record<string, string> = {
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Korytarz środkowy wymaga 15–18,5 m głębokości; głębokość została dopasowana.",
   "Mittelgang": "Korytarz środkowy",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Korytarz środkowy jest możliwy w prostych budynkach o długości 24–28 m (głębokość 15–18,5 m) lub 46–56 m (głębokość 15–16 m); ten budynek podzielono bez niego.",
-  "Set per side": "Ustawione dla każdej strony"
+  "Set per side": "Ustawione dla każdej strony",
+  "Spot arrangement": "Układ miejsc",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Miejsca prostopadłe lub skośne, drogi manewrowe wzdłuż lub w poprzek dłuższego boku. Miejsca skośne wymagają dróg jednokierunkowych. Liczba to miejsca na kondygnację.",
+  "along": "wzdłuż",
+  "across": "w poprzek",
+  "aisles along the long side": "drogi wzdłuż",
+  "aisles across": "drogi w poprzek",
+  "Ancillary room": "Pomieszczenie pomocnicze",
+  "Waste room": "Pomieszczenie na odpady",
+  "Installation space": "Przestrzeń instalacyjna",
+  "aisle {m} m": "droga {m} m",
+  "one-way": "jednokierunkowa",
+  "{n} dead end(s)": "{n} ślepy(ch) zaułek(ów)",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} drog(i) manewrowe są dostępne tylko z jednej strony (ślepy zaułek): przewidzieć plac do zawracania na końcu."
 };
 export default dict;

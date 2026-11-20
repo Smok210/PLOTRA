@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { basementLevels, basementPlan, CELLAR_M2 } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
 import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
+import { convexOverlap } from '@plotra/engine/garage';
 import { floorPlanDXF } from '../export/dxf';
 import { computeScenarioStatistics } from './statistics';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
@@ -70,22 +71,18 @@ describe('basementPlan', () => {
     expect(bp.cellars.placed).toBeGreaterThan(0);
     expect(cellars.every((c) => Math.abs(ringArea(c.ring)) >= CELLAR_M2 - 1e-6)).toBe(true);
     expect(ug.rooms.some((r) => r.kind === 'technical')).toBe(bp.technical);
-    // keine zwei Kellerabteile überlappen
+    // keine zwei Kellerabteile überlappen (genaue Prüfung: Abteile auf schrägen Stellplätzen sind Parallelogramme)
+    const V = (r: [number, number][]) => r.map(([x, y]) => ({ x, y }));
     for (let i = 0; i < cellars.length; i++)
-      for (let j = i + 1; j < cellars.length; j++) {
-        const a = cellars[i]!.ring, c = cellars[j]!.ring;
-        const ax = a.map((p) => p[0]), ay = a.map((p) => p[1]), cx = c.map((p) => p[0]), cy = c.map((p) => p[1]);
-        const ox = Math.min(Math.max(...ax), Math.max(...cx)) - Math.max(Math.min(...ax), Math.min(...cx));
-        const oy = Math.min(Math.max(...ay), Math.max(...cy)) - Math.max(Math.min(...ay), Math.min(...cy));
-        expect(ox > 0.01 && oy > 0.01).toBe(false);
-      }
+      for (let j = i + 1; j < cellars.length; j++) expect(convexOverlap(V(cellars[i]!.ring), V(cellars[j]!.ring), 0.01)).toBe(false);
     // BGF des 1. UG: mindestens die Tiefgarage
     expect(ug.gfa).toBeGreaterThanOrEqual(Math.abs(ringArea(g1.outline)) - 0.5);
     // DXF: Untergeschosse mit eigenen Layern vor den Wohngeschossen; ohne UG-Plan wie bisher
     const dxf = floorPlanDXF(b, 'all', (x) => x, [], bp);
     expect(dxf).toContain('HK_STELLPLAETZE_UG1');
     expect(dxf).toContain('HK_KERNE_UG1');
-    expect(dxf).toContain('Cellar 1');
+    // Abteile sind über die ganze Garage durchnummeriert: das erste dieses Gebäudes
+    expect(dxf).toContain(`Cellar ${cellars[0]!.no}`);
     expect(dxf).toContain(`HK_UMRISS_UG${levels}`);
     expect(dxf.indexOf('HK_UMRISS_UG1')).toBeLessThan(dxf.indexOf('HK_UMRISS_EG'));
     const plain = floorPlanDXF(b, 'all', (x) => x, [], null);

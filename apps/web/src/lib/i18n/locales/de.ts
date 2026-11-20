@@ -2943,7 +2943,7 @@ const dict: Record<string, string> = {
   "The total area of all floors combined. Including the external and internal walls.": "Summe aller Geschossflächen inkl. Außen- und Innenwände.",
   "The total FAR includes all buildings placed inside a site boundary.": "Die Gesamt-GFZ umfasst alle Gebäude innerhalb einer Grundstücksgrenze.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "Die Tiefgarage bekommt so viele Geschosse, wie der Bedarf braucht, höchstens so viele; ein Fehlbedarf wird gemeldet.",
-  "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Die Tiefgarage wird mit 90°-Stellplätzen und Fahrgassen im Gegenverkehr geplant (Wandreihen, Doppelreihen, Fahrgassen um die Kerne).",
+  "The underground garage gets the arrangement with the most spots (perpendicular or angled, aisles along or across). Aisle widths follow the garage regulation of the state; cores never stand in a drive aisle. The arrangement can be changed on the garage.": "Die Tiefgarage erhält die Aufstellung mit den meisten Stellplätzen (senkrecht oder schräg, Gassen längs oder quer). Die Fahrgassen sind so breit, wie die Garagenverordnung des Landes es verlangt; Kerne stehen nie in einer Fahrgasse. Die Aufstellung lässt sich an der Garage umstellen.",
   "The unit mix could not be optimised.": "Der Wohnungsmix konnte nicht optimiert werden.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Der Wohnungsmix liegt bereits so nah am Ziel, wie es die Gebäude zulassen ({p} %).",
   "The view of the 3D model could not be captured.": "Die Ansicht des 3D-Modells konnte nicht aufgenommen werden.",
@@ -3374,6 +3374,19 @@ const dict: Record<string, string> = {
   "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Ein Mittelgang braucht 15–18,5 m Tiefe; die Tiefe wurde angepasst.",
   "Mittelgang": "Mittelgang",
   "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Ein Mittelgang ist bei geraden Gebäuden mit 24–28 m Länge (15–18,5 m tief) oder 46–56 m Länge (15–16 m tief) möglich; dieses Gebäude wurde ohne ihn geteilt.",
-  "Set per side": "Je Seite festgelegt"
+  "Set per side": "Je Seite festgelegt",
+  "Spot arrangement": "Aufstellung",
+  "Perpendicular or angled spots, drive aisles along or across the long side. Angled spots need one-way aisles. The figure is the number of spots per level.": "Stellplätze senkrecht oder schräg, Fahrgassen längs oder quer zur langen Seite. Schräge Plätze brauchen Einbahngassen. Die Zahl ist die Stellplatzzahl je Ebene.",
+  "along": "längs",
+  "across": "quer",
+  "aisles along the long side": "Gassen längs",
+  "aisles across": "Gassen quer",
+  "Ancillary room": "Nebenraum",
+  "Waste room": "Müllraum",
+  "Installation space": "Installationsfläche",
+  "aisle {m} m": "Gasse {m} m",
+  "one-way": "Einbahn",
+  "{n} dead end(s)": "{n} Sackgasse(n)",
+  "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} Fahrgasse(n) sind nur von einem Ende erreichbar (Sackgasse): am Ende eine Wendemöglichkeit vorsehen."
 };
 export default dict;

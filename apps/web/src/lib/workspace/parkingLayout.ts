@@ -45,7 +45,7 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
     transformPoints(o.footprint.polygon, t),
     g.cores.map((k) => transformPoints(k, t)),
     g.ramp ? transformPoints(g.ramp, t) : null,
-    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth }
+    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: g.arrangement ?? null, land: g.land ?? null }
   );
   garageCache.set(o, { key, layout });
   return layout;
