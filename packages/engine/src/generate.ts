@@ -647,7 +647,10 @@ function chooseWithSetbacks(
       // the generator: when that layout could not keep its Abstandsflächen (courtyard areas overlapping, areas off
       // the plot) the result was this broken layout, although the next ones would have fitted. So the search goes on
       // down the list until enough feasible layouts are known.
-      const ranked = rankLayouts(ls, zoneArea, capped, noneFlag);
+      const ranked0 = rankLayouts(ls, zoneArea, capped, noneFlag);
+      // mit Variation (Klick auf „Generieren“): je Form zuerst ihr bestes Layout prüfen (Dok. 66) – sonst füllen
+      // Abwandlungen der bestbewerteten Form die wenigen Prüfplätze, und der Pool kennt nur eine Form
+      const ranked = variation > 0 ? diversityFirst(ranked0) : ranked0;
       const scoreOf = (x: ScoredLayout, rem: number) => {
         const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
         const S = x.buildings.reduce((a, b) => a + b.perFloor, 0);
@@ -734,6 +737,22 @@ function chooseWithSetbacks(
     if (pick) return pick.p.l;
   }
   return ranked[0].p.l;
+}
+
+/** Reihenfolge: je Form (formKey) zuerst das bestbewertete Layout, danach der Rest in der alten Reihenfolge. */
+function diversityFirst(ranked: ScoredLayout[]): ScoredLayout[] {
+  const seen = new Set<string>();
+  const first: ScoredLayout[] = [];
+  const rest: ScoredLayout[] = [];
+  for (const l of ranked) {
+    const k = formKey(l);
+    if (seen.has(k)) rest.push(l);
+    else {
+      seen.add(k);
+      first.push(l);
+    }
+  }
+  return [...first, ...rest];
 }
 
 /**

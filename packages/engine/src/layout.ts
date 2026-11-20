@@ -483,6 +483,8 @@ const OPENING_MAX_PER_LAYOUT = 2;
 const OPENING_POSITIONS = [0.5, 0.42, 0.58, 0.34, 0.66];
 /** Seiten kürzer als das bekommen keinen Durchgang (zwei Abschnitte + Lücke). */
 const OPENING_MIN_SIDE = 2 * PLAN.minBlock;
+/** Rücksprung eines abgetrennten Zeilenstücks nach innen (m), der erste passende gilt. */
+const RECESS_STEPS = [2, 4];
 
 /**
  * Durchgänge (Dok. 66 P3, nach Spacios „Openness“, Dok. 65 §3.2): die längste Seite eines Gebäudes wird an einer Stelle
@@ -541,6 +543,24 @@ function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions
         if (!ok) continue;
         out.push({ buildings: next });
         made++;
+        // Rücksprung (Spacio „Facade setback“): ein abgetrenntes Zeilenstück springt nach innen zurück
+        if (!b.closed) for (const pi of [0, 1]) {
+          const pc = (parts as LayoutBuilding[])[pi];
+          if (pc.points.length !== 2) continue;
+          const dir = norm(sub(pc.points[1], pc.points[0]));
+          const mid = mul(add(pc.points[0], pc.points[1]), 0.5);
+          const zc = ctx.zone.reduce((acc, q) => add(acc, mul(q, 1 / ctx.zone.length)), v(0, 0));
+          let nIn = perp(dir);
+          if (dot(nIn, sub(zc, mid)) < 0) nIn = mul(nIn, -1);
+          for (const off of RECESS_STEPS) {
+            const moved = piece(pc.points.map((q) => add(q, mul(nIn, off))), pc.width);
+            if (!moved) continue;
+            const rest = [...others, (parts as LayoutBuilding[])[1 - pi]];
+            if (!rest.every((o) => buildingsCompatible(moved, o, ctx.gaps))) continue;
+            out.push({ buildings: [...rest, moved] });
+            break;
+          }
+        }
         break;
       }
     }
@@ -1079,8 +1099,9 @@ export function pickDiverse<T extends { score: number }>(items: T[], bestScore: 
     const g = groups.get(k);
     if (!g || x.score < g.score) groups.set(k, x);
   }
-  const reps = [...groups.values()];
-  return pickVariant(reps, bestScore, variation, rng);
+  // jede Form im Fenster gleich wahrscheinlich: der Abstand zum besten Wert ist schon durch das Fenster begrenzt
+  const reps = [...groups.values()].sort((a, b) => a.score - b.score);
+  return reps[Math.min(reps.length - 1, Math.floor(rng.next() * reps.length))];
 }
 
 export function pickVariant<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng): T | null {
