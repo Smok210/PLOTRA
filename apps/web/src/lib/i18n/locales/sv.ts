@@ -1949,6 +1949,7 @@ const dict: Record<string, string> = {
   "Parking spots: {n}": "Parkeringsplatser: {n}",
   "Parking type": "Parkeringstyp",
   "Parking: {got} of {need} required spots provided.": "Parkering: {got} av {need} krävda platser anordnade.",
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parkering: {n} plats(er) i 1:a källarplanet får ge plats åt källarzonen.",
   "Parking: no place for the garage ramp was found; please add it manually.": "Parkering: ingen plats för ramp hittades; lägg till manuellt.",
   "Parking: the underground garage is limited to {n} level(s).": "Parkering: garaget är begränsat till {n} plan.",
   "Parks": "Parker",

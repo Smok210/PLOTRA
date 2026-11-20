@@ -4,7 +4,7 @@
  * staircase meshes → staircases). Basic/volume buildings use the client formulas.
  */
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
-import { garageLayout } from './garage.js';
+import { garageLevels, type MeshesOf } from './basement.js';
 import { parkingLayout } from './parking.js';
 import { planBlock } from './floorplan.js';
 import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geometry.js';
@@ -195,7 +195,7 @@ function stat(name: StatisticName, value: number, unit: string, decimalPlaces: n
 const worldPolygon = (z: { footprint: { type: string; polygon?: { x: number; y: number }[] }; transformation: { position: { x: number; y: number }; rotation: number } }) =>
   (z.footprint.polygon ?? []).map((p) => add(z.transformation.position, rotate(p, z.transformation.rotation ?? 0)));
 
-function parkingSpots(p: Parking): { spots: number; area: number } {
+function parkingSpots(p: Parking, objects: PlotraObject[], meshesOf: MeshesOf): { spots: number; area: number } {
   const fp = p.footprint;
   const area = fp.type === 'polygon' ? polygonArea(fp.polygon) : polylineLength(fp.points) * fp.width;
   const per = p.properties.areaPerParkingSpot;
@@ -210,11 +210,9 @@ function parkingSpots(p: Parking): { spots: number; area: number } {
         spots: parkingLayout(toW(fp.polygon), { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, maxSpotsPerRow: pr.maxSpotsPerRow, spotAngle: pr.spotAngle, typology: (pr.typology ?? null) as any }).spotCount,
         area,
       };
-    if (pr.garage) {
-      const g = pr.garage;
-      const n = garageLayout(toW(fp.polygon), g.cores.map(toW), g.ramp ? toW(g.ramp) : null, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth }).spots.length;
-      return { spots: n * storeys, area: area * storeys };
-    }
+    // garage: 1st basement without the cellar zone of the buildings above (basement.ts – the same as the UG plan)
+    const gl = pr.garage ? garageLevels(p, objects, meshesOf) : null;
+    if (gl) return { spots: gl.spots, area: area * storeys };
   }
   return { spots: per <= 0 ? 0 : (area / per) * storeys, area: area * storeys };
 }
@@ -241,10 +239,13 @@ export function computeStatistics(objects: PlotraObject[], siteArea?: number): S
     for (const k of Object.keys(t) as (keyof Totals)[]) t[k] += bt[k];
   }
   const parkings = objects.filter((o): o is Parking => o.type === 'parking');
+  // meshes recomputed once per building for the cellar zones of the garages (stripped on save)
+  const meshMemo = new Map<Building, MeshData[]>();
+  const meshesOf = (b: Building) => meshMemo.get(b) ?? meshMemo.set(b, detailedMeshes(b)).get(b)!;
   const spots: Record<string, number> = { 'ground-parking': 0, 'parking-house': 0, 'underground-parking': 0, 'elevated-courtyard-parking': 0 };
   let parkingArea = 0;
   for (const p of parkings) {
-    const s = parkingSpots(p);
+    const s = parkingSpots(p, objects, meshesOf);
     spots[p.properties.type] = (spots[p.properties.type] ?? 0) + s.spots;
     parkingArea += s.area;
   }

@@ -135,6 +135,7 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   ],
   [/^Parking: (\d+) of (\d+) required spots provided\.$/, 'Parking: {got} of {need} required spots provided.', ['got', 'need']],
   [/^Parking: the underground garage is limited to (\d+) level\(s\)\.$/, 'Parking: the underground garage is limited to {n} level(s).', ['n']],
+  [/^Parking: (\d+) spot\(s\) of the 1st basement give way to the cellar zone\.$/, 'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.', ['n']],
   [/^High point with (\d+) storeys; the other sections were lowered to keep the floor area\.$/, 'High point with {n} storeys; the other sections were lowered to keep the floor area.', ['n']],
   [
     /^High-rise: sections with (\d+) storeys have their top floor level above 22 m – high-rise rules apply \(e\.g\. a second structural escape route\)\.$/,

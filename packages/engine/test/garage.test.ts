@@ -30,7 +30,9 @@ describe('planned parking', () => {
     expect(g.properties.numberOfStoreys).toBeLessThanOrEqual(3);
     const m = msg(r, /required spots provided/)!;
     const [, got, need] = m.match(/(\d+) of (\d+)/)!.map(Number);
-    expect(got).toBe(g.properties.garage.spotsPerLevel * g.properties.numberOfStoreys);
+    // counted like the statistics: the 1st basement without the cellar zone of the buildings above (basement.ts)
+    expect(got).toBe(r.stat('UNDERGROUND_PARKING_SPOTS'));
+    expect(got).toBeLessThanOrEqual(g.properties.garage.spotsPerLevel * g.properties.numberOfStoreys);
     if (!g.properties.garage.limited) expect(got).toBeGreaterThanOrEqual(need);
   });
   it('the level limit caps the garage and reports the shortfall', () => {

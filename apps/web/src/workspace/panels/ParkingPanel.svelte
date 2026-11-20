@@ -7,7 +7,7 @@
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { PARKING_ANGLES, PARKING_DEFAULTS, availableTypologies, minAisleWidth, type ParkingTypology } from '@plotra/engine/parking';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { groundParkingLayout, plannedGarageLayout } from '../../lib/workspace/parkingLayout';
+  import { groundParkingLayout, plannedGarageLevels } from '../../lib/workspace/parkingLayout';
   import { bestRamp } from '@plotra/engine/garage';
   import { t } from '../../lib/i18n/index.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
@@ -31,10 +31,12 @@
   const angle = $derived(p.spotAngle ?? PARKING_DEFAULTS.spotAngle);
   // a garage planned by the generator counts the spots of its layout (per level × levels)
   const garage = $derived(!ground && p.garage ? p.garage : null);
-  const perLevel = $derived(garage ? plannedGarageLayout(parking as PlotraObject).spots.length : 0);
+  // per level: the full layout (deeper levels); the 1st basement loses the spots under the cellar zone (= UG plan)
+  const garageLv = $derived(garage ? plannedGarageLevels(parking as PlotraObject, ws.objects) : null);
+  const perLevel = $derived(garageLv?.rest.spots.length ?? 0);
   const levels = $derived(Math.max(1, Math.round(p.numberOfStoreys ?? 1)));
   const spots = $derived(
-    ground ? (layout?.spotCount ?? 0) : garage ? perLevel * levels : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
+    ground ? (layout?.spotCount ?? 0) : garage ? (garageLv?.spots ?? 0) : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
   );
   const required = $derived(ws.objects.reduce((s, o) => s + (o.type === 'parking' ? Number((o as ParkingObject).properties.requiredSpots ?? 0) : 0), 0));
   const providedAll = $derived(
@@ -42,7 +44,7 @@
       if (o.type !== 'parking') return s;
       const q = (o as ParkingObject).properties;
       if (q.type === 'ground-parking') return s + groundParkingLayout(o).spotCount;
-      if (q.garage) return s + plannedGarageLayout(o).spots.length * Math.max(1, Math.round(q.numberOfStoreys ?? 1));
+      if (q.garage) return s + (plannedGarageLevels(o, ws.objects)?.spots ?? 0);
       return s + Math.round((polygonArea(o.footprint.polygon) * (q.numberOfStoreys ?? 1)) / Math.max(1, q.areaPerParkingSpot ?? 25));
     }, 0)
   );
@@ -114,6 +116,7 @@
           <div class="kv" class:short={providedAll < required}><span>{t('Provided − required')}</span><b>{providedAll - required > 0 ? '+' : ''}{formatNumber(providedAll - required, 0)}</b></div>
         {/if}
       </div>
+      {#if garageLv && garageLv.displaced > 0}<p class="muted small">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: garageLv.displaced })}</p>{/if}
       <p class="muted small">{t('Move the ramp with its grip in the underground view; it snaps to the garage edge.')}</p>
       <button class="link" disabled={locked} onclick={autoRamp}>{t('Place ramp automatically')}</button>
     {:else}

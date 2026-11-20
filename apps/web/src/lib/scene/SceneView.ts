@@ -5,7 +5,7 @@ import { GoogleTiles } from './googleTiles';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { groundParkingLayout, plannedGarageLayout } from '../workspace/parkingLayout';
+import { groundParkingLayout, plannedGarageLevels } from '../workspace/parkingLayout';
 import { parkingLayout } from '@plotra/engine/parking';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
@@ -1893,11 +1893,14 @@ export class SceneView {
       // spots: the planned garage layout (only valid spots: clear of cores, ramp zones and each other); a garage without a
       // plan (drawn by hand) shows the ground parking layout of its polygon as before
       if (garage) {
-        for (const s of plannedGarageLayout(o).spots) {
+        // 1st basement without the cellar zone of the buildings above (its rooms as outlines), deeper levels in full
+        const gl = plannedGarageLevels(o, objects);
+        for (const s of (k === 1 ? gl?.first : gl?.rest)?.spots ?? []) {
           line(s[0], s[3], y + 0.04);
           line(s[1], s[2], y + 0.04);
           line(s[3], s[2], y + 0.04);
         }
+        if (k === 1) for (const r of gl?.obstacles ?? []) r.forEach((a, i) => line(a, r[(i + 1) % r.length], y + 0.04));
       } else {
         const layout = parkingLayout(world, { spotAngle: p.spotAngle, spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, maxSpotsPerRow: p.maxSpotsPerRow });
         for (const [a, b] of [...layout.markings, ...layout.hatching]) line(a, b, y + 0.04);

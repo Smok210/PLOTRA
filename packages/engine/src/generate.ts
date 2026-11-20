@@ -35,6 +35,7 @@ import {
   type V,
 } from './geometry.js';
 import { planGarageSized, planSurfaceParking } from './garage.js';
+import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickByTarget, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
@@ -1132,7 +1133,23 @@ function generateZone(
           },
           (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited } }),
         );
-        provided += g.spots;
+        // the 1st basement loses the spots under the cellar zone of the buildings above (basement.ts) – counted like
+        // the statistics and the UG plan; levels are added for it up to the limit, a remaining shortfall shows below
+        const garageObj = objects[objects.length - 1] as Parking;
+        const gl = garageLevels(garageObj, [...assembled.map((a) => a.building), ...objects]);
+        let spots = g.spots;
+        if (gl) {
+          const need = required - provided;
+          const perLevel = gl.rest.spots.length;
+          let levels = g.levels;
+          while (levels < maxLevels && perLevel > 0 && gl.first.spots.length + perLevel * (levels - 1) < need) levels++;
+          spots = gl.first.spots.length + perLevel * (levels - 1);
+          garageObj.properties.numberOfStoreys = levels;
+          if (garageObj.properties.garage) garageObj.properties.garage.limited = spots < need;
+          if (gl.displaced > 0) messages.push({ message: `Parking: ${gl.displaced} spot(s) of the 1st basement give way to the cellar zone.` });
+          g.limited = spots < need;
+        }
+        provided += spots;
         if (g.limited) messages.push({ message: `Parking: the underground garage is limited to ${maxLevels} level(s).` });
         if (!g.ramp) messages.push({ message: 'Parking: no place for the garage ramp was found; please add it manually.' });
       }

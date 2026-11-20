@@ -3,8 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { basementLevels, basementPlan, CELLAR_M2 } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
-import { plannedGarageLayout } from './parkingLayout';
+import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
 import { floorPlanDXF } from '../export/dxf';
+import { computeScenarioStatistics } from './statistics';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
 
 const rect = (w: number, h: number) => [
@@ -44,13 +45,21 @@ describe('basementPlan', () => {
     // Kerne: dieselben Ringe wie im EG
     const eg = extractFloor(b, unitFloors(b)[0]!)!;
     expect(ug.cores.map(key).sort()).toEqual(eg.cores.map(key).sort());
-    // Stellplätze: das Layout der Engine; im 1. UG entfallen nur die der Nebenraumzone
+    // Stellplätze: das Layout der Engine; im 1. UG ohne die Nebenraumzone (Engine garageLevels), tiefere UG voll
     const engine = plannedGarageLayout(garage).spots.length;
     expect(engine).toBe(garage.properties.garage!.spotsPerLevel);
+    const gl = plannedGarageLevels(garage, objs)!;
     const g1 = ug.garages.find((g) => g.id === garage.id)!;
-    expect(g1.spots.length + g1.removed.length).toBe(engine);
-    expect(ug.spotsEngine).toBeGreaterThanOrEqual(engine);
+    expect(g1.spots.length).toBe(gl.first.spots.length);
+    expect(g1.displaced).toBe(engine - gl.first.spots.length);
+    expect(g1.displaced).toBeGreaterThan(0);
     if (levels > 1) expect(bp.levels[1]!.garages.find((g) => g.id === garage.id)!.spots.length).toBe(engine);
+    // Statistik = Plan (Nutzerentscheidung 20.11.2026): Kennzahl der App und der Engine = Summe der UG-Pläne
+    const planTotal = bp.levels.reduce((s, l) => s + l.garages.filter((g) => g.id === garage.id).reduce((a, g) => a + g.spots.length, 0), 0);
+    expect(planTotal).toBe(gl.spots);
+    expect(computeScenarioStatistics(objs as PlotraObject[]).quantities.numberOfParkingSpots).toBe(gl.spots);
+    const eng = await import('@plotra/engine');
+    expect((eng.computeStatistics(objs as never) as { name: string; value: number }[]).find((x) => x.name === 'UNDERGROUND_PARKING_SPOTS')!.value).toBe(gl.spots);
     // Kellerabteile je Wohnung (Hausregel 4 m²), Technik, Kellergang
     expect(bp.units).toBeGreaterThan(0);
     const cellars = ug.rooms.filter((r) => r.kind === 'cellar');

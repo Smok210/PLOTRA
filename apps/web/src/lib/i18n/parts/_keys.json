@@ -1948,6 +1948,7 @@
  "Parking spots: {n}",
  "Parking type",
  "Parking: {got} of {need} required spots provided.",
+ "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.",
  "Parking: no place for the garage ramp was found; please add it manually.",
  "Parking: the underground garage is limited to {n} level(s).",
  "Parks",

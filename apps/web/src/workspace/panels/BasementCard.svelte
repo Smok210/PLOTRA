@@ -16,7 +16,7 @@
   const bp = $derived(basementPlan(building, ws.objects, effectivePlans(building)));
   const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
   const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
-  const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.removed.length, 0));
+  const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const area = (kind: string) => (lv?.rooms ?? []).filter((r) => r.kind === kind).reduce((s, r) => s + r.area, 0);
 </script>
 
@@ -35,7 +35,7 @@
       {#if bp.bikes.placed}<div class="kv"><span>{t('Bicycle room')}</span><b>{bp.bikes.placed} · {formatNumber(area('bike'), 1)} m²</b></div>{/if}
     {/if}
     {#if lv.garages.length}
-      <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots} / {lv.spotsEngine}</b></div>
+      <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots}</b></div>
     {/if}
     {#if level === 1 && bp.cellars.placed < bp.cellars.needed}
       <p class="hint warn">{t('{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.', { n: bp.cellars.needed - bp.cellars.placed })}</p>

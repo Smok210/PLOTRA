@@ -23,5 +23,6 @@
   "Parking spaces on this level": "Miejsca postojowe na tej kondygnacji",
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} komórek nie mieści się przy trzonach – przewidzieć schowki w mieszkaniach lub kolejną kondygnację podziemną.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "Prawo budowlane kraju związkowego wymaga dla każdego mieszkania wystarczająco dużego schowka (w mieszkaniu lub poza nim, bez podanej powierzchni). Reguła biura: 5,0 m² schowka na mieszkanie, w tym co najmniej 1,0 m² w mieszkaniu – reszta jako komórka w piwnicy.",
-  "No room left for the bicycle room in the basement – plan it at ground level.": "W piwnicy brak miejsca na rowerownię – przewidzieć ją na poziomie terenu."
+  "No room left for the bicycle room in the basement – plan it at ground level.": "W piwnicy brak miejsca na rowerownię – przewidzieć ją na poziomie terenu.",
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Miejsca postojowe: {n} miejsce/miejsca na 1. kondygnacji podziemnej ustępują strefie komórek lokatorskich."
 }

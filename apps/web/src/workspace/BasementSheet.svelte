@@ -82,7 +82,7 @@
   const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e3e9e6', utility: '#e6e0f4', technical: '#e6e0f4', bike: '#e1efe7' };
   const named = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'utility' || r.kind === 'technical' || r.kind === 'bike'));
   const cellars = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'cellar'));
-  const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.removed.length, 0));
+  const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
   /** Rampenpfeil: von der Mitte der Einfahrtskante (Punkte 0–1) zur Gegenkante */
   const rampArrow = (r: Ring) => {
