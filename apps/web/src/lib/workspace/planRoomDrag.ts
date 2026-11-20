@@ -145,7 +145,7 @@ function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomI
 }
 
 /** Schritt „Raum versetzen“ bzw. „Räume tauschen“: Operationen und die Zahl der Möbel, die an ihrer alten Stelle bleiben */
-export interface RoomDragStep { ops: PlanOp[]; left: number }
+export interface RoomDragStep { ops: PlanOp[]; left: number; /** Möbel des Ziels, die im neuen Raum bzw. in seiner Wand stehen blieben */ stranded?: number }
 
 /**
  * Operationen für einen Kandidaten (ohne Gruppe) samt Einrichtung. Möbel entfallen nie: sie wandern als ganze Gruppe an eine freie Lage
@@ -186,10 +186,12 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   if (!after || !fresh) return { ops: core, left: count(groups) };
   const sim: FpModel = { ...after, furniture: [...after.furniture] };
   const live = (g: readonly FpModelFurniture[]) => g.map((f) => sim.furniture.find((x) => x.id === f.id)).filter((x): x is FpModelFurniture => !!x);
-  const displaced = groupsIn(part, cand.target).map(live).filter((g) => g.some((f) => f.roomId === fresh.id));
+  // Gruppen des Ziels im neuen Raum bzw. in seinen neuen Wänden (Rechteck samt Wandstärke)
+  const hits = (f: FpModelFurniture): boolean => { const r = furnitureRect(sim, f); return f.roomId === fresh.id || (!!r && rectsOverlap(r, cand.rect, -0.1)); };
+  const displaced = groupsIn(part, cand.target).map(live).filter((g) => g.some(hits));
   const back = after.rooms.some((x) => x.id === cand.target) ? moveGroups(sim, after, r.variant.units, cand.target, displaced) : { ops: [], left: displaced };
   const res = moveGroups(sim, after, r.variant.units, fresh.id, groups.map(live).filter((g) => g.length));
-  return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left) };
+  return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left), ...(back.left.length ? { stranded: count(back.left) } : {}) };
 }
 
 /** wie roomDragStep, nur die Operationen */
@@ -206,8 +208,53 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const N = part.rooms.find((r) => r.id === plan.removal!.into);
   const label = N ? (dtoRoomOf({ units: units as FpUnit[] }, part, N.id)?.room.label ?? N.type) : '';
   const check = ([{ op: 'room.set', id: roomId, type: N?.type, label }, ...plan.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }))] as PlanOp[]).map((o): PlanOp => ({ ...o, group: 'g0:roommove' }));
-  if (applyPlanOps(base, [...ops, ...check]).skipped === applyPlanOps(base, ops).skipped) return plan;
-  return { ...plan, candidates: plan.candidates.filter((c) => c.kind === 'swap'), reason: 'blocked' };
+  const r0 = applyPlanOps(base, ops);
+  if (applyPlanOps(base, [...ops, ...check]).skipped !== r0.skipped) return { ...plan, candidates: plan.candidates.filter((c) => c.kind === 'swap'), reason: 'blocked' };
+  // jede Lage nachrechnen (samt Einrichtung): keine neuen Fehler an Möbeln, nichts gestrandet (höchstens ROOM_SIM_MAX Lagen)
+  const before = furnitureErrors(part, units, part.rooms.find((r) => r.id === roomId)?.unitId ?? null);
+  let n = 0;
+  const candidates = plan.candidates.filter((c) => {
+    if (c.kind === 'swap') return true;
+    if (n++ >= ROOM_SIM_MAX) return false;
+    const st = roomDragStep(base, ops, part, units, plan, c, (k, i) => `__sim${k[0]}${i}`);
+    if (!st.ops.length) return false;
+    const r = applyPlanOps(base, [...ops, ...st.ops.map((o) => ({ ...o, group: 'g0:roommove' }))]);
+    const p1 = r.parts?.find((p) => p.walls[0]?.id === part.walls[0]?.id);
+    if (r.skipped !== r0.skipped || !p1) return false;
+    // Einrichtung des Ziels, die nicht in seinen Rest passt, stünde im neuen Raum bzw. in der neuen Wand: nicht anbieten
+    if (st.stranded) return false;
+    const after = furnitureErrors(p1, r.variant.units, part.rooms.find((x) => x.id === roomId)?.unitId ?? null);
+    return [...after].every((k) => before.has(k));
+  });
+  return candidates.length === plan.candidates.length ? plan : { ...plan, candidates, ...(candidates.some((c) => c.kind === 'move') || plan.reason ? {} : { reason: 'nospot' as const }) };
+}
+
+/** höchstens so viele Lagen je Raum nachrechnen (die Kandidatensuche liefert sie nach Zielraum und Ecke geordnet) */
+const ROOM_SIM_MAX = 20;
+
+/**
+ * Fehler an Möbeln einer Wohnung (Schlüssel): Bewegungsflächen bzw. Stellflächen (checkClearances, nur Fehler) und Möbel, die über ihren
+ * Raum hinausragen (Ecken außerhalb des Raumpolygons, 3 cm Spiel wie MOEBEL-AUSSERHALB)
+ */
+export function furnitureErrors(part: FpModel, units: readonly FpUnit[], unitId: string | null): Set<string> {
+  const rooms = new Set(part.rooms.filter((r) => r.unitId === unitId).map((r) => r.id));
+  const ids = new Set(part.furniture.filter((f) => rooms.has(f.roomId)).map((f) => f.id));
+  const out = new Set<string>();
+  if (!ids.size) return out;
+  for (const f of checkClearances(part, { subjects: ids })) if (f.severity === 'error') out.add(`${f.code}|${f.id}|${f.zone ?? ''}|${f.other ?? ''}`);
+  for (const f of part.furniture) {
+    if (!ids.has(f.id)) continue;
+    const rect = furnitureRect(part, f), poly = polyOf(units, part, f.roomId);
+    if (!rect || !poly) continue;
+    const L = poly.map((p) => toLocal(part.frame, p));
+    const inside = (p: FpModelPt) => {
+      let c = false;
+      for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i]!, b = L[j]!; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; }
+      return c || L.some((a, i) => { const b = L[(i + 1) % L.length]!; const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) <= 0.03; });
+    };
+    if (!rect.every(inside)) out.add(`AUSSERHALB|${f.id}`);
+  }
+  return out;
 }
 
 const inPolyM = (p: FpModelPt, r: readonly FpModelPt[]): boolean => {

@@ -52,8 +52,8 @@ const rp = (p: Pt): FpModelPt => [r4(p[0]), r4(p[1])];
 
 /** Hinweis zu einem Kandidaten: Sanitärraum fern vom Schacht bzw. von den bisherigen Nassräumen */
 export type RoomMoveNote = 'shaft';
-/** Grund, warum es keine Lage zum Versetzen gibt ('blocked': die bisherige Fläche kann nicht im Nachbarn aufgehen – setzt die Oberfläche nach dem Nachrechnen, apps/web planRoomDrag.ts) */
-export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance' | 'blocked';
+/** Grund, warum es keine Lage zum Versetzen gibt ('blocked': die bisherige Fläche kann nicht im Nachbarn aufgehen; 'nospot': keine Lage ohne neue Fehler an Möbeln – beide setzt die Oberfläche nach dem Nachrechnen, apps/web planRoomDrag.ts) */
+export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance' | 'blocked' | 'nospot';
 
 export interface RoomSwapCandidate {
   kind: 'swap';

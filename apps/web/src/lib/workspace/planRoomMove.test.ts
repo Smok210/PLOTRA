@@ -7,8 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
-import { applyPlanOps, checkPlanEdit, reachableRooms, type PlanOp } from './planEdit';
-import { roomDragOps, roomDragPlan, roomDragStep, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
+import { applyPlanOps, checkPlanEdit, furnitureRect, reachableRooms, rectsOverlap, type PlanOp } from './planEdit';
+import { furnitureErrors, roomDragOps, roomDragPlan, roomDragStep, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
 import type { RoomMoveCandidate } from './planRoomMove';
 import type { FpModel, FpVariant } from './floorPlanDto';
 
@@ -49,6 +49,13 @@ describe('Raum versetzen (Cotta, Abstellraum)', () => {
     expect(Math.min(c.a, c.b)).toBeCloseTo(1.575, 3);
     expect(touchesY(c, 2.775)).toBe(true);
     expect(c.dropDoors).toEqual(['d23']);
+    // nach dem Nachrechnen: der Einbauschrank m63 der Diele stünde vor der neuen Tür und findet im Rest keinen Platz – nicht angeboten;
+    // ohne ihn (der Nutzer hatte ihn entfernt, gespeicherte Bearbeitung) angeboten
+    const same = (x: RoomMoveCandidate) => JSON.stringify(x.rect) === JSON.stringify(c.rect);
+    expect(moves(roomDragPlan(base, SMALL, part, units, 'r20')).some(same)).toBe(false);
+    const NO_SHELF: PlanOp[] = [...SMALL, { op: 'furniture.remove', id: 'm63' }];
+    const s2 = run(NO_SHELF);
+    expect(moves(roomDragPlan(base, NO_SHELF, s2.part, s2.units, 'r20')).some(same)).toBe(true);
     const res = step(SMALL, plan, c, 'g2:roommove');
     expect(res.r.skipped).toBe(0);
     const fresh = res.part.rooms.find((x) => x.id === 'tw0.r')!;
@@ -79,6 +86,8 @@ describe('Raum versetzen (Cotta, Abstellraum)', () => {
     expect(c.walls.length).toBe(2);
     // Beschriftung „in der Ecke neben Bad“
     expect(c.next).toBe('r21');
+    // nach dem Nachrechnen nicht angeboten: das Doppelbett m56 stünde in der neuen Wand und passt im kleineren Schlafen nicht anders
+    expect(moves(roomDragPlan(base, [], part, units, 'r20')).some((x) => JSON.stringify(x.rect) === JSON.stringify(c.rect))).toBe(false);
     const res = step([], plan, c, 'g1:roommove');
     expect(res.r.skipped).toBe(0);
     const fresh = res.part.rooms.find((x) => x.type === 'ABSTELL' && x.unitId === U)!;
@@ -253,6 +262,42 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
       expect(checked).toBeGreaterThan(5);
       expect(movedGroups).toBeGreaterThan(0);
       parity([]);
+    }, 240_000);
+  }
+});
+
+describe('Lagen über Möbeln des Ziels (Browserbefund 20.11., Zeile Neustadt Wohnung 2: HWR über der Küchenzeile)', () => {
+  const v = fixture('planModel-zeile-neustadt');
+  const r0 = applyPlanOps(v, []);
+  const part = r0.parts![0]!, units = r0.variant.units;
+  it('HWR r7: die Lage über der Küchenzeile m15 ergäbe Möbelfehler – nicht angeboten', () => {
+    const raw = moves(roomMoveCandidates(part, units, 'r7'));
+    const k = part.furniture.find((f) => f.id === 'm15')!;
+    const over = raw.filter((c) => { const r = furnitureRect(part, k)!; return rectsOverlap(r, c.rect, -0.1); });
+    expect(over.length).toBeGreaterThan(0);
+    const plan = roomDragPlan(v, [], part, units, 'r7');
+    for (const c of over) expect(moves(plan).some((x) => JSON.stringify(x.rect) === JSON.stringify(c.rect))).toBe(false);
+    expect(plan.reason).toBe('nospot');
+  });
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt'] as const) {
+    it(`${name}: in keiner angebotenen Lage neue Fehler an Möbeln, nichts gestrandet`, () => {
+      const b = fixture(name);
+      const r = applyPlanOps(b, []);
+      let offered = 0;
+      for (const p of r.parts!) for (const room of p.rooms.filter((x) => x.unitId)) {
+        const plan = roomDragPlan(b, [], p, r.variant.units, room.id);
+        const before = furnitureErrors(p, r.variant.units, room.unitId);
+        for (const c of moves(plan)) {
+          const st = roomDragStep(b, [], p, r.variant.units, plan, c, ids('q'));
+          expect(st.stranded ?? 0).toBe(0);
+          const res = applyPlanOps(b, st.ops.map((o) => ({ ...o, group: 'g1:roommove' })));
+          const p1 = res.parts!.find((x) => x.walls[0]?.id === p.walls[0]?.id)!;
+          const fresh = [...furnitureErrors(p1, res.variant.units, room.unitId)].filter((k) => !before.has(k));
+          expect(fresh, `${name} ${room.id} → ${c.target} ${JSON.stringify(c.rect)}`).toEqual([]);
+          offered++;
+        }
+      }
+      expect(offered).toBeGreaterThan(0);
     }, 240_000);
   }
 });
