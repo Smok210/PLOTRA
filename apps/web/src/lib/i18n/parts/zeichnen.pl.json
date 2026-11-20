@@ -1,0 +1,14 @@
+{
+  "The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.": "Budynek jest za krótki lub za płytki na podział na mieszkania i pozostaje prostą bryłą. Wydłuż go, aby go podzielić.",
+  "No unit division": "Brak podziału na mieszkania",
+  "Length {l} m": "Długość {l} m",
+  "Gallery access needs a depth of 9.5–12 m; the depth was adjusted.": "Galeria wymaga 9,5–12 m głębokości; głębokość została dopasowana.",
+  "Set per side under Generative settings.": "Ustawione dla każdej strony w ustawieniach generatywnych.",
+  "Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.": "Długość budynku wzdłuż linii odniesienia. Punkt końcowy przesuwa się, a budynek jest dzielony od nowa. Możesz też przeciągnąć punkt końcowy w scenie.",
+  "How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.": "Sposób dostępu do mieszkań: automatycznie wg głębokości, przez klatki schodowe, galerię (9,5–12 m) lub w prostych budynkach korytarz środkowy (15–18,5 m). Budynek zostanie podzielony od nowa.",
+  "A central corridor is available for straight buildings (two points) for now.": "Korytarz środkowy jest na razie dostępny dla prostych budynków (dwa punkty).",
+  "A central corridor needs a depth of 15–18.5 m; the depth was adjusted.": "Korytarz środkowy wymaga 15–18,5 m głębokości; głębokość została dopasowana.",
+  "Mittelgang": "Korytarz środkowy",
+  "A central corridor is possible for straight buildings of 24–28 m length (15–18.5 m deep) or 46–56 m length (15–16 m deep); this building was divided without it.": "Korytarz środkowy jest możliwy w prostych budynkach o długości 24–28 m (głębokość 15–18,5 m) lub 46–56 m (głębokość 15–16 m); ten budynek podzielono bez niego.",
+  "Set per side": "Ustawione dla każdej strony"
+}

@@ -47,6 +47,8 @@ export interface PolylineFootprint {
   widths?: number[];
   /** Erschließung je Seite: true = Laubengang (Tiefe 9,5–12 m), false = Spänner, null/fehlend = automatisch nach Tiefe */
   laubengang?: (boolean | null)[];
+  /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
+  mittelgang?: (boolean | null)[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;

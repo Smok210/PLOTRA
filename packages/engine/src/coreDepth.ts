@@ -63,6 +63,15 @@ export function sharedGalleryDepth(): number {
 }
 
 /**
+ * Mittelgang (Giebelspänner des Generators, RFC 022 / Dok. 63): Mindesttiefe von Nord- und Südband ab Innenkante der Außenwand
+ * und Flurbreite (m) – Generator layout.ts MG_NORTH_MIN_MM / MG_SOUTH_MIN_MM (6,00 m ab Wandachse) und MG_CORRIDOR_MM (1,50 m);
+ * der Flur reicht je Seite mindestens `entryBeyondCore` über den Kern hinaus (Generator MG_ENTRY_MAX_MM, Filter der Flurenden)
+ */
+export function sharedMittelgang(): { northMin: number; southMin: number; corridor: number; entryBeyondCore: number } {
+  return { northMin: (6000 - AXIS_TO_INNER) / 1000, southMin: (6000 - AXIS_TO_INNER) / 1000, corridor: 1.5, entryBeyondCore: 2.0 };
+}
+
+/**
  * Tiefe des Geschosspodests im Querkern ab der Kernunterkante (m): freies Podest 1,50 m + Kernwand – nur an diesem Streifen
  * dürfen Wohnungen an den Kern anschließen (Nutzer 13.11.2026: nicht vom Treppenlauf, Zwischenpodest oder Aufzug).
  */

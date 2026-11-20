@@ -546,6 +546,8 @@
     ws.lastTool = ws.tool;
     ws.setTool('select');
     ws.selectedId = obj.id;
+    // Dok. 63: ein gezeichnetes Liniengebäude bekommt sofort Abschnitte, Kerne und Wohnungen (wie Hektars „Detailed building“)
+    if (obj.type === 'building' && obj.footprint.type === 'polyline') void ws.divideDrawn(obj as BuildingObject);
   }
 
   export function handleKey(e: KeyboardEvent): boolean {
@@ -786,6 +788,12 @@
         if (ring && i === 0) w[w.length - 1] = p;
         // Tiefe je Schenkel: Vorschau mit der Tiefe jeder Seite
         view.previewOutline(polylineToPolygon(w, footprintDepths({ ...fp, points: w }), fp.alignment ?? 'center'), true, snapFb);
+        // Dok. 63: Gebäudelänge beim Ziehen eines Endpunkts (in Achsrichtung rastet der Punkt auf der Verlängerung ein)
+        if (o.type === 'building' && !ring && (i === 0 || i === n - 1)) {
+          const L = w.slice(1).reduce((acc, q, k) => acc + Math.hypot(q.x - w[k].x, q.y - w[k].y), 0);
+          editLabel = { x: e.clientX, y: e.clientY, text: t('Length {l} m', { l: formatNumber(L, 1) }) };
+          return;
+        }
       } else {
         const w = [...all];
         w[i] = p;
@@ -873,7 +881,13 @@
         const fp = { ...o.footprint, points: pts };
         if (o.type === 'building' && o.detailing.type === 'detailed') {
           await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
-        } else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
+        } else {
+          ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
+          // Dok. 63: ein einfaches Liniengebäude wird nach der Änderung geteilt (z. B. erst lang genug), außer der Nutzer hat die
+          // Typengrundrisse ausdrücklich entfernt
+          const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
+          if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) void ws.divideDrawn(nb);
+        }
       } else {
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;

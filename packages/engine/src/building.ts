@@ -473,7 +473,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const length = polylineLength(centerline);
         const joint =
           bs.allowFamilyChange && !bs.corner
-            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang }, spec.cfg, floors - 1, counter, shares)
+            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang, mittelgang: !!fam.mittelgang }, spec.cfg, floors - 1, counter, shares)
             : null;
         const v =
           joint ??
@@ -514,9 +514,14 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const otherSp = altStraight && !fam.laubengang
           ? feasibleFamilies(spCtx).filter((f) => f.id !== v.typologyId && !f.laubengang).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 12))
           : [];
+        // Mittelgang (Dok. 63): auch die anderen Mittelgang-Familien dieser Länge (mehr oder weniger Wohnungen am Flur)
+        const mgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, mittelgang: true };
+        const otherMg = fam.mittelgang
+          ? FAMILIES.filter((f) => f.mittelgang && f.id !== v.typologyId && familyFits(f, mgCtx)).flatMap((f) => rankVariants(f.id, familyNia(f, mgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 16))
+          : [];
         const own = [v, ...ranked.filter((c) => c.variantId !== v.variantId)];
         // Laubengang: bis 120 Kandidaten (Zweig Laubengang), Eckmodule 80, gerade Spänner-Abschnitte 40 (Zweig Tiefe je Schenkel)
-        const candidates = [...own.slice(0, otherSp.length ? 28 : own.length), ...otherCorner, ...otherLg, ...otherSp].slice(0, fam.laubengang ? 120 : bs.corner ? 80 : 40);
+        const candidates = [...own.slice(0, otherSp.length ? 28 : own.length), ...otherCorner, ...otherLg, ...otherMg, ...otherSp].slice(0, fam.laubengang ? 120 : bs.corner ? 80 : 40);
         // Probeläufe zwischengespeichert: die Ersatzteilung (unten) und die Wahl ohne 4-Zi-Eckmuster prüfen dieselben Kandidaten
         const trials = new Map<string, ReturnType<typeof planBlock>>();
         const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean, excludeCorner?: string[], flip = flipped) => {
@@ -532,7 +537,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
           // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
           // Laubengang: jede Wohnung liegt an der Galerie (Eingang dort), nicht am Kern
-          const noAccess = trial.teilung?.access === 'laubengang' ? 0 : trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
+          const noAccess = trial.teilung?.access === 'laubengang' || trial.teilung?.access === 'mittelgang' ? 0 : trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
           const floor0 = trial.units[0]?.floor;
           const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
           // hart: nicht planbare Felder, Wohnungen ohne Kern, verletzte Eckregeln; dazu Wohnungen außerhalb des Flächenbands

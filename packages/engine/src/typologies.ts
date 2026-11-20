@@ -153,6 +153,12 @@ export interface Family {
    * mit Aufzug – nur, wenn der Laubengang gewählt ist oder die Tiefe ihn nahelegt (siehe laubengangFor)
    */
   laubengang?: boolean;
+  /**
+   * Mittelgang (Dok. 63, 20.11.2026): Giebelspänner des Grundrissgenerators (RFC 022) je Abschnitt – Kern an einer Längsfassade,
+   * zwei Wohnungen neben dem Kern, Flur 1,50 m in der Tiefenmitte, gegenüber je eine Wohnung an den Abschnittsenden und dazwischen
+   * einseitige Wohnungen; nur wenn der Mittelgang gewählt ist (mittelgangFor)
+   */
+  mittelgang?: boolean;
   /** Small preference penalty (0 = most common family). */
   prior: number;
 }
@@ -170,6 +176,8 @@ export const LG_W: [number, number] = [9.5, 12];
 /** Tiefen der Laubengang-Ecke: unter 11 m (ab 11 m Spänner-Eckmodul, Regel LG-2) */
 export const LG_CORNER_W: [number, number] = [9.5, THROUGH_MIN_DEPTH - 0.01];
 const DEEP: [number, number] = [14.5, 17];
+/** Gebäudetiefe des Mittelgangs: Nordband ≥ 6 m ab Wandachse + Flur 1,50 m + Südband ≥ 6 m (Generator MG_*), Außenwände */
+export const MG_W: [number, number] = [15, 18.5];
 const DEEPX: [number, number] = [14.5, 18.5];
 
 export const FAMILIES: Family[] = [
@@ -217,6 +225,12 @@ export const FAMILIES: Family[] = [
   { id: 'LG4_corner', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_CORNER_W, L: [36, 46] }], corner: true, laubengang: true, prior: 0.01 },
   { id: 'LG5_corner', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_CORNER_W, L: [40, 52] }], corner: true, laubengang: true, prior: 0 },
   { id: 'LG6_corner', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_CORNER_W, L: [46, 56] }], corner: true, laubengang: true, prior: 0.01 },
+  // Mittelgang (Dok. 63): Giebelspänner je Abschnitt mit 2 + 2 + m Wohnungen (m einseitige Wohnungen am Flur, m ≥ 2: der Flur
+  // reicht je Seite ≥ 2 m über den Kern hinaus, Generator giebelSteps/gEnds); Länge nach der Zahl der Felder am Flur
+  // (Messreihe 20.11.2026: unter 21 m passen Kern und Flurenden nicht, über 28 m werden die beiden Nordwohnungen 4-Zi-Felder von 12–15 m
+  // Länge ohne Grundriss; Tiefe 15–18,5 m)
+  { id: 'MG6_a', spans: 6, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [23, 26] }], mittelgang: true, prior: 0 },
+  { id: 'MG7_a', spans: 7, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [24, 28] }], mittelgang: true, prior: 0.005 },
   // corner modules (22.7 m legs)
   { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
   { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
@@ -386,11 +400,21 @@ export interface BlockContext {
   corner: boolean;
   /** nur die Laubengang-Familien (true) bzw. keine (sonst) */
   laubengang?: boolean;
+  /** nur die Mittelgang-Familien (true) bzw. keine (sonst) */
+  mittelgang?: boolean;
 }
 
 /** Geschätzte Wohnfläche eines Geschosses für eine Familie in einem Abschnitt */
 export function familyNia(f: Family, ctx: BlockContext, cfg: BlockPlanConfig): number {
   return estimateFloorNia(ctx.length, ctx.width, cfg, f.spans, ctx.startGable, ctx.endGable, ctx.corner, !!f.laubengang);
+}
+
+/** Mittelgang-Familie? */
+export const isMittelgangId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.mittelgang;
+
+/** Mittelgang nur auf Wunsch und nur in seinem Tiefenbereich (MG_W) */
+export function mittelgangFor(width: number, requested?: boolean | null): boolean {
+  return requested === true && width >= MG_W[0] - 1e-6 && width <= MG_W[1] + 1e-6;
 }
 
 /** Laubengang-Familie? */
@@ -409,6 +433,7 @@ export function laubengangFor(width: number, requested?: boolean): boolean {
 export function familyFits(f: Family, ctx: BlockContext): boolean {
   if (!!f.corner !== ctx.corner) return false;
   if (!!f.laubengang !== !!ctx.laubengang) return false;
+  if (!!f.mittelgang !== !!ctx.mittelgang) return false;
   const gable = ctx.startGable || ctx.endGable;
   return f.ranges.some((r) => {
     const minL = gable && f.gableMinLength !== undefined ? f.gableMinLength : r.L[0];
@@ -429,8 +454,8 @@ const familyChoiceCache = new Map<string, string>();
 
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
-  if (usesGeneric(ctx.width) && !ctx.laubengang) return GENERIC_ID;
-  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${cfg.outerWallThickness}`;
+  if (usesGeneric(ctx.width) && !ctx.laubengang && !ctx.mittelgang) return GENERIC_ID;
+  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${cfg.outerWallThickness}`;
   const hit = familyChoiceCache.get(key);
   if (hit) return hit;
   let best = GENERIC_ID;

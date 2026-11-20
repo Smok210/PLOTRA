@@ -535,6 +535,8 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     const { fixedCores, anchoredDivision } = teilungToAnchored(block.teilung, frame);
     if (fixedCores.length) input.fixedCores = fixedCores;
     if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;
+    // Mittelgang der Teilung (Dok. 63): Giebelspänner-Gerüst verlangen
+    if (input.anchoredDivision && block.teilung.access === 'mittelgang') input.anchoredDivision.access = 'Mittelgang';
     // Dok. 41 Schritt 1c/1d: mit einer Teilung plant der Generator im neuen Pfad (gemeinsamer Querkern, Felder
     // unverändert als Slots). Vergleichslauf 12.11.2026 auf 23 Abschnitten: 8 statt 14 Rückfälle auf die freie Suche,
     // 157 s statt 872 s. ProjectSettings.pipeline = 'legacy' schaltet zurück.

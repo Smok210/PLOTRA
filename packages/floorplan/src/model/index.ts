@@ -851,6 +851,11 @@ export interface AnchoredField {
  * der fixe Typ je Feld. Fehlt das Feld, sucht der Generator wie bisher frei. */
 export interface AnchoredDivision {
   fields: AnchoredField[];
+  /**
+   * Erschließungsform der Teilung (Dok. 63): 'Mittelgang' = Giebelspänner (RFC 022) – Flur in der Tiefenmitte, der Kern der Teilung
+   * an der Fassade; die Felder liegen wie die Slots von giebelSteps. Fehlt = nach Wohnungen je Kern (bzw. Galerie-Tag)
+   */
+  access?: 'Mittelgang';
   /** erlaubte Abweichung der Trennwände von der Feldgrenze, mm; Standard = AXIS_GRID_MM (625) */
   tolMm: number;
 }

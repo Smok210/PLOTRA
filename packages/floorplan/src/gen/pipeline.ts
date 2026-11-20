@@ -167,7 +167,8 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
         const perCore = Math.round(div.fields.length / Math.max(1, input.fixedCores?.length ?? 1));
         // Laubengang der Teilung: Galerie als Fassaden-Tag (Adapter) – dann trägt nur das Laubengang-Skelett die Felder
         const gallery = plate.facades.some((fc) => fc.tags.includes('gallery'));
-        const want = gallery ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+        // Mittelgang der Teilung (Dok. 63): nur das Giebelspänner-Gerüst (Flur in der Tiefenmitte) trägt ihre Felder
+        const want = div.access === 'Mittelgang' ? 'Mittelgang' : gallery ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
         const matches = (sk: Skeleton) => Object.values(sk.typologyByArm).every((t) => t === want);
         const ordered = [...r.skeletons.filter(matches), ...r.skeletons.filter((sk) => !matches(sk))];
         return ordered.find((sk) => partitionFromFields(sk, plate, P, input.mix, div).partitions.length > 0);

@@ -13,7 +13,7 @@ import {
   type UnitTypeKey,
 } from '@/model';
 import { UNIT_NET_TARGET_M2, cmpNum, cmpStr, fmtM, hashHex, innerCorner, jointEdge, lArms, makeId, mm, rejection, resolveProjectOptions, roundScore, roundTo, toM, trace } from '@/core';
-import { applyD4Rect, applyD4Side, areaMm2, bboxOf, polygonBBox, rect, rectEquals } from '@/geom';
+import { applyD4Rect, applyD4Side, areaMm2, bboxOf, polygonBBox, rect, rectEquals, toLocal } from '@/geom';
 import { floorGraphTemplate } from '@/graph';
 import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
 import { noiseClassOf } from '@/rules';
@@ -217,7 +217,9 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
   }, null);
   const escapeMax = mm(P.get('law.escape.maxDistance'));
   const out: ArmOption[] = [];
-  const guardCtx: FloorGuardCtx = { arm, plate, pre, P, mix: input.mix };
+  const guardCtx: FloorGuardCtx = { arm, plate, pre, P, mix: input.mix, anchoredMittelgang: input.anchoredDivision?.access === 'Mittelgang' };
+  // Dok. 63: Mittelgang der Teilung – Zahl der Flurwohnungen und Flurenden aus ihren Feldern statt aus dem Mittel des Mix
+  const mgAnchor = input.anchoredDivision?.access === 'Mittelgang' ? anchoredGiebel(input.anchoredDivision, plate, f) : null;
   const fixedHere = plate.fixedCoresLocal.filter((c) => c.rect.x0 < arm.rect.x1 && c.rect.x1 > arm.rect.x0 && c.rect.y0 < arm.rect.y1 && c.rect.y1 > arm.rect.y0);
 
   const typologies: { t: Typology; prod: FloorProduction }[] = [];
@@ -410,7 +412,7 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           const dS = D - Math.max(cb.d, MG_NORTH_MIN_MM) - MG_CORRIDOR_MM;
           const wT = Math.max(minW, (meanTarget / PRECHECK_KNET.Mittelgang) * 1e6 / Math.max(1, dS));
           const mid0 = Math.max(0, Math.round(L / wT) - 2);
-          const mids = t === 'Mittelgang' ? [mid0, mid0 + 1].filter((m) => L / (m + 2) >= minW) : [-1];
+          const mids = t === 'Mittelgang' ? (mgAnchor ? [mgAnchor.m] : [mid0, mid0 + 1].filter((m) => L / (m + 2) >= minW)) : [-1];
           for (const nMid of mids) {
           const per = t === 'Zweispaenner' ? 2 : t === 'Dreispaenner' ? 3 : t === 'Vierspaenner' ? 4 : t === 'Mittelgang' ? 4 + nMid : 0;
           const lgUnits = t === 'Laubengang' ? Math.max(1, Math.round((L - n * cb.w) / Math.max(minW, (meanTarget / PRECHECK_KNET.Laubengang) * 1e6 / Math.max(1, D - gw)))) : 0;
@@ -445,7 +447,7 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           // beyond as a full rectangle; two corner widths compete (an equal share of the south band and 1 m more)
           const a0 = starts[0] as Mm;
           const e0 = ends[ends.length - 1] as Mm;
-          const gEnds = t !== 'Mittelgang' ? [-1] : [0, 1000].map((dx) => Math.floor((L / (nMid + 2) + dx) / GRID_MM) * GRID_MM).filter((g) =>
+          const gEnds = t !== 'Mittelgang' ? [-1] : (mgAnchor ? mgAnchor.gEnds : [0, 1000].map((dx) => Math.floor((L / (nMid + 2) + dx) / GRID_MM) * GRID_MM)).filter((g) =>
             g >= minW && (nMid === 0 || (L - 2 * g) / nMid >= minW) && L - 2 * g >= MG_ENTRY_MAX_MM && a0 - f.u0 - g >= MG_ENTRY_MAX_MM && f.u1 - g - e0 >= MG_ENTRY_MAX_MM);
           for (const gEnd of gEnds)
           for (const behind of behinds) {
@@ -1485,4 +1487,26 @@ export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: 
   }
   chosen.sort((a, b) => b.upperBound - a.upperBound || cmpStr(a.key, b.key));
   return { skeletons: chosen, rejections };
+}
+
+/**
+ * Dok. 63: Giebelspänner aus einer verankerten Mittelgang-Teilung – Zahl der einseitigen Flurwohnungen (Felder − 4: zwei neben dem
+ * Kern, zwei an den Enden) und die Flurenden an den Trennwänden der beiden Endwohnungen (Feldgrenzen entlang des Arms, nächste zu
+ * jedem Ende). Der Flur des Gerüsts endet so dort, wo die Teilung ihn enden lässt (sonst trügen die Felder das Gerüst nicht).
+ */
+function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: PlateContext, f: ArmFrame): { m: number; gEnds: Mm[] } | null {
+  // Felder neben dem Kern und an den Enden: je Ende zwei (Nord- und Endwohnung) oder eine durchgesteckte Eckwohnung aus zwei Kacheln
+  const merged = div.fields.filter((fd) => (fd.rects?.length ?? 1) === 2).length;
+  const m = div.fields.length + merged - 4;
+  if (m < 1) return null;
+  const L = f.u1 - f.u0;
+  const us = div.fields.flatMap((fd) => (fd.rects?.length ? fd.rects : [fd.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin))))
+    .flatMap((b) => (f.axis === 'x' ? [b.x0, b.x1] : [b.y0, b.y1]));
+  const inner = us.filter((u) => u > f.u0 + MIN_PIECE_MM && u < f.u1 - MIN_PIECE_MM);
+  if (!inner.length) return null;
+  const lo = Math.min(...inner) - f.u0;
+  const hi = f.u1 - Math.max(...inner);
+  const g = Math.round(Math.min(lo, hi) / GRID_MM) * GRID_MM;
+  const g2 = Math.round(Math.max(lo, hi) / GRID_MM) * GRID_MM;
+  return { m, gEnds: [...new Set([g, g2])].filter((x) => x > 0 && x < L / 2) };
 }
