@@ -160,11 +160,19 @@ const LIGHT: Record<Exclude<Of<typeof LIGHTS>, 'auto'>, string> = {
   night: 'night – dark blue sky, warmly lit windows, street lamps and facade lighting, no daylight',
 };
 
+/** kurz für die Atmosphäre-Zeile; ausführlich als eigene Zeile, weil die Jahreszeit sonst kaum umgesetzt wurde (Probe 21.11.: Winter mit grünen Wiesen) */
 const SEASON: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
-  spring: 'spring, fresh light-green leaves and blossoming trees',
-  summer: 'summer, full green foliage',
-  autumn: 'autumn, warm-coloured leaves',
-  winter: 'winter, bare deciduous trees',
+  spring: 'spring',
+  summer: 'summer',
+  autumn: 'autumn',
+  winter: 'winter',
+};
+const SEASON_LINE: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
+  spring: 'Season: spring – trees in fresh light-green leaf, some blossoming fruit trees, bright green lawns, first flowers in the beds.',
+  summer: 'Season: summer – trees in full dark-green foliage, lush lawns and planting, strong daylight.',
+  autumn: 'Season: autumn – deciduous trees in yellow, orange and red leaves, some fallen leaves on lawns and pavements, evergreens stay green.',
+  winter:
+    'Season: winter – every deciduous tree and shrub is completely bare, only branches and twigs, no leaves at all; lawns are dormant, dull brown-green or faded; no flowers, no fresh green; evergreen conifers and hedges stay dark green; cold, low winter light.',
 };
 
 const MOOD: Record<Exclude<Of<typeof MOODS>, 'natural'>, string> = {
@@ -184,13 +192,13 @@ function lightFromTime(minutes?: number): string {
   return LIGHT.noon;
 }
 
-function season(day?: number, chosen?: Of<typeof SEASONS>): string {
-  if (chosen && chosen !== 'auto') return SEASON[chosen];
-  if (day === undefined) return '';
-  if (day < 80 || day >= 355) return SEASON.winter;
-  if (day < 172) return SEASON.spring;
-  if (day < 266) return SEASON.summer;
-  return SEASON.autumn;
+function seasonOf(day?: number, chosen?: Of<typeof SEASONS>): Exclude<Of<typeof SEASONS>, 'auto'> | null {
+  if (chosen && chosen !== 'auto') return chosen;
+  if (day === undefined) return null;
+  if (day < 80 || day >= 355) return 'winter';
+  if (day < 172) return 'spring';
+  if (day < 266) return 'summer';
+  return 'autumn';
 }
 
 /** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
@@ -301,8 +309,10 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (style !== 'physicalModel') {
     const chosenLight = p.light && p.light !== 'auto';
     const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
-    const atmo = [WEATHER[p.weather ?? 'partlyCloudy'], light, season(p.dayOfYear, p.season)].filter(Boolean).join(', ');
+    const se = seasonOf(p.dayOfYear, p.season);
+    const atmo = [WEATHER[p.weather ?? 'partlyCloudy'], light, se ? SEASON[se] : ''].filter(Boolean).join(', ');
     lines.push(`Atmosphere: ${atmo}.`);
+    if (se && realistic) lines.push(SEASON_LINE[se]);
     // gewählte Tageszeit weicht oft vom Sonnenstand der Szene ab: Schatten im Eingabebild nur als Anhalt
     if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
     if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);

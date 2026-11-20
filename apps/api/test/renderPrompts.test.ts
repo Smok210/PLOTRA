@@ -24,7 +24,7 @@ describe('render prompt blocks (Dok. 64 Stufe 1)', () => {
     });
     expect(p).toContain('Aerial architectural photograph');
     expect(p).toContain('warm evening sun');
-    expect(p).toContain('autumn');
+    expect(p).toContain('Season: autumn');
     expect(p).toContain('shopfront');
   });
 
@@ -96,7 +96,8 @@ describe('time of day, season and light mood (Dok. 64)', () => {
   it('uses the chosen time of day with a relight note, the chosen season over the sun date and the mood line', () => {
     const p = buildRenderPrompt({ light: 'night', season: 'winter', dayOfYear: 180, mood: 'dramatic', weather: 'fog' });
     expect(p).toContain('night – dark blue sky, warmly lit windows');
-    expect(p).toContain('winter, bare deciduous trees');
+    expect(p).toContain('Season: winter – every deciduous tree and shrub is completely bare');
+    expect(p).toContain('lawns are dormant');
     expect(p).not.toContain('summer');
     expect(p).toContain('light morning fog');
     expect(p).toContain('Relight the whole scene');
@@ -105,7 +106,7 @@ describe('time of day, season and light mood (Dok. 64)', () => {
   it('keeps automatic values silent: no relight note and no mood line', () => {
     const p = buildRenderPrompt({ timeOfDayMinutes: 12 * 60, dayOfYear: 120, mood: 'natural' });
     expect(p).toContain('high midday sun');
-    expect(p).toContain('spring, fresh light-green leaves');
+    expect(p).toContain('Season: spring – trees in fresh light-green leaf');
     expect(p).not.toContain('Relight');
     expect(p).not.toContain('Light mood');
   });
