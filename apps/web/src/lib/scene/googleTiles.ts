@@ -39,15 +39,17 @@ function patchMaterial(m: THREE.Material) {
   const mm = m as THREE.Material & { [CLIPPED]?: boolean };
   if (mm[CLIPPED]) return;
   mm[CLIPPED] = true;
+  // Leerraum zwischen den Klammern erlauben: das Fade-Plugin schreibt den Fragment-Shader zu `void main(\n\t\t\t) {` um –
+  // mit `main()` griff der Ausschnitt dort nie (20.11.2026, im Browser gemessen)
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     prev?.call(m, shader, renderer);
     Object.assign(shader.uniforms, clipUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace(/void\s+main\(\)\s*{/, (v) => `varying vec3 vClipW;\n${v}`)
+      .replace(/void\s+main\s*\(\s*\)\s*\{/, (v) => `varying vec3 vClipW;\n${v}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vClipW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace(
-      /void\s+main\(\)\s*{/,
+      /void\s+main\s*\(\s*\)\s*\{/,
       (v) => `varying vec3 vClipW;
 uniform sampler2D clipMask;
 uniform vec4 clipRect;
