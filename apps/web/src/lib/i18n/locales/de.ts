@@ -3400,6 +3400,20 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} Fahrgasse(n) sind nur von einem Ende erreichbar (Sackgasse): am Ende eine Wendemöglichkeit vorsehen.",
   "The ramp must start at a street, not at a neighbouring plot": "Die Rampe muss an einer Straße beginnen, nicht am Nachbargrundstück",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Die Rampe beginnt nicht an einer Straße – die Zufahrt führte über ein Nachbargrundstück. Rampe automatisch setzen oder an eine Straßenkante verschieben.",
-  "two areas": "zwei Bereiche"
+  "two areas": "zwei Bereiche",
+  "Image size": "Bildgröße",
+  "{size} · {credits} credits": "{size} · {credits} Credits",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Noch {left} von {limit} Gratis-Renderings in diesem Monat · 1K mit Wasserzeichen",
+  "Upgrade for 2K/4K without watermark": "Upgrade für 2K/4K ohne Wasserzeichen",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Gratis-Renderings sind für heute pausiert. Bitte versuchen Sie es morgen erneut oder wechseln Sie den Tarif.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Höhere Auflösungen (2K, 4K) gibt es in den bezahlten Tarifen.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Die Gratis-Renderings für diesen Monat sind aufgebraucht. Mit einem Upgrade rendern Sie weiter.",
+  "The free render limit for your network has been reached for today.": "Das Gratis-Limit für Renderings aus Ihrem Netzwerk ist für heute erreicht.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Bitte nutzen Sie eine dauerhafte E-Mail-Adresse. Wegwerf-Adressen sind für PLOTRA nicht möglich.",
+  "Please complete the security check.": "Bitte schließen Sie die Sicherheitsprüfung ab.",
+  "The security check failed. Please try again.": "Die Sicherheitsprüfung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+  "The security check is not reachable right now. Please try again in a moment.": "Die Sicherheitsprüfung ist gerade nicht erreichbar. Bitte versuchen Sie es gleich noch einmal.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "Die Sicherheitsprüfung konnte nicht geladen werden. Bitte prüfen Sie die Verbindung oder deaktivieren Sie Inhaltsblocker.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Aus Ihrem Netzwerk wurden heute zu viele Konten angelegt. Bitte versuchen Sie es morgen erneut."
 };
 export default dict;

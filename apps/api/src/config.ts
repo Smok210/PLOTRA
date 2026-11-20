@@ -6,6 +6,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** apps/api (works from src/ via tsx and from dist/ after tsc) */
 export const API_ROOT = path.resolve(here, '..');
 
+export type RenderSize = '1K' | '2K' | '4K';
+
 export interface AppConfig {
   port: number;
   jwtSecret: string;
@@ -31,6 +33,25 @@ export interface AppConfig {
   /** Claude model for the agent */
   agentModel: string;
   renderLimitPerHour: number;
+  /**
+   * Schutz der KI-Renderings im Gratis-Tarif (20.11.2026, Dok. 64): höchstens so viele Renders je Kalendermonat (UTC), nur 1K und
+   * mit Wasserzeichen; je Netz (IP bzw. IPv6-/64) und Tag höchstens freeRendersPerNetPerDay Gratis-Renders über alle Konten.
+   */
+  freeMonthlyRenders: number;
+  freeRendersPerNetPerDay: number;
+  /** Tagesbudget (USD, UTC-Tag) für alle Gratis-Renders zusammen; erreicht → Gratis-Renders pausiert, Meldung an ADMIN_EMAILS. 0 = keine Gratis-Renders */
+  freeRenderDailyBudgetUsd: number;
+  /** Credits je Bildgröße (Gemini rechnet 1K/2K gleich ab, 4K teurer) */
+  renderCosts: Record<RenderSize, number>;
+  /** geschätzte Kosten je Bild beim Bilddienst (USD) – für das Tagesbudget */
+  renderCostUsd: Record<RenderSize, number>;
+  /** Cloudflare Turnstile bei der Registrierung: Site-Key (öffentlich) und Secret (nur Server); ohne Secret keine Prüfung */
+  turnstileSiteKey: string | null;
+  turnstileSecret: string | null;
+  /** neue Konten je Netz (IP bzw. IPv6-/64) und 24 h */
+  signupsPerNetPerDay: number;
+  /** zusätzliche Wegwerf-Mail-Domains (kommagetrennt, ergänzt die eingebaute Liste) */
+  extraDisposableDomains: string[];
   /** KI-Rendering über Google Gemini: Schlüssel (env oder .env.local, nie geloggt); leer → Funktion aus */
   geminiApiKey: string | null;
   /** Gemini-Bildmodell für Renderings */
@@ -142,6 +163,15 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
+    freeMonthlyRenders: Number(env.FREE_MONTHLY_RENDERS ?? readEnvLocal('FREE_MONTHLY_RENDERS') ?? 3),
+    freeRendersPerNetPerDay: Number(env.FREE_RENDERS_PER_NET_PER_DAY ?? 5),
+    freeRenderDailyBudgetUsd: Number(env.FREE_RENDER_DAILY_BUDGET_USD ?? readEnvLocal('FREE_RENDER_DAILY_BUDGET_USD') ?? 20),
+    renderCosts: { '1K': 3, '2K': 3, '4K': 6 },
+    renderCostUsd: { '1K': 0.134, '2K': 0.134, '4K': 0.24 },
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY || readEnvLocal('TURNSTILE_SITE_KEY') || null,
+    turnstileSecret: env.TURNSTILE_SECRET_KEY || readEnvLocal('TURNSTILE_SECRET_KEY') || null,
+    signupsPerNetPerDay: Number(env.SIGNUPS_PER_NET_PER_DAY ?? 3),
+    extraDisposableDomains: (env.DISPOSABLE_EMAIL_DOMAINS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     geminiApiKey: env.GEMINI_API_KEY || readEnvLocal('GEMINI_API_KEY') || null,
     geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-3-pro-image-preview',
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',

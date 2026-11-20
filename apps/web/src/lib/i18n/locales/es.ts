@@ -3394,6 +3394,26 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} pasillo(s) solo tienen acceso por un extremo (fondo de saco): prever una zona de giro al final.",
   "The ramp must start at a street, not at a neighbouring plot": "La rampa debe empezar en una calle, no en la parcela vecina",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "La rampa no empieza en una calle: el acceso cruzaría una parcela vecina. Colóquela automáticamente o muévala a un borde con calle.",
-  "two areas": "dos zonas"
+  "two areas": "dos zonas",
+  "Image size": "Tamaño de imagen",
+  "{size} · {credits} credits": "{size} · {credits} créditos",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Quedan {left} de {limit} renders gratuitos este mes · 1K con marca de agua",
+  "Upgrade for 2K/4K without watermark": "Mejora tu plan para 2K/4K sin marca de agua",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Los renders gratuitos están en pausa por hoy. Inténtalo mañana o mejora tu plan.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Las resoluciones mayores (2K, 4K) están disponibles en los planes de pago.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Has usado los renders gratuitos de este mes. Mejora tu plan para obtener más.",
+  "The free render limit for your network has been reached for today.": "Se ha alcanzado por hoy el límite de renders gratuitos para tu red.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Usa una dirección de correo permanente. Las direcciones desechables no se pueden usar en PLOTRA.",
+  "Please complete the security check.": "Completa la verificación de seguridad.",
+  "The security check failed. Please try again.": "La verificación de seguridad ha fallado. Inténtalo de nuevo.",
+  "The security check is not reachable right now. Please try again in a moment.": "La verificación de seguridad no está disponible en este momento. Inténtalo de nuevo en un momento.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "No se pudo cargar la verificación de seguridad. Comprueba tu conexión o desactiva los bloqueadores de contenido.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Hoy se han creado demasiadas cuentas desde tu red. Inténtalo de nuevo mañana.",
+  "Surroundings: Google 3D (photorealistic)": "Entorno: Google 3D (fotorrealista)",
+  "AI rendering is not set up on this server yet.": "El render con IA aún no está configurado en este servidor.",
+  "The image service took too long. Please try again.": "El servicio de imágenes tardó demasiado. Inténtalo de nuevo.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "El render con IA no está disponible ahora: la cuota del servicio de imágenes se ha agotado.",
+  "The image service is busy right now. Please try again in a minute.": "El servicio de imágenes está ocupado. Inténtalo de nuevo en un minuto.",
+  "The image service declined this request. Please change the notes and try again.": "El servicio de imágenes rechazó esta solicitud. Cambia las notas e inténtalo de nuevo."
 };
 export default dict;

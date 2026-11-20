@@ -23,6 +23,7 @@ export const qk = {
   invitations: ['invitations'] as const,
   shareLinks: ['share-links'] as const,
   renders: (evalId: string) => ['renders', evalId] as const,
+  renderQuota: () => ['renderQuota'] as const,
   sessions: ['sessions'] as const,
   plans: ['plans'] as const,
   subscriptions: ['subscriptions'] as const,

@@ -3394,6 +3394,26 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} körgång(ar) nås bara från ena änden (återvändsgränd): planera en vändyta i slutet.",
   "The ramp must start at a street, not at a neighbouring plot": "Rampen måste börja vid en gata, inte vid grannfastigheten",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "Rampen börjar inte vid en gata – infarten skulle gå över grannfastigheten. Placera den automatiskt eller flytta den till en gatukant.",
-  "two areas": "två zoner"
+  "two areas": "två zoner",
+  "Image size": "Bildstorlek",
+  "{size} · {credits} credits": "{size} · {credits} krediter",
+  "{left} of {limit} free renders left this month · 1K with watermark": "{left} av {limit} gratis renderingar kvar denna månad · 1K med vattenstämpel",
+  "Upgrade for 2K/4K without watermark": "Uppgradera för 2K/4K utan vattenstämpel",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Gratis renderingar är pausade för i dag. Försök igen i morgon eller uppgradera din plan.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Högre upplösningar (2K, 4K) finns i betalplanerna.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Du har använt månadens gratis renderingar. Uppgradera för fler renderingar.",
+  "The free render limit for your network has been reached for today.": "Gränsen för gratis renderingar från ditt nätverk är nådd för i dag.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Använd en permanent e-postadress. Engångsadresser kan inte användas för PLOTRA.",
+  "Please complete the security check.": "Slutför säkerhetskontrollen.",
+  "The security check failed. Please try again.": "Säkerhetskontrollen misslyckades. Försök igen.",
+  "The security check is not reachable right now. Please try again in a moment.": "Säkerhetskontrollen går inte att nå just nu. Försök igen om en stund.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "Säkerhetskontrollen kunde inte laddas. Kontrollera anslutningen eller stäng av innehållsblockerare.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "För många nya konton har skapats från ditt nätverk i dag. Försök igen i morgon.",
+  "Surroundings: Google 3D (photorealistic)": "Omgivning: Google 3D (fotorealistisk)",
+  "AI rendering is not set up on this server yet.": "AI-rendering är ännu inte konfigurerad på den här servern.",
+  "The image service took too long. Please try again.": "Bildtjänsten tog för lång tid. Försök igen.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "AI-rendering är inte tillgänglig just nu: bildtjänstens kvot är förbrukad.",
+  "The image service is busy right now. Please try again in a minute.": "Bildtjänsten är upptagen just nu. Försök igen om en minut.",
+  "The image service declined this request. Please change the notes and try again.": "Bildtjänsten avböjde begäran. Ändra anteckningarna och försök igen."
 };
 export default dict;

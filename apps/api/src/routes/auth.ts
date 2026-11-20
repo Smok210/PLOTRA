@@ -23,6 +23,8 @@ import { WORK_MODES } from '../lib/modes.js';
 import { lowercaseEmail, parse, sanitizedName, securePassword, sixDigit } from '../lib/validate.js';
 import { mails, sendMail } from '../lib/mail.js';
 import { freeCreditPeriod } from '../lib/credits.js';
+import { netHash } from '../lib/renderGuard.js';
+import { DISPOSABLE_MESSAGE, checkSignupsPerNet, isDisposableEmail, verifyTurnstile } from '../lib/signupGuard.js';
 
 const CODE_TTL_MS = 30 * 60_000;
 
@@ -81,13 +83,20 @@ export function authRouter(ctx: Ctx): Router {
     res.json({
       exists: !!u,
       isRegistered: !!u,
+      /** Wegwerf-Adresse: Registrierung wird abgelehnt (früh im Formular anzeigen) */
+      disposable: !u && isDisposableEmail(ctx, email),
       emailConfirmed: u ? u.email_confirmed === 1 : false,
       hasPassword: u ? !!u.password_hash : false,
       authProviders: u ? [{ provider: 'local' }] : [],
     });
   });
 
-  r.post('/auth/signup', (req, res) => {
+  /** öffentliche Einstellungen der Registrierung (Turnstile-Site-Key; ohne Schlüssel keine Prüfung) */
+  r.get('/auth/signup-config', (_req, res) => {
+    res.json({ turnstileSiteKey: ctx.cfg.turnstileSecret ? ctx.cfg.turnstileSiteKey : null });
+  });
+
+  r.post('/auth/signup', async (req, res) => {
     const body = parse(
       z.object({
         email: lowercaseEmail,
@@ -103,12 +112,19 @@ export function authRouter(ctx: Ctx): Router {
         utmParameters: z.record(z.string(), z.string()).optional(),
         /** Arbeitsmodus aus „Womit starten Sie?“ (Dok. 61 §3.2) */
         mode: z.enum(WORK_MODES).optional(),
+        /** Cloudflare-Turnstile-Token (Pflicht, wenn TURNSTILE_SECRET_KEY gesetzt ist) */
+        turnstileToken: z.string().max(4096).optional(),
       }),
       req.body,
     );
     if (!body.agreedToTermsAndPrivacyPolicy) {
       throw new HttpError(400, 'You must agree to the terms of use and the privacy policy');
     }
+    // Schutz gegen massenhaft angelegte Gratiskonten (Dok. 64): Wegwerf-Adressen, Konten je Netz, Turnstile
+    if (isDisposableEmail(ctx, body.email)) throw new HttpError(400, DISPOSABLE_MESSAGE, { reason: 'DISPOSABLE_EMAIL' });
+    const net = netHash(ctx, req.ip);
+    checkSignupsPerNet(ctx, net);
+    await verifyTurnstile(ctx, body.turnstileToken, req.ip);
     if (getUserByEmail(ctx, body.email)) throw new HttpError(409, 'A user with this email already exists');
     const id = objectId();
     const code = sixDigitCode();
@@ -116,8 +132,8 @@ export function authRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `INSERT INTO users (id, email, password_hash, first_name, last_name, country, phone, utm_parameters, email_confirmed,
-          email_code, email_code_expires_at, settings, marketing_consent, credits_free, credits_free_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          email_code, email_code_expires_at, settings, marketing_consent, credits_free, credits_free_day, signup_net, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -139,6 +155,7 @@ export function authRouter(ctx: Ctx): Router {
         }),
         ctx.cfg.freeMonthlyCredits,
         freeCreditPeriod(),
+        net,
         now,
         now,
       );

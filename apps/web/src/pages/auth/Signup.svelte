@@ -84,6 +84,52 @@
   let loading = $state(false);
   let confirm = $state('');
 
+  // Cloudflare Turnstile vor „Konto erstellen“ (nur wenn der Server einen Site-Key meldet; Dok. 64)
+  let turnstileSiteKey = $state<string | null>(null);
+  let turnstileToken = $state('');
+  let turnstileEl = $state<HTMLDivElement | null>(null);
+  let turnstileWidget: string | null = null;
+  type TurnstileApi = { render: (el: HTMLElement, o: Record<string, unknown>) => string; reset: (id?: string) => void; remove: (id: string) => void };
+  const turnstile = () => (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+  authApi
+    .signupConfig()
+    .then((c) => (turnstileSiteKey = c.turnstileSiteKey))
+    .catch(() => undefined);
+  function loadTurnstile(): Promise<void> {
+    if (turnstile()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      el.async = true;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error('turnstile'));
+      document.head.appendChild(el);
+    });
+  }
+  $effect(() => {
+    if (step !== 'intent' || !turnstileSiteKey || !turnstileEl) return;
+    const el = turnstileEl;
+    let cancelled = false;
+    loadTurnstile()
+      .then(() => {
+        if (cancelled || !turnstile()) return;
+        turnstileWidget = turnstile()!.render(el, {
+          sitekey: turnstileSiteKey,
+          callback: (tok: string) => (turnstileToken = tok),
+          'expired-callback': () => (turnstileToken = ''),
+          'error-callback': () => (turnstileToken = ''),
+          theme: 'light'
+        });
+      })
+      .catch(() => (error = t('The security check could not be loaded. Please check your connection or disable content blockers.')));
+    return () => {
+      cancelled = true;
+      if (turnstileWidget) turnstile()?.remove(turnstileWidget);
+      turnstileWidget = null;
+      turnstileToken = '';
+    };
+  });
+
   async function next(e?: Event) {
     e?.preventDefault();
     error = null;
@@ -93,6 +139,9 @@
         case '': {
           if (!isEmail(s.email)) throw new Error(t('Please enter a valid email.'));
           s.email = s.email.trim().toLowerCase();
+          // Wegwerf-Adressen früh ablehnen (der Server prüft beim Anlegen noch einmal)
+          const check = await authApi.validateEmail(s.email).catch(() => null);
+          if (check?.disposable) throw new Error(t('Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.'));
           navigate('/signup/password');
           break;
         }
@@ -118,7 +167,9 @@
             navigate('/signup/password');
             throw new Error(t('Please set your password again.'));
           }
-          await authApi.signup({
+          if (turnstileSiteKey && !turnstileToken) throw new Error(t('Please complete the security check.'));
+          await authApi
+            .signup({
             email: s.email,
             password: s.password,
             firstName: s.firstName,
@@ -128,8 +179,15 @@
             addToNewsletter: s.addToNewsletter,
             personalizedEmailsOptIn: s.personalizedEmailsOptIn,
             partnerOptIn: false,
-            mode
-          });
+            mode,
+            turnstileToken: turnstileToken || undefined
+          })
+            .catch((e) => {
+              // Token ist nur einmal gültig – nach einem Fehler neu ausstellen lassen
+              turnstileToken = '';
+              if (turnstileWidget) turnstile()?.reset(turnstileWidget);
+              throw e;
+            });
           navigate('/signup/confirm-email');
           break;
         }
@@ -237,6 +295,7 @@
       </Checkbox>
       <Checkbox bind:checked={s.addToNewsletter} label={t('I want to receive updates and news from PLOTRA')} />
       <Checkbox bind:checked={s.personalizedEmailsOptIn} label={t('I agree to receive personalized emails based on my usage')} />
+      {#if turnstileSiteKey}<div class="turnstile" bind:this={turnstileEl}></div>{/if}
     {/if}
     {#if error}<div class="field-error" role="alert">{error}</div>{/if}
     <Button type="submit" variant="primary" stretch {loading}>{step === 'intent' ? t('Create account') : step === 'confirm-email' ? t('Confirm email') : t('Continue')}</Button>
@@ -257,6 +316,9 @@
   .options {
     display: grid;
     gap: 0.5rem;
+  }
+  .turnstile {
+    min-height: 65px;
   }
   /* Wahlfelder: Haarlinie, gewählt = Auswahlkante violett mit Fliederhauch */
   .option-box {

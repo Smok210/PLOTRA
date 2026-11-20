@@ -3394,6 +3394,26 @@ const dict: Record<string, string> = {
   "{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.": "{n} allée(s) ne sont accessibles que d’un côté (impasse) : prévoir une aire de retournement au bout.",
   "The ramp must start at a street, not at a neighbouring plot": "La rampe doit partir d’une rue, pas de la parcelle voisine",
   "The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.": "La rampe ne part pas d’une rue : l’accès traverserait une parcelle voisine. Placez-la automatiquement ou déplacez-la vers un bord sur rue.",
-  "two areas": "deux zones"
+  "two areas": "deux zones",
+  "Surroundings: Google 3D (photorealistic)": "Environnement : Google 3D (photoréaliste)",
+  "AI rendering is not set up on this server yet.": "Le rendu IA n'est pas encore configuré sur ce serveur.",
+  "The image service took too long. Please try again.": "Le service d'images a mis trop de temps. Veuillez réessayer.",
+  "AI rendering is currently unavailable: the image service quota is used up.": "Le rendu IA est actuellement indisponible : le quota du service d'images est épuisé.",
+  "The image service is busy right now. Please try again in a minute.": "Le service d'images est occupé. Veuillez réessayer dans une minute.",
+  "The image service declined this request. Please change the notes and try again.": "Le service d'images a refusé cette demande. Modifiez les notes et réessayez.",
+  "Image size": "Taille de l'image",
+  "{size} · {credits} credits": "{size} · {credits} crédits",
+  "{left} of {limit} free renders left this month · 1K with watermark": "Encore {left} sur {limit} rendus gratuits ce mois-ci · 1K avec filigrane",
+  "Upgrade for 2K/4K without watermark": "Passer à une offre payante pour 2K/4K sans filigrane",
+  "Free renders are paused for today. Please try again tomorrow or upgrade your plan.": "Les rendus gratuits sont suspendus pour aujourd'hui. Réessayez demain ou changez d'offre.",
+  "Higher resolutions (2K, 4K) are available in paid plans.": "Les résolutions supérieures (2K, 4K) sont disponibles dans les offres payantes.",
+  "You have used the free renders for this month. Upgrade for more renders.": "Vous avez utilisé les rendus gratuits de ce mois. Passez à une offre payante pour en obtenir davantage.",
+  "The free render limit for your network has been reached for today.": "La limite de rendus gratuits pour votre réseau est atteinte pour aujourd'hui.",
+  "Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.": "Veuillez utiliser une adresse e-mail permanente. Les adresses jetables ne peuvent pas être utilisées pour PLOTRA.",
+  "Please complete the security check.": "Veuillez effectuer la vérification de sécurité.",
+  "The security check failed. Please try again.": "La vérification de sécurité a échoué. Veuillez réessayer.",
+  "The security check is not reachable right now. Please try again in a moment.": "La vérification de sécurité est momentanément inaccessible. Veuillez réessayer dans un instant.",
+  "The security check could not be loaded. Please check your connection or disable content blockers.": "La vérification de sécurité n'a pas pu être chargée. Vérifiez votre connexion ou désactivez les bloqueurs de contenu.",
+  "Too many new accounts from your network today. Please try again tomorrow.": "Trop de nouveaux comptes ont été créés depuis votre réseau aujourd'hui. Veuillez réessayer demain."
 };
 export default dict;
