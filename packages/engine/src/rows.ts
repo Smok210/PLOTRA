@@ -22,6 +22,8 @@ import { laubengangFor } from './typologies.js';
 
 /** Mindestlänge einer Zonenseite, zu der eine Schar parallel gelegt wird */
 export const ROW_MIN_SIDE = 20;
+/** kürzeste Zeile einer Schar (m) */
+export const ROW_MIN_LENGTH = 16;
 /** mittlere Zeilenlänge einer Schar, mindestens (zwei Mindestabschnitte) */
 export const ROW_MIN_MEAN = 2 * PLAN.minBlock;
 /** Zuschläge auf den Mindestabstand der Fassaden */
@@ -116,7 +118,9 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
   if (zone.length < 3) return [];
   const lg = laubengangFor(w, opts.inputs.laubengang);
   const segOpts = { laubengang: lg, north: opts.north };
-  const minLen = PLAN.minBlock;
+  // 16 m statt des Mindestabschnitts 15 m: Zeilen von 14,5–15,1 m planen oft nicht („Bad 0 m²“, Grundriss-Prüfung
+  // 21.11.2026), und die volle Länge bis zum Rand erzeugt solche Reststücke häufiger
+  const minLen = ROW_MIN_LENGTH;
 
   // Zeilen je (Richtung, Lage s) zwischenspeichern: verschiedene Abstände/Versätze treffen oft dieselbe Lage
   const cache = new Map<string, LayoutBuilding[]>();
