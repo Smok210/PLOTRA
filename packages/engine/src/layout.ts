@@ -342,9 +342,9 @@ interface Topology {
 function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): Topology[] {
   const n = ctx.n;
   const out: Topology[] = [];
-  // L/U corners: 80–110°. Spitze Ecken (< 80°) bekommt der Grundriss-Generator nicht geteilt (Mickten 20.11.2026:
-  // L mit 77°-Ecke ohne Teilung; vgl. Trapezkern 14.11.) – dort entstehen zwei Zeilen statt eines L.
-  const canJoin = ctx.angles.map((a) => a >= 80 && a <= 110);
+  // L/U corners: 70–110°. Spitze Ecken bis 70° teilt und plant der Grundriss-Generator seit 21.11.2026 (Schenkelzuschlag
+  // segmentation.ts acuteLegExtra, Rückdrehen bis 21° in host/skew.ts); vorher ab 80° (Mickten 20.11.2026: L mit 77°-Ecke ohne Teilung).
+  const canJoin = ctx.angles.map((a) => a >= 70 && a <= 110);
   const pointOk = ctx.angles.map((a) => allowPoint && a >= 60 && a <= 135);
   const restricted = n > 5;
   if (n > 12) {

@@ -188,7 +188,7 @@ describe('Selbstblockade des Generators', () => {
 describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knicke an der Nachbarkante', () => {
   // Dreieck mit Straßen im Westen und Süden; die Schräge zum Nachbarn hat zwei kurze Knicke (9,5 m und 6,6 m), die beim
   // Einrücken verschwinden. Vorher galt dann der ganze Ring als ungültig → nur Punkthäuser + „passt nicht“. Die
-  // Straßenecke hat 77°: dort kein L (Grundrisse an spitzen Ecken nicht teilbar), sondern zwei Zeilen.
+  // Straßenecke hat 77°: seit 21.11.2026 ein L (Grundriss-Seite: floorplan test/integration/spitzeEcke.test.ts).
   const Z: V[] = [{ x: -27.107, y: 34.319 }, { x: -37.224, y: -10.967 }, { x: -42.533, y: -34.319 }, { x: 42.533, y: -34.314 }, { x: 36.225, y: -27.237 }, { x: 16.581, y: -3.075 }, { x: -22.091, y: 29.995 }];
   const zone = () => {
     const z = makeZone(Z, 18.12, 'mickten', { x: -7.33, y: 10.835 });
@@ -202,10 +202,18 @@ describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knic
     return { r, bs: r.plotraObjects.filter((o): o is Building => o.type === 'building'), msgs: r.messages.map((m) => m.message) };
   };
 
-  it('nur L: die Straßenecke hat 77° – zu spitz für einen teilbaren Eckgrundriss, also Zeilen mit Meldung statt eines spitzen L', () => {
-    const { bs } = gen({ lShapedBuildings: true });
-    expect(bs.length).toBeGreaterThan(0);
-    for (const b of bs) expect((b.footprint as { points: V[] }).points.length).toBe(2);
+  it('nur L: L an der 77°-Straßenecke, Eckabschnitt mit Schenkelzuschlag und eigener Eckteilung (spitze Ecken seit 21.11.2026)', () => {
+    for (const laubengang of [true, false]) {
+      const { bs } = gen({ lShapedBuildings: true, laubengang });
+      const l = bs.find((b) => (b.footprint as { points: V[] }).points.length === 3);
+      expect(l, `L (Laubengang ${laubengang})`).toBeTruthy();
+      const blocks = (l!.detailing as { blocks: { centerline: V[]; teilung?: { fields: { unitType: string; rects: V[][] }[] } }[] }).blocks;
+      for (const bl of blocks) expect(bl.teilung, 'Abschnitt ohne Teilung').toBeTruthy();
+      const corner = blocks.find((bl) => bl.centerline.length === 3)!;
+      expect(corner).toBeTruthy();
+      // Spänner: keine Rückfall-Teilung mit Zwergfeld (vorher 2-Zi-Feld mit 35 m², das Eckmodul war rechtwinklig gerechnet zu kurz)
+      if (!laubengang) for (const f of corner.teilung!.fields) if (f.unitType !== 'Studio') expect(f.rects.reduce((s, r) => s + polygonArea(r), 0)).toBeGreaterThan(45);
+    }
   });
 
   it('nur Zeilen: Zeilen statt Punkthäuser, keine Meldung', () => {

@@ -358,12 +358,17 @@ describe('splitObliqueCorners', () => {
       expect(r.parts[0]!.skew).toHaveLength(1);
       expect(r.parts[0]!.approximated).toBe(false);
     }
-    // 70° (20° daneben) wird weiterhin geteilt
+    // 70° (20° daneben, seit 21.11.2026 ≤ MAX_SKEW_DEG 21°) wird ebenfalls rechtwinklig geplant und zurückgedreht
     const a70 = (70 * Math.PI) / 180;
     const b70 = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a70), y: 24 * Math.sin(a70) }], { width: 12.5 });
     const r70 = blockToGenInputs(b70, SN);
-    expect(r70.ok && r70.split).toBe(true);
-    if (r70.ok) for (const p of r70.parts) expect(p.approximated).toBe(false);
+    expect(r70.ok && !r70.split && r70.skewed).toBe(true);
+    // 65° (25° daneben) wird weiterhin geteilt
+    const a65 = (65 * Math.PI) / 180;
+    const b65 = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a65), y: 24 * Math.sin(a65) }], { width: 12.5 });
+    const r65 = blockToGenInputs(b65, SN);
+    expect(r65.ok && r65.split).toBe(true);
+    if (r65.ok) for (const p of r65.parts) expect(p.approximated).toBe(false);
   });
   it('rechtwinklige Ecke bleibt ein Winkel und gilt nicht als geteilt', () => {
     const b = block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }]);

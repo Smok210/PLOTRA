@@ -1,5 +1,5 @@
 /**
- * Leicht schiefe Ecken (1°–12° neben 90°): kein Teilen, sondern rechtwinklig planen und zurückdrehen (Trapezwohnung).
+ * Leicht schiefe Ecken (1°–21° neben 90°, bis 21.11.2026 1°–12°): kein Teilen, sondern rechtwinklig planen und zurückdrehen (Trapezwohnung).
  * - synthetischer L-Block 96° und 84° (Schenkel je 24 m, Tiefe 12,5 m, ohne Teilung; der 90°-L mit 30 m / 12,3 m findet im Generator ohnehin keinen Plan): 1 Teil, skewed, Plan, sicher, Fläche
  * - echte Staging-Blöcke 0, 1, 5 (≈ 96°, mit Teilung der Engine): nicht geteilt, kein Absturz, keine SKEW-UNSAFE-
  *   Verletzung bei Ergebnissen, Keil geschlossen (keine Lücke > 0,05 m² zwischen Plan und Blockpolygon im Eckbereich)
@@ -195,8 +195,8 @@ describe('synthetischer L-Block mit schiefer Ecke', () => {
     expect(resultToDTO(none, IDENTITY_FRAME, { buildingId: 't', blockIndex: 0, attribution: null }).notice_de ?? '').toContain('SKEW-UNSAFE');
   }, 600_000);
 
-  it('Winkel über 12° wird weiterhin geteilt', () => {
-    const g = blockToGenInputs(lBlock(110), project);
+  it('Winkel über 21° wird weiterhin geteilt', () => {
+    const g = blockToGenInputs(lBlock(115), project);
     expect(g.ok).toBe(true);
     if (g.ok) {
       expect(g.split).toBe(true);

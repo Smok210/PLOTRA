@@ -19,7 +19,10 @@ import type { Teilung } from './teilung';
 import { clipIntersection, polygonArea } from '@/geom';
 
 /** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
-export const MAX_SKEW_DEG = 12;
+/* 12 → 21 (21.11.2026, Mickten 323/5, Straßenecke 77°): mit dem Schenkelzuschlag spitzer Ecken (Engine segmentation.ts) planen
+ * L-Ecken von 70–80° rechtwinklig gerechnet und zurückgedreht; geteilt (splitObliqueCorners) blieb ihr Eckabschnitt ohne Grundriss
+ * (Laubengang: A-16, Spänner: Eckfeld zu klein). 21 statt 20, damit genau 70° nicht an der Rundung scheitert. */
+export const MAX_SKEW_DEG = 21;
 /** wie oft die Lagenwahl ohne zu stark verlierende Ausgleichsräume neu gesucht wird */
 const SKEW_RECUT = 4;
 /** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */

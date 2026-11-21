@@ -163,7 +163,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   behält ein Arm die Hofgalerie (LG-2); ohne zulässige Belegung bleibt die Galerieseite der Segmentierung. Prüfung „eine
  *   Galerieseite je Schenkel“ (teilungCheck.ts galleryLegConflicts, Regel LG-1). Ab 11 m unverändert.
  */
-export const TEILUNG_REVISION = 17;
+/* 18 (21.11.2026, Zweig wt/spitz): spitze Ecken bis 70° (Mickten 323/5, Straßenecke 77°) – Spänner-Eckmodule an spitzen Ecken mit
+ *   Schenkelzuschlag (segmentation.ts acuteLegExtra), schiefe Eckteilung bis 21° neben 90° (vorher 12°) und Prüfung „rechtwinklig genug“
+ *   in der rektifizierten Fassung (vorher fielen Ecken unter 78,5° auf die alte Teilung zurück).
+ */
+export const TEILUNG_REVISION = 18;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -1483,7 +1487,7 @@ function layoutCornerLegacy(
  * building.ts eine andere Variante vorzieht. `types` = Typ je Kachel nach Fläche (Regel B).
  */
 /**
- * Schiefer Eckknick (1–12° neben 90°): der Generator plant ihn rechtwinklig (host/skew.ts: Schenkel B um −Δ um den Knick K
+ * Schiefer Eckknick (1–21° neben 90°, bis 21.11.2026 12°): der Generator plant ihn rechtwinklig (host/skew.ts: Schenkel B um −Δ um den Knick K
  * gedreht und um c = h·tan|Δ| zum Knick verschoben, Teilung des Schenkels B entsprechend gedreht, danach zurück). Die
  * Eckteilung wird deshalb im rektifizierten Rahmen gebildet (`strips` = Streifen der rektifizierten Mittellinie) und
  * für den Generator als Urbild unter dieser Rektifizierung geschrieben (`preimage`), sodass sie dort exakt achsparallel ankommt.
@@ -1506,7 +1510,8 @@ export interface CornerSkew {
   strips: Strip[];
 }
 const SKEW_MIN_DEG = 1;
-const SKEW_MAX_DEG = 12;
+/** bis 21° neben 90°: L-Ecken ab 70° (layout.ts canJoin) – 21 statt 20, damit genau 70° nicht an der Rundung scheitert */
+const SKEW_MAX_DEG = 21;
 const SKEW_TOL = 0.05;
 
 function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
@@ -1608,10 +1613,11 @@ function layoutCorner(
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
-  const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
-  if (Math.abs(dot) > 0.2) return null;
   // Geometrie der Teilung: bei schiefem Knick die rektifizierte Fassung (r0/r1), sonst die echten Streifen
   const [r0, r1] = skew && skew.strips.length === 2 ? skew.strips : [s0, s1];
+  // rechtwinklig genug? Bei schiefem Knick zählt die rektifizierte Fassung (vorher die echte: Ecken unter 78,5° fielen auf die
+  // alte Teilung zurück, Mickten 20.11.2026 – 77°-Ecke mit einer 2-Zi in 35 m²)
+  if (Math.abs(r0.dir.x * r1.dir.x + r0.dir.y * r1.dir.y) > 0.2) return null;
   const ds = s0.len - r0.len;
   // Tiefe je Schenkel: das Eckquadrat ist so lang wie der zweite Schenkel tief; der zweite Arm liegt in seinem Strip bei [b0, b1]
   const xs = r0.len - r1.w;

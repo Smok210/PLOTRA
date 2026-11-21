@@ -63,6 +63,33 @@ export const LG_CORNER_LEG_MAX = 28;
  */
 export const LG_CORNER_LEG_SKEW = 1;
 /**
+ * Zuschlag je Schenkel einer spitzen Spänner-Ecke (Mickten 20.11.2026, Straßenecke 77°). Der Grundriss-Generator plant die Ecke
+ * rechtwinklig mit der echten Innenecke als Drehpunkt (host/skew.ts); die Innenfassaden beider Schenkel sind dort h·tan(φ/2) statt
+ * h lang vom Knick entfernt (φ = Drehung der Mittellinie, h = halbe Tiefe). Ohne Zuschlag war das Eckmodul mit 11,35-m-Schenkeln
+ * rechtwinklig gerechnet um je 1,7 m zu kurz: der zweite Arm hatte 3,2 m statt 4,85 m und die Eckteilung fiel auf die alte Teilung
+ * mit einer 2-Zi-Wohnung in 35 m² zurück. Die Längenfenster der Schenkel (cornerLegMaxFirst/Second, gemessen an rechtwinkligen
+ * Ecken) gelten für den wirksamen Schenkel = Schenkel − Zuschlag. 0 an rechtwinkligen und stumpfen Ecken.
+ */
+export function acuteLegExtra(d0: V, d1: V, width: number): number {
+  return acuteLegExtras(d0, d1, width, width)[0];
+}
+/**
+ * acuteLegExtra für verschieden tiefe Schenkel (Tiefe davor wA, danach wB): die Innenecke liegt auf dem Schenkel davor
+ * hB/sin θ + hA/tan θ vor dem Knick (θ = Innenwinkel; rechtwinklig hB), auf dem danach hA/sin θ + hB/tan θ dahinter (rechtwinklig hA).
+ * Zuschlag = Mehrlänge gegenüber dem rechten Winkel, je Schenkel [davor, danach].
+ */
+export function acuteLegExtras(d0: V, d1: V, wA: number, wB: number): [number, number] {
+  const turn = Math.acos(Math.max(-1, Math.min(1, d0.x * d1.x + d0.y * d1.y)));
+  if (turn <= Math.PI / 2 + 1e-6 || turn >= (3 * Math.PI) / 4) return [0, 0];
+  const th = Math.PI - turn;
+  const hA = wA / 2;
+  const hB = wB / 2;
+  const r = (x: number): number => Math.round(Math.max(0, x) * 1000) / 1000;
+  return [r(hB / Math.sin(th) + hA / Math.tan(th) - hB), r(hA / Math.sin(th) + hB / Math.tan(th) - hA)];
+}
+/** acuteLegExtra an der Ecke einer Mittellinie mit drei Punkten (Eckabschnitt) */
+export const acuteLegExtraOf = (cl: readonly V[], width: number): number => (cl.length === 3 ? acuteLegExtra(norm(sub(cl[1]!, cl[0]!)), norm(sub(cl[2]!, cl[1]!)), width) : 0);
+/**
  * Gewichte der Galerieseite (Regel LG-7): Wohnräume an der Straße (Lärm) und Wohnräume nach Norden (Besonnung).
  * Abwägung Lärm vor Besonnung (Stand 15.11.2026, offen zur Entscheidung durch den Nutzer): am Südflügel eines geschlossenen
  * Blockrands liegt die Galerie damit an der Straße (Süden), Wohnen und Schlafen der einseitig orientierten Laubengangwohnungen gehen
@@ -263,8 +290,9 @@ export const spaennerLegMaxFirst = (w: number): number => (w <= 11.6 ? 13.5 : co
 /** Spänner-Eckabschnitt mit Schenkeln, die der Generator plant (erster Schenkel = erstes Stück der Mittellinie) */
 export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean {
   if (cl.length < 3) return true;
-  const a = dist(cl[0]!, cl[1]!);
-  const b = dist(cl[1]!, cl[2]!);
+  const ex = acuteLegExtraOf(cl, width);
+  const a = dist(cl[0]!, cl[1]!) - ex;
+  const b = dist(cl[1]!, cl[2]!) - ex;
   return a <= spaennerLegMaxFirst(width) + 1e-6 && b <= cornerLegMaxSecond(width, a) + 1e-6;
 }
 
@@ -435,6 +463,10 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
   };
   /** Sollschenkel an Ecke v (Regel LG-2e: schiefe Laubengang-Ecken länger) */
   const legAt = (v: number): number => (lgCorner && skewOf(v) > LG_BUTT_MAX_DEG + 1e-6 ? leg + LG_CORNER_LEG_SKEW : leg);
+  /** Zuschlag je Schenkel an Ecke v (spitze Spänner-Ecke, acuteLegExtra); die Verteilung unten rechnet mit wirksamen Längen */
+  const acuteEx = new Array<number>(sides).fill(0);
+  if (!generic) for (let v = closed ? 0 : 1; v < sides; v++) if (!butt[v]) acuteEx[v] = acuteLegExtra(dirs[(v - 1 + sides) % sides], dirs[v], width);
+  const lensEff = lens.map((l, k) => l - ((closed || k > 0) ? acuteEx[k] : 0) - ((closed || k < sides - 1) ? acuteEx[(k + 1) % sides] : 0));
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -451,7 +483,7 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     // Außenecke (halbe Tiefe über den Eckpunkt hinaus)
     legStart[k] = cs ? (butt[k] ? buttStart(k) : legAt(k)) : 0;
     legEnd[k] = ce ? (butt[(k + 1) % sides] ? buttEnd(k) : legAt(k + 1)) : 0;
-    let r = lens[k] - legStart[k] - legEnd[k];
+    let r = lensEff[k] - legStart[k] - legEnd[k];
     // Stoß an einem Ende, Spänner-Ecke am anderen (Regel LG-2d): reicht der Arm erst mit einem kürzeren Eckschenkel (bis legMin), gibt
     // die Ecke her (Leipziger Zone bei 11,5 m: 31-m-Seite, Arm 13,9 m mit 11,35-m-Schenkel, 14,75 m mit 10,5 m)
     if (lgButt && !lgCorner && cs && ce && butt[k] !== butt[(k + 1) % sides] && r < buttMinArm - 1e-6 && r + leg - legMin >= buttMinArm - 1e-6) {
@@ -631,6 +663,11 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
         legStart[v] = best[1];
       }
     }
+  }
+  // wirksame → echte Schenkellängen (spitze Spänner-Ecken, acuteLegExtra)
+  for (let k = 0; k < sides; k++) {
+    if (closed || k > 0) legStart[k] += acuteEx[k];
+    if (closed || k < sides - 1) legEnd[k] += acuteEx[(k + 1) % sides];
   }
 
   const blocks: SegBlock[] = [];
@@ -817,7 +854,20 @@ function segmentRunPerSide(
     const isCorner = closed ? true : v > 0 && v < sides;
     return isCorner ? (wOf(vv - 1) - wOf(vv)) / 2 : 0;
   });
-  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1]);
+  // spitze Spänner-Ecken (acuteLegExtras): Zuschlag je Schenkel, wie delta erst beim Bilden der Blöcke angebracht
+  const exIn = new Array<number>(sides + 1).fill(0);
+  const exOut = new Array<number>(sides + 1).fill(0);
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    if (genCorner(v)) continue;
+    const [a, b] = acuteLegExtras(dirs[(v - 1 + sides) % sides], dirs[v], wOf(v - 1), wOf(v));
+    exIn[v] = a;
+    exOut[v] = b;
+  }
+  if (closed) {
+    exIn[sides] = exIn[0];
+    exOut[sides] = exOut[0];
+  }
+  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1] - exOut[k] - exIn[k + 1]);
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -1038,6 +1088,10 @@ function segmentRunPerSide(
     if (!(closed || (v > 0 && v < sides)) || Math.abs(delta[v]) < 1e-9) continue;
     legEnd[(v - 1 + sides) % sides] -= delta[v];
     legStart[v] += delta[v];
+  }
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    legEnd[(v - 1 + sides) % sides] += exIn[v];
+    legStart[v] += exOut[v];
   }
   const blocks: SegBlock[] = [];
   let cornerToggle = 0;
