@@ -19,5 +19,20 @@
   "Length": "Länge",
   "Park": "Park",
   "Click to plant a tree. {esc} to stop.": "Klicken setzt einen Baum. {esc} beendet.",
-  "Click to plant a tree. Esc to stop.": "Klicken setzt einen Baum. Esc beendet."
+  "Click to plant a tree. Esc to stop.": "Klicken setzt einen Baum. Esc beendet.",
+  "Outdoor spaces": "Außenanlagen",
+  "Plan outdoor spaces automatically": "Außenanlagen automatisch planen",
+  "Green strip, entrance paths, a path around the buildings, courtyard paths and trees follow the buildings automatically.": "Grünstreifen, Eingangswege, ein Weg um die Gebäude, Hofwege und Bäume folgen den Gebäuden automatisch.",
+  "Courtyard": "Hof",
+  "Courtyard with paths": "Hof mit Wegen",
+  "Courtyard all green": "Hof ganz grün",
+  "Green strip at the facade": "Grünstreifen an der Fassade",
+  "Path around the buildings": "Weg um die Gebäude",
+  "Entrance paths": "Eingangswege",
+  "Courtyard paths": "Hofwege",
+  "Area per tree": "Fläche je Baum",
+  "New layout": "Neu anordnen",
+  "Green area": "Grünfläche",
+  "Paved area": "Befestigte Fläche",
+  "No buildings on this plot yet.": "Auf diesem Grundstück stehen noch keine Gebäude."
 }

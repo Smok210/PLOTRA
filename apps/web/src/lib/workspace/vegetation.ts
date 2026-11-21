@@ -4,6 +4,7 @@
 // hineinwandert (wie Spacios Außenanlagen, die der Gebäudeform folgen).
 import type { ParkObject, PlotraObject, Point2, TreeObject, TreeRowObject } from '../types';
 import { footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
+import { outdoorPlans } from './outdoor';
 
 /** Baum für die Darstellung: Standort, Höhe, Kronendurchmesser, Objekt-id (Auswahl) */
 export interface PlacedTree {
@@ -226,12 +227,17 @@ export function rowTrees(o: TreeRowObject): PlacedTree[] {
   return pointsAlong(line, s.spacing).map((pos) => ({ pos, h: s.height, crown: crownFor(s.height), id: o.id }));
 }
 
-/** alle Bäume des Szenarios: Generator-Bäume, Einzelbäume, Baumreihen und Parks */
+/** alle Bäume des Szenarios: Generator-Bäume, Einzelbäume, Baumreihen, Parks und Hofbäume der Außenanlagen */
 export function scenarioTrees(objects: PlotraObject[], opts: { hiddenTypes?: Set<string> } = {}): PlacedTree[] {
   const out: PlacedTree[] = [];
   let obstacles: Point2[][] | null = null;
+  // Außenanlagen ersetzen die Generator-Bäume auf ihrem Grundstück (gepflanzte Einzelbäume bleiben)
+  const plans = opts.hiddenTypes?.has('tree') ? [] : outdoorPlans(objects);
+  for (const p of plans) out.push(...p.trees);
+  const replaced = (q: Point2) => plans.some((p) => pointInPolygon(q, p.plot));
   for (const o of objects) {
     if (o.properties?.isVisible === false || opts.hiddenTypes?.has(o.type)) continue;
+    if (o.type === 'tree' && !o.properties.planted && plans.length && replaced(o.transformation.position)) continue;
     if (o.type === 'tree') {
       const s = treeSettings(o);
       out.push({ pos: o.transformation.position, h: s.height, crown: s.crown, id: o.id });

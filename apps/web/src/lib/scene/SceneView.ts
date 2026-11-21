@@ -14,6 +14,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
 import { scenarioTrees, type PlacedTree } from '../workspace/vegetation';
+import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
@@ -65,8 +66,15 @@ export const COLORS = {
   /** ground parking surface */
   asphalt: 0x5c706c,
   road: 0x2a4a45,
-  park: 0xcfe2c3,
-  parkLine: 0x6fa27c,
+  /**
+   * Grünräume in PLOTRA-Farben (Nutzer 21.11.2026: die warmen Gelbgrüns wirkten fremd): dieselben Stufen wie die Karte
+   * (mapPalette: Parks green-150, Wege weiß) – Park und Rasen der Außenanlagen green-150, Parkkante green-300,
+   * Wegebelag weiß wie die Wege der Grundkarte; die Bäume (green-200) heben sich durch ihre Schattierung ab.
+   */
+  park: 0xd2e7e0,
+  outdoorGreen: 0xd2e7e0,
+  outdoorPaved: 0xffffff,
+  parkLine: 0x8fc4b5,
   /** Fang- und Ausrichtungshilfen: ein UI-Zustand, also Violett (17.11.; vorher Rot, das nur für Fehler steht) */
   guide: 0x5b4ba3,
   /**
@@ -1775,6 +1783,7 @@ export class SceneView {
   private scenarioTreeMesh: THREE.InstancedMesh | null = null;
   /** Park-Verteilung hängt an allen Objekten (Ausweichen): nur neu rechnen, wenn sich die Objektliste ändert */
   private treeCache: { objects: PlotraObject[]; hidden: string; trees: PlacedTree[] } | null = null;
+  private outdoorPlotIds = new Set<string>();
   /** Vorschau der Bäume beim Zeichnen (Vegetation) */
   private vegPreview = new THREE.Group();
   setVegetationPreview(list: PlacedTree[]) {
@@ -1831,6 +1840,8 @@ export class SceneView {
     this.objectGroups.clear();
     this.hovered = null;
     const fnColor = new Map(opts.functions.map((f) => [f.id, f.color]));
+    // Grundstücke mit Außenanlage: Zonenfüllung zurücknehmen, sonst färbt das Violett den Rasen graublau
+    this.outdoorPlotIds = new Set(outdoorPlans(objects).filter((p) => p.stats.buildingArea > 0).map((p) => p.plotId));
     for (const o of objects) {
       if (o.properties?.isVisible === false) continue;
       if (opts.hiddenTypes?.has(o.type)) continue;
@@ -1855,6 +1866,7 @@ export class SceneView {
     const hiddenKey = [...(opts.hiddenTypes ?? [])].sort().join(',');
     if (this.treeCache?.objects !== objects || this.treeCache.hidden !== hiddenKey) this.treeCache = { objects, hidden: hiddenKey, trees: scenarioTrees(objects, { hiddenTypes: opts.hiddenTypes }) };
     const trees = this.treeCache.trees;
+    this.addOutdoor(objects);
     if (trees.length) this.objects.add(this.treeInstances(trees, 'tree', { selectedId: opts.selectedId, hoverId: opts.hoverId, seed: (i) => `${trees[i].id}:${Math.round(trees[i].pos.x * 10)},${Math.round(trees[i].pos.y * 10)}` }));
     if (this.undergroundOn) {
       this.buildGarages(objects);
@@ -2565,6 +2577,41 @@ export class SceneView {
     this.applyBuildingLineState(grp, sel, hov);
   }
 
+  /**
+   * Außenanlagen (outdoor.ts): Grün und befestigte Flächen als Bodenbemalung unter Zonen, Parks und Stellplätzen.
+   * Nicht anwählbar (keine objectId) – ein Klick trifft die Zone darunter, deren Panel die Einstellungen trägt.
+   */
+  private addOutdoor(objects: PlotraObject[]) {
+    const plans = outdoorPlans(objects);
+    if (!plans.length) return;
+    const g = new THREE.Group();
+    g.userData.category = 'outdoor';
+    const mat = (color: number) => new THREE.MeshBasicMaterial({ color, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
+    const paved = mat(COLORS.outdoorPaved);
+    const green = mat(COLORS.outdoorGreen);
+    const add = (list: OutdoorPoly[], m: THREE.Material, y: number, order: number) => {
+      for (const p of list) {
+        if (p.outer.length < 3) continue;
+        const ccw = (r: Point2[]) => (isClockwise(r) ? [...r].reverse() : r);
+        const shape = new THREE.Shape(ccw(p.outer).map((q) => new THREE.Vector2(q.x, q.y)));
+        for (const h of p.holes) if (h.length >= 3) shape.holes.push(new THREE.Path([...ccw(h)].reverse().map((q) => new THREE.Vector2(q.x, q.y))));
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(0, y, 0);
+        const mesh = new THREE.Mesh(geo, m);
+        mesh.userData.category = 'outdoor';
+        mesh.userData.noTint = true;
+        mesh.renderOrder = order;
+        g.add(mesh);
+      }
+    };
+    for (const pl of plans) {
+      add(pl.paved, paved, 0.03, 0);
+      add(pl.green, green, 0.05, 0);
+    }
+    this.objects.add(g);
+  }
+
   /** Baumreihe: die Bäume zeichnet treeInstances; hier nur die Linie (bei Auswahl/Hover) und eine unsichtbare Trefferfläche */
   private buildTreeRow(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
     if (o.type !== 'treeRow' || o.footprint.type !== 'polyline') return;
@@ -2632,13 +2679,14 @@ export class SceneView {
       y = 0.08;
       category = 'road';
     } else if (o.type === 'park') {
-      // Rasengrün mit kräftigerer Kante (vorher fast weiß und durchscheinend – auf dem hellen Boden unsichtbar)
+      // Rasen in green-150 mit Kante green-300 (vorher fast weiß und durchscheinend – auf dem hellen Boden unsichtbar)
       fillColor = COLORS.park;
-      fillOpacity = 0.9;
+      fillOpacity = 1;
       line = COLORS.parkLine;
       y = 0.12;
       category = 'park';
     }
+    if (o.type === 'zone' && this.outdoorPlotIds.has(o.id)) fillOpacity = 0.03;
     const keepFill = o.type === 'parking' || o.type === 'park';
     const fill = flatShape(poly, y);
     if (fill) {
@@ -2649,7 +2697,7 @@ export class SceneView {
           // Parkflächen behalten Farbe und Deckkraft (Asphalt mit weißer Markierung bleibt lesbar); Auswahl zeigt die Kontur
           color: o.type === 'zone' && sel ? COLORS.selectedHovered : keepFill ? fillColor : (hl ?? fillColor),
           transparent: true,
-          opacity: o.type === 'zone' && sel ? 0.4 : hl && !keepFill ? 0.3 : Math.max(fillOpacity, 0.02),
+          opacity: o.type === 'zone' && sel ? (this.outdoorPlotIds.has(o.id) ? 0.14 : 0.4) : hl && !keepFill ? (this.outdoorPlotIds.has(o.id) ? 0.1 : 0.3) : Math.max(fillOpacity, 0.02),
           depthWrite: false,
           side: THREE.DoubleSide
         })

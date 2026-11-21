@@ -126,6 +126,8 @@ export interface ZoneObject {
     streetHalfWidths?: number[];
     /** Grenzbebauung: walls on a neighbour edge need no setback area (closed development) */
     boundaryBuilding?: boolean;
+    /** Außenanlagen des Grundstücks (lib/workspace/outdoor.ts); fehlt = Standard (an) */
+    outdoor?: Partial<import('./workspace/outdoor').OutdoorSettings>;
   };
 }
 
