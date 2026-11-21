@@ -79,13 +79,6 @@
 <ul class="groups">
   <li>
     <div class="group-row">
-      <span class="expand static"><Icon name="image" size={16} /><span>{t('Reference images')}</span><span class="count">0</span></span>
-      <span class="eye-slot" aria-hidden="true"></span>
-    </div>
-    <p class="empty-row">{t('No reference images')}</p>
-  </li>
-  <li>
-    <div class="group-row">
       <button class="expand" aria-expanded={open === 'context'} onclick={() => (open = open === 'context' ? null : 'context')}>
         <Icon name={open === 'context' ? 'chevron-down' : 'chevron-right'} size={14} />
         <Icon name="cube" size={16} />
@@ -143,7 +136,7 @@
                 {tr.species ?? t('Tree')} <span class="muted">{Math.round(tr.height)} m</span>
               </button>
               {#if !ws.readOnly}
-                <IconButton size="small" icon={tr.hidden ? 'eye-off' : 'eye'} label={tr.hidden ? t('Show tree') : t('Hide context tree')} onclick={() => ct.setHidden(tr.id, !tr.hidden)} />
+                <IconButton size="small" icon={tr.hidden ? 'eye-off' : 'eye'} label={tr.hidden ? t('Show context tree') : t('Hide context tree')} onclick={() => ct.setHidden(tr.id, !tr.hidden)} />
                 <IconButton size="small" icon="trash" label={t('Delete context tree')} onclick={() => ct.remove(tr.id)} />
               {/if}
             </li>
@@ -225,9 +218,6 @@
   button.expand:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 1px;
-  }
-  .static {
-    padding-left: 28px;
   }
   .count {
     margin-left: auto;

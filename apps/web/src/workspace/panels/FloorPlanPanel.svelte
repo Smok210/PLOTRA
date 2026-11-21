@@ -115,14 +115,6 @@
   }
 </script>
 
-{#snippet soon(icon: string, label: string, hint: string)}
-  <div class="soon" use:tooltip={{ text: label, description: hint, placement: 'right' }}>
-    <Icon name={icon} size={16} />
-    <span class="soon-label">{label}</span>
-    <span class="soon-badge">{t('soon')}</span>
-  </div>
-{/snippet}
-
 {#if !buildings.length}
   <div class="empty">
     <p class="empty-title">{t('No unit division yet')}</p>
@@ -232,8 +224,6 @@
     <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
       <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
       <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
-      {@render soon('furniture', t('Furniture'), t('Standard furniture with movement areas (DIN 18040 optional).'))}
-      {@render soon('dimension', t('Dimensions'), t('Axes, room and wall dimensions.'))}
     </Disclosure>
 
     <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={notPlannable.length ? t('{n} not plannable', { n: notPlannable.length }) : issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={notPlannable.length || issues.length ? 'warn' : 'default'}>
@@ -255,18 +245,10 @@
         <p class="hint">{t('Minimum widths and areas met in all zoned units.')}</p>
       {/if}
       {#if free}<p class="hint">{t('{n} free-form units are not zoned yet.', { n: free })}</p>{/if}
-      {@render soon('daylight', t('Daylight per unit'), t('Daylight and direct sun per unit and room, from the sun simulation.'))}
     </Disclosure>
 
     <Disclosure id="fp-areas" icon="chart" title={t('Areas')} summary={`${formatNumber(totalNia, 0)} m² ${t('NIA')}`}>
       <div class="opt"><span>{t('Net floor area (engine)')}</span><span><span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span></div>
-      {@render soon('area', t('Living area (WoFlV)'), t('Room areas, balconies ¼ / ½, wall deductions – per unit and as a list.'))}
-    </Disclosure>
-
-    <Disclosure id="fp-output" icon="download" title={t('Output')} summary="SVG · DXF · PDF">
-      <p class="hint">{t('SVG and DXF of this building: in the plan, top right. PDF sheet and lists: step "Review" → presentation sheets and export.')}</p>
-      <div class="opt"><span>{t('Facade from floor plan')}</span><Toggle checked={ws.showFacade} label={t('Facade from floor plan')} hideLabel onchange={(v) => { ws.setShowFacade(v); if (v) ws.viewMode = '3d'; }} /></div>
-      <p class="hint">{t('Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.')}</p>
     </Disclosure>
   </div>
   {/if}
@@ -542,20 +524,5 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: 1.45;
-  }
-  .soon {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--ui-text-3);
-    font-size: var(--fs-ui);
-    cursor: default;
-  }
-  .soon-label {
-    flex: 1;
-  }
-  .soon-badge {
-    font-size: 11.5px;
-    color: var(--ui-text-3);
   }
 </style>

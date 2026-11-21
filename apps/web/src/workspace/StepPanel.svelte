@@ -1,11 +1,8 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
   // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
-  import Legend from '../components/ui/Legend.svelte';
-  import { setbackLegend } from '../lib/workspace/legends';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Toggle from '../components/ui/Toggle.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
   import LocationControls from './location/LocationControls.svelte';
@@ -30,10 +27,7 @@
     onClose: () => void;
     onCompare: (ids: string[]) => void;
     onExport: () => void;
-    onLayouts: () => void;
-    onShare: () => void;
   }
-  // onLayouts/onShare: die Präsentationsblätter liegen im Export-Dialog, Teilen steht einmal in der Kopfzeile
   let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
   const ws = getWorkspace();
 
@@ -70,8 +64,9 @@
     review: [
       ...(preset.review.length ? [{ key: 'overview' as Sub, icon: 'chart', label: t('Overview') }] : []),
       { key: 'figures', icon: 'chart', label: t('Key figures') },
-      { key: 'sun', icon: 'sun', label: t('Sun & Shadow') },
-      { key: 'render', icon: 'image', label: t('AI render') }
+      // kurze Namen, damit vier Reiter in die 300 px passen (vorher „KI-R…“ abgeschnitten, Dok. 74 §8)
+      { key: 'sun', icon: 'sun', label: t('Sun') },
+      { key: 'render', icon: 'image', label: t('Images') }
     ]
   });
   const subStore = persisted<Record<string, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
@@ -113,8 +108,8 @@
   </header>
 
   {#if ws.step === 'review' && sub === 'figures'}
-    <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen (vorher in „View options“ versteckt) -->
-    <!-- Die Prüfung läuft im Hintergrund (Baukörper, Auswerten); der Schalter bestimmt nur, ob die Flächen in der Szene stehen -->
+    <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen. Die Prüfung läuft im Hintergrund (Baukörper, Auswerten);
+         ein- und ausgeblendet werden die Flächen nur in der Ansichtsleiste, die Legende steht in der Szene (Dok. 74) -->
     <div class="check-row" class:bad={!!ws.setbacks?.violations}>
       <span class="check-text">
         <span class="check-title">{t('Setback areas')}</span>
@@ -122,19 +117,11 @@
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(3, 1)} m</span></span>{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(ws.setbacks.rules?.factor ?? 0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(ws.setbacks.rules?.minDepth ?? 3, 1)} m</span></span>{/if}
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
-        </span>
-        <!-- Schalter als Wertzeile wie auf der Website: Name links gedämpft, Kippschalter rechts -->
-        <span class="check-show">
-          <Toggle checked={ws.showSetbacks} label={t('Show in the scene')} onchange={(v) => ws.setShowSetbacks(v)} />
         </span>
       </span>
     </div>
-    {#if ws.showSetbacks && ws.setbacks}
-      <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
-      <div class="check-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length, !!ws.setbacks?.notes)} compact /></div>
-    {/if}
   {/if}
 
   <div class="body hk-scroll">
@@ -283,10 +270,6 @@
     border-color: var(--ui-warn);
     background: var(--ui-warn-soft);
   }
-  .check-legend {
-    margin: 8px 16px 0;
-    flex: none;
-  }
   .check-row.bad .check-state {
     color: var(--ui-warn-text);
   }
@@ -304,18 +287,6 @@
   }
   .check-state {
     font-size: var(--ui-fs-1);
-  }
-  .check-show {
-    display: block;
-    margin-top: 8px;
-  }
-  .check-show :global(.toggle) {
-    display: flex;
-    flex-direction: row-reverse;
-    justify-content: space-between;
-    width: 100%;
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
   }
   /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in DM Sans, nur die Werte in DM Mono */
   .check-state :global(.street-note) {

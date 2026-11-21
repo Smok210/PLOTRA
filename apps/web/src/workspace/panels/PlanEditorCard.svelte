@@ -68,7 +68,6 @@
     <span class="title">{t('Edit floor plan')}</span>
     {#if edited.length}<span class="tag">{t('Edited')}</span>{/if}
   </div>
-  <p class="text">{t('Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.')}</p>
   {#if edited.length}
     <p class="state">{edited.length === 1 ? t('1 section edited') : t('{n} sections edited', { n: edited.length })}{opsCount ? ` · ${opsCount === 1 ? t('1 change') : t('{n} changes', { n: opsCount })}` : ''}</p>
   {/if}
@@ -148,7 +147,6 @@
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
-  .text,
   .state {
     margin: 0;
     font-size: var(--ui-fs-1);

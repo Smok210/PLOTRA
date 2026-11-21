@@ -5,28 +5,21 @@
   // Bewusst ohne Gesamtnote: nur Fakten mit Quelle. Werte sind orientierend und ersetzen weder Gutachten noch Planungsauskunft.
   import Icon from '../../components/ui/Icon.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
-  import Toggle from '../../components/ui/Toggle.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import {
     siteAnalysis,
-    POI_GROUPS,
-    GROUP_COLOR,
-    groupLabel,
-    categoryLabel,
-    formatDistance,
-    type PoiGroup,
     type ZensusCell
   } from '../../lib/workspace/siteAnalysis.svelte';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
   /**
-   * embedded: als „Steckbrief“ im Schritt „Standort“ (LocationDetails). Dort zeigt die Ansicht „Erreichbarkeit“ Ziele,
-   * Wege und Luftlinie selbst – statt der Luftlinien-Übersicht steht hier nur eine Zeile mit Verweis dorthin (onShowReach,
-   * Vereinfachung 19.11.2026), ohne eigenen Schalter für die 3D-Szene (Reichweiten in 3D: Menü „Ausgabe“ des Standort-Tools).
+   * „Steckbrief“ im Schritt „Standort“ (LocationDetails). Die Ansicht „Erreichbarkeit“ zeigt Ziele, Wege und Luftlinie
+   * selbst – hier steht nur eine Zeile mit Verweis dorthin (onShowReach). Quellen stehen im Dialog „Quellen und Hinweise“.
+   * Die frühere eigenständige Fassung (Luftlinien-Liste, Szenen-Schalter, Quellenfuß) ist entfernt (Dok. 74 §8).
    */
-  let { embedded = false, onShowReach }: { embedded?: boolean; onShowReach?: () => void } = $props();
+  let { onShowReach }: { onShowReach?: () => void } = $props();
 
   const ws = getWorkspace();
   const canEdit = $derived(!ws.shareToken && !ws.readOnly);
@@ -40,9 +33,7 @@
   const lv = $derived(a?.landValues);
   const dem = $derived(a?.demography);
   const pl = $derived(a?.planning);
-  const acc = $derived(a?.accessibility);
 
-  const dist = (m: number) => formatDistance(m, formatNumber);
   const pct = (v?: number) => (v === undefined ? '–' : `${formatNumber(v * 100, v < 0.1 ? 1 : 0)} %`);
   const num = (v?: number, d = 0, unit = '') => (v === undefined ? '–' : `${formatNumber(v, d)}${unit}`);
 
@@ -86,15 +77,9 @@
   const failedText = $derived(
     (a?.failed ?? []).map((f) => ({ accessibility: t('Accessibility'), demography: t('Population & housing'), landValues: t('Land value'), planning: t('Planning') })[f]).join(', ')
   );
-
-  function toggleGroup(g: PoiGroup) {
-    const cur = siteAnalysis.sceneGroups;
-    siteAnalysis.sceneGroups = cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g];
-  }
 </script>
 
 <div class="site" data-testid="site-panel">
-  {#if !embedded}<p class="lead">{t('Location factors of the site from public data. Indicative values – they replace neither an expert opinion nor information from the planning authority.')}</p>{/if}
 
   {#if st === 'loading' || (st === 'running' && !a)}
     <p class="state"><Spinner size={13} /> {t('Collecting location data… (about 20–60 s)')}</p>
@@ -159,52 +144,9 @@
     </section>
 
     <!-- Erreichbarkeit -->
-    {#if embedded}
-      {#if onShowReach}
-        <!-- Ziele und Luftlinie zeigt der Schritt selbst (Erreichbarkeit): nur ein Verweis -->
-        <button type="button" class="reach-link" onclick={onShowReach}>{t('Straight line and destinations: show in Reach')} <span aria-hidden="true">›</span></button>
-      {/if}
-    {:else if !acc && a.pending?.includes('accessibility')}
-      <section class="sec">
-        <h3 class="sec-title"><Icon name="walk" size={14} />{t('Accessibility')}</h3>
-        <p class="state"><Spinner size={12} /> {t('Loading destinations from OpenStreetMap… the public servers are slow at times.')}</p>
-      </section>
-    {:else if acc}
-      <section class="sec" aria-labelledby="site-acc">
-        <h3 id="site-acc" class="sec-title"><Icon name="walk" size={14} />{t('Accessibility')}</h3>
-        <p class="muted">{t('Straight-line distance from the centre of the site; number within 500 m / 1 km.')}</p>
-        <div class="scene-opt">
-          <Toggle checked={siteAnalysis.showInScene} label={t('Show destinations in the scene')} onchange={(v) => (siteAnalysis.showInScene = v)} />
-        </div>
-        {#if siteAnalysis.showInScene}
-          <div class="chips" role="group" aria-label={t('Topics in the scene')}>
-            {#each POI_GROUPS as g (g)}
-              <button type="button" class="chip" class:on={siteAnalysis.sceneGroups.includes(g)} aria-pressed={siteAnalysis.sceneGroups.includes(g)} onclick={() => toggleGroup(g)}>
-                <i style:background={GROUP_COLOR[g]}></i>{groupLabel(g)}
-              </button>
-            {/each}
-          </div>
-        {/if}
-        {#each POI_GROUPS as g (g)}
-          {@const topics = acc.topics.filter((x) => x.group === g)}
-          <div class="grp">
-            <span class="grp-title"><i style:background={GROUP_COLOR[g]}></i>{groupLabel(g)}</span>
-            <ul class="rows">
-              {#each topics as tp (tp.category)}
-                <li title={tp.nearest?.name ?? ''}>
-                  <span class="r-label">{categoryLabel(tp.category)}</span>
-                  <span class="r-name">{tp.nearest?.name ?? (tp.nearest ? '' : t('none within {km} km', { km: formatNumber(acc.radius / 1000, 1) }))}</span>
-                  <span class="r-val hk-num">{tp.nearest ? dist(tp.nearest.distance) : '–'}</span>
-                  <span class="r-cnt hk-num" title={t('within 500 m / 1 km')}>{tp.within500}/{tp.within1000}</span>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/each}
-        {#if acc.greenShare300 !== undefined}
-          <p class="green">{t('Green and wooded area within 300 m')}: <span class="hk-num">{pct(acc.greenShare300)}</span></p>
-        {/if}
-      </section>
+    {#if onShowReach}
+      <!-- Ziele und Luftlinie zeigt der Schritt selbst (Erreichbarkeit): nur ein Verweis -->
+      <button type="button" class="reach-link" onclick={onShowReach}>{t('Straight line and destinations: show in Reach')} <span aria-hidden="true">›</span></button>
     {/if}
 
     <!-- Bevölkerung und Wohnen -->
@@ -222,7 +164,6 @@
               {/each}
             </tbody>
           </table>
-          {#if !embedded}<p class="muted">{t('Census 2022, reference date {date}. Small cells are partly withheld (–).', { date: dem.stand })}</p>{/if}
         {/if}
       </section>
     {/if}
@@ -252,24 +193,10 @@
               </li>
             {/each}
           </ul>
-        {:else if !embedded}
-          <p class="muted">{t('No plan or protected area found at the site in: {layers}.', { layers: pl.checked.filter((c) => c.ok).map((c) => c.layerName).join(', ') || '–' })}</p>
-        {/if}
-        {#if pl.noBplanData && !embedded}
-          <p class="muted">{t('Binding land-use plans are not available state-wide here – ask the municipality.')}</p>
         {/if}
       </section>
     {/if}
 
-    <!-- im Schritt „Standort“ stehen die Quellen im Dialog „Quellen und Hinweise“ der Spalte -->
-    {#if !embedded}
-    <footer class="sources">
-      <span class="src-title">{t('Sources')}</span>
-      {#each a.sources as s (s.id)}
-        <span>{s.attribution} · {s.license}{s.stand ? ` · ${t('Status: {date}', { date: s.stand })}` : ''}</span>
-      {/each}
-    </footer>
-    {/if}
   {/if}
 </div>
 
@@ -282,7 +209,6 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
-  .lead,
   .muted {
     margin: 0;
     line-height: 1.45;
@@ -371,9 +297,6 @@
     align-items: center;
     gap: 4px;
   }
-  .scene-opt {
-    padding: 2px 0;
-  }
   .nb {
     white-space: nowrap;
   }
@@ -397,84 +320,6 @@
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
     border-radius: 2px;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    border: 1px solid var(--linie);
-    background: var(--white);
-    border-radius: 999px;
-    padding: 2px 9px;
-    font: inherit;
-    color: var(--tinte-2);
-    cursor: pointer;
-  }
-  .chip.on {
-    border-color: var(--v-300);
-    background: var(--v-50);
-    color: var(--tinte);
-  }
-  .chip i,
-  .grp-title i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-  .grp {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .grp-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    color: var(--tinte);
-    margin-top: 4px;
-  }
-  .rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .rows li {
-    display: grid;
-    grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto 3.2em;
-    gap: 8px;
-    align-items: baseline;
-    padding: 3px 0;
-    border-bottom: 1px solid var(--linie-2);
-  }
-  .r-label {
-    color: var(--tinte);
-  }
-  .r-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .r-val {
-    font: 500 11.5px/1.3 var(--font-family-mono);
-    color: var(--tinte);
-    text-align: right;
-  }
-  .r-cnt {
-    font: 400 11px/1.3 var(--font-family-mono);
-    color: var(--ui-text-3);
-    text-align: right;
-  }
-  .green {
-    margin: 4px 0 0;
   }
   .ztab {
     width: 100%;
@@ -535,18 +380,5 @@
   }
   .h-label {
     color: var(--tinte);
-  }
-  .sources {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding-top: 10px;
-    border-top: 1px solid var(--linie-2);
-    color: var(--ui-text-3);
-    font-size: 11px;
-  }
-  .src-title {
-    font-weight: 600;
-    color: var(--tinte-2);
   }
 </style>

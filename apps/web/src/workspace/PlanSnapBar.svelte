@@ -1,6 +1,7 @@
 <script lang="ts">
   // Fangleiste des Grundriss-Editors (Dok. 57 E1): Hauptschalter und je Fangart ein Schalter mit ihrem Symbol, wie die Fangleiste
   // eines CAD-Programms. Der Zustand liegt im Plan-Blatt und wird dort lokal gespeichert.
+  // Dok. 74 (Vereinfachung): sichtbar sind nur Hauptschalter und Raster; die übrigen Fangarten klappen über „…“ auf.
   import { SNAP_KINDS, type SnapKind } from '../lib/workspace/planSnap';
   import { SNAP_GLYPH, SNAP_NAME } from '../lib/workspace/planSnapSettings';
   import { tooltip } from '../lib/actions/tooltip';
@@ -13,18 +14,23 @@
     onmaster: () => void;
   }
   let { on, kinds, ontoggle, onmaster }: Props = $props();
+  /** immer sichtbar: das Raster; die feinen Fangarten nur nach Klick auf „…“ */
+  const PRIMARY: readonly SnapKind[] = ['grid'];
+  let expanded = $state(false);
+  const shown = $derived(expanded ? SNAP_KINDS : SNAP_KINDS.filter((k) => PRIMARY.includes(k)));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div class="snapbar" role="group" aria-label={t('Snap')} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
   <button type="button" class="master" aria-pressed={on} use:tooltip={{ text: on ? t('Snap on') : t('Snap off'), description: t('Shift: grid only · Alt: no snapping'), placement: 'top' }} onclick={onmaster}>{t('Snap')}</button>
   <span class="sep"></span>
-  {#each SNAP_KINDS as k (k)}
+  {#each shown as k (k)}
     {@const pressed = kinds.includes(k)}
     <button type="button" class="kind" class:off={!on} aria-pressed={pressed} aria-label={t(SNAP_NAME[k])} use:tooltip={{ text: t(SNAP_NAME[k]), placement: 'top' }} onclick={() => ontoggle(k)}>
       <svg viewBox="-1.6 -1.6 3.2 3.2" width="16" height="16" aria-hidden="true"><path d={SNAP_GLYPH[k]} /></svg>
     </button>
   {/each}
+  <button type="button" class="more" aria-expanded={expanded} aria-label={t('Snap modes')} use:tooltip={{ text: t('Snap modes'), placement: 'top' }} onclick={() => (expanded = !expanded)}>{expanded ? '‹' : '…'}</button>
 </div>
 
 <style>
@@ -72,6 +78,10 @@
     padding: 0 8px;
     font: 600 var(--ui-fs-1) / 1 inherit;
     font-size: var(--ui-fs-1);
+  }
+  .more {
+    width: 24px;
+    font-weight: 600;
   }
   .kind {
     width: 28px;

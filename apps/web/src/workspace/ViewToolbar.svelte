@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Legend from '../components/ui/Legend.svelte';
-  import { setbackLegend, unitTypeEntries } from '../lib/workspace/legends';
+  import { unitTypeEntries } from '../lib/workspace/legends';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
   import IconButton from '../components/ui/IconButton.svelte';
@@ -18,7 +17,8 @@
   import { formatNumber } from '../lib/util/math';
 
   interface Props {
-    onShortcuts: () => void;
+    /** fehlt in Freigabe/Einbettung: dort gibt es keine Tastenkürzel-Übersicht, also auch keinen Knopf */
+    onShortcuts?: () => void;
   }
   let { onShortcuts }: Props = $props();
   const ws = getWorkspace();
@@ -64,13 +64,8 @@
     { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#5b4ba3', '#8fc4b5', '#c9bfe4'] }
   ]);
 
-  const legend = $derived<{ color: string; label: string; range?: string }[]>(
-    ws.colorBy === 'function'
-      ? ws.buildingFunctions.map((f) => ({ color: f.color, label: f.name }))
-      : ws.colorBy === 'unit'
-        ? unitLegend.map((u) => ({ color: u.color, label: u.label, range: u.areaSpan ? `${u.areaSpan.t0}–${u.areaSpan.t1} m²` : t('No area range') }))
-        : []
-  );
+  /** Abstandsregel der letzten Prüfung (Landesrecht bzw. Zoneneingabe), nicht fest 0,4 H / 3 m */
+  const setbackRule = $derived(`${formatNumber(ws.setbacks?.rules?.factor ?? 0.4, 2)} H · ${t('min.')} ${formatNumber(ws.setbacks?.rules?.minDepth ?? 3, 1)} m`);
 
   /** Werkzeuge der Leiste: feste Symbole ohne Beschriftung (Nutzer 20.11.2026); der Tooltip der Darstellung nennt die Färbung */
   const displayLabel = $derived(options.find((o) => o.mode === ws.colorBy)?.label ?? '');
@@ -98,8 +93,10 @@
     {#each tools as tool (tool.id)}
       <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />
     {/each}
-    <span class="sep" aria-hidden="true"></span>
-    <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
+    {#if onShortcuts}
+      <span class="sep" aria-hidden="true"></span>
+      <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
+    {/if}
   </div>
   <button class="compass" aria-label={t('Turn north up')} onclick={() => ws.view?.northUp()}>
     <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
@@ -118,13 +115,7 @@
           {#if ws.colorBy === o.mode}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
         </button>
       {/each}
-      {#if legend.length}
-        <ul class="legend">
-          {#each legend as l (l.label)}
-            <li><span class="color-dot" style:background-color={l.color}></span><span class="legend-label">{t(l.label)}</span>{#if l.range}<span class="legend-range">{l.range}</span>{/if}</li>
-          {/each}
-        </ul>
-      {/if}
+      <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
       {#if ws.colorBy === 'heights'}
         <ul class="legend">
           <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
@@ -222,13 +213,11 @@
       {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
       <Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} />
       {#if ws.showSetbacks}
-        <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
-        <div class="setback-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length, !!ws.setbacks?.notes)} compact /></div>
         <span class="note" class:bad={!!ws.setbacks?.violations}>
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{formatNumber(0.4, 2)} H · {t('min.')} {formatNumber(3, 1)} m</span>{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{setbackRule}</span>{/if}
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
       {/if}
@@ -291,9 +280,6 @@
   .walk-btn.on {
     border-color: var(--violett, #5b4ba3);
     color: var(--violett, #5b4ba3);
-  }
-  .setback-legend {
-    padding: 2px 0 2px 2px;
   }
   .terrain-head {
     margin-top: 0.6rem;
@@ -614,15 +600,6 @@
   .legend-label {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .legend-range {
-    font: 500 11.5px/1.3 var(--font-family-mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--tinte);
-    flex-shrink: 0;
-    margin-left: auto;
-    text-align: right;
-    white-space: nowrap;
   }
   .note.bad {
     color: var(--ui-warn-text);

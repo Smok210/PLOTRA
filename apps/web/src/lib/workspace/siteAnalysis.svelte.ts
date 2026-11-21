@@ -176,10 +176,6 @@ class SiteAnalysisStore {
   projectId = $state<string | null>(null);
   status = $state<SiteStatus>('idle');
   analysis = $state.raw<SiteAnalysis | null>(null);
-  /** Ziele in der Szene zeigen (Panel „Standort“) */
-  showInScene = $state(false);
-  /** in der Szene gezeigte Themen */
-  sceneGroups = $state<PoiGroup[]>(['education', 'supply', 'mobility']);
   private off: (() => void) | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
 
@@ -215,7 +211,6 @@ class SiteAnalysisStore {
     this.scenarioId = null;
     this.analysis = null;
     this.status = 'idle';
-    this.showInScene = false;
   }
 
   /** Abfrage-Teil für die offene Variante */

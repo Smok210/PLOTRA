@@ -235,7 +235,6 @@
     <span class="title">{t('Detailed floor plans')}</span>
     {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
   </div>
-  <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
 
   <!-- Erkannte Einstellungen: Landesrecht (Standort), Straßenlärm (Lärmkarte), Hauptwindrichtung (Annahme); „Ändern“ übersteuert -->
   <div class="detected">

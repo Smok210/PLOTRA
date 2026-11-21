@@ -145,11 +145,12 @@
     }
   });
 
-  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step)
+  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step) –
+  // nur wenn noch keine eigene Einfärbung gewählt ist; eine Wahl des Nutzers wird nicht überschrieben (Dok. 74 §8)
   let lastStep = ws.step;
   $effect(() => {
     const st = ws.step;
-    if (st === 'plans' && lastStep !== 'plans') ws.colorBy = 'unit';
+    if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') ws.colorBy = 'unit';
     lastStep = st;
   });
 
@@ -441,8 +442,6 @@
               compareOpen = true;
             }}
             onExport={() => (exportOpen = true)}
-            onLayouts={() => (reportOpen = true)}
-            onShare={() => (shareOpen = true)}
           />
         {:else}
           <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
