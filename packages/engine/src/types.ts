@@ -49,6 +49,13 @@ export interface PolylineFootprint {
   laubengang?: (boolean | null)[];
   /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
   mittelgang?: (boolean | null)[];
+  /**
+   * Fugen an den Enden (Dok. 69): das Ende stößt an ein anderes Teil eines Verbunds – kein Giebel; Wert = Gehrungswinkel (Grad,
+   * 0 = rechtwinklig, Vorzeichen wie mitre.ts)
+   */
+  joints?: { start?: number; end?: number };
+  /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
+  covered?: { a: Point2; b: Point2 }[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;
@@ -380,6 +387,13 @@ export interface GenerateOnParcelInputs {
    */
   /** Durchgänge und Rücksprünge als Varianten (Dok. 66 P3, wie Spacios „Openness“); Standard an, wirkt nur mit Variation */
   openings?: boolean;
+  /**
+   * Bauform „Solitär“ (Dok. 69 Schritt 2): ein frei geformter Baukörper aus zwei Riegeln in den Richtungen der Straßen und
+   * Nachbargebäude – verschnitten (Kreuz, T), als L oder mit Knick. Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
+   */
+  solitaireBuildings?: boolean;
+  /** Bestandsbäume schützen (DIN 18920: Kronentraufe + 1,50 m frei); Standard an, wirkt mit GenerateOnParcelRequest.contextTrees */
+  protectTrees?: boolean;
   heightGradient?: number;
   /**
    * Direction of the rise in world coordinates, degrees clockwise from north (0 = north is high, south low;
@@ -430,6 +444,8 @@ export interface GenerateOnParcelRequest {
   variation?: number;
   /** Existing neighbour buildings (scenario coordinates, wall height H) – their Abstandsflächen are kept free */
   contextBuildings?: { id: string; polygon: V2[]; height: number }[];
+  /** Bestandsbäume (Szenariokoordinaten): Kronendurchmesser bzw. Höhe; Quelle 'fill' (geschätzter Füllwald) wird nicht geschützt */
+  contextTrees?: { id?: string; position: V2; height?: number; crownDiameter?: number; source?: string }[];
 }
 
 export interface ComputeMessage {

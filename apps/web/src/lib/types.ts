@@ -23,6 +23,10 @@ export interface PolylineFootprint {
   laubengang?: (boolean | null)[];
   /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
   mittelgang?: (boolean | null)[];
+  /** Fugen an den Enden (Dok. 69): Ende stößt an ein anderes Teil des Verbunds, Wert = Gehrungswinkel (Grad) */
+  joints?: { start?: number; end?: number };
+  /** verdeckte Fassadenstrecken (Dok. 69): dort stößt ein anderes Teil an */
+  covered?: { a: Point2; b: Point2 }[];
 }
 export type Footprint = PolygonFootprint | PolylineFootprint;
 
@@ -395,6 +399,10 @@ export interface GenerateOnParcelInputs {
   gradientDirection?: number;
   /** „Durchgänge“ (Dok. 66 P3): Ringe und lange Bauten dürfen geöffnet werden, Zeilenstücke springen zurück; Standard an */
   openings?: boolean;
+  /** Bauform „Solitär“ (Dok. 69 Schritt 2): zwei Flügel in den Richtungen von Straßen und Nachbarn, verschnitten, als L oder mit Knick */
+  solitaireBuildings?: boolean;
+  /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */
+  protectTrees?: boolean;
   /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */
   plasticity?: 'off' | 'light' | 'strong';
   /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */

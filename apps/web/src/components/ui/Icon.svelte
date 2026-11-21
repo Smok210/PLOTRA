@@ -103,6 +103,7 @@
     lshape: '<path d="M5 4h5v10h9v5H5z"/>',
     ushape: '<path d="M4 5h5v9h6V5h5v14H4z"/>',
     oshape: '<path d="M4 4h16v16H4z"/><path d="M9 9h6v6H9z"/>',
+    solitaire: '<path d="M3 9.5h6.2l2.4-6.3 3.7 1.4-1.9 4.9H21v4.5h-8.9l-2.6 6.8-3.7-1.4 2.1-5.4H3z"/>',
     flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
     walk: '<circle cx="13" cy="4" r="2"/><path d="M9 21l2-6 3 3v3M7 12l2-4 4 1 2 3 3 1M11 9l-1 6"/>',
     play: '<path d="M7 5v14l11-7z"/>',

@@ -545,7 +545,8 @@ const d05: CheckFn = (ri) => {
 
 const d11: CheckFn = (ri, P) => {
   const unit = P.get('design.unit');
-  const nuf = ri.plate.nufEstimate;
+  // Keil (Dok. 70): der Host setzt die rechtwinklig geplante Eckwohnung danach auf die größere echte Fläche (GenInput.nufHintM2)
+  const nuf = Math.max(ri.plate.nufEstimate, ri.plate.input.nufHintM2 ?? 0);
   if (!(nuf > 0)) return [{ status: 'notCheckable', message_de: 'Keine NUF-Schätzung der Platte vorhanden.' }];
   let sum = 0;
   for (const u of ri.floor.units) {

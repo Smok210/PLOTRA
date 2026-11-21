@@ -121,6 +121,14 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  [/^Solitaire as a cross of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a cross of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a T of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a T of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as an L of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as an L of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a kinked block of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a kinked block of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
+  [/^Existing trees protected: (\d+) \(crown \+ 1\.5 m, DIN 18920\)\.$/, 'Existing trees protected: {n} (crown + 1.5 m, DIN 18920).', ['n']],
+  [/^The solitaire reaches a FAR of ([\d.]+); the target is not reached\.$/, 'The solitaire reaches a FAR of {x}; the target is not reached.', ['x']],
+  [/^Divided into (\d+) parts of one building complex \((\d+) with a unit division\)\.$/, 'Divided into {n} parts of one building complex ({k} with a unit division).', ['n', 'k']],
   [/^Subdivided into (\d+) zones$/, 'Subdivided into {n} zones', ['n']],
   [/^Abstandsflächen: (\d+) wall\(s\) still violate the setback rules\.$/, 'Abstandsflächen: {n} wall(s) still violate the setback rules.', ['n']],
   [

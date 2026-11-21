@@ -10,6 +10,7 @@
  */
 import { mitreWarp } from '@plotra/engine/mitre';
 import { reliefDTO } from '@plotra/engine/relief';
+import { coverDTO } from '@plotra/engine/decompose';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -160,6 +161,8 @@ export interface BlockJob {
   blockIndex: number;
   /** Gelenk an einem flachen Knick (Dok. 68 §5.2): gerade Mittellinie und halbe Knickwinkel; der gesetzte Plan wird geschert */
   mitre?: { line: [Pt, Pt]; start?: number; end?: number };
+  /** Verbund (Dok. 69): verdeckte Fassadenstrecken des Gebäudes – dort keine Fenster/Freisitze (engine coverDTO) */
+  covered?: { a: Pt; b: Pt }[];
   /** plastische Fassade (Dok. 68 §5.4): Sprünge des Abschnitts, der gesetzte Plan wird angepasst (engine reliefDTO) */
   relief?: { line: [Pt, Pt]; width: number; jogs: { side: 1 | -1; u0: number; u1: number; d: number }[] };
   status: BlockStatus;
@@ -367,8 +370,8 @@ export class FloorplanService {
     if (!mod) throw new Error(`@plotra/floorplan nicht verfügbar${lastError ? `: ${lastError}` : ''}`);
     this.mod = mod;
     const buildingId = String(req.building.id ?? '');
-    const geoms = mod.blocksOfBuilding(req.building);
-    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding) : null;
+    const geoms = mod.blocksOfBuilding(req.building).map((g, i) => withComplex(req.building, i, g));
+    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding).map((g, i) => withComplex(req.userBuilding!, i, g)) : null;
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
     const settings = {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
@@ -763,13 +766,57 @@ export class FloorplanService {
  * Punkthaus-Teilung (Windmühle): gerader Abschnitt mit genau einem Kern und vier Feldern, der Kern liegt innen – jede Kernecke
  * bleibt mindestens 2,5 m hinter der Längsfassade (Abstand zur Mittellinie ≤ halbe Tiefe − 2,5 m).
  */
+/**
+ * Verbund (Dok. 69 §8): Fugen und verdeckte Strecken des Gebäudes als Trennwände an den Generator (BlockGeometry.partyEnds und
+ * partySpans, wie Stoß-Ecken im selben Gebäude). So plant er dort von vornherein keine Fenster und Freisitze und legt Kern und
+ * Nebenräume an die Wand, statt dass coverDTO Fenster nachträglich entfernt.
+ */
+export function withComplex(building: Record<string, unknown>, blockIndex: number, g: FloorplanBlockGeometry): FloorplanBlockGeometry {
+  const fp = building.footprint as { type?: string; points?: Pt[]; joints?: { start?: number; end?: number }; covered?: { a: Pt; b: Pt }[] } | undefined;
+  if (!fp || (!fp.joints && !fp.covered?.length)) return g;
+  const cl = g.centerline;
+  const near = (p: Pt, q: Pt | undefined) => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= 0.5;
+  const pts = fp.points ?? [];
+  const pe = (g.partyEnds ?? {}) as { start?: boolean; end?: boolean };
+  const partyEnds = {
+    start: pe.start || (fp.joints?.start !== undefined && near(cl[0]!, pts[0])),
+    end: pe.end || (fp.joints?.end !== undefined && near(cl[cl.length - 1]!, pts[pts.length - 1])),
+  };
+  // verdeckte Strecke (auf der Fassadenlinie) auf die Mittellinie projizieren: Segment, dessen halbe Tiefe passt
+  const spans: { side: 'left' | 'right'; a: Pt; b: Pt }[] = [...((g.partySpans as { side: 'left' | 'right'; a: Pt; b: Pt }[] | undefined) ?? [])];
+  const widths = g.widths as number[] | undefined;
+  for (const c of fp.covered ?? []) {
+    for (let k = 0; k + 1 < cl.length; k++) {
+      const a = cl[k]!;
+      const d = { x: cl[k + 1]!.x - a.x, y: cl[k + 1]!.y - a.y };
+      const L = Math.hypot(d.x, d.y);
+      if (L < 1e-6) continue;
+      const u = { x: d.x / L, y: d.y / L };
+      const half = (widths?.[k] ?? g.width) / 2;
+      const loc = (p: Pt) => ({ s: (p.x - a.x) * u.x + (p.y - a.y) * u.y, n: u.x * (p.y - a.y) - u.y * (p.x - a.x) });
+      const la = loc(c.a);
+      const lb = loc(c.b);
+      if (Math.abs(Math.abs(la.n) - half) > 0.5 || Math.abs(Math.abs(lb.n) - half) > 0.5 || Math.sign(la.n) !== Math.sign(lb.n)) continue;
+      const s0 = Math.max(0, Math.min(la.s, lb.s));
+      const s1 = Math.min(L, Math.max(la.s, lb.s));
+      if (s1 - s0 < 0.5) continue;
+      spans.push({ side: la.n > 0 ? 'left' : 'right', a: { x: a.x + u.x * s0, y: a.y + u.y * s0 }, b: { x: a.x + u.x * s1, y: a.y + u.y * s1 } });
+    }
+  }
+  return { ...g, partyEnds, ...(spans.length ? { partySpans: spans } : {}) };
+}
+
 /** Gelenkdaten eines Blocks (gerade Mittellinie mit `mitre`, engine segmentation.ts) */
-function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre?: BlockJob['mitre']; relief?: BlockJob['relief'] } {
+function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre?: BlockJob['mitre']; relief?: BlockJob['relief']; covered?: BlockJob['covered'] } {
   const bl = ((building.detailing as { blocks?: Record<string, any>[] } | undefined)?.blocks ?? [])[blockIndex];
+  const cov = (building.footprint as { covered?: { a: Pt; b: Pt }[] } | undefined)?.covered;
   const clr = bl?.centerline as Pt[] | undefined;
   const jogs = bl?.relief as { side: 1 | -1; u0: number; u1: number; d: number }[] | undefined;
   const width = Number(bl?.widths?.[0] ?? (building.footprint as { width?: number } | undefined)?.width ?? 0);
-  const relief = jogs?.length && clr?.length === 2 && width > 0 ? { relief: { line: [clr[0]!, clr[1]!] as [Pt, Pt], width, jogs } } : {};
+  const relief = {
+    ...(jogs?.length && clr?.length === 2 && width > 0 ? { relief: { line: [clr[0]!, clr[1]!] as [Pt, Pt], width, jogs } } : {}),
+    ...(cov?.length ? { covered: cov } : {}),
+  };
   const m = bl?.mitre as { start?: number; end?: number } | undefined;
   const cl = bl?.centerline as Pt[] | undefined;
   if (!m || !cl || cl.length !== 2 || !(Math.abs(m.start ?? 0) > 1e-6 || Math.abs(m.end ?? 0) > 1e-6)) return relief;
@@ -780,7 +827,9 @@ function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre
 function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unknown[] | undefined, b: BlockJob): T {
   const placed0 = mod.placeDTO(dto, frame, skew);
   // plastische Fassade: Sprünge nach dem Setzen (und nach der Gelenk-Scherung, die die Enden betrifft – Sprünge halten Abstand dazu)
-  const placed = b.relief ? reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  const placed1 = b.relief ? reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  // Verbund: an verdeckten Strecken keine Fenster, Freisitz-Türen, Freisitze
+  const placed = b.covered?.length ? coverDTO(placed1, b.covered) : placed1;
   if (!b.mitre) return placed;
   const f = mitreWarp(b.mitre.line[0], b.mitre.line[1], b.mitre);
   const walk = (v: unknown): unknown => {

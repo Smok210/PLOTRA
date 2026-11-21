@@ -28,7 +28,7 @@ export interface PolygonLineOptions {
 
 const DEFAULTS: Required<PolygonLineOptions> = { minDepth: 7, maxDepth: 25, minIou: 0.93, maxSkewDeg: 12 };
 
-/** Doppelte Punkte und (fast) gerade Ecken (< 1°) entfernen */
+/** Doppelte Punkte und (fast) gerade Ecken (< 2,5°, wie die Begradigung der Segmentierung unter 2°) entfernen */
 function clean(polyIn: V[]): V[] {
   let P = ensureCCW(polyIn).filter((p, i, a) => dist(p, a[(i + 1) % a.length]) > 0.2);
   let changed = true;
@@ -40,7 +40,7 @@ function clean(polyIn: V[]): V[] {
       const c = P[(i + 1) % P.length];
       const d1 = norm(sub(b, a));
       const d2 = norm(sub(c, b));
-      if (dot(d1, d2) > Math.cos((1 * Math.PI) / 180)) {
+      if (dot(d1, d2) > Math.cos((2.5 * Math.PI) / 180)) {
         P = P.filter((_, k) => k !== i);
         changed = true;
         break;
@@ -147,7 +147,7 @@ export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): Polygon
   const P = clean(poly);
   const n = P.length;
   if (n < 4 || n > 40) return null;
-  let best: PolygonLineResult | null = null;
+  let best: (PolygonLineResult & { ratio: number }) | null = null;
   for (let i = 0; i < n; i++)
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
@@ -156,7 +156,11 @@ export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): Polygon
       const out = footprintOutline(fp);
       if (out.length < 4) continue;
       const iou = rasterIou(P, out);
-      if (!best || iou > best.iou + 1e-6) best = { footprint: fp, iou };
+      // bei gleicher Deckung die längere Achse (ein 12 × 23 m großes Rechteck ist ein 23 m langer Riegel, nicht ein 12 m langer,
+      // 23 m tiefer)
+      const len = fp.points.reduce((sum, p, k) => (k ? sum + dist(fp.points[k - 1]!, p) : 0), 0);
+      const ratio = len / Math.max(1, fp.width);
+      if (!best || iou > best.iou + 0.005 || (Math.abs(iou - best.iou) <= 0.005 && ratio > best.ratio + 1e-6)) best = { footprint: fp, iou, ratio };
     }
-  return best && best.iou >= o.minIou ? best : null;
+  return best && best.iou >= o.minIou ? { footprint: best.footprint, iou: best.iou } : null;
 }
