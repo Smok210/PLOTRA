@@ -33,7 +33,7 @@ describe('Eckkappen (Dok. 66 P1)', () => {
     expect(CAP_MAX_DEG).toBe(80);
   });
 
-  it('Kandidaten auf Mickten: L und U mit Kopf vor einer spitzen Ecke, alle Gebäudeecken 80–110°', () => {
+  it('Kandidaten auf Mickten: L und U mit Kopf vor einer spitzen Ecke, alle Gebäudeecken 80–105°', () => {
     const ls = generateCandidates(zone, {
       inputs: { laubengang: true } as never,
       cfg: DEFAULT_BLOCK_PLAN_CONFIG,
@@ -52,7 +52,7 @@ describe('Eckkappen (Dok. 66 P1)', () => {
           const a = interiorAngle(p[(i - 1 + p.length) % p.length], p[i], p[(i + 1) % p.length]);
           const d = Math.min(a, 360 - a);
           expect(d).toBeGreaterThanOrEqual(79.5);
-          expect(d).toBeLessThanOrEqual(110.5);
+          expect(d).toBeLessThanOrEqual(105.5);
         }
       }
   });

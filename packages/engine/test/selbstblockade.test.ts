@@ -207,14 +207,14 @@ describe('Mickten, Flurstück 323/5 (20.11.2026): Zeilen und L trotz kurzer Knic
     expect(bs.length).toBeGreaterThan(0);
     for (const b of bs) {
       const pts = (b.footprint as { points: V[] }).points;
-      // jede Gebäudeecke 80–110° (canJoin): kein L in einer spitzen Ecke der Zone
+      // jede Gebäudeecke 80–105° (canJoin): kein L in einer spitzen Ecke der Zone
       for (let i = 1; i + 1 < pts.length; i++) {
         const a = Math.atan2(pts[i - 1].y - pts[i].y, pts[i - 1].x - pts[i].x);
         const c = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x);
         let d = Math.abs(((a - c) * 180) / Math.PI) % 360;
         if (d > 180) d = 360 - d;
         expect(d).toBeGreaterThanOrEqual(79.5);
-        expect(d).toBeLessThanOrEqual(110.5);
+        expect(d).toBeLessThanOrEqual(105.5);
       }
     }
   });

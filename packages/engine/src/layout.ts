@@ -349,7 +349,8 @@ function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number, mus
   const out: Topology[] = [];
   // L/U corners: 80–110°. Spitze Ecken (< 80°) bekommt der Grundriss-Generator nicht geteilt (Mickten 20.11.2026:
   // L mit 77°-Ecke ohne Teilung; vgl. Trapezkern 14.11.) – dort entstehen zwei Zeilen statt eines L.
-  const canJoin = ctx.angles.map((a) => a >= 80 && a <= 110);
+  // stumpf bis 105° (Grundriss-Prüfung 21.11.2026, Dok. 66: an einer 107°-Ecke lag der Kern im abgeschnittenen Stück, kein Plan)
+  const canJoin = ctx.angles.map((a) => a >= 80 && a <= JOIN_MAX_DEG);
   const pointOk = ctx.angles.map((a) => allowPoint && a >= 60 && a <= 135);
   const restricted = n > 5;
   if (n > 12) {
@@ -591,6 +592,8 @@ function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions
 
 /** Ecken unter diesem Innenwinkel bekommen Kappen-Varianten: dort darf kein L/U/O-Eck stehen (`canJoin` ab 80°). */
 export const CAP_MAX_DEG = 80;
+/** stumpfeste Ecke eines L/U/O (Innenwinkel, Grad) */
+export const JOIN_MAX_DEG = 105;
 /** höchstens so viele Kappenzonen je Aufruf (Sternformen mit vielen Spitzen, Review 21.11.2026) */
 const CAP_MAX_ZONES = 16;
 /** Topologien je gekappter Zone (die ungekappte Zone hat 6000): die Kappen vervielfachen die Zonen. */
@@ -654,7 +657,7 @@ export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS
     return r ? r.filter((q, j) => dist(q, r[(j + 1) % r.length]) > 0.1) : null;
   };
   // Winkelhalbierende nur, wo die beiden neuen Ecken (90° + θ/2) noch verbunden werden können (≤ 110°)
-  const bisOk = (ang: number) => 90 + ang / 2 <= 110;
+  const bisOk = (ang: number) => 90 + ang / 2 <= JOIN_MAX_DEG;
   for (const { i, ang } of acute)
     for (const mode of ['bis', 'a', 'b'] as const) {
       if (mode === 'bis' && !bisOk(ang)) continue;
@@ -812,7 +815,8 @@ function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts:
   const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
   if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north }));
   const r = ctx.seg.get(key)!;
-  return r ? structuredClone(r) : null;
+  // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
+  return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;
 }
 
 /** Trim (positive = shorten, negative = extend) at a run end. */
