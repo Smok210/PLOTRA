@@ -1480,9 +1480,15 @@
 {#if ws.walkMode === 'placing'}
   <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>
 {/if}
-{#if ws.showNavHelp}
+<!-- Fußgänger: Tasten und Augenhöhe stehen immer da, solange man läuft (Dok. 74 Stufe 2: kein Kamera-Menü mehr) -->
+{#if ws.walkMode === 'on' || ws.showNavHelp}
   <div class="nav-help" aria-label={t('Navigation keys')}>
     {#if ws.walkMode === 'on'}
+      <label class="eye">
+        {t('Eye height')}
+        <input type="range" min="0.5" max="3" step="0.05" value={ws.eyeHeight} aria-label={t('Eye height')} oninput={(e) => ws.setEyeHeight(Number((e.currentTarget as HTMLInputElement).value))} />
+        <span class="eye-val">{formatNumber(ws.eyeHeight, 2)} m</span>
+      </label>
       <span><kbd>{t('Drag')}</kbd> {t('Look around')}</span>
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd> {t('Walk')}</span>
       <span><kbd>←</kbd><kbd>→</kbd> {t('Turn')}</span>
@@ -1499,7 +1505,11 @@
       <span><kbd>N</kbd> {t('North up')}</span>
       <span><kbd>H</kbd> {t('Home view')}</span>
     {/if}
-    <button class="nav-close" aria-label={t('Hide navigation keys')} onclick={() => ws.setShowNavHelp(false)}>×</button>
+    {#if ws.walkMode === 'on'}
+      <button class="nav-close" aria-label={t('End pedestrian view')} onclick={() => (ws.walkMode = 'off')}>×</button>
+    {:else}
+      <button class="nav-close" aria-label={t('Hide navigation keys')} onclick={() => ws.setShowNavHelp(false)}>×</button>
+    {/if}
   </div>
 {/if}
 {#if ws.showGoogle3d && ws.google3dNote}
@@ -1554,6 +1564,20 @@
   }
   .nav-help span {
     white-space: nowrap;
+  }
+  .eye {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .eye input {
+    width: 90px;
+    accent-color: var(--v-500);
+  }
+  .eye-val {
+    font: 500 11.5px/1 var(--font-family-mono);
+    color: var(--tinte);
   }
   .nav-help kbd {
     display: inline-block;

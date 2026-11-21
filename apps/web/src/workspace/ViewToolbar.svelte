@@ -22,8 +22,11 @@
   }
   let { onShortcuts }: Props = $props();
   const ws = getWorkspace();
-  let menu = $state<'display' | 'camera' | 'layers' | 'map' | null>(null);
-  const toggle = (m: 'display' | 'camera' | 'layers' | 'map') => (menu = menu === m ? null : m);
+  // Dok. 74 Stufe 2: drei Menüs (Darstellung, Ebenen, Karte); das Kamera-Menü entfällt – Fußgänger ist ein eigener Knopf,
+  // die Augenhöhe steht in der Fußgänger-Leiste der Szene, die 2-Fluchtpunkt-Perspektive in der Darstellung,
+  // Startansicht per Doppelklick auf den Kompass (oder H). Blickwinkel-Regler und Steuerungstasten-Hilfe entfallen.
+  let menu = $state<'display' | 'layers' | 'map' | null>(null);
+  const toggle = (m: 'display' | 'layers' | 'map') => (menu = menu === m ? null : m);
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
@@ -69,11 +72,10 @@
 
   /** Werkzeuge der Leiste: feste Symbole ohne Beschriftung (Nutzer 20.11.2026); der Tooltip der Darstellung nennt die Färbung */
   const displayLabel = $derived(options.find((o) => o.mode === ws.colorBy)?.label ?? '');
-  const tools = $derived<{ id: 'display' | 'camera' | 'layers' | 'map'; icon: string; label: string; hint?: string; on: boolean }[]>([
-    { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
-    { id: 'camera', icon: 'camera', label: t('Camera'), on: menu === 'camera' || ws.walkMode !== 'off' || ws.twoPoint },
-    { id: 'layers', icon: 'layers', label: t('Layers'), on: menu === 'layers' },
-    { id: 'map', icon: 'globe', label: t('Map'), on: menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none' || ws.showGoogle3d }
+  const tools = $derived<{ id: 'display' | 'layers' | 'map'; icon: string; label: string; hint?: string; on: boolean }[]>([
+    { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' || ws.twoPoint },
+    { id: 'layers', icon: 'layers', label: t('Layers'), on: menu === 'layers' || ws.showFacade || ws.undergroundView || ws.showGoogle3d },
+    { id: 'map', icon: 'globe', label: t('Map'), on: menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none' }
   ]);
   function choose(mode: Mode) {
     ws.colorBy = mode;
@@ -90,6 +92,8 @@
       onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
       {ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
+    <IconButton shape="square" icon="walk" label={ws.walkMode === 'off' ? t('Pedestrian view') : t('End pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => { menu = null; ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off'; }} />
+    <span class="sep" aria-hidden="true"></span>
     {#each tools as tool (tool.id)}
       <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />
     {/each}
@@ -98,7 +102,7 @@
       <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
     {/if}
   </div>
-  <button class="compass" aria-label={t('Turn north up')} onclick={() => ws.view?.northUp()}>
+  <button class="compass" aria-label={t('Turn north up')} use:tooltip={{ text: t('Turn north up'), description: t('Double-click: home view (H)'), placement: 'top' }} onclick={() => ws.view?.northUp()} ondblclick={() => ws.view?.resetView()}>
     <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
       <span class="north">N</span>
       <span class="needle"></span>
@@ -129,15 +133,10 @@
         </span>
       {/if}
       <div class="menu-sep"></div>
-      <Toggle checked={ws.showFacade} label={t('Facade from floor plan')} onchange={(v) => ws.setShowFacade(v)} />
-      {#if ws.showFacade}
-        <span class="note">
-          {#if ws.viewMode !== '3d'}{t('Visible in the 3D view.')}
-          {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
-          {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
-        </span>
-      {/if}
-      <Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} />
+      <div class="lrow" use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
+        <Icon name="building" size={18} />
+        <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
+      </div>
     </div>
   {:else if menu === 'map'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
@@ -149,9 +148,6 @@
           {#if ws.basemap === o.value}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
         </button>
       {/each}
-      {#if GOOGLE_MAPS_KEY}
-        <div class="google-3d"><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
-      {/if}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
       <PictoPicker
         label={t('Terrain')}
@@ -205,13 +201,8 @@
   {:else if menu === 'layers'}
     <div class="map-popover" role="dialog" aria-label={t('Layers')}>
       <h6>{t('Layers')}</h6>
-      <Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} />
-      <Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} />
-      {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
-      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here yet (currently Saxony).')}</span>
-      {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
-      {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
-      <Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} />
+      <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
+      <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
       {#if ws.showSetbacks}
         <span class="note" class:bad={!!ws.setbacks?.violations}>
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
@@ -221,31 +212,23 @@
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
       {/if}
-    </div>
-  {:else if menu === 'camera'}
-    <div class="map-popover" role="dialog" aria-label={t('Camera')}>
-      <h6>{t('Camera')}</h6>
-      <div class="cam-row">
-        <span class="note">{t('Field of view')}</span>
-        <span class="cam-val">{ws.cameraFov}° · ≈ {Math.round(12 / Math.tan((ws.cameraFov * Math.PI) / 360))} mm</span>
-      </div>
-      <input class="cam-slider" type="range" min="15" max="90" step="1" value={ws.cameraFov} style:--pct="{((ws.cameraFov - 15) / 75) * 100}%" aria-label={t('Field of view')} oninput={(e) => ws.setCameraFov(Number((e.currentTarget as HTMLInputElement).value))} />
-      <div class="cam-ends"><span>{t('Tele')}</span><span>{t('Normal')}</span><span>{t('Wide angle')}</span></div>
-      <div class="menu-sep"></div>
-      <button class="walk-btn" class:on={ws.walkMode !== 'off'} use:tooltip={{ text: t('Pedestrian view'), description: t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.'), placement: 'left' }} onclick={() => (ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off')}>
-        <Icon name="walk" size={18} /><span>{ws.walkMode === 'off' ? t('Pedestrian view') : t('End pedestrian view')}</span>
-      </button>
-      <div class="cam-row">
-        <span class="note">{t('Eye height')}</span>
-        <span class="cam-val">{formatNumber(ws.eyeHeight, 2)} m</span>
-      </div>
-      <input class="cam-slider" type="range" min="0.5" max="3" step="0.05" value={ws.eyeHeight} style:--pct="{((ws.eyeHeight - 0.5) / 2.5) * 100}%" aria-label={t('Eye height')} oninput={(e) => ws.setEyeHeight(Number((e.currentTarget as HTMLInputElement).value))} />
-      <div class="menu-sep"></div>
-      <div use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
-        <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
-      </div>
-      <Toggle checked={ws.showNavHelp} label={t('Show navigation keys')} onchange={(v) => ws.setShowNavHelp(v)} />
-      <button class="link" onclick={() => ws.view?.resetView()}>{t('Reset camera')}</button>
+      <div class="lrow"><Icon name="parcel" size={18} /><Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} /></div>
+      {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
+      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here yet (currently Saxony).')}</span>
+      {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
+      {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
+      <div class="lrow"><Icon name="basement" size={18} /><Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} /></div>
+      <div class="lrow"><Icon name="facade" size={18} /><Toggle checked={ws.showFacade} label={t('Facade from floor plan')} onchange={(v) => ws.setShowFacade(v)} /></div>
+      {#if ws.showFacade}
+        <span class="note">
+          {#if ws.viewMode !== '3d'}{t('Visible in the 3D view.')}
+          {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
+          {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
+        </span>
+      {/if}
+      {#if GOOGLE_MAPS_KEY}
+        <div class="lrow"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -256,95 +239,18 @@
     border-top: 0.5px solid var(--grey-200, #dde5e1);
     margin: 0.45rem 0;
   }
-  .google-3d {
-    padding: 0.35rem 0 0.1rem;
-  }
-  .walk-btn {
+  /* Zeile mit Piktogramm vor dem Schalter (Ebenen, Darstellung) */
+  .lrow {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    padding: 0.4rem 0.5rem;
-    border: 1px solid var(--grey-200, #dde5e1);
-    border-radius: 6px;
-    background: var(--white, #fff);
-    font: inherit;
-    font-size: 0.8125rem;
-    color: var(--tinte, #172b26);
-    cursor: pointer;
-    margin-bottom: 0.4rem;
+    gap: 8px;
+    color: var(--tinte-2);
   }
-  .walk-btn:hover {
-    border-color: var(--grey-300, #c3d0cc);
-  }
-  .walk-btn.on {
-    border-color: var(--violett, #5b4ba3);
-    color: var(--violett, #5b4ba3);
+  .lrow :global(.toggle) {
+    flex: 1;
   }
   .terrain-head {
     margin-top: 0.6rem;
-  }
-  .cam-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.5rem;
-  }
-  .cam-val {
-    font: 500 12.5px/1.3 var(--font-family-mono);
-    color: var(--tinte);
-    font-variant-numeric: tabular-nums;
-  }
-  /* wie ui/Slider: Schiene 4 px, Füllung Violett (harter Stopp), Ringgriff */
-  .cam-slider {
-    appearance: none;
-    width: 100%;
-    height: 16px;
-    background: transparent;
-    cursor: pointer;
-  }
-  .cam-slider::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .cam-slider::-moz-range-track {
-    height: 4px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .cam-slider::-webkit-slider-thumb {
-    appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    margin-top: -5px;
-    border-radius: 50%;
-    background: #fff;
-    border: 2px solid var(--v-500);
-    transition: box-shadow 160ms var(--kurve);
-  }
-  .cam-slider::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #fff;
-    border: 2px solid var(--v-500);
-  }
-  .cam-slider:hover::-webkit-slider-thumb,
-  .cam-slider:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
-  }
-  .cam-slider:focus-visible {
-    outline: none;
-  }
-  .cam-ends {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11.5px;
-    color: var(--tinte-2);
-    margin-top: -0.2rem;
   }
   /* Neigung: Segmentschiene */
   .terrain-3d {
@@ -617,17 +523,5 @@
     line-height: 1.45;
     color: var(--tinte-2);
     margin-top: -0.35rem;
-  }
-  /* Textlink-Knopf: Violett 600, Unterstreichung erst auf Hover */
-  .link {
-    align-self: flex-start;
-    text-align: left;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--v-500);
-    text-underline-offset: 3px;
-  }
-  .link:hover {
-    text-decoration: underline;
   }
 </style>
