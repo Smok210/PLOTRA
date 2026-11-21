@@ -612,7 +612,7 @@
   {#if genOpen}
     <div class="gen">
       {#if building.footprint.type === 'polyline'}
-        <Slider label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
+        <Slider label={t('Building depth')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
         {#if det && sides.length >= 2}
           <div class="field">
             <div class="row-field">

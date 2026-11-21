@@ -139,7 +139,6 @@
     <span class="title">{t('Environment')}</span>
     {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
   </div>
-  <p class="hint">{t('Noise and sunlight per facade and site hazards from public maps. Bedrooms go to the quiet side, living rooms to the street; your corrections take precedence.')}</p>
 
   <!-- Grünblau bleibt im Panel „Grundrisse berechnen“ vorbehalten: Umweltdaten sind eine Vorbereitung, kein Hauptschritt -->
   <Button variant="secondary" icon={pro ? 'refresh' : 'lock'} stretch loading={loading} disabled={loading} onclick={load}>

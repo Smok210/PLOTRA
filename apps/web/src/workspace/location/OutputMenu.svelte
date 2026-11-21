@@ -11,7 +11,6 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap, MODE_VIEWS, viewLabel, type MapView } from '../../lib/workspace/siteMap.svelte';
   import { reportKey as reportKeyOf, sameSheet } from '../../lib/workspace/siteMapReport';
-  import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { siteMapContext } from '../../lib/workspace/siteMapContext.svelte';
   import { variantName } from '../../lib/workspace/variants';
   import { notify } from '../../lib/stores/ui';
@@ -67,10 +66,9 @@
 
   /* ---------------- 3D ---------------- */
   /** Ansicht in 3D an/aus – hält Ansicht, Fortbewegung, Themen und gewähltes Ziel fest (die Szene folgt späteren Umschaltungen
-   *  im Schritt nicht). Nur eine Ziel-Ebene in der Szene: die ältere Luftlinien-Markierung (SiteOverlay) aus */
+   *  im Schritt nicht). */
   function setScene(on: boolean, v: MapView = siteMap.view) {
     siteMap.scene = { on, view: v, mode: siteMap.mode, groups: [...siteMap.groups], poi: siteMap.selectedPoi, rings: v === 'reach' && siteMap.airRings };
-    if (on) siteAnalysis.showInScene = false;
   }
   /** die 3D-Szene zeigt gerade diese Ansicht (mit dieser Fortbewegung, wo sie wirkt) */
   const sceneShowsView = $derived(

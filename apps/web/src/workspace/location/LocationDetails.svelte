@@ -190,7 +190,6 @@
       <!-- Steckbrief im Schritt „Standort“: statt der Luftlinien-Übersicht eine Zeile mit Verweis auf die Erreichbarkeit,
            ohne eigenen 3D-Schalter (Reichweiten in 3D: Menü „Ausgabe“ in der Kopfzeile) -->
       <SitePanel
-        embedded
         onShowReach={() => {
           siteMap.setView('reach');
           siteMap.detailTab = 'view';
