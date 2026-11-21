@@ -67,11 +67,14 @@ export function pushVariant(history: VariantHistory, zoneId: string, v: Omit<Gen
   return { ...history, [zoneId]: [{ ...v, nr: (list[0]?.nr ?? 0) + 1 }, ...list].slice(0, limit) };
 }
 
-/** Index der aktuell eingesetzten Variante: alle ihre Objekte (gleiche ids) stehen im Bestand; sonst -1 */
+/**
+ * Index der aktuell eingesetzten Variante: alle ihre Objekte stehen unverändert im Bestand (gleiche Objekte, nicht nur
+ * gleiche ids – nach einer Bearbeitung gilt die Variante nicht mehr als eingesetzt); sonst -1
+ */
 export function currentVariantIndex(list: GenerationVariant[] | undefined, objects: PlotraObject[]): number {
   if (!list?.length) return -1;
-  const ids = new Set(objects.map((o) => o.id));
-  return list.findIndex((v) => v.objects.length > 0 && v.objects.every((o) => ids.has(o.id)));
+  const present = new Set(objects);
+  return list.findIndex((v) => v.objects.length > 0 && v.objects.every((o) => present.has(o)));
 }
 
 export function inZone(o: PlotraObject, zonePoly: Point2[]): boolean {

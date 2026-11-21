@@ -71,5 +71,8 @@ describe('Variantenverlauf', () => {
     // nochmals dieselbe: keine doppelten ids
     scene = replaceZoneObjects(scene, h.z1[1].objects, zonePoly);
     expect(scene.map((o) => o.id)).toEqual(['z1', 'out', 'lock', 'a1', 't1']);
+    // nach einer Bearbeitung (neues Objekt, gleiche id) gilt die Variante nicht mehr als eingesetzt (Review 21.11.2026)
+    scene = scene.map((o) => (o.id === 'a1' ? { ...o } : o));
+    expect(currentVariantIndex(h.z1, scene)).toBe(-1);
   });
 });
