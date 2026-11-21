@@ -807,7 +807,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       for (const u of units) counter[u] -= Math.max(0, floors - 1);
       for (const f of fieldsOf.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
     }
-    // Plastische Fassade (Dok. 68 §5.4): Vor-/Rücksprünge an Wohnungsgrenzen gerader Spänner-Abschnitte
+    // Plastische Fassade (Dok. 68 §5.4): Kern und Mittelwohnung gerader Spänner-Abschnitte rücken aus (Nutzer 21.11.2026)
     const level = plasticityOf((spec.properties as { plasticity?: unknown } | undefined)?.plasticity);
     let relief: Relief[] = [];
     if (level !== 'off' && centerline.length === 2 && !bs.corner && plan.teilung?.fields.length && !plan.teilung.access) {
@@ -817,8 +817,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         centerline,
         width: widths?.[0] ?? bw,
         fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
+        cores: plan.teilung.cores.map((c) => c.rect),
         level,
-        blockIndex: index,
         keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : 0 },
       });
       if (relief.length) {

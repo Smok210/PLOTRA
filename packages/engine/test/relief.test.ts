@@ -23,18 +23,24 @@ describe('Plastische Fassade (Dok. 68 Stufe 5)', () => {
     expect(o).toHaveLength(12);
   });
 
-  it('aus: keine Sprünge; leicht: je Abschnitt ein Vorsprung mit wechselnder Seite, BGF + d × Breite, gleiche Wohnungszahl', () => {
+  it('aus: keine Sprünge; leicht: je Abschnitt rückt der Kern an seiner Fassade aus, BGF + d × Breite, gleiche Wohnungszahl', () => {
     const off = regen(basic(63));
     expect(off.detailing.blocks.some((b: any) => b.relief)).toBe(false);
     const light = regen(basic(63, 'light'));
-    const rel = light.detailing.blocks.map((b: any) => b.relief ?? []);
+    const blocks = light.detailing.blocks;
+    const rel = blocks.map((b: any) => b.relief ?? []);
     expect(rel.filter((r: any[]) => r.length).length).toBeGreaterThanOrEqual(2);
-    const sides = rel.filter((r: any[]) => r.length).map((r: any[]) => r[0].side);
-    expect(new Set(sides).size).toBe(2);
-    for (const r of rel.flat()) {
-      expect(r.d).toBeGreaterThan(0);
-      expect(r.d).toBeLessThanOrEqual(1.5);
-    }
+    blocks.forEach((bl: any, i: number) => {
+      for (const r of rel[i]) {
+        expect(r.kind).toBe('core');
+        expect(r.d).toBeGreaterThan(0);
+        expect(r.d).toBeLessThanOrEqual(1.5);
+        // genau so breit wie der Kern
+        const core = bl.teilung.cores[0].rect;
+        const xs = core.map((p: any) => p.x - bl.centerline[0].x);
+        expect(r.u1 - r.u0).toBeCloseTo(Math.max(...xs) - Math.min(...xs), 1);
+      }
+    });
     const tOff = buildingTotals(off);
     const tOn = buildingTotals(light);
     const add = rel.flat().reduce((s: number, r: any) => s + r.d * (r.u1 - r.u0), 0) * 5;
@@ -45,11 +51,19 @@ describe('Plastische Fassade (Dok. 68 Stufe 5)', () => {
     expect(bv.mesh.positions.length / 3).toBeGreaterThan(8);
   });
 
-  it('stark: zusätzlich Rücksprünge auf der anderen Seite; Wohnungen ändern sich um höchstens 10 %', () => {
+  it('stark: zusätzlich die Mittelwohnung gegenüber dem Kern; keine Rücksprünge; Wohnungen ändern sich um höchstens 10 %', () => {
     const strong = regen(basic(63, 'strong'));
+    for (const bl of strong.detailing.blocks) {
+      const r = bl.relief ?? [];
+      const core = r.find((x: any) => x.kind === 'core');
+      const mid = r.find((x: any) => x.kind === 'unit');
+      if (!core || !mid) continue;
+      expect(mid.side).toBe(-core.side);
+      expect(Math.min(mid.u1, core.u1) - Math.max(mid.u0, core.u0)).toBeGreaterThan(0.5);
+    }
     const rel = strong.detailing.blocks.flatMap((b: any) => b.relief ?? []);
-    expect(rel.some((r: any) => r.d < 0)).toBe(true);
-    expect(rel.some((r: any) => r.d > 0)).toBe(true);
+    expect(rel.some((r: any) => r.kind === 'unit')).toBe(true);
+    expect(rel.every((r: any) => r.d > 0)).toBe(true);
     const off = regen(basic(63));
     const nia = (b: any) => b.detailing.meshDatas.filter((m: any) => m.properties.type === 'apartment').map((m: any) => m.properties.netInternalArea);
     const a = nia(off);
@@ -119,5 +133,27 @@ describe('Server-Grundriss an Sprünge anpassen', () => {
     expect(v.units[0].rooms[0].areaM2).toBeCloseTo(38.5 * (7 * 6.5) / (7 * 5.5), 1);
     expect(v.drawing[0].p.length).toBe(12);
     expect(v.model[0].frame.ox.x).toBe(100);
+  });
+});
+
+describe('Server-Grundriss: ausgerückter Kern', () => {
+  // Kern zwischen u 4 und 9 an der linken Fassade (y > 0), 0,5 m vor; Treppe reicht bis an die Innenseite der Außenwand (y = 5,5)
+  const R = [{ side: 1 as const, u0: 4, u1: 9, d: 0.5, kind: 'core' as const }];
+  const stair = [{ x: 4.2, y: 2 }, { x: 8.8, y: 2 }, { x: 8.8, y: 5.5 }, { x: 4.2, y: 5.5 }];
+  const dto = {
+    variants: [{
+      outline: [{ x: 0, y: -6 }, { x: 20, y: -6 }, { x: 20, y: 6 }, { x: 0, y: 6 }],
+      walls: [{ a: { x: 0, y: 5.75 }, b: { x: 20, y: 5.75 }, thicknessM: 0.5, kind: 'outer' }],
+      cores: [{ stair, landing: [{ x: 4.2, y: 0 }, { x: 8.8, y: 0 }, { x: 8.8, y: 2 }, { x: 4.2, y: 2 }] }],
+      drawing: [{ s: 'core', k: 'line', p: [{ x: 5, y: 5.5 }, { x: 8, y: 5.5 }] }],
+    }],
+  };
+  const v: any = (reliefDTO(dto, { x: 0, y: 0 }, { x: 20, y: 0 }, 12, R) as any).variants[0];
+  it('Außenwand und Umriss rücken aus, Treppe und Treppensymbol bleiben stehen', () => {
+    expect(v.outline).toHaveLength(8);
+    expect(v.walls).toHaveLength(5);
+    expect(v.walls[2].a.y).toBeCloseTo(6.25, 9);
+    expect(v.cores[0].stair).toEqual(stair);
+    expect(v.drawing[0].p[0].y).toBeCloseTo(5.5, 9);
   });
 });
