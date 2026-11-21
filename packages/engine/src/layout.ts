@@ -40,6 +40,7 @@ import {
   type V,
 } from './geometry.js';
 import type { Rng } from './random.js';
+import { rowLayouts } from './rows.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
 import { laubengangFor } from './typologies.js';
 import type { BlockPlanConfig, GenerateOnParcelInputs } from './types.js';
@@ -430,6 +431,11 @@ export interface CandidateOptions {
   variants?: boolean;
   /** Nordrichtung in Zonenkoordinaten (Galerieseite des Laubengangs, Regel LG-7); Standard +y */
   north?: V;
+  /**
+   * Zeilenscharen im Inneren der Zone (rows.ts) anbieten; Standard ja. generate.ts schaltet sie ab, wenn der Nutzer keine
+   * Typologie gewählt hat: die Voreinstellung bleibt dann bei den Randformen (Hof, U, L), die Schar kommt mit „Zeilen“.
+   */
+  rowSchemes?: boolean;
 }
 
 /** All valid layouts (perimeter topologies + point-house-only layouts). */
@@ -474,6 +480,8 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
       }
     }
   }
+  // Zeilenschar: parallele Zeilen im Inneren der Zone (Plan 66, P2)
+  if (opts.allowed.has('slab') && opts.rowSchemes !== false) for (const l of rowLayouts(zone, opts)) push(l);
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
   // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
   // nur mit Variation (Klick auf „Generieren“): ohne bleibt das bisher beste Layout das Ergebnis

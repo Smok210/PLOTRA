@@ -1041,12 +1041,12 @@ function generateZone(
   const north = rotate({ x: 0, y: 1 }, -frame.rotation);
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (!rules.enabled) {
-      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, variants: variation > 0 });
+      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, variants: variation > 0, rowSchemes: !noneFlag });
       return ls.length ? scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation) : 'empty';
     }
     return chooseWithSetbacks(genZone, zoneArea, T, inputs, rules, rng, noneFlag, (zoneIn, gaps) =>
       // own setback depth of this height cap (gable gap = 2 · depth incl. the full roof) as distance to the neighbours
-      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles, north, variants: variation > 0 }),
+      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles, north, variants: variation > 0, rowSchemes: !noneFlag }),
       align,
       variation,
       existing,
@@ -1106,7 +1106,7 @@ function generateZone(
       // name the real cause: the same typologies and storeys without the Abstandsflächen. If they miss the target as
       // well (e.g. point houses with a fixed storey count), the setback rules are not what blocks the zone.
       const shapes = none ? new Set<Shape>(['point', 'slab', 'L', 'U', 'O']) : allowed;
-      const freeLs = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north });
+      const freeLs = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, rowSchemes: !none });
       const free = freeLs.length ? scoreLayouts(freeLs, zoneArea, inputs, rng, none, 0) : null;
       if (free && free.gfa < T * 0.95)
         messages.push({
