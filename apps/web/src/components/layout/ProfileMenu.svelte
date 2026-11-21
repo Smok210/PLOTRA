@@ -7,6 +7,8 @@
   import { clickOutside } from '../../lib/actions/tooltip';
   import { APP_VERSION } from '../../lib/config';
 
+  /** Arbeitsbereich: Tastenkürzel-Übersicht (Dok. 74: aus der Ansichtsleiste hierher) */
+  let { onShortcuts }: { onShortcuts?: () => void } = $props();
   let open = $state(false);
   let btn: HTMLButtonElement | undefined = $state();
 
@@ -48,6 +50,9 @@
         <span>{t('Language')}</span>
         <LanguageSelect compact />
       </div>
+      {#if onShortcuts}
+        <button role="menuitem" onclick={() => { open = false; onShortcuts(); }}><Icon name="keyboard" size={16} /> {t('Keyboard shortcuts')} <kbd class="kbd">?</kbd></button>
+      {/if}
       <a role="menuitem" href="/settings/account" onclick={() => (open = false)}><Icon name="settings" size={16} /> {t('Settings')}</a>
       <a role="menuitem" href="/invitations" onclick={() => (open = false)}><Icon name="mail" size={16} /> {t('Invitations')}</a>
       <a role="menuitem" href="/plans" onclick={() => (open = false)}><Icon name="card" size={16} /> {t('Plans')}</a>
@@ -173,6 +178,14 @@
     text-decoration: none;
     text-align: left;
     transition: background-color 160ms var(--kurve);
+  }
+  .kbd {
+    margin-left: auto;
+    font: 500 11.5px/1 var(--font-family-mono);
+    color: var(--tinte-2);
+    border: 1px solid var(--linie);
+    border-radius: 3px;
+    padding: 2px 5px;
   }
   [role='menuitem'] :global(svg) {
     color: var(--tinte-2);

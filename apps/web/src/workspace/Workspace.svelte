@@ -397,14 +397,15 @@
   const phone = $derived(width < 640);
   // Auf Telefonen ist das angedockte Panel ausgeblendet (nicht persistiert) – Öffnen erfolgt schwebend
   let phoneAgent = $state(false);
-  const docked = $derived($chatLayout.open && !$chatLayout.floating && !phone);
-  const floatingOpen = $derived(phone ? phoneAgent : $chatLayout.open && !!$chatLayout.floating);
+  // Dok. 74 Stufe 2: am Desktop immer angedockt (kein Abdocken, kein Seitenwechsel mehr); schwebend nur auf dem Telefon
+  const docked = $derived($chatLayout.open && !phone);
+  const floatingOpen = $derived(phone && phoneAgent);
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
-  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} />
+  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} />
   {#if narrow && !phone}
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
@@ -437,10 +438,6 @@
           <StepPanel
             {contextBuildings}
             onClose={() => ws.setPanelOpen(false)}
-            onCompare={(ids) => {
-              compareIds = ids;
-              compareOpen = true;
-            }}
             onExport={() => (exportOpen = true)}
           />
         {:else}
@@ -477,7 +474,7 @@
           <BottomToolbar />
         {/if}
         {#if ws.step !== 'location'}
-          <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
+          <ViewToolbar />
           <SceneLegend />
         {/if}
 

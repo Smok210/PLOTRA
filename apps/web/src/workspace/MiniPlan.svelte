@@ -3,14 +3,18 @@
   import type { PlotraObject } from '../lib/types';
   import { footprintPolygon, transformPoints } from '../lib/util/geo';
   import { t } from '../lib/i18n/index.svelte';
-  import { mergedBuildings, multiPolygonPath } from '../lib/workspace/miniPlanShapes';
+  import { mergedBuildings, multiPolygonPath, type PlanBounds } from '../lib/workspace/miniPlanShapes';
 
   interface Props {
     objects: PlotraObject[];
     size?: number;
     label?: string;
+    /** fester Ausschnitt (Weltkoordinaten) statt Einpassen – gleicher Maßstab für mehrere Pläne */
+    frame?: PlanBounds | null;
+    /** Seitenverhältnis Breite/Höhe (Standard quadratisch) */
+    aspect?: number;
   }
-  let { objects, size = 120, label }: Props = $props();
+  let { objects, size = 120, label, frame = null, aspect = 1 }: Props = $props();
 
   const shapes = $derived.by(() => {
     const list: { d: string; kind: string }[] = [];
@@ -31,13 +35,14 @@
       list.push({ d: pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${(-p.y).toFixed(1)}`).join(' ') + 'Z', kind: o.type === 'zone' ? String(o.properties.type) : o.type });
     }
     if (merged.length) list.push({ d: multiPolygonPath(merged), kind: 'building' });
-    if (!list.length) return { list, vb: '0 0 100 100' };
+    if (frame) ({ minX, minY, maxX, maxY } = frame);
+    if (!list.length && !frame) return { list, vb: '0 0 100 100' };
     const pad = Math.max(maxX - minX, maxY - minY) * 0.08 + 2;
     return { list, vb: `${minX - pad} ${-maxY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}` };
   });
 </script>
 
-<svg class="mini" width={size} height={size} viewBox={shapes.vb} role="img" aria-label={label ?? t('Scenario plan')} preserveAspectRatio="xMidYMid meet">
+<svg class="mini" width={size} height={size} style:aspect-ratio={aspect} viewBox={shapes.vb} role="img" aria-label={label ?? t('Scenario plan')} preserveAspectRatio="xMidYMid meet">
   {#each shapes.list as s, i (i)}
     <path d={s.d} class={s.kind} fill-rule="evenodd" vector-effect="non-scaling-stroke" />
   {/each}
