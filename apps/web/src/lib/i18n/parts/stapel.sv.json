@@ -30,5 +30,16 @@
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} lägenheter per våning som solfjäder kring en central kärna (punkthus). Planlösningar för solfjädrar kommer senare.",
  "Remove division": "Ta bort indelningen",
  "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Del av ett byggnadskomplex ({n} delar): fogar utan gavel, anslutande fasader utan fönster.",
- "Divided into {n} parts of one building complex ({k} with a unit division).": "Uppdelad i {n} delar av ett byggnadskomplex ({k} med lägenhetsindelning)."
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Uppdelad i {n} delar av ett byggnadskomplex ({k} med lägenhetsindelning).",
+ "Solitaire": "Solitär",
+ "Protect existing trees": "Skydda befintliga träd",
+ "Existing trees from tree registers, laser scans and maps stay free: no building within the crown plus 1.5 m (DIN 18920). Estimated trees of wooded areas are not protected. Hidden trees count as removed.": "Befintliga träd från trädregister, laserskanning och kartor hålls fria: ingen byggnad inom kronan plus 1,5 m (DIN 18920). Uppskattade träd i skogsområden skyddas inte. Dolda träd räknas som fällda.",
+ "Solitaire as a cross of two wings at {n}°, {f} storeys.": "Solitär som kors av två flyglar i {n}°, {f} våningar.",
+ "Solitaire as a T of two wings at {n}°, {f} storeys.": "Solitär som T av två flyglar i {n}°, {f} våningar.",
+ "Solitaire as an L of two wings at {n}°, {f} storeys.": "Solitär som L av två flyglar i {n}°, {f} våningar.",
+ "Solitaire as a kinked block of two wings at {n}°, {f} storeys.": "Solitär som knäckt volym av två flyglar i {n}°, {f} våningar.",
+ "One wing follows the line of a neighbouring building.": "En flygel följer linjen hos en grannbyggnad.",
+ "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Skyddade befintliga träd: {n} (krona + 1,5 m, DIN 18920).",
+ "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Ingen solitär passar i zonen (riktningar, träd, avståndsytor); andra typologier användes.",
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Solitären når ett exploateringstal på {x}; målet nås inte."
 }

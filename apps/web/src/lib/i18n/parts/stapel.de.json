@@ -30,5 +30,16 @@
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} Wohnungen je Geschoss als Fächer um einen Mittelkern (Punkthaus). Grundrisse für Fächer folgen später.",
  "Remove division": "Teilung entfernen",
  "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Teil eines Gebäudeverbunds ({n} Teile): Fugen ohne Giebel, angrenzende Fassaden ohne Fenster.",
- "Divided into {n} parts of one building complex ({k} with a unit division).": "In {n} Teile eines Gebäudeverbunds zerlegt ({k} davon mit Wohnungsteilung)."
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "In {n} Teile eines Gebäudeverbunds zerlegt ({k} davon mit Wohnungsteilung).",
+ "Solitaire": "Solitär",
+ "Protect existing trees": "Bestandsbäume schützen",
+ "Existing trees from tree registers, laser scans and maps stay free: no building within the crown plus 1.5 m (DIN 18920). Estimated trees of wooded areas are not protected. Hidden trees count as removed.": "Bestandsbäume aus Baumkatastern, Laserscans und Karten bleiben frei: kein Gebäude innerhalb der Krone plus 1,5 m (DIN 18920). Geschätzte Bäume in Waldflächen sind nicht geschützt. Ausgeblendete Bäume gelten als gefällt.",
+ "Solitaire as a cross of two wings at {n}°, {f} storeys.": "Solitär als Kreuz aus zwei Flügeln im Winkel von {n}°, {f} Geschosse.",
+ "Solitaire as a T of two wings at {n}°, {f} storeys.": "Solitär als T aus zwei Flügeln im Winkel von {n}°, {f} Geschosse.",
+ "Solitaire as an L of two wings at {n}°, {f} storeys.": "Solitär als L aus zwei Flügeln im Winkel von {n}°, {f} Geschosse.",
+ "Solitaire as a kinked block of two wings at {n}°, {f} storeys.": "Solitär als geknickter Baukörper aus zwei Flügeln im Winkel von {n}°, {f} Geschosse.",
+ "One wing follows the line of a neighbouring building.": "Ein Flügel nimmt die Flucht eines Nachbargebäudes auf.",
+ "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Bestandsbäume geschützt: {n} (Krone + 1,5 m, DIN 18920).",
+ "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Kein Solitär passt in diese Zone (Richtungen, Bäume, Abstandsflächen); es wurden andere Bauformen verwendet.",
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Der Solitär erreicht eine GFZ von {x}; das Ziel wird nicht erreicht."
 }

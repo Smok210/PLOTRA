@@ -57,6 +57,8 @@ export function planRelief(input: {
   level: Plasticity;
   blockIndex: number;
   keepOff?: { start: number; end: number };
+  /** Verbund (Dok. 69): verdeckte Strecken (Seite wie `side`, längs u0…u1) – dort springt keine Wohnung (Fuge an der Fassade) */
+  blocked?: { side: 1 | -1; u0: number; u1: number }[];
 }): Relief[] {
   const { centerline: cl, width, level } = input;
   if (level === 'off' || cl.length !== 2 || !input.fields.length) return [];
@@ -87,7 +89,8 @@ export function planRelief(input: {
     const mid = f.L / 2;
     // höchstens 0,6 der Abschnittslänge und 10 m: die Seite wechselt von Abschnitt zu Abschnitt, je Fassadenseite springt also höchstens
     // jeder zweite Abschnitt vor – das Drittel der Außenwand (§ 6 Abs. 6 Nr. 2) bleibt gewahrt
-    const ok = units.filter((x) => x.side === side && x.u0 >= ks && x.u1 <= f.L - ke && x.u1 - x.u0 <= 0.6 * f.L + 1e-6 && x.u1 - x.u0 <= 10);
+    const free = (x: (typeof units)[number]) => !(input.blocked ?? []).some((b) => b.side === x.side && x.u0 < b.u1 + 1 && x.u1 > b.u0 - 1);
+    const ok = units.filter((x) => x.side === side && x.u0 >= ks && x.u1 <= f.L - ke && x.u1 - x.u0 <= 0.6 * f.L + 1e-6 && x.u1 - x.u0 <= 10 && free(x));
     if (!ok.length) return null;
     return ok.reduce((b, x) => (Math.abs((x.u0 + x.u1) / 2 - mid) < Math.abs((b.u0 + b.u1) / 2 - mid) ? x : b));
   };

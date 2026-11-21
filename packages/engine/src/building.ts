@@ -63,6 +63,10 @@ export interface BlockSpec {
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
   /** Verbund (Dok. 69 §8): Kern an die verdeckte Strecke – Mitte längs der Mittellinie (m) und Seite (left = +y, Kernseite `isFlipped`) */
   coreAt?: { x: number; left: boolean };
+  /** Verbund: alle verdeckten Strecken des Abschnitts (Seite +1 = links, längs u0…u1) – keine Sprünge der plastischen Fassade dort */
+  coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
+  /** Verbund: Enden, die Fugen zu einem anderen Teil sind (Abstand der Sprünge wie am Giebel) */
+  jointEnds?: { start?: boolean; end?: boolean };
   /** Lärmwerte je Seite, eigene Angabe am Block (Block.sideNoise, wird gespeichert; Regel UMW-L12) */
   sideNoise?: SideNoiseMap;
   /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
@@ -822,7 +826,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
         level,
         blockIndex: index,
-        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : 0 },
+        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : bs.jointEnds?.start ? 3 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : bs.jointEnds?.end ? 3 : 0 },
+        ...(bs.coveredRuns?.length ? { blocked: bs.coveredRuns } : {}),
       });
       if (relief.length) {
         const rr = applyRelief(plan.meshDatas, plan.lineDatas, centerline[0]!, centerline[1]!, widths?.[0] ?? bw, relief, (outline, z0, z1) => {

@@ -164,8 +164,11 @@ function split(P: V[], i: number, j: number, s: number, q: V): [V[], V[]] {
     Q = [...P.slice(0, j + 1), q, ...P.slice(j + 1)];
     qi = j + 1;
   }
-  const ri = i <= j || s <= 1e-6 ? i : i + 1;
+  // r rückt nur weiter, wenn q vor ihr eingefügt wurde (Sehne endet auf einer vorhandenen Ecke: kein Einfügen)
+  const inserted = s > 1e-6 && s < 1 - 1e-6;
+  const ri = inserted && i > j ? i + 1 : i;
   const m = Q.length;
+  if (ri === qi || ri >= m) return [[], []];
   const walk = (from: number, to: number) => {
     const out: V[] = [];
     for (let k = from; ; k = (k + 1) % m) {

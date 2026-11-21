@@ -30,5 +30,16 @@
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} mieszkań na kondygnację wachlarzowo wokół centralnego trzonu (punktowiec). Rzuty dla podziału wachlarzowego pojawią się później.",
  "Remove division": "Usuń podział",
  "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Część zespołu budynków ({n} części): styki bez szczytu, przylegające elewacje bez okien.",
- "Divided into {n} parts of one building complex ({k} with a unit division).": "Podzielono na {n} części jednego zespołu budynków ({k} z podziałem na mieszkania)."
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Podzielono na {n} części jednego zespołu budynków ({k} z podziałem na mieszkania).",
+ "Solitaire": "Soliter",
+ "Protect existing trees": "Chroń istniejące drzewa",
+ "Existing trees from tree registers, laser scans and maps stay free: no building within the crown plus 1.5 m (DIN 18920). Estimated trees of wooded areas are not protected. Hidden trees count as removed.": "Istniejące drzewa z katastrów, skanów laserowych i map pozostają wolne: żaden budynek w obrębie korony plus 1,5 m (DIN 18920). Szacowane drzewa terenów leśnych nie są chronione. Ukryte drzewa liczą się jako wycięte.",
+ "Solitaire as a cross of two wings at {n}°, {f} storeys.": "Soliter w kształcie krzyża z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Solitaire as a T of two wings at {n}°, {f} storeys.": "Soliter w kształcie litery T z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Solitaire as an L of two wings at {n}°, {f} storeys.": "Soliter w kształcie litery L z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Solitaire as a kinked block of two wings at {n}°, {f} storeys.": "Soliter jako załamana bryła z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "One wing follows the line of a neighbouring building.": "Jedno skrzydło nawiązuje do linii sąsiedniego budynku.",
+ "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Chronione istniejące drzewa: {n} (korona + 1,5 m, DIN 18920).",
+ "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Żaden soliter nie mieści się w tej strefie (kierunki, drzewa, odległości); użyto innych typologii.",
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Soliter osiąga wskaźnik intensywności {x}; cel nie został osiągnięty."
 }

@@ -16,6 +16,7 @@ import { computeChecksum, getEvaluation, stripMeshData, touchProject, type Evalu
 import { nowIso, uuid } from '../ids.js';
 import { hasPerm, type ProjectAccess } from '../permissions.js';
 import { sanitizedName } from '../validate.js';
+import { toLocal } from '../geo.js';
 import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
@@ -222,7 +223,7 @@ function toRoof(r: z.infer<typeof roofSchema>): Obj {
   return { type: 'gable', angle: r.angle ?? 42, rotated: !!r.ridgeAcross };
 }
 
-const TYPOLOGY_FLAGS = { slab: 'slabBuildings', pointHouse: 'pointHouseBuildings', lShaped: 'lShapedBuildings', uShaped: 'uShapedBuildings', oShaped: 'oShapedBuildings' } as const;
+const TYPOLOGY_FLAGS = { slab: 'slabBuildings', pointHouse: 'pointHouseBuildings', lShaped: 'lShapedBuildings', uShaped: 'uShapedBuildings', oShaped: 'oShapedBuildings', solitaire: 'solitaireBuildings' } as const;
 
 /* ---------------- tools ---------------- */
 
@@ -572,9 +573,10 @@ const generateInput = z
     floorsMin: z.number().int().min(1).max(40).optional(),
     floorsMax: z.number().int().min(1).max(40).optional(),
     maxHeight: z.number().min(3).max(200).optional(),
-    typologies: z.array(z.enum(['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped'])).max(5).optional(),
+    typologies: z.array(z.enum(['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped', 'solitaire'])).max(6).optional(),
     roof: roofSchema.optional(),
     setbacks: z.boolean().optional(),
+    protectTrees: z.boolean().optional(),
     highPoint: z.object({ floors: z.number().int().min(2).max(40), direction: z.enum(DIRS).optional(), shape: z.enum(['section', 'point']).optional() }).strict().optional(),
     parking: z
       .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
@@ -595,9 +597,15 @@ const generateZone: ToolSpec<typeof generateInput> = {
       floorsMin: { type: 'integer', description: 'Minimum average floors.' },
       floorsMax: { type: 'integer', description: 'Maximum average floors.' },
       maxHeight: { type: 'number', description: 'Maximum building height in m.' },
-      typologies: { type: 'array', items: { type: 'string', enum: ['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped'] }, description: 'Allowed building typologies; empty = all.' },
+      typologies: {
+        type: 'array',
+        items: { type: 'string', enum: ['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped', 'solitaire'] },
+        description:
+          'Allowed building typologies; empty = all except solitaire. solitaire (Dok. 69) = one free-form building of two wings that take up the directions of the streets and neighbouring buildings: a cross or T where they intersect (75–90°, a building complex), an L, or a kinked block (8–20°); it avoids protected trees by position, length and direction. Chosen, it has priority; if none fits, the other typologies are used.',
+      },
       roof: roofJson,
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
+      protectTrees: { type: 'boolean', description: 'Keep existing trees free (crown + 1.5 m, DIN 18920; estimated trees of wooded areas excluded). Default true.' },
       plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Default off.' },
       highPoint: {
         type: 'object',
@@ -655,13 +663,24 @@ const generateZone: ToolSpec<typeof generateInput> = {
       ...(i.roof && i.roof.type !== 'flat' ? { roof: toRoof(i.roof) } : {}),
       setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
       ...(i.plasticity && i.plasticity !== 'off' ? { plasticity: i.plasticity } : {}),
+      ...(i.protectTrees === false ? { protectTrees: false } : {}),
       ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction ? { accentDirection: i.highPoint.direction } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),
     };
+    // Bestandsbäume des Projekts (Dok. 69 Schritt 2): ausgeblendete gelten als gefällt; die Engine schützt die nahe der Zone
+    const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
+    const treeRow = t.ctx.db.prepare('SELECT context_trees FROM projects WHERE id = ?').get(t.access.project.id) as { context_trees?: string } | undefined;
+    const contextTrees =
+      i.protectTrees === false || !refPt[0]
+        ? []
+        : fromJson<Obj[]>(treeRow?.context_trees, [])
+            .filter((tr) => tr && !tr.hidden && Array.isArray(tr.position))
+            .map((tr) => ({ position: toLocal(tr.position as [number, number], refPt), height: tr.height, crownDiameter: tr.crownDiameter, source: tr.source }));
     const generate = await engineFn('generateOnParcel');
     const res = (await generate({
       generativeZone: zone,
       inputs,
+      contextTrees,
       plotraObjects: objects,
       globalInputs: fromJson(ev.config, {}),
       evaluationId: ev.id,

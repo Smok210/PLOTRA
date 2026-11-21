@@ -26,7 +26,7 @@ import type {
   ComputeResult
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
-import { fetchMapboxRoads, normalizeContextBuildings } from '../scene/contextData';
+import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
@@ -837,6 +837,8 @@ export class WorkspaceStore {
       globalInputs: this.globalInputs,
       // neighbours: their Abstandsflächen are kept free, building lines and heights are taken up
       contextBuildings: this.contextSolids(),
+      // Bestandsbäume (Dok. 69 Schritt 2): geschützt, wenn der Schalter an ist; nur nahe der Zone
+      contextTrees: inputs.protectTrees === false ? [] : this.contextTreesNear(zone),
       // every click a new variant (layouts within 12 % of the best score)
       variantSeed: Math.floor(Math.random() * 2 ** 31),
       variation: 0.12
@@ -952,6 +954,23 @@ export class WorkspaceStore {
     } finally {
       if (!ctrl.signal.aborted) this.setbacksLoading = false;
     }
+  }
+
+  /**
+   * Sichtbare Bestandsbäume nahe einer Zone (lokale Meter) mit Kronendurchmesser, Höhe und Quelle – für den Baumschutz des
+   * Generators. Ausgeblendete Bäume gelten als entfernt.
+   */
+  contextTreesNear(zone: ZoneObject, reach = 25): { id: string; position: Point2; height: number; crownDiameter?: number; source?: string }[] {
+    const raw = this.contextTrees.entities;
+    if (!raw.length || !this.referencePoint[0]) return [];
+    const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...ys) - reach, Math.max(...ys) + reach];
+    return normalizeContextTrees(raw, this.referencePoint)
+      .map((t, i) => ({ t, source: raw[i]?.source }))
+      .filter(({ t }) => !t.hidden && t.position.x >= x0 && t.position.x <= x1 && t.position.y >= y0 && t.position.y <= y1)
+      .map(({ t, source }) => ({ id: t.id, position: { x: t.position.x, y: t.position.y }, height: t.height, ...(t.crownDiameter ? { crownDiameter: t.crownDiameter } : {}), ...(source ? { source } : {}) }));
   }
 
   /**

@@ -387,6 +387,13 @@ export interface GenerateOnParcelInputs {
    */
   /** Durchgänge und Rücksprünge als Varianten (Dok. 66 P3, wie Spacios „Openness“); Standard an, wirkt nur mit Variation */
   openings?: boolean;
+  /**
+   * Bauform „Solitär“ (Dok. 69 Schritt 2): ein frei geformter Baukörper aus zwei Riegeln in den Richtungen der Straßen und
+   * Nachbargebäude – verschnitten (Kreuz, T), als L oder mit Knick. Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
+   */
+  solitaireBuildings?: boolean;
+  /** Bestandsbäume schützen (DIN 18920: Kronentraufe + 1,50 m frei); Standard an, wirkt mit GenerateOnParcelRequest.contextTrees */
+  protectTrees?: boolean;
   heightGradient?: number;
   /**
    * Direction of the rise in world coordinates, degrees clockwise from north (0 = north is high, south low;
@@ -437,6 +444,8 @@ export interface GenerateOnParcelRequest {
   variation?: number;
   /** Existing neighbour buildings (scenario coordinates, wall height H) – their Abstandsflächen are kept free */
   contextBuildings?: { id: string; polygon: V2[]; height: number }[];
+  /** Bestandsbäume (Szenariokoordinaten): Kronendurchmesser bzw. Höhe; Quelle 'fill' (geschätzter Füllwald) wird nicht geschützt */
+  contextTrees?: { id?: string; position: V2; height?: number; crownDiameter?: number; source?: string }[];
 }
 
 export interface ComputeMessage {
