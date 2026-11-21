@@ -7,6 +7,7 @@ const dict: Record<string, string> = {
   "Solitaire as a T of two wings at {n}°, {f} storeys.": "Solitario en T de dos alas a {n}°, {f} plantas.",
   "Solitaire as an L of two wings at {n}°, {f} storeys.": "Solitario en L de dos alas a {n}°, {f} plantas.",
   "Solitaire as a kinked block of two wings at {n}°, {f} storeys.": "Solitario como volumen quebrado de dos alas a {n}°, {f} plantas.",
+  "Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Solitario como esquina obtusa de dos alas a {n}°, {f} plantas, núcleo en la cuña.",
   "One wing follows the line of a neighbouring building.": "Un ala sigue la alineación de un edificio vecino.",
   "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Árboles existentes protegidos: {n} (copa + 1,5 m, DIN 18920).",
   "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Ningún solitario cabe en esta zona (direcciones, árboles, distancias de retranqueo); se usaron otras tipologías.",

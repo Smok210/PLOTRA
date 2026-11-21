@@ -104,4 +104,23 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     expect(r.success).toBe(true);
     expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Solitaire as .*One wing follows the line of a neighbouring building/);
   });
+
+  it('stumpfe Ecke (Dok. 70): Nachbarflucht 60° zur Straße – Liniengebäude mit Knotenmodul (Keil zwischen Fugenabschnitten)', () => {
+    // Zone 100 × 80 m, Nachbar im Osten um 60° gedreht: L und Kreuz scheiden aus (60° < 75°), die stumpfe Ecke (120° innen) bleibt
+    const zone2 = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 0, y: 80 }];
+    const nb60 = rot([{ x: 110, y: 30 }, { x: 140, y: 30 }, { x: 140, y: 42 }, { x: 110, y: 42 }], 60, { x: 125, y: 36 });
+    const cs = solitaireCompositions({ zone: zone2, area: insetPolygon(zone2, 5)!.polygon, depth: 13, target: 0.9 * 8000, lo: 4, hi: 5, streets: [{ a: zone2[0]!, b: zone2[1]! }], neighbours: [nb60] });
+    const st = cs.filter((c) => c.kind === 'stumpf');
+    expect(st.length).toBeGreaterThan(0);
+    for (const c of st) {
+      expect(c.footprint.type).toBe('polyline');
+      if (c.footprint.type !== 'polyline') continue;
+      const [a, k, b] = c.footprint.points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+      const u = { x: k.x - a.x, y: k.y - a.y };
+      const v = { x: b.x - k.x, y: b.y - k.y };
+      const turn = (Math.acos((u.x * v.x + u.y * v.y) / Math.hypot(u.x, u.y) / Math.hypot(v.x, v.y)) * 180) / Math.PI;
+      expect(turn).toBeGreaterThanOrEqual(30 - 1e-6);
+      expect(turn).toBeLessThanOrEqual(80 + 1e-6);
+    }
+  });
 });

@@ -3,6 +3,7 @@
  */
 import { applyRelief, planRelief, plasticityOf, type Relief } from './relief.js';
 import { MITRE_TRANSITION_M } from './mitre.js';
+import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
@@ -452,6 +453,42 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         })()
       : bw;
     const floors = Math.max(1, Math.round(bs.numberOfFloors));
+    // Knotenmodul (Dok. 70): Keil und Fugenabschnitte einer stumpfen Ecke – eigene Teilung (knot.ts), keine Variantenwahl
+    if (bs.typologyId === KEIL_ID || bs.typologyId === FUGE_ID) {
+      const coreD = keilCoreDepth(floors, spec.firstFloorHeight, spec.floorHeight);
+      const nb = bs.typologyId === FUGE_ID ? keilNeighbour(spec.blocks, index) : null;
+      const g = bs.typologyId === KEIL_ID ? keilGeom(centerline, bw, coreD) : nb ? keilGeom(spec.blocks[nb.index]!.centerline.map(rel), bw, coreD) : null;
+      if (g) {
+        const ffIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+        const plan = planKnotBlock({
+          role: bs.typologyId === KEIL_ID ? 'keil' : 'fuge', centerline, width: bw, keil: g, ...(nb ? { side: nb.side, keilIndex: nb.index } : {}),
+          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
+          buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
+        });
+        for (const u of plan.units) if (u.floor > 0) counter[u.type] += 1;
+        plans.push(plan);
+        meshDatas.push(...plan.meshDatas);
+        lineDatas.push(...plan.lineDatas);
+        blocks.push({
+          centerline,
+          ...(ownWidths ? { widths } : {}),
+          typologyId: bs.typologyId,
+          variantId: '1',
+          numberOfFloors: floors,
+          floorsBelowLevelZero: bs.floorsBelowLevelZero ?? 0,
+          firstFloorHeight: spec.firstFloorHeight,
+          floorHeight: spec.floorHeight,
+          isFlipped: false,
+          isMirrored: false,
+          zOffset: bs.zOffset ?? 0,
+          floorFunctionIds: ffIds,
+          roof: bs.roof ?? { type: 'flat' },
+          ...(plan.teilung ? { teilung: plan.teilung } : {}),
+          ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
+        });
+        return;
+      }
+    }
     const fam = getFamily(bs.typologyId);
     let typologyId = bs.typologyId;
     let variantId = '1';

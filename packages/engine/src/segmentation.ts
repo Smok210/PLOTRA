@@ -8,6 +8,7 @@ import { CORNER_IDS, GENERIC_ID, chooseFamily, isLaubengangId, usesGeneric } fro
 import { lgSectionPlannable } from './laubengang.js';
 import { lgSectionGreen } from './lgGreen.js';
 import type { BlockPlanConfig } from './types.js';
+import { FUGE_A_LENS, FUGE_ID, FUGE_LEN, FUGE_LENS, KEIL_ID, isKnotTurn, keilExtension, keilHalf } from './knot.js';
 
 export interface SegBlock {
   centerline: V[];
@@ -252,6 +253,11 @@ export function segmentRun(
     ...(Array.isArray(opts.laubengang) ? { laubengang: side.map((x) => !!x.lg) } : {}),
     ...(opts.galleryCourt ? { galleryCourt: side.map((x) => x.gc) } : {}),
   });
+  // 1b) Knotenmodul (Dok. 70): stumpfe Ecken (100–150° Innenwinkel) als Keil mit Fugenabschnitten, die Läufe dazwischen gerade
+  if (!opts.noKnots) {
+    const kn = segmentKnots(P, S.map((x) => x.w ?? width), S.map((x) => !!x.lg), closed, width, cfg, gables, (side) => optsOf(side.map((i) => S[i]!)), opts.knotCoreD ?? KNOT_CORE_D);
+    if (kn) return kn;
+  }
   // 2) Gelenke an flachen Knicken
   const m = P.length;
   const joints: number[] = [];
@@ -289,6 +295,126 @@ export function segmentRun(
   return out;
 }
 
+/** Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): 3,0 m Geschosshöhe, kleiner Aufzug */
+const KNOT_CORE_D = 5.5;
+
+/**
+ * Knotenmodul „Kern im Keil“ (Dok. 70, knot.ts): jede stumpfe Ecke (Drehung KNOT_MIN_TURN_DEG…KNOT_MAX_TURN_DEG) gleicher Tiefe ohne
+ * Laubengang wird zu Fugenabschnitt A – Keil – Fugenabschnitt B; die Läufe dazwischen (bis zur nächsten solchen Ecke oder zum Ende)
+ * segmentieren wie bisher (segmentRun ohne Knoten). Der Keil beginnt t + s vor dem Knick (Schnitt A' senkrecht zu Flügel A, s =
+ * Verlängerung bei engen Ecken) und endet t dahinter (Schnitt B durch die Innenecke); die Fugenabschnitte sind FUGE_LEN lang.
+ * null: keine Knotenecke oder ein Lauf lässt sich so nicht teilen (dann wie bisher, Eckmodul).
+ */
+function segmentKnots(
+  P: V[],
+  ws: readonly number[],
+  lgs: readonly boolean[],
+  closed: boolean,
+  width: number,
+  cfg: BlockPlanConfig,
+  gables: { start: boolean; end: boolean },
+  optsFor: (sides: number[]) => Parameters<typeof segmentRunCore>[5],
+  coreD: number,
+): SegBlock[] | null {
+  const m = P.length;
+  const sides = closed ? m : m - 1;
+  if (sides < 2) return null;
+  const knots: { v: number; dA: V; dB: V; w: number; t: number; s: number }[] = [];
+  for (let v = closed ? 0 : 1; v < (closed ? m : m - 1); v++) {
+    const prev = (v - 1 + sides) % sides;
+    const next = v % sides;
+    const w = ws[prev] ?? width;
+    if (Math.abs((ws[next] ?? width) - w) > 1e-6 || lgs[prev] || lgs[next] || usesGeneric(w)) continue;
+    const dA = norm(sub(P[v]!, P[(v - 1 + m) % m]!));
+    const dB = norm(sub(P[(v + 1) % m]!, P[v]!));
+    const turn = (Math.acos(Math.max(-1, Math.min(1, dA.x * dB.x + dA.y * dB.y))) * 180) / Math.PI;
+    if (!isKnotTurn(turn)) continue;
+    const s = keilExtension(dA, dB, w, coreD);
+    if (s === null) continue;
+    knots.push({ v, dA, dB, w, t: keilHalf(w, (turn * Math.PI) / 180), s });
+  }
+  if (!knots.length) return null;
+  const isKnot = new Map(knots.map((k) => [k.v, k]));
+  // Läufe von Knoten zu Knoten (offen: auch vom Anfang bzw. bis zum Ende)
+  const runs: { from: number; to: number }[] = [];
+  const kv = knots.map((k) => k.v);
+  if (closed) for (let i = 0; i < kv.length; i++) runs.push({ from: kv[i]!, to: kv[(i + 1) % kv.length]! + (i + 1 === kv.length ? m : 0) });
+  else {
+    let from = 0;
+    for (const v of kv) {
+      runs.push({ from, to: v });
+      from = v;
+    }
+    runs.push({ from, to: m - 1 });
+  }
+  const out: SegBlock[] = [];
+  /** Länge der Fugenabschnitte je Knoten (A vor dem Keil, B dahinter), je nach Lauf gewählt */
+  const lenA = new Map<number, number>();
+  const lenB = new Map<number, number>();
+  const knotBlocks = (k: (typeof knots)[number]): SegBlock[] => {
+    const K = P[k.v]!;
+    const la = lenA.get(k.v) ?? FUGE_LEN;
+    const lb = lenB.get(k.v) ?? FUGE_LEN;
+    const a1 = sub(K, mul(k.dA, k.t + k.s));
+    const a0 = sub(a1, mul(k.dA, la));
+    const b0 = add(K, mul(k.dB, k.t));
+    const b1 = add(b0, mul(k.dB, lb));
+    return [
+      { centerline: [a0, a1], widths: [k.w], corner: false, startGable: false, endGable: false, typologyId: FUGE_ID, length: la },
+      { centerline: [a1, K, b0], widths: [k.w, k.w], corner: true, startGable: false, endGable: false, typologyId: KEIL_ID, length: 2 * k.t + k.s },
+      { centerline: [b0, b1], widths: [k.w], corner: false, startGable: false, endGable: false, typologyId: FUGE_ID, length: lb },
+    ];
+  };
+  const runSegs: SegBlock[][] = [];
+  for (let r = 0; r < runs.length; r++) {
+    const { from, to } = runs[r]!;
+    const pts0: V[] = [];
+    const sideIdx: number[] = [];
+    for (let k = from; k <= to; k++) pts0.push(P[k % m]!);
+    for (let k = from; k < to; k++) sideIdx.push(k % sides);
+    const kFrom = isKnot.get(from % m);
+    const kTo = isKnot.get(to % m);
+    // Länge der Fugenabschnitte: zuerst FUGE_LEN, sonst die nächste, mit der sich der Lauf dazwischen teilen lässt
+    const cand = [FUGE_LEN, ...FUGE_LENS.filter((x) => x !== FUGE_LEN)];
+    let found: SegBlock[] | null = null;
+    // Fugenabschnitt A (mit dem Fuß unter dem Treppenhaus): kürzer, der Lauf davor nimmt den Platz (Nutzer 21.11.2026, Dok. 70 §14)
+    const candA = kTo ? [...FUGE_A_LENS, ...cand.filter((x) => !(FUGE_A_LENS as readonly number[]).includes(x))] : [0];
+    for (const lf of kFrom ? cand : [0]) {
+      for (const lt of candA) {
+        const pts = pts0.slice();
+        // vom Knoten am Anfang: hinter Keil und Fugenabschnitt B; zum Knoten am Ende: vor Fugenabschnitt A und Keil
+        if (kFrom) {
+          const d = kFrom.t + lf;
+          if (dist(pts[0]!, pts[1]!) <= d + 1) continue;
+          pts[0] = add(pts[0]!, mul(kFrom.dB, d));
+        }
+        if (kTo) {
+          const d = kTo.t + kTo.s + lt;
+          const n = pts.length;
+          if (dist(pts[n - 2]!, pts[n - 1]!) <= d + 1) continue;
+          pts[n - 1] = sub(pts[n - 1]!, mul(kTo.dA, d));
+        }
+        const segs = segmentRun(pts, false, width, cfg, { start: kFrom ? false : gables.start, end: kTo ? false : gables.end }, { ...optsFor(sideIdx), noKnots: true });
+        if (!segs?.length) continue;
+        found = segs;
+        if (kFrom) lenB.set(kFrom.v, lf);
+        if (kTo) lenA.set(kTo.v, lt);
+        break;
+      }
+      if (found) break;
+    }
+    if (!found) return null;
+    runSegs.push(found);
+  }
+  for (let r = 0; r < runs.length; r++) {
+    out.push(...runSegs[r]!);
+    const kTo = isKnot.get(runs[r]!.to % m);
+    if (kTo) out.push(...knotBlocks(kTo));
+  }
+  // geschlossener Ring: der Lauf vor dem ersten Knoten endet mit dessen Keil (oben), der erste Lauf beginnt dahinter – fertig
+  return out;
+}
+
 function segmentRunCore(
   pts: V[],
   closed: boolean,
@@ -296,6 +422,10 @@ function segmentRunCore(
   cfg: BlockPlanConfig,
   gables = { start: true, end: true },
   opts: {
+    /** Knotenmodul aus (Teilläufe zwischen Knoten, segmentKnots) */
+    noKnots?: boolean;
+    /** Kerntiefe des Eckkerns im Keil (knot.ts keilCoreDepth nach Geschossen); fehlt = KNOT_CORE_D */
+    knotCoreD?: number;
     /** Laubengang für alle Seiten oder je Seite (Index wie `widths`) */
     laubengang?: boolean | readonly boolean[];
     /** Tiefe je Seite (Footprint-Segment; Tiefe je Schenkel, Nutzer 14.11.2026); fehlt = `width` überall */

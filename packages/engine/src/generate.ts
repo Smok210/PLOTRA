@@ -7,7 +7,8 @@ import { fanDivision } from './fan.js';
 import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
-import { DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
+import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
+import { keilCoreDepth } from './knot.js';
 import { plasticityOf, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
@@ -1717,9 +1718,14 @@ function solitaireZone(c: {
   }
   if (!best) return null;
   const messages: ComputeMessage[] = [];
-  const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
   const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
-  messages.push({ message: `Solitaire as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
+  if (best.comp.kind === 'stumpf') {
+    // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
+    messages.push({ message: `Solitaire as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
+  } else {
+    const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
+    messages.push({ message: `Solitaire as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
+  }
   if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
@@ -1901,7 +1907,9 @@ function resegment(
   }
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}) });
+  // Knotenmodul (Dok. 70): Kerntiefe des Eckkerns im Keil nach Geschosszahl (Krankentragen-Aufzug), Standard-Geschosshöhen
+  const knotCoreD = keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3);
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }

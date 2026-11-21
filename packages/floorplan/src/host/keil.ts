@@ -1,0 +1,1055 @@
+/**
+ * Knotenmodul „Kern im Keil“ (Dok. 70 §7, Nutzerskizze 21.11.2026, Engine knot.ts): Grundrisse am Keil einer stumpfen Ecke.
+ *
+ * Treppenhaus polygonal an der Innenecke: Block aus Treppe und Aufzug rechtwinklig zu Flügel B (Querkern des Generators, eigener Kern
+ * des Keil-Plans), Podest zur Außenecke; Schacht hinter dem Aufzug und Podest-Verlängerung bis Schnitt A' nehmen den Winkel auf (vom
+ * Host gezeichnet). Die Grundrisse planen die Wohnungen rechtwinklig und setzen sie danach auf ihren echten Umriss (Stufe 1, Dok. 70 §7):
+ *  - **Eckwohnung** (Rahmen B, unter dem Podest): rechtwinklige Platte mit der Fläche der echten Wohnung, danach zeilenweise auf die
+ *    rechte Grenze (Fassade A, Wand unter dem Podest) gestreckt bzw. gestaucht;
+ *  - **Fugenwohnung A** (Rahmen A): rechtwinklig geplant mit einem Ende in der Mitte zwischen Schnitt A' und dem Fuß unter dem
+ *    Treppenhaus, danach zeilenweise auf beide verschoben (gestufter Übergang zur Podest-Verlängerung).
+ * Jede Variante wird danach geprüft (Mindestfläche und -breite je Raum, Fensteranteil der Aufenthaltsräume); was die Regeln nicht
+ * hält, wird nicht ausgeliefert. Das Bauteilmodell bleibt im rechtwinkligen Rahmen (`skew.rectified`).
+ */
+import type { FacadeTagInput, FixedCore, GenInput, Polygon, Vec2 } from '@/model';
+import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
+import type { SkewRules } from './skew';
+
+/** Keil der Engine (Teilung.knot, kind 'keil') */
+export interface KeilSpec {
+  kind: 'keil';
+  /** Rahmen A (Ursprung Ao, x längs Flügel A, y zur Innenseite) und Rahmen B (Ursprung Bo, x zum Keil, y zur Innenseite von B) */
+  origin: PtM;
+  ex: PtM;
+  ey: PtM;
+  originB: PtM;
+  exB: PtM;
+  eyB: PtM;
+  w: number;
+  theta: number;
+  a: number;
+  s: number;
+  coreD: number;
+  coreW: number;
+  landing: number;
+  /** Verschiebung des Blocks längs Schnitt B zur Eckwohnung (m) */
+  slide?: number;
+  /** Rahmen A: Keil, Schacht (Innenecke – Block – Senkrechte durch P1), Ecken des Blocks P1, P2 (Podestecke), P2s, Eckwohnung */
+  keil: PtM[];
+  /** Keil ohne den Fuß der Fugenwohnung A (fehlt bei älteren Teilungen) */
+  net?: PtM[];
+  shaft: PtM[];
+  P1: PtM;
+  P2: PtM;
+  P2s: PtM;
+  E: PtM[];
+  /** Eckwohnung im Rahmen B */
+  EB: PtM[];
+  unitType: string;
+}
+
+/** Fugenabschnitt A mit Fuß (Teilung.knot, kind 'fuge') */
+export interface FugeSpec {
+  kind: 'fuge';
+  origin: PtM;
+  ex: PtM;
+  ey: PtM;
+  s: number;
+  /** Ende im Keil: Wand zur Eckwohnung bei footX bis zur Podestecke P2, Seite des Blocks P2 → P2s (Tür) → P1, Senkrechte durch P1 */
+  footX: number;
+  P2: PtM;
+  P2s: PtM;
+  P1: PtM;
+  /** um so viel länger geplant als bis Schnitt A' (m) */
+  planExt?: number;
+  /** Fläche des Fußes (m², für D-11 gegen die ganze Wohnung) */
+  footArea?: number;
+  /** als L-Platte planen (Engine KEIL_L_PLATE) */
+  lPlate?: true;
+  w: number;
+}
+
+/**
+ * Abbildung Plan → echter Umriss: nur Punkte am Rand der Platte (Band einer Wandstärke) werden auf den Umriss verschoben, alles andere
+ * bleibt, wo es ist – Innenwände bleiben gerade und rechtwinklig; Wände, die auf den Rand stoßen, werden auf ihrer Linie verlängert
+ * oder gekürzt. `split`: Zeilen bzw. Spalten, an denen der Umriss knickt (dort werden Kanten geteilt).
+ */
+type EdgeWarp = ((p: P) => P) & {
+  split?: { rows: number[]; cols: number[] };
+  cutRows?: number[];
+  /** Abbildung für alles außer der Randwand selbst (Räume, Innenwände): nur waagrecht, damit Wände an der Tür gerade bleiben */
+  interior?: (p: P) => P;
+  /** Linienzug liegt ganz im Randband (Wand am Ende) */
+  isEdge?: (pts: P[]) => boolean;
+};
+
+const G = 0.125;
+/** größte Fläche der rechtwinklig geplanten Eckwohnung (m², 2 Zi mit Wohnküche ≤ Höchstfläche B2) */
+const KEIL_PLATE_MAX_AREA = 72;
+/** Fugenwohnung A: Breite der Zone vor dem Ende, über die der Fuß unter dem Block gestreckt wird (m) */
+const KEIL_FOOT_ZONE = 6.0;
+/** Trennwand am Fuß: Stärke links (Fugenwohnung A) und rechts (Eckwohnung) von footX – wie die Raumkanten beider Pläne */
+const FOOT_WALL: [number, number] = [0.1, 0.3];
+/** wie KEIL_DOOR_DROP der Engine: Türzeilen der Fugenwohnung A unter der Podestecke */
+const DOOR_DROP = 0.6;
+/** L-Platte: kleinste waagrechte Länge des Podestendes für den Eingang an der Oberkante des Fußes, und Länge der Anlage */
+const L_DOOR_MIN = 1.2;
+const L_DOOR_LEN = 1.625;
+/** Eckwohnung unter dieser Fläche (Achsmaß): ohne Abstellraum geplant, D-11 aus */
+const KEIL_E_SMALL = 62.5;
+const fl = (v: number): number => Math.floor(v / G + 1e-9) * G;
+/** Verlängerung an Trennwänden (wie PARTY_EXTEND_M): Raumkante 0,10 m vor der Linie */
+const EXT = 0.25;
+/** Außenwand des Generators (design.walls outer) */
+const WALL = 0.35;
+/** Eingang der Eckwohnung: Stück des Podests an der Seite von Flügel A (wie Skizze; über die ganze Podestbreite lief die Diele zu lang) */
+const KEIL_ENTRY = 2.0;
+/** kleinste Breite der Platte der Eckwohnung (Messung 21.11.2026: 2 Zi über Eck plant ab 8,0 m, mit 7,1 m nicht) */
+const KEIL_PLATE_MIN_W = 8.0;
+/** … für die 1-Zi-Eckwohnung (flache Winkel) */
+const KEIL_PLATE_MIN_W_1ZI = 6.25;
+/** Platte etwas kleiner als die echte Eckwohnung: die Abbildung auf den Umriss streckt dann eher (Messung 100–150°: mit 1,0 scheitern
+ *  145°/150° an der Wohnküche, mit 0,95 keiner) */
+const KEIL_PLATE_AREA_F = 0.95;
+
+type P = { x: number; y: number };
+type Frame = { origin: P; ex: P; ey: P };
+const toFrame = (f: Frame, b: P): P => {
+  const d = { x: b.x - f.origin.x, y: b.y - f.origin.y };
+  return { x: d.x * f.ex.x + d.y * f.ex.y, y: d.x * f.ey.x + d.y * f.ey.y };
+};
+const fromFrame = (f: Frame, p: P): P => ({ x: r3(f.origin.x + f.ex.x * p.x + f.ey.x * p.y), y: r3(f.origin.y + f.ex.y * p.x + f.ey.y * p.y) });
+
+/** Rahmen ↔ Plan: Plan-x = x − ux, Plan-y = ±y (rechtshändig; ein gespiegelter Rahmen läuft mit Plan-y gegen Rahmen-y) */
+function planMapOf(f: Frame, ux: number, ymax: number): { toPlan: (p: PtM) => Vec2; frame: BlockFrame } {
+  const right = f.ex.x * f.ey.y - f.ex.y * f.ey.x > 0;
+  const sy = right ? 1 : -1;
+  const vy = right ? 0 : ymax + 1;
+  const toPlan = (p: PtM): Vec2 => ({ x: Math.round((p.x - ux) * 1000), y: Math.round((sy * p.y + vy) * 1000) });
+  const ey = { x: -f.ex.y, y: f.ex.x };
+  const origin = { x: f.origin.x + f.ex.x * ux + f.ey.x * sy * -vy, y: f.origin.y + f.ex.y * ux + f.ey.y * sy * -vy };
+  return { toPlan, frame: { origin, ex: { ...f.ex }, ey, shift: { x: 0, y: 0 } } };
+}
+
+/** Polygon mit Fassaden-Tag je Kante (Kante i von Punkt i zu i+1) in Plan-mm, gegen den Uhrzeigersinn */
+function planPolygon(pts: PtM[], tags: (string[] | null)[], toPlan: (p: PtM) => Vec2): { outline: Polygon; facadeTags: FacadeTagInput[] } {
+  let ring = pts.map(toPlan);
+  let tg = tags.slice();
+  let a2 = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    a2 += p.x * q.y - q.x * p.y;
+  }
+  if (a2 < 0) {
+    const n = ring.length;
+    ring = ring.slice().reverse();
+    tg = Array.from({ length: n }, (_, j) => tags[(n - 2 - j + n) % n] ?? null);
+  }
+  const facadeTags: FacadeTagInput[] = [];
+  tg.forEach((t, i) => {
+    if (t?.length) facadeTags.push({ edgeIndex: i, tags: t as FacadeTagInput['tags'] });
+  });
+  return { outline: { outer: ring }, facadeTags };
+}
+
+function polyAreaM(p: readonly PtM[]): number {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const u = p[i]!;
+    const q = p[(i + 1) % p.length]!;
+    a += u.x * q.y - q.x * u.y;
+  }
+  return Math.abs(a) / 2;
+}
+
+/** rechter Rand eines Polygons in Zeile y (größtes x der Schnittpunkte); null außerhalb */
+
+/** Profilangaben der Regelprüfung (wie skew.ts SkewBend.profile) */
+export type KnotProfile = Record<string, unknown>;
+export type KeilFrame = BlockFrame & { keil: KeilSpec; profile: KnotProfile };
+/** L-Platte der Fugenwohnung A (Rahmen A): oberer Arm bis zur Senkrechten durch P1 (xTop), Fuß bis zur Wand an der Eckwohnung, Stufe
+ *  in Höhe der Podestecke (yStep); Eingang an der Oberkante des Fußes (cx0 … cx1) unter dem Podestende */
+export interface FugeL { xTop: number; yStep: number; cx0: number; cx1: number }
+export type FugeFrame = BlockFrame & { fuge: FugeSpec; profile: KnotProfile; planEnd: number; lplate?: FugeL };
+
+/** Platte der Eckwohnung im Rahmen B: x ∈ [0, X0], y ∈ [0, yL] (yL = Unterkante Podest) */
+export function keilPlate(k: KeilSpec): { X0: number; yL: number; yW: number; xs: number } {
+  const yL = k.w - k.coreD - (k.slide ?? 0);
+  const area = polyAreaM(k.EB);
+  const po = Math.max(...k.EB.filter((p) => Math.abs(p.y) < 1e-3).map((p) => p.x));
+  // links von xs bleibt der Plan unverändert (Kernanschluss), rechts davon wird er auf den Umriss abgebildet (keilWarp)
+  const xs = Math.max(0, Math.min(k.coreW, po - 1.5));
+  // 95 % der Fläche der echten Wohnung, höchstens KEIL_PLATE_MAX_AREA
+  const minW = k.unitType === 'Studio' ? KEIL_PLATE_MIN_W_1ZI : KEIL_PLATE_MIN_W;
+  const X0 = fl(Math.max(minW, (Math.min(area, KEIL_PLATE_MAX_AREA) * KEIL_PLATE_AREA_F) / yL));
+  return { X0, yL, yW: yL, xs };
+}
+
+function profileOf(input: GenInput): KnotProfile {
+  const profile: KnotProfile = { state: input.state, funding: input.funding, mode: input.mode };
+  for (const key of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations', 'learnedRoomScale'] as const) if (input[key] !== undefined) profile[key] = input[key];
+  return profile;
+}
+
+/**
+ * Generator-Eingabe der Eckwohnung (Rahmen B): Rechteck unter dem Podest mit der Fläche der echten Wohnung; an Schnitt B Trennwand, die
+ * Oberkante ragt eine Außenwandstärke in den Kern (Raumkante = Kernkante); rechts bis zur Höhe der Wandecke Fassade A, darüber Wand.
+ * Eigener Querkern über der Platte (Aufzug zu Flügel A), Eingang über die ganze Podestbreite.
+ */
+export function keilGenInput(block: BlockGeometry, k: KeilSpec, project: ProjectSettings): (Extract<AdapterResult, { ok: true }> & { frame: KeilFrame }) | { ok: false; reason_de: string } {
+  const { X0, yL } = keilPlate(k);
+  if (yL < 5 || X0 < k.coreW) return { ok: false, reason_de: 'Keil zu eng für Treppenhaus und Eckwohnung' };
+  const zi = ENGINE_UNIT_TO_ZI[k.unitType];
+  if (!zi) return { ok: false, reason_de: 'Wohnungstyp der Eckwohnung unbekannt' };
+  const base = blockToGenInput({ ...block, centerline: [block.centerline[0]!, { x: block.centerline[0]!.x + k.exB.x * 10, y: block.centerline[0]!.y + k.exB.y * 10 }], teilung: undefined, partyEnds: {}, partySpans: undefined, sideTags: undefined, sideNoise: undefined, sideSun: undefined, widths: undefined }, project);
+  if (!base.ok) return base;
+  const fB: Frame = { origin: k.originB, ex: k.exB, ey: k.eyB };
+  const { toPlan, frame } = planMapOf(fB, -EXT, k.w + 1);
+  const nw = ['noWindows'];
+  // unten Fassade B, rechts Fassade A, oben Kern bzw. Wand zum Fuß der Fugenwohnung A
+  const { outline, facadeTags } = planPolygon(
+    [{ x: -EXT, y: 0 }, { x: X0, y: 0 }, { x: X0, y: yL + WALL }, { x: -EXT, y: yL + WALL }],
+    [null, null, nw, nw],
+    toPlan,
+  );
+  const rect = (a: PtM, b: PtM): Polygon => {
+    const p = toPlan(a);
+    const q = toPlan(b);
+    return { outer: [{ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) }, { x: Math.min(p.x, q.x), y: Math.max(p.y, q.y) }] };
+  };
+  const core = rect({ x: 0, y: yL }, { x: k.coreW, y: yL + k.coreD });
+  const fixedCore: FixedCore = { id: 'keil', polygon: core, kind: 'stair+lift', external: { a: toPlan({ x: k.coreW - KEIL_ENTRY, y: yL }), b: toPlan({ x: k.coreW, y: yL }), own: true } };
+  const rot = ((block.buildingRotationDeg ?? 0) * Math.PI) / 180;
+  const wy = { x: frame.ey.x * Math.cos(rot) - frame.ey.y * Math.sin(rot), y: frame.ey.x * Math.sin(rot) + frame.ey.y * Math.cos(rot) };
+  const northDeg = Math.round((((Math.atan2(wy.x, wy.y) * 180) / Math.PI + 360) % 360) * 10) / 10;
+  const { facadeTags: _ft, partyWallSpans: _pw, environment: _env, fixedCores: _fc, anchoredDivision: _ad, ...rest } = base.input;
+  void _ft;
+  void _pw;
+  void _env;
+  void _fc;
+  void _ad;
+  const input: GenInput = {
+    ...rest,
+    outline,
+    northDeg,
+    facadeTags,
+    fixedCores: [fixedCore],
+    anchoredDivision: { fields: [{ rect: rect({ x: 0, y: 0 }, { x: X0, y: yL }), unitType: zi }], tolMm: 625 },
+    pipeline: project.pipeline ?? 'v2',
+    noFreeFallback: true,
+    // D-11 gegen die echte Eckwohnung (nach dem Setzen), nicht gegen die Platte
+    nufHintM2: Math.round(polyAreaM(k.EB) * 0.85 * 10) / 10,
+    // kleine Eckwohnung (Nutzer 21.11.2026): 2 Zi auch ohne Abstellraum und unter dem Mindestwert des Wohnungsmix (D-11 ist nur
+    // Entwurfsziel); ab KEIL_E_SMALL mit Abstellraum wie sonst
+    ...(polyAreaM(k.EB) < KEIL_E_SMALL
+      ? {
+          options: { ...(rest.options ?? {}), storage: { ...(rest.options?.storage ?? {}), enabled: false } },
+          ruleOverrides: { ...(rest.ruleOverrides ?? {}), 'D-11': { enabled: false } } as GenInput['ruleOverrides'],
+        }
+      : {}),
+  };
+  const keilFrame: KeilFrame = { ...frame, keil: k, profile: profileOf(input) };
+  const back = (p: PtM): PtM => fromFrame({ origin: k.origin, ex: k.ex, ey: k.ey }, p);
+  return { ok: true, input, frame: keilFrame, outlineM: k.keil.map(back), approximated: false };
+}
+
+/**
+ * Generator-Eingabe der Fugenwohnung A mit Fuß: rechtwinklig mit dem Ende in der Mitte zwischen Schnitt A' und der rechten Kante des
+ * Fußes (Mittellinie und Anlage am Treppenhaus entsprechend verlängert); die Trennwand am Ende schneidet erst das Setzen (placeFugeDTO).
+ */
+export function fugeGenInput(block: BlockGeometry, f: FugeSpec, project: ProjectSettings): (Extract<AdapterResult, { ok: true }> & { frame: FugeFrame }) | { ok: false; reason_de: string } {
+  // Platte um planExt über Schnitt A' hinaus (Fläche des Fußes): fugeWarp bildet das Ende auf Fuß, Tür und Seite des Blocks ab
+  const shift = f.planExt ?? 0;
+  const cl = block.centerline;
+  const end = cl[cl.length - 1]!;
+  const ext = (p: PtM): PtM => ({ x: p.x + f.ex.x * shift, y: p.y + f.ex.y * shift });
+  const t = block.teilung!;
+  const mod: BlockGeometry = {
+    ...block,
+    centerline: [...cl.slice(0, -1), ext(end)],
+    teilung: {
+      ...t,
+      externalCores: (t.externalCores ?? []).map((c) => (c.external ? { ...c, external: { a: ext(c.external.a), b: ext(c.external.b) } } : c)),
+      fields: t.fields.map((fd) => ({ ...fd, rects: [fd.rects[0]!.map((p) => (toFrame(f, p).x > -f.s - 0.01 ? ext(p) : p))] })),
+    },
+  };
+  const a = blockToGenInput(mod, project);
+  if (!a.ok) return a;
+  // Schnitt am Ende setzt placeFugeDTO (gestuft); der Schnitt am Anfang bleibt
+  const startCut = a.frame.cuts?.filter((c) => Math.hypot(c.p.x - ext(end).x, c.p.y - ext(end).y) > 1e-3) ?? [];
+  // D-11 gegen die ganze Wohnung (Rechteck + Fuß), nicht gegen die Platte
+  if (f.footArea) a.input.nufHintM2 = Math.round((polyAreaM(t.fields[0]!.rects[0]!.map((p) => toFrame(f, p))) + f.footArea) * 0.85 * 10) / 10;
+  const frame: FugeFrame = { ...a.frame, ...(startCut.length ? { cuts: startCut } : { cuts: undefined }), fuge: f, profile: profileOf(a.input), planEnd: -f.s + shift };
+  if (!startCut.length) delete (frame as { cuts?: unknown }).cuts;
+  const lp = !f.planExt ? fugeLPlate(a.input, frame, f) : null;
+  if (lp) return { ...a, input: lp.input, frame: { ...frame, lplate: lp.l } };
+  return { ...a, frame };
+}
+
+/**
+ * Fugenwohnung A als L-Platte (Nutzer 21.11.2026: Fläche des Fußes selbst planen statt strecken): Rechteck bis Schnitt A', oberer Arm bis
+ * zur Senkrechten durch P1, Fuß bis zur Wand an der Eckwohnung (footX) in Höhe der Podestecke (yStep = P2.y). Eingang an der Oberkante
+ * des Fußes unter dem Podestende; das Dreieck zwischen Stufe und Blockseite nehmen die Räume des Fußes auf (fugeWarpL). Nur wenn das
+ * Podestende waagrecht lang genug für eine Tür ist (sonst null: rechteckige Platte mit fugeWarp).
+ */
+function fugeLPlate(input: GenInput, frame: FugeFrame, f: FugeSpec): { input: GenInput; l: FugeL } | null {
+  const hx = f.P2.x - f.P2s.x;
+  if (hx < L_DOOR_MIN || !f.lPlate) return null;
+  const fA: Frame = { origin: f.origin, ex: f.ex, ey: f.ey };
+  const A = (q: P): P => toFrame(fA, planToWorld(frame, q));
+  const plan = (pA: P): Vec2 => {
+    const wpt = { x: f.origin.x + f.ex.x * pA.x + f.ey.x * pA.y, y: f.origin.y + f.ex.y * pA.x + f.ey.y * pA.y };
+    const dx = wpt.x - frame.origin.x;
+    const dy = wpt.y - frame.origin.y;
+    const u = dx * frame.ex.x + dy * frame.ex.y - (frame.shift?.x ?? 0);
+    const v = dx * frame.ey.x + dy * frame.ey.y - (frame.shift?.y ?? 0);
+    return { x: Math.round(u * 1000), y: Math.round(v * 1000) } as Vec2;
+  };
+  const xs0 = Math.min(...input.outline.outer.map((q) => A({ x: q.x / 1000, y: q.y / 1000 }).x));
+  const E = EXT;
+  const xTop = Math.max(-f.s, f.P1.x);
+  const yStep = f.P2.y;
+  const fx = f.footX;
+  if (fx - xTop < 1.5) return null;
+  const { outline, facadeTags } = planPolygon(
+    [{ x: xs0, y: 0 }, { x: fx + E, y: 0 }, { x: fx + E, y: yStep }, { x: xTop + E, y: yStep }, { x: xTop + E, y: f.w }, { x: xs0, y: f.w }],
+    [null, ['noWindows'], ['noWindows'], ['noWindows'], null, ['noWindows']],
+    plan,
+  );
+  const box = (a: P, b: P): Polygon => {
+    const p = plan(a);
+    const q = plan(b);
+    return { outer: [{ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) }, { x: Math.min(p.x, q.x), y: Math.max(p.y, q.y) }] } as Polygon;
+  };
+  const upper = box({ x: xs0 + E, y: 0 }, { x: xTop, y: f.w });
+  const foot = box({ x: xTop, y: 0 }, { x: fx, y: yStep });
+  const lRing = planPolygon([{ x: xs0 + E, y: 0 }, { x: fx, y: 0 }, { x: fx, y: yStep }, { x: xTop, y: yStep }, { x: xTop, y: f.w }, { x: xs0 + E, y: f.w }], [null, null, null, null, null, null], plan).outline;
+  // Eingang: Oberkante des Fußes unter dem Podestende (P2s.x … P2.x), Ersatzkern darüber
+  const cx1 = fx - 0.125;
+  const cx0 = Math.max(xTop + 0.5, fx - Math.min(hx, L_DOOR_LEN));
+  const ad = input.anchoredDivision!;
+  const core0 = input.fixedCores![0]!;
+  const fixedCores: FixedCore[] = [{ ...core0, polygon: box({ x: cx0, y: yStep }, { x: cx1, y: yStep + 1 }), external: { a: plan({ x: cx0, y: yStep }), b: plan({ x: cx1, y: yStep }) } }];
+  const next: GenInput = {
+    ...input,
+    outline,
+    facadeTags,
+    fixedCores,
+    anchoredDivision: { ...ad, fields: [{ ...ad.fields[0]!, rect: lRing, rects: [upper, foot] }] },
+  };
+  return { input: next, l: { xTop, yStep, cx0, cx1 } };
+}
+
+/**
+ * Abbildung der L-Platte: Oberkante des Fußes senkrecht auf die Blockseite (P2 → P1) – die Räume des Fußes wachsen in das Dreieck unter
+ * dem Block, senkrechte Wände bleiben senkrecht; alles andere bleibt (Fuß und oberer Arm sind schon die echten Kanten).
+ */
+export function fugeWarpL(f: FugeSpec, l: FugeL): EdgeWarp {
+  const band = WALL + 0.1;
+  const diagY = (x: number): number => {
+    const t = Math.max(0, Math.min(1, (f.footX - x) / Math.max(1e-6, f.footX - f.P1.x)));
+    return f.P2.y + t * (f.P1.y - f.P2.y);
+  };
+  const g = ((p: P): P => {
+    if (p.x > l.xTop + 0.01 && p.x <= f.footX + band && p.y >= l.yStep - band && p.y <= l.yStep + band) return { x: p.x, y: p.y + diagY(p.x) - l.yStep };
+    return p;
+  }) as EdgeWarp;
+  g.split = { rows: [], cols: [l.xTop + 0.01, l.cx0, l.cx1] };
+  return g;
+}
+
+/** Plan (m, ohne Rahmenversatz) → Welt: Rahmenversatz shift wie im Adapter (Plan-Ursprung = kleinste Rahmenkoordinate) */
+function planToWorld(f: BlockFrame, q: P): P {
+  const u = q.x + (f.shift?.x ?? 0);
+  const v = q.y + (f.shift?.y ?? 0);
+  return { x: f.origin.x + f.ex.x * u + f.ey.x * v, y: f.origin.y + f.ex.y * u + f.ey.y * v };
+}
+
+/** Kanten in Stücke von höchstens `step` m teilen (die Abbildung ist nur stückweise linear) */
+function densify(pts: P[], closed: boolean, step = 0.5, xCut?: number): P[] {
+  const out: P[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!;
+    out.push(a);
+    const b = closed ? pts[(i + 1) % n]! : pts[i + 1];
+    if (!b) break;
+    const ts: number[] = [];
+    const k = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step);
+    for (let j = 1; j < k; j++) ts.push(j / k);
+    // Sprungstelle der Abbildung (Kernkante): Punkt knapp davor und genau darauf
+    if (xCut !== undefined && (a.x - xCut) * (b.x - xCut) < 0) {
+      const t = (xCut - a.x) / (b.x - a.x);
+      const e = 1e-4 / Math.abs(b.x - a.x);
+      ts.push(a.x < b.x ? t - e : t + e, t);
+    }
+    ts.sort((u, v) => u - v);
+    for (const t of ts) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  return out;
+}
+
+/** fast kollineare Zwischenpunkte entfernen (nach der Abbildung) */
+/** Kanten an den Knickzeilen (y = rows) und -spalten (x = cols) des Umrisses teilen */
+function splitAt(pts: P[], closed: boolean, rows: number[], cols: number[]): P[] {
+  const out: P[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!;
+    out.push(a);
+    if (!closed && i === n - 1) break;
+    const b = pts[(i + 1) % n]!;
+    const ts: number[] = [];
+    for (const r of rows) if ((a.y - r) * (b.y - r) < 0) ts.push((r - a.y) / (b.y - a.y));
+    for (const c of cols) if ((a.x - c) * (b.x - c) < 0) ts.push((c - a.x) / (b.x - a.x));
+    ts.sort((x, y) => x - y);
+    for (const t of ts) if (t > 1e-6 && t < 1 - 1e-6) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  return out;
+}
+
+function simplify(pts: P[], closed: boolean): P[] {
+  if (pts.length <= (closed ? 3 : 2)) return pts;
+  const out: P[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i]!;
+    if (!closed && (i === 0 || i === n - 1)) {
+      out.push(p);
+      continue;
+    }
+    const a = out.length ? out[out.length - 1]! : pts[(i - 1 + n) % n]!;
+    const b = pts[(i + 1) % n]!;
+    const cr = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x);
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l > 1e-9 && Math.abs(cr) / l < 0.002) continue;
+    out.push(p);
+  }
+  return out.length >= (closed ? 3 : 2) ? out : pts;
+}
+
+type Half = { p: P; n: P };
+const sideOf = (q: P, c: Half): number => (q.x - c.p.x) * c.n.x + (q.y - c.p.y) * c.n.y;
+/** Polygon auf die Halbebene side ≤ 0 schneiden */
+function clipPolyHalf(pts: P[], c: Half): P[] {
+  const out: P[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!;
+    const b = pts[(i + 1) % pts.length]!;
+    const fa = sideOf(a, c);
+    const fb = sideOf(b, c);
+    if (fa <= 1e-6) out.push(a);
+    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+      const t = fa / (fa - fb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+/** Linienzug auf die Halbebene side ≤ 0 schneiden (Stücke) */
+function clipLineHalf(pts: P[], c: Half): P[][] {
+  const runs: P[][] = [];
+  let cur: P[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!;
+    const fa = sideOf(a, c);
+    if (fa <= 1e-6) cur.push(a);
+    const b = pts[i + 1];
+    if (!b) break;
+    const fb = sideOf(b, c);
+    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+      const t = fa / (fa - fb);
+      const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      cur.push(m);
+      if (fa < -1e-6) {
+        runs.push(cur);
+        cur = [];
+      } else cur = [m];
+    }
+  }
+  if (cur.length) runs.push(cur);
+  return runs.filter((r) => r.length >= 2);
+}
+
+/** Teil eines Polygons bzw. Linienzugs außerhalb des Kernrechtecks (vier disjunkte Streifen um den Kern) */
+function minusRect(pts: P[], closed: boolean, R: { x0: number; y0: number; x1: number; y1: number }): P[][] {
+  const H = (px: number, py: number, nx: number, ny: number): Half => ({ p: { x: px, y: py }, n: { x: nx, y: ny } });
+  const strips: Half[][] = [
+    [H(0, R.y0, 0, 1)],
+    [H(0, R.y1, 0, -1)],
+    [H(0, R.y0, 0, -1), H(0, R.y1, 0, 1), H(R.x0, 0, 1, 0)],
+    [H(0, R.y0, 0, -1), H(0, R.y1, 0, 1), H(R.x1, 0, -1, 0)],
+  ];
+  const out: P[][] = [];
+  for (const hs of strips) {
+    if (closed) {
+      let q = pts;
+      for (const h of hs) q = q.length >= 3 ? clipPolyHalf(q, h) : q;
+      if (q.length >= 3 && Math.abs(ringArea(q)) > 1e-5) out.push(q);
+    } else {
+      let runs = [pts];
+      for (const h of hs) runs = runs.flatMap((r) => clipLineHalf(r, h));
+      out.push(...runs.filter((r) => Math.hypot(r[r.length - 1]!.x - r[0]!.x, r[r.length - 1]!.y - r[0]!.y) > 1e-4));
+    }
+  }
+  return out;
+}
+
+/** Wand- und Fensterzone (verschoben, nicht gestreckt) */
+const ZONE = 0.6;
+
+/**
+ * Abbildung der Eckwohnung (Rahmen B): Zeile y – x ∈ [xs, X0] linear auf [xs, R(y)], R = rechter Rand der echten Wohnung (Fassade A,
+ * darüber die Wand unter dem Podest); links von xs (unter dem Podest, Schnitt B) unverändert.
+ */
+export function keilWarp(k: KeilSpec): EdgeWarp {
+  const { X0, yL } = keilPlate(k);
+  // Eckwohnung im Rahmen B: [F (Wand unter der Podestecke an Fassade A), PoB, Bo, P3, P2]
+  const F = k.EB[0]!;
+  const PoB = k.EB[1]!;
+  const P2 = k.EB[4]!;
+  const band = WALL + 0.1;
+  const fA = (y: number): number => (F.y > 1e-6 ? PoB.x + ((F.x - PoB.x) * Math.max(0, Math.min(F.y, y))) / F.y : PoB.x);
+  const yW = (x: number): number => (F.x - P2.x > 1e-6 ? P2.y + ((Math.max(P2.x, Math.min(F.x, x)) - P2.x) / (F.x - P2.x)) * (F.y - P2.y) : P2.y);
+  const cx = Math.min(X0, F.x);
+  const corner = { x: cx, y: yW(cx) };
+  const f = ((p: P): P => {
+    if (p.x >= X0 - band) {
+      // rechter Rand → Fassade A; über deren Ende (F) auf die Wand unter dem Podest bis zur Ecke der Platte
+      if (p.y <= F.y) return { x: p.x + fA(p.y) - X0, y: p.y };
+      const t = Math.min(1, (p.y - F.y) / Math.max(1e-6, yL - F.y));
+      const tx = F.x + (corner.x - F.x) * t;
+      const ty = F.y + (corner.y - F.y) * t;
+      return { x: p.x + tx - X0, y: ty + (p.y - (F.y + t * (yL - F.y))) };
+    }
+    // oberer Rand rechts der Podestecke → Wand unter dem Podest (zum Fuß der Fugenwohnung A)
+    if (p.y >= yL - band && p.x > P2.x) return { x: p.x, y: p.y + yW(p.x) - yL };
+    return p;
+  }) as EdgeWarp;
+  f.split = { rows: [F.y], cols: [P2.x, X0 - band] };
+  f.cutRows = [F.y];
+  return f;
+}
+
+/**
+ * Abbildung der Fugenwohnung A (Rahmen A): Zeile y – das Ende der Platte (planEnd) rückt auf das echte Ende (unter dem Fuß footX, über
+ * dem Übergang Schnitt A'), die Zone vor dem Ende wird linear mitgenommen.
+ */
+export function fugeWarp(f: FugeSpec, planEnd: number, planStart: number, yFootIn?: number): EdgeWarp {
+  // Randwand am Ende je Planzeile: Wand zur Eckwohnung (footX); die Türzeilen (DOOR_DROP unter der Podestecke, 1,25 m) liegen auf dem
+  // Podestende P2 → P2s, darüber die Seite des Blocks bis P1, dann die Senkrechte durch P1
+  const door = 1.25;
+  const y0 = f.P2.y - DOOR_DROP;
+  const yP1 = Math.min(f.w - 0.25, Math.max(f.P1.y, y0 + door + 0.25));
+  const knots: { y: number; p: P }[] = [
+    { y: 0, p: { x: f.footX, y: 0 } },
+    { y: y0, p: f.P2 },
+    { y: y0 + door, p: f.P2s },
+    { y: yP1, p: f.P1 },
+    { y: f.w, p: { x: f.P1.x, y: f.w } },
+  ];
+  const end = (y: number): P => {
+    for (let i = 0; i + 1 < knots.length; i++) {
+      const a = knots[i]!;
+      const b = knots[i + 1]!;
+      if (y <= b.y || i + 2 === knots.length) {
+        const t = b.y - a.y > 1e-9 ? Math.max(0, Math.min(1, (y - a.y) / (b.y - a.y))) : 1;
+        return { x: a.p.x + (b.p.x - a.p.x) * t, y: a.p.y + (b.p.y - a.p.y) * t };
+      }
+    }
+    return knots[knots.length - 1]!.p;
+  };
+  const lineX = (y: number): number => (Math.abs(f.P1.y - f.P2.y) > 1e-6 ? f.P2.x + ((y - f.P2.y) * (f.P1.x - f.P2.x)) / (f.P1.y - f.P2.y) : f.P1.x);
+  const band = WALL + 0.1;
+  // Zeilen unter der Podestecke (Fuß, Ende senkrecht bei footX): Streckung gleichmäßig über die letzten Meter verteilt – senkrechte
+  // Wände bleiben senkrecht, die Räume am Ende wachsen gemeinsam (Fensteranteil)
+  const xs = Math.max(planStart + 1.0, planEnd - KEIL_FOOT_ZONE);
+  const yFoot = yFootIn ?? f.P2.y - 0.3;
+  const kFoot = (f.footX - xs) / (planEnd - xs);
+  const g = ((p: P): P => {
+    if (p.y <= yFoot && p.x > xs) return { x: xs + (p.x - xs) * kFoot, y: p.y };
+    if (p.x < planEnd - band) return p;
+    const yc = Math.max(0, Math.min(f.w, p.y));
+    const e = end(yc);
+    return { x: p.x + e.x - planEnd, y: p.y + e.y - yc };
+  }) as EdgeWarp;
+  // Räume und Innenwände: waagrecht bis zum echten Ende in derselben Zeile (Wand zur Eckwohnung, Seite des Blocks, Senkrechte)
+  const endX = (y: number): number => (y <= f.P2.y ? f.footX : y <= f.P1.y ? lineX(y) : f.P1.x);
+  g.interior = (p: P): P => {
+    if (p.y <= yFoot && p.x > xs) return { x: xs + (p.x - xs) * kFoot, y: p.y };
+    if (p.x < planEnd - band) return p;
+    return { x: p.x + endX(Math.max(0, Math.min(f.w, p.y))) - planEnd, y: p.y };
+  };
+  g.isEdge = (pts: P[]): boolean => pts.length > 0 && pts.every((q) => q.x >= planEnd - band);
+  g.split = { rows: [yFoot, y0, y0 + door, yP1, f.P2.y, f.P1.y].filter((y) => y > 0 && y < f.w), cols: [xs, planEnd - band] };
+  return g;
+}
+
+/** Regelprüfung nach dem Setzen: Mindestflächen/-breiten (nur kleiner gewordene Räume) und Fensteranteil der Aufenthaltsräume */
+export type KnotCheck = (before: unknown, after: unknown) => string[];
+
+/**
+ * Gemeinsames Setzen: Plan (m, IDENTITY_FRAME) → Rahmen → Abbildung → gebäude-lokal. Kern, Podest und Kernwände bleiben starr, Möbel
+ * und Türsymbole werden verschoben; Wände in `holes` (Rahmen) entfallen.
+ */
+function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR: (p: P) => P, warp: EdgeWarp, holes: { x0: number; y0: number; x1: number; y1: number }[], coreStatic: boolean): Record<string, unknown> {
+  const isPt = (o: Record<string, unknown>): boolean => Object.keys(o).length === 2 && typeof o.x === 'number' && typeof o.y === 'number';
+  const walkMap = (val: unknown, f: (p: P) => P): unknown => {
+    if (Array.isArray(val)) return val.map((x) => walkMap(x, f));
+    if (val && typeof val === 'object') {
+      const o = val as Record<string, unknown>;
+      if (isPt(o)) return f(o as P);
+      const out: Record<string, unknown> = {};
+      for (const [key, x] of Object.entries(o)) out[key] = walkMap(x, f);
+      return out;
+    }
+    return val;
+  };
+  const full = (q: P): P => fromR(warp(toR(q)));
+  const plain = (q: P): P => fromR(toR(q));
+  const dens = (pts: P[], closed: boolean): P[] => (warp.split ? splitAt(pts, closed, warp.split.rows, warp.split.cols) : densify(pts, closed));
+  const mapFor = (pts: P[]): ((p: P) => P) => (warp.interior && !warp.isEdge?.(pts) ? warp.interior : warp);
+  const mapPts = (pts: P[], closed: boolean): P[] => simplify(dens(pts.map(toR), closed).map(warp.interior ?? warp), closed).map(fromR);
+  const rigid = new Set(['furniture', 'door', 'doorSwing']);
+  const wallStyles = new Set(['wallOuter', 'wallParty', 'wallInner']);
+  const drawingA = ((v.drawing as { s: string; k: string; p: P[]; e?: string }[] | undefined) ?? []).map((it) => ({ ...it, a: it.p.map(toR) }));
+  const gkey = (it: { s: string; e?: string }) => `${it.s === 'furniture' ? 'f' : 'd'}|${it.e}`;
+  // starre Gruppen (Möbel, Tür samt Aufschlag): verschoben; Türen zusätzlich um den Winkel ihrer Wand gedreht (Drehpunkt Türmitte)
+  const doorsR = ((v.doors as { a: P; b: P }[] | undefined) ?? []).map((d) => ({ a: toR(d.a), b: toR(d.b) }));
+  const offs = new Map<string, { c: P; m: P; rot: number }>();
+  for (const it of drawingA) {
+    if (!rigid.has(it.s) || !it.e || offs.has(gkey(it))) continue;
+    const pts = drawingA.filter((x) => x.e === it.e && rigid.has(x.s) && gkey(x) === gkey(it)).flatMap((x) => x.a);
+    let c = { x: (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2, y: (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2 };
+    let rot = 0;
+    if (it.s !== 'furniture') {
+      const near = doorsR.map((d) => ({ d, dist: Math.hypot((d.a.x + d.b.x) / 2 - c.x, (d.a.y + d.b.y) / 2 - c.y) })).sort((x, y) => x.dist - y.dist)[0];
+      if (near && near.dist < 1.5) {
+        const d = near.d;
+        c = { x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 };
+        const a1 = warp(d.a);
+        const b1 = warp(d.b);
+        rot = Math.atan2(b1.y - a1.y, b1.x - a1.x) - Math.atan2(d.b.y - d.a.y, d.b.x - d.a.x);
+      }
+    }
+    offs.set(gkey(it), { c, m: warp(c), rot });
+  }
+  const rigidMap = (o: { c: P; m: P; rot: number }, q: P): P => {
+    const cs = Math.cos(o.rot);
+    const sn = Math.sin(o.rot);
+    const dx = q.x - o.c.x;
+    const dy = q.y - o.c.y;
+    return { x: o.m.x + dx * cs - dy * sn, y: o.m.y + dx * sn + dy * cs };
+  };
+  const drawing: { s: string; k: string; p: P[]; e?: string }[] = [];
+  for (const it of drawingA) {
+    const { a, ...rest } = it;
+    const closed = it.k === 'poly';
+    if (coreStatic && (it.s === 'core' || it.s === 'wallCore')) {
+      for (const pc of it.s === 'wallCore' ? holes.reduce<P[][]>((acc, h) => acc.flatMap((q) => minusRect(q, closed, h)), [a]) : [a]) drawing.push({ ...rest, p: pc.map(fromR) });
+      continue;
+    }
+    const off = it.e && rigid.has(it.s) ? offs.get(gkey(it)) : undefined;
+    if (off) {
+      drawing.push({ ...rest, p: a.map((q) => fromR(rigidMap(off, q))) });
+      continue;
+    }
+    let pieces = wallStyles.has(it.s) ? holes.reduce<P[][]>((acc, h) => acc.flatMap((q) => minusRect(q, closed, h)), [a]) : [a];
+    // Wandflächen an den Zeilen teilen, an denen der Umriss die Art wechselt (Fassade → Trennwand)
+    if (closed && wallStyles.has(it.s) && warp.cutRows?.length) {
+      for (const r of warp.cutRows) {
+        pieces = pieces.flatMap((q) => [clipPolyHalf(q, { p: { x: 0, y: r }, n: { x: 0, y: 1 } }), clipPolyHalf(q, { p: { x: 0, y: r }, n: { x: 0, y: -1 } })].filter((x) => x.length >= 3 && ringArea(x) > 1e-4));
+      }
+    }
+    for (const pc of pieces) drawing.push({ ...rest, p: simplify(dens(pc, closed).map(mapFor(pc)), closed).map(fromR) });
+  }
+  const walls = ((v.walls as { a: P; b: P; thicknessM: number }[] | undefined) ?? []).flatMap((w) =>
+    holes.reduce<P[][]>((acc, h) => acc.flatMap((q) => minusRect(q, false, h)), [[toR(w.a), toR(w.b)]]).flatMap((r) => {
+      const q = simplify(dens(r, false).map(mapFor(r)), false).map(fromR);
+      const segs: { a: P; b: P; thicknessM: number }[] = [];
+      for (let i = 0; i + 1 < q.length; i++) segs.push({ ...w, a: q[i]!, b: q[i + 1]! });
+      return segs;
+    }));
+  type U = { polygon?: P[]; rooms?: { polygon: P[] }[] };
+  const units = ((v.units as U[] | undefined) ?? []).map((u) => ({
+    ...(walkMap(u, full) as object),
+    ...(u.polygon ? { polygon: mapPts(u.polygon, true) } : {}),
+    ...(u.rooms ? { rooms: u.rooms.map((r) => ({ ...(walkMap(r, full) as object), polygon: mapPts(r.polygon, true) })) } : {}),
+  }));
+  const mapped = walkMap({ ...v, drawing: undefined, walls: undefined, units: undefined, cores: undefined, circulation: undefined, model: undefined, outline: undefined }, full) as Record<string, unknown>;
+  const model = Array.isArray(v.model) ? (v.model as Record<string, unknown>[]).map((md) => ({ ...md, frame: walkMap(md.frame, plain), skew: { rectified: true, bends: [] } })) : undefined;
+  const out: Record<string, unknown> = {
+    ...mapped,
+    units,
+    walls,
+    drawing,
+    cores: walkMap(v.cores ?? [], coreStatic ? plain : full),
+    circulation: walkMap(v.circulation ?? [], coreStatic ? plain : full),
+    outline: v.outline ? mapPts(v.outline as P[], true) : undefined,
+    ...(model ? { model } : {}),
+  };
+  if (!model) delete out.model;
+  // Türen behalten ihre Breite (DIN 18100): Mitte und Richtung folgen der Wand
+  if (Array.isArray(v.doors)) {
+    out.doors = (v.doors as { a: P; b: P }[]).map((d) => {
+      const L = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y);
+      const a1 = full(d.a);
+      const b1 = full(d.b);
+      const m = full({ x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 });
+      const l1 = Math.hypot(b1.x - a1.x, b1.y - a1.y) || 1;
+      const ux = (b1.x - a1.x) / l1;
+      const uy = (b1.y - a1.y) / l1;
+      return { ...d, a: { x: m.x - (ux * L) / 2, y: m.y - (uy * L) / 2 }, b: { x: m.x + (ux * L) / 2, y: m.y + (uy * L) / 2 } };
+    });
+  }
+  return out;
+}
+
+/** Varianten nach dem Setzen prüfen; Rang neu, ohne regelsichere Variante bleibt die Meldung */
+function checked<T>(dto: T, variants: { before: Record<string, unknown>; after: Record<string, unknown> }[], check: KnotCheck | undefined, what: string): T {
+  const kept: Record<string, unknown>[] = [];
+  const problems: string[] = [];
+  for (const { before, after } of variants) {
+    const vio = check ? check(before, after) : [];
+    if (vio.length) problems.push(...vio);
+    else kept.push({ ...after, rank: kept.length + 1 });
+  }
+  const d = dto as unknown as { notice_de?: string | null };
+  const notice = kept.length || !variants.length ? (d.notice_de ?? null) : `${what}: kein Grundriss hält nach dem Setzen auf die Schrägen die Regeln (${[...new Set(problems)].slice(0, 3).join('; ')}).`;
+  return { ...(dto as object), variants: kept, notice_de: notice } as T;
+}
+
+/**
+ * Setzt einen Keil-Grundriss (DTO im IDENTITY_FRAME, Plan-m) in den Gebäuderahmen: Eckwohnung auf ihr Fünfeck (keilWarp), Querkern starr,
+ * Podest offen zur Podest-Verlängerung (Flügel A) und zur Tür der Fugenwohnung B (Schnitt B); Schacht und Podest-Verlängerung vom Host.
+ */
+export function placeKeilDTO<T>(dto: T, frame: KeilFrame, check?: KnotCheck): T {
+  const k = frame.keil;
+  const { yL } = keilPlate(k);
+  const fB: Frame = { origin: k.originB, ex: k.exB, ey: k.eyB };
+  const fA: Frame = { origin: k.origin, ex: k.ex, ey: k.ey };
+  const pf = frame;
+  const toB = (q: P): P => toFrame(fB, planToWorld(pf, q));
+  const fromB = (p: P): P => fromFrame(fB, p);
+  const warp = keilWarp(k);
+  // Öffnungen der Kernwände am Podest: zur Fugenwohnung A (x = coreW, Tür in deren Wand) und zur Fuge B (x = 0)
+  const holes = [
+    { x0: k.coreW - 0.35, y0: yL + 0.05, x1: k.coreW + 0.35, y1: yL + k.landing - 0.05 },
+    { x0: -0.35, y0: yL + 0.05, x1: 0.35, y1: yL + k.landing - 0.05 },
+  ];
+  const d = dto as unknown as { variants?: Record<string, unknown>[] };
+  if (!Array.isArray(d.variants)) return dto;
+  const bLine = { p: fromB({ x: 0, y: 0 }), n: { x: -k.exB.x, y: -k.exB.y } };
+  const pairs = d.variants.map((v0) => {
+    const out = placeWarped(v0, toB, fromB, warp, holes, true);
+    restyleInnerWalls(out, k, fA);
+    const A = (p: P) => fromFrame(fA, p);
+    (out.drawing as unknown[]).push({ s: 'core', k: 'poly', p: k.shaft.map(A) }, ...keilWalls(k).map((q) => ({ s: q.s, k: 'poly', p: q.p.map(A) })));
+    out.outline = (k.net ?? k.keil).map(A);
+    dropOutside(out, out.outline as P[]);
+    adjustAreas(v0, out);
+    return { before: v0, after: clipAtCuts(out, [bLine]) };
+  });
+  return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Eckwohnung im Keil');
+}
+
+/** Fugenabschnitt A mit Fuß: Ende gestuft auf Schnitt A' und den Fuß unter dem Treppenhaus (fugeWarp), dort abgeschnitten */
+export function placeFugeDTO<T>(dto: T, frame: FugeFrame, check?: KnotCheck): T {
+  const f = frame.fuge;
+  const fA: Frame = { origin: f.origin, ex: f.ex, ey: f.ey };
+  const pf = frame;
+  const toA = (q: P): P => toFrame(fA, planToWorld(pf, q));
+  const fromA = (p: P): P => fromFrame(fA, p);
+  const d = dto as unknown as { variants?: Record<string, unknown>[] };
+  if (!Array.isArray(d.variants)) return dto;
+  const pairs = d.variants.map((v0) => {
+    const xsAll = ((v0.outline as P[] | undefined) ?? []).map((q) => toA(q).x);
+    const planStart = xsAll.length ? Math.min(...xsAll) : frame.planEnd - 7;
+    // Grenze der Fuß-Streckung: über der höchsten Wand der Zone, die ganz unter der Podestecke liegt (keine Wand wird dort geteilt)
+    const zx = Math.max(planStart + 1.0, frame.planEnd - KEIL_FOOT_ZONE);
+    let yFoot = f.P2.y - 0.3;
+    const wallsA = ((v0.drawing as { s: string; p: P[] }[] | undefined) ?? []).filter((it) => it.s === 'wallInner' || it.s === 'wallParty' || it.s === 'wallOuter').map((it) => it.p.map(toA));
+    const tops = wallsA.filter((q) => q.some((pt) => pt.x > zx) && Math.max(...q.map((pt) => pt.y)) <= f.P2.y + 0.05 && Math.min(...q.map((pt) => pt.y)) > 0.5).map((q) => Math.max(...q.map((pt) => pt.y)));
+    if (tops.length) yFoot = Math.max(...tops) + 0.01;
+    const warp = frame.lplate ? fugeWarpL(f, frame.lplate) : fugeWarp(f, frame.planEnd, planStart, yFoot);
+    let out = placeWarped(v0, toA, fromA, warp, [], false);
+    // Ende: links von Schnitt A' oder im Fuß (zwei konvexe Bereiche)
+    const cutA = { p: fromA({ x: -f.s, y: 0 }), n: { x: f.ex.x, y: f.ex.y } };
+    // Halbebene im Rahmen A: (q − a) · n ≤ 0
+    const hp = (a: P, n: P): { p: P; n: P } => ({ p: fromA(a), n: { x: f.ex.x * n.x + f.ey.x * n.y, y: f.ex.y * n.x + f.ey.y * n.y } });
+    const regions: { p: P; n: P }[][] = [[cutA]];
+    // unter der Seite des Blocks (Gerade P2 → P1) bis zur Wand an der Eckwohnung
+    const dx = f.P1.x - f.P2.x;
+    const dy = f.P1.y - f.P2.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const nUp = dx < 0 ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
+    regions.push([hp({ x: -f.s, y: 0 }, { x: -1, y: 0 }), hp({ x: f.footX, y: 0 }, { x: 1, y: 0 }), hp(f.P2, nUp)]);
+    // links der Senkrechten durch P1 bis zur Innenfassade
+    if (f.P1.x > -f.s + 1e-6) regions.push([hp({ x: -f.s, y: 0 }, { x: -1, y: 0 }), hp({ x: f.P1.x, y: 0 }, { x: 1, y: 0 })]);
+    out = unionClip(out, regions);
+    // eigene Wände an der Grenze zur Eckwohnung entfallen (die Trennwand zeichnet der Keil, keilWalls)
+    out.drawing = ((out.drawing as { s: string; p: P[] }[] | undefined) ?? []).filter((it) => {
+      if (!it.s.startsWith('wall') || !it.p.length) return true;
+      const a = it.p.map((q) => toFrame(fA, q));
+      return !(a.every((q) => q.x >= f.footX - 0.5 && q.x <= f.footX + 0.05) && a.every((q) => q.y <= f.P2.y + 0.05));
+    });
+    adjustAreas(v0, out);
+    return { before: v0, after: out };
+  });
+  return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Fugenwohnung am Keil');
+}
+
+/**
+ * Die Platte der Eckwohnung hat nur Außenwände; was nach dem Setzen nicht an Fassade A (y = 0) oder Fassade B liegt, ist die Wand zum
+ * Fuß bzw. zur Fugenwohnung A (Trennwand) oder zur Podest-Verlängerung (Kernwand).
+ */
+function restyleInnerWalls(out: Record<string, unknown>, k: KeilSpec, fA: Frame): void {
+  const E = k.E;
+  const po = E[1]!;
+  const bo = E[2]!;
+  const footX = E[0]!.x;
+  const dB = { x: bo.x - po.x, y: bo.y - po.y };
+  const lB = Math.hypot(dB.x, dB.y);
+  const offB = (q: P): number => Math.abs(((q.x - po.x) * dB.y - (q.y - po.y) * dB.x) / lB);
+  const kindAt = (pts: P[]): 'party' | 'core' | null => {
+    if (!pts.length) return null;
+    const c = pts.map((q) => toFrame(fA, q)).reduce((m, q) => ({ x: m.x + q.x / pts.length, y: m.y + q.y / pts.length }), { x: 0, y: 0 });
+    if (c.y < 0.6 || offB(c) < 0.6) return null;
+    return Math.abs(c.x - footX) < 0.7 ? 'party' : 'core';
+  };
+  // Wand zum Fuß: die abgebildete Plattenwand wird verworfen, keilWalls zeichnet sie gerade (FOOT_WALL); Kernwände bleiben
+  const drawing = ((out.drawing as { s: string; p: P[] }[] | undefined) ?? []).filter((it) => {
+    if (it.s !== 'wallOuter') return true;
+    const kd = kindAt(it.p);
+    if (kd === 'party') return false;
+    if (kd) it.s = 'wallCore';
+    return true;
+  });
+  out.drawing = drawing;
+  for (const w of (out.walls as { a: P; b: P; kind: string }[] | undefined) ?? []) {
+    if (w.kind !== 'outer') continue;
+    const kd = kindAt([w.a, w.b]);
+    if (kd) w.kind = kd;
+  }
+}
+
+/** Möbel, die nach dem Setzen über den Umriss ragen (starr verschoben an einer Schräge), entfallen */
+function dropOutside(out: Record<string, unknown>, ring: P[]): void {
+  const inside = (q: P): boolean => {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i]!;
+      const b = ring[j]!;
+      if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const items = (out.drawing as { s: string; p: P[]; e?: string }[] | undefined) ?? [];
+  const bad = new Set(items.filter((it) => it.s === 'furniture' && it.e && it.p.some((q) => !inside(q))).map((it) => it.e));
+  out.drawing = items.filter((it) => !(it.s === 'furniture' && it.e && bad.has(it.e)));
+}
+
+function withVariants<T>(dto: T, variants: Record<string, unknown>[]): T {
+  return { ...(dto as object), variants } as T;
+}
+
+/** Zeichnung und Wände auf die Vereinigung konvexer Bereiche (je eine Liste von Halbebenen side ≤ 0) schneiden */
+function unionClip(v: Record<string, unknown>, regions: { p: P; n: P }[][]): Record<string, unknown> {
+  const drawing = (v.drawing as { s: string; k: string; p: P[] }[]).flatMap((it) =>
+    regions.flatMap((hs) => {
+      if (it.k === 'poly') {
+        let p = it.p;
+        for (const h of hs) p = p.length >= 3 ? clipPolyHalf(p, h) : p;
+        return p.length >= 3 && ringArea(p) > 1e-4 ? [{ ...it, p: p.map((q) => ({ x: r3(q.x), y: r3(q.y) })) }] : [];
+      }
+      let runs = [it.p];
+      for (const h of hs) runs = runs.flatMap((r) => clipLineHalf(r, h));
+      return runs.map((p) => ({ ...it, p: p.map((q) => ({ x: r3(q.x), y: r3(q.y) })) }));
+    }));
+  const walls = ((v.walls as { a: P; b: P; thicknessM: number }[] | undefined) ?? []).flatMap((w) =>
+    regions.flatMap((hs) => {
+      let runs = [[w.a, w.b]];
+      for (const h of hs) runs = runs.flatMap((r) => clipLineHalf(r, h));
+      return runs.filter((r) => Math.hypot(r[r.length - 1]!.x - r[0]!.x, r[r.length - 1]!.y - r[0]!.y) > 1e-3).map((r) => ({ ...w, a: r[0]!, b: r[r.length - 1]! }));
+    }));
+  return { ...v, drawing, walls };
+}
+
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+
+/**
+ * Wände des Treppenhauses vom Host (Rahmen A): Innenfassade über dem Schacht, halbe Trennwand an Schnitt A' längs des Schachts (längs der
+ * Podest-Verlängerung liegt die Tür der Fugenwohnung A in deren Trennwand), halbe Trennwände unter der Podest-Verlängerung (zum Fuß
+ * der Fugenwohnung A und zur Eckwohnung).
+ */
+function keilWalls(k: KeilSpec): { s: string; p: P[] }[] {
+  const out: { s: string; p: P[] }[] = [];
+  const h = 0.1;
+  const w = k.w;
+  // Schacht [(P1.x, w), Pi, Pis, P1]: Außenwand an der Innenfassade A, Trennwand zur Fugenwohnung A an der Senkrechten durch P1
+  const x1 = k.P1.x;
+  if (x1 < -0.05) out.push({ s: 'wallOuter', p: [{ x: x1, y: w - WALL }, { x: 0, y: w - WALL }, { x: 0, y: w }, { x: x1, y: w }] });
+  if (w - k.P1.y > 0.05) out.push({ s: 'wallParty', p: [{ x: x1, y: k.P1.y }, { x: x1 + h, y: k.P1.y }, { x: x1 + h, y: w }, { x: x1, y: w }] });
+  // Trennwand zwischen dem Fuß der Fugenwohnung A und der Eckwohnung: senkrecht bei footX, von der Fassade bis zur Podestecke
+  const fx = k.E[0]!.x;
+  out.push({ s: 'wallParty', p: [{ x: fx - FOOT_WALL[0], y: WALL }, { x: fx + FOOT_WALL[1], y: WALL }, { x: fx + FOOT_WALL[1], y: k.P2.y }, { x: fx - FOOT_WALL[0], y: k.P2.y }] });
+  return out;
+}
+
+type Ring = { x: number; y: number }[];
+function ringArea(p: Ring | undefined): number {
+  if (!p || p.length < 3) return 0;
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const u = p[i]!;
+    const q = p[(i + 1) % p.length]!;
+    a += u.x * q.y - q.x * u.y;
+  }
+  return Math.abs(a) / 2;
+}
+
+/** Raum- und Wohnungsflächen um den Zuwachs der abgebildeten Polygone erhöhen (Aufenthaltsräume ganz, Freisitze nicht) */
+function adjustAreas(before: Record<string, unknown>, after: Record<string, unknown>): void {
+  type R = { areaM2: number; polygon: Ring; type?: string };
+  type U = { rooms: R[]; woflvM2?: number; polygon?: Ring };
+  const bu = (before.units as U[] | undefined) ?? [];
+  const au = (after.units as U[] | undefined) ?? [];
+  let total = 0;
+  au.forEach((u, i) => {
+    const b = bu[i];
+    if (!b) return;
+    let grow = 0;
+    u.rooms.forEach((r, j) => {
+      const g = ringArea(r.polygon) - ringArea(b.rooms[j]?.polygon);
+      if (g > 0.005) {
+        r.areaM2 = Math.round((r.areaM2 + g) * 100) / 100;
+        grow += g;
+      }
+    });
+    if (typeof u.woflvM2 === 'number') u.woflvM2 = Math.round((u.woflvM2 + grow) * 100) / 100;
+    total += grow;
+  });
+  const m = after.metrics as { wohnflaecheM2?: number } | undefined;
+  if (m && typeof m.wohnflaecheM2 === 'number') after.metrics = { ...m, wohnflaecheM2: Math.round((m.wohnflaecheM2 + total) * 100) / 100 };
+}
+
+/** Zeichnung, Umriss und Wände an Schnitt A' und Schnitt B abschneiden (wie clipAtParty, ohne das Bauteilmodell) */
+function clipAtCuts(v: Record<string, unknown>, cuts: { p: P; n: P }[]): Record<string, unknown> {
+  const side = (q: P, c: { p: P; n: P }) => (q.x - c.p.x) * c.n.x + (q.y - c.p.y) * c.n.y;
+  const clipPoly = (pts: P[], c: { p: P; n: P }): P[] => {
+    const out: P[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      const fa = side(a, c);
+      const fb = side(b, c);
+      if (fa <= 1e-6) out.push(a);
+      if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+        const t = fa / (fa - fb);
+        out.push({ x: r3(a.x + (b.x - a.x) * t), y: r3(a.y + (b.y - a.y) * t) });
+      }
+    }
+    return out;
+  };
+  const clipLine = (pts: P[], c: { p: P; n: P }): P[][] => {
+    const runs: P[][] = [];
+    let cur: P[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!;
+      const fa = side(a, c);
+      if (fa <= 1e-6) cur.push(a);
+      const b = pts[i + 1];
+      if (!b) break;
+      const fb = side(b, c);
+      if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+        const t = fa / (fa - fb);
+        cur.push({ x: r3(a.x + (b.x - a.x) * t), y: r3(a.y + (b.y - a.y) * t) });
+        if (fa < -1e-6) {
+          runs.push(cur);
+          cur = [];
+        }
+      }
+    }
+    if (cur.length) runs.push(cur);
+    return runs.filter((r) => r.length >= 2);
+  };
+  const drawing = (v.drawing as { s: string; k: string; p: P[] }[]).flatMap((it) => {
+    if (it.k === 'poly') {
+      let p = it.p;
+      for (const c of cuts) p = p.length >= 3 ? clipPoly(p, c) : p;
+      return p.length >= 3 ? [{ ...it, p }] : [];
+    }
+    let runs = [it.p];
+    for (const c of cuts) runs = runs.flatMap((r) => clipLine(r, c));
+    return runs.map((p) => ({ ...it, p }));
+  });
+  const walls = ((v.walls as { a: P; b: P; thicknessM: number }[] | undefined) ?? []).flatMap((w) => {
+    let runs = [[w.a, w.b]];
+    for (const c of cuts) runs = runs.flatMap((r) => clipLine(r, c));
+    return runs.map((r) => ({ ...w, a: r[0]!, b: r[r.length - 1]! }));
+  });
+  return { ...v, drawing, walls };
+}
+
+/** Keil-Teilung erkennen */
+export function keilOf(block: Pick<BlockGeometry, 'teilung'>): KeilSpec | null {
+  const kn = (block.teilung as { knot?: KeilSpec } | undefined)?.knot;
+  return kn?.kind === 'keil' ? kn : null;
+}
+
+/** Fugenabschnitt A mit Fuß erkennen */
+export function fugeOf(block: Pick<BlockGeometry, 'teilung'>): FugeSpec | null {
+  const kn = (block.teilung as { knot?: FugeSpec } | undefined)?.knot;
+  return kn?.kind === 'fuge' ? kn : null;
+}
+
+/** Regeln aus dem Profil für die Prüfung nach dem Setzen (wie skew.ts) */
+export function knotCheck(rules: SkewRules | undefined, checkSkew: (before: unknown, after: unknown, rules: SkewRules | undefined) => string[]): KnotCheck {
+  return (before, after) => {
+    // Fenster dürfen beim Stauchen kürzer werden, solange der Fensteranteil reicht (unten geprüft); Räume dürfen mehr als 15 % kleiner
+    // werden, solange Mindestfläche und -breite halten (Platte größer als die Wohnung, Nutzer 21.11.2026)
+    const vio = checkSkew(before, after, rules).filter((x) => !/^Fenster \d+: /.test(x) && !/mehr als 15 % kleiner/.test(x));
+    if (!rules) return vio;
+    // Fensteranteil der Aufenthaltsräume auch bei gewachsenen Räumen (die Fenster wachsen nicht immer mit)
+    type R = { type?: string; label?: string; polygon: P[] };
+    type U = { rooms: R[] };
+    type W = { a: P; b: P; heightM: number };
+    const a = after as { units: U[]; windows: W[] };
+    const b = before as { units: U[]; windows: W[] };
+    const ratio = (v: { units: U[]; windows: W[] }, ui: number, ri: number): number => {
+      const room = v.units[ui]!.rooms[ri]!;
+      const area = ringArea(room.polygon);
+      if (area <= 0) return 0;
+      let win = 0;
+      for (const w of v.windows ?? []) {
+        const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+        let best = { d: 0.5, u: -1, r: -1 };
+        v.units.forEach((u, uu) => u.rooms.forEach((rr, rj) => { const dd = distToRing(mid, rr.polygon); if (dd < best.d) best = { d: dd, u: uu, r: rj }; }));
+        if (best.u === ui && best.r === ri) win += Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) * w.heightM;
+      }
+      return win / area;
+    };
+    a.units.forEach((u, ui) => u.rooms.forEach((r, ri) => {
+      if (!rules.habitable(r.type ?? '')) return;
+      const rb = b.units[ui]?.rooms[ri] ? ratio(b, ui, ri) : 0;
+      const ra = ratio(a, ui, ri);
+      if (ra + 1e-9 < rules.windowRatio && rb + 1e-9 >= rules.windowRatio) vio.push(`Wohnung ${ui + 1}, ${r.label ?? r.type}: Fensteranteil ${ra.toFixed(3)} unter ${rules.windowRatio.toFixed(3)}`);
+    }));
+    return vio;
+  };
+}
+
+function distToRing(p: P, ring: P[]): number {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t));
+  }
+  return best;
+}

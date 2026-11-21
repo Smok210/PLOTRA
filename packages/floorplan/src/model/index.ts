@@ -723,6 +723,21 @@ export interface FixedCore {
   /** plan coordinates (before LOCAL rotation) */
   polygon: Polygon;
   kind: 'stair' | 'stair+lift';
+  /**
+   * Externer Kern (Dok. 70, Knotenmodul „Kern im Keil“): der Kern steht im Nachbarstück jenseits einer Haustrennwand dieses
+   * Abschnitts (außerhalb des Umrisses). `polygon` ist ein achsparalleles Ersatzrechteck an dieser Trennwand, `a`/`b` das Stück der
+   * Trennwand (Plan-mm), an dem Podest bzw. Flur des Kerns anliegen: nur dort darf die Wohnungstür in der Trennwand liegen. Der
+   * Kern selbst gehört zum Nachbarstück – Zeichnung und Kernliste dieses Abschnitts enthalten ihn nicht.
+   */
+  external?: {
+    a: Vec2;
+    b: Vec2;
+    /**
+     * Eigener Kern des Keils (Dok. 70 §2): der Kern gehört zu diesem Plan und steht unverändert in `polygon` (Kernart nach Größe,
+     * Podest zur Wohnung, Stichflur des Eckkerns am Ende `b`); er wird gezeichnet und ausgeliefert. Ohne: Ersatzkern des Nachbarstücks.
+     */
+    own?: true;
+  };
 }
 
 export interface FacadeTagInput { edgeIndex: number; tags: FacadeTag[] }
@@ -898,6 +913,12 @@ export interface GenInput {
    * Der Laubengang nimmt dann den Laubengangkern mit innenliegendem Aufzug ('stairLaubengang+lift') statt des Turms.
    */
   coresInsideOutline?: boolean;
+  /**
+   * Knotenmodul „Kern im Keil“ (Dok. 70, host/keil.ts): Nutzfläche (m²) der echten Platte, wenn der Host den rechtwinklig geplanten
+   * Grundriss danach auf eine größere Fläche setzt (Eckwohnung im Keil: die Schrägen nimmt der Wohnraum auf). Gilt nur für D-11
+   * (Summe der Mindestflächen ≤ 95 % NUF); fehlt = Schätzung aus dem Umriss.
+   */
+  nufHintM2?: number;
   state: StateId;
   funding: FundingId;
   mode: Mode;
@@ -1134,7 +1155,7 @@ export interface PlateContext {
    * PLATTE-FORM pruned wedges/curves); absent for rectilinear plates. Drawn hatched with its m² in every plan.
    */
   residualLocal?: Polygon[];
-  fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind'] }[];
+  fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind']; /** externer Kern (FixedCore.external) im LOCAL-Rahmen */ external?: { a: Vec2; b: Vec2; own?: true } }[];
   fixedShaftsLocal: Rect[];
   /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
   skewJointsLocal?: SkewSlotCtx[];
@@ -1184,7 +1205,8 @@ export interface CoreBaustein {
   refs: string[];
 }
 
-export type CorePosition = 'facadeQuiet' | 'facadeNorth' | 'facadeOther' | 'inside' | 'gable' | 'joint' | 'centre' | 'fixed';
+/** 'external' (Dok. 70): Kern im Nachbarstück jenseits einer Haustrennwand (FixedCore.external), nicht Teil dieses Abschnitts */
+export type CorePosition = 'facadeQuiet' | 'facadeNorth' | 'facadeOther' | 'inside' | 'gable' | 'joint' | 'centre' | 'fixed' | 'external';
 
 export interface CorePlacement {
   id: Id;

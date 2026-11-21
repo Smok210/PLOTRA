@@ -22,7 +22,7 @@ import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_M
 import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, typologyRestriction, wallHalfOf } from './plate';
 import { MAX_UNIT_WIDTH_MM, PRECHECK_KNET, VORBEMESSUNG_MAX_UNIT_M2, VORBEMESSUNG_TOL } from './precheck';
 import {
-  armFrame, armRect, boxSideOf, capFor, effectiveArm, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
+  armFrame, armRect, boxSideOf, capFor, effectiveArm, entryMin, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
   subtractRects, unitBand, type ArmFrame, type ArmSide,
 } from './util';
 
@@ -1105,6 +1105,140 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
 /** Mindestabstand eines festen Innenkerns zu jeder Fassade (Achsmaß): darunter ist es ein Kern an der Fassade. */
 const INNER_CORE_MIN_MARGIN_MM = 2500;
 
+/** Größter Abstand eines externen Kerns (Ersatzrechteck) von der Trennwand, an der er anliegt (Achsmaß, Stärke der Trennwand + Raster) */
+const EXTERNAL_CORE_GAP_MM = 1000;
+
+/**
+ * Knotenmodul „Kern im Keil“ (Dok. 70 §3.1): gerades Stück OHNE eigenen Kern, dessen Wohnungen der Kern eines Nachbarstücks jenseits
+ * einer Haustrennwand erschließt (Tür in der Trennwand, Diele am Podest). Der externe Kern (FixedCore.external) liegt außerhalb des
+ * Umrisses; er wird als Ersatz-Querkern an die Trennwand gelegt (Podest zur Wohnung), der Eingang nur an dem Stück der Trennwand, an
+ * dem Podest bzw. Flur des Kerns wirklich anliegen (`external.a`/`b`). Der Kern gehört zum Nachbarstück: er steht in keiner Zeichnung
+ * dieses Abschnitts (Position 'external'). Felder der Teilung unverändert als Slots (partitionFromFields).
+ */
+function fixedExternalCoreSkeletons(env: ArmEnv): Skeleton[] {
+  const { plate, pre, P, input, rejections } = env;
+  if (input.pipeline !== 'v2' || !input.anchoredDivision?.fields.length) return [];
+  const ext = plate.fixedCoresLocal.filter((c) => c.external);
+  if (!ext.length) return [];
+  // gerades Stück oder Winkel (Eckwohnung im Keil: Band an der Fassade + Spalte neben dem Kern), ohne eigenen Kern im Umriss
+  if (ext.length !== plate.fixedCoresLocal.length || plate.arms.length < 1 || plate.arms.length > 2 || plate.joints.length !== plate.arms.length - 1) {
+    rejections.push(rejection('skeleton', 'fixedExternal', 'A-16', 'Externer Kern nur an einem geraden Stück oder Winkel ohne eigenen Kern – nicht geplant'));
+    return [];
+  }
+  const joint = plate.joints[0];
+  const owner = joint ? jointOwners(plate, joint)[0] : undefined;
+  if (joint && !owner) {
+    rejections.push(rejection('skeleton', 'fixedExternal', 'A-10', `Gelenk ${joint.id} lässt sich keinem Arm zuordnen – nicht geplant`));
+    return [];
+  }
+  const armIds = plate.arms.map((a) => (a.id === owner && joint ? `${a.id}+${joint.id}` : a.id));
+  const armRects = armIds.map((id) => effectiveArmFrame(plate, id).rect);
+  const placements: Omit<CorePlacement, 'id'>[] = [];
+  const entryOnly = new Map<number, Rect>();
+  for (const c of ext) {
+    const R = c.rect;
+    // Seite des Stücks (Arm), jenseits der der Kern liegt: kleinster Abstand nach außen über alle Arme
+    let best: { side: 'N' | 'S' | 'W' | 'E'; gap: number; A: Rect } | null = null;
+    for (const A of armRects) {
+      const over = (lo0: number, hi0: number, lo1: number, hi1: number) => Math.min(hi0, hi1) - Math.max(lo0, lo1) > 0;
+      const cand: [('N' | 'S' | 'W' | 'E'), number, boolean][] = [
+        ['E', R.x0 - A.x1, over(R.y0, R.y1, A.y0, A.y1)], ['W', A.x0 - R.x1, over(R.y0, R.y1, A.y0, A.y1)],
+        ['N', R.y0 - A.y1, over(R.x0, R.x1, A.x0, A.x1)], ['S', A.y0 - R.y1, over(R.x0, R.x1, A.x0, A.x1)],
+      ];
+      for (const [side, gap, ok] of cand) if (ok && gap >= -GRID_MM && (!best || gap < best.gap)) best = { side, gap, A };
+    }
+    if (!best || best.gap > EXTERNAL_CORE_GAP_MM) {
+      rejections.push(rejection('skeleton', `fixedExternal|${c.id}`, 'A-16', `Externer Kern ${c.id} liegt nicht an einer Trennwand des Stücks${best ? ` (Abstand ${fmtM(best.gap)})` : ''} – nicht geplant`));
+      return [];
+    }
+    const { side, A } = best;
+    // Anlage der Tür: Stück der Trennwand längs der Seite (LOCAL), auf die Innenkante des Stücks begrenzt
+    const along = side === 'E' || side === 'W' ? 'y' : 'x';
+    const lo0 = Math.min(c.external!.a[along], c.external!.b[along]);
+    const hi0 = Math.max(c.external!.a[along], c.external!.b[along]);
+    const lim = along === 'y' ? [A.y0, A.y1] : [A.x0, A.x1];
+    const lo = Math.max(lim[0] as number, Math.round(lo0 / GRID_MM) * GRID_MM);
+    const hi = Math.min(lim[1] as number, Math.round(hi0 / GRID_MM) * GRID_MM);
+    if (hi - lo < entryMin(P)) {
+      rejections.push(rejection('skeleton', `fixedExternal|${c.id}`, 'A-16', `Externer Kern ${c.id}: Anlage an der Trennwand ${fmtM(Math.max(0, hi - lo))} zu kurz für eine Wohnungstür – nicht geplant`));
+      return [];
+    }
+    // an die Innenkante des Stücks rücken (Podest berührt die Wohnung)
+    const shift = side === 'E' ? A.x1 - R.x0 : side === 'W' ? A.x0 - R.x1 : side === 'N' ? A.y1 - R.y0 : A.y0 - R.y1;
+    const Rs = along === 'y' ? rect(R.x0 + shift, R.y0, R.x1 + shift, R.y1) : rect(R.x0, R.y0 + shift, R.x1, R.y1 + shift);
+    if (c.external!.own) {
+      // eigener Kern des Keils: Kernart nach Größe, unverändert an seiner Stelle; Stichflur des Eckkerns am Ende `b` der Anlage
+      const rw = Rs.x1 - Rs.x0;
+      const rh = Rs.y1 - Rs.y0;
+      const kind: CoreKind = Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+      const cbK = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+      const w = along === 'x' ? rw : rh;
+      const d = along === 'x' ? rh : rw;
+      if (Math.abs(cbK.w - w) > FIXED_CORE_ADAPT_MM || Math.abs(cbK.d - d) > FIXED_CORE_ADAPT_MM) {
+        rejections.push(rejection('skeleton', `fixedExternal|${c.id}`, 'A-16', `Kern ${c.id} ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cbK.w)} × ${fmtM(cbK.d)})`));
+        return [];
+      }
+      const cbA: CoreBaustein = w === cbK.w && d === cbK.d ? cbK : {
+        ...cbK, id: makeId('cb', kind, w, d), w, d,
+        landing: rect(cbK.landing.x0, d - (cbK.landing.y1 - cbK.landing.y0), w, d),
+        stair: rect(cbK.stair.x0, cbK.stair.y0, cbK.stair.x1 === cbK.w ? w : cbK.stair.x1, cbK.stair.y1),
+        ...(cbK.landingExt ? { landingExt: rect(cbK.landingExt.x0, cbK.landingExt.y0, w, d - (cbK.landing.y1 - cbK.landing.y0)) } : {}),
+      };
+      const flipX = (q: Rect): Rect => rect(cbA.w - q.x1, q.y0, cbA.w - q.x0, q.y1);
+      const cbB: CoreBaustein = { ...cbA, id: `${cbA.id}~m`, stair: flipX(cbA.stair), landing: flipX(cbA.landing), ...(cbA.landingExt ? { landingExt: flipX(cbA.landingExt) } : {}), shafts: cbA.shafts.map(flipX), ...(cbA.lift ? { lift: flipX(cbA.lift) } : {}) };
+      const pick = [cbA, cbB].map((cb) => {
+        const t = coreTransform(cb, Rs, side);
+        // Stichflur des Eckkerns – beim Querkern der Aufzug – zum Ende `b` der Anlage (Keil: Aufzug zu Flügel A, Dok. 70 §7)
+        const e = cb.landingExt ? applyD4Rect(t, cb.landingExt) : cb.lift ? applyD4Rect(t, cb.lift) : null;
+        const bpt = c.external!.b;
+        const dist = e ? Math.hypot((e.x0 + e.x1) / 2 - bpt.x, (e.y0 + e.y1) / 2 - bpt.y) : 0;
+        return { cb, t, dist };
+      }).sort((x, y) => x.dist - y.dist)[0]!;
+      const rectL = applyD4Rect(pick.t, rect(0, 0, pick.cb.w, pick.cb.d));
+      if (!rectEquals(rectL, Rs)) throw new RangeError('Kern des Keils: Kerntransformation inkonsistent');
+      const landOwn = applyD4Rect(pick.t, pick.cb.landing);
+      placements.push({ armId: null, baustein: pick.cb, transform: pick.t, rect: rectL, landing: landOwn, ...(pick.cb.landingExt ? { landingExt: applyD4Rect(pick.t, pick.cb.landingExt) } : {}), position: 'fixed', fixed: true });
+      // Eingang der Eckwohnung nur am angegebenen Stück des Podests (der übrige Podestrand grenzt an Fluchten anderer Wohnungen)
+      if (hi - lo < (along === 'y' ? landOwn.y1 - landOwn.y0 : landOwn.x1 - landOwn.x0) - GRID_MM) entryOnly.set(placements.length - 1, along === 'y' ? rect(landOwn.x0, lo, landOwn.x1, hi) : rect(lo, landOwn.y0, hi, landOwn.y1));
+      continue;
+    }
+    // Ersatz-Querkern jenseits der Trennwand: Podest (Kernseite gegenüber der „Fassadenseite“ S des Bausteins) zur Wohnung, mittig
+    // über der Anlage
+    const cb0 = buildCoreBaustein('stairQuer+lift', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+    const mid = Math.round((lo + hi) / 2 / GRID_MM) * GRID_MM;
+    const w0 = mid - Math.round(cb0.w / 2 / GRID_MM) * GRID_MM;
+    const target = side === 'E' ? rect(A.x1, w0, A.x1 + cb0.d, w0 + cb0.w)
+      : side === 'W' ? rect(A.x0 - cb0.d, w0, A.x0, w0 + cb0.w)
+      : side === 'N' ? rect(w0, A.y1, w0 + cb0.w, A.y1 + cb0.d)
+      : rect(w0, A.y0 - cb0.d, w0 + cb0.w, A.y0);
+    const t = coreTransform(cb0, target, side);
+    const rectL = applyD4Rect(t, rect(0, 0, cb0.w, cb0.d));
+    if (!rectEquals(rectL, target)) throw new RangeError('Externer Kern: Kerntransformation inkonsistent');
+    const land = applyD4Rect(t, cb0.landing);
+    // Podest nur dort, wo er an der Trennwand wirklich anliegt (Eingang nur an der Anlage)
+    const landing = along === 'y' ? rect(land.x0, lo, land.x1, hi) : rect(lo, land.y0, hi, land.y1);
+    placements.push({ armId: null, baustein: cb0, transform: t, rect: rectL, landing, position: 'external', fixed: true });
+  }
+  const units = input.anchoredDivision.fields.length;
+  const typology: Typology = units <= 2 ? 'Zweispaenner' : units === 3 ? 'Dreispaenner' : 'Vierspaenner';
+  const keyPart = `${typology}|fixedExternal|${units}`;
+  const options: ArmOption[] = armIds.map((armId) => ({ armId, typology, cores: [], behind: 'none', side: 'lo', gallery: false, score: 0.7, unitsPerCore: [], keyPart, trace: [] }));
+  const drafts: CornerCoreDraft[] = placements.map((pl, i) => ({
+    placement: pl,
+    units: i === 0 ? units : 0,
+    keyPart: `fixedExternal:${i}${pl.position === 'fixed' ? ':eigen' : ''}`,
+    trace: [trace('skeleton', 'CORE_POSITION', `${pl.position === 'fixed' ? 'Kern des Keils' : 'Externer Kern im Nachbarstück'} ${ext[i]!.id} (Knotenmodul, Dok. 70): Eingang ${pl.position === 'fixed' ? 'vom Podest' : 'durch die Trennwand'}`, ['A-16', 'A-06'], {})],
+  }));
+  const sk = buildSkeleton(plate, P, options, joint && owner ? [trace('skeleton', 'JOINT_ROLE', `${joint.id} → ${owner}: Gelenk der Eckwohnung`, ['A-10'], { joint: joint.id, arm: owner })] : [], drafts);
+  const extC: CirculationSpace[] = sk.cores.flatMap((k): CirculationSpace[] => (k.landingExt ? [{ id: makeId('circ', 'landing-ext', 'keil', k.id), kind: 'LANDING', rect: { ...k.landingExt }, coreId: k.id }] : []));
+  const circ = sk.circulation.map((c) => {
+    const i = sk.cores.findIndex((k) => k.id === c.coreId);
+    const r = entryOnly.get(i);
+    return r && c.kind === 'LANDING' && rectEquals(c.rect, sk.cores[i]!.landing) ? { ...c, rect: r } : c;
+  });
+  return [{ ...sk, circulation: [...circ, ...extC] }];
+}
+
 /** Arm options per arm on plates with several Eckkerne (bounded product) [ANNAHME]. */
 const MULTI_CORNER_ARM_OPTIONS = 2;
 /** Eckkern skeletons of a multi-corner plate kept at most (job order and budget) [ANNAHME]. */
@@ -1355,6 +1489,9 @@ export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: 
   // Eckabschnitt der Teilung (v2): genau ein Skelett mit dem festen Kern im Gelenk, unverändert (keine A-16-Verlegung)
   const fixedJoint = fixedJointCoreSkeleton({ plate, pre, P, input, rejections });
   if (fixedJoint) return { skeletons: [fixedJoint], rejections };
+  // Knotenmodul (Dok. 70): Stück ohne eigenen Kern, erschlossen vom Kern im Nachbarstück durch die Trennwand
+  const fixedExternal = fixedExternalCoreSkeletons({ plate, pre, P, input, rejections });
+  if (fixedExternal.length || plate.fixedCoresLocal.some((c) => c.external)) return { skeletons: fixedExternal, rejections };
   // Punkthaus der Teilung (v2): fester Kern im Inneren, unverändert (nie an die Fassade verlegt)
   const fixedInner = fixedInnerCoreSkeletons({ plate, pre, P, input, rejections });
   if (fixedInner.length) return { skeletons: fixedInner, rejections };

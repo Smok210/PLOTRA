@@ -452,8 +452,9 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   }
   // fixed cores and shafts in LOCAL
   const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
+  const toLocalPt = (q: Vec2): Vec2 => toLocal({ outer: [q] }, rotDeg, origin).outer[0] as Vec2;
   const fixedCoresLocal = (input.fixedCores ?? [])
-    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
+    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind, ...(c.external ? { external: { a: toLocalPt(c.external.a), b: toLocalPt(c.external.b), ...(c.external.own ? { own: true as const } : {}) } } : {}) }))
     .sort((a, b) => cmpStr(a.id, b.id));
   const innerArea = polygonArea(inner);
   const facades = facadeEdges(work, localRaw, input, rotDeg, half, P, origin);

@@ -12,6 +12,7 @@ import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, 
 import { resolveWeights, SCORE_TERM_IDS } from '@/score';
 import rulesJson from '@/data/rules.json';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
+import { fugeGenInput, fugeOf, keilGenInput, keilOf } from './keil';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
 export interface PtM { x: number; y: number }
@@ -1109,6 +1110,18 @@ export function skewJointsOf(bends: readonly SkewBend[], frame: BlockFrame): Ske
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
+  // Knotenmodul (Dok. 70): Keil einer stumpfen Ecke – Eckwohnung rechtwinklig um den eigenen Kern, danach auf die Schrägen gesetzt
+  const keil = keilOf(block);
+  if (keil) {
+    const a = keilGenInput(block, keil, project);
+    return a.ok ? { ok: true, parts: [a], split: false } : a;
+  }
+  // Fugenabschnitt A mit Fuß unter dem Treppenhaus (Dok. 70 §7)
+  const fuge = fugeOf(block);
+  if (fuge) {
+    const a = fugeGenInput(block, fuge, project);
+    return a.ok ? { ok: true, parts: [a], split: false } : a;
+  }
   const lg = project.splitCorners !== 'all' ? laubengangCornerParts(block) : null;
   if (lg) {
     const parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[] = [];

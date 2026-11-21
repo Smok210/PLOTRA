@@ -7,7 +7,10 @@
  *    Spitzer nicht: an der Innenecke überdeckten sich die Abstandsflächen (Befreiung erst ab 75°, MBO § 6)
  *  - L bei 78–90° (schiefe Ecke bis 12°): Liniengebäude mit Eckabschnitt
  *  - Knick bei 8–20°: Liniengebäude mit Gelenk (Dok. 68 §5.2)
- * Winkel von 20–75° entfallen (nicht planbar bzw. Abstandsflächen an der Innenecke).
+ *  - stumpfer Knick bei 30–80° Drehung (100–150° Innenwinkel, Dok. 70): Liniengebäude mit Knotenmodul „Kern im Keil“ (knot.ts); die
+ *    Schenkel reichen für Keil, Fugenabschnitt und einen geraden Abschnitt (sonst entfällt die Komposition). Die Innenecke liegt über
+ *    75°, ihre Abstandsflächen sind befreit (MBO § 6).
+ * Übrige Winkel von 20–75° entfallen (nicht planbar bzw. Abstandsflächen an der Innenecke).
  *
  * Bestandsbäume (DIN 18920: Kronentraufe + 1,50 m) und Bestandsgebäude sind Hindernisse: jeder Riegel liegt nur auf freien
  * Strecken – er weicht durch Lage, Kürzung oder die Wahl der Richtung aus (keine Kerben; SD v3 zeigt Knicke, fast nie Kerben).
@@ -18,8 +21,9 @@ import polygonClipping from 'polygon-clipping';
 import { decomposePolygon } from './decompose.js';
 import { add, distToPolygonBoundary, dot, ensureCCW, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import type { Rng } from './random.js';
+import { FUGE_LEN, isKnotTurn, keilCoreDepth, keilExtension, keilHalf } from './knot.js';
 
-export type SolitaireKind = 'X' | 'T' | 'L' | 'knick';
+export type SolitaireKind = 'X' | 'T' | 'L' | 'knick' | 'stumpf';
 
 export interface SolitaireTree {
   x: number;
@@ -73,6 +77,8 @@ const DEG = Math.PI / 180;
 const ARM_MIN = 8;
 /** Mindestlänge eines Riegels bzw. Schenkels (m) */
 const LEG_MIN = 16;
+/** gerader Abschnitt hinter dem Fugenabschnitt eines Knotens (kürzester planbarer gerader Abschnitt mit Giebel, segmentation.ts) */
+const KNOT_STRAIGHT_MIN = 15.5;
 /** längster Arm (m) – längere Riegel wirken nicht mehr als Solitär */
 const ARM_MAX = 36;
 
@@ -285,6 +291,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     seen.add(key);
     const dirScore = (wA + wB) / (2 * wMax);
     // Kreuz und T sind der eigentliche Solitär; L und Knick nur leicht nachrangig
+    // stumpfer Knick (Knotenmodul) wie das L: belichtete Flügel, Kern im unbelichteten Keil (Nutzer 21.11.2026: besser als T)
     const kindPen = c.kind === 'X' ? 0 : c.kind === 'T' ? 0.02 : 0.06;
     // verdreht: ein Flügel folgt einer Nachbarflucht, der andere der Zone bzw. Straße
     const twist = c.sources.includes('neighbour') && c.sources.some((x) => x !== 'neighbour') ? 0.08 : 0;
@@ -302,7 +309,9 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
       // spitzeren Innenecken überdeckten sich die Abstandsflächen der beiden Flügel
       const crossOk = delta >= (inp.minKnotDeg ?? 75) + 0.5;
       const knickOk = delta >= 8 && delta <= 20;
-      if (!crossOk && !knickOk) continue;
+      // stumpfer Knick mit Knotenmodul (Dok. 70): Keil an der Ecke, Schenkel lang genug für Keil, Fugenabschnitt und einen Abschnitt
+      const stumpfOk = isKnotTurn(delta);
+      if (!crossOk && !knickOk && !stumpfOk) continue;
       const dA = dirOf(A.deg);
       const dB = dirOf(B.deg);
       const nA = nrmOf(A.deg);
@@ -365,7 +374,30 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
                 push({ kind: 'L', footprint: { type: 'polyline', points: [pA, P, pB], width: w }, bars: [ra, rb], area, dirs: [A.deg, B.deg], sources: [A.source, B.source] }, A.weight, B.weight);
               }
             }
-          } else {
+          }
+          if (stumpfOk) {
+            // Knotenmodul: Schenkel A endet im Knick, B beginnt dort (Drehung = δ); Mindestlänge je Schenkel aus der Geometrie des Keils
+            for (const ea of [-1, 1] as const) {
+              const eb = (-ea * Math.sign(dot(dA, dB) || 1)) as 1 | -1;
+              const la = ea < 0 ? sA - a.iv[0] : a.iv[1] - sA;
+              const lb = eb < 0 ? sB - b.iv[0] : b.iv[1] - sB;
+              const inA = mul(dA, -ea);
+              const outB = mul(dB, eb);
+              const sx = keilExtension(inA, outB, w, keilCoreDepth(inp.hi, 3.5, 3));
+              if (sx === null) continue;
+              const th = keilHalf(w, delta * DEG);
+              const minA = th + sx + FUGE_LEN + KNOT_STRAIGHT_MIN;
+              const minB = th + FUGE_LEN + KNOT_STRAIGHT_MIN;
+              if (la < minA || lb < minB) continue;
+              const [LA, LB] = fitArms([Math.min(la, ARM_MAX + 10), Math.min(lb, ARM_MAX + 10)], [minA, minB], (Math.min(la, ARM_MAX + 10) + Math.min(lb, ARM_MAX + 10)) * w - At, w);
+              const pA = add(P, mul(dA, ea * LA));
+              const pB = add(P, mul(dB, eb * LB));
+              const ra = barRect(A.deg, a.t, w, Math.min(sA, sA + ea * LA), Math.max(sA, sA + ea * LA));
+              const rb = barRect(B.deg, b.t, w, Math.min(sB, sB + eb * LB), Math.max(sB, sB + eb * LB));
+              push({ kind: 'stumpf', footprint: { type: 'polyline', points: [pA, P, pB], width: w }, bars: [ra, rb], area: (LA + LB) * w, dirs: [A.deg, B.deg], sources: [A.source, B.source] }, A.weight, B.weight);
+            }
+          }
+          if (knickOk) {
             // Knick mit Gelenk: Schenkel A endet im Schnittpunkt, B beginnt dort (flacher Winkel, Gelenk ≤ 20°)
             for (const ea of [-1, 1] as const) {
               const eb = (-ea * Math.sign(dot(dA, dB) || 1)) as 1 | -1;

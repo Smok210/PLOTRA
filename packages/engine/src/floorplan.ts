@@ -56,6 +56,11 @@ export interface TeilungCore {
   /** Kern-Rechteck als Polygon (gegen den Uhrzeigersinn), gebäude-lokale Meter */
   rect: TeilungPt[];
   kind: 'stair' | 'stair+lift';
+  /**
+   * Knotenmodul (Dok. 70): Kern im Keil, der diesen Fugenabschnitt erschließt – `a`/`b` = Stück der Trennwand zum Keil, an dem der Flur
+   * des Kerns anliegt (Wohnungstür dort)
+   */
+  external?: { a: TeilungPt; b: TeilungPt };
 }
 /**
  * Machbarkeit eines Felds nach Messung des Grundrissgenerators (sectionAtlas.ts): ok = es wird ein Grundriss gefunden.
@@ -115,6 +120,10 @@ export interface Teilung {
    * solche Teilung behält die Engine bei jeder Neuberechnung des Baukörpers mit unveränderter Geometrie und Typologie.
    */
   user?: TeilungUser;
+  /** Knotenmodul (Dok. 70, knot.ts): Kern im Keil, der die Wohnung dieses Fugenabschnitts erschließt (nicht in `cores`) */
+  externalCores?: TeilungCore[];
+  /** Knotenmodul: Geometrie des Keils bzw. Lage des Fußes eines Fugenabschnitts (packages/floorplan host/keil.ts) */
+  knot?: { kind: 'keil' | 'fuge' } & Record<string, unknown>;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
 /**
@@ -165,8 +174,13 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   vorgegeben und neu segmentiert statt gerade Abschnitte einzeln zu drehen: Eckarme und durchlaufende Arme gehen mit, an jedem Stoß
  *   behält ein Arm die Hofgalerie (LG-2); ohne zulässige Belegung bleibt die Galerieseite der Segmentierung. Prüfung „eine
  *   Galerieseite je Schenkel“ (teilungCheck.ts galleryLegConflicts, Regel LG-1). Ab 11 m unverändert.
+ * 18 (21.11.2026, Zweig wt/zerlegung, Dok. 70 §7): Knotenmodul „Kern im Keil“ – stumpfe Ecken (100–150° Innenwinkel) als Keil mit
+ *   polygonalem Treppenhaus an der Innenecke (Querkern rechtwinklig zu Flügel B, Schacht und Podest-Verlängerung nehmen die Schräge
+ *   auf) und Eckwohnung unter dem Podest (Teilung.knot) zwischen zwei Fugenabschnitten mit je einer Wohnung, die der Kern im Keil
+ *   erschließt (Teilung.externalCores); Fugenabschnitt A bekommt den Fuß unter dem Podest (zweites Rechteck im Feld, höchstens
+ *   3,5 m breit). Vorher Eckmodul, das der Grundrissgenerator nicht plante.
  */
-export const TEILUNG_REVISION = 17;
+export const TEILUNG_REVISION = 18;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
