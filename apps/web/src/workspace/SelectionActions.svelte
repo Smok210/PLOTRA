@@ -1,0 +1,40 @@
+<script lang="ts">
+  // Aktionen für die Auswahl im Kopf der Eigenschaften (Dok. 74 §3.3/3.4, Stufe 2): Verschieben, Drehen, Löschen wirken nur
+  // auf eine Auswahl und stehen deshalb dort, wo die Auswahl ist – nicht mehr ausgegraut in der Werkzeugleiste.
+  // Tasten bleiben: M, R, Entf.
+  import IconButton from '../components/ui/IconButton.svelte';
+  import { getWorkspace } from '../lib/workspace/context';
+  import { t } from '../lib/i18n/index.svelte';
+
+  const ws = getWorkspace();
+  const canTransform = $derived(!!ws.selected && !ws.selected.properties?.isLocked && !ws.readOnly);
+  const canDelete = $derived(!ws.readOnly && ((!!ws.selected && !ws.selected.properties?.isLocked) || ws.contextBuildings.selectedId !== null || ws.contextTrees.selectedId !== null));
+
+  function transform(m: 'move' | 'rotate') {
+    if (ws.tool !== 'select') ws.setTool('select');
+    ws.transformMode = ws.transformMode === m ? 'none' : m;
+  }
+  function remove() {
+    if (ws.selectedId && !ws.selected?.properties?.isLocked) ws.remove(ws.selectedId);
+    else if (ws.contextBuildings.selectedId !== null) ws.contextBuildings.remove(ws.contextBuildings.selectedId);
+    else if (ws.contextTrees.selectedId !== null) ws.contextTrees.remove(ws.contextTrees.selectedId);
+  }
+</script>
+
+<div class="sel-actions" role="toolbar" aria-label={t('Edit tools')}>
+  {#if ws.selected}
+    <IconButton size="small" icon="move" label={t('Move')} description={t('M · then type a distance in m')} placement="bottom" selected={ws.transformMode === 'move'} pressed={ws.transformMode === 'move'} disabled={!canTransform} onclick={() => transform('move')} />
+    <IconButton size="small" icon="rotate" label={t('Rotate')} description={t('R · then type an angle in °')} placement="bottom" selected={ws.transformMode === 'rotate'} pressed={ws.transformMode === 'rotate'} disabled={!canTransform} onclick={() => transform('rotate')} />
+  {/if}
+  {#if canDelete}
+    <IconButton size="small" icon="trash" label={t('Delete')} description="Entf" placement="bottom" onclick={remove} />
+  {/if}
+</div>
+
+<style>
+  .sel-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+</style>

@@ -49,3 +49,23 @@ export function multiPolygonPath(mp: MultiPolygon): string {
     .flatMap((poly) => poly.map((r) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${(-y).toFixed(1)}`).join(' ') + 'Z'))
     .join(' ');
 }
+
+/** Begrenzung aller Gebäude und Flächen (Zonen, Parken, Grün) – gemeinsamer Ausschnitt, damit mehrere Mini-Pläne denselben
+ *  Maßstab und Ausschnitt zeigen (Variantenübersicht, Dok. 74 §3.1). null ohne Geometrie. */
+export interface PlanBounds { minX: number; minY: number; maxX: number; maxY: number }
+export function planBounds(objects: PlotraObject[]): PlanBounds | null {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const add = (x: number, y: number) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
+  for (const poly of mergedBuildings(objects)) for (const [x, y] of poly[0] ?? []) add(x, y);
+  for (const o of objects) {
+    if (o.type === 'building' || !('footprint' in o) || !o.footprint) continue;
+    for (const p of transformPoints(footprintPolygon(o.footprint), o.transformation)) add(p.x, p.y);
+  }
+  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+}
+/** Vereinigung mehrerer Begrenzungen */
+export function unionBounds(list: (PlanBounds | null)[]): PlanBounds | null {
+  const b = list.filter((x): x is PlanBounds => !!x);
+  if (!b.length) return null;
+  return { minX: Math.min(...b.map((x) => x.minX)), minY: Math.min(...b.map((x) => x.minY)), maxX: Math.max(...b.map((x) => x.maxX)), maxY: Math.max(...b.map((x) => x.maxY)) };
+}
