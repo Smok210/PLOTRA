@@ -110,3 +110,32 @@ describe('Durchgänge (Dok. 66 P3)', () => {
     for (const l of ls) for (const b of l.buildings) expect(b.closed).toBe(true);
   });
 });
+
+describe('Eckkappen: Zufallszonen (Review 21.11.2026)', () => {
+  // sternförmige Zonen mit 4–12 Ecken: kein Absturz, jede Kappe liegt in der Zone, nimmt höchstens 35 % und hat keine
+  // Kanten unter 10 cm
+  let s = 12345;
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  it('500 Zonen ohne Absturz, gültige Kappen', () => {
+    for (let k = 0; k < 500; k++) {
+      const n = 4 + Math.floor(rnd() * 9);
+      const Z: V[] = Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * 2 * Math.PI + (rnd() - 0.5) * 0.4;
+        const r = 40 + rnd() * 70;
+        return { x: r * Math.cos(a), y: r * Math.sin(a) };
+      });
+      const caps = cornerCapZones(Z, 12, { facing: 12, gable: 10, point: 12, courtyard: 12 });
+      const A = polygonArea(ensureCCW(Z));
+      for (const c of caps) {
+        expect(polygonArea(c)).toBeGreaterThanOrEqual(0.65 * A - 1e-6);
+        for (let i = 0; i < c.length; i++) expect(Math.hypot(c[i].x - c[(i + 1) % c.length].x, c[i].y - c[(i + 1) % c.length].y)).toBeGreaterThan(0.1 - 1e-9);
+        for (const q of c) expect(pointInPolygonTol(q, ensureCCW(Z), 0.01)).toBe(true);
+      }
+    }
+  });
+  it('Zone aus dem Review (12 Ecken): generateOnParcel bricht nicht ab', () => {
+    const Z = [{ x: 31.67, y: -1.68 }, { x: 99.41, y: 66.11 }, { x: 35.74, y: 53.9 }, { x: 0.17, y: 47.57 }, { x: -53.89, y: 89.04 }, { x: -68.21, y: 46.55 }, { x: -32.38, y: 0.54 }, { x: -75.29, y: -48.33 }, { x: -15.95, y: -27.84 }, { x: 0.85, y: -87.16 }, { x: 36.77, y: -62.5 }, { x: 97.41, y: -50.9 }];
+    const r = generateOnParcel({ generativeZone: makeZone(Z), inputs: { targetFloorAreaRatio: 1.2, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 6, maxHeight: 100, slabBuildings: true, lShapedBuildings: true, uShapedBuildings: true, oShapedBuildings: true, pointHouseBuildings: false } as never, plotraObjects: [], seed: 3, variation: 0.12 });
+    expect(r.success).toBe(true);
+  });
+});

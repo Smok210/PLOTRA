@@ -342,7 +342,9 @@ interface Topology {
   vs: VState[];
 }
 
-function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): Topology[] {
+/** `mustJoin`: nur Topologien mit einer Gebäudeecke ('join') an mindestens einer dieser Ecken (Kappenzonen, Dok. 66) –
+ * schon in der Aufzählung, damit die Obergrenze `cap` nur gültige zählt */
+function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number, mustJoin?: boolean[]): Topology[] {
   const n = ctx.n;
   const out: Topology[] = [];
   // L/U corners: 80–110°. Spitze Ecken (< 80°) bekommt der Grundriss-Generator nicht geteilt (Mickten 20.11.2026:
@@ -357,6 +359,7 @@ function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): To
   const total = 1 << n;
   for (let mask = 1; mask < total; mask++) {
     const occ = Array.from({ length: n }, (_, i) => !!(mask & (1 << i)));
+    if (mustJoin && !mustJoin.some((m, i) => m && canJoin[i] && occ[(i - 1 + n) % n] && occ[i])) continue;
     const options: VState[][] = [];
     for (let vtx = 0; vtx < n; vtx++) {
       const p = occ[(vtx - 1 + n) % n];
@@ -377,6 +380,7 @@ function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): To
     const rec = (i: number) => {
       if (out.length >= cap) return;
       if (i === n) {
+        if (mustJoin && !vs.some((st, k) => st === 'join' && mustJoin[k])) return;
         out.push({ occ, vs: [...vs] });
         return;
       }
@@ -473,8 +477,7 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
       // Kappenecken = neue Eckpunkte; nur Topologien mit einer Gebäudeecke ('join') an einer davon bringen neue Formen
       // (L/U/O mit Kopf) – Zeilen auf der gekappten Zone wiederholen nur die der ungekappten Zone, kürzer
       const isNew = capped.map((q) => !orig.has(`${q.x.toFixed(2)},${q.y.toFixed(2)}`));
-      for (const t of enumerateTopologies(cctx, false, CAP_TOPOLOGY_LIMIT)) {
-        if (!t.vs.some((st, i) => st === 'join' && isNew[i])) continue;
+      for (const t of enumerateTopologies(cctx, false, CAP_TOPOLOGY_LIMIT, isNew)) {
         const l = buildTopology(cctx, t, opts);
         if (l) push(l);
       }
@@ -562,9 +565,14 @@ function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions
           if (pc.points.length !== 2) continue;
           const dir = norm(sub(pc.points[1], pc.points[0]));
           const mid = mul(add(pc.points[0], pc.points[1]), 0.5);
-          const zc = ctx.zone.reduce((acc, q) => add(acc, mul(q, 1 / ctx.zone.length)), v(0, 0));
+          // „innen“ = die Seite, auf der die Zeile mehr Abstand zum Zonenrand hat (nicht zum Eckmittel: bei konkaven Zonen läge
+          // das auf der falschen Seite, Review 21.11.2026)
+          const room = (nn: V) => {
+            const q = add(mid, mul(nn, pc.width / 2 + RECESS_STEPS[RECESS_STEPS.length - 1] + 0.5));
+            return pointInPolygon(q, ctx.zone) ? distToPolygonBoundary(q, ctx.zone) : -1;
+          };
           let nIn = perp(dir);
-          if (dot(nIn, sub(zc, mid)) < 0) nIn = mul(nIn, -1);
+          if (room(mul(nIn, -1)) > room(nIn)) nIn = mul(nIn, -1);
           for (const off of RECESS_STEPS) {
             const moved = piece(pc.points.map((q) => add(q, mul(nIn, off))), pc.width);
             if (!moved) continue;
@@ -583,6 +591,8 @@ function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions
 
 /** Ecken unter diesem Innenwinkel bekommen Kappen-Varianten: dort darf kein L/U/O-Eck stehen (`canJoin` ab 80°). */
 export const CAP_MAX_DEG = 80;
+/** höchstens so viele Kappenzonen je Aufruf (Sternformen mit vielen Spitzen, Review 21.11.2026) */
+const CAP_MAX_ZONES = 16;
 /** Topologien je gekappter Zone (die ungekappte Zone hat 6000): die Kappen vervielfachen die Zonen. */
 const CAP_TOPOLOGY_LIMIT = 2500;
 
@@ -610,14 +620,19 @@ export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS
     seen.add(key);
     out.push(p);
   };
-  const acute: number[] = [];
+  const acute: { i: number; ang: number }[] = [];
   for (let i = 0; i < n; i++) {
     const ang = interiorAngle(zone[(i - 1 + n) % n], zone[i], zone[(i + 1) % n]);
-    if (ang > 1 && ang < CAP_MAX_DEG) acute.push(i);
+    if (ang > 1 && ang < CAP_MAX_DEG) acute.push({ i, ang });
   }
-  const cutAt = (poly: V[], i: number, mode: 'bis' | 'a' | 'b', c: number): V[] | null => {
+  // Schnitt an der Ecke mit diesen Koordinaten (nicht über den Index: frühere Schnitte verschieben die Liste). Gültig nur,
+  // wenn er genau diese Ecke abschneidet – sonst nimmt die Halbebene bei kurzen Nachbarseiten oder konkaven Zonen mehr
+  // weg als die Spitze (Review 21.11.2026: Absturz bei mehrfachen Kappen).
+  const cutAt = (poly: V[] | null, V0: V, mode: 'bis' | 'a' | 'b', c: number): V[] | null => {
+    if (!poly) return null;
     const m = poly.length;
-    const V0 = poly[i];
+    const i = poly.findIndex((q) => dist(q, V0) < 1e-6);
+    if (i < 0) return null;
     const uA = norm(sub(poly[(i - 1 + m) % m], V0));
     const uB = norm(sub(poly[(i + 1) % m], V0));
     const nrm = mode === 'bis' ? norm(add(uA, uB)) : mode === 'a' ? uA : uB;
@@ -627,31 +642,41 @@ export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS
     // Länge der Schnittkante zwischen den beiden Seiten je Meter Abstand s vom Eckpunkt
     const k = dist(mul(uA, 1 / ka), mul(uB, 1 / kb));
     if (k < 1e-6) return null;
-    return clipHalfPlane(poly, V0, nrm, c / k);
+    const s0 = c / k;
+    // genau zwei Kreuzungen der Schnittlinie mit dem Umriss: es fällt ein zusammenhängendes Stück um die Spitze weg (bei
+    // konkaven Zonen sonst mehrere Stücke und ein Polygon mit Doppelkanten)
+    const side = poly.map((q) => dot(sub(q, V0), nrm) >= s0);
+    if (side[i]) return null;
+    if (side.filter((x, j) => x !== side[(j + 1) % m]).length !== 2) return null;
+    const r = clipHalfPlane(poly, V0, nrm, s0);
+    // nur Punkte unter 10 cm Abstand zusammenfassen (cleanPolygon würde auch fast gerade konkave Knicke glätten und damit
+    // einige Zentimeter aus der Zone treten)
+    return r ? r.filter((q, j) => dist(q, r[(j + 1) % r.length]) > 0.1) : null;
   };
-  for (const i of acute)
-    for (const mode of ['bis', 'a', 'b'] as const)
-      for (const c of lengths) add1(cutAt(zone, i, mode, c));
+  // Winkelhalbierende nur, wo die beiden neuen Ecken (90° + θ/2) noch verbunden werden können (≤ 110°)
+  const bisOk = (ang: number) => 90 + ang / 2 <= 110;
+  for (const { i, ang } of acute)
+    for (const mode of ['bis', 'a', 'b'] as const) {
+      if (mode === 'bis' && !bisOk(ang)) continue;
+      for (const c of lengths) add1(cutAt(zone, zone[i], mode, c));
+    }
   // beide Enden einer Seite rechtwinklig zu ihr gekappt: U mit zwei Köpfen über dieser Seite
+  const isAcute = new Set(acute.map((x) => x.i));
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    if (!acute.includes(i) || !acute.includes(j)) continue;
-    for (const c of lengths) {
-      // erst j (Schnitt senkrecht zur Seite i–j: dort ist sie die Vorgängerseite 'a'), dann i (dort Nachfolgerseite 'b')
-      const first = cutAt(zone, j, 'a', c);
-      if (!first) continue;
-      const k = first.findIndex((q) => dist(q, zone[i]) < 1e-6);
-      add1(k >= 0 ? cutAt(first, k, 'b', c) : null);
-    }
+    if (!isAcute.has(i) || !isAcute.has(j)) continue;
+    // erst j (Schnitt senkrecht zur Seite i–j: dort ist sie die Vorgängerseite 'a'), dann i (dort Nachfolgerseite 'b')
+    for (const c of lengths) add1(cutAt(cutAt(zone, zone[j], 'a', c), zone[i], 'b', c));
   }
-  if (acute.length >= 2)
+  const sharp = acute.filter((x) => bisOk(x.ang));
+  if (sharp.length >= 2)
     for (const c of lengths) {
-      // alle spitzen Ecken zugleich: von der letzten zur ersten, damit die Indizes der früheren gültig bleiben
+      // alle sehr spitzen Ecken zugleich
       let poly: V[] | null = zone;
-      for (const i of [...acute].sort((x, y) => y - x)) poly = poly ? cutAt(poly, i, 'bis', c) : null;
+      for (const { i } of sharp) poly = cutAt(poly, zone[i], 'bis', c);
       add1(poly);
     }
-  return out;
+  return out.slice(0, CAP_MAX_ZONES);
 }
 
 /** Teil des Polygons mit dot(x − p, n) ≥ s (Sutherland–Hodgman an einer Geraden). */

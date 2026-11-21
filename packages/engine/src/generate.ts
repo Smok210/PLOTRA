@@ -823,20 +823,22 @@ function chooseWithSetbacks(
   return ranked[0].p.l;
 }
 
-/** Reihenfolge: je Form (formKey) zuerst das bestbewertete Layout, danach der Rest in der alten Reihenfolge. */
-function diversityFirst(ranked: ScoredLayout[]): ScoredLayout[] {
-  const seen = new Set<string>();
-  const first: ScoredLayout[] = [];
+/**
+ * Reihenfolge: je Form (formKey) zuerst die zwei bestbewerteten Layouts (scheitert das beste an den Abstandsflächen, kommt
+ * ein Geschwister derselben Form noch dran, Review 21.11.2026), danach der Rest in der alten Reihenfolge.
+ */
+function diversityFirst(ranked: ScoredLayout[], perForm = 2): ScoredLayout[] {
+  const count = new Map<string, number>();
+  const rounds: ScoredLayout[][] = Array.from({ length: perForm }, () => []);
   const rest: ScoredLayout[] = [];
   for (const l of ranked) {
     const k = formKey(l);
-    if (seen.has(k)) rest.push(l);
-    else {
-      seen.add(k);
-      first.push(l);
-    }
+    const c = count.get(k) ?? 0;
+    count.set(k, c + 1);
+    if (c < perForm) rounds[c].push(l);
+    else rest.push(l);
   }
-  return [...first, ...rest];
+  return [...rounds.flat(), ...rest];
 }
 
 /**
@@ -1073,7 +1075,11 @@ function generateZone(
     : null;
   let gradientApplied = false;
   let enforcedRemaining = 0;
-  if (!rules.enabled && gradFloors) {
+  // ohne Abstandsflächen gilt dieselbe Regel wie mit ihnen: der Verlauf darf das Ziel nicht schlechter treffen (Ziel-GFZ hat
+  // Vorrang, 20.11.2026; Review 21.11.2026: Rechteck 45 × 30 lag mit Verlauf 8 % über dem Ziel)
+  const gfaOf = (fls: number[][]) => fls.reduce((s0, fl, i) => s0 + fl.reduce((t, f, k) => t + f * sectionAreaOf(best.buildings[i], k), 0), 0);
+  const gradOk = (g: number, p0: number) => (g >= 0.95 * T && g <= 1.05 * T) || Math.abs(g - T) <= Math.abs(p0 - T) + 1e-6;
+  if (!rules.enabled && gradFloors && gradOk(gfaOf(gradFloors), gfaOf(blockFloors))) {
     blockFloors = gradFloors;
     best.blockFloors = gradFloors.map((fl) => [...fl]);
     best.floors = gradFloors.map((fl, i) => (fl.length ? Math.min(...fl) : best.floors[i]));
@@ -1251,7 +1257,7 @@ function generateZone(
     );
   };
   let assembled = assembleAll();
-  if ((staggered || accents.length) && rules.enabled) {
+  if ((staggered || accents.length || gradientApplied) && rules.enabled) {
     // staggered sections may be taller than the checked layout: re-check the Abstandsflächen with the real section
     // heights and lower the raised sections of violating buildings until the result is not worse than before
     const check = () =>
