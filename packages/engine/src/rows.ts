@@ -7,15 +7,15 @@
  *  - Zeilentiefe = Tiefe der Zeile (`depth.slab`), lichter Abstand zwischen den Fassaden = `gaps.facing` (das verlangt
  *    `buildingsCompatible` für parallele, sich überdeckende Teile), dazu +3 m und +6 m;
  *  - Lage der Schar: an der einen bzw. anderen Außenseite beginnend oder zentriert;
- *  - jede Zeile = längstes Stück ihrer Mittellinie in der um w/2 eingerückten Zone; ist es nicht teilbar (`segmentRun`)
- *    oder ragt ein Giebel aus der Zone, wird es in 1-m-Schritten abwechselnd an beiden Enden gekürzt.
+ *  - jede Zeile = jedes Stück, auf dem Mittellinie und beide Fassadenlinien in der Zone liegen (konkave Zonen: mehrere);
+ *    ragt ein Ende hinaus, wird es in 1-m-Schritten gekürzt, ist es nicht teilbar (`segmentRun`), abwechselnd beide.
  *
  * Mindestens zwei Zeilen je Layout (eine einzelne Zeile ist eine Randzeile, die gibt es schon), im Mittel ≥ 30 m lang.
  * Die Abstandsflächen
  * prüft wie für alle Layouts `chooseWithSetbacks`/`enforceSetbacks` in generate.ts.
  */
 import { PLAN } from './defaults.js';
-import { add, cross, dist, dot, insetPolygon, mul, norm, perp, sub, type V } from './geometry.js';
+import { add, cross, dist, dot, insetPolygon, mul, norm, perp, pointInPolygonTol, sub, type V } from './geometry.js';
 import { buildingInside, buildingsCompatible, DEFAULT_GAPS, makeBuilding, type CandidateOptions, type Layout, type LayoutBuilding } from './layout.js';
 import { segmentRun } from './segmentation.js';
 import { laubengangFor } from './typologies.js';
@@ -27,8 +27,8 @@ export const ROW_MIN_MEAN = 2 * PLAN.minBlock;
 /** Zuschläge auf den Mindestabstand der Fassaden */
 const GAP_EXTRA = [0, 3, 6];
 
-/** Längstes Stück der Geraden {p | p·n = s} im Polygon, als Parameter entlang d (Gerade = n·s + d·t). */
-function longestChord(poly: V[], n: V, d: V, s: number): [number, number] | null {
+/** Alle Stücke der Geraden {p | p·n = s} im Polygon, als Parameterintervalle entlang d (Gerade = n·s + d·t). */
+function chords(poly: V[], n: V, d: V, s: number): [number, number][] {
   const ts: number[] = [];
   const m = poly.length;
   for (let i = 0; i < m; i++) {
@@ -42,12 +42,33 @@ function longestChord(poly: V[], n: V, d: V, s: number): [number, number] | null
     ts.push(dot(p, d));
   }
   ts.sort((x, y) => x - y);
-  let best: [number, number] | null = null;
-  for (let k = 0; k + 1 < ts.length; k += 2) if (!best || ts[k + 1] - ts[k] > best[1] - best[0]) best = [ts[k], ts[k + 1]];
-  return best;
+  const out: [number, number][] = [];
+  for (let k = 0; k + 1 < ts.length; k += 2) out.push([ts[k], ts[k + 1]]);
+  return out;
 }
 
-/** Richtungen der Scharen: Zonenseiten ≥ 20 m und Ost-West; fast parallele (< 5°) nur einmal. */
+/** Schnitt zweier Intervall-Listen */
+function intersectIntervals(A: [number, number][], B: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a0, a1] of A)
+    for (const [b0, b1] of B) {
+      const lo = Math.max(a0, b0);
+      const hi = Math.min(a1, b1);
+      if (hi > lo) out.push([lo, hi]);
+    }
+  return out;
+}
+
+/**
+ * Bereich einer Zeile der Tiefe w auf der Mittellinie s: wo die Mittellinie und beide Fassadenlinien (s ± w/2) in der Zone
+ * liegen. Vorher galt die rundum um w/2 eingerückte Zone – dann endete jede Zeile auch in Längsrichtung w/2 vor dem Rand
+ * (Review 21.11.2026: 13 m je Zeile verschenkt). Konkave Zonen: alle Stücke, nicht nur das längste.
+ */
+function rowSpans(zone: V[], n: V, d: V, s: number, w: number): [number, number][] {
+  return intersectIntervals(intersectIntervals(chords(zone, n, d, s - w / 2), chords(zone, n, d, s)), chords(zone, n, d, s + w / 2));
+}
+
+/** Richtungen der Scharen: Zonenseiten ≥ 20 m, Ost-West und Nord-Süd; fast parallele (< 5°) nur einmal. */
 export function rowDirections(zone: V[], north: V = { x: 0, y: 1 }): V[] {
   const out: V[] = [];
   const addDir = (d: V) => {
@@ -60,7 +81,8 @@ export function rowDirections(zone: V[], north: V = { x: 0, y: 1 }): V[] {
     if (dist(a, b) >= ROW_MIN_SIDE) addDir(norm(sub(b, a)));
   }
   const nn = norm(north);
-  addDir({ x: nn.y, y: -nn.x }); // Ost
+  addDir({ x: nn.y, y: -nn.x }); // Ost-West-Zeilen (Südfassaden)
+  addDir(nn); // Nord-Süd-Zeilen (Ost-/Westfassaden)
   return out;
 }
 
@@ -81,31 +103,43 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
   const minLen = PLAN.minBlock;
 
   // Zeilen je (Richtung, Lage s) zwischenspeichern: verschiedene Abstände/Versätze treffen oft dieselbe Lage
-  const cache = new Map<string, LayoutBuilding | null>();
-  const rowAt = (d: V, n: V, s: number, key: string): LayoutBuilding | null => {
+  const cache = new Map<string, LayoutBuilding[]>();
+  const fits = (p: V, d: V, n: V) => [add(p, mul(n, w / 2)), sub(p, mul(n, w / 2))].every((q) => pointInPolygonTol(q, zone, 0.05));
+  const rowsAt = (d: V, n: V, s: number, key: string): LayoutBuilding[] => {
     const k = `${key}:${s.toFixed(2)}`;
     if (cache.has(k)) return cache.get(k)!;
-    let res: LayoutBuilding | null = null;
-    const ch = longestChord(inner, n, d, s);
-    if (ch) {
-      const base = mul(n, s);
+    const res: LayoutBuilding[] = [];
+    const base = mul(n, s);
+    for (const ch of rowSpans(zone, n, d, s, w)) {
       // ganze Meter: der Rest wird an beiden Enden je zur Hälfte abgeschnitten. Die Laubengang-Prüfung der Abschnitte
       // (lgSectionPlannable) rechnet je neue Länge alle Wohnungsfolgen durch und merkt sich das Ergebnis – beliebige
       // Sehnenlängen verdreifachten die Rechenzeit des ersten Aufrufs
       const full = Math.floor(ch[1] - ch[0] + 1e-6);
-      const a0 = ch[0] + (ch[1] - ch[0] - full) / 2;
-      for (let cut = 0; full - cut >= minLen - 1e-6; cut++) {
-        // abwechselnd am Anfang und am Ende 1 m kürzen
-        const t0 = a0 + Math.ceil(cut / 2);
-        const t1 = a0 + full - Math.floor(cut / 2);
+      if (full < minLen) continue;
+      let t0 = ch[0] + (ch[1] - ch[0] - full) / 2;
+      let t1 = t0 + full;
+      let flip = false;
+      // gekürzt wird nur ein Ende, das aus der Zone ragt; sonst (Teilung scheitert) abwechselnd. Ein Hindernis mitten auf der
+      // Zeile (beide Enden frei, Zeile trotzdem nicht frei) bricht ab – vorher ~170 Teilungsversuche je Zeile (Review)
+      for (let guard = 0; t1 - t0 >= minLen - 1e-6 && guard < 2 * full; guard++) {
         const p0 = add(base, mul(d, t0));
         const p1 = add(base, mul(d, t1));
+        const ok0 = fits(p0, d, n);
+        const ok1 = fits(p1, d, n);
+        if (!ok0 || !ok1) {
+          if (!ok0) t0 += 1;
+          if (!ok1) t1 -= 1;
+          continue;
+        }
         const blocks = segmentRun([p0, p1], false, w, opts.cfg, undefined, segOpts);
-        if (!blocks) continue;
-        const b = makeBuilding('slab', [p0, p1], false, w, blocks);
-        if (!buildingInside(b, zone, obstacles, clearance)) continue;
-        res = b;
-        break;
+        if (blocks) {
+          const b = makeBuilding('slab', [p0, p1], false, w, blocks);
+          if (buildingInside(b, zone, obstacles, clearance)) res.push(b);
+          break;
+        }
+        if (flip) t1 -= 1;
+        else t0 += 1;
+        flip = !flip;
       }
     }
     cache.set(k, res);
@@ -135,11 +169,12 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
         let rowsOk = 0;
         let total = 0;
         for (let s = s0; s <= hi; s += pitch) {
-          const ch = longestChord(inner, n, d, s);
-          const L = ch ? ch[1] - ch[0] : 0;
-          if (L >= minLen + 1) {
-            rowsOk++;
-            total += L;
+          for (const [a, b] of rowSpans(zone, n, d, s, w)) {
+            const L = b - a;
+            if (L >= minLen + 1) {
+              rowsOk++;
+              total += L;
+            }
           }
         }
         const rank = rowsOk * 1e4 + total;
@@ -152,8 +187,7 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
       for (const s0 of starts) {
         const acc: LayoutBuilding[] = [];
         for (let s = s0; s <= hi; s += pitch) {
-          const b = rowAt(d, n, s, String(di));
-          if (b && acc.every((q) => buildingsCompatible(q, b, gaps))) acc.push(b);
+          for (const b of rowsAt(d, n, s, String(di))) if (acc.every((q) => buildingsCompatible(q, b, gaps))) acc.push(b);
         }
         // Stummel-Scharen nicht: im Mittel mindestens zwei Mindestabschnitte je Zeile (110 × 40 m: vier 27-m-Querzeilen
         // statt der langen Zeile an der Straße; kurze Einzelbauten deckt die Punkthaus-Reihe ab)
