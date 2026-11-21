@@ -28,5 +28,7 @@
  "Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.": "Vooruit- en terugspringende gevels op woninggrenzen: licht – per segment springt één woning 0,9 m naar voren; sterk – daarnaast springt één woning 1,0 m terug als nis voor het balkon. Toegepast bij het genereren van de typeplattegronden.",
  "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Gedraaide verdiepingen houden de plattegrond van de typische verdieping, gedraaid om het midden van het gebouw; de kern staat recht door.",
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} woningen per verdieping als waaier rond een centrale kern (punthuis). Plattegronden voor waaiers volgen later.",
- "Remove division": "Verdeling verwijderen"
+ "Remove division": "Verdeling verwijderen",
+ "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Deel van een gebouwencomplex ({n} delen): voegen zonder kopgevel, aansluitende gevels zonder ramen.",
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Opgedeeld in {n} delen van één gebouwencomplex ({k} met woningindeling)."
 }

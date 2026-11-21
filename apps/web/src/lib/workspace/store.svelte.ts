@@ -655,10 +655,14 @@ export class WorkspaceStore {
       ...(noiseEnv ? { environment: noiseEnv } : {})
     };
     // sofortige Vorschau im Browser; das Server-Ergebnis ersetzt sie (ohne eigenen Undo-Schritt)
-    const preview = this.startPreview('regenerateBuilding', req, (r) => {
-      const nb = r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
-      return nb ? before.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)) : null;
-    });
+    // Zerlegung (Dok. 69): ein verzweigtes Polygon kommt als mehrere Gebäude eines Verbunds zurück – das erste ersetzt das Original
+    const withParts = (objs: PlotraObject[], res: { plotraObjects: PlotraObject[] }): PlotraObject[] | null => {
+      const parts = res.plotraObjects.filter((o) => o.type === 'building') as BuildingObject[];
+      if (!parts.length) return null;
+      const ids = new Set(parts.slice(1).map((p) => p.id));
+      return objs.filter((o) => !ids.has(o.id)).flatMap((o) => (o.id === b.id ? [carryOverrides(b, { ...parts[0]!, id: b.id }), ...parts.slice(1)] : [o]));
+    };
+    const preview = this.startPreview('regenerateBuilding', req, (r) => withParts(before, r));
     try {
       const res = await computeApi.regenerateBuilding(req);
       preview.settle(before, res);
@@ -666,9 +670,9 @@ export class WorkspaceStore {
         if (!opts.quiet) notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
         return false;
       }
-      const nb = res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
       // eigene Umwelt-Korrekturen je Fassadenseite (Panel „Umwelt“) bleiben bei gleicher Blockzahl erhalten
-      if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)));
+      const next = withParts(this.objects, res);
+      if (next) this.commit(next);
       return true;
     } catch (e) {
       preview.settle(before);

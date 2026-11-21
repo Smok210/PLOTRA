@@ -28,5 +28,7 @@
  "Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.": "Wysunięcia i cofnięcia elewacji na granicach mieszkań: lekka – w każdym segmencie jedno mieszkanie wysuwa się o 0,9 m; silna – dodatkowo jedno mieszkanie cofa się o 1,0 m jako wnęka na balkon. Stosowane przy generowaniu rzutów typowych.",
  "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Obrócone kondygnacje zachowują rzut kondygnacji typowej, obrócony wokół środka budynku; trzon biegnie pionowo.",
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} mieszkań na kondygnację wachlarzowo wokół centralnego trzonu (punktowiec). Rzuty dla podziału wachlarzowego pojawią się później.",
- "Remove division": "Usuń podział"
+ "Remove division": "Usuń podział",
+ "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Część zespołu budynków ({n} części): styki bez szczytu, przylegające elewacje bez okien.",
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Podzielono na {n} części jednego zespołu budynków ({k} z podziałem na mieszkania)."
 }

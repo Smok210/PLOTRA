@@ -61,6 +61,8 @@ export interface BlockSpec {
   lgArmBOuter?: boolean;
   /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /** Verbund (Dok. 69 §8): Kern an die verdeckte Strecke – Mitte längs der Mittellinie (m) und Seite (left = +y, Kernseite `isFlipped`) */
+  coreAt?: { x: number; left: boolean };
   /** Lärmwerte je Seite, eigene Angabe am Block (Block.sideNoise, wird gespeichert; Regel UMW-L12) */
   sideNoise?: SideNoiseMap;
   /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
@@ -466,8 +468,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // zum Hof im Blockrand): mit dem Kern an der lauten Seite legte der Generator in Leipziger 1 die Wohnküche an den Hof und ebenso
     // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
-    const noiseIn = sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {};
-    let flipped = lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
+    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}) };
+    let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
@@ -661,7 +664,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // mehr Felder außerhalb der gemessenen Spannen oder ohne Kernzugang.
     // Zweispänner behalten die Kernseite (beide Wohnungen durchgesteckt; mit dem Kern an der lauten Seite legte der Generator in
     // Leipziger 1 die Wohnküche an den Hof, Messung 16.11.2026)
-    if (sideNoise && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
+    if (sideNoise && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
       const trialOf = (flip: boolean) => {
         const t = planBlock({
           centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,

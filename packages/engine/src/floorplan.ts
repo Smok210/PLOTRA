@@ -204,6 +204,11 @@ export interface PlanBlockInput {
   flipped?: boolean;
   /** Sides covered by abutting building parts up to a storey count (see Block.coveredSides) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /**
+   * Verbund (Dok. 69 §8): gewünschte Kernmitte längs der Mittellinie (m ab ihrem Anfang) – dort stößt ein anderes Teil an die
+   * Kernfassade (`flipped` wählt die Seite). Nur gerade Spänner-Abschnitte; der Kern rückt so weit wie möglich dorthin.
+   */
+  coreAt?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
@@ -736,6 +741,8 @@ function layoutBlock(
   laengs?: { coreW: number; coreD: number },
   /** je Wohnung (Index wie `shares`): Spanne der Fassadenbreite, in der eine durchgesteckte Wohnung dieses Typs planbar ist */
   widthSpan?: ([number, number] | null | undefined)[],
+  /** gewünschte Kernmitte auf dem ersten Strip (PlanBlockInput.coreAt) */
+  coreAt?: number,
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -824,8 +831,10 @@ function layoutBlock(
     const T = new Map(grp.map((u) => [u, (net * shares[u]) / sumS]));
     const k = grp.length;
     const clampC = (c: number, half: number) => Math.min(xb - half - side, Math.max(xa + half + side, c));
+    // Verbund: Kern an die verdeckte Strecke (Dok. 69 §8)
+    const hint = coreAt !== undefined && st === strips[0] && coreAt >= xa - 1e-6 && coreAt <= xb + 1e-6 ? coreAt : undefined;
     if (k === 1) {
-      const c = len < sCoreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, sCoreW / 2);
+      const c = len < sCoreW ? (xa + xb) / 2 : clampC(hint ?? (xa + xb) / 2, sCoreW / 2);
       const cx0 = c - sCoreW / 2;
       const cx1 = c + sCoreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
@@ -839,7 +848,9 @@ function layoutBlock(
     // smallest units → band in front of the core (opposite facade)
     const band = bySize.slice(0, k - 2);
     const [smallEnd, bigEnd] = bySize.slice(k - 2);
-    const bigLeft = bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
+    // mit Kernvorgabe: die durchgesteckte (größere) Endwohnung an das Ende mit der verdeckten Strecke – sie belichtet über die freie
+    // Fassade, Nassräume an die Trennwand; die L-Wohnung um das Band bräuchte dort die verdeckte Kernfassade
+    const bigLeft = hint !== undefined ? hint < (xa + xb) / 2 : bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
     const left = bigLeft ? bigEnd : smallEnd;
     const right = bigLeft ? smallEnd : bigEnd;
     if (band.length >= 2) {
@@ -2116,7 +2127,7 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     return out;
   };
   let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws), w, y1);
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>

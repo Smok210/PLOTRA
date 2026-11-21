@@ -28,5 +28,7 @@
  "Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.": "Fasadens ut- och indragningar vid lägenhetsgränser: lätt – per sektion skjuter en lägenhet ut 0,9 m; stark – dessutom dras en lägenhet in 1,0 m som nisch för balkongen. Tillämpas när typplanerna genereras.",
  "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Vridna våningar behåller planlösningen för normalvåningen, vriden kring byggnadens mitt; kärnan går rakt igenom.",
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} lägenheter per våning som solfjäder kring en central kärna (punkthus). Planlösningar för solfjädrar kommer senare.",
- "Remove division": "Ta bort indelningen"
+ "Remove division": "Ta bort indelningen",
+ "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Del av ett byggnadskomplex ({n} delar): fogar utan gavel, anslutande fasader utan fönster.",
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Uppdelad i {n} delar av ett byggnadskomplex ({k} med lägenhetsindelning)."
 }

@@ -121,6 +121,7 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  [/^Divided into (\d+) parts of one building complex \((\d+) with a unit division\)\.$/, 'Divided into {n} parts of one building complex ({k} with a unit division).', ['n', 'k']],
   [/^Subdivided into (\d+) zones$/, 'Subdivided into {n} zones', ['n']],
   [/^Abstandsflächen: (\d+) wall\(s\) still violate the setback rules\.$/, 'Abstandsflächen: {n} wall(s) still violate the setback rules.', ['n']],
   [

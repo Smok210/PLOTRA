@@ -361,7 +361,7 @@ export function buildCustomBuilding(i: CustomBuildingInput, objects: Obj[], e: E
   }
   if (fp.type === 'polygon')
     notes.push(i.shape.type === 'polygon'
-      ? 'Free outline: if it is bar-like (L, U, bent, trapezoid, roughly even depth 7–25 m) it can get unit plans in the building panel ("generate type floor plans"); otherwise it stays massing.'
+      ? 'Free outline: "generate type floor plans" in the building panel makes it plannable – bar-like outlines (L, U, bent, trapezoid) become a line building, compact ones a point house, branching ones (T, X, Y, bar with head building) are divided into parts of one building complex; jogs up to 3 m are smoothed. Other outlines stay massing.'
       : 'Polygonal or round point building: "generate type floor plans" in the building panel gives it a fan division (3–6 units per floor around a central core, units and living area counted); floor plans for fan divisions are not available yet.');
   else notes.push('Line building: unit plans can be generated later in the building panel ("generate type floor plans"); changed floors of a stack stay massing.');
   return { building, removed, notes, zone };

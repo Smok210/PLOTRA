@@ -49,6 +49,13 @@ export interface PolylineFootprint {
   laubengang?: (boolean | null)[];
   /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
   mittelgang?: (boolean | null)[];
+  /**
+   * Fugen an den Enden (Dok. 69): das Ende stößt an ein anderes Teil eines Verbunds – kein Giebel; Wert = Gehrungswinkel (Grad,
+   * 0 = rechtwinklig, Vorzeichen wie mitre.ts)
+   */
+  joints?: { start?: number; end?: number };
+  /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
+  covered?: { a: Point2; b: Point2 }[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;

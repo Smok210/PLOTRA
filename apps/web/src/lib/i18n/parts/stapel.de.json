@@ -28,5 +28,7 @@
  "Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.": "Vor- und Rücksprünge der Fassade an Wohnungsgrenzen: leicht – je Abschnitt tritt eine Wohnung 0,9 m vor; stark – zusätzlich springt eine Wohnung 1,0 m zurück, als Nische für den Freisitz. Wirkt beim Erzeugen der Typengrundrisse.",
  "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Gedrehte Geschosse behalten den Grundriss des Regelgeschosses, um die Gebäudemitte gedreht; der Kern steht senkrecht durch.",
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} Wohnungen je Geschoss als Fächer um einen Mittelkern (Punkthaus). Grundrisse für Fächer folgen später.",
- "Remove division": "Teilung entfernen"
+ "Remove division": "Teilung entfernen",
+ "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Teil eines Gebäudeverbunds ({n} Teile): Fugen ohne Giebel, angrenzende Fassaden ohne Fenster.",
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "In {n} Teile eines Gebäudeverbunds zerlegt ({k} davon mit Wohnungsteilung)."
 }

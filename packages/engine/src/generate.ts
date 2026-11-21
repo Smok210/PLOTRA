@@ -4,6 +4,7 @@
  */
 import { polygonToLine } from './polygonLine.js';
 import { fanDivision } from './fan.js';
+import { decomposePolygon } from './decompose.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { plasticityOf, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
@@ -50,7 +51,7 @@ import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+import { GENERIC_ID, chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
 import { parkingDemand } from './parkingDemand.js';
 import { parkingRuleById } from './parkingRules.js';
 import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
@@ -79,6 +80,7 @@ import type {
   StreetNetworkResult,
   Tree,
   Zone,
+  BlockPlanConfig,
 } from './types.js';
 
 export const TOO_SMALL_MESSAGE = 'This zone is too small for automatic generation.';
@@ -1993,6 +1995,9 @@ function relayoutBuilding(
   }).building;
   res.transformation = { position: { ...b.transformation.position }, rotation: b.transformation.rotation ?? 0 };
   const fp = res.footprint as PolylineFootprint;
+  // Fugen und verdeckte Strecken eines Verbundteils bleiben (Dok. 69)
+  if (b.footprint.type === 'polyline' && b.footprint.joints) fp.joints = { ...b.footprint.joints };
+  if (b.footprint.type === 'polyline' && b.footprint.covered?.length) fp.covered = b.footprint.covered.map((c) => ({ a: { ...c.a }, b: { ...c.b } }));
   if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
     // keep the user's reference line and alignment
     fp.points = b.footprint.points.map((p) => ({ ...p }));
@@ -2019,6 +2024,35 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
         const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
         return { plotraObjects: [nb], messages: [{ message: `Point house with a fan division: ${fan.units.length} units per floor around a central core (no floor plans for fan divisions yet).` }], success: true };
+      }
+      // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
+      const dec = decomposePolygon(fpIn.polygon);
+      if (dec && dec.parts.length > 1) {
+        const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
+        const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
+        const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
+        const { editedFootprint: _ef, ...restOpts } = opts;
+        void _ef;
+        const out: Building[] = [];
+        let planned = 0;
+        dec.parts.forEach((part, k) => {
+          const pb: Building = {
+            ...b,
+            id: k === 0 ? b.id : `${b.id}~${k}`,
+            footprint: part.kind === 'line' ? part.line! : { type: 'polygon', polygon: part.polygon },
+            detailing: { type: 'basic', floors: floors.map((f) => ({ ...f })), niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}) },
+            properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'],
+          };
+          const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
+          const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (rb) planned++;
+          out.push(rb ?? pb);
+        });
+        return {
+          plotraObjects: out,
+          messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
+          success: true,
+        };
       }
       return {
         plotraObjects: [b],
@@ -2084,13 +2118,22 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // isStartGable/isEndGable = erster/letzter Abschnitt – die Vorschau zeigte dann eine andere Eckteilung als die gespeicherte,
     // nach der die Grundrisse geplant werden; Nutzer 14.11.2026)
     const closed = isClosed(centerline);
-    specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
+    // Fugen (Dok. 69): ein Ende, das an ein anderes Teil des Verbunds stößt, ist kein Giebel
+    const jt = (fp as PolylineFootprint).joints;
+    specs = resegment(centerline, width, floors, global, { start: !closed && jt?.start === undefined && (p0?.isStartGable ?? true), end: !closed && jt?.end === undefined && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
     }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
+    // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
+    if (jt?.start && specs[0] && specs[0].centerline.length === 2) specs[0] = { ...specs[0], startGable: false, mitre: { ...(specs[0].mitre ?? {}), start: jt.start } };
+    const sl = specs.length - 1;
+    if (jt?.end && specs[sl] && specs[sl]!.centerline.length === 2) specs[sl] = { ...specs[sl]!, endGable: false, mitre: { ...(specs[sl]!.mitre ?? {}), end: jt.end } };
+    // Verbund (Dok. 69 §8): keine Abschnittsgrenze in einer verdeckten Strecke – der Lauf wird so geteilt, dass ein Abschnitt mittig
+    // über ihr liegt (sein Kern kommt an den Knoten, withCoreAt)
+    if (jt || (fp as PolylineFootprint).covered?.length) specs = resplitAtCovered(specs, (fp as PolylineFootprint).covered ?? [], width, global.blockPlanConfig);
     // Keep the section heights when the footprint is edited (lengthened, a corner moved …): every new section
     // takes storeys, uses and roof of the old section nearest to it – instead of the building's highest storey count
     if (blocks.length) {
@@ -2149,8 +2192,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         // Teilung mit Vorgabe des Nutzers (Dok. 52 E5): Typologie und Variante bleiben, die Teilung wird unten übernommen
         variantId: cp === 'unit_mix' && !bl.teilung?.user ? undefined : bl.variantId,
         allowFamilyChange: cp === 'unit_mix' && !bl.teilung?.user && !bl.typologyId.endsWith('_corner'),
-        startGable: !ringClosed && (p?.isStartGable ?? i === 0),
-        endGable: !ringClosed && (p?.isEndGable ?? i === n - 1),
+        startGable: !ringClosed && !(i === 0 && (fp as PolylineFootprint).joints?.start !== undefined) && (p?.isStartGable ?? i === 0),
+        endGable: !ringClosed && !(i === n - 1 && (fp as PolylineFootprint).joints?.end !== undefined) && (p?.isEndGable ?? i === n - 1),
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
@@ -2174,6 +2217,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       };
     });
   }
+  // Verbund (Dok. 69 §8): Kern gerader Abschnitte an die verdeckte Strecke (dort stößt ein anderes Teil an, keine Fenster)
+  const cov = (fp as PolylineFootprint).covered;
+  if (cov?.length) specs = specs.map((sp) => withCoreAt(sp, cov, width));
   let out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
   // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) bleiben, solange Lage und Typologie des Abschnitts gleich sind
   const carried = geometryChanged ? null : carryUserTeilung(blocks, out);
@@ -2302,3 +2348,127 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
 }
 
 export { round, mul };
+
+/**
+ * Kernvorgabe eines geraden Abschnitts aus den verdeckten Strecken des Verbunds (Dok. 69 §8): die längste Strecke an einer
+ * Längsfassade des Abschnitts (Abstand halbe Tiefe ± 0,5 m) – Kernmitte = ihre Mitte, Kernseite = ihre Seite.
+ */
+export function withCoreAt(sp: BlockSpec, covered: readonly { a: V; b: V }[], width: number): BlockSpec {
+  const cl = sp.centerline;
+  if (cl.length !== 2) return sp;
+  const a = cl[0];
+  const L = dist(a, cl[1]);
+  if (L < 1e-6) return sp;
+  const u = mul(sub(cl[1], a), 1 / L);
+  const half = (sp.widths?.[0] ?? width) / 2;
+  let best: { x: number; left: boolean; len: number } | null = null;
+  for (const c of covered) {
+    const loc = (p: V) => ({ s: dot(sub(p, a), u), n: u.x * (p.y - a.y) - u.y * (p.x - a.x) });
+    const la = loc(c.a);
+    const lb = loc(c.b);
+    if (Math.abs(Math.abs(la.n) - half) > 0.5 || Math.abs(Math.abs(lb.n) - half) > 0.5 || Math.sign(la.n) !== Math.sign(lb.n)) continue;
+    const s0 = Math.max(0, Math.min(la.s, lb.s));
+    const s1 = Math.min(L, Math.max(la.s, lb.s));
+    if (s1 - s0 < 0.5 || (best && s1 - s0 <= best.len)) continue;
+    best = { x: (s0 + s1) / 2, left: la.n > 0, len: s1 - s0 };
+  }
+  return best ? { ...sp, coreAt: { x: best.x, left: best.left } } : sp;
+}
+
+/** Abschnittslängen für die Neuteilung am Knoten (m) */
+const RESPLIT_MIN = 12;
+const RESPLIT_MAX = 30;
+
+/**
+ * Verbund (Dok. 69 §8): Liegt die Grenze zweier gerader Abschnitte in einer verdeckten Strecke (dort stößt ein anderes Teil an), bekäme
+ * die Wohnung an der Grenze nur die halbe freie Fassade des Knotens – ein 3-Zi fand so keinen Grundriss. Der gerade Lauf wird dann neu
+ * geteilt: ein Abschnitt mittig über der Strecke, die übrigen gleich lang links und rechts davon (je 12–30 m, jede Länge mit einer
+ * Spänner-Familie); bevorzugt so wenige Abschnitte wie möglich, dann möglichst gleich lange.
+ */
+export function resplitAtCovered(specs: BlockSpec[], covered: readonly { a: V; b: V }[], width: number, cfg: BlockPlanConfig): BlockSpec[] {
+  if (!covered.length || specs.length < 2) return specs;
+  const straight = (sp: BlockSpec) => sp.centerline.length === 2 && !sp.corner && !isLaubengangId(sp.typologyId) && !isMittelgangId(sp.typologyId) && (sp.widths?.[0] ?? width) === width;
+  const out: BlockSpec[] = [];
+  let i = 0;
+  while (i < specs.length) {
+    // Kette gerader, fluchtender Abschnitte ab i
+    let j = i;
+    if (straight(specs[i])) {
+      const d0 = norm(sub(specs[i].centerline[1], specs[i].centerline[0]));
+      while (j + 1 < specs.length && straight(specs[j + 1]) && dist(specs[j].centerline[1], specs[j + 1].centerline[0]) < 0.05) {
+        const d1 = norm(sub(specs[j + 1].centerline[1], specs[j + 1].centerline[0]));
+        if (Math.abs(d0.x * d1.y - d0.y * d1.x) > 0.01 || dot(d0, d1) < 0) break;
+        j++;
+      }
+    }
+    const chain = specs.slice(i, j + 1);
+    out.push(...(chain.length >= 2 ? resplitChain(chain, covered, width, cfg) ?? chain : chain));
+    i = j + 1;
+  }
+  return out;
+}
+
+function resplitChain(chain: BlockSpec[], covered: readonly { a: V; b: V }[], width: number, cfg: BlockPlanConfig): BlockSpec[] | null {
+  const a = chain[0].centerline[0];
+  const b = chain[chain.length - 1].centerline[1];
+  const L = dist(a, b);
+  const u = norm(sub(b, a));
+  const half = width / 2;
+  const cuts = chain.slice(0, -1).map((sp) => dot(sub(sp.centerline[1], a), u));
+  // verdeckte Strecken an einer Längsseite der Kette, längs als [s0, s1]
+  const runs: [number, number][] = [];
+  for (const c of covered) {
+    const na = u.x * (c.a.y - a.y) - u.y * (c.a.x - a.x);
+    const nb = u.x * (c.b.y - a.y) - u.y * (c.b.x - a.x);
+    if (Math.abs(Math.abs(na) - half) > 0.5 || Math.abs(Math.abs(nb) - half) > 0.5 || Math.sign(na) !== Math.sign(nb)) continue;
+    const sa = dot(sub(c.a, a), u);
+    const sb = dot(sub(c.b, a), u);
+    runs.push([Math.max(0, Math.min(sa, sb)), Math.min(L, Math.max(sa, sb))]);
+  }
+  const inside = (cs: number[]) => runs.some(([s0, s1]) => cs.some((x) => x > s0 - 1 && x < s1 + 1));
+  if (!runs.length || !inside(cuts)) return null;
+  const [s0, s1] = runs.reduce((m, r) => (r[1] - r[0] > m[1] - m[0] ? r : m));
+  const cm = (s0 + s1) / 2;
+  const startGable = chain[0].startGable;
+  const endGable = chain[chain.length - 1].endGable;
+  const famOf = (from: number, to: number, first: boolean, last: boolean) =>
+    chooseFamily({ width, length: to - from, startGable: first && startGable, endGable: last && endGable, corner: false }, cfg);
+  let best: { cuts: number[]; score: number } | null = null;
+  for (let cnt = chain.length; cnt <= chain.length + 1 && !best; cnt++) {
+    for (let kL = 0; kL < cnt; kL++) {
+      const kR = cnt - 1 - kL;
+      for (let ell = RESPLIT_MIN; ell <= RESPLIT_MAX + 1e-9; ell += 0.25) {
+        const A = cm - ell / 2;
+        const B = L - cm - ell / 2;
+        if ((kL === 0 ? Math.abs(A) > 1e-6 : A / kL < RESPLIT_MIN || A / kL > RESPLIT_MAX) || (kR === 0 ? Math.abs(B) > 1e-6 : B / kR < RESPLIT_MIN || B / kR > RESPLIT_MAX)) continue;
+        const cs = [...Array.from({ length: kL }, (_, k) => ((k + 1) * A) / kL), ...Array.from({ length: kR }, (_, k) => cm + ell / 2 + (k * B) / kR)];
+        if (inside(cs)) continue;
+        const bounds = [0, ...cs, L];
+        const lens = bounds.slice(1).map((x, k) => x - bounds[k]);
+        if (lens.some((l, k) => famOf(bounds[k], bounds[k + 1], k === 0, k === lens.length - 1) === GENERIC_ID)) continue;
+        const mean = L / lens.length;
+        const score = lens.reduce((s, l) => s + (l - mean) ** 2, 0);
+        if (!best || score < best.score - 1e-9) best = { cuts: cs, score };
+      }
+    }
+  }
+  if (!best) return null;
+  const bounds = [0, ...best.cuts, L];
+  const P = (x: number): V => add(a, mul(u, x));
+  return bounds.slice(1).map((x, k) => {
+    const first = k === 0;
+    const last = k === bounds.length - 2;
+    const tpl = chain[Math.min(chain.length - 1, k)];
+    const mitre = { ...(first && chain[0].mitre?.start !== undefined ? { start: chain[0].mitre.start } : {}), ...(last && chain[chain.length - 1].mitre?.end !== undefined ? { end: chain[chain.length - 1].mitre!.end } : {}) };
+    const { mitre: _m, variantId: _v, ...rest } = tpl;
+    return {
+      ...rest,
+      centerline: [P(bounds[k]), P(x)],
+      widths: [width],
+      startGable: first && startGable,
+      endGable: last && endGable,
+      typologyId: famOf(bounds[k], x, first, last),
+      ...(Object.keys(mitre).length ? { mitre } : {}),
+    };
+  });
+}
