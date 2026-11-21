@@ -365,6 +365,12 @@ export interface GenerateOnParcelInputs {
   coverage?: number;
   /** „Höhenakzent“ 0 … 1: probability and strength of a high point per click */
   heightAccent?: number;
+  /** „Höhenverlauf“ 0 … 1 (Dok. 66 P4): Geschosse steigen über die Zone an; ohne Angabe gelegentlich schwach (bei Generieren) */
+  heightGradient?: number;
+  /** Richtung des Anstiegs (Grad, 0 = nach Norden höher); ohne Angabe je Klick zufällig */
+  gradientDirection?: number;
+  /** „Durchgänge“ (Dok. 66 P3): Ringe und lange Bauten dürfen geöffnet werden, Zeilenstücke springen zurück; Standard an */
+  openings?: boolean;
   /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */
   accentShape?: 'section' | 'point';
   /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */

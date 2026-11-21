@@ -3493,6 +3493,21 @@ const dict: Record<string, string> = {
   "Soft and calm": "Miękki i spokojny",
   "Dramatic": "Dramatyczny",
   "Hazy and atmospheric": "Mglisty i nastrojowy",
-  "Fog": "Mgła"
+  "Fog": "Mgła",
+  "Recent generations": "Ostatnie generacje",
+  "The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.": "Ostatnie wyniki „Generuj” w tej strefie. Kliknij, aby przywrócić jeden (cofnij: Ctrl/⌘ + Z). Zachowane do przeładowania strony.",
+  "Ring": "Pierścień",
+  "{n} rings": "Pierścienie: {n}",
+  "Row": "Pasmo",
+  "{n} rows": "Pasma: {n}",
+  "Block": "Blok",
+  "{n} blocks": "Bloki: {n}",
+  "{n} buildings · BGF {gfa} m²": "Budynki: {n} · PCB {gfa} m²",
+  "Generated at {time} · seed {seed}": "Wygenerowano o {time} · ziarno {seed}",
+  "Height gradient": "Gradient wysokości",
+  "Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.": "Liczba kondygnacji rośnie w poprzek strefy (kierunek losowany przy każdym kliknięciu); sąsiednie segmenty różnią się najwyżej o jedną kondygnację. Docelowa powierzchnia ma pierwszeństwo. Bez ustawienia czasem pojawia się słaby gradient.",
+  "rising": "rosnąco",
+  "Passages": "Przejścia",
+  "Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.": "„Generuj” może otwierać dziedzińce i długie budynki przejściem (co najmniej 8 m lub odstęp szczytowy) i cofać oddzielone fragmenty o 2–4 m."
 };
 export default dict;

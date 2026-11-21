@@ -28,6 +28,7 @@ import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type Setb
 import { fetchMapboxRoads, normalizeContextBuildings } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
+import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS } from '../defaults';
@@ -275,6 +276,8 @@ export class WorkspaceStore {
   async load(evaluationId = this.evaluationId) {
     this.loading = true;
     this.loadError = null;
+    // Variantenverlauf gilt nur für die geladene Variante (Projektwechsel = neuer Store)
+    if (evaluationId !== this.evaluation?._id) this.variantHistory = {};
     this.evaluationId = evaluationId;
     try {
       // Ladebild (projectLoad): Projekt und Variante melden sich einzeln fertig
@@ -781,12 +784,53 @@ export class WorkspaceStore {
     const poly = this.zonePolygon(zone);
     const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
     if (returnedIds.has(zone.id)) return res.plotraObjects;
-    const keep = base.filter((o) => {
-      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
-      const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
-      return !pointInPolygon(c, poly);
+    return replaceZoneObjects(base, res.plotraObjects, poly);
+  }
+
+  // ---------------- Variantenverlauf (Dok. 66 P5) ----------------
+  /** je Zone die letzten Generierungen (neueste zuerst), nur im Speicher; beim Wechsel der Variante/des Projekts leer */
+  variantHistory = $state.raw<VariantHistory>({});
+
+  /**
+   * erfolgreiche Generierung merken: Seed, Kurzkennzahlen und die eingesetzten Objekte – die vom Server gelieferten Gebäude,
+   * Stellplätze und Bäume (nach id; nicht über die Zonenmitte, die bei U/L in konkaven Zonen außerhalb liegen kann, und
+   * nicht über Referenzvergleich, den nebenher ersetzte Objekte anderer Zonen täuschen, Review 21.11.2026). Liefert der
+   * Server das ganze Szenario (enthält die Zone), zählen nur Objekte mit Mitte in der Zone.
+   */
+  private rememberVariant(zone: ZoneObject, seed: number, res: ComputeResult) {
+    const whole = res.plotraObjects.some((o) => o.id === zone.id);
+    const poly = this.zonePolygon(zone);
+    const ids = new Set(res.plotraObjects.filter((o) => GENERATED_TYPES.includes(o.type) && (!whole || inZone(o, poly))).map((o) => o.id));
+    const objects = this.objects.filter((o) => ids.has(o.id));
+    if (!objects.length) return;
+    const zs = this.stats.statisticsZones.find((s) => s.zoneId === zone.id);
+    this.variantHistory = pushVariant(this.variantHistory, zone.id, {
+      at: Date.now(),
+      seed,
+      buildings: objects.filter((o) => o.type === 'building').length,
+      shapes: shapeCounts(objects),
+      gfa: zs?.areas.grossFloorArea,
+      far: zs?.ratios.floorAreaRatio,
+      objects
     });
-    return [...keep, ...res.plotraObjects];
+  }
+
+  /**
+   * gemerkte Generierung wieder einsetzen – wie nach dem Generieren (Undo-Schritt, Speichern), ohne Serverrechnung. Vorher
+   * fallen alle Objekte früherer Generierungen dieser Zone weg (auch solche mit Mitte außerhalb der Zone).
+   */
+  restoreVariant(zoneId: string, index: number): boolean {
+    const list = this.variantHistory[zoneId];
+    const v = list?.[index];
+    const zone = this.objects.find((o): o is ZoneObject => o.id === zoneId && o.type === 'zone');
+    if (!v || !zone || this.readOnly) return false;
+    const generated = new Set(list.flatMap((x) => x.objects.map((o) => o.id)));
+    const locked = new Set(this.objects.filter((o) => o.properties?.isLocked).map((o) => o.id));
+    const base = this.objects.filter((o) => !generated.has(o.id) || locked.has(o.id));
+    // gesperrte Gebäude bleiben, wie sie jetzt sind: ihre gemerkte Fassung wird nicht eingesetzt (Review 21.11.2026)
+    const restore = v.objects.filter((o) => !locked.has(o.id));
+    this.commit(this.mergeGenerated({ plotraObjects: restore, messages: [], success: true }, zone, base));
+    return true;
   }
 
   async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
@@ -818,6 +862,7 @@ export class WorkspaceStore {
       }
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
+      if (!this.readOnly) this.rememberVariant(zone, body.variantSeed, res);
       // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
       void this.saveGeneratorTargets(zone.id, inputs, preset);
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));

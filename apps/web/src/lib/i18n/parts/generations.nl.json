@@ -1,0 +1,17 @@
+{
+  "Recent generations": "Recente generaties",
+  "The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.": "De laatste resultaten van „Genereren” op deze zone. Klik om er een terug te zetten (ongedaan maken met Ctrl/⌘ + Z). Bewaard tot de pagina opnieuw wordt geladen.",
+  "Ring": "Ring",
+  "{n} rings": "{n} ringen",
+  "Row": "Strook",
+  "{n} rows": "{n} stroken",
+  "Block": "Blok",
+  "{n} blocks": "{n} blokken",
+  "{n} buildings · BGF {gfa} m²": "{n} gebouwen · BVO {gfa} m²",
+  "Generated at {time} · seed {seed}": "Gegenereerd om {time} · seed {seed}",
+  "Height gradient": "Hoogteverloop",
+  "Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.": "Het aantal bouwlagen loopt op over de zone (richting per klik nieuw); naburige delen verschillen hooguit één bouwlaag. Het doelvloeroppervlak heeft voorrang. Zonder instelling ontstaat af en toe een zwak verloop.",
+  "rising": "oplopend",
+  "Passages": "Doorgangen",
+  "Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.": "‘Genereren’ mag hoven en lange gebouwen met een doorgang openen (minstens 8 m of de kopgevelafstand) en afgesplitste stroken 2–4 m terugzetten."
+}

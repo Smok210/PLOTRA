@@ -32,6 +32,7 @@
   import { modePreset } from '../../lib/modes/presets';
   import { DENSITY_IDS, DENSITY_SCENARIOS, MIX_PROPOSAL_IDS, applyDensity, applyMixProposal, matchingDensity, matchingMixProposal, type DensityId, type MixProposalId } from '../../lib/modes/generatorPresets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { currentVariantIndex, formatFar, shapeSummary } from '../../lib/workspace/variantHistory';
 
   let { zone }: { zone: ZoneObject } = $props();
   const ws = getWorkspace();
@@ -80,6 +81,10 @@
   );
   const busy = $derived(ws.computing === 'generate');
   const locked = $derived(ws.readOnly);
+  // Variantenverlauf (Dok. 66 P5): letzte Generierungen dieser Zone, neueste zuerst; Klick setzt sie wieder ein
+  const variants = $derived(ws.variantHistory[zone.id] ?? []);
+  const currentVariant = $derived(currentVariantIndex(variants, ws.objects));
+  const variantTime = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const TYPES: [keyof GenerateOnParcelInputs, string, string][] = [
     ['pointHouseBuildings', 'Point', 'point'],
@@ -431,6 +436,18 @@
           <span class="end" use:tooltip={{ text: t('accentuated') }}><Glyph kind="skyline" value={1} size={22} /></span>
         </div>
       </div>
+      <div class="dist">
+        <span class="mini-lbl" use:tooltip={{ text: t('Height gradient'), description: t('Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.') }}>{t('Height gradient')}</span>
+        <div class="ends-row">
+          <span class="end" use:tooltip={{ text: t('even') }}><Glyph kind="skyline" value={0} size={22} /></span>
+          <Slider value={inputs.heightGradient ?? 0.2} min={0} max={1} step={0.05} showInput={false} disabled={locked} oninput={(v) => (inputs.heightGradient = v)} onchange={(v) => (inputs.heightGradient = v)} />
+          <span class="end" use:tooltip={{ text: t('rising') }}><Glyph kind="skyline" value={0.6} size={22} /></span>
+        </div>
+      </div>
+      <div class="box-head">
+        <span class="mini-lbl" use:tooltip={{ text: t('Passages'), description: t('Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.') }}>{t('Passages')}</span>
+        <Toggle checked={inputs.openings !== false} label={t('Passages')} hideLabel disabled={locked} onchange={(v) => (inputs.openings = v ? undefined : false)} />
+      </div>
       <div class="box-head">
         <span class="mini-lbl" use:tooltip={{ text: t('High point as point house'), description: t('The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.') }}>{t('High point as point house')}</span>
         <Toggle checked={inputs.accentShape === 'point'} label={t('High point as point house')} hideLabel disabled={locked} onchange={(v) => (inputs.accentShape = v ? 'point' : 'section')} />
@@ -524,6 +541,30 @@
       <p class="note">{t('Generating replaces the planned buildings in this zone. Existing buildings that are shown stay and are built around – hide them to demolish them (also in Google 3D).')}</p>
     {/if}
     <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+    {#if variants.length >= 2 && !locked}
+      <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
+      <div class="variants">
+        <span class="hk-group-title" use:tooltip={{ text: t('Recent generations'), description: t('The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.') }}>{t('Recent generations')}</span>
+        <ul>
+          {#each variants as v, i (v.nr)}
+            <li>
+              <button
+                type="button"
+                class:on={i === currentVariant}
+                aria-pressed={i === currentVariant}
+                disabled={busy}
+                use:tooltip={{ text: t('{n} buildings · BGF {gfa} m²', { n: v.buildings, gfa: v.gfa === undefined ? '–' : formatNumber(v.gfa) }), description: t('Generated at {time} · seed {seed}', { time: variantTime(v.at), seed: v.seed }) }}
+                onclick={() => ws.restoreVariant(zone.id, i)}
+              >
+                <span class="v-nr">{v.nr}</span>
+                <span class="v-shape">{shapeSummary(v.shapes)}</span>
+                <span class="v-far">{t('FAR')} {formatFar(v.far)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if hasBuildings}
       <!-- Ergebnis der Prüfungen (laufen im Hintergrund) direkt unter „Generieren“, mit Weg zu Auswerten -->
       <!-- je Prüfung eine Zeile; Warnfarbe nur an der Zeile, die verletzt ist -->
@@ -891,5 +932,58 @@
   .chips button:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
+  }
+  /* Variantenverlauf: kompakte Zeilen wie die Chips (Fliederhauch + violetter Innenring = eingesetzt), ab 5 Zeilen scrollbar */
+  .variants {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .variants ul {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    max-height: 124px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .variants button {
+    display: grid;
+    grid-template-columns: 22px 1fr auto;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: var(--r-knopf-s);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    text-align: left;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+  }
+  .variants button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  .variants button.on {
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+    color: var(--v-500);
+  }
+  .variants button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  .v-nr,
+  .v-far {
+    font: 500 11.5px var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .v-shape {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

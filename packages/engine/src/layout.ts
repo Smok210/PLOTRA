@@ -40,6 +40,7 @@ import {
   type V,
 } from './geometry.js';
 import type { Rng } from './random.js';
+import { rowLayouts } from './rows.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
 import { laubengangFor } from './typologies.js';
 import type { BlockPlanConfig, GenerateOnParcelInputs } from './types.js';
@@ -250,6 +251,8 @@ interface ZoneCtx {
   gaps: Gaps;
   obstacles: V[][];
   clearance: number;
+  /** Teilungen je Mittellinie (gleiche Läufe kommen in vielen Topologien und Kappenzonen vor) */
+  seg: Map<string, SegBlock[] | null>;
 }
 
 function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obstacles: V[][] = [], clearance = 0): ZoneCtx {
@@ -257,7 +260,7 @@ function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obs
   const angles = zone.map((p, i) => interiorAngle(zone[(i - 1 + n) % n], p, zone[(i + 1) % n]));
   const sideLen = zone.map((p, i) => dist(p, zone[(i + 1) % n]));
   const dirs = zone.map((p, i) => norm(sub(zone[(i + 1) % n], p)));
-  return { zone, n, angles, sideLen, dirs, rings: new Map(), dropped: new Map(), cfg, gaps, obstacles, clearance };
+  return { zone, n, angles, sideLen, dirs, rings: new Map(), dropped: new Map(), cfg, gaps, obstacles, clearance, seg: new Map() };
 }
 
 /**
@@ -339,12 +342,15 @@ interface Topology {
   vs: VState[];
 }
 
-function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): Topology[] {
+/** `mustJoin`: nur Topologien mit einer Gebäudeecke ('join') an mindestens einer dieser Ecken (Kappenzonen, Dok. 66) –
+ * schon in der Aufzählung, damit die Obergrenze `cap` nur gültige zählt */
+function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number, mustJoin?: boolean[]): Topology[] {
   const n = ctx.n;
   const out: Topology[] = [];
   // L/U corners: 80–110°. Spitze Ecken (< 80°) bekommt der Grundriss-Generator nicht geteilt (Mickten 20.11.2026:
   // L mit 77°-Ecke ohne Teilung; vgl. Trapezkern 14.11.) – dort entstehen zwei Zeilen statt eines L.
-  const canJoin = ctx.angles.map((a) => a >= 80 && a <= 110);
+  // stumpf bis 105° (Grundriss-Prüfung 21.11.2026, Dok. 66: an einer 107°-Ecke lag der Kern im abgeschnittenen Stück, kein Plan)
+  const canJoin = ctx.angles.map((a) => a >= 80 && a <= JOIN_MAX_DEG);
   const pointOk = ctx.angles.map((a) => allowPoint && a >= 60 && a <= 135);
   const restricted = n > 5;
   if (n > 12) {
@@ -354,6 +360,7 @@ function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): To
   const total = 1 << n;
   for (let mask = 1; mask < total; mask++) {
     const occ = Array.from({ length: n }, (_, i) => !!(mask & (1 << i)));
+    if (mustJoin && !mustJoin.some((m, i) => m && canJoin[i] && occ[(i - 1 + n) % n] && occ[i])) continue;
     const options: VState[][] = [];
     for (let vtx = 0; vtx < n; vtx++) {
       const p = occ[(vtx - 1 + n) % n];
@@ -374,6 +381,7 @@ function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): To
     const rec = (i: number) => {
       if (out.length >= cap) return;
       if (i === n) {
+        if (mustJoin && !vs.some((st, k) => st === 'join' && mustJoin[k])) return;
         out.push({ occ, vs: [...vs] });
         return;
       }
@@ -424,8 +432,16 @@ export interface CandidateOptions {
   obstacles?: V[][];
   /** distance new buildings keep from the obstacles (their own setback depth) */
   obstacleClearance?: number;
+  /** Varianten-Operatoren (Durchgänge, Rücksprünge, Dok. 66 P3) – nur mit Variation */
+  variants?: boolean;
   /** Nordrichtung in Zonenkoordinaten (Galerieseite des Laubengangs, Regel LG-7); Standard +y */
   north?: V;
+  /**
+   * Zeilenscharen im Inneren der Zone (rows.ts) anbieten; Standard ja. generate.ts schaltet sie ab, wenn der Nutzer keine
+   * Typologie gewählt hat und ohne Variation gerechnet wird (deterministische Aufrufe bleiben bei den Randformen); der Klick
+   * auf „Generieren“ (Variation) bekommt sie auch im Standardmodus.
+   */
+  rowSchemes?: boolean;
 }
 
 /** All valid layouts (perimeter topologies + point-house-only layouts). */
@@ -450,9 +466,253 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
       const l = buildTopology(ctx, t, opts);
       if (l) push(l);
     }
+    // Eckkappen (Dok. 66 P1, nach Spacio Dok. 65 §3.3): spitze Zonenecken werden in Varianten gekappt; auf der
+    // gekappten Zone entstehen Ringe, U und L mit einem Kopf vor der Spitze, die Kappenfläche bleibt frei. Die Gebäude
+    // liegen in der gekappten Zone, also auch in der ursprünglichen – alle Prüfungen bleiben dieselben.
+    const w = Math.max(...perimeterShapes.map((s) => opts.depth[s as Exclude<Shape, 'point'>]));
+    const cornerShapes = perimeterShapes.some((s) => s !== 'slab');
+    const orig = new Set(zone.map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`));
+    for (const capped of cornerShapes ? cornerCapZones(zone, w, ctx.gaps) : []) {
+      const cctx = { ...makeCtx(capped, opts.cfg, ctx.gaps, ctx.obstacles, ctx.clearance), seg: ctx.seg };
+      // Kappenseiten = Seiten mit einem neuen Eckpunkt; nur Topologien, die eine davon bebauen, bringen neue Formen (die
+      // übrigen wiederholen die Zeilen der ungekappten Zone, nur kürzer)
+      // Kappenecken = neue Eckpunkte; nur Topologien mit einer Gebäudeecke ('join') an einer davon bringen neue Formen
+      // (L/U/O mit Kopf) – Zeilen auf der gekappten Zone wiederholen nur die der ungekappten Zone, kürzer
+      const isNew = capped.map((q) => !orig.has(`${q.x.toFixed(2)},${q.y.toFixed(2)}`));
+      for (const t of enumerateTopologies(cctx, false, CAP_TOPOLOGY_LIMIT, isNew)) {
+        const l = buildTopology(cctx, t, opts);
+        if (l) push(l);
+      }
+    }
   }
+  // Zeilenschar: parallele Zeilen im Inneren der Zone (Plan 66, P2)
+  if (opts.allowed.has('slab') && opts.rowSchemes !== false) for (const l of rowLayouts(zone, opts)) push(l);
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
+  // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
+  // nur mit Variation (Klick auf „Generieren“): ohne bleibt das bisher beste Layout das Ergebnis
+  if (perimeterShapes.length && opts.variants) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
   return layouts;
+}
+
+/** Durchgänge je Layout höchstens; Schnittlagen auf der längsten Seite (Anteil der Seitenlänge, Mitte zuerst). */
+const OPENING_MAX_PER_LAYOUT = 2;
+const OPENING_POSITIONS = [0.5, 0.42, 0.58, 0.34, 0.66];
+/** Seiten kürzer als das bekommen keinen Durchgang (zwei Abschnitte + Lücke). */
+const OPENING_MIN_SIDE = 2 * PLAN.minBlock;
+/** lichte Breite eines Durchgangs mindestens (Spacio: 8 m bzw. Brandabstand); schmaler wäre nur ein Schlitz im Ring */
+const OPENING_MIN_WIDTH = 8;
+/** Rücksprung eines abgetrennten Zeilenstücks nach innen (m), der erste passende gilt. */
+const RECESS_STEPS = [2, 4];
+
+/**
+ * Durchgänge (Dok. 66 P3, nach Spacios „Openness“, Dok. 65 §3.2): die längste Seite eines Gebäudes wird an einer Stelle
+ * geöffnet – ein Ring wird zum offenen Ring (Hof mit Zugang), ein U/L/eine lange Zeile zu zwei Gebäuden. Die Lücke ist der
+ * Giebelabstand der Zone (`gaps.gable`, mit Abstandsflächen 2 × Tiefe am Giebel). Gültig nur, was dieselben Prüfungen
+ * besteht wie jede Topologie: Teilung (`segmentRun`), Lage in der Zone, Abstände zu den anderen Gebäuden.
+ */
+function openingVariants(ctx: ZoneCtx, layouts: Layout[], opts: CandidateOptions): Layout[] {
+  const out: Layout[] = [];
+  const gap = Math.max(OPENING_MIN_WIDTH, ctx.gaps.gable);
+  const shapeFor = (pts: V[]): Shape => (pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U');
+  const piece = (pts: V[], w: number): LayoutBuilding | null => {
+    for (let i = 0; i + 1 < pts.length; i++) if (dist(pts[i], pts[i + 1]) < (i === 0 || i === pts.length - 2 ? PLAN.minBlock / 2 : 1)) return null;
+    if (pts.length === 2 && dist(pts[0], pts[1]) < PLAN.minBlock - 1e-6) return null;
+    const shape = shapeFor(pts);
+    if (!opts.allowed.has(shape)) return null;
+    const blocks = segmentCached(ctx, pts, false, w, opts);
+    if (!blocks) return null;
+    const b = makeBuilding(shape, pts, false, w, blocks);
+    return buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance) ? b : null;
+  };
+  for (const l of layouts) {
+    let made = 0;
+    for (let bi = 0; bi < l.buildings.length && made < OPENING_MAX_PER_LAYOUT; bi++) {
+      const b = l.buildings[bi];
+      if (b.shape === 'point') continue;
+      const P = b.closed ? b.points.slice(0, -1) : b.points;
+      const m = b.closed ? P.length : P.length - 1;
+      // längste Seite
+      let k = -1;
+      let best = 0;
+      for (let i = 0; i < m; i++) {
+        const len = dist(P[i], P[(i + 1) % P.length]);
+        if (len > best) [best, k] = [len, i];
+      }
+      if (k < 0 || best < OPENING_MIN_SIDE + gap) continue;
+      const a = P[k];
+      const c = P[(k + 1) % P.length];
+      const d = norm(sub(c, a));
+      for (const t of OPENING_POSITIONS) {
+        const s = add(a, mul(d, t * best));
+        const e1 = sub(s, mul(d, gap / 2 + 0.01));
+        const e2 = add(s, mul(d, gap / 2 + 0.01));
+        let parts: (LayoutBuilding | null)[];
+        if (b.closed) {
+          // offener Ring: vom Schnitt über alle Ecken zurück zum Schnitt
+          const pts = [e2];
+          for (let j = 1; j <= P.length; j++) pts.push(P[(k + j) % P.length]);
+          pts.push(e1);
+          parts = [piece(pts, b.width)];
+        } else parts = [piece([...P.slice(0, k + 1), e1], b.width), piece([e2, ...P.slice(k + 1)], b.width)];
+        if (parts.some((x) => !x)) continue;
+        const others = l.buildings.filter((_, j) => j !== bi);
+        const next = [...others, ...(parts as LayoutBuilding[])];
+        const ok = (parts as LayoutBuilding[]).every((p, pi) => others.every((o) => buildingsCompatible(p, o, ctx.gaps)) && (parts as LayoutBuilding[]).every((q, qi) => qi <= pi || buildingsCompatible(p, q, ctx.gaps)));
+        if (!ok) continue;
+        out.push({ buildings: next });
+        made++;
+        // Rücksprung (Spacio „Facade setback“): ein abgetrenntes Zeilenstück springt nach innen zurück
+        if (!b.closed) for (const pi of [0, 1]) {
+          const pc = (parts as LayoutBuilding[])[pi];
+          if (pc.points.length !== 2) continue;
+          const dir = norm(sub(pc.points[1], pc.points[0]));
+          const mid = mul(add(pc.points[0], pc.points[1]), 0.5);
+          // „innen“ = die Seite, auf der die Zeile mehr Abstand zum Zonenrand hat (nicht zum Eckmittel: bei konkaven Zonen läge
+          // das auf der falschen Seite, Review 21.11.2026)
+          const room = (nn: V) => {
+            const q = add(mid, mul(nn, pc.width / 2 + RECESS_STEPS[RECESS_STEPS.length - 1] + 0.5));
+            return pointInPolygon(q, ctx.zone) ? distToPolygonBoundary(q, ctx.zone) : -1;
+          };
+          let nIn = perp(dir);
+          if (room(mul(nIn, -1)) > room(nIn)) nIn = mul(nIn, -1);
+          for (const off of RECESS_STEPS) {
+            const moved = piece(pc.points.map((q) => add(q, mul(nIn, off))), pc.width);
+            if (!moved) continue;
+            const rest = [...others, (parts as LayoutBuilding[])[1 - pi]];
+            if (!rest.every((o) => buildingsCompatible(moved, o, ctx.gaps))) continue;
+            out.push({ buildings: [...rest, moved] });
+            break;
+          }
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Ecken unter diesem Innenwinkel bekommen Kappen-Varianten: dort darf kein L/U/O-Eck stehen (`canJoin` ab 80°). */
+export const CAP_MAX_DEG = 80;
+/** stumpfeste Ecke eines L/U/O (Innenwinkel, Grad) */
+export const JOIN_MAX_DEG = 105;
+/** höchstens so viele Kappenzonen je Aufruf (Sternformen mit vielen Spitzen, Review 21.11.2026) */
+const CAP_MAX_ZONES = 16;
+/** Topologien je gekappter Zone (die ungekappte Zone hat 6000): die Kappen vervielfachen die Zonen. */
+const CAP_TOPOLOGY_LIMIT = 2500;
+
+/**
+ * Zonenvarianten mit gekappten spitzen Ecken (Dok. 66 P1). Je Ecke < `CAP_MAX_DEG` drei Schnittrichtungen – senkrecht zur
+ * Winkelhalbierenden (zwei gleiche Ecken 90° + θ/2) und senkrecht zu je einer der beiden Seiten (eine rechtwinklige Ecke,
+ * an der ein L oder U ansetzen kann) – mit zwei Kopflängen: Zeile am Kopf (w + Mindestabschnitt) und Hof dahinter
+ * (2 w + Hofabstand). Dazu bei mehreren spitzen Ecken alle zugleich gekappt (Winkelhalbierende). Eine Kappe darf höchstens
+ * 35 % der Zone abschneiden. Rückgabe: gegen den Uhrzeigersinn, ohne fast gerade Ecken.
+ */
+export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS): V[][] {
+  const zone = ensureCCW(zoneIn);
+  const n = zone.length;
+  const area = polygonArea(zone);
+  const lengths = [...new Set([w + PLAN.minBlock, 2 * w + (gaps.courtyard ?? gaps.facing)].map((c) => Math.round(c * 2) / 2))];
+  const out: V[][] = [];
+  const seen = new Set<string>();
+  const add1 = (poly: V[] | null) => {
+    if (!poly || poly.length < 3) return;
+    const p = dropStraightCorners(ensureCCW(poly));
+    const a = polygonArea(p);
+    if (a < 0.65 * area || a < PLAN.minBlock * PLAN.minBlock) return;
+    const key = p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(';');
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(p);
+  };
+  const acute: { i: number; ang: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const ang = interiorAngle(zone[(i - 1 + n) % n], zone[i], zone[(i + 1) % n]);
+    if (ang > 1 && ang < CAP_MAX_DEG) acute.push({ i, ang });
+  }
+  // Schnitt an der Ecke mit diesen Koordinaten (nicht über den Index: frühere Schnitte verschieben die Liste). Gültig nur,
+  // wenn er genau diese Ecke abschneidet – sonst nimmt die Halbebene bei kurzen Nachbarseiten oder konkaven Zonen mehr
+  // weg als die Spitze (Review 21.11.2026: Absturz bei mehrfachen Kappen).
+  const cutAt = (poly: V[] | null, V0: V, mode: 'bis' | 'a' | 'b', c: number): V[] | null => {
+    if (!poly) return null;
+    const m = poly.length;
+    const i = poly.findIndex((q) => dist(q, V0) < 1e-6);
+    if (i < 0) return null;
+    const uA = norm(sub(poly[(i - 1 + m) % m], V0));
+    const uB = norm(sub(poly[(i + 1) % m], V0));
+    const nrm = mode === 'bis' ? norm(add(uA, uB)) : mode === 'a' ? uA : uB;
+    const ka = dot(uA, nrm);
+    const kb = dot(uB, nrm);
+    if (ka < 0.05 || kb < 0.05) return null;
+    // Länge der Schnittkante zwischen den beiden Seiten je Meter Abstand s vom Eckpunkt
+    const k = dist(mul(uA, 1 / ka), mul(uB, 1 / kb));
+    if (k < 1e-6) return null;
+    const s0 = c / k;
+    // genau zwei Kreuzungen der Schnittlinie mit dem Umriss: es fällt ein zusammenhängendes Stück um die Spitze weg (bei
+    // konkaven Zonen sonst mehrere Stücke und ein Polygon mit Doppelkanten)
+    const side = poly.map((q) => dot(sub(q, V0), nrm) >= s0);
+    if (side[i]) return null;
+    if (side.filter((x, j) => x !== side[(j + 1) % m]).length !== 2) return null;
+    const r = clipHalfPlane(poly, V0, nrm, s0);
+    // nur Punkte unter 10 cm Abstand zusammenfassen (cleanPolygon würde auch fast gerade konkave Knicke glätten und damit
+    // einige Zentimeter aus der Zone treten)
+    if (!r) return null;
+    // fallen zwei Punkte zusammen, bleibt die Originalecke (sonst kann die Kappe an einem Innenknick Zentimeter über die
+    // Zone treten, Review 21.11.2026)
+    const orig = (q: V) => poly.some((o) => dist(o, q) < 1e-9);
+    const out: V[] = [];
+    for (const q of r) {
+      const last = out[out.length - 1];
+      if (last && dist(last, q) <= 0.1) {
+        if (orig(q) && !orig(last)) out[out.length - 1] = q;
+        continue;
+      }
+      out.push(q);
+    }
+    if (out.length > 1 && dist(out[0], out[out.length - 1]) <= 0.1) {
+      if (orig(out[out.length - 1]) && !orig(out[0])) out[0] = out[out.length - 1];
+      out.pop();
+    }
+    return out.length >= 3 ? out : null;
+  };
+  // Winkelhalbierende nur, wo die beiden neuen Ecken (90° + θ/2) noch verbunden werden können (≤ 110°)
+  const bisOk = (ang: number) => 90 + ang / 2 <= JOIN_MAX_DEG;
+  for (const { i, ang } of acute)
+    for (const mode of ['bis', 'a', 'b'] as const) {
+      if (mode === 'bis' && !bisOk(ang)) continue;
+      for (const c of lengths) add1(cutAt(zone, zone[i], mode, c));
+    }
+  // beide Enden einer Seite rechtwinklig zu ihr gekappt: U mit zwei Köpfen über dieser Seite
+  const isAcute = new Set(acute.map((x) => x.i));
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (!isAcute.has(i) || !isAcute.has(j)) continue;
+    // erst j (Schnitt senkrecht zur Seite i–j: dort ist sie die Vorgängerseite 'a'), dann i (dort Nachfolgerseite 'b')
+    for (const c of lengths) add1(cutAt(cutAt(zone, zone[j], 'a', c), zone[i], 'b', c));
+  }
+  const sharp = acute.filter((x) => bisOk(x.ang));
+  if (sharp.length >= 2)
+    for (const c of lengths) {
+      // alle sehr spitzen Ecken zugleich
+      let poly: V[] | null = zone;
+      for (const { i } of sharp) poly = cutAt(poly, zone[i], 'bis', c);
+      add1(poly);
+    }
+  return out.slice(0, CAP_MAX_ZONES);
+}
+
+/** Teil des Polygons mit dot(x − p, n) ≥ s (Sutherland–Hodgman an einer Geraden). */
+function clipHalfPlane(poly: V[], p: V, nrm: V, s: number): V[] | null {
+  const f = (q: V) => dot(sub(q, p), nrm) - s;
+  const res: V[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const fa = f(a);
+    const fb = f(b);
+    if (fa >= 0) res.push(a);
+    if ((fa >= 0) !== (fb >= 0)) res.push(add(a, mul(sub(b, a), fa / (fa - fb))));
+  }
+  return res.length >= 3 ? res : null;
 }
 
 /**
@@ -527,7 +787,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
       // courtyard
       for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
-      const blocks = segmentRun(rg, true, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
+      const blocks = segmentCached(ctx, rg, true, w, opts);
       if (!blocks) return null;
       const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
       if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -555,7 +815,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       const s = r.sides[i];
       if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
     }
-    const blocks = segmentRun(pts, false, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
+    const blocks = segmentCached(ctx, pts, false, w, opts);
     if (!blocks) return null;
     const b = makeBuilding(r.shape, pts, false, w, blocks);
     if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -566,6 +826,15 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
     for (let j = i + 1; j < buildings.length; j++) if (!buildingsCompatible(buildings[i], buildings[j], ctx.gaps)) return null;
   }
   return { buildings };
+}
+
+/** `segmentRun` mit Zwischenspeicher je Zonenkontext; liefert eine Kopie, weil die Blöcke später ergänzt werden. */
+function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts: CandidateOptions): SegBlock[] | null {
+  const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north }));
+  const r = ctx.seg.get(key)!;
+  // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
+  return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;
 }
 
 /** Trim (positive = shorten, negative = extend) at a run end. */
@@ -864,6 +1133,37 @@ export function coverageTerm(inputs: { coverage?: number }, avgF: number, footpr
  * "Generieren" yields a new variant per click (new seed per click): random choice among the layouts whose
  * score is at most `variation` worse than the best, weighted towards the better ones (weight = 1 − Δ/variation, ≥ 0.15).
  */
+/** Formkennung eines Layouts: Formen und Lage der Gebäude (10-m-Raster der Mittellinienmitte). */
+export function formKey(l: Layout): string {
+  return l.buildings
+    .map((b) => {
+      const pts = b.closed ? b.points.slice(0, -1) : b.points;
+      const c = pts.reduce((a, p) => add(a, mul(p, 1 / pts.length)), v(0, 0));
+      return `${b.shape}${pts.length}@${Math.round(c.x / 10)},${Math.round(c.y / 10)}`;
+    })
+    .sort()
+    .join('|');
+}
+
+/**
+ * Wie `pickVariant`, aber erst nach Form (Dok. 66): unter den Layouts innerhalb `variation` des besten wird zuerst eine
+ * Form gezogen (Gewicht = bestes Gewicht der Form), dann deren bestes Layout. Sonst stellen die vielen Höhenstufen
+ * derselben Form den Großteil des Pools, und ein Klick auf „Generieren“ wechselt selten die Bebauungsform.
+ */
+export function pickDiverse<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng, key: (x: T) => string): T | null {
+  const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
+  if (!pool.length) return null;
+  const groups = new Map<string, T>();
+  for (const x of pool) {
+    const k = key(x);
+    const g = groups.get(k);
+    if (!g || x.score < g.score) groups.set(k, x);
+  }
+  // jede Form im Fenster gleich wahrscheinlich: der Abstand zum besten Wert ist schon durch das Fenster begrenzt
+  const reps = [...groups.values()].sort((a, b) => a.score - b.score);
+  return reps[Math.min(reps.length - 1, Math.floor(rng.next() * reps.length))];
+}
+
 export function pickVariant<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng): T | null {
   const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
   if (!pool.length) return null;
