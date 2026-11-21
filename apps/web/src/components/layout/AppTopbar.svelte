@@ -23,8 +23,10 @@
     quietPro?: boolean;
     /** Arbeitsbereich: 44-px-Leiste, Marke als Zeichen in der Kachel */
     kompakt?: boolean;
+    /** Arbeitsbereich: Eintrag „Tastenkürzel“ im Profilmenü */
+    onShortcuts?: () => void;
   }
-  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false }: Props = $props();
+  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts }: Props = $props();
 </script>
 
 <header class="topbar" class:kompakt>
@@ -47,7 +49,7 @@
       {#if $planType === 'FREE'}
         <a class="pro" class:quiet={quietPro} href="/plans">{#if quietPro}Pro{:else}{t('Get Pro')}<Icon name="arrow-up-right" size={14} />{/if}</a>
       {/if}
-      <ProfileMenu />
+      <ProfileMenu {onShortcuts} />
     {/if}
   </div>
 </header>

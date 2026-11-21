@@ -5,6 +5,7 @@
   import ObjectPropertiesPanel from './panels/ObjectPropertiesPanel.svelte';
   import VegetationSettings from './panels/VegetationSettings.svelte';
   import Icon from '../components/ui/Icon.svelte';
+  import SelectionActions from './SelectionActions.svelte';
   import { isVegetationTool } from '../lib/workspace/store.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { t } from '../lib/i18n/index.svelte';
@@ -40,7 +41,8 @@
   </aside>
 {:else if open}
   <aside class="inspector hk-float" aria-label={t('Object Properties')}>
-    <div class="close"><IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} /></div>
+    <!-- Kopf: Aktionen der Auswahl links, Auswahl aufheben rechts (Dok. 74 Stufe 2) -->
+    <div class="tools"><SelectionActions /><span class="grow"></span><IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} /></div>
     <div class="body hk-scroll">
       <ObjectPropertiesPanel {contextSelection} />
     </div>
@@ -77,21 +79,20 @@
       animation: insp-in 240ms var(--kurve) both;
     }
   }
-  .close {
-    position: absolute;
-    top: 14px;
-    right: 12px;
-    z-index: 1;
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 10px 0 14px;
+    flex: none;
+  }
+  .grow {
+    flex: 1;
   }
   .body {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 16px 18px;
-  }
-  /* header row of the properties sits next to the close button */
-  .body :global(.obj-head),
-  .body :global(.header-wrapper) {
-    margin-right: 30px;
   }
   @keyframes insp-in {
     from {

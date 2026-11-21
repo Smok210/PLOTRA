@@ -1,8 +1,7 @@
 <script lang="ts">
   // Werkzeugleiste unten (Redesign 2026-11-09): nur Piktogramme, Werkzeuge des aktiven Ablauf-Schritts.
   // Keine Text-Menüs mehr: jede Zonenart ist ein eigenes Werkzeug. Tooltip = Name + Taste.
-  // Bearbeiten (Verschieben/Drehen/Messen/Löschen) sitzt als eigener, neutraler Werkzeugkasten daneben (EditToolbar).
-  import EditToolbar from './EditToolbar.svelte';
+  // Verschieben/Drehen/Löschen stehen seit Dok. 74 Stufe 2 im Kopf der Eigenschaften (SelectionActions); Messen hier.
   import IconButton from '../components/ui/IconButton.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { ZONE_LABEL } from '../lib/workspace/factory';
@@ -86,6 +85,8 @@
     {#if showVegetation}
       <IconButton shape="square" icon="vegetation" label={t('Vegetation')} description={t('Park, tree row or single tree')} placement="top" selected={vegActive} pressed={vegActive} onclick={() => pickVegetation()} />
     {/if}
+    <span class="sep" aria-hidden="true"></span>
+    <IconButton shape="square" icon="ruler" label={t('Measure')} description="D" placement="top" selected={ws.tool === 'measure'} pressed={ws.tool === 'measure'} onclick={() => ws.setTool(ws.tool === 'measure' ? 'select' : 'measure')} />
   </div>
 
   {#if ws.tool === 'building'}
@@ -106,7 +107,6 @@
       <IconButton shape="square" size="small" icon="parcel" label={t('From parcels')} description={t('Pick cadastral parcels')} placement="top" selected={ws.zoneSource === 'parcels'} pressed={ws.zoneSource === 'parcels'} onclick={() => (ws.zoneSource = 'parcels')} />
     </div>
   {/if}
-  <EditToolbar />
 </div>
 
 <style>

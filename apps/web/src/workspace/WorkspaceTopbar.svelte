@@ -7,7 +7,8 @@
   import Icon from '../components/ui/Icon.svelte';
     import StepTabs from './StepTabs.svelte';
   import { getWorkspace } from '../lib/workspace/context';
-  import { tooltip } from '../lib/actions/tooltip';
+  import { clickOutside, tooltip } from '../lib/actions/tooltip';
+  import VariantOverview from './VariantOverview.svelte';
   import { t, tServer } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { MODE_PRESETS, WORK_MODES, modePreset, type WorkMode } from '../lib/modes/presets';
@@ -17,8 +18,14 @@
   interface Props {
     onShare: () => void;
     onInfo: () => void;
+    onShortcuts?: () => void;
+    onCompare?: (ids: string[]) => void;
   }
-  let { onShare, onInfo }: Props = $props();
+  let { onShare, onInfo, onShortcuts, onCompare }: Props = $props();
+  // Variantenübersicht am Namen (Dok. 74 §3.1): Klick öffnet sie, Doppelklick benennt um
+  let variantsOpen = $state(false);
+  let variantBtn: HTMLButtonElement | undefined = $state();
+  const popLeft = $derived(variantsOpen && variantBtn ? Math.max(8, variantBtn.getBoundingClientRect().left - 8) : 8);
   const ws = getWorkspace();
 
   let editing = $state(false);
@@ -75,7 +82,7 @@
   });
 </script>
 
-<AppTopbar quietPro kompakt>
+<AppTopbar quietPro kompakt {onShortcuts}>
   {#snippet left()}
     <div class="doc">
       <button class="project" onclick={onInfo} use:tooltip={{ text: t('Project info'), placement: 'bottom' }}>{ws.project?.name ?? ''}</button>
@@ -97,13 +104,25 @@
           }}
         />
       {:else}
-        <button
-          class="scenario"
-          ondblclick={startEdit}
-          onclick={(e) => e.detail === 0 && startEdit()}
-          use:tooltip={{ text: t('Double-click to rename'), placement: 'bottom' }}
-          aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}</button
-        >
+        <span class="variants" use:clickOutside={() => (variantsOpen = false)}>
+          <button
+            bind:this={variantBtn}
+            class="scenario"
+            aria-expanded={variantsOpen}
+            aria-haspopup="dialog"
+            onclick={() => (variantsOpen = !variantsOpen)}
+            ondblclick={() => { variantsOpen = false; startEdit(); }}
+            onkeydown={(e) => e.key === 'Escape' && (variantsOpen = false)}
+            use:tooltip={{ text: t('Scenarios'), description: t('Click: overview of all scenarios · double-click: rename'), placement: 'bottom', disabled: variantsOpen }}
+            aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}<Icon name="chevron-down" size={12} /></button
+          >
+          {#if variantsOpen}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="variants-pop" style:left="{popLeft}px" onkeydown={(e) => e.key === 'Escape' && (variantsOpen = false)}>
+              <VariantOverview onClose={() => (variantsOpen = false)} onCompare={(ids) => onCompare?.(ids)} />
+            </div>
+          {/if}
+        </span>
       {/if}
       {#if ws.project}
         <label class="mode" use:tooltip={{ text: t('Work mode of this project'), description: mode.subtitle(), placement: 'bottom' }}>
@@ -190,6 +209,20 @@
     font-weight: 600;
     max-width: 12rem;
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .scenario[aria-expanded='true'] {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .variants {
+    display: contents;
+  }
+  .variants-pop {
+    position: fixed;
+    top: calc(var(--topbar-height, 44px) + 6px);
+    z-index: 60;
   }
   .project:hover,
   .scenario:hover {

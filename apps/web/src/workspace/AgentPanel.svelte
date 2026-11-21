@@ -267,8 +267,6 @@
     <Badge>Beta</Badge>
     <span class="spacer"></span>
     <IconButton size="small" icon="eraser" label={t('Clear history')} onclick={clear} disabled={!messages.length || streaming} />
-    <IconButton size="small" icon="swap" label={t('Swap dock side')} onclick={() => onDock(dock === 'left' ? 'right' : 'left')} />
-    <IconButton size="small" icon="external" label={floating ? t('Dock panel') : t('Pop out')} onclick={() => onFloat?.()} />
     <IconButton size="small" icon={dock === 'right' && !floating ? 'chevron-right' : 'chevron-left'} label={t('Collapse panel')} onclick={onMinimize} />
   </header>
 

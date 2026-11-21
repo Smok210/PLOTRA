@@ -8,7 +8,6 @@
   import LocationControls from './location/LocationControls.svelte';
   import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
-  import ScenariosPanel from './panels/ScenariosPanel.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
   import DesignPanel from './panels/DesignPanel.svelte';
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
@@ -25,25 +24,23 @@
   interface Props {
     contextBuildings: ContextBuildingNormalized[];
     onClose: () => void;
-    onCompare: (ids: string[]) => void;
     onExport: () => void;
   }
-  let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
+  let { contextBuildings, onClose, onExport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'scenarios' | 'render';
+  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
   /** `step`: Unterreiter, der in einen anderen Schritt wechselt (eingeklappte Grundrisse, Dok. 61 §5.2) */
   type SubTab = { key: Sub; icon: string; label: string; step?: Step };
   const mode = $derived(ws.project?.effectiveMode);
   const preset = $derived(modePreset(mode));
   const layout = $derived(stepLayout(mode));
   const SUBS = $derived<Record<Step, SubTab[]>>({
-    // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
+    // Varianten stehen seit Dok. 74 Stufe 2 am Variantennamen in der Kopfleiste (VariantOverview), nicht mehr hier
     site: [
       { key: 'objects', icon: 'list', label: t('Objects') },
       // kurz „Karten“ (Fachkarten: Bodenrichtwert, B-Plan, Schutzgebiete, Zensus)
-      { key: 'layers', icon: 'layers', label: t('Maps') },
-      { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') }
+      { key: 'layers', icon: 'layers', label: t('Maps') }
     ],
     // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
     location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
@@ -133,14 +130,12 @@
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
-    {:else if sub === 'scenarios'}<ScenariosPanel {onCompare} />
     {:else}<RenderPanel />{/if}
   </div>
 
   {#if ws.step === 'review'}
     <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
     <footer class="foot">
-      <Button variant="secondary" size="small" onclick={() => onCompare([])}>{t('Compare scenarios')}</Button>
       <span class="spacer"></span>
       <!-- Hauptknopf der Ansicht ist Exportieren – außer der Teilschritt hat einen eigenen (Sonne, Varianten,
            Rendering, Tabelle mit „Wohnungsmix optimieren“): dann bleibt es bei einem violetten Knopf je Ansicht -->
