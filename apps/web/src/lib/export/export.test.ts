@@ -21,7 +21,10 @@ describe('site plan model', () => {
   it('keeps visible objects, bounds from the site boundary, nearby context only', () => {
     expect(m.shapes.map((s) => s.id)).toEqual(['c1', 'b1', 'site']);
     expect(m.bounds).toEqual({ minX: 0, minY: 0, maxX: 100, maxY: 100 });
-    expect(m.trees).toHaveLength(1);
+    // Außenanlagen (Dok. 73) ersetzen den Generator-Baum auf dem Grundstück durch Hofbäume; ausgeschaltet bleibt er allein
+    expect(m.trees.length).toBeGreaterThan(1);
+    const off = objects.map((o) => (o.id === 'site' ? { ...o, properties: { ...o.properties, outdoor: { enabled: false } } } : o)) as typeof objects;
+    expect(sitePlanModel(off).trees).toHaveLength(1);
     expect(m.shapes.find((s) => s.id === 'b1')?.floors).toBe(4);
   });
   it('window has the requested aspect and contains the site', () => {

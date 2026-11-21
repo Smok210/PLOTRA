@@ -16,5 +16,20 @@
   "Trees keep clear of buildings, roads and parking and follow them when they move.": "Bomen houden afstand tot gebouwen, wegen en parkeerplaatsen en schuiven mee als die veranderen.",
   "Placed by the generator. It is replaced when the zone is generated again.": "Geplaatst door de generator. Wordt vervangen als de zone opnieuw wordt gegenereerd.",
   "Click to plant a tree. {esc} to stop.": "Klik om een boom te planten. {esc} om te stoppen.",
-  "Click to plant a tree. Esc to stop.": "Klik om een boom te planten. Esc om te stoppen."
+  "Click to plant a tree. Esc to stop.": "Klik om een boom te planten. Esc om te stoppen.",
+  "Outdoor spaces": "Buitenruimte",
+  "Plan outdoor spaces automatically": "Buitenruimte automatisch plannen",
+  "Green strip, entrance paths, a path around the buildings, courtyard paths and trees follow the buildings automatically.": "Groenstrook, toegangspaden, een pad rond de gebouwen, binnenhofpaden en bomen volgen de gebouwen automatisch.",
+  "Courtyard": "Binnenhof",
+  "Courtyard with paths": "Binnenhof met paden",
+  "Courtyard all green": "Binnenhof helemaal groen",
+  "Green strip at the facade": "Groenstrook langs de gevel",
+  "Path around the buildings": "Pad rond de gebouwen",
+  "Entrance paths": "Toegangspaden",
+  "Courtyard paths": "Binnenhofpaden",
+  "Area per tree": "Oppervlak per boom",
+  "New layout": "Nieuwe indeling",
+  "Green area": "Groen oppervlak",
+  "Paved area": "Verhard oppervlak",
+  "No buildings on this plot yet.": "Nog geen gebouwen op dit perceel."
 }

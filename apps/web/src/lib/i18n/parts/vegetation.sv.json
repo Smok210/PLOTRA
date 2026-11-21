@@ -16,5 +16,20 @@
   "Trees keep clear of buildings, roads and parking and follow them when they move.": "Träd håller avstånd till byggnader, gator och parkering och anpassar sig när de ändras.",
   "Placed by the generator. It is replaced when the zone is generated again.": "Placerat av generatorn. Ersätts när zonen genereras igen.",
   "Click to plant a tree. {esc} to stop.": "Klicka för att plantera ett träd. {esc} avslutar.",
-  "Click to plant a tree. Esc to stop.": "Klicka för att plantera ett träd. Esc avslutar."
+  "Click to plant a tree. Esc to stop.": "Klicka för att plantera ett träd. Esc avslutar.",
+  "Outdoor spaces": "Utemiljö",
+  "Plan outdoor spaces automatically": "Planera utemiljön automatiskt",
+  "Green strip, entrance paths, a path around the buildings, courtyard paths and trees follow the buildings automatically.": "Grönremsa, entrévägar, en gång runt husen, gårdsgångar och träd följer byggnaderna automatiskt.",
+  "Courtyard": "Gård",
+  "Courtyard with paths": "Gård med gångar",
+  "Courtyard all green": "Gården helt grön",
+  "Green strip at the facade": "Grönremsa vid fasaden",
+  "Path around the buildings": "Gång runt byggnaderna",
+  "Entrance paths": "Entrévägar",
+  "Courtyard paths": "Gårdsgångar",
+  "Area per tree": "Yta per träd",
+  "New layout": "Ny disposition",
+  "Green area": "Grönyta",
+  "Paved area": "Hårdgjord yta",
+  "No buildings on this plot yet.": "Inga byggnader på tomten ännu."
 }

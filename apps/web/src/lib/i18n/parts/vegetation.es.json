@@ -16,5 +16,20 @@
   "Trees keep clear of buildings, roads and parking and follow them when they move.": "Los árboles guardan distancia a edificios, calles y aparcamientos y se adaptan cuando estos cambian.",
   "Placed by the generator. It is replaced when the zone is generated again.": "Colocado por el generador. Se sustituye al volver a generar la zona.",
   "Click to plant a tree. {esc} to stop.": "Haz clic para plantar un árbol. {esc} para terminar.",
-  "Click to plant a tree. Esc to stop.": "Haz clic para plantar un árbol. Esc para terminar."
+  "Click to plant a tree. Esc to stop.": "Haz clic para plantar un árbol. Esc para terminar.",
+  "Outdoor spaces": "Espacios exteriores",
+  "Plan outdoor spaces automatically": "Planificar exteriores automáticamente",
+  "Green strip, entrance paths, a path around the buildings, courtyard paths and trees follow the buildings automatically.": "Franja verde, accesos, un camino perimetral, caminos del patio y árboles siguen a los edificios automáticamente.",
+  "Courtyard": "Patio",
+  "Courtyard with paths": "Patio con caminos",
+  "Courtyard all green": "Patio todo verde",
+  "Green strip at the facade": "Franja verde junto a la fachada",
+  "Path around the buildings": "Camino alrededor de los edificios",
+  "Entrance paths": "Caminos de acceso",
+  "Courtyard paths": "Caminos del patio",
+  "Area per tree": "Superficie por árbol",
+  "New layout": "Nueva disposición",
+  "Green area": "Superficie verde",
+  "Paved area": "Superficie pavimentada",
+  "No buildings on this plot yet.": "Aún no hay edificios en esta parcela."
 }
