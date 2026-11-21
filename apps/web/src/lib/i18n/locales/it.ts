@@ -3497,6 +3497,11 @@ const dict: Record<string, string> = {
   "Block": "Blocco",
   "{n} blocks": "{n} blocchi",
   "{n} buildings · BGF {gfa} m²": "{n} edifici · SLP {gfa} m²",
-  "Generated at {time} · seed {seed}": "Generato alle {time} · seed {seed}"
+  "Generated at {time} · seed {seed}": "Generato alle {time} · seed {seed}",
+  "Height gradient": "Gradiente di altezza",
+  "Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.": "I piani crescono attraverso la zona (direzione nuova a ogni clic); le sezioni vicine differiscono al massimo di un piano. La superficie obiettivo ha la precedenza. Senza impostazione compare ogni tanto un gradiente leggero.",
+  "rising": "crescente",
+  "Passages": "Passaggi",
+  "Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.": "«Genera» può aprire corti ed edifici lunghi con un passaggio (almeno 8 m o la distanza di testata) e arretrare di 2–4 m le stecche separate."
 };
 export default dict;

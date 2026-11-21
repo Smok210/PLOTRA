@@ -139,3 +139,16 @@ describe('Eckkappen: Zufallszonen (Review 21.11.2026)', () => {
     expect(r.success).toBe(true);
   });
 });
+
+describe('Schalter Durchgänge (inputs.openings)', () => {
+  it('openings: false – auch mit Variation kein geöffneter Ring', () => {
+    const R: V[] = [{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }];
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = generateOnParcel({ generativeZone: makeZone(R), inputs: { targetFloorAreaRatio: 2.2, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7, maxHeight: 100, oShapedBuildings: true, uShapedBuildings: false, lShapedBuildings: false, slabBuildings: false, pointHouseBuildings: false, openings: false } as never, plotraObjects: [], seed, variation: 0.12 });
+      for (const b of r.plotraObjects.filter((o): o is Building => o.type === 'building')) {
+        const p = (b.footprint as { points: V[] }).points;
+        if (p.length >= 4) expect(Math.hypot(p[0].x - p.at(-1)!.x, p[0].y - p.at(-1)!.y)).toBeLessThan(0.01);
+      }
+    }
+  });
+});

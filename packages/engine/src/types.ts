@@ -366,6 +366,8 @@ export interface GenerateOnParcelInputs {
    * `gradientDirection`, by up to strength · 3 storeys, neighbouring sections of a building at most 1 storey apart,
    * the target FAR kept by shifting the whole profile. Not set and variation > 0: a weak gradient on some clicks.
    */
+  /** Durchgänge und Rücksprünge als Varianten (Dok. 66 P3, wie Spacios „Openness“); Standard an, wirkt nur mit Variation */
+  openings?: boolean;
   heightGradient?: number;
   /**
    * Direction of the rise in world coordinates, degrees clockwise from north (0 = north is high, south low;

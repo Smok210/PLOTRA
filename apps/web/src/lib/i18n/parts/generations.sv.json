@@ -8,5 +8,10 @@
   "Block": "Kvarter",
   "{n} blocks": "{n} kvarter",
   "{n} buildings · BGF {gfa} m²": "{n} byggnader · BTA {gfa} m²",
-  "Generated at {time} · seed {seed}": "Genererad {time} · frö {seed}"
+  "Generated at {time} · seed {seed}": "Genererad {time} · frö {seed}",
+  "Height gradient": "Höjdgradient",
+  "Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.": "Våningsantalet stiger över zonen (riktning dras vid varje klick); intilliggande sektioner skiljer sig högst en våning. Målytan har företräde. Utan inställning uppstår ibland en svag gradient.",
+  "rising": "stigande",
+  "Passages": "Passager",
+  "Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.": "”Generera” får öppna gårdar och långa byggnader med en passage (minst 8 m eller gavelavståndet) och flytta in avskilda lameller 2–4 m."
 }
