@@ -2,6 +2,8 @@
 // basic/volume: Client-Formeln. Ohne meshDatas (Server entfernt sie beim Speichern) → Näherung aus Blöcken.
 import type { BuildingObject, PlotraObject, MeshData, Point2, ZoneObject } from '../types';
 import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
+import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from '@plotra/engine/stack';
+import { fanMatches } from '@plotra/engine/fan';
 import { t } from '../i18n/index.svelte';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
 
@@ -123,8 +125,10 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
   const d = b.detailing;
   if (d.type === 'detailed') {
     if (d.meshDatas?.length) {
-      addMeshes(t, d.meshDatas);
+      // Geschossstapel (Dok. 68): veränderte Geschosse ohne Wohnungen, als Baukörper aus ihren Umrissen
+      addMeshes(t, stackAdjustedMeshes(b as any, d.meshDatas as any, outerWall) as unknown as MeshData[]);
     } else {
+      const st = stackParts(b as any);
       // Näherung (meshDatas beim Speichern entfernt)
       t.approximate = true;
       const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
@@ -134,13 +138,18 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
         const fa = bl.widths?.length
           ? bl.centerline.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - bl.centerline[i].x, p.y - bl.centerline[i].y) * (bl.widths![Math.min(i, bl.widths!.length - 1)] ?? width), 0)
           : len * width;
-        const gfa = fa * bl.numberOfFloors;
+        // Stapel: ab dem ersten veränderten Geschoss zählen die Umrisse der Teile
+        const bi = d.blocks.indexOf(bl);
+        const fm = st?.firstModified.get(bi);
+        const modGfa = fm === undefined ? 0 : st!.parts.filter((p) => p.blockIndex === bi && p.modified).reduce((s2, p) => s2 + polygonArea(p.polygon) * p.floorHeights.length, 0);
+        const gfa = fm === undefined ? fa * bl.numberOfFloors : fa * fm + modGfa;
         t.footprint += fa;
         t.gfa += gfa;
         t.gia += gfa * 0.91;
         t.nia += gfa * 0.79;
         t.staircases += 1;
-        const aptFloors = bl.floorFunctionIds.filter((f) => f === 'apartments').length || Math.max(0, bl.numberOfFloors - 1);
+        const keptFloors = fm === undefined ? bl.numberOfFloors : fm;
+        const aptFloors = bl.floorFunctionIds.slice(0, keptFloors).filter((f) => f === 'apartments').length || Math.max(0, keptFloors - 1);
         const aptNia = fa * aptFloors * 0.79;
         t.apartmentNia += aptNia;
         const shares = targetShares ?? { Studio: 0, '1-bed': 0.4, '2-bed': 0.4, '3-bed': 0.2, '4-bed': 0 };
@@ -156,6 +165,25 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
   }
   const floors = d.type === 'basic' ? d.floors.length : Math.max(1, Math.round(d.height / 3));
   const ratio = d.type === 'basic' ? d.niaToGfaRatio : 0.8;
+  if (d.type === 'basic' && d.fan?.units.length && b.footprint.type === 'polygon' && fanMatches(d.fan as any, b.footprint.polygon)) {
+    // Vieleck-Punkthaus (Dok. 68 §5.3): Wohnungen je Wohngeschoss aus der Fächerteilung; veränderte Stapel-Geschosse ohne Wohnungen
+    const sp = stackParts(b as any);
+    const aptFloors = d.floors.filter((f, k) => f.functionId === 'apartments' && (!sp || sp.rotation || !sp.parts.some((p) => p.modified && k >= p.floorFrom && k <= p.floorTo))).length;
+    t.units += d.fan.units.length * aptFloors;
+    t.apartmentNia += d.fan.units.reduce((s2, u) => s2 + u.netArea, 0) * aptFloors;
+    for (const u of d.fan.units) t.unitsByType[u.unitType] = (t.unitsByType[u.unitType] ?? 0) + aptFloors;
+  }
+  const st = stackedSimpleTotals(b as any, outerWall);
+  if (st) {
+    // Geschossstapel (Dok. 68): jedes Geschoss mit seinem Umriss
+    t.footprint = st.footprint;
+    t.gfa = st.gfa;
+    t.gia = st.gia;
+    t.nia = st.gfa * ratio;
+    t.floors = [floors];
+    t.facade = st.facade;
+    return t;
+  }
   t.footprint = fpArea;
   t.gfa = fpArea * floors; // hgt
   t.gia = Math.max(0, (fpArea - outerWall * perim) * floors); // pgt

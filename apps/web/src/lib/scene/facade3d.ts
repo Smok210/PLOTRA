@@ -567,7 +567,8 @@ export function alignToVolume(l: FacadeLayout, faces: readonly [PtM, PtM][]): Fa
 }
 
 /** Fassade eines Gebäudes aus den wirksamen Plänen je Abschnitt; `meshDatas` = Volumen der Engine (Ausrichtung der Bauteile) */
-export function buildingFacade(blocks: readonly Block[], plans: readonly { blockIndex: number; variant: FpVariant }[], meshDatas?: readonly MeshData[]): FacadeMeshes | null {
+/** `floorsOf(bi)`: Zahl der Geschosse mit Grundriss (Geschossstapel, Dok. 68: veränderte Geschosse haben keinen) */
+export function buildingFacade(blocks: readonly Block[], plans: readonly { blockIndex: number; variant: FpVariant }[], meshDatas?: readonly MeshData[], floorsOf?: (blockIndex: number) => number | undefined): FacadeMeshes | null {
   const m = emptyMeshes();
   let any = false;
   for (const p of plans) {
@@ -575,7 +576,9 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     if (!bl || !p.variant.outline?.length) continue;
     const layout = alignToVolume(facadeLayout(p.variant), volumeFaces(meshDatas, p.blockIndex));
     if (!layout.openings.length && !layout.freisitze.length) continue;
-    facadeMeshes(layout, blockFloors(bl), m);
+    const floors = blockFloors(bl);
+    const lim = floorsOf?.(p.blockIndex);
+    facadeMeshes(layout, lim === undefined ? floors : floors.slice(0, lim), m);
     any = true;
   }
   return any ? m : null;

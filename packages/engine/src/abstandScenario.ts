@@ -6,6 +6,8 @@ import { checkSetbacks, partRoof, resolveSetbackRules, type SetbackBuilding, typ
 import { blockHeight } from './floorplan.js';
 import { mitredParts } from './layout.js';
 import { add, centroid, offsetPolyline, pointInPolygon, rotate, segmentRect, type V } from './geometry.js';
+import { blockOutline, stackParts } from './stack.js';
+import { hasMitre, mitreWarp } from './mitre.js';
 import type { Building, PlotraObject, Roof, Zone } from './types.js';
 
 /**
@@ -65,6 +67,22 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
   const w2 = toWorld(b.transformation);
   const d = b.detailing;
   const parts: SetbackBuilding['parts'] = [];
+  const st = stackParts(b);
+  if (st && st.parts.some((p) => p.modified)) {
+    // Geschossstapel (Dok. 68): jeder Teil mit eigenem Umriss, Unterkante und Oberkante; ein geneigtes Dach als
+    // gleichmäßiger Zuschlag auf den obersten Teil eines Abschnitts
+    const roofOf = (bi: number | null): Roof | undefined => (d.type === 'detailed' ? d.blocks[bi ?? 0]?.roof : d.roof);
+    const depth = b.footprint.type === 'polyline' ? b.footprint.width : 12;
+    const topOf = new Map<number, number>();
+    for (const p of st.parts) topOf.set(p.blockIndex ?? -1, Math.max(topOf.get(p.blockIndex ?? -1) ?? 0, p.floorTo));
+    for (const p of st.parts) {
+      const top = p.floorTo === topOf.get(p.blockIndex ?? -1);
+      const extra = top ? roofAddition(roofOf(p.blockIndex), depth) : 0;
+      parts.push({ quad: p.polygon.map(w2), height: p.z1 + extra, base: p.z0 });
+    }
+    const complex = (b.properties as { complexId?: string } | undefined)?.complexId;
+    return complex ? { id: b.id, parts, complex } : { id: b.id, parts };
+  }
   if (b.footprint.type === 'polyline') {
     const fp = b.footprint;
     if (d.type === 'detailed' && d.blocks.length) {
@@ -72,9 +90,17 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
       const closed = closedLine(all);
       d.blocks.forEach((bl, bi) => {
         const H = blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) + (bl.zOffset ?? 0);
+        if (bl.relief?.length && bl.centerline.length === 2) {
+          // plastische Fassade (Dok. 68 §5.4): ein Teil mit Sprüngen; Vorsprünge können als Vorbauten außer Betracht bleiben
+          const quad = blockOutline(bl, fp.width).map(w2);
+          parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
+          return;
+        }
         const quads = stripQuads(bl.centerline, bl.widths?.length ? bl.widths : fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+        // Gelenk (Dok. 68 §5.2): Abschnittsenden auf der Winkelhalbierenden, keine Keile an der Fuge
+        const mw = hasMitre(bl.mitre) && bl.centerline.length === 2 ? mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre) : null;
         for (const q of quads) {
-          const quad = q.map(w2);
+          const quad = (mw ? q.map(mw) : q).map(w2);
           parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
         }
       });

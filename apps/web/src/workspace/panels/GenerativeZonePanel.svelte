@@ -384,6 +384,23 @@
             }}
           />
         </div>
+        <!-- Vorbauten (Dok. 68 §5.5): nach Landesrecht außer Betracht, nur auf Wunsch -->
+        <div class="box-head">
+          <span
+            class="mini-lbl"
+            use:tooltip={{
+              text: t('Leave projections out'),
+              description: t('Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.')
+            }}>{t('Leave projections out')}</span
+          >
+          <Toggle checked={ws.setbackProjections} label={t('Leave projections out')} hideLabel disabled={locked} onchange={(v) => ws.setSetbackProjections(v)} />
+        </div>
+        {#if ws.setbackProjections && ws.setbacks?.projectionRule}
+          <p class="mini-note">
+            {t('{n} projection(s) left out ({law}).', { n: ws.setbacks.projections?.length ?? 0, law: ws.setbacks.projectionRule.law })}
+            {#if !ws.setbacks.projectionRule.exact}{t('Rule of the MBO used as an approximation for this state.')}{/if}
+          </p>
+        {/if}
         <!-- Grenzbebauung (Nutzer 20.11.2026): an Nachbargrenzen ohne Abstand bauen, wie im geschlossenen Block -->
         <div class="box-head">
           <span
@@ -447,6 +464,26 @@
       <div class="box-head">
         <span class="mini-lbl" use:tooltip={{ text: t('Passages'), description: t('Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.') }}>{t('Passages')}</span>
         <Toggle checked={inputs.openings !== false} label={t('Passages')} hideLabel disabled={locked} onchange={(v) => (inputs.openings = v ? undefined : false)} />
+      </div>
+      <div class="dist">
+        <span
+          class="mini-lbl"
+          use:tooltip={{
+            text: t('Plasticity'),
+            description: t('Facade projections and recesses at unit boundaries, as measured in Swiss housing: light – one unit per section steps 0.9 m forward, alternating sides (about one step per 20–25 m); strong – additionally one unit steps 1.0 m back for a balcony niche (about one step per 10 m). No unit changes by more than 10 %; projections stay within 1.50 m and a third of the facade, so they can count as Vorbauten.')
+          }}>{t('Plasticity')}</span
+        >
+        <SegmentedControl
+          label={t('Plasticity')}
+          stretch
+          value={inputs.plasticity ?? 'off'}
+          onchange={(v) => (inputs.plasticity = v === 'off' ? undefined : (v as 'light' | 'strong'))}
+          options={[
+            { value: 'off', label: t('Off') },
+            { value: 'light', label: t('Slight') },
+            { value: 'strong', label: t('Strong') }
+          ]}
+        />
       </div>
       <div class="box-head">
         <span class="mini-lbl" use:tooltip={{ text: t('High point as point house'), description: t('The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.') }}>{t('High point as point house')}</span>
@@ -692,6 +729,12 @@
     font-size: var(--fs-wert);
     font-weight: 500;
     color: var(--tinte-2);
+  }
+  .mini-note {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    line-height: 1.45;
+    margin: -2px 0 4px;
   }
   .mini-lbl {
     display: inline-flex;

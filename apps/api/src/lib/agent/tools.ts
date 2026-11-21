@@ -16,6 +16,7 @@ import { computeChecksum, getEvaluation, stripMeshData, touchProject, type Evalu
 import { nowIso, uuid } from '../ids.js';
 import { hasPerm, type ProjectAccess } from '../permissions.js';
 import { sanitizedName } from '../validate.js';
+import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
 
@@ -102,6 +103,7 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
         detailing: 'detailed (with unit plans)',
         ...shape,
         position: positionOf(objectCentre(o), ref),
+        ...stackOf(o),
         sections: blocks.map((b, k) => {
           const cl = (b.centerline ?? []) as { x: number; y: number }[];
           const c = cl.length ? toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })) : objectCentre(o);
@@ -111,9 +113,9 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
     }
     if (d.type === 'basic') {
       const floors = (d.floors ?? []) as Obj[];
-      return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof) };
+      return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof), ...stackOf(o) };
     }
-    return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof) };
+    return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof), ...stackOf(o) };
   }
   if (o.type === 'zone') {
     const halves = (o.properties?.streetHalfWidths ?? []) as number[];
@@ -121,6 +123,9 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
   }
   return { ...base, name: o.properties?.name, kind: o.properties?.type };
 }
+
+/** Geschossstapel eines Gebäudes für das Modell (Dok. 68), nur wenn gesetzt */
+const stackOf = (o: Obj): Obj => (Array.isArray(o.properties?.stack) && o.properties.stack.length ? { stack: o.properties.stack } : {});
 
 /** Save objects like an autosave (no extra credit: the chat message is already charged). */
 async function saveObjects(t: ToolCtx, ev: EvaluationRow, objects: unknown[]) {
@@ -163,6 +168,26 @@ function roofText(r: { type: keyof typeof ROOF_NAMES.de; angle?: number; ridgeAc
   const extra = r.ridgeAcross ? (l === 'de' ? ', First quer' : ', ridge across') : r.flipSlope ? (l === 'de' ? ', Neigung umgekehrt' : ', slope flipped') : '';
   return `${ROOF_NAMES[l][r.type]}${angle}${extra}`;
 }
+
+/** Stapel als Text für die Freigabekarte */
+function stackText(ops: Obj[], t: ToolCtx): string {
+  if (!ops.length) return de(t) ? 'Geschossstapel entfernen' : 'remove floor stacking';
+  const sides = (o: Obj) => (o.sides?.length ? ` (${o.sides.map((x: string) => (de(t) && x === 'E' ? 'O' : x)).join('/')})` : '');
+  return ops
+    .map((o) => {
+      if (o.type === 'staffel') return de(t) ? `Staffelgeschoss ${o.floors}× ${o.depth} m${sides(o)}` : `set-back top floor ${o.floors}× ${o.depth} m${sides(o)}`;
+      if (o.type === 'ruecksprung') return de(t) ? `Rücksprung ab ${o.fromFloor}. OG ${o.depth} m${sides(o)}` : `set-back from floor ${o.fromFloor} ${o.depth} m${sides(o)}`;
+      if (o.type === 'auskragung') return de(t) ? `Auskragung ab ${o.fromFloor}. OG ${o.depth} m${sides(o)}` : `cantilever from floor ${o.fromFloor} ${o.depth} m${sides(o)}`;
+      if (o.type === 'drehung') return de(t) ? `Drehung ${o.degPerFloor}° je Geschoss` : `twist ${o.degPerFloor}° per floor`;
+      return de(t) ? `eigener Umriss ab Geschoss ${o.fromFloor}` : `own outline from floor ${o.fromFloor}`;
+    })
+    .join(', ');
+}
+
+const SHAPE_NAMES = {
+  de: { tower: 'Turm', rectangle: 'Riegel', lShape: 'L-Gebäude', uShape: 'U-Gebäude', ring: 'Blockrand', regularPolygon: 'Vieleck', circle: 'Rundbau', polygon: 'freier Umriss' },
+  en: { tower: 'tower', rectangle: 'slab', lShape: 'L-shaped building', uShape: 'U-shaped building', ring: 'courtyard block', regularPolygon: 'polygonal building', circle: 'round building', polygon: 'free outline' },
+} as const;
 
 /* ---------------- shared schemas ---------------- */
 
@@ -243,7 +268,7 @@ const getStatistics: ToolSpec<typeof empty> = {
   },
 };
 
-const setbackInput = z.object({ factor: z.number().min(0.2).max(1).optional(), minDepth: z.number().min(0).max(10).optional() }).strict();
+const setbackInput = z.object({ factor: z.number().min(0.2).max(1).optional(), minDepth: z.number().min(0).max(10).optional(), projections: z.boolean().optional() }).strict();
 const checkSetbacks: ToolSpec<typeof setbackInput> = {
   name: 'check_setbacks',
   kind: 'read',
@@ -254,6 +279,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
     properties: {
       factor: { type: 'number', description: 'Share of the wall height (default 0.4).' },
       minDepth: { type: 'number', description: 'Minimum depth in m (default 3).' },
+      projections: { type: 'boolean', description: 'Leave projections (bays, Vorbauten: ≤ 1.50 m deep, together ≤ 1/3 of the wall width, ≥ 2 m to the neighbour boundary; § 6 (6) no. 2 MBO) out of the setback areas. Default off – use when the user asks about Vorbauten/Erker.' },
     },
     additionalProperties: false,
   },
@@ -261,7 +287,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   async run(i, t) {
     const ev = currentEvaluation(t);
     const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}) });
+    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) });
     const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
     for (const a of r.areas as Obj[]) {
       const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
@@ -280,6 +306,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
       buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
       issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building stands inside the area' },
       notesMeaning: 'walls whose area reaches past the middle of an adjoining street – a note for the user, not a violation',
+      ...(i.projections ? { projectionsLeftOut: ((r.projections ?? []) as Obj[]).length, projectionRule: r.projectionRule?.law ? `${r.projectionRule.law}${r.projectionRule.exact ? '' : ' (MBO as approximation – the site state is not known here)'}` : undefined } : {}),
     };
   },
 };
@@ -382,13 +409,15 @@ const buildingInput = z
     floorHeight: z.number().min(2).max(6).optional(),
     roof: roofSchema.optional(),
     section: z.number().int().min(0).optional(),
+    stack: stackSchema.optional(),
+    plasticity: z.enum(['off', 'light', 'strong']).optional(),
   })
   .strict();
 const updateBuilding: ToolSpec<typeof buildingInput> = {
   name: 'update_building',
   kind: 'write',
   description:
-    'Change a building: number of floors (1–20), typical floor height (2–6 m) and/or roof shape. Detailed buildings get new unit plans. `section` limits the change to one building section (0-based, see get_scenario); default all sections.',
+    'Change a building: number of floors (1–20), typical floor height (2–6 m), roof shape and/or floor stacking (set-back top floor, set-back or cantilevered upper floors, twist). Detailed buildings get new unit plans. `section` limits the change to one building section (0-based, see get_scenario); default all sections.',
   input_schema: {
     type: 'object',
     properties: {
@@ -397,6 +426,8 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
       floorHeight: { type: 'number', description: 'Typical floor height in m, 2–6.' },
       roof: roofJson,
       section: { type: 'integer', description: 'Only this building section (0-based).' },
+      plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Detailed buildings are divided again; basic buildings keep it for their type plans.' },
+      stack: { ...stackJson, description: `${stackJson.description} Replaces the building's whole stack; [] removes it. Detailed buildings keep their unit plans on unchanged floors; changed floors become massing without units.` },
     },
     required: ['buildingId'],
     additionalProperties: false,
@@ -407,11 +438,13 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
     if (i.floors) parts.push(de(t) ? `${i.floors} Geschosse` : `${i.floors} floors`);
     if (i.floorHeight) parts.push(de(t) ? `Geschosshöhe ${i.floorHeight} m` : `floor height ${i.floorHeight} m`);
     if (i.roof) parts.push(roofText(i.roof, t));
+    if (i.stack) parts.push(stackText(i.stack, t));
+    if (i.plasticity) parts.push(de(t) ? `Plastizität ${({ off: 'aus', light: 'leicht', strong: 'stark' } as const)[i.plasticity]}` : `plasticity ${i.plasticity}`);
     const where = i.section !== undefined ? (de(t) ? ` (Abschnitt ${i.section + 1})` : ` (section ${i.section + 1})`) : de(t) ? ' (alle Abschnitte)' : ' (all sections)';
     return (de(t) ? 'Gebäude ändern' : 'Change building') + where + ': ' + parts.join(', ');
   },
   async run(i, t) {
-    if (!i.floors && !i.floorHeight && !i.roof) throw new ToolError('Nothing to change: give floors, floorHeight or roof.');
+    if (!i.floors && !i.floorHeight && !i.roof && !i.stack && !i.plasticity) throw new ToolError('Nothing to change: give floors, floorHeight, roof, stack or plasticity.');
     const ev = currentEvaluation(t);
     const objects = objectsOf(ev);
     const idx = objects.findIndex((o) => o.id === i.buildingId && o.type === 'building');
@@ -420,6 +453,16 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
     if (b.properties?.isLocked) throw new ToolError('The building is locked.');
     const d = b.detailing;
     const roof = i.roof ? toRoof(i.roof) : undefined;
+    if (i.stack) {
+      b.properties = { ...(b.properties ?? {}) };
+      if (i.stack.length) b.properties.stack = i.stack;
+      else delete b.properties.stack;
+    }
+    if (i.plasticity) {
+      b.properties = { ...(b.properties ?? {}) };
+      if (i.plasticity === 'off') delete b.properties.plasticity;
+      else b.properties.plasticity = i.plasticity;
+    }
     const inSection = (k: number) => i.section === undefined || i.section === k;
     if (d.type === 'detailed') {
       d.blocks.forEach((bl: Obj, k: number) => {
@@ -431,7 +474,7 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
           else bl.roof = roof;
         }
       });
-      if (i.floors || i.floorHeight) {
+      if (i.floors || i.floorHeight || i.plasticity) {
         const regen = await engineFn('regenerateBuilding');
         const blocks = d.blocks.length ? d.blocks : [null];
         const res = (await regen({
@@ -439,7 +482,7 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
           building: b,
           blockPlanGenerationParamsList: blocks.map((_: unknown, k: number) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
           userProjectDefaults: fromJson(ev.config, {}),
-          options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: i.floors ? 'floors' : 'height' },
+          options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: i.floors ? 'floors' : i.floorHeight ? 'height' : 'plasticity' },
         })) as Obj;
         const nb = (res?.plotraObjects as Obj[] | undefined)?.find((o) => o.type === 'building');
         if (!res?.success || !nb) throw new ToolError(res?.messages?.[0]?.message ?? 'Could not regenerate the building.');
@@ -464,6 +507,63 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
   },
 };
 
+const createCustomBuilding: ToolSpec<typeof customBuildingInput> = {
+  name: 'create_custom_building',
+  kind: 'write',
+  description:
+    'Create ONE building of a given shape – for anything the generator does not make: towers and point houses of a given size, twisted towers, round or polygonal buildings, free outlines, stepped/terraced buildings, set-back top floors, cantilevers, exact sizes and positions. The server places it in the zone (default: zone centre, aligned with the zone; `towards` moves it to a side), checks that every floor stays inside the zone and does not overlap other buildings, and returns its GFA, floors, height, the scenario FAR and the Abstandsflächen of the new building. Errors explain what to change (smaller, move, rotate) – fix and call again. Line shapes (rectangle, lShape, uShape, ring) can get unit plans later; polygon/circle shapes stay massing.',
+  input_schema: customBuildingJson as unknown as BetaTool['input_schema'],
+  schema: customBuildingInput,
+  describe: (i, t) => {
+    const l = de(t) ? 'de' : 'en';
+    const s = i.shape as Obj;
+    const size = s.type === 'rectangle' ? `${s.length} × ${s.depth} m` : s.type === 'regularPolygon' || s.type === 'circle' ? `Ø ${s.diameter} m` : s.type === 'polygon' ? '' : `${s.length} × ${s.width} m`;
+    const kind = s.type === 'rectangle' && Math.max(s.length, s.depth) / Math.min(s.length, s.depth) < 1.6 ? 'tower' : s.type;
+    const parts = [`${SHAPE_NAMES[l][kind as keyof (typeof SHAPE_NAMES)['de']]} ${size}`.trim(), de(t) ? `${i.floors} Geschosse` : `${i.floors} floors`];
+    if (i.stack?.length) parts.push(stackText(i.stack, t));
+    if (i.replaceExisting) parts.push(de(t) ? 'ersetzt Gebäude im Weg' : 'replaces buildings in the way');
+    return (de(t) ? 'Gebäude anlegen: ' : 'Create building: ') + parts.join(', ');
+  },
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const fns: EngineFns = { stackParts: await engineFn('stackParts'), footprintOutline: await engineFn('footprintOutline') };
+    let res: ReturnType<typeof buildCustomBuilding>;
+    try {
+      res = buildCustomBuilding(i, objects, fns, () => uuid());
+    } catch (err) {
+      if (err instanceof CustomBuildingError) throw new ToolError(err.message);
+      throw err;
+    }
+    const next = [...objects.filter((o) => !res.removed.includes(o)), res.building];
+    const totals = (await engineFn<(b: Obj) => Obj>('buildingTotals'))(res.building);
+    let setbacks: Obj | undefined;
+    try {
+      const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
+      const r = check(next, { enabled: true });
+      const own = (r.areas as Obj[]).filter((a) => a.buildingId === res.building.id);
+      setbacks = { violations: own.filter((a) => !a.ok).length, issues: [...new Set(own.flatMap((a) => a.issues as string[]))], maxDepth: r1(Math.max(0, ...own.map((a) => a.depth))) };
+    } catch (err) {
+      console.warn('[api] agent: setback check failed', err);
+    }
+    await saveObjects(t, ev, next);
+    const stats = fromJson<Obj[]>(getEvaluation(t.ctx, ev.id)?.statistics ?? '[]', []);
+    const far = stats.find((s) => s.name === 'FLOOR_AREA_RATIO')?.value;
+    const height = (res.building.detailing.floors as Obj[]).reduce((s, f) => s + f.height, 0);
+    return {
+      ok: true,
+      building: summarize(res.building, siteCentre(next)),
+      gfa: Math.round(totals.gfa),
+      height: r1(height),
+      rotation: r1(res.building.transformation.rotation),
+      scenarioFAR: far,
+      removedBuildings: res.removed.map((o) => o.id),
+      setbacks,
+      notes: res.notes,
+    };
+  },
+};
+
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 const generateInput = z
   .object({
@@ -479,6 +579,7 @@ const generateInput = z
     parking: z
       .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
       .strict(),
+    plasticity: z.enum(['off', 'light', 'strong']).optional(),
   })
   .strict();
 const generateZone: ToolSpec<typeof generateInput> = {
@@ -497,6 +598,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       typologies: { type: 'array', items: { type: 'string', enum: ['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped'] }, description: 'Allowed building typologies; empty = all.' },
       roof: roofJson,
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
+      plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Default off.' },
       highPoint: {
         type: 'object',
         description: 'High point (Hochpunkt): one section gets exactly these floors (even if it exceeds the Abstandsflächen – then reported), the others keep the floor range. direction = where in the zone (compass; N = up on the map).',
@@ -552,6 +654,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       ...flags,
       ...(i.roof && i.roof.type !== 'flat' ? { roof: toRoof(i.roof) } : {}),
       setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
+      ...(i.plasticity && i.plasticity !== 'off' ? { plasticity: i.plasticity } : {}),
       ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction ? { accentDirection: i.highPoint.direction } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),
     };
@@ -709,7 +812,7 @@ function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) 
 
 /* ---------------- registry ---------------- */
 
-export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, createCustomBuilding, deleteObjects] as unknown as ToolSpec[];
 export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
 
 /** Tool definitions for the API (stable order → stable cache prefix). */

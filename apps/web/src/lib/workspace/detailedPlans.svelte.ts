@@ -311,7 +311,7 @@ class DetailedPlans {
     projectId: string,
     b: BuildingObject,
     effort: 'fast' | 'normal' = 'normal',
-    scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = [],
+    scenarioPrisms: { polygon: { x: number; y: number }[]; height: number; base?: number }[] = [],
     opts: { adopt?: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; userProjectDefaults?: unknown } = {}
   ) {
     this.wire();

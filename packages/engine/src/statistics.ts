@@ -9,6 +9,8 @@ import { parkingLayout } from './parking.js';
 import { planBlock } from './floorplan.js';
 import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geometry.js';
 import { GENERIC_ID, getFamily, getVariant } from './typologies.js';
+import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from './stack.js';
+import { fanMatches } from './fan.js';
 import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
 
 interface Totals {
@@ -84,6 +86,8 @@ export function detailedMeshes(b: Building): MeshData[] {
     const units = bl.typologyId === GENERIC_ID || !fam ? [] : getVariant(bl.typologyId, bl.variantId).units;
     const plan = planBlock({
       centerline: bl.centerline,
+      ...(bl.mitre ? { mitre: bl.mitre } : {}),
+      ...(bl.relief?.length ? { relief: bl.relief } : {}),
       width: bl.widths?.[0] ?? width,
       ...(bl.widths?.length ? { widths: bl.widths } : {}),
       typologyId: bl.typologyId,
@@ -108,12 +112,30 @@ export function detailedMeshes(b: Building): MeshData[] {
 export function buildingTotals(b: Building): Totals {
   const t = zero();
   const d = b.detailing;
+  const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
   if (d.type === 'detailed') {
-    addMeshes(t, detailedMeshes(b));
+    addMeshes(t, stackAdjustedMeshes(b, detailedMeshes(b), wall));
+    return t;
+  }
+  const fan = d.type === 'basic' && b.footprint.type === 'polygon' && fanMatches(d.fan, b.footprint.polygon) ? d.fan : undefined;
+  if (fan?.units.length && d.type === 'basic') {
+    // Vieleck-Punkthaus (Dok. 68 §5.3): Wohnungen je Wohngeschoss aus der Fächerteilung; veränderte Stapel-Geschosse ohne Wohnungen
+    const s = stackParts(b);
+    const aptFloors = d.floors.filter((f, k) => f.functionId === 'apartments' && (!s || s.rotation || !s.parts.some((p) => p.modified && k >= p.floorFrom && k <= p.floorTo))).length;
+    t.units += fan.units.length * aptFloors;
+    t.apartmentNia += fan.units.reduce((sum, u) => sum + u.netArea, 0) * aptFloors;
+  }
+  const st = stackedSimpleTotals(b, wall);
+  if (st) {
+    // Geschossstapel (Dok. 68): jedes Geschoss mit seinem Umriss
+    t.footprint = st.footprint;
+    t.gfa = st.gfa;
+    t.gia = st.gia;
+    t.nia = st.gfa * (d.type === 'basic' ? d.niaToGfaRatio : 0.79);
+    t.facade = st.facade;
     return t;
   }
   const { area, perimeter } = footprintArea(b);
-  const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
   if (d.type === 'basic') {
     const floors = d.floors.length;
     const height = d.floors.reduce((s, f) => s + f.height, 0);

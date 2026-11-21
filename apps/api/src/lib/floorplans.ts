@@ -8,6 +8,8 @@
  *   Abgebrochene Läufe (Sicherheitsbremse) werden nicht gespeichert.
  * - Aufträge liegen im Speicher (1 h nach Abschluss gelöscht); Ergebnisse überdauern über den Cache.
  */
+import { mitreWarp } from '@plotra/engine/mitre';
+import { reliefDTO } from '@plotra/engine/relief';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -156,6 +158,10 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface BlockJob {
   blockIndex: number;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): gerade Mittellinie und halbe Knickwinkel; der gesetzte Plan wird geschert */
+  mitre?: { line: [Pt, Pt]; start?: number; end?: number };
+  /** plastische Fassade (Dok. 68 §5.4): Sprünge des Abschnitts, der gesetzte Plan wird angepasst (engine reliefDTO) */
+  relief?: { line: [Pt, Pt]; width: number; jogs: { side: 1 | -1; u0: number; u1: number; d: number }[] };
   status: BlockStatus;
   reason?: string;
   /** schiefe Ecke: in gerade Teilstücke geteilt */
@@ -371,7 +377,7 @@ export class FloorplanService {
       ...(req.learned ? { learned: req.learned.settings } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}) };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}), ...mitreOf(req.building, blockIndex) };
       if (!this.plan(mod, b, settings)) return b;
       // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
       // die Warteschlange
@@ -489,7 +495,7 @@ export class FloorplanService {
       const key = hash.digest('hex');
       const hit = this.cacheGet(key);
       const skew = p.skew?.length ? { skew: p.skew } : {};
-      return hit ? { frame: p.frame, ...skew, key, plan: mod.placeDTO(hit, p.frame, p.skew) } : { input: p.input, frame: p.frame, ...skew, key };
+      return hit ? { frame: p.frame, ...skew, key, plan: placeMitred(mod, hit, p.frame, p.skew, b) } : { input: p.input, frame: p.frame, ...skew, key };
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
@@ -643,7 +649,7 @@ export class FloorplanService {
           // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
           const hit = this.cacheGet(part.key);
           if (hit) {
-            part.plan = mod.placeDTO(hit, part.frame, part.skew);
+            part.plan = placeMitred(mod, hit, part.frame, part.skew, b);
             continue;
           }
           const accept = mod.skewAcceptor?.(part.frame, part.skew);
@@ -672,7 +678,7 @@ export class FloorplanService {
               try {
                 const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
                 dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
-                const placed = mod.placeDTO(dto, part.frame, part.skew);
+                const placed = placeMitred(mod, dto, part.frame, part.skew, b);
                 const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
                 b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
                 job.progress.previewRev++;
@@ -690,7 +696,7 @@ export class FloorplanService {
           const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
           // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
           if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
-          part.plan = mod.placeDTO(plan, part.frame, part.skew);
+          part.plan = placeMitred(mod, plan, part.frame, part.skew, b);
           fresh = true;
         }
         if ((job.status as JobStatus) === 'cancelled') {
@@ -757,6 +763,45 @@ export class FloorplanService {
  * Punkthaus-Teilung (Windmühle): gerader Abschnitt mit genau einem Kern und vier Feldern, der Kern liegt innen – jede Kernecke
  * bleibt mindestens 2,5 m hinter der Längsfassade (Abstand zur Mittellinie ≤ halbe Tiefe − 2,5 m).
  */
+/** Gelenkdaten eines Blocks (gerade Mittellinie mit `mitre`, engine segmentation.ts) */
+function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre?: BlockJob['mitre']; relief?: BlockJob['relief'] } {
+  const bl = ((building.detailing as { blocks?: Record<string, any>[] } | undefined)?.blocks ?? [])[blockIndex];
+  const clr = bl?.centerline as Pt[] | undefined;
+  const jogs = bl?.relief as { side: 1 | -1; u0: number; u1: number; d: number }[] | undefined;
+  const width = Number(bl?.widths?.[0] ?? (building.footprint as { width?: number } | undefined)?.width ?? 0);
+  const relief = jogs?.length && clr?.length === 2 && width > 0 ? { relief: { line: [clr[0]!, clr[1]!] as [Pt, Pt], width, jogs } } : {};
+  const m = bl?.mitre as { start?: number; end?: number } | undefined;
+  const cl = bl?.centerline as Pt[] | undefined;
+  if (!m || !cl || cl.length !== 2 || !(Math.abs(m.start ?? 0) > 1e-6 || Math.abs(m.end ?? 0) > 1e-6)) return relief;
+  return { ...relief, mitre: { line: [cl[0]!, cl[1]!], ...(m.start !== undefined ? { start: m.start } : {}), ...(m.end !== undefined ? { end: m.end } : {}) } };
+}
+
+/** Plan setzen und am Gelenk scheren: jeder Punkt {x, y} des gesetzten Plans (Gebäudekoordinaten) geht durch mitreWarp */
+function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unknown[] | undefined, b: BlockJob): T {
+  const placed0 = mod.placeDTO(dto, frame, skew);
+  // plastische Fassade: Sprünge nach dem Setzen (und nach der Gelenk-Scherung, die die Enden betrifft – Sprünge halten Abstand dazu)
+  const placed = b.relief ? reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  if (!b.mitre) return placed;
+  const f = mitreWarp(b.mitre.line[0], b.mitre.line[1], b.mitre);
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.x === 'number' && typeof o.y === 'number' && Object.keys(o).every((k) => k === 'x' || k === 'y' || k === 'z')) {
+        const q = f({ x: o.x, y: o.y });
+        return { ...o, x: q.x, y: q.y };
+      }
+      const out: Record<string, unknown> = {};
+      // Bauteilmodell: lokale Punkte über den affinen Rahmen {o, ox, oy} – der Rahmen darf nicht geschert werden (das Modell bliebe
+      // sonst verzerrt); das Modell bleibt am Gelenk rechteckig
+      for (const [k, x] of Object.entries(o)) out[k] = k === 'frame' ? x : walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(placed) as T;
+}
+
 function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
   const t = geom['teilung'] as { cores?: { rect?: { x: number; y: number }[] }[]; fields?: unknown[] } | undefined;
   const cl = geom.centerline;

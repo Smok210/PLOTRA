@@ -59,6 +59,8 @@
     rename_scenario: 'Rename the scenario',
     update_building: 'Change the building',
     generate_zone: 'Generate buildings on the zone',
+    section_to_tower: 'Turn a section into a point house',
+    create_custom_building: 'Create a building',
     delete_objects: 'Delete objects'
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));

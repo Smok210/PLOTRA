@@ -74,6 +74,10 @@ export interface Block {
   zOffset: number;
   floorFunctionIds: string[];
   roof?: Roof;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): halber Knickwinkel am Anfang/Ende (Grad), Übergangsfeld mitre.ts */
+  mitre?: { start?: number; end?: number };
+  /** Vor-/Rücksprünge der plastischen Fassade (Dok. 68 §5.4, relief.ts): Seite, Spanne längs der Mittellinie, Versatz */
+  relief?: { side: 1 | -1; u0: number; u1: number; d: number }[];
   /**
    * Sides of the block covered by an abutting building part up to that many storeys (point tower next to a
    * lower wing) – those storeys get a plan whose units all keep a free facade. Sides in strip terms: x0 = start, x1 =
@@ -135,6 +139,8 @@ export interface BasicDetailing {
   floors: { height: number; functionId: string }[];
   niaToGfaRatio: number;
   roof?: Roof;
+  /** Fächerteilung eines Vieleck-Punkthauses (Dok. 68 §5.3, fan.ts): Kern und Wohnungen je Regelgeschoss, lokale Koordinaten */
+  fan?: import('./fan.js').FanDivision;
 }
 
 /** Detail line types: floor slabs, unit/shaft walls, block separations and outlines. */
@@ -170,6 +176,10 @@ export interface TargetUnitDistribution {
 export interface ObjectBaseProperties {
   isLocked: boolean;
   isVisible: boolean;
+  /** Geschossstapel (Dok. 68): Operationen für Geschosse mit eigenem Umriss, nur Gebäude (stack.ts) */
+  stack?: import('./stack.js').StackOp[];
+  /** Plastische Fassade (Dok. 68 §5.4): aus | leicht | stark, nur Gebäude (relief.ts) */
+  plasticity?: import('./relief.js').Plasticity;
 }
 
 export interface Building {
@@ -310,6 +320,8 @@ export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundPa
 export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
 
 export interface GenerateOnParcelInputs {
+  /** Plastische Fassade der erzeugten Gebäude (Dok. 68 §5.4): aus | leicht | stark; fehlt = aus */
+  plasticity?: import('./relief.js').Plasticity;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

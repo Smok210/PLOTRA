@@ -2,6 +2,10 @@
  * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
  * createDetailedBuilding, createStreetNetwork.
  */
+import { polygonToLine } from './polygonLine.js';
+import { fanDivision } from './fan.js';
+import { DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
+import { plasticityOf, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
@@ -69,6 +73,7 @@ import type {
   Parking,
   ParkingType,
   PolylineFootprint,
+  Footprint,
   RegenerateBuildingRequest,
   StreetNetworkRequest,
   StreetNetworkResult,
@@ -1236,10 +1241,12 @@ function generateZone(
   const gfaNow = () => blockFloors.reduce((s, fl, i) => s + fl.reduce((t, f, k) => t + f * sectionArea(i, k), 0), 0);
   // floor area before the high point: with Abstandsflächen the fitted section storeys, else the building storeys
   const gfaBefore = rules.enabled || gradientApplied ? best.gfa : best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
-  const assembleAll = (): AssembledBuilding[] => {
+  const plast = plasticityOf(inputs.plasticity);
+  const assembleAll = (level: Plasticity = plast, only?: ReadonlySet<number>): AssembledBuilding[] => {
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
+        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
@@ -1257,6 +1264,20 @@ function generateZone(
     );
   };
   let assembled = assembleAll();
+  if (plast !== 'off' && rules.enabled) {
+    // Sprünge dürfen keine neuen Abstandsflächen-Verstöße erzeugen: Gebäude, die mit Sprüngen schlechter dastehen, bleiben glatt
+    const violations = (as: AssembledBuilding[]) => {
+      const r = checkSetbacks(as.map((a) => buildingSolid(a.building)!).filter(Boolean), plotW, rules, 0.5, existingW);
+      const m = new Map<string, number>();
+      for (const a of r.areas) if (!a.ok) m.set(a.buildingId, (m.get(a.buildingId) ?? 0) + 1);
+      return m;
+    };
+    const withRelief = violations(assembled);
+    const plain = assembleAll('off');
+    const without = violations(plain);
+    const keep = new Set(best.buildings.map((_, i) => i).filter((i) => (withRelief.get(ids[i]!) ?? 0) <= (without.get(ids[i]!) ?? 0)));
+    if (keep.size < best.buildings.length) assembled = keep.size ? assembleAll(plast, keep) : plain;
+  }
   if ((staggered || accents.length || gradientApplied) && rules.enabled) {
     // staggered sections may be taller than the checked layout: re-check the Abstandsflächen with the real section
     // heights and lower the raised sections of violating buildings until the result is not worse than before
@@ -1982,11 +2003,33 @@ function relayoutBuilding(
 
 /** /compute/regenerate-building */
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
-  const b = req.building;
+  let b = req.building;
   const global = resolveGlobalInputs(req.userProjectDefaults);
   const opts = req.options ?? {};
   const cp = opts.changedParameter;
-  const fp = (opts.editedFootprint ?? b.footprint) as PolylineFootprint;
+  let fpIn = (opts.editedFootprint ?? b.footprint) as Footprint;
+  if (fpIn?.type === 'polygon') {
+    // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)
+    const conv = polygonToLine(fpIn.polygon);
+    if (!conv) {
+      // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
+      const fan = fanDivision(fpIn.polygon, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution);
+      if (fan) {
+        const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
+        const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
+        const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
+        return { plotraObjects: [nb], messages: [{ message: `Point house with a fan division: ${fan.units.length} units per floor around a central core (no floor plans for fan divisions yet).` }], success: true };
+      }
+      return {
+        plotraObjects: [b],
+        messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],
+        success: false,
+      };
+    }
+    b = { ...b, footprint: conv.footprint };
+    fpIn = conv.footprint;
+  }
+  const fp = fpIn as PolylineFootprint;
   if (!fp || fp.type !== 'polyline') {
     return { plotraObjects: [b], messages: [{ message: 'Only polyline buildings can be regenerated.' }], success: false };
   }
@@ -2101,6 +2144,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return {
         centerline: bl.centerline.map((q) => ({ x: q.x, y: q.y })),
         ...(bl.widths?.length ? { widths: bl.widths.slice() } : {}),
+        ...(bl.mitre ? { mitre: { ...bl.mitre } } : {}),
         typologyId: bl.typologyId,
         // Teilung mit Vorgabe des Nutzers (Dok. 52 E5): Typologie und Variante bleiben, die Teilung wird unten übernommen
         variantId: cp === 'unit_mix' && !bl.teilung?.user ? undefined : bl.variantId,

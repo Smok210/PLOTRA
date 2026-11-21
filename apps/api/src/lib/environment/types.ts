@@ -154,7 +154,8 @@ export interface EnvQuery {
    * des Szenarios): die Blöcke des geplanten Gebäudes mit Gehrung, dazu die Prismen der übrigen Szenario-Gebäude, die die
    * App mitsendet (wie die Sonnenanalyse der App)
    */
-  own: { polygon: Point2[]; height: number }[];
+  /** `base`: Unterkante über Gelände (Geschossstapel, Auskragung – Dok. 68); fehlt = 0 */
+  own: { polygon: Point2[]; height: number; base?: number }[];
 }
 
 /** Abhängigkeiten der Anbieter (in Tests ersetzt: nie Live-Dienste in Tests) */

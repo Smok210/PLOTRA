@@ -107,7 +107,7 @@ export async function sunForFacades(q: EnvQuery, _deps: EnvDeps): Promise<Provid
     return { sources: [source], notes_de: ['Besonnung: weder Umgebungsgebäude noch eigene Baukörper – im Grundriss gilt die Näherung je Himmelsrichtung (EV-13).'] };
   }
   const probes: FacadeProbe[] = q.facades.map((f) => ({ a: f.a, b: f.b, outward: f.outward, heights: floorLevels(f).map((z) => z + SUN_WINDOW_Z_M) }));
-  const prisms = [...q.context.map((c) => ({ polygon: c.polygon, height: c.height })), ...q.own.map((c) => ({ polygon: c.polygon, height: c.height, scenario: true }))];
+  const prisms = [...q.context.map((c) => ({ polygon: c.polygon, height: c.height })), ...q.own.map((c) => ({ polygon: c.polygon, height: c.height, ...(c.base ? { base: c.base } : {}), scenario: true }))];
   const t0 = Date.now();
   const rows = facadeSun(probes, prisms, { lat: q.ref[1], lon: q.ref[0] });
   const ms = Date.now() - t0;
