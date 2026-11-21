@@ -1,17 +1,21 @@
 /**
- * Plastische Fassade (Dok. 68 §5.4, Stufe 5): Vor- und Rücksprünge an Wohnungsgrenzen eines geraden Abschnitts.
+ * Plastische Fassade (Dok. 68 §5.4, Stufe 5): Vorsprünge eines geraden Spänner-Abschnitts aus seiner Typologie.
  *
- * Messung SD v3 (Dok. 68 §3.5): 82 % der Pläne haben Versprünge, Tiefe Median 1,41 m (meist 0,5–2 m), etwa ein Sprung je 25 m
- * (p90: je 11 m); 13 % liegen an Wohnungsgrenzen, Freisitze bevorzugt in der Nische. Die Engine kennt nur die Teilung (Wohnungen),
- * nicht die Räume – deshalb springen ganze Wohnungen:
- * - `light`: je Abschnitt eine Wohnung in der Mitte 0,9 m vor, die Seite wechselt von Abschnitt zu Abschnitt (≈ 1 Sprung je 20–25 m);
- * - `strong`: zusätzlich auf der anderen Seite eine Wohnung 1,0 m zurück (Nische für den Freisitz), ≈ 1 Sprung je 10 m.
- * Nie an Giebeln, Ecken, Gelenk-Übergängen, Laubengängen; eine Wohnung ändert sich höchstens um 10 % (Mix ±10 %). Vorsprünge
- * bleiben ≤ 1,5 m tief und ≤ ⅓ der Fassade – damit Vorbauten nach § 6 Abs. 6 Nr. 2 MBO (Schalter in der App, Dok. 68 §12).
+ * Regel (Nutzer 21.11.2026): Die Wohnungsgrenzen bleiben führend, ausgerückt werden nur
+ * - der **Treppenkern** an seiner Fassade (schmales senkrechtes Band, genau so breit wie der Kern) und
+ * - die **Mittelwohnung** – die Wohnung, die nur an einer Längsseite liegt, dem Kern gegenüber (Dreispänner, Vierspänner).
+ * Kern und Mittelwohnung liegen an gegenüberliegenden Fassaden, die Sprünge wechseln also von selbst die Seite.
+ * - `light`: Kern ausrücken; liegt kein Kern an der Fassade, die Mittelwohnung;
+ * - `strong`: Kern und Mittelwohnung.
+ * Keine Rücksprünge mehr. Nie an Giebeln, Ecken, Gelenk-Übergängen, Laubengängen; die Mittelwohnung ändert sich höchstens um 10 %
+ * (Mix ±10 %). Vorsprünge bleiben ≤ 1,5 m tief; der Kern bleibt je Fassadenseite ≤ ⅓ der Länge (Vorbau nach § 6 Abs. 6 Nr. 2 MBO),
+ * die Mittelwohnung ≤ ½ (breiter wäre sie kein Erker mehr).
+ * Messung SD v3 (Dok. 68 §3.5): Versprünge in 82 % der Pläne, Tiefe Median 1,41 m, etwa ein Sprung je 25 m.
  *
  * Geometrie: Lokale Koordinaten u längs c0→c1, v quer (links positiv), halbe Tiefe h. Ein Sprung {side, u0, u1, d} verschiebt
- * alles ab der Innenseite der Außenwand (|v| ≥ h − 0,6 m auf dieser Seite) zwischen u0 und u1 um d nach außen (d < 0: zurück).
- * Räume an der Fassade werden um d tiefer bzw. flacher, Fenster, Freisitze und Außenwand wandern mit.
+ * alles ab der Innenseite der Außenwand (|v| ≥ h − 0,6 m auf dieser Seite) zwischen u0 und u1 um d nach außen. Räume an der Fassade
+ * werden um d tiefer, Fenster, Freisitze und Außenwand wandern mit; Treppe und Aufzug eines ausgerückten Kerns bleiben stehen
+ * (`kind: 'core'`), das Treppenhaus wird nur vor der Treppe tiefer.
  */
 import { add, dist, dot, mul, norm, sub, type V } from './geometry.js';
 import type { LineData, MeshData } from './types.js';
@@ -25,12 +29,18 @@ export interface Relief {
   u1: number;
   /** Versatz nach außen (m), negativ = Rücksprung */
   d: number;
+  /** was ausrückt: Treppenkern oder Wohnung (fehlt bei älteren Gebäuden = Wohnung) */
+  kind?: 'core' | 'unit';
 }
 
 /** Band ab Fassade, das mit dem Sprung wandert (Außenwand + Innenputz) */
 export const RELIEF_FACADE_BAND = 0.6;
-export const RELIEF_OUT = { light: 0.9, strong: 1.2 } as const;
-export const RELIEF_IN = 1.0;
+/** Kern: leicht ausrücken (schmales Band) */
+export const RELIEF_CORE = 0.5;
+/** Mittelwohnung: kleiner Erker, durch die 10-%-Grenze ggf. flacher */
+export const RELIEF_MID = 0.9;
+/** kürzere Sprünge entfallen (wirken als Fehler, nicht als Plastizität) */
+const RELIEF_MIN = 0.3;
 
 export const plasticityOf = (p: unknown): Plasticity => (p === 'light' || p === 'strong' ? p : 'off');
 
@@ -47,75 +57,81 @@ const frameOf = (c0: V, c1: V): Frame => {
 const local = (f: Frame, p: V) => ({ u: dot(sub(p, f.c0), f.d), v: dot(sub(p, f.c0), f.n) });
 
 /**
- * Sprünge eines geraden Abschnitts aus seiner Teilung. `fields` = Wohnungen mit Kacheln (gebäude-lokal, wie `centerline`).
- * `keepOff` = Abstand zu den Enden (Giebel, Gelenk-Übergang), `alternate` = Seite des Vorsprungs (Abschnittsindex gerade/ungerade).
+ * Sprünge eines geraden Abschnitts aus seiner Teilung. `fields` = Wohnungen mit Kacheln, `cores` = Kern-Rechtecke (gebäude-lokal,
+ * wie `centerline`). `keepOff` = Abstand zu den Enden (Giebel, Gelenk-Übergang).
  */
 export function planRelief(input: {
   centerline: V[];
   width: number;
   fields: { rects: V[][]; nominalAreaM2?: number }[];
+  cores?: V[][];
   level: Plasticity;
-  blockIndex: number;
+  /** nicht mehr ausgewertet (früher: Seitenwechsel nach Abschnittsindex) */
+  blockIndex?: number;
   keepOff?: { start: number; end: number };
 }): Relief[] {
   const { centerline: cl, width, level } = input;
   if (level === 'off' || cl.length !== 2 || !input.fields.length) return [];
   const f = frameOf(cl[0]!, cl[1]!);
   const h = width / 2;
-  // Abstand zu Giebeln und Gelenk-Übergängen; an einer Trennwand zum Nachbarabschnitt darf der Sprung auf der Wand liegen
   const ks = input.keepOff?.start ?? 1.5;
   const ke = input.keepOff?.end ?? 1.5;
-  // Wohnungen je Seite: Spanne längs der Fassade, Fläche
-  const units: { side: 1 | -1; u0: number; u1: number; area: number }[] = [];
-  for (const fd of input.fields) {
+  const inside = (u0: number, u1: number) => u0 >= ks - 1e-6 && u1 <= f.L - ke + 1e-6;
+  // Wohnungen: Spanne je Fassadenseite
+  const units = input.fields.map((fd) => {
     const pts = fd.rects.flat().map((p) => local(f, p));
-    if (!pts.length) continue;
     const area = fd.rects.reduce((s, r) => s + polyArea(r), 0);
+    const spans: { side: 1 | -1; u0: number; u1: number }[] = [];
     for (const side of [1, -1] as const) {
       const onSide = pts.filter((p) => p.v * side > h - 1.5);
       if (onSide.length < 2) continue;
-      let u0 = Math.min(...onSide.map((p) => p.u));
-      let u1 = Math.max(...onSide.map((p) => p.u));
-      // Reste bis zur Trennwand (Außenwandstärke) auf das Abschnittsende einrasten
-      if (u0 < 0.6) u0 = 0;
-      if (u1 > f.L - 0.6) u1 = f.L;
-      if (u1 - u0 < 3.5) continue;
-      units.push({ side, u0, u1, area });
+      const u0 = Math.min(...onSide.map((p) => p.u));
+      const u1 = Math.max(...onSide.map((p) => p.u));
+      if (u1 - u0 >= 3.5) spans.push({ side, u0, u1 });
     }
-  }
-  const pick = (side: 1 | -1): (typeof units)[number] | null => {
-    const mid = f.L / 2;
-    // höchstens 0,6 der Abschnittslänge und 10 m: die Seite wechselt von Abschnitt zu Abschnitt, je Fassadenseite springt also höchstens
-    // jeder zweite Abschnitt vor – das Drittel der Außenwand (§ 6 Abs. 6 Nr. 2) bleibt gewahrt
-    const ok = units.filter((x) => x.side === side && x.u0 >= ks && x.u1 <= f.L - ke && x.u1 - x.u0 <= 0.6 * f.L + 1e-6 && x.u1 - x.u0 <= 10);
-    if (!ok.length) return null;
-    return ok.reduce((b, x) => (Math.abs((x.u0 + x.u1) / 2 - mid) < Math.abs((b.u0 + b.u1) / 2 - mid) ? x : b));
-  };
-  // Tiefe so begrenzen, dass die Wohnung höchstens 10 % gewinnt bzw. verliert (Mix ±10 %, Teilungskonzept)
-  const clampD = (x: (typeof units)[number], d: number): number => {
-    const w = x.u1 - x.u0;
-    const max = x.area > 0 ? (0.1 * x.area) / w : Math.abs(d);
-    const dd = Math.sign(d) * Math.min(Math.abs(d), max);
-    return Math.abs(dd) >= 0.5 ? Math.round(dd * 100) / 100 : 0;
-  };
+    return { area, spans };
+  });
+  // Kerne an einer Fassade: Seite, an der das Kern-Rechteck die Außenwand berührt
+  const cores = (input.cores ?? []).flatMap((rect) => {
+    const pts = rect.map((p) => local(f, p));
+    if (pts.length < 3) return [];
+    const u0 = Math.min(...pts.map((p) => p.u));
+    const u1 = Math.max(...pts.map((p) => p.u));
+    const out: { side: 1 | -1; u0: number; u1: number }[] = [];
+    for (const side of [1, -1] as const) if (Math.max(...pts.map((p) => p.v * side)) > h - 1.0) out.push({ side, u0, u1 });
+    // ein Kern, der die ganze Tiefe einnimmt, hat keine Gegenseite für die Mittelwohnung – er rückt nicht aus
+    return out.length === 1 ? out : [];
+  });
   const out: Relief[] = [];
-  // Vorsprung auf der Seite des Abschnittsindex; liegt dort keine geeignete Wohnung, auf der anderen Seite
-  let outSide: 1 | -1 = input.blockIndex % 2 === 0 ? 1 : -1;
-  let a = pick(outSide);
-  if (!a) {
-    outSide = -outSide as 1 | -1;
-    a = pick(outSide);
-  }
-  if (a) {
-    const d = clampD(a, RELIEF_OUT[level]);
-    if (d) out.push({ side: outSide, u0: r2(a.u0), u1: r2(a.u1), d });
-  }
-  if (level === 'strong') {
-    const inSide = -outSide as 1 | -1;
-    const b = pick(inSide);
-    if (b) {
-      const d = clampD(b, -RELIEF_IN);
-      if (d) out.push({ side: inSide, u0: r2(b.u0), u1: r2(b.u1), d });
+  const used = { 1: 0, [-1]: 0 } as Record<1 | -1, number>;
+  // je Fassadenseite höchstens ⅓ der Länge (Vorbau nach § 6 Abs. 6 Nr. 2); die Mittelwohnung darf bis zur Hälfte – breiter ist sie
+  // kein Erker mehr. Was über ⅓ hinausgeht, zählt bei den Abstandsflächen voll (der Generator lässt solche Gebäude glatt, wenn es
+  // dadurch mehr Verstöße gäbe)
+  const fits = (side: 1 | -1, u0: number, u1: number, share = 1 / 3) => used[side] + (u1 - u0) <= f.L * share + 1e-6;
+  const push = (side: 1 | -1, u0: number, u1: number, d: number, kind: 'core' | 'unit') => {
+    used[side] += u1 - u0;
+    out.push({ side, u0: r2(u0), u1: r2(u1), d: r2(d), kind });
+  };
+  // Kern
+  for (const c of cores) if (c.u1 - c.u0 >= 2 && inside(c.u0, c.u1) && fits(c.side, c.u0, c.u1)) push(c.side, c.u0, c.u1, RELIEF_CORE, 'core');
+  const coreOut = out.length > 0;
+  // Mittelwohnung: nur an einer Längsseite; dem Kern gegenüber (größte Überdeckung mit dem Kern), ohne Kern die mittigste
+  if (level === 'strong' || !coreOut) {
+    const singles = units.filter((x) => x.spans.length === 1).map((x) => ({ ...x.spans[0]!, area: x.area }));
+    const ok = singles.filter((x) => inside(x.u0, x.u1));
+    const overlap = (x: (typeof ok)[number]) =>
+      Math.max(0, ...cores.filter((c) => c.side === -x.side).map((c) => Math.min(x.u1, c.u1) - Math.max(x.u0, c.u0)));
+    const mids = cores.length
+      ? ok.filter((x) => overlap(x) > 0.5)
+      : ok.length
+        ? [ok.reduce((b, x) => (Math.abs((x.u0 + x.u1) / 2 - f.L / 2) < Math.abs((b.u0 + b.u1) / 2 - f.L / 2) ? x : b))]
+        : [];
+    for (const m of mids) {
+      if (!fits(m.side, m.u0, m.u1, 1 / 2)) continue;
+      // höchstens 10 % mehr Fläche (Mix ±10 %, Teilungskonzept)
+      const w = m.u1 - m.u0;
+      const d = Math.min(RELIEF_MID, m.area > 0 ? (0.1 * m.area) / w : RELIEF_MID);
+      if (d >= RELIEF_MIN) push(m.side, m.u0, m.u1, d, 'unit');
     }
   }
   return out;
@@ -288,6 +304,13 @@ export function reliefDTO<T>(dto: T, c0: V, c1: V, width: number, relief: readon
   if (!relief.length) return dto;
   const f = frameOf(c0, c1);
   const h = width / 2;
+  // Treppe, Aufzug und Treppensymbol bleiben beim ausgerückten Kern stehen (nur Wand und Fenster wandern)
+  const noCore = relief.some((r) => r.kind === 'core') ? walker(f, h, relief.filter((r) => r.kind !== 'core'), null) : null;
+  return walker(f, h, relief, noCore)(dto, '', false) as T;
+}
+
+type Walk = (v: unknown, key: string, parentPoly: boolean) => unknown;
+function walker(f: Frame, h: number, relief: readonly Relief[], noCore: Walk | null): Walk {
   const inBand = (v: number, side: number) => v * side >= h - RELIEF_FACADE_BAND;
   const shift = (p: P2): P2 => {
     const q = reliefShift(f, h, relief, p);
@@ -364,7 +387,10 @@ export function reliefDTO<T>(dto: T, c0: V, c1: V, width: number, relief: readon
       const o = v as Record<string, unknown>;
       const out: Record<string, unknown> = {};
       const poly = o.k === 'poly';
-      for (const [k, x] of Object.entries(o)) out[k] = k === 'model' || k === 'frame' ? x : walk(x, k, k === 'p' && poly);
+      const sub = noCore && o.s === 'core' ? noCore : walk;
+      for (const [k, x] of Object.entries(o)) {
+        out[k] = k === 'model' || k === 'frame' ? x : noCore && (k === 'stair' || k === 'lift') ? noCore(x, k, false) : sub(x, k, k === 'p' && poly);
+      }
       // Flächen folgen dem Polygon (Räume, Freisitze, Wohnungen)
       if (Array.isArray(o.polygon) && Array.isArray(out.polygon)) {
         const a0 = area(o.polygon as P2[]);
@@ -378,5 +404,5 @@ export function reliefDTO<T>(dto: T, c0: V, c1: V, width: number, relief: readon
     return v;
   };
   // an der Sprungstelle selbst (u = u0/u1) bleibt alles stehen; Fenster/Türen als Punktpaare wandern mit ihrer Wohnung
-  return walk(dto, '', false) as T;
+  return walk;
 }
