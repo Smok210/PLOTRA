@@ -1,5 +1,7 @@
 <script lang="ts">
   import ParkingPanel from './ParkingPanel.svelte';
+  import VegetationSettings from './VegetationSettings.svelte';
+  import { parkSettings, parkTrees, rowSettings, rowTrees, treeSettings, vegetationObstacles, type ParkSettings, type RowSettings, type TreeSettings } from '../../lib/workspace/vegetation';
   import PanelHeader from './PanelHeader.svelte';
   import BuildingPanel from './BuildingPanel.svelte';
   import Button from '../../components/ui/Button.svelte';
@@ -12,7 +14,7 @@
   import TextInput from '../../components/ui/TextInput.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { footprintPolygon, polygonArea } from '../../lib/util/geo';
+  import { footprintPolygon, polygonArea, polylineLength } from '../../lib/util/geo';
   import { formatNumber, isSanitizedName } from '../../lib/util/math';
   import type { PlotraObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
@@ -40,7 +42,8 @@
     }, 0);
   });
   const o = $derived(ws.selected);
-  const area = $derived(o && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
+  const area = $derived(o && o.type !== 'treeRow' && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
+  const rowLength = $derived(o?.type === 'treeRow' && o.footprint.type === 'polyline' ? polylineLength(o.footprint.points) : 0);
 
   function toggle(key: 'isLocked' | 'isVisible') {
     if (!o) return;
@@ -64,7 +67,33 @@
     }
     setProp('name', nameDraft.trim());
   }
-  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'park' : o.type === 'imageOverlay' ? 'image' : 'tree');
+  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'veg-park' : o.type === 'treeRow' ? 'veg-row' : o.type === 'tree' ? 'veg-tree' : o.type === 'imageOverlay' ? 'image' : 'tree');
+  // Vegetation: Anzahl Bäume (Park hängt an Gebäuden/Straßen/Stellplätzen, die ihn verdrängen)
+  const treeCount = $derived(!o ? 0 : o.type === 'park' ? parkTrees(o, vegetationObstacles(ws.objects)).length : o.type === 'treeRow' ? rowTrees(o).length : 0);
+  function setPark(p: Partial<ParkSettings>) {
+    const map: Record<string, string> = { spacing: 'treeSpacing', height: 'treeHeight', variation: 'heightVariation', edge: 'edgeDistance', seed: 'seed' };
+    for (const [k, v] of Object.entries(p)) setProp(map[k], v);
+  }
+  function setRow(p: Partial<RowSettings>) {
+    if (!o || o.type !== 'treeRow') return;
+    const props: Record<string, unknown> = {};
+    if (p.spacing !== undefined) props.treeSpacing = p.spacing;
+    if (p.height !== undefined) props.treeHeight = p.height;
+    // die Breite der Reihe (Auswahlband, Lageplan) folgt der Krone
+    const width = p.height !== undefined ? Math.max(2, +(p.height * 0.6).toFixed(1)) : o.footprint.width;
+    ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, width }, properties: { ...x.properties, ...props } }) as PlotraObject);
+  }
+  function setTree(p: Partial<TreeSettings>) {
+    if (!o || o.type !== 'tree') return;
+    const props: Record<string, unknown> = {};
+    if (p.height !== undefined) {
+      props.treeHeight = p.height;
+      // Krone wächst mit, solange sie nicht eigens eingestellt wurde
+      if (o.properties.crownDiameter === undefined) props.crownDiameter = Math.max(1.5, +(p.height * 0.6).toFixed(1));
+    }
+    if (p.crown !== undefined) props.crownDiameter = p.crown;
+    ws.update(o.id, (x) => ({ ...x, properties: { ...x.properties, ...props } }) as PlotraObject);
+  }
 </script>
 
 {#if o}
@@ -94,6 +123,7 @@
         <TextInput label={t('Name')} bind:value={nameDraft} onblur={commitName} onkeydown={(e) => e.key === 'Enter' && commitName()} error={nameError} disabled={ws.readOnly} />
       {/if}
       {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
+      {#if rowLength}<div class="kv"><span>{t('Length')}</span><strong>{formatNumber(rowLength, 1)} m</strong></div>{/if}
       {#if o.type === 'parking'}
         <Select
           label={t('Parking type')}
@@ -108,6 +138,13 @@
           ]}
         />
         <ParkingPanel parking={o} />
+      {:else if o.type === 'park'}
+        <VegetationSettings kind="park" value={parkSettings(o)} count={treeCount} disabled={ws.readOnly || o.properties.isLocked} onchange={setPark} />
+      {:else if o.type === 'treeRow'}
+        <VegetationSettings kind="row" value={rowSettings(o)} count={treeCount} disabled={ws.readOnly || o.properties.isLocked} onchange={setRow} />
+      {:else if o.type === 'tree'}
+        <VegetationSettings kind="tree" value={treeSettings(o)} disabled={ws.readOnly || o.properties.isLocked} onchange={setTree} />
+        {#if !o.properties.planted}<p class="muted small">{t('Placed by the generator. It is replaced when the zone is generated again.')}</p>{/if}
       {:else if o.type === 'road' && o.footprint.type === 'polyline'}
         <Slider
           label={t('Road width')}

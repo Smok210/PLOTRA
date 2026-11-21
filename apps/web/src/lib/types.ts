@@ -160,7 +160,17 @@ export interface TreeObject {
   id: string;
   type: 'tree';
   transformation: Transformation2D;
-  properties: BaseProperties;
+  /** planted: vom Nutzer gesetzt (Vegetation → Einzelbaum), sonst vom Generator; treeHeight/crownDiameter in m */
+  properties: BaseProperties & { planted?: boolean; treeHeight?: number; crownDiameter?: number };
+}
+
+/** Baumreihe (Vegetation, 21.11.2026): Bäume im festen Abstand entlang einer Linie */
+export interface TreeRowObject {
+  id: string;
+  type: 'treeRow';
+  footprint: PolylineFootprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & { name: string; treeSpacing?: number; treeHeight?: number };
 }
 
 export interface RoadObject {
@@ -176,7 +186,8 @@ export interface ParkObject {
   type: 'park';
   footprint: PolygonFootprint;
   transformation: Transformation2D;
-  properties: BaseProperties & { name: string };
+  /** Bäume zufällig verteilt (lib/workspace/vegetation.ts); treeSpacing 0 = Rasen ohne Bäume */
+  properties: BaseProperties & { name: string; treeSpacing?: number; treeHeight?: number; heightVariation?: number; edgeDistance?: number; seed?: number };
 }
 
 export interface GenericObject {
@@ -187,7 +198,7 @@ export interface GenericObject {
   properties: BaseProperties;
 }
 
-export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | RoadObject | ParkObject | GenericObject;
+export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | GenericObject;
 
 export interface BlockPlanConfig {
   outerWallThickness: number;

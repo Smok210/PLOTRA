@@ -13,6 +13,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
+import { scenarioTrees, type PlacedTree } from '../workspace/vegetation';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
@@ -64,8 +65,8 @@ export const COLORS = {
   /** ground parking surface */
   asphalt: 0x5c706c,
   road: 0x2a4a45,
-  park: 0xbfddd3,
-  parkLine: 0x8fc4b5,
+  park: 0xcfe2c3,
+  parkLine: 0x6fa27c,
   /** Fang- und Ausrichtungshilfen: ein UI-Zustand, also Violett (17.11.; vorher Rot, das nur für Fehler steht) */
   guide: 0x5b4ba3,
   /**
@@ -1678,7 +1679,7 @@ export class SceneView {
     return ((h >>> 0) / 0xffffffff) * Math.PI * 2;
   }
 
-  private treeInstances(list: { pos: Point2; h: number; crown?: number; id?: string; ghost?: boolean }[], category: string): THREE.Group {
+  private treeInstances(list: { pos: Point2; h: number; crown?: number; id?: string; ghost?: boolean }[], category: string, hl?: { selectedId?: string | null; hoverId?: string | null; seed?: (i: number) => string }): THREE.Group {
     const g = new THREE.Group();
     const { crown, trunk } = SceneView.getTreeModel();
     const ci = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: 0xffffff }), list.length);
@@ -1688,14 +1689,18 @@ export class SceneView {
     const up = new THREE.Vector3(0, 1, 0);
     const base = new THREE.Color(COLORS.tree);
     const ghost = new THREE.Color(0xd5e3d6);
+    // Auswahl/Hover als Violettschimmer (UI-Zustandsfarbe) auf dem Baumgrün – das fast weiße Auswahl-Lila der Gebäude verschwand auf dem hellen Boden
+    const selC = base.clone().lerp(new THREE.Color(COLORS.contextSelectedEdge), 0.5);
+    const hovC = base.clone().lerp(new THREE.Color(COLORS.contextHoverEdge), 0.35);
     list.forEach((t, i) => {
       const h = Math.max(2, t.h);
       const d = Math.max(1.5, t.crown ?? h * 0.6);
-      q.setFromAxisAngle(up, SceneView.hashAngle(t.id ?? `${t.pos.x},${t.pos.y}`));
+      // Drehung je Standort (mehrere Bäume eines Parks teilen die id)
+      q.setFromAxisAngle(up, SceneView.hashAngle(hl?.seed ? hl.seed(i) : (t.id ?? `${t.pos.x},${t.pos.y}`)));
       m.compose(toV3(t.pos.x, t.pos.y, 0), q, new THREE.Vector3(d, h, d));
       ci.setMatrixAt(i, m);
       ti.setMatrixAt(i, m);
-      ci.setColorAt(i, t.ghost ? ghost : base);
+      ci.setColorAt(i, t.ghost ? ghost : hl && t.id && t.id === hl.selectedId ? selC : hl && t.id && t.id === hl.hoverId ? hovC : base);
     });
     ci.instanceMatrix.needsUpdate = true;
     if (ci.instanceColor) ci.instanceColor.needsUpdate = true;
@@ -1707,11 +1712,29 @@ export class SceneView {
     ci.userData.treeIds = list.map((t) => t.id ?? '');
     g.add(ci, ti);
     if (category === 'context-tree') this.contextTreeMesh = ci;
+    if (category === 'tree') this.scenarioTreeMesh = ci;
     return g;
   }
 
   /** context tree instanced crown mesh (picking + highlight) */
   private contextTreeMesh: THREE.InstancedMesh | null = null;
+  /** Bäume des Szenarios (Generator, Einzelbäume, Baumreihen, Parks): Treffer wählt das zugehörige Objekt */
+  private scenarioTreeMesh: THREE.InstancedMesh | null = null;
+  /** Park-Verteilung hängt an allen Objekten (Ausweichen): nur neu rechnen, wenn sich die Objektliste ändert */
+  private treeCache: { objects: PlotraObject[]; hidden: string; trees: PlacedTree[] } | null = null;
+  /** Vorschau der Bäume beim Zeichnen (Vegetation) */
+  private vegPreview = new THREE.Group();
+  setVegetationPreview(list: PlacedTree[]) {
+    disposeObject(this.vegPreview);
+    this.vegPreview.clear();
+    if (!this.vegPreview.parent) this.scene.add(this.vegPreview);
+    if (list.length) {
+      const g = this.treeInstances(list.map((t) => ({ ...t, ghost: true })), 'tree-preview', { seed: (i) => `p${i}` });
+      if (this.relief) drape(g, this.relief);
+      this.vegPreview.add(g);
+    }
+    this.dirty = true;
+  }
 
   pickTree(clientX: number, clientY: number): string | null {
     if (!this.context.visible || !this.contextTreeMesh) return null;
@@ -1754,15 +1777,11 @@ export class SceneView {
     this.objects.clear();
     this.objectGroups.clear();
     this.hovered = null;
-    const trees: { pos: Point2; h: number }[] = [];
     const fnColor = new Map(opts.functions.map((f) => [f.id, f.color]));
     for (const o of objects) {
       if (o.properties?.isVisible === false) continue;
       if (opts.hiddenTypes?.has(o.type)) continue;
-      if (o.type === 'tree') {
-        trees.push({ pos: o.transformation.position, h: 9 });
-        continue;
-      }
+      if (o.type === 'tree') continue;
       const grp = new THREE.Group();
       grp.userData.objectId = o.id;
       grp.position.copy(toV3(o.transformation.position.x, o.transformation.position.y, 0));
@@ -1774,11 +1793,16 @@ export class SceneView {
         this.buildBuilding(grp, o, sel, hov, opts.colorBy, fnColor, opts.unitTypeNames);
       }
       else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
+      else if (o.type === 'treeRow') this.buildTreeRow(grp, o, sel, hov);
       else this.buildFlat(grp, o, sel, hov);
       this.objects.add(grp);
       this.objectGroups.set(o.id, grp);
     }
-    if (trees.length) this.objects.add(this.treeInstances(trees, 'tree'));
+    this.scenarioTreeMesh = null;
+    const hiddenKey = [...(opts.hiddenTypes ?? [])].sort().join(',');
+    if (this.treeCache?.objects !== objects || this.treeCache.hidden !== hiddenKey) this.treeCache = { objects, hidden: hiddenKey, trees: scenarioTrees(objects, { hiddenTypes: opts.hiddenTypes }) };
+    const trees = this.treeCache.trees;
+    if (trees.length) this.objects.add(this.treeInstances(trees, 'tree', { selectedId: opts.selectedId, hoverId: opts.hoverId, seed: (i) => `${trees[i].id}:${Math.round(trees[i].pos.x * 10)},${Math.round(trees[i].pos.y * 10)}` }));
     if (this.undergroundOn) {
       this.buildGarages(objects);
       this.applyGhost();
@@ -2488,6 +2512,32 @@ export class SceneView {
     this.applyBuildingLineState(grp, sel, hov);
   }
 
+  /** Baumreihe: die Bäume zeichnet treeInstances; hier nur die Linie (bei Auswahl/Hover) und eine unsichtbare Trefferfläche */
+  private buildTreeRow(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    if (o.type !== 'treeRow' || o.footprint.type !== 'polyline') return;
+    const band = footprintPolygon(o.footprint);
+    const fill = band.length >= 3 ? flatShape(band, 0.1) : null;
+    if (fill) {
+      const m = new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ transparent: true, opacity: sel ? 0.14 : hov ? 0.08 : 0, color: COLORS.contextSelectedEdge, depthWrite: false, side: THREE.DoubleSide }));
+      m.userData.category = 'treeRow';
+      m.userData.objectId = o.id;
+      m.userData.noTint = true;
+      m.renderOrder = 1;
+      grp.add(m);
+    }
+    if (sel || hov) {
+      const pts = o.footprint.points;
+      const pos: number[] = [];
+      for (let i = 1; i < pts.length; i++) pos.push(pts[i - 1].x, 0.2, -pts[i - 1].y, pts[i].x, 0.2, -pts[i].y);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const l = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: sel ? COLORS.contextSelectedEdge : COLORS.contextHoverEdge }));
+      l.userData.category = 'treeRow';
+      l.renderOrder = 2;
+      grp.add(l);
+    }
+  }
+
   private buildFlat(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
     if (!('footprint' in o) || !o.footprint) return;
     const poly = footprintPolygon(o.footprint);
@@ -2529,13 +2579,14 @@ export class SceneView {
       y = 0.08;
       category = 'road';
     } else if (o.type === 'park') {
+      // Rasengrün mit kräftigerer Kante (vorher fast weiß und durchscheinend – auf dem hellen Boden unsichtbar)
       fillColor = COLORS.park;
-      fillOpacity = 0.55;
+      fillOpacity = 0.9;
       line = COLORS.parkLine;
       y = 0.12;
       category = 'park';
     }
-    const keepFill = o.type === 'parking';
+    const keepFill = o.type === 'parking' || o.type === 'park';
     const fill = flatShape(poly, y);
     if (fill) {
       const m = new THREE.Mesh(
@@ -2760,7 +2811,18 @@ export class SceneView {
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Gebäude vor Flächen bevorzugen
     const b = hits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    const tr = this.pickScenarioTree();
+    if (tr && (!b || tr.d < b.distance)) return tr.id;
     return (b ?? flatHit(hits))?.object.userData.objectId ?? null;
+  }
+
+  /** Baum des Szenarios unter dem Strahl (Raycaster schon gesetzt): id des Objekts, zu dem er gehört */
+  private pickScenarioTree(): { id: string; d: number } | null {
+    const mesh = this.scenarioTreeMesh;
+    if (!mesh || !mesh.visible) return null;
+    const t = this.raycaster.intersectObject(mesh, false)[0];
+    const id = t && t.instanceId != null ? (mesh.userData.treeIds as string[])[t.instanceId] : null;
+    return id ? { id, d: t.distance } : null;
   }
 
   /**
@@ -2781,6 +2843,8 @@ export class SceneView {
     };
     const solidObject = objectHits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
     if (solidObject) consider('object', solidObject.object.userData.objectId, solidObject.distance);
+    const treeHit = this.pickScenarioTree();
+    if (treeHit) consider('object', treeHit.id, treeHit.d);
     if (opts.context && this.context.visible) {
       const c = this.contextMeshes.length ? this.raycaster.intersectObjects(this.contextMeshes, false)[0] : undefined;
       if (c) consider('context', c.object.userData.contextId as string, c.distance);

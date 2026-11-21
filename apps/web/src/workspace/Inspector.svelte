@@ -3,6 +3,9 @@
   // Ersetzt die leere Karte „Objekteigenschaften“ mit Hinweistext.
   import IconButton from '../components/ui/IconButton.svelte';
   import ObjectPropertiesPanel from './panels/ObjectPropertiesPanel.svelte';
+  import VegetationSettings from './panels/VegetationSettings.svelte';
+  import Icon from '../components/ui/Icon.svelte';
+  import { isVegetationTool } from '../lib/workspace/store.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -13,9 +16,29 @@
   let { contextSelection, onClear }: Props = $props();
   const ws = getWorkspace();
   const open = $derived(!!ws.selected || ws.contextTrees.selectedId !== null || ws.contextBuildings.selectedId !== null || !!contextSelection);
+  // Vegetationswerkzeug aktiv, nichts gewählt: Werte für das nächste Objekt (wie Spacios Panel beim Zeichnen)
+  const vegTool = $derived(!open && ws.tool === 'zone' && isVegetationTool(ws.zoneTool) && !ws.readOnly ? ws.zoneTool : null);
+  const VEG_TITLE = { park: 'Park', 'tree-row': 'Tree row', tree: 'Single tree' } as const;
+  const VEG_ICON = { park: 'veg-park', 'tree-row': 'veg-row', tree: 'veg-tree' } as const;
 </script>
 
-{#if open}
+{#if vegTool}
+  <aside class="inspector hk-float" aria-label={t('Vegetation')}>
+    <div class="body hk-scroll">
+      <div class="obj-head">
+        <Icon name={VEG_ICON[vegTool]} size={16} />
+        <h3 class="title">{t(VEG_TITLE[vegTool])}</h3>
+      </div>
+      {#if vegTool === 'park'}
+        <VegetationSettings kind="park" value={ws.vegetationDefaults.park} onchange={(p) => ws.setVegetationDefault('park', p)} />
+      {:else if vegTool === 'tree-row'}
+        <VegetationSettings kind="row" value={ws.vegetationDefaults.row} onchange={(p) => ws.setVegetationDefault('row', p)} />
+      {:else}
+        <VegetationSettings kind="tree" value={ws.vegetationDefaults.tree} onchange={(p) => ws.setVegetationDefault('tree', p)} />
+      {/if}
+    </div>
+  </aside>
+{:else if open}
   <aside class="inspector hk-float" aria-label={t('Object Properties')}>
     <div class="close"><IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} /></div>
     <div class="body hk-scroll">
@@ -25,6 +48,17 @@
 {/if}
 
 <style>
+  .obj-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .obj-head .title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
   /* Schwebepanel rechts (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, 16/18 innen */
   .inspector {
     position: absolute;

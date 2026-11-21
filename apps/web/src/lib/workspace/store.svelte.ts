@@ -5,6 +5,7 @@ import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
 import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
+import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
 import type { AdoptBlock } from './adoptPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
@@ -70,7 +71,11 @@ export type Step = 'site' | 'location' | 'design' | 'plans' | 'review';
 /** Reihenfolge der Schrittleiste (Tasten 1–5) */
 export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
-export type ZoneTool = ZoneType | 'parking' | 'road' | 'park';
+export type ZoneTool = ZoneType | 'parking' | 'road' | VegetationTool;
+/** Vegetation (21.11.2026): Fläche mit Zufallsbäumen, Baumreihe entlang einer Linie, Einzelbaum per Klick */
+export type VegetationTool = 'park' | 'tree-row' | 'tree';
+export const VEGETATION_TOOLS: VegetationTool[] = ['park', 'tree-row', 'tree'];
+export const isVegetationTool = (z: ZoneTool): z is VegetationTool => (VEGETATION_TOOLS as string[]).includes(z);
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'failed' | 'blocked' | 'offline';
 
 const UNDO_LIMIT = 50;
@@ -127,7 +132,23 @@ export class WorkspaceStore {
   zoneSource = $state<'draw' | 'parcels'>('draw');
   parcels = new ParcelPicker();
   /** parcel picker active: zone tool for a polygon zone type with source "parcels" */
-  parcelMode = $derived(this.tool === 'zone' && this.zoneTool !== 'road' && this.zoneSource === 'parcels' && !this.readOnly);
+  parcelMode = $derived(this.tool === 'zone' && this.zoneTool !== 'road' && this.zoneTool !== 'tree-row' && this.zoneTool !== 'tree' && this.zoneSource === 'parcels' && !this.readOnly);
+  /** zuletzt gewähltes Vegetationswerkzeug und die Werte für das nächste gezeichnete Objekt (gemerkt) */
+  vegetationTool = $state<VegetationTool>(storage.get<VegetationTool>('vegetationTool', 'park'));
+  vegetationDefaults = $state<{ park: ParkSettings; row: RowSettings; tree: TreeSettings }>({
+    park: { ...PARK_DEFAULTS, ...storage.get<Partial<ParkSettings>>('vegParkDefaults', {}), seed: 1 },
+    row: { ...ROW_DEFAULTS, ...storage.get<Partial<RowSettings>>('vegRowDefaults', {}) },
+    tree: { ...TREE_DEFAULTS, ...storage.get<Partial<TreeSettings>>('vegTreeDefaults', {}) }
+  });
+  setVegetationTool(v: VegetationTool) {
+    this.vegetationTool = v;
+    storage.set('vegetationTool', v);
+  }
+  setVegetationDefault<K extends 'park' | 'row' | 'tree'>(kind: K, patch: Partial<{ park: ParkSettings; row: RowSettings; tree: TreeSettings }[K]>) {
+    const next = { ...this.vegetationDefaults[kind], ...patch };
+    this.vegetationDefaults = { ...this.vegetationDefaults, [kind]: next };
+    storage.set(kind === 'park' ? 'vegParkDefaults' : kind === 'row' ? 'vegRowDefaults' : 'vegTreeDefaults', next);
+  }
   transformMode = $state<'none' | 'move' | 'rotate'>('none');
 
   saveState = $state<SaveState>('saved');

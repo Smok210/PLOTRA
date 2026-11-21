@@ -15,7 +15,7 @@
       // line mode: the alignment selector replaces the hint (user request)
       return ws.buildingMode === 'polygon' ? 'polygon' : null;
     }
-    if (ws.tool === 'zone') return ws.parcelMode ? null : 'zone';
+    if (ws.tool === 'zone') return ws.parcelMode ? null : ws.zoneTool === 'tree' ? 'tree' : 'zone';
     if (ws.transformMode === 'move') return 'move';
     if (ws.transformMode === 'rotate') return 'rotate';
     return null;
@@ -41,6 +41,8 @@
         return t('Move up/down to set the number of floors, or type a height. Click or {enter} to confirm.');
       case 'zone':
         return t('Click to place vertices. Double-click or {enter} to finish.');
+      case 'tree':
+        return t('Click to plant a tree. {esc} to stop.');
       case 'move':
       case 'rotate':
         // Nutzer 11.11.2026: Schritt-für-Schritt-Hinweis (Basispunkt/Zielpunkt bzw. Drehpunkt) zeigt der Viewport

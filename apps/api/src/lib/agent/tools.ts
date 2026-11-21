@@ -677,7 +677,8 @@ const generateZone: ToolSpec<typeof generateInput> = {
     else {
       const poly = worldPolygon(zone);
       const keep = objects.filter((o) => {
-        if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
+        // selbst gesetzte Einzelbäume (Vegetation, properties.planted) bleiben stehen
+        if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true)) return true;
         return !pointIn(objectCentre(o), poly);
       });
       next = [...keep, ...created];

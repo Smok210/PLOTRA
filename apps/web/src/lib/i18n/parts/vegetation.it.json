@@ -1,0 +1,20 @@
+{
+  "Vegetation": "Vegetazione",
+  "Park, tree row or single tree": "Parco, filare o albero singolo",
+  "Tree row": "Filare",
+  "Single tree": "Albero singolo",
+  "Area with randomly scattered trees": "Area con alberi distribuiti a caso",
+  "Trees at a fixed spacing along a line. Double-click or Enter to finish.": "Alberi a distanza fissa lungo una linea. Doppio clic o Invio per terminare.",
+  "Tree spacing": "Distanza tra alberi",
+  "Tree height": "Altezza albero",
+  "Variation": "Variazione",
+  "Distance from edge": "Distanza dal bordo",
+  "Scatter again": "Ridistribuisci",
+  "Spacing": "Distanza",
+  "Crown diameter": "Diametro chioma",
+  "Lawn without trees. Increase the spacing to plant trees.": "Prato senza alberi. Aumenta la distanza per piantare alberi.",
+  "Trees keep clear of buildings, roads and parking and follow them when they move.": "Gli alberi restano distanti da edifici, strade e parcheggi e si adattano quando cambiano.",
+  "Placed by the generator. It is replaced when the zone is generated again.": "Posizionato dal generatore. Viene sostituito rigenerando la zona.",
+  "Click to plant a tree. {esc} to stop.": "Clic per piantare un albero. {esc} per terminare.",
+  "Click to plant a tree. Esc to stop.": "Clic per piantare un albero. Esc per terminare."
+}
