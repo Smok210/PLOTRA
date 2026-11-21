@@ -148,14 +148,20 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+  /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
   .tl {
-    font-size: 11.5px;
-    line-height: 1.15;
+    font-size: 11px;
+    line-height: 1.2;
     font-weight: 500;
     max-width: 100%;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
   .on .tl {
     color: var(--tinte);

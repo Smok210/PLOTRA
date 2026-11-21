@@ -1,6 +1,7 @@
 <script lang="ts">
   // Parking object settings: ground parking with layout, spot angle, drive aisle,
   // spot width/depth and max spots per middle row; parking house / underground / courtyard with storeys and area per spot.
+  import Disclosure from '../../components/ui/Disclosure.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import Glyph from '../../components/ui/Glyph.svelte';
@@ -102,7 +103,6 @@
 </script>
 
 <div class="parking">
-  <p class="muted small">{t('An area designated for parking. The number of spaces depends on the area, the number of levels, and the area per parking spot.')}</p>
   {#if ground}
     {#if typologies.available.length > 1 && typology}
       <div class="row" use:tooltip={{ text: t(TYPO[typology].label), description: t(TYPO[typology].tooltip) }}>
@@ -115,6 +115,8 @@
       </div>
     {/if}
     {#if typology !== 'parallel'}
+      <!-- Stellplatzmaße in einer Gruppe (Dok. 74 Stufe 3): Winkel, Gasse, Breite, Tiefe, Reihenlänge -->
+      <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${angle}° · ${formatNumber(p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 1)} × ${formatNumber(p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 1)} m`}>
       <div class="row">
         <span class="lbl" use:tooltip={{ text: t('Spot angle'), description: t('Angle between the spots and the drive aisle. Angled spots need a one-way aisle.') }}><Glyph kind="spot" value={angle} size={18} />{t('Spot angle')}</span>
         <div class="chips" role="radiogroup" aria-label={t('Spot angle')}>
@@ -127,6 +129,7 @@
       <Slider label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
       <Slider label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
       <Slider label={t('Max spots per middle row (0 = no limit)')} value={p.maxSpotsPerRow ?? 0} min={0} max={50} step={1} decimals={0} disabled={locked} onchange={(v) => set({ maxSpotsPerRow: v > 0 ? v : null })} />
+      </Disclosure>
     {/if}
   {:else}
     <Slider label={t('Number of storeys')} value={p.numberOfStoreys ?? 1} min={1} max={10} step={1} decimals={0} disabled={locked} onchange={(v) => set({ numberOfStoreys: v })} />
