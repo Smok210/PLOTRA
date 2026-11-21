@@ -50,6 +50,10 @@
       "types": "./dist/parkingRules.d.ts",
       "import": "./dist/parkingRules.js"
     },
+    "./decompose": {
+      "types": "./dist/decompose.d.ts",
+      "import": "./dist/decompose.js"
+    },
     "./fan": {
       "types": "./dist/fan.d.ts",
       "import": "./dist/fan.js"

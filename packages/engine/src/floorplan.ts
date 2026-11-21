@@ -56,6 +56,11 @@ export interface TeilungCore {
   /** Kern-Rechteck als Polygon (gegen den Uhrzeigersinn), gebäude-lokale Meter */
   rect: TeilungPt[];
   kind: 'stair' | 'stair+lift';
+  /**
+   * Knotenmodul (Dok. 70): Kern im Keil, der diesen Fugenabschnitt erschließt – `a`/`b` = Stück der Trennwand zum Keil, an dem der Flur
+   * des Kerns anliegt (Wohnungstür dort)
+   */
+  external?: { a: TeilungPt; b: TeilungPt };
 }
 /**
  * Machbarkeit eines Felds nach Messung des Grundrissgenerators (sectionAtlas.ts): ok = es wird ein Grundriss gefunden.
@@ -115,6 +120,10 @@ export interface Teilung {
    * solche Teilung behält die Engine bei jeder Neuberechnung des Baukörpers mit unveränderter Geometrie und Typologie.
    */
   user?: TeilungUser;
+  /** Knotenmodul (Dok. 70, knot.ts): Kern im Keil, der die Wohnung dieses Fugenabschnitts erschließt (nicht in `cores`) */
+  externalCores?: TeilungCore[];
+  /** Knotenmodul: Geometrie des Keils bzw. Lage des Fußes eines Fugenabschnitts (packages/floorplan host/keil.ts) */
+  knot?: { kind: 'keil' | 'fuge' } & Record<string, unknown>;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
 /**
@@ -165,8 +174,13 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   vorgegeben und neu segmentiert statt gerade Abschnitte einzeln zu drehen: Eckarme und durchlaufende Arme gehen mit, an jedem Stoß
  *   behält ein Arm die Hofgalerie (LG-2); ohne zulässige Belegung bleibt die Galerieseite der Segmentierung. Prüfung „eine
  *   Galerieseite je Schenkel“ (teilungCheck.ts galleryLegConflicts, Regel LG-1). Ab 11 m unverändert.
+ * 18 (21.11.2026, Zweig wt/zerlegung, Dok. 70 §7): Knotenmodul „Kern im Keil“ – stumpfe Ecken (100–150° Innenwinkel) als Keil mit
+ *   polygonalem Treppenhaus an der Innenecke (Querkern rechtwinklig zu Flügel B, Schacht und Podest-Verlängerung nehmen die Schräge
+ *   auf) und Eckwohnung unter dem Podest (Teilung.knot) zwischen zwei Fugenabschnitten mit je einer Wohnung, die der Kern im Keil
+ *   erschließt (Teilung.externalCores); Fugenabschnitt A bekommt den Fuß unter dem Podest (zweites Rechteck im Feld, höchstens
+ *   3,5 m breit). Vorher Eckmodul, das der Grundrissgenerator nicht plante.
  */
-export const TEILUNG_REVISION = 17;
+export const TEILUNG_REVISION = 18;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -204,6 +218,11 @@ export interface PlanBlockInput {
   flipped?: boolean;
   /** Sides covered by abutting building parts up to a storey count (see Block.coveredSides) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /**
+   * Verbund (Dok. 69 §8): gewünschte Kernmitte längs der Mittellinie (m ab ihrem Anfang) – dort stößt ein anderes Teil an die
+   * Kernfassade (`flipped` wählt die Seite). Nur gerade Spänner-Abschnitte; der Kern rückt so weit wie möglich dorthin.
+   */
+  coreAt?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
@@ -736,6 +755,8 @@ function layoutBlock(
   laengs?: { coreW: number; coreD: number },
   /** je Wohnung (Index wie `shares`): Spanne der Fassadenbreite, in der eine durchgesteckte Wohnung dieses Typs planbar ist */
   widthSpan?: ([number, number] | null | undefined)[],
+  /** gewünschte Kernmitte auf dem ersten Strip (PlanBlockInput.coreAt) */
+  coreAt?: number,
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -824,8 +845,10 @@ function layoutBlock(
     const T = new Map(grp.map((u) => [u, (net * shares[u]) / sumS]));
     const k = grp.length;
     const clampC = (c: number, half: number) => Math.min(xb - half - side, Math.max(xa + half + side, c));
+    // Verbund: Kern an die verdeckte Strecke (Dok. 69 §8)
+    const hint = coreAt !== undefined && st === strips[0] && coreAt >= xa - 1e-6 && coreAt <= xb + 1e-6 ? coreAt : undefined;
     if (k === 1) {
-      const c = len < sCoreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, sCoreW / 2);
+      const c = len < sCoreW ? (xa + xb) / 2 : clampC(hint ?? (xa + xb) / 2, sCoreW / 2);
       const cx0 = c - sCoreW / 2;
       const cx1 = c + sCoreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
@@ -839,7 +862,9 @@ function layoutBlock(
     // smallest units → band in front of the core (opposite facade)
     const band = bySize.slice(0, k - 2);
     const [smallEnd, bigEnd] = bySize.slice(k - 2);
-    const bigLeft = bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
+    // mit Kernvorgabe: die durchgesteckte (größere) Endwohnung an das Ende mit der verdeckten Strecke – sie belichtet über die freie
+    // Fassade, Nassräume an die Trennwand; die L-Wohnung um das Band bräuchte dort die verdeckte Kernfassade
+    const bigLeft = hint !== undefined ? hint < (xa + xb) / 2 : bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
     const left = bigLeft ? bigEnd : smallEnd;
     const right = bigLeft ? smallEnd : bigEnd;
     if (band.length >= 2) {
@@ -2116,7 +2141,7 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     return out;
   };
   let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws), w, y1);
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>

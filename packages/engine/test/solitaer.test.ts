@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { freeIntervals, protectedRadius, referenceDirections, solitaireCompositions } from '../src/solitaer.js';
+import { insetPolygon, pointInPolygon, polygonArea } from '../src/geometry.js';
+
+// Zone 80 × 60 m, Straße im Süden; Nachbar im Osten um 25° gedreht
+const zone = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }];
+const rot = (pts: { x: number; y: number }[], deg: number, c = { x: 0, y: 0 }) => pts.map((p) => ({ x: c.x + (p.x - c.x) * Math.cos((deg * Math.PI) / 180) - (p.y - c.y) * Math.sin((deg * Math.PI) / 180), y: c.y + (p.x - c.x) * Math.sin((deg * Math.PI) / 180) + (p.y - c.y) * Math.cos((deg * Math.PI) / 180) }));
+const neighbour = rot([{ x: 90, y: 20 }, { x: 120, y: 20 }, { x: 120, y: 32 }, { x: 90, y: 32 }], 80, { x: 105, y: 26 });
+const area = insetPolygon(zone, 5)!.polygon;
+const base = { zone, area, depth: 13, target: 0.9 * 4800, lo: 3, hi: 6, streets: [{ a: zone[0], b: zone[1] }], neighbours: [neighbour] };
+
+describe('Solitär-Generator (Dok. 69 Schritt 2)', () => {
+  it('Bezugsrichtungen: Straße zuerst, Nachbar als eigene Richtung', () => {
+    const d = referenceDirections(base);
+    expect(d[0].source).toBe('street');
+    expect(d.some((x) => x.source === 'neighbour' && Math.abs(x.deg - 80) < 2)).toBe(true);
+  });
+
+  it('Kompositionen: Kreuz/T mit der Straßen- und der Nachbarrichtung, innerhalb der Fläche, BGF nahe am Ziel', () => {
+    const cs = solitaireCompositions(base);
+    expect(cs.length).toBeGreaterThan(3);
+    const best = cs[0];
+    expect(['X', 'T']).toContain(best.kind);
+    expect(Math.abs(best.floors * best.area - base.target) / base.target).toBeLessThan(0.15);
+    // ein verschnittener Riegel folgt der gedrehten Nachbarflucht
+    expect(cs.some((c) => (c.kind === 'X' || c.kind === 'T') && c.dirs.some((x) => Math.abs(x - 80) < 2))).toBe(true);
+    for (const r of best.bars) for (const p of r) expect(pointInPolygon(p, zone)).toBe(true);
+  });
+
+  it('Knick: flache Verdrehung (12°) gegen die Straße wird ein Gelenk-Gebäude', () => {
+    const nb12 = rot([{ x: 20, y: 70 }, { x: 60, y: 70 }, { x: 60, y: 82 }, { x: 20, y: 82 }], 12, { x: 40, y: 76 });
+    const cs = solitaireCompositions({ ...base, neighbours: [nb12] });
+    const k = cs.find((c) => c.kind === 'knick');
+    expect(k).toBeTruthy();
+    expect(k!.footprint.type).toBe('polyline');
+  });
+
+  it('Bäume: kein Riegel im geschützten Bereich (Krone + 1,5 m)', () => {
+    const trees = [{ x: 40, y: 30, r: protectedRadius({ crownDiameter: 10 }) }, { x: 25, y: 15, r: protectedRadius({ height: 15 }) }];
+    expect(trees[0].r).toBe(6.5);
+    const cs = solitaireCompositions({ ...base, trees });
+    expect(cs.length).toBeGreaterThan(0);
+    const inBar = (p: { x: number; y: number }, r: { x: number; y: number }[]) => pointInPolygon(p, r);
+    for (const c of cs.slice(0, 10)) {
+      for (const t of trees) {
+        // Mittelpunkt und vier Randpunkte des Schutzkreises liegen außerhalb aller Riegel
+        for (const [dx, dy] of [[0, 0], [t.r - 0.05, 0], [-t.r + 0.05, 0], [0, t.r - 0.05], [0, -t.r + 0.05]])
+          for (const r of c.bars) expect(inBar({ x: t.x + dx, y: t.y + dy }, r)).toBe(false);
+      }
+    }
+    // freie Strecken: der Baum schneidet den Riegel durch die Zonenmitte
+    const iv = freeIntervals({ area, trees }, 0, 30, 13);
+    expect(iv.length).toBe(2);
+    expect(polygonArea(cs[0].bars[0])).toBeGreaterThan(0);
+  });
+});
+
+import { generateOnParcel } from '../src/index.js';
+import { buildingTotals } from '../src/statistics.js';
+import { buildingSolid } from '../src/abstandScenario.js';
+
+describe('Solitär im Generator (generateOnParcel)', () => {
+  const zoneObj = (rot = 0) => ({
+    id: 'zs', type: 'zone',
+    footprint: { type: 'polygon', polygon: [{ x: -40, y: -30 }, { x: 40, y: -30 }, { x: 40, y: 30 }, { x: -40, y: 30 }] },
+    transformation: { position: { x: 500, y: 200 }, rotation: rot },
+    properties: { type: 'generative-zone', name: 'z', isLocked: false, isVisible: true, streetHalfWidths: [6, 0, 0, 0] },
+  });
+  const inputs = { solitaireBuildings: true, targetFloorAreaRatio: 1.0, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 6, setbackRules: { enabled: true } };
+
+  it('ein Verbund, Ziel-GFZ nahe, Bäume frei, ohne Abstandsflächen-Verstoß', () => {
+    const trees = [{ position: { x: 500, y: 200 }, crownDiameter: 10, source: 'register' }, { position: { x: 470, y: 215 }, height: 12, source: 'osm' }, { position: { x: 520, y: 180 }, height: 30, source: 'fill' }];
+    const r: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs, contextTrees: trees, seed: 7 } as any);
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o: any) => o.type === 'building');
+    expect(bs.length).toBeGreaterThan(0);
+    expect(new Set(bs.map((b: any) => b.properties.complexId ?? b.id)).size).toBe(1);
+    expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Solitaire as /);
+    expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Existing trees protected: 2/);
+    const gfa = bs.reduce((s: number, b: any) => s + buildingTotals(b).gfa, 0);
+    expect(gfa / 4800).toBeGreaterThan(0.75);
+    expect(r.messages.some((m: any) => /violate/.test(m.message))).toBe(false);
+    // kein Gebäudeteil im Schutzkreis der beiden geschützten Bäume (Füllwald zählt nicht)
+    const quads = bs.flatMap((b: any) => buildingSolid(b)!.parts.map((p) => p.quad));
+    const prot = [{ x: 500, y: 200, r: 6.5 }, { x: 470, y: 215, r: 0.6 * 12 / 2 + 1.5 }];
+    const distSeg = (p: any, a: any, b: any) => { const ab = { x: b.x - a.x, y: b.y - a.y }; const t = Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / (ab.x * ab.x + ab.y * ab.y))); return Math.hypot(p.x - a.x - t * ab.x, p.y - a.y - t * ab.y); };
+    for (const t of prot) for (const q of quads) {
+      expect(pointInPolygon(t, q)).toBe(false);
+      const d = Math.min(...q.map((a: any, i: number) => distSeg(t, a, q[(i + 1) % q.length])));
+      expect(d).toBeGreaterThan(t.r - 0.6);
+    }
+  });
+
+  it('plastische Fassade „stark“: keine Sprünge an der Fuge, ohne Abstandsflächen-Verstoß (Fall Dresden 21.11.)', () => {
+    const r: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plasticity: 'strong' }, seed: 11 } as any);
+    expect(r.success).toBe(true);
+    expect(r.messages.some((m: any) => /violate/.test(m.message))).toBe(false);
+  });
+
+  it('gedrehte Zone mit gedrehtem Nachbarn: ein Flügel folgt der Nachbarflucht', () => {
+    // Nachbar im Osten, 40 m lang, um 20° gedreht (im Zonenrahmen 10°: mit der Querkante 80°, mit der Straße ein Knick)
+    const nb = rot([{ x: 548, y: 194 }, { x: 588, y: 194 }, { x: 588, y: 206 }, { x: 548, y: 206 }], 20, { x: 568, y: 200 });
+    const r: any = generateOnParcel({ generativeZone: zoneObj(10) as any, inputs, contextBuildings: [{ id: 'n', polygon: nb, height: 12 }], seed: 3 } as any);
+    expect(r.success).toBe(true);
+    expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Solitaire as .*One wing follows the line of a neighbouring building/);
+  });
+
+  it('stumpfe Ecke (Dok. 70): Nachbarflucht 60° zur Straße – Liniengebäude mit Knotenmodul (Keil zwischen Fugenabschnitten)', () => {
+    // Zone 100 × 80 m, Nachbar im Osten um 60° gedreht: L und Kreuz scheiden aus (60° < 75°), die stumpfe Ecke (120° innen) bleibt
+    const zone2 = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 0, y: 80 }];
+    const nb60 = rot([{ x: 110, y: 30 }, { x: 140, y: 30 }, { x: 140, y: 42 }, { x: 110, y: 42 }], 60, { x: 125, y: 36 });
+    const cs = solitaireCompositions({ zone: zone2, area: insetPolygon(zone2, 5)!.polygon, depth: 13, target: 0.9 * 8000, lo: 4, hi: 5, streets: [{ a: zone2[0]!, b: zone2[1]! }], neighbours: [nb60] });
+    const st = cs.filter((c) => c.kind === 'stumpf');
+    expect(st.length).toBeGreaterThan(0);
+    for (const c of st) {
+      expect(c.footprint.type).toBe('polyline');
+      if (c.footprint.type !== 'polyline') continue;
+      const [a, k, b] = c.footprint.points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+      const u = { x: k.x - a.x, y: k.y - a.y };
+      const v = { x: b.x - k.x, y: b.y - k.y };
+      const turn = (Math.acos((u.x * v.x + u.y * v.y) / Math.hypot(u.x, u.y) / Math.hypot(v.x, v.y)) * 180) / Math.PI;
+      expect(turn).toBeGreaterThanOrEqual(30 - 1e-6);
+      expect(turn).toBeLessThanOrEqual(80 + 1e-6);
+    }
+  });
+});

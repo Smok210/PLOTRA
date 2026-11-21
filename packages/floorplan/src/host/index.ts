@@ -20,6 +20,13 @@ import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLeg
 import { clipModelAtParty, clipWallAtParty, markModelSkew, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
+import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
+
+/** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
+function knotCheckOf(profile: KnotProfile | undefined) {
+  const rules = profile ? skewRulesOf([{ profile } as unknown as SkewBend]) : undefined;
+  return knotCheck(rules, (b, a, r) => checkSkewVariant(b, a, [], r, SKEW_MODEL_MAX_ROOM_LOSS).violations);
+}
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
 
@@ -94,6 +101,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
   };
 }
 
+export { keilGenInput, keilWarp, keilPlate, placeKeilDTO, fugeGenInput, fugeWarp, placeFugeDTO, type KeilSpec, type KeilFrame, type FugeSpec, type FugeFrame } from './keil';
 export { learnedGenFields, type LearnedSettings, blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
@@ -185,7 +193,12 @@ const PACKAGE_VERSION = '0.1.0';
  *    fachlich die Außenwand der Wohnung; nur die dünne Brüstung an der offenen Seite bleibt `bruestung`. Der Editor (planedit
  *    parseFpModel) liest ältere Pläne (Brüstung mit facade 'galerie') als Außenwand.
  */
-const DTO_REVISION = 35;
+/* 36 (Zweig wt/zerlegung, Dok. 70 §7) = Knotenmodul „Kern im Keil“: Keil-Abschnitt mit polygonalem Treppenhaus (Podest und
+ *    Podest-Verlängerung in circulation, Schacht und Kernwände vom Host gezeichnet) und Eckwohnung, rechtwinklig geplant und auf die
+ *    Schrägen gesetzt (host/keil.ts, Modell im rechtwinkligen Rahmen `skew.rectified`); Fugenabschnitte ohne eigenen Kern (externer
+ *    Kern nicht in cores/circulation/Zeichnung), Fugenwohnung A über den Fuß unter dem Podest gestreckt.
+ */
+const DTO_REVISION = 36;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -210,6 +223,9 @@ export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, 
  * verlieren oder deren Wände/Öffnungen kürzer werden, wird NICHT ausgeliefert (Meldung „SKEW-UNSAFE“, kein Rückfall).
  */
 export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
+  // Knotenmodul (Dok. 70): Keil – Eckwohnung auf die Schrägen gesetzt, Flur über dem Kern (host/keil.ts)
+  if ((frame as KeilFrame).keil) return withMergedLandings(placeKeilDTO(dto, frame as KeilFrame, knotCheckOf((frame as KeilFrame).profile)));
+  if ((frame as FugeFrame).fuge) return withMergedLandings(placeFugeDTO(dto, frame as FugeFrame, knotCheckOf((frame as FugeFrame).profile)));
   const placed = placeDTOPlain(dto, frame);
   return withMergedLandings(skew?.length ? markModelSkew(skewPlaced(placed, skew), placed, skew) : placed);
 }

@@ -28,5 +28,18 @@
  "Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.": "Salientes y entrantes de fachada en los límites de vivienda: ligera – por tramo una vivienda avanza 0,9 m; fuerte – además una vivienda retrocede 1,0 m como nicho para el balcón. Se aplica al generar las plantas tipo.",
  "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Las plantas giradas conservan la distribución de la planta tipo, girada sobre el centro del edificio; el núcleo sube en vertical.",
  "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} viviendas por planta en abanico alrededor de un núcleo central (torre). Las plantas de distribución en abanico llegarán más adelante.",
- "Remove division": "Quitar la división"
+ "Remove division": "Quitar la división",
+ "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Parte de un conjunto edificado ({n} partes): juntas sin hastial, fachadas adosadas sin ventanas.",
+ "Divided into {n} parts of one building complex ({k} with a unit division).": "Dividido en {n} partes de un conjunto edificado ({k} con división en viviendas).",
+ "Solitaire": "Solitario",
+ "Protect existing trees": "Proteger árboles existentes",
+ "Existing trees from tree registers, laser scans and maps stay free: no building within the crown plus 1.5 m (DIN 18920). Estimated trees of wooded areas are not protected. Hidden trees count as removed.": "Los árboles existentes de catastros, escaneos láser y mapas quedan libres: ningún edificio dentro de la copa más 1,5 m (DIN 18920). Los árboles estimados de zonas boscosas no se protegen. Los árboles ocultos cuentan como talados.",
+ "Solitaire as a cross of two wings at {n}°, {f} storeys.": "Solitario en cruz de dos alas a {n}°, {f} plantas.",
+ "Solitaire as a T of two wings at {n}°, {f} storeys.": "Solitario en T de dos alas a {n}°, {f} plantas.",
+ "Solitaire as an L of two wings at {n}°, {f} storeys.": "Solitario en L de dos alas a {n}°, {f} plantas.",
+ "Solitaire as a kinked block of two wings at {n}°, {f} storeys.": "Solitario como volumen quebrado de dos alas a {n}°, {f} plantas.",
+ "One wing follows the line of a neighbouring building.": "Un ala sigue la alineación de un edificio vecino.",
+ "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Árboles existentes protegidos: {n} (copa + 1,5 m, DIN 18920).",
+ "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Ningún solitario cabe en esta zona (direcciones, árboles, distancias de retranqueo); se usaron otras tipologías.",
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "El solitario alcanza un índice de edificabilidad de {x}; no se alcanza el objetivo."
 }

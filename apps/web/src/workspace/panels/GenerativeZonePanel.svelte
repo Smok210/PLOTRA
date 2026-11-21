@@ -91,7 +91,8 @@
     ['slabBuildings', 'Slab', 'slab'],
     ['lShapedBuildings', 'L-shaped', 'lshape'],
     ['uShapedBuildings', 'U-shaped', 'ushape'],
-    ['oShapedBuildings', 'O-shaped', 'oshape']
+    ['oShapedBuildings', 'O-shaped', 'oshape'],
+    ['solitaireBuildings', 'Solitaire', 'solitaire']
   ];
 
   // GFA ⇄ FAR gekoppelt: GFA = FAR × Zonenfläche
@@ -460,6 +461,10 @@
           <Slider value={inputs.heightGradient ?? 0.2} min={0} max={1} step={0.05} showInput={false} disabled={locked} oninput={(v) => (inputs.heightGradient = v)} onchange={(v) => (inputs.heightGradient = v)} />
           <span class="end" use:tooltip={{ text: t('rising') }}><Glyph kind="skyline" value={0.6} size={22} /></span>
         </div>
+      </div>
+      <div class="box-head">
+        <span class="mini-lbl" use:tooltip={{ text: t('Protect existing trees'), description: t('Existing trees from tree registers, laser scans and maps stay free: no building within the crown plus 1.5 m (DIN 18920). Estimated trees of wooded areas are not protected. Hidden trees count as removed.') }}>{t('Protect existing trees')}</span>
+        <Toggle checked={inputs.protectTrees !== false} label={t('Protect existing trees')} hideLabel disabled={locked} onchange={(v) => (inputs.protectTrees = v ? undefined : false)} />
       </div>
       <div class="box-head">
         <span class="mini-lbl" use:tooltip={{ text: t('Passages'), description: t('Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.') }}>{t('Passages')}</span>
