@@ -1,5 +1,6 @@
 // Lageplan des Szenarios als 2D-Modell (Lauf 2, 2026-11-10): eine Quelle für die Grafik im Auswerten-Schritt,
 // die Präsentationsblätter, den SVG-Export und den DXF-Export. Lokale Meter, x = Ost, y = Nord.
+import { scenarioTrees } from './vegetation';
 import type { ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
 import { centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
 
@@ -70,16 +71,15 @@ export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<stri
   const trees: Point2[] = [];
   for (const o of objects) {
     if (o.properties?.isVisible === false) continue;
-    if (o.type === 'tree') {
-      trees.push({ x: o.transformation.position.x, y: o.transformation.position.y });
-      continue;
-    }
+    if (o.type === 'tree' || o.type === 'treeRow') continue;
     const layer = layerOf(o);
     if (!layer || !('footprint' in o) || !o.footprint) continue;
     const pts = transformPoints(footprintPolygon(o.footprint), o.transformation);
     if (pts.length < 3) continue;
     shapes.push({ id: o.id, layer, pts, floors: layer === 'building' ? opts.floors?.get(o.id) : undefined, name: typeof o.properties.name === 'string' ? o.properties.name : undefined });
   }
+  // Bäume: Generator, Einzelbäume, Baumreihen und die Verteilung der Parks (Vegetation)
+  for (const tr of scenarioTrees(objects)) trees.push({ x: tr.pos.x, y: tr.pos.y });
   const site = shapes.filter((s) => s.layer === 'site');
   const own = site.length ? site : shapes;
   const empty = !own.length;

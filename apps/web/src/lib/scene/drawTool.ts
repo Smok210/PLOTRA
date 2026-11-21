@@ -7,7 +7,8 @@ export const FIRST_FLOOR_HEIGHT = 4.5;
 export const FLOOR_HEIGHT = 2.7;
 export const DEFAULT_WIDTH = 12;
 
-export type DrawKind = 'building' | 'zone' | 'road';
+/** 'point': ein Klick setzt ein Objekt (Einzelbaum), das Werkzeug bleibt aktiv */
+export type DrawKind = 'building' | 'zone' | 'road' | 'point';
 export interface DrawHud {
   x: number;
   y: number;
@@ -46,7 +47,8 @@ export type DrawResult =
   | { kind: 'building'; mode: 'polyline'; points: Point2[]; width: number; alignment: Alignment; floors: number }
   | { kind: 'building'; mode: 'polygon'; polygon: Point2[]; floors: number }
   | { kind: 'zone'; polygon: Point2[] }
-  | { kind: 'road'; points: Point2[]; width: number };
+  | { kind: 'road'; points: Point2[]; width: number }
+  | { kind: 'point'; point: Point2 };
 
 export function heightForFloors(n: number) {
   return n <= 0 ? 0 : FIRST_FLOOR_HEIGHT + (n - 1) * FLOOR_HEIGHT;
@@ -78,6 +80,8 @@ export class DrawTool {
   rightAngle = false;
   /** optional provider of object corners/edges to snap to */
   getSnapGeometry?: () => SnapGeometry;
+  /** Vorschau der gezeichneten Punkte samt Zeiger (Vegetation: Bäume erscheinen schon beim Zeichnen); [] = keine */
+  onPreview?: (pts: Point2[]) => void;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
   onAlignmentChange?: (a: Alignment) => void;
 
@@ -117,6 +121,7 @@ export class DrawTool {
   }
 
   private redraw() {
+    this.onPreview?.(this.phase === 'points' && this.cursor && !this.hoverClosing && !this.hoverFinishing ? [...this.points, this.cursor] : [...this.points]);
     const fp = this.footprint();
     const h = this.phase === 'height' ? heightForFloors(this.floors) : 0;
     const closed = this.kind === 'zone' || (this.kind === 'building' && this.mode === 'polygon');
@@ -297,6 +302,10 @@ export class DrawTool {
     }
     const p = this.snap(e.clientX, e.clientY);
     if (!p) return;
+    if (this.kind === 'point') {
+      this.onComplete({ kind: 'point', point: p });
+      return;
+    }
     // click on the (snapped) first vertex closes, click on the last vertex finishes
     if (this.hoverClosing || this.hoverFinishing) {
       this.finishPoints();
@@ -443,11 +452,13 @@ export class DrawTool {
     this.phase = 'points';
     this.typed = '';
     this.view.clearOverlay();
+    this.onPreview?.([]);
     this.emit();
   }
 
   dispose() {
     clearTimeout(this.typedTimer);
     this.view.clearOverlay();
+    this.onPreview?.([]);
   }
 }

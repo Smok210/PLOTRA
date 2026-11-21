@@ -90,7 +90,8 @@ export function replaceZoneObjects(base: PlotraObject[], added: PlotraObject[], 
   const addedIds = new Set(added.map((o) => o.id));
   const keep = base.filter((o) => {
     if (addedIds.has(o.id)) return false;
-    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked) return true;
+    // selbst gesetzte Einzelbäume (Vegetation) gehören nicht zur Generierung und bleiben stehen
+    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true)) return true;
     return !inZone(o, zonePoly);
   });
   return [...keep, ...added];

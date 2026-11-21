@@ -80,6 +80,11 @@
     tree: '<path d="M12 3 6 11h3l-4 6h14l-4-6h3z"/><path d="M12 17v4"/>',
     road: '<path d="M8 3 5 21M16 3l3 18M12 5v2M12 11v2M12 17v2"/>',
     park: '<circle cx="12" cy="9" r="5"/><path d="M12 14v7M8 21h8"/>',
+    // Vegetation (21.11.2026): Werkzeuggruppe, Park (Fläche mit Bäumen), Baumreihe (Linie mit Bäumen), Einzelbaum
+    vegetation: '<circle cx="9" cy="9" r="4.5"/><circle cx="16" cy="11" r="3.5"/><path d="M9 13.5V20M16 14.5V20M5 20h14"/>',
+    'veg-park': '<path d="M3 8 8 4l13 3-2 13-15-2z"/><circle cx="9" cy="10" r="2"/><circle cx="15" cy="13" r="2"/><circle cx="9" cy="15.5" r="1.5"/>',
+    'veg-row': '<path d="M3 20 21 4" stroke-dasharray="2 2.5"/><circle cx="6" cy="15" r="2.3"/><circle cx="12" cy="10" r="2.3"/><circle cx="18" cy="5" r="2.3"/>',
+    'veg-tree': '<circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V21M9 21h6"/><path d="m10 8 2 2 2-3" opacity=".6"/>',
     parking: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 0 1 0 6h-3"/>',
     parcel: '<path d="M3 4h8v7H3zM11 4h10v9h-10zM3 11h8v9H3zM11 13h10v7h-10z"/>',
     boundary: '<path d="M4 4h16v16H4z" stroke-dasharray="3 2"/>',

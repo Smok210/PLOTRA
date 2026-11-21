@@ -37,6 +37,7 @@
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
+  import { crownFor, parkTrees, pointsAlong, vegetationObstacles, type PlacedTree } from '../lib/workspace/vegetation';
   import { projectApi, shareApi } from '../lib/api/endpoints';
   import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints } from '../lib/util/geo';
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
@@ -499,7 +500,8 @@
     draw = null;
     ws.drawSnapshot = null;
     if ((tool !== 'building' && tool !== 'zone') || ws.readOnly || ws.parcelMode) return;
-    const kind = tool === 'building' ? 'building' : zone === 'road' ? 'road' : 'zone';
+    // Baumreihe zeichnet eine Linie wie die Straße, Einzelbaum setzt per Klick
+    const kind = tool === 'building' ? 'building' : zone === 'road' || zone === 'tree-row' ? 'road' : zone === 'tree' ? 'point' : 'zone';
     draw = new DrawTool(
       view,
       kind,
@@ -510,6 +512,7 @@
     );
     // snap to corners/edges of existing objects and visible context buildings (snapping service)
     draw.getSnapGeometry = () => snapGeometry();
+    if (tool === 'zone' && (zone === 'park' || zone === 'tree-row' || zone === 'tree')) draw.onPreview = (pts) => view?.setVegetationPreview(vegetationPreview(zone, pts));
     draw.alignment = untrack(() => ws.drawAlignment);
     draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
   });
@@ -605,6 +608,25 @@
     return { points, segments, alignLines };
   }
 
+  /** Bäume, die beim Zeichnen schon zu sehen sind (Werte aus dem Vegetations-Panel) */
+  function vegetationPreview(zone: 'park' | 'tree-row' | 'tree', pts: Point2[]): PlacedTree[] {
+    const d = ws.vegetationDefaults;
+    if (zone === 'tree') {
+      const p = pts[pts.length - 1];
+      return p ? [{ pos: p, h: d.tree.height, crown: d.tree.crown, id: 'preview' }] : [];
+    }
+    if (zone === 'tree-row') return pts.length >= 2 ? pointsAlong(pts, d.row.spacing).map((pos) => ({ pos, h: d.row.height, crown: crownFor(d.row.height), id: 'preview' })) : [];
+    if (pts.length < 3) return [];
+    const park = {
+      id: 'preview',
+      type: 'park' as const,
+      footprint: { type: 'polygon' as const, polygon: pts },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      properties: { isLocked: false, isVisible: true, name: '', treeSpacing: d.park.spacing, treeHeight: d.park.height, heightVariation: d.park.variation, edgeDistance: d.park.edge, seed: d.park.seed }
+    };
+    return parkTrees(park, vegetationObstacles(ws.objects));
+  }
+
   function complete(r: DrawResult) {
     // a line building drawn from / to an open end of another line building joins it (L, U, ring)
     if (r.kind === 'building' && r.mode === 'polyline') {
@@ -617,8 +639,10 @@
         return;
       }
     }
-    const obj = createFromDraw(r, ws.zoneTool, ws.objects);
+    const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults);
     ws.add([obj]);
+    // Einzelbäume: das Werkzeug bleibt aktiv, jeder Klick setzt einen weiteren Baum (Esc beendet)
+    if (r.kind === 'point') return;
     ws.lastTool = ws.tool;
     ws.setTool('select');
     ws.selectedId = obj.id;
