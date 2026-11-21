@@ -438,7 +438,8 @@ export interface CandidateOptions {
   north?: V;
   /**
    * Zeilenscharen im Inneren der Zone (rows.ts) anbieten; Standard ja. generate.ts schaltet sie ab, wenn der Nutzer keine
-   * Typologie gewählt hat: die Voreinstellung bleibt dann bei den Randformen (Hof, U, L), die Schar kommt mit „Zeilen“.
+   * Typologie gewählt hat und ohne Variation gerechnet wird (deterministische Aufrufe bleiben bei den Randformen); der Klick
+   * auf „Generieren“ (Variation) bekommt sie auch im Standardmodus.
    */
   rowSchemes?: boolean;
 }
@@ -654,7 +655,24 @@ export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS
     const r = clipHalfPlane(poly, V0, nrm, s0);
     // nur Punkte unter 10 cm Abstand zusammenfassen (cleanPolygon würde auch fast gerade konkave Knicke glätten und damit
     // einige Zentimeter aus der Zone treten)
-    return r ? r.filter((q, j) => dist(q, r[(j + 1) % r.length]) > 0.1) : null;
+    if (!r) return null;
+    // fallen zwei Punkte zusammen, bleibt die Originalecke (sonst kann die Kappe an einem Innenknick Zentimeter über die
+    // Zone treten, Review 21.11.2026)
+    const orig = (q: V) => poly.some((o) => dist(o, q) < 1e-9);
+    const out: V[] = [];
+    for (const q of r) {
+      const last = out[out.length - 1];
+      if (last && dist(last, q) <= 0.1) {
+        if (orig(q) && !orig(last)) out[out.length - 1] = q;
+        continue;
+      }
+      out.push(q);
+    }
+    if (out.length > 1 && dist(out[0], out[out.length - 1]) <= 0.1) {
+      if (orig(out[out.length - 1]) && !orig(out[0])) out[0] = out[out.length - 1];
+      out.pop();
+    }
+    return out.length >= 3 ? out : null;
   };
   // Winkelhalbierende nur, wo die beiden neuen Ecken (90° + θ/2) noch verbunden werden können (≤ 110°)
   const bisOk = (ang: number) => 90 + ang / 2 <= JOIN_MAX_DEG;

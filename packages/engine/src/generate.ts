@@ -1112,7 +1112,7 @@ function generateZone(
       // name the real cause: the same typologies and storeys without the Abstandsflächen. If they miss the target as
       // well (e.g. point houses with a fixed storey count), the setback rules are not what blocks the zone.
       const shapes = none ? new Set<Shape>(['point', 'slab', 'L', 'U', 'O']) : allowed;
-      const freeLs = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, rowSchemes: !none });
+      const freeLs = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, rowSchemes: !none || variation > 0 });
       const free = freeLs.length ? scoreLayouts(freeLs, zoneArea, inputs, rng, none, 0) : null;
       if (free && free.gfa < T * 0.95)
         messages.push({

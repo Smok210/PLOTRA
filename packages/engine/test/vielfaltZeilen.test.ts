@@ -136,3 +136,20 @@ describe('rowLayouts (Einheit)', () => {
     expect(rowLayouts(rect(30, 30), { inputs: DEFAULT_INPUTS, cfg: DEFAULT_BLOCK_PLAN_CONFIG, allowed: new Set(['slab']), depth: { slab: 13, L: 13, U: 13, O: 13 }, point: { length: 19, width: 18, blocks: [] } })).toEqual([]);
   });
 });
+
+describe('Zeilenschar und Hindernisse (Review 21.11.2026)', () => {
+  it('Hindernisstreifen am Rand: Zeilen werden davor gekürzt statt verworfen; Hindernis in der Mitte teilt die Zeile', () => {
+    const Z = rect(90, 60);
+    const base = { inputs: DEFAULT_INPUTS, cfg: DEFAULT_BLOCK_PLAN_CONFIG, allowed: new Set(['slab'] as const), depth: { slab: 12, L: 12, U: 12, O: 12 }, point: { length: 19, width: 18, blocks: [] } };
+    const rand = [{ x: 42, y: -30 }, { x: 45, y: -30 }, { x: 45, y: 30 }, { x: 42, y: 30 }];
+    const withEdge = rowLayouts(Z, { ...base, obstacles: [rand] });
+    // Zeilen parallel zur langen Seite (x-Richtung) gibt es weiter, sie enden vor dem Streifen
+    const xRows = withEdge.flatMap((l) => l.buildings).filter((b) => Math.abs(b.points[0].y - b.points[1].y) < 1e-6);
+    expect(xRows.length).toBeGreaterThan(0);
+    for (const b of xRows) for (const p of b.points) expect(p.x).toBeLessThanOrEqual(42 + 1e-6);
+    const mitte = [{ x: -3, y: -40 }, { x: 3, y: -40 }, { x: 3, y: 40 }, { x: -3, y: 40 }];
+    const split = rowLayouts(Z, { ...base, obstacles: [mitte] }).flatMap((l) => l.buildings).filter((b) => Math.abs(b.points[0].y - b.points[1].y) < 1e-6);
+    expect(split.some((b) => b.points.every((p) => p.x <= -3 + 1e-6))).toBe(true);
+    expect(split.some((b) => b.points.every((p) => p.x >= 3 - 1e-6))).toBe(true);
+  });
+});

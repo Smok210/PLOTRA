@@ -15,7 +15,7 @@
  * prüft wie für alle Layouts `chooseWithSetbacks`/`enforceSetbacks` in generate.ts.
  */
 import { PLAN } from './defaults.js';
-import { add, cross, dist, dot, insetPolygon, mul, norm, perp, pointInPolygonTol, sub, type V } from './geometry.js';
+import { add, cross, dist, dot, mul, norm, perp, pointInPolygonTol, sub, type V } from './geometry.js';
 import { buildingInside, buildingsCompatible, DEFAULT_GAPS, makeBuilding, type CandidateOptions, type Layout, type LayoutBuilding } from './layout.js';
 import { segmentRun } from './segmentation.js';
 import { laubengangFor } from './typologies.js';
@@ -64,8 +64,25 @@ function intersectIntervals(A: [number, number][], B: [number, number][]): [numb
  * liegen. Vorher galt die rundum um w/2 eingerückte Zone – dann endete jede Zeile auch in Längsrichtung w/2 vor dem Rand
  * (Review 21.11.2026: 13 m je Zeile verschenkt). Konkave Zonen: alle Stücke, nicht nur das längste.
  */
-function rowSpans(zone: V[], n: V, d: V, s: number, w: number): [number, number][] {
-  return intersectIntervals(intersectIntervals(chords(zone, n, d, s - w / 2), chords(zone, n, d, s)), chords(zone, n, d, s + w / 2));
+function rowSpans(zone: V[], n: V, d: V, s: number, w: number, obstacles: V[][] = [], clearance = 0): [number, number][] {
+  let spans = intersectIntervals(intersectIntervals(chords(zone, n, d, s - w / 2), chords(zone, n, d, s)), chords(zone, n, d, s + w / 2));
+  // Hindernisse (Nachbarbauten, ihre Abstandsflächen): ihre Ausdehnung längs der Zeile, soweit sie den Streifen der Zeile
+  // berührt, samt Abstand abziehen – die Zeile wird davor gekürzt oder um das Hindernis geteilt, statt ganz zu entfallen
+  for (const ob of obstacles) {
+    const across = ob.map((q) => dot(q, n));
+    if (Math.max(...across) < s - w / 2 - clearance || Math.min(...across) > s + w / 2 + clearance) continue;
+    const along = ob.map((q) => dot(q, d));
+    const a = Math.min(...along) - clearance - 0.01;
+    const b = Math.max(...along) + clearance + 0.01;
+    spans = spans.flatMap(([x0, x1]): [number, number][] => {
+      if (b <= x0 || a >= x1) return [[x0, x1]];
+      const out: [number, number][] = [];
+      if (a > x0) out.push([x0, a]);
+      if (b < x1) out.push([b, x1]);
+      return out;
+    });
+  }
+  return spans;
 }
 
 /** Richtungen der Scharen: Zonenseiten ≥ 20 m, Ost-West und Nord-Süd; fast parallele (< 5°) nur einmal. */
@@ -96,8 +113,7 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
   const gaps = opts.gaps ?? DEFAULT_GAPS;
   const obstacles = opts.obstacles ?? [];
   const clearance = opts.obstacleClearance ?? 0;
-  const inner = insetPolygon(zone, w / 2)?.polygon;
-  if (!inner || inner.length < 3) return [];
+  if (zone.length < 3) return [];
   const lg = laubengangFor(w, opts.inputs.laubengang);
   const segOpts = { laubengang: lg, north: opts.north };
   const minLen = PLAN.minBlock;
@@ -110,7 +126,7 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
     if (cache.has(k)) return cache.get(k)!;
     const res: LayoutBuilding[] = [];
     const base = mul(n, s);
-    for (const ch of rowSpans(zone, n, d, s, w)) {
+    for (const ch of rowSpans(zone, n, d, s, w, obstacles, clearance)) {
       // ganze Meter: der Rest wird an beiden Enden je zur Hälfte abgeschnitten. Die Laubengang-Prüfung der Abschnitte
       // (lgSectionPlannable) rechnet je neue Länge alle Wohnungsfolgen durch und merkt sich das Ergebnis – beliebige
       // Sehnenlängen verdreifachten die Rechenzeit des ersten Aufrufs
@@ -150,9 +166,12 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
   const dirs = rowDirections(zone, opts.north);
   dirs.forEach((d, di) => {
     const n = perp(d);
-    const proj = inner.map((p) => dot(p, n));
-    const lo = Math.min(...proj);
-    const hi = Math.max(...proj);
+    // Lagen der Mittellinie: Projektion der Zone ± w/2 (nicht der eingerückten Zone – deren Einrücken scheitert an schmalen
+    // Einkerbungen, dann gab es gar keine Schar, Review 21.11.2026); rowSpans grenzt je Lage genau ein
+    const proj = zone.map((p) => dot(p, n));
+    const lo = Math.min(...proj) + w / 2;
+    const hi = Math.max(...proj) - w / 2;
+    if (hi < lo) return;
     const span = hi - lo;
     for (const extra of GAP_EXTRA) {
       const pitch = w + gaps.facing + extra;
@@ -169,7 +188,7 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
         let rowsOk = 0;
         let total = 0;
         for (let s = s0; s <= hi; s += pitch) {
-          for (const [a, b] of rowSpans(zone, n, d, s, w)) {
+          for (const [a, b] of rowSpans(zone, n, d, s, w, obstacles, clearance)) {
             const L = b - a;
             if (L >= minLen + 1) {
               rowsOk++;
