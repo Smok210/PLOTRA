@@ -952,15 +952,9 @@
         pts[h.index!] = loc;
         if (closed && h.index === 0) pts[pts.length - 1] = { ...loc };
         const fp = { ...o.footprint, points: pts };
-        if (o.type === 'building' && o.detailing.type === 'detailed') {
-          await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
-        } else {
-          ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
-          // Dok. 63: ein einfaches Liniengebäude wird nach der Änderung geteilt (z. B. erst lang genug), außer der Nutzer hat die
-          // Typengrundrisse ausdrücklich entfernt
-          const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
-          if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) void ws.divideDrawn(nb);
-        }
+        // Dok. 63: detaillierte Gebäude über die ganze Länge neu teilen (zu kurz → einfaches Volumen), einfache danach teilen
+        if (o.type === 'building') await ws.resizeLine(o as BuildingObject, fp as BuildingObject['footprint']);
+        else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
       } else {
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
