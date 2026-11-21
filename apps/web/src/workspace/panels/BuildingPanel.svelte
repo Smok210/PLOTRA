@@ -4,12 +4,14 @@
   // Hausabschnitt: Auswahl gemeinsam mit dem Viewport (sectionFocus – zweiter Klick auf das Gebäude wählt den Abschnitt
   // unter dem Mauszeiger). Teilungsvarianten (Typengrundrisse) erst, wenn ein Abschnitt gewählt ist (vgl. Hektar/Forma).
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
+  import StackCard from './StackCard.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
@@ -381,6 +383,33 @@
     });
   }
 
+  /** Plastische Fassade (Dok. 68 §5.4): detaillierte Gebäude werden neu geteilt, einfache merken sich den Wert für die Typengrundrisse */
+  const plasticity = $derived(((building.properties as { plasticity?: string }).plasticity ?? 'off') as 'off' | 'light' | 'strong');
+  function setPlasticity(v: 'off' | 'light' | 'strong') {
+    if (locked || busy || v === plasticity) return;
+    const apply = (b: BuildingObject) => {
+      const p = b.properties as Record<string, unknown>;
+      if (v === 'off') delete p.plasticity;
+      else p.plasticity = v;
+    };
+    if (det) void regenerate(apply, 'plasticity');
+    else
+      ws.update(building.id, (o) => {
+        apply(o as BuildingObject);
+        return o;
+      });
+  }
+
+  /** Vieleck-Punkthaus (Dok. 68 §5.3): Fächerteilung des einfachen Gebäudes */
+  const fanUnits = $derived(building.detailing.type === 'basic' ? (building.detailing.fan?.units.length ?? 0) : 0);
+  function removeFan() {
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing as Record<string, unknown>;
+      delete d.fan;
+      return o;
+    });
+  }
+
   function generateTypePlans() {
     void regenerate((b) => delete (b.properties as Record<string, unknown>).plainVolume, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
   }
@@ -550,6 +579,28 @@
     {/if}
   </div>
 
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Plasticity')}
+        <span use:tooltip={{ text: t('Plasticity'), description: t('Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+    </div>
+    <SegmentedControl
+      label={t('Plasticity')}
+      stretch
+      value={plasticity}
+      onchange={(v) => setPlasticity(v as 'off' | 'light' | 'strong')}
+      options={[
+        { value: 'off', label: t('Off') },
+        { value: 'light', label: t('Slight') },
+        { value: 'strong', label: t('Strong') }
+      ]}
+    />
+  </div>
+
+  <StackCard {building} floors={buildingFloors(building)} {locked} />
+
   <button class="collapsible" aria-expanded={genOpen} onclick={() => (genOpen = !genOpen)}>
     <Icon name="sliders" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
   </button>
@@ -606,9 +657,13 @@
 
   <div class="footer">
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
-      <Button variant="secondary" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+      <Button variant="secondary" stretch loading={busy} disabled={locked} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
+    {#if fanUnits && !locked}
+      <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
+      <button type="button" class="text-link" disabled={busy} onclick={removeFan}>{t('Remove division')}</button>
+    {/if}
     {#if det && !locked}
       <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove type plans')}</button>
     {/if}

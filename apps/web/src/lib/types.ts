@@ -49,6 +49,10 @@ export interface Block {
   zOffset: number;
   floorFunctionIds: string[];
   roof?: Roof;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): halber Knickwinkel am Anfang/Ende (Grad) */
+  mitre?: { start?: number; end?: number };
+  /** Vor-/Rücksprünge der plastischen Fassade (Dok. 68 §5.4) */
+  relief?: { side: 1 | -1; u0: number; u1: number; d: number }[];
   /** Wohnungsteilung der Engine (Kerne, Felder); `fit` = Machbarkeit nach Messung des Grundrissgenerators */
   teilung?: {
     fields: { id: string; unitType: string; rects?: Point2[][]; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null } }[];
@@ -84,7 +88,14 @@ export interface MeshData {
 
 export type Detailing =
   | { type: 'volume'; height: number; functionId: string; roof?: Roof }
-  | { type: 'basic'; floors: { height: number; functionId: string }[]; niaToGfaRatio: number; roof?: Roof }
+  | {
+      type: 'basic';
+      floors: { height: number; functionId: string }[];
+      niaToGfaRatio: number;
+      roof?: Roof;
+      /** Fächerteilung eines Vieleck-Punkthauses (Dok. 68 §5.3): Kern und Wohnungen je Regelgeschoss, lokale Koordinaten */
+      fan?: { core: Point2[]; center: Point2; units: { polygon: Point2[]; unitType: string; grossArea: number; netArea: number; facade: number }[] };
+    }
   | { type: 'detailed'; blocks: Block[]; facadeAlignment: Alignment; meshDatas?: MeshData[]; lineDatas?: unknown[] };
 
 export interface UnitDistributionEntry { name: string; percentage: number }
@@ -371,6 +382,8 @@ export interface GenerateOnParcelInputs {
   gradientDirection?: number;
   /** „Durchgänge“ (Dok. 66 P3): Ringe und lange Bauten dürfen geöffnet werden, Zeilenstücke springen zurück; Standard an */
   openings?: boolean;
+  /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */
+  plasticity?: 'off' | 'light' | 'strong';
   /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */
   accentShape?: 'section' | 'point';
   /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */

@@ -136,6 +136,10 @@ export interface SetbackCheckJson {
   rules: { factor: number; minDepth: number };
   /** areas of context (neighbour) buildings reaching onto the plot */
   context?: SetbackAreaJson[];
+  /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
+  projections?: { buildingId: string; a: { x: number; y: number }; c: { x: number; y: number }; depth: number; law: string }[];
+  /** angewandte Vorbauten-Regel; exact = eigenes Landesrecht, sonst MBO als Näherung */
+  projectionRule?: { law: string; maxDepth: number; maxShare: number | null; maxEach: number | null; minBoundaryDist: number; exact: boolean };
 }
 
 /** existing neighbour building for setback checks / generation: footprint (local m), wall height H */

@@ -1,4 +1,6 @@
 import type { Footprint, Point2 } from '../types';
+import { mitreWarp } from '@plotra/engine/mitre';
+import { reliefOutline, type Relief } from '@plotra/engine/relief';
 
 const R = 6378137; // WGS84 Äquatorradius (m)
 const DEG = Math.PI / 180;
@@ -192,8 +194,15 @@ export function footprintDepths(fp: { points?: Point2[]; width?: number; widths?
 }
 
 /** Umriss eines Hausabschnitts (Mittellinie ± halbe Tiefe je Segment) in lokalen Koordinaten des Gebäudes */
-export function blockPolygon(bl: { centerline: Point2[]; widths?: number[] }, width: number): Point2[] {
-  return polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : width, 'center');
+export function blockPolygon(bl: { centerline: Point2[]; widths?: number[]; mitre?: { start?: number; end?: number }; relief?: Relief[] }, width: number): Point2[] {
+  // plastische Fassade (Dok. 68 §5.4): Umriss mit Vor- und Rücksprüngen
+  const out =
+    bl.relief?.length && bl.centerline.length === 2
+      ? reliefOutline(bl.centerline[0], bl.centerline[1], bl.widths?.[0] ?? width, bl.relief)
+      : polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : width, 'center');
+  // Gelenk an einem flachen Knick (Dok. 68 §5.2): Enden auf der Winkelhalbierenden
+  if (bl.mitre && bl.centerline.length === 2 && (bl.mitre.start || bl.mitre.end)) return out.map(mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre));
+  return out;
 }
 
 /** Footprint → Polygon in lokalen Koordinaten des Objekts (ohne Transformation). */

@@ -72,6 +72,8 @@ export function contextPrisms(project: Pick<ProjectRow, 'context_buildings'>, re
 export interface ScenarioPrism {
   polygon: Point2[];
   height: number;
+  /** Unterkante über Gelände (Geschossstapel, Dok. 68); fehlt = 0 */
+  base?: number;
 }
 
 /**
@@ -84,7 +86,7 @@ export function envQueryOf(project: Pick<ProjectRow, 'context_buildings'>, ref: 
   // eigene Baukörper mit Gehrung und Traufhöhe je Block (Besonnung, UMW-B5), dazu die übrigen Gebäude des Szenarios
   const own = [
     ...buildingPrisms(building).map(({ polygon, height }) => ({ polygon, height })),
-    ...others.filter((o) => o.polygon.length >= 3 && o.height > 0).map((o) => ({ polygon: o.polygon.map((p) => ({ x: p.x, y: p.y })), height: o.height })),
+    ...others.filter((o) => o.polygon.length >= 3 && o.height > (o.base ?? 0)).map((o) => ({ polygon: o.polygon.map((p) => ({ x: p.x, y: p.y })), height: o.height, ...(o.base ? { base: o.base } : {}) })),
   ];
   return { ref, facades, footprints, context: contextPrisms(project, ref), own };
 }
@@ -101,7 +103,7 @@ function cacheKey(q: EnvQuery): string {
         // Geschosszahl, EG-Höhe und Wohngeschoss-Grenze bestimmen die Probehöhen und den Wert der Seite (ungünstigstes Wohngeschoss)
         f: q.facades.map((f) => [f.blockIndex, f.side, f.seg, r(f.a), r(f.b), f.zTop, f.numberOfFloors, Math.round(f.zFirst * 100), Math.round(f.floorHeight * 100)]),
         c: q.context.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]),
-        o: q.own.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]),
+        o: q.own.map((c) => (c.base ? [c.polygon.map(r), Math.round(c.height * 10), Math.round(c.base * 10)] : [c.polygon.map(r), Math.round(c.height * 10)])),
       }),
     )
     .digest('hex');

@@ -50,6 +50,26 @@
       "types": "./dist/parkingRules.d.ts",
       "import": "./dist/parkingRules.js"
     },
+    "./fan": {
+      "types": "./dist/fan.d.ts",
+      "import": "./dist/fan.js"
+    },
+    "./relief": {
+      "types": "./dist/relief.d.ts",
+      "import": "./dist/relief.js"
+    },
+    "./mitre": {
+      "types": "./dist/mitre.d.ts",
+      "import": "./dist/mitre.js"
+    },
+    "./polygonLine": {
+      "types": "./dist/polygonLine.d.ts",
+      "import": "./dist/polygonLine.js"
+    },
+    "./stack": {
+      "types": "./dist/stack.d.ts",
+      "import": "./dist/stack.js"
+    },
     "./garageRules": {
       "types": "./dist/garageRules.d.ts",
       "import": "./dist/garageRules.js"

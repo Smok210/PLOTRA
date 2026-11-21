@@ -1,5 +1,6 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
+import { detailedPlans } from './detailedPlans.svelte';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
@@ -213,6 +214,13 @@ export class WorkspaceStore {
   setSetbackOverlap(v: boolean) {
     this.setbackOverlap = v;
     storage.set('setbackOverlapSameBuilding', v);
+    if (this.showSetbacks || this.step === 'design' || this.step === 'review') void this.refreshSetbacks();
+  }
+  /** user setting (Dok. 68 §5.5): Vorbauten nach Landesrecht bei den Abstandsflächen außer Betracht lassen (Standard aus) */
+  setbackProjections = $state<boolean>(storage.get('setbackProjections', false));
+  setSetbackProjections(v: boolean) {
+    this.setbackProjections = v;
+    storage.set('setbackProjections', v);
     if (this.showSetbacks || this.step === 'design' || this.step === 'review') void this.refreshSetbacks();
   }
   setbacks = $state.raw<SetbackCheckJson | null>(null);
@@ -985,7 +993,9 @@ export class WorkspaceStore {
       const objects = this.objects.filter((o) => o.type === 'building' || o.type === 'zone');
       const res = await computeApi.setbackCheck(
         $state.snapshot(objects) as PlotraObject[],
-        this.setbackOverlap ? { overlapSameBuilding: true } : undefined,
+        this.setbackOverlap || this.setbackProjections
+          ? { ...(this.setbackOverlap ? { overlapSameBuilding: true } : {}), ...(this.setbackProjections ? { projections: true, land: detailedPlans.law?.land ?? null } : {}) }
+          : undefined,
         ctrl.signal,
         this.contextSolids()
       );

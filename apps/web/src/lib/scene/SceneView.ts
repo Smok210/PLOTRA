@@ -13,9 +13,11 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
-import { footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
+import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
+import { stackParts } from '@plotra/engine/stack';
+import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
@@ -2248,6 +2250,27 @@ export class SceneView {
     };
     const edgeSegs: number[] = [];
     const d = b.detailing;
+    // Geschossstapel (Dok. 68): Teile mit eigenem Umriss; je Hausabschnitt das erste veränderte Geschoss (−1 = ganzes Gebäude)
+    const st = stackParts(b as any);
+    const fmOf = (bi: number | undefined | null): number | undefined => st?.firstModified.get(bi ?? -1);
+    const stackCut = (bi: number): number => Math.min(...(st?.parts.filter((p) => p.blockIndex === bi && p.modified).map((p) => p.z0) ?? [Infinity]));
+    const topModified = (bi: number | null): boolean => {
+      if (!st) return false;
+      const ps = st.parts.filter((p) => p.blockIndex === bi);
+      const top = ps.reduce((m, p) => (p.floorTo > (m?.floorTo ?? -1) ? p : m), undefined as (typeof ps)[number] | undefined);
+      return !!top?.modified;
+    };
+    /** Teile eines Abschnitts (bi; null = ganzes Gebäude) geschossweise extrudieren */
+    const stackFloors = (bi: number | null, onlyModified: boolean, put: (g: THREE.BufferGeometry | null, floor: number) => void) => {
+      for (const p of st?.parts ?? []) {
+        if (p.blockIndex !== bi || (onlyModified && !p.modified)) continue;
+        let z = p.z0;
+        p.floorHeights.forEach((h, i) => {
+          put(extrude(p.polygon, h, z), p.floorFrom + i);
+          z += h;
+        });
+      }
+    };
     {
       // contact shadow at the foot of the facades (local coordinates of the building group)
       const fp = footprintPolygon(b.footprint);
@@ -2275,12 +2298,28 @@ export class SceneView {
       // liefen Kanten über die Streifenfuge quer durch die Eckwohnung (Nutzer 13.11.2026)
       const outlineOf = new Map<number, Ring[]>();
       for (const md of volumes) {
+        if (fmOf(md.properties?.blockIndex ?? 0) !== undefined) continue; // gestapelter Abschnitt: geschossweise unten
         const prism = outlinePrism(md);
         const g = prism?.geometry ?? meshDataGeometry(md);
         if (!g) continue;
         if (prism) outlineOf.set(md.properties?.blockIndex ?? 0, prism.rings);
         SceneView.edgeSegments(g, edgeSegs);
         addMesh(g, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = md.properties?.blockIndex;
+      }
+      if (st?.firstModified.size) {
+        // gestapelte Abschnitte: unveränderte Geschosse am Abschnittsumriss, veränderte mit ihrem Umriss (ohne Wohnungen)
+        for (const bi of st.firstModified.keys()) {
+          stackFloors(bi, false, (g) => {
+            if (!g) return;
+            const geo = g.index ? g.toNonIndexed() : g;
+            SceneView.edgeSegments(geo, edgeSegs);
+            addMesh(geo, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = bi;
+          });
+          if (colorBy !== 'none' && !st.rotation)
+            stackFloors(bi, true, (g) => {
+              if (g) addMesh(g, SceneView.lambert(PLAN_WALL), 'building-unit', true).userData.blockIndex = bi;
+            });
+        }
       }
       if (colorBy === 'none') {
         // staircase cores light grey in the regular view (user request; otherwise only a roof outline):
@@ -2299,6 +2338,34 @@ export class SceneView {
         // function / unit-size mode: unit volumes become visible (layers BuildingFunction / UnitType)
         for (const md of d.meshDatas) {
           const t = md.properties?.type;
+          const fmu = fmOf(md.properties?.blockIndex ?? 0);
+          const fl = md.properties?.floorIndex ?? -1;
+          if (fmu !== undefined && fl >= fmu) {
+            // verändertes Geschoss: keine Wohnungen – außer bei reiner Drehung (Dok. 68 Stufe 6): das Regelgeschoss, gedreht
+            if (!st?.rotation || t === 'staircase') continue;
+            const deg = st.rotation.angle(fl);
+            const a = (deg * Math.PI) / 180;
+            const pv = st.rotation.pivot;
+            const pos = md.mesh?.positions;
+            if (!pos) continue;
+            const rp = [...pos];
+            for (let i = 0; i + 2 < rp.length; i += 3) {
+              const dx = rp[i] - pv.x;
+              const dy = rp[i + 1] - pv.y;
+              rp[i] = pv.x + dx * Math.cos(a) - dy * Math.sin(a);
+              rp[i + 1] = pv.y + dx * Math.sin(a) + dy * Math.cos(a);
+            }
+            const rmd = { ...md, mesh: { ...md.mesh!, positions: rp } } as MeshData;
+            const g2 = (t !== 'gallery' ? outlinePrism(rmd)?.geometry : null) ?? meshDataGeometry(rmd);
+            if (!g2) continue;
+            let c2 = t === 'gallery' ? GALLERY_COLOR : PLAN_WALL;
+            if (colorBy === 'function') {
+              const bl = d.blocks[md.properties.blockIndex ?? 0];
+              c2 = fnColorOf(bl?.floorFunctionIds?.[fl] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
+            } else if (colorBy === 'unit' && t === 'apartment') c2 = unitTypeColor(md.properties.unitTypeName, unitOrder);
+            addMesh(g2, SceneView.lambert(c2), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
+            continue;
+          }
           if (t === 'gallery') {
             const gg = meshDataGeometry(md);
             if (gg) addMesh(gg, SceneView.lambert(GALLERY_COLOR), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
@@ -2335,7 +2402,17 @@ export class SceneView {
         }
         const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'block-outline' || t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
         const target = ld.shared ? byStyle[style].shared : byStyle[style].normal;
-        const rings = style === 'detailEdge' ? outlineOf.get(ld.properties?.blockIndex ?? 0) : undefined;
+        const ldBlock = ld.properties?.blockIndex ?? 0;
+        if (fmOf(ldBlock) !== undefined) {
+          // gestapelter Abschnitt: Linien nur bis zum ersten veränderten Geschoss (Umriss und Decken zeichnen die Teile)
+          if (style === 'detailEdge') continue;
+          const cut = stackCut(ldBlock) + 0.01;
+          const segs: number[] = [];
+          for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, segs);
+          for (let i = 0; i + 5 < segs.length; i += 6) if (segs[i + 1] <= cut && segs[i + 4] <= cut) target.push(...segs.slice(i, i + 6));
+          continue;
+        }
+        const rings = style === 'detailEdge' ? outlineOf.get(ldBlock) : undefined;
         if (rings) {
           // Streifenumrisse und Deckenkanten: Kanten über die Streifenfuge im Inneren entfallen
           const segs: number[] = [];
@@ -2363,11 +2440,55 @@ export class SceneView {
         SceneView.edgeSegments(geo, edgeSegs);
         addMesh(geo, SceneView.lambert(color(fid))).userData.blockIndex = curBlock;
       };
-      if (d.type === 'detailed' && d.blocks.length) {
+      const fan = d.type === 'basic' && b.footprint.type === 'polygon' && fanMatches(d.fan as any, b.footprint.polygon) ? d.fan : undefined;
+      if (fan?.units.length && d.type === 'basic') {
+        // Vieleck-Punkthaus (Dok. 68 §5.3): Kern durch alle Geschosse; im Farbmodus die Fächer je Wohngeschoss (bei reiner Drehung gedreht)
+        const H = d.floors.reduce((s2, f) => s2 + f.height, 0);
+        const cg = extrude(fan.core, H + 0.02, 0);
+        if (cg) {
+          const cm = addMesh(cg, SceneView.coreMaterial(), 'building-core', false);
+          cm.receiveShadow = false;
+        }
+        const base = footprintPolygon(b.footprint);
+        let z = 0;
+        d.floors.forEach((f, k) => {
+          const part = st?.parts.find((p) => k >= p.floorFrom && k <= p.floorTo);
+          const modified = !!part?.modified && !st?.rotation;
+          const deg = st?.rotation ? st.rotation.angle(k) : 0;
+          const rot = (q: Point2): Point2 => {
+            if (!deg) return q;
+            const a = (deg * Math.PI) / 180;
+            const pv = st!.rotation!.pivot;
+            const dx = q.x - pv.x;
+            const dy = q.y - pv.y;
+            return { x: pv.x + dx * Math.cos(a) - dy * Math.sin(a), y: pv.y + dx * Math.sin(a) + dy * Math.cos(a) };
+          };
+          const slab = part ? part.polygon : base;
+          if (colorBy !== 'none' && f.functionId === 'apartments' && !modified) {
+            const edgeG = extrude(slab, f.height, z);
+            if (edgeG) SceneView.edgeSegments(edgeG.index ? edgeG.toNonIndexed() : edgeG, edgeSegs);
+            for (const u of fan.units) {
+              const g = extrude(u.polygon.map(rot), f.height, z);
+              if (!g) continue;
+              const color = colorBy === 'unit' ? unitTypeColor(u.unitType, unitOrder) : fnColorOf(f.functionId);
+              addMesh(g, SceneView.lambert(color), 'building-unit', true);
+            }
+          } else add(extrude(slab, f.height, z), f.functionId);
+          z += f.height;
+        });
+      } else if (st) {
+        // Geschossstapel: jedes Geschoss mit seinem Umriss
+        if (d.type === 'detailed') {
+          for (const [bi, bl] of d.blocks.entries()) {
+            curBlock = bi;
+            stackFloors(bi, false, (g, f) => add(g, bl.floorFunctionIds?.[f]));
+          }
+        } else stackFloors(null, false, (g, f) => add(g, d.type === 'basic' ? d.floors[f]?.functionId : d.functionId));
+      } else if (d.type === 'detailed' && d.blocks.length) {
         const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
         for (const [bi, bl] of d.blocks.entries()) {
           curBlock = bi;
-          const poly = polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : width, 'center');
+          const poly = blockPolygon(bl, width);
           let z = bl.zOffset ?? 0;
           for (let f = 0; f < bl.numberOfFloors; f++) {
             const h = f === 0 ? bl.firstFloorHeight : bl.floorHeight;
@@ -2397,13 +2518,13 @@ export class SceneView {
         // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)
         const caps = roofCaps(d.blocks.map((bl, bi) => ({ centerline: bl.centerline, roof: bl.roof, top: tops[bi] })));
         d.blocks.forEach((bl, bi) => {
-          if (!bl.roof || bl.roof.type === 'flat') return;
+          if (!bl.roof || bl.roof.type === 'flat' || topModified(bi)) return; // verändertes oberstes Geschoss: Flachdach
           const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
           SceneView.edgeSegments(g, roofEdges);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
         });
-      } else if (d.roof && d.roof.type !== 'flat') {
+      } else if (d.roof && d.roof.type !== 'flat' && !topModified(null)) {
         // Tiefe je Schenkel: jede Seite rückt um ihre halbe Tiefe, das Dach hat je Seite deren Tiefe
         const ds = footprintDepths(fp);
         const half = typeof ds === 'number' ? ds / 2 : ds.map((x) => x / 2);

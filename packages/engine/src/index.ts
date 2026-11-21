@@ -9,6 +9,9 @@ export {
   TOO_SMALL_MESSAGE,
 } from './generate.js';
 export { computeStatistics, buildingTotals } from './statistics.js';
+export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
+export { polygonToLine } from './polygonLine.js';
+export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';
 export {
   getBlockPlanTypologies,
   getVariants,

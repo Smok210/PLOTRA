@@ -98,7 +98,7 @@ export function floorplanRouter(ctx: Ctx): Router {
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
         /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
         scenarioPrisms: z
-          .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000) }))
+          .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000), base: z.number().min(0).max(1000).optional() }))
           .max(500)
           .optional(),
         /** Projekteinstellungen der Engine (Wandstärken, Kerne) für die Teilung nach Lärm (Regel UMW-L12), wie bei regenerate-building */

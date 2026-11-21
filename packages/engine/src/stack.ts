@@ -1,0 +1,407 @@
+/**
+ * Geschossstapel (Dok. 68 §5.1, Stufe 1): Operationen in `building.properties.stack` geben einzelnen Geschossen einen
+ * eigenen Umriss – Staffelgeschoss, Rücksprung, Auskragung, Drehung, eigener Umriss. Gespeichert werden nur die
+ * Operationen; die Umrisse folgen daraus (und damit jeder Änderung des Grundumrisses).
+ *
+ * Geschosse zählen ab 0 (= EG) über Gelände. Detaillierte Gebäude werden je Hausabschnitt (Block) gestapelt; Kanten an
+ * der Fuge zum Nachbarabschnitt bleiben stehen. Veränderte Geschosse eines detaillierten Gebäudes sind in Stufe 1
+ * Baukörper ohne Wohnungen (Grundrisse folgen mit Dok. 68 Stufe 3/6).
+ *
+ * Wird von Web (Darstellung, Kennzahlen) und Server (Kennzahlen, Abstandsflächen) gleich verwendet.
+ */
+import { add, centroid, dist, distPointSegment, ensureCCW, mul, norm, offsetPolyline, polygonArea, rotate, signedArea, sub, type V } from './geometry.js';
+import { hasMitre, mitreWarp, type Mitre } from './mitre.js';
+import { reliefOutline, type Relief } from './relief.js';
+import type { Building, Footprint, MeshData } from './types.js';
+
+export type Compass = 'N' | 'E' | 'S' | 'W';
+
+export type StackOp =
+  /** die obersten `floors` Geschosse springen auf den gewählten Seiten um `depth` zurück */
+  | { type: 'staffel'; floors: number; depth: number; sides?: Compass[] }
+  /** ab Geschoss `fromFloor` springt das Gebäude auf den gewählten Seiten um `depth` zurück */
+  | { type: 'ruecksprung'; fromFloor: number; depth: number; sides?: Compass[] }
+  /** ab Geschoss `fromFloor` kragt das Gebäude auf den gewählten Seiten um `depth` aus */
+  | { type: 'auskragung'; fromFloor: number; depth: number; sides?: Compass[] }
+  /** ab Geschoss `fromFloor` dreht jedes Geschoss um `degPerFloor` weiter (um den Schwerpunkt des Grundumrisses) */
+  | { type: 'drehung'; degPerFloor: number; fromFloor?: number }
+  /** Geschosse `fromFloor`…`toFloor` bekommen einen eigenen Umriss (lokale Koordinaten des Gebäudes) */
+  | { type: 'polygon'; fromFloor: number; toFloor?: number; polygon: V[] };
+
+export const COMPASS: Compass[] = ['N', 'E', 'S', 'W'];
+
+/** Teil eines gestapelten Gebäudes: zusammenhängende Geschosse mit gleichem Umriss (lokale Koordinaten) */
+export interface StackPart {
+  /** Hausabschnitt (detailliert) oder null */
+  blockIndex: number | null;
+  floorFrom: number;
+  floorTo: number;
+  z0: number;
+  z1: number;
+  polygon: V[];
+  /** Umriss weicht vom Grundumriss ab */
+  modified: boolean;
+  /** Höhe je Geschoss dieses Teils */
+  floorHeights: number[];
+}
+
+export interface StackResult {
+  parts: StackPart[];
+  /** erstes verändertes Geschoss je Hausabschnitt (Schlüssel −1 für nicht detaillierte Gebäude); fehlt = unverändert */
+  firstModified: Map<number, number>;
+  warnings: string[];
+  /**
+   * Reine Drehung (alle Operationen `drehung`, Dok. 68 Stufe 6): jedes Geschoss ist das Regelgeschoss, um `pivot` gedreht. Die
+   * Wohnungen bleiben (gedreht) erhalten; der Kern steht senkrecht durch.
+   */
+  rotation?: { pivot: V; angle: (floor: number) => number };
+}
+
+/** Winkel je Geschoss aus den Drehungen (wie floorOutlines) */
+function rotationAngle(ops: StackOp[]): (k: number) => number {
+  return (k) => ops.reduce((s, op) => (op.type === 'drehung' && k >= (op.fromFloor ?? 1) ? s + (k - (op.fromFloor ?? 1) + 1) * op.degPerFloor : s), 0);
+}
+
+/** Zahl im Bereich: unter `lo` ungültig (null), über `hi` gekappt */
+const num = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo ? Math.min(hi, x) : null);
+const sidesOf = (s: unknown): Compass[] | undefined => (Array.isArray(s) ? (s.filter((x) => COMPASS.includes(x as Compass)) as Compass[]) : undefined);
+
+/** Operationen aus `properties.stack`, bereinigt (ungültige Einträge entfallen) */
+export function stackOps(b: { properties?: unknown }): StackOp[] {
+  const raw = (b.properties as { stack?: unknown } | undefined)?.stack;
+  if (!Array.isArray(raw)) return [];
+  const out: StackOp[] = [];
+  for (const o of raw as Record<string, unknown>[]) {
+    if (!o || typeof o !== 'object') continue;
+    if (o.type === 'staffel') {
+      const floors = num(Math.round(Number(o.floors)), 1, 50);
+      const depth = num(o.depth, 0.1, 30);
+      if (floors && depth) out.push({ type: 'staffel', floors: Math.round(floors), depth, sides: sidesOf(o.sides) });
+    } else if (o.type === 'ruecksprung' || o.type === 'auskragung') {
+      const fromFloor = num(Math.round(Number(o.fromFloor)), 1, 200);
+      const depth = num(o.depth, 0.1, 30);
+      if (fromFloor && depth) out.push({ type: o.type, fromFloor: Math.round(fromFloor), depth, sides: sidesOf(o.sides) });
+    } else if (o.type === 'drehung') {
+      const deg = typeof o.degPerFloor === 'number' && Number.isFinite(o.degPerFloor) ? Math.max(-45, Math.min(45, o.degPerFloor)) : null;
+      if (deg) out.push({ type: 'drehung', degPerFloor: deg, fromFloor: Math.round(num(o.fromFloor, 0, 200) ?? 1) });
+    } else if (o.type === 'polygon' && Array.isArray(o.polygon)) {
+      const poly = (o.polygon as V[]).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: p.x, y: p.y }));
+      const fromFloor = num(o.fromFloor, 0, 200);
+      if (poly.length >= 3 && polygonArea(poly) >= 4 && fromFloor !== null) {
+        const toFloor = num(o.toFloor, fromFloor, 200);
+        out.push({ type: 'polygon', fromFloor: Math.round(fromFloor), ...(toFloor !== null ? { toFloor: Math.round(toFloor) } : {}), polygon: poly });
+      }
+    }
+  }
+  return out;
+}
+
+export const hasStack = (b: { properties?: unknown }): boolean => stackOps(b).length > 0;
+
+/** Umriss eines Footprints in lokalen Koordinaten (wie web `footprintPolygon`) */
+export function footprintOutline(fp: Footprint): V[] {
+  if (fp.type === 'polygon') return fp.polygon.map((p) => ({ ...p }));
+  const n = Math.max(0, fp.points.length - 1);
+  const w: number | number[] = fp.widths?.length ? Array.from({ length: n }, (_, i) => (fp.widths![i] && fp.widths![i] > 0 ? fp.widths![i] : fp.width)) : fp.width;
+  const f = (k: number) => (typeof w === 'number' ? w * k : w.map((x) => x * k));
+  const al = fp.alignment ?? 'center';
+  const [l, r] = al === 'center' ? [f(0.5), f(-0.5)] : al === 'left' ? [0, f(-1)] : [f(1), 0];
+  const L = offsetPolyline(fp.points, l);
+  const R = offsetPolyline(fp.points, r);
+  return [...L, ...R.reverse()];
+}
+
+/** Himmelsrichtung der Außennormalen einer Kante a→b eines CCW-Polygons (Welt: +y = Nord, `rot` = Drehung des Objekts) */
+export function edgeCompass(a: V, b: V, rot: number): Compass {
+  const d = norm(sub(b, a));
+  const n = rotate({ x: d.y, y: -d.x }, rot);
+  const ang = (Math.atan2(n.y, n.x) * 180) / Math.PI; // 0 = Ost, 90 = Nord
+  if (ang >= 45 && ang < 135) return 'N';
+  if (ang >= -45 && ang < 45) return 'E';
+  if (ang >= -135 && ang < -45) return 'S';
+  return 'W';
+}
+
+/**
+ * Versatz je Kante (positiv = nach innen) mit Gehrung; Kanten mit Versatz 0 bleiben stehen. Gibt null zurück, wenn eine
+ * Kante kollabiert oder sich umdreht.
+ */
+export function offsetEdges(polyIn: V[], depthOf: (i: number, a: V, b: V) => number): V[] | null {
+  const P = ensureCCW(polyIn);
+  const n = P.length;
+  if (n < 3) return null;
+  const lines = P.map((a, i) => {
+    const b = P[(i + 1) % n];
+    const d = norm(sub(b, a));
+    const inward = { x: -d.y, y: d.x };
+    const depth = depthOf(i, a, b);
+    return { p: add(a, mul(inward, depth)), d, inward, depth };
+  });
+  const pts: V[] = [];
+  for (let i = 0; i < n; i++) {
+    const A = lines[(i - 1 + n) % n];
+    const B = lines[i];
+    const den = A.d.x * B.d.y - A.d.y * B.d.x;
+    if (Math.abs(den) < 0.05) {
+      // (fast) gleichgerichtete Kanten: Stufe statt fernem Schnittpunkt
+      const ea = add(P[i], mul(A.inward, A.depth));
+      const sb = add(P[i], mul(B.inward, B.depth));
+      pts.push(ea);
+      if (dist(ea, sb) > 1e-6) pts.push(sb);
+      continue;
+    }
+    const w = sub(B.p, A.p);
+    const t = (w.x * B.d.y - w.y * B.d.x) / den;
+    pts.push(add(A.p, mul(A.d, t)));
+  }
+  // Prüfung: jede Kante behält ihre Richtung (keine Umkehr), Fläche positiv
+  const out = cleanRing(pts);
+  if (out.length < 3 || signedArea(out) <= 1 || selfIntersects(out)) return null;
+  return out;
+}
+
+function cleanRing(pts: V[]): V[] {
+  const out: V[] = [];
+  for (const p of pts) if (!out.length || dist(out[out.length - 1], p) > 1e-4) out.push(p);
+  if (out.length > 1 && dist(out[0], out[out.length - 1]) <= 1e-4) out.pop();
+  // kollineare Punkte entfernen
+  let changed = true;
+  while (changed && out.length > 3) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length];
+      const b = out[i];
+      const c = out[(i + 1) % out.length];
+      if (distPointSegment(b, a, c) < 1e-3) {
+        out.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function segX(a: V, b: V, c: V, d: V): boolean {
+  const o = (p: V, q: V, r: V) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = o(a, b, c);
+  const d2 = o(a, b, d);
+  const d3 = o(c, d, a);
+  const d4 = o(c, d, b);
+  return d1 * d2 < -1e-9 && d3 * d4 < -1e-9;
+}
+
+function selfIntersects(P: V[]): boolean {
+  const n = P.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segX(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
+    }
+  return false;
+}
+
+/**
+ * Umrisse je Geschoss aus Grundumriss und Operationen. `fixed(i)` hält Kante i des Grundumrisses fest (Fuge zum
+ * Nachbarabschnitt). Operationen wirken in ihrer Reihenfolge nacheinander.
+ */
+export function floorOutlines(baseIn: V[], nFloors: number, ops: StackOp[], rot: number, fixed: (a: V, b: V) => boolean = () => false, pivotIn?: V): { polygons: V[][]; warnings: string[] } {
+  const base = ensureCCW(baseIn);
+  // Drehpunkt: Schwerpunkt des ganzen Gebäudes (mehrere Abschnitte drehen gemeinsam, die Fugen bleiben deckungsgleich)
+  const pivot = pivotIn ?? centroid(base);
+  const warnings: string[] = [];
+  const polygons: V[][] = [];
+  for (let k = 0; k < nFloors; k++) {
+    let poly = base;
+    for (const op of ops) {
+      let next: V[] | null = poly;
+      if (op.type === 'staffel' || op.type === 'ruecksprung' || op.type === 'auskragung') {
+        const on = op.type === 'staffel' ? k >= nFloors - op.floors && k > 0 : k >= op.fromFloor;
+        if (!on) continue;
+        const sign = op.type === 'auskragung' ? -1 : 1;
+        const sides = op.sides?.length ? op.sides : COMPASS;
+        next = offsetEdges(poly, (_i, a, b) => (fixed(a, b) || !sides.includes(edgeCompass(a, b, rot)) ? 0 : sign * op.depth));
+        if (!next) warnings.push(`${op.type}: Umriss von Geschoss ${k} lässt sich nicht um ${op.depth} m versetzen`);
+      } else if (op.type === 'drehung') {
+        const from = op.fromFloor ?? 1;
+        if (k < from) continue;
+        const deg = (k - from + 1) * op.degPerFloor;
+        next = poly.map((p) => rotate(p, deg, pivot));
+      } else if (op.type === 'polygon') {
+        if (k < op.fromFloor || k > (op.toFloor ?? Number.POSITIVE_INFINITY)) continue;
+        next = ensureCCW(op.polygon);
+      }
+      if (next) poly = next;
+    }
+    polygons.push(poly);
+  }
+  return { polygons, warnings: [...new Set(warnings)] };
+}
+
+const samePoly = (a: V[], b: V[]): boolean => a.length === b.length && a.every((p, i) => dist(p, b[i]) < 1e-3);
+
+function groupParts(polys: V[][], heights: number[], z0: number, base: V[], blockIndex: number | null): StackPart[] {
+  const parts: StackPart[] = [];
+  let z = z0;
+  for (let k = 0; k < polys.length; k++) {
+    const h = heights[k];
+    const last = parts[parts.length - 1];
+    if (last && samePoly(last.polygon, polys[k])) {
+      last.floorTo = k;
+      last.z1 = z + h;
+      last.floorHeights.push(h);
+    } else parts.push({ blockIndex, floorFrom: k, floorTo: k, z0: z, z1: z + h, polygon: polys[k], modified: !samePoly(polys[k], ensureCCW(base)), floorHeights: [h] });
+    z += h;
+  }
+  return parts;
+}
+
+/** Hausabschnitt als Polygon (Mittellinie ± halbe Tiefe je Segment) */
+export function blockOutline(bl: { centerline: V[]; widths?: number[]; mitre?: Mitre; relief?: Relief[] }, width: number): V[] {
+  const half = bl.widths?.length ? bl.widths.map((w) => w / 2) : width / 2;
+  const neg = typeof half === 'number' ? -half : half.map((x) => -x);
+  // plastische Fassade (Dok. 68 §5.4): Umriss mit Vor- und Rücksprüngen
+  const out =
+    bl.relief?.length && bl.centerline.length === 2
+      ? reliefOutline(bl.centerline[0]!, bl.centerline[1]!, bl.widths?.[0] ?? width, bl.relief)
+      : [...offsetPolyline(bl.centerline, half), ...offsetPolyline(bl.centerline, neg).reverse()];
+  // Gelenk (Dok. 68 §5.2): Enden auf der Winkelhalbierenden
+  if (hasMitre(bl.mitre) && bl.centerline.length === 2) return out.map(mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre));
+  return out;
+}
+
+const onBoundary = (p: V, poly: V[], tol = 0.05): boolean => poly.some((a, i) => distPointSegment(p, a, poly[(i + 1) % poly.length]) < tol);
+
+/**
+ * Gestapelte Teile eines Gebäudes, oder null ohne Stapel. Basic: Höhen je Geschoss; Volume: Geschosse zu je 3 m
+ * (Rest im obersten); detailliert: je Hausabschnitt mit EG-Höhe, Regelhöhe und Höhenversatz.
+ */
+export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'properties' | 'transformation'>): StackResult | null {
+  const ops = stackOps(b);
+  if (!ops.length) return null;
+  const rot = b.transformation?.rotation ?? 0;
+  const d = b.detailing;
+  const warnings: string[] = [];
+  const firstModified = new Map<number, number>();
+  const parts: StackPart[] = [];
+  const note = (bi: number, ps: StackPart[]) => {
+    const m = ps.find((p) => p.modified);
+    if (m) firstModified.set(bi, m.floorFrom);
+  };
+  if (d.type === 'detailed' && d.blocks.length) {
+    const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+    const outlines = d.blocks.map((bl) => blockOutline(bl, width));
+    const areaSum = outlines.reduce((s, o) => s + polygonArea(o), 0) || 1;
+    const pivot = outlines.reduce((acc, o) => add(acc, mul(centroid(o), polygonArea(o) / areaSum)), { x: 0, y: 0 });
+    d.blocks.forEach((bl, bi) => {
+      const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
+      const others = outlines.filter((_, j) => j !== bi);
+      const fixed = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+      const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
+      warnings.push(...r.warnings);
+      const ps = groupParts(r.polygons, heights, bl.zOffset ?? 0, outlines[bi], bi);
+      note(bi, ps);
+      parts.push(...ps);
+    });
+    if (ops.every((o) => o.type === 'drehung')) return { parts, firstModified, warnings: [...new Set(warnings)], rotation: { pivot, angle: rotationAngle(ops) } };
+  } else {
+    const base = footprintOutline(b.footprint);
+    if (base.length < 3) return null;
+    let heights: number[];
+    if (d.type === 'basic') heights = d.floors.map((f) => f.height);
+    else if (d.type === 'volume') {
+      const n = Math.max(1, Math.round(d.height / 3));
+      heights = Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
+    } else return null;
+    const r = floorOutlines(base, heights.length, ops, rot);
+    warnings.push(...r.warnings);
+    const ps = groupParts(r.polygons, heights, 0, base, null);
+    note(-1, ps);
+    parts.push(...ps);
+    if (ops.every((o) => o.type === 'drehung')) return { parts, firstModified, warnings: [...new Set(warnings)], rotation: { pivot: centroid(ensureCCW(base)), angle: rotationAngle(ops) } };
+  }
+  return { parts, firstModified, warnings: [...new Set(warnings)] };
+}
+
+const perimeter = (p: V[]): number => p.reduce((s, a, i) => s + dist(a, p[(i + 1) % p.length]), 0);
+
+/** Kennzahlen der veränderten Geschosse: Fläche je Geschoss, Umfang × Höhe */
+export function modifiedTotals(parts: StackPart[], outerWall: number): { gfa: number; gia: number; facade: number } {
+  let gfa = 0;
+  let gia = 0;
+  let facade = 0;
+  for (const p of parts) {
+    if (!p.modified) continue;
+    const A = polygonArea(p.polygon);
+    const P = perimeter(p.polygon);
+    const n = p.floorHeights.length;
+    gfa += A * n;
+    gia += Math.max(0, A - outerWall * P) * n;
+    facade += P * (p.z1 - p.z0);
+  }
+  return { gfa, gia, facade };
+}
+
+/**
+ * Kennzahlen eines gestapelten Baukörpers (basic/volume): alle Geschosse aus ihren Umrissen. null ohne Stapel bzw. für
+ * detaillierte Gebäude.
+ */
+export function stackedSimpleTotals(b: Pick<Building, 'footprint' | 'detailing' | 'properties' | 'transformation'>, outerWall: number): { gfa: number; gia: number; facade: number; footprint: number; floors: number } | null {
+  if (b.detailing.type === 'detailed') return null;
+  const s = stackParts(b);
+  if (!s) return null;
+  let gfa = 0;
+  let gia = 0;
+  let facade = 0;
+  let floors = 0;
+  for (const p of s.parts) {
+    const A = polygonArea(p.polygon);
+    const P = perimeter(p.polygon);
+    const n = p.floorHeights.length;
+    gfa += A * n;
+    gia += Math.max(0, A - outerWall * P) * n;
+    facade += P * (p.z1 - p.z0);
+    floors += n;
+  }
+  const fp0 = s.parts.find((p) => p.floorFrom === 0);
+  return { gfa, gia, facade, footprint: fp0 ? polygonArea(fp0.polygon) : 0, floors };
+}
+
+/**
+ * Meshes eines detaillierten Gebäudes für die Kennzahlen bei Stapel: Wohnungs-, NIA-, GFA-, GIA- und Laubengangmeshes
+ * veränderter Geschosse entfallen; das Blockvolumen eines veränderten Abschnitts zählt nur noch die unveränderten
+ * Geschosse (anteilig), die veränderten kommen als Baukörper aus ihren Umrissen hinzu (NIA mit `niaRatio`).
+ */
+export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' | 'properties' | 'transformation'>, meshes: MeshData[], outerWall = 0.5, niaRatio = 0.79): MeshData[] {
+  if (b.detailing.type !== 'detailed') return meshes;
+  const s = stackParts(b);
+  // reine Drehung: Flächen und Wohnungen bleiben (gedrehte Kopien des Regelgeschosses)
+  if (!s || !s.firstModified.size || s.rotation) return meshes;
+  const blocks = b.detailing.blocks;
+  const out: MeshData[] = [];
+  for (const m of meshes) {
+    const p = m.properties;
+    const bi = p.blockIndex ?? 0;
+    const fm = s.firstModified.get(bi);
+    if (fm === undefined) {
+      out.push(m);
+      continue;
+    }
+    const f = p.floorIndex ?? -1;
+    if (p.type === 'block-volume') {
+      const bl = blocks[bi];
+      const n = Math.max(1, bl?.numberOfFloors ?? 1);
+      const hTot = bl ? bl.firstFloorHeight + Math.max(0, n - 1) * bl.floorHeight : 1;
+      const hKeep = bl && fm > 0 ? bl.firstFloorHeight + Math.max(0, fm - 1) * bl.floorHeight : 0;
+      const kf = fm / n;
+      const kh = hTot > 0 ? hKeep / hTot : kf;
+      const mod = modifiedTotals(s.parts.filter((q) => q.blockIndex === bi), outerWall);
+      out.push({ ...m, properties: { ...p, grossFloorArea: (p.grossFloorArea ?? 0) * kf + mod.gfa, grossInternalArea: (p.grossInternalArea ?? 0) * kf + mod.gia, facadeArea: (p.facadeArea ?? 0) * kh + mod.facade } });
+      out.push({ mesh: { positions: [], indices: [] }, properties: { ...p, type: 'NIA', grossFloorArea: 0, grossInternalArea: 0, netInternalArea: mod.gfa * niaRatio, footprintArea: 0, facadeArea: 0, floorIndex: fm, unitIndex: -1, unitTypeName: null } });
+      continue;
+    }
+    if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;
+    out.push(m);
+  }
+  return out;
+}

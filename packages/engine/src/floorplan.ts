@@ -3,6 +3,9 @@
  * ground-floor commercial, outer walls from blockPlanConfig. Produces meshDatas with the
  * mesh property schema and uncompressed box meshes (z up, building-local coordinates).
  */
+import { hasMitre, mitreWarp, warpXYZ, type Mitre } from './mitre.js';
+import { applyRelief, type Relief } from './relief.js';
+import { pushPrism } from './adoptFloorplan.js';
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
@@ -175,6 +178,10 @@ export const LG_CORNER_ARM_SIDE_REVISION = 9;
 
 export interface PlanBlockInput {
   centerline: V[];
+  /** Gelenk an einem flachen Knick (Dok. 68): Meshes und Linien werden zum Übergangsfeld geschert (mitre.ts); Teilung bleibt rechteckig */
+  mitre?: Mitre;
+  /** Vor-/Rücksprünge der plastischen Fassade (Dok. 68 §5.4, relief.ts), lokal zur geraden Mittellinie */
+  relief?: Relief[];
   /** Gebäudetiefe (m); bei Tiefe je Schenkel die des ersten Segments */
   width: number;
   /** Tiefe je Mittellinien-Segment (Tiefe je Schenkel); fehlt = `width` überall */
@@ -1981,6 +1988,28 @@ export const isPointBlock = (stripCount: number, len: number, width: number, sta
   stripCount === 1 && startGable && endGable && width >= 14 && len <= 1.8 * width;
 
 export function planBlock(input: PlanBlockInput): PlanBlockResult {
+  const r0 = planBlockWarped(input);
+  if (!input.relief?.length || input.centerline.length !== 2) return r0;
+  const w = input.widths?.[0] ?? input.width;
+  const rr = applyRelief(r0.meshDatas, r0.lineDatas, input.centerline[0]!, input.centerline[1]!, w, input.relief, (outline, z0, z1) => {
+    const m = { positions: [] as number[], indices: [] as number[] };
+    pushPrism(m, outline, z0, z1);
+    return m;
+  });
+  return { ...r0, ...rr };
+}
+
+function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
+  const r = planBlockRect(input);
+  if (!hasMitre(input.mitre) || input.centerline.length !== 2) return r;
+  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre);
+  // Kopien scheren: Positions-Arrays können zwischen Meshes geteilt sein
+  const meshDatas = r.meshDatas.map((m) => (m.mesh?.positions ? { ...m, mesh: { ...m.mesh, positions: warpXYZ([...m.mesh.positions], f) } } : m));
+  const lineDatas = r.lineDatas.map((l) => ({ ...l, polylines: l.polylines.map((pl) => warpXYZ([...pl], f)) }));
+  return { ...r, meshDatas, lineDatas };
+}
+
+function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   const { cfg } = input;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
   const zOff = input.zOffset ?? 0;

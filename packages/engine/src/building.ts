@@ -1,6 +1,9 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
+import { applyRelief, planRelief, plasticityOf, type Relief } from './relief.js';
+import { MITRE_TRANSITION_M } from './mitre.js';
+import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
@@ -49,6 +52,8 @@ export interface BlockSpec {
   roof?: Roof;
   /** allow switching to another family of the same depth/length when choosing the variant */
   allowFamilyChange?: boolean;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2, segmentation.ts SegBlock.mitre) */
+  mitre?: { start?: number; end?: number };
   /** Laubengang unter 11 m: Galerie an der Hofseite (true) oder Straßenseite (false), aus der Segmentierung (Regel LG-7) */
   courtGallery?: boolean;
   /** Laubengang-Eckabschnitt: Galerie des zweiten Arms an der Außenseite der Drehung (Regel LG-7a, segmentation.ts); wird als
@@ -694,6 +699,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       covered: bs.covered,
       ...noiseIn,
       ...(sideNoise ? { noiseReport: true, ...(mixLeave ? {} : { noiseHoldMix: true }) } : {}),
+      ...(bs.mitre ? { mitre: bs.mitre } : {}),
     });
     // schiefe Ecke mit 4-Zi-Eckmuster (Nutzer 14.11.2026): die Teilung, die ohne das Muster gewählt würde, als Ersatz – der Server
     // rechnet sie, wenn die Ecke mit dem 4-Zi-Muster keinen Grundriss bekommt (Eck-Matrix: 88°/92° plant, 96° nicht immer)
@@ -801,6 +807,30 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       for (const u of units) counter[u] -= Math.max(0, floors - 1);
       for (const f of fieldsOf.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
     }
+    // Plastische Fassade (Dok. 68 §5.4): Vor-/Rücksprünge an Wohnungsgrenzen gerader Spänner-Abschnitte
+    const level = plasticityOf((spec.properties as { plasticity?: unknown } | undefined)?.plasticity);
+    let relief: Relief[] = [];
+    if (level !== 'off' && centerline.length === 2 && !bs.corner && plan.teilung?.fields.length && !plan.teilung.access) {
+      const Lb = dist(centerline[0]!, centerline[1]!);
+      const T = Math.min(MITRE_TRANSITION_M, Lb / 3) + 0.5;
+      relief = planRelief({
+        centerline,
+        width: widths?.[0] ?? bw,
+        fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
+        level,
+        blockIndex: index,
+        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : 0 },
+      });
+      if (relief.length) {
+        const rr = applyRelief(plan.meshDatas, plan.lineDatas, centerline[0]!, centerline[1]!, widths?.[0] ?? bw, relief, (outline, z0, z1) => {
+          const m = { positions: [] as number[], indices: [] as number[] };
+          pushPrism(m, outline, z0, z1);
+          return m;
+        });
+        plan.meshDatas = rr.meshDatas;
+        plan.lineDatas = rr.lineDatas;
+      }
+    }
     plans.push(plan);
     meshDatas.push(...plan.meshDatas);
     lineDatas.push(...plan.lineDatas);
@@ -818,6 +848,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       zOffset: bs.zOffset ?? 0,
       floorFunctionIds,
       roof: bs.roof ?? { type: 'flat' },
+      ...(bs.mitre ? { mitre: { ...bs.mitre } } : {}),
+      ...(relief.length ? { relief } : {}),
       ...(bs.covered?.length ? { coveredSides: bs.covered } : {}),
       ...(plan.teilung ? { teilung: plan.teilung } : {}),
       ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
@@ -855,5 +887,6 @@ export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p
     allowFamilyChange,
     ...(b.courtGallery !== undefined ? { courtGallery: b.courtGallery } : {}),
     ...(b.lgArmBOuter !== undefined ? { lgArmBOuter: b.lgArmBOuter } : {}),
+    ...(b.mitre ? { mitre: { ...b.mitre } } : {}),
   }));
 }

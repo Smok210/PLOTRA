@@ -14,6 +14,7 @@
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
   import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
+  import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
@@ -386,10 +387,12 @@
         const blocks = o.detailing.blocks;
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
         const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? ''].join('/')).join(';');
+          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? ''].join('/')).join(';') +
+          '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0);
         let meshes = facadeCache.get(`${o.id}@${key}`);
         if (meshes === undefined) {
-          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas);
+          const st = stackParts(o as any);
+          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas, st ? (bi) => st.firstModified.get(bi) : undefined);
           facadeCache.set(`${o.id}@${key}`, meshes);
           if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
         }

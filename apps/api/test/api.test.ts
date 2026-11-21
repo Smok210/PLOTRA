@@ -1348,6 +1348,40 @@ describe('PLOTRA Agent (Claude)', () => {
 });
 
 describe('PLOTRA Agent tools on the real engine', () => {
+  it('creates a twisted tower (create_custom_building) and sets a set-back top floor on it (update_building stack)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let created: Block = {};
+    let updated: Block = {};
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_c', name: 'create_custom_building', input: { zoneId: zone.id, shape: { type: 'rectangle', length: 18, depth: 18 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }], replaceExisting: true } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        created = JSON.parse(String(r.content));
+        return { content: [{ type: 'tool_use', id: 'tu_u', name: 'update_building', input: { buildingId: created.building.id, stack: [{ type: 'staffel', floors: 1, depth: 2 }, { type: 'drehung', degPerFloor: 3 }] } }], stop_reason: 'tool_use' };
+      },
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        updated = JSON.parse(String(r.content));
+        return { content: [{ type: 'text', text: 'Fertig.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Hochhaus, 15 Geschosse, verdreht', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(created.building).toMatchObject({ detailing: 'basic', floors: 15, footprint: 'line', stack: [{ type: 'drehung', degPerFloor: 3 }] });
+    expect(created.gfa).toBeGreaterThan(15 * 18 * 18 * 0.95);
+    expect(created.setbacks).toBeDefined();
+    expect(updated.building.stack).toHaveLength(2);
+    const saved = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.plotraObjects as Block[];
+    const b = saved.find((o) => o.id === created.building.id)!;
+    expect(b.properties.stack[0]).toMatchObject({ type: 'staffel', floors: 1, depth: 2 });
+    // Szenario für die anderen Tests zurücksetzen
+    await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.checksum }).expect(200);
+  });
   it('rejects generate_zone without density and parking (the model has to ask)', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { projectId, evaluation } = await demoScenario(token);

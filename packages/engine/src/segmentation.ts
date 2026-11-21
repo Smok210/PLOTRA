@@ -25,7 +25,17 @@ export interface SegBlock {
   /** Laubengang-Eckabschnitt (Regel LG-7a): Galerie des zweiten Arms an der Außenseite der Drehung (der erste läuft bis an die
    * Außenecke, seine Galerie liegt immer an der Innenseite) */
   lgArmBOuter?: boolean;
+  /**
+   * Gelenk (Dok. 68 §5.2): halber Knickwinkel (Grad, Vorzeichen = Drehsinn) am Anfang bzw. Ende eines geraden Abschnitts, der an
+   * einem flachen Knick stumpf an den Nachbarabschnitt stößt. Die Fuge liegt auf der Winkelhalbierenden.
+   */
+  mitre?: { start?: number; end?: number };
 }
+
+/** fast gerade Punkte einer Mittellinie (Drehung darunter, Grad) entfallen */
+export const STRAIGHT_MAX_DEG = 2;
+/** flache Knicke bis hierher (Drehung, Grad) werden Gelenke statt Eckabschnitte (SD v3: Knick-Median 22,5°, Dok. 68 §3.1) */
+export const GELENK_MAX_DEG = 20;
 
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
 export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
@@ -193,6 +203,93 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
  * setzen bisher zwei gleich tiefe Laubengang-Arme voraus – Eckgeometrie, Galerieseite und Eckschenkel sind auf eine Tiefe gemessen).
  */
 export function segmentRun(
+  pts: V[],
+  closed: boolean,
+  width: number,
+  cfg: BlockPlanConfig,
+  gables = { start: true, end: true },
+  opts: Parameters<typeof segmentRunCore>[5] = {},
+): SegBlock[] | null {
+  const n0 = pts.length;
+  const sides0 = closed ? n0 : n0 - 1;
+  if (sides0 < 2 || pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return segmentRunCore(pts, closed, width, cfg, gables, opts);
+  const turnAt = (P: V[], v: number, cl: boolean): number => {
+    const m = P.length;
+    if (!cl && (v === 0 || v === m - 1)) return 180;
+    const a = P[(v - 1 + m) % m];
+    const b = P[v];
+    const c = P[(v + 1) % m];
+    const d1 = norm(sub(b, a));
+    const d2 = norm(sub(c, b));
+    return (Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI;
+  };
+  // Seitenattribute je Seite mitführen (Tiefe, Laubengang, Galerieseite)
+  type Side = { w?: number; lg?: boolean; gc?: boolean | null };
+  const sideAttr = (k: number): Side => ({
+    w: opts.widths?.[k],
+    lg: Array.isArray(opts.laubengang) ? !!(opts.laubengang as readonly boolean[])[k] : undefined,
+    gc: opts.galleryCourt?.[k],
+  });
+  let P = [...pts];
+  let S: Side[] = Array.from({ length: sides0 }, (_, k) => sideAttr(k));
+  // 1) fast gerade Punkte entfallen (die Seite danach geht in der davor auf)
+  for (let changed = true; changed && P.length > (closed ? 3 : 2); ) {
+    changed = false;
+    for (let v = closed ? 0 : 1; v < (closed ? P.length : P.length - 1); v++) {
+      if (Math.abs(turnAt(P, v, closed)) >= STRAIGHT_MAX_DEG) continue;
+      const prev = (v - 1 + S.length) % S.length;
+      const next = v % S.length;
+      if (S[prev].w !== S[next].w && S[prev].w !== undefined && S[next].w !== undefined) continue; // andere Tiefe: Knick bleibt
+      P = P.filter((_, k) => k !== v);
+      S = S.filter((_, k) => k !== next);
+      changed = true;
+      break;
+    }
+  }
+  const optsOf = (side: Side[]): Parameters<typeof segmentRunCore>[5] => ({
+    ...opts,
+    ...(opts.widths ? { widths: side.map((x) => x.w ?? width) } : {}),
+    ...(Array.isArray(opts.laubengang) ? { laubengang: side.map((x) => !!x.lg) } : {}),
+    ...(opts.galleryCourt ? { galleryCourt: side.map((x) => x.gc) } : {}),
+  });
+  // 2) Gelenke an flachen Knicken
+  const m = P.length;
+  const joints: number[] = [];
+  for (let v = closed ? 0 : 1; v < (closed ? m : m - 1); v++) {
+    const t = Math.abs(turnAt(P, v, closed));
+    if (t >= STRAIGHT_MAX_DEG && t <= GELENK_MAX_DEG) joints.push(v);
+  }
+  if (!joints.length) return segmentRunCore(P, closed, width, cfg, gables, optsOf(S));
+  // Läufe zwischen den Gelenken (beim Ring vom ersten Gelenk aus ringsum)
+  const runs: { from: number; to: number }[] = [];
+  if (closed) for (let k = 0; k < joints.length; k++) runs.push({ from: joints[k], to: joints[(k + 1) % joints.length] + (k + 1 === joints.length ? m : 0) });
+  else {
+    let from = 0;
+    for (const j of joints) {
+      runs.push({ from, to: j });
+      from = j;
+    }
+    runs.push({ from, to: m - 1 });
+  }
+  const out: SegBlock[] = [];
+  for (const r of runs) {
+    const pts2: V[] = [];
+    const side2: Side[] = [];
+    for (let k = r.from; k <= r.to; k++) pts2.push(P[k % m]);
+    for (let k = r.from; k < r.to; k++) side2.push(S[k % S.length]);
+    const startJoint = closed || r.from !== 0;
+    const endJoint = closed || r.to !== m - 1;
+    const segs = segmentRunCore(pts2, false, width, cfg, { start: startJoint ? false : gables.start, end: endJoint ? false : gables.end }, optsOf(side2));
+    // ein Lauf lässt sich nicht teilen (zu kurz): wie bisher mit Eckabschnitten an allen Knicken
+    if (!segs?.length) return segmentRunCore(P, closed, width, cfg, gables, optsOf(S));
+    if (startJoint) segs[0].mitre = { ...(segs[0].mitre ?? {}), start: turnAt(P, r.from % m, closed) / 2 };
+    if (endJoint) segs[segs.length - 1].mitre = { ...(segs[segs.length - 1].mitre ?? {}), end: turnAt(P, r.to % m, closed) / 2 };
+    out.push(...segs);
+  }
+  return out;
+}
+
+function segmentRunCore(
   pts: V[],
   closed: boolean,
   width: number,
