@@ -297,7 +297,10 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
 
   // --- keine Typologie --------------------------------------------------------------------------------------------------
   const anyTypology = estimates.length > 0;
-  if (!anyTypology) {
+  // Knotenmodul (Dok. 70): Stück ohne eigenen Kern, erschlossen vom Kern jenseits der Trennwand – die Wohnungen stehen als Felder der
+  // Teilung fest (Fugenwohnung, Eckwohnung im Keil), eine Typologie aus der Tiefe braucht es nicht
+  const externalOnly = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && !!input.fixedCores?.length && input.fixedCores.every((c) => c.external);
+  if (!anyTypology && !externalOnly) {
     fatal.push(
       floorFinding(P, 'A-14', {
         status: 'fail',

@@ -27,7 +27,7 @@ import type {
   ComputeResult
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
-import { fetchMapboxRoads, normalizeContextBuildings } from '../scene/contextData';
+import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
@@ -694,10 +694,14 @@ export class WorkspaceStore {
       ...(noiseEnv ? { environment: noiseEnv } : {})
     };
     // sofortige Vorschau im Browser; das Server-Ergebnis ersetzt sie (ohne eigenen Undo-Schritt)
-    const preview = this.startPreview('regenerateBuilding', req, (r) => {
-      const nb = r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
-      return nb ? before.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)) : null;
-    });
+    // Zerlegung (Dok. 69): ein verzweigtes Polygon kommt als mehrere Gebäude eines Verbunds zurück – das erste ersetzt das Original
+    const withParts = (objs: PlotraObject[], res: { plotraObjects: PlotraObject[] }): PlotraObject[] | null => {
+      const parts = res.plotraObjects.filter((o) => o.type === 'building') as BuildingObject[];
+      if (!parts.length) return null;
+      const ids = new Set(parts.slice(1).map((p) => p.id));
+      return objs.filter((o) => !ids.has(o.id)).flatMap((o) => (o.id === b.id ? [carryOverrides(b, { ...parts[0]!, id: b.id }), ...parts.slice(1)] : [o]));
+    };
+    const preview = this.startPreview('regenerateBuilding', req, (r) => withParts(before, r));
     try {
       const res = await computeApi.regenerateBuilding(req);
       preview.settle(before, res);
@@ -706,9 +710,9 @@ export class WorkspaceStore {
         opts.onRejected?.(res);
         return false;
       }
-      const nb = res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
       // eigene Umwelt-Korrekturen je Fassadenseite (Panel „Umwelt“) bleiben bei gleicher Blockzahl erhalten
-      if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)));
+      const next = withParts(this.objects, res);
+      if (next) this.commit(next);
       return true;
     } catch (e) {
       preview.settle(before);
@@ -911,6 +915,8 @@ export class WorkspaceStore {
       globalInputs: this.globalInputs,
       // neighbours: their Abstandsflächen are kept free, building lines and heights are taken up
       contextBuildings: this.contextSolids(),
+      // Bestandsbäume (Dok. 69 Schritt 2): geschützt, wenn der Schalter an ist; nur nahe der Zone
+      contextTrees: inputs.protectTrees === false ? [] : this.contextTreesNear(zone),
       // every click a new variant (layouts within 12 % of the best score)
       variantSeed: Math.floor(Math.random() * 2 ** 31),
       variation: 0.12
@@ -1026,6 +1032,23 @@ export class WorkspaceStore {
     } finally {
       if (!ctrl.signal.aborted) this.setbacksLoading = false;
     }
+  }
+
+  /**
+   * Sichtbare Bestandsbäume nahe einer Zone (lokale Meter) mit Kronendurchmesser, Höhe und Quelle – für den Baumschutz des
+   * Generators. Ausgeblendete Bäume gelten als entfernt.
+   */
+  contextTreesNear(zone: ZoneObject, reach = 25): { id: string; position: Point2; height: number; crownDiameter?: number; source?: string }[] {
+    const raw = this.contextTrees.entities;
+    if (!raw.length || !this.referencePoint[0]) return [];
+    const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...ys) - reach, Math.max(...ys) + reach];
+    return normalizeContextTrees(raw, this.referencePoint)
+      .map((t, i) => ({ t, source: raw[i]?.source }))
+      .filter(({ t }) => !t.hidden && t.position.x >= x0 && t.position.x <= x1 && t.position.y >= y0 && t.position.y <= y1)
+      .map(({ t, source }) => ({ id: t.id, position: { x: t.position.x, y: t.position.y }, height: t.height, ...(t.crownDiameter ? { crownDiameter: t.crownDiameter } : {}), ...(source ? { source } : {}) }));
   }
 
   /**

@@ -69,6 +69,8 @@ export function planRelief(input: {
   /** nicht mehr ausgewertet (früher: Seitenwechsel nach Abschnittsindex) */
   blockIndex?: number;
   keepOff?: { start: number; end: number };
+  /** Verbund (Dok. 69): verdeckte Strecken (Seite wie `side`, längs u0…u1) – dort springt keine Wohnung (Fuge an der Fassade) */
+  blocked?: { side: 1 | -1; u0: number; u1: number }[];
 }): Relief[] {
   const { centerline: cl, width, level } = input;
   if (level === 'off' || cl.length !== 2 || !input.fields.length) return [];
@@ -76,6 +78,8 @@ export function planRelief(input: {
   const h = width / 2;
   const ks = input.keepOff?.start ?? 1.5;
   const ke = input.keepOff?.end ?? 1.5;
+  // Verbund (Dok. 69): auf verdeckten Strecken (Fuge an der Fassade) springt nichts
+  const free = (side: 1 | -1, u0: number, u1: number) => !(input.blocked ?? []).some((b) => b.side === side && u0 < b.u1 + 1 && u1 > b.u0 - 1);
   const inside = (u0: number, u1: number) => u0 >= ks - 1e-6 && u1 <= f.L - ke + 1e-6;
   // Wohnungen: Spanne je Fassadenseite
   const units = input.fields.map((fd) => {
@@ -113,12 +117,12 @@ export function planRelief(input: {
     out.push({ side, u0: r2(u0), u1: r2(u1), d: r2(d), kind });
   };
   // Kern
-  for (const c of cores) if (c.u1 - c.u0 >= 2 && inside(c.u0, c.u1) && fits(c.side, c.u0, c.u1)) push(c.side, c.u0, c.u1, RELIEF_CORE, 'core');
+  for (const c of cores) if (c.u1 - c.u0 >= 2 && inside(c.u0, c.u1) && free(c.side, c.u0, c.u1) && fits(c.side, c.u0, c.u1)) push(c.side, c.u0, c.u1, RELIEF_CORE, 'core');
   const coreOut = out.length > 0;
   // Mittelwohnung: nur an einer Längsseite; dem Kern gegenüber (größte Überdeckung mit dem Kern), ohne Kern die mittigste
   if (level === 'strong' || !coreOut) {
     const singles = units.filter((x) => x.spans.length === 1).map((x) => ({ ...x.spans[0]!, area: x.area }));
-    const ok = singles.filter((x) => inside(x.u0, x.u1));
+    const ok = singles.filter((x) => inside(x.u0, x.u1) && free(x.side, x.u0, x.u1));
     const overlap = (x: (typeof ok)[number]) =>
       Math.max(0, ...cores.filter((c) => c.side === -x.side).map((c) => Math.min(x.u1, c.u1) - Math.max(x.u0, c.u0)));
     const mids = cores.length

@@ -3,6 +3,7 @@
  */
 import { applyRelief, planRelief, plasticityOf, type Relief } from './relief.js';
 import { MITRE_TRANSITION_M } from './mitre.js';
+import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
@@ -61,6 +62,12 @@ export interface BlockSpec {
   lgArmBOuter?: boolean;
   /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /** Verbund (Dok. 69 §8): Kern an die verdeckte Strecke – Mitte längs der Mittellinie (m) und Seite (left = +y, Kernseite `isFlipped`) */
+  coreAt?: { x: number; left: boolean };
+  /** Verbund: alle verdeckten Strecken des Abschnitts (Seite +1 = links, längs u0…u1) – keine Sprünge der plastischen Fassade dort */
+  coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
+  /** Verbund: Enden, die Fugen zu einem anderen Teil sind (Abstand der Sprünge wie am Giebel) */
+  jointEnds?: { start?: boolean; end?: boolean };
   /** Lärmwerte je Seite, eigene Angabe am Block (Block.sideNoise, wird gespeichert; Regel UMW-L12) */
   sideNoise?: SideNoiseMap;
   /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
@@ -446,6 +453,42 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         })()
       : bw;
     const floors = Math.max(1, Math.round(bs.numberOfFloors));
+    // Knotenmodul (Dok. 70): Keil und Fugenabschnitte einer stumpfen Ecke – eigene Teilung (knot.ts), keine Variantenwahl
+    if (bs.typologyId === KEIL_ID || bs.typologyId === FUGE_ID) {
+      const coreD = keilCoreDepth(floors, spec.firstFloorHeight, spec.floorHeight);
+      const nb = bs.typologyId === FUGE_ID ? keilNeighbour(spec.blocks, index) : null;
+      const g = bs.typologyId === KEIL_ID ? keilGeom(centerline, bw, coreD) : nb ? keilGeom(spec.blocks[nb.index]!.centerline.map(rel), bw, coreD) : null;
+      if (g) {
+        const ffIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+        const plan = planKnotBlock({
+          role: bs.typologyId === KEIL_ID ? 'keil' : 'fuge', centerline, width: bw, keil: g, ...(nb ? { side: nb.side, keilIndex: nb.index } : {}),
+          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
+          buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
+        });
+        for (const u of plan.units) if (u.floor > 0) counter[u.type] += 1;
+        plans.push(plan);
+        meshDatas.push(...plan.meshDatas);
+        lineDatas.push(...plan.lineDatas);
+        blocks.push({
+          centerline,
+          ...(ownWidths ? { widths } : {}),
+          typologyId: bs.typologyId,
+          variantId: '1',
+          numberOfFloors: floors,
+          floorsBelowLevelZero: bs.floorsBelowLevelZero ?? 0,
+          firstFloorHeight: spec.firstFloorHeight,
+          floorHeight: spec.floorHeight,
+          isFlipped: false,
+          isMirrored: false,
+          zOffset: bs.zOffset ?? 0,
+          floorFunctionIds: ffIds,
+          roof: bs.roof ?? { type: 'flat' },
+          ...(plan.teilung ? { teilung: plan.teilung } : {}),
+          ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
+        });
+        return;
+      }
+    }
     const fam = getFamily(bs.typologyId);
     let typologyId = bs.typologyId;
     let variantId = '1';
@@ -466,8 +509,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // zum Hof im Blockrand): mit dem Kern an der lauten Seite legte der Generator in Leipziger 1 die Wohnküche an den Hof und ebenso
     // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
-    const noiseIn = sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {};
-    let flipped = lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
+    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}) };
+    let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
@@ -661,7 +705,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // mehr Felder außerhalb der gemessenen Spannen oder ohne Kernzugang.
     // Zweispänner behalten die Kernseite (beide Wohnungen durchgesteckt; mit dem Kern an der lauten Seite legte der Generator in
     // Leipziger 1 die Wohnküche an den Hof, Messung 16.11.2026)
-    if (sideNoise && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
+    if (sideNoise && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
       const trialOf = (flip: boolean) => {
         const t = planBlock({
           centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
@@ -819,7 +863,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
         cores: plan.teilung.cores.map((c) => c.rect),
         level,
-        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : 0 },
+        blockIndex: index,
+        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : bs.jointEnds?.start ? 3 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : bs.jointEnds?.end ? 3 : 0 },
+        ...(bs.coveredRuns?.length ? { blocked: bs.coveredRuns } : {}),
       });
       if (relief.length) {
         const rr = applyRelief(plan.meshDatas, plan.lineDatas, centerline[0]!, centerline[1]!, widths?.[0] ?? bw, relief, (outline, z0, z1) => {

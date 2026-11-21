@@ -529,8 +529,10 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
     for (const f of u.freisitz) rectPrim(c, f.rect, { layer: DXF_LAYERS.freisitz, style: 'freisitz', elementId: f.id, zone: 'outdoor', unitId: u.id });
   }
   // 4. circulation (landing / gallery / corridor) and cores
-  for (const cs of floor.circulation) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
-  for (const core of floor.cores) corePrims(c, core, o.includeShafts === true);
+  // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil), dort gezeichnet – hier weder Kern noch Podest
+  const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
+  for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
+  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)
   for (const sh of o.includeShafts ? floor.shafts : []) {
     const base = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: sh.id };

@@ -186,6 +186,7 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   const toPlan = (p: Vec2): Vec2 => (rotP === 0 && originP.x === 0 && originP.y === 0 ? p : toPlanPoint(p, rotP, originP));
   const LIFT_WALL = 200;
   for (const core of v.floor.cores) {
+    if (core.placement.position === 'external') continue;
     const r = core.liftRect;
     if (!r || !(r.x1 > r.x0 && r.y1 > r.y0)) continue;
     if (r.x1 - r.x0 <= 3 * LIFT_WALL || r.y1 - r.y0 <= 3 * LIFT_WALL) continue;
@@ -270,13 +271,14 @@ export function variantToDTO(v0: Variant, frame: BlockFrame): FloorPlanVariantDT
     walls: [...walls.values()].map((w) => ({ a: tf(w.a), b: tf(w.b), thicknessM: w.thickness / 1000, kind: w.kind })),
     doors,
     windows,
-    cores: floor.cores.map((c) => ({
+    // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil) und steht in dessen Plan
+    cores: floor.cores.filter((c) => c.placement.position !== 'external').map((c) => ({
       stair: rectPts(c.stairRect).map(tf),
       landing: rectPts(c.landing).map(tf),
       ...(c.liftRect ? { lift: rectPts(c.liftRect).map(tf) } : {}),
     })),
     shafts: floor.shafts.map((s) => rectPts(s.rect).map(tf)),
-    circulation: floor.circulation.map((c) => ({ kind: c.kind, polygon: rectPts(c.rect).map(tf) })),
+    circulation: floor.circulation.filter((c) => floor.cores.find((k) => k.id === c.coreId)?.placement.position !== 'external').map((c) => ({ kind: c.kind, polygon: rectPts(c.rect).map(tf) })),
     drawing: drawingOf(v, frame, built.ids),
     metrics: {
       bgfM2: r2(v.metrics.bgf),

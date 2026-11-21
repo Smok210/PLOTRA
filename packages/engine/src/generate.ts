@@ -4,7 +4,11 @@
  */
 import { polygonToLine } from './polygonLine.js';
 import { fanDivision } from './fan.js';
-import { DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
+import { decomposePolygon } from './decompose.js';
+import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
+import { buildingTotals } from './statistics.js';
+import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
+import { keilCoreDepth } from './knot.js';
 import { plasticityOf, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
@@ -50,7 +54,7 @@ import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+import { GENERIC_ID, chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
 import { parkingDemand } from './parkingDemand.js';
 import { parkingRuleById } from './parkingRules.js';
 import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
@@ -79,6 +83,7 @@ import type {
   StreetNetworkResult,
   Tree,
   Zone,
+  BlockPlanConfig,
 } from './types.js';
 
 export const TOO_SMALL_MESSAGE = 'This zone is too small for automatic generation.';
@@ -987,6 +992,8 @@ function generateZone(
   heightRefs: { polygon: V[]; height: number }[] = [],
   variation = 0,
   gradRng?: Rng,
+  /** geschützte Bestandsbäume (Zonenkoordinaten, Radius = Krone + 1,5 m) */
+  trees: SolitaireTree[] = [],
 ): ZoneResult {
   const messages: ComputeMessage[] = [];
   const zone = cleanPolygon(ensureCCW(polyLocal));
@@ -1024,7 +1031,9 @@ function generateZone(
     return c.length >= 3 && polygonArea(c) > 0.5;
   };
   const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).map((a) => a.polygon).filter(touches) : [];
-  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles];
+  // Bestandsbäume (DIN 18920) als Hindernisse: Schutzkreis als 12-Eck
+  const treeObstacles = trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) })));
+  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles, ...treeObstacles.filter((q) => insideOverlap(zone, q) > 0.5)];
   // the neighbours' areas are cut out of the zone: their edge then acts like a plot boundary, the usual inset by the own
   // setback depth keeps the areas apart, and the building shapes adapt to the remaining land (instead of dropping every
   // building that touches an area)
@@ -1046,6 +1055,12 @@ function generateZone(
   fronts = streetFronts(genZone, (a, b) => streetHalfFor(a, b, rules.streets) > 0, edgeKey);
   // Nordrichtung im Zonenrahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   const north = rotate({ x: 0, y: 1 }, -frame.rotation);
+  // Solitär (Dok. 69 Schritt 2): gewählt hat er Vorrang
+  if (inputs.solitaireBuildings) {
+    const sol = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T });
+    if (sol) return sol;
+    messages.push({ message: 'No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.' });
+  }
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (!rules.enabled) {
       const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, variants: variation > 0 && inputs.openings !== false, rowSchemes: !noneFlag || variation > 0 });
@@ -1588,6 +1603,144 @@ function generateZone(
   return { objects, messages, ok: true };
 }
 
+/**
+ * Solitär einer Zone (Dok. 69 Schritt 2): Kompositionen aus solitaer.ts, je Komposition ein Gebäude (Kreuz und T als Verbund aus
+ * Schritt 1), Geschosse aus der Ziel-BGF und so weit gesenkt, bis die Abstandsflächen eingehalten sind. Gewählt wird die
+ * Komposition mit den wenigsten Verstößen, dann der kleinsten Abweichung vom Ziel. null = keine passt.
+ */
+function solitaireZone(c: {
+  zone: V[];
+  genZone: V[];
+  inputs: GenerateOnParcelInputs;
+  global: GlobalInputs;
+  frame: ZoneFrame;
+  rng: Rng;
+  variation: number;
+  rules: SetbackRules;
+  existing: SetbackBuilding[];
+  alignPolys: V[][];
+  obstacles: V[][];
+  trees: SolitaireTree[];
+  T: number;
+}): ZoneResult | null {
+  const { inputs, rules, frame } = c;
+  const { lo, hi } = floorBounds(inputs);
+  if (hi < 1) return null;
+  const H = (n: number) => inputs.firstFloorHeight + Math.max(0, n - 1) * inputs.floorHeight;
+  // je Geschosszahl: Rand = Abstandsflächen-Tiefe dieser Geschosse (an Straßen bis zur Straßenmitte), sonst 3 m; Arme auf die
+  // Ziel-Grundfläche gekürzt. Alle Kompositionen gemeinsam bewertet.
+  const depth = inputs.slabDepth > 0 ? inputs.slabDepth : 13;
+  const comps: ReturnType<typeof solitaireCompositions> = [];
+  for (let f = lo; f <= hi; f++) {
+    const d0 = rules.enabled ? Math.max(rules.minDepth, rules.factor * H(f)) : 3;
+    const area = insetPolygonVar(c.genZone, (a, b) => Math.max(1, d0 - (rules.enabled ? streetHalfFor(a, b, rules.streets) : 0)));
+    if (!area || area.length < 3) continue;
+    comps.push(
+      ...solitaireCompositions({
+        zone: c.genZone,
+        area,
+        depth,
+        target: c.T,
+        lo: f,
+        hi: f,
+        streets: (rules.streets ?? []).map((s) => ({ a: s.a, b: s.b })),
+        neighbours: c.alignPolys,
+        obstacles: c.obstacles,
+        trees: c.trees,
+        rng: c.rng,
+        variation: c.variation,
+        minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
+      }),
+    );
+  }
+  comps.sort((x, y) => x.score - y.score);
+  if (!comps.length) return null;
+  const toWorld = toWorldFn(frame);
+  const plotW = { polygon: c.zone.map(toWorld), streets: rules.streets?.map((s) => ({ a: toWorld(s.a), b: toWorld(s.b), half: s.half })) };
+  const existingW = c.existing.map((e) => ({ id: e.id, parts: e.parts.map((p) => ({ ...p, quad: p.quad.map(toWorld) })) }));
+  const build = (comp: (typeof comps)[number], floors: number, id: string, plain = false): Building[] | null => {
+    const fp = comp.footprint;
+    const ptsW = (fp.type === 'polygon' ? fp.polygon : fp.points).map(toWorld);
+    const center = roundPt(centroid(fp.type === 'polygon' ? ptsW : ptsW), 3);
+    const rel = ptsW.map((p) => roundPt(sub(p, center), 3));
+    const basic: Building = {
+      id,
+      type: 'building',
+      footprint: fp.type === 'polygon' ? { type: 'polygon', polygon: rel } : { type: 'polyline', points: rel, width: fp.width, alignment: 'center' },
+      detailing: {
+        type: 'basic',
+        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: 'apartments' })),
+        niaToGfaRatio: 0.8,
+        ...(inputs.roof && inputs.roof.type !== 'flat' ? { roof: inputs.roof } : {}),
+      },
+      transformation: { position: center, rotation: 0 },
+      targets: { targetUnitDistribution: JSON.parse(JSON.stringify(inputs.targetUnitDistribution)) },
+      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}) },
+    } as unknown as Building;
+    try {
+      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, globalInputs: c.global } as RegenerateBuildingRequest);
+      const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
+      return r.success && bs.length && bs.every((b) => b.detailing.type === 'detailed') ? bs : null;
+    } catch {
+      return null;
+    }
+  };
+  const violations = (bs: Building[]) =>
+    rules.enabled ? checkSetbacks(mergeComplexes(bs.map((b) => buildingSolid(b)!).filter(Boolean)), plotW, rules, 0.5, existingW).violations : 0;
+  const gfaOf = (bs: Building[]) => bs.reduce((s, b) => s + (buildingTotals(b).gfa ?? 0), 0);
+  let best: { bs: Building[]; comp: (typeof comps)[number]; viol: number; err: number; floors: number } | null = null;
+  for (const comp of comps.slice(0, 10)) {
+    const id = c.rng.uuid();
+    let f = comp.floors;
+    // plastische Fassade nur, wenn ihre Sprünge keine zusätzlichen Abstandsflächen-Verstöße erzeugen (wie bei den übrigen Bauformen)
+    let plain = !inputs.plasticity || inputs.plasticity === 'off';
+    let bs = build(comp, f, id, plain);
+    if (!bs) continue;
+    let v = violations(bs);
+    if (!plain && v > 0) {
+      const smooth = build(comp, f, id, true);
+      if (smooth && violations(smooth) < v) {
+        plain = true;
+        bs = smooth;
+        v = violations(smooth);
+      }
+    }
+    while (v > 0 && f > lo) {
+      const next = build(comp, f - 1, id, plain);
+      if (!next) break;
+      f -= 1;
+      bs = next;
+      v = violations(bs);
+    }
+    const err = Math.abs(gfaOf(bs) - c.T) / Math.max(1, c.T);
+    if (!best || v < best.viol || (v === best.viol && err < best.err - 1e-9)) best = { bs, comp, viol: v, err, floors: f };
+    if (best.viol === 0 && best.err < 0.08) break;
+  }
+  if (!best) return null;
+  const messages: ComputeMessage[] = [];
+  const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
+  if (best.comp.kind === 'stumpf') {
+    // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
+    messages.push({ message: `Solitaire as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
+  } else {
+    const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
+    messages.push({ message: `Solitaire as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
+  }
+  if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
+  if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
+  if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
+  if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `The solitaire reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
+  // Bäume auf der freien Fläche wie bei den übrigen Bauformen
+  const objects: PlotraObject[] = [...best.bs];
+  const parts = best.comp.bars.map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
+  const footprint = best.comp.area;
+  const count = Math.max(0, Math.floor((polygonArea(c.zone) - footprint) / PLAN.treeAreaPerTree));
+  const blocked = c.trees.map((t) => Array.from({ length: 8 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 4), y: t.y + t.r * Math.sin((k * Math.PI) / 4) })));
+  for (const p of placeTrees(c.zone, [{ parts } as unknown as LayoutBuilding], blocked, count, c.rng))
+    objects.push({ id: c.rng.uuid(), type: 'tree', transformation: { position: roundPt(toWorld(p), 3), rotation: 0 }, properties: { isLocked: false, isVisible: true } } as Tree);
+  return { objects, messages, ok: true };
+}
+
 /** /compute/generate-on-parcel */
 export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
   const zone = req.generativeZone;
@@ -1635,6 +1788,17 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);
   const heightRefs = alignSolids.map((e) => ({ polygon: e.parts[0].quad, height: e.parts[0].height }));
+  // Bestandsbäume (Dok. 69 Schritt 2): ohne den geschätzten Füllwald, nur nahe der Zone
+  const trees: SolitaireTree[] =
+    inputs.protectTrees === false
+      ? []
+      : (req.contextTrees ?? [])
+          .filter((t) => t && t.position && t.source !== 'fill')
+          .map((t) => {
+            const p = toLocal({ x: t.position.x, y: t.position.y });
+            return { x: p.x, y: p.y, r: protectedRadius(t) };
+          })
+          .filter((t) => pointInPolygon({ x: t.x, y: t.y }, poly) || distToPolygonBoundary({ x: t.x, y: t.y }, poly) < t.r);
 
   if (inputs.siteDivisionActive) {
     const parts = subdividePolygon(poly, inputs.typicalBlockSideLengthBot, inputs.typicalBlockSideLengthTop, inputs.streetWidth);
@@ -1645,7 +1809,7 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
     const messages: ComputeMessage[] = [];
     let any = false;
     for (const p of parts) {
-      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng);
+      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
       if (r.ok) any = true;
       objects.push(...r.objects);
       for (const m of r.messages) if (!messages.some((x) => x.message === m.message)) messages.push(m);
@@ -1653,7 +1817,7 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
     if (any) return { plotraObjects: objects, messages: messages.filter((m) => m.message !== TOO_SMALL_MESSAGE), success: true };
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
-  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng);
+  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
   return { plotraObjects: r.objects, messages: r.messages, success: r.ok };
 }
 
@@ -1743,7 +1907,9 @@ function resegment(
   }
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}) });
+  // Knotenmodul (Dok. 70): Kerntiefe des Eckkerns im Keil nach Geschosszahl (Krankentragen-Aufzug), Standard-Geschosshöhen
+  const knotCoreD = keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3);
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1993,6 +2159,9 @@ function relayoutBuilding(
   }).building;
   res.transformation = { position: { ...b.transformation.position }, rotation: b.transformation.rotation ?? 0 };
   const fp = res.footprint as PolylineFootprint;
+  // Fugen und verdeckte Strecken eines Verbundteils bleiben (Dok. 69)
+  if (b.footprint.type === 'polyline' && b.footprint.joints) fp.joints = { ...b.footprint.joints };
+  if (b.footprint.type === 'polyline' && b.footprint.covered?.length) fp.covered = b.footprint.covered.map((c) => ({ a: { ...c.a }, b: { ...c.b } }));
   if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
     // keep the user's reference line and alignment
     fp.points = b.footprint.points.map((p) => ({ ...p }));
@@ -2019,6 +2188,35 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
         const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
         return { plotraObjects: [nb], messages: [{ message: `Point house with a fan division: ${fan.units.length} units per floor around a central core (no floor plans for fan divisions yet).` }], success: true };
+      }
+      // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
+      const dec = decomposePolygon(fpIn.polygon);
+      if (dec && dec.parts.length > 1) {
+        const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
+        const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
+        const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
+        const { editedFootprint: _ef, ...restOpts } = opts;
+        void _ef;
+        const out: Building[] = [];
+        let planned = 0;
+        dec.parts.forEach((part, k) => {
+          const pb: Building = {
+            ...b,
+            id: k === 0 ? b.id : `${b.id}~${k}`,
+            footprint: part.kind === 'line' ? part.line! : { type: 'polygon', polygon: part.polygon },
+            detailing: { type: 'basic', floors: floors.map((f) => ({ ...f })), niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}) },
+            properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'],
+          };
+          const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
+          const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (rb) planned++;
+          out.push(rb ?? pb);
+        });
+        return {
+          plotraObjects: out,
+          messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
+          success: true,
+        };
       }
       return {
         plotraObjects: [b],
@@ -2084,13 +2282,25 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // isStartGable/isEndGable = erster/letzter Abschnitt – die Vorschau zeigte dann eine andere Eckteilung als die gespeicherte,
     // nach der die Grundrisse geplant werden; Nutzer 14.11.2026)
     const closed = isClosed(centerline);
-    specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
+    // Fugen (Dok. 69): ein Ende, das an ein anderes Teil des Verbunds stößt, ist kein Giebel
+    const jt = (fp as PolylineFootprint).joints;
+    specs = resegment(centerline, width, floors, global, { start: !closed && jt?.start === undefined && (p0?.isStartGable ?? true), end: !closed && jt?.end === undefined && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
     }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
+    // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
+    if (jt?.start && specs[0] && specs[0].centerline.length === 2) specs[0] = { ...specs[0], startGable: false, mitre: { ...(specs[0].mitre ?? {}), start: jt.start } };
+    const sl = specs.length - 1;
+    if (jt?.end && specs[sl] && specs[sl]!.centerline.length === 2) specs[sl] = { ...specs[sl]!, endGable: false, mitre: { ...(specs[sl]!.mitre ?? {}), end: jt.end } };
+    // Fugenenden (auch rechtwinklige, ohne Gehrung) für den Abstand der Fassadensprünge
+    if (jt?.start !== undefined && specs[0]) specs[0] = { ...specs[0], jointEnds: { ...(specs[0].jointEnds ?? {}), start: true } };
+    if (jt?.end !== undefined && specs[sl]) specs[sl] = { ...specs[sl]!, jointEnds: { ...(specs[sl]!.jointEnds ?? {}), end: true } };
+    // Verbund (Dok. 69 §8): keine Abschnittsgrenze in einer verdeckten Strecke – der Lauf wird so geteilt, dass ein Abschnitt mittig
+    // über ihr liegt (sein Kern kommt an den Knoten, withCoreAt)
+    if (jt || (fp as PolylineFootprint).covered?.length) specs = resplitAtCovered(specs, (fp as PolylineFootprint).covered ?? [], width, global.blockPlanConfig);
     // Keep the section heights when the footprint is edited (lengthened, a corner moved …): every new section
     // takes storeys, uses and roof of the old section nearest to it – instead of the building's highest storey count
     if (blocks.length) {
@@ -2149,8 +2359,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         // Teilung mit Vorgabe des Nutzers (Dok. 52 E5): Typologie und Variante bleiben, die Teilung wird unten übernommen
         variantId: cp === 'unit_mix' && !bl.teilung?.user ? undefined : bl.variantId,
         allowFamilyChange: cp === 'unit_mix' && !bl.teilung?.user && !bl.typologyId.endsWith('_corner'),
-        startGable: !ringClosed && (p?.isStartGable ?? i === 0),
-        endGable: !ringClosed && (p?.isEndGable ?? i === n - 1),
+        startGable: !ringClosed && !(i === 0 && (fp as PolylineFootprint).joints?.start !== undefined) && (p?.isStartGable ?? i === 0),
+        endGable: !ringClosed && !(i === n - 1 && (fp as PolylineFootprint).joints?.end !== undefined) && (p?.isEndGable ?? i === n - 1),
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
@@ -2174,6 +2384,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       };
     });
   }
+  // Verbund (Dok. 69 §8): Kern gerader Abschnitte an die verdeckte Strecke (dort stößt ein anderes Teil an, keine Fenster)
+  const cov = (fp as PolylineFootprint).covered;
+  if (cov?.length) specs = specs.map((sp) => withCoreAt(sp, cov, width));
   let out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
   // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) bleiben, solange Lage und Typologie des Abschnitts gleich sind
   const carried = geometryChanged ? null : carryUserTeilung(blocks, out);
@@ -2302,3 +2515,130 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
 }
 
 export { round, mul };
+
+/**
+ * Kernvorgabe eines geraden Abschnitts aus den verdeckten Strecken des Verbunds (Dok. 69 §8): die längste Strecke an einer
+ * Längsfassade des Abschnitts (Abstand halbe Tiefe ± 0,5 m) – Kernmitte = ihre Mitte, Kernseite = ihre Seite.
+ */
+export function withCoreAt(sp: BlockSpec, covered: readonly { a: V; b: V }[], width: number): BlockSpec {
+  const cl = sp.centerline;
+  if (cl.length !== 2) return sp;
+  const a = cl[0];
+  const L = dist(a, cl[1]);
+  if (L < 1e-6) return sp;
+  const u = mul(sub(cl[1], a), 1 / L);
+  const half = (sp.widths?.[0] ?? width) / 2;
+  let best: { x: number; left: boolean; len: number } | null = null;
+  const runs: { side: 1 | -1; u0: number; u1: number }[] = [];
+  for (const c of covered) {
+    const loc = (p: V) => ({ s: dot(sub(p, a), u), n: u.x * (p.y - a.y) - u.y * (p.x - a.x) });
+    const la = loc(c.a);
+    const lb = loc(c.b);
+    if (Math.abs(Math.abs(la.n) - half) > 0.5 || Math.abs(Math.abs(lb.n) - half) > 0.5 || Math.sign(la.n) !== Math.sign(lb.n)) continue;
+    const s0 = Math.max(0, Math.min(la.s, lb.s));
+    const s1 = Math.min(L, Math.max(la.s, lb.s));
+    if (s1 - s0 < 0.5) continue;
+    runs.push({ side: la.n > 0 ? 1 : -1, u0: s0, u1: s1 });
+    if (best && s1 - s0 <= best.len) continue;
+    best = { x: (s0 + s1) / 2, left: la.n > 0, len: s1 - s0 };
+  }
+  return best ? { ...sp, coreAt: { x: best.x, left: best.left }, coveredRuns: runs } : sp;
+}
+
+/** Abschnittslängen für die Neuteilung am Knoten (m) */
+const RESPLIT_MIN = 12;
+const RESPLIT_MAX = 30;
+
+/**
+ * Verbund (Dok. 69 §8): Liegt die Grenze zweier gerader Abschnitte in einer verdeckten Strecke (dort stößt ein anderes Teil an), bekäme
+ * die Wohnung an der Grenze nur die halbe freie Fassade des Knotens – ein 3-Zi fand so keinen Grundriss. Der gerade Lauf wird dann neu
+ * geteilt: ein Abschnitt mittig über der Strecke, die übrigen gleich lang links und rechts davon (je 12–30 m, jede Länge mit einer
+ * Spänner-Familie); bevorzugt so wenige Abschnitte wie möglich, dann möglichst gleich lange.
+ */
+export function resplitAtCovered(specs: BlockSpec[], covered: readonly { a: V; b: V }[], width: number, cfg: BlockPlanConfig): BlockSpec[] {
+  if (!covered.length || specs.length < 2) return specs;
+  const straight = (sp: BlockSpec) => sp.centerline.length === 2 && !sp.corner && !isLaubengangId(sp.typologyId) && !isMittelgangId(sp.typologyId) && (sp.widths?.[0] ?? width) === width;
+  const out: BlockSpec[] = [];
+  let i = 0;
+  while (i < specs.length) {
+    // Kette gerader, fluchtender Abschnitte ab i
+    let j = i;
+    if (straight(specs[i])) {
+      const d0 = norm(sub(specs[i].centerline[1], specs[i].centerline[0]));
+      while (j + 1 < specs.length && straight(specs[j + 1]) && dist(specs[j].centerline[1], specs[j + 1].centerline[0]) < 0.05) {
+        const d1 = norm(sub(specs[j + 1].centerline[1], specs[j + 1].centerline[0]));
+        if (Math.abs(d0.x * d1.y - d0.y * d1.x) > 0.01 || dot(d0, d1) < 0) break;
+        j++;
+      }
+    }
+    const chain = specs.slice(i, j + 1);
+    out.push(...(chain.length >= 2 ? resplitChain(chain, covered, width, cfg) ?? chain : chain));
+    i = j + 1;
+  }
+  return out;
+}
+
+function resplitChain(chain: BlockSpec[], covered: readonly { a: V; b: V }[], width: number, cfg: BlockPlanConfig): BlockSpec[] | null {
+  const a = chain[0].centerline[0];
+  const b = chain[chain.length - 1].centerline[1];
+  const L = dist(a, b);
+  const u = norm(sub(b, a));
+  const half = width / 2;
+  const cuts = chain.slice(0, -1).map((sp) => dot(sub(sp.centerline[1], a), u));
+  // verdeckte Strecken an einer Längsseite der Kette, längs als [s0, s1]
+  const runs: [number, number][] = [];
+  for (const c of covered) {
+    const na = u.x * (c.a.y - a.y) - u.y * (c.a.x - a.x);
+    const nb = u.x * (c.b.y - a.y) - u.y * (c.b.x - a.x);
+    if (Math.abs(Math.abs(na) - half) > 0.5 || Math.abs(Math.abs(nb) - half) > 0.5 || Math.sign(na) !== Math.sign(nb)) continue;
+    const sa = dot(sub(c.a, a), u);
+    const sb = dot(sub(c.b, a), u);
+    runs.push([Math.max(0, Math.min(sa, sb)), Math.min(L, Math.max(sa, sb))]);
+  }
+  const inside = (cs: number[]) => runs.some(([s0, s1]) => cs.some((x) => x > s0 - 1 && x < s1 + 1));
+  if (!runs.length || !inside(cuts)) return null;
+  const [s0, s1] = runs.reduce((m, r) => (r[1] - r[0] > m[1] - m[0] ? r : m));
+  const cm = (s0 + s1) / 2;
+  const startGable = chain[0].startGable;
+  const endGable = chain[chain.length - 1].endGable;
+  const famOf = (from: number, to: number, first: boolean, last: boolean) =>
+    chooseFamily({ width, length: to - from, startGable: first && startGable, endGable: last && endGable, corner: false }, cfg);
+  let best: { cuts: number[]; score: number } | null = null;
+  for (let cnt = chain.length; cnt <= chain.length + 1 && !best; cnt++) {
+    for (let kL = 0; kL < cnt; kL++) {
+      const kR = cnt - 1 - kL;
+      for (let ell = RESPLIT_MIN; ell <= RESPLIT_MAX + 1e-9; ell += 0.25) {
+        const A = cm - ell / 2;
+        const B = L - cm - ell / 2;
+        if ((kL === 0 ? Math.abs(A) > 1e-6 : A / kL < RESPLIT_MIN || A / kL > RESPLIT_MAX) || (kR === 0 ? Math.abs(B) > 1e-6 : B / kR < RESPLIT_MIN || B / kR > RESPLIT_MAX)) continue;
+        const cs = [...Array.from({ length: kL }, (_, k) => ((k + 1) * A) / kL), ...Array.from({ length: kR }, (_, k) => cm + ell / 2 + (k * B) / kR)];
+        if (inside(cs)) continue;
+        const bounds = [0, ...cs, L];
+        const lens = bounds.slice(1).map((x, k) => x - bounds[k]);
+        if (lens.some((l, k) => famOf(bounds[k], bounds[k + 1], k === 0, k === lens.length - 1) === GENERIC_ID)) continue;
+        const mean = L / lens.length;
+        const score = lens.reduce((s, l) => s + (l - mean) ** 2, 0);
+        if (!best || score < best.score - 1e-9) best = { cuts: cs, score };
+      }
+    }
+  }
+  if (!best) return null;
+  const bounds = [0, ...best.cuts, L];
+  const P = (x: number): V => add(a, mul(u, x));
+  return bounds.slice(1).map((x, k) => {
+    const first = k === 0;
+    const last = k === bounds.length - 2;
+    const tpl = chain[Math.min(chain.length - 1, k)];
+    const mitre = { ...(first && chain[0].mitre?.start !== undefined ? { start: chain[0].mitre.start } : {}), ...(last && chain[chain.length - 1].mitre?.end !== undefined ? { end: chain[chain.length - 1].mitre!.end } : {}) };
+    const { mitre: _m, variantId: _v, ...rest } = tpl;
+    return {
+      ...rest,
+      centerline: [P(bounds[k]), P(x)],
+      widths: [width],
+      startGable: first && startGable,
+      endGable: last && endGable,
+      typologyId: famOf(bounds[k], x, first, last),
+      ...(Object.keys(mitre).length ? { mitre } : {}),
+    };
+  });
+}

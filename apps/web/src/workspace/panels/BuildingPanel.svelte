@@ -400,6 +400,12 @@
       });
   }
 
+  /** Verbund (Dok. 69): Teile eines zerlegten Polygons tragen dieselbe complexId */
+  const complexParts = $derived.by(() => {
+    const cid = (building.properties as { complexId?: string }).complexId;
+    return cid ? ws.objects.filter((o) => o.type === 'building' && (o.properties as { complexId?: string }).complexId === cid).length : 0;
+  });
+
   /** Vieleck-Punkthaus (Dok. 68 §5.3): Fächerteilung des einfachen Gebäudes */
   const fanUnits = $derived(building.detailing.type === 'basic' ? (building.detailing.fan?.units.length ?? 0) : 0);
   function removeFan() {
@@ -598,6 +604,10 @@
       ]}
     />
   </div>
+
+  {#if complexParts > 1}
+    <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
+  {/if}
 
   <StackCard {building} floors={buildingFloors(building)} {locked} />
 

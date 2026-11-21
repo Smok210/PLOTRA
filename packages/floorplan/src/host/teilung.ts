@@ -18,6 +18,12 @@ export interface TeilungCore {
   /** Kern-Rechteck als Polygon (Punkte gegen den Uhrzeigersinn) */
   rect: PtM[];
   kind: FixedCore['kind'];
+  /**
+   * Externer Kern (Dok. 70, Knotenmodul „Kern im Keil“): der Kern steht im Nachbarstück (Keil) jenseits einer Haustrennwand dieses
+   * Blocks; `a`/`b` = Stück der Trennwand (gebäude-lokale m), an dem Podest bzw. Flur des Kerns anliegen. Die Wohnung an der Fuge hat
+   * dort ihre Tür. `rect` ist der Kern selbst (im Keil, nur Darstellung).
+   */
+  external?: { a: PtM; b: PtM };
 }
 /** Feld der Teilung (eine Einheit): eine oder mehrere Kacheln, fixer Engine-Wohnungstyp. */
 export interface TeilungField {
@@ -51,6 +57,13 @@ export interface Teilung {
   alt?: Teilung;
   /** Vorgabe des Nutzers (Engine userTeilung.ts, Dok. 52 E5): Felder mit vom Nutzer gesetzten Grenzen */
   user?: { source: string; fields: string[] };
+  /**
+   * Knotenmodul (Dok. 70, Engine knot.ts): Kerne im Nachbarstück (Keil), die Felder dieses Fugenabschnitts erschließen – Tür in der
+   * Trennwand am Stück `external` (nicht in `cores`, damit Kennzahlen und Tiefgarage den Kern nur einmal zählen)
+   */
+  externalCores?: TeilungCore[];
+  /** Knotenmodul: Geometrie des Keils (Rahmen A, host/keil.ts KeilSpec) */
+  knot?: { kind: 'keil' | 'fuge' } & Record<string, unknown>;
 }
 
 const snap = (mm: number): number => Math.round(mm / GRID_MM) * GRID_MM;
@@ -168,7 +181,7 @@ function boundingPolygon(rectsPlan: Vec2[][]): Polygon {
  */
 export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedCores: FixedCore[]; anchoredDivision: AnchoredDivision } {
   const toPlanPoly = (rect: PtM[]): Polygon => ({ outer: rect.map((p) => buildingToPlan(p, frame)) });
-  const fixedCores: FixedCore[] = teilung.cores.map((c) => ({ id: c.id, polygon: toPlanPoly(c.rect), kind: c.kind }));
+  const fixedCores: FixedCore[] = [...teilung.cores, ...(teilung.externalCores ?? [])].map((c) => (c.external ? externalCoreOf(c, c.external, frame) : { id: c.id, polygon: toPlanPoly(c.rect), kind: c.kind }));
   const fields: AnchoredField[] = [];
   for (const f of teilung.fields) {
     const unitType = ENGINE_UNIT_TO_ZI[f.unitType];
@@ -179,4 +192,24 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user });
   }
   return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM } };
+}
+
+/**
+ * Externer Kern (Dok. 70) → Ersatzrechteck in Plan-mm jenseits der Trennwand: der echte Kern im Keil steht schräg zu diesem Block
+ * (Flügel B) oder parallel (Flügel A); der Generator braucht nur die Lage der Anlage an der Trennwand. Das Rechteck reicht von der
+ * Anlage 1 m nach außen (Seite: weg vom Block-Inneren, d. h. in Richtung des echten Kerns); der Generator legt dort einen Ersatz-Querkern an.
+ */
+function externalCoreOf(c: TeilungCore, ext: { a: PtM; b: PtM }, frame: BlockFrame): FixedCore {
+  const a = buildingToPlan(ext.a, frame);
+  const b = buildingToPlan(ext.b, frame);
+  // Richtung nach außen: vom Mittelpunkt der Anlage zum Schwerpunkt des echten Kerns, auf die Normale der Anlage projiziert
+  const k = centroidOf(c.rect.map((p) => buildingToPlan(p, frame)));
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+  const s = horizontal ? Math.sign(k.y - m.y) || 1 : Math.sign(k.x - m.x) || 1;
+  const D = 1000;
+  const outer = horizontal
+    ? [{ x: Math.min(a.x, b.x), y: m.y }, { x: Math.max(a.x, b.x), y: m.y }, { x: Math.max(a.x, b.x), y: m.y + s * D }, { x: Math.min(a.x, b.x), y: m.y + s * D }]
+    : [{ x: m.x, y: Math.min(a.y, b.y) }, { x: m.x + s * D, y: Math.min(a.y, b.y) }, { x: m.x + s * D, y: Math.max(a.y, b.y) }, { x: m.x, y: Math.max(a.y, b.y) }];
+  return { id: c.id, polygon: { outer }, kind: c.kind, external: { a, b } };
 }
