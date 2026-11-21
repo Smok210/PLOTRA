@@ -140,7 +140,8 @@ describe('C – zone sizes', () => {
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
   });
   it('C4 150x150 → elevated courtyard parking and ~25 trees', () => {
-    const r = run(rect(150, 150));
+    // Hofgarage ausdrücklich (Standard ist seit 21.11.2026 die Tiefgarage)
+    const r = run(rect(150, 150), { parkingSolution: ['underCourtyardParking', 'undergroundParking'] });
     commonChecks(r);
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
     expect(r.parkings).toHaveLength(1);
@@ -149,7 +150,7 @@ describe('C – zone sizes', () => {
     expect(r.trees.length).toBeLessThanOrEqual(40);
   });
   it('C5 300x200 without site division → floors capped at the band maximum (hard band), target not forced, many trees', () => {
-    const r = run(rect(300, 200));
+    const r = run(rect(300, 200), { parkingSolution: ['underCourtyardParking', 'undergroundParking'] }); // Hofgarage ausdrücklich (Standard: Tiefgarage)
     commonChecks(r); // hard band [5,12]: no soft override above averageNumberOfFloorsMax
     // the band maximum (12 storeys) is the hard cap: a big block cannot reach FAR 3 without exceeding it, so the
     // generator stops at 12 storeys and undershoots instead of silently building 15–16 (the old soft-max behaviour)
@@ -281,7 +282,7 @@ describe('F – volume priority', () => {
 
 describe('G – rotation and irregular polygons', () => {
   it('G1 rotated 30° → buildings inside the rotated zone, elevated courtyard parking', () => {
-    const r = run(R8060, {}, { rotation: 30 });
+    const r = run(R8060, { parkingSolution: ['underCourtyardParking', 'undergroundParking'] }, { rotation: 30 }); // Hofgarage ausdrücklich (Standard: Tiefgarage)
     commonChecks(r);
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
     for (const b of r.buildings) expect(b.transformation.rotation).toBe(0);

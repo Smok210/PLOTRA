@@ -122,12 +122,27 @@ function cellRng(seed: number, i: number, j: number) {
 // ---------------- Eingangswege ----------------
 
 /** Kernmitten eines Gebäudes in Weltkoordinaten (aus der Wohnungsteilung) */
-function coreCentres(b: BuildingObject): Point2[] {
+/** Kerne eines Gebäudes in Weltkoordinaten (aus der Wohnungsteilung): Umriss und Mitte */
+function coreRings(b: BuildingObject): { ring: Point2[]; centre: Point2 }[] {
   if (b.detailing.type !== 'detailed') return [];
-  const out: Point2[] = [];
-  for (const bl of b.detailing.blocks) for (const c of bl.teilung?.cores ?? []) if (c.rect.length) out.push(...transformPoints([centroidOf(c.rect)], b.transformation));
+  const out: { ring: Point2[]; centre: Point2 }[] = [];
+  for (const bl of b.detailing.blocks)
+    for (const c of bl.teilung?.cores ?? [])
+      if (c.rect.length >= 3) {
+        const ring = transformPoints(c.rect, b.transformation);
+        out.push({ ring, centre: centroidOf(ring) });
+      }
   return out;
 }
+
+/** Abstand eines Kerns zu einer Fassadenkante: kleinster Abstand seiner Ecken zur Kante */
+function coreToEdge(ring: Point2[], a: Point2, b: Point2): number {
+  let d = Infinity;
+  for (const p of ring) d = Math.min(d, dist(p, closestOnSegment(p, a, b)));
+  return d;
+}
+/** ein Kern liegt an der Fassade, wenn er bis auf die Außenwand (≤ 1 m) an sie heranreicht */
+const CORE_AT_FACADE = 1;
 
 /**
  * Weg von einem Eingang zur Straße: Eingangspunkt auf der Fassade, die zur nächsten Straßenkante zeigt, senkrecht durch
@@ -146,7 +161,7 @@ function blockedBy(line: Point2[], others: Point2[][]): boolean {
   return false;
 }
 
-function entranceLine(from: Point2, outline: Point2[], streets: [Point2, Point2][], s: OutdoorSettings, others: Point2[][]): Point2[] | null {
+function entranceLine(from: Point2, core: Point2[] | null, outline: Point2[], streets: [Point2, Point2][], s: OutdoorSettings, blockers: Point2[][]): Point2[] | null {
   if (!streets.length || outline.length < 3) return null;
   let target = streets[0][0];
   let td = Infinity;
@@ -161,8 +176,11 @@ function entranceLine(from: Point2, outline: Point2[], streets: [Point2, Point2]
   const ccw = Clipper.areaD(toPath(outline)) > 0;
   const toT = { x: target.x - from.x, y: target.y - from.y };
   const tl = Math.hypot(toT.x, toT.y) || 1;
-  // Fassade: Kante nahe am Kern, deren Außennormale zur Straße zeigt
+  // Haustür = Fassade, an der das Treppenhaus liegt (Nutzer 21.11.2026: die Wege lagen auf der Straßenseite, die Kerne aber
+  // am Hof). Reicht der Kern an mehrere Fassaden (Durchgang, Ecke), gewinnt die zur Straße. Liegt er innen (Mittelgang)
+  // oder fehlt die Teilung, gilt die Fassade zur Straße.
   const cands: { e: Point2; n: Point2; score: number }[] = [];
+  const atCore: typeof cands = [];
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
@@ -170,16 +188,21 @@ function entranceLine(from: Point2, outline: Point2[], streets: [Point2, Point2]
     if (L < 2) continue;
     const n = ccw ? { x: (b.y - a.y) / L, y: -(b.x - a.x) / L } : { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
     const facing = (n.x * toT.x + n.y * toT.y) / tl;
-    if (facing < 0.2) continue;
     const e = closestOnSegment(from, a, b);
-    cands.push({ e, n, score: dist(e, from) - facing * 4 });
+    if (core && coreToEdge(core, a, b) <= CORE_AT_FACADE) atCore.push({ e, n, score: -facing });
+    if (facing >= 0.2) cands.push({ e, n, score: dist(e, from) - facing * 4 });
   }
-  cands.sort((a, b) => a.score - b.score);
-  // erste Fassade, von der aus der Weg frei zur Straße kommt; sonst endet der Weg am Ringweg (Hofseite)
+  if (atCore.length) {
+    atCore.sort((a, b) => a.score - b.score);
+    cands.length = 0;
+    cands.push(...atCore);
+  } else cands.sort((a, b) => a.score - b.score);
+  // Weg zur Straße nur, wenn kein Gebäude (auch das eigene) dazwischen steht; sonst endet er am Ringweg, der um die Häuser
+  // herum zur Straße führt
   let fallback: Point2[] | null = null;
-  for (const c of cands.slice(0, 4)) {
+  for (const c of cands.slice(0, atCore.length ? atCore.length : 4)) {
     const l = lineFrom(c.e, c.n, streets, s);
-    if (!blockedBy(l.slice(1), others)) return l;
+    if (!blockedBy(l.slice(1), blockers)) return l;
     fallback ??= l.slice(0, 2);
   }
   return fallback;
@@ -335,11 +358,11 @@ export function outdoorPlan(plot: ZoneObject, objects: PlotraObject[]): OutdoorP
   const streets = halves?.some((w) => w > 0) ? edges.filter((_, i) => (halves[i] ?? 0) > 0) : edges;
   const lines: Point2[][] = [];
   for (const { b, ring } of own) {
-    const others = own.filter((x) => x.b !== b).map((x) => x.ring);
-    const cores = coreCentres(b);
-    const froms = cores.length ? cores : [centroidOf(ring)];
+    const all = own.map((x) => x.ring);
+    const cores = coreRings(b);
+    const froms = cores.length ? cores : [{ centre: centroidOf(ring), ring: null }];
     for (const f of froms) {
-      const l = entranceLine(f, ring, streets, s, others);
+      const l = entranceLine(f.centre, f.ring, ring, streets, s, all);
       if (l) lines.push(l);
     }
   }

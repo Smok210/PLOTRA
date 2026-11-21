@@ -49,6 +49,28 @@ describe('Außenanlagen', () => {
     expect(p.trees.length).toBeGreaterThan(5);
   });
 
+  it('Kern an der Hofseite: Eingang auf der Hofseite, nicht zur Straße durchs Haus (Nutzer 21.11.2026)', () => {
+    // Kern 3 × 6 m an der Nordfassade (y = 42), Straße im Süden
+    const h = house('h', rect(20, 30, 80, 42), []);
+    (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'k', rect: rect(48.5, 36.2, 51.5, 41.8) }] } }] };
+    const objs = [plot(), h];
+    const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
+    // Nordseite: Weg durch den Grünstreifen vor dem Kern
+    expect(inAny({ x: 50, y: 42.9 }, p.paved)).toBe(true);
+    // Südseite: Grünstreifen vor dem Kern bleibt grün, kein Weg zur Straße hinter dem Haus
+    expect(inAny({ x: 50, y: 29.1 }, p.green)).toBe(true);
+    expect(inAny({ x: 50, y: 15 }, p.green)).toBe(true);
+  });
+
+  it('Kern an der Straßenseite: Weg bis zur Straße', () => {
+    const h = house('h', rect(20, 30, 80, 42), []);
+    (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'k', rect: rect(48.5, 30.2, 51.5, 35.8) }] } }] };
+    const objs = [plot(), h];
+    const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
+    for (const y of [29.1, 15, 0.5]) expect(inAny({ x: 50, y }, p.paved)).toBe(true);
+    expect(inAny({ x: 50, y: 42.9 }, p.green)).toBe(true);
+  });
+
   it('Bäume halten Abstand zu Fassade (≥ 4 m) und Grundstücksgrenze', () => {
     const objs = [plot(), house('h', rect(20, 30, 80, 42), [{ x: 50, y: 36 }])];
     const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
