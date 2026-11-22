@@ -1073,7 +1073,6 @@ export class WorkspaceStore {
 
   async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
     this.computing = 'generate';
-    const before = this.objects;
     const body = {
       generativeZone: zone,
       inputs: inputs.setbackRules ? { ...inputs, setbackRules: { ...inputs.setbackRules, overlapSameBuilding: this.setbackOverlap } } : inputs,
@@ -1089,15 +1088,21 @@ export class WorkspaceStore {
       // Tiefgarage als eigener Schritt (22.11.2026): die Gebäude kommen sofort, die Garage danach (planGarageAfter)
       deferGarage: true
     };
-    // gleiche Eingaben wie auf dem Server (dort ergänzt: Szenario, Projekt, Bezugspunkt, Seed) → gleiches Ergebnis
-    const preview = this.startPreview(
-      'generateOnParcel',
-      { ...body, evaluationId: this.evaluationId, projectId: this.projectId, referencePoint: this.referencePoint, seed: body.variantSeed },
-      (r) => this.mergeGenerated(r, zone, before)
+    // Browser (Worker) und Server rechnen dieselbe Engine mit denselben Eingaben (der Server ergänzt Szenario, Projekt, Bezugspunkt,
+    // Seed) → dasselbe Ergebnis. Es gilt, wer zuerst fertig ist – meist der Browser; dann wird die Serveranfrage abgebrochen
+    // (22.11.2026: Baukörper rechnen offen im Browser, Nutzerentscheid; der Server bleibt Rückfall ohne Worker)
+    const t0 = performance.now();
+    const ctrl = new AbortController();
+    const local = previewCompute('generateOnParcel', { ...body, evaluationId: this.evaluationId, projectId: this.projectId, referencePoint: this.referencePoint, seed: body.variantSeed }).then((r) =>
+      r ? { res: r, from: 'Browser' } : null
     );
+    const server = computeApi.generateOnParcel(this.evaluationId, body, ctrl.signal).then((r) => ({ res: r, from: 'Server' }));
     try {
-      const res = await computeApi.generateOnParcel(this.evaluationId, body);
-      preview.settle(before, res);
+      const first = (await Promise.race([local, server.catch(() => null)])) ?? (await local) ?? (await server);
+      if (first.from === 'Browser') ctrl.abort();
+      else server.catch(() => undefined);
+      console.debug(`[vorschau] generateOnParcel: ${first.from} ${Math.round(performance.now() - t0)} ms`);
+      const res = first.res;
       if (!res.success && !res.plotraObjects?.length) {
         notify.error(tServer(res.messages?.[0]?.message) || t('This zone is too small for automatic generation.'));
         return false;
@@ -1111,7 +1116,6 @@ export class WorkspaceStore {
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
       return true;
     } catch (e) {
-      preview.settle(before);
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
       else notify.error(tServer(err.message));

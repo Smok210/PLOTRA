@@ -248,8 +248,9 @@ export const computeApi = {
       variation?: number;
       /** Tiefgarage als eigener Schritt: Gebäude sofort, Garagenaufträge im Ergebnis (planGarage) */
       deferGarage?: boolean;
-    }
-  ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long }),
+    },
+    signal?: AbortSignal
+  ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long, signal }),
   /** Tiefgarage nach dem Generieren (Aufträge aus generateOnParcel mit deferGarage, dazu die Objekte der Zone) */
   planGarage: (evaluationId: string, body: { garageJobs: unknown[]; plotraObjects: PlotraObject[] }, signal?: AbortSignal) =>
     http.post<ComputeResult>(`/compute/plan-garage/${evaluationId}`, body, { timeout: TIMEOUT.long, signal }),
