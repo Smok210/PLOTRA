@@ -358,7 +358,8 @@
                 </tr>
               </thead>
               <tbody>
-                {#each marketGrid(data.market.figures) as f (f.id)}
+                <!-- Bodenrichtwert steht als Beleg mit Zeitreihe darüber (SitePanel „land“) – hier nicht noch einmal -->
+                {#each marketGrid(data.market.figures).filter((f) => f.id !== 'land_value') as f (f.id)}
                   <tr class:none={!!f.missing} title={(!f.missing && marketHint(f)) || undefined}>
                     <td>{marketLabel(f.id)} <small class="u">{marketUnit(f)}</small></td>
                     {#if f.missing}
