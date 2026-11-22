@@ -11,7 +11,7 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { bplan, zoneId, type PlanDocument } from '../../lib/workspace/bplan.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
-  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
+  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
   import { consentDeadline } from '../../lib/workspace/bplanScenario';
   import { intlLocale } from '../../lib/i18n/index.svelte';
@@ -47,7 +47,9 @@
   const longDate = (isoDay: string) => new Date(`${isoDay}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   // Stufe 2: Plan lesen lassen, Plan vom Amt holen
   let reading = $state(false);
-  let readNote = $state<{ count: number; remarks: string } | null>(null);
+  let readNote = $state<{ count: number; remarks: string; placed?: string; near?: number; ambiguous?: boolean } | null>(null);
+  /** Lage der Planzeichnung aus der Einpassung; wird mit dem Steckbrief gespeichert */
+  let georef = $state<BplanGeoref | undefined>(undefined);
   /** Fundstelle je gelesenem Baugebiet (nur in diesem Dialog, nicht gespeichert) */
   let evidence = $state<Record<string, string>>({});
   let documents = $state<PlanDocument[]>([]);
@@ -79,6 +81,7 @@
       errors = {};
       readNote = null;
       evidence = {};
+      georef = d.georef;
       documents = [];
       // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
       if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => bplan.dialogOpen && (documents = d));
@@ -143,8 +146,9 @@
     reading = true;
     readNote = null;
     try {
-      const p = await bplan.read(files.map((f) => f.fileId));
-      if (!p) return;
+      const got = await bplan.read(files.map((f) => f.fileId), ws.evaluationId || null);
+      if (!got) return;
+      const p = got.proposal;
       const keep = zones.filter((z) => z.origin !== 'read' || z.confirmed);
       const room = BPLAN_LIMITS.zones - keep.length;
       const added = p.record.zones.slice(0, Math.max(0, room));
@@ -158,7 +162,15 @@
       if (!baunvo.trim() && p.record.baunvo) baunvo = p.record.baunvo;
       if (!zones.some((z) => z.id === activeId)) activeId = zones[0]?.id;
       shownId = added[0]?.id ?? shownId ?? zones[0]?.id;
-      readNote = { count: added.length, remarks: p.remarks };
+      // Einpassung: Lage merken und das Baugebiet am Grundstück vorschlagen (der Nutzer kann anders wählen)
+      const pl = got.placement;
+      if (pl?.trusted && pl.georef) georef = pl.georef;
+      const near = pl?.trusted && pl.suggestion ? added[pl.suggestion.index] : undefined;
+      if (near) {
+        activeId = near.id;
+        shownId = near.id;
+      }
+      readNote = { count: added.length, remarks: p.remarks, ...(near && pl?.suggestion ? { placed: near.name, near: pl.suggestion.distance, ambiguous: pl.suggestion.ambiguous } : {}) };
     } finally {
       reading = false;
     }
@@ -208,7 +220,7 @@
     }
     const days = Math.max(0, Math.min(31, Math.round(Number(participation) || 0)));
     const consent = { ...(requestedAt ? { requestedAt } : {}), ...(days ? { participationDays: days } : {}), ...(conditions.trim() ? { conditions: conditions.trim() } : {}) };
-    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}) };
+    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}), ...(georef && files.some((f) => f.fileId === georef?.fileId) ? { georef } : {}) };
   }
 
   async function save(e?: Event) {
@@ -299,6 +311,12 @@
           <Icon name={readNote.count ? 'check' : 'alert'} size={13} />
           <span>
             {readNote.count ? t('{n} zones read. Please check each one against the plan and confirm it.', { n: readNote.count }) : t('No zone with provisions was found in the documents.')}
+            {#if readNote.placed}
+              <small class="placed">
+                {readNote.near ? t('{zone} lies closest to the plot ({n} m) and is preselected.', { zone: readNote.placed, n: readNote.near }) : t('{zone} lies on the plot and is preselected.', { zone: readNote.placed })}
+                {#if readNote.ambiguous}{' '}{t('Another zone is similarly close – please check the choice.')}{/if}
+              </small>
+            {/if}
             {#if readNote.remarks}<small>{readNote.remarks}</small>{/if}
           </span>
         </p>
@@ -566,6 +584,10 @@
     background: transparent;
     padding: 0;
     color: var(--tinte-2);
+  }
+  .read-note small.placed {
+    color: var(--tinte);
+    font-weight: 500;
   }
   .read-note small,
   .origin small {

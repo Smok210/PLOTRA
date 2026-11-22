@@ -80,6 +80,25 @@ export interface BplanConsent {
   conditions?: string;
 }
 
+/**
+ * Lage der Planzeichnung (Dok. 75 §5): Abbildung Blatt ↔ Gelände aus der Einpassung an den Flurstücksgrenzen.
+ * Geländepunkt (Meter Ost e, Nord n um `origin`) → Blatt in Metern ab oben links: erst (e·k, −n·k), dann um `rot` Grad drehen,
+ * dann um (ox, oy) verschieben; Meter je PDF-Punkt = scale · 0,0254 / 72.
+ */
+export interface BplanGeoref {
+  fileId: string;
+  page: number;
+  /** Maßstabszahl laut Plankopf (500 für 1:500) */
+  scale: number;
+  origin: [number, number];
+  ox: number;
+  oy: number;
+  rot: number;
+  k: number;
+  /** Seitengröße in PDF-Punkten */
+  sheet: { w: number; h: number };
+}
+
 export interface BplanRecord {
   /** Plan laut Dienst bzw. Eingabe, z. B. „Dresden-Seidnitz/Tolkewitz Nr. 3038“ */
   planName?: string;
@@ -93,6 +112,8 @@ export interface BplanRecord {
   activeZoneId?: string;
   files: BplanFile[];
   consent?: BplanConsent;
+  /** Lage der Planzeichnung, wenn sie belastbar eingepasst werden konnte */
+  georef?: BplanGeoref;
   updatedAt?: string;
 }
 

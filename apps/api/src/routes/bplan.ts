@@ -30,6 +30,7 @@ import { renderPdfPages } from '../lib/pdfPages.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
+import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
 import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
 import {
@@ -90,6 +91,20 @@ const recordSchema = z
       })
       .strict()
       .optional(),
+    georef: z
+      .object({
+        fileId: z.string().regex(/^[\w-]{1,64}$/),
+        page: z.number().int().min(1).max(50),
+        scale: z.number().min(100).max(5000),
+        origin: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+        ox: z.number().finite(),
+        oy: z.number().finite(),
+        rot: z.number().min(-10).max(10),
+        k: z.number().min(0.9).max(1.1),
+        sheet: z.object({ w: z.number().positive().max(20000), h: z.number().positive().max(20000) }).strict(),
+      })
+      .strict()
+      .optional(),
     files: z.array(z.object({ fileId: z.string().regex(/^[\w-]{1,64}$/), name: text(200).min(1) }).passthrough()).max(BPLAN_LIMITS.files),
   })
   .strip();
@@ -105,6 +120,9 @@ type Reader = (files: ReadFile[], idOf: (i: number) => string) => Promise<BplanR
 type PlanSource = { documents(at: [number, number]): Promise<PlanDocument[]>; download(url: string): Promise<Buffer> };
 let readerOverride: Reader | undefined;
 let planSourceOverride: PlanSource | undefined;
+let placeDepsOverride: PlaceDeps | undefined;
+/** Tests: eingespielte Flurstücke und Blattkanten statt Netz und PDF */
+export const setBplanPlaceDepsOverride = (d: PlaceDeps | undefined): void => void (placeDepsOverride = d);
 /** Tests: eingespielter Leser statt der Modellanfrage */
 export const setBplanReaderOverride = (r: Reader | undefined): void => void (readerOverride = r);
 /** Tests: eingespielter Plan-Dienst statt des Netzes */
@@ -176,6 +194,8 @@ export function bplanRouter(ctx: Ctx): Router {
       activeZoneId: body.activeZoneId && ids.has(body.activeZoneId) ? body.activeZoneId : body.zones[0]?.id,
       files: body.files.map((f) => ({ fileId: f.fileId, name: f.name })),
       consent: body.consent && Object.keys(clean(body.consent)).length ? clean(body.consent) : undefined,
+      // die Lage gilt nur, solange ihre Unterlage im Steckbrief ist
+      georef: body.georef && body.files.some((f) => f.fileId === body.georef?.fileId) ? body.georef : undefined,
     });
     ctx.db
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
@@ -221,10 +241,24 @@ export function bplanRouter(ctx: Ctx): Router {
     // zufällig: zwei Lesungen im selben Augenblick dürfen nie dieselbe Kennung vergeben
     const idOf = () => `r${randomToken(9).replace(/[^\w-]/g, '')}`;
     const cached = fromJson<BplanReadResult | null>((ctx.db.prepare('SELECT data FROM bplan_reads WHERE key = ?').get(key) as { data: string } | undefined)?.data, null);
+    /** Blatt einpassen und das Baugebiet am Grundstück vorschlagen; scheitert still (dann wählt der Nutzer) */
+    const place = async (proposal: BplanReadResult): Promise<PlacementResult | null> => {
+      const plot = resolvePlot(ctx, projectId, typeof req.query.scenario === 'string' && /^[\w-]{1,64}$/.test(req.query.scenario) ? req.query.scenario : null);
+      if (!plot || (ctx.cfg.offlineLayers && !placeDepsOverride)) return null;
+      try {
+        const t0 = Date.now();
+        const p = await placeProposal({ proposal, files, fileIds: [...new Set(body.data.fileIds)], plot: plot.plot, origin: plot.origin, deps: placeDepsOverride });
+        console.log(`[bplan-place] ${p.trusted ? 'eingepasst' : `ohne Lage (${p.reason})`}${p.quality ? ` kontrast=${p.quality.contrast} kante=${p.quality.onEdge} zweit=${p.quality.runnerUp}` : ''} ${Date.now() - t0} ms`);
+        return p;
+      } catch (err) {
+        console.warn('[bplan-place] fehlgeschlagen', (err as Error).message);
+        return null;
+      }
+    };
     if (cached) {
       // neue Kennungen: der Vorschlag kann mehrfach in denselben Steckbrief übernommen werden
       cached.record.zones = cached.record.zones.map((z) => ({ ...z, id: idOf() }));
-      res.json({ proposal: cached, cached: true });
+      res.json({ proposal: cached, cached: true, placement: await place(cached) });
       return;
     }
 
@@ -238,7 +272,7 @@ export function bplanRouter(ctx: Ctx): Router {
     try {
       const proposal = await reader(files, idOf);
       ctx.db.prepare('INSERT OR REPLACE INTO bplan_reads (key, data, created_at) VALUES (?, ?, ?)').run(key, JSON.stringify(proposal), nowIso());
-      res.json({ proposal, cached: false });
+      res.json({ proposal, cached: false, placement: await place(proposal) });
     } catch (err) {
       if (err instanceof BplanReadError) throw new HttpError(err.status, err.message);
       throw err;

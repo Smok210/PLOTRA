@@ -4,7 +4,7 @@ import { http, TIMEOUT } from '../api/http';
 import { miscApi } from '../api/endpoints';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
-import type { BplanFile, BplanRecord, BplanResponse, BplanZone } from './bplanTypes';
+import type { BplanFile, BplanGeoref, BplanRecord, BplanResponse, BplanZone } from './bplanTypes';
 
 /** Vorschlag aus dem Lesen der Planunterlagen (POST /bplan/:id/read) */
 export interface BplanProposal {
@@ -13,6 +13,13 @@ export interface BplanProposal {
   evidence: string[];
   remarks: string;
   scale?: string;
+}
+/** Einpassung des Blatts und Vorschlag des Baugebiets am Grundstück (Antwort von POST /bplan/:id/read) */
+export interface BplanPlacement {
+  trusted: boolean;
+  georef?: BplanGeoref;
+  suggestion?: { index: number; distance: number; ambiguous: boolean };
+  reason?: string;
 }
 /** Plan, den der Dienst am Grundstück als PDF führt (GET /bplan/:id/plan-documents) */
 export interface PlanDocument {
@@ -112,12 +119,12 @@ class BplanStore {
   }
 
   /** Planunterlagen von Claude lesen lassen; der Vorschlag wird nicht gespeichert */
-  async read(fileIds: string[]): Promise<BplanProposal | null> {
+  async read(fileIds: string[], scenarioId?: string | null): Promise<{ proposal: BplanProposal; placement: BplanPlacement | null } | null> {
     const id = this.projectId;
     if (!id || !fileIds.length) return null;
     try {
-      const r = await http.post<{ proposal: BplanProposal }>(`/bplan/${id}/read`, { fileIds }, { timeout: READ_TIMEOUT });
-      return r.proposal;
+      const r = await http.post<{ proposal: BplanProposal; placement?: BplanPlacement | null }>(`/bplan/${id}/read${scenarioId ? `?scenario=${encodeURIComponent(scenarioId)}` : ''}`, { fileIds }, { timeout: READ_TIMEOUT });
+      return { proposal: r.proposal, placement: r.placement ?? null };
     } catch (e) {
       const status = (e as { status?: number })?.status;
       notify.error(

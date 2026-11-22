@@ -3843,5 +3843,8 @@ const dict: Record<string, string> = {
   "Generating “Plan kept” …": "Génération de « Plan respecté » …",
   "Generating “One storey more” …": "Génération de « Un niveau de plus » …",
   "Two copies of this variant, 1 credit each.": "Deux copies de cette variante, 1 crédit chacune.",
+  "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} est la plus proche de la parcelle ({n} m) et est présélectionnée.",
+  "{zone} lies on the plot and is preselected.": "{zone} se trouve sur la parcelle et est présélectionnée.",
+  "Another zone is similarly close – please check the choice.": "Une autre zone est à une distance similaire – veuillez vérifier le choix.",
 };
 export default dict;

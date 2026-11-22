@@ -166,5 +166,8 @@
   "Create as variants": "Crea come varianti",
   "Generating “Plan kept” …": "Generazione di «Piano rispettato» …",
   "Generating “One storey more” …": "Generazione di «Un piano in più» …",
-  "Two copies of this variant, 1 credit each.": "Due copie di questa variante, 1 credito ciascuna."
+  "Two copies of this variant, 1 credit each.": "Due copie di questa variante, 1 credito ciascuna.",
+  "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} è la più vicina al lotto ({n} m) ed è preselezionata.",
+  "{zone} lies on the plot and is preselected.": "{zone} si trova sul lotto ed è preselezionata.",
+  "Another zone is similarly close – please check the choice.": "Un’altra zona è a distanza simile: verificare la scelta."
 }

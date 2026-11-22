@@ -13,7 +13,7 @@ import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS,
 
 /** Kantenlänge einer Kachel bzw. der Übersicht (px) – in dieser Größe liest das Modell Schrift zuverlässig */
 /** Fassung von Auftrag und Ausgabeformat: bei Änderungen erhöhen, dann wird neu gelesen statt aus bplan_reads geliefert */
-export const READ_REVISION = 2;
+export const READ_REVISION = 3;
 export const TILE_PX = 1568;
 /** Auflösung, in der große Blätter gerendert werden (px je Zoll): 6-pt-Schrift bleibt lesbar */
 export const SHEET_DPI = 110;
@@ -52,13 +52,15 @@ export interface SheetImage {
   /** Lage der Kachel im Blatt (Reihe, Spalte ab 1) */
   row?: number;
   col?: number;
+  /** Lage des Bildes im Blatt in PDF-Punkten (1/72 Zoll, Ursprung oben links) – für die Lageangaben der Baugebiete */
+  rect: { x: number; y: number; w: number; h: number };
   png: Buffer;
 }
 
 /** PDF-Seiten bzw. ein Bild in Übersicht und Kacheln zerlegen */
 export async function sheetImages(data: Buffer, mime: string): Promise<SheetImage[]> {
   const out: SheetImage[] = [];
-  const push = (page: number, canvasW: number, canvasH: number, draw: (ctx: ReturnType<ReturnType<typeof createCanvas>['getContext']>, sx: number, sy: number, scale: number) => void | Promise<void>) => ({ page, canvasW, canvasH, draw });
+  const push = (page: number, canvasW: number, canvasH: number, ptPerPx: number, draw: (ctx: ReturnType<ReturnType<typeof createCanvas>['getContext']>, sx: number, sy: number, scale: number) => void | Promise<void>) => ({ page, canvasW, canvasH, ptPerPx, draw });
   type Job = ReturnType<typeof push>;
   const jobs: Job[] = [];
   let cleanup: (() => Promise<void>) | null = null;
@@ -74,7 +76,7 @@ export async function sheetImages(data: Buffer, mime: string): Promise<SheetImag
       const full = Math.max(SHEET_DPI / 72, TILE_PX / Math.max(base.width, base.height));
       const scale = Math.min(full, 8192 / Math.max(base.width, base.height));
       jobs.push(
-        push(n, Math.round(base.width * scale), Math.round(base.height * scale), async (ctx, sx, sy, k) => {
+        push(n, Math.round(base.width * scale), Math.round(base.height * scale), 1 / scale, async (ctx, sx, sy, k) => {
           const vp = page.getViewport({ scale: scale * k, offsetX: -sx * k, offsetY: -sy * k });
           await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport: vp }).promise;
         }),
@@ -83,7 +85,7 @@ export async function sheetImages(data: Buffer, mime: string): Promise<SheetImag
   } else {
     const img = await loadImage(data);
     const k = Math.min(1, 8192 / Math.max(img.width, img.height));
-    jobs.push(push(1, Math.round(img.width * k), Math.round(img.height * k), (ctx, sx, sy, s) => void ctx.drawImage(img, -sx * s, -sy * s, img.width * k * s, img.height * k * s)));
+    jobs.push(push(1, Math.round(img.width * k), Math.round(img.height * k), 1, (ctx, sx, sy, s) => void ctx.drawImage(img, -sx * s, -sy * s, img.width * k * s, img.height * k * s)));
   }
 
   try {
@@ -98,13 +100,13 @@ export async function sheetImages(data: Buffer, mime: string): Promise<SheetImag
       };
       const tiles = tileLayout(j.canvasW, j.canvasH);
       if (tiles.length === 1) {
-        out.push({ kind: 'tile', page: j.page, row: 1, col: 1, png: await render(0, 0, j.canvasW, j.canvasH, Math.min(1, TILE_PX / Math.max(j.canvasW, j.canvasH))) });
+        out.push({ kind: 'tile', page: j.page, row: 1, col: 1, rect: { x: 0, y: 0, w: j.canvasW * j.ptPerPx, h: j.canvasH * j.ptPerPx }, png: await render(0, 0, j.canvasW, j.canvasH, Math.min(1, TILE_PX / Math.max(j.canvasW, j.canvasH))) });
         continue;
       }
-      out.push({ kind: 'overview', page: j.page, png: await render(0, 0, j.canvasW, j.canvasH, TILE_PX / Math.max(j.canvasW, j.canvasH)) });
+      out.push({ kind: 'overview', page: j.page, rect: { x: 0, y: 0, w: j.canvasW * j.ptPerPx, h: j.canvasH * j.ptPerPx }, png: await render(0, 0, j.canvasW, j.canvasH, TILE_PX / Math.max(j.canvasW, j.canvasH)) });
       const xs = [...new Set(tiles.map((t) => t.x))].sort((a, b) => a - b);
       const ys = [...new Set(tiles.map((t) => t.y))].sort((a, b) => a - b);
-      for (const t of tiles) out.push({ kind: 'tile', page: j.page, row: ys.indexOf(t.y) + 1, col: xs.indexOf(t.x) + 1, png: await render(t.x, t.y, t.w, t.h, 1) });
+      for (const t of tiles) out.push({ kind: 'tile', page: j.page, row: ys.indexOf(t.y) + 1, col: xs.indexOf(t.x) + 1, rect: { x: t.x * j.ptPerPx, y: t.y * j.ptPerPx, w: t.w * j.ptPerPx, h: t.h * j.ptPerPx }, png: await render(t.x, t.y, t.w, t.h, 1) });
     }
   } finally {
     await cleanup?.();
@@ -137,6 +139,16 @@ const zoneOut = z.object({
   roofPitch: z.string().nullable().describe('festgesetzte Dachneigung in Grad, z. B. "40–50"'),
   buildingLines: z.boolean().describe('true, wenn in diesem Baugebiet Baulinien oder Baugrenzen gezeichnet sind'),
   note: z.string().nullable().describe('weitere Festsetzungen für dieses Baugebiet in Stichworten (Stellplätze/Tiefgarage, Begrünung, Lärmschutz, geförderter Wohnungsbau, Wohnungszahl), höchstens 400 Zeichen'),
+  anchor: z
+    .object({
+      sheet: z.number().describe('Nummer des Blatts wie in der Bildunterschrift'),
+      row: z.number().describe('Reihe des Ausschnitts'),
+      col: z.number().describe('Spalte des Ausschnitts'),
+      x: z.number().describe('Lage im Ausschnitt von links, 0 bis 1'),
+      y: z.number().describe('Lage im Ausschnitt von oben, 0 bis 1'),
+    })
+    .nullable()
+    .describe('ein Punkt mitten in der Fläche dieses Baugebiets in der Planzeichnung (nicht in der Zeichenerklärung, nicht in einer Schablonensammlung am Rand), angegeben in dem Ausschnitt, in dem die Fläche am besten zu sehen ist; null, wenn die Fläche nicht sicher zu finden ist'),
   evidence: z.string().describe('wo die Werte stehen: Blatt und Stelle, z. B. "Blatt 1, Nutzungsschablone oben rechts"'),
 });
 export const READ_OUTPUT = z.object({
@@ -164,6 +176,7 @@ So gehst du vor:
 - Höhen als Höchstmaß in Metern. Bei absoluten Höhen (über NHN, NN, HN) heightRef = nhn und den Wert unverändert übernehmen.
 - Was nicht festgesetzt oder nicht sicher lesbar ist, bleibt null. Rate nicht. Nenne Unsicheres in remarks.
 - Flächen ohne Baugebiet (Verkehr, Grün, Gemeinbedarf ohne Maßfestsetzung) sind keine Einträge.
+- Gib zu jedem Baugebiet mit anchor an, wo seine Fläche in der Planzeichnung liegt: einen Punkt im Inneren der Fläche. Stehen die Schablonen gesammelt am Rand, suche die zugehörige Fläche über die Bezeichnung oder die Nummer im Plan.
 
 Die Werte werden einem Menschen als Vorschlag gezeigt, der sie gegen den Plan prüft. Ein fehlender Wert ist besser als ein falscher.`;
 
@@ -220,6 +233,10 @@ export interface BplanReadResult {
   record: Pick<BplanRecord, 'planName' | 'stage' | 'date' | 'baunvo'> & { zones: BplanZone[] };
   /** Fundstelle je Baugebiet (gleiche Reihenfolge wie zones) und Hinweise des Modells */
   evidence: string[];
+  /** Lage je Baugebiet im Blatt (gleiche Reihenfolge wie zones); null = nicht gefunden */
+  anchors?: (ZoneAnchor | null)[];
+  /** Größe der Seiten in PDF-Punkten je Datei und Seite, für die Einpassung */
+  sheets?: Pick<SheetRef, 'file' | 'page' | 'size'>[];
   remarks: string;
   scale?: string;
   model: string;
@@ -241,28 +258,64 @@ export interface ReadFile {
   data: Buffer;
 }
 
-/** Bilder der Unterlagen in der Reihenfolge, in der das Modell sie liest */
-export async function contentFor(files: ReadFile[]): Promise<{ content: BetaContentBlockParam[]; images: number }> {
+/** Blatt in der Reihenfolge, in der das Modell es sieht: Datei, Seite und Lage der Ausschnitte (PDF-Punkte) */
+export interface SheetRef {
+  sheet: number;
+  file: number;
+  page: number;
+  /** ganze Seite in PDF-Punkten */
+  size: { w: number; h: number };
+  tiles: { row: number; col: number; rect: SheetImage['rect'] }[];
+}
+
+/** Bilder der Unterlagen in der Reihenfolge, in der das Modell sie liest; Blätter sind über alle Dateien durchnummeriert */
+export async function contentFor(files: ReadFile[]): Promise<{ content: BetaContentBlockParam[]; images: number; sheets: SheetRef[] }> {
   const content: BetaContentBlockParam[] = [];
+  const refs: SheetRef[] = [];
   let images = 0;
-  for (const f of files) {
+  for (const [fi, f] of files.entries()) {
     const sheets = await sheetImages(f.data, f.mime);
     content.push({ type: 'text', text: `Unterlage „${f.name}“` });
     for (const s of sheets) {
       if (images >= READ_LIMITS.images) break;
-      content.push({ type: 'text', text: s.kind === 'overview' ? `Blatt ${s.page}, Übersicht (verkleinert):` : `Blatt ${s.page}, Ausschnitt Reihe ${s.row}, Spalte ${s.col}:` });
+      let ref = refs.find((r) => r.file === fi && r.page === s.page);
+      if (!ref) refs.push((ref = { sheet: refs.length + 1, file: fi, page: s.page, size: { w: s.rect.w, h: s.rect.h }, tiles: [] }));
+      if (s.kind === 'overview') ref.size = { w: s.rect.w, h: s.rect.h };
+      else {
+        ref.tiles.push({ row: s.row ?? 1, col: s.col ?? 1, rect: s.rect });
+        ref.size = { w: Math.max(ref.size.w, s.rect.x + s.rect.w), h: Math.max(ref.size.h, s.rect.y + s.rect.h) };
+      }
+      content.push({ type: 'text', text: s.kind === 'overview' ? `Blatt ${ref.sheet}, Übersicht (verkleinert):` : `Blatt ${ref.sheet}, Ausschnitt Reihe ${s.row}, Spalte ${s.col}:` });
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: s.png.toString('base64') } });
       images++;
     }
   }
   content.push({ type: 'text', text: 'Gib die Festsetzungen je Baugebiet wieder.' });
-  return { content, images };
+  return { content, images, sheets: refs };
+}
+
+/** Lage eines Baugebiets im Blatt: Datei, Seite und Punkt in PDF-Punkten (Ursprung oben links) */
+export interface ZoneAnchor {
+  file: number;
+  page: number;
+  x: number;
+  y: number;
+}
+
+/** Lageangabe des Modells (Blatt, Ausschnitt, Anteil) → Punkt im Blatt; null, wenn Blatt oder Ausschnitt nicht existieren */
+export function anchorPoint(a: { sheet: number; row: number; col: number; x: number; y: number } | null | undefined, sheets: SheetRef[]): ZoneAnchor | null {
+  if (!a) return null;
+  const ref = sheets.find((r) => r.sheet === Math.round(a.sheet));
+  const tile = ref?.tiles.find((t) => t.row === Math.round(a.row) && t.col === Math.round(a.col));
+  if (!ref || !tile || ![a.x, a.y].every((v) => Number.isFinite(v) && v >= -0.05 && v <= 1.05)) return null;
+  const c = (v: number) => Math.max(0, Math.min(1, v));
+  return { file: ref.file, page: ref.page, x: tile.rect.x + c(a.x) * tile.rect.w, y: tile.rect.y + c(a.y) * tile.rect.h };
 }
 
 /** Planunterlagen von Claude lesen lassen. `idOf` vergibt die Kennungen der neuen Baugebiete. */
 export async function readBplan(opts: { apiKey: string; model: string; files: ReadFile[]; idOf: (i: number) => string; signal?: AbortSignal; client?: Anthropic }): Promise<BplanReadResult> {
   const client = opts.client ?? new Anthropic({ apiKey: opts.apiKey });
-  const { content, images } = await contentFor(opts.files);
+  const { content, images, sheets } = await contentFor(opts.files);
   if (!images) throw new BplanReadError('The plan documents contain no readable page.', 400);
   // Rückfall bei einer Ablehnung durch die Schutzfilter – wie im Assistenten (lib/agent/llm.ts)
   const fallback = /^claude-(opus|sonnet|fable)-/.test(opts.model);
@@ -304,9 +357,12 @@ export async function readBplan(opts: { apiKey: string; model: string; files: Re
   }
   const zones = zonesFromOutput(out, opts.idOf);
   const byName = new Map(out.zones.map((z) => [z.name.trim().toLowerCase(), z.evidence]));
+  const anchorByName = new Map(out.zones.map((z) => [z.name.trim().toLowerCase(), anchorPoint(z.anchor, sheets)]));
   return {
     record: { planName: text(out.planName, 200), stage: text(out.stage, 120), date: text(out.date, 20), baunvo: text(out.baunvo, 20), zones },
     evidence: zones.map((z) => (byName.get(z.name.toLowerCase()) ?? '').slice(0, 200)),
+    anchors: zones.map((z) => anchorByName.get(z.name.toLowerCase()) ?? null),
+    sheets: sheets.map(({ file, page, size }) => ({ file, page, size })),
     remarks: out.remarks.trim().slice(0, 1000),
     scale: text(out.scale, 20),
     model: msg.model,

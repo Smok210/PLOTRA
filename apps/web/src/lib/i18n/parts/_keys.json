@@ -3494,5 +3494,8 @@
  "Create as variants",
  "Generating “Plan kept” …",
  "Generating “One storey more” …",
- "Two copies of this variant, 1 credit each."
+ "Two copies of this variant, 1 credit each.",
+ "{zone} lies closest to the plot ({n} m) and is preselected.",
+ "{zone} lies on the plot and is preselected.",
+ "Another zone is similarly close – please check the choice."
 ]

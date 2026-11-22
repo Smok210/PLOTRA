@@ -118,7 +118,7 @@ import { allowedPlanUrl, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
 import { setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
-const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, evidence: 'Blatt 1' } as const;
+const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
 
 describe('Plan lesen: Kacheln und Übernahme der Modellausgabe', () => {
   it('kleine Blätter bleiben ein Bild, große werden überlappend und randbündig gekachelt', () => {

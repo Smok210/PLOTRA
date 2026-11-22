@@ -166,5 +166,8 @@
   "Create as variants": "Skapa som varianter",
   "Generating “Plan kept” …": "Genererar ”Planen följd” …",
   "Generating “One storey more” …": "Genererar ”En våning till” …",
-  "Two copies of this variant, 1 credit each.": "Två kopior av denna variant, 1 kredit vardera."
+  "Two copies of this variant, 1 credit each.": "Två kopior av denna variant, 1 kredit vardera.",
+  "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} ligger närmast tomten ({n} m) och är förvalt.",
+  "{zone} lies on the plot and is preselected.": "{zone} ligger på tomten och är förvalt.",
+  "Another zone is similarly close – please check the choice.": "Ett annat område ligger ungefär lika nära – kontrollera valet."
 }
