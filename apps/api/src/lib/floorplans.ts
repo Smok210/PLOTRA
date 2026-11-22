@@ -555,6 +555,12 @@ export class FloorplanService {
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
     }
+    // Windmühle (Dok. 69 §13): Wohnung ohne regelkonformen Grundriss – nächste Platte bzw. ein Typ kleiner (fanArm.alt)
+    const fanAlt = (b.geom?.['fanArm'] as { alt?: unknown } | undefined)?.alt;
+    if ((!b.best || !b.best.conform) && fanAlt && (b.altTried ?? 0) < MAX_ALT) {
+      b.altTried = (b.altTried ?? 0) + 1;
+      if (restart({ ...b.geom!, fanArm: fanAlt }, settings)) return true;
+    }
     if (b.best) {
       // bester gelieferter Plan der Kette
       b.plan = b.best.plan;

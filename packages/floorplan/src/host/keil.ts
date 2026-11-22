@@ -74,7 +74,7 @@ export interface FugeSpec {
  * bleibt, wo es ist – Innenwände bleiben gerade und rechtwinklig; Wände, die auf den Rand stoßen, werden auf ihrer Linie verlängert
  * oder gekürzt. `split`: Zeilen bzw. Spalten, an denen der Umriss knickt (dort werden Kanten geteilt).
  */
-type EdgeWarp = ((p: P) => P) & {
+export type EdgeWarp = ((p: P) => P) & {
   split?: { rows: number[]; cols: number[] };
   cutRows?: number[];
   /** Abbildung für alles außer der Randwand selbst (Räume, Innenwände): nur waagrecht, damit Wände an der Tür gerade bleiben */
@@ -114,14 +114,14 @@ const KEIL_PLATE_AREA_F = 0.95;
 
 type P = { x: number; y: number };
 type Frame = { origin: P; ex: P; ey: P };
-const toFrame = (f: Frame, b: P): P => {
+export const toFrame = (f: Frame, b: P): P => {
   const d = { x: b.x - f.origin.x, y: b.y - f.origin.y };
   return { x: d.x * f.ex.x + d.y * f.ex.y, y: d.x * f.ey.x + d.y * f.ey.y };
 };
-const fromFrame = (f: Frame, p: P): P => ({ x: r3(f.origin.x + f.ex.x * p.x + f.ey.x * p.y), y: r3(f.origin.y + f.ex.y * p.x + f.ey.y * p.y) });
+export const fromFrame = (f: Frame, p: P): P => ({ x: r3(f.origin.x + f.ex.x * p.x + f.ey.x * p.y), y: r3(f.origin.y + f.ex.y * p.x + f.ey.y * p.y) });
 
 /** Rahmen ↔ Plan: Plan-x = x − ux, Plan-y = ±y (rechtshändig; ein gespiegelter Rahmen läuft mit Plan-y gegen Rahmen-y) */
-function planMapOf(f: Frame, ux: number, ymax: number): { toPlan: (p: PtM) => Vec2; frame: BlockFrame } {
+export function planMapOf(f: Frame, ux: number, ymax: number): { toPlan: (p: PtM) => Vec2; frame: BlockFrame } {
   const right = f.ex.x * f.ey.y - f.ex.y * f.ey.x > 0;
   const sy = right ? 1 : -1;
   const vy = right ? 0 : ymax + 1;
@@ -132,7 +132,7 @@ function planMapOf(f: Frame, ux: number, ymax: number): { toPlan: (p: PtM) => Ve
 }
 
 /** Polygon mit Fassaden-Tag je Kante (Kante i von Punkt i zu i+1) in Plan-mm, gegen den Uhrzeigersinn */
-function planPolygon(pts: PtM[], tags: (string[] | null)[], toPlan: (p: PtM) => Vec2): { outline: Polygon; facadeTags: FacadeTagInput[] } {
+export function planPolygon(pts: PtM[], tags: (string[] | null)[], toPlan: (p: PtM) => Vec2): { outline: Polygon; facadeTags: FacadeTagInput[] } {
   let ring = pts.map(toPlan);
   let tg = tags.slice();
   let a2 = 0;
@@ -153,7 +153,7 @@ function planPolygon(pts: PtM[], tags: (string[] | null)[], toPlan: (p: PtM) => 
   return { outline: { outer: ring }, facadeTags };
 }
 
-function polyAreaM(p: readonly PtM[]): number {
+export function polyAreaM(p: readonly PtM[]): number {
   let a = 0;
   for (let i = 0; i < p.length; i++) {
     const u = p[i]!;
@@ -186,7 +186,7 @@ export function keilPlate(k: KeilSpec): { X0: number; yL: number; yW: number; xs
   return { X0, yL, yW: yL, xs };
 }
 
-function profileOf(input: GenInput): KnotProfile {
+export function profileOf(input: GenInput): KnotProfile {
   const profile: KnotProfile = { state: input.state, funding: input.funding, mode: input.mode };
   for (const key of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations', 'learnedRoomScale'] as const) if (input[key] !== undefined) profile[key] = input[key];
   return profile;
@@ -360,7 +360,7 @@ export function fugeWarpL(f: FugeSpec, l: FugeL): EdgeWarp {
 }
 
 /** Plan (m, ohne Rahmenversatz) → Welt: Rahmenversatz shift wie im Adapter (Plan-Ursprung = kleinste Rahmenkoordinate) */
-function planToWorld(f: BlockFrame, q: P): P {
+export function planToWorld(f: BlockFrame, q: P): P {
   const u = q.x + (f.shift?.x ?? 0);
   const v = q.y + (f.shift?.y ?? 0);
   return { x: f.origin.x + f.ex.x * u + f.ey.x * v, y: f.origin.y + f.ex.y * u + f.ey.y * v };
@@ -593,7 +593,7 @@ export type KnotCheck = (before: unknown, after: unknown) => string[];
  * Gemeinsames Setzen: Plan (m, IDENTITY_FRAME) → Rahmen → Abbildung → gebäude-lokal. Kern, Podest und Kernwände bleiben starr, Möbel
  * und Türsymbole werden verschoben; Wände in `holes` (Rahmen) entfallen.
  */
-function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR: (p: P) => P, warp: EdgeWarp, holes: { x0: number; y0: number; x1: number; y1: number }[], coreStatic: boolean): Record<string, unknown> {
+export function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR: (p: P) => P, warp: EdgeWarp, holes: { x0: number; y0: number; x1: number; y1: number }[], coreStatic: boolean): Record<string, unknown> {
   const isPt = (o: Record<string, unknown>): boolean => Object.keys(o).length === 2 && typeof o.x === 'number' && typeof o.y === 'number';
   const walkMap = (val: unknown, f: (p: P) => P): unknown => {
     if (Array.isArray(val)) return val.map((x) => walkMap(x, f));
@@ -707,7 +707,7 @@ function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR: (p: P)
 }
 
 /** Varianten nach dem Setzen prüfen; Rang neu, ohne regelsichere Variante bleibt die Meldung */
-function checked<T>(dto: T, variants: { before: Record<string, unknown>; after: Record<string, unknown> }[], check: KnotCheck | undefined, what: string): T {
+export function checked<T>(dto: T, variants: { before: Record<string, unknown>; after: Record<string, unknown> }[], check: KnotCheck | undefined, what: string): T {
   const kept: Record<string, unknown>[] = [];
   const problems: string[] = [];
   for (const { before, after } of variants) {
@@ -835,7 +835,7 @@ function restyleInnerWalls(out: Record<string, unknown>, k: KeilSpec, fA: Frame)
 }
 
 /** Möbel, die nach dem Setzen über den Umriss ragen (starr verschoben an einer Schräge), entfallen */
-function dropOutside(out: Record<string, unknown>, ring: P[]): void {
+export function dropOutside(out: Record<string, unknown>, ring: P[]): void {
   const inside = (q: P): boolean => {
     let c = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -850,12 +850,12 @@ function dropOutside(out: Record<string, unknown>, ring: P[]): void {
   out.drawing = items.filter((it) => !(it.s === 'furniture' && it.e && bad.has(it.e)));
 }
 
-function withVariants<T>(dto: T, variants: Record<string, unknown>[]): T {
+export function withVariants<T>(dto: T, variants: Record<string, unknown>[]): T {
   return { ...(dto as object), variants } as T;
 }
 
 /** Zeichnung und Wände auf die Vereinigung konvexer Bereiche (je eine Liste von Halbebenen side ≤ 0) schneiden */
-function unionClip(v: Record<string, unknown>, regions: { p: P; n: P }[][]): Record<string, unknown> {
+export function unionClip(v: Record<string, unknown>, regions: { p: P; n: P }[][]): Record<string, unknown> {
   const drawing = (v.drawing as { s: string; k: string; p: P[] }[]).flatMap((it) =>
     regions.flatMap((hs) => {
       if (it.k === 'poly') {
@@ -910,7 +910,7 @@ function ringArea(p: Ring | undefined): number {
 }
 
 /** Raum- und Wohnungsflächen um den Zuwachs der abgebildeten Polygone erhöhen (Aufenthaltsräume ganz, Freisitze nicht) */
-function adjustAreas(before: Record<string, unknown>, after: Record<string, unknown>): void {
+export function adjustAreas(before: Record<string, unknown>, after: Record<string, unknown>): void {
   type R = { areaM2: number; polygon: Ring; type?: string };
   type U = { rooms: R[]; woflvM2?: number; polygon?: Ring };
   const bu = (before.units as U[] | undefined) ?? [];

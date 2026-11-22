@@ -22,6 +22,7 @@ import { extendLiftWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { knotDTOAll } from './knot';
 import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
+import { placeFanArmDTO, type FanArmFrame } from './windmill';
 
 /** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
 function knotCheckOf(profile: KnotProfile | undefined) {
@@ -102,6 +103,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
   };
 }
 
+export { fanArmGenInput, fanArmWarp, fanArmPlate, fanArmBlocks, placeFanArmDTO, type FanArmSpec, type FanArmFrame } from './windmill';
 export { keilGenInput, keilWarp, keilPlate, placeKeilDTO, fugeGenInput, fugeWarp, placeFugeDTO, type KeilSpec, type KeilFrame, type FugeSpec, type FugeFrame } from './keil';
 export { learnedGenFields, type LearnedSettings, blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
@@ -199,7 +201,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    Schrägen gesetzt (host/keil.ts, Modell im rechtwinkligen Rahmen `skew.rectified`); Fugenabschnitte ohne eigenen Kern (externer
  *    Kern nicht in cores/circulation/Zeichnung), Fugenwohnung A über den Fuß unter dem Podest gestreckt.
  */
-const DTO_REVISION = 36;
+/* 37 (Zweig wt/zerlegung, Dok. 69 §13) = Windmühle: Vieleck-Punkthäuser mit vier Wohnungen – je Wohnung ein Block (fanArm), rechteckige
+ *    Platte mit externem Kern, danach die Fassadenränder auf das Vieleck gesetzt (host/windmill.ts); Kern am ersten Arm gezeichnet.
+ */
+const DTO_REVISION = 37;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -225,6 +230,8 @@ export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, 
  */
 export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
   // Knotenmodul (Dok. 70): Keil – Eckwohnung auf die Schrägen gesetzt, Flur über dem Kern (host/keil.ts)
+  // Windmühle (Dok. 69 §13): Wohnung eines Vieleck-Punkthauses auf ihr Vieleck gesetzt
+  if ((frame as FanArmFrame).fanArm) return withMergedLandings(placeFanArmDTO(dto, frame as FanArmFrame, knotCheckOf((frame as FanArmFrame).profile)));
   if ((frame as KeilFrame).keil) return withMergedLandings(placeKeilDTO(dto, frame as KeilFrame, knotCheckOf((frame as KeilFrame).profile)));
   if ((frame as FugeFrame).fuge) return withMergedLandings(placeFugeDTO(dto, frame as FugeFrame, knotCheckOf((frame as FugeFrame).profile)));
   const placed = placeDTOPlain(dto, frame);

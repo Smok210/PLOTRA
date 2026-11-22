@@ -9,7 +9,7 @@
  * Fläche dabei höchstens 12 % abweicht; jede Wohnung mit Mindestfassade. Ergebnis ist eine Teilung (Kennzahlen, Darstellung) – Grundrisse
  * des Grundrissgenerators gibt es für Fächer noch nicht.
  */
-import { add, centroid, dist, distToPolygonBoundary, ensureCCW, mul, norm, pointInPolygon, polygonArea, rotate, sub, type V } from './geometry.js';
+import { add, centroid, cleanPolygon, clipPolygon, dist, distToPolygonBoundary, ensureCCW, mul, norm, pointInPolygon, polygonArea, rotate, sub, type V } from './geometry.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 
 export interface FanUnit {
@@ -21,6 +21,12 @@ export interface FanUnit {
   netArea: number;
   /** Fassadenlänge (m) */
   facade: number;
+  /**
+   * Windmühle (Dok. 69 §13): Rahmen des Arms – Ursprung an der Kernecke, an der der Arm beginnt, `ex` längs der Kernseite (Länge
+   * `coreLen`), `ey` vom Kern weg. Der Arm liegt in x ≥ 0, y ≥ 0; Trennwände auf x = 0 (über dem Kern) und y = 0 (jenseits der
+   * Kernseite), die Kernseite ist y = 0, 0 ≤ x ≤ coreLen. `coreDepth`: Kerntiefe senkrecht zur Kernseite.
+   */
+  arm?: { origin: V; ex: V; ey: V; coreLen: number; coreDepth: number };
 }
 
 export interface FanDivision {
@@ -28,6 +34,8 @@ export interface FanDivision {
   core: V[];
   units: FanUnit[];
   center: V;
+  /** 'pinwheel': Windmühle – vier Wohnungen, Trennwände verlängern die Kernseiten (Grundrisse planbar, Dok. 69 §13) */
+  layout?: 'pinwheel';
 }
 
 /** Kern eines Punkthauses mit Aufzug (Treppe zweiläufig, Aufzug, Podest), m */
@@ -160,12 +168,115 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
     const score = Math.abs(gross - ringArea) / ringArea;
     if (!bestN || score < bestN.score) bestN = { n, types, score };
   }
+  // Windmühle (Dok. 69 §13): bei vier Wohnungen bevorzugt (rechtwinklige Wohnungen, Grundrisse planbar), wenn vier Wohnungen die
+  // Ringfläche nicht deutlich schlechter füllen als die beste Zahl
+  const g4 = pickTypes(mix, 4).reduce((s, t) => s + UNIT_SIZES[t].nominal / FAN_NET_RATIO, 0);
+  if (bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK) {
+    const pw = pinwheel(P, c, dirAng, mix);
+    if (pw) return pw;
+  }
   for (let n = bestN!.n; n >= 3; n--) {
     const types = n === bestN!.n ? bestN!.types : pickTypes(mix, n);
     const r = cut(P, c, core, types);
     if (r) return { core, units: r, center: c };
   }
   return null;
+}
+
+/** Windmühle wird gewählt, solange vier Wohnungen die Ringfläche höchstens so viel schlechter füllen als die beste Zahl */
+const PINWHEEL_SCORE_SLACK = 0.15;
+/** größte Wohnfläche eines Arms (m²): darüber plant der Generator keine Wohnung mit einem Eingang am Kern */
+export const PINWHEEL_MAX_NET = 115;
+/** kleinste Wohnfläche eines Arms (m²) */
+export const PINWHEEL_MIN_NET = 45;
+
+/** Wohnungstyp für eine Wohnfläche: nächster Nennwert unter den Typen des Mix, sonst unter allen */
+function typeForArea(net: number, mix: { name: string; percentage: number }[]): UnitType {
+  const all = Object.keys(UNIT_SIZES) as UnitType[];
+  const inMix = mix.filter((m) => m.percentage > 0 && m.name in UNIT_SIZES).map((m) => m.name as UnitType);
+  const fits = (t: UnitType) => net >= UNIT_SIZES[t].min * 0.95 && net <= UNIT_SIZES[t].max * 1.1;
+  const pool = inMix.filter(fits).length ? inMix.filter(fits) : all;
+  return pool.reduce((b, t) => (Math.abs(UNIT_SIZES[t].nominal - net) < Math.abs(UNIT_SIZES[b].nominal - net) ? t : b), pool[0]!);
+}
+
+/**
+ * Windmühle (Dok. 69 §13): Kernrahmen (Mitte c, Drehung dirAng); jede Kernseite bekommt einen Arm, der von ihr bis zur Fassade reicht
+ * und an einer Seite über die Kernecke hinaus bis zur Verlängerung der nächsten Kernseite läuft. Beide Drehsinne werden versucht, es
+ * gewinnt der mit den gleichmäßigeren Flächen. Jeder Arm muss ein Stück sein, die Mindestfassade haben und als eine Wohnung planbar sein.
+ */
+function pinwheel(P: V[], c: V, dirAng: number, mix: { name: string; percentage: number }[]): FanDivision | null {
+  const hw = FAN_CORE.w / 2;
+  const hd = FAN_CORE.d / 2;
+  const toW = (q: V): V => add(c, rotate(q, dirAng));
+  const BIG = 1e3;
+  // Rechteck im Kernrahmen → Polygon in Weltkoordinaten (gegen den Uhrzeigersinn)
+  const box = (x0: number, y0: number, x1: number, y1: number): V[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(toW);
+  // Arme je Drehsinn: Quadrant (Weltpolygon), Kernecke als Ursprung, Richtung längs der Kernseite, Richtung vom Kern weg, Länge der Seite
+  type ArmDef = { quad: V[]; o: V; ex: V; ey: V; len: number; depth: number };
+  const R = (v: V): V => rotate(v, dirAng);
+  const variants: ArmDef[][] = [
+    // gegen den Uhrzeigersinn: oben {y ≥ hd, x ≥ −hw}, rechts {x ≥ hw, y ≤ hd}, unten {y ≤ −hd, x ≤ hw}, links {x ≤ −hw, y ≥ −hd}
+    [
+      { quad: box(-hw, hd, BIG, BIG), o: { x: -hw, y: hd }, ex: { x: 1, y: 0 }, ey: { x: 0, y: 1 }, len: 2 * hw, depth: 2 * hd },
+      { quad: box(hw, -BIG, BIG, hd), o: { x: hw, y: hd }, ex: { x: 0, y: -1 }, ey: { x: 1, y: 0 }, len: 2 * hd, depth: 2 * hw },
+      { quad: box(-BIG, -BIG, hw, -hd), o: { x: hw, y: -hd }, ex: { x: -1, y: 0 }, ey: { x: 0, y: -1 }, len: 2 * hw, depth: 2 * hd },
+      { quad: box(-BIG, -hd, -hw, BIG), o: { x: -hw, y: -hd }, ex: { x: 0, y: 1 }, ey: { x: -1, y: 0 }, len: 2 * hd, depth: 2 * hw },
+    ],
+    // im Uhrzeigersinn (gespiegelt): oben {y ≥ hd, x ≤ hw}, links {x ≤ −hw, y ≤ hd}, unten {y ≤ −hd, x ≥ −hw}, rechts {x ≥ hw, y ≥ −hd}
+    [
+      { quad: box(-BIG, hd, hw, BIG), o: { x: hw, y: hd }, ex: { x: -1, y: 0 }, ey: { x: 0, y: 1 }, len: 2 * hw, depth: 2 * hd },
+      { quad: box(-BIG, -BIG, -hw, hd), o: { x: -hw, y: hd }, ex: { x: 0, y: -1 }, ey: { x: -1, y: 0 }, len: 2 * hd, depth: 2 * hw },
+      { quad: box(-hw, -BIG, BIG, -hd), o: { x: -hw, y: -hd }, ex: { x: 1, y: 0 }, ey: { x: 0, y: -1 }, len: 2 * hw, depth: 2 * hd },
+      { quad: box(hw, -hd, BIG, BIG), o: { x: hw, y: -hd }, ex: { x: 0, y: 1 }, ey: { x: 1, y: 0 }, len: 2 * hd, depth: 2 * hw },
+    ],
+  ];
+  const core = box(-hw, -hd, hw, hd);
+  let best: { units: FanUnit[]; spread: number } | null = null;
+  for (const arms of variants) {
+    const units: FanUnit[] = [];
+    let ok = true;
+    for (const a of arms) {
+      const piece = cleanPolygon(clipPolygon(P, ensureCCW(a.quad)));
+      const gross = piece.length >= 3 ? polygonArea(piece) : 0;
+      const net = gross * FAN_NET_RATIO;
+      // ein Stück: der Schwerpunkt liegt im Stück, und es berührt die Kernseite
+      if (gross < 1 || net < PINWHEEL_MIN_NET || net > PINWHEEL_MAX_NET || !pointInPolygon(centroid(piece), piece)) {
+        ok = false;
+        break;
+      }
+      const o = toW(a.o);
+      const ex = R(a.ex);
+      const ey = R(a.ey);
+      // Fassade: Kanten des Stücks, die nicht auf den Schnittlinien x = 0 bzw. y = 0 des Armrahmens liegen
+      let facade = 0;
+      for (let i = 0; i < piece.length; i++) {
+        const p = piece[i]!;
+        const q = piece[(i + 1) % piece.length]!;
+        const lp = { x: (p.x - o.x) * ex.x + (p.y - o.y) * ex.y, y: (p.x - o.x) * ey.x + (p.y - o.y) * ey.y };
+        const lq = { x: (q.x - o.x) * ex.x + (q.y - o.y) * ex.y, y: (q.x - o.x) * ey.x + (q.y - o.y) * ey.y };
+        if ((Math.abs(lp.x) < 1e-3 && Math.abs(lq.x) < 1e-3) || (Math.abs(lp.y) < 1e-3 && Math.abs(lq.y) < 1e-3)) continue;
+        facade += dist(p, q);
+      }
+      if (facade < FAN_MIN_FACADE) {
+        ok = false;
+        break;
+      }
+      const unitType = typeForArea(net, mix);
+      units.push({
+        polygon: ensureCCW(piece),
+        unitType,
+        grossArea: Math.round(gross * 10) / 10,
+        netArea: Math.round(net * 10) / 10,
+        facade: Math.round(facade * 10) / 10,
+        arm: { origin: o, ex, ey, coreLen: a.len, coreDepth: a.depth },
+      });
+    }
+    if (!ok) continue;
+    const areas = units.map((u) => u.grossArea);
+    const spread = (Math.max(...areas) - Math.min(...areas)) / (areas.reduce((s, x) => s + x, 0) / areas.length);
+    if (!best || spread < best.spread) best = { units, spread };
+  }
+  return best ? { core, units: best.units, center: c, layout: 'pinwheel' } : null;
 }
 
 /** Schnitte entlang des Rands für die Zielanteile der Typen; bestes Startpunkt-Raster, eingerastet auf Ecken/Kantenmitten */

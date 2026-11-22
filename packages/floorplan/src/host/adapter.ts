@@ -13,12 +13,15 @@ import { resolveWeights, SCORE_TERM_IDS } from '@/score';
 import rulesJson from '@/data/rules.json';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 import { fugeGenInput, fugeOf, keilGenInput, keilOf } from './keil';
+import { fanArmBlocks, fanArmGenInput, fanArmOf, type FanArmSpec } from './windmill';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
 export interface PtM { x: number; y: number }
 
 /** Geometrie und Höhen eines Blocks, wie sie die Engine liefert (unabhängig vom Engine-Paket formuliert). */
 export interface BlockGeometry {
+  /** Wohnung einer Windmühle (Vieleck-Punkthaus, Dok. 69 §13, host/windmill.ts): eigene Platte, Rand auf das Vieleck gesetzt */
+  fanArm?: FanArmSpec;
   /** Mittellinie in m, gebäudelokal (Block.centerline) */
   centerline: PtM[];
   /** Gebäudetiefe in m (Footprint.width) */
@@ -638,6 +641,9 @@ export function sideSpan(p: PtM, into: PtM, half: number, cl: readonly PtM[], ws
  * zusammenfällt (≤ 0,5 m) oder auf dessen Längsseite liegt (Stoß), gilt als Trennwand zum Nachbarblock (keine Fenster).
  */
 export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
+  // Vieleck-Punkthaus mit Windmühlen-Teilung (Dok. 69 §13): ein Block je Wohnung
+  const arms = fanArmBlocks(b as Parameters<typeof fanArmBlocks>[0]);
+  if (arms.length) return arms;
   const blocks = b.detailing.type === 'detailed' ? (b.detailing.blocks ?? []) : [];
   const width = b.footprint.width;
   if (!width) return [];
@@ -1110,6 +1116,12 @@ export function skewJointsOf(bends: readonly SkewBend[], frame: BlockFrame): Ske
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
+  // Windmühle (Dok. 69 §13): Wohnung eines Vieleck-Punkthauses – rechteckige Platte, danach auf das Vieleck gesetzt
+  const arm = fanArmOf(block);
+  if (arm) {
+    const a = fanArmGenInput(block, arm, project);
+    return a.ok ? { ok: true, parts: [a], split: false } : a;
+  }
   // Knotenmodul (Dok. 70): Keil einer stumpfen Ecke – Eckwohnung rechtwinklig um den eigenen Kern, danach auf die Schrägen gesetzt
   const keil = keilOf(block);
   if (keil) {
