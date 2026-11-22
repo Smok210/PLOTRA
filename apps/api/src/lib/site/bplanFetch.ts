@@ -465,10 +465,55 @@ const falkensee: PlanProvider = {
   },
 };
 
+/* ---------------- Seiten der Gemeinden mit Verweisen auf die Unterlagen ---------------- */
+
+export interface PageLink {
+  url: string;
+  label: string;
+  part: 'drawing' | 'text';
+}
+/** Begründung, Umweltbericht, Datenformate und Übersichten helfen beim Lesen der Festsetzungen nicht */
+const LINK_SKIP = /begr(ü|ue|u)ndung|umweltbericht|zusammenfassende|xplan|gis-format|\bgml\b|shape|geltungsbereich|legende|amtsblatt|bekanntmachung|verfahren|abw(ä|ae)gung|gutachten|luftbild|auslegung|aufstellungsbeschluss|satzungsbeschluss/i;
+const LINK_TEXT = /textlich|festsetzung|textteil|satzungstext|\btext\b/i;
+/** Verweise einer Seite, die `keep` annimmt; Art aus dem Linktext (oder dem Dateinamen) */
+export function pageLinks(html: string, base: string, keep: (u: URL) => boolean): PageLink[] {
+  const out: PageLink[] = [];
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*(['"])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u: URL;
+    try {
+      u = new URL(unxml(m[2]!), base);
+    } catch {
+      continue;
+    }
+    const label = unxml(m[3]!.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const name = `${label} ${decodeURIComponent(u.pathname.split('/').pop() ?? '')}`;
+    if (!keep(u) || seen.has(u.href) || LINK_SKIP.test(name)) continue;
+    seen.add(u.href);
+    out.push({ url: u.href, label, part: LINK_TEXT.test(name) ? 'text' : 'drawing' });
+  }
+  // Zeichnung vor Text, je höchstens drei
+  const pick = (part: PageLink['part']) => out.filter((l) => l.part === part).slice(0, 3);
+  return [...pick('drawing'), ...pick('text')];
+}
+/** Seite lesen (höchstens 2 MB Text); null, wenn sie nicht antwortet */
+const readPage = async (fetch: Fetch, url: string, timeoutMs: number): Promise<string | null> => {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    return res.ok ? (await res.text()).slice(0, 2_000_000) : null;
+  } catch {
+    return null;
+  }
+};
+const isPdfPath = (u: URL): boolean => /\.pdf$/i.test(u.pathname);
+/** O-SP (Dienstleister vieler Gemeinden): Unterlagen unter /download/<gemeinde>/<nummer> */
+const ospDownload = (u: URL): boolean => (u.hostname === 'www.o-sp.de' || u.hostname === 'ssl.o-sp.de') && /^\/download\/[\w-]+\/\d+$/.test(u.pathname) && !u.search;
+
 /* ---------------- Nordrhein-Westfalen: Landesdatensatz der Kommunen (OGC-API), Feld `officialDocument` ---------------- */
 // Dok. 75 §16.7: 66.782 Pläne aus 284 Gemeinden, Verweis bei 99,8 %. Angeboten wird, was direkt auf ein PDF bei der Gemeinde
-// zeigt (rund 27 %, u. a. Köln, Hagen, Mülheim, Kreis Borken). Seiten von O-SP, KRZN, Dortmund, Essen und der StädteRegion Aachen
-// brauchen je einen eigenen Zwischenschritt und fehlen noch. Rechner laut Auszählung des Datensatzes vom 22.11.2026.
+// zeigt (rund 27 %, u. a. Köln, Hagen, Mülheim, Kreis Borken), dazu Essen, StädteRegion Aachen und KRZN (PDF ohne „.pdf“ am Ende)
+// sowie die Seiten von O-SP (45 % der Pläne), Dortmund und Münster, aus denen die Verweise gelesen werden. Duisburg, Gelsenkirchen
+// und kleinere Gemeinden mit eigenen Seiten fehlen. Rechner laut Auszählung des Datensatzes vom 22.11.2026.
 
 const NW_API = 'https://ogc-api.nrw.de/inspire-lu-bplan/v1/collections/spatialplan/items';
 // prettier-ignore
@@ -484,23 +529,123 @@ const NW_HOSTS = [
   'www.schwelm.de', 'www.schwerte.de', 'www.selm.de', 'www.soest.de', 'www.stemwede.de', 'www.welver.de', 'www.wenden.de', 'www.werdohl.de', 'www.wermelskirchen.de', 'xplanung.aachen.de',
 ] as const;
 
+/** Seiten, hinter denen die Unterlagen als Verweise stehen (O-SP, Dortmund, Münster) */
+const NW_PAGES = ['www.o-sp.de', 'ssl.o-sp.de', 'geoweb1.digistadtdo.de', 'geo.stadt-muenster.de'];
+/** direkte Unterlagen ohne „.pdf“ am Ende: Essen, StädteRegion Aachen, KRZN (Niederrhein) */
+const nwDirect = (u: URL): boolean =>
+  (u.hostname === 'wapps.essen.de' && u.pathname === '/BauleitplanungExt/BauverfahrensplaeneDownload' && /\.pdf$/i.test(u.searchParams.get('dateiname') ?? '')) ||
+  (u.hostname === 'geoportal.staedteregion-aachen.de' && u.pathname === '/BPlan' && /^[\w-]{1,60}$/.test(u.searchParams.get('bplan') ?? '')) ||
+  (u.hostname === 'xplanservices.krzn.de' && /\/getAttachment$/.test(u.pathname) && /\.pdf$/i.test(u.searchParams.get('filename') ?? ''));
+
 const nrw: PlanProvider = {
   id: 'nw',
   bounds: [5.86, 50.32, 9.46, 52.53],
-  hosts: NW_HOSTS,
+  hosts: [...NW_HOSTS, 'www.o-sp.de', 'ssl.o-sp.de', 'wapps.essen.de', 'geoportal.staedteregion-aachen.de', 'xplanservices.krzn.de'],
+  accepts: (u) => ospDownload(u) || nwDirect(u),
   async documentsAt(at, fetch, timeoutMs) {
     const e = 0.00002;
     // nur Bebauungspläne (1000) in Kraft (4000)
     const rows = (await getJson(fetch, `${NW_API}?f=json&bbox=${at[0] - e},${at[1] - e},${at[0] + e},${at[1] + e}&limit=20&skipGeometry=true&planTypeName.code=1000&processStepGeneral.code=4000`, timeoutMs)).features ?? [];
     const out: PlanDocument[] = [];
+    const urls = new Set<string>();
+    let pages = 0;
     for (const f of rows) {
       const p = f.properties ?? {};
       const no = str(p, 'nr');
       const gkz = str(p, 'gkz');
       if (!no || !gkz || Number(p['planTypeName.code']) !== 1000 || Number(p['processStepGeneral.code']) !== 4000) continue;
       const town = str(p, 'kommune');
-      const plan = [town, `${no} ${str(p, 'officialTitle')}`.trim()].filter(Boolean).join(' – ');
-      out.push({ id: `nw:${gkz}:${no}`.slice(0, 200), name: plan.slice(0, 110), plan, part: 'drawing', date: day(str(p, 'validFrom')), kind: 'bplan', source: 'Bebauungspläne Nordrhein-Westfalen', attribution: town ? `${town}, Bauleitplanung NRW` : 'Kommunen in NRW, Bauleitplanung NRW', license: DL_BY, url: str(p, 'officialDocument') });
+      const plan = [town, `${no.replace(/^_+|_+$/g, '')} ${str(p, 'officialTitle')}`.trim()].filter(Boolean).join(' – ');
+      const base = { plan, date: day(str(p, 'validFrom')), kind: 'bplan' as const, source: 'Bebauungspläne Nordrhein-Westfalen', attribution: town ? `${town}, Bauleitplanung NRW` : 'Kommunen in NRW, Bauleitplanung NRW', license: DL_BY };
+      const id = `nw:${gkz}:${no}`.slice(0, 180);
+      let link: URL;
+      try {
+        link = new URL(str(p, 'officialDocument'));
+      } catch {
+        continue;
+      }
+      if (isPdfPath(link) || nwDirect(link)) {
+        // derselbe Verweis steht oft an mehreren Teilflächen eines Plans
+        if (!urls.has(link.href) && urls.add(link.href)) out.push({ ...base, id, name: plan.slice(0, 110), part: 'drawing', url: link.href });
+        continue;
+      }
+      // Seite der Gemeinde oder ihres Dienstleisters: höchstens drei je Grundstück lesen
+      if (link.protocol !== 'https:' || !NW_PAGES.includes(link.hostname) || pages >= 3) continue;
+      pages++;
+      const html = await readPage(fetch, link.href, timeoutMs);
+      if (!html) continue;
+      pageLinks(html, link.href, (u) => ospDownload(u) || (isPdfPath(u) && NW_PAGES.includes(u.hostname))).forEach((l, i) => {
+        if (urls.has(l.url)) return;
+        urls.add(l.url);
+        out.push({ ...base, id: `${id}:${i}`, name: `${plan.slice(0, 80)} – ${(l.label || (l.part === 'text' ? 'Text' : 'Planteil')).slice(0, 40)}`, part: l.part, url: l.url });
+      });
+    }
+    return out;
+  },
+};
+
+/* ---------------- Mecklenburg-Vorpommern: Landesdienst → Seite im Bau- und Planungsportal → PDF ---------------- */
+// Dok. 75 §16.5: 11.100 Einträge aus 691 Gemeinden; `link` zeigt auf die Detailseite, dort stehen die Unterlagen als Verweise.
+
+const mv: PlanProvider = {
+  id: 'mv',
+  bounds: [10.59, 53.11, 14.42, 54.69],
+  hosts: ['bauleitplaene-mv.de', 'www.bauleitplaene-mv.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const [x, y] = toUtm33(at[0], at[1]);
+    const xml = await getText(fetch, `https://www.geodaten-mv.de/dienste/bauleitplan_wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=sm:B_Plan_wfs&COUNT=20&BBOX=${(x - 1.5).toFixed(1)},${(y - 1.5).toFixed(1)},${(x + 1.5).toFixed(1)},${(y + 1.5).toFixed(1)},urn:ogc:def:crs:EPSG::25833`, timeoutMs);
+    const out: PlanDocument[] = [];
+    let pages = 0;
+    for (const m of xml.matchAll(/<sm:B_Plan_wfs\b[\s\S]*?<\/sm:B_Plan_wfs>/g)) {
+      const field = (k: string) => unxml(new RegExp(`<sm:${k}>([^<]*)</sm:${k}>`).exec(m[0])?.[1] ?? '');
+      const gid = field('gmlid');
+      const plan = field('anzeigename').replace(/\s+/g, ' ');
+      let link: URL;
+      try {
+        link = new URL(field('link'));
+      } catch {
+        continue;
+      }
+      // nur Bebauungspläne in Kraft (der Dienst führt auch Satzungen nach § 34/35 BauGB und Verfahrensstände)
+      if (!/^[\w-]{1,60}$/.test(gid) || !plan || !/in kraft/i.test(field('rechtsstand_text')) || !/b-?plan/i.test(field('planart_text')) || link.hostname !== 'www.bauportal-mv.de' || link.protocol !== 'https:' || pages >= 3) continue;
+      pages++;
+      const html = await readPage(fetch, link.href, timeoutMs);
+      if (!html) continue;
+      pageLinks(html, link.href, (u) => isPdfPath(u) && /(^|\.)bauleitplaene-mv\.de$/.test(u.hostname)).forEach((l, i) =>
+        out.push({ id: `mv:${gid}:${i}`, name: `${plan.slice(0, 80)} – ${(l.label.replace(/\s*\(PDF\)\s*$/i, '') || 'Planteil').slice(0, 40)}`, plan, part: l.part, date: day(field('inkrafttretensdatum')), kind: 'bplan', source: 'Bau- und Planungsportal M-V', attribution: 'Land Mecklenburg-Vorpommern, Bauportal MV', license: DL_BY, url: l.url }),
+      );
+    }
+    return out;
+  },
+};
+
+/* ---------------- Rheinland-Pfalz: Landesdienst der Gemeindepläne → Metadaten → PDF ---------------- */
+// Dok. 75 §16.7: 14.950 Pläne, vor allem ländlicher Raum; 82 % liegen beim Landesdienst komserv4gdi, dort nennen die
+// Metadaten das Plan-PDF. Gemeinden mit eigenem System (rund 17 %) und die Großstädte fehlen.
+
+const RLP_HOST = 'komserv4gdi.service24.rlp.de';
+const rlp: PlanProvider = {
+  id: 'rp',
+  bounds: [6.1, 48.96, 8.52, 50.95],
+  hosts: [RLP_HOST],
+  async documentsAt(at, fetch, timeoutMs) {
+    const e = 0.00002;
+    // Rechteck hier Länge vor Breite
+    const rows = (await getJson(fetch, `https://www.geoportal.rlp.de/cgi-bin/mapserv?map=/data/mapbender/tools/wms_extent/metadata_bplan.map&SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=bplan_polygon&BBOX=${at[0] - e},${at[1] - e},${at[0] + e},${at[1] + e}&OUTPUTFORMAT=${encodeURIComponent('application/json; subtype=geojson')}`, timeoutMs)).features ?? [];
+    const out: PlanDocument[] = [];
+    // Änderungen stehen hinter dem Ursprungsplan: die jüngsten Kennungen zuerst, höchstens vier Metadatensätze lesen
+    const plans = rows
+      .map((f) => f.properties ?? {})
+      .map((p) => ({ p, key: /\[(BPlan\.[\w.]+)\]/.exec(str(p, 'abstract'))?.[1] ?? '' }))
+      .filter(({ p, key }) => key && str(p, 'link').startsWith(`https://${RLP_HOST}/php/mod_dataISOMetadata.php?id=`))
+      .sort((a, b) => b.key.localeCompare(a.key, 'de', { numeric: true }))
+      .slice(0, 4);
+    for (const { p, key } of plans) {
+      const meta = await readPage(fetch, str(p, 'link'), timeoutMs);
+      const link = meta ? unxml(/<gmd:URL>\s*(https:\/\/[^<\s]+\.pdf)\s*<\/gmd:URL>/i.exec(meta)?.[1] ?? '') : '';
+      if (!link) continue;
+      const plan = str(p, 'title').replace(/\s+/g, ' ');
+      out.push({ id: `rp:${key}`, name: `${plan.slice(0, 100)}`, plan, part: 'drawing', kind: 'bplan', source: 'Bebauungspläne Rheinland-Pfalz', attribution: 'Kommunen in Rheinland-Pfalz, GDI-RP', license: DL_BY, url: link });
     }
     return out;
   },
@@ -618,7 +763,7 @@ const diplan: PlanProvider = {
   },
 };
 
-export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, dresden, karlsruhe, nuernberg, goettingen, salzgitter, oldenburg, darmstadt, bremerhaven, falkensee, nrw, diplan];
+export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, dresden, karlsruhe, nuernberg, goettingen, salzgitter, oldenburg, darmstadt, bremerhaven, falkensee, nrw, mv, rlp, diplan];
 
 const hostOk = (host: string, hosts: PlanProvider['hosts']): boolean => hosts.some((h) => (typeof h === 'string' ? h === host : h.test(host)));
 
@@ -642,7 +787,8 @@ export async function planDocumentsAt(at: LonLat, fetch: Fetch = globalThis.fetc
   const answers = await Promise.allSettled(here.map(async (p) => (await p.documentsAt(at, fetch, timeoutMs)).filter((d) => d.id && d.id.length <= 200 && allowedPlanUrl(d.url, [p]))));
   if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
   const seen = new Set<string>();
-  const docs = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : [])).filter((d) => !seen.has(d.id) && !!seen.add(d.id));
+  // dieselbe Unterlage aus zwei Diensten (z. B. Rostock und Land) zählt einmal
+  const docs = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : [])).filter((d) => !seen.has(d.id) && !seen.has(d.url) && !!seen.add(d.id) && !!seen.add(d.url));
   return ordered(docs);
 }
 
