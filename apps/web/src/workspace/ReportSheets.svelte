@@ -543,6 +543,20 @@
     if (suitCanEdit && suitData && suitability.inReport !== templateIncludes(tpl, 'suitability')) void suitability.setReport(templateIncludes(tpl, 'suitability'));
     suitability.setAnnex(false);
   }
+  /**
+   * Blattauswahl „Entscheidungsvorlage“ (Dok. 75 §4.4/§4.5): Übersicht, Visualisierung, die drei Blätter zu Abweichungen,
+   * Nachbarschaft und Belangen und die Abstandsflächen – für das Zustimmungsersuchen an die Gemeinde bzw. dessen Prüfung.
+   * Eine Auswahl wie von Hand; „zurücksetzen“ stellt die Vorlage des Modus wieder her.
+   */
+  const DECISION_SHEETS: SheetKey[] = ['site', 'view', 'bplan', 'setbacks'];
+  const isDecisionPaper = $derived(SHEETS.filter((s) => !s.parent && s.available).every((s) => isChosen(s.key) === DECISION_SHEETS.includes(s.key)));
+  function decisionPaper() {
+    saveSelection(Object.fromEntries(SHEETS.filter((s) => !s.parent && !isMapKey(s.key) && s.key !== 'suit-annex').map((s) => [s.key, DECISION_SHEETS.includes(s.key)])));
+    if (siteMapReady && siteMap.canEdit && !siteMap.sharedView) siteMap.setReport([]);
+    if (suitCanEdit && suitData && suitability.inReport) void suitability.setReport(false);
+    suitability.setAnnex(false);
+  }
+
   /** gewählt: eigene Auswahl des Projekts, sonst die Vorlage */
   const isChosen = (k: SheetKey): boolean => {
     if (isMapKey(k)) return siteMap.report.some((s) => mapKey(s) === k);
@@ -793,6 +807,7 @@
       <span class="tpl" data-testid="report-template">
         {t('Template')}: <strong>{tpl.name()}</strong>
         {#if offTemplate}<span aria-hidden="true">·</span><button class="tpl-reset" onclick={resetTemplate} title={t('Restore the sheets and order of the template')}>{t('reset')}</button>{/if}
+        {#if bpRows.length > 0 && !isDecisionPaper}<span aria-hidden="true">·</span><button class="tpl-reset" data-testid="report-decision-paper" onclick={decisionPaper} title={t('Only the sheets for the request for consent: overview, visualisation, deviations, neighbourhood, public concerns, setback areas')}>{t('Decision paper')}</button>{/if}
       </span>
       <div class="picks" role="group" aria-label={t('Sheets')}>
         {#each ordered.filter((x) => !x.parent) as s (s.key)}

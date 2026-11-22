@@ -3865,5 +3865,6 @@ const dict: Record<string, string> = {
   "Not official – please check the values against the plan yourself.": "Non officiel – veuillez vérifier vous-même les valeurs par rapport au plan.",
   "Confirmed by other users and checked.": "Confirmé par d’autres utilisateurs et vérifié.",
   "Confirmed by other users, not official – please check against the plan.": "Confirmé par d’autres utilisateurs, non officiel – veuillez vérifier par rapport au plan.",
+  "Only the sheets for the request for consent: overview, visualisation, deviations, neighbourhood, public concerns, setback areas": "Uniquement les feuilles pour la demande d’accord : aperçu, visualisation, écarts, voisinage, enjeux publics, prospects",
 };
 export default dict;
