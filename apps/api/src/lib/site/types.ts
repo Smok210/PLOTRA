@@ -182,6 +182,11 @@ export interface SiteAnalysis {
    * (Grenze, Variante), wird nur die Erreichbarkeit aus der eigenen OSM-Datei neu bezogen.
    */
   plotHash?: string;
+  /**
+   * Grundstück, an dem die Planung (Bebauungspläne, Schutzgebiete) abgefragt wurde; '' = ohne Grundstück am Projektmittelpunkt.
+   * Fehlt der Wert oder passt er nicht mehr zum Grundstück, wird nur die Planung neu abgefragt (index.ts planningStale).
+   */
+  planningPlot?: string;
 }
 
 /** Abhängigkeiten (in Tests ersetzt: nie Live-Dienste in Tests) */

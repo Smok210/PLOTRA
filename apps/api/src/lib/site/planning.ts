@@ -133,8 +133,11 @@ export function planningHint(hits: PlanningHit[], noBplanData: boolean, building
   if (fixed) return { paragraph: '30', reason: `Im Geltungsbereich eines Bebauungsplans in Kraft (${fixed.label}).` };
   const part = bplan.find((h) => bplanFixed(h));
   const pending = bplan.find((h) => !bplanFixed(h));
-  const pre = (part ? ` Ein Bebauungsplan in Kraft erfasst einen Teil des Grundstücks (${part.label}).` : '') + (pending ? ` Ein Bebauungsplan im Verfahren berührt das Grundstück${pending.status ? ` (${pending.label})` : ''} (§ 33 BauGB möglich).` : '');
-  const basis = coverage === 'complete' ? 'Kein Bebauungsplan in Kraft am Grundstück.' : coverage === 'partial' ? 'Kein Bebauungsplan in den erfassten Plänen gefunden (nicht vollständig).' : 'Bebauungspläne sind hier nicht abrufbar.';
+  const pre = part ? ` Ein Bebauungsplan in Kraft erfasst einen Teil des Grundstücks (${part.label}).` : '';
+  // ein Plan im Verfahren steht vorn: er ist für das Grundstück die wichtigste Auskunft (vorher am Ende des Satzes, in der Spalte abgeschnitten)
+  const lead = pending ? `Bebauungsplan im Verfahren ${pending.share === 'part' ? 'auf einem Teil des Grundstücks' : 'am Grundstück'}${pending.status ? `: ${pending.label}` : ''} (§ 33 BauGB möglich). ` : '';
+  const basis0 = coverage === 'complete' ? 'Kein Bebauungsplan in Kraft am Grundstück.' : coverage === 'partial' ? 'Kein Bebauungsplan in den erfassten Plänen gefunden (nicht vollständig).' : 'Bebauungspläne sind hier nicht abrufbar.';
+  const basis = lead + (pending && coverage === 'complete' ? 'Noch kein Bebauungsplan in Kraft.' : basis0);
   if (buildings100 === null) return { paragraph: 'unknown', reason: `${basis} Die Bebauung der Umgebung liegt noch nicht vor.${pre}`, noBuildingData: true };
   if (buildings100 >= 8) return { paragraph: '34', reason: `${basis} ${buildings100} Gebäude im Umkreis von 100 m – vermutlich Innenbereich.${pre}` };
   if (buildings100 <= 2) return { paragraph: '35', reason: `${basis} Nur ${buildings100} Gebäude im Umkreis von 100 m – möglicherweise Außenbereich.${pre}` };

@@ -3888,5 +3888,6 @@ const dict: Record<string, string> = {
   "{zone}: values not yet confirmed against the plan": "{zone}: valores aún sin confirmar con el plan",
   "Enter the date the request was received in the zoning record to see the deadline.": "Indique en la ficha del plan la fecha de recepción de la solicitud para ver el plazo.",
   "Open zoning record": "Abrir la ficha del plan",
+  "{plan} – enter provisions": "{plan} – introducir determinaciones",
 };
 export default dict;

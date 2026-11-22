@@ -17,7 +17,7 @@ import { HttpError } from '../lib/errors.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { parkingSiteFor } from '../lib/site/parkingSite.js';
-import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
+import { cachedSiteAnalysis, planningStale, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
 
 /** neue Läufe je Nutzer und Stunde (jeder Lauf fragt rund 20 öffentliche Dienste ab) */
 const REFRESH_PER_HOUR = 30;
@@ -40,7 +40,9 @@ export function siteRouter(ctx: Ctx): Router {
     // Leserechte genügen zum Ansehen; einen Lauf starten nur Mitglieder mit Schreibrecht
     // fehlende Teile (Dienst war nicht erreichbar) frühestens nach 10 min automatisch neu versuchen; sofort nur per „Neu laden“
     const retryFailed = !!analysis && (analysis.failed.length > 0 || !!analysis.pending?.length) && Date.now() - Date.parse(analysis.computedAt) > RETRY_FAILED_AFTER_MS;
-    if ((!analysis || retryFailed) && !siteAnalysisRunning(projectId) && access.permissions.includes(PERMISSIONS.UPDATE_PROJECT)) {
+    // Grundstück seit der Abfrage der Planung gezeichnet oder geändert: nur die Planung neu abfragen
+    const stalePlanning = planningStale(ctx, projectId, analysis, scenarioId);
+    if ((!analysis || retryFailed || stalePlanning) && !siteAnalysisRunning(projectId) && access.permissions.includes(PERMISSIONS.UPDATE_PROJECT)) {
       const job = startSiteAnalysis(ctx, projectId, false, scenarioId);
       const done = await Promise.race([job, new Promise<'wait'>((ok) => setTimeout(() => ok('wait'), WAIT_MS))]);
       // ein schon laufender Lauf kann für ein anderes Grundstück gestartet sein: Luftlinien für dieses Szenario neu beziehen
