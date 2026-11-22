@@ -41,5 +41,8 @@
  "One wing follows the line of a neighbouring building.": "Eén vleugel volgt de rooilijn van een naburig gebouw.",
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Bestaande bomen beschermd: {n} (kroon + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Geen solitair past in deze zone (richtingen, bomen, afstandsvlakken); er zijn andere typologieën gebruikt.",
- "The solitaire reaches a FAR of {x}; the target is not reached.": "De solitair haalt een FSI van {x}; het doel wordt niet gehaald."
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "De solitair haalt een FSI van {x}; het doel wordt niet gehaald.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parkeren: de parkeergarage kan onder de wortelzone van {n} beschermde boom/bomen reiken; controleer dit.",
+ "Solitaire: high point with {n} storeys on one wing.": "Solitair: hoogteaccent van {n} bouwlagen op één vleugel.",
+ "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitair: de bouwlagen stijgen over de vleugels van {a} naar {b}."
 }

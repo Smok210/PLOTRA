@@ -1,7 +1,7 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
-import { applyRelief, planRelief, plasticityOf, type Relief } from './relief.js';
+import { applyRelief, mergeRelief, planRelief, plasticityOf, type Relief } from './relief.js';
 import { MITRE_TRANSITION_M } from './mitre.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
@@ -68,6 +68,8 @@ export interface BlockSpec {
   coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
   /** Verbund: Enden, die Fugen zu einem anderen Teil sind (Abstand der Sprünge wie am Giebel) */
   jointEnds?: { start?: boolean; end?: boolean };
+  /** gezeichnete Vor-/Rücksprünge des Abschnitts (aus Footprint.facadeRuns, relief.ts reliefFromRuns) – gelten auch ohne Plastizität */
+  ownRelief?: Relief[];
   /** Lärmwerte je Seite, eigene Angabe am Block (Block.sideNoise, wird gespeichert; Regel UMW-L12) */
   sideNoise?: SideNoiseMap;
   /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
@@ -854,10 +856,11 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Plastische Fassade (Dok. 68 §5.4): Vor-/Rücksprünge an Wohnungsgrenzen gerader Spänner-Abschnitte
     const level = plasticityOf((spec.properties as { plasticity?: unknown } | undefined)?.plasticity);
     let relief: Relief[] = [];
-    if (level !== 'off' && centerline.length === 2 && !bs.corner && plan.teilung?.fields.length && !plan.teilung.access) {
+    const ownRelief = centerline.length === 2 && !bs.corner ? (bs.ownRelief ?? []) : [];
+    if ((level !== 'off' || ownRelief.length) && centerline.length === 2 && !bs.corner && plan.teilung?.fields.length && !plan.teilung.access) {
       const Lb = dist(centerline[0]!, centerline[1]!);
       const T = Math.min(MITRE_TRANSITION_M, Lb / 3) + 0.5;
-      relief = planRelief({
+      const planned = level === 'off' ? [] : planRelief({
         centerline,
         width: widths?.[0] ?? bw,
         fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
@@ -866,6 +869,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : bs.jointEnds?.start ? 3 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : bs.jointEnds?.end ? 3 : 0 },
         ...(bs.coveredRuns?.length ? { blocked: bs.coveredRuns } : {}),
       });
+      // gezeichnete Sprünge (Zerlegung, Dok. 69) haben Vorrang vor den geplanten
+      relief = mergeRelief(ownRelief, planned);
       if (relief.length) {
         const rr = applyRelief(plan.meshDatas, plan.lineDatas, centerline[0]!, centerline[1]!, widths?.[0] ?? bw, relief, (outline, z0, z1) => {
           const m = { positions: [] as number[], indices: [] as number[] };

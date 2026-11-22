@@ -38,6 +38,38 @@ export const STRAIGHT_MAX_DEG = 2;
 /** flache Knicke bis hierher (Drehung, Grad) werden Gelenke statt Eckabschnitte (SD v3: Knick-Median 22,5°, Dok. 68 §3.1) */
 export const GELENK_MAX_DEG = 20;
 
+/**
+ * Knotenmodul (Dok. 69 §10): stumpfe Ecken mit 12–60° Abweichung vom rechten Winkel plant der Generator rechtwinklig und dreht den
+ * Plan danach zurück (host/skew.ts rectifyBends, floorplan.ts cornerSkew). Gedreht wird Schenkel B starr um die Außenecke: die
+ * Außenfassaden bleiben unverändert, die Innenecke rückt in der rechtwinkligen Fassung zurück, und der Keil zwischen beiden Lagen
+ * geht beim Zurückdrehen in die Räume des Gelenks (sie werden größer, keiner kleiner). Eine Drehung um die Innenecke (wie bei den
+ * leicht schiefen Ecken) machte das Gelenk zum Drachenviereck mit nur tan(Drehung/2) der Fläche (bei 120° Innenwinkel 58 %) – die
+ * Eckwohnung verlor bis zur Hälfte ihrer Fläche.
+ * In der rechtwinkligen Fassung ist jeder Schenkel damit um `obtuseLegGrowth` (negativ) kürzer als in der echten Mittellinie, bei
+ * 120° und 13 m Tiefe je 2,75 m. Die Segmentierung misst die Schenkel in der rechtwinkligen Fassung (Fenster cornerLegMaxFirst/
+ * -Second, Sollmaß) und rechnet sie erst beim Bilden der Blöcke um – sonst passen die Fenster der Eckteilung nicht.
+ */
+// abgeschaltet (21.11.2026, Dok. 69 §11): längere Eckschenkel nur mit planbarem Knotenmodul; wieder einschalten: 12
+const KNOT_MIN_DEV_DEG = 90;
+const KNOT_MAX_DEV_DEG = 60;
+export function obtuseLegGrowth(dPrev: V, dNext: V, hPrev: number, hNext: number): { prev: number; next: number } {
+  const cos = Math.max(-1, Math.min(1, dPrev.x * dNext.x + dPrev.y * dNext.y));
+  const turn = (Math.acos(cos) * 180) / Math.PI;
+  if (turn > GELENK_MAX_DEG + 1e-6 && turn < 90 - KNOT_MIN_DEV_DEG - 1e-6 && turn >= 90 - KNOT_MAX_DEV_DEG - 1e-6) {
+    const s = dPrev.x * dNext.y - dPrev.y * dNext.x > 0 ? 1 : -1;
+    // echte Außenecke relativ zum Knick: Schnitt der Außenfassaden (Außenseite = gegen den Drehsinn)
+    const p = { x: s * dPrev.y * hPrev, y: -s * dPrev.x * hPrev };
+    const q = { x: s * dNext.y * hNext, y: -s * dNext.x * hNext };
+    const den = dPrev.x * dNext.y - dPrev.y * dNext.x;
+    const t = ((q.x - p.x) * dNext.y - (q.y - p.y) * dNext.x) / den;
+    const Po = { x: p.x + dPrev.x * t, y: p.y + dPrev.y * t };
+    // rechtwinklige Fassung um die Außenecke: der Schenkel davor endet eine halbe Tiefe des anderen vor ihr, der danach beginnt eine
+    // halbe Tiefe des ersten hinter ihr (die Drehung erhält den Abstand der Achse von der Außenecke)
+    return { prev: Po.x * dPrev.x + Po.y * dPrev.y - hNext, next: -(Po.x * dNext.x + Po.y * dNext.y) - hPrev };
+  }
+  return { prev: 0, next: 0 };
+}
+
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
 export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
 /** Eckschenkel (Mittellinie ab Eckpunkt) eines Laubengang-Eckabschnitts unter 11 m Tiefe. Messung 14.11.2026 (Blockrand 70 × 70 m bei 9,5
@@ -531,6 +563,18 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     dirs.push(norm(sub(b, a)));
     lens.push(dist(a, b));
   }
+  // Knotenmodul (stumpfe Ecken, siehe obtuseLegGrowth): Seitenlängen und Schenkel in der rechtwinkligen Fassung, beim Bilden der
+  // Blöcke zurück (knotIn = rechtwinklig − echt am Ende der ankommenden Seite, knotOut = am Anfang der abgehenden)
+  const knotIn = new Array<number>(sides).fill(0);
+  const knotOut = new Array<number>(sides).fill(0);
+  if (!generic) {
+    for (let v = closed ? 0 : 1; v < sides; v++) {
+      const g = obtuseLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v], width / 2, width / 2);
+      knotIn[v] = g.prev;
+      knotOut[v] = g.next;
+    }
+    for (let k = 0; k < sides; k++) lens[k] += knotOut[k] + (closed || k < sides - 1 ? knotIn[(k + 1) % sides] : 0);
+  }
   // Laubengang-Ecke als Stoß (Regel LG-2, Prüfung 15.11.2026): an rechtwinkligen (bis LG_BUTT_MAX_DEG) Ecken, die zum Hof drehen,
   // entsteht kein Eckabschnitt, sondern zwei gerade Laubengang-Abschnitte. Ein Arm läuft bis an die Außenecke durch (sein Ende ist
   // Giebel: Eckwohnung mit zwei Straßenfassaden), der andere stößt an dessen Hofseite (Trennwand). Der durchlaufende Arm hat die
@@ -874,8 +918,8 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
       if (!inner(prev) && inner(v % sides)) rev[v % sides] = true;
       lgArmBOuter = rev[v % sides] ? !inner(prev) : !inner(v % sides);
     }
-    const a = sub(p, mul(dirs[prev], legEnd[prev]));
-    const b = add(p, mul(dirs[v % sides], legStart[v % sides]));
+    const a = sub(p, mul(dirs[prev], legEnd[prev] - knotIn[v % sides]));
+    const b = add(p, mul(dirs[v % sides], legStart[v % sides] - knotOut[v % sides]));
     blocks.push({
       centerline: rev[v % sides] ? [b, p, a] : [a, p, b],
       widths: [width, width],
@@ -888,13 +932,13 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
           ? chooseFamily({ width, length: legEnd[prev] + legStart[v % sides], startGable: false, endGable: false, corner: true, laubengang: true }, cfg)
           : GENERIC_ID
         : CORNER_IDS[cornerToggle++ % 2],
-      length: legEnd[prev] + legStart[v % sides],
+      length: legEnd[prev] + legStart[v % sides] - knotIn[v % sides] - knotOut[v % sides],
       ...(lgArmBOuter !== undefined ? { lgArmBOuter } : {}),
     });
   };
   for (let k = 0; k < sides; k++) {
     if ((closed || k > 0) && !butt[k]) cornerBlock(k);
-    let cur = add(pts[k], mul(dirs[k], legStart[k]));
+    let cur = add(pts[k], mul(dirs[k], legStart[k] - knotOut[k]));
     // Stoß: das Ende des durchlaufenden Arms an der Außenecke ist Giebel (Straßenfassade)
     const endsInButt = (closed || k < sides - 1) && butt[(k + 1) % sides] && inThrough((k + 1) % sides);
     const startsInButt = (closed || k > 0) && butt[k] && !inThrough(k);
@@ -1044,7 +1088,18 @@ function segmentRunPerSide(
     const isCorner = closed ? true : v > 0 && v < sides;
     return isCorner ? (wOf(vv - 1) - wOf(vv)) / 2 : 0;
   });
-  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1]);
+  // Knotenmodul (stumpfe Ecken, siehe obtuseLegGrowth): Schenkel und Seitenlängen ebenso in der rechtwinkligen Fassung, beim Bilden
+  // der Blöcke zurück (knotIn = rechtwinklig − echt am Ende der ankommenden Seite, knotOut = am Anfang der abgehenden)
+  const knotIn = new Array<number>(sides + 1).fill(0);
+  const knotOut = new Array<number>(sides + 1).fill(0);
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    if (genCorner(v)) continue;
+    const g = obtuseLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v], wOf(v - 1) / 2, wOf(v) / 2);
+    knotIn[v] = g.prev;
+    knotOut[v] = g.next;
+  }
+  if (closed) knotIn[sides] = knotIn[0];
+  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1] + knotOut[k] + knotIn[k + 1]);
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -1265,6 +1320,10 @@ function segmentRunPerSide(
     if (!(closed || (v > 0 && v < sides)) || Math.abs(delta[v]) < 1e-9) continue;
     legEnd[(v - 1 + sides) % sides] -= delta[v];
     legStart[v] += delta[v];
+  }
+  for (let v = 0; v < sides; v++) {
+    legEnd[(v - 1 + sides) % sides] -= knotIn[v];
+    legStart[v] -= knotOut[v];
   }
   const blocks: SegBlock[] = [];
   let cornerToggle = 0;

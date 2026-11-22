@@ -56,6 +56,8 @@ export interface PolylineFootprint {
   joints?: { start?: number; end?: number };
   /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
   covered?: { a: Point2; b: Point2 }[];
+  /** Verbund (Dok. 69): bei der Zerlegung geglättete Fassadensprünge (Strecke a→b, Versatz d m; + = vor) – die Fassade zeigt sie wieder (relief.ts reliefFromRuns) */
+  facadeRuns?: { a: Point2; b: Point2; d: number }[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;

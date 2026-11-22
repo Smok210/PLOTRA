@@ -26,6 +26,7 @@
   import ReportSheets from './ReportSheets.svelte';
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
+  import ComplexDeleteDialog from './dialogs/ComplexDeleteDialog.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
   import PageLoader from '../components/ui/PageLoader.svelte';
   import { projectLoad } from '../lib/workspace/projectLoad.svelte';
@@ -321,6 +322,8 @@
       const copy = deepClone(clipboard);
       copy.id = uid();
       copy.transformation = { ...copy.transformation, position: { ...copy.transformation.position, x: copy.transformation.position.x + 10, y: copy.transformation.position.y - 10 } };
+      // die Kopie eines Verbundteils (Dok. 69) steht für sich, sie gehört nicht zum Verbund des Originals
+      if (copy.properties && 'complexId' in copy.properties) delete (copy.properties as Record<string, unknown>).complexId;
       ws.add([copy]);
       ws.selectedId = copy.id;
     } else if (k === '?') {
@@ -336,6 +339,7 @@
       else if (sectionFocus.of(ws.selectedId) !== null) sectionFocus.clear(); // erst den Abschnitt, dann das Gebäude abwählen
       else {
         ws.selectedId = null;
+        ws.selectPartOnly();
         contextSelection = null;
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
@@ -364,7 +368,8 @@
       ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate';
     } else if ((k === 'Delete' || k === 'Backspace') && ws.selectedId && !ws.readOnly) {
       e.preventDefault();
-      ws.remove(ws.selectedId);
+      // Teil eines Gebäudeverbunds: Rückfrage, ob der ganze Verbund gemeint ist (ComplexDeleteDialog)
+      ws.requestRemove(ws.selectedId);
     } else if ((k === 'Delete' || k === 'Backspace') && ws.contextBuildings.selectedId !== null && !ws.readOnly) {
       e.preventDefault();
       ws.contextBuildings.remove(ws.contextBuildings.selectedId);
@@ -519,6 +524,7 @@
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
 <ShortcutsModal bind:open={shortcutsOpen} />
+<ComplexDeleteDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
 
 <style>

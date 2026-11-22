@@ -405,6 +405,9 @@
       });
   }
 
+  /** ganzer Verbund gewählt bzw. Umriss des Verbunds in Bearbeitung (Dok. 69) */
+  const wholeComplex = $derived(ws.selectedComplex.some((p) => p.id === building.id));
+  const outlineEditing = $derived(ws.outlineEdit?.id === building.id);
   /** Verbund (Dok. 69): Teile eines zerlegten Polygons tragen dieselbe complexId */
   const complexParts = $derived.by(() => {
     const cid = (building.properties as { complexId?: string }).complexId;
@@ -610,8 +613,24 @@
     />
   </div>
 
-  {#if complexParts > 1}
-    <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
+  {#if outlineEditing}
+    <div class="complex-box">
+      <p class="roof-note">{t('Outline of the building complex: drag the corners, then divide it again into parts.')}</p>
+      <div class="complex-actions">
+        <Button variant="primary" size="small" icon="check" loading={busy} disabled={locked} onclick={() => void ws.finishComplexOutline()}>{t('Divide into parts again')}</Button>
+        <Button variant="ghost" size="small" disabled={busy} onclick={() => ws.cancelComplexOutline()}>{t('Cancel')}</Button>
+      </div>
+    </div>
+  {:else if complexParts > 1}
+    <div class="complex-box">
+      <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
+      <div class="complex-actions">
+        <Button size="small" icon="link" selected={wholeComplex} onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex(building.id))}
+          >{wholeComplex ? t('Select this part only') : t('Select whole building complex')}</Button
+        >
+        <Button size="small" icon="pencil" disabled={locked || busy || ws.readOnly} onclick={() => ws.startComplexOutline(building.id)}>{t('Edit outline of the complex')}</Button>
+      </div>
+    </div>
   {/if}
 
   <StackCard {building} floors={buildingFloors(building)} {locked} />
@@ -744,6 +763,16 @@
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
     border-radius: var(--r-marke);
+  }
+  .complex-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .complex-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .roof-note {
     font-size: var(--ui-fs-1);

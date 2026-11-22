@@ -135,9 +135,10 @@ export interface SurfacePlan {
 }
 
 /** surface parking on the free land of the zone */
-export function planSurfaceParking(zone: V[], buildingParts: V[][], required: number, props: ParkingProps, clearance = 3): SurfacePlan {
+export function planSurfaceParking(zone: V[], buildingParts: V[][], required: number, props: ParkingProps, clearance = 3, keepFree: V[][] = []): SurfacePlan {
   if (required <= 0) return { polygons: [], spots: 0 };
-  const blocked = buildingParts.map((q) => [toRing(grow(q, clearance))]);
+  // keepFree: Flächen ohne Abstand freizuhalten (Schutzbereiche von Bestandsbäumen, DIN 18920)
+  const blocked = [...buildingParts.map((q) => [toRing(grow(q, clearance))]), ...keepFree.map((q) => [toRing(q)])];
   let free = [[toRing(zone)]] as unknown as [Ring, ...Ring[]][];
   if (blocked.length) free = safeClip('difference', free, blocked) as [Ring, ...Ring[]][];
   const angle = mainAngle(zone);

@@ -3,7 +3,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '../src/index.js';
 import { buildingTotals } from '../src/statistics.js';
 import { buildingSolid } from '../src/abstandScenario.js';
 import { checkSetbacks } from '../src/abstand.js';
-import { reliefOutline } from '../src/relief.js';
+import { mergeRelief, reliefFromRuns, reliefOutline } from '../src/relief.js';
 import { polygonArea } from '../src/geometry.js';
 
 const basic = (len: number, plasticity?: string) => ({
@@ -119,5 +119,44 @@ describe('Server-Grundriss an Sprünge anpassen', () => {
     expect(v.units[0].rooms[0].areaM2).toBeCloseTo(38.5 * (7 * 6.5) / (7 * 5.5), 1);
     expect(v.drawing[0].p.length).toBe(12);
     expect(v.model[0].frame.ox.x).toBe(100);
+  });
+});
+
+describe('Geglättete Fassadensprünge der Zerlegung als Relief (Dok. 69 §12)', () => {
+  const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }];
+  it('reliefFromRuns: Strecken an den Längsfassaden werden Sprünge mit Seite, Spanne und Versatz; andere entfallen', () => {
+    const rel = reliefFromRuns({
+      centerline: cl,
+      width: 12,
+      runs: [
+        { a: { x: 5, y: 6 }, b: { x: 12, y: 6 }, d: 1 }, // links, Vorsprung
+        { a: { x: 15, y: -6.3 }, b: { x: 9, y: -6.3 }, d: -0.8 }, // rechts, gegenläufig, Rücksprung
+        { a: { x: 2, y: 2 }, b: { x: 8, y: 2 }, d: 1 }, // nicht an der Fassade
+        { a: { x: 2, y: 6 }, b: { x: 8, y: 9 }, d: 1 }, // nicht längs
+        { a: { x: 2, y: -6 }, b: { x: 6, y: -6 }, d: 0.1 }, // zu flach
+      ],
+    });
+    expect(rel).toEqual([
+      { side: -1, u0: 9, u1: 15, d: -0.8 },
+      { side: 1, u0: 5, u1: 12, d: 1 },
+    ]);
+    // Abstand zu den Enden (Gehrung, Giebel)
+    const clipped = reliefFromRuns({ centerline: cl, width: 12, runs: [{ a: { x: 5, y: 6 }, b: { x: 12, y: 6 }, d: 1 }], keepOff: { start: 7, end: 0 } });
+    expect(clipped).toEqual([{ side: 1, u0: 7, u1: 12, d: 1 }]);
+    // Fläche des Umrisses = Rechteck + Σ d × Spanne
+    expect(polygonArea(reliefOutline(cl[0]!, cl[1]!, 12, rel))).toBeCloseTo(240 + 7 - 0.8 * 6, 6);
+  });
+
+  it('mergeRelief: gezeichnete Sprünge haben Vorrang, geplante in ihrer Nähe entfallen', () => {
+    const own = [{ side: 1 as const, u0: 5, u1: 12, d: 1 }];
+    const planned = [
+      { side: 1 as const, u0: 12.5, u1: 18, d: 0.9 },
+      { side: -1 as const, u0: 6, u1: 11, d: -1 },
+    ];
+    expect(mergeRelief(own, planned)).toEqual([
+      { side: -1, u0: 6, u1: 11, d: -1 },
+      { side: 1, u0: 5, u1: 12, d: 1 },
+    ]);
+    expect(mergeRelief([], planned)).toEqual(planned);
   });
 });

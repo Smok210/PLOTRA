@@ -16,15 +16,19 @@ describe('Solitär-Generator (Dok. 69 Schritt 2)', () => {
     expect(d.some((x) => x.source === 'neighbour' && Math.abs(x.deg - 80) < 2)).toBe(true);
   });
 
-  it('Kompositionen: Kreuz/T mit der Straßen- und der Nachbarrichtung, innerhalb der Fläche, BGF nahe am Ziel', () => {
+  it('Kompositionen: tiefe Baukörper nur L, Knick und stumpfe Ecke (T-Anschlüsse schwer zu belichten); schmal bzw. ausdrücklich auch Kreuz/T', () => {
     const cs = solitaireCompositions(base);
     expect(cs.length).toBeGreaterThan(3);
+    expect(cs.every((c) => c.kind === 'L' || c.kind === 'knick' || c.kind === 'stumpf')).toBe(true);
     const best = cs[0];
-    expect(['X', 'T']).toContain(best.kind);
     expect(Math.abs(best.floors * best.area - base.target) / base.target).toBeLessThan(0.15);
-    // ein verschnittener Riegel folgt der gedrehten Nachbarflucht
-    expect(cs.some((c) => (c.kind === 'X' || c.kind === 'T') && c.dirs.some((x) => Math.abs(x - 80) < 2))).toBe(true);
     for (const r of best.bars) for (const p of r) expect(pointInPolygon(p, zone)).toBe(true);
+    const cross = solitaireCompositions({ ...base, allowCross: true });
+    expect(cross.some((c) => c.kind === 'X' || c.kind === 'T')).toBe(true);
+    // ein Flügel folgt der gedrehten Nachbarflucht
+    expect(cross.some((c) => c.dirs.some((x) => Math.abs(x - 80) < 2))).toBe(true);
+    const narrow = solitaireCompositions({ ...base, depth: 10.5 });
+    expect(narrow.some((c) => c.kind === 'X' || c.kind === 'T')).toBe(true);
   });
 
   it('Knick: flache Verdrehung (12°) gegen die Straße wird ein Gelenk-Gebäude', () => {
@@ -95,6 +99,53 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     const r: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plasticity: 'strong' }, seed: 11 } as any);
     expect(r.success).toBe(true);
     expect(r.messages.some((m: any) => /violate/.test(m.message))).toBe(false);
+  });
+
+  it('Stellplätze: Tiefgarage nach Bedarf bzw. Oberflächenstellplätze wie bei den übrigen Bauformen', () => {
+    const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 0.5 }, seed: 5 } as any);
+    expect(g.success).toBe(true);
+    const garage = g.plotraObjects.find((o: any) => o.type === 'parking');
+    expect(garage?.properties.type).toBe('underground-parking');
+    expect(garage.properties.garage?.cores.length).toBeGreaterThan(0);
+    const msg = g.messages.map((m: any) => m.message).join(' ');
+    const m = msg.match(/Parking: (\d+) of (\d+) required spots provided/);
+    expect(m).toBeTruthy();
+    expect(Number(m![2])).toBeGreaterThan(0);
+    expect(Number(m![1])).toBeGreaterThanOrEqual(Number(m![2]));
+    const s2: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['groundParking'], targetParkingRatio: 0.3 }, seed: 5 } as any);
+    expect(s2.plotraObjects.some((o: any) => o.type === 'parking' && o.properties.type === 'ground-parking')).toBe(true);
+    expect(s2.messages.map((x: any) => x.message).join(' ')).toMatch(/Parking: \d+ of \d+ required spots provided/);
+  });
+
+  it('Stellplätze halten die Schutzbereiche der Bäume frei; Tiefgarage unter einem Baum in der Fläche: Hinweis', () => {
+    // Baum an der Südkante (Rand) und einer im Inneren
+    const trees = [{ position: { x: 530, y: 172 }, crownDiameter: 8, source: 'register' }, { position: { x: 470, y: 185 }, crownDiameter: 8, source: 'register' }];
+    const s2: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['groundParking'], targetParkingRatio: 0.5 }, contextTrees: trees, seed: 5 } as any);
+    const lots = s2.plotraObjects.filter((o: any) => o.type === 'parking');
+    expect(lots.length).toBeGreaterThan(0);
+    for (const lot of lots) {
+      const poly = lot.footprint.polygon.map((p: any) => ({ x: p.x + lot.transformation.position.x, y: p.y + lot.transformation.position.y }));
+      for (const t of trees) expect(pointInPolygon(t.position, poly)).toBe(false);
+    }
+    const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 0.5 }, contextTrees: trees, seed: 5 } as any);
+    const garage = g.plotraObjects.find((o: any) => o.type === 'parking');
+    const gp = garage.footprint.polygon.map((p: any) => ({ x: p.x + garage.transformation.position.x, y: p.y + garage.transformation.position.y }));
+    expect(pointInPolygon(trees[0].position, gp)).toBe(false);
+    const msg = g.messages.map((m: any) => m.message).join(' ');
+    if (pointInPolygon(trees[1].position, gp)) expect(msg).toMatch(/root zone of \d+ protected tree/);
+  });
+
+  it('Höhen je Flügel: Hochpunkt mit ausdrücklichen Geschossen bzw. Höhenverlauf, ohne Abstandsflächen-Verstoß', () => {
+    const fl = (r: any) => r.plotraObjects.filter((o: any) => o.type === 'building').flatMap((b: any) => b.detailing.blocks.map((bl: any) => bl.numberOfFloors));
+    const a: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, setbackRules: { enabled: false }, averageNumberOfFloorsMax: 10, accentFloors: 9, accentDirection: 'N' }, seed: 5 } as any);
+    const fa = fl(a);
+    expect(fa.length).toBeGreaterThan(1);
+    expect(Math.max(...fa)).toBe(9);
+    expect(a.messages.map((m: any) => m.message).join(' ')).toMatch(/high point with 9 storeys/);
+    const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, setbackRules: { enabled: false }, heightGradient: 1, gradientDirection: 90 }, seed: 5 } as any);
+    const fg = fl(g);
+    expect(new Set(fg).size).toBeGreaterThan(1);
+    expect(g.messages.map((m: any) => m.message).join(' ')).toMatch(/storeys rise from \d+ to \d+ across the wings/);
   });
 
   it('gedrehte Zone mit gedrehtem Nachbarn: ein Flügel folgt der Nachbarflucht', () => {
