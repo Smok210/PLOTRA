@@ -67,6 +67,8 @@ export interface FloorplanModule {
  * LG_CORNER_ALTS); die Kette der Tiefe je Schenkel hat höchstens drei (engine MAX_ALT_CHAIN)
  */
 const MAX_ALT = 4;
+/** Windmühle/Kreuzteilung (Dok. 69 §13–15): Ersatzkette je Wohnung – Türlagen × Platten × Typ, zuletzt mit HWR */
+const FAN_MAX_ALT = 8;
 
 /** Umweltwerte eines Blocks (Dok. 49): Lärm und Besonnung je Seite, Standortgefahren */
 const ENV_FIELDS = ['sideNoise', 'sideSun', 'hazards'] as const;
@@ -557,7 +559,7 @@ export class FloorplanService {
     }
     // Windmühle (Dok. 69 §13): Wohnung ohne regelkonformen Grundriss – nächste Platte bzw. ein Typ kleiner (fanArm.alt)
     const fanAlt = (b.geom?.['fanArm'] as { alt?: unknown } | undefined)?.alt;
-    if ((!b.best || !b.best.conform) && fanAlt && (b.altTried ?? 0) < MAX_ALT) {
+    if ((!b.best || !b.best.conform) && fanAlt && (b.altTried ?? 0) < FAN_MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
       if (restart({ ...b.geom!, fanArm: fanAlt }, settings)) return true;
     }

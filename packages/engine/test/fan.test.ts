@@ -84,22 +84,26 @@ describe('Einbindung der Fächerteilung', () => {
   });
 });
 
-describe('Windmühle (Dok. 69 §13)', () => {
+describe('Kreuzteilung (Dok. 69 §15)', () => {
   const oct = (a: number) => Array.from({ length: 8 }, (_, i) => { const t = (Math.PI / 8) * (2 * i + 1); const r = a / Math.cos(Math.PI / 8); return { x: r * Math.cos(t), y: r * Math.sin(t) }; });
   const mix = [{ name: '1-bed', percentage: 30 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 30 }];
-  it('Achteck Ø 22 m: vier Wohnungen, jede an einer ganzen Kernseite, Trennwände verlängern die Kernseiten, Flächen decken den Ring', () => {
+  it('Achteck Ø 22 m: vier Wohnungen um je eine Kernecke, Trennwände senkrecht auf die Kantenmitten, Flächen decken den Ring', () => {
     const P = oct(11);
     const f = fanDivision(P, mix)!;
-    expect(f.layout).toBe('pinwheel');
+    expect(f.layout).toBe('cross');
+    expect(f.coreLayout).toBeTruthy();
     expect(f.units).toHaveLength(4);
     const sum = f.units.reduce((s, u) => s + u.grossArea, 0) + polygonArea(f.core);
     expect(sum).toBeCloseTo(polygonArea(P), 0);
     for (const u of f.units) {
       const a = u.arm!;
-      // im Armrahmen liegt die Wohnung in x ≥ 0, y ≥ 0, die Kernseite auf y = 0 zwischen 0 und coreLen
+      // im Rahmen der Wohnung (Ursprung Kernmitte) liegt sie in x ≥ 0, y ≥ 0 mit der Kerbe des Kernviertels (Kernecke als Ecke)
       const loc = u.polygon.map((p) => ({ x: (p.x - a.origin.x) * a.ex.x + (p.y - a.origin.y) * a.ex.y, y: (p.x - a.origin.x) * a.ey.x + (p.y - a.origin.y) * a.ey.y }));
       for (const q of loc) expect(Math.min(q.x, q.y)).toBeGreaterThan(-1e-6);
-      expect(loc.some((q) => Math.abs(q.y) < 1e-6 && q.x > a.coreLen - 1e-6)).toBe(true);
+      expect(a.corner).toBe(true);
+      expect(loc.some((q) => Math.abs(q.x - a.coreLen) < 1e-6 && Math.abs(q.y - a.coreDepth) < 1e-6)).toBe(true);
+      // Trennwände treffen die Fassade rechtwinklig: die Punkte auf den Achsen (x = 0 bzw. y = 0) am Umriss
+      expect(a.entries?.length).toBeGreaterThan(0);
       expect(u.facade).toBeGreaterThanOrEqual(6);
       expect(u.netArea).toBeLessThanOrEqual(115);
     }

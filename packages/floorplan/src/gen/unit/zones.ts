@@ -35,7 +35,7 @@ import type {
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
 import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
-import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
+import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, intersection, invertT, sharedLength } from '@/geom';
 import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
 import { passageMessage, unitPassage, type PassFrame } from './engine/passage';
@@ -310,6 +310,12 @@ interface WF {
   py: number;
   /** schiefes Eckgelenk im Arbeitsrahmen (gen/unit/skewJoint.ts) */
   skew?: SkewFrame;
+  /** Planungshinweis Tagzone im Arbeitsrahmen (SlotContext.dayZone) */
+  dayZone?: Rect;
+  /** Reserve des Wohnraums über der Tagzone (mm²) */
+  dayZoneLossMm2?: number;
+  /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (mm) */
+  facadeGrowthMm?: number;
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -371,6 +377,7 @@ function workFrames(ctx: SlotContext): WF[] {
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
+      ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}) } : {}),
     });
   }
   return out;
@@ -798,12 +805,14 @@ function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: numbe
 interface Eval { cost: number; terms: CostTerms; pieces: Map<string, Rect[]>; /** Phase C: the layout also passes the tier-2 checks (soft tier with hard wet rooms) */ wetTier?: boolean }
 interface Fail { ruleId: string; message_de: string }
 
-function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean; noise: NoiseClass | null; noiseNight: NoiseClass | null; quietTouch: boolean } {
+function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facWin: number; facDay: number; facSun: number; noisy: boolean; noise: NoiseClass | null; noiseNight: NoiseClass | null; quietTouch: boolean } {
   const net: Rect[] = [];
   // RFC 017: `extra` = the room-facing sides of the loggia band (a window into the open loggia counts as facade)
   const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
   let facLen = 0;
   let facNoGallery = 0;
+  /** Fassade, an der Fenster möglich sind (ohne Galerie, ohne fensterlose Wand noWindows) */
+  let facWin = 0;
   let facDay = 0;
   /** non-gallery frontage outside the north sector */
   let facSun = 0;
@@ -827,7 +836,9 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
         if (v > 0) {
           facLen += v;
           if (!l.gallery) facNoGallery += v;
-          if (!l.gallery && !l.north) facSun += v;
+          if (!l.gallery && !l.noWin) facWin += v;
+          // Planungshinweis Tagzone: fensterlose Plattenränder (noWindows: Kerbe, Wohnungstrennwand) bringen keine Sonne (C-S9)
+          if (!l.gallery && !l.north && !(wf.dayZone && l.noWin)) facSun += v;
           if (s === wf.day) facDay += v;
           if (l.noisy) noisy = true;
           touched.push(l.noise);
@@ -845,7 +856,7 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
     if (r.x1 > r.x0 && r.y1 > r.y0) net.push(r);
   }
   void tag;
-  return { net, facLen, facNoGallery, facDay, facSun, noisy, noise: loudestOf(touched), noiseNight: loudestOf(touchedNight), quietTouch };
+  return { net, facLen, facNoGallery, facWin, facDay, facSun, noisy, noise: loudestOf(touched), noiseNight: loudestOf(touchedNight), quietTouch };
 }
 
 /**
@@ -910,6 +921,66 @@ function connectedPieces(rs: readonly Rect[]): boolean {
  * `stripSoft`: der Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN) ist auch in den Stufen 0–2 nur Kosten – für die
  * zurückgestellten Grundrisse (search, `deferred`) und die Prüfung „Bad am Schacht“ (wetTier) der Stufe 3
  */
+// ---------------------------------------------------------------------------------------------------------------------
+// Planungshinweis Tagzone (AnchoredField.dayZone; Dok. 69 §16 R3/R4/R6): die Polygonecke einer Kreuzteilung gehört dem Wohnraum,
+// Schlafräume und Nebenräume liegen an den geraden Halbseiten. Eine Entwurfsvorgabe der Teilung, kein Umweltdatum – die Terme
+// ändern weder Besonnung noch Lärm noch Tag-/Nachtseite und erscheinen in keinem Befund (nur in den Kosten der Ableitung)
+// ---------------------------------------------------------------------------------------------------------------------
+/** Kosten: Schlaf- oder Nebenraum mit Fassade in der Tagzone (lexikografisch: fällt weg, wenn ein Grundriss ohne bleibt) */
+export const ZONE_NIGHT_TERM = 'zoneNight';
+/** Kosten: Wohnraum deckt weniger als ZONE_LIVING_SHARE der Zonenfassade */
+export const ZONE_LIVING_TERM = 'zoneLiving';
+/** Kosten: eigene Küche (Küche/Kochnische, Essküche) mit Fassade in der Tagzone – die Küche gehört an die Kernseite (R6) */
+export const ZONE_KITCHEN_TERM = 'zoneKitchen';
+/** Kosten (Stufe 3): Wohnraum an der Tagzone ohne Reserve für die beim Setzen entfallende Ecke */
+export const ZONE_RESERVE_TERM = 'zoneReserve';
+/** geduldete Fassade eines Schlaf-/Nebenraums in der Tagzone (Wandanschluss, Raster), mm */
+const ZONE_TOL = 625;
+/** Reserve des Fensterbedarfs (Fläche × Faktor) in Feldern mit Tagzone: Raumwachstum beim Setzen */
+const ZONE_WINDOW_RESERVE = 1.12;
+/** Zuschlag zur Fassadenlänge für das Fenster eines Schlafraums in Feldern mit Tagzone (Fensterraster), mm */
+const ZONE_WINDOW_SLACK = 500;
+const ZONE_NIGHT_COST = 1.5;
+const ZONE_NIGHT_COST_M = 0.5;
+const ZONE_LIVING_SHARE = 0.5;
+const ZONE_LIVING_COST = 1.0;
+const ZONE_KITCHEN_COST = 0.5;
+const ZONE_COVER: ReadonlySet<RoomType> = new Set<RoomType>(['WOHNEN', 'WOHNKUECHE', 'ESSEN']);
+const ZONE_AVOID: ReadonlySet<RoomType> = new Set<RoomType>(['SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER', 'BAD', 'WC', 'ABSTELL']);
+
+/** Fassadenlänge der Stücke innerhalb der Tagzone (mm; ohne Galerie und Brandwand) */
+function zoneFacade(ps: readonly Rect[], wf: WF): number {
+  const z = wf.dayZone;
+  if (!z) return 0;
+  let s = 0;
+  for (const p of ps) {
+    const q = intersection(p, z);
+    if (!q) continue;
+    for (const l of wf.fac) if (!l.gallery && !l.noWin) s += onLine(q, l);
+  }
+  return s;
+}
+
+/** Kostenterme der Tagzone (leer ohne Hinweis) */
+function zoneTerms(rooms: readonly RoomInfo[], pieces: ReadonlyMap<string, Rect[]>, wf: WF): CostTerms {
+  const z = wf.dayZone;
+  if (!z) return {};
+  const total = zoneFacade([z], wf);
+  if (total <= 0) return {};
+  const out: CostTerms = {};
+  let cover = 0;
+  for (const r of rooms) {
+    const c = zoneFacade(pieces.get(r.tag) ?? [], wf);
+    if (c <= 0) continue;
+    if (ZONE_COVER.has(r.type)) cover += c;
+    else if (ZONE_AVOID.has(r.type) && c > ZONE_TOL) out[ZONE_NIGHT_TERM] = (out[ZONE_NIGHT_TERM] ?? 0) + ZONE_NIGHT_COST + ZONE_NIGHT_COST_M * (c / 1000);
+    else if ((r.type === 'KUECHE' || r.type === 'KOCHNISCHE') && c > ZONE_TOL) out[ZONE_KITCHEN_TERM] = (out[ZONE_KITCHEN_TERM] ?? 0) + ZONE_KITCHEN_COST;
+  }
+  const share = cover / total;
+  if (share < ZONE_LIVING_SHARE) out[ZONE_LIVING_TERM] = ZONE_LIVING_COST + 2 * (ZONE_LIVING_SHARE - share);
+  return out;
+}
+
 function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier, stripSoft = false): Eval | Fail {
   const strict = tier === 0;
   const firm = tier <= 1;
@@ -1129,9 +1200,12 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if ((r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') && n.facDay > 0) add('wetDayFacade', 0.6 * (n.facDay / 1000));
     // Fixer round 2: no Diele/Flur running out to the facade (a windowless corridor end on 2,5 m of frontage, G5) –
     // more than CIRC_FACADE_MAX of non-gallery facade is hard in tiers 0–2 and a cost in tier 3 (gallery = entrance side)
-    if (CIRC_TYPES.has(r.type) && n.facNoGallery > CIRC_FACADE_MAX) {
-      if (wetHard) return { ruleId: 'EV-CIRC-FASSADE', message_de: `${r.tag}: Verkehrsfläche an ${fmtM(n.facNoGallery)} Fassade ohne Fenster` };
-      add('circFacade', 0.5 * (n.facNoGallery / 1000));
+    // Planungshinweis Tagzone (Kreuzteilung, Dok. 69 §16 R5): Kerbkanten und Wohnungstrennwände sind dort fensterlose Plattenränder
+    // (noWindows), keine Fassadenfront – die Diele am Kern verliert keine Fensterfläche; gezählt wird nur Fassade, an der Fenster möglich sind
+    const circFac = wf.dayZone ? n.facWin : n.facNoGallery;
+    if (CIRC_TYPES.has(r.type) && circFac > CIRC_FACADE_MAX) {
+      if (wetHard) return { ruleId: 'EV-CIRC-FASSADE', message_de: `${r.tag}: Verkehrsfläche an ${fmtM(circFac)} Fassade ohne Fenster` };
+      add('circFacade', 0.5 * (circFac / 1000));
     }
     total += area;
     areaOf.set(r.tag, area);
@@ -1156,9 +1230,13 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       const fac = r.night ? n.facNoGallery : n.facLen;
       if (fac <= 0) return { ruleId: r.night && n.facLen > 0 ? 'C-H7' : 'LBO-AUFENTHALT-FASSADE', message_de: `${r.tag}: kein Fassadenkontakt` };
       // window need incl. piers between okta windows (≤ 2,01 m each) and a margin for the axis grid
-      const wNeed = Math.ceil((area * params.windowRatio) / params.windowH);
+      // Planungshinweis Tagzone (Kreuzteilung): die Räume wachsen beim Setzen auf den echten Umriss (Platte kleiner als die Wohnung), die
+      // Fenster nicht – Fensterbedarf mit Reserve (strenger, nie lockerer als die Regel)
+      const wArea = wf.dayZone ? Math.max(area * ZONE_WINDOW_RESERVE, area + (wf.facadeGrowthMm ?? 0) * n.facWin) : area;
+      const wNeed = Math.ceil((wArea * params.windowRatio) / params.windowH);
       const nWin = Math.max(1, Math.ceil(wNeed / 2010));
-      const need = wNeed + 2 * Math.max(params.pier, CORNER_MIN) + (nWin - 1) * params.pier + 250;
+      // Tagzone: zusätzlich ZONE_WINDOW_SLACK für Fensterraster und Achsen (die Fenster wachsen beim Setzen nicht mit)
+      const need = wNeed + 2 * Math.max(params.pier, CORNER_MIN) + (nWin - 1) * params.pier + 250 + (wf.dayZone && r.night ? ZONE_WINDOW_SLACK : 0);
       if (fac < need) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Fassade ${fmtM(fac)} < Fensterbedarf ${fmtM(need)}` };
       if (r.living && n.facLen - n.facNoGallery >= n.facLen) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Wohnen nur zur Galerie` };
       // Lärmseite (Nutzer 14.11.2026): Schlafen gehört zur ruhigen Seite, Zimmer möglichst auch (vorher 0,15 – zu schwach,
@@ -1296,6 +1374,24 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     const zm = it.rooms.filter((r) => r.type === 'ZIMMER').reduce((m, r) => Math.max(m, areaOf.get(r.tag) ?? 0), 0);
     if (sl > 0 && zm > sl) add('nightHierarchy', NIGHT_HIERARCHY_COST + 2 * Math.min(1, (zm - sl) / sl));
   }
+  // Planungshinweis Tagzone (Dok. 69 §16): Wohnraum über die Ecke, Schlaf- und Nebenräume an die Halbseiten
+  if (wf.dayZone) {
+    for (const [k, v] of Object.entries(zoneTerms(it.rooms, pieces, wf))) add(k, v);
+    // Reserve für die Polygonecke: der Wohnraum an der Zone verliert beim Setzen auf den echten Umriss bis zu dayZoneLossMm2 – seine
+    // Mindestfläche gilt danach (B2); hart bis Stufe 2, danach Kosten
+    const loss = wf.dayZoneLossMm2 ?? 0;
+    if (loss > 0) {
+      for (const r of it.rooms) {
+        if (!ZONE_COVER.has(r.type) || zoneFacade(pieces.get(r.tag) ?? [], wf) <= 0) continue;
+        const minA = (it.rp.get(r.tag) ?? params.room(r.type, zimmer)).minA;
+        const a = areaOf.get(r.tag) ?? 0;
+        if (a - loss < minA) {
+          if (wetHard) return { ruleId: 'B2-MINAREA', message_de: `${r.tag}: Fläche ohne Reserve für die Polygonecke (${fmtM2((a - loss) / 1e6)})` };
+          add(ZONE_RESERVE_TERM, 2 + (minA - (a - loss)) / 1e6);
+        }
+      }
+    }
+  }
   // Fixer 2 (Phase C): design rules as flags (engine/design.ts: Diele vs Wohnen, room hierarchy, wet rooms on the day
   // facade, HWR size/proportion) – dropped below whenever the slot has a layout without them
   addDesignFlags(terms, designFlags(it.rooms.map((r) => ({
@@ -1306,7 +1402,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   // (G2/SN: Wohnküche and Freisitz north, Schlafen and Bad south) – hard in tiers 0–2, a strong cost in tier 3
   {
     const living = it.rooms.filter((r) => r.living);
-    const sunAvailable = wf.fac.some((l) => !l.gallery && !l.north);
+    const sunAvailable = wf.fac.some((l) => !l.gallery && !l.north && !(wf.dayZone && l.noWin));
     if (sunAvailable && living.length && living.every((r) => (sunOf.get(r.tag) ?? 0) <= 0)) {
       const taker = it.rooms.find((r) => (r.night || r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') && (sunOf.get(r.tag) ?? 0) > 0);
       if (taker) {
@@ -1613,6 +1709,15 @@ function sizeEl(tag: string, type: RoomType, h: number, params: UnitParams, zimm
 interface LayEl { tag: string; x: [number, number]; sub?: { tag: string; y: [number, number]; x?: [number, number] } }
 interface Layout { placed: Placed[]; key: string; bands: { y: [number, number]; els: LayEl[] }[] }
 
+/** k-element subsets of xs in list order (lexicographic by index) */
+function* combinations<T>(xs: readonly T[], k: number, from = 0): Generator<T[]> {
+  if (k === 0) {
+    yield [];
+    return;
+  }
+  for (let i = from; i <= xs.length - k; i++) for (const rest of combinations(xs, k - 1, i + 1)) yield [xs[i] as T, ...rest];
+}
+
 function* permutations<T>(xs: readonly T[], cap: number): Generator<T[]> {
   if (xs.length <= 1) {
     yield [...xs];
@@ -1730,6 +1835,152 @@ function applyPriors(ev: Eval, wf: WF, lo: LoggiaSituation | undefined): void {
   ev.cost = roundScore(ev.cost + prior + want);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Eck-Bandstruktur (Planungshinweis Tagzone, Dok. 69 §16 R3–R6; Referenz Am Tegeler Hafen 16 A): L-Feld mit zwei Fassaden über Eck und
+// der Kerbe in der Gegenecke. Im Arbeitsrahmen liegen die Fassaden auf S (y = 0) und E (x = W), die Tagzone an der Ecke (W, 0), die
+// Kerbe oben links. Drei Bänder:
+//   vorn  (y ∈ [0, y1]):        Nachtraum A an der Halbseite an der Trennwand x = 0 | Küche … | Wohnraum über der Ecke
+//   Mitte (y ∈ [y1, D − ny]):   Diele (unter der Kerbe, von der Trennwand bis zur Tür von Nachtraum B) | Fortsatz des Wohnraums an der Fassade E
+//   hinten (Kerbenreihe):       Kerbe | (Dielenstich) | Bad (über der Diele) | Nachtraum B an der Halbseite an der Trennwand y = D
+// Die Diele deckt die Wohnungstür an der Kerbe (Unterkante oder Seitenkante), der Gang endet an der Kernseite (kein Gangende an der
+// Fassade), Schlafräume sind Rechtecke mit Wänden quer zur Fassade. Bewertet wird wie jede Zonen-Suche (evaluate: alle Regeln)
+// ---------------------------------------------------------------------------------------------------------------------
+/** Tiefen des Mittelbands (Diele + Fortsatz des Wohnraums), mm */
+const ECK_MID = [1500, 1750, 2000] as const;
+/** Breiten des Nachtraums an der vorderen Halbseite (Achsmaß), mm */
+const ECK_NIGHT_A = [2875, 3125, 3375, 3625, 4000, 4375] as const;
+/** Breiten von Küche/Essen in der Tageskette (Achsmaß), mm */
+const ECK_DAY_W = [2500, 3000] as const;
+/** Breiten des Bads in der Kerbenreihe und Tiefe, wenn es nur einen Teil der Reihe nimmt (Rest Diele), mm */
+const ECK_BATH_W = [1875, 2250] as const;
+const ECK_BATH_D = 2625;
+/** Breite eines Dielenstichs an der Seitenkante der Kerbe, mm */
+const ECK_STUB_W = [1125, 1250, 1500, 1750, 2000] as const;
+/** Länge der Diele über die Tür von Nachtraum B hinaus (Tür + Wände), mm */
+const ECK_DOOR_REACH = 1250;
+/** Tiefe des Wohnraum-Streifens, den Nachtraum B in einer tiefen Kerbenreihe abgibt, mm */
+const ECK_LIVING_SUB = [1250, 1500] as const;
+
+/** Arbeitsrahmen der Eck-Bandstruktur: Fenster nur auf S und E, Tagzone an (W, 0), genau eine Kerbe oben links */
+function eckFrame(wf: WF): { nx: number; ny: number } | null {
+  const z = wf.dayZone;
+  if (!z || z.x1 !== wf.W || z.y0 !== 0) return null;
+  const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
+  if (!win.some((l) => l.side === 'S') || !win.some((l) => l.side === 'E') || win.some((l) => l.side === 'N' || l.side === 'W')) return null;
+  if (wf.voids.length !== 1) return null;
+  const v = wf.voids[0] as Rect;
+  if (v.x0 !== 0 || v.y1 !== wf.D || v.x1 >= wf.W - 2500 || v.y0 <= 3000) return null;
+  return { nx: v.x1, ny: wf.D - v.y0 };
+}
+
+/** Diele berührt die Wohnungstür (Eingangslinie) auf mindestens doorEnt */
+function eckEntryOk(placed: readonly Placed[], wf: WF, dTag: string, doorEnt: number): boolean {
+  const e = wf.entry;
+  let best = 0;
+  for (const p of placed) {
+    if (p.tag !== dTag) continue;
+    const q = p.rect;
+    const ov = (a: number, b: number) => Math.max(0, Math.min(b, e.hi) - Math.max(a, e.lo));
+    const v = e.side === 'N' ? (q.y1 === e.c ? ov(q.x0, q.x1) : 0)
+      : e.side === 'S' ? (q.y0 === e.c ? ov(q.x0, q.x1) : 0)
+        : e.side === 'W' ? (q.x0 === e.c ? ov(q.y0, q.y1) : 0)
+          : (q.x1 === e.c ? ov(q.y0, q.y1) : 0);
+    best = Math.max(best, v);
+  }
+  return best >= doorEnt;
+}
+
+/** Grundrisse der Eck-Bandstruktur in einem Arbeitsrahmen (leer, wenn Rahmen oder Instanz nicht passen) */
+function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  const fr = eckFrame(wf);
+  if (!fr) return [];
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  if (!dTag || it.hasFl) return [];
+  // dienender Ring: nur das Bad (Abstellraum/HWR/WC nicht in dieser Struktur – die Ecke bleibt dem Wohnraum)
+  const bTag = it.service.length === 1 && it.rooms.find((r) => r.tag === it.service[0])?.type === 'BAD' ? it.service[0] as string : null;
+  if (!bTag) return [];
+  const living = it.dayChain[it.dayChain.length - 1];
+  if (!living || !it.rooms.find((r) => r.tag === living)?.living || it.night.length < 1 || it.night.length > 2 || it.dayChain.length > 3) return [];
+  const { W, D } = wf;
+  const { nx, ny } = fr;
+  const yB = D - ny;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const others = it.dayChain.slice(0, -1);
+  // Breiten der übrigen Tagesräume (Küche, Essen): kartesisch
+  let dayWs: number[][] = [[]];
+  for (let i = 0; i < others.length; i++) dayWs = dayWs.flatMap((ws) => ECK_DAY_W.map((w) => [...ws, w]));
+  // Zuordnung der Nachträume: [vorn, hinten]; 1 Nachtraum: hinten (Wohnraum über die ganze vordere Seite) oder vorn (Wohnraum hinten bis an die Trennwand)
+  const assigns: [string | null, string | null][] = it.night.length === 2
+    ? [[it.night[0] as string, it.night[1] as string], [it.night[1] as string, it.night[0] as string]]
+    : [[null, it.night[0] as string], [it.night[0] as string, null]];
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const hc of ECK_MID) {
+    const y1 = snapTo(yB - hc, wf.py);
+    if (y1 < 3000 || yB - y1 < 1375) continue;
+    for (const [nA, nB] of assigns) for (const xa0 of nA ? ECK_NIGHT_A : [0]) for (const ws of dayWs) {
+      const xa = nA ? sx(xa0) : 0;
+      // vorderes Band: Nachtraum A | Tageskette (Wohnraum an der Ecke)
+      const front: LayEl[] = [];
+      if (nA) front.push({ tag: nA, x: [0, xa] });
+      let x = xa;
+      let ok = true;
+      for (let i = 0; i < others.length; i++) {
+        const nxp = sx(x + (ws[i] as number));
+        front.push({ tag: others[i] as string, x: [x, nxp] });
+        x = nxp;
+      }
+      if (W - x < 3500) ok = false;
+      front.push({ tag: living, x: [x, W] });
+      if (!ok) continue;
+      // hinteres Band (Kerbenreihe): Kerbe | Dielenstich? | Bad (ggf. über der Diele) | Nachtraum B bzw. Wohnraum-Fortsatz
+      // Bad im Mittelband unter der Kerbe (innenliegend am Kern, -1) oder in der Kerbenreihe neben Kerbe bzw. Dielenstich (Breite bw)
+      for (const stub of [0, ...ECK_STUB_W]) for (const bw of [-1, ...ECK_BATH_W]) {
+        const midBath = bw < 0;
+        if (midBath && !stub) continue;
+        const xs = stub ? sx(nx + stub) : nx;
+        const xb = midBath ? xs : sx(xs + bw);
+        if (W - xb < (nB ? 2875 : 2000)) continue;
+        const back: LayEl[] = [{ tag: '', x: [0, nx] }];
+        if (stub) back.push({ tag: dTag, x: [nx, xs] });
+        if (!midBath) {
+          const bathSub = ny > ECK_BATH_D + 250 ? { tag: dTag, y: [yB, snapTo(D - ECK_BATH_D, wf.py)] as [number, number] } : undefined;
+          back.push(bathSub ? { tag: bTag, x: [xs, xb], sub: bathSub } : { tag: bTag, x: [xs, xb] });
+        }
+        // Nachtraum B an der Halbseite; in tiefen Kerbenreihen gibt er den Streifen am Mittelband dem Wohnraum (Fortsatz an der Fassade E)
+        const backEnds: (LayEl | null)[] = [{ tag: nB ?? living, x: [xb, W] }];
+        if (nB) for (const h of ECK_LIVING_SUB) if (ny - h >= 2875) backEnds.push({ tag: nB, x: [xb, W], sub: { tag: living, y: [yB, snapTo(yB + h, wf.py)] } });
+        for (const be of backEnds) {
+        const back1 = [...back, be as LayEl];
+        // Mittelband: (Bad unter der Kerbe |) Diele bis über die Tür von B hinaus | Fortsatz des Wohnraums an der Fassade E
+        const xms = nB ? [sx(xb + ECK_DOOR_REACH), sx(xb + ECK_DOOR_REACH + 250)] : [sx(xb), sx(xb + ECK_DOOR_REACH)];
+        for (const xm of [...new Set(xms)]) {
+          if (W - xm < 1500 || xm <= Math.max(nx, xs)) continue;
+          const mid: LayEl[] = midBath
+            ? [{ tag: bTag, x: [0, nx] }, { tag: dTag, x: [nx, xm] }, { tag: living, x: [xm, W] }]
+            : [{ tag: dTag, x: [0, xm] }, { tag: living, x: [xm, W] }];
+          const bands: Layout['bands'] = [{ y: [0, y1], els: front }, { y: [y1, yB], els: mid }, { y: [yB, D], els: back1 }];
+          const placed: Placed[] = [];
+          for (const b of bands) for (const e of b.els) {
+            if (e.sub) {
+              const main: [number, number] = e.sub.y[0] === b.y[0] ? [e.sub.y[1], b.y[1]] : [b.y[0], e.sub.y[0]];
+              placed.push({ tag: e.tag, rect: { x0: e.x[0], y0: main[0], x1: e.x[1], y1: main[1] } });
+              placed.push({ tag: e.sub.tag, rect: { x0: e.x[0], y0: e.sub.y[0], x1: e.x[1], y1: e.sub.y[1] } });
+            } else placed.push({ tag: e.tag, rect: { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] } });
+          }
+          if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+          const key = `${wf.d4}|ECK|${bands.map((b) => `${b.y.join('-')}:${b.els.map((e) => `${e.tag}@${e.x.join('-')}${e.sub ? `^${e.sub.tag}@${e.sub.y.join('-')}` : ''}`).join(',')}`).join('/')}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ placed, key, bands });
+        }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
@@ -1750,6 +2001,9 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   // a Diele stub usually runs along a party/core wall: clear width + half party wall + half inner wall
   const stubMin = Math.ceil((params.room('DIELE', zimmer).minW + HALF_PARTY + HALF_INNER) / G) * G;
   const want = Math.max(4, budget.derivationsPerContext * 2);
+  /** least depth (axis) of a back band beside a notch: the narrowest night room of the instance (clear width + party and inner half wall) */
+  const nightMinW = Math.min(...it.night.map((t) => (it.rp.get(t) ?? params.room(typeOf.get(t) as RoomType, zimmer)).minW));
+  const notchBackMin = Number.isFinite(nightMinW) ? Math.min(2900, Math.ceil((nightMinW + HALF_PARTY + HALF_INNER) / G) * G) : 2900;
   const memo = new Map<string, BandPlacement>();
   // Phase C (run time): one deterministic work budget per tier (allocation = 1 unit, evaluation = EVAL_WORK units),
   // shared by the levels, rounds and instance groups of the tier
@@ -1765,7 +2019,10 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   // schiefe Ecke (gen/unit/skewJoint.ts): Grundrisse mit einer Kette aus Bad/WC/Abstell quer zur Lagengrenze zählen nicht zu `want`
   // (bis 3 × want) – die Suche geht weiter zu Strukturen, in denen am Gelenk ein Aufenthaltsraum oder die Diele liegt
   const skewOk = () => (ctx.skew ? found.reduce((n, f) => n + ((f.ev.terms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9 ? 0 : 1), 0) : found.length);
-  const done = () => state.evals >= state.cap || (big ? state.builds + EVAL_WORK * state.evals >= workCap : state.builds >= buildCap) || found.length >= 3 * want || (found.length >= want && atShaft() >= Math.min(want, found.length) && skewOk() >= Math.min(1, found.length));
+  // Planungshinweis Tagzone: ebenso, bis ein Grundriss ohne Schlaf-/Nebenraum an der Zonenfassade gefunden ist (bis 3 × want)
+  const zoneClean = (t: CostTerms) => t[ZONE_NIGHT_TERM] === undefined && t['capOver'] === undefined && !Object.keys(t).some((k) => k.startsWith('fx2:'));
+  const zoneOk = () => (ctx.dayZone ? found.reduce((n, f) => n + (zoneClean(f.ev.terms) ? 1 : 0), 0) : found.length);
+  const done = () => state.evals >= state.cap || (big ? state.builds + EVAL_WORK * state.evals >= workCap : state.builds >= buildCap) || (found.length >= 3 * want && (!ctx.dayZone || zoneOk() >= 1)) || (found.length >= want && atShaft() >= Math.min(want, found.length) && skewOk() >= Math.min(1, found.length) && zoneOk() >= Math.min(1, found.length));
   const frames = workFrames(ctx).sort((a, b) => Number(a.day !== 'S') - Number(b.day !== 'S') || a.d4 - b.d4)
     // loggia pass: the band lies on the day facade – only frames whose day side is S (FRONT) or N (swapped BACK)
     .filter((f) => !loggia || f.day === 'S' || f.day === 'N');
@@ -1789,6 +2046,24 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   };
   for (const wf of frames) {
     if (done()) break;
+    // Eck-Bandstruktur (Planungshinweis Tagzone): zuerst, dann die übrigen Bandstrukturen
+    if (ctx.dayZone && !loggia) {
+      for (const l of eckLayouts(wf, it, params)) {
+        state.builds++;
+        state.evals++;
+        const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
+        if ('ruleId' in ev) {
+          const k = `${ev.ruleId}|${ev.message_de.replace(/[\d,.]+ m/g, '…')}`;
+          fails.set(k, (fails.get(k) ?? 0) + 1);
+          continue;
+        }
+        applyPriors(ev, wf, lo);
+        if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2, true));
+        if (hint && !hint.accept(toDerivation(ctx, it, wf, l, ev, 0))) continue;
+        found.push({ wf, lay: l, ev });
+      }
+      if (done()) break;
+    }
     const sFac = wf.fac.filter((l) => l.side === 'S' && !l.gallery).reduce((s, l) => s + (l.hi - l.lo), 0);
     if (sFac < 2500) {
       skip('SKIP|keine Tagfassade'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
@@ -1809,13 +2084,17 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
       const y1b = snapTo(wf.D - hc, wf.py);
       if (y1b >= 3000) structs.push([y1b, wf.D]);
       // band edges on notch edges (no slivers beside a core notch)
+      // Kompaktes L-Feld (Kreuzteilung Dok. 69 §15): das Band neben der Kerbe ist nur so tief wie die Kerbe (2,75 m Achsmaß) – es trägt
+      // den kleinsten Nachtraum (Zimmer, B2 2,40 m lichte Breite + Wände), nicht erst ab 2,90 m (Maß für das Schlafen)
       for (const v of wf.voids) {
         // also thin shafts at the party wall (250 × 1250): band edges on their edges avoid sub-600 slivers
         if (Math.max(v.x1 - v.x0, v.y1 - v.y0) < 600 || Math.min(v.x1 - v.x0, v.y1 - v.y0) < 150) continue;
         for (const yv of [v.y0, v.y1]) {
           if (yv <= 0 || yv >= wf.D) continue;
           for (const [a, b] of [[snapTo(yv - hc, wf.py), yv], [yv, snapTo(yv + hc, wf.py)]] as [number, number][]) {
-            if (a >= 3000 && (wf.D - b >= 2900 || b === wf.D)) structs.push([a, b]);
+            // the shallow back band only where it is the notch row itself (the notch fills the band to the slot edge)
+            const notchRow = b === v.y0 && v.y1 === wf.D;
+            if (a >= 3000 && (wf.D - b >= (notchRow ? notchBackMin : 2900) || b === wf.D)) structs.push([a, b]);
           }
           if (yv >= 3000 && wf.D - yv >= hc) structs.push([yv, snapTo(yv + hc, wf.py)]);
         }
@@ -1948,9 +2227,6 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
       for (let kFront = swap ? nN : hasBack ? 0 : nN; (swap ? kFront >= 1 : kFront <= nN) && !done(); kFront += swap ? -1 : 1) {
         // loggia pass: the day chain's band (FRONT, swapped BACK) on the day facade, deep enough for band + living room
         if (loggia && ((swap ? wf.day !== 'N' : wf.day !== 'S') || (swap ? wf.D - y2 : y1) < needDay)) continue;
-        const nightFront = it.night.slice(nN - kFront);
-        const nightBack = it.night.slice(0, nN - kFront);
-        if (!hasBack && nightBack.length) continue;
         // capacity pre-check (B2 minima of the habitable rooms against the usable band length)
         const usable = (ya: number, yb: number) => wf.W - voidColumns(wf, ya, yb).reduce((sum, [x0, x1]) => sum + x1 - x0, 0) - (stub && ((stub.band === 'F' && ya === 0) || (stub.band === 'B' && yb === wf.D)) ? stub.x[1] - stub.x[0] : 0);
         const minSum = (tags: readonly string[], h: number): number => {
@@ -1962,12 +2238,33 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
           }
           return sum;
         };
-        if (minSum(swap ? nightFront : [...it.dayChain, ...nightFront], hF) > usable(0, y1)) {
-          skip('SKIP|Vorderzone zu kurz'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
-          continue;
+        const precheck = (nf: readonly string[], nb: readonly string[]): string | null => {
+          if (minSum(swap ? nf : [...it.dayChain, ...nf], hF) > usable(0, y1)) return 'SKIP|Vorderzone zu kurz';
+          if (hasBack && minSum(swap ? [...it.dayChain, ...nb] : nb, hB) > usable(y2, wf.D)) return 'SKIP|Rückzone zu kurz';
+          return null;
+        };
+        // night rooms to FRONT: the last kFront of the list (the Schlafen leads the list, so it takes the BACK band first).
+        // Kompaktes L-Feld (Kerbe am Kern, Kreuzteilung Dok. 69 §15): ist das Rückband nur so tief wie die Kerbe (≈ 2,75 m),
+        // passt dort das Zimmer (B2 2,40 m), nicht das Schlafen (2,75 m lichte Breite) – scheitert die Standardteilung an der
+        // Kapazität, tauschen die Nachträume die Bänder (jede andere Aufteilung mit kFront Räumen vorn, erste passende)
+        let nightFront = it.night.slice(nN - kFront);
+        let nightBack = it.night.slice(0, nN - kFront);
+        if (!hasBack && nightBack.length) continue;
+        let pre = precheck(nightFront, nightBack);
+        // only where the back band is a notch row (a notch reaches from the band edge to the slot edge) – elsewhere the order stays
+        const notchBack = hasBack && wf.voids.some((v) => v.y0 <= y2 && v.y1 === wf.D && v.x1 - v.x0 >= 1000);
+        if (pre && notchBack && !it.hasFl && !swap && kFront > 0 && kFront < nN) {
+          for (const nf of combinations(it.night, kFront)) {
+            const nb = it.night.filter((t) => !nf.includes(t));
+            if (nf.join() === nightFront.join() || precheck(nf, nb)) continue;
+            nightFront = nf;
+            nightBack = nb;
+            pre = null;
+            break;
+          }
         }
-        if (hasBack && minSum(swap ? [...it.dayChain, ...nightBack] : nightBack, hB) > usable(y2, wf.D)) {
-          skip('SKIP|Rückzone zu kurz'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
+        if (pre) {
+          skip(pre); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
           continue;
         }
         // rounds (Phase C, run time): round 0 tries the first ROUND0_PLANS service plans with the first order of every
@@ -3040,7 +3337,13 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
     let out = [...xs];
     if (out.some((c) => c.ev.terms['capOver'] === undefined) && out.some((c) => c.ev.terms['capOver'] !== undefined)) out = out.filter((c) => c.ev.terms['capOver'] === undefined);
     const keep = new Set(dropFlagged(out, (c) => c.ev.terms));
-    return out.filter((c) => keep.has(c));
+    out = out.filter((c) => keep.has(c));
+    // Planungshinweis Tagzone (Dok. 69 §16 R3/R4): ein Grundriss mit Schlaf-/Nebenraum an der Zonenfassade fällt weg, wenn einer ohne bleibt
+    const clean = out.filter((c) => c.ev.terms[ZONE_NIGHT_TERM] === undefined);
+    if (clean.length) out = clean;
+    // … danach die eigene Küche in der Zone (R6: Küche an der Kernseite des Wohnraums, nie in der Polygonecke)
+    const kClean = out.filter((c) => c.ev.terms[ZONE_KITCHEN_TERM] === undefined);
+    return kClean.length ? kClean : out;
   };
   const pruned = lo ? [...prune(all.filter(hasBand)), ...prune(all.filter((c) => !hasBand(c)))] : prune(all);
   all.length = 0;

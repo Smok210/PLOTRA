@@ -24,7 +24,7 @@ it('Windmühle: vier Blöcke, jeder mit Ersatzkette (Platte 0,95 → 0,85 → ei
   const mod = await loadFloorplan();
   if (!mod) return;
   const b = tower();
-  expect(b.detailing.fan.layout).toBe('pinwheel');
+  expect(['pinwheel', 'cross']).toContain(b.detailing.fan.layout);
   const geoms = mod.blocksOfBuilding(b) as any[];
   expect(geoms).toHaveLength(4);
   for (const g of geoms) {

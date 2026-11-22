@@ -52,12 +52,13 @@ describe('Windmühle (Dok. 69 §13)', () => {
   const cases: [string, { x: number; y: number }[]][] = [
     ['Achteck Ø 22 m', oct(11)],
     ['Achteck Ø 23 m, 20° gedreht', oct(11.5).map((p) => ({ x: p.x * Math.cos(0.35) - p.y * Math.sin(0.35), y: p.x * Math.sin(0.35) + p.y * Math.cos(0.35) }))],
+    ['Unregelmäßiger Turm', [{ x: -10, y: -9 }, { x: 9, y: -10 }, { x: 12, y: 0 }, { x: 7, y: 10 }, { x: -6, y: 11 }, { x: -12, y: 2 }]],
     ['Zwölfeck Ø 22 m', Array.from({ length: 12 }, (_, i) => { const t = (Math.PI / 6) * i; return { x: 11.4 * Math.cos(t), y: 11.4 * Math.sin(t) }; })],
   ];
   for (const [name, poly] of cases) {
     it(`${name}: vier Wohnungen, jede regelkonform auf ihr Vieleck gesetzt`, () => {
       const b = (regenerateBuilding({ building: tower(name, poly), blockPlanGenerationParamsList: [], options: { changedParameter: 'unit_mix' } } as never) as any).plotraObjects[0];
-      expect(b.detailing.fan?.layout).toBe('pinwheel');
+      expect(['pinwheel', 'cross']).toContain(b.detailing.fan?.layout);
       const geoms = blocksOfBuilding(b);
       expect(geoms).toHaveLength(4);
       const fails: string[] = [];
@@ -90,11 +91,14 @@ describe('Windmühle (Dok. 69 §13)', () => {
         const v = dto.variants.find((x) => x.conform)!;
         shown.push(v);
         expect(v.units).toHaveLength(1);
-        // Umriss = Wohnung der Teilung; Räume nach dem Setzen höchstens 10 % kleiner (nur der Fassadenrand rückt aus bzw. ein)
+        // Umriss = Wohnung der Teilung; Räume nach dem Setzen höchstens 10 % kleiner (nur der Fassadenrand rückt aus bzw. ein) – mit der
+        // Eck-Platte (plateMode 'fit', Dok. 69 §16) verliert der Wohnraum die Plattenecke jenseits der Polygonecke: dann zählt, dass die
+        // Räume mindestens 80 % der echten Wohnung füllen
         expect(ringArea(v.outline)).toBeCloseTo(ringArea(b.detailing.fan.units[i].polygon), 1);
         const pre = raw.variants.find((x) => x.key === v.key)!;
         const sum = (rs: { polygon: { x: number; y: number }[] }[]) => rs.reduce((s, x) => s + ringArea(x.polygon), 0);
-        expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.9 * sum(pre.units[0]!.rooms));
+        if (hit.spec.plateMode === 'fit') expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.8 * ringArea(v.outline));
+        else expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.9 * sum(pre.units[0]!.rooms));
         // Kern nur am ersten Arm gezeichnet
         expect(v.drawing.some((d) => d.s === 'core')).toBe(i === 0);
         console.log(`[windmühle] ${name} W${i + 1}: Versuch ${tried} (${hit.spec.unitType}, Platte ${hit.spec.plateAreaF}), Wohnfläche ${v.units[0]!.woflvM2 ?? '?'} m² auf ${Math.round(ringArea(v.outline))} m² brutto`);

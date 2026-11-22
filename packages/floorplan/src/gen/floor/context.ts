@@ -203,7 +203,7 @@ function sortLabels(ls: BoundaryLabel[]): BoundaryLabel[] {
   return ls.sort((a, b) => cmpStr(a.kind, b.kind) || rank(a.side) - rank(b.side) || a.interval.lo - b.interval.lo || a.interval.hi - b.interval.hi || cmpStr(a.id, b.id));
 }
 
-type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand' | 'skew'>;
+type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand' | 'skew' | 'dayZone' | 'dayZoneLossMm2' | 'facadeGrowthMm'>;
 
 /** Rand um den Slot, auf den die Anker-Bereiche eines schiefen Eckgelenks begrenzt werden (mm) */
 const SKEW_CLAMP = 20_000;
@@ -231,6 +231,47 @@ function slotSkew(plate: PlateContext, rects: readonly Rect[], dx: number, dy: n
     return { joint: translate(j.joint, dx, dy), a: j.a.map(cl), b: j.b.map(cl), facA: cl(j.facA), facB: cl(j.facB), cores: j.cores.map(cl), coreFrames: [...j.coreFrames], pi: translate(j.pi, dx, dy), tan: Math.round(j.tan * 1e4) / 1e4, shrink: j.shrink };
   }
   return undefined;
+}
+
+/** kleinste Überdeckung Slot ∩ Tagzone, ab der die Tagzone für den Slot gilt (mm²) */
+const DAY_ZONE_MIN_OVERLAP = 1_000_000;
+
+/** Planungshinweis Tagzone im Slot-Rahmen (PlateContext.dayZonesLocal ∩ Slot-Rahmen); undefined ohne Zone im Slot */
+function slotDayZone(plate: PlateContext, rects: readonly Rect[], dx: number, dy: number, box: Rect): { rect: Rect; lossMm2: number; growthMm: number } | undefined {
+  for (const { rect: z, lossMm2, growthMm } of plate.dayZonesLocal ?? []) {
+    let ov = 0;
+    for (const r of rects) {
+      const i = intersection(r, z);
+      if (i) ov += (i.x1 - i.x0) * (i.y1 - i.y0);
+    }
+    if (ov < DAY_ZONE_MIN_OVERLAP) continue;
+    const i = intersection(translate(z, dx, dy), box);
+    if (i) return { rect: i, lossMm2, growthMm };
+  }
+  return undefined;
+}
+
+/** Tag- und Nachtseite aus der Tagzone: Fassaden mit Fenstern; Tag = längster Kontakt mit der Zone, Nacht = die andere (längste); null ohne zwei solche Seiten */
+function zoneDayNight(facs: readonly BoundaryLabel[], z: Rect, box: Rect): { day: BoxSide; night: BoxSide } | null {
+  const win = facs.filter((l) => l.side !== null && !(l.tags ?? []).includes('noWindows'));
+  const touch = (l: BoundaryLabel): number => {
+    const s = l.side as BoxSide;
+    const on = s === 'S' ? z.y0 <= box.y0 : s === 'N' ? z.y1 >= box.y1 : s === 'W' ? z.x0 <= box.x0 : z.x1 >= box.x1;
+    if (!on) return 0;
+    const [a, b] = s === 'S' || s === 'N' ? [z.x0, z.x1] : [z.y0, z.y1];
+    return Math.max(0, Math.min(b, l.interval.hi) - Math.max(a, l.interval.lo));
+  };
+  const bySide = new Map<BoxSide, { touch: number; len: number }>();
+  for (const l of win) {
+    const s = l.side as BoxSide;
+    const m = bySide.get(s) ?? { touch: 0, len: 0 };
+    m.touch += touch(l);
+    m.len += l.interval.hi - l.interval.lo;
+    bySide.set(s, m);
+  }
+  const sides = [...bySide.entries()].sort((a, b) => b[1].touch - a[1].touch || b[1].len - a[1].len || SIDE_RANK[a[0]] - SIDE_RANK[b[0]]);
+  if (sides.length < 2 || (sides[0] as [BoxSide, { touch: number }])[1].touch <= 0) return null;
+  return { day: (sides[0] as [BoxSide, unknown])[0], night: (sides[1] as [BoxSide, unknown])[0] };
 }
 
 /** Quantised D4 encoding of a context under transform t (architektur-generator §4.7). */
@@ -269,6 +310,8 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     labels,
     grid,
     // schiefes Eckgelenk: nur angehängt, wenn vorhanden (Schlüssel ohne Gelenk unverändert)
+    // Planungshinweis Tagzone: nur angehängt, wenn vorhanden (Schlüssel ohne Hinweis unverändert)
+    ...(c.dayZone ? { dayZone: rr(c.dayZone), ...(c.dayZoneLossMm2 ? { dayZoneLoss: q(c.dayZoneLossMm2 / 1000) } : {}), ...(c.facadeGrowthMm ? { facadeGrowth: q(c.facadeGrowthMm) } : {}) } : {}),
     ...(c.skew ? { skew: [rr(c.skew.joint), c.skew.a.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.b.map(rr).map((x) => x.join(',')).sort(cmpStr), rr(c.skew.facA), rr(c.skew.facB), c.skew.cores.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.coreFrames.join(''), rr(c.skew.pi), c.skew.tan, c.skew.shrink] } : {}),
   });
 }
@@ -419,7 +462,12 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
     const byDen = noisyCands.length > 1 && noisyCands.every((l) => denOf(l) !== undefined);
     const noisyL = [...noisyCands].sort((a, b) => (byDen ? denOf(b)! - denOf(a)! : 0) || rankOf(b) - rankOf(a) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
     const quietOther = !!noisyL && facs.some((l) => rankOf(l) === 0 && l.side !== noisyL.side);
-    const daySide: BoxSide = quietOther && noisyL!.side ? noisyL!.side : bestL?.side ?? opposite(slot.entry.side);
+    // Planungshinweis Tagzone (AnchoredField.dayZone, Dok. 69 §16): Tagseite ist die Fassade mit Fenstern, die die Zone am längsten
+    // berührt, Nachtseite die andere Fassade mit Fenstern – nie eine fensterlose Trennwand. Kein Umweltdatum: Sonnenstunden, Lärm und
+    // Ausrichtung der Fassaden bleiben unverändert (sie tragen die Befunde UMW-*), nur die Rahmenwahl der Ableitung folgt der Zone
+    const dayZone = slotDayZone(plate, slot.rects, dx, dy, box);
+    const zoneSides = dayZone ? zoneDayNight(facs, dayZone.rect, box) : null;
+    const daySide: BoxSide = zoneSides ? zoneSides.day : quietOther && noisyL!.side ? noisyL!.side : bestL?.side ?? opposite(slot.entry.side);
     // night side: quiet, not noisy/gallery, east preferred (A-10), never the day side if another facade exists
     const nightScore = (l: BoundaryLabel) => {
       const tags = l.tags ?? [];
@@ -435,7 +483,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       return v + lenOf(l) / 1e6;
     };
     const nightL = [...facs].filter((l) => l.side !== daySide).sort((a, b) => nightScore(b) - nightScore(a) || cmpStr(a.id, b.id))[0];
-    const nightSide: BoxSide = nightL?.side ?? daySide;
+    const nightSide: BoxSide = zoneSides ? zoneSides.night : nightL?.side ?? daySide;
     // facade axis grid per facade side
     const facadeAxisGrid: SlotContext['facadeAxisGrid'] = [];
     const allFac = labels.filter((l) => l.kind === 'FACADE');
@@ -474,6 +522,11 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
     };
     const skew = slotSkew(plate, slot.rects, dx, dy, box);
     if (skew) core.skew = skew;
+    if (dayZone) {
+      core.dayZone = dayZone.rect;
+      if (dayZone.lossMm2 > 0) core.dayZoneLossMm2 = dayZone.lossMm2;
+      if (dayZone.growthMm > 0) core.facadeGrowthMm = dayZone.growthMm;
+    }
     const canon = canonicalD4(box, (t) => encodeContext(core, t));
     // canonical label ids: numbered per kind in the canonical label order ⇒ equal ids in contexts sharing a key
     const pairs = labels.map((l) => ({ l, m: mapLabel(canon.t, box, l) }));
@@ -581,6 +634,7 @@ export function canonicalizeContext(ctx: SlotContext): SlotContext {
   };
   if (ctx.galleryFacadeSide) out.galleryFacadeSide = applyD4Side(t.d4, ctx.galleryFacadeSide);
   else delete out.galleryFacadeSide;
+  if (ctx.dayZone) out.dayZone = applyD4Rect(t, ctx.dayZone);
   if (ctx.skew) out.skew = { ...ctx.skew, joint: applyD4Rect(t, ctx.skew.joint), a: ctx.skew.a.map((r) => applyD4Rect(t, r)), b: ctx.skew.b.map((r) => applyD4Rect(t, r)), facA: applyD4Rect(t, ctx.skew.facA), facB: applyD4Rect(t, ctx.skew.facB), cores: ctx.skew.cores.map((r) => applyD4Rect(t, r)), pi: applyD4Rect(t, ctx.skew.pi) };
   return out;
 }

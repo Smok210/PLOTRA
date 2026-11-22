@@ -75,6 +75,10 @@ export interface FCtx {
   align: AlignHint[];
   /** schiefes Eckgelenk im Arbeitsrahmen (gen/unit/skewJoint.ts); fehlt außerhalb von Gelenken */
   skew?: SkewFrame;
+  /** Planungshinweis Tagzone im Rahmen (SlotContext.dayZone) */
+  dayZone?: Rect;
+  dayZoneLossMm2?: number;
+  facadeGrowthMm?: number;
 }
 
 const CACHE = new WeakMap<SlotContext, Map<string, FCtx>>();
@@ -242,6 +246,7 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
     targetArea: ctx.targetArea,
     align: mapHints(t, alignHintsOf(ctx)),
     ...(ctx.skew ? { skew: mapSkew(t, ctx.skew) } : {}),
+    ...(ctx.dayZone ? { dayZone: applyD4Rect(t, ctx.dayZone), ...(ctx.dayZoneLossMm2 ? { dayZoneLossMm2: ctx.dayZoneLossMm2 } : {}), ...(ctx.facadeGrowthMm ? { facadeGrowthMm: ctx.facadeGrowthMm } : {}) } : {}),
   };
 }
 
