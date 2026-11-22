@@ -101,7 +101,8 @@ interface Overlay {
 const EM = 4096;
 const STATE_DEBOUNCE_MS = 1000; // `xa(1)`
 const EARTH_CIRCUMFERENCE = 40075016.7;
-const OVERLAY_LIFT = 0.1;
+const OVERLAY_LIFT = 0.05;
+const OVERLAY_STEP = 0.005;
 
 /** Image size: long side 4096 px. */
 export function imageSize(aspect: number) {
@@ -615,7 +616,9 @@ export class SceneLayers {
   private applyStackPosition(o: Overlay, pos: number) {
     o.material.polygonOffsetFactor = -1 - pos;
     o.material.polygonOffsetUnits = -1 - pos;
-    o.mesh.position.y = OVERLAY_LIFT * (pos + 1);
+    // Höhe nur als kleiner Abstand (22.11.2026): 10 cm je Ebene ließen bei 18 importierten Ebenen eine Karte bis zu 1,8 m über
+    // dem Gelände schweben. Die Reihenfolge regeln renderOrder und polygonOffset.
+    o.mesh.position.y = OVERLAY_LIFT + OVERLAY_STEP * pos;
     o.mesh.renderOrder = 1 + pos;
   }
 
