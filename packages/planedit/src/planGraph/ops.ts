@@ -12,7 +12,7 @@
 
 import { add, cross, dist, dot, lineX, mul, onSeg, segX, sub, unit, type Pt } from './geom.js';
 import { addNode, hostOf, nodeNear, pruneNodes, wallAxis, wallsAt, type GWall, type GWallKind, type WallGraph } from './graph.js';
-import { arrange, type ArrEdge } from './faces.js';
+import { arrange, isSeam, type ArrEdge } from './faces.js';
 
 const ON_AXIS_M = 0.002;
 /**
@@ -159,7 +159,8 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
       plans.push({ nid, to: to ?? add(node.p, shift) });
       continue;
     }
-    const others = wallsAt(g, nid).filter((x) => !inChain.has(x.id));
+    // Nähte (planSharedRooms.ts) trennen keine Fläche: nie Halt für ein Kettenende (sonst T-Stoß auf der Naht, Lücke zwischen Räumen)
+    const others = wallsAt(g, nid).filter((x) => !inChain.has(x.id) && !isSeam(x.id));
     const host = hostOf(g, nid);
     const lines: { w: GWall; d: Pt; through: boolean }[] = [];
     for (const x of others) { const ax = wallAxis(g, x); lines.push({ w: x, d: x.a === nid ? ax.d : mul(ax.d, -1), through: false }); }

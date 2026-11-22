@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, reachableRooms, type PlanOp } from './planEdit';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { mergeSharedRooms } from '@plotra/planedit/planSharedRooms';
+import { fixture } from './__fixtures__/fixture';
 
 const fx = JSON.parse(readFileSync(new URL('./__fixtures__/planEdit-848a-diele-flur.json', import.meta.url), 'utf8')) as { base: FpVariant; ops: PlanOp[] };
 const area = (p: readonly { x: number; y: number }[]): number => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
@@ -36,5 +37,12 @@ describe('Räume mit gemeinsamem Polygon (planSharedRooms.ts)', () => {
       expect(sum, id).toBeGreaterThan(95.5);
       expect(sum, id).toBeLessThan(95.9);
     }
+  });
+  // Fuzz nach dem Merge der Kernwände (22.11.): an w43 stößt oben nur die Naht Diele/Flur an – sie darf dem verschobenen Einzelstück
+  // keinen Halt geben (T-Stoß auf der Naht öffnete die Diele zur Wohnküche, Grund topology)
+  it('Gebäudefuge: Einzelstück neben einer Naht verschieben wird nicht übersprungen', () => {
+    const b = fixture('planModel-g3-block3-gebaeudefuge');
+    expect(applyPlanOps(b, [{ op: 'wall.move', id: 'w43', delta: 0.25 }]).skipped).toBe(0);
+    expect(applyPlanOps(b, [{ op: 'wall.draw', id: 'ndy7dt8w', a: [18.5421, 12.625], b: [21.5367, 14.5623], door: false } as PlanOp, { op: 'wall.move', id: 'w43', delta: 0.25 }]).skipped).toBe(0);
   });
 });
