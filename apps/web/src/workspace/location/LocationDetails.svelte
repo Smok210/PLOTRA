@@ -6,13 +6,12 @@
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
-  import Checkbox from '../../components/ui/Checkbox.svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import SitePanel from '../panels/SitePanel.svelte';
   import SuitabilityPanel from './SuitabilityPanel.svelte';
   import TargetList from './TargetList.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, LAYER_SHEETS, sheetLabel } from '../../lib/workspace/siteMap.svelte';
+  import { siteMap } from '../../lib/workspace/siteMap.svelte';
   import { siteAnalysis, groupLabel, categoryLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
   import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type MapRoute, type TravelMode } from '../../lib/workspace/siteMapTypes';
   import { AIR_RINGS, MAP_GROUP_COLOR, airCounts, routeFor, topUses } from '../../lib/workspace/siteMapDraw';
@@ -21,7 +20,14 @@
   import { siteMapContext } from '../../lib/workspace/siteMapContext.svelte';
   import { suitability } from '../../lib/workspace/suitability.svelte';
 
+  /**
+   * Dok. 74 Stufe 4: das linke Panel zeigt „view“ (Reiter Karte) bzw. „rating“ (Reiter Bewertung = Eignung + Grundlagen des
+   * früheren Steckbriefs) ohne eigene Reiter; „all“ ist die rechte Spalte des Freigabe-Links (nur Ansicht).
+   */
+  let { part = 'all' }: { part?: 'all' | 'view' | 'rating' } = $props();
   const ws = getWorkspace();
+  const inline = $derived(part !== 'all');
+  const tab = $derived(part === 'view' ? 'view' : part === 'rating' ? 'rating' : siteMap.sharedView ? 'view' : siteMap.detailTab === 'view' ? 'view' : 'rating');
 
   // Planungsrecht der Schichten kommt aus der Standortanalyse (Steckbrief)
   $effect(() => {
@@ -175,28 +181,19 @@
   {/if}
 {/snippet}
 
-<div class="details">
-  <div class="tabs" role="tablist" aria-label={t('Details')}>
-    <button role="tab" class="tab" class:on={siteMap.detailTab === 'view'} aria-selected={siteMap.detailTab === 'view'} onclick={() => (siteMap.detailTab = 'view')}>{t('View')}</button>
-    {#if !siteMap.sharedView}
-      <!-- Steckbrief braucht die Anmeldung (Standortanalyse des Projekts): im Freigabe-Link nur die Ansicht -->
-      <button role="tab" class="tab" class:on={siteMap.detailTab === 'profile'} aria-selected={siteMap.detailTab === 'profile'} onclick={() => (siteMap.detailTab = 'profile')}>{t('Fact sheet')}</button>
-      <button role="tab" class="tab" class:on={siteMap.detailTab === 'suitability'} aria-selected={siteMap.detailTab === 'suitability'} onclick={() => (siteMap.detailTab = 'suitability')}>{t('Suitability')}</button>
-    {/if}
-  </div>
-
-  <div class="body hk-scroll" bind:this={body}>
-    {#if siteMap.detailTab === 'profile' && !siteMap.sharedView}
-      <!-- Steckbrief im Schritt „Standort“: statt der Luftlinien-Übersicht eine Zeile mit Verweis auf die Erreichbarkeit,
-           ohne eigenen 3D-Schalter (Reichweiten in 3D: Menü „Ausgabe“ in der Kopfzeile) -->
+<div class="details" class:inline>
+  <div class="body" class:hk-scroll={!inline} bind:this={body}>
+    {#if tab === 'rating' && !siteMap.sharedView}
+      <!-- Bewertung: Eignungsprofil, darunter die Grundlagen des früheren Steckbriefs (Bodenrichtwert, Bevölkerung,
+           Planungsgrundlagen) als Belege – ein Ort statt drei Reiter -->
+      <SuitabilityPanel />
+      <h3 class="basis">{t('Basis')}</h3>
       <SitePanel
         onShowReach={() => {
           siteMap.setView('reach');
           siteMap.detailTab = 'view';
         }}
       />
-    {:else if siteMap.detailTab === 'suitability' && !siteMap.sharedView}
-      <SuitabilityPanel />
     {:else if !map}
       <p class="muted">{t('The key figures appear as soon as the analysis plan is ready.')}</p>
     {:else}
@@ -265,9 +262,6 @@
                   {/each}
                 </tbody>
               </table>
-              {#if !siteMap.airRings}
-                <Button variant="ghost" size="small" onclick={() => siteMap.setAirRings(true)}>{t('Show rings on the plan')}</Button>
-              {/if}
             </div>
           {/if}
         </section>
@@ -299,12 +293,6 @@
           <p class="hint">{t('Bus routes and line numbers are not in the data basis; only stops are shown.')}</p>
         {/if}
       {:else if siteMap.view === 'layers'}
-        <header class="h"><h3>{t('Layers')}</h3></header>
-        <div class="checks">
-          {#each LAYER_SHEETS as s (s)}
-            <Checkbox checked={siteMap.sheets.includes(s)} label={sheetLabel(s)} onchange={() => siteMap.toggleSheet(s)} />
-          {/each}
-        </div>
         <header class="h"><h3>{t('At the site')}</h3></header>
         <ul class="rows static">
           <li class="row" style:--c="var(--v-500)">
@@ -357,45 +345,21 @@
     font-size: var(--ui-fs-1);
   }
   /* Reiter wie die Unterreiter im Schrittpanel: Text, violette Unterkante */
-  .tabs {
-    display: flex;
-    gap: 16px;
-    padding: 0 16px;
-    min-height: 44px;
-    border-bottom: 1px solid var(--linie);
-    flex: none;
+  /* im linken Panel (Karte, Bewertung): kein eigener Scrollbereich und kein Rand, das Panel scrollt */
+  .details.inline {
+    height: auto;
   }
-  .tab {
-    position: relative;
-    display: flex;
-    align-items: center;
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    color: var(--tinte-2);
-    transition: color 160ms var(--kurve);
+  .details.inline .body {
+    overflow: visible;
+    padding: 0;
   }
-  .tab::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--v-500);
-    transform: scaleX(0);
-    transition: transform 160ms var(--kurve);
-  }
-  .tab:hover,
-  .tab.on {
+  .basis {
+    margin: 6px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--linie);
+    font-size: var(--fs-ui);
+    font-weight: 600;
     color: var(--tinte);
-  }
-  .tab.on::after {
-    transform: scaleX(1);
-  }
-  .tab:focus-visible {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-    border-radius: var(--r-reiter);
   }
   .body {
     flex: 1;
@@ -583,11 +547,6 @@
     stroke: var(--tinte-2);
     stroke-width: 1.6;
   }
-  .checks {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
   .tbl {
     width: 100%;
     border-collapse: collapse;
@@ -724,11 +683,9 @@
     color: var(--tinte);
   }
   @media (prefers-reduced-motion: reduce) {
-    .tab,
-    .tab::after,
-    .row,
-    .fold-head,
-    .fold-head :global(svg) {
+  .row,
+  .fold-head,
+  .fold-head :global(svg) {
       transition: none;
     }
   }

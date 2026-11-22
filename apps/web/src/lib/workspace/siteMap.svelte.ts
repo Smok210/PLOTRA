@@ -101,7 +101,8 @@ const prefs = {
   get: (): Prefs => {
     const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], airRings: false, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
     // ältere Einstellungen mit der entfallenen Ansicht 'scan' → Erreichbarkeit
-    return { ...p, view: asMapView(p.view), airRings: p.airRings === true };
+    // Luftlinien-Ringe haben seit Dok. 74 Stufe 4 keinen Schalter mehr: immer aus (die Tabelle „Im Umkreis“ bleibt)
+    return { ...p, view: asMapView(p.view), airRings: false };
   },
   set: (p: Prefs) => storage.set(PREFS_KEY, p)
 };

@@ -13,7 +13,8 @@
   // Erreichbarkeit hebt der Plan den Pin hervor, in „Wege“ den Weg (die übrigen treten zurück). Themenfarbe nur als Punkt
   // und Balken; Werte in DM Mono.
   import { categoryLabel, formatDistance } from '../../lib/workspace/siteAnalysis.svelte';
-  import { MAP_GROUP_COLOR } from '../../lib/workspace/siteMapDraw';
+  import { CATEGORY_ICON, MAP_GROUP_COLOR } from '../../lib/workspace/siteMapDraw';
+  import { PICTOGRAMS } from './map/PoiSymbols.svelte';
   import { SPEED_KMH, type TravelMode } from '../../lib/workspace/siteMapTypes';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
@@ -44,7 +45,8 @@
   {#each rows as { r, poi } (r.category)}
     <li>
       <button type="button" class="row" class:sel={selected === poi.id} aria-pressed={selected === poi.id} style:--c={MAP_GROUP_COLOR[poi.group]} onclick={() => onselect(poi.id)}>
-        <i class="dot" aria-hidden="true"></i>
+        <!-- Piktogramm der Kategorie in der Themenfarbe (wie die Pins im Plan), Dok. 74 Stufe 4 -->
+        <span class="pic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[CATEGORY_ICON[r.category]] ?? ''}</svg></span>
         <span class="nm">{categoryLabel(r.category)}<small>{poi.name ?? ''}</small></span>
         {#if detour}
           <span class="dt hk-num" class:warn={r.detour >= 1.5}>{formatNumber(r.detour, 1)}×<small>{t('detour')}</small></span>
@@ -73,7 +75,7 @@
   .row {
     width: calc(100% + 8px);
     display: grid;
-    grid-template-columns: 8px minmax(0, 1fr) auto;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
     column-gap: 9px;
     row-gap: 4px;
     align-items: center;
@@ -87,7 +89,7 @@
     transition: background-color 160ms var(--kurve);
   }
   .detour .row {
-    grid-template-columns: 8px minmax(0, 1fr) auto auto;
+    grid-template-columns: 22px minmax(0, 1fr) auto auto;
   }
   .row:hover {
     background: var(--hover);
@@ -99,12 +101,21 @@
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
-  .dot {
+  .pic {
     flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--c, var(--tinte-2));
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    display: grid;
+    place-items: center;
+    /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */
+    background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
+    box-shadow: inset 0 0 0 1.5px var(--c, var(--tinte-2));
+    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332f);
+  }
+  .pic svg {
+    width: 14px;
+    height: 14px;
   }
   .nm {
     min-width: 0;

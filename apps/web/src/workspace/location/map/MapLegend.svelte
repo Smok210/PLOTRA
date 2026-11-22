@@ -10,6 +10,13 @@
   import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
   import Icon from '../../../components/ui/Icon.svelte';
+  import { siteMap, POI_GROUPS, LAYER_SHEETS, sheetLabel } from '../../../lib/workspace/siteMap.svelte';
+  import { groupLabel } from '../../../lib/workspace/siteAnalysis.svelte';
+  import { MAP_GROUP_COLOR } from '../../../lib/workspace/siteMapDraw';
+  import { PICTOGRAMS } from './PoiSymbols.svelte';
+  /** Dok. 74 Stufe 4: die Legende filtert – Themen (Erreichbarkeit, Wege) bzw. Ebenen (Schichten) per Klick ein/aus */
+  const GROUP_PIC: Record<string, string> = { education: 'school', supply: 'cart', mobility: 'tram', leisure: 'culture', green: 'tree' };
+  const SHEET_ICON: Record<string, string> = { planning: 'zone-site', use: 'building', access: 'view-network', green: 'tree', ground: 'relief' };
 
   let {
     view,
@@ -105,6 +112,23 @@
 </script>
 
 <div class="lm-legend hk-float" class:right={view === 'layers'} class:closed={!open} bind:offsetWidth={width} bind:offsetHeight={height}>
+  {#if view === 'reach' || view === 'routes'}
+    <div class="filter" role="group" aria-label={t('Topics')}>
+      {#each POI_GROUPS as g (g)}
+        {@const on = siteMap.groups.includes(g)}
+        <button type="button" class="fchip" class:off={!on} aria-pressed={on} style:--c={MAP_GROUP_COLOR[g]} onclick={() => siteMap.toggleGroup(g)}>
+          <span class="fpic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[GROUP_PIC[g]] ?? ''}</svg></span>{groupLabel(g)}
+        </button>
+      {/each}
+    </div>
+  {:else if view === 'layers'}
+    <div class="filter" role="group" aria-label={t('Layers')}>
+      {#each LAYER_SHEETS as sh (sh)}
+        {@const on = siteMap.sheets.includes(sh)}
+        <button type="button" class="fchip" class:off={!on} aria-pressed={on} onclick={() => siteMap.toggleSheet(sh)}><Icon name={SHEET_ICON[sh]} size={14} />{sheetLabel(sh)}</button>
+      {/each}
+    </div>
+  {/if}
   <button type="button" class="lg-head" aria-expanded={open} aria-controls={listId} onclick={() => (open = !open)}>
     <span class="lg-title">{t('Legend')}</span>
     {#if !open}
@@ -135,7 +159,7 @@
     left: 12px;
     /* unten links lässt das Blatt Platz für den Assistenten-Knopf (LocationSheet: --loc-safe-bottom-left) */
     bottom: var(--loc-safe-bottom-left, 12px);
-    max-width: min(260px, calc(100% - 24px));
+    max-width: min(380px, calc(100% - 24px));
     padding: 6px 10px 8px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
@@ -150,6 +174,52 @@
     padding-bottom: 6px;
     /* zugeklappt darf die Kopfzeile breiter werden, damit die Vorschau ganz lesbar bleibt */
     max-width: min(440px, calc(100% - 24px));
+  }
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 2px 0 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .fchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px 3px 4px;
+    border-radius: var(--r-knopf-s);
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--tinte);
+    background: var(--white);
+    box-shadow: inset 0 0 0 1px var(--linie);
+    cursor: pointer;
+  }
+  .fchip.off {
+    color: var(--ui-text-3);
+    text-decoration: line-through;
+  }
+  .fchip.off .fpic {
+    opacity: 0.4;
+  }
+  .fchip:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 1px;
+  }
+  .fpic {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
+    box-shadow: inset 0 0 0 1.25px var(--c, var(--tinte-2));
+    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332f);
+  }
+  .fpic svg {
+    width: 12px;
+    height: 12px;
   }
   .lg-head {
     all: unset;
