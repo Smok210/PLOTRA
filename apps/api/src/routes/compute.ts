@@ -3,7 +3,8 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson } from '../db.js';
-import { engineLoadError, loadEngine, type PlotraEngine } from '../engine.js';
+import { engineLoadError, loadEngine, runEngine, type PlotraEngine } from '../engine.js';
+import { PoolError } from '../enginePool.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { DEFAULT_GLOBAL_INPUTS } from '../lib/defaults.js';
 import { getEvaluation } from '../lib/domain.js';
@@ -94,8 +95,20 @@ export function computeRouter(ctx: Ctx): Router {
     projectAccess(req, ev.project_id);
     const body = parse(z.object({ garageJobs: z.array(obj).max(50), plotraObjects: z.array(obj).max(1000) }), req.body);
     const engine = await engineOrFail();
-    const plan = fn(engine, 'planDeferredGarage');
-    await run(res, () => plan(body), normalizeComputeResult);
+    fn(engine, 'planDeferredGarage');
+    // die App bricht ab, sobald ihr Browser-Ergebnis fertig ist (meist nach unter einer Sekunde): dann rechnet der Server nicht zu Ende
+    const ctrl = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) ctrl.abort();
+    });
+    try {
+      const result = await runEngine('planDeferredGarage', [body], ctrl.signal);
+      if (!ctrl.signal.aborted) res.json(normalizeComputeResult(result));
+    } catch (err) {
+      if (ctrl.signal.aborted || (err instanceof PoolError && err.code === 'POOL_ABORTED')) return;
+      console.warn('[api] engine error', err);
+      res.json({ plotraObjects: [], messages: [{ message: err instanceof Error ? err.message : String(err) }], success: false });
+    }
   });
 
   // Abstandsflächen check of a scenario (§ 6 MBO, gleichlautend § 6 SächsBO und Art. 6 BayBO: 0,4 H, mindestens 3 m), see packages/engine/src/abstand.ts

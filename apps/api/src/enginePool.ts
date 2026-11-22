@@ -64,7 +64,7 @@ export interface PoolOptions {
   unref?: boolean;
 }
 
-interface Task { id: number; name: string; args: unknown[]; resolve: (v: unknown) => void; reject: (e: Error) => void; timer?: NodeJS.Timeout; timedOut?: boolean }
+interface Task { id: number; name: string; args: unknown[]; resolve: (v: unknown) => void; reject: (e: Error) => void; timer?: NodeJS.Timeout; timedOut?: boolean; aborted?: boolean }
 interface Slot { worker: Worker; task: Task | null }
 
 export class EnginePool {
@@ -95,7 +95,13 @@ export class EnginePool {
       slot.task = null;
       if (t) {
         clearTimeout(t.timer);
-        t.reject(t.timedOut ? new PoolError(`Rechenprozess nach ${this.timeoutMs} ms beendet (Zeitgrenze)`, 'POOL_TIMEOUT', { ms: this.timeoutMs }) : new PoolError(why));
+        t.reject(
+          t.aborted
+            ? new PoolError('Rechnung abgebrochen', 'POOL_ABORTED')
+            : t.timedOut
+              ? new PoolError(`Rechenprozess nach ${this.timeoutMs} ms beendet (Zeitgrenze)`, 'POOL_TIMEOUT', { ms: this.timeoutMs })
+              : new PoolError(why),
+        );
       }
       if (this.closed) return;
       const i = this.slots.indexOf(slot);
@@ -107,10 +113,36 @@ export class EnginePool {
     return slot;
   }
 
-  run(name: string, args: unknown[]): Promise<unknown> {
+  /**
+   * Aufruf im Pool. `signal` (22.11.2026): bricht der Aufrufer ab (die App hat die Anfrage verworfen), fällt ein wartender Aufruf aus
+   * der Schlange; ein laufender beendet seinen Rechenprozess, der ersetzt wird (die Engine rechnet synchron und kann nicht anders
+   * unterbrochen werden). Abgelehnt wird mit PoolError 'POOL_ABORTED'.
+   */
+  run(name: string, args: unknown[], signal?: AbortSignal): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error('Rechenpool beendet'));
+    if (signal?.aborted) return Promise.reject(new PoolError('Rechnung abgebrochen', 'POOL_ABORTED'));
     return new Promise((resolve, reject) => {
-      this.queue.push({ id: this.nextId++, name, args, resolve, reject });
+      const task: Task = { id: this.nextId++, name, args, resolve, reject };
+      if (signal) {
+        const onAbort = () => {
+          const qi = this.queue.indexOf(task);
+          if (qi >= 0) {
+            this.queue.splice(qi, 1);
+            reject(new PoolError('Rechnung abgebrochen', 'POOL_ABORTED'));
+            return;
+          }
+          const slot = this.slots.find((s) => s.task === task);
+          if (!slot) return; // schon fertig
+          task.aborted = true;
+          clearTimeout(task.timer);
+          void slot.worker.terminate(); // fail() lehnt ab und ersetzt den Prozess
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        const done = () => signal.removeEventListener('abort', onAbort);
+        task.resolve = (v) => { done(); resolve(v); };
+        task.reject = (e) => { done(); reject(e); };
+      }
+      this.queue.push(task);
       this.pump();
     });
   }
