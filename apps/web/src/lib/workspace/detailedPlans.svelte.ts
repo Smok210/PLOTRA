@@ -107,7 +107,15 @@ export function buildingSignature(b: BuildingObject): string {
     n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null),
     s: blocks.map((bl) => (bl as { sideSun?: unknown }).sideSun ?? null),
     // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) – übernommen, ist der berechnete Grundriss veraltet
-    u: blocks.map((bl) => (bl.teilung?.user ? bl.teilung.fields.filter((f) => bl.teilung!.user!.fields.includes(f.id)).map((f) => f.rects ?? null) : null))
+    u: blocks.map((bl) => (bl.teilung?.user ? bl.teilung.fields.filter((f) => bl.teilung!.user!.fields.includes(f.id)).map((f) => f.rects ?? null) : null)),
+    // Windmühlen-Punkthaus (Dok. 69 §13, einfaches Gebäude): Umriss, Geschosse und Teilung bestimmen die Grundrisse
+    ...(b.detailing.type === 'basic' && b.detailing.fan
+      ? {
+          p: b.footprint.type === 'polygon' ? b.footprint.polygon.map((q) => [Math.round(q.x * 100), Math.round(q.y * 100)]) : null,
+          f: b.detailing.floors.map((f) => [f.height, f.functionId]),
+          fan: b.detailing.fan.units.map((u) => [u.unitType, u.polygon.map((q) => [Math.round(q.x * 100), Math.round(q.y * 100)])])
+        }
+      : {})
   });
 }
 

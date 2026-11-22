@@ -18,7 +18,7 @@
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../lib/workspace/report';
   import { PLAN_COLORS, SETBACK_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
   import { setbackHeadline, setbackPlanAreas, setbackSummary } from '../lib/workspace/setbackSheet';
-  import { extractFloor, unitFloors } from '../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, unitFloors } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { objectLabel } from '../lib/workspace/factory';
   import { unitRows } from '../lib/export/tables';
@@ -128,7 +128,7 @@
   });
 
   /** floor plan sheet: the building chosen in the step "Floor plans", else the first one with apartments */
-  const detailed = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && unitFloors(o as BuildingObject).length > 0));
+  const detailed = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject) && unitFloors(o as BuildingObject).length > 0));
   const fpBuilding = $derived(detailed.find((b) => b.id === plan.buildingId) ?? detailed[0]);
   const fpFloor = $derived.by(() => {
     if (!fpBuilding) return 0;

@@ -16,7 +16,7 @@
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { extractFloor, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { untrack } from 'svelte';
@@ -29,10 +29,10 @@
 
   const ws = getWorkspace();
   let libraryOpen = $state(false);
-  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   const building = $derived.by(() => {
     const s = ws.selected;
-    if (s && s.type === 'building' && s.detailing.type === 'detailed') return s as BuildingObject;
+    if (s && s.type === 'building' && hasPlanDivision(s as BuildingObject)) return s as BuildingObject;
     // Nutzer 11.11.2026: mehrere Häuser – zuerst alle zeigen (Übersicht), ein Klick öffnet ein Haus
     return buildings.find((b) => b.id === plan.buildingId) ?? (buildings.length === 1 ? buildings[0] : undefined);
   });
@@ -73,6 +73,8 @@
     if (floors.length && !floors.includes(plan.floor)) plan.floor = aboveFloors[Math.min(1, aboveFloors.length - 1)];
   });
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
+  /** Windmühlen-Punkthaus (Dok. 69 §13): eine Wohnung je Grundriss-Block */
+  const pinwheel = $derived(!!building && !!pinwheelFan(building));
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
 
   const mix = $derived.by(() => {
@@ -172,8 +174,13 @@
   <BasementCard {building} level={-plan.floor} />
   {:else}
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  <PlanEditorCard {building} readOnly={ws.readOnly} />
-  <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
+  {#if pinwheel}
+    <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
+    <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
+  {:else}
+    <PlanEditorCard {building} readOnly={ws.readOnly} />
+    <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
+  {/if}
 
   <!-- unit division of this floor -->
   <div class="group">
@@ -191,7 +198,7 @@
         </li>
       {/each}
     </ul>
-    <Button size="small" variant="ghost" icon="refresh" loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
+    <Button size="small" variant="ghost" icon="refresh" loading={busy} disabled={ws.readOnly || (building.footprint.type !== 'polyline' && !pinwheel)} onclick={redivide}>{t('Divide again')}</Button>
   </div>
 
   {#if unit}

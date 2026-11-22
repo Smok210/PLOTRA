@@ -98,7 +98,13 @@ export type Detailing =
       niaToGfaRatio: number;
       roof?: Roof;
       /** Fächerteilung eines Vieleck-Punkthauses (Dok. 68 §5.3): Kern und Wohnungen je Regelgeschoss, lokale Koordinaten */
-      fan?: { core: Point2[]; center: Point2; units: { polygon: Point2[]; unitType: string; grossArea: number; netArea: number; facade: number }[] };
+      fan?: {
+        core: Point2[];
+        center: Point2;
+        units: { polygon: Point2[]; unitType: string; grossArea: number; netArea: number; facade: number; arm?: { origin: Point2; ex: Point2; ey: Point2; coreLen: number; coreDepth: number } }[];
+        /** 'pinwheel': Windmühle (Dok. 69 §13) – vier Wohnungen, je eine an einer Kernseite; der Server plant eine Wohnung je Block */
+        layout?: 'pinwheel';
+      };
     }
   | { type: 'detailed'; blocks: Block[]; facadeAlignment: Alignment; meshDatas?: MeshData[]; lineDatas?: unknown[] };
 

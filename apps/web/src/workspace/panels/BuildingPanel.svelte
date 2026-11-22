@@ -32,6 +32,7 @@
   import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { t } from '../../lib/i18n/index.svelte';
+  import { pinwheelFan } from '../../lib/workspace/floorPlan';
 
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
@@ -416,6 +417,8 @@
 
   /** Vieleck-Punkthaus (Dok. 68 §5.3): Fächerteilung des einfachen Gebäudes */
   const fanUnits = $derived(building.detailing.type === 'basic' ? (building.detailing.fan?.units.length ?? 0) : 0);
+  /** Windmühle (Dok. 69 §13): Grundrisse planbar */
+  const pinwheel = $derived(!!pinwheelFan(building));
   function removeFan() {
     ws.update(building.id, (o) => {
       const d = (o as BuildingObject).detailing as Record<string, unknown>;
@@ -693,7 +696,11 @@
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
     {#if fanUnits && !locked}
-      <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
+      {#if pinwheel}
+        <p class="roof-note">{t('{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.', { n: fanUnits })}</p>
+      {:else}
+        <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
+      {/if}
       <button type="button" class="text-link" disabled={busy} onclick={removeFan}>{t('Remove division')}</button>
     {/if}
     {#if det && !locked}

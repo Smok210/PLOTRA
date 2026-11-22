@@ -4,7 +4,7 @@
 import type { FpModel, FpModelFurniture, FpModelWall } from './floorPlanDto';
 import { WALL_GRID_M, isEditableWall, wallChain, wallMoveRange } from './planWall';
 
-export type LockReason = 'aussen' | 'kern' | 'schacht' | 'virtuell' | 'bruestung' | 'chain' | 'clear' | 'noref' | 'freisitz' | 'stage3' | 'overview' | 'commercial' | 'stage3-all';
+export type LockReason = 'aussen' | 'kern' | 'schacht' | 'virtuell' | 'bruestung' | 'chain' | 'clear' | 'noref' | 'freisitz' | 'stage3' | 'overview' | 'commercial' | 'stage3-all' | 'pinwheel';
 
 /** Hinweistext je Grund (englischer Schlüssel; deutsch in i18n/parts/editor.de.json) */
 export const LOCK_TEXT: Record<LockReason, string> = {
@@ -20,7 +20,8 @@ export const LOCK_TEXT: Record<LockReason, string> = {
   stage3: 'Strongly skewed corner (stage 3): this section cannot be edited yet.',
   overview: 'Overview: open a house to edit its floor plan.',
   commercial: 'No residential floor (e.g. commercial ground floor): there is no floor plan to edit.',
-  'stage3-all': 'Strongly skewed corners (stage 3): this floor plan cannot be edited yet.'
+  'stage3-all': 'Strongly skewed corners (stage 3): this floor plan cannot be edited yet.',
+  pinwheel: 'Point house as a pinwheel: the plan editor is not available for point houses yet.'
 };
 
 /** Grund, warum eine Wand im Editor nicht verschiebbar ist; null = verschiebbar */
