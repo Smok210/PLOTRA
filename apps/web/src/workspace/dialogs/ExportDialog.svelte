@@ -20,7 +20,7 @@
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { makeZip } from '../../lib/export/zip';
   import { statisticsTable } from '../../lib/scene/exporters';
-  import { unitFloors } from '../../lib/workspace/floorPlan';
+  import { hasPlanDivision, unitFloors } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
   import type { BuildingObject, ContextBuildingNormalized } from '../../lib/types';
@@ -76,7 +76,7 @@
   const fmt = $derived(FORMATS.find((f) => f.id === format)!);
   const fmtTitle = $derived(`${t(fmt.title)} (${fmt.ext})`);
 
-  const detailed = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && unitFloors(o as BuildingObject).length > 0));
+  const detailed = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject) && unitFloors(o as BuildingObject).length > 0));
   /** building for the floor plan DXF: the one open in "Floor plans", else the selected one, else the first */
   const planBuilding = $derived(detailed.find((b) => b.id === plan.buildingId) ?? detailed.find((b) => b.id === ws.selectedId) ?? detailed[0]);
   const unavailable = $derived<Partial<Record<Format, string>>>({

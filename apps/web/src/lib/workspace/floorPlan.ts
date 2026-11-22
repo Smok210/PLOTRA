@@ -6,6 +6,7 @@
 //    Prüfung von Mindestbreiten und -flächen. Ohne Möblierung, ohne Fenster-Geometrie.
 import type { BuildingObject } from '../types';
 import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
+import { fanMatches } from '@plotra/engine/fan';
 
 // Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
 export { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring };
@@ -87,15 +88,63 @@ export function labelPoint(r: Ring): P {
   return best;
 }
 
+/**
+ * Windmühle (Dok. 69 §13): Fächerteilung eines einfachen Vieleck-Punkthauses mit vier Wohnungen um den Mittelkern, für die der Server
+ * Grundrisse rechnet – ein Block je Wohnung (Block i = Wohnung i der Teilung, Kern nur an Block 0). null, wenn das Gebäude keine
+ * (oder eine veraltete) Windmühlen-Teilung hat.
+ */
+export function pinwheelFan(b: BuildingObject): NonNullable<Extract<BuildingObject['detailing'], { type: 'basic' }>['fan']> | null {
+  const d = b.detailing;
+  if (d.type !== 'basic' || d.fan?.layout !== 'pinwheel' || b.footprint.type !== 'polygon') return null;
+  if (!d.fan.units.length || !d.fan.units.every((u) => u.arm) || !fanMatches(d.fan, b.footprint.polygon)) return null;
+  return d.fan;
+}
+
+/** Gebäude mit Wohnungsteilung, für das es Grundrisse gibt: detailliert oder Windmühlen-Punkthaus */
+export function hasPlanDivision(b: BuildingObject): boolean {
+  return b.detailing.type === 'detailed' || !!pinwheelFan(b);
+}
+
+/** Zahl der Grundriss-Blöcke (Abschnitte bzw. bei der Windmühle Wohnungen) */
+export function planBlockCount(b: BuildingObject): number {
+  if (b.detailing.type === 'detailed') return b.detailing.blocks.length;
+  return pinwheelFan(b)?.units.length ?? 0;
+}
+
 /** number of apartment floors of a detailed building (0 when it has no unit division) */
 export function unitFloors(b: BuildingObject): number[] {
+  if (pinwheelFan(b) && b.detailing.type === 'basic') return b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : []));
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
   for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial') s.add(m.properties.floorIndex);
   return [...s].filter((f) => f >= 0).sort((a, b) => a - b);
 }
 
+/** Geschoss eines Windmühlen-Punkthauses aus der Fächerteilung: Wohnung i = Block i (eine Wohnung je Block), Kern, Umriss */
+function pinwheelFloor(b: BuildingObject, floor: number): FloorPlan | null {
+  const fan = pinwheelFan(b);
+  const floors = unitFloors(b);
+  if (!fan || b.footprint.type !== 'polygon' || !floors.includes(floor)) return null;
+  const ring = (pts: { x: number; y: number }[]): Ring => pts.map((p) => [p.x, p.y] as P);
+  const outline = [ring(b.footprint.polygon)];
+  const units: PlanUnit[] = fan.units.map((u, i) => {
+    const r = ring(u.polygon);
+    const tris: P[][] = [];
+    for (let k = 1; k + 1 < r.length; k++) tris.push([r[0], r[k], r[k + 1]]);
+    return { key: `${i}:0`, blockIndex: i, unitIndex: 0, type: u.unitType, nia: u.netArea, gfa: u.grossArea, ring: r, rings: [r], tris, fit: null };
+  });
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of outline[0]) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return { floors: floors.length, floor, units, cores: [ring(fan.core)], outline, bounds: { minX, minY, maxX, maxY } };
+}
+
 export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null {
+  if (pinwheelFan(b)) return pinwheelFloor(b, floor);
   if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
   const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
   const units: PlanUnit[] = [];

@@ -11,7 +11,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
-  import { extractFloor, labelPoint, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
@@ -75,7 +75,7 @@
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
   // Übersicht aller Häuser (Nutzer 11.11.2026: mit drei Baukörpern irritiert ein einzelnes Haus) – genordet, in der
   // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
-  const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   const overview = $derived(!building && allBuildings.length > 1);
   type Tf = (x: number, y: number) => [number, number];
   const houses = $derived.by(() => {
@@ -129,12 +129,15 @@
   const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
   // Hinweise (Bewegungsfläche unter der Empfehlung) markieren kein Bauteil
   const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
-  const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
+  const pinwheel = $derived(!!building && !!pinwheelFan(building));
+  const canEdit = $derived(mode === 'final' && !!building && !overview && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
     if (overview) return 'overview';
+    if (pinwheel && mode === 'final') return 'pinwheel';
     if (fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
     if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
     return null;

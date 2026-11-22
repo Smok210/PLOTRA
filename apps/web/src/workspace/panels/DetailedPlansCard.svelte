@@ -32,6 +32,7 @@
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { isEditFinding } from '../../lib/workspace/planCheck';
+  import { pinwheelFan, planBlockCount } from '../../lib/workspace/floorPlan';
 
   interface Props {
     building: BuildingObject;
@@ -169,7 +170,10 @@
   );
 
   // ---- Typengrundrisse des angewählten Abschnitts ----
-  const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
+  const blockCount = $derived(planBlockCount(building));
+  /** Windmühlen-Punkthaus (Dok. 69 §13): ein Block je Wohnung – in der Liste „Wohnung n“ statt „Abschnitt n“ */
+  const pinwheel = $derived(!!pinwheelFan(building));
+  const blockName = (i: number) => (pinwheel ? t('Unit {n}', { n: i + 1 }) : t('Section {n}', { n: i + 1 }));
   /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
   const noiseFindings = $derived(
     building.detailing.type === 'detailed'
@@ -335,7 +339,7 @@
         <ul class="interim">
           {#each interim as x (x.blockIndex)}
             <li>
-              <span>{t('Section {n}', { n: x.blockIndex + 1 })}</span>
+              <span>{blockName(x.blockIndex)}</span>
               <span class="muted">{t('best so far')}: <span class="hk-num">{x.variant.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(x.variant.metrics.wohnflaecheM2, 0)}</span> m²</span>
             </li>
           {/each}
@@ -404,11 +408,11 @@
           {#if why !== null}
             <!-- Abschnitt ohne Plan: Warnung wie im Bereich Baukörper; ein Klick wählt den Abschnitt (zeigt ihn in Plan und 3D) -->
             <button type="button" class="sec-warn" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <Callout level="warning"><strong>{t('Section {n}', { n: b.blockIndex + 1 })}:</strong> <span lang="de">{why}</span></Callout>
+              <Callout level="warning"><strong>{blockName(b.blockIndex)}:</strong> <span lang="de">{why}</span></Callout>
             </button>
           {:else}
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+              <span class="sec">{blockName(b.blockIndex)}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
               {#if b.plan?.variants.length}
                 <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
               {:else}
@@ -423,7 +427,7 @@
     {#if focusBlock?.plan?.variants.length}
       {@const shapes = thumbs.get(focusBlock.blockIndex) ?? []}
       <div class="types">
-        <span class="types-title">{t('Type plans')} <span class="muted">· {t('Section {n}', { n: focusBlock.blockIndex + 1 })} · {t('same scale')}</span></span>
+        <span class="types-title">{t('Type plans')} <span class="muted">· {blockName(focusBlock.blockIndex)} · {t('same scale')}</span></span>
         <div class="type-grid" role="radiogroup" aria-label={t('Type plans')}>
           {#each focusBlock.plan.variants as v, i (v.key)}
             {@const on = (entry?.choice[focusBlock.blockIndex] ?? 0) === i}
@@ -444,7 +448,7 @@
         </div>
       </div>
     {:else if focus === null && blocks.some((b) => b.plan?.variants.length)}
-      <p class="hint"><Icon name="info" size={13} /> {t('Select a section – in the list, in the plan or in the 3D view – to see its type plans.')}</p>
+      <p class="hint"><Icon name="info" size={13} /> {pinwheel ? t('Select a unit – in the list or in the plan – to see its type plans.') : t('Select a section – in the list, in the plan or in the 3D view – to see its type plans.')}</p>
     {/if}
   {/if}
 
@@ -472,7 +476,7 @@
         <ul class="findings">
           {#each editFindings as f, i (i)}
             <li class:hard={f.severity === 'error'}>
-              <span class="f-title">{f.category === 'law' ? t('Building law') : f.category === 'norm' ? t('Standards') : t('House rule')} · {t('Section {n}', { n: f.blockIndex + 1 })}</span>
+              <span class="f-title">{f.category === 'law' ? t('Building law') : f.category === 'norm' ? t('Standards') : t('House rule')} · {blockName(f.blockIndex)}</span>
               <span class="f-msg" lang="de">{f.message_de}</span>
               {#if f.ref}<span class="f-ref">{f.ref}</span>{/if}
             </li>

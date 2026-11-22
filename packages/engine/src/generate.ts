@@ -2485,7 +2485,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
         const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
         const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
-        return { plotraObjects: [nb], messages: [{ message: `Point house with a fan division: ${fan.units.length} units per floor around a central core (no floor plans for fan divisions yet).` }], success: true };
+        return { plotraObjects: [nb], messages: [{ message: fan.layout === 'pinwheel' ? `Point house as a pinwheel: ${fan.units.length} units per floor, each along one side of the central core (floor plans available).` : `Point house with a fan division: ${fan.units.length} units per floor around a central core (floor plans only for pinwheel divisions with four units).` }], success: true };
       }
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = decomposePolygon(fpIn.polygon);
