@@ -55,7 +55,7 @@ export function Assistentchat() {
     <div className="ki" role="img" aria-label="Gespräch mit dem KI-Assistenten: Er prüft die Abstandsflächen einer Variante und vergleicht zwei Varianten nach GFZ und BGF.">
       <div className="ki-kopf" aria-hidden="true">
         {/* Grenzpunkt statt Funkelstern; rechts der echte Modus des Assistenten */}
-        <svg className="ki-punkt" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="#16332F" stroke="currentColor" strokeWidth="3" /></svg>
+        <svg className="ki-punkt" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="#16332D" stroke="currentColor" strokeWidth="3" /></svg>
         <span className="ki-titel">Assistent</span>
         <span className="ki-projekt">Leipziger Straße 1 · Variante 1</span>
         <span className="ki-modus">Nur lesen</span>

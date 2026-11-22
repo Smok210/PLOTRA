@@ -10,18 +10,18 @@ const TIEFGARAGE = '340,240 476,436 402,490 266,294';
 function Rahmen({ titel, children }: { titel: string; children: React.ReactNode }) {
   return (
     <svg className="lp" viewBox="0 0 712 712" role="img" aria-label={titel} preserveAspectRatio="xMidYMid meet">
-      <rect width="712" height="712" fill="#F1F6F4" />
-      <polygon points={GRUNDSTUECK} fill="#E6E0F4" fillOpacity="0.55" stroke="#5B4BA3" strokeWidth="3" strokeLinejoin="round" />
-      <polygon points={TIEFGARAGE} fill="#D3DBD8" />
+      <rect width="712" height="712" fill="#F2F6F3" />
+      <polygon points={GRUNDSTUECK} fill="#F0E9FF" fillOpacity="0.55" stroke="#744DBE" strokeWidth="3" strokeLinejoin="round" />
+      <polygon points={TIEFGARAGE} fill="#D4DBD6" />
       {children}
-      <g fill="#FFFFFF" stroke="#16332F" strokeWidth="3.5">
+      <g fill="#FFFFFF" stroke="#16332D" strokeWidth="3.5">
         {GRUNDSTUECK.split(' ').map((p) => { const [x, y] = p.split(','); return <circle key={p} cx={x} cy={y} r="7" />; })}
       </g>
     </svg>
   );
 }
 
-const KANTE = { fill: '#FFFFFF', stroke: '#16332F', strokeWidth: 5, strokeLinejoin: 'round' as const };
+const KANTE = { fill: '#FFFFFF', stroke: '#16332D', strokeWidth: 5, strokeLinejoin: 'round' as const };
 
 export function LageplanV1() {
   return (

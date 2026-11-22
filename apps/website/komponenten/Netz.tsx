@@ -105,15 +105,15 @@ export function Netz({ k }: { k?: string }) {
 
   return (
     <svg ref={svg} className={k ? `netz ${k}` : 'netz'} viewBox="20 6 360 272" aria-hidden="true">
-      <polygon data-n="flaeche" points={FLAECHE} fill="#9C8AD0" {...jsx(START.flaeche)} />
-      <g stroke="#9C8AD0">
+      <polygon data-n="flaeche" points={FLAECHE} fill="#C8AEFA" {...jsx(START.flaeche)} />
+      <g stroke="#C8AEFA">
         <line data-n="schluss" {...jsx(START.schluss)} />
         {START.kette.map((a, i) => <line key={i} data-n="kette" {...jsx(a)} />)}
         {START.quer.map((a, i) => <line key={i} data-n="quer" strokeWidth={1.4} pathLength={1} strokeDasharray={1} {...jsx(a)} />)}
       </g>
       <g fill="#FFFFFF">{START.signale.map((a, i) => <circle key={i} data-n="signale" r={2.6} {...jsx(a)} />)}</g>
-      <g fill="#16332F" stroke="#9C8AD0" strokeWidth={1.6}>{START.neben.map((a, i) => <circle key={i} data-n="neben" {...jsx(a)} />)}</g>
-      <g fill="#16332F" stroke="#FFFFFF">{START.punkte.map((a, i) => <circle key={i} data-n="punkte" {...jsx(a)} />)}</g>
+      <g fill="#16332D" stroke="#C8AEFA" strokeWidth={1.6}>{START.neben.map((a, i) => <circle key={i} data-n="neben" {...jsx(a)} />)}</g>
+      <g fill="#16332D" stroke="#FFFFFF">{START.punkte.map((a, i) => <circle key={i} data-n="punkte" {...jsx(a)} />)}</g>
     </svg>
   );
 }

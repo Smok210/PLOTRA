@@ -66,7 +66,7 @@ export function Werkbank() {
     <div className="wb" ref={fenster} data-laeuft={laeuft && !angehalten ? '' : undefined} style={{ ['--wb-dauer' as string]: `${DAUER_MS}ms` }}>
       <div className="wb-leiste">
         <span className="wb-marke" aria-hidden="true">
-          <svg viewBox="0 0 100 140" width="11" height="15"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke="#9C8AD0" strokeWidth="18" /><circle cx="12" cy="128" r="16" fill="#fff" /></svg>
+          <svg viewBox="0 0 100 140" width="11" height="15"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke="#C8AEFA" strokeWidth="18" /><circle cx="12" cy="128" r="16" fill="#fff" /></svg>
         </span>
         <span className="wb-projekt">Leipziger Straße 1, Dresden <i>·</i> Variante 1</span>
         <div className="wb-reiter" role="tablist" aria-label="Schritte in PLOTRA">
