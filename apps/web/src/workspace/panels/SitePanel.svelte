@@ -50,6 +50,10 @@
     { key: 'vacancy', label: () => t('Vacancy rate'), fmt: pct },
     { key: 'ownerShare', label: () => t('Owner-occupier rate'), fmt: pct }
   ];
+  /** im Markt (only='demography') stehen Miete, Leerstand und Eigentümerquote schon in der Markttabelle (mit 10-km-Vergleich) –
+   *  hier nur die übrigen Zensuswerte (Dok. 74 §12) */
+  const MARKET_DUPES = new Set<keyof ZensusCell>(['rentPerSqm', 'vacancy', 'ownerShare']);
+  const zensusRows = $derived(only === 'demography' ? ZENSUS_ROWS.filter((r) => !MARKET_DUPES.has(r.key)) : ZENSUS_ROWS);
   const zensusEmpty = $derived(!!dem && !Object.keys(dem.cell).length && !Object.keys(dem.km).length);
 
   /** Zeitreihe als kleine Linie (SVG, 240 × 56) */
@@ -162,7 +166,7 @@
           <table class="ztab">
             <thead><tr><th></th><th>{t('Cell 100 m')}</th><th>{t('Quarter 1 km')}</th></tr></thead>
             <tbody>
-              {#each ZENSUS_ROWS as r (r.key)}
+              {#each zensusRows as r (r.key)}
                 <tr><th scope="row">{r.label()}</th><td class="hk-num">{r.fmt(dem.cell[r.key])}</td><td class="hk-num">{r.fmt(dem.km[r.key])}</td></tr>
               {/each}
             </tbody>
