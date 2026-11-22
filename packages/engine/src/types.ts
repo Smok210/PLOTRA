@@ -236,7 +236,7 @@ export interface ParkingProperties extends ObjectBaseProperties {
   /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
   demand?: import('./parkingDemand.js').ParkingDemand;
   /** Underground garage planned by the generator (object-relative coordinates) */
-  garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; /** gewählte Aufstellung (garage.ts GARAGE_ARRANGEMENTS), leer = automatisch */ arrangement?: string | null; /** Land der Garagenverordnung, leer = M-GarVO */ land?: string | null };
+  garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; /** gewählte Aufstellung (garage.ts GARAGE_ARRANGEMENTS), leer = automatisch */ arrangement?: string | null; /** Land der Garagenverordnung, leer = M-GarVO */ land?: string | null; /** Aufstellung aus der Größenwahl, kommt sicher in die automatische Suche (nur Rechenzeit) */ hint?: string | null };
 }
 
 export interface Parking {

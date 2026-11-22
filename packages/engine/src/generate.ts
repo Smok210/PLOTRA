@@ -1539,7 +1539,7 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
         areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
         ...lp,
       },
-      (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null } }),
+      (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null, ...(g.hint ? { hint: g.hint } : {}) } }),
     );
   };
   // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen

@@ -1127,9 +1127,8 @@ export class WorkspaceStore {
   private garageSeq = 0;
 
   /**
-   * Tiefgarage zu einer frischen Generierung planen – wie bei Spacio ein eigener Schritt nach den Gebäuden: der Browser rechnet
-   * eine Vorschau (Worker), der Server das verbindliche Ergebnis; es kommt ohne eigenen Rückgängig-Schritt dazu (gehört zur
-   * Generierung). Verworfen, wenn inzwischen neu generiert wurde oder die Gebäude nicht mehr da sind (Rückgängig, Löschen).
+   * Tiefgarage zu einer frischen Generierung planen – wie bei Spacio ein eigener Schritt nach den Gebäuden: Browser (Worker) und
+   * Server rechnen, das erste Ergebnis gilt; es kommt ohne eigenen Rückgängig-Schritt dazu (gehört zur Generierung). Verworfen, wenn inzwischen neu generiert wurde oder die Gebäude nicht mehr da sind (Rückgängig, Löschen).
    */
   private async planGarageAfter(zone: ZoneObject, seed: number, res: ComputeResult) {
     const jobs = res.garageJobs ?? [];
@@ -1140,33 +1139,29 @@ export class WorkspaceStore {
     // vollständig (mit Treppenhaus-Meshes – sie werden die Garagenkerne), nur die Objekte dieser Generierung
     const body = { garageJobs: jobs, plotraObjects: $state.snapshot(this.objects.filter((o) => ids.has(o.id))) as PlotraObject[] };
     const alive = () => this.garagePending[zone.id] === token && buildingIds.every((id) => this.objects.some((o) => o.id === id));
-    let done = false;
-    let previewIds = new Set<string>();
     const t0 = performance.now();
-    void previewCompute('planDeferredGarage', body).then((r) => {
-      if (done || !r?.plotraObjects?.length || !alive()) return;
-      previewIds = new Set(r.plotraObjects.map((o) => o.id));
-      this.objects = [...this.objects, ...r.plotraObjects];
-      console.debug(`[vorschau] Tiefgarage: Browser ${Math.round(performance.now() - t0)} ms`);
-    });
+    // Browser (Worker) und Server rechnen dieselbe Engine desselben Stands deterministisch; es gilt, wer zuerst fertig ist – meist der
+    // Browser (der Server rechnet etwa achtmal langsamer), dann wird die Serveranfrage abgebrochen. Ohne Worker bleibt der Server.
+    const ctrl = new AbortController();
+    const local = previewCompute('planDeferredGarage', body).then((r) => (r?.success && r.plotraObjects?.length ? { r, from: 'Browser' } : null));
+    const server = computeApi
+      .planGarage(this.evaluationId, body, ctrl.signal)
+      .then((r) => ({ r, from: 'Server' }))
+      .catch(() => null);
     try {
-      const g = await computeApi.planGarage(this.evaluationId, body);
-      done = true;
-      console.debug(`[vorschau] Tiefgarage: Server ${Math.round(performance.now() - t0)} ms`);
-      const base = this.objects.filter((o) => !previewIds.has(o.id));
-      if (!alive()) {
-        if (previewIds.size) this.objects = base;
-        return;
-      }
-      this.commit([...base, ...g.plotraObjects], { record: false });
+      const first = (await Promise.race([local, server])) ?? (await local) ?? (await server);
+      if (!first) throw new Error('garage');
+      if (first.from === 'Browser') ctrl.abort();
+      console.debug(`[vorschau] Tiefgarage: ${first.from} ${Math.round(performance.now() - t0)} ms`);
+      if (!alive()) return;
+      const g = first.r;
+      this.commit([...this.objects, ...g.plotraObjects], { record: false });
       // der gemerkten Variante die Garage mitgeben (Variantenverlauf setzt sie wieder ein)
       const list = this.variantHistory[zone.id];
       if (list?.[0]?.seed === seed && g.plotraObjects.length)
         this.variantHistory = { ...this.variantHistory, [zone.id]: [{ ...list[0], objects: [...list[0].objects, ...g.plotraObjects] }, ...list.slice(1)] };
       if (g.messages?.length) notify.info(g.messages.map((m) => tServer(m.message)).join(' '));
     } catch {
-      done = true;
-      if (previewIds.size) this.objects = this.objects.filter((o) => !previewIds.has(o.id));
       if (alive()) notify.error(t('The underground garage could not be planned.'));
     } finally {
       if (this.garagePending[zone.id] === token) {

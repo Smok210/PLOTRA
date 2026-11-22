@@ -251,8 +251,8 @@ export const computeApi = {
     }
   ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long }),
   /** Tiefgarage nach dem Generieren (Aufträge aus generateOnParcel mit deferGarage, dazu die Objekte der Zone) */
-  planGarage: (evaluationId: string, body: { garageJobs: unknown[]; plotraObjects: PlotraObject[] }) =>
-    http.post<ComputeResult>(`/compute/plan-garage/${evaluationId}`, body, { timeout: TIMEOUT.long }),
+  planGarage: (evaluationId: string, body: { garageJobs: unknown[]; plotraObjects: PlotraObject[] }, signal?: AbortSignal) =>
+    http.post<ComputeResult>(`/compute/plan-garage/${evaluationId}`, body, { timeout: TIMEOUT.long, signal }),
   regenerateBuilding: (body: {
     projectId: string;
     building: BuildingObject;
