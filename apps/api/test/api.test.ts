@@ -540,6 +540,23 @@ describe('compute', () => {
     expect(after).toBe(before);
   });
 
+  it('plan-garage hands the garage jobs and the zone objects to the engine (22.11.2026)', async () => {
+    const calls: unknown[] = [];
+    setEngineOverride({
+      planDeferredGarage: (req: unknown) => {
+        calls.push(req);
+        return { plotraObjects: [{ id: 'g1', type: 'parking' }], messages: [{ message: 'Parking: 40 of 40 required spots provided.' }] };
+      },
+    });
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const body = { garageJobs: [{ buildingIds: ['b1'], seed: 1 }], plotraObjects: [{ id: 'b1', type: 'building' }] };
+    const res = await request(app).post(`/api/compute/plan-garage/${evaluation._id}`).set(bearer(token)).send(body).expect(200);
+    expect(res.body).toEqual({ plotraObjects: [{ id: 'g1', type: 'parking' }], messages: [{ message: 'Parking: 40 of 40 required spots provided.' }], success: true });
+    expect(calls[0]).toEqual(body);
+    await request(app).post(`/api/compute/plan-garage/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: [] }).expect(400);
+  });
+
   it('answers 503 when @plotra/engine is missing', async () => {
     setEngineOverride(null);
     const { token } = await loginAs(DEMO_EMAIL);

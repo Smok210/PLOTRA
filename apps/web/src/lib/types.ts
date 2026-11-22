@@ -355,7 +355,13 @@ export interface Render {
   [k: string]: unknown;
 }
 
-export interface ComputeResult { plotraObjects: PlotraObject[]; messages: { message: string }[]; success: boolean }
+export interface ComputeResult {
+  plotraObjects: PlotraObject[];
+  messages: { message: string }[];
+  success: boolean;
+  /** Generieren mit `deferGarage`: Tiefgaragen, die noch zu planen sind (Engine GarageJob, reine Daten) → computeApi.planGarage */
+  garageJobs?: { buildingIds: string[] }[];
+}
 
 export interface GenerateOnParcelInputs {
   volumePriority: 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';

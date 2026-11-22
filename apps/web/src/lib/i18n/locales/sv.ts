@@ -1348,6 +1348,8 @@ const dict: Record<string, string> = {
   "Generate type plans": "Generera typplaner",
   "Generated (wooded area)": "Genererad (skogsområde)",
   "Generating buildings…": "Genererar byggnader…",
+  "Planning the underground garage…": "Garaget planeras…",
+  "The underground garage could not be planned.": "Garaget kunde inte planeras.",
   "Generating will replace all existing buildings on this zone.": "Generering ersätter alla befintliga byggnader i den här zonen.",
   "Generation mode": "Genereringsläge",
   "Generative settings": "Generativa inställningar",

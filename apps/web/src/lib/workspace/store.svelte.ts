@@ -1028,7 +1028,9 @@ export class WorkspaceStore {
       contextTrees: inputs.protectTrees === false ? [] : this.contextTreesNear(zone),
       // every click a new variant (layouts within 12 % of the best score)
       variantSeed: Math.floor(Math.random() * 2 ** 31),
-      variation: 0.12
+      variation: 0.12,
+      // Tiefgarage als eigener Schritt (22.11.2026): die Gebäude kommen sofort, die Garage danach (planGarageAfter)
+      deferGarage: true
     };
     // gleiche Eingaben wie auf dem Server (dort ergänzt: Szenario, Projekt, Bezugspunkt, Seed) → gleiches Ergebnis
     const preview = this.startPreview(
@@ -1046,6 +1048,7 @@ export class WorkspaceStore {
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
       if (!this.readOnly) this.rememberVariant(zone, body.variantSeed, res);
+      if (res.garageJobs?.length && !this.readOnly) void this.planGarageAfter(zone, body.variantSeed, res);
       // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
       void this.saveGeneratorTargets(zone.id, inputs, preset);
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
@@ -1058,6 +1061,62 @@ export class WorkspaceStore {
       return false;
     } finally {
       this.computing = null;
+    }
+  }
+
+  // ---------------- Tiefgarage nach dem Generieren (22.11.2026) ----------------
+  /** Zonen, deren Tiefgarage gerade geplant wird (Zonen-id → Auftragsnummer); eine neue Generierung verwirft die alte */
+  garagePending = $state<Record<string, number>>({});
+  private garageSeq = 0;
+
+  /**
+   * Tiefgarage zu einer frischen Generierung planen – wie bei Spacio ein eigener Schritt nach den Gebäuden: der Browser rechnet
+   * eine Vorschau (Worker), der Server das verbindliche Ergebnis; es kommt ohne eigenen Rückgängig-Schritt dazu (gehört zur
+   * Generierung). Verworfen, wenn inzwischen neu generiert wurde oder die Gebäude nicht mehr da sind (Rückgängig, Löschen).
+   */
+  private async planGarageAfter(zone: ZoneObject, seed: number, res: ComputeResult) {
+    const jobs = res.garageJobs ?? [];
+    const token = ++this.garageSeq;
+    this.garagePending = { ...this.garagePending, [zone.id]: token };
+    const ids = new Set(res.plotraObjects.map((o) => o.id));
+    const buildingIds = jobs.flatMap((j) => j.buildingIds ?? []);
+    // vollständig (mit Treppenhaus-Meshes – sie werden die Garagenkerne), nur die Objekte dieser Generierung
+    const body = { garageJobs: jobs, plotraObjects: $state.snapshot(this.objects.filter((o) => ids.has(o.id))) as PlotraObject[] };
+    const alive = () => this.garagePending[zone.id] === token && buildingIds.every((id) => this.objects.some((o) => o.id === id));
+    let done = false;
+    let previewIds = new Set<string>();
+    const t0 = performance.now();
+    void previewCompute('planDeferredGarage', body).then((r) => {
+      if (done || !r?.plotraObjects?.length || !alive()) return;
+      previewIds = new Set(r.plotraObjects.map((o) => o.id));
+      this.objects = [...this.objects, ...r.plotraObjects];
+      console.debug(`[vorschau] Tiefgarage: Browser ${Math.round(performance.now() - t0)} ms`);
+    });
+    try {
+      const g = await computeApi.planGarage(this.evaluationId, body);
+      done = true;
+      console.debug(`[vorschau] Tiefgarage: Server ${Math.round(performance.now() - t0)} ms`);
+      const base = this.objects.filter((o) => !previewIds.has(o.id));
+      if (!alive()) {
+        if (previewIds.size) this.objects = base;
+        return;
+      }
+      this.commit([...base, ...g.plotraObjects], { record: false });
+      // der gemerkten Variante die Garage mitgeben (Variantenverlauf setzt sie wieder ein)
+      const list = this.variantHistory[zone.id];
+      if (list?.[0]?.seed === seed && g.plotraObjects.length)
+        this.variantHistory = { ...this.variantHistory, [zone.id]: [{ ...list[0], objects: [...list[0].objects, ...g.plotraObjects] }, ...list.slice(1)] };
+      if (g.messages?.length) notify.info(g.messages.map((m) => tServer(m.message)).join(' '));
+    } catch {
+      done = true;
+      if (previewIds.size) this.objects = this.objects.filter((o) => !previewIds.has(o.id));
+      if (alive()) notify.error(t('The underground garage could not be planned.'));
+    } finally {
+      if (this.garagePending[zone.id] === token) {
+        const { [zone.id]: _drop, ...rest } = this.garagePending;
+        void _drop;
+        this.garagePending = rest;
+      }
     }
   }
 

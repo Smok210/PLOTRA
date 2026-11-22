@@ -1458,6 +1458,152 @@ function generateZone(
   return { objects, messages, ok: true };
 }
 
+/** Auftrag „Tiefgarage planen“ – reine Daten (Zonenrahmen, Umriss, Bedarf); gebaut in planZoneParking, ausgeführt in finishGarage */
+export interface GarageJob {
+  /** Zone im Zonenrahmen (ohne Schutzbereiche von Bäumen am Rand) */
+  zone: V[];
+  frame: ZoneFrame;
+  /** Grundrisse der Gebäudeteile (Zonenrahmen) */
+  partQuads: V[][];
+  streets: [V, V, number][];
+  required: number;
+  /** schon gedeckt (Oberflächenstellplätze) */
+  provided: number;
+  maxLevels: number;
+  layout: { spotAngle: number; spotWidth: number; spotDepth: number; aisleWidth: number; maxSpotsPerRow?: number | null };
+  land: string | null;
+  /** die Garage ist das erste Stellplatzobjekt der Zone (trägt Bedarf und Satzung) */
+  first: boolean;
+  demand?: ReturnType<typeof parkingDemand>;
+  rootsInside: number;
+  /** Gebäude der Zone (ihre Treppenhäuser werden Garagenkerne, ihre Keller verdrängen Plätze im 1. UG) */
+  buildingIds: string[];
+  seed: number;
+}
+
+/** sammelt Garagenaufträge, solange generateOnParcel mit `deferGarage` läuft (die Engine rechnet synchron) */
+let garageJobSink: GarageJob[] | null = null;
+
+/** Tiefgarage nach dem Auftrag planen: Objekt in `objects`, Hinweise in `messages` (auch die Bilanz „x von y Plätzen“) */
+function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: PlotraObject[], messages: ComputeMessage[], context: PlotraObject[] = buildings): void {
+  const { zone, frame, required, maxLevels, demand } = job;
+  const lp = job.layout;
+  const streets = job.streets;
+  const toWorld = toWorldFn(frame);
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  let provided = job.provided;
+  let firstObj = job.first;
+  const push = (polyLocal: V[], props: Record<string, unknown>, extra?: (rel: (p: V) => V) => Record<string, unknown>) => {
+    const world = polyLocal.map(toWorld);
+    const center = roundPt(centroid(world), 3);
+    const rel = (p: V) => roundPt(sub(toWorld(p), center), 3);
+    objects.push({
+      id: rng.uuid(),
+      type: 'parking',
+      footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
+      transformation: { position: center, rotation: 0 },
+      properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
+    } as Parking);
+    firstObj = false;
+  };
+  const inputs = { garageLand: job.land ?? undefined };
+  const c = { buildings, partQuads: job.partQuads };
+  // cores of the planned buildings (staircase meshes, ground floor) in the zone frame
+  const cores: V[][] = [];
+  for (const b of c.buildings) {
+    const d = b.detailing;
+    if (d.type !== 'detailed') continue;
+    const pos = b.transformation.position;
+    for (const m of d.meshDatas ?? []) {
+      if (m.properties?.type !== 'staircase') continue;
+      const q = m.mesh.positions;
+      if (q.length < 12) continue;
+      const quad = [0, 1, 2, 3].map((k) => toLocal({ x: q[k * 3] + pos.x, y: q[k * 3 + 1] + pos.y }));
+      const c = centroid(quad);
+      if (!cores.some((k) => dist(centroid(k), c) < 0.5)) cores.push(quad);
+    }
+  }
+  // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
+  const partQuads = c.partQuads;
+  const need0 = required - provided;
+  let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, land: inputs.garageLand ?? null });
+  const place = (g: GaragePlan) => {
+    const area = polygonArea(g.polygon);
+    push(
+      g.polygon,
+      {
+        type: 'underground-parking',
+        name: 'Underground garage',
+        numberOfStoreys: g.levels,
+        // area per spot from the planned layout → the area rule of the statistics gives the planned spots
+        areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
+        ...lp,
+      },
+      (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null } }),
+    );
+  };
+  // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen
+  // nicht gedeckt ist, wird die Garage größer geplant (um den Fehlbetrag), solange die Zone Platz hat
+  for (let tries = 0; g && tries < 3; tries++) {
+    const wasFirst: boolean = firstObj;
+    place(g);
+    const probe = garageLevels(objects[objects.length - 1] as Parking, [...context, ...objects]);
+    // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
+    const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
+    if (got >= need0) break;
+    const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, land: inputs.garageLand ?? null });
+    // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
+    if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
+    objects.pop();
+    firstObj = wasFirst;
+    g = bigger;
+  }
+  if (g) {
+    const area = polygonArea(g.polygon);
+    // the 1st basement loses the spots under the cellar zone of the buildings above (basement.ts) – counted like
+    // the statistics and the UG plan; levels are added for it up to the limit, a remaining shortfall shows below
+    const garageObj = objects[objects.length - 1] as Parking;
+    const gl = garageLevels(garageObj, [...context, ...objects]);
+    let spots = g.spots;
+    if (gl) {
+      const need = required - provided;
+      const perLevel = gl.rest.spots.length;
+      let levels = g.levels;
+      while (levels < maxLevels && perLevel > 0 && gl.first.spots.length + perLevel * (levels - 1) < need) levels++;
+      spots = gl.first.spots.length + perLevel * (levels - 1);
+      garageObj.properties.numberOfStoreys = levels;
+      if (garageObj.properties.garage) garageObj.properties.garage.limited = spots < need;
+      if (gl.displaced > 0) messages.push({ message: `Parking: ${gl.displaced} spot(s) of the 1st basement give way to the cellar zone.` });
+      g.limited = spots < need;
+    }
+    provided += spots;
+    if (g.limited) messages.push({ message: `Parking: the underground garage is limited to ${maxLevels} level(s).` });
+    if (!g.ramp) messages.push({ message: 'Parking: no place for the garage ramp was found; please add it manually.' });
+    // dimensions against the garage regulation of the state (model regulation without one of its own)
+    const gr = garageRuleOf(inputs.garageLand);
+    for (const f of checkGarage(gr.geometry, { spotWidth: lp.spotWidth, spotDepth: lp.spotDepth, aisleWidth: lp.aisleWidth, spotAngle: lp.spotAngle, rampSlopePct: 100 / RAMP_SLOPE, levelAreaM2: area }, gr.rule.refs)) {
+      const law = `${gr.fallback ? GARAGE_RULES.MBO!.short : gr.rule.short}${f.ref ? ` ${f.ref}` : ''}`;
+      if (f.id === 'section') messages.push({ message: `Garage: a level has ${Math.round(f.value)} m², more than one fire or smoke section of ${f.required} m² (${law}).` });
+      else if (f.id === 'rampSlope') messages.push({ message: `Garage: ramp slope ${Math.round(f.value * 10) / 10} % exceeds the maximum ${f.required} % (${law}).` });
+      else messages.push({ message: `Garage: ${{ spotLength: 'spot length', spotWidth: 'spot width', aisleWidth: 'aisle width' }[f.id]} ${Math.round(f.value * 100) / 100} m is below the minimum ${f.required} m (${law}).` });
+    }
+  }
+  if (job.rootsInside > 0) messages.push({ message: `Parking: the underground garage may reach under the root zone of ${job.rootsInside} protected tree(s); please check.` });
+  messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
+}
+
+/** Garagenaufträge aus generateOnParcel(`deferGarage`) ausführen; `plotraObjects`: die Objekte der Zone (Gebäude, Stellplätze) */
+export function planDeferredGarage(req: { garageJobs: GarageJob[]; plotraObjects: PlotraObject[] }): ComputeResult {
+  const objects: PlotraObject[] = [];
+  const messages: ComputeMessage[] = [];
+  for (const job of req.garageJobs ?? []) {
+    const ids = new Set(job.buildingIds);
+    const buildings = (req.plotraObjects ?? []).filter((o): o is Building => o.type === 'building' && ids.has(o.id));
+    finishGarage(job, buildings, createRng(job.seed), objects, messages, req.plotraObjects ?? []);
+  }
+  return { plotraObjects: objects, messages, success: true };
+}
+
 /**
  * Stellplätze einer Zone (für alle Bauformen, auch den Solitär): Bedarf nach Ortsrecht bzw. Wohnungen × Schlüssel; geplante
  * Oberflächenstellplätze und/oder Tiefgarage nach Bedarf, sonst die Fläche nach dem Stellplatztyp. Schreibt in `objects` und
@@ -1543,88 +1689,27 @@ function planZoneParking(c: {
       blocked.push(...sp.polygons); // no trees on the parking
     }
     if (wantGarage && provided < required) {
-      // cores of the planned buildings (staircase meshes, ground floor) in the zone frame
-      const cores: V[][] = [];
-      for (const b of c.buildings) {
-        const d = b.detailing;
-        if (d.type !== 'detailed') continue;
-        const pos = b.transformation.position;
-        for (const m of d.meshDatas ?? []) {
-          if (m.properties?.type !== 'staircase') continue;
-          const q = m.mesh.positions;
-          if (q.length < 12) continue;
-          const quad = [0, 1, 2, 3].map((k) => toLocal({ x: q[k * 3] + pos.x, y: q[k * 3 + 1] + pos.y }));
-          const c = centroid(quad);
-          if (!cores.some((k) => dist(centroid(k), c) < 0.5)) cores.push(quad);
-        }
-      }
-      const streets = (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]);
-      const maxLevels = Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2)));
-      // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
-      const partQuads = c.partQuads;
-      const need0 = required - provided;
-      let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, land: inputs.garageLand ?? null });
-      const place = (g: GaragePlan) => {
-        const area = polygonArea(g.polygon);
-        push(
-          g.polygon,
-          {
-            type: 'underground-parking',
-            name: 'Underground garage',
-            numberOfStoreys: g.levels,
-            // area per spot from the planned layout → the area rule of the statistics gives the planned spots
-            areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
-            ...lp,
-          },
-          (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null } }),
-        );
+      // Tiefgarage (22.11.2026): als eigener Schritt nach den Gebäuden – mit `deferGarage` als Auftrag im Ergebnis (die App zeigt die
+      // Gebäude sofort und plant die Garage danach, planDeferredGarage), sonst gleich hier
+      const job: GarageJob = {
+        zone,
+        frame: { position: { ...frame.position }, rotation: frame.rotation },
+        partQuads: c.partQuads,
+        streets: (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]),
+        required,
+        provided,
+        maxLevels: Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2))),
+        layout: lp,
+        land: inputs.garageLand ?? null,
+        first: firstObj,
+        ...(demand ? { demand } : {}),
+        rootsInside,
+        buildingIds: c.buildings.map((b) => b.id),
+        seed: garageJobSink ? Math.floor(rng.next() * 2 ** 31) : 0,
       };
-      // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen
-      // nicht gedeckt ist, wird die Garage größer geplant (um den Fehlbetrag), solange die Zone Platz hat
-      for (let tries = 0; g && tries < 3; tries++) {
-        const wasFirst: boolean = firstObj;
-        place(g);
-        const probe = garageLevels(objects[objects.length - 1] as Parking, [...c.buildings, ...objects]);
-        // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
-        const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
-        if (got >= need0) break;
-        const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, land: inputs.garageLand ?? null });
-        // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
-        if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
-        objects.pop();
-        firstObj = wasFirst;
-        g = bigger;
-      }
-      if (g) {
-        const area = polygonArea(g.polygon);
-        // the 1st basement loses the spots under the cellar zone of the buildings above (basement.ts) – counted like
-        // the statistics and the UG plan; levels are added for it up to the limit, a remaining shortfall shows below
-        const garageObj = objects[objects.length - 1] as Parking;
-        const gl = garageLevels(garageObj, [...c.buildings, ...objects]);
-        let spots = g.spots;
-        if (gl) {
-          const need = required - provided;
-          const perLevel = gl.rest.spots.length;
-          let levels = g.levels;
-          while (levels < maxLevels && perLevel > 0 && gl.first.spots.length + perLevel * (levels - 1) < need) levels++;
-          spots = gl.first.spots.length + perLevel * (levels - 1);
-          garageObj.properties.numberOfStoreys = levels;
-          if (garageObj.properties.garage) garageObj.properties.garage.limited = spots < need;
-          if (gl.displaced > 0) messages.push({ message: `Parking: ${gl.displaced} spot(s) of the 1st basement give way to the cellar zone.` });
-          g.limited = spots < need;
-        }
-        provided += spots;
-        if (g.limited) messages.push({ message: `Parking: the underground garage is limited to ${maxLevels} level(s).` });
-        if (!g.ramp) messages.push({ message: 'Parking: no place for the garage ramp was found; please add it manually.' });
-        // dimensions against the garage regulation of the state (model regulation without one of its own)
-        const gr = garageRuleOf(inputs.garageLand);
-        for (const f of checkGarage(gr.geometry, { spotWidth: lp.spotWidth, spotDepth: lp.spotDepth, aisleWidth: lp.aisleWidth, spotAngle: lp.spotAngle, rampSlopePct: 100 / RAMP_SLOPE, levelAreaM2: area }, gr.rule.refs)) {
-          const law = `${gr.fallback ? GARAGE_RULES.MBO!.short : gr.rule.short}${f.ref ? ` ${f.ref}` : ''}`;
-          if (f.id === 'section') messages.push({ message: `Garage: a level has ${Math.round(f.value)} m², more than one fire or smoke section of ${f.required} m² (${law}).` });
-          else if (f.id === 'rampSlope') messages.push({ message: `Garage: ramp slope ${Math.round(f.value * 10) / 10} % exceeds the maximum ${f.required} % (${law}).` });
-          else messages.push({ message: `Garage: ${{ spotLength: 'spot length', spotWidth: 'spot width', aisleWidth: 'aisle width' }[f.id]} ${Math.round(f.value * 100) / 100} m is below the minimum ${f.required} m (${law}).` });
-        }
-      }
+      if (garageJobSink) garageJobSink.push(job);
+      else finishGarage(job, c.buildings, rng, objects, messages);
+      return blocked;
     }
     if (wantGarage && rootsInside > 0) messages.push({ message: `Parking: the underground garage may reach under the root zone of ${rootsInside} protected tree(s); please check.` });
     messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
@@ -1941,6 +2026,20 @@ function solitaireZone(c: {
 
 /** /compute/generate-on-parcel */
 export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
+  // Tiefgarage als eigener Schritt (22.11.2026): Aufträge sammeln statt planen, die App ruft danach planDeferredGarage
+  if (!req.deferGarage) return generateOnParcelInner(req);
+  const jobs: GarageJob[] = [];
+  const prev = garageJobSink;
+  garageJobSink = jobs;
+  try {
+    const r = generateOnParcelInner(req);
+    return jobs.length ? { ...r, garageJobs: jobs } : r;
+  } finally {
+    garageJobSink = prev;
+  }
+}
+
+function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const zone = req.generativeZone;
   if (!zone?.footprint?.polygon || zone.footprint.polygon.length < 3) {
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };

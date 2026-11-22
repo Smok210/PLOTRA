@@ -1,6 +1,8 @@
 export * from './types.js';
 export {
   generateOnParcel,
+  planDeferredGarage,
+  type GarageJob,
   regenerateBuilding,
   generateOnBlock,
   createDetailedBuilding,

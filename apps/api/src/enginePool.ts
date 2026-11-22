@@ -20,6 +20,7 @@ import { Worker } from 'node:worker_threads';
 /** Funktionen, die im Pool laufen (rechenintensiv, Argumente und Ergebnis sind reine Daten) */
 export const POOLED = [
   'generateOnParcel',
+  'planDeferredGarage',
   'regenerateBuilding',
   'generateOnBlock',
   'createDetailedBuilding',

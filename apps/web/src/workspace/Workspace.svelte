@@ -502,6 +502,8 @@
         {/if}
         {#if ws.computing === 'generate'}
           <div class="computing" role="status"><Spinner size={20} /> {t('Generating buildings…')}</div>
+        {:else if Object.keys(ws.garagePending).length}
+          <div class="computing" role="status"><Spinner size={20} /> {t('Planning the underground garage…')}</div>
         {/if}
       </main>
     </div>

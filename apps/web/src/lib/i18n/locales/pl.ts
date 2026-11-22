@@ -1348,6 +1348,8 @@ const dict: Record<string, string> = {
   "Generate type plans": "Generuj rzuty typowe",
   "Generated (wooded area)": "Wygenerowane (teren zalesiony)",
   "Generating buildings…": "Generowanie budynków…",
+  "Planning the underground garage…": "Planowanie garażu podziemnego…",
+  "The underground garage could not be planned.": "Nie udało się zaplanować garażu podziemnego.",
   "Generating will replace all existing buildings on this zone.": "Generowanie zastąpi wszystkie istniejące budynki w tej strefie.",
   "Generation mode": "Tryb generowania",
   "Generative settings": "Ustawienia generatywne",

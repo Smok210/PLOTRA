@@ -448,6 +448,8 @@ export interface GenerateOnParcelRequest {
   contextBuildings?: { id: string; polygon: V2[]; height: number }[];
   /** Bestandsbäume (Szenariokoordinaten): Kronendurchmesser bzw. Höhe; Quelle 'fill' (geschätzter Füllwald) wird nicht geschützt */
   contextTrees?: { id?: string; position: V2; height?: number; crownDiameter?: number; source?: string }[];
+  /** Tiefgarage nicht planen, sondern als Auftrag zurückgeben (ComputeResult.garageJobs → planDeferredGarage) – die App zeigt die Gebäude sofort */
+  deferGarage?: boolean;
 }
 
 export interface ComputeMessage {
@@ -461,6 +463,8 @@ export interface ComputeResult {
   success: boolean;
   /** bewertete Alternativen, die nicht übernommen wurden (Regel UMW-L12: Laubengang an der Lärmseite, noiseAlternative.ts) */
   alternatives?: NoiseAlternative[];
+  /** mit `deferGarage`: Tiefgaragen, die noch zu planen sind (planDeferredGarage; reine Daten, generate.ts GarageJob) */
+  garageJobs?: unknown[];
 }
 
 export interface BlockPlanGenerationParams {

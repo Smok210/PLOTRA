@@ -86,6 +86,18 @@ export function computeRouter(ctx: Ctx): Router {
     );
   });
 
+  // Tiefgarage nach dem Generieren (22.11.2026): generate-on-parcel mit `deferGarage` liefert die Gebäude sofort und Garagenaufträge;
+  // die App schickt sie mit den Objekten der Zone hierher (Rechenpool) und setzt die Garage danach ein
+  r.post('/compute/plan-garage/:evaluationId', async (req, res) => {
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    projectAccess(req, ev.project_id);
+    const body = parse(z.object({ garageJobs: z.array(obj).max(50), plotraObjects: z.array(obj).max(1000) }), req.body);
+    const engine = await engineOrFail();
+    const plan = fn(engine, 'planDeferredGarage');
+    await run(res, () => plan(body), normalizeComputeResult);
+  });
+
   // Abstandsflächen check of a scenario (§ 6 MBO, gleichlautend § 6 SächsBO und Art. 6 BayBO: 0,4 H, mindestens 3 m), see packages/engine/src/abstand.ts
   r.post('/compute/setback-check', async (req, res) => {
     const body = parse(z.object({ plotraObjects: z.array(obj).max(1000), rules: obj.optional(), context: z.array(obj).max(5000).optional() }), req.body);
