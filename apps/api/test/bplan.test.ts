@@ -242,7 +242,7 @@ describe('Plan vom Amt: DiPlanPortal (München)', () => {
     let calls = 0;
     const down = (async () => (calls++, new Response('', { status: 503 }))) as unknown as typeof fetch;
     await expect(planDocumentsAt([11.5725, 48.1355], down)).rejects.toThrow();
-    expect(await planDocumentsAt([6.96, 50.94], down)).toEqual([]);
+    expect(await planDocumentsAt([13.74, 51.05], down)).toEqual([]); // Dresden: kein Dienst mit Unterlagen
     expect(calls).toBe(1);
   });
 });
@@ -311,6 +311,28 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(fr.map((d) => [d.id, d.part, d.kind])).toEqual([['fr:1-037:plan', 'drawing', 'bplan'], ['fr:1-037:text', 'text', 'bplan'], ['fr:1-001:plan', 'drawing', 'older']]);
     const hro = await planDocumentsAt([12.02045, 54.16768], answer({ features: [{ properties: { nummer: '01.GOLF.145_1', bezeichnung: 'Golfplatz, 1. Änderung', inkrafttretensdatum: '2006-11-29', downloads: 'https://bauleitplaene-mv.de/download/QBP_145.pdf;https://bauleitplaene-mv.de/download/01_GOLF_145_1AE-begr-355371.pdf' } }, { properties: { nummer: '01.GOLF.145_2', bezeichnung: 'nur Begründung', inkrafttretensdatum: '2012-12-12', downloads: 'https://bauleitplaene-mv.de/download/01_GOLF_145_2AE-begr-831673.pdf' } }] }));
     expect(hro.map((d) => [d.id, d.name, d.date])).toEqual([['hro:01.GOLF.145_1:0', '01.GOLF.145_1 Golfplatz, 1. Änderung', '29.11.2006']]);
+  });
+
+  it('NRW: nur Bebauungspläne in Kraft mit direktem PDF bei der Gemeinde', async () => {
+    const base = { 'planTypeName.code': 1000, 'processStepGeneral.code': 4000, kommune: 'Köln', gkz: '05315000' };
+    let asked = '';
+    const fake = (async (url: string) => {
+      asked = url;
+      return new Response(
+        JSON.stringify({
+          features: [
+            { properties: { ...base, nr: '67452.14.000.00', officialTitle: 'Groß St. Martin', validFrom: '2005-07-20', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/bplan-public/67452.14.000.00.pdf' } },
+            { properties: { ...base, kommune: 'Nottuln', gkz: '05558036', nr: '12', officialTitle: 'Seite des Dienstleisters', validFrom: '2001-01-01', officialDocument: 'https://www.o-sp.de/nottuln/plan?pid=74181' } },
+            { properties: { ...base, 'processStepGeneral.code': 2000, nr: '9', officialTitle: 'Im Verfahren', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/bplan-public/9.pdf' } },
+            { properties: { ...base, 'planTypeName.code': 2000, nr: 'F1', officialTitle: 'Flächennutzungsplan', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/f1.pdf' } },
+          ],
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([6.9603, 50.9375], fake);
+    expect(asked).toContain('ogc-api.nrw.de');
+    expect(asked).toContain('planTypeName.code=1000&processStepGeneral.code=4000');
+    expect(docs.map((d) => [d.id, d.name, d.date, d.attribution])).toEqual([['nw:05315000:67452.14.000.00', 'Köln – 67452.14.000.00 Groß St. Martin', '20.07.2005', 'Köln, Bauleitplanung NRW']]);
   });
 
   it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {

@@ -236,6 +236,47 @@ const rostock: PlanProvider = {
   },
 };
 
+/* ---------------- Nordrhein-Westfalen: Landesdatensatz der Kommunen (OGC-API), Feld `officialDocument` ---------------- */
+// Dok. 75 §16.7: 66.782 Pläne aus 284 Gemeinden, Verweis bei 99,8 %. Angeboten wird, was direkt auf ein PDF bei der Gemeinde
+// zeigt (rund 27 %, u. a. Köln, Hagen, Mülheim, Kreis Borken). Seiten von O-SP, KRZN, Dortmund, Essen und der StädteRegion Aachen
+// brauchen je einen eigenen Zwischenschritt und fehlen noch. Rechner laut Auszählung des Datensatzes vom 22.11.2026.
+
+const NW_API = 'https://ogc-api.nrw.de/inspire-lu-bplan/v1/collections/spatialplan/items';
+// prettier-ignore
+const NW_HOSTS = [
+  'bplan.kartenportal.org', 'gdi.minden-luebbecke.de', 'gemeinde-lippetal.de', 'geo.castrop-rauxel.de', 'geo.stadt-muenster.de', 'geodata.gelsenkirchen.de', 'geodaten.herne.de',
+  'geodaten.muelheim-ruhr.de', 'geoinfo.badoeynhausen.de', 'geoportal.bergischgladbach.de', 'geoportal.detmold.de', 'geoportal.dorsten.de', 'geoportal.kreis-herford.de',
+  'geoportal.kreislippe.de', 'geoportal.moenchengladbach.de', 'geoportal.monheim.de', 'geoportal.stadt-koeln.de', 'geoportal.troisdorf.de', 'geoportal.wesel.de', 'geoportal2.duisburg.de',
+  'geoweb1.digistadtdo.de', 'gis.bottrop.de', 'gis.hochsauerlandkreis.de', 'gis.kreis-soest.de', 'gis02.soest.de', 'maps.kreis-borken.de', 'rathaus.bad-sassendorf.de', 'rbk5.rbkdv.de',
+  'rio.obk.de', 'service.luebbecke.de', 'stadtplan.hagen.de', 'verwaltung.stadt-hagen.net', 'warstein-maps.de', 'webgis.kommunale.it', 'www.borchen.de', 'www.burscheid.de', 'www.dahlem.de',
+  'www.ennepetal.de', 'www.espelkamp.de', 'www.gemeinde-ense.de', 'www.gummersbach.de', 'www.haan.de', 'www.hemer.de', 'www.herten.de', 'www.kuerten.de', 'www.lage.de',
+  'www.leichlingen.de', 'www.lippetal.de', 'www.luebbecke.de', 'www.marsberg.de', 'www.menden.de', 'www.meschede.de', 'www.much.de', 'www.odenthal.de', 'www.oerlinghausen.de',
+  'www.olfen.de', 'www.overath.de', 'www.petershagen.de', 'www.portawestfalica.de', 'www.preussischoldendorf.de', 'www.roesrath.de', 'www.ruethen.de', 'www.schieder-schwalenberg.de',
+  'www.schwelm.de', 'www.schwerte.de', 'www.selm.de', 'www.soest.de', 'www.stemwede.de', 'www.welver.de', 'www.wenden.de', 'www.werdohl.de', 'www.wermelskirchen.de', 'xplanung.aachen.de',
+] as const;
+
+const nrw: PlanProvider = {
+  id: 'nw',
+  bounds: [5.86, 50.32, 9.46, 52.53],
+  hosts: NW_HOSTS,
+  async documentsAt(at, fetch, timeoutMs) {
+    const e = 0.00002;
+    // nur Bebauungspläne (1000) in Kraft (4000)
+    const rows = (await getJson(fetch, `${NW_API}?f=json&bbox=${at[0] - e},${at[1] - e},${at[0] + e},${at[1] + e}&limit=20&skipGeometry=true&planTypeName.code=1000&processStepGeneral.code=4000`, timeoutMs)).features ?? [];
+    const out: PlanDocument[] = [];
+    for (const f of rows) {
+      const p = f.properties ?? {};
+      const no = str(p, 'nr');
+      const gkz = str(p, 'gkz');
+      if (!no || !gkz || Number(p['planTypeName.code']) !== 1000 || Number(p['processStepGeneral.code']) !== 4000) continue;
+      const town = str(p, 'kommune');
+      const plan = [town, `${no} ${str(p, 'officialTitle')}`.trim()].filter(Boolean).join(' – ');
+      out.push({ id: `nw:${gkz}:${no}`.slice(0, 200), name: plan.slice(0, 110), plan, part: 'drawing', date: day(str(p, 'validFrom')), kind: 'bplan', source: 'Bebauungspläne Nordrhein-Westfalen', attribution: town ? `${town}, Bauleitplanung NRW` : 'Kommunen in NRW, Bauleitplanung NRW', license: DL_BY, url: str(p, 'officialDocument') });
+    }
+    return out;
+  },
+};
+
 /* ---------------- DiPlan-Portal (Bund/Länder): offene Schnittstelle, Unterlagen je Gemeinde ---------------- */
 // Stand 22.11.2026 (Dok. 75 §16.1): PDF mit Planteil und Satzungstext führt praktisch nur München (rund 1.700 Pläne);
 // die übrigen bayerischen Gemeinden liefern den Umriss, selten ein XPlanung-Archiv. Abgefragt wird deshalb nur in Bayern.
@@ -348,7 +389,7 @@ const diplan: PlanProvider = {
   },
 };
 
-export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, diplan];
+export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, nrw, diplan];
 
 const hostOk = (host: string, hosts: PlanProvider['hosts']): boolean => hosts.some((h) => (typeof h === 'string' ? h === host : h.test(host)));
 
