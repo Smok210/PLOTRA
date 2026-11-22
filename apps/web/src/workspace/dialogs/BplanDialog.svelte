@@ -14,6 +14,10 @@
   import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
   import { consentDeadline } from '../../lib/workspace/bplanScenario';
+  import { sheetPlacement } from '../../lib/workspace/bplanGeoref';
+  import { createImageOverlay } from '../../lib/scene/layers/imageOverlays';
+  import { miscApi } from '../../lib/api/endpoints';
+  import { notify } from '../../lib/stores/ui';
   import { intlLocale } from '../../lib/i18n/index.svelte';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -176,6 +180,34 @@
     }
   }
 
+  /**
+   * Planzeichnung lagerichtig unter den Entwurf legen (Dok. 75 §5.4): als Referenzbild der Variante, halb durchsichtig und
+   * gesperrt. Die Lage stammt aus der Einpassung; der Nutzer kann das Bild entsperren und nachrücken.
+   */
+  let underlaying = $state(false);
+  const georefFile = $derived(georef ? files.find((f) => f.fileId === georef?.fileId) : undefined);
+  async function underlay() {
+    const g = georef;
+    const f = georefFile;
+    if (!g || !f || underlaying || ro) return;
+    underlaying = true;
+    try {
+      const ref = (await miscApi.createReference({ projectId: ws.projectId, fileId: g.fileId, originalFileName: f.name, name: planName.trim() || f.name, type: f.type === 'image' ? 'image' : 'pdf', pageNumber: g.page })) as { _id: string; imageUrl: string; name: string; stackIndex: number };
+      const pl = sheetPlacement(g, ws.referencePoint);
+      const obj = await createImageOverlay(ref, pl.center, Math.max(pl.width, pl.height));
+      obj.transformation.rotation = pl.rotation;
+      obj.properties.opacity = 0.6;
+      obj.properties.isLocked = true;
+      ws.add([obj]);
+      ws.referenceSync?.placed(obj);
+      notify.success(t('The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.'));
+    } catch {
+      notify.error(t('The plan drawing could not be placed.'));
+    } finally {
+      underlaying = false;
+    }
+  }
+
   /** Grenzen wie auf dem Server (routes/bplan.ts) */
   const RANGE: Record<NumKey, [number, number, boolean]> = {
     grz: [0, 1, false],
@@ -304,6 +336,12 @@
         <div class="read">
           <Button size="small" variant="secondary" icon="bot" loading={reading} disabled={reading || uploading} onclick={readPlan}>{t('Read provisions from the plan')}</Button>
           <span class="note">{reading ? t('Claude is reading the plan – this can take a minute or two.') : t('The documents are sent to Claude (Anthropic) for this. You check every value.')}</span>
+        </div>
+      {/if}
+      {#if georef && georefFile && !ro}
+        <div class="read">
+          <Button size="small" variant="secondary" icon="layers" loading={underlaying} disabled={underlaying} onclick={underlay}>{t('Place plan drawing under the design')}</Button>
+          <span class="note">{t('Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.', { s: georef.scale })}</span>
         </div>
       {/if}
       {#if readNote}

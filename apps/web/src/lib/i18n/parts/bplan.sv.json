@@ -169,5 +169,9 @@
   "Two copies of this variant, 1 credit each.": "Två kopior av denna variant, 1 kredit vardera.",
   "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} ligger närmast tomten ({n} m) och är förvalt.",
   "{zone} lies on the plot and is preselected.": "{zone} ligger på tomten och är förvalt.",
-  "Another zone is similarly close – please check the choice.": "Ett annat område ligger ungefär lika nära – kontrollera valet."
+  "Another zone is similarly close – please check the choice.": "Ett annat område ligger ungefär lika nära – kontrollera valet.",
+  "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Plankartan ligger nu under förslaget. Lås upp den under ”Lager” för att justera.",
+  "The plan drawing could not be placed.": "Plankartan kunde inte placeras.",
+  "Place plan drawing under the design": "Lägg plankartan under förslaget",
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Läge bestämt från fastighetsgränserna (skala 1:{s}). Noggrannhet cirka en meter; ingen mätning."
 }

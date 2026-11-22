@@ -169,5 +169,9 @@
   "Two copies of this variant, 1 credit each.": "Twee kopieën van deze variant, elk 1 credit.",
   "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} ligt het dichtst bij het perceel ({n} m) en is voorgeselecteerd.",
   "{zone} lies on the plot and is preselected.": "{zone} ligt op het perceel en is voorgeselecteerd.",
-  "Another zone is similarly close – please check the choice.": "Een andere zone ligt ongeveer even dichtbij – controleer de keuze."
+  "Another zone is similarly close – please check the choice.": "Een andere zone ligt ongeveer even dichtbij – controleer de keuze.",
+  "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "De plankaart ligt nu onder het ontwerp. Ontgrendel hem onder ‘Lagen’ om bij te stellen.",
+  "The plan drawing could not be placed.": "De plankaart kon niet worden geplaatst.",
+  "Place plan drawing under the design": "Plankaart onder het ontwerp leggen",
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Ligging bepaald uit de perceelsgrenzen (schaal 1:{s}). Nauwkeurigheid ongeveer een meter; geen meting."
 }

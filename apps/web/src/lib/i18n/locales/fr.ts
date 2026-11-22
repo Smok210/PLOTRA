@@ -3846,5 +3846,9 @@ const dict: Record<string, string> = {
   "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} est la plus proche de la parcelle ({n} m) et est présélectionnée.",
   "{zone} lies on the plot and is preselected.": "{zone} se trouve sur la parcelle et est présélectionnée.",
   "Another zone is similarly close – please check the choice.": "Une autre zone est à une distance similaire – veuillez vérifier le choix.",
+  "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Le plan est maintenant sous le projet. Déverrouillez-le dans « Calques » pour l’ajuster.",
+  "The plan drawing could not be placed.": "Le plan n’a pas pu être placé.",
+  "Place plan drawing under the design": "Placer le plan sous le projet",
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Position déterminée à partir des limites parcellaires (échelle 1:{s}). Précision d’environ un mètre ; pas un levé.",
 };
 export default dict;

@@ -3497,5 +3497,9 @@
  "Two copies of this variant, 1 credit each.",
  "{zone} lies closest to the plot ({n} m) and is preselected.",
  "{zone} lies on the plot and is preselected.",
- "Another zone is similarly close – please check the choice."
+ "Another zone is similarly close – please check the choice.",
+ "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.",
+ "The plan drawing could not be placed.",
+ "Place plan drawing under the design",
+ "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey."
 ]

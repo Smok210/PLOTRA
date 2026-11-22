@@ -169,5 +169,9 @@
   "Two copies of this variant, 1 credit each.": "Zwei Kopien dieser Variante, je 1 Credit.",
   "{zone} lies closest to the plot ({n} m) and is preselected.": "{zone} liegt dem Grundstück am nächsten ({n} m) und ist vorgewählt.",
   "{zone} lies on the plot and is preselected.": "{zone} liegt auf dem Grundstück und ist vorgewählt.",
-  "Another zone is similarly close – please check the choice.": "Ein weiteres Baugebiet liegt ähnlich nah – bitte die Wahl prüfen."
+  "Another zone is similarly close – please check the choice.": "Ein weiteres Baugebiet liegt ähnlich nah – bitte die Wahl prüfen.",
+  "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Die Planzeichnung liegt jetzt unter dem Entwurf. Zum Nachrücken unter „Ebenen“ entsperren.",
+  "The plan drawing could not be placed.": "Die Planzeichnung konnte nicht unterlegt werden.",
+  "Place plan drawing under the design": "Planzeichnung unter den Entwurf legen",
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Lage aus den Flurstücksgrenzen ermittelt (Maßstab 1:{s}). Genauigkeit etwa ein Meter; keine Vermessung."
 }
