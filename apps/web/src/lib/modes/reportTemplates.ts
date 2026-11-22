@@ -10,7 +10,7 @@ import type { MapReportSheet } from '../workspace/siteMapReport';
 import { DEFAULT_MODE, isWorkMode, type WorkMode } from './presets';
 
 /** Blätter mit eigenem Schalter (Folgeblätter wie suit-location gehören zu ihrem Elternblatt) */
-export type TemplateSheetKey = 'site' | 'location' | 'suitability' | 'suit-annex' | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density';
+export type TemplateSheetKey = 'site' | 'location' | 'suitability' | 'suit-annex' | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density' | 'bplan';
 /** Eintrag der Vorlage: ein festes Blatt oder ein Planblatt des Standort-Tools */
 export type TemplateEntry = { key: TemplateSheetKey } | { map: MapReportSheet };
 
@@ -37,7 +37,7 @@ export const REPORT_TEMPLATES: Record<WorkMode, ReportTemplate> = {
     sections: () => [t('Overview'), t('Location'), t('Suitability'), t('Proposed development'), t('Key figures')],
     // Übersicht/Grundstückspotenzial · Lage (Erreichbarkeit zu Fuß) · Eignung (Übersicht, Lage und Umwelt, Risiken/Recht/Markt) ·
     // Bebauungsvorschlag (Visualisierung) · Kennzahlen (Flächen und Wohnungen)
-    entries: [{ key: 'site' }, mapSheet('reach'), { key: 'suitability' }, { key: 'view' }, { key: 'areas' }],
+    entries: [{ key: 'site' }, mapSheet('reach'), { key: 'suitability' }, { key: 'view' }, { key: 'bplan' }, { key: 'areas' }],
   },
   design: {
     id: 'feasibility',

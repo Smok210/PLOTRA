@@ -78,6 +78,15 @@ describe('Bebauungsplan-Steckbrief', () => {
     await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone, zone], files: [] }).expect(400);
   });
 
+  it('Zustimmung der Gemeinde: Datum, Tage, Bedingungen', async () => {
+    const put = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [], consent: { requestedAt: '2026-11-24', participationDays: 14, conditions: '30 % gefördert' } }).expect(200);
+    expect(put.body.record.consent).toEqual({ requestedAt: '2026-11-24', participationDays: 14, conditions: '30 % gefördert' });
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [], consent: { requestedAt: '24.11.2026' } }).expect(400);
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [], consent: { participationDays: 60 } }).expect(400);
+    const none = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [], consent: {} }).expect(200);
+    expect(none.body.record.consent).toBeUndefined();
+  });
+
   it('Mindestgeschosse nur bei Mindest- und Höchstmaß', async () => {
     const put = await request(app)
       .put(`/api/bplan/${projectId}`)

@@ -70,6 +70,16 @@ export interface BplanFile {
   type?: 'pdf' | 'image';
 }
 
+/** Zustimmung der Gemeinde nach § 36a BauGB (Dok. 75 §4.5): Eingang des Ersuchens und Verlauf, für den Fristenrechner */
+export interface BplanConsent {
+  /** Eingang des Ersuchens bei der Gemeinde (JJJJ-MM-TT) */
+  requestedAt?: string;
+  /** Dauer einer Öffentlichkeitsbeteiligung in Tagen (0–31); verlängert die Frist */
+  participationDays?: number;
+  /** Bedingungen bzw. Anforderungen der Gemeinde in Stichworten */
+  conditions?: string;
+}
+
 export interface BplanRecord {
   /** Plan laut Dienst bzw. Eingabe, z. B. „Dresden-Seidnitz/Tolkewitz Nr. 3038“ */
   planName?: string;
@@ -82,6 +92,7 @@ export interface BplanRecord {
   /** das für das Grundstück maßgebliche Baugebiet (BplanZone.id) */
   activeZoneId?: string;
   files: BplanFile[];
+  consent?: BplanConsent;
   updatedAt?: string;
 }
 

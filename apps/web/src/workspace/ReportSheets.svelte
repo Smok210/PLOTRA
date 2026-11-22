@@ -49,6 +49,13 @@
   import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
   import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
   import { openSpaceArea } from '@plotra/engine/siteFigures';
+  import BplanReportBody from './BplanReportBody.svelte';
+  import BplanReportExtra from './BplanReportExtra.svelte';
+  import { roman } from '../lib/workspace/bplanForm';
+  import { bplan } from '../lib/workspace/bplan.svelte';
+  import { compareSurroundings, compareZone, surroundingsOf } from '../lib/workspace/bplanCompare';
+  import { designFigures } from '../lib/workspace/bplanDesign';
+  import { bplanHeadline, concernHeadline, concerns, neighbourHeadline } from '../lib/workspace/bplanSheet';
   import { BAUNVO_17, DENSITY_BANDS, SCALE_MAX, bandLabel, densityBand, densityFigures, densityHeadline, fitsBaugebiet, scalePos, suitabilityValue } from '../lib/workspace/densitySheet';
 
   interface Props {
@@ -169,7 +176,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density';
+  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -381,6 +388,17 @@
     })
   );
   const densHead = $derived(densityHeadline(dens));
+  // Vorhaben und Abweichungen (Dok. 75 §4.4): maßgebliches Baugebiet, sonst Rahmen der Umgebung (§ 34)
+  $effect(() => {
+    if (open && ws.projectId) bplan.open(ws.projectId);
+  });
+  const bpDesign = $derived(designFigures(ws.stats, ws.objects));
+  const bpAround = $derived(!bplan.activeZone && siteMap.projectId === ws.projectId && siteMap.map ? surroundingsOf(siteMap.map.base) : null);
+  const bpRows = $derived(bplan.activeZone ? compareZone(bplan.activeZone, bpDesign) : bpAround?.count ? compareSurroundings(bpAround, bpDesign) : []);
+  const bpHead = $derived(bplanHeadline(bplan.activeZone ? 'plan' : 'surroundings', bpRows, bplan.activeZone?.name));
+  // Blätter „Nachbarschaft“ und „Belange“: Umgebung auch dann, wenn ein Baugebiet gilt
+  const bpNeighbours = $derived(siteMap.projectId === ws.projectId && siteMap.map ? surroundingsOf(siteMap.map.base) : null);
+  const bpNbHead = $derived(neighbourHeadline(bpNeighbours?.levels ?? [], bpDesign.storeysMax, roman));
   const densBand = $derived(densityBand(dens.unitsPerHa));
   const densFit = $derived(fitsBaugebiet(dens.grz, dens.gfz));
   /** Umfeldwert fehlt: noch in Arbeit oder keine Daten */
@@ -407,7 +425,11 @@
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
-    { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined }
+    { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined },
+    // Entscheidungsvorlage, Blatt 1 (Dok. 75 §4.4): Festsetzungen bzw. Rahmen der Umgebung gegen den Entwurf
+    { key: 'bplan', icon: 'ruler', title: t('Project and deviations'), available: bpRows.length > 0 },
+    { key: 'bplan-neighbours', icon: 'building', title: t('Neighbourhood'), available: bpRows.length > 0, parent: 'bplan' },
+    { key: 'bplan-concerns', icon: 'chart', title: t('Public concerns'), available: bpRows.length > 0, parent: 'bplan' }
   ]);
   const siteMapReady = $derived(!!siteMap.map && siteMap.projectId === ws.projectId);
 
@@ -450,6 +472,33 @@
   /** nächstes Ziel zu Fuß entlang des Wegenetzes je Kategorie aus dem Analyseplan (Steckbrief), falls berechnet –
    *  Name und Entfernung stammen dann vom selben Ziel (nicht der Name des luftliniennächsten Ziels) */
   const walkByCategory = $derived(networkNearest(siteMapReady ? siteMap.map : null, 'walk'));
+  /** kürzester Fußweg zu einer Haltestelle (Straßenbahn, Bus, Bahn) */
+  const bpStop = $derived.by(() => {
+    const l = (['tram', 'bus', 'rail'] as const).map((c) => walkByCategory.get(c)?.route.length).filter((v): v is number => v !== undefined);
+    return l.length ? Math.min(...l) : undefined;
+  });
+  const bpFamily = $derived.by(() => {
+    const by = Q.unitsByType ?? {};
+    const all = Object.values(by).reduce((a, b) => a + b, 0);
+    // Wohnungstypen zählen Schlafzimmer (Studio, 1-bed … 4-bed): drei und mehr Zimmer = ab „2-bed“
+    const fam = Object.entries(by).reduce((a, [k, v]) => a + ((parseInt(k, 10) || 0) >= 2 ? v : 0), 0);
+    return all ? fam / all : undefined;
+  });
+  const bpConcerns = $derived(
+    concerns({
+      noiseLden: dens.noiseLden,
+      noiseBelow: dens.noiseBelow,
+      transitPerHour: dens.transitPerHour,
+      school: walkByCategory.get('primary_school')?.route.length,
+      kita: walkByCategory.get('kita')?.route.length,
+      supermarket: walkByCategory.get('supermarket')?.route.length,
+      stop: bpStop,
+      units: Q.numberOfUnits,
+      familyShare: bpFamily,
+      parking: { spots: parking.spots, required: parking.required }
+    })
+  );
+  const bpCnHead = $derived(concernHeadline(bpConcerns));
   /** Zeile „Ziel“ / „Entfernung“: Netzroute, sonst Luftlinie der Standortanalyse */
   function nearestRow(tp: { category: PoiCategory; nearest?: { name?: string; distance: number } }): { name?: string; value: string } {
     const w = walkByCategory.get(tp.category);
@@ -789,7 +838,7 @@
               </article>
             {:else}
             <article class="page" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1395,6 +1444,12 @@
                     </p>
                   </section>
                 </div>
+              {:else if pg.key === 'bplan'}
+                <div class="p-body"><BplanReportBody rows={bpRows} around={bpAround} /></div>
+              {:else if pg.key === 'bplan-neighbours'}
+                <div class="p-body"><BplanReportExtra kind="neighbours" around={bpNeighbours} designStoreys={bpDesign.storeysMax} designHeight={bpDesign.heightMax} setbackLine={sbHead} /></div>
+              {:else if pg.key === 'bplan-concerns'}
+                <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
               {:else if pg.key === 'env' && envBuilding}
                 <div class="p-body env" data-testid="report-environment">
                   <section class="env-main">

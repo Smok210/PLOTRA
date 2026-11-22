@@ -31,6 +31,12 @@
   import { modePreset } from '../../lib/modes/presets';
   import { DENSITY_IDS, DENSITY_SCENARIOS, MIX_PROPOSAL_IDS, applyDensity, applyMixProposal, matchingDensity, matchingMixProposal, type DensityId, type MixProposalId } from '../../lib/modes/generatorPresets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { bplan } from '../../lib/workspace/bplan.svelte';
+  import { useQueryClient } from '@tanstack/svelte-query';
+  import { qk } from '../../lib/query';
+  import { evaluationApi } from '../../lib/api/endpoints';
+  import { hasPlanTargets, planTargets, stanceOf, type PlanStance, type PlanTargets } from '../../lib/workspace/bplanScenario';
+  import { roman } from '../../lib/workspace/bplanForm';
   import { currentVariantIndex, formatFar, shapeSummary } from '../../lib/workspace/variantHistory';
 
   let { zone }: { zone: ZoneObject } = $props();
@@ -64,6 +70,73 @@
     inputs = applyDensity(inputs, id);
   }
   const presetTag = $derived(genPreset === 'yield' && mixPick ? `mix:${mixPick}` : genPreset === 'density' && densityPick ? `density:${densityPick}` : undefined);
+
+  // Dok. 75 Stufe 3: Festsetzungen des maßgeblichen Baugebiets als Vorgabe – einhalten, ein Geschoss mehr, eigene Ziele.
+  // Der Schalter setzt nur Ziel-GFZ, Geschosse und Höhe; „frei“ stellt die Ziele von vor der Übernahme wieder her.
+  $effect(() => {
+    if (ws.projectId) bplan.open(ws.projectId);
+  });
+  const planZone = $derived(hasPlanTargets(bplan.activeZone) ? bplan.activeZone : null);
+  const planCtx = $derived({ area: polygonArea(footprintPolygon(zone.footprint)), floorHeight: Number(inputs.floorHeight) || 3 });
+  const pickTargets = (i: GenerateOnParcelInputs): PlanTargets => ({ targetFloorAreaRatio: i.targetFloorAreaRatio, averageNumberOfFloorsMin: i.averageNumberOfFloorsMin, averageNumberOfFloorsMax: i.averageNumberOfFloorsMax, maxHeight: i.maxHeight });
+  const planStance = $derived<PlanStance>(planZone ? stanceOf(planZone, pickTargets(inputs), planCtx) : 'free');
+  let ownTargets: PlanTargets | null = null;
+  function pickStance(st: PlanStance) {
+    if (!planZone || st === planStance || ws.readOnly) return;
+    if (planStance === 'free') ownTargets = pickTargets(inputs);
+    if (st === 'free') {
+      if (ownTargets) inputs = { ...inputs, ...ownTargets };
+      return;
+    }
+    inputs = { ...inputs, ...planTargets(planZone, ownTargets ?? pickTargets(inputs), st, planCtx) };
+  }
+  /**
+   * Szenarien als Varianten (Dok. 75 §4.3): „Plan eingehalten“ und „Ein Geschoss mehr“ werden nacheinander generiert und je als
+   * Kopie der Variante abgelegt (vorhandener Weg „Variante kopieren“, ein Credit je Kopie). Danach steht die offene Variante
+   * wieder so da wie vorher – sie ist das dritte Szenario mit den eigenen Zielen.
+   */
+  const queryClient = useQueryClient();
+  let scenarioStep = $state<PlanStance | null>(null);
+  async function scenarioVariants() {
+    if (!planZone || scenarioStep || ws.readOnly || ws.computing) return;
+    const own = $state.snapshot(inputs) as GenerateOnParcelInputs;
+    // erst die Straßenkanten der Zone bestimmen (das ändert die Zone), dann den Stand festhalten, auf den zurückgesetzt wird
+    const z = own.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
+    const before = $state.snapshot(ws.objects) as typeof ws.objects;
+    // an der Variante gespeicherte Ziele (Kennzahlen, Abstandsflächen, Projektübersicht lesen sie): nach dem Lauf unverändert
+    const saved = $state.snapshot(ws.generatorTargets?.zones?.[zone.id]) as { inputs: GenerateOnParcelInputs; preset?: string } | undefined;
+    const names: Record<Exclude<PlanStance, 'free'>, string> = { conform: t('Plan kept'), plus: t('One storey more') };
+    let made = 0;
+    try {
+      for (const st of ['conform', 'plus'] as const) {
+        scenarioStep = st;
+        const snap = { ...own, ...planTargets(planZone, pickTargets(own), st, planCtx), plannedParking: parkingMode !== 'courtyard', ...officeDepths() };
+        if (!(await ws.generateOnParcel(z, snap, `bplan:${st}`))) break;
+        // die Tiefgarage kommt nach den Gebäuden: abwarten, damit die Kopie sie enthält (höchstens 90 s)
+        for (let i = 0; i < 180 && ws.garagePending[zone.id] !== undefined; i++) await new Promise((r) => setTimeout(r, 500));
+        const copy = await ws.duplicate();
+        if (!copy?._id) break;
+        await evaluationApi.rename(copy._id, `${names[st]} · ${planZone.name}`).catch(() => undefined);
+        made++;
+      }
+    } finally {
+      // offene Variante zurück auf den Stand von vorher (ein Rückgängig-Schritt bleibt) und auf die eigenen Ziele
+      ws.commit(before);
+      inputs = own;
+      // jede Generierung speichert ihre Ziele an der Variante: die vorherigen wieder eintragen (gab es keine, die eigenen)
+      await ws.saveGeneratorTargets(zone.id, saved?.inputs ?? own, saved ? saved.preset : presetTag);
+      scenarioStep = null;
+      await queryClient.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) });
+    }
+    if (made === 2) notify.success(t('Two variants created: “Plan kept” and “One storey more”. Compare them in the variant overview.'));
+    else if (made === 1) notify.info(t('Only one variant could be created.'));
+  }
+  const planLine = $derived.by(() => {
+    const z = planZone;
+    if (!z) return '';
+    const h = z.heightRef === 'nhn' ? undefined : [z.eavesM, z.ridgeM, z.heightM].filter((v): v is number => v !== undefined).sort((a, b) => a - b)[0];
+    return [z.name, z.grz !== undefined ? `GRZ ${formatNumber(z.grz, 2)}` : '', z.gfz !== undefined ? `GFZ ${formatNumber(z.gfz, 2)}` : '', z.storeys !== undefined ? roman(z.storeys) : '', h !== undefined ? `${formatNumber(h, 1)} m` : ''].filter(Boolean).join(' · ');
+  });
 
   // Dok. 74 Stufe 3: Geschosse sind die Eingabe, GRZ das Ergebnis (kein Umschalter mehr); Fachmaße in den Gruppen
   let showSetbackRule = $state(false);
@@ -253,6 +326,27 @@
   <!-- 2 · Ziel: GFZ eingeben, BGF als Ergebnis; Geschosse als ein Bereich (GRZ ist Ergebnis) -->
   <div class="group target">
     <span class="hk-group-title">{t('Target')}</span>
+    {#if planZone}
+      <!-- Festsetzungen als Vorgabe (Dok. 75 §4.2): setzt Ziel-GFZ, Geschosse und Höhe; Abstandsflächen und Stellplätze bleiben, wie sie sind -->
+      <SegmentedControl
+        label={t('Zoning plan')}
+        stretch
+        value={planStance}
+        onchange={(v) => pickStance(v as PlanStance)}
+        options={[
+          { value: 'conform', label: t('Keep to plan') },
+          { value: 'plus', label: t('One more storey') },
+          { value: 'free', label: t('Own targets') }
+        ]}
+      />
+      <p class="hint">{planLine}{#if planStance === 'plus'}{' · '}{t('deviation: exemption needed')}{:else if planStance === 'free'}{' · '}{t('deviations are shown in the statistics')}{/if}</p>
+      {#if !locked}
+        <div class="scen">
+          <Button size="small" variant="ghost" icon="scenarios" loading={!!scenarioStep} disabled={!!scenarioStep || busy} onclick={scenarioVariants}>{t('Create as variants')}</Button>
+          <span class="hint">{scenarioStep === 'conform' ? t('Generating “Plan kept” …') : scenarioStep === 'plus' ? t('Generating “One storey more” …') : t('Two copies of this variant, 1 credit each.')}</span>
+        </div>
+      {/if}
+    {/if}
     <div class="far">
       <label class="far-lbl" for="far-in">{t('FAR')}</label>
       <input id="far-in" class="far-num" inputmode="decimal" value={formatNumber(inputs.targetFloorAreaRatio, 1)} onchange={(e) => setFar(Number(normalizeNumberInput((e.currentTarget as HTMLInputElement).value)))} disabled={locked} />
@@ -848,5 +942,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .scen {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 </style>

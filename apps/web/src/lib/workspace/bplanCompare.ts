@@ -99,6 +99,8 @@ export interface Surroundings {
   opposite: number;
   /** Gebäude mit Geschossangabe und deren Spanne */
   withLevels: number;
+  /** Geschosszahl je Gebäude mit Angabe (für die Verteilung im Blatt „Nachbarschaft“) */
+  levels?: number[];
   storeysMin?: number;
   storeysMax?: number;
   storeysMedian?: number;
@@ -214,6 +216,7 @@ export function surroundingsOf(input: SurroundingsInput): Surroundings | null {
     sameBlock,
     opposite,
     withLevels: levels.length,
+    levels: [...levels].sort((a, b) => a - b),
     ...(levels.length ? { storeysMin: Math.min(...levels), storeysMax: Math.max(...levels), storeysMedian: median(levels) } : {}),
     footprintMin: Math.min(...foot),
     footprintMax: Math.max(...foot),

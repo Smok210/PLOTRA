@@ -13,6 +13,8 @@
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
+  import { consentDeadline } from '../../lib/workspace/bplanScenario';
+  import { intlLocale } from '../../lib/i18n/index.svelte';
   import { t } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
@@ -37,6 +39,12 @@
   let errors = $state<Record<string, string>>({});
   let uploading = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
+  // Stufe 3: Zustimmung der Gemeinde (§ 36a BauGB) – Eingang des Ersuchens, Öffentlichkeitsbeteiligung, Bedingungen
+  let requestedAt = $state('');
+  let participation = $state('');
+  let conditions = $state('');
+  const deadline = $derived(requestedAt ? consentDeadline(requestedAt, Number(participation) || 0) : null);
+  const longDate = (isoDay: string) => new Date(`${isoDay}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   // Stufe 2: Plan lesen lassen, Plan vom Amt holen
   let reading = $state(false);
   let readNote = $state<{ count: number; remarks: string } | null>(null);
@@ -65,6 +73,9 @@
       files = d.files;
       activeId = d.activeZoneId ?? d.zones[0]?.id;
       shownId = activeId;
+      requestedAt = d.consent?.requestedAt ?? '';
+      participation = d.consent?.participationDays ? String(d.consent.participationDays) : '';
+      conditions = d.consent?.conditions ?? '';
       errors = {};
       readNote = null;
       evidence = {};
@@ -195,7 +206,9 @@
       shownId = bad.split('.')[0];
       return null;
     }
-    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files };
+    const days = Math.max(0, Math.min(31, Math.round(Number(participation) || 0)));
+    const consent = { ...(requestedAt ? { requestedAt } : {}), ...(days ? { participationDays: days } : {}), ...(conditions.trim() ? { conditions: conditions.trim() } : {}) };
+    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}) };
   }
 
   async function save(e?: Event) {
@@ -373,6 +386,30 @@
       {/if}
     </section>
 
+    <!-- Zustimmung der Gemeinde: Fristenrechner (Dok. 75 §4.5). Die App rechnet nur die Frist; sie beurteilt nichts. -->
+    <section class="grp">
+      <h4>{t('Consent of the municipality')}<span class="para">§ 36a BauGB</span></h4>
+      <div class="plan-row narrow consent">
+        <TextInput label={t('Request received on')} type="date" bind:value={requestedAt} disabled={ro} />
+        <TextInput label={t('Public participation (days)')} bind:value={participation} disabled={ro} inputmode="numeric" maxlength={2} placeholder="0" />
+        {#if deadline}
+          <p class="deadline" class:over={deadline.daysLeft < 0} role="status">
+            <strong>{longDate(deadline.end)}</strong>
+            <span>{deadline.daysLeft < 0 ? t('Deadline passed {n} days ago – consent is deemed granted unless it was refused.', { n: -deadline.daysLeft }) : t('{n} days left. Without a refusal by then, consent is deemed granted.', { n: deadline.daysLeft })}</span>
+          </p>
+        {:else}
+          <p class="note">{t('Three months from receipt of the request; a public participation extends the period by its duration.')}</p>
+        {/if}
+      </div>
+      {#if requestedAt}
+        <div class="note-field">
+          <label class="label" for="bp-cond">{t('Conditions of the municipality')}</label>
+          <textarea id="bp-cond" class="control" rows="2" maxlength={BPLAN_LIMITS.note} disabled={ro} placeholder={t('For example a share of subsidised housing')} bind:value={conditions}></textarea>
+        </div>
+        <p class="note">{t('Weekends are taken into account, public holidays are not. The calculation does not replace checking the deadline.')}</p>
+      {/if}
+    </section>
+
     <div class="actions">
       <Button onclick={() => (bplan.dialogOpen = false)}>{ro ? t('Close') : t('Cancel')}</Button>
       {#if !ro}<Button type="submit" variant="primary" loading={bplan.saving}>{t('Save')}</Button>{/if}
@@ -542,6 +579,32 @@
     height: 6px;
     border-radius: 50%;
     background: var(--ui-warn);
+  }
+  .para {
+    font-weight: 400;
+    font-size: 12px;
+    color: var(--tinte-2);
+  }
+  .plan-row.narrow.consent {
+    align-items: start;
+  }
+  .deadline {
+    margin: 0;
+    padding-top: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--tinte-2);
+  }
+  .deadline strong {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .deadline.over strong {
+    color: var(--ui-warn-text);
   }
   .chips {
     display: flex;

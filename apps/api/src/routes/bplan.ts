@@ -82,6 +82,14 @@ const recordSchema = z
     baunvo: text(20).optional(),
     zones: z.array(zoneSchema).max(BPLAN_LIMITS.zones),
     activeZoneId: z.string().max(40).optional(),
+    consent: z
+      .object({
+        requestedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        participationDays: z.number().int().min(0).max(31).optional(),
+        conditions: text(BPLAN_LIMITS.note).optional(),
+      })
+      .strict()
+      .optional(),
     files: z.array(z.object({ fileId: z.string().regex(/^[\w-]{1,64}$/), name: text(200).min(1) }).passthrough()).max(BPLAN_LIMITS.files),
   })
   .strip();
@@ -167,6 +175,7 @@ export function bplanRouter(ctx: Ctx): Router {
       // ohne gültige Wahl gilt das erste Baugebiet
       activeZoneId: body.activeZoneId && ids.has(body.activeZoneId) ? body.activeZoneId : body.zones[0]?.id,
       files: body.files.map((f) => ({ fileId: f.fileId, name: f.name })),
+      consent: body.consent && Object.keys(clean(body.consent)).length ? clean(body.consent) : undefined,
     });
     ctx.db
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
@@ -209,8 +218,8 @@ export function bplanRouter(ctx: Ctx): Router {
     const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
     const hash = sha(Buffer.from(files.map((f) => sha(f.data)).sort().join('|')));
     const key = `${READ_REVISION}:${readerOverride ? 'test' : ctx.cfg.bplanModel}:${hash}`;
-    let seq = 0;
-    const idOf = () => `r${Date.now().toString(36)}${(seq++).toString(36)}`;
+    // zufällig: zwei Lesungen im selben Augenblick dürfen nie dieselbe Kennung vergeben
+    const idOf = () => `r${randomToken(9).replace(/[^\w-]/g, '')}`;
     const cached = fromJson<BplanReadResult | null>((ctx.db.prepare('SELECT data FROM bplan_reads WHERE key = ?').get(key) as { data: string } | undefined)?.data, null);
     if (cached) {
       // neue Kennungen: der Vorschlag kann mehrfach in denselben Steckbrief übernommen werden
