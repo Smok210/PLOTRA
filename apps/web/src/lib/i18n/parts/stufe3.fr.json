@@ -1,0 +1,21 @@
+{
+ "Division removed": "Division supprimée",
+ "Building dimensions": "Dimensions",
+ "floor height": "hauteur d’étage",
+ "Set-back, projection, twist": "Retrait, porte-à-faux, rotation",
+ "Varied": "Varié",
+ "Accent": "Accent",
+ "Point house": "Plot",
+ "On the boundary": "En limite",
+ "Arrangement, angle and spot sizes: on the parking area after generating.": "Disposition, angle et dimensions des places : sur l’aire de stationnement après la génération.",
+ "Keep": "Respecter",
+ "Height profile": "Profil des hauteurs",
+ "PLOTRA varies high points and gradients from click to click.": "PLOTRA varie points hauts et gradients d’un clic à l’autre.",
+ "One section at a corner or street rises towards the max. storeys, the others are lowered to keep the floor area.": "Une section en angle ou sur rue monte jusqu’au maximum d’étages, les autres sont abaissées pour garder la surface.",
+ "Storeys rise across the zone; neighbouring sections differ by at most one storey.": "Les étages montent à travers la zone ; les sections voisines diffèrent d’au plus un étage.",
+ "Optimise for": "Optimiser pour",
+ "below 22 m": "sous 22 m",
+ "Stair cores with two to four units each, chosen by depth.": "Cages d’escalier desservant deux à quatre logements, choisies selon la profondeur.",
+ "Depths": "Profondeurs",
+ "Spot sizes": "Dimensions des places"
+}

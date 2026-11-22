@@ -1101,14 +1101,22 @@ export class WorkspaceStore {
     return [...acc].map(([name, v]) => ({ name, percentage: Math.round((10 * v) / weight) / 10 }));
   }
 
-  /** Set the target unit mix of all detailed buildings (statistics panel); recorded for undo, no regeneration. */
+  /**
+   * Set the target unit mix of the scenario: all detailed buildings AND the saved generator targets of every zone –
+   * one target mix for Kennzahlen, optimiser and the next Generate (Dok. 74 §6.3). Recorded for undo, no regeneration.
+   */
   setMixTarget(dist: { name: string; percentage: number }[]) {
     const target = { targetDistribution: dist.map((e) => ({ name: e.name, percentage: Math.max(0, Math.round(e.percentage)) })) };
-    this.commit(
-      this.objects.map((o) =>
-        o.type === 'building' && o.detailing.type === 'detailed' && !o.properties?.isLocked ? ({ ...o, targets: { ...(o.targets ?? {}), targetUnitDistribution: target } } as PlotraObject) : o
-      )
-    );
+    if (this.objects.some((o) => o.type === 'building' && o.detailing.type === 'detailed' && !o.properties?.isLocked))
+      this.commit(
+        this.objects.map((o) =>
+          o.type === 'building' && o.detailing.type === 'detailed' && !o.properties?.isLocked ? ({ ...o, targets: { ...(o.targets ?? {}), targetUnitDistribution: target } } as PlotraObject) : o
+        )
+      );
+    for (const [zoneId, z] of Object.entries(this.generatorTargets?.zones ?? {})) {
+      if (!z?.inputs) continue;
+      void this.saveGeneratorTargets(zoneId, { ...(z.inputs as GenerateOnParcelInputs), targetUnitDistribution: target }, z.preset);
+    }
   }
 
   /** "Optimize unit mix": choose unit variants per block towards the target mix (engine mixOptimizer). */

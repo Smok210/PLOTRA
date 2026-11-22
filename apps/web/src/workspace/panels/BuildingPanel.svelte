@@ -13,6 +13,7 @@
   import UnitDistributionTable from './UnitDistributionTable.svelte';
   import StackCard from './StackCard.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
   import PlanThumb from '../PlanThumb.svelte';
@@ -35,7 +36,6 @@
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
 
-  let genOpen = $state(true);
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
   const blocks = $derived(det?.blocks ?? []);
   /** angewählter Hausabschnitt (null = alle Abschnitte); bei nur einem Abschnitt ist das Gebäude der Abschnitt */
@@ -431,7 +431,7 @@
       b.properties = { ...b.properties, plainVolume: true } as typeof b.properties;
       return b;
     });
-    notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Type plans removed'));
+    notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Division removed'));
   }
   // angezeigte Bezeichnung der Symbolwahlen (Zeiger/Fokus, sonst gewählt) – kommt aus PictoPicker
   let alignName = $state<string | undefined>();
@@ -440,25 +440,22 @@
 
 <div class="building-panel" aria-busy={busy}>
   {#if building.footprint.type === 'polyline'}
-    <div class="field access" use:tooltip={{ text: t('Access'), description: t('How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.') }}>
-      <span class="lbl">{t('Access')}</span>
-      <!-- Auswahlliste statt Segmentschiene: vier Erschließungsformen passen nicht lesbar in die Panelbreite -->
-      <Select
-        size="small"
-        stretch
-        ariaLabel={t('Access')}
-        value={buildingAccess === 'mixed' ? null : buildingAccess}
-        placeholder={t('Set per side')}
-        disabled={locked || busy}
+    <!-- Erschließung als Bildsymbole (Dok. 74 Stufe 3); „je Seite“ in der Gruppe „Maße“ -->
+    <div class="field access">
+      <div class="pick-head"><span class="lbl" use:tooltip={{ text: t('Access'), description: t('How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.') }}>{t('Access')}</span>{#if buildingAccess === 'mixed'}<span class="pick-val">{t('Set per side')}</span>{/if}</div>
+      <PictoPicker
+        label={t('Access')}
+        columns={straightLine ? 4 : 3}
+        value={buildingAccess === 'mixed' ? undefined : (buildingAccess as string)}
         options={[
-          { value: 'auto', label: t('Automatic') },
-          { value: 'sp', label: t('Stair access') },
-          { value: 'lg', label: t('Laubengang') },
-          ...(straightLine ? [{ value: 'mg' as Access, label: t('Mittelgang') }] : [])
+          { value: 'auto', icon: 'access-auto', label: t('Automatic') },
+          { value: 'sp', icon: 'access-core', label: t('Stair access') },
+          { value: 'lg', icon: 'access-gallery', label: t('Laubengang') },
+          ...(straightLine ? [{ value: 'mg', icon: 'access-corridor', label: t('Mittelgang') }] : [])
         ]}
-        onchange={(v) => v && setBuildingAccess(v as Access)}
+        disabled={locked || busy}
+        onchange={(v) => setBuildingAccess(v as Access)}
       />
-      {#if buildingAccess === 'mixed'}<p class="side-note">{t('Set per side under Generative settings.')}</p>{/if}
     </div>
   {/if}
   <Select
@@ -517,33 +514,11 @@
     </div>
   {/if}
 
-  <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
-
-  {#if building.footprint.type === 'polyline'}
-    <div class="field">
-      <!-- Wahl als Segmentschiene, die gewählte (oder angezeigte) Option als Wert rechts in der Kopfzeile -->
-      <div class="pick-head"><span class="lbl">{t('Alignment')}</span><span class="pick-val">{alignName}</span></div>
-      <PictoPicker
-        label={t('Alignment')}
-        compact
-        bind:shown={alignName}
-        value={alignment as string}
-        options={[
-          { value: 'left', icon: 'align-left', label: t('Left') },
-          { value: 'center', icon: 'align-center', label: t('Center') },
-          { value: 'right', icon: 'align-right', label: t('Right') }
-        ]}
-        disabled={locked || busy}
-        onchange={(v) => setAlignment(v as Alignment)}
-      />
-    </div>
-  {/if}
-
   <div class="field">
     <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
       label={t('Roof')}
-      compact
+      columns={4}
       bind:shown={roofName}
       value={roofType as string}
       options={[
@@ -555,34 +530,6 @@
       disabled={locked || busy}
       onchange={(v) => setRoof(v as any)}
     />
-    {#if roof.type !== 'flat'}
-      {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
-      {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
-      <Slider
-        label={t('Roof pitch')}
-        unit="°"
-        lead={pitchGlyph}
-        value={roof.angle}
-        min={ROOF_DEFAULTS.minAngle}
-        max={ROOF_DEFAULTS.maxAngle}
-        step={1}
-        decimals={0}
-        disabled={locked}
-        onchange={(v) => setRoofField('angle', v)}
-      />
-      {#if roof.type === 'truncatedGable'}
-        <Slider label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
-      {/if}
-      {#if roof.type === 'monopitch'}
-        <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
-          <Toggle checked={roof.flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
-        </span>
-      {:else}
-        <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
-          <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
-        </span>
-      {/if}
-    {/if}
   </div>
 
   <div class="field">
@@ -609,13 +556,9 @@
     <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
   {/if}
 
-  <StackCard {building} floors={buildingFloors(building)} {locked} />
-
-  <button class="collapsible" aria-expanded={genOpen} onclick={() => (genOpen = !genOpen)}>
-    <Icon name="sliders" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-  </button>
-  {#if genOpen}
-    <div class="gen">
+  <!-- Gruppen (Dok. 74 Stufe 3): Piktogramm und Kurzfassung im Kopf, standardmäßig zu -->
+  <div class="groups">
+    <Disclosure id="bp-dims" icon="floor-height" title={t('Building dimensions')} summary={`${building.footprint.type === 'polyline' ? formatNumber(width, 1) + ' m · ' : ''}${formatNumber(floorHeight, 1)} m ${t('floor height')}`}>
       {#if building.footprint.type === 'polyline'}
         <Slider label={t('Building depth')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
         {#if det && sides.length >= 2}
@@ -655,9 +598,64 @@
           </div>
         {/if}
       {/if}
-      <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
+  <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
+
+  {#if building.footprint.type === 'polyline'}
+    <div class="field">
+      <!-- Wahl als Segmentschiene, die gewählte (oder angezeigte) Option als Wert rechts in der Kopfzeile -->
+      <div class="pick-head"><span class="lbl">{t('Alignment')}</span><span class="pick-val">{alignName}</span></div>
+      <PictoPicker
+        label={t('Alignment')}
+        compact
+        bind:shown={alignName}
+        value={alignment as string}
+        options={[
+          { value: 'left', icon: 'align-left', label: t('Left') },
+          { value: 'center', icon: 'align-center', label: t('Center') },
+          { value: 'right', icon: 'align-right', label: t('Right') }
+        ]}
+        disabled={locked || busy}
+        onchange={(v) => setAlignment(v as Alignment)}
+      />
     </div>
   {/if}
+
+      {#if roof.type !== 'flat'}
+      {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
+      {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
+      <Slider
+        label={t('Roof pitch')}
+        unit="°"
+        lead={pitchGlyph}
+        value={roof.angle}
+        min={ROOF_DEFAULTS.minAngle}
+        max={ROOF_DEFAULTS.maxAngle}
+        step={1}
+        decimals={0}
+        disabled={locked}
+        onchange={(v) => setRoofField('angle', v)}
+      />
+      {#if roof.type === 'truncatedGable'}
+        <Slider label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
+      {/if}
+      {#if roof.type === 'monopitch'}
+        <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
+          <Toggle checked={roof.flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
+        </span>
+      {:else}
+        <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
+          <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
+        </span>
+      {/if}
+      {/if}
+    </Disclosure>
+    <Disclosure id="bp-stack" icon="stagger" title={t('Floor stacking')} summary={t('Set-back, projection, twist')}>
+      <StackCard {building} floors={buildingFloors(building)} {locked} />
+    </Disclosure>
+    <Disclosure id="bp-mix" icon="units" title={t('Unit mix')} summary={`${target.filter((d) => d.percentage > 0).length} ${t('types')}`}>
+      <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
+    </Disclosure>
+  </div>
 
   <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
     <span use:tooltip={{ text: t('Gross floor area') }}><Icon name="layers" size={16} /><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
@@ -667,7 +665,7 @@
 
   <div class="footer">
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
-      <Button variant="secondary" stretch loading={busy} disabled={locked} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+      <Button variant="secondary" stretch loading={busy} disabled={locked} onclick={generateTypePlans}>{t('Divide again')}</Button>
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
     {#if fanUnits && !locked}
@@ -675,7 +673,7 @@
       <button type="button" class="text-link" disabled={busy} onclick={removeFan}>{t('Remove division')}</button>
     {/if}
     {#if det && !locked}
-      <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove type plans')}</button>
+      <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove division')}</button>
     {/if}
   </div>
 </div>
@@ -857,26 +855,10 @@
   .variant-card .area .wert {
     font-weight: 400;
   }
-  .collapsible {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--linie-2);
-    font-size: var(--fs-ui);
-    color: var(--tinte);
-    font-weight: 600;
-  }
-  .collapsible:focus-visible {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-  }
   /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
-  .gen {
+  .groups {
     display: flex;
     flex-direction: column;
-    gap: 14px;
   }
   .stats {
     display: flex;

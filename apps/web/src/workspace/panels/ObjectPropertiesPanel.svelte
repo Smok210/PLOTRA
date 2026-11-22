@@ -13,6 +13,7 @@
   import { normalizeContextBuildings } from '../../lib/scene/contextData';
   import { TREE_SOURCE_LABEL } from '../../lib/workspace/contextTrees.svelte';
   import Select from '../../components/ui/Select.svelte';
+  import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -130,16 +131,18 @@
       {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
       {#if rowLength}<div class="kv"><span>{t('Length')}</span><strong>{formatNumber(rowLength, 1)} m</strong></div>{/if}
       {#if o.type === 'parking'}
-        <Select
+        <!-- Parkierungsart als Bildsymbole (Dok. 74 Stufe 3) -->
+        <PictoPicker
           label={t('Parking type')}
-          stretch
-          value={o.properties.type}
+          columns={4}
+          value={o.properties.type as string}
+          disabled={ws.readOnly || o.properties.isLocked}
           onchange={(v) => setProp('type', v)}
           options={[
-            { value: 'ground-parking', label: t('Surface parking') },
-            { value: 'underground-parking', label: t('Underground parking') },
-            { value: 'parking-house', label: t('Parking house') },
-            { value: 'elevated-courtyard-parking', label: t('Elevated courtyard parking') }
+            { value: 'ground-parking', icon: 'park-surface', label: t('Surface parking') },
+            { value: 'underground-parking', icon: 'park-garage', label: t('Underground parking') },
+            { value: 'parking-house', icon: 'park-both', label: t('Parking house') },
+            { value: 'elevated-courtyard-parking', icon: 'park-courtyard', label: t('Elevated courtyard parking') }
           ]}
         />
         <ParkingPanel parking={o} />
