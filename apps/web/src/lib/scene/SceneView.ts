@@ -205,6 +205,8 @@ export function unitTypeColor(name: string | null | undefined, order: string[] =
 
 export interface ObjectRenderOptions {
   selectedId: string | null;
+  /** weitere ausgewählte Objekte (ganz gewählter Gebäudeverbund, Dok. 69) – gleich hervorgehoben wie selectedId */
+  selectedIds?: Set<string>;
   hoverId: string | null;
   colorBy: ColorBy;
   functions: BuildingFunction[];
@@ -1850,7 +1852,7 @@ export class SceneView {
       grp.userData.objectId = o.id;
       grp.position.copy(toV3(o.transformation.position.x, o.transformation.position.y, 0));
       grp.rotation.y = rotationToRad(o.transformation.rotation);
-      const sel = o.id === opts.selectedId;
+      const sel = o.id === opts.selectedId || !!opts.selectedIds?.has(o.id);
       const hov = o.id === opts.hoverId;
       if (o.type === 'building') {
         grp.userData.isBuilding = true;

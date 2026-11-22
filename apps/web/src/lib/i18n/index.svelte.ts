@@ -121,6 +121,9 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  [/^Parking: the underground garage may reach under the root zone of (\d+) protected tree\(s\); please check\.$/, 'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.', ['n']],
+  [/^Solitaire: high point with (\d+) storeys on one wing\.$/, 'Solitaire: high point with {n} storeys on one wing.', ['n']],
+  [/^Solitaire: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Solitaire: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
   [/^Solitaire as a cross of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a cross of two wings at {n}°, {f} storeys.', ['n', 'f']],
   [/^Solitaire as a T of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a T of two wings at {n}°, {f} storeys.', ['n', 'f']],
   [/^Solitaire as an L of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as an L of two wings at {n}°, {f} storeys.', ['n', 'f']],

@@ -3,7 +3,8 @@
  * aufnehmen – Straßenkanten der Zone und Kanten der Nachbargebäude (die nächsten zuerst).
  *
  * Kompositionen (Winkel δ zwischen den Riegeln):
- *  - Kreuz (X) und T bei 75–90°: die Riegel verschneiden sich; das Polygon zerlegt Schritt 1 (decompose.ts) in einen Verbund.
+ *  - Kreuz (X) und T bei 75–90°, nur bei schmalen Baukörpern bis 11 m (T-Anschlüsse sind schwer zu belichten, Nutzer 21.11.2026):
+ *    die Riegel verschneiden sich; das Polygon zerlegt Schritt 1 (decompose.ts) in einen Verbund.
  *    Spitzer nicht: an der Innenecke überdeckten sich die Abstandsflächen (Befreiung erst ab 75°, MBO § 6)
  *  - L bei 78–90° (schiefe Ecke bis 12°): Liniengebäude mit Eckabschnitt
  *  - Knick bei 8–20°: Liniengebäude mit Gelenk (Dok. 68 §5.2)
@@ -56,6 +57,8 @@ export interface SolitaireInput {
   variation?: number;
   /** kleinster Winkel einer Verschneidung (Standard 75°, Befreiung der Innenecke nach MBO § 6) */
   minKnotDeg?: number;
+  /** Kreuz und T zulassen; Standard nur bei Tiefen bis CROSS_MAX_DEPTH (T-Anschlüsse sind schwer zu belichten) */
+  allowCross?: boolean;
 }
 
 export interface SolitaireComposition {
@@ -77,6 +80,8 @@ const DEG = Math.PI / 180;
 const ARM_MIN = 8;
 /** Mindestlänge eines Riegels bzw. Schenkels (m) */
 const LEG_MIN = 16;
+/** Kreuz und T nur bis zu dieser Gebäudetiefe (m): tiefer bleibt am Anschluss zu viel unbelichtete Fläche (Nutzer 21.11.2026) */
+export const CROSS_MAX_DEPTH = 11;
 /** gerader Abschnitt hinter dem Fugenabschnitt eines Knotens (kürzester planbarer gerader Abschnitt mit Giebel, segmentation.ts) */
 const KNOT_STRAIGHT_MIN = 15.5;
 /** längster Arm (m) – längere Riegel wirken nicht mehr als Solitär */
@@ -337,8 +342,10 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
           // angesetzte Arme (Stämme) länger als tief: sonst liest die Zerlegung sie als Querstück parallel zum Riegel
           const STEM = w + 3;
           if (crossOk) {
-            // Kreuz: A läuft durch (Arme ab 8 m), die Arme von B sind Stämme
-            if (armA0 >= ARM_MIN && armA1 >= ARM_MIN && armB0 >= STEM && armB1 >= STEM) {
+            // Kreuz und T nur bei schmalen Baukörpern (Nutzer 21.11.2026: T-Anschlüsse sind schwer zu belichten, bei tiefen Baukörpern
+            // ungeeignet – das Gelenk ist unbelichtet und der durchlaufende Riegel verliert Fassade); Standard: nur L und Knick
+            const crossAllowed = inp.allowCross ?? w <= CROSS_MAX_DEPTH;
+            if (crossAllowed && armA0 >= ARM_MIN && armA1 >= ARM_MIN && armB0 >= STEM && armB1 >= STEM) {
               const full = (armA0 + armA1 + armB0 + armB1) * w + (2 * halfCross) * w * 2 - (w * w) / Math.max(sin, 1e-3);
               const [xa0, xa1, xb0, xb1] = fitArms([armA0, armA1, armB0, armB1], [ARM_MIN, ARM_MIN, STEM, STEM], full - At, w);
               const ra = barRect(A.deg, a.t, w, sA - halfCross - xa0, sA + halfCross + xa1);
@@ -347,7 +354,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
               if (poly) push({ kind: 'X', footprint: { type: 'polygon', polygon: poly }, bars: [ra, rb], area: polygonArea(poly), dirs: [A.deg, B.deg], sources: [A.source, B.source] }, A.weight, B.weight);
             }
             // T: A läuft durch, B stößt von einer Seite an (der Stamm beginnt an der Mittellinie von A)
-            if (armA0 >= ARM_MIN && armA1 >= ARM_MIN) {
+            if (crossAllowed && armA0 >= ARM_MIN && armA1 >= ARM_MIN) {
               for (const side of [-1, 1] as const) {
                 const arm = side < 0 ? armB0 : armB1;
                 if (arm < STEM) continue;

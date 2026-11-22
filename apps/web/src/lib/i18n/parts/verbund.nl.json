@@ -1,0 +1,15 @@
+{
+ "Unlock all parts of the building complex to edit its outline.": "Ontgrendel alle delen van het gebouwencomplex om de omtrek te bewerken.",
+ "The parts enclose a courtyard; such an outline cannot be edited as one polygon.": "De delen omsluiten een binnenhof; zo’n omtrek kan niet als één polygoon worden bewerkt.",
+ "The parts of this building complex do not form one connected outline.": "De delen van dit gebouwencomplex vormen geen samenhangende omtrek.",
+ "Delete building complex?": "Gebouwencomplex verwijderen?",
+ "This building is part of a building complex with {n} parts. Delete the whole complex or only this part?": "Dit gebouw maakt deel uit van een gebouwencomplex met {n} delen. Het hele complex verwijderen of alleen dit deel?",
+ "Only this part": "Alleen dit deel",
+ "Whole complex ({n} parts)": "Hele complex ({n} delen)",
+ "Select this part only": "Alleen dit deel selecteren",
+ "Select whole building complex": "Heel het gebouwencomplex selecteren",
+ "{n} parts move, rotate and delete together": "{n} delen worden samen verplaatst, gedraaid en verwijderd",
+ "Outline of the building complex: drag the corners, then divide it again into parts.": "Omtrek van het complex: sleep de hoekpunten en verdeel het daarna opnieuw in delen.",
+ "Divide into parts again": "Opnieuw verdelen",
+ "Edit outline of the complex": "Omtrek van het complex bewerken"
+}

@@ -20,6 +20,20 @@ import { clipIntersection, polygonArea } from '@/geom';
 
 /** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
 export const MAX_SKEW_DEG = 12;
+/**
+ * Knotenmodul (Dok. 69 §10, Nutzer 21.11.2026: Gelenke wie Ecken, Kern im unbelichteten Gelenk; stumpfe Winkel über 100° belichten
+ * besser): stumpfe Ecken bis 150° Innenwinkel werden ebenso rechtwinklig geplant und zurückgedreht – um die Außenecke (`knot`,
+ * knot.ts): Fassaden bleiben, der Keil zur Innenecke vergrößert die Räume des Gelenks. Spitze Ecken bleiben bei MAX_SKEW_DEG.
+ */
+// Abgeschaltet (21.11.2026): das Zurückdrehen stumpfer Ecken über 12° verwirft alle Varianten (Prüfregeln WAND/TUER, Bad- und
+// Dielenbreiten); bis zum Knotenmodul mit Kern im Keil (Dok. 69 §11) gilt wie bisher MAX_SKEW_DEG. Wieder einschalten: 60.
+export const MAX_OBTUSE_SKEW_DEG = 12;
+/** größte zulässige Abweichung für einen Knick mit dieser Drehung (Grad; < 90 = stumpfe Ecke) */
+/** kürzester Arm (m) einer stumpfen Ecke des Knotenmoduls über das Eckquadrat hinaus, in der rechtwinkligen Fassung */
+const KNOT_MIN_ARM = 3;
+/** Knotenmodul ab dieser Abweichung einer stumpfen Ecke (Grad); darunter wie die leicht schiefen Ecken um die Innenecke */
+export const KNOT_MIN_DEV_DEG = MAX_SKEW_DEG;
+export const maxSkewFor = (turnDeg: number): number => (turnDeg < 90 ? MAX_OBTUSE_SKEW_DEG : MAX_SKEW_DEG);
 /** wie oft die Lagenwahl ohne zu stark verlierende Ausgleichsräume neu gesucht wird */
 const SKEW_RECUT = 4;
 /** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */
@@ -47,8 +61,14 @@ export interface SkewBend {
   hB?: number;
   /** Verkürzung des rektifizierten Schenkels B (m) = h·tan|Δ| (frühere Fassung, nur noch Information) */
   c: number;
-  /** echte Innenecke = Drehpunkt rechtwinklig ↔ echt (gebäudelokale Meter) */
+  /** Drehpunkt rechtwinklig ↔ echt (gebäudelokale Meter): die echte Innenecke; beim Knotenmodul (`knot`) die Außenecke */
   P: PtM;
+  /**
+   * Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): Schenkel B dreht starr um die Außenecke `P`, die Außenfassaden bleiben.
+   * `inner` = echte Innenecke, `innerRect` = Innenecke der rechtwinkligen Fassung (Ecke des Gelenks 2h × 2hB); das Zurückdrehen
+   * (skewLegacy.ts knotMap) verteilt den Keil zwischen beiden auf die Räume des Gelenks.
+   */
+  knot?: { inner: PtM; innerRect: PtM };
   /** Profil-Eingaben des Plans (Land, Förderung, Modus, Überschreibungen): daraus kommen die Schwellen der Regelprüfung */
   profile?: Record<string, unknown>;
 }
@@ -85,9 +105,9 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     const cross = dA.x * dB.y - dA.y * dB.x;
     const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
     const dev = Math.abs(turnDeg - 90);
-    if (turnDeg < 45) continue; // (nahezu) gerade – kein Eckknick
+    if (turnDeg < Math.min(45, 90 - MAX_OBTUSE_SKEW_DEG - 1e-6)) continue; // (nahezu) gerade – kein Eckknick (Gelenk der Engine)
     if (dev < MIN_SKEW_DEG) continue;
-    if (dev > MAX_SKEW_DEG) return null;
+    if (dev > maxSkewFor(turnDeg)) return null;
     const sgn = cross > 0 ? 1 : -1;
     const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
     const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
@@ -97,13 +117,25 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     // echte Innenecke: Schnitt der Innenlinien beider Schenkel (Innenseite = Drehsinn)
     const nA = { x: -sgn * dA.y, y: sgn * dA.x };
     const nB = { x: -sgn * dB.y, y: sgn * dB.x };
-    const P = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * hB, y: K.y + nB.y * hB }, dB);
-    // Schenkel B (alle folgenden Punkte): um −Δ um Pi drehen; der Knickpunkt der rechtwinkligen Fassung liegt auf der Achse von A
+    const Pi = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * hB, y: K.y + nB.y * hB }, dB);
+    // Knotenmodul (stumpf über MAX_SKEW_DEG): Drehpunkt ist die echte Außenecke (Schnitt der Außenfassaden) – um die Innenecke gedreht
+    // würde das Gelenk zum Drachenviereck mit tan(Drehung/2) der Fläche (bei 120° Innenwinkel 58 %), die Eckwohnung verlöre bis zur
+    // Hälfte ihrer Fläche; um die Außenecke bleiben die Fassaden und der Keil vergrößert die Räume des Gelenks
+    const knot = turnDeg < 90 && dev > KNOT_MIN_DEV_DEG;
+    const P = knot ? lineX({ x: K.x - nA.x * h, y: K.y - nA.y * h }, dA, { x: K.x - nB.x * hB, y: K.y - nB.y * hB }, dB) : Pi;
+    // Schenkel B (alle folgenden Punkte): um −Δ um P drehen; der Knickpunkt der rechtwinkligen Fassung liegt auf der Achse von A
     const qNext = rot(pts[k + 1]!, P, -delta);
     const Kr = lineX(K, dA, qNext, dBrect);
+    // Knotenmodul: eine stumpfe Ecke über MAX_SKEW_DEG nur, wenn in der rechtwinkligen Fassung beide Arme mindestens KNOT_MIN_ARM über
+    // das Eckquadrat hinausreichen (ein kurzes Reststück an einem flachen Knick fällt wie bisher beim Teilen weg). Gemessen in der
+    // Fassung, nicht an der echten Mittellinie: die Engine kürzt die echten Schenkel stumpfer Ecken um den Zuschlag der Drehung
+    // (segmentation.ts obtuseLegGrowth, bei 120° und 13 m Tiefe je 2,75 m)
+    if (knot && (Math.hypot(Kr.x - pts[k - 1]!.x, Kr.y - pts[k - 1]!.y) < hB + KNOT_MIN_ARM || Math.hypot(qNext.x - Kr.x, qNext.y - Kr.y) < h + KNOT_MIN_ARM)) return null;
     for (let j = k + 1; j < pts.length; j++) pts[j] = round3(rot(pts[j]!, P, -delta));
     pts[k] = round3(Kr);
-    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, ...(Math.abs(hB - h) > 1e-9 ? { hB } : {}), c, P: round3(P) });
+    // Innenecke der rechtwinkligen Fassung: eine halbe Tiefe von B vor dem Knick, eine halbe Tiefe von A zur Innenseite
+    const knotData = knot ? { knot: { inner: round3(Pi), innerRect: round3({ x: Kr.x - dA.x * hB + dBrect.x * h, y: Kr.y - dA.y * hB + dBrect.y * h }) } } : {};
+    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, ...(Math.abs(hB - h) > 1e-9 ? { hB } : {}), c, P: round3(P), ...knotData });
   }
   if (!raw.length) return null;
   const cl = pts.map((p) => ({ ...p }));
@@ -1623,7 +1655,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
 export function skewRoomMinScale(bends: readonly SkewBend[]): number {
   let k = 1;
   for (const b of bends) {
-    if (!b.P) continue;
+    // Knotenmodul: das Gelenk wächst beim Zurückdrehen um die Außenecke, keine Reserve
+    if (!b.P || b.knot) continue;
     const aDir = { x: -b.dA.x, y: -b.dA.y };
     const H2 = 2 * b.h;
     const H2v = 2 * (b.hB ?? b.h);
@@ -1740,9 +1773,17 @@ export function rectifyTeilung(teilung: Teilung, block: BlockGeometry, bends: re
     const isAfter = (c: PtM): boolean => nearestSeg(c) >= k && dot(sub(c, b.P), dB) > 0.05;
     // Eckpunkte des Schenkels B: um −Δ um die Innenecke drehen (wie die Mittellinie in rectifyBends)
     const turn = (pts: PtM[]): PtM[] => pts.map((p) => round3(rot(p, b.P, -b.delta)));
-    cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
+    if (!b.knot) cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
     // je Rechteck: ein Rechteck gehört zum Schenkel B, wenn sein Schwerpunkt dort liegt; Rechtecke im Gelenk bleiben (ein
     // L-Feld mit Bein neben dem Kern wird so nicht als Ganzes gedreht, nur weil sein Schwerpunkt jenseits des Gelenks liegt)
+    // Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): die Engine schreibt Kerne und Felder schon in der rechtwinkligen
+    // Fassung (floorplan.ts layoutCorner, wideSkew) – nichts drehen
+    const wide = !!b.knot;
+    if (wide) {
+      const Kw = lineX(K, b.dA, rot(cl[k + 1]!, b.P, -b.delta), b.dBrect);
+      cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kw) : round3(rot(p, b.P, -b.delta))));
+      continue;
+    }
     fields = fields.map((f) => {
       const cs = f.rects.filter((r) => r.length).map(centroid);
       return cs.length && isAfter(centroid(cs)) ? { ...f, rects: f.rects.map(turn) } : f;

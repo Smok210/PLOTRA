@@ -9,7 +9,7 @@ import { protectedRadius, solitaireCompositions, type SolitaireTree } from './so
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { keilCoreDepth } from './knot.js';
-import { plasticityOf, type Plasticity } from './relief.js';
+import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
@@ -547,7 +547,7 @@ function rectAround(c: V, ang: number, w: number, h: number): V[] {
 
 function placeParking(
   zone: V[],
-  buildings: LayoutBuilding[],
+  quads: V[][],
   type: ParkingType,
   area: number,
 ): { polygon: V[]; storeys: number } | null {
@@ -560,7 +560,7 @@ function placeParking(
   const avoidBuildings = type === 'elevated-courtyard-parking';
   const fits = (poly: V[]) =>
     polygonInside(poly, zone, 0.01) &&
-    (!avoidBuildings || buildings.every((b) => b.parts.every((pt) => polygonDistance(pt.quad, poly) >= 0.5)));
+    (!avoidBuildings || quads.every((q) => polygonDistance(q, poly) >= 0.5));
   // candidate centres: centroid first, then grid points inside the zone by distance to the centroid
   const centers: V[] = [c];
   const stepX = Math.max(5, (bb.maxX - bb.minX) / 8);
@@ -1057,7 +1057,7 @@ function generateZone(
   const north = rotate({ x: 0, y: 1 }, -frame.rotation);
   // Solitär (Dok. 69 Schritt 2): gewählt hat er Vorrang
   if (inputs.solitaireBuildings) {
-    const sol = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T });
+    const sol = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T, gradRng });
     if (sol) return sol;
     messages.push({ message: 'No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.' });
   }
@@ -1433,8 +1433,75 @@ function generateZone(
       });
   }
   const objects: PlotraObject[] = assembled.map((a) => a.building);
-  const units = assembled.reduce((s, a) => s + a.plans.reduce((t, p) => t + p.units.length, 0), 0);
 
+  // parking: demand = units × parking ratio (planZoneParking)
+  const blocked = planZoneParking({
+    zone, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages,
+    buildings: assembled.map((a) => a.building),
+    partQuads: best.buildings.flatMap((b) => b.parts.map((p) => p.quad)),
+    unitAreas: assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))),
+    keepFree: treeObstacles,
+  });
+  // trees
+  const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
+  const free = zoneArea - footprint;
+  const count = Math.max(0, Math.floor(free / PLAN.treeAreaPerTree));
+  for (const p of placeTrees(zone, best.buildings, blocked, count, rng)) {
+    const t: Tree = {
+      id: rng.uuid(),
+      type: 'tree',
+      transformation: { position: roundPt(toWorld(p), 3), rotation: 0 },
+      properties: { isLocked: false, isVisible: true },
+    };
+    objects.push(t);
+  }
+  return { objects, messages, ok: true };
+}
+
+/**
+ * Stellplätze einer Zone (für alle Bauformen, auch den Solitär): Bedarf nach Ortsrecht bzw. Wohnungen × Schlüssel; geplante
+ * Oberflächenstellplätze und/oder Tiefgarage nach Bedarf, sonst die Fläche nach dem Stellplatztyp. Schreibt in `objects` und
+ * `messages`; gibt die Flächen zurück, auf denen keine Bäume stehen sollen.
+ */
+function planZoneParking(c: {
+  zone: V[];
+  zoneArea: number;
+  frame: ZoneFrame;
+  toWorld: (p: V) => V;
+  inputs: GenerateOnParcelInputs;
+  global: GlobalInputs;
+  rules: SetbackRules;
+  rng: Rng;
+  objects: PlotraObject[];
+  messages: ComputeMessage[];
+  /** geplante Gebäude (Weltkoordinaten): Treppenhäuser für die Garagenkerne, Keller für das 1. UG */
+  buildings: Building[];
+  /** Grundrisse der Gebäudeteile (Zonenkoordinaten) */
+  partQuads: V[][];
+  /** Wohnungsflächen (je Wohnung und Geschoss) */
+  unitAreas: number[];
+  /** Schutzbereiche von Bestandsbäumen (Zonenkoordinaten): keine Stellplätze, keine Tiefgarage darin */
+  keepFree?: V[][];
+}): V[][] {
+  const { zone: zone0, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages } = c;
+  const keepFree = c.keepFree ?? [];
+  // Tiefgarage: Schutzbereiche am Rand werden aus der Garagenfläche geschnitten; liegt einer innen (ein Loch), bleibt die Fläche und es
+  // gibt einen Hinweis (die Garage kennt nur Umrisse ohne Löcher)
+  let zone = zone0;
+  let rootsInside = 0;
+  if (keepFree.length) {
+    const ring = (q: V[]) => [...q, q[0]].map((p) => [p.x, p.y] as [number, number]);
+    try {
+      const [first, ...rest] = keepFree.map((q) => [ring(ensureCCW(q))]);
+      const diff = polygonClipping.difference([ring(ensureCCW(zone0))], first, ...rest);
+      const biggest = diff.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((a, b) => polygonArea(b) - polygonArea(a))[0];
+      if (biggest && biggest.length >= 3) zone = ensureCCW(biggest);
+      rootsInside = diff.reduce((n, pg) => n + Math.max(0, pg.length - 1), 0);
+    } catch {
+      /* Rundungsfall: Zone unverändert */
+    }
+  }
+  const units = c.unitAreas.length;
   // parking: demand = units × parking ratio; surface parking on the free land and/or an underground garage
   // (layout as the ground parking, cores and ramp, limited levels); target vs. provided as a message
   const blocked: V[][] = [];
@@ -1445,7 +1512,7 @@ function generateZone(
   // demand: by the local parking rule (statute of the municipality / state law, with zone and reductions) if one is set,
   // else units × parking ratio
   const demandRule = inputs.parkingDemand ? parkingRuleById(inputs.parkingDemand.ruleId) : undefined;
-  const demand = demandRule && units > 0 ? parkingDemand(assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => ({ area: u.area })))), demandRule, inputs.parkingDemand?.choices) : null;
+  const demand = demandRule && units > 0 ? parkingDemand(c.unitAreas.map((area) => ({ area })), demandRule, inputs.parkingDemand?.choices) : null;
   // car-sharing spots replace required spots but are built too
   const required = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
   if (demand) messages.push({ message: `Parking: demand ${demand.required} spot(s) by ${demand.ruleName} (${demand.source.title}; base ${Math.round(demand.base * 10) / 10}, reduction ${Math.round(demand.reductionPct)} %).` });
@@ -1469,7 +1536,7 @@ function generateZone(
       firstObj = false;
     };
     if (wantSurface) {
-      const sp = planSurfaceParking(zone, best.buildings.flatMap((b) => b.parts.map((p) => p.quad)), required, lp);
+      const sp = planSurfaceParking(zone0, c.partQuads, required, lp, 3, keepFree);
       for (const poly of sp.polygons)
         push(poly, { type: 'ground-parking', name: 'Surface parking', areaPerParkingSpot: global.parkingConfig.parkingSizeGround, ...lp });
       provided += sp.spots;
@@ -1478,10 +1545,10 @@ function generateZone(
     if (wantGarage && provided < required) {
       // cores of the planned buildings (staircase meshes, ground floor) in the zone frame
       const cores: V[][] = [];
-      for (const a of assembled) {
-        const d = a.building.detailing;
+      for (const b of c.buildings) {
+        const d = b.detailing;
         if (d.type !== 'detailed') continue;
-        const pos = a.building.transformation.position;
+        const pos = b.transformation.position;
         for (const m of d.meshDatas ?? []) {
           if (m.properties?.type !== 'staircase') continue;
           const q = m.mesh.positions;
@@ -1494,7 +1561,7 @@ function generateZone(
       const streets = (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]);
       const maxLevels = Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2)));
       // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
-      const partQuads = best.buildings.flatMap((b) => b.parts.map((p) => p.quad));
+      const partQuads = c.partQuads;
       const need0 = required - provided;
       let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, land: inputs.garageLand ?? null });
       const place = (g: GaragePlan) => {
@@ -1517,7 +1584,7 @@ function generateZone(
       for (let tries = 0; g && tries < 3; tries++) {
         const wasFirst: boolean = firstObj;
         place(g);
-        const probe = garageLevels(objects[objects.length - 1] as Parking, [...assembled.map((a) => a.building), ...objects]);
+        const probe = garageLevels(objects[objects.length - 1] as Parking, [...c.buildings, ...objects]);
         // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
         const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
         if (got >= need0) break;
@@ -1533,7 +1600,7 @@ function generateZone(
         // the 1st basement loses the spots under the cellar zone of the buildings above (basement.ts) – counted like
         // the statistics and the UG plan; levels are added for it up to the limit, a remaining shortfall shows below
         const garageObj = objects[objects.length - 1] as Parking;
-        const gl = garageLevels(garageObj, [...assembled.map((a) => a.building), ...objects]);
+        const gl = garageLevels(garageObj, [...c.buildings, ...objects]);
         let spots = g.spots;
         if (gl) {
           const need = required - provided;
@@ -1559,11 +1626,12 @@ function generateZone(
         }
       }
     }
+    if (wantGarage && rootsInside > 0) messages.push({ message: `Parking: the underground garage may reach under the root zone of ${rootsInside} protected tree(s); please check.` });
     messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
   } else if (ptype && units > 0) {
     const spots = demand ? required : units * inputs.targetParkingRatio;
     const spotSize = global.parkingConfig.parkingSizeUnderGround;
-    const placed = placeParking(zone, best.buildings, ptype, spots * spotSize);
+    const placed = placeParking(zone, c.partQuads, ptype, spots * spotSize);
     if (placed) {
       if (ptype === 'elevated-courtyard-parking') blocked.push(placed.polygon);
       const world = placed.polygon.map(toWorld);
@@ -1587,20 +1655,123 @@ function generateZone(
     }
   }
 
-  // trees
-  const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
-  const free = zoneArea - footprint;
-  const count = Math.max(0, Math.floor(free / PLAN.treeAreaPerTree));
-  for (const p of placeTrees(zone, best.buildings, blocked, count, rng)) {
-    const t: Tree = {
-      id: rng.uuid(),
-      type: 'tree',
-      transformation: { position: roundPt(toWorld(p), 3), rotation: 0 },
-      properties: { isLocked: false, isVisible: true },
-    };
-    objects.push(t);
+  return blocked;
+}
+
+/**
+ * Höhen der Flügel eines Solitärs (Dok. 69 §9): Hochpunkt auf einem Flügel (Richtung, ausdrückliche Geschosse oder Stärke) und
+ * Höhenverlauf über die Flügel. Die übrigen Flügel geben die BGF ab (nicht unter das Minimum); ausdrückliche Geschosse bleiben.
+ * Erzeugt die Stufung neue Abstandsflächen-Verstöße, wird der Hochpunkt gesenkt bzw. der Verlauf verworfen. null = keine Änderung.
+ */
+function solitaireHeights(c: {
+  parts: Building[];
+  base: number;
+  inputs: GenerateOnParcelInputs;
+  T: number;
+  rng: Rng;
+  gradRng?: Rng;
+  variation: number;
+  lo: number;
+  maxF: number;
+  violations: (bs: Building[]) => number;
+  global: GlobalInputs;
+}): { parts: Building[]; messages: ComputeMessage[] } | null {
+  const { inputs, parts, base } = c;
+  // Einheiten der Stufung: die Abschnitte aller Teile (Weltkoordinaten der Mittellinienmitte, Fläche je Geschoss)
+  const items: { i: number; k: number; c: V; a: number }[] = [];
+  parts.forEach((b, i) => {
+    if (b.detailing.type !== 'detailed') return;
+    const w2 = toWorldFn({ position: { x: b.transformation.position.x, y: b.transformation.position.y }, rotation: b.transformation.rotation ?? 0 });
+    const width = (b.footprint as { width?: number }).width ?? 13;
+    b.detailing.blocks.forEach((bl, k) => {
+      const cl = bl.centerline.map(w2);
+      items.push({ i, k, c: centroid(cl), a: polylineLength(cl) * (bl.widths?.[0] ?? width) });
+    });
+  });
+  if (items.length < 2) return null;
+  const mid = centroid(items.map((x) => x.c));
+  const gfa = (fl: number[]) => fl.reduce((s0, f, j) => s0 + f * items[j].a, 0);
+  const T = gfa(items.map(() => base)); // Bezug: BGF der gewählten Komposition (die Stufung verschiebt nur)
+  const apply = (fl: number[]): Building[] | null => {
+    const out: Building[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const mine = items.map((x, j) => ({ x, f: fl[j] })).filter((y) => y.x.i === i);
+      if (mine.every((y) => y.f === base)) {
+        out.push(parts[i]);
+        continue;
+      }
+      const nb = JSON.parse(JSON.stringify(parts[i])) as Building;
+      const d = nb.detailing as DetailedDetailing;
+      for (const y of mine) {
+        d.blocks[y.x.k].numberOfFloors = y.f;
+        d.blocks[y.x.k].floorFunctionIds = adjustFloorFunctions(d.blocks[y.x.k].floorFunctionIds, y.f);
+      }
+      try {
+        const r = regenerateBuilding({
+          building: nb,
+          blockPlanGenerationParamsList: d.blocks.map((_, k) => ({ buildingId: nb.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === d.blocks.length - 1 })),
+          options: { changedParameter: 'floors', targetUnitDistribution: nb.targets?.targetUnitDistribution },
+          globalInputs: c.global,
+        } as RegenerateBuildingRequest);
+        const o = r.plotraObjects.find((x): x is Building => x.type === 'building');
+        if (!r.success || !o) return null;
+        out.push({ ...o, id: parts[i].id });
+      } catch {
+        return null;
+      }
+    }
+    return out;
+  };
+  const v0 = c.violations(parts);
+  const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
+  const explicit = !!(inputs.accentFloors || inputs.accentDirection);
+  const wantAccent = explicit || (strength > 0 && (c.variation > 0 ? c.rng.next() < strength : strength >= 0.5));
+  if (wantAccent) {
+    const COMPASS: Record<string, number> = { E: 0, NE: 45, N: 90, NW: 135, W: 180, SW: 225, S: 270, SE: 315 };
+    const deg = inputs.accentDirection ? COMPASS[inputs.accentDirection] : undefined;
+    // Abschnitt in der gewünschten Richtung, sonst der am weitesten außen liegende (Kopf eines Flügels)
+    const score = (j: number) => (deg !== undefined ? dot(sub(items[j].c, mid), { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) }) : dist(items[j].c, mid));
+    const k = items.map((_, j) => j).reduce((a2, b2) => (score(b2) > score(a2) ? b2 : a2), 0);
+    let top = Math.min(c.maxF, inputs.accentFloors ? Math.round(inputs.accentFloors) : base + Math.max(2, Math.round(3 * Math.max(strength, 0.5))));
+    for (; top > base; top--) {
+      const fl = items.map((_, j) => (j === k ? top : base));
+      if (!inputs.accentFloors) {
+        for (let guard = 0; guard < 80 && gfa(fl) > T * 1.03; guard++) {
+          let j = -1;
+          fl.forEach((f, jj) => {
+            if (jj !== k && f > c.lo && (j < 0 || f > fl[j])) j = jj;
+          });
+          if (j < 0 || gfa(fl) - items[j].a < T * 0.97) break;
+          fl[j]--;
+        }
+      }
+      const bs = apply(fl);
+      if (bs && c.violations(bs) <= v0) return { parts: bs, messages: [{ message: `Solitaire: high point with ${top} storeys on one wing.` }] };
+    }
+    if (explicit) return { parts, messages: [{ message: 'No section could take the high point without breaking the Abstandsflächen; the buildings keep their storeys.' }] };
+    return null;
   }
-  return { objects, messages, ok: true };
+  const grad = resolveGradient(inputs, c.variation, c.gradRng);
+  if (!grad) return null;
+  const span = grad.strength * Math.min(GRADIENT_MAX_SPAN, c.maxF - c.lo);
+  if (span < 0.5) return null;
+  const dir = { x: Math.sin((grad.deg * Math.PI) / 180), y: Math.cos((grad.deg * Math.PI) / 180) };
+  const proj = items.map((x) => dot(x.c, dir));
+  const p0 = Math.min(...proj);
+  const p1 = Math.max(...proj);
+  if (p1 - p0 < 1) return null;
+  let fl = proj.map((p) => base + Math.round(span * ((p - p0) / (p1 - p0) - 0.5)));
+  for (let guard = 0; guard < 10; guard++) {
+    const g = gfa(fl);
+    if (g > T * 1.05 && fl.every((f) => f - 1 >= c.lo)) fl = fl.map((f) => f - 1);
+    else if (g < T * 0.95 && fl.every((f) => f + 1 <= c.maxF)) fl = fl.map((f) => f + 1);
+    else break;
+  }
+  fl = fl.map((f) => Math.max(c.lo, Math.min(c.maxF, f)));
+  if (fl.every((f) => f === fl[0])) return null;
+  const bs = apply(fl);
+  if (!bs || c.violations(bs) > v0) return null;
+  return { parts: bs, messages: [{ message: `Solitaire: storeys rise from ${Math.min(...fl)} to ${Math.max(...fl)} across the wings.` }] };
 }
 
 /**
@@ -1622,6 +1793,7 @@ function solitaireZone(c: {
   obstacles: V[][];
   trees: SolitaireTree[];
   T: number;
+  gradRng?: Rng;
 }): ZoneResult | null {
   const { inputs, rules, frame } = c;
   const { lo, hi } = floorBounds(inputs);
@@ -1718,6 +1890,12 @@ function solitaireZone(c: {
   }
   if (!best) return null;
   const messages: ComputeMessage[] = [];
+  // Höhen je Flügel (Hochpunkt, Höhenverlauf) – wie bei den übrigen Bauformen, mit BGF-Ausgleich und ohne neue Abstandsflächen-Verstöße
+  const heights = solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
+  if (heights) {
+    best.bs = heights.parts;
+    messages.push(...heights.messages);
+  }
   const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
   if (best.comp.kind === 'stumpf') {
     // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
@@ -1730,12 +1908,32 @@ function solitaireZone(c: {
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
   if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `The solitaire reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
-  // Bäume auf der freien Fläche wie bei den übrigen Bauformen
   const objects: PlotraObject[] = [...best.bs];
+  // Stellplätze wie bei den übrigen Bauformen (Bedarf aus den Wohnungen: je Wohnung und Geschoss ein Wohnungs-Mesh)
+  const unitAreas = best.bs.flatMap((b) =>
+    b.detailing.type === 'detailed' ? (b.detailing.meshDatas ?? []).filter((m) => m.properties?.type === 'apartment').map((m) => m.properties.netInternalArea ?? 0) : [],
+  );
+  const parkBlocked = planZoneParking({
+    zone: c.zone,
+    zoneArea: polygonArea(c.zone),
+    frame,
+    toWorld,
+    inputs,
+    global: c.global,
+    rules,
+    rng: c.rng,
+    objects,
+    messages,
+    buildings: best.bs,
+    partQuads: best.comp.bars,
+    unitAreas,
+    keepFree: c.trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) }))),
+  });
+  // Bäume auf der freien Fläche wie bei den übrigen Bauformen
   const parts = best.comp.bars.map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
   const footprint = best.comp.area;
   const count = Math.max(0, Math.floor((polygonArea(c.zone) - footprint) / PLAN.treeAreaPerTree));
-  const blocked = c.trees.map((t) => Array.from({ length: 8 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 4), y: t.y + t.r * Math.sin((k * Math.PI) / 4) })));
+  const blocked = [...parkBlocked, ...c.trees.map((t) => Array.from({ length: 8 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 4), y: t.y + t.r * Math.sin((k * Math.PI) / 4) })))];
   for (const p of placeTrees(c.zone, [{ parts } as unknown as LayoutBuilding], blocked, count, c.rng))
     objects.push({ id: c.rng.uuid(), type: 'tree', transformation: { position: roundPt(toWorld(p), 3), rotation: 0 }, properties: { isLocked: false, isVisible: true } } as Tree);
   return { objects, messages, ok: true };
@@ -2162,6 +2360,7 @@ function relayoutBuilding(
   // Fugen und verdeckte Strecken eines Verbundteils bleiben (Dok. 69)
   if (b.footprint.type === 'polyline' && b.footprint.joints) fp.joints = { ...b.footprint.joints };
   if (b.footprint.type === 'polyline' && b.footprint.covered?.length) fp.covered = b.footprint.covered.map((c) => ({ a: { ...c.a }, b: { ...c.b } }));
+  if (b.footprint.type === 'polyline' && b.footprint.facadeRuns?.length) fp.facadeRuns = b.footprint.facadeRuns.map((r) => ({ a: { ...r.a }, b: { ...r.b }, d: r.d }));
   if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
     // keep the user's reference line and alignment
     fp.points = b.footprint.points.map((p) => ({ ...p }));
@@ -2387,6 +2586,14 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   // Verbund (Dok. 69 §8): Kern gerader Abschnitte an die verdeckte Strecke (dort stößt ein anderes Teil an, keine Fenster)
   const cov = (fp as PolylineFootprint).covered;
   if (cov?.length) specs = specs.map((sp) => withCoreAt(sp, cov, width));
+  // gezeichnete Fassadensprünge (Zerlegung, Dok. 69): je geradem Abschnitt als eigene Sprünge der Fassade
+  const runs = (fp as PolylineFootprint).facadeRuns;
+  if (runs?.length)
+    specs = specs.map((sp) => {
+      if (sp.centerline.length !== 2 || sp.corner) return sp;
+      const own = reliefFromRuns({ centerline: sp.centerline, width: sp.widths?.[0] ?? width, runs });
+      return own.length ? { ...sp, ownRelief: own } : sp;
+    });
   let out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
   // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) bleiben, solange Lage und Typologie des Abschnitts gleich sind
   const carried = geometryChanged ? null : carryUserTeilung(blocks, out);

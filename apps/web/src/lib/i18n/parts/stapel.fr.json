@@ -41,5 +41,8 @@
  "One wing follows the line of a neighbouring building.": "Une aile reprend l’alignement d’un bâtiment voisin.",
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Arbres existants protégés : {n} (couronne + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Aucun solitaire ne tient dans cette zone (orientations, arbres, prospects) ; d’autres typologies ont été utilisées.",
- "The solitaire reaches a FAR of {x}; the target is not reached.": "Le solitaire atteint un COS de {x} ; l’objectif n’est pas atteint."
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Le solitaire atteint un COS de {x} ; l’objectif n’est pas atteint.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Stationnement : le parking souterrain peut s’étendre sous la zone racinaire de {n} arbre(s) protégé(s) ; à vérifier.",
+ "Solitaire: high point with {n} storeys on one wing.": "Solitaire : point haut de {n} niveaux sur une aile.",
+ "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitaire : les niveaux montent de {a} à {b} d’une aile à l’autre."
 }

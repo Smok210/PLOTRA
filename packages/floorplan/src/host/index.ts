@@ -20,6 +20,7 @@ import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLeg
 import { clipModelAtParty, clipWallAtParty, markModelSkew, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
+import { knotDTOAll } from './knot';
 import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
 
 /** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
@@ -284,6 +285,8 @@ const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH', 'PFEILER'];
  * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
  */
 function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
+  // Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): eigene Abbildung um die Außenecke (knot.ts), keine Lagenwahl
+  if (skew.some((b) => b.knot)) return skewTryKnot(v, skew, rules);
   const s1 = skewTryStage(v, skew, rules, 1);
   if ('after' in s1) return mark(s1.after, 1);
   // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
@@ -320,6 +323,42 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
     return mark(s3.after, 3);
   }
   return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s4.violations.map((x) => `Bauteilmodell: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+}
+
+/**
+ * Knotenmodul (Dok. 69 §10): Zurückdrehen um die Außenecke (knot.ts knotDTOAll). Die Räume des Gelenks nehmen den Keil auf und werden
+ * größer, keiner kleiner; geschert werden die Wände der Eckwohnung und am Kern. Geprüft wie Stufe 4: Regeln des Regelwerks
+ * (checkSkewVariant: Mindestflächen/-breiten, Fensteranteil, Kern frei, Türen/Fenster nicht kürzer) und die harten Prüfregeln auf dem
+ * DTO (LOCH, PFEILER); Wände und Türen (TUER, WAND) nicht schlechter als im rechtwinkligen Plan. Schräge Wände im Gelenk (TRAPEZ,
+ * RECHTWINKLIG) sind hier gewollt und als Befund ausgewiesen. Ausgeliefert als Stufe 3 (Zeichnung abgebildet, Modell rechtwinklig).
+ * Mehrere Knicke je Teilstück: nur, wenn alle Knotenmodul-Ecken sind.
+ */
+function skewTryKnot(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
+  if (!skew.every((b) => b.knot)) return { violations: ['Knotenmodul mit leicht schiefer Ecke im selben Teilstück'] };
+  const after = (knotDTOAll({ variants: [v] }, skew) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
+  const violations = [...c.violations];
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
+  const now = countByRule(nowAll);
+  for (const r of ['TUER', 'WAND', 'LOCH', 'PFEILER'] as const) {
+    if (now[r] <= (SKEW_DTO_HARD.includes(r) ? 0 : before[r])) continue;
+    const x = nowAll.filter((y) => y.rule === r).slice(0, 3).map((y) => y.detail).join(' | ');
+    violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${now[r]} statt ${before[r]}${x ? `: ${x}` : ''})`);
+  }
+  if (violations.length) return { violations: violations.map((x) => `Knotenmodul: ${x}`) };
+  const a = after as { findings?: unknown[] };
+  a.findings = [
+    ...(a.findings ?? []),
+    {
+      severity: 'info',
+      category: 'Schiefe Ecke',
+      title: 'Stumpfe Ecke: Knotenmodul',
+      message: 'Die stumpfe Ecke wurde rechtwinklig geplant und um die Außenecke zurückgedreht: Fassaden und Fenster unverändert, der Keil zur Innenecke vergrößert die Räume am Kern und in der Eckwohnung (schräge Innenwände im Gelenk).',
+      refs: [],
+    },
+  ];
+  return mark(after, 3);
 }
 
 /** Schalter für Vergleichsläufe (Eck-Matrix vorher/nachher): SKEW_MODEL_OFF=1 überspringt Stufe 4 */

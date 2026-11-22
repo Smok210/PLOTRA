@@ -47,6 +47,7 @@
   import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
   import { formatNumber } from '../lib/util/math';
+  import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -68,7 +69,8 @@
   // Drehen: 15°-Schritte.
   // Zahleneingabe (Nutzer-ToDo 13.11.2026): nach dem Basispunkt einen Abstand in m bzw. beim Drehen einen Winkel in °
   // eintippen, Enter bestätigt (typed = Eingabepuffer, cursor = letzter Zeigerpunkt = Richtung beim Verschieben).
-  let xf = $state<{ id: string; pos: Point2; rot: number; base?: Point2; pivot?: Point2; refAngle?: number; cursor?: Point2; typed?: string } | null>(null);
+  // parts: Ausgangslage aller bewegten Objekte (ganz gewählter Gebäudeverbund, Dok. 69: alle Teile; sonst nur das gewählte)
+  let xf = $state<{ id: string; pos: Point2; rot: number; parts: { id: string; pos: Point2; rot: number }[]; base?: Point2; pivot?: Point2; refAngle?: number; cursor?: Point2; typed?: string } | null>(null);
   let xfLast: PointerEvent | null = null;
   let measure: MeasureOverlay | undefined = $state();
   const xfHint = $derived(
@@ -338,6 +340,7 @@
     if (!view) return;
     view.setObjects(ws.objects, {
       selectedId: ws.selectedId,
+      selectedIds: ws.selectedComplex.length ? new Set(ws.selectedComplex.map((p) => p.id)) : undefined,
       hoverId: null,
       colorBy: ws.colorBy,
       unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
@@ -577,7 +580,8 @@
     view.setParcels(parcels.length ? { parcels, selectedIds, hoverId } : null);
   });
 
-  function snapGeometry(excludeId?: string) {
+  function snapGeometry(exclude?: string | string[]) {
+    const skip = new Set(exclude === undefined ? [] : Array.isArray(exclude) ? exclude : [exclude]);
     const points: Point2[] = [];
     const segments: [Point2, Point2][] = [];
     const addRing = (ring: Point2[]) => {
@@ -588,7 +592,7 @@
       });
     };
     for (const o of ws.objects) {
-      if (o.id === excludeId || o.properties?.isVisible === false || !('footprint' in o) || !o.footprint) continue;
+      if (skip.has(o.id) || o.properties?.isVisible === false || !('footprint' in o) || !o.footprint) continue;
       if (o.type !== 'building' && o.type !== 'zone' && o.type !== 'parking' && o.type !== 'park') continue;
       addRing(transformPoints(footprintPolygon(o.footprint), o.transformation));
     }
@@ -1081,7 +1085,7 @@
   }
 
   /** snapped ground point for the transform clicks; `exclude`: the moving object itself (target point) */
-  function xfPoint(e: PointerEvent | MouseEvent, exclude?: string) {
+  function xfPoint(e: PointerEvent | MouseEvent, exclude?: string[]) {
     if (!view) return null;
     const raw = view.groundPoint(e.clientX, e.clientY);
     if (!raw) return null;
@@ -1099,8 +1103,32 @@
     if (e.shiftKey) deg = Math.round(deg / 15) * 15;
     return deg;
   }
+  /** Ausgangslage für Verschieben/Drehen: alle Teile eines ganz gewählten Verbunds bzw. das gewählte Objekt */
+  function xfStart(sel: NonNullable<typeof ws.selected>): Xf {
+    const parts = ws.transformIds
+      .map((id) => ws.objects.find((o) => o.id === id))
+      .filter((o): o is NonNullable<typeof o> => !!o)
+      .map((o) => ({ id: o.id, pos: { ...o.transformation.position }, rot: o.transformation.rotation ?? 0 }));
+    return { id: sel.id, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0, parts };
+  }
+  /** Vorschau: alle bewegten Teile um (dx, dy) verschoben */
+  function xfPreviewMove(x: Xf, dx: number, dy: number) {
+    for (const q of x.parts) view?.previewTransform(q.id, { x: q.pos.x + dx, y: q.pos.y + dy }, q.rot);
+  }
+  /** Vorschau: alle bewegten Teile gemeinsam um `pivot` gedreht */
+  function xfPreviewRotate(x: Xf, pivot: Point2, deg: number) {
+    for (const q of x.parts) {
+      const r = rotateAbout(q.pos, pivot, deg, q.rot);
+      view?.previewTransform(q.id, r.pos, r.rot);
+    }
+  }
+  /** Drehpunkt ohne eigenen Klick: Mitte des Verbunds bzw. des Objekts */
+  function xfCenter(x: Xf): Point2 | null {
+    return x.parts.length > 1 && ws.selectedComplex.length ? complexCenter(ws.selectedComplex) : objCenter(x.id);
+  }
+  const xfIds = (x: Xf) => x.parts.map((q) => q.id);
   function xfCancel() {
-    if (xf && view) view.previewTransform(xf.id, xf.pos, xf.rot);
+    if (xf && view) for (const q of xf.parts) view.previewTransform(q.id, q.pos, q.rot);
     xf = null;
     xfLast = null;
     editLabel = null;
@@ -1114,25 +1142,25 @@
   }
   /** eingetippter Winkel (°) oder null */
   const xfTypedDeg = (x: Xf) => (x.typed ? parseAngle(x.typed) : null);
+  // Verbund (Dok. 69): moveSelection/rotateSelection wirken auf alle Teile gemeinsam, ein Undo-Schritt
   function xfApplyMove(x: Xf, pos: Point2) {
     xf = null;
     view?.previewOutline(null);
-    ws.update(x.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
+    ws.moveSelection(pos.x - x.pos.x, pos.y - x.pos.y);
     ws.transformMode = 'none';
   }
   function xfApplyRotate(x: Xf, pivot: Point2, deg: number) {
-    const { pos, rot } = rotateAbout(x.pos, pivot, deg, x.rot);
     xf = null;
     view?.previewOutline(null);
-    ws.update(x.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
+    ws.rotateSelection(pivot, deg);
     ws.transformMode = 'none';
   }
   /** Tasten im Verschieben/Drehen: Ziffern → Eingabepuffer, Enter bestätigt; true = verbraucht */
   function xfKey(e: KeyboardEvent): boolean {
     const sel = ws.selected;
-    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || sel.properties?.isLocked) return false;
+    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || ws.selectionLocked) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    const cur: Xf = xf ?? { id: sel.id, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0 };
+    const cur: Xf = xf ?? xfStart(sel);
     if (e.key === 'Enter') {
       // Enter ohne gültige Eingabe tut nichts (und wechselt nicht ins zuletzt benutzte Zeichenwerkzeug)
       if (ws.transformMode === 'move') {
@@ -1141,7 +1169,7 @@
         if (tgt && cur.base) xfApplyMove(cur, { x: cur.pos.x + tgt.x - cur.base.x, y: cur.pos.y + tgt.y - cur.base.y });
       } else {
         const deg = xfTypedDeg(cur);
-        const pivot = cur.pivot ?? objCenter(cur.id);
+        const pivot = cur.pivot ?? xfCenter(cur);
         if (deg !== null && pivot) xfApplyRotate(cur, pivot, deg);
       }
       return true;
@@ -1153,11 +1181,8 @@
     else if (ws.transformMode === 'rotate') {
       // ohne Zeigerbewegung: Vorschau der Drehung um Drehpunkt bzw. Mitte
       const deg = xfTypedDeg(xf);
-      const pivot = xf.pivot ?? objCenter(xf.id);
-      if (pivot) {
-        const r = rotateAbout(xf.pos, pivot, deg ?? 0, xf.rot);
-        view.previewTransform(xf.id, r.pos, r.rot);
-      }
+      const pivot = xf.pivot ?? xfCenter(xf);
+      if (pivot) xfPreviewRotate(xf, pivot, deg ?? 0);
     }
     return true;
   }
@@ -1175,15 +1200,15 @@
   /** click in a transform mode: next point; true = handled */
   function xfClick(e: PointerEvent): boolean {
     const sel = ws.selected;
-    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || sel.properties?.isLocked) return false;
-    const cur = xf ?? { id: sel.id, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0 };
+    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || ws.selectionLocked) return false;
+    const cur = xf ?? xfStart(sel);
     if (ws.transformMode === 'move') {
       if (!cur.base) {
         const q = xfPoint(e);
         if (q) xf = { ...cur, base: q.p };
         return true;
       }
-      const q = xfPoint(e, cur.id);
+      const q = xfPoint(e, xfIds(cur));
       if (!q) return true;
       const tgt = xfTarget({ ...cur, base: cur.base }, q.p);
       xfApplyMove(cur, { x: cur.pos.x + tgt.x - cur.base.x, y: cur.pos.y + tgt.y - cur.base.y });
@@ -1202,13 +1227,13 @@
     const x = xf;
     xfLast = e;
     if (ws.transformMode === 'move') {
-      const q = xfPoint(e, x?.base ? x.id : undefined);
+      const q = xfPoint(e, x?.base ? xfIds(x) : undefined);
       if (!q) return true;
       const fb = { p: q.p, snapped: q.snapped, guides: q.guides };
       if (x?.base) {
         const tgt = xfTarget({ ...x, base: x.base }, q.p);
         xf = { ...x, cursor: q.p };
-        view.previewTransform(x.id, { x: x.pos.x + tgt.x - x.base.x, y: x.pos.y + tgt.y - x.base.y }, x.rot);
+        xfPreviewMove(x, tgt.x - x.base.x, tgt.y - x.base.y);
         view.previewOutline([x.base, tgt], false, fb);
         xfLabel(e, formatNumber(Math.hypot(tgt.x - x.base.x, tgt.y - x.base.y), 2), 'm', x.typed);
       } else view.previewOutline([q.p, q.p], false, fb);
@@ -1220,11 +1245,8 @@
     const typedDeg = x ? xfTypedDeg(x) : null;
     if (x && x.typed) {
       // eingetippter Winkel: Vorschau um den Drehpunkt (vor dem ersten Klick um die Mitte)
-      const pivot = x.pivot ?? objCenter(x.id);
-      if (pivot) {
-        const r = rotateAbout(x.pos, pivot, typedDeg ?? 0, x.rot);
-        view.previewTransform(x.id, r.pos, r.rot);
-      }
+      const pivot = x.pivot ?? xfCenter(x);
+      if (pivot) xfPreviewRotate(x, pivot, typedDeg ?? 0);
       view.previewOutline(x.pivot ? [x.pivot, q.p] : [q.p, q.p], false, fb);
       xfLabel(e, '', '°', x.typed);
     } else if (!x?.pivot) {
@@ -1235,8 +1257,7 @@
       editLabel = null;
     } else {
       const deg = xfDeg(e, { pivot: x.pivot, refAngle: x.refAngle }, q.p);
-      const { pos, rot } = rotateAbout(x.pos, x.pivot, deg, x.rot);
-      view.previewTransform(x.id, pos, rot);
+      xfPreviewRotate(x, x.pivot, deg);
       const L = Math.hypot(q.p.x - x.pivot.x, q.p.y - x.pivot.y);
       const ref = { x: x.pivot.x + Math.cos(x.refAngle) * L, y: x.pivot.y + Math.sin(x.refAngle) * L };
       view.previewOutline([ref, x.pivot, q.p], false, fb);
@@ -1406,8 +1427,11 @@
         : undefined;
       const hit = garageHit ? { kind: 'object' as const, id: garageHit.id } : contextEditable ? view.pickAny(e.clientX, e.clientY, { context: true }) : null;
       const prevSelectedId = ws.selectedId;
+      const wasComplex = ws.selectedComplex.length > 0;
       ws.selectedId = garageHit ? garageHit.id : contextEditable ? (hit?.kind === 'object' ? hit.id : null) : view.pick(e.clientX, e.clientY);
       pickSection(e, prevSelectedId);
+      // Verbundauswahl endet beim Klick auf ein Objekt außerhalb des Verbunds (ein Teil desselben Verbunds behält sie)
+      if (ws.complexSelectionId && (!wasComplex || complexIdOf(ws.selected) !== ws.complexSelectionId)) ws.selectPartOnly();
       if (!ws.selectedId) {
         ws.transformMode = 'none';
         const tree = contextEditable ? (hit?.kind === 'tree' ? hit.id : null) : null;
