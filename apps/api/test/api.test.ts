@@ -1044,8 +1044,11 @@ describe('render, chat, misc', () => {
   it('mapbox layers, billing plans and user settings', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const layers = await request(app).get('/api/mapbox/layer').query({ longitude: 13.759, latitude: 51.071 }).set(bearer(token)).expect(200);
-    expect(layers.body.length).toBeGreaterThanOrEqual(15);
-    expect(layers.body.find((l: { layerId: string }) => l.layerId === 'saxony-cadastral-parcels')).toMatchObject({ layerType: 'WMS', serviceType: 'WMS', isLive: false, metadata: { group: 'cadastre', region: 'SN' } });
+    expect(layers.body.length).toBeGreaterThanOrEqual(12);
+    expect(layers.body.find((l: { layerId: string }) => l.layerId === 'saxony-flood-zones')).toMatchObject({ isLive: false, metadata: { group: 'environment', region: 'SN' } });
+    // nicht mehr in der Kartenliste (22.11.2026): Luftbild/Grundkarte, Flurstücke, Zensus, Bodenrichtwerte
+    for (const id of ['mapbox-satellite', 'sn-dop', 'de-topplus', 'saxony-cadastral-parcels', 'de-zensus-einwohner', 'sn-brw'])
+      expect(layers.body.some((l: { layerId: string }) => l.layerId === id)).toBe(false);
     // outside Saxony the Saxon layers disappear (maxBounds filter)
     const berlin = await request(app).get('/api/mapbox/layer').query({ longitude: 15.5, latitude: 52.5 }).set(bearer(token)).expect(200);
     expect(berlin.body.some((l: { layerId: string }) => l.layerId.startsWith('saxony-'))).toBe(false);
@@ -1120,8 +1123,9 @@ describe('map layers', () => {
     await request(app).post(`/api/project-layer/${st.body.layer._id}/state`).set(bearer(token)).send({ isVisible: false, opacity: 0.4 }).expect(200, 'OK');
     await request(app).post('/api/project-layer/reorder').set(bearer(token)).send({ projectId, orderedIds: [live.body.layer._id, st.body.layer._id] }).expect(200);
     const list = await request(app).get(`/api/project-layer/${projectId}`).set(bearer(token)).expect(200);
-    expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['mapbox-satellite', 0], ['germany-road-noise-lden', 1]]);
-    expect(list.body[1]).toMatchObject({ isVisible: false, opacity: 0.4 });
+    // das Luftbild ist nicht mehr in der Kartenliste (Kartenumschalter unten rechts) und wird ausgefiltert
+    expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['germany-road-noise-lden', 1]]);
+    expect(list.body[0]).toMatchObject({ isVisible: false, opacity: 0.4 });
     const previews = await request(app).get(`/api/project-layer/previews/${projectId}`).set(bearer(token)).expect(200);
     expect(previews.body.length).toBeGreaterThan(10);
     expect(previews.body.every((p: { status: string; imageUrl: null }) => p.status === 'unknown' && p.imageUrl === null)).toBe(true);

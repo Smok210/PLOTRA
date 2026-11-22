@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { Ctx } from '../context.js';
 import { fromJson, toJson } from '../db.js';
 import { nowIso, objectId, sha256 } from './ids.js';
-import { layerCatalog, layersAt, type CatalogLayer, type LayerGroup } from './layerCatalog.js';
+import { isMapLayer, layerCatalog, layersAt, type CatalogLayer, type LayerGroup } from './layerCatalog.js';
 import { fetchLayerImage, imageSizeFor, isFullyTransparent, layerImageSize, mapLimit, pngSize, toMercator, writeLayerFile } from './layerImages.js';
 
 export type LayerStatus = 'data' | 'noData' | 'unknown';
@@ -56,7 +56,7 @@ export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise
   if (!frame) return null;
   const { bbox, bounds: b } = frame;
   const [x0, y0, x1, y1] = bbox as [number, number, number, number];
-  const layers = layersAt(ctx.cfg, frame.center[0], frame.center[1]).filter((l) => !l.isLive);
+  const layers = layersAt(ctx.cfg, frame.center[0], frame.center[1]).filter((l) => !l.isLive && isMapLayer(l.layerId));
   const tw = Math.round((frame.width / 4096) * 256);
   const th = Math.round((frame.height / 4096) * 256);
   const dir = `project-layers/${projectId}/thumbnails`;

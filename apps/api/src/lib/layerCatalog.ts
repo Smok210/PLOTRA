@@ -312,6 +312,21 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
   return list;
 }
 
+/**
+ * Nicht mehr in der Kartenliste (Nutzer 22.11.2026): Grundkarten und Luftbilder gibt es über den Kartenumschalter unten rechts,
+ * Flurstücke als Vektorlinien zum Auswählen, Zensus und Bodenrichtwerte werden im Standort als Werte ausgewertet (die 100-m-Zellen
+ * bzw. beschrifteten Pixelbilder waren im Ausschnitt kaum lesbar). Die Einträge bleiben im Katalog, weil die Standortanalyse
+ * einzelne Dienste daraus abfragt (z. B. Bodenrichtwerte per GetFeatureInfo).
+ */
+const NOT_ON_MAP = new Set([
+  'mapbox-satellite', 'de-topplus', 'sn-dop', 'by-dop', 'be-dop', 'bb-dop', 'nw-dop',
+  'saxony-cadastral-parcels', 'by-flurstuecke', 'be-flurstuecke', 'bb-flurstuecke', 'st-flurstuecke', 'nw-flurstuecke',
+  'de-zensus-einwohner', 'de-zensus-miete', 'de-zensus-alter', 'de-zensus-65plus', 'de-zensus-leerstand', 'de-zensus-eigentum',
+  'sn-brw', 'be-brw', 'nw-brw',
+]);
+/** gehört die Ebene in die Kartenliste der Szene? (eigene hochgeladene Pläne ohne Katalog-Id: ja) */
+export const isMapLayer = (layerId: string | null | undefined) => !layerId || !NOT_ON_MAP.has(layerId);
+
 export function layersAt(cfg: AppConfig, lon?: number, lat?: number): CatalogLayer[] {
   const all = layerCatalog(cfg);
   if (lon === undefined || lat === undefined || !Number.isFinite(lon) || !Number.isFinite(lat)) return all;

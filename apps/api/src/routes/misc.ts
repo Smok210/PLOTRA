@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
-import { layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
+import { isMapLayer, layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
 import { CONTRACTS } from '../lib/defaults.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
@@ -54,7 +54,7 @@ export function miscRouter(ctx: Ctx): Router {
   /* ---------------- mapbox / geodata ---------------- */
 
   r.get('/mapbox/layer', auth, (req, res) => {
-    res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)));
+    res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)).filter((l) => isMapLayer(l.layerId)));
   });
 
   /**
@@ -426,7 +426,9 @@ export function miscRouter(ctx: Ctx): Router {
     };
   };
   const layersOf = (projectId: string) =>
-    (ctx.db.prepare('SELECT * FROM project_layers WHERE project_id = ? ORDER BY sort_order, created_at').all(projectId) as LayerRow[]).map(layerJson);
+    (ctx.db.prepare('SELECT * FROM project_layers WHERE project_id = ? ORDER BY sort_order, created_at').all(projectId) as LayerRow[])
+      .filter((r) => isMapLayer(r.layer_id))
+      .map(layerJson);
   const loadLayer = (req: Request, id: string, perm: string = P.UPDATE_PROJECT) => {
     const row = ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow | undefined;
     if (!row) throw new HttpError(404, 'Layer not found');

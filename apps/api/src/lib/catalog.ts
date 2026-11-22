@@ -1,6 +1,6 @@
 import type { AppConfig } from '../config.js';
 
-export { layerCatalog, layersAt } from './layerCatalog.js';
+export { isMapLayer, layerCatalog, layersAt } from './layerCatalog.js';
 
 /**
  * Tarife (Nutzerentscheidung 18.11.2026, gleich mit der Website plotra.ai/preise): Free 0 € · Pro 79 €/Monat ohne Grundrisse ·
