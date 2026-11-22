@@ -173,5 +173,16 @@
   "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Le plan est maintenant sous le projet. Déverrouillez-le dans « Calques » pour l’ajuster.",
   "The plan drawing could not be placed.": "Le plan n’a pas pu être placé.",
   "Place plan drawing under the design": "Placer le plan sous le projet",
-  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Position déterminée à partir des limites parcellaires (échelle 1:{s}). Précision d’environ un mètre ; pas un levé."
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Position déterminée à partir des limites parcellaires (échelle 1:{s}). Précision d’environ un mètre ; pas un levé.",
+  "The building windows could not be determined.": "Les emprises constructibles n’ont pas pu être déterminées.",
+  "Find building windows": "Détecter les emprises constructibles",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Aucune emprise fermée trouvée. Cela fonctionne avec des plans en couleur (limites bleues, alignements rouges).",
+  "{n} building windows adopted.": "{n} emprises constructibles reprises.",
+  "From the blue building boundaries and red building lines of the drawing.": "À partir des limites bleues et des alignements rouges du plan.",
+  "Building windows and design": "Emprises constructibles et projet",
+  "Building window": "Emprise constructible",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} emprises, {a} m² au total. Elles sont environ un mètre plus petites de chaque côté que sur le plan.",
+  "Adopt": "Reprendre",
+  "Remove building windows": "Retirer les emprises",
+  "Within the building window": "Dans l’emprise constructible"
 }

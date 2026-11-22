@@ -54,7 +54,7 @@
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
   import { compareSurroundings, compareZone, surroundingsOf } from '../lib/workspace/bplanCompare';
-  import { designFigures } from '../lib/workspace/bplanDesign';
+  import { designFigures, windowsLocal } from '../lib/workspace/bplanDesign';
   import { bplanHeadline, concernHeadline, concerns, neighbourHeadline } from '../lib/workspace/bplanSheet';
   import { BAUNVO_17, DENSITY_BANDS, SCALE_MAX, bandLabel, densityBand, densityFigures, densityHeadline, fitsBaugebiet, scalePos, suitabilityValue } from '../lib/workspace/densitySheet';
 
@@ -392,7 +392,7 @@
   $effect(() => {
     if (open && ws.projectId) bplan.open(ws.projectId);
   });
-  const bpDesign = $derived(designFigures(ws.stats, ws.objects));
+  const bpDesign = $derived(designFigures(ws.stats, ws.objects, windowsLocal(bplan.record?.windows, ws.referencePoint)));
   const bpAround = $derived(!bplan.activeZone && siteMap.projectId === ws.projectId && siteMap.map ? surroundingsOf(siteMap.map.base) : null);
   const bpRows = $derived(bplan.activeZone ? compareZone(bplan.activeZone, bpDesign) : bpAround?.count ? compareSurroundings(bpAround, bpDesign) : []);
   const bpHead = $derived(bplanHeadline(bplan.activeZone ? 'plan' : 'surroundings', bpRows, bplan.activeZone?.name));

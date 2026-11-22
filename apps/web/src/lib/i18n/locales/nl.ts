@@ -3850,5 +3850,16 @@ const dict: Record<string, string> = {
   "The plan drawing could not be placed.": "De plankaart kon niet worden geplaatst.",
   "Place plan drawing under the design": "Plankaart onder het ontwerp leggen",
   "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Ligging bepaald uit de perceelsgrenzen (schaal 1:{s}). Nauwkeurigheid ongeveer een meter; geen meting.",
+  "The building windows could not be determined.": "De bouwvlakken konden niet worden bepaald.",
+  "Find building windows": "Bouwvlakken herkennen",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Geen omsloten bouwvlak gevonden. Dit werkt bij gekleurde plannen (blauwe bouwgrenzen, rode rooilijnen).",
+  "{n} building windows adopted.": "{n} bouwvlakken overgenomen.",
+  "From the blue building boundaries and red building lines of the drawing.": "Uit de blauwe bouwgrenzen en rode rooilijnen van de kaart.",
+  "Building windows and design": "Bouwvlakken en ontwerp",
+  "Building window": "Bouwvlak",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} vlakken, samen {a} m². Ze zijn rondom ongeveer een meter kleiner dan getekend.",
+  "Adopt": "Overnemen",
+  "Remove building windows": "Bouwvlakken verwijderen",
+  "Within the building window": "Binnen het bouwvlak",
 };
 export default dict;

@@ -27,9 +27,10 @@
     ridge: () => t('Ridge height'),
     height: () => t('Building height'),
     footprint: () => t('Footprint per building'),
+    window: () => t('Within the building window'),
   };
   const num = (r: CompareRow, v: number) => (r.key === 'storeys' ? roman(v) : `${formatNumber(v, r.decimals)}${r.unit ? ' ' + r.unit : ''}`);
-  const target = (r: CompareRow) => (r.targetMin !== undefined && r.targetMin !== r.target ? `${num(r, r.targetMin)}–${num(r, r.target)}` : r.mandatory ? num(r, r.target) : t('up to {v}', { v: num(r, r.target) }));
+  const target = (r: CompareRow) => (r.targetMin !== undefined && r.targetMin !== r.target ? `${num(r, r.targetMin)}–${num(r, r.target)}` : r.mandatory || r.key === 'window' ? num(r, r.target) : t('up to {v}', { v: num(r, r.target) }));
   function delta(r: CompareRow): string {
     if (r.state === 'open') return '–';
     if (r.state === 'kept') return t('kept');

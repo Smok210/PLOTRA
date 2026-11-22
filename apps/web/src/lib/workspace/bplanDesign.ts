@@ -1,10 +1,20 @@
 // Kennwerte des Entwurfs für den Soll-Ist-Vergleich (Dok. 75 §4.1) aus der Statistik und den Gebäuden der Variante.
 import type { BuildingObject, PlotraObject } from '../types';
-import { footprintPolygon, polygonArea } from '../util/geo';
+import { footprintPolygon, lonLatToLocal, polygonArea, transformPoints } from '../util/geo';
+import type { BplanWindow } from './bplanTypes';
+import { windowShare } from './bplanCompare';
 import { buildingFloors, buildingHeight, type ScenarioStatistics } from './statistics';
 import type { DesignFigures } from './bplanCompare';
 
-export function designFigures(stats: Pick<ScenarioStatistics, 'areas' | 'ratios'>, objects: PlotraObject[]): DesignFigures {
+/** Baufenster (Länge/Breite) in lokale Meter der Szene */
+export const windowsLocal = (windows: BplanWindow[] | undefined, referencePoint: [number, number]): [number, number][][] =>
+  (windows ?? []).map((w) => w.ring.map(([lon, lat]) => {
+    const p = lonLatToLocal(lon, lat, referencePoint);
+    return [p.x, p.y] as [number, number];
+  }));
+
+/** `windows`: übernommene Baufenster in lokalen Metern der Szene (windowsLocal); ohne sie fehlt der Anteil im Baufenster */
+export function designFigures(stats: Pick<ScenarioStatistics, 'areas' | 'ratios'>, objects: PlotraObject[], windows: [number, number][][] = []): DesignFigures {
   const buildings = objects.filter((o): o is BuildingObject => o.type === 'building');
   const floors = buildings.map(buildingFloors).filter((f) => f > 0);
   const heights = buildings.map(buildingHeight).filter((h) => h > 0);
@@ -19,5 +29,6 @@ export function designFigures(stats: Pick<ScenarioStatistics, 'areas' | 'ratios'
     storeysMin: floors.length ? Math.min(...floors) : undefined,
     heightMax: heights.length ? Math.max(...heights) : undefined,
     footprintMax: foot.length ? Math.max(...foot) : undefined,
+    windowShare: windows.length ? windowShare(buildings.map((b) => transformPoints(footprintPolygon(b.footprint), b.transformation).map((p) => [p.x, p.y] as [number, number])), windows) : undefined,
   };
 }

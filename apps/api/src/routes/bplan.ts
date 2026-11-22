@@ -31,6 +31,7 @@ import { createLimiter } from '../lib/rateLimit.js';
 import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
+import { detectWindows, type BuildingWindow } from '../lib/site/bplanWindows.js';
 import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
 import {
@@ -41,12 +42,27 @@ import {
   BPLAN_ROOFS,
   BPLAN_STOREY_KINDS,
   type BplanFile,
+  type BplanGeoref,
   type BplanRecord,
 } from '../lib/site/bplanTypes.js';
 
 const text = (max: number) => z.string().trim().max(max);
 const ratio = (max: number) => z.number().finite().min(0).max(max);
 const metres = z.number().finite().min(0).max(400);
+
+const georefSchema = z
+      .object({
+        fileId: z.string().regex(/^[\w-]{1,64}$/),
+        page: z.number().int().min(1).max(50),
+        scale: z.number().min(100).max(5000),
+        origin: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+        ox: z.number().finite(),
+        oy: z.number().finite(),
+        rot: z.number().min(-10).max(10),
+        k: z.number().min(0.9).max(1.1),
+        sheet: z.object({ w: z.number().positive().max(20000), h: z.number().positive().max(20000) }).strict(),
+      })
+      .strict();
 
 const zoneSchema = z
   .object({
@@ -91,19 +107,10 @@ const recordSchema = z
       })
       .strict()
       .optional(),
-    georef: z
-      .object({
-        fileId: z.string().regex(/^[\w-]{1,64}$/),
-        page: z.number().int().min(1).max(50),
-        scale: z.number().min(100).max(5000),
-        origin: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
-        ox: z.number().finite(),
-        oy: z.number().finite(),
-        rot: z.number().min(-10).max(10),
-        k: z.number().min(0.9).max(1.1),
-        sheet: z.object({ w: z.number().positive().max(20000), h: z.number().positive().max(20000) }).strict(),
-      })
-      .strict()
+    georef: georefSchema.optional(),
+    windows: z
+      .array(z.object({ ring: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(3).max(BPLAN_LIMITS.windowPoints), area: z.number().min(0).max(1e6) }).strict())
+      .max(BPLAN_LIMITS.windows)
       .optional(),
     files: z.array(z.object({ fileId: z.string().regex(/^[\w-]{1,64}$/), name: text(200).min(1) }).passthrough()).max(BPLAN_LIMITS.files),
   })
@@ -121,6 +128,9 @@ type PlanSource = { documents(at: [number, number]): Promise<PlanDocument[]>; do
 let readerOverride: Reader | undefined;
 let planSourceOverride: PlanSource | undefined;
 let placeDepsOverride: PlaceDeps | undefined;
+let windowsOverride: ((pdf: Buffer, g: BplanGeoref) => Promise<BuildingWindow[]>) | undefined;
+/** Tests: eingespielte Baufenster statt der Erkennung am PDF */
+export const setBplanWindowsOverride = (f: typeof windowsOverride): void => void (windowsOverride = f);
 /** Tests: eingespielte Flurstücke und Blattkanten statt Netz und PDF */
 export const setBplanPlaceDepsOverride = (d: PlaceDeps | undefined): void => void (placeDepsOverride = d);
 /** Tests: eingespielter Leser statt der Modellanfrage */
@@ -196,6 +206,7 @@ export function bplanRouter(ctx: Ctx): Router {
       consent: body.consent && Object.keys(clean(body.consent)).length ? clean(body.consent) : undefined,
       // die Lage gilt nur, solange ihre Unterlage im Steckbrief ist
       georef: body.georef && body.files.some((f) => f.fileId === body.georef?.fileId) ? body.georef : undefined,
+      windows: body.georef && body.windows?.length && body.files.some((f) => f.fileId === body.georef?.fileId) ? body.windows : undefined,
     });
     ctx.db
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
@@ -338,6 +349,39 @@ export function bplanRouter(ctx: Ctx): Router {
     const name = `${doc.id}.pdf`;
     ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(fileId, projectId, user.id, name, 'application/pdf', data.length, rel, nowIso());
     res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
+  });
+
+  /* ---------------- Stufe 4: Baufenster aus der Planzeichnung ---------------- */
+
+  r.post('/bplan/:projectId/windows', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const body = z.object({ georef: georefSchema }).safeParse(req.body);
+    if (!body.success) throw new HttpError(400, 'georef is required.');
+    const g = body.data.georef as BplanGeoref;
+    const row = ctx.db.prepare('SELECT mime_type, rel_path FROM files WHERE id = ? AND project_id = ?').get(g.fileId, projectId) as { mime_type: string | null; rel_path: string } | undefined;
+    if (!row) throw new HttpError(400, 'Unknown file.');
+    if (row.mime_type !== 'application/pdf') throw new HttpError(422, 'Building windows can only be found in PDF plans.');
+    const limit = fetchesPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit reached.', { retryAfter: limit.retryAfterSec });
+    }
+    let pdf: Buffer;
+    try {
+      pdf = fs.readFileSync(path.join(ctx.cfg.filesDir, row.rel_path));
+    } catch {
+      throw new HttpError(400, 'The file is no longer available.');
+    }
+    try {
+      const t0 = Date.now();
+      const windows = await (windowsOverride ?? detectWindows)(pdf, g);
+      console.log(`[bplan-windows] ${windows.length} Fenster ${Date.now() - t0} ms`);
+      res.json({ windows: windows.slice(0, BPLAN_LIMITS.windows).map((w) => ({ ring: w.ring.slice(0, BPLAN_LIMITS.windowPoints), area: w.area })) });
+    } catch {
+      throw new HttpError(422, 'The plan drawing could not be analysed.');
+    }
   });
 
   return r;

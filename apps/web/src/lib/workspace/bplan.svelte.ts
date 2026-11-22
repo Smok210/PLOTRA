@@ -4,7 +4,7 @@ import { http, TIMEOUT } from '../api/http';
 import { miscApi } from '../api/endpoints';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
-import type { BplanFile, BplanGeoref, BplanRecord, BplanResponse, BplanZone } from './bplanTypes';
+import type { BplanFile, BplanGeoref, BplanRecord, BplanResponse, BplanWindow, BplanZone } from './bplanTypes';
 
 /** Vorschlag aus dem Lesen der Planunterlagen (POST /bplan/:id/read) */
 export interface BplanProposal {
@@ -161,6 +161,19 @@ class BplanStore {
       return r.file;
     } catch {
       notify.error(t('The plan could not be fetched from the authority.'));
+      return null;
+    }
+  }
+
+  /** Baufenster aus der eingepassten Planzeichnung erkennen lassen (nur farbige PDF-Pläne); null bei Fehler */
+  async windows(georef: BplanGeoref): Promise<BplanWindow[] | null> {
+    const id = this.projectId;
+    if (!id) return null;
+    try {
+      const r = await http.post<{ windows: BplanWindow[] }>(`/bplan/${id}/windows`, { georef }, { timeout: TIMEOUT.long });
+      return r.windows ?? [];
+    } catch {
+      notify.error(t('The building windows could not be determined.'));
       return null;
     }
   }

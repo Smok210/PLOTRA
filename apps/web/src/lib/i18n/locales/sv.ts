@@ -3850,5 +3850,16 @@ const dict: Record<string, string> = {
   "The plan drawing could not be placed.": "Plankartan kunde inte placeras.",
   "Place plan drawing under the design": "Lägg plankartan under förslaget",
   "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Läge bestämt från fastighetsgränserna (skala 1:{s}). Noggrannhet cirka en meter; ingen mätning.",
+  "The building windows could not be determined.": "Byggrätterna kunde inte bestämmas.",
+  "Find building windows": "Hitta byggrätter",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Ingen sluten byggrätt hittades. Det fungerar med färgplaner (blå byggnadsgränser, röda byggnadslinjer).",
+  "{n} building windows adopted.": "{n} byggrätter övertagna.",
+  "From the blue building boundaries and red building lines of the drawing.": "Från ritningens blå byggnadsgränser och röda byggnadslinjer.",
+  "Building windows and design": "Byggrätter och förslag",
+  "Building window": "Byggrätt",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} byggrätter, totalt {a} m². De är runt om cirka en meter mindre än ritat.",
+  "Adopt": "Överta",
+  "Remove building windows": "Ta bort byggrätter",
+  "Within the building window": "Inom byggrätten",
 };
 export default dict;

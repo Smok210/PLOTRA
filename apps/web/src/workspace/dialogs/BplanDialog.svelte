@@ -11,10 +11,13 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { bplan, zoneId, type PlanDocument } from '../../lib/workspace/bplan.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
-  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
+  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanWindow, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
   import { consentDeadline } from '../../lib/workspace/bplanScenario';
   import { sheetPlacement } from '../../lib/workspace/bplanGeoref';
+  import { windowsLocal } from '../../lib/workspace/bplanDesign';
+  import { footprintPolygon, transformPoints } from '../../lib/util/geo';
+  import { formatNumber } from '../../lib/util/math';
   import { createImageOverlay } from '../../lib/scene/layers/imageOverlays';
   import { miscApi } from '../../lib/api/endpoints';
   import { notify } from '../../lib/stores/ui';
@@ -86,6 +89,8 @@
       readNote = null;
       evidence = {};
       georef = d.georef;
+      windows = d.windows ?? [];
+      found = null;
       documents = [];
       // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
       if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => bplan.dialogOpen && (documents = d));
@@ -184,6 +189,43 @@
    * Planzeichnung lagerichtig unter den Entwurf legen (Dok. 75 §5.4): als Referenzbild der Variante, halb durchsichtig und
    * gesperrt. Die Lage stammt aus der Einpassung; der Nutzer kann das Bild entsperren und nachrücken.
    */
+  /** Baufenster: übernommene (werden gespeichert) und frisch erkannte (Vorschlag) */
+  let windows = $state<BplanWindow[]>([]);
+  let found = $state<BplanWindow[] | null>(null);
+  let finding = $state(false);
+  async function findWindows() {
+    if (!georef || finding) return;
+    finding = true;
+    try {
+      found = await bplan.windows(georef);
+    } finally {
+      finding = false;
+    }
+  }
+  /** Lageskizze: Fenster (Vorschlag oder übernommen), Gebäude des Entwurfs und Zonen, in lokalen Metern, auf 320 × 200 eingepasst */
+  const sketch = $derived.by(() => {
+    const shown = found ?? windows;
+    if (!shown.length) return null;
+    const win = windowsLocal(shown, ws.referencePoint);
+    const poly = (o: { footprint?: unknown; transformation: { position: { x: number; y: number }; rotation: number } }) => transformPoints(footprintPolygon(o.footprint as never), o.transformation).map((p) => [p.x, p.y] as [number, number]);
+    const buildings = ws.objects.filter((o) => o.type === 'building').map(poly);
+    const zonesXY = ws.objects.filter((o) => o.type === 'zone').map(poly);
+    // Ausschnitt: Gebäude und Zonen, sonst die Fenster; Fenster weit außerhalb schneidet die Skizze ab
+    const focus = [...buildings, ...zonesXY].flat();
+    const box = (pts: [number, number][]) => [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+    let [x0, x1, y0, y1] = box(focus.length ? focus : win.flat());
+    if (focus.length) {
+      // Fenster in der Nähe (bis 120 m) gehören in den Ausschnitt
+      const near = win.filter((w) => w.some(([x, y]) => x > x0 - 120 && x < x1 + 120 && y > y0 - 120 && y < y1 + 120)).flat();
+      if (near.length) [x0, x1, y0, y1] = box([...focus, ...near]);
+    }
+    const pad = Math.max(15, (x1 - x0) * 0.12, (y1 - y0) * 0.12);
+    x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+    const k = Math.min(320 / (x1 - x0), 200 / (y1 - y0));
+    const d = (ring: [number, number][]) => ring.map(([x, y], i) => `${i ? 'L' : 'M'}${((x - x0) * k).toFixed(1)},${((y1 - y) * k).toFixed(1)}`).join('') + 'Z';
+    return { w: (x1 - x0) * k, h: (y1 - y0) * k, windows: win.map(d), buildings: buildings.map(d), zones: zonesXY.map(d), count: shown.length, area: shown.reduce((a, w) => a + w.area, 0) };
+  });
+
   let underlaying = $state(false);
   const georefFile = $derived(georef ? files.find((f) => f.fileId === georef?.fileId) : undefined);
   async function underlay() {
@@ -252,7 +294,7 @@
     }
     const days = Math.max(0, Math.min(31, Math.round(Number(participation) || 0)));
     const consent = { ...(requestedAt ? { requestedAt } : {}), ...(days ? { participationDays: days } : {}), ...(conditions.trim() ? { conditions: conditions.trim() } : {}) };
-    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}), ...(georef && files.some((f) => f.fileId === georef?.fileId) ? { georef } : {}) };
+    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}), ...(georef && files.some((f) => f.fileId === georef?.fileId) ? { georef, ...(windows.length ? { windows } : {}) } : {}) };
   }
 
   async function save(e?: Event) {
@@ -343,6 +385,38 @@
           <Button size="small" variant="secondary" icon="layers" loading={underlaying} disabled={underlaying} onclick={underlay}>{t('Place plan drawing under the design')}</Button>
           <span class="note">{t('Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.', { s: georef.scale })}</span>
         </div>
+      {/if}
+      {#if georef && georefFile && !ro && georefFile.type === 'pdf'}
+        <!-- Baufenster (Dok. 75 §5.4): aus blauen Baugrenzen und roten Baulinien; erst nach „Übernehmen“ zählt der Vergleich sie -->
+        <div class="read">
+          <Button size="small" variant="secondary" icon="building-line" loading={finding} disabled={finding} onclick={findWindows}>{t('Find building windows')}</Button>
+          <span class="note">
+            {#if found && !found.length}{t('No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).')}
+            {:else if windows.length && !found}{t('{n} building windows adopted.', { n: windows.length })}
+            {:else}{t('From the blue building boundaries and red building lines of the drawing.')}{/if}
+          </span>
+        </div>
+        {#if sketch}
+          <div class="sketch">
+            <svg viewBox={`0 0 ${sketch.w} ${sketch.h}`} width={sketch.w} height={sketch.h} role="img" aria-label={t('Building windows and design')}>
+              {#each sketch.zones as z, i (i)}<path d={z} class="sk-zone" />{/each}
+              {#each sketch.windows as w, i (i)}<path d={w} class="sk-win" />{/each}
+              {#each sketch.buildings as b, i (i)}<path d={b} class="sk-bld" />{/each}
+            </svg>
+            <div class="sk-side">
+              <p class="sk-key"><i class="k-win"></i>{t('Building window')}<i class="k-bld"></i>{t('Design')}<i class="k-zone"></i>{t('Zone')}</p>
+              <p class="note">{t('{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.', { n: sketch.count, a: formatNumber(sketch.area, 0) })}</p>
+              {#if found?.length}
+                <div class="sk-act">
+                  <Button size="small" variant="primary" onclick={() => ((windows = found ?? []), (found = null))}>{t('Adopt')}</Button>
+                  <Button size="small" variant="ghost" onclick={() => (found = null)}>{t('Discard')}</Button>
+                </div>
+              {:else if windows.length}
+                <div class="sk-act"><Button size="small" variant="ghost" icon="trash" onclick={() => (windows = [])}>{t('Remove building windows')}</Button></div>
+              {/if}
+            </div>
+          </div>
+        {/if}
       {/if}
       {#if readNote}
         <p class="read-note" role="status">
@@ -599,6 +673,74 @@
   .read .note {
     flex: 1;
     min-width: 12rem;
+  }
+  .sketch {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 12px;
+    border: 1px solid var(--linie-2);
+    border-radius: var(--r-reiter);
+  }
+  .sketch svg {
+    flex-shrink: 0;
+    max-width: 100%;
+    background: #fff;
+  }
+  .sk-zone {
+    fill: none;
+    stroke: var(--tinte-2);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+  .sk-win {
+    fill: rgba(0, 110, 255, 0.12);
+    stroke: #1a6cff;
+    stroke-width: 1.5;
+  }
+  .sk-bld {
+    fill: rgba(200, 174, 250, 0.75);
+    stroke: var(--tinte);
+    stroke-width: 1;
+  }
+  .sk-side {
+    flex: 1;
+    min-width: 12rem;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sk-key {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--tinte-2);
+  }
+  .sk-key i {
+    width: 14px;
+    height: 10px;
+    margin-left: 8px;
+  }
+  .sk-key i:first-child {
+    margin-left: 0;
+  }
+  .k-win {
+    background: rgba(0, 110, 255, 0.12);
+    border: 1.5px solid #1a6cff;
+  }
+  .k-bld {
+    background: rgba(200, 174, 250, 0.75);
+    border: 1px solid var(--tinte);
+  }
+  .k-zone {
+    border: 1px dashed var(--tinte-2);
+  }
+  .sk-act {
+    display: flex;
+    gap: 8px;
   }
   .read-note,
   .origin {

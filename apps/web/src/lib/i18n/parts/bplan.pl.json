@@ -173,5 +173,16 @@
   "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Rysunek planu leży teraz pod projektem. Odblokuj go w „Warstwach”, aby go skorygować.",
   "The plan drawing could not be placed.": "Nie udało się umieścić rysunku planu.",
   "Place plan drawing under the design": "Umieść rysunek planu pod projektem",
-  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Położenie ustalone z granic działek (skala 1:{s}). Dokładność około jednego metra; to nie pomiar."
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Położenie ustalone z granic działek (skala 1:{s}). Dokładność około jednego metra; to nie pomiar.",
+  "The building windows could not be determined.": "Nie udało się ustalić obszarów zabudowy.",
+  "Find building windows": "Wykryj obszary zabudowy",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Nie znaleziono zamkniętego obszaru zabudowy. Działa to dla planów kolorowych (niebieskie granice, czerwone linie zabudowy).",
+  "{n} building windows adopted.": "Przyjęto {n} obszarów zabudowy.",
+  "From the blue building boundaries and red building lines of the drawing.": "Z niebieskich granic i czerwonych linii zabudowy na rysunku.",
+  "Building windows and design": "Obszary zabudowy i projekt",
+  "Building window": "Obszar zabudowy",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} obszarów, łącznie {a} m². Są z każdej strony o około metr mniejsze niż na rysunku.",
+  "Adopt": "Przyjmij",
+  "Remove building windows": "Usuń obszary zabudowy",
+  "Within the building window": "W obszarze zabudowy"
 }

@@ -173,5 +173,16 @@
   "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.": "Die Planzeichnung liegt jetzt unter dem Entwurf. Zum Nachrücken unter „Ebenen“ entsperren.",
   "The plan drawing could not be placed.": "Die Planzeichnung konnte nicht unterlegt werden.",
   "Place plan drawing under the design": "Planzeichnung unter den Entwurf legen",
-  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Lage aus den Flurstücksgrenzen ermittelt (Maßstab 1:{s}). Genauigkeit etwa ein Meter; keine Vermessung."
+  "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Lage aus den Flurstücksgrenzen ermittelt (Maßstab 1:{s}). Genauigkeit etwa ein Meter; keine Vermessung.",
+  "The building windows could not be determined.": "Die Baufenster konnten nicht ermittelt werden.",
+  "Find building windows": "Baufenster erkennen",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Kein umschlossenes Baufenster gefunden. Das gelingt bei farbigen Plänen (blaue Baugrenzen, rote Baulinien).",
+  "{n} building windows adopted.": "{n} Baufenster übernommen.",
+  "From the blue building boundaries and red building lines of the drawing.": "Aus den blauen Baugrenzen und roten Baulinien der Zeichnung.",
+  "Building windows and design": "Baufenster und Entwurf",
+  "Building window": "Baufenster",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} Fenster, zusammen {a} m². Sie sind ringsum etwa einen Meter kleiner als gezeichnet.",
+  "Adopt": "Übernehmen",
+  "Remove building windows": "Baufenster entfernen",
+  "Within the building window": "Im Baufenster"
 }

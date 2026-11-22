@@ -9,7 +9,7 @@
   import { siteMap } from '../../lib/workspace/siteMap.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { compareSurroundings, compareZone, deviations, surroundingsOf, type CompareKey, type CompareRow } from '../../lib/workspace/bplanCompare';
-  import { designFigures } from '../../lib/workspace/bplanDesign';
+  import { designFigures, windowsLocal } from '../../lib/workspace/bplanDesign';
   import { roman } from '../../lib/workspace/bplanForm';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
@@ -22,7 +22,7 @@
     }
   });
 
-  const design = $derived(designFigures(ws.stats, ws.objects));
+  const design = $derived(designFigures(ws.stats, ws.objects, windowsLocal(bplan.record?.windows, ws.referencePoint)));
   const zone = $derived(bplan.activeZone);
   const paragraph = $derived(siteAnalysis.analysis?.planning?.hint.paragraph);
   const base = $derived(siteMap.projectId === ws.projectId ? siteMap.map?.base : undefined);
@@ -40,9 +40,10 @@
     ridge: () => t('Ridge height'),
     height: () => t('Building height'),
     footprint: () => t('Footprint per building'),
+    window: () => t('Within the building window'),
   };
   const num = (r: CompareRow, v: number) => (r.key === 'storeys' ? roman(v) : `${formatNumber(v, r.decimals)}${r.unit ? ' ' + r.unit : ''}`);
-  const target = (r: CompareRow) => (r.targetMin !== undefined && r.targetMin !== r.target ? `${num(r, r.targetMin)}–${num(r, r.target)}` : r.mandatory ? num(r, r.target) : t('up to {v}', { v: num(r, r.target) }));
+  const target = (r: CompareRow) => (r.targetMin !== undefined && r.targetMin !== r.target ? `${num(r, r.targetMin)}–${num(r, r.target)}` : r.mandatory || r.key === 'window' ? num(r, r.target) : t('up to {v}', { v: num(r, r.target) }));
   function delta(r: CompareRow): string {
     if (r.state === 'open') return '–';
     if (r.state === 'kept') return t('kept');

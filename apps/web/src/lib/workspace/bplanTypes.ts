@@ -99,6 +99,12 @@ export interface BplanGeoref {
   sheet: { w: number; h: number };
 }
 
+/** Baufenster (überbaubare Fläche) aus der Planzeichnung: Ring in Länge/Breite, Fläche in m² */
+export interface BplanWindow {
+  ring: [number, number][];
+  area: number;
+}
+
 export interface BplanRecord {
   /** Plan laut Dienst bzw. Eingabe, z. B. „Dresden-Seidnitz/Tolkewitz Nr. 3038“ */
   planName?: string;
@@ -114,6 +120,8 @@ export interface BplanRecord {
   consent?: BplanConsent;
   /** Lage der Planzeichnung, wenn sie belastbar eingepasst werden konnte */
   georef?: BplanGeoref;
+  /** vom Nutzer übernommene Baufenster; der Vergleich prüft, welcher Teil des Entwurfs darin liegt */
+  windows?: BplanWindow[];
   updatedAt?: string;
 }
 
@@ -121,4 +129,4 @@ export interface BplanResponse {
   record: BplanRecord | null;
 }
 
-export const BPLAN_LIMITS = { zones: 12, files: 8, name: 120, note: 600 } as const;
+export const BPLAN_LIMITS = { zones: 12, files: 8, name: 120, note: 600, windows: 60, windowPoints: 200 } as const;

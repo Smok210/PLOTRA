@@ -239,3 +239,36 @@ describe('Routen Stufe 2', () => {
     expect(fs.existsSync(path.join(filesDir, got.body.file.url.replace('/api/files/', '')))).toBe(true);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Stufe 2 Rest und Stufe 4: Lage, Baufenster                          */
+/* ------------------------------------------------------------------ */
+import { setBplanWindowsOverride } from '../src/routes/bplan.js';
+
+describe('Lage und Baufenster', () => {
+  afterEach(() => setBplanWindowsOverride(undefined));
+  const georef = { fileId: 'f1', page: 1, scale: 500, origin: [13.74, 51.05], ox: 100, oy: 80, rot: 0.98, k: 1, sheet: { w: 3370, h: 1683 } };
+  const win = { ring: [[13.74, 51.05], [13.7404, 51.05], [13.7404, 51.0503], [13.74, 51.0503]], area: 930 };
+
+  it('speichert Lage und Baufenster nur zusammen mit ihrer Unterlage', async () => {
+    const with_ = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [{ fileId: 'f1', name: 'Rechtsplan.pdf' }], georef, windows: [win] }).expect(200);
+    expect(with_.body.record.georef).toEqual(georef);
+    expect(with_.body.record.windows).toEqual([win]);
+    const without = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [], georef, windows: [win] }).expect(200);
+    expect(without.body.record.georef).toBeUndefined();
+    expect(without.body.record.windows).toBeUndefined();
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [{ fileId: 'f1', name: 'x.pdf' }], georef: { ...georef, rot: 45 } }).expect(400);
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [{ fileId: 'f1', name: 'x.pdf' }], georef, windows: [{ ring: [[13.74, 51.05]], area: 1 }] }).expect(400);
+  });
+
+  it('Baufenster abrufen: Rechte, Datei des Projekts, Ergebnis der Erkennung', async () => {
+    await request(app).post(`/api/bplan/${projectId}/windows`).send({ georef }).expect(401);
+    await request(app).post(`/api/bplan/${projectId}/windows`).set(auth).send({}).expect(400);
+    await request(app).post(`/api/bplan/${projectId}/windows`).set(auth).send({ georef: { ...georef, fileId: 'fremd' } }).expect(400);
+    let seen: unknown = null;
+    setBplanWindowsOverride(async (_pdf, g) => ((seen = g.scale), [win as never]));
+    const res = await request(app).post(`/api/bplan/${projectId}/windows`).set(auth).send({ georef }).expect(200);
+    expect(seen).toBe(500);
+    expect(res.body.windows).toEqual([win]);
+  });
+});

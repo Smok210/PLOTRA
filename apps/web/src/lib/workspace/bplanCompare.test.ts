@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareSurroundings, compareZone, deviations, surroundingsOf } from './bplanCompare';
+import { compareSurroundings, compareZone, deviations, surroundingsOf, windowShare } from './bplanCompare';
 import type { BplanZone } from './bplanTypes';
 
 const zone = (z: Partial<BplanZone>): BplanZone => ({ id: 'z', name: 'WA 1', origin: 'manual', confirmed: false, ...z });
@@ -88,5 +88,25 @@ describe('compareSurroundings', () => {
     expect(over.map((r) => [r.key, r.state, r.delta])).toEqual([['storeys', 'over', 2], ['footprint', 'over', 220]]);
     const low = compareSurroundings(s, { storeysMax: 1, storeysMin: 1, footprintMax: 60 });
     expect(low.map((r) => r.state)).toEqual(['kept', 'kept']);
+  });
+});
+
+describe('Baufenster', () => {
+  const win: [number, number][] = [[0, 0], [40, 0], [40, 20], [0, 20]];
+  const box = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  it('Anteil des Entwurfs im Fenster, mit Toleranz am Rand', () => {
+    expect(windowShare([box(5, 5, 20, 10)], [win])).toBe(1);
+    // 0,5 m über den Rand: innerhalb der Toleranz
+    expect(windowShare([box(20.5, 5, 20, 10)], [win])).toBe(1);
+    // halb draußen
+    expect(windowShare([box(30, 5, 20, 10)], [win])).toBeCloseTo(0.55, 1);
+    expect(windowShare([box(100, 100, 10, 10)], [win])).toBe(0);
+    expect(windowShare([], [win])).toBeUndefined();
+  });
+  it('Vergleichszeile: eingehalten ab 97 %, sonst Abweichung in Prozentpunkten', () => {
+    const zone = { id: 'z', name: 'WA', origin: 'manual' as const, confirmed: true };
+    expect(compareZone(zone, { windowShare: 0.98 })).toEqual([{ key: 'window', target: 100, actual: 98, delta: 0, deltaPct: 0, state: 'kept', unit: '%', decimals: 0 }]);
+    expect(compareZone(zone, { windowShare: 0.8 })[0]).toMatchObject({ state: 'under', actual: 80, delta: -20 });
+    expect(compareZone(zone, {})).toEqual([]);
   });
 });

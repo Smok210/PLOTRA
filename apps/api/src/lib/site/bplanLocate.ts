@@ -267,8 +267,8 @@ export const locateTrusted = (r: LocateResult | null): boolean => !!r && r.contr
 /* Ein- und Ausgabe: Blatt rendern, Flurstücksgrenzen laden            */
 /* ------------------------------------------------------------------ */
 
-/** PDF-Seite als Kantenraster in `res` Metern je Bildpunkt beim Maßstab 1:scale; null, wenn die Seite fehlt oder zu groß würde */
-export async function pageEdges(pdf: Buffer, pageNo: number, scale: number, res: number): Promise<{ raster: Raster; size: { w: number; h: number } } | null> {
+/** PDF-Seite als RGBA-Bild in `res` Metern je Bildpunkt beim Maßstab 1:scale; null, wenn die Seite fehlt oder zu groß würde */
+export async function pageImage(pdf: Buffer, pageNo: number, scale: number, res: number): Promise<{ rgba: Uint8ClampedArray; w: number; h: number; size: { w: number; h: number } } | null> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({ data: new Uint8Array(pdf), isEvalSupported: false, verbosity: 0 }).promise;
   try {
@@ -284,11 +284,16 @@ export async function pageEdges(pdf: Buffer, pageNo: number, scale: number, res:
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
     await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport: page.getViewport({ scale: pxPerPt }) }).promise;
-    const img = ctx.getImageData(0, 0, w, h);
-    return { raster: edgeRaster(img.data, w, h, res), size: { w: base.width, h: base.height } };
+    return { rgba: ctx.getImageData(0, 0, w, h).data, w, h, size: { w: base.width, h: base.height } };
   } finally {
     await doc.destroy();
   }
+}
+
+/** PDF-Seite als Kantenraster (siehe pageImage) */
+export async function pageEdges(pdf: Buffer, pageNo: number, scale: number, res: number): Promise<{ raster: Raster; size: { w: number; h: number } } | null> {
+  const img = await pageImage(pdf, pageNo, scale, res);
+  return img ? { raster: edgeRaster(img.rgba, img.w, img.h, res), size: img.size } : null;
 }
 
 /**

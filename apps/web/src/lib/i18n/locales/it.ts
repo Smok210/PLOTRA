@@ -3850,5 +3850,16 @@ const dict: Record<string, string> = {
   "The plan drawing could not be placed.": "Impossibile posizionare l’elaborato.",
   "Place plan drawing under the design": "Posiziona l’elaborato sotto il progetto",
   "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.": "Posizione ricavata dai confini particellari (scala 1:{s}). Precisione di circa un metro; non è un rilievo.",
+  "The building windows could not be determined.": "Impossibile determinare le aree edificabili.",
+  "Find building windows": "Rileva aree edificabili",
+  "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).": "Nessuna area edificabile chiusa trovata. Funziona con piani a colori (limiti blu, allineamenti rossi).",
+  "{n} building windows adopted.": "{n} aree edificabili acquisite.",
+  "From the blue building boundaries and red building lines of the drawing.": "Dai limiti blu e dagli allineamenti rossi dell’elaborato.",
+  "Building windows and design": "Aree edificabili e progetto",
+  "Building window": "Area edificabile",
+  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.": "{n} aree, {a} m² in totale. Sono circa un metro più piccole su ogni lato rispetto al disegno.",
+  "Adopt": "Acquisisci",
+  "Remove building windows": "Rimuovi aree edificabili",
+  "Within the building window": "Nell’area edificabile",
 };
 export default dict;

@@ -3501,5 +3501,16 @@
  "The plan drawing now lies under the design. Unlock it under “Layers” to adjust it.",
  "The plan drawing could not be placed.",
  "Place plan drawing under the design",
- "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey."
+ "Position found from the parcel boundaries (scale 1:{s}). Accuracy about one metre; not a survey.",
+ "The building windows could not be determined.",
+ "Find building windows",
+ "No enclosed building window found. This works with coloured plans (blue building boundaries, red building lines).",
+ "{n} building windows adopted.",
+ "From the blue building boundaries and red building lines of the drawing.",
+ "Building windows and design",
+ "Building window",
+ "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.",
+ "Adopt",
+ "Remove building windows",
+ "Within the building window"
 ]

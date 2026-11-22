@@ -18,9 +18,11 @@ export interface DesignFigures {
   heightMax?: number;
   /** größte Grundfläche eines Gebäudes (m²) */
   footprintMax?: number;
+  /** Anteil der Gebäudegrundflächen innerhalb der Baufenster (0..1); fehlt ohne übernommene Baufenster */
+  windowShare?: number;
 }
 
-export type CompareKey = 'grz' | 'gr' | 'gfz' | 'gf' | 'storeys' | 'eaves' | 'ridge' | 'height' | 'footprint';
+export type CompareKey = 'grz' | 'gr' | 'gfz' | 'gf' | 'storeys' | 'eaves' | 'ridge' | 'height' | 'footprint' | 'window';
 /** kept: eingehalten · over: überschritten · under: unterschritten (Mindestmaß, zwingend) · open: Entwurfswert fehlt */
 export type CompareState = 'kept' | 'over' | 'under' | 'open';
 
@@ -36,12 +38,12 @@ export interface CompareRow {
   delta?: number;
   deltaPct?: number;
   state: CompareState;
-  unit: '' | 'm' | 'm²';
+  unit: '' | 'm' | 'm²' | '%';
   decimals: number;
 }
 
 /** Rundungsrauschen (z. B. GRZ 0,4004 gegen 0,40) nicht als Abweichung melden */
-const EPS: Record<CompareRow['unit'], number> = { '': 0.005, m: 0.05, 'm²': 0.5 };
+const EPS: Record<CompareRow['unit'], number> = { '': 0.005, m: 0.05, 'm²': 0.5, '%': 0.5 };
 
 function row(key: CompareKey, unit: CompareRow['unit'], decimals: number, target: number, actual: number | undefined, opts: { min?: number; mandatory?: boolean } = {}): CompareRow {
   const base: CompareRow = { key, target, unit, decimals, state: 'open', ...(opts.min !== undefined ? { targetMin: opts.min } : {}), ...(opts.mandatory ? { mandatory: true } : {}) };
@@ -77,8 +79,16 @@ export function compareZone(zone: BplanZone, d: DesignFigures): CompareRow[] {
   if (zone.eavesM !== undefined) out.push(row('eaves', 'm', 1, zone.eavesM, d.heightMax));
   if (zone.ridgeM !== undefined) out.push(row('ridge', 'm', 1, zone.ridgeM, d.heightMax));
   if (zone.heightM !== undefined) out.push(row('height', 'm', 1, zone.heightM, d.heightMax));
+  // überbaubare Fläche: der Entwurf soll ganz im Baufenster liegen (Mindestmaß 100 %, mit Toleranz für die Erkennung)
+  if (d.windowShare !== undefined) {
+    const share = Math.round(d.windowShare * 100);
+    out.push(share >= WINDOW_OK_PCT ? { key: 'window', target: 100, actual: share, delta: 0, deltaPct: 0, state: 'kept', unit: '%', decimals: 0 } : { key: 'window', target: 100, actual: share, delta: share - 100, deltaPct: share - 100, state: 'under', unit: '%', decimals: 0 });
+  }
   return out;
 }
+
+/** ab diesem Anteil gilt der Entwurf als im Baufenster (die erkannten Fenster sind ringsum knapp einen Meter kleiner) */
+export const WINDOW_OK_PCT = 97;
 
 export const deviations = (rows: CompareRow[]): number => rows.filter((r) => r.state === 'over' || r.state === 'under').length;
 
@@ -231,4 +241,33 @@ export function compareSurroundings(s: Surroundings, d: DesignFigures): CompareR
   if (s.footprintMax !== undefined) out.push(row('footprint', 'm²', 0, s.footprintMax, d.footprintMax));
   // nur das Überschreiten des Rahmens zählt hier als Abweichung; kleinere Gebäude fügen sich ein
   return out.map((r) => (r.state === 'under' ? { ...r, state: 'kept', delta: 0, deltaPct: 0 } : r));
+}
+
+/* ------------------------------------------------------------------ */
+/* Baufenster: Anteil des Entwurfs innerhalb                           */
+/* ------------------------------------------------------------------ */
+
+const distToRing = (p: P, ring: P[]): number => nearestOnRing(p, ring).d;
+
+/**
+ * Anteil der Gebäudegrundflächen, der in einem Baufenster liegt (0..1). Abgetastet im Raster von `step` Metern; ein Punkt
+ * zählt auch, wenn er höchstens `tol` Meter neben einem Fenster liegt (Linienstärke und Erkennung). Ohne Gebäude: undefined.
+ */
+export function windowShare(buildings: P[][], windows: P[][], step = 1, tol = 1): number | undefined {
+  let all = 0;
+  let inWin = 0;
+  for (const b of buildings) {
+    if (b.length < 3) continue;
+    const xs = b.map((p) => p[0]);
+    const ys = b.map((p) => p[1]);
+    for (let y = Math.min(...ys) + step / 2; y < Math.max(...ys); y += step) {
+      for (let x = Math.min(...xs) + step / 2; x < Math.max(...xs); x += step) {
+        const p: P = [x, y];
+        if (!inside(p, b)) continue;
+        all++;
+        if (windows.some((w) => inside(p, w) || distToRing(p, w) <= tol)) inWin++;
+      }
+    }
+  }
+  return all ? inWin / all : undefined;
 }
