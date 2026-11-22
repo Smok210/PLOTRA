@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { boundaryPoints, coarsen, distanceField, gridConvergence, locate, locateTrusted, metresPerPoint, parseScale, toGround, toSheet, type Pt, type Raster } from '../src/lib/site/bplanLocate.js';
-import { distanceToRing, placeProposal, suggestZone, type PlaceDeps } from '../src/lib/site/bplanPlace.js';
+import { distanceToRing, parseInspireParcelLines, placeProposal, suggestZone, type PlaceDeps } from '../src/lib/site/bplanPlace.js';
 import type { BplanReadResult } from '../src/lib/site/bplanRead.js';
 
 /** unregelmäßige „Flurstücke“: Linienzüge in Metern um den Ursprung */
@@ -151,5 +151,12 @@ describe('placeProposal', () => {
     expect(await placeProposal({ proposal: proposal('1:500'), files, fileIds: ['f1'], plot, origin, deps: { ...deps, parcelRings: async () => [] } })).toEqual({ trusted: false, reason: 'no-parcels' });
     const blank = await placeProposal({ proposal: proposal('1:500'), files, fileIds: ['f1'], plot, origin, deps: { ...deps, pageEdges: async () => ({ raster: { w: 1800, h: 1400, res: 0.25, data: new Uint8Array(1800 * 1400) }, size: { w: 1, h: 1 } }) } });
     expect(blank.trusted).toBe(false);
+  });
+});
+
+describe('Hamburger Flurstücke', () => {
+  it('liest Grenzstücke und dreht Breite/Länge in Länge/Breite', () => {
+    const gml = '<a><gml:posList>53.6042 10.1602 53.6043 10.1603</gml:posList><gml:posList srsDimension="2">53.6 10.1</gml:posList><gml:posList>53.61 10.11 53.62 10.12 53.63 10.13</gml:posList></a>';
+    expect(parseInspireParcelLines(gml)).toEqual([[[10.1602, 53.6042], [10.1603, 53.6043]], [[10.11, 53.61], [10.12, 53.62], [10.13, 53.63]]]);
   });
 });

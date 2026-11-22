@@ -2,6 +2,7 @@
 // Lagen der Baugebiete ins Gelände umrechnen und das Baugebiet vorschlagen, das am Grundstück liegt. Nur ein Vorschlag: der
 // Nutzer bestätigt. Ohne belastbare Einpassung gibt es keinen Vorschlag.
 import { searchParcels } from '../parcels.js';
+import { inHamburg } from './bplanFetch.js';
 import type { BplanGeoref } from './bplanTypes.js';
 import { boundaryPoints, gridConvergence, locate, locateTrusted, metresPerPoint, pageEdges, parseScale, toGround, toLocalM, type LocateResult, type Pt, type Raster } from './bplanLocate.js';
 import type { BplanReadResult, ReadFile } from './bplanRead.js';
@@ -13,12 +14,34 @@ export interface PlaceDeps {
   pageEdges(pdf: Buffer, page: number, scale: number, res: number): Promise<{ raster: Raster; size: { w: number; h: number } } | null>;
 }
 
-/** Flurstücke aus den Katasterdiensten der App (zurzeit Sachsen) */
+const HH_PARCELS = 'https://geodienste.hamburg.de/HH_WFS_INSPIRE_Flurstuecke';
+
+/** Grenzstücke der Hamburger Flurstücke (INSPIRE-Dienst, dl-de/by-2-0): je Grenzstück ein kurzer Linienzug in Länge/Breite */
+export function parseInspireParcelLines(gml: string): LonLat[][] {
+  const out: LonLat[][] = [];
+  for (const m of gml.matchAll(/<gml:posList[^>]*>([^<]+)</g)) {
+    const v = m[1].trim().split(/\s+/).map(Number);
+    const line: LonLat[] = [];
+    // Achsenfolge des Dienstes bei EPSG:4326: Breite, Länge
+    for (let i = 0; i + 1 < v.length; i += 2) if (Number.isFinite(v[i]) && Number.isFinite(v[i + 1])) line.push([v[i + 1], v[i]]);
+    if (line.length > 1) out.push(line);
+  }
+  return out;
+}
+
+/** Flurstücksgrenzen aus den offenen Katasterdiensten: Sachsen (Katasterdienst der App), Hamburg (INSPIRE) */
 export const defaultPlaceDeps: PlaceDeps = {
   async parcelRings(origin, radius) {
     const dLat = (radius + 30) / 111_320;
     const dLon = dLat / Math.cos((origin[1] * Math.PI) / 180);
-    const c = await searchParcels([origin[0] - dLon, origin[1] - dLat, origin[0] + dLon, origin[1] + dLat]);
+    const bbox: [number, number, number, number] = [origin[0] - dLon, origin[1] - dLat, origin[0] + dLon, origin[1] + dLat];
+    if (inHamburg(origin)) {
+      const url = `${HH_PARCELS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=cp:CadastralParcel&COUNT=4000&SRSNAME=urn:ogc:def:crs:EPSG::4326&BBOX=${bbox.join(',')},CRS:84`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(25_000), headers: { 'User-Agent': 'plotra/0.1' } });
+      if (!res.ok) throw new Error(`parcel service responded ${res.status}`);
+      return parseInspireParcelLines(await res.text());
+    }
+    const c = await searchParcels(bbox);
     return c.features.flatMap((f) => f.geometry.coordinates.flatMap((poly) => poly as LonLat[][]));
   },
   pageEdges,
