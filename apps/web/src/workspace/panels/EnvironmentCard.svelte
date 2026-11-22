@@ -49,8 +49,10 @@
     building: BuildingObject;
     projectId: string;
     readOnly: boolean;
+    /** in einer Gruppe des Grundriss-Panels: ohne eigenen Kopf (Dok. 74 Stufe 5) */
+    bare?: boolean;
   }
-  let { building, projectId, readOnly }: Props = $props();
+  let { building, projectId, readOnly, bare = false }: Props = $props();
   const ws = getWorkspace();
 
   const pro = $derived($environmentAllowed);
@@ -134,17 +136,24 @@
   ]);
 </script>
 
-<section class="card" data-testid="environment-card">
-  <div class="head">
-    <span class="title">{t('Environment')}</span>
-    {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
-  </div>
+<section class="card" class:bare data-testid="environment-card">
+  {#if !bare}
+    <div class="head">
+      <span class="title">{t('Environment')}</span>
+      {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
+    </div>
+  {/if}
 
-  <!-- Grünblau bleibt im Panel „Grundrisse berechnen“ vorbehalten: Umweltdaten sind eine Vorbereitung, kein Hauptschritt -->
-  <Button variant="secondary" icon={pro ? 'refresh' : 'lock'} stretch loading={loading} disabled={loading} onclick={load}>
-    {env ? t('Reload environmental data') : t('Load environmental data')}
-  </Button>
-  <p class="cost">{pro ? t('Free of charge · values are cached on the server') : t('Available from the Pro plan')}</p>
+  <!-- Umweltdaten laden sich beim Öffnen des Hauses von selbst (Dok. 74 Stufe 5, kostenlos, auf dem Server zwischengespeichert);
+       ein Knopf nur noch ohne Pro-Tarif bzw. zum Neuladen -->
+  {#if !pro}
+    <Button variant="secondary" icon="lock" stretch onclick={load}>{t('Load environmental data')}</Button>
+    <p class="cost">{t('Available from the Pro plan')}</p>
+  {:else if loading}
+    <p class="cost">{t('Loading environmental data…')}</p>
+  {:else if env || entry?.status === 'error' || stale}
+    <button type="button" class="reload" onclick={load}><Icon name="refresh" size={13} />{t('Reload environmental data')}</button>
+  {/if}
 
   {#if entry?.status === 'error'}
     <p class="warn"><Icon name="alert" size={13} />{t('Environmental data could not be loaded: {msg}', { msg: entry.error ?? '' })}</p>
@@ -264,6 +273,20 @@
 </section>
 
 <style>
+  .card.bare {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .reload {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--ui-fs-1);
+    color: var(--v-500);
+  }
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, Zeilen statt Kästen, gewählter Abschnitt mit
      Fliederhauch und violettem Innenring, Hinweise mit Statusring/Gelborange statt farbiger Seitenkante. */
   .card {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { environmentData } from '../../lib/workspace/environmentData.svelte';
+  import { environmentAllowed } from '../../lib/stores/session';
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
@@ -113,6 +115,25 @@
       targetUnitDistribution: { targetDistribution: building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION }
     });
   }
+
+  // Umweltdaten (Lärm, Sonne je Fassade) laden sich beim Öffnen eines Hauses von selbst – kostenlos und auf dem Server
+  // zwischengespeichert; der eigene Knopf „Umweltdaten laden“ entfällt (Dok. 74 Stufe 5, Entscheidung F)
+  $effect(() => {
+    const b = building;
+    if (!b || ws.readOnly || ws.shareToken || !$environmentAllowed) return;
+    const e = environmentData.entries[b.id];
+    if (!e) void environmentData.load(ws.projectId, b);
+  });
+  const envSummary = $derived.by(() => {
+    const b = building;
+    if (!b) return '';
+    const e = environmentData.entries[b.id];
+    if (!$environmentAllowed) return 'Pro';
+    if (e?.status === 'loading') return t('Loading…');
+    if (e?.status === 'error') return t('Error');
+    if (environmentData.bandMode !== 'off') return environmentData.bandMode === 'noise' ? t('Noise') : t('Sun');
+    return e?.status === 'done' ? t('Loaded') : '';
+  });
 </script>
 
 {#if !buildings.length}
@@ -171,10 +192,7 @@
   {:else if basement}
   <BasementCard {building} level={-plan.floor} />
   {:else}
-  <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  <PlanEditorCard {building} readOnly={ws.readOnly} />
-  <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
-
+  <!-- Ablauf von oben nach unten (Dok. 74 Stufe 5): Wohnungsteilung → Grundrisse berechnen → Bearbeiten; Umwelt als Gruppe -->
   <!-- unit division of this floor -->
   <div class="group">
     <div class="row-head">
@@ -193,6 +211,9 @@
     </ul>
     <Button size="small" variant="ghost" icon="refresh" loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
   </div>
+
+  <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
+  <PlanEditorCard {building} readOnly={ws.readOnly} />
 
   {#if unit}
     <div class="unit-card">
@@ -221,9 +242,8 @@
 
   <div class="rules">
     <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
-    <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
-      <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
-      <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
+    <Disclosure id="fp-env" icon="sun" title={t('Environment')} summary={envSummary}>
+      <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} bare />
     </Disclosure>
 
     <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={notPlannable.length ? t('{n} not plannable', { n: notPlannable.length }) : issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={notPlannable.length || issues.length ? 'warn' : 'default'}>
@@ -245,10 +265,6 @@
         <p class="hint">{t('Minimum widths and areas met in all zoned units.')}</p>
       {/if}
       {#if free}<p class="hint">{t('{n} free-form units are not zoned yet.', { n: free })}</p>{/if}
-    </Disclosure>
-
-    <Disclosure id="fp-areas" icon="chart" title={t('Areas')} summary={`${formatNumber(totalNia, 0)} m² ${t('NIA')}`}>
-      <div class="opt"><span>{t('Net floor area (engine)')}</span><span><span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span></div>
     </Disclosure>
   </div>
   {/if}
@@ -379,8 +395,7 @@
     outline-offset: 2px;
   }
   .floor-head,
-  .row-head,
-  .opt {
+  .row-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -388,10 +403,6 @@
   }
   .floor-head {
     margin-bottom: 8px;
-  }
-  .opt {
-    font-size: var(--fs-ui);
-    color: var(--tinte);
   }
   /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C3D0CC), „3D“ ist ein Kürzel */
   .sheet-toggle {

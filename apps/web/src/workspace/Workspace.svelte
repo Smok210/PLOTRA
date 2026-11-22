@@ -444,6 +444,7 @@
             {contextBuildings}
             onClose={() => ws.setPanelOpen(false)}
             onExport={() => (exportOpen = true)}
+            onReport={() => (reportOpen = true)}
           />
         {:else}
           <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->

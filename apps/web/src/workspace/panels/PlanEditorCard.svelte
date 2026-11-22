@@ -104,11 +104,6 @@
   {:else}
     <p class="state">{t('Calculate the detailed floor plans first – then you can edit them.')}</p>
   {/if}
-  <p class="learn">
-    <Icon name="sparkles" size={12} />
-    <span>{learning === 'off' ? t('Learning from your corrections is off.') : learning === 'office' ? t('Your corrections improve future floor plans for your office.') : t('Your corrections improve future floor plans – for your office and, anonymised, for everyone.')}</span>
-    <a href="/settings/privacy">{t('Settings')}</a>
-  </p>
   <button type="button" class="more" aria-expanded={help} onclick={() => (help = !help)}>{t('How it works')}<Icon name={help ? 'chevron-up' : 'chevron-down'} size={12} /></button>
   {#if help}
     <ul class="help">
@@ -151,18 +146,6 @@
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-  }
-  .learn {
-    margin: 0;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-  }
-  .learn a {
-    color: var(--ui-accent);
-    white-space: nowrap;
   }
   .more {
     align-self: flex-start;
