@@ -2480,7 +2480,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const conv = polygonToLine(fpIn.polygon);
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
-      const fan = fanDivision(fpIn.polygon, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution);
+      const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
+      const fan = fanDivision(fpIn.polygon, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution, basicFl);
       if (fan) {
         const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
         const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));

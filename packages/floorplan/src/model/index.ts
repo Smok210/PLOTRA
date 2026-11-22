@@ -860,6 +860,22 @@ export interface AnchoredField {
    * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
    */
   user?: true;
+  /**
+   * Planungshinweis Tagzone (Plan-mm, Rechteck): der Wohnraum liegt über dieser Zone, Schlafräume und Nebenräume (Bad, WC, Abstellraum)
+   * nehmen keine Fassade in ihr (Dok. 69 §16 R3/R4: die Polygonecke einer Kreuzteilung gehört dem Wohnraum). Eine Entwurfsvorgabe der
+   * Teilung, kein Umweltdatum: sie ändert weder Besonnung, Lärm noch Ausrichtung und erscheint in keinem Befund
+   */
+  dayZone?: Polygon;
+  /**
+   * Fläche der Tagzone, die beim Setzen auf den echten Umriss entfällt (m²; Polygonecke schneidet die Plattenecke): der Wohnraum über der
+   * Zone braucht sie als Reserve über seiner Mindestfläche. Nur mit {@link dayZone}
+   */
+  dayZoneLossM2?: number;
+  /**
+   * Zuwachs der Raumtiefe an den geraden Fassaden beim Setzen auf den echten Umriss (m; Platte kleiner als die Wohnung): die Räume dort
+   * wachsen, ihre Fenster nicht – der Fensterbedarf rechnet mit der gewachsenen Fläche. Nur mit {@link dayZone}
+   */
+  facadeGrowthM?: number;
 }
 /** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
  * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und
@@ -1159,6 +1175,8 @@ export interface PlateContext {
   fixedShaftsLocal: Rect[];
   /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
   skewJointsLocal?: SkewSlotCtx[];
+  /** Tagzonen der verankerten Felder (AnchoredField.dayZone) im LOCAL-Rahmen; fehlt ohne Angabe */
+  dayZonesLocal?: { rect: Rect; lossMm2: number; growthMm: number }[];
   warnings: Finding[];                // N1 etc.
 }
 
@@ -1378,6 +1396,12 @@ export interface SlotContext {
   seed: number;
   /** schiefe Ecke: der Slot liegt im Eckgelenk (Kosten skewChain/skewCorner); steht im cacheKey */
   skew?: SkewSlotCtx;
+  /** Planungshinweis Tagzone im Slot-Rahmen (AnchoredField.dayZone ∩ Slot); steht im cacheKey, kein Umweltdatum */
+  dayZone?: Rect;
+  /** Reserve des Wohnraums über der Tagzone (AnchoredField.dayZoneLossM2, mm²); nur mit dayZone */
+  dayZoneLossMm2?: number;
+  /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (AnchoredField.facadeGrowthM, mm); nur mit dayZone */
+  facadeGrowthMm?: number;
 }
 
 // =====================================================================================

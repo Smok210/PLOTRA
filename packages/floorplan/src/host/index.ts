@@ -204,7 +204,19 @@ const PACKAGE_VERSION = '0.1.0';
 /* 37 (Zweig wt/zerlegung, Dok. 69 §13) = Windmühle: Vieleck-Punkthäuser mit vier Wohnungen – je Wohnung ein Block (fanArm), rechteckige
  *    Platte mit externem Kern, danach die Fassadenränder auf das Vieleck gesetzt (host/windmill.ts); Kern am ersten Arm gezeichnet.
  */
-const DTO_REVISION = 37;
+/* 38 (Zweig wt/zerlegung, Dok. 69 §14) = Windmühlen-Kern: Kern je Gebäude gesucht (A/D), Wohnungstür dort, wo der Vorraum die
+ *    Kernseite berührt; Treppe mit Stufen und Aufzugsschacht am ersten Arm gezeichnet.
+ */
+/* 39 (Zweig wt/zerlegung, Dok. 69 §15) = kompakte L-Felder (Kreuzteilung): Schenkel neben dem Kern bleibt Teil der Platte (kein
+ *    Restflächen-Schnitt), Zonen-Suche tauscht Schlafen/Zimmer zwischen den Bändern, Band neben der Kerbe ab dem kleinsten Nachtraum.
+ */
+/* 40 (Zweig wt/zerlegung, Dok. 69 §16) = Planungshinweis Tagzone (AnchoredField.dayZone) für die Wohnungen der Kreuzteilung: Polygonecke
+ *    dem Wohnraum, Schlaf-/Nebenräume an die Halbseiten (Kosten + lexikografisch in der Zonen-Suche), Tag-/Nachtseite aus der Zone.
+ */
+/* 41 (Zweig wt/zerlegung, Dok. 69 §16) = Eck-Bandstruktur der Zonen-Suche (Wohnraum über der Ecke, Nachträume an den Halbseiten,
+ *    Bad/Diele an der Kerbe), Eck-Platte 'fit' in der Kette, Reserve für die Polygonecke, Flächen geschrumpfter Räume nachgeführt.
+ */
+const DTO_REVISION = 41;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
