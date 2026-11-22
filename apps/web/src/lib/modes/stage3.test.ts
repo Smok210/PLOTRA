@@ -38,6 +38,9 @@ describe('step bar per work mode', () => {
     expect(foldedUnder('urban', 'design')).toEqual([]);
     expect(stepName('site', 'urban')).toBe('Study area');
     expect(stepName('design', 'urban')).toBe('Built form');
+    expect(stepName('design', 'review')).toBe('Proposal');
+    expect(stepLayout('review').hidden).toEqual(['plans']);
+    expect(barStepFor('review', 'plans')).toBe('design');
     expect(stepName('site', 'design')).toBe('Site');
     // ein ausgeblendeter aktiver Schritt lässt seinen Elternschritt leuchten
     expect(barStepFor('urban', 'plans')).toBe('design');

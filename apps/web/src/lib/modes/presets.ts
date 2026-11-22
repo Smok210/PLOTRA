@@ -8,8 +8,8 @@ import type { MapView } from '../workspace/siteMap.svelte';
 import type { OverviewColumnId } from './overviewColumns';
 import type { StepLayout } from './stepBar';
 
-export type WorkMode = 'development' | 'design' | 'urban';
-export const WORK_MODES: readonly WorkMode[] = ['development', 'design', 'urban'];
+export type WorkMode = 'development' | 'design' | 'urban' | 'review';
+export const WORK_MODES: readonly WorkMode[] = ['development', 'design', 'urban', 'review'];
 /** Standard ohne Rolle (gleich mit DEFAULT_MODE der API) */
 export const DEFAULT_MODE: WorkMode = 'development';
 export const isWorkMode = (v: unknown): v is WorkMode => typeof v === 'string' && (WORK_MODES as readonly string[]).includes(v);
@@ -25,9 +25,10 @@ export interface StartView {
 /**
  * Abschnitte der rechten Spalte in Auswerten (erster Reiter des Schritts, Dok. 61 §5.2 „Rechte Spalte in Auswerten“).
  * Entwicklung: Eignung, Fläche und Ertrag, Markt · Städtebau: Dichte, Maß der Nutzung, Freifläche und Grün, ÖPNV, Lärm.
+ * Prüfung (Dok. 75 §4.5): Zustimmung der Gemeinde mit Fristende; der Soll-Ist-Vergleich steht in jedem Modus in den Kennzahlen.
  * Entwurf: keine Übersicht – dort steht wie bisher „Kennzahlen“ (DIN 277, Abstandsflächen) vorn, dann Sonne.
  */
-export type ReviewSection = 'suitability' | 'yield' | 'market' | 'density' | 'ratios' | 'openSpace' | 'transit' | 'noise';
+export type ReviewSection = 'suitability' | 'yield' | 'market' | 'density' | 'ratios' | 'openSpace' | 'transit' | 'noise' | 'consent';
 
 /** Generator-Voreinstellung (Dok. 61 §5.3; Werte in generatorPresets.ts) */
 export type GeneratorPresetId = 'yield' | 'typology' | 'density';
@@ -108,6 +109,25 @@ export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
       prompts: () => [t('Shall I calculate a density variant with 120 homes per hectare?'), t('How green is the surrounding area?'), t('How well is the area served by public transport?')],
     },
   },
+  // Prüfung (Dok. 75 §4.5): Gemeinden und Ämter prüfen ein Vorhaben gegen den Bebauungsplan. Start in Auswerten (Soll-Ist-Vergleich),
+  // Übersicht nach Fristende; Bericht = Entscheidungsvorlage. Wie alle Modi eine Voreinstellung, keine Sperre und kein Rechtemodell.
+  review: {
+    id: 'review',
+    icon: 'ruler',
+    label: () => t('Plan review'),
+    subtitle: () => t('Check proposals against the zoning plan'),
+    example: () => t('Check a proposal with one storey more than the zoning plan allows'),
+    firstProject: () => t('Add the first proposal'),
+    columns: ['consent', 'planFit', 'setbacks', 'gfa', 'units', 'status'],
+    start: { step: 'review' },
+    steps: { bar: ['site', 'location', 'design', 'review'], folded: {}, hidden: ['plans'], labels: { design: 'proposal' } },
+    review: ['consent'],
+    generator: 'typology',
+    assistant: {
+      greeting: () => t('Ask what the zoning plan sets and where the proposal deviates.'),
+      prompts: () => [t('Where does the proposal deviate from the zoning plan?'), t('How does the proposal fit into the neighbourhood?'), t('When does the deadline for the consent end?')],
+    },
+  },
 };
 
 export const modePreset = (m: unknown): ModePreset => MODE_PRESETS[isWorkMode(m) ? m : DEFAULT_MODE];
@@ -116,6 +136,7 @@ export const modePreset = (m: unknown): ModePreset => MODE_PRESETS[isWorkMode(m)
 export function modeFromRole(role: string | null | undefined): WorkMode {
   const r = (role ?? '').trim().toLowerCase();
   if (!r) return DEFAULT_MODE;
+  if (/(bauaufsicht|bauordnung|baugenehmigung|genehmigungsbeh|building control|permit)/.test(r)) return 'review';
   if (/(urban|planner|municipal|stadtplan|städtebau|staedtebau|kommune|gemeinde|stadtverwaltung|planungsamt)/.test(r)) return 'urban';
   if (/(developer|entwickler|investor|makler|wohnungsunternehmen|bestandshalter)/.test(r)) return 'development';
   if (/(architect|architekt|planer|student|studium|other|sonstig)/.test(r)) return 'design';

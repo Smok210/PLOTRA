@@ -6,7 +6,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { ROLE_IDS } from '../src/db.js';
+import Database from 'better-sqlite3';
+import { ROLE_IDS, openDb } from '../src/db.js';
 import { setEngineOverride } from '../src/engine.js';
 import { insertEvaluation, insertProject } from '../src/lib/domain.js';
 import { effectiveProjectMode, modeFromRole, userModeOf } from '../src/lib/modes.js';
@@ -15,6 +16,7 @@ import {
   pickScenario,
   rememberSuitability,
   scenarioFigures,
+  summarizeBplan,
   summarizeSuitability,
   type ScenarioFigures,
 } from '../src/lib/projectFigures.js';
@@ -107,6 +109,74 @@ describe('Modus je Nutzer', () => {
     expect(upd.body.mode).toBe('development');
     await request(app).patch('/api/user/settings').set(bearer(b.token)).send({ mode: 'everything' }).expect(400);
     await request(app).post('/api/auth/signup').send({ email: 'x-mode@example.com', password: 'super-secret-pass', firstName: 'A', lastName: 'B', country: 'DE', agreedToTermsAndPrivacyPolicy: true, addToNewsletter: false, partnerOptIn: false, mode: 'nope' }).expect(400);
+  });
+});
+
+describe('Modus „Prüfung“ (Dok. 75 §4.5)', () => {
+  it('Rolle: Bauaufsicht und Genehmigungsbehörde → Prüfung; „Kommune“ allgemein bleibt beim Städtebau', () => {
+    expect(modeFromRole('Bauaufsicht')).toBe('review');
+    expect(modeFromRole('Untere Bauaufsichtsbehörde')).toBe('review');
+    expect(modeFromRole('Genehmigungsbehörde')).toBe('review');
+    expect(modeFromRole('Municipality')).toBe('urban');
+  });
+
+  it('Nutzer und Projekt nehmen den Modus an', async () => {
+    const u = await signup({ mode: 'review' });
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO' WHERE id = ?").run(u.id);
+    const created = await request(app).post('/api/project').set(bearer(u.token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+    expect(created.body.effectiveMode).toBe('review');
+    await request(app).patch('/api/user/settings').set(bearer(u.token)).send({ mode: 'design' }).expect(200);
+    await request(app).patch('/api/project').set(bearer(u.token)).send({ projectId: created.body._id, updates: { mode: 'review' } }).expect(200);
+    const got = await request(app).get(`/api/project/${created.body._id}`).set(bearer(u.token)).expect(200);
+    expect(got.body.mode).toBe('review');
+    expect(got.body.effectiveMode).toBe('review');
+  });
+
+  it('ältere Datenbank: die Prüfregel der Spalte wird geweitet, Werte und übrige Spalten bleiben', () => {
+    const file = path.join(filesDir, 'old.sqlite');
+    openDb(file).close();
+    // Zustand vor dem Modus „Prüfung“ nachstellen: Spalte mit der engen Regel
+    const raw = new Database(file);
+    raw.exec("ALTER TABLE projects DROP COLUMN mode; ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban'))");
+    const cols = (raw.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).map((c) => c.name).filter((c) => c !== 'mode');
+    const src = ctx.db.prepare(`SELECT ${cols.join(', ')} FROM projects LIMIT 1`).get() as Record<string, unknown>;
+    raw.pragma('foreign_keys = OFF');
+    raw.prepare(`INSERT INTO projects (${cols.join(', ')}, mode) VALUES (${cols.map((c) => `@${c}`).join(', ')}, 'urban')`).run(src);
+    expect(() => raw.prepare("UPDATE projects SET mode = 'review'").run()).toThrow(/CHECK/);
+    raw.close();
+
+    const db = openDb(file);
+    const row = db.prepare('SELECT id, name, mode FROM projects').get() as { id: string; name: string; mode: string };
+    expect(row).toEqual({ id: src.id, name: src.name, mode: 'urban' });
+    db.prepare("UPDATE projects SET mode = 'review'").run();
+    expect(() => db.prepare("UPDATE projects SET mode = 'nope'").run()).toThrow(/CHECK/);
+    db.close();
+    // zweiter Start: nichts mehr zu tun
+    const again = openDb(file);
+    expect((again.prepare('SELECT mode FROM projects').get() as { mode: string }).mode).toBe('review');
+    again.close();
+  });
+
+  it('Kurzform des Steckbriefs: maßgebliches Baugebiet und Ersuchen; in der Projektliste', async () => {
+    expect(summarizeBplan(null)).toBeNull();
+    expect(summarizeBplan({ zones: [], files: [] })).toBeNull();
+    const zone = { id: 'z1', name: 'WA 1', origin: 'manual' as const, confirmed: true, grz: 0.4, gfz: 1.2, storeys: 3, note: 'intern' };
+    expect(summarizeBplan({ planName: 'Nr. 3038', zones: [zone, { ...zone, id: 'z2', name: 'WA 2' }], activeZoneId: 'z2', files: [], consent: { requestedAt: '2026-11-02', participationDays: 14, conditions: 'x' } })).toEqual({
+      planName: 'Nr. 3038',
+      zone: { name: 'WA 2', confirmed: true, grz: 0.4, gfz: 1.2, storeys: 3 },
+      requestedAt: '2026-11-02',
+      participationDays: 14,
+    });
+    // ein einziges Baugebiet gilt auch ohne Auswahl
+    expect(summarizeBplan({ zones: [zone], files: [] })?.zone?.name).toBe('WA 1');
+
+    const u = await signup({ mode: 'review' });
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO' WHERE id = ?").run(u.id);
+    const created = await request(app).post('/api/project').set(bearer(u.token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+    await request(app).put(`/api/bplan/${created.body._id}`).set(bearer(u.token)).send({ planName: 'Nr. 3038', zones: [zone], activeZoneId: 'z1', files: [], consent: { requestedAt: '2026-11-02' } }).expect(200);
+    const list = await request(app).get('/api/project').set(bearer(u.token)).expect(200);
+    const mine = (list.body as { _id: string; figures: { bplan: unknown } }[]).find((p) => p._id === created.body._id)!;
+    expect(mine.figures.bplan).toEqual({ planName: 'Nr. 3038', zone: { name: 'WA 1', confirmed: true, grz: 0.4, gfz: 1.2, storeys: 3 }, requestedAt: '2026-11-02' });
   });
 });
 

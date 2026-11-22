@@ -14,6 +14,9 @@
   import { densityFigures } from '../../lib/modes/density';
   import type { ReviewSection } from '../../lib/modes/presets';
   import { formatNumber } from '../../lib/util/math';
+  import { bplan } from '../../lib/workspace/bplan.svelte';
+  import { consentDeadline } from '../../lib/workspace/bplanScenario';
+  import { intlLocale } from '../../lib/i18n/index.svelte';
   import { t } from '../../lib/i18n/index.svelte';
 
   let { sections }: { sections: ReviewSection[] } = $props();
@@ -24,6 +27,14 @@
   $effect(() => {
     if (needsSuitability && ws.projectId && !ws.shareToken) suitability.open(ws.projectId, ws.evaluationId || null, !ws.readOnly);
   });
+
+  // Prüfung: Zustimmung der Gemeinde (Steckbrief des Bebauungsplans)
+  $effect(() => {
+    if (sections.includes('consent') && ws.projectId) bplan.open(ws.projectId);
+  });
+  const consent = $derived(bplan.record?.consent);
+  const deadline = $derived(consent?.requestedAt ? consentDeadline(consent.requestedAt, consent.participationDays ?? 0) : null);
+  const longDate = (isoDay: string) => new Date(`${isoDay}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const s = $derived(ws.stats);
   const d = $derived(densityFigures(s));
@@ -155,6 +166,20 @@
           <div class="kz"><dt>{t('Lden loud / quiet side')}</dt><dd>{critText('noise_lden')}</dd></div>
           <div class="kz"><dt>{t('Lnight')}</dt><dd>{critText('noise_lnight')}</dd></div>
         </dl>
+      </section>
+    {:else if sec === 'consent'}
+      <section class="block" data-section="consent" aria-label={t('Consent of the municipality')}>
+        <h4>{t('Consent of the municipality')}{#if bplan.record?.planName}<span class="aside">{bplan.record.planName}</span>{/if}</h4>
+        {#if deadline}
+          <dl>
+            <div class="kz"><dt>{t('Deadline')}</dt><dd>{longDate(deadline.end)}</dd></div>
+          </dl>
+          <p class="note" class:blocked={deadline.daysLeft < 0}>{deadline.daysLeft < 0 ? t('Deadline passed {n} days ago – consent is deemed granted unless it was refused.', { n: -deadline.daysLeft }) : t('{n} days left. Without a refusal by then, consent is deemed granted.', { n: deadline.daysLeft })}</p>
+          {#if consent?.conditions}<p class="note">{consent.conditions}</p>{/if}
+        {:else}
+          <p class="note">{t('Enter the date the request was received in the zoning record to see the deadline.')}</p>
+        {/if}
+        {#if !ws.shareToken}<Button size="small" variant="ghost" icon="arrow-right" onclick={() => (bplan.dialogOpen = true)}>{t('Open zoning record')}</Button>{/if}
       </section>
     {/if}
   {/each}

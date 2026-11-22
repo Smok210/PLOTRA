@@ -138,6 +138,8 @@ export function workModeLine(mode: WorkMode): string {
       return 'Work mode: development (Projektentwicklung) – lead with yield and site assessment: living area (Wohnfläche after WoFlV; PLOTRA approximates it from the unit plans – say so) and lettable area, number of units, suitability, land value and rents; mention GFA only as a secondary figure.';
     case 'urban':
       return 'Work mode: urban design (Städtebau) – lead with GRZ/GFZ, density (homes per hectare WE/ha, residents per hectare EW/ha), open and green space, public transport and noise; building volumes rather than floor plans.';
+    case 'review':
+      return 'Work mode: plan review (Prüfung, municipality or authority) – lead with what the zoning plan (Bebauungsplan) stipulates and where the proposal deviates (GRZ, GFZ, full storeys, heights, building windows), the neighbourhood (heights and storeys around, setback areas) and the deadline for the municipal consent (§ 36a BauGB). Name deviations plainly; never state whether a deviation is permissible or whether consent should be given – that is the decision of the municipality.';
     default:
       return 'Work mode: design (Entwurf) – lead with BGF/NUF after DIN 277, setback areas (Abstandsflächen), sun, typologies and floor plans / unit mix.';
   }

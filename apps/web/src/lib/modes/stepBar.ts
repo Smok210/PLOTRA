@@ -4,6 +4,7 @@
 //   Entwicklung: Grundstück · Standort · Baukörper · Auswerten – „Grundrisse“ eingeklappt unter Baukörper (Unterreiter im Panel
 //                des Baukörpers; in der Leiste leuchtet dann Baukörper)
 //   Entwurf:     Grundstück · Standort · Baukörper · Grundrisse · Auswerten (wie bisher)
+//   Prüfung:     Grundstück · Standort · Vorhaben · Auswerten – „Grundrisse“ ausgeblendet wie im Städtebau (Dok. 75 §4.5)
 //   Städtebau:   Gebiet · Standort · Bebauung · Auswerten – „Grundrisse“ ausgeblendet, über das Menü „Weitere Schritte“ am Ende
 //                der Leiste erreichbar
 //
@@ -23,7 +24,7 @@ export interface StepLayout {
   /** ausgeblendete Schritte (nur über das Menü am Ende der Leiste und die Tasten) */
   hidden: Step[];
   /** abweichende Bezeichnung je Schritt (Städtebau: Gebiet, Bebauung) */
-  labels: Partial<Record<Step, 'area' | 'development'>>;
+  labels: Partial<Record<Step, 'area' | 'development' | 'proposal'>>;
 }
 
 export const stepLayout = (mode: unknown): StepLayout => modePreset(mode).steps;
@@ -33,6 +34,7 @@ export function stepName(step: Step, mode?: unknown): string {
   const alt = mode === undefined ? undefined : stepLayout(mode).labels[step];
   if (alt === 'area') return t('Study area');
   if (alt === 'development') return t('Built form');
+  if (alt === 'proposal') return t('Proposal');
   return { site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') }[step];
 }
 
@@ -41,6 +43,7 @@ export function stepHint(step: Step, mode?: unknown): string {
   const alt = mode === undefined ? undefined : stepLayout(mode).labels[step];
   if (alt === 'area') return t('Study area: plot or drawn area, zones, surroundings, map layers');
   if (alt === 'development') return t('Density scenarios and building volumes');
+  if (alt === 'proposal') return t('Buildings of the proposal: draw or generate');
   return {
     site: t('Plot, zones, surroundings, map layers'),
     location: t('Reach, routes, structure and layers of the surroundings'),

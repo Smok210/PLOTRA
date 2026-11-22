@@ -19,6 +19,7 @@ import { loadEngine } from '../engine.js';
 import type { EvaluationRow } from './domain.js';
 import { parseGeneratorTargets, scenarioTargetSummary } from './generatorTargets.js';
 import { nowIso } from './ids.js';
+import type { BplanRecord } from './site/bplanTypes.js';
 import type { SuitabilityResponse } from './site/suitabilityTypes.js';
 import { estimateResidents, openSpaceArea } from '@plotra/engine/siteFigures';
 
@@ -98,6 +99,34 @@ export interface SuitabilitySummary {
   revision?: number;
 }
 
+/** Kurzform des Bebauungsplan-Steckbriefs für die Projektübersicht (Dok. 75 §4.5) */
+export interface BplanSummary {
+  planName?: string;
+  /** maßgebliches Baugebiet mit den Maßzahlen, die die Übersicht gegen den Entwurf stellt */
+  zone: { name: string; confirmed: boolean; grz?: number; gfz?: number; storeys?: number } | null;
+  /** Eingang des Ersuchens (JJJJ-MM-TT) und Dauer der Öffentlichkeitsbeteiligung in Tagen – die Frist rechnet die App */
+  requestedAt?: string;
+  participationDays?: number;
+}
+
+/** Kurzform aus dem gespeicherten Steckbrief (rein) */
+export function summarizeBplan(record: BplanRecord | null | undefined): BplanSummary | null {
+  if (!record) return null;
+  const z = record.zones.find((x) => x.id === record.activeZoneId) ?? (record.zones.length === 1 ? record.zones[0] : undefined);
+  if (!z && !record.planName && !record.consent?.requestedAt) return null;
+  return {
+    planName: record.planName,
+    zone: z ? { name: z.name, confirmed: z.confirmed, grz: z.grz, gfz: z.gfz, storeys: z.storeys } : null,
+    requestedAt: record.consent?.requestedAt,
+    participationDays: record.consent?.participationDays,
+  };
+}
+
+function bplanSummaryOf(ctx: Ctx, projectId: string): BplanSummary | null {
+  const row = ctx.db.prepare('SELECT data FROM site_bplan WHERE project_id = ?').get(projectId) as { data: string } | undefined;
+  return row ? summarizeBplan(fromJson<BplanRecord | null>(row.data, null)) : null;
+}
+
 export interface ProjectFigures {
   /** gewählte bzw. beste Variante (siehe Kopf) */
   scenario: ScenarioFigures | null;
@@ -107,6 +136,8 @@ export interface ProjectFigures {
   lastChanged: string;
   landValue: ProjectFiguresData['landValue'];
   suitability: SuitabilitySummary | null;
+  /** Bebauungsplan-Steckbrief in Kurzform (Modus Prüfung): maßgebliches Baugebiet und Ersuchen der Gemeinde; null = kein Steckbrief */
+  bplan: BplanSummary | null;
   /** Eignung wird gerade im Hintergrund berechnet bzw. wartet darauf (lib/suitabilityBackground.ts) */
   suitabilityPending?: boolean;
 }
@@ -335,6 +366,7 @@ export async function projectFiguresFor(
     lastChanged: last,
     landValue: data.landValue,
     suitability: suitabilitySummaryOf(ctx, project.id, scenario?.id ?? null),
+    bplan: bplanSummaryOf(ctx, project.id),
   };
 }
 

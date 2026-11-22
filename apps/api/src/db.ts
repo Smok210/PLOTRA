@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS projects (
   context_buildings TEXT NOT NULL DEFAULT '[]',
   context_trees TEXT NOT NULL DEFAULT '[]',
   -- Arbeitsmodus (Dok. 61): development | design | urban; NULL = Modus des Erstellers
-  mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban')),
+  mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT
@@ -618,7 +618,19 @@ function migrate(db: DB) {
   if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
   migratePlanTypes(db);
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
-  if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban'))");
+  if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review'))");
+  // Arbeitsmodus „Prüfung“ (Dok. 75 §4.5): die Prüfregel der Spalte kennt ältere Datenbanken nur mit drei Modi. SQLite kann eine
+  // Prüfregel nicht ändern – neue Spalte mit der weiten Regel, Werte übernehmen, alte Spalte entfernen, umbenennen (ohne die
+  // Tabelle neu aufzubauen; Fremdschlüssel und Indizes bleiben unberührt, die Spalte steht danach am Ende).
+  const pj = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'projects'").get() as { sql: string } | undefined;
+  if (pj && !pj.sql.includes("'review'")) {
+    db.transaction(() => {
+      db.exec("ALTER TABLE projects ADD COLUMN mode_wide TEXT CHECK (mode_wide IS NULL OR mode_wide IN ('development','design','urban','review'))");
+      db.exec('UPDATE projects SET mode_wide = mode');
+      db.exec('ALTER TABLE projects DROP COLUMN mode');
+      db.exec('ALTER TABLE projects RENAME COLUMN mode_wide TO mode');
+    })();
+  }
   // Arbeitsmodi Stufe 3: Generator-Ziele je Variante (Ziel-GFZ/GRZ, Mix je Zone; vorher nur im Browser) – lib/generatorTargets.ts
   if (!cols('evaluations').has('generator_targets')) db.exec('ALTER TABLE evaluations ADD COLUMN generator_targets TEXT');
   // Standort-Tool: site_map hatte anfangs eine Zeile je Projekt; jetzt je (Projekt, Grundstück). Reiner Rechenspeicher – neu anlegen

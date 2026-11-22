@@ -15,7 +15,7 @@ export type TemplateSheetKey = 'site' | 'location' | 'suitability' | 'suit-annex
 export type TemplateEntry = { key: TemplateSheetKey } | { map: MapReportSheet };
 
 export interface ReportTemplate {
-  id: 'site-expose' | 'feasibility' | 'urban-concept';
+  id: 'site-expose' | 'feasibility' | 'urban-concept' | 'decision-paper';
   mode: WorkMode;
   /** Name der Vorlage (Bericht, Druck, Exportdialog) */
   name: () => string;
@@ -55,6 +55,15 @@ export const REPORT_TEMPLATES: Record<WorkMode, ReportTemplate> = {
     // Gebiet und Bestand (Grundstückspotenzial, Netz & Struktur, Schichten) · Bebauungskonzept (Visualisierung) · Dichte und Freiraum ·
     // Erschließung (Wege zu Fuß)
     entries: [{ key: 'site' }, mapSheet('network'), mapSheet('layers'), { key: 'view' }, { key: 'density' }, mapSheet('routes')],
+  },
+  // Prüfung (Dok. 75 §4.4/§4.5): die Blätter der Entscheidungsvorlage – Übersicht, Visualisierung, Vorhaben und Abweichungen (mit
+  // den Folgeblättern Nachbarschaft und Belange), Abstandsflächen
+  review: {
+    id: 'decision-paper',
+    mode: 'review',
+    name: () => t('Decision paper'),
+    sections: () => [t('Overview'), t('Visualisation'), t('Project and deviations'), t('Neighbourhood'), t('Public concerns'), t('Setback areas')],
+    entries: [{ key: 'site' }, { key: 'view' }, { key: 'bplan' }, { key: 'setbacks' }],
   },
 };
 

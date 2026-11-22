@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_PRESETS, WORK_MODES, modeFromRole, modePreset } from './presets';
 import { startViewFor } from './startView';
-import { OVERVIEW_COLUMNS, mixText, referenceProfile, sortByColumn, suitabilityComparable, type ProjectFigures, type ScenarioFigures, type SuitabilitySummary } from './overviewColumns';
+import { OVERVIEW_COLUMNS, mixText, planMark, referenceProfile, sortByColumn, suitabilityComparable, type ProjectFigures, type ScenarioFigures, type SuitabilitySummary } from './overviewColumns';
 
 const scenario = (o: Partial<ScenarioFigures> = {}): ScenarioFigures => ({
   id: 'e',
@@ -57,6 +57,7 @@ describe('Voreinstellungen je Modus', () => {
     expect(MODE_PRESETS.development.start).toEqual({ step: 'location', detailTab: 'suitability' });
     expect(MODE_PRESETS.design.start).toEqual({ step: 'design' });
     expect(MODE_PRESETS.urban.start).toMatchObject({ step: 'location', mapView: 'network' });
+    expect(MODE_PRESETS.review.start).toEqual({ step: 'review' });
     expect(modePreset('nonsense').id).toBe('development');
   });
 
@@ -125,5 +126,46 @@ describe('Kennwertspalten', () => {
     ];
     expect(sortByColumn(rows, OVERVIEW_COLUMNS.units, (r) => r.figures, false).map((r) => r.id)).toEqual(['c', 'a', 'b']);
     expect(sortByColumn(rows, OVERVIEW_COLUMNS.units, (r) => r.figures, true).map((r) => r.id)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('Modus „Prüfung“ (Dok. 75 §4.5)', () => {
+  it('Rolle: Bauaufsicht → Prüfung, Kommune allgemein → Städtebau', () => {
+    expect(modeFromRole('Bauaufsicht')).toBe('review');
+    expect(modeFromRole('Municipality')).toBe('urban');
+  });
+
+  it('Spalte Frist: Fristende und Resttage, ohne Eingang des Ersuchens leer und am Ende der Sortierung', () => {
+    const col = OVERVIEW_COLUMNS.consent;
+    const none = fig({ bplan: { zone: null } });
+    expect(col.value(none)).toBeNull();
+    expect(col.cell(none, { refProfile: null }).muted).toBe(true);
+    const far = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+    const open = fig({ bplan: { zone: null, requestedAt: far } });
+    expect(col.value(open)).toBeGreaterThan(100);
+    expect(col.cell(open, { refProfile: null }).sub).toMatch(/days left/);
+    const old = fig({ bplan: { zone: null, requestedAt: '2025-01-10' } });
+    expect(col.value(old)).toBeLessThan(0);
+    expect(col.cell(old, { refProfile: null })).toMatchObject({ sub: 'expired' });
+    expect(col.value(old)!).toBeLessThan(col.value(open)!);
+  });
+
+  it('Spalte Vorhaben / Plan: GFZ und GRZ gegen das Baugebiet, ▲ nur über dem Höchstmaß, unbestätigt grau', () => {
+    const col = OVERVIEW_COLUMNS.planFit;
+    expect(planMark(1.2, 1.2)).toBe('');
+    expect(planMark(1.204, 1.2)).toBe('');
+    expect(planMark(1.21, 1.2)).toBe('▲');
+    expect(col.cell(fig(), { refProfile: null }).muted).toBe(true);
+    const s = scenario({ far: 1.5, scr: 0.38 });
+    const over = fig({ scenario: s, bplan: { zone: { name: 'WA 1', confirmed: true, gfz: 1.2, grz: 0.4 } } });
+    const c = col.cell(over, { refProfile: null });
+    expect(c.text).toMatch(/^GFZ 1[.,]50 \/ 1[.,]20 ▲$/);
+    expect(c.sub).toMatch(/^GRZ 0[.,]38 \/ 0[.,]40$/);
+    expect(c.muted).toBe(false);
+    expect(col.value(over)).toBeCloseTo(1.25, 5);
+    const onlyGrz = fig({ scenario: s, bplan: { zone: { name: 'WA 1', confirmed: false, grz: 0.3 } } });
+    expect(col.cell(onlyGrz, { refProfile: null })).toMatchObject({ muted: true });
+    expect(col.cell(onlyGrz, { refProfile: null }).text).toMatch(/^GRZ 0[.,]38 \/ 0[.,]30 ▲$/);
+    expect(col.cell(onlyGrz, { refProfile: null }).sub).toBeUndefined();
   });
 });

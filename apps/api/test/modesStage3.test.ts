@@ -154,6 +154,8 @@ describe('assistant: work mode in the context', () => {
     expect(workModeLine('development')).toMatch(/WoFlV/);
     expect(workModeLine('design')).toMatch(/DIN 277/);
     expect(workModeLine('urban')).toMatch(/WE\/ha/);
+    expect(workModeLine('review')).toMatch(/§ 36a BauGB/);
+    expect(workModeLine('review')).toMatch(/never state whether a deviation is permissible/);
   });
   it('each user turn names the effective mode of the project (project mode, else the creator’s)', async () => {
     const u = await signup();

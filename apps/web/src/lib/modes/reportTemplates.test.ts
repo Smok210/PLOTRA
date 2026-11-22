@@ -63,6 +63,13 @@ describe('Berichtsvorlage je Modus', () => {
     expect(templateMapReport(REPORT_TEMPLATES.urban).map(reportKey)).toEqual(['network', 'layers', 'routes-walk']);
   });
 
+  it('Prüfung „Entscheidungsvorlage“: Übersicht · Visualisierung · Vorhaben und Abweichungen · Abstandsflächen, keine Planblätter', () => {
+    expect(reportTemplate('review').id).toBe('decision-paper');
+    expect(templateIncludes(REPORT_TEMPLATES.review, 'bplan')).toBe(true);
+    expect(templateIncludes(REPORT_TEMPLATES.review, 'areas')).toBe(false);
+    expect(templateMapReport(REPORT_TEMPLATES.review)).toEqual([]);
+  });
+
   it('gespeicherte Wahl gilt vor der Vorlage, auch für Blätter außerhalb der Vorlage', () => {
     const tpl = REPORT_TEMPLATES.design;
     expect(chosenWithTemplate({ view: false }, 'view', tpl)).toBe(false);

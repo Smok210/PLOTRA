@@ -4,6 +4,7 @@ import { t } from '../i18n/index.svelte';
 import { formatDate, formatNumber } from '../util/math';
 import { profileLabel } from '../workspace/suitabilityText';
 import type { SuitabilityProfileId } from '../workspace/suitabilityTypes';
+import { consentDeadline } from '../workspace/bplanScenario';
 
 export interface ScenarioFigures {
   id: string;
@@ -48,6 +49,14 @@ export interface SuitabilitySummary {
   revision?: number;
 }
 
+/** Kurzform des Bebauungsplan-Steckbriefs (Server: lib/projectFigures.ts BplanSummary) */
+export interface BplanSummary {
+  planName?: string;
+  zone: { name: string; confirmed: boolean; grz?: number; gfz?: number; storeys?: number } | null;
+  requestedAt?: string;
+  participationDays?: number;
+}
+
 export interface ProjectFigures {
   scenario: ScenarioFigures | null;
   pick: 'favourite' | 'latest-massing' | 'latest' | null;
@@ -57,6 +66,7 @@ export interface ProjectFigures {
   suitability: SuitabilitySummary | null;
   /** Eignung wird im Hintergrund berechnet (Stufe 2; Liste lädt nach dem Socket-Ereignis 'projectFiguresUpdated' neu) */
   suitabilityPending?: boolean;
+  bplan?: BplanSummary | null;
 }
 
 export type OverviewColumnId =
@@ -79,7 +89,9 @@ export type OverviewColumnId =
   | 'openSpace'
   | 'transit'
   | 'noise'
-  | 'followUp';
+  | 'followUp'
+  | 'consent'
+  | 'planFit';
 
 /** Anzeige einer Zelle: Wert, kleiner Zusatz darunter, grau (nicht vergleichbar bzw. vorläufig), Hinweis beim Überfahren */
 export interface Cell {
@@ -129,6 +141,12 @@ function targetTitle(s: Pick<ScenarioFigures, 'far' | 'scr' | 'target'>): string
   const m = targetMark(s.far, s.target.far);
   const where = m === '▲' ? t('above the target') : m === '▼' ? t('below the target') : t('at the target');
   return t('FAR {where}; target SCR {lo}–{hi}', { where, lo: dec(s.target.scrMin), hi: dec(s.target.scrMax) });
+}
+/** Fristende der Zustimmung aus der Kurzform des Steckbriefs */
+const deadlineOf = (f: ProjectFigures | null | undefined) => (f?.bplan?.requestedAt ? consentDeadline(f.bplan.requestedAt, f.bplan.participationDays ?? 0) : null);
+/** über dem Höchstmaß des Plans (▲) oder eingehalten (kein Zeichen); Rundung auf zwei Stellen wie in der Anzeige */
+export function planMark(value: number | null, plan: number): '▲' | '' {
+  return value !== null && Number.isFinite(value) && Math.round(value * 100) > Math.round(plan * 100) ? '▲' : '';
 }
 const noMassing = (): Cell => ({ text: DASH, muted: true, title: t('No buildings in this scenario yet') });
 /** Eignung fehlt noch: im Hintergrund in Arbeit oder (ohne Grundstück bzw. abgeschaltet) nicht berechnet */
@@ -367,6 +385,44 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
     pending: true,
     value: () => null,
     cell: () => ({ ...PENDING, text: t('follows'), title: t('Follows in a later stage') }),
+  },
+
+  /* ---- Prüfung (Dok. 75 §4.5) ---- */
+  consent: {
+    id: 'consent',
+    label: () => t('Consent deadline'),
+    hint: () => t('Three months from receipt of the request; a public participation extends the period by its duration.') + ' ' + t('Weekends are taken into account, public holidays are not. The calculation does not replace checking the deadline.'),
+    // nächstes Fristende zuerst; ohne Eingang des Ersuchens am Ende
+    value: (f) => deadlineOf(f)?.daysLeft ?? null,
+    cell: (f) => {
+      const d = deadlineOf(f);
+      if (!d) return { text: DASH, muted: true, title: t('No date of receipt entered in the zoning record') };
+      const left = d.daysLeft;
+      return { text: formatDate(`${d.end}T12:00:00`), sub: left < 0 ? t('expired') : left === 0 ? t('ends today') : left === 1 ? t('1 day left') : t('{n} days left', { n: left }) };
+    },
+  },
+  planFit: {
+    id: 'planFit',
+    label: () => t('Proposal / plan'),
+    hint: () => t('FAR and site coverage of the proposal against the governing zone of the zoning plan. Storeys, heights and building windows are compared in the project.'),
+    // größte Überschreitung zuerst vergleichbar: Verhältnis Entwurf zu Plan (GFZ, sonst GRZ)
+    value: (f) => {
+      const s = massing(f);
+      const z = f?.bplan?.zone;
+      if (!s || !z) return null;
+      if (z.gfz && s.far !== null) return s.far / z.gfz;
+      if (z.grz && s.scr !== null) return s.scr / z.grz;
+      return null;
+    },
+    cell: (f) => {
+      const z = f?.bplan?.zone;
+      if (!z || (z.gfz === undefined && z.grz === undefined)) return { text: DASH, muted: true, title: t('No FAR or site coverage entered for the governing zone') };
+      const s = massing(f);
+      if (!s) return noMassing();
+      const part = (label: string, v: number | null, plan: number | undefined) => (plan === undefined ? null : `${label} ${dec(v)} / ${dec(plan)} ${planMark(v, plan)}`.trim());
+      const [first, second] = [part(t('GFZ'), s.far, z.gfz), part(t('GRZ'), s.scr, z.grz)].filter((x): x is string => !!x);
+      return { text: first!, sub: second, muted: !z.confirmed, title: z.confirmed ? z.name : t('{zone}: values not yet confirmed against the plan', { zone: z.name }) };
+    },
   },
 };
 
