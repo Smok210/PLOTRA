@@ -8,6 +8,7 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
 
 import type { PlanOp } from './planEditTypes.js';
+import { mergeSharedRooms } from './planSharedRooms.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
@@ -473,12 +474,14 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   // tiefe Kopie: Operationen ändern Wände, Türen, Räume, Freisitze an Ort und Stelle – die Ausgangsfassung (oft reaktiver Zustand) darf
   // dabei nie mitverändert werden (sonst Svelte state_unsafe_mutation und eine verfälschte eingefrorene Fassung)
   const parts: FpModel[] = JSON.parse(JSON.stringify(parsed)) as FpModel[];
+  // Räume mit gemeinsamem Polygon der Variante (Diele und Flur) im Modell zu einem zusammenführen (planSharedRooms.ts)
+  const roomAlias = mergeSharedRooms(parts, base.units);
   let units = base.units;
   let skipped = 0;
   const skippedAt: number[] = [];
   // Wandgraph je Teilstück, wenn er die Räume der Ausgangsfassung wiedergibt (sonst – Lücken im Modell, schiefe Ecken mit anders
   // geschnittenen Polygonen – rechnen die bisherigen Operationen wie bisher mit Polygonen; die neuen nur über den Graphen)
-  const capable = new Map(parsed.map((p, i) => [parts[i]!, graphCapable(p, base.units)] as const));
+  const capable = new Map(parts.map((p) => [p, graphCapable(p, base.units)] as const));
   const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
   /** Wände, die die laufende Wand-Operation geändert bzw. angelegt hat (Möbel nachführen) */
   let opWalls: { part: FpModel; ids: readonly string[] } | null = null;
@@ -652,8 +655,12 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       }
     }
   }
-  function applyOne(op: PlanOp): void {
+  function applyOne(op0: PlanOp): void {
     clearGraphFailure();
+    // Kennungen zusammengeführter Räume (gespeicherte Operationen von vorher) umleiten
+    const op: PlanOp = !roomAlias.size ? op0
+      : (op0.op === 'room.rename' || op0.op === 'room.set') && roomAlias.has(op0.id) ? { ...op0, id: roomAlias.get(op0.id)! }
+      : op0.op === 'wall.add' && roomAlias.has(op0.roomId) ? { ...op0, roomId: roomAlias.get(op0.roomId)! } : op0;
     const before = units;
     applyOp(op);
     // Wohnungstyp nachzählen, wenn eine Wand-Operation Räume geteilt bzw. verbunden hat (auch über die Polygonrechnung)

@@ -44,11 +44,16 @@ const PAR_EPS = 2e-4;
 const MITER_MAX = 12;
 
 /** Anordnung der Wandachsen */
+/** Kennung einer Naht: offene Raumgrenze zwischen zwei zusammengeführten Modellräumen (planSharedRooms.ts) */
+export const SEAM_SUFFIX = '~naht';
+export const isSeam = (id: string): boolean => id.endsWith(SEAM_SUFFIX);
+
 export function arrange(g: WallGraph): Arrangement {
   const pts: Pt[] = [];
   const nodeIdx = new Map<string, number>();
   for (const n of g.nodes.values()) { nodeIdx.set(n.id, pts.length); pts.push(n.p); }
-  const walls = [...g.walls.values()].filter((w) => w.a !== w.b);
+  // Nähte (offene Raumgrenze im Inneren eines Raums, planSharedRooms.ts) bleiben Knoten des Graphen, teilen aber keine Fläche
+  const walls = [...g.walls.values()].filter((w) => w.a !== w.b && !isSeam(w.id));
   const axes = walls.map((w) => wallAxis(g, w));
   // Teilungspunkte je Wand (Lage t ab A, Punktindex)
   const splits: { t: number; i: number }[][] = walls.map(() => []);

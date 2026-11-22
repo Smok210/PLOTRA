@@ -8,6 +8,7 @@
 // Wandbänder, je Modellraum das Stück, in dem sein Schildpunkt liegt.
 
 import { afterAll, describe, expect, it } from 'vitest';
+import { editableParts } from '@plotra/planedit/planSharedRooms';
 import { readFileSync } from 'node:fs';
 import polygonClipping, { type Ring } from 'polygon-clipping';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, freeDoorT, furnitureBack, placeFurniture, rotateFurniture, type PlanEditResult, type PlanOp } from './planEdit';
@@ -873,12 +874,15 @@ describe('Fuzz-Regressionen (18.11.)', () => {
     // um den Versatz quer zur Wand verschoben, Form unverändert
     for (let i = 0; i < v0.poly.length; i++) expect(Math.hypot(v1.poly[i]![0] - v0.poly[i]![0], v1.poly[i]![1] - v0.poly[i]![1])).toBeCloseTo(0.846, 2);
   });
-  it('Wand einfügen an der Gebäudefuge (Diele und Flur in einem Polygon): die Vorschau lehnt ab wie applyPlanOps', () => {
+  // seit 22.11. sind Diele und Flur im Modell ein Raum (planSharedRooms.ts): die Vorschau auf den Teilstücken des Editors
+  // (editableParts) und applyPlanOps entscheiden gleich
+  it('Wand einfügen an der Gebäudefuge (Diele und Flur in einem Polygon): Vorschau und applyPlanOps entscheiden gleich', () => {
     const b = base('planModel-g3-block3-gebaeudefuge');
-    const spec = { id: 'nw1bl3se5', roomId: 'r15', p: [17.8101, 8.1345] as FpModelPt, angle: 179.999, door: true };
-    const part = (b.model as FpModel[]).find((p) => p.rooms.some((r) => r.id === 'r15'))!;
-    expect(canAddWall(part, b.units, spec)).toBe(false);
-    expect(applyPlanOps(b, [{ op: 'wall.add', ...spec }]).skipped).toBe(1);
+    const parts = editableParts(b)!;
+    const roomId = parts.some((p) => p.rooms.some((r) => r.id === 'r15')) ? 'r15' : parts.flatMap((p) => p.rooms).find((r) => r.type === 'DIELE' && r.unitId === (b.model as FpModel[]).flatMap((p) => p.rooms).find((x) => x.id === 'r15')!.unitId)!.id;
+    const spec = { id: 'nw1bl3se5', roomId, p: [17.8101, 8.1345] as FpModelPt, angle: 179.999, door: true };
+    const part = parts.find((p) => p.rooms.some((r) => r.id === roomId))!;
+    expect(canAddWall(part, b.units, spec)).toBe(applyPlanOps(b, [{ op: 'wall.add', ...spec }]).skipped === 0);
   });
   it('Wand über den Schildpunkt des Flurs geschoben, der sein Polygon mit der Diele teilt (Gebäudefuge): er bleibt in diesem Polygon', () => {
     ok('planModel-g3-block3-gebaeudefuge', [{ op: 'wall.move', id: 'w35', delta: 1.4 }]);
@@ -1048,10 +1052,12 @@ describe('Fuzz-Regressionen (20.11.)', () => {
   // Diele und Flur in einem Polygon (offene Grenze): nach Eingriffen gibt der Wandgraph die Räume nicht mehr wieder, das Löschen der
   // Wand zwischen Flur und Zimmer fiel auf die Polygonrechnung zurück und gab dem Zimmer das ganze Polygon samt Diele (Fuzz 20.11.,
   // Raum versetzen): die Polygonrechnung lehnt das ab wie der Wandgraph (planRoomEdit.ts removeWall)
-  it('cotta: Löschen an einem Raum, der sein Polygon mit der Diele teilt, wird abgelehnt (kein gemeinsames Polygon)', () => {
+  // seit 22.11. (planSharedRooms.ts): Flur und Diele sind ein Raum – das Löschen gelingt und rechnet sauber (vorher abgelehnt)
+  it('cotta: Löschen an einem Raum, der sein Polygon mit der Diele teilt, gelingt (Räume zusammengeführt)', () => {
     const pre: PlanOp[] = [{op: 'wall.move', id: 'w20', delta: 1.375, line: true}, {op: 'room.set', id: 'r14', type: 'KUECHE', label: 'Küche', group: 'g4:roomswap'}, {op: 'room.set', id: 'r17', type: 'BAD', label: 'Bad', group: 'g4:roomswap'}, {op: 'furniture.move', id: 'm31', t: 2.2, offset: -0.05, rotation: 269.995, refWallId: 'w40', group: 'g4:roomswap'}, {op: 'furniture.move', id: 'm33', t: 2.975, offset: 0.05, rotation: 89.995, refWallId: 'w41', group: 'g4:roomswap'}, {op: 'furniture.move', id: 'm32', t: 1.325, offset: -0.05, rotation: 269.995, refWallId: 'w40', group: 'g4:roomswap'}, {op: 'wall.remove', id: 'w46', clean: true, group: 'g9:room'}, {op: 'wall.draw', id: 'nwdz1jbi', a: [11.8875, 4], b: [11.8875, 2.65], type: 'ABSTELL', label: 'Abstellraum', door: true, group: 'g10:roommove'}, {op: 'wall.draw', id: 'nwll7fzh', a: [12.875, 2.65], b: [11.8875, 2.65], type: 'ABSTELL', label: 'Abstellraum', group: 'g10:roommove'}, {op: 'room.set', id: 'r1', type: 'DIELE', label: 'Diele', group: 'g10:roommove'}, {op: 'wall.remove', id: 'w15', clean: true, group: 'g10:roommove'}, {op: 'wall.remove', id: 'w39', clean: true, group: 'g17:room'}];
     ok('planModel-cotta', pre);
-    expect(applyPlanOps(fixture('planModel-cotta'), [...pre, { op: 'wall.remove', id: 'w18' }]).skipped).toBe(1);
+    ok('planModel-cotta', [...pre, { op: 'wall.remove', id: 'w18' }]);
+    expect(applyPlanOps(fixture('planModel-cotta'), [...pre, { op: 'wall.remove', id: 'w18' }]).skipped).toBe(0);
   });
 });
 

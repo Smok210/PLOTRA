@@ -237,7 +237,9 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
     const why = lastGraphFailure;
     const old = legacy(clone(part(v)), v.units);
     if (!old) { if (!skew) expect(res.skipped, tag).toBe(1); return; }
-    if (skew && res.skipped) { expect(why ?? '', tag).toMatch(/^shared:/); return; }
+    // zwei Räume in einem Polygon (Gebäudefuge): seit 22.11. im Modell zusammengeführt (planSharedRooms.ts) – lehnt der Graph dort ab,
+    // dann über die Topologie statt über „shared“
+    if (skew && res.skipped) { expect(why ?? '', tag).toMatch(/^(shared|topology):/); return; }
     expect(res.skipped, tag).toBe(0);
     const a = res.variant.units.map((u) => u.rooms.map((r) => r.areaM2).sort((x, y) => x - y));
     const b = old.map((u) => u.rooms.map((r) => r.areaM2).sort((x, y) => x - y));

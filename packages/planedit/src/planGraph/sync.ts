@@ -300,9 +300,40 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
 
   // eine Fläche ohne Raum (Lücke im Modell, Nebenfläche ohne Schild) darf nicht in einem Raum aufgehen
   const seeded = new Set(roomsIn.keys());
+  // ein beteiligter Raum, dessen Polygon der Variante über eine unveränderte Fläche ohne Raum reicht (Nische hinter einer gekürzten
+  // Wand mit schmalem Spalt): seine Graphfläche gäbe nur einen Teil wieder, das Neuaufbauen verlöre die Nische – Rückfall auf die
+  // Polygonrechnung (Nutzermeldung 22.11.)
+  if (units.length) {
+    const own = new Set(unitInvolved.map((r) => { const h = dtoRoomIndex(units, part.frame, r.at as Pt); return h ? `${h.ui}:${h.ri}` : ''; }));
+    for (const f0 of F0) {
+      if (seeded.has(f0) || !same0.has(f0) || f0.area < 0.05 || !f0.clear.length) continue;
+      const h = dtoRoomIndex(units, part.frame, faceSeed(f0));
+      if (h && own.has(`${h.ui}:${h.ri}`)) return fail(`mismatch:${units[h.ui]!.rooms[h.ri]!.label}:multiface`); // wie mismatch: Rückfall auf Polygone (planGraphOps.ts fallback)
+    }
+  }
   for (const f0 of F0) {
     if (seeded.has(f0) || same0.has(f0) || f0.area < 0.05) continue;
-    for (const f of roomOfFace.keys()) if (overlap(f0, f) > 0.05) return fail(`absorb:${roomOfFace.get(f)}`);
+    // Ausnahme: die Fläche gehört schon zum Polygon genau des Raums, in dem sie aufgeht (Nische hinter einer gekürzten Wand, deren
+    // Spalt zur Nachbarwand schmaler ist als die Wand dick – Nutzermeldung 22.11.): dann ist sie keine Lücke, der Raum bekommt nur
+    // seine eigene Fläche zurück
+    const seedDto = units.length && f0.clear.length ? dtoRoomIndex(units, part.frame, faceSeed(f0)) : null;
+    // verwaiste Nische (in keinem Polygon der Variante, ringsum nur Innen- bzw. Trennwände, mindestens eine Innenwand): keine Lücke
+    // im Modell (die liegen an Außen- und Kernwänden), sie darf in einem Raum der Wohnung aufgehen
+    const kinds = f0.wallIds.map((id) => g0.walls.get(id)?.kind);
+    const orphan = !seedDto && f0.clear.length > 0 && kinds.length > 0 && kinds.every((k) => k === 'innen' || k === 'trenn' || k === 'virtuell') && kinds.includes('innen');
+    const ownPoly = (id: string): boolean => {
+      const rm = roomById.get(id);
+      if (orphan) return !!rm?.unitId;
+      const h = seedDto && rm ? dtoRoomIndex(units, part.frame, rm.at as Pt) : null;
+      return !!h && h.ui === seedDto!.ui && h.ri === seedDto!.ri;
+    };
+    let absorbed = false;
+    for (const f of roomOfFace.keys()) {
+      if (overlap(f0, f) <= 0.05) continue;
+      if (!ownPoly(roomOfFace.get(f)!)) return fail(`absorb:${roomOfFace.get(f)}`);
+      absorbed = true;
+    }
+    if (absorbed) continue;
     // … und sich nicht ändern, wenn sie zu einem Polygon der Variante gehört (Raum, dessen Fläche des Generators über mehrere Flächen
     // des Graphen reicht – Diele der Stufe 2 ohne trennende Wand): sonst bliebe das Polygon stehen, während ein Nachbar in die Fläche
     // wächst (Fuzz 19.11.: Wand um ihre Stärke verschoben – der Nachbar bekommt das alte Band, das Polygon der Diele behält das neue)

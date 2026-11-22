@@ -35,6 +35,7 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
+  import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
@@ -183,7 +184,7 @@
   /** Raumpolygone eines Abschnitts, wie er gerade gezeigt wird (Grenze für Möbel) */
   const roomPolys = (blockIndex: number) => (shown.find((x) => x.blockIndex === blockIndex)?.variant.units ?? []).flatMap((u) => u.rooms.map((r) => r.polygon));
   /** Modell eines Abschnitts, wie es gerade gezeigt wird */
-  const partsOf = (blockIndex: number): FpModel[] | null => { const it = shown.find((x) => x.blockIndex === blockIndex); return it ? (it.live?.res.parts ?? parseFpModel(it.variant)) : null; };
+  const partsOf = (blockIndex: number): FpModel[] | null => { const it = shown.find((x) => x.blockIndex === blockIndex); return it ? (it.live?.res.parts ?? editableParts(it.variant)) : null; };
   const sel = $derived.by(() => {
     const s = planEditor.selection;
     if (!s || !building || !editing) return null;

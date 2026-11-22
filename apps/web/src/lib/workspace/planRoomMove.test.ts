@@ -155,13 +155,11 @@ describe('ungültige Ziele werden nicht angeboten', () => {
   it('Schlafen ↔ Abstellraum: nicht angeboten (Abstellraum ohne Fenster, zu klein)', () => {
     expect(roomMoveCandidates(part, units, 'r24').candidates.some((c) => c.kind === 'swap' && c.target === 'r20')).toBe(false);
   });
-  it('Flur, über den andere Räume erschlossen sind (Wohnung u1): Verbinden gesperrt – keine Lagen, Tauschen bleibt', () => {
-    expect(moves(roomMoveCandidates(part, units, 'r5')).length).toBeGreaterThan(0);
-    const plan = roomDragPlan(base, [], part, units, 'r5');
-    expect(plan.reason).toBe('blocked');
-    expect(moves(plan)).toEqual([]);
-    expect(plan.candidates.every((c) => c.kind === 'swap')).toBe(true);
-    // der Abstellraum dort lässt sich versetzen
+  // seit 22.11. (planSharedRooms.ts): der Flur r5 teilt sein Polygon mit der Diele r3 und ist im Modell Teil der Diele – sie trägt die
+  // Wohnungstür und lässt sich nicht versetzen; der Abstellraum dort weiterhin
+  it('Flur der Wohnung u1 gehört zur Diele (gemeinsames Polygon): nicht versetzbar; Abstellraum dort versetzbar', () => {
+    expect(part.rooms.some((r) => r.id === 'r5')).toBe(false);
+    expect(moves(roomDragPlan(base, [], part, units, 'r3'))).toEqual([]);
     expect(moves(roomDragPlan(base, [], part, units, 'r1')).length).toBeGreaterThan(0);
   });
   it('Treppenhaus und fremde Wohnung: keine Kandidaten', () => {
