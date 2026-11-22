@@ -35,6 +35,7 @@ import { deepClone } from '../util/math';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
+import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
 import { notify, openUpgrade, storage, toast } from '../stores/ui';
 import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
@@ -255,6 +256,26 @@ export class WorkspaceStore {
   });
   stats = $derived<ScenarioStatistics>(computeScenarioStatistics(this.objects, Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)));
   selected = $derived<PlotraObject | null>(this.objects.find((o) => o.id === this.selectedId) ?? null);
+  /**
+   * Gebäudeverbund (Dok. 69): complexId des ganz ausgewählten Verbunds. Gilt nur, solange das gewählte Gebäude zu ihm gehört
+   * (Klick auf ein anderes Objekt hebt die Verbundauswahl auf, siehe selectedComplex).
+   */
+  complexSelectionId = $state<string | null>(null);
+  /** Teile des Verbunds, zu dem das gewählte Gebäude gehört (mindestens zwei, sonst leer) */
+  selectedComplexParts = $derived<BuildingObject[]>(complexPartsOf(this.objects, this.selectedId));
+  /** ganz ausgewählter Verbund: alle Teile (Verschieben, Drehen, Löschen wirken auf sie), sonst leer */
+  selectedComplex = $derived<BuildingObject[]>(
+    this.complexSelectionId && complexIdOf(this.selected) === this.complexSelectionId ? this.selectedComplexParts : []
+  );
+  /** Auswahl lässt sich nicht verschieben/drehen: gesperrt bzw. ein Teil des gewählten Verbunds gesperrt */
+  selectionLocked = $derived<boolean>(!this.selected || !!this.selected.properties?.isLocked || this.selectedComplex.some((p) => p.properties?.isLocked));
+  /** offene Rückfrage beim Löschen eines Verbundteils (ComplexDeleteDialog) */
+  deleteAsk = $state<{ id: string; complexId: string; parts: number } | null>(null);
+  /**
+   * laufende Bearbeitung des Verbund-Umrisses: das vereinigte Polygon-Gebäude `id` und der Stand vor dem Vereinigen
+   * (`before`, liegt auch auf dem Undo-Stapel – daran wird die Bearbeitung zu einem Undo-Schritt zusammengefasst)
+   */
+  outlineEdit = $state.raw<{ id: string; complexId: string; before: PlotraObject[] } | null>(null);
   buildingFunctions = $derived<BuildingFunction[]>(
     this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS
   );
@@ -318,6 +339,9 @@ export class WorkspaceStore {
     this.redoStack = [];
     this.syncUndoFlags();
     this.selectedId = null;
+    this.complexSelectionId = null;
+    this.outlineEdit = null;
+    this.deleteAsk = null;
     this.saveState = 'saved';
     void this.hydrateMeshes();
     if (!this.readOnly) warmupLocalEngine();
@@ -458,6 +482,146 @@ export class WorkspaceStore {
     if (this.selectedId === id) this.selectedId = null;
   }
 
+  // ---------------- Gebäudeverbund (Dok. 69) ----------------
+  /** ganzen Verbund des Gebäudes `id` auswählen (das Gebäude bleibt das gewählte Teil); false ohne Verbund */
+  selectComplex(id: string | null = this.selectedId): boolean {
+    const parts = complexPartsOf(this.objects, id);
+    if (!id || !parts.length) return false;
+    this.selectedId = id;
+    this.complexSelectionId = complexIdOf(parts[0]);
+    return true;
+  }
+  /** zurück zur Auswahl des einen Teils */
+  selectPartOnly() {
+    this.complexSelectionId = null;
+  }
+
+  /** Objekte, auf die Verschieben/Drehen der Auswahl wirkt: alle Teile des gewählten Verbunds bzw. das gewählte Objekt */
+  get transformIds(): string[] {
+    if (this.selectedComplex.length) return this.selectedComplex.map((p) => p.id);
+    return this.selectedId ? [this.selectedId] : [];
+  }
+
+  /** Auswahl (ganzer Verbund bzw. ein Objekt) um (dx, dy) verschieben – ein Undo-Schritt */
+  moveSelection(dx: number, dy: number) {
+    const ids = this.transformIds;
+    if (!ids.length || this.selectionLocked || (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9)) return;
+    this.commit(moveObjects(this.objects, ids, dx, dy));
+  }
+
+  /** Auswahl (ganzer Verbund bzw. ein Objekt) um `pivot` drehen – alle Teile gemeinsam, ein Undo-Schritt */
+  rotateSelection(pivot: Point2, deg: number) {
+    const ids = this.transformIds;
+    if (!ids.length || this.selectionLocked || Math.abs(deg) < 1e-9) return;
+    this.commit(rotateObjects(this.objects, ids, pivot, deg));
+  }
+
+  /** alle (nicht gesperrten) Teile des Verbunds löschen – ein Undo-Schritt */
+  removeComplex(cid: string) {
+    const ids = new Set(partsOfComplex(this.objects, cid).filter((p) => !p.properties?.isLocked).map((p) => p.id));
+    if (!ids.size) return;
+    this.commit(this.objects.filter((o) => !ids.has(o.id)));
+    if (this.selectedId && ids.has(this.selectedId)) this.selectedId = null;
+    this.complexSelectionId = null;
+    if (this.outlineEdit && ids.has(this.outlineEdit.id)) this.outlineEdit = null;
+  }
+
+  /**
+   * Löschen aus Werkzeugleiste und Entf-Taste: ein ganz gewählter Verbund wird ganz gelöscht; ein einzelnes Teil eines
+   * Verbunds fragt zuerst nach (deleteAsk → ComplexDeleteDialog); alles andere wie remove().
+   */
+  requestRemove(id: string) {
+    const o = this.objects.find((x) => x.id === id);
+    if (!o || o.properties?.isLocked || this.readOnly) return;
+    if (this.selectedComplex.some((p) => p.id === id)) {
+      this.removeComplex(this.complexSelectionId!);
+      return;
+    }
+    const parts = complexPartsOf(this.objects, id);
+    if (parts.length > 1) {
+      this.deleteAsk = { id, complexId: complexIdOf(o)!, parts: parts.length };
+      return;
+    }
+    if (this.outlineEdit?.id === id) this.outlineEdit = null;
+    this.remove(id);
+  }
+  /** Antwort auf die Rückfrage: 'all' = ganzer Verbund, 'part' = nur dieses Teil, sonst abbrechen */
+  answerDelete(choice: 'all' | 'part' | 'cancel') {
+    const ask = this.deleteAsk;
+    this.deleteAsk = null;
+    if (!ask || choice === 'cancel') return;
+    if (choice === 'all') this.removeComplex(ask.complexId);
+    else this.remove(ask.id);
+  }
+
+  /**
+   * „Umriss des Verbunds bearbeiten“: die Teile zu einem Polygon-Gebäude vereinigen, dessen Ecken der Nutzer zieht.
+   * finishComplexOutline() zerlegt es über regenerateBuilding (Engine, Zerlegungszweig) neu; die ganze Bearbeitung ist danach
+   * ein Undo-Schritt. false, wenn die Teile kein zusammenhängendes Polygon ergeben (Meldung).
+   */
+  startComplexOutline(id: string | null = this.selectedId): boolean {
+    if (this.readOnly || this.outlineEdit) return false;
+    const parts = complexPartsOf(this.objects, id);
+    if (parts.length < 2) return false;
+    if (parts.some((p) => p.properties?.isLocked)) {
+      notify.info(t('Unlock all parts of the building complex to edit its outline.'));
+      return false;
+    }
+    const m = mergeComplex(parts);
+    if (!m.ok) {
+      notify.error(
+        m.reason === 'hole'
+          ? t('The parts enclose a courtyard; such an outline cannot be edited as one polygon.')
+          : t('The parts of this building complex do not form one connected outline.')
+      );
+      return false;
+    }
+    const before = this.objects;
+    this.commit(replaceParts(this.objects, parts, m.building));
+    this.outlineEdit = { id: m.building.id, complexId: complexIdOf(m.building)!, before };
+    this.complexSelectionId = null;
+    this.transformMode = 'none';
+    this.selectedId = m.building.id;
+    return true;
+  }
+
+  /** Undo-Einträge seit dem Vereinigen zu einem zusammenfassen (keep = Eintrag `before` bleibt, sonst entfällt auch er) */
+  private squashSince(before: PlotraObject[], keep: boolean) {
+    const i = this.undoStack.lastIndexOf(before);
+    if (i < 0) return;
+    this.undoStack = this.undoStack.slice(0, keep ? i + 1 : i);
+    this.redoStack = [];
+    this.syncUndoFlags();
+  }
+
+  /** bearbeiteten Umriss neu zerlegen (Engine) und die Bearbeitung beenden; bei Fehlern bleibt sie offen */
+  async finishComplexOutline(): Promise<boolean> {
+    const e = this.outlineEdit;
+    const b = e ? (this.objects.find((o) => o.id === e.id) as BuildingObject | undefined) : undefined;
+    if (!e || !b) {
+      this.outlineEdit = null;
+      return false;
+    }
+    const ok = await this.regenerateBuilding(b, { changedParameter: 'reference_line', editedFootprint: b.footprint });
+    if (!ok) return false;
+    this.squashSince(e.before, true);
+    this.outlineEdit = null;
+    // die neuen Teile bleiben gemeinsam ausgewählt
+    if (!this.selectComplex(e.id)) this.complexSelectionId = null;
+    return true;
+  }
+
+  /** Bearbeitung des Umrisses verwerfen: die Teile wie vorher, ohne Undo-Eintrag */
+  cancelComplexOutline() {
+    const e = this.outlineEdit;
+    if (!e) return;
+    this.outlineEdit = null;
+    this.squashSince(e.before, false);
+    this.objects = e.before;
+    this.scheduleSave();
+    if (this.objects.some((o) => o.id === e.id)) this.selectComplex(e.id);
+  }
+
   /** Record a command (already executed) in the shared undo history. */
   recordCommand(cmd: Command) {
     if (this.readOnly) return;
@@ -478,6 +642,8 @@ export class WorkspaceStore {
     }
     this.redoStack.push(this.objects);
     this.objects = prev;
+    // Undo über das Vereinigen hinaus beendet die Bearbeitung des Verbund-Umrisses
+    if (this.outlineEdit && !this.undoStack.includes(this.outlineEdit.before)) this.outlineEdit = null;
     this.syncUndoFlags();
     this.scheduleSave();
   }

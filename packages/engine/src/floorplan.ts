@@ -1539,6 +1539,11 @@ export interface CornerSkew {
 }
 const SKEW_MIN_DEG = 1;
 const SKEW_MAX_DEG = 12;
+/** Knotenmodul (Dok. 69 §10): stumpfe Ecken bis 150° Innenwinkel rechtwinklig teilen und zurückdrehen (wie host/skew.ts MAX_OBTUSE_SKEW_DEG) */
+// abgeschaltet wie host/skew.ts MAX_OBTUSE_SKEW_DEG (21.11.2026, Dok. 69 §11); wieder einschalten: 60
+const SKEW_MAX_OBTUSE_DEG = 12;
+/** Knotenmodul: ab dieser Abweichung (stumpf) dreht der Generator um die Außenecke (wie host/skew.ts KNOT_MIN_DEV_DEG) */
+const KNOT_MIN_DEV_DEG = 12;
 const SKEW_TOL = 0.05;
 
 function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
@@ -1550,7 +1555,7 @@ function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startG
   const dB = norm(sub(cl[2], K));
   const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
   const dev = Math.abs(turnDeg - 90);
-  if (turnDeg < 45 || dev < SKEW_MIN_DEG || dev > SKEW_MAX_DEG) return null;
+  if (turnDeg < Math.min(45, 90 - SKEW_MAX_OBTUSE_DEG - 1e-6) || dev < SKEW_MIN_DEG || dev > (turnDeg < 90 ? SKEW_MAX_OBTUSE_DEG : SKEW_MAX_DEG)) return null;
   const sgn = dA.x * dB.y - dA.y * dB.x > 0 ? 1 : -1;
   const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
   const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
@@ -1561,7 +1566,10 @@ function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startG
   const nA = { x: -sgn * dA.y, y: sgn * dA.x };
   const nB = { x: -sgn * dB.y, y: sgn * dB.x };
   const P = lineX(add(K, mul(nA, h)), dA, add(K, mul(nB, hB)), dB);
-  const q = rotAbout(cl[2], P, -delta);
+  // Knotenmodul (stumpf über KNOT_MIN_DEV_DEG, Dok. 69 §10): Drehpunkt ist die Außenecke – die Außenfassaden bleiben, der Keil geht in
+  // die Räume des Gelenks (wie host/skew.ts rectifyBends und segmentation.ts obtuseLegGrowth)
+  const pivot = turnDeg < 90 && dev > KNOT_MIN_DEV_DEG ? lineX(sub(K, mul(nA, h)), dA, sub(K, mul(nB, hB)), dB) : P;
+  const q = rotAbout(cl[2], pivot, -delta);
   const Kr = lineX(K, dA, q, dBrect);
   const rectCl = [cl[0], { x: round(Kr.x), y: round(Kr.y) }, { x: round(q.x), y: round(q.y) }];
   return { K, P, dB, dBrect, delta, c, h, turnDeg, cl, strips: buildStrips(rectCl, ws, cfg, startGable, endGable) };
@@ -1636,14 +1644,15 @@ function layoutCorner(
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
   access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean; noiseHoldMix?: boolean; noiseMeasureOnly?: boolean } = {},
-): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: (boolean | boolean[])[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
-  const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
-  if (Math.abs(dot) > 0.2) return null;
   // Geometrie der Teilung: bei schiefem Knick die rektifizierte Fassung (r0/r1), sonst die echten Streifen
   const [r0, r1] = skew && skew.strips.length === 2 ? skew.strips : [s0, s1];
+  // rechtwinklig muss die Fassung sein, in der geteilt wird (stumpfe Ecke des Knotenmoduls: die rektifizierte)
+  const dot = r0.dir.x * r1.dir.x + r0.dir.y * r1.dir.y;
+  if (Math.abs(dot) > 0.2) return null;
   const ds = s0.len - r0.len;
   // Tiefe je Schenkel: das Eckquadrat ist so lang wie der zweite Schenkel tief; der zweite Arm liegt in seinem Strip bei [b0, b1]
   const xs = r0.len - r1.w;
@@ -1660,6 +1669,8 @@ function layoutCorner(
   if (access.stich) geom.stich = access.stich;
   if (access.exclude?.length) geom.exclude = access.exclude;
   const tools = skew ? skewTools(skew) : null;
+  // Knotenmodul (Dok. 69 §10): über KNOT_MIN_DEV_DEG hinaus (stumpfe Ecke) geht die Teilung rechtwinklig an den Host
+  const wideSkew = !!skew && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6;
   const mirrored = cross < 0;
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
   // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang
@@ -1667,9 +1678,12 @@ function layoutCorner(
   const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0: b0, y1: b1 };
   const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
   /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
-  const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean } | null => {
+  const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean | boolean[] } | null => {
     if (!tools) return null;
     const base: Piece[] = rects.map((r) => (r.f === 1 ? armPiece : { strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
+    // Knotenmodul (stumpfe Ecke, Dok. 69 §10): die Teilung geht schon rechtwinklig an den Host, er dreht nichts (host/skew.ts
+    // rectifyTeilung, `wide`) – jedes Feld kommt so an, wie es hier geteilt wurde
+    if (wideSkew) return { pieces: base, pre: false };
     for (let n = 1; n <= 5; n++) {
       const pieces = n === 1 ? base : base.flatMap((p) => (p.strip === r0 ? Array.from({ length: n }, (_, i) => ({ ...p, x0: p.x0 + ((p.x1 - p.x0) * i) / n, x1: p.x0 + ((p.x1 - p.x0) * (i + 1)) / n })) : [p]));
       if (!tools.after(pieces.map(ptsOf))) return { pieces, pre: false };
@@ -1831,7 +1845,7 @@ function layoutCorner(
         );
       const kc = cornerCoreRect({ ...geom, ...(coreAt ? { coreAt } : {}) });
       const cores: Core[] = coreAt ? [{ strip: s0, x0: mx(kc.x0), x1: mx(kc.x1), y0: kc.y0, y1: kc.y1 }] : [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
-      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
+      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: (boolean | boolean[])[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
         layout: { cores, tiles: mk(s0, s1, mx) },
         mirror: cross < 0,
         types: fields.map((f) => f.type),
@@ -1866,7 +1880,8 @@ function layoutCorner(
       return res;
     }
   }
-  if (access.noLegacy) return null;
+  // Knotenmodul: die alte Teilung liegt im echten (stumpfen) Umriss und käme schief beim Generator an – keine
+  if (access.noLegacy || wideSkew) return null;
   // keine regelkonforme Teilung: alte Teilung (bis 4 Wohnungen; bei 5 werden die zwei kleinsten Anteile zusammengelegt)
   let sh = shares;
   let extra = 0;
@@ -2123,6 +2138,10 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
       : shares.length === 3
       ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
       : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
+  // Knotenmodul (stumpfe Ecke über KNOT_MIN_DEV_DEG): ohne Eckteilung bliebe nur die gerade Teilung über den echten, stumpfen Umriss –
+  // ihre Felder kämen schief beim Generator an (kein Grundriss). Sie zählt deshalb wie verletzte Eckregeln je Wohnung, damit die
+  // Variantenwahl (building.ts) eine Variante mit Eckteilung vorzieht
+  const knotMiss = !corner && !generic && !lg && !mgBlock && strips.length === 2 && !!skew && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6 ? shares.length : 0;
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   // Kern des Punkthauses (17.11.2026): der Eckkern mit Stichflur (Breite eckW) statt des Querkerns – am Querkern liegt das Podest
   // nur an einer Kernseite, die Wohnung an der Gegenseite (hinter Treppe und Aufzug) hätte keinen Eingang („Kein Grundgerüst trägt
@@ -2296,11 +2315,15 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   }
   if (teilung && skew && corner?.preimage) {
     const tools = skewTools(skew);
-    teilung.fields = teilung.fields.map((f, i) => (corner.preimage![i] ? { ...f, rects: tools.preimage(f.rects) } : f));
+    teilung.fields = teilung.fields.map((f, i) => {
+      const pre = corner.preimage![i];
+      if (Array.isArray(pre)) return { ...f, rects: f.rects.map((r, j) => (pre[j] ? tools.preimage([r])[0]! : r)) };
+      return pre ? { ...f, rects: tools.preimage(f.rects) } : f;
+    });
   }
   // schiefe Ecke mit 4-Zi-L-Feld: building.ts legt dann die Teilung ohne 4-Zi-Eckmuster als Ersatz ab (Teilung.alt)
   const skewL4 = !!skew && !input.noL4Skew && !!corner?.types.some((t, i) => t === '3-bed' && (corner.layout.tiles[i]?.length ?? 0) > 1);
-  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? 0 });
+  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? knotMiss });
   if (teilung && noisePlan) teilung.noise = teilungNoise(noisePlan, layout, unitTypes, strips, t, !!input.startGable, !!input.endGable, corner ? corner.noise ?? null : undefined, mirror, teilung.access === 'laubengang');
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
@@ -2558,7 +2581,7 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     units,
     height: H,
     layout,
-    cornerViolations: corner?.violations ?? 0,
+    cornerViolations: corner?.violations ?? knotMiss,
     ...(skewL4 ? { skewL4 } : {}),
     ...(corner?.sig ? { cornerSig: corner.sig } : {}),
     ...(corner?.noiseTypesChanged ? { noiseTypesChanged: true } : {}),

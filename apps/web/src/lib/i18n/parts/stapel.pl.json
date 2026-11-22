@@ -41,5 +41,8 @@
  "One wing follows the line of a neighbouring building.": "Jedno skrzydło nawiązuje do linii sąsiedniego budynku.",
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Chronione istniejące drzewa: {n} (korona + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Żaden soliter nie mieści się w tej strefie (kierunki, drzewa, odległości); użyto innych typologii.",
- "The solitaire reaches a FAR of {x}; the target is not reached.": "Soliter osiąga wskaźnik intensywności {x}; cel nie został osiągnięty."
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Soliter osiąga wskaźnik intensywności {x}; cel nie został osiągnięty.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Miejsca postojowe: garaż podziemny może sięgać pod strefę korzeniową {n} chronionych drzew; proszę sprawdzić.",
+ "Solitaire: high point with {n} storeys on one wing.": "Soliter: dominanta z {n} kondygnacjami na jednym skrzydle.",
+ "Solitaire: storeys rise from {a} to {b} across the wings.": "Soliter: kondygnacje rosną od {a} do {b} na kolejnych skrzydłach."
 }

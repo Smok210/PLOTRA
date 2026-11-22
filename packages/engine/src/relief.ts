@@ -141,6 +141,70 @@ export function planRelief(input: {
   return out;
 }
 
+/**
+ * Vor- und Rücksprünge eines gezeichneten Umrisses, die die Polygon-Zerlegung geglättet hat (decompose.ts `FacadeRun`, Dok. 69
+ * §12): Strecke a→b auf der geglätteten Fassade (gleiche Koordinaten wie die Mittellinie), ursprünglicher Versatz `d` nach außen.
+ */
+export interface FacadeRunLike {
+  a: V;
+  b: V;
+  d: number;
+}
+
+/**
+ * Sprünge eines geraden Abschnitts aus den geglätteten Fassadensprüngen seines Umrisses: Strecken, die längs (≤ ~8°) an einer
+ * Längsfassade des Abschnitts liegen (Abstand halbe Tiefe ± `tol`), werden auf die Abschnittslänge zugeschnitten (ohne `keepOff`
+ * an den Enden) und behalten ihren Versatz. Anders als `planRelief` hängt das nicht an der Stufe der Plastizität – es ist die
+ * gezeichnete Form – und nicht an Wohnungsgrenzen; die Mix-Grenze ±10 % gilt nicht.
+ */
+export function reliefFromRuns(input: {
+  centerline: V[];
+  width: number;
+  runs: readonly FacadeRunLike[];
+  keepOff?: { start: number; end: number };
+  tol?: number;
+}): Relief[] {
+  const cl = input.centerline;
+  if (cl.length !== 2 || !input.runs.length) return [];
+  const f = frameOf(cl[0]!, cl[1]!);
+  if (f.L < 1e-6) return [];
+  const h = input.width / 2;
+  const tol = input.tol ?? 1;
+  const ks = input.keepOff?.start ?? 0;
+  const ke = input.keepOff?.end ?? 0;
+  const out: Relief[] = [];
+  for (const r of input.runs) {
+    if (Math.abs(r.d) < 0.25) continue;
+    const a = local(f, r.a);
+    const b = local(f, r.b);
+    if (Math.sign(a.v) !== Math.sign(b.v) || Math.abs(Math.abs(a.v) - h) > tol || Math.abs(Math.abs(b.v) - h) > tol) continue;
+    if (Math.abs(a.v - b.v) > 0.15 * Math.abs(b.u - a.u) + 0.1) continue; // nicht längs
+    const u0 = Math.max(ks, Math.min(a.u, b.u));
+    const u1 = Math.min(f.L - ke, Math.max(a.u, b.u));
+    if (u1 - u0 < 0.75) continue;
+    const side: 1 | -1 = a.v > 0 ? 1 : -1;
+    // überlappende Strecken derselben Seite: die längere bleibt
+    const clash = out.findIndex((o) => o.side === side && u0 < o.u1 && u1 > o.u0);
+    if (clash >= 0) {
+      if (out[clash]!.u1 - out[clash]!.u0 >= u1 - u0) continue;
+      out.splice(clash, 1);
+    }
+    out.push({ side, u0: r2(u0), u1: r2(u1), d: r2(r.d) });
+  }
+  return out.sort((x, y) => x.side - y.side || x.u0 - y.u0);
+}
+
+/**
+ * Sprünge der gezeichneten Form (`own`, reliefFromRuns) mit den geplanten der Plastizität (`planned`, planRelief) zusammenführen:
+ * Die gezeichneten haben Vorrang; ein geplanter Sprung, der auf derselben Seite bis auf 1 m an einen gezeichneten heranreicht,
+ * entfällt.
+ */
+export function mergeRelief(own: readonly Relief[], planned: readonly Relief[]): Relief[] {
+  if (!own.length) return [...planned];
+  const keep = planned.filter((p) => !own.some((o) => o.side === p.side && p.u0 < o.u1 + 1 && p.u1 > o.u0 - 1));
+  return [...own, ...keep].sort((x, y) => x.side - y.side || x.u0 - y.u0);
+}
+
 const r2 = (x: number) => Math.round(x * 100) / 100;
 function polyArea(p: V[]): number {
   let s = 0;
