@@ -5,6 +5,8 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
   import { getWorkspace } from '../lib/workspace/context';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
   import { clickOutside, tooltip } from '../lib/actions/tooltip';
   import PictoPicker from '../components/ui/PictoPicker.svelte';
   import Glyph from '../components/ui/Glyph.svelte';
@@ -45,6 +47,13 @@
     return siteTerrain(d, transformPoints(footprintPolygon(plot.footprint), plot.transformation), (p) => localToLonLat(p, ws.referencePoint));
   });
   const m1 = (v: number) => formatNumber(v, 1);
+  // Gelände als eine Wahl (Dok. 74 §12): Aus · Relief (3D) · Höhen · Neigung; Höhen und Neigung zeigen das Relief mit
+  type TerrainPick = 'none' | 'relief' | 'elevation' | 'slope';
+  const terrainPick = $derived<TerrainPick>(ws.terrainMode !== 'none' ? (ws.terrainMode as TerrainPick) : ws.terrain3d ? 'relief' : 'none');
+  function setTerrainPick(p: TerrainPick) {
+    ws.setTerrainMode(p === 'elevation' || p === 'slope' ? p : 'none');
+    ws.setTerrain3d(p !== 'none');
+  }
 
   type Mode = 'none' | 'function' | 'unit' | 'heights';
   /** up to three names, else "a, b and n more" */
@@ -133,6 +142,21 @@
         </span>
       {/if}
       <div class="menu-sep"></div>
+      <!-- Fassadenfarben aus den Umweltdaten (Lärm, Sonne je Fassade) – vorher in der Karte „Umwelt“ der Grundrisse -->
+      <div class="facade-colours">
+        <span class="note">{t('Facade colours')}</span>
+        <SegmentedControl
+          value={environmentData.bandMode}
+          label={t('Facade colours')}
+          stretch
+          options={[
+            { value: 'off', label: t('Off') },
+            { value: 'noise', label: t('Noise') },
+            { value: 'sun', label: t('Sun') }
+          ]}
+          onchange={(v) => environmentData.setBandMode(v)}
+        />
+      </div>
       <div class="lrow" use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
         <Icon name="building" size={18} />
         <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
@@ -151,18 +175,16 @@
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
       <PictoPicker
         label={t('Terrain')}
-        value={ws.terrainMode}
+        columns={4}
+        value={terrainPick}
         options={[
-          { value: 'none', icon: 'eye-off', label: t('Off'), hint: t('No terrain analysis') },
+          { value: 'none', icon: 'eye-off', label: t('Off'), hint: t('Flat ground, no terrain analysis') },
+          { value: 'relief', icon: 'relief', label: t('Relief'), hint: t('Real relief from the elevation model; buildings, trees and areas stand on it.') },
           { value: 'elevation', icon: 'elevation', label: t('Elevation'), hint: t('Heights above sea level') },
           { value: 'slope', icon: 'slope', label: t('Slope'), hint: t('Gradient in %') }
         ]}
-        onchange={(v) => ws.setTerrainMode(v as TerrainMode)}
+        onchange={(v) => setTerrainPick(v as TerrainPick)}
       />
-      <div class="terrain-3d" use:tooltip={{ text: t('Terrain in 3D'), description: t('Real relief from the elevation model; buildings, trees and areas stand on it.'), placement: 'left' }}>
-        <Icon name="relief" size={18} />
-        <Toggle checked={ws.terrain3d} label={t('Terrain in 3D')} onchange={(v) => ws.setTerrain3d(v)} />
-      </div>
       {#if ws.terrainMode !== 'none'}
         <div class="terrain-info">
           {#if ws.terrainLoading && !ws.terrainDem}
@@ -239,6 +261,11 @@
     border-top: 0.5px solid var(--grey-200, #dde5e1);
     margin: 0.45rem 0;
   }
+  .facade-colours {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
   /* Zeile mit Piktogramm vor dem Schalter (Ebenen, Darstellung) */
   .lrow {
     display: flex;
@@ -253,17 +280,6 @@
     margin-top: 0.6rem;
   }
   /* Neigung: Segmentschiene */
-  .terrain-3d {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5rem 0.25rem 0.2rem;
-    color: var(--ui-text);
-  }
-  .terrain-3d :global(label),
-  .terrain-3d :global(.toggle) {
-    flex: 1;
-  }
   .terrain-info {
     display: flex;
     flex-direction: column;

@@ -186,14 +186,8 @@
     {#if tab === 'rating' && !siteMap.sharedView}
       <!-- Bewertung: Eignungsprofil, darunter die Grundlagen des früheren Steckbriefs (Bodenrichtwert, Bevölkerung,
            Planungsgrundlagen) als Belege – ein Ort statt drei Reiter -->
+      <!-- Bodenrichtwert und Zensus stehen unter „Markt“, die Planungsgrundlagen unter „Planungsrecht“ (Dok. 74 §12) -->
       <SuitabilityPanel />
-      <h3 class="basis">{t('Basis')}</h3>
-      <SitePanel
-        onShowReach={() => {
-          siteMap.setView('reach');
-          siteMap.detailTab = 'view';
-        }}
-      />
     {:else if !map}
       <p class="muted">{t('The key figures appear as soon as the analysis plan is ready.')}</p>
     {:else}
@@ -352,14 +346,6 @@
   .details.inline .body {
     overflow: visible;
     padding: 0;
-  }
-  .basis {
-    margin: 6px 0 0;
-    padding-top: 12px;
-    border-top: 1px solid var(--linie);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    color: var(--tinte);
   }
   .body {
     flex: 1;

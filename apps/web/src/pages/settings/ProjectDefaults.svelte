@@ -29,8 +29,9 @@
     }
   }, 600);
 
-  function reset(group: 'blockPlanConfig' | 'parkingConfig') {
-    (values as any)[group] = deepClone(DEFAULT_GLOBAL_INPUTS[group]);
+  /** nur die Werte dieser Karte zurücksetzen (Wandstärken und Tiefen liegen in derselben Gruppe) */
+  function reset(params: { group: 'blockPlanConfig' | 'parkingConfig'; key: string }[]) {
+    for (const p of params) (values as any)[p.group][p.key] = (DEFAULT_GLOBAL_INPUTS as any)[p.group][p.key];
     save();
   }
 </script>
@@ -42,7 +43,7 @@
     {@const g = group.params[0].group}
     <Card title={t(group.title)}>
       {#snippet actions()}
-        <Button size="small" icon="refresh" onclick={() => reset(g)}>{t('Reset')}</Button>
+        <Button size="small" icon="refresh" onclick={() => reset(group.params)}>{t('Reset')}</Button>
       {/snippet}
       <div class="params">
         {#each group.params as p (p.key)}

@@ -56,6 +56,13 @@ export function exportOBJ(view: SceneView, includeContext: boolean): string {
 
 /** Statistik als CSV (Excel-kompatibel, Semikolon + BOM). */
 export function statisticsCSV(name: string, stats: ScenarioStatistics): string {
+  const lines = statisticsTable(name, stats).map((l) => l.map(String));
+  const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return '\ufeff' + lines.map((l) => l.map(esc).join(';')).join('\r\n');
+}
+
+/** Kennzahlen als Tabelle (Zeilen), für CSV und das Blatt „Kennzahlen“ der XLSX-Datei */
+export function statisticsTable(name: string, stats: ScenarioStatistics): (string | number)[][] {
   const rows = statRows(stats);
   const SECTION: Record<string, string> = { areas: t('Areas'), ratios: t('Ratios'), quantities: t('Quantities') };
   const lines: string[][] = [[t('Scenario'), name], [], [t('Section'), t('Metric'), t('Value')]];
@@ -74,6 +81,5 @@ export function statisticsCSV(name: string, stats: ScenarioStatistics): string {
       ...UNIT_TYPES.map((t) => String(z.quantities.unitsByType[t] ?? 0))
     ]);
   }
-  const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return '﻿' + lines.map((l) => l.map(esc).join(';')).join('\r\n');
+  return lines;
 }

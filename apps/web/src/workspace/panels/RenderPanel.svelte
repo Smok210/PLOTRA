@@ -484,18 +484,7 @@
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
   {#if $quota.data}
-    {#if qwenAvailable}
-      <Select
-        label={t('Model')}
-        stretch
-        bind:value={provider}
-        options={[
-          { value: 'qwen', label: t('Standard – faster and cheaper') },
-          { value: 'gemini', label: t('Premium – highest quality') }
-        ]}
-      />
-      {#if standardViaPremium}<p class="env-note">{t('With Google 3D surroundings the render uses Premium – Standard cannot design the real surroundings.')}</p>{/if}
-    {/if}
+    <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->
     <Select
       label={t('Image size')}
       stretch

@@ -19,7 +19,9 @@
    * selbst – hier steht nur eine Zeile mit Verweis dorthin (onShowReach). Quellen stehen im Dialog „Quellen und Hinweise“.
    * Die frühere eigenständige Fassung (Luftlinien-Liste, Szenen-Schalter, Quellenfuß) ist entfernt (Dok. 74 §8).
    */
-  let { onShowReach }: { onShowReach?: () => void } = $props();
+  /** only: nur ein Abschnitt – als Beleg an der passenden Stelle der Bewertung (Dok. 74 §12) */
+  let { onShowReach, only }: { onShowReach?: () => void; only?: 'land' | 'demography' | 'planning' } = $props();
+  const show = (k: 'land' | 'demography' | 'planning') => !only || only === k;
 
   const ws = getWorkspace();
   const canEdit = $derived(!ws.shareToken && !ws.readOnly);
@@ -90,6 +92,7 @@
   {/if}
 
   {#if a}
+    {#if !only}
     <div class="meta">
       <span>{t('As of {date}', { date: new Date(a.computedAt).toLocaleDateString() })}</span>
       {#if st === 'running'}<span class="state"><Spinner size={12} /> {t('Updating…')}</span>{/if}
@@ -97,8 +100,10 @@
     {#if failedText}
       <p class="warn"><Icon name="alert" size={13} />{t('Not reachable right now: {parts}. Reload later.', { parts: failedText })}</p>
     {/if}
+    {/if}
 
     <!-- Bodenrichtwert -->
+    {#if show('land')}
     <section class="sec" aria-labelledby="site-lv">
       <h3 id="site-lv" class="sec-title"><Icon name="receipt" size={14} />{t('Land value')}</h3>
       {#if lv?.unavailable}
@@ -139,15 +144,16 @@
         <p class="muted">{t('No land value zone at the site.')}</p>
       {/if}
     </section>
+    {/if}
 
     <!-- Erreichbarkeit -->
-    {#if onShowReach}
+    {#if onShowReach && !only}
       <!-- Ziele und Luftlinie zeigt der Schritt selbst (Erreichbarkeit): nur ein Verweis -->
       <button type="button" class="reach-link" onclick={onShowReach}>{t('Straight line and destinations: show in Reach')} <span aria-hidden="true">›</span></button>
     {/if}
 
     <!-- Bevölkerung und Wohnen -->
-    {#if dem}
+    {#if dem && show('demography')}
       <section class="sec" aria-labelledby="site-dem">
         <h3 id="site-dem" class="sec-title"><Icon name="users" size={14} />{t('Population & housing')}</h3>
         {#if zensusEmpty}
@@ -166,7 +172,7 @@
     {/if}
 
     <!-- Planungsgrundlagen -->
-    {#if pl}
+    {#if pl && show('planning')}
       <section class="sec" aria-labelledby="site-pl">
         <h3 id="site-pl" class="sec-title"><Icon name="zone-site" size={14} />{t('Planning')}</h3>
         <div class="hint-box">

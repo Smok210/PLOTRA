@@ -7,7 +7,13 @@ export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
     coreSeparatingWallThickness: 0.3,
     shaftWallThickness: 0.3,
     unitSeparatingWallThickness: 0.2,
-    landingDepth: 2
+    landingDepth: 2,
+    // Typologie-Tiefen des Generators als Bürostandard (Dok. 74 §12; vorher je Zone im Generator)
+    slabDepth: 13,
+    lDepth: 13,
+    uDepth: 13,
+    oDepth: 13,
+    pointHouseSize: 18
   },
   parkingConfig: {
     standardParkingDepth: 5,
@@ -39,6 +45,16 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
       { group: 'blockPlanConfig', key: 'coreSeparatingWallThickness', label: 'Core separating wall thickness', unit: 'm', min: 0.1, max: 0.6, step: 0.05 },
       { group: 'blockPlanConfig', key: 'unitSeparatingWallThickness', label: 'Unit separating wall thickness', unit: 'm', min: 0.1, max: 0.6, step: 0.05 },
       { group: 'blockPlanConfig', key: 'landingDepth', label: 'Landing depth', unit: 'm', min: 1, max: 4, step: 0.1 }
+    ]
+  },
+  {
+    title: 'Building depths for generating',
+    params: [
+      { group: 'blockPlanConfig', key: 'slabDepth', label: 'Slab depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'lDepth', label: 'L depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'uDepth', label: 'U depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'oDepth', label: 'O depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'pointHouseSize', label: 'Point house size', unit: 'm', min: 16, max: 18, step: 1 }
     ]
   },
   {

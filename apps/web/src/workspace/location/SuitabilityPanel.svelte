@@ -11,6 +11,7 @@
   // Kurve, Datenbasis und Quelle stehen nur noch im Berichtsanhang; Quellen der Spalte im Dialog „Quellen und Hinweise“.
   // Prüfliste und Markt sind Klappblöcke. Projekte mit angepasster Gewichtung behalten Kennzeichen und „Standard wiederherstellen“.
   // Markt (Konzept §4.6, Entscheidung D): Kennzahlen ohne Note unter der Prüfliste – Grundstück, Viertel (1 km), Umgebung (10 km).
+  import SitePanel from '../panels/SitePanel.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import Icon from '../../components/ui/Icon.svelte';
@@ -254,6 +255,10 @@
             <ul class="crits">
               {#each a.criteria as c (c.id)}{@render criterion(c)}{/each}
             </ul>
+            {#if a.id === 'planning'}
+              <!-- Beleg: Planungsgrundlagen am Grundstück (§ 30/34/35, Pläne) – vorher im Steckbrief (Dok. 74 §12) -->
+              <div class="basis"><SitePanel only="planning" /></div>
+            {/if}
           {/if}
         </li>
       {/each}
@@ -342,6 +347,8 @@
           <Icon name="chevron-down" size={16} />
         </button>
         {#if mkOpen}
+          <!-- Belege: Bodenrichtwert mit Zeitreihe und Zensus der Zelle – vorher im Steckbrief (Dok. 74 §12) -->
+          <div class="basis"><SitePanel only="land" /><SitePanel only="demography" /></div>
           <div class="mk">
             <table class="mk-tbl">
               <thead>
@@ -400,6 +407,11 @@
 </div>
 
 <style>
+  .basis {
+    display: grid;
+    gap: 10px;
+    padding: 8px 0 4px;
+  }
   .suit {
     display: flex;
     flex-direction: column;

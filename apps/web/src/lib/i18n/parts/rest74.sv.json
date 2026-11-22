@@ -1,0 +1,21 @@
+{
+ "Area standard": "Ytnorm",
+ "Whether the assistant may change the project: only read, ask before each change, or make changes right away.": "Om assistenten får ändra projektet: bara läsa, fråga före varje ändring eller ändra direkt.",
+ "More room actions": "Fler rumsåtgärder",
+ "Swap, move, delete and join": "Byta, flytta, ta bort och slå ihop",
+ "Flat ground, no terrain analysis": "Plan mark, ingen terränganalys",
+ "Relief": "Relief",
+ "No state building code on file for this state yet – the Model Building Code is used.": "Ingen byggordning för delstaten ännu – mönsterbyggordningen (MBO) används.",
+ "Building depths and point house size: Settings › Project defaults.": "Byggnadsdjup och punkthusstorlek: Inställningar › Projektstandard.",
+ "Key figures and lists": "Nyckeltal och listor",
+ "Three sheets: key figures, one row per building, one row per apartment.": "Tre blad: nyckeltal, en rad per byggnad, en rad per lägenhet.",
+ "For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.": "För CAD: situationsplan med tomt, zoner, byggnader, parkering och träd samt planritningar för alla våningar – tillsammans i en ZIP. På lager, i meter.",
+ "Building depths for generating": "Byggnadsdjup vid generering",
+ "Slab depth": "Lamellhusdjup",
+ "L depth": "L-djup",
+ "U depth": "U-djup",
+ "O depth": "O-djup",
+ "In municipalities with more than 250,000 inhabitants Art. 6 (5a) BayBO can require 1 H next to low buildings – not modelled.": "I kommuner med mer än 250 000 invånare kan art. 6 (5a) BayBO kräva 1 H intill låg bebyggelse – inte modellerat.",
+ "Saved": "Sparat",
+ "Point house size": "Punkthusstorlek"
+}
