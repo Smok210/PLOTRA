@@ -203,6 +203,11 @@
     const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
     untrack(() => projectLoad.start('ground'));
     void Promise.allSettled([tex, dem]).then(() => projectLoad.done('ground'));
+    if (import.meta.env.DEV) {
+      const t0 = Date.now();
+      void Promise.resolve(tex).then((c) => console.info(`[Ladebild] Kartentextur nach ${Date.now() - t0} ms`, !!c));
+      void dem.then((d) => console.info(`[Ladebild] Höhenmodell nach ${Date.now() - t0} ms`, !!d));
+    }
     void Promise.all([tex, dem]).then(([canvas, d]) => {
       if (!view || boundsKey !== key) return;
       ws.terrainLoading = false;
@@ -246,7 +251,11 @@
     });
     if (first) {
       untrack(() => projectLoad.start('context'));
-      void loadContext(b, ref).finally(() => projectLoad.done('context'));
+      // „Umgebung“ ist erst fertig, wenn die Gebäude in der Szene stehen (Nutzer 22.11.2026: nach dem Ladebild müssen
+      // Karte, Bäume und Gebäude sofort sichtbar sein) – das meldet der Darstellungs-Effekt; ohne Gebäude hier
+      void loadContext(b, ref).finally(() => {
+        if (!ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
+      });
     }
   });
 
@@ -267,7 +276,13 @@
         if (Array.isArray(trees) && trees.length && !ws.contextTrees.entities.length) ws.contextTrees.load(trees);
         // LoD2 model replaced the context buildings (Saxony): load them once ready
         const blds = ctx?.context?.buildings ?? [];
-        if (!ctx?.buildingsPending && Array.isArray(blds) && blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) {
+        // LoD2 ersetzt die Mapbox-Gebäude (Sachsen), danach füllen OSM-Gebäude seine Lücken: jeweils einmal nachladen
+        const count = (list: { source?: string }[], src: string) => list.filter((x) => x?.source === src).length;
+        if (
+          !ctx?.buildingsPending &&
+          Array.isArray(blds) &&
+          ((blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) || count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm'))
+        ) {
           ws.contextBuildings.load(blds);
           contextEditable = !ws.shareToken && !ws.readOnly;
         }
@@ -298,6 +313,7 @@
       contextBuildings = fallback;
       ws.contextCounts = { buildings: fallback.length, trees: contextTrees.length };
       view?.setContext(fallback, contextTrees);
+      projectLoad.done('context');
       onContextLoaded?.(fallback);
     }
   }
@@ -319,6 +335,7 @@
     contextTrees = normalizeContextTrees(trees, ref);
     untrack(() => {
       view?.setContext(list, contextTrees, { previewHiddenId: hiddenPreview === null ? null : String(hiddenPreview), previewHiddenTreeId: treePreview });
+      if (list.length) projectLoad.done('context');
       view?.setTreeHighlight(ws.contextTrees.selectedId, null);
       const visible = list.filter((x) => !x.hidden);
       contextBuildings = visible;

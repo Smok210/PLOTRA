@@ -3105,7 +3105,7 @@ const dict: Record<string, string> = {
   "The sheet “{view}” in the report now shows the current settings.": "Bladet ”{view}” i rapporten visar nu de aktuella inställningarna.",
   "The sheet “Suitability profile” was removed from the presentation sheets.": "Bladet ”Lämplighetsprofil” togs bort från presentationsbladen.",
   "The sheet could not be created.": "Bladet kunde inte skapas.",
-  "The site is larger than the maximum context area (800 m).": "Tomten är större än det maximala omgivningsområdet (800 m).",
+  "The site is larger than the maximum context area (1200 m).": "Tomten är större än det maximala omgivningsområdet (1200 m).",
   "The site is outside Germany – the calculation uses {law}.": "Platsen ligger utanför Tyskland – beräkningen använder {law}.",
   "The site lies on {n} main axes.": "Tomten ligger vid {n} huvudaxlar.",
   "The site lies on a main axis.": "Tomten ligger vid en huvudaxel.",

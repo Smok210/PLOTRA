@@ -3105,7 +3105,7 @@ const dict: Record<string, string> = {
   "The sheet “{view}” in the report now shows the current settings.": "La planche « {view} » du rapport affiche désormais les réglages actuels.",
   "The sheet “Suitability profile” was removed from the presentation sheets.": "La feuille « Profil d’aptitude » a été retirée des planches de présentation.",
   "The sheet could not be created.": "La planche n’a pas pu être créée.",
-  "The site is larger than the maximum context area (800 m).": "Le site est plus grand que la zone de contexte maximale (800 m).",
+  "The site is larger than the maximum context area (1200 m).": "Le site est plus grand que la zone de contexte maximale (1200 m).",
   "The site is outside Germany – the calculation uses {law}.": "Le site se trouve hors d’Allemagne – le calcul utilise {law}.",
   "The site lies on {n} main axes.": "La parcelle donne sur {n} axes principaux.",
   "The site lies on a main axis.": "La parcelle donne sur un axe principal.",

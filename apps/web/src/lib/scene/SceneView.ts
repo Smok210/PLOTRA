@@ -18,6 +18,7 @@ import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
+import { crossesBox, cutToBox } from './cutToBox';
 import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
@@ -98,6 +99,11 @@ const AMBIENT_INTENSITY = 0.3 * Math.PI;
 const HEMI_INTENSITY = 1.35 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
+/** Deckkraft des weichen Schlagschattens unter dem Geländeblock (Hektar: 0,13) */
+const SLAB_SHADOW_OPACITY = 0.13;
+/** Kontur der Umgebungsgebäude in Ruhe: Tiefgrün mit geringer Deckkraft (Hektar: Schwarz 12 %, 1,5 px) */
+const CONTEXT_EDGE_INK = 0x0c241d;
+const CONTEXT_EDGE_OPACITY = 0.14;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = 0x4e645e;
 const PARCEL_HOVER = 0xc8aefa;
@@ -344,6 +350,29 @@ export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 1,
   return g;
 }
 
+/**
+ * Hangschattierung des 3D-Geländes (22.11.2026): Die Kartentextur ist unbeleuchtet (genaue Stilfarben), dadurch las
+ * sich das Relief nur an der Kante. Hektar zeichnet sein Gelände beleuchtet, Hänge bekommen Licht und Schatten. Hier
+ * stattdessen eine klassische Schummerung als Eckpunktfarbe: Licht aus Nordwesten unter 45°, ebene Flächen bleiben
+ * genau in der Stilfarbe (Faktor 1), Hänge zum Licht heller, abgewandte dunkler.
+ */
+function shadeRelief(g: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
+  const n = g.getAttribute('normal');
+  if (!n) return;
+  // lokale Ebene vor der Drehung: x Ost, y Nord, z oben
+  const L = new THREE.Vector3(-0.5, 0.5, Math.SQRT1_2).normalize();
+  const STRENGTH = 1.6; // Überhöhung der Schummerung, das Gelände selbst bleibt maßstäblich
+  const col = new Float32Array(n.count * 3);
+  for (let i = 0; i < n.count; i++) {
+    const d = n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z;
+    const v = Math.min(1.18, Math.max(0.55, 1 + (d / L.z - 1) * STRENGTH));
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = v;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  mat.vertexColors = true;
+  mat.needsUpdate = true;
+}
+
 function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
   // Hektar-Material: schwarz, 12 % Deckkraft, polygonOffset – eine feine, weiche AO statt eines schweren Flecks
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
@@ -513,6 +542,9 @@ export class SceneView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Umgebungsgebäude werden an der Kante des Ausschnitts abgeschnitten (cutPlanes, wie Hektar)
+    this.renderer.localClippingEnabled = true;
+    if (import.meta.env.DEV) (window as unknown as { __plotraView?: SceneView }).__plotraView = this;
     this.renderer.domElement.className = 'scene-canvas';
     container.appendChild(this.renderer.domElement);
 
@@ -1126,6 +1158,16 @@ export class SceneView {
           const base = baseHeight(c, h);
           c.position.y += base;
           this.reliefBase.set(String(solidId), base);
+          // Kontaktschatten und Bodenkontur folgen dem Gelände Punkt für Punkt statt der Gebäudebasis (wie Hektar):
+          // sonst lagen sie am Hang unter dem Boden
+          const follow: THREE.Object3D[] = [];
+          c.traverse((o) => {
+            if (o.userData.category === 'contact-shadow' || o.userData.category === 'ground-contour') follow.push(o);
+          });
+          for (const o of follow) {
+            drape(o, (x, y) => h(x, y) - base, 0);
+            o.visible = true;
+          }
         } else if (c.userData.solidOf) {
           c.position.y += this.baseOf(String(c.userData.solidOf));
         } else drape(c, h, 0.03);
@@ -1266,7 +1308,6 @@ export class SceneView {
     // Verdeckung über den Tiefentest; damit der Ring nicht im Boden steckt, hebt er sich um seinen Radius entlang der
     // Senkrechten, soweit die Bildschirm-Oben-Richtung nach oben zeigt (Draufsicht: 0, flacher Blick: voller Radius)
     const h = this.renderer.domElement.clientHeight || 600;
-    const upY = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).y;
     const camPos = this.camera.getWorldPosition(new THREE.Vector3());
     const w = new THREE.Vector3();
     for (const sp of this.cornerPoints) {
@@ -1283,7 +1324,12 @@ export class SceneView {
         const o = this.camera as THREE.OrthographicCamera;
         perPx = (o.top - o.bottom) / (h * o.zoom);
       }
-      sp.position.y += (px / 2) * perPx * Math.max(0, upY) + 0.05;
+      // zur Kamera hin statt nach oben versetzen (Nutzer 22.11.2026: Punkte schwebten über der Linie): auf dem Bildschirm
+      // bleibt der Ring genau auf der Ecke, steckt aber nicht im Boden oder in der Linie
+      sp.parent!.localToWorld(w.copy(base));
+      const toCam = camPos.clone().sub(w).normalize().multiplyScalar((px / 2) * perPx + 0.05);
+      sp.parent!.worldToLocal(w.add(toCam));
+      sp.position.copy(w);
     }
   }
 
@@ -1381,8 +1427,15 @@ export class SceneView {
     this.lastGround = { w, h, texture, center };
     disposeObject(this.ground);
     this.ground.clear();
+    const extentChanged = this.extent.w !== w || this.extent.h !== h || this.extentCenter.x !== center.x || this.extentCenter.y !== center.y;
     this.extent = { w, h };
     this.extentCenter = center;
+    this.updateCutPlanes();
+    if (extentChanged) {
+      // Loch der Außenkarte und Zuschnitt der Umgebungsgebäude hängen am Ausschnitt
+      if (this.lastSurround) this.setSurround(...this.lastSurround);
+      if (this.lastContext) this.setContext(...this.lastContext);
+    }
     this.ground.position.copy(toV3(center.x, center.y, 0));
     let mat: THREE.Material;
     if (texture) {
@@ -1408,6 +1461,7 @@ export class SceneView {
       return g;
     };
     const plane = new THREE.Mesh(groundGeo(), mat);
+    if (relief && texture) shadeRelief(plane.geometry, mat as THREE.MeshBasicMaterial);
     // tiefster Punkt des Geländes → Außenkarte darunter legen
     {
       const pos = plane.geometry.getAttribute('position');
@@ -1440,6 +1494,7 @@ export class SceneView {
       return m;
     };
     const thickness = Math.max(12, Math.min(w, h) * 0.04);
+    let slabBottom = -thickness - 0.05;
     if (!relief) {
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, h), plinthMat());
       slab.position.y = -thickness / 2 - 0.05;
@@ -1477,7 +1532,9 @@ export class SceneView {
       floor.position.y = bottom;
       floor.userData.category = 'ground';
       this.ground.add(floor);
+      slabBottom = bottom;
     }
+    this.ground.add(this.slabDropShadow(w, h, slabBottom));
     this.sun.shadow.camera.left = -w * 0.75;
     this.sun.shadow.camera.right = w * 0.75;
     this.sun.shadow.camera.top = h * 0.75;
@@ -1496,7 +1553,9 @@ export class SceneView {
    * Karten-Ebene knapp unter dem Projektpad. Der scharfe Projektboden (setGround) liegt darüber und verdeckt die
    * Mitte; ringsum erscheint die Umgebung blass bis zum Horizont.
    */
+  private lastSurround: [number, number, HTMLCanvasElement | null, Point2] | null = null;
   setSurround(w: number, h: number, texture: HTMLCanvasElement | null, center: Point2 = { x: 0, y: 0 }) {
+    this.lastSurround = [w, h, texture, center];
     disposeObject(this.surround);
     this.surround.clear();
     if (texture) {
@@ -1504,7 +1563,32 @@ export class SceneView {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: SURROUND_OPACITY, depthWrite: false });
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      // mit Loch in Größe des Projektbodens (22.11.2026): vorher lag die Außenkarte 12 cm unter dem ganzen Boden durch
+      // und flimmerte beim Rauszoomen mit ihm (zu geringe Tiefengenauigkeit für den Abstand)
+      const outer = new THREE.Shape([
+        new THREE.Vector2(-w / 2, -h / 2),
+        new THREE.Vector2(w / 2, -h / 2),
+        new THREE.Vector2(w / 2, h / 2),
+        new THREE.Vector2(-w / 2, h / 2)
+      ]);
+      const pw = this.extent.w;
+      const ph = this.extent.h;
+      if (pw > 1 && ph > 1 && pw < w && ph < h) {
+        const ox = this.extentCenter.x - center.x;
+        const oy = this.extentCenter.y - center.y;
+        outer.holes.push(
+          new THREE.Path([new THREE.Vector2(ox - pw / 2, oy - ph / 2), new THREE.Vector2(ox - pw / 2, oy + ph / 2), new THREE.Vector2(ox + pw / 2, oy + ph / 2), new THREE.Vector2(ox + pw / 2, oy - ph / 2)])
+        );
+      }
+      const geo = new THREE.ShapeGeometry(outer);
+      const gp = geo.getAttribute('position');
+      const uv = new Float32Array(gp.count * 2);
+      for (let i = 0; i < gp.count; i++) {
+        uv[i * 2] = (gp.getX(i) + w / 2) / w;
+        uv[i * 2 + 1] = (gp.getY(i) + h / 2) / h;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const plane = new THREE.Mesh(geo, mat);
       plane.rotation.x = -Math.PI / 2;
       plane.position.copy(toV3(center.x, center.y, this.surroundY()));
       plane.renderOrder = -1;
@@ -1524,15 +1608,79 @@ export class SceneView {
   private surroundY() {
     return Math.min(0, this.reliefMin) - 0.12;
   }
+  /**
+   * Schnittebenen an der Kante des Ausschnitts, 0,25 m nach innen (22.11.2026, wie Hektars cutBounds): Umgebungsgebäude,
+   * die über die Kante ragen, enden bündig mit dem Geländeblock. Die Gebäude selbst werden geometrisch zugeschnitten
+   * (cutToBox, mit geschlossener Schnittfläche); die Ebenen schneiden nur noch die flachen Kontaktschatten.
+   */
+  private cutPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
+  /** Ausschnitt 0,25 m nach innen in Weltkoordinaten; null solange kein Gelände gesetzt ist */
+  private cutBox() {
+    const { w, h } = this.extent;
+    if (!(w > 1 && h > 1)) return null;
+    const I = 0.25;
+    const c = this.extentCenter;
+    return { xMin: c.x - w / 2 + I, xMax: c.x + w / 2 - I, zMin: -(c.y + h / 2) + I, zMax: -(c.y - h / 2) - I };
+  }
+  private updateCutPlanes() {
+    const I = 0.25;
+    const { w, h } = this.extent;
+    const c = this.extentCenter;
+    const [xMin, xMax, yMin, yMax] = [c.x - w / 2 + I, c.x + w / 2 - I, c.y - h / 2 + I, c.y + h / 2 - I];
+    // Welt: x = x, z = −y (toV3); behalten wird n·p + d ≥ 0
+    this.cutPlanes[0].set(new THREE.Vector3(1, 0, 0), -xMin);
+    this.cutPlanes[1].set(new THREE.Vector3(-1, 0, 0), xMax);
+    this.cutPlanes[2].set(new THREE.Vector3(0, 0, -1), -yMin); // y ≥ yMin ⇔ −z ≥ yMin
+    this.cutPlanes[3].set(new THREE.Vector3(0, 0, 1), yMax); // y ≤ yMax ⇔ z ≥ −yMax
+    this.dirty = true;
+  }
   /** Sockel-/Schnittkanten-Materialien des Geländes (umgekehrt zur Außenkarte eingeblendet) */
   private plinthMats: THREE.Material[] = [];
+  private slabShadow: { mesh: THREE.Mesh; under: number } | null = null;
+  /**
+   * Weicher Schlagschatten unter dem Geländeblock (22.11.2026, wie Hektars „slab drop shadow“): eine Ebene 7 % je Seite
+   * größer als der Block, 0,5 m unter der Sockelunterkante, Deckkraft 0,13; im Bild ein Alpha-Verlauf (1 − d/r)² von der
+   * Blockkante nach außen. Blendet wie der Sockel aus, sobald die blasse Umgebungskarte erscheint (Nutzer 22.11.2026).
+   */
+  private slabDropShadow(w: number, h: number, bottom: number) {
+    const MARGIN = 0.07;
+    const N = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = N;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const r = (MARGIN / (1 + 2 * MARGIN)) * N;
+      const img = ctx.createImageData(N, N);
+      for (let y = 0; y < N; y++)
+        for (let x = 0; x < N; x++) {
+          const dx = Math.max(r - x, x - (N - 1 - r), 0);
+          const dy = Math.max(r - y, y - (N - 1 - r), 0);
+          const a = Math.max(0, 1 - Math.hypot(dx, dy) / r);
+          const i = (y * N + x) * 4;
+          img.data[i] = 0x0c;
+          img.data[i + 1] = 0x24;
+          img.data[i + 2] = 0x1d; // Tiefgrün statt Schwarz: Schatten im Farbton der Marke
+          img.data[i + 3] = Math.round(255 * a * a);
+        }
+      ctx.putImageData(img, 0, 0);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: SLAB_SHADOW_OPACITY, depthWrite: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w * (1 + 2 * MARGIN), h * (1 + 2 * MARGIN)), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = bottom - 0.5;
+    this.slabShadow = { mesh: m, under: bottom - 0.5 };
+    m.renderOrder = -1;
+    m.raycast = () => {};
+    return m;
+  }
   /**
    * Außenkarte beim Reinzoomen ausblenden (Nutzer 11.11.2026, wie bei Spacio): sonst schneidet die flache Karten-
    * Ebene das 3D-Gelände. Blendet sehr früh aus – beim Blick auf das ganze Modell (≈ 1,15·Plattenseite) ist die
    * Umgebung schon leer; die Karte erscheint erst beim weiten Rauszoomen (voll ab ≈ 2,4·Plattenseite, weg ab ≈ 1,3).
    */
   private updateSurroundFade() {
-    if (!this.surroundMat && !this.plinthMats.length) return;
     const span = Math.max(this.extent.w, this.extent.h, 1);
     const near = span * 1.3;
     const far = span * 2.4;
@@ -1544,6 +1692,7 @@ export class SceneView {
         ? (this.camera.top - this.camera.bottom) / Math.max(1e-6, this.camera.zoom)
         : this.camera.position.distanceTo(this.controls.target);
     const t = Math.min(1, Math.max(0, (dist - near) / Math.max(1, far - near)));
+    this.updateEdgeLook(dist, span);
     const mat = this.surroundMat;
     if (mat) {
       const op = SURROUND_OPACITY * t;
@@ -1555,10 +1704,22 @@ export class SceneView {
     }
     // Schnittkante umgekehrt: voll sichtbar beim Modellblick (t = 0), weg sobald die Karte erscheint (t → 1)
     const pop = 1 - t;
+    const ss = this.slabShadow;
+    if (ss) {
+      // blendet mit dem Sockel aus, sobald die Außenkarte erscheint (auf ihr überlagerten sich die Ebenen und flimmerten)
+      const m = ss.mesh.material as THREE.MeshBasicMaterial;
+      const op = SLAB_SHADOW_OPACITY * pop;
+      if (Math.abs(op - m.opacity) > 0.002) {
+        m.opacity = op;
+        ss.mesh.visible = op > 0.004;
+        this.dirty = true;
+      }
+    }
     for (const pm of this.plinthMats) {
       const m = pm as THREE.MeshLambertMaterial;
       if (Math.abs(pop - m.opacity) > 0.004) {
-        m.opacity = pop; // Deckkraft 0 (mit transparent) blendet die Schnittkante aus
+        m.opacity = pop;
+        m.visible = pop > 0.01; // ganz ausblenden: unsichtbar, aber tiefenschreibend störte er die Außenkarte
         this.dirty = true;
       }
     }
@@ -1615,9 +1776,17 @@ export class SceneView {
       if (!geos.length) continue;
       // LoD2 surfaces have no uv, extruded parts do: mergeGeometries needs identical attributes → drop uv then
       if (geos.length > 1 && geos.some((g) => !g.getAttribute('uv'))) geos.forEach((g) => g.deleteAttribute('uv'));
-      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      let merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
       if (geos.length > 1) geos.forEach((g) => g.dispose());
       if (!merged) continue;
+      // an der Kante des Ausschnitts abschneiden, Schnittfläche geschlossen (wie Hektar)
+      const box = this.cutBox();
+      if (box && crossesBox(merged, box)) {
+        const cutGeo = cutToBox(merged, box);
+        merged.dispose();
+        if (!cutGeo) continue;
+        merged = cutGeo;
+      }
       const grp = new THREE.Group();
       grp.userData.contextId = id;
       const mat = ghost
@@ -1627,7 +1796,34 @@ export class SceneView {
       mat.color.multiplyScalar(1.05);
       if (!ghost) {
         const cs = contactShadowGeometry(parts.filter((p) => p.base <= 0.5 && p.polygon.length >= 3).map((p) => p.polygon));
-        if (cs) grp.add(contactShadowMesh(cs));
+        if (cs) {
+          const csm = contactShadowMesh(cs);
+          (csm.material as THREE.Material).clippingPlanes = this.cutPlanes;
+          grp.add(csm);
+        }
+        // Bodenkontur (wie Hektars groundContour): Umriss der Grundfläche 15 cm über dem Gelände, nur mit 3D-Gelände –
+        // am Hang liegt die Unterkante des Gebäudes sonst im Boden und die Kontur fehlt
+        const seg: number[] = [];
+        for (const p of parts) {
+          if (p.base > 0.5 || p.polygon.length < 3) continue;
+          p.polygon.forEach((a, i) => {
+            const b = p.polygon[(i + 1) % p.polygon.length];
+            seg.push(a.x, 0.15, -a.y, b.x, 0.15, -b.y);
+          });
+        }
+        if (seg.length) {
+          const cg = new LineSegmentsGeometry();
+          cg.setPositions(seg);
+          const cm = new LineMaterial({ color: CONTEXT_EDGE_INK, linewidth: this.contextEdgeWidth(), transparent: true, opacity: this.edgeLook.op, clippingPlanes: this.cutPlanes });
+          cm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+          this.fatLineMaterials.add(cm);
+          cm.addEventListener('dispose', () => this.fatLineMaterials.delete(cm));
+          const contour = new LineSegments2(cg, cm);
+          contour.userData.category = 'ground-contour';
+          contour.raycast = () => {};
+          contour.visible = false; // eingeblendet beim Auflegen auf das Gelände (reliefPass)
+          grp.add(contour);
+        }
       }
       mat.userData.baseScale = 1.05;
       const mesh = new THREE.Mesh(merged, mat);
@@ -1642,7 +1838,8 @@ export class SceneView {
       lg.setPositions(eg.getAttribute('position').array as Float32Array);
       eg.dispose();
       // Nutzer 11.11.2026: Kontur der Bestandsgebäude dünner (Hektar als Vorlage, dort feine Linien); Breite siehe contextEdgeWidth
-      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: this.contextEdgeWidth(), transparent: ghost, opacity: ghost ? 0.4 : 1 });
+      const lm = new LineMaterial({ color: CONTEXT_EDGE_INK, linewidth: this.contextEdgeWidth(), transparent: true, opacity: ghost ? this.edgeLook.op / 2 : this.edgeLook.op });
+      lm.userData.ghost = ghost;
       lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       lm.polygonOffset = true;
       lm.polygonOffsetFactor = -2;
@@ -1678,8 +1875,33 @@ export class SceneView {
    * bisher von applyContextHighlight wieder auf 1 gesetzt). Die Breite bleibt bildschirmfest (Linie verschwindet beim
    * Herauszoomen nicht), aber nie unter einem Gerätepixel – dünnere Linien zerfallen in Lücken.
    */
+  /**
+   * Kontur der Umgebungsgebäude (22.11.2026, wie Hektar): 1,5 px breit, aber nur 14 % Deckkraft in Tiefgrün – wirkt
+   * deutlich feiner als die frühere deckende graugrüne Haarlinie und bleibt trotzdem auf jedem Bildschirm gleichmäßig.
+   */
   private contextEdgeWidth() {
-    return Math.max(0.55, 1 / (this.renderer.getPixelRatio() || 1));
+    return this.edgeLook.w;
+  }
+  /** Breite/Deckkraft der Umgebungskonturen in Ruhe, abhängig vom Kameraabstand (updateSurroundFade) */
+  private edgeLook = { w: 1.2, op: CONTEXT_EDGE_OPACITY };
+  private updateEdgeLook(dist: number, span: number) {
+    // nah (≤ 0,3 · Ausschnitt) 1,2 px, weit (≥ 1,6 · Ausschnitt) 0,5 px – rausgezoomt sonst ein dichtes Liniennetz
+    const t = Math.min(1, Math.max(0, (dist - span * 0.3) / (span * 1.3)));
+    const w = 1.2 - 0.7 * t;
+    const op = CONTEXT_EDGE_OPACITY; // Deckkraft bleibt (Nutzer 22.11.2026), nur die Breite nimmt ab
+    if (Math.abs(w - this.edgeLook.w) < 0.03 && Math.abs(op - this.edgeLook.op) < 0.003) return;
+    this.edgeLook = { w, op };
+    const { selectedId, hoverId } = this.contextState;
+    for (const [id, g] of this.contextGroups) {
+      if (id === selectedId || id === hoverId) continue;
+      g.traverse((o) => {
+        if (o.userData.category !== 'context-edge' && o.userData.category !== 'ground-contour') return;
+        const m = (o as LineSegments2).material as LineMaterial;
+        m.linewidth = w;
+        m.opacity = m.userData.ghost ? op / 2 : op;
+      });
+    }
+    this.dirty = true;
   }
 
   /** Selection/hover tint of context buildings (selected/hovered line + highlight). */
@@ -1697,7 +1919,8 @@ export class SceneView {
         if (o.userData.category === 'context-edge') {
           // selection / hover only as a blue contour, the volume stays white
           const m = (o as LineSegments2).material as LineMaterial;
-          m.color.setHex(sel && hov ? COLORS.selectedHovered : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : COLORS.contextEdge);
+          m.color.setHex(sel && hov ? 0x552e95 : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : CONTEXT_EDGE_INK);
+          m.opacity = sel || hov ? 1 : this.edgeLook.op;
           m.linewidth = sel ? 2.4 : hov ? 2 : this.contextEdgeWidth();
           o.renderOrder = sel || hov ? 4 : 0;
         }
@@ -2714,12 +2937,15 @@ export class SceneView {
       m.renderOrder = 1;
       grp.add(m);
     }
+    // Kontur bleibt bei Auswahl sichtbar (Nutzer 22.11.2026): gewählt Violett 500 und etwas kräftiger, Hover Lavendel –
+    // vorher wurde sie auf Lavendel 100 umgefärbt und verschwand auf der Auswahlfläche
+    const hlLine = sel ? COLORS.contextSelectedEdge : COLORS.contextHoverEdge;
     const l =
       o.type === 'zone'
-        ? this.fatLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, 2, dashed && !sel)
+        ? this.fatLoop(poly, y + 0.05, hl ? hlLine : line, sel ? 2.5 : 2, dashed && !sel)
         : keepFill && hl
-          ? this.fatLoop(poly, y + 0.05, sel ? COLORS.contextSelectedEdge : COLORS.contextHoverEdge, 2, false)
-          : lineLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, dashed);
+          ? this.fatLoop(poly, y + 0.05, hlLine, 2, false)
+          : lineLoop(poly, y + 0.05, hl ? hlLine : line, dashed);
     l.userData.category = category;
     l.renderOrder = 2;
     grp.add(l);
@@ -2867,9 +3093,13 @@ export class SceneView {
       g?.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial | undefined;
         if (!m || !('color' in m) || o.userData.category === 'building-edge' || o.userData.noTint || (o as THREE.Sprite).isSprite) return;
+        // Konturen nicht aufhellen (Nutzer 22.11.2026: Grundstückskontur verschwand, solange die Maus nach dem Klick
+        // noch darüber stand): gewählt bleibt Violett, nur überfahren wird sie Lavendel
+        const isLine = (m as unknown as { isLineMaterial?: boolean }).isLineMaterial || (m as unknown as { isLineBasicMaterial?: boolean }).isLineBasicMaterial;
+        if (isLine && on && oid === selectedId) return;
         if (on) {
           if (o.userData.baseColor === undefined) o.userData.baseColor = m.color.getHex();
-          m.color.setHex(oid === selectedId ? COLORS.selectedHovered : COLORS.hovered);
+          m.color.setHex(isLine ? COLORS.contextHoverEdge : oid === selectedId ? COLORS.selectedHovered : COLORS.hovered);
         } else if (o.userData.baseColor !== undefined) {
           m.color.setHex(o.userData.baseColor);
           delete o.userData.baseColor;

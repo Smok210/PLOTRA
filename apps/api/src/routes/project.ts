@@ -2,7 +2,8 @@ import { mails, sendMail } from '../lib/mail.js';
 import { preloadProjectLayers } from '../lib/layerPreload.js';
 import { startSiteAnalysis } from '../lib/site/index.js';
 import path from 'node:path';
-import { computeContextBuildings } from '../lib/contextBuilder.js';
+import { computeContextBuildings, type ContextBuilding } from '../lib/contextBuilder.js';
+import { osmGapBuildings } from '../lib/osmBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
 import { computeLod2Buildings, inSaxony } from '../lib/lod2.js';
 import { Router } from 'express';
@@ -477,6 +478,8 @@ export function projectRouter(ctx: Ctx): Router {
   const lod2Tried = new Set<string>();
   const storeysTried = new Set<string>();
   const lod2Jobs = new Map<string, Promise<void>>();
+  /** Projekte, deren LoD2-Lücken schon mit OSM gefüllt wurden (oder gerade werden) */
+  const osmFillTried = new Set<string>();
   r.get('/project/:projectId/context', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
@@ -497,8 +500,12 @@ export function projectRouter(ctx: Ctx): Router {
       lod2Tried.add(p.id);
       const id = p.id;
       const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
-        .then((bs) => {
-          if (bs?.length) ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(bs), id);
+        .then(async (bs) => {
+          if (!bs?.length) return;
+          // Lücken des LoD2 (Laserscan 2016) mit aktuellen OSM-Gebäuden füllen
+          const gaps = await osmGapBuildings(bounds, bs);
+          if (gaps) osmFillTried.add(id);
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...bs, ...(gaps ?? [])]), id);
         })
         .catch((e) => console.warn('[api] LoD2 failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
@@ -519,6 +526,26 @@ export function projectRouter(ctx: Ctx): Router {
           ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(next), id);
         })
         .catch((e) => console.warn('[api] LoD2 storeys failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // LoD2-Kontexte von vor dem 22.11.2026: Lücken einmal mit OSM-Gebäuden füllen (Nutzeränderungen bleiben unberührt)
+    if (stored.some((b) => b?.source === 'lod2') && !stored.some((b) => b?.source === 'osm') && !osmFillTried.has(p.id) && !lod2Jobs.has(p.id) && !ctx.cfg.offlineLayers) {
+      osmFillTried.add(p.id);
+      const id = p.id;
+      const job = osmGapBuildings(bounds, stored.filter((b) => b?.source === 'lod2') as unknown as ContextBuilding[])
+        .then((gaps) => {
+          if (!gaps) {
+            osmFillTried.delete(id); // OSM nicht erreichbar: beim nächsten Abruf erneut
+            return;
+          }
+          if (!gaps.length) return;
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          if (cur.some((b) => b.source === 'osm')) return;
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...cur, ...gaps]), id);
+        })
+        .catch((e) => console.warn('[api] OSM gap fill failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
       lod2Jobs.set(id, job);
     }

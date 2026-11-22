@@ -1163,7 +1163,7 @@
   "The scenario has been changed by another save. Please reload the scenario.": "Scenariot har ändrats av en annan sparning. Läs in scenariot på nytt.",
   "The scheduling widget is not embedded in this build.": "Bokningswidgeten är inte inbäddad i den här versionen.",
   "The selected typologies do not fit this zone; other typologies were used.": "De valda typologierna passar inte i den här zonen; andra typologier användes.",
-  "The site is larger than the maximum context area (800 m).": "Tomten är större än det maximala omgivningsområdet (800 m).",
+  "The site is larger than the maximum context area (1200 m).": "Tomten är större än det maximala omgivningsområdet (1200 m).",
   "The target shares add up to {n} % instead of 100 %.": "Målandelarna blir {n} % i stället för 100 %.",
   "The terms of using PLOTRA": "Villkoren för användning av PLOTRA",
   "The total area of all floors combined. Including the external and internal walls.": "Den sammanlagda ytan för alla våningsplan, inklusive ytter- och innerväggar.",

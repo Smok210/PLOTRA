@@ -1163,7 +1163,7 @@
   "The scenario has been changed by another save. Please reload the scenario.": "Scenariusz został zmieniony przez inny zapis. Wczytaj scenariusz ponownie.",
   "The scheduling widget is not embedded in this build.": "Widżet rezerwacji terminów nie jest osadzony w tej wersji.",
   "The selected typologies do not fit this zone; other typologies were used.": "Wybrane typologie nie mieszczą się w tej strefie; użyto innych typologii.",
-  "The site is larger than the maximum context area (800 m).": "Teren jest większy niż maksymalny obszar otoczenia (800 m).",
+  "The site is larger than the maximum context area (1200 m).": "Teren jest większy niż maksymalny obszar otoczenia (1200 m).",
   "The target shares add up to {n} % instead of 100 %.": "Udziały docelowe sumują się do {n} % zamiast 100 %.",
   "The terms of using PLOTRA": "Warunki korzystania z PLOTRA",
   "The total area of all floors combined. Including the external and internal walls.": "Łączna powierzchnia wszystkich kondygnacji wraz ze ścianami zewnętrznymi i wewnętrznymi.",

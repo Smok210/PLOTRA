@@ -208,10 +208,11 @@ export class WorkspaceStore {
     storage.set('showNavKeys', v);
   }
   /** real terrain in 3D (relief from the elevation model; objects stand on it) */
-  terrain3d = $state<boolean>(storage.get('terrain3d', false));
+  // 22.11.2026 standardmäßig an (wie Hektar, Gelände als 3D-Netz); neuer Schlüssel, damit ein früheres „aus“ nicht greift
+  terrain3d = $state<boolean>(storage.get('terrain3d.v2', true));
   setTerrain3d(v: boolean) {
     this.terrain3d = v;
-    storage.set('terrain3d', v);
+    storage.set('terrain3d.v2', v);
   }
   /** elevation model of the context area (set by the viewport once loaded) */
   terrainDem = $state.raw<Dem | null>(null);

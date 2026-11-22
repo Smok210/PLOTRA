@@ -1,5 +1,5 @@
 <script lang="ts">
-  // /project/new – Mapbox-Karte, Adresssuche, quadratischer Kontextbereich (356–800 m), Create project.
+  // /project/new – Mapbox-Karte, Adresssuche, quadratischer Kontextbereich (500–1200 m), Create project.
   import { onMount, onDestroy } from 'svelte';
   import mapboxgl from 'mapbox-gl';
   import 'mapbox-gl/dist/mapbox-gl.css';
@@ -20,8 +20,9 @@
   import { ParcelMapLayer } from '../lib/workspace/parcelMap.svelte';
   import { intlLocale, t, tServer } from '../lib/i18n/index.svelte';
 
-  const CONTEXT_MIN_M = 356;
-  const CONTEXT_MAX_M = 800;
+  // 22.11.2026 größer (vorher 356–800 m): mehr Umgebung im 3D-Modell
+  const CONTEXT_MIN_M = 500;
+  const CONTEXT_MAX_M = 1200;
 
   const client = useQueryClient();
   let container: HTMLDivElement | undefined = $state();
@@ -74,9 +75,9 @@
     if (!map || !site) return;
     const [w, s, e, n] = site.bbox;
     const center: [number, number] = [(w + e) / 2, (s + n) / 2];
-    // context area ≈ 1.6 × site, within the allowed 356–800 m
-    const want = Math.max(CONTEXT_MIN_M, Math.min(CONTEXT_MAX_M, (parcels?.siteSizeM() ?? 0) * 1.6));
-    map.easeTo({ center, zoom: Math.min(18, Math.max(14.8, zoomForContext(want, center[1]))), duration: 600 });
+    // context area ≈ 2.4 × site, within the allowed CONTEXT_MIN_M–CONTEXT_MAX_M
+    const want = Math.max(CONTEXT_MIN_M, Math.min(CONTEXT_MAX_M, (parcels?.siteSizeM() ?? 0) * 2.4));
+    map.easeTo({ center, zoom: Math.min(18, Math.max(14, zoomForContext(want, center[1]))), duration: 600 });
   }
 
   const mpp = $derived(metersPerPixel(centerLat, zoom));
@@ -96,7 +97,7 @@
       container,
       style: MAPBOX_STYLE_LIGHT,
       center: DEFAULT_MAP_CENTER,
-      zoom: 15.4, // auf Dresdens Breite liegt der Umgebungsbereich damit unter 800 m
+      zoom: 15, // auf Dresdens Breite liegt der Umgebungsbereich damit bei ≈ 700–800 m
       attributionControl: true,
       pitchWithRotate: false,
       dragRotate: false
@@ -173,8 +174,8 @@
     showResults = false;
     results = [];
     if (!map) return;
-    // Zielzoom so wählen, dass der Kontextbereich ≈ 500 m groß ist
-    const targetMpp = 500 / Math.max(200, desiredPx);
+    // Zielzoom so wählen, dass der Kontextbereich ≈ 750 m groß ist
+    const targetMpp = 750 / Math.max(200, desiredPx);
     const z = Math.log2((Math.cos((r.center[1] * Math.PI) / 180) * 2 * Math.PI * 6378137) / (512 * targetMpp));
     map.flyTo({ center: r.center, zoom: Math.min(18, Math.max(14, z)), speed: 1.6 });
   }
@@ -305,7 +306,7 @@
             {parcels.restarted
               ? t('That parcel does not adjoin – started a new selection.')
               : siteTooLarge
-                ? t('The site is larger than the maximum context area (800 m).')
+                ? t('The site is larger than the maximum context area (1200 m).')
                 : t('The first scenario starts with a generative zone on this site. Add adjoining parcels to extend it.')}
           </span>
         {:else if parcels.status === 'zoom'}

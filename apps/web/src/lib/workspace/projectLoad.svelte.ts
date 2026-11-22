@@ -13,7 +13,8 @@ const MIN_VISIBLE_MS = 900;
 /** Zeit für das Schließen des Umrisses, bevor das Ladebild weicht. */
 const CLOSE_MS = 700;
 /** Obergrenze nach dem Laden der Variante: Karte und Umgebung dürfen den Arbeitsbereich nicht aufhalten. */
-const MAX_AFTER_SCENARIO_MS = 10000;
+// 22.11.2026 von 10 s auf 25 s: Umgebungsgebäude brauchen auf dem Server teils länger; leere Szene nach dem Ladebild vermeiden
+const MAX_AFTER_SCENARIO_MS = 25000;
 
 const fresh = (): Record<LoadStep, LoadState> => ({ project: 'pending', scenario: 'pending', scene: 'pending', ground: 'pending', context: 'pending' });
 
@@ -59,6 +60,7 @@ class ProjectLoad {
   done(step: LoadStep) {
     if (!this.open || this.states[step] === 'done') return;
     this.states[step] = 'done';
+    if (import.meta.env.DEV) console.info(`[Ladebild] ${step} fertig nach ${Date.now() - this.startedAt} ms`);
     // nach der Variante folgen Szene, Karte und Umgebung; bleiben sie aus, gibt die Obergrenze den Arbeitsbereich frei
     if (step === 'scenario') this.timers.push(setTimeout(() => this.cancel(), MAX_AFTER_SCENARIO_MS));
     this.check();

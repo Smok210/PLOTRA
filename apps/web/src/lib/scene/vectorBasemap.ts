@@ -12,15 +12,18 @@ import { MAP_PALETTE } from '../mapPalette';
 export const BASEMAP_COLORS = MAP_PALETTE;
 
 /** Road widths in metres (no casings). */
+// Breiten der Fahrbahn bzw. des Wegs in Metern. 22.11.2026 schmaler (≈ 60 % der früheren Werte, wie bei Hektar):
+// Mapbox-Linien sind Achsen mit runden Enden – mit Gesamtbreiten wie 7 m wirkten Kreuzungen klobig und das Straßennetz
+// drängte sich vor die Bebauung.
 const ROAD_WIDTH_M: [string[], number][] = [
-  [['motorway', 'trunk'], 16],
-  [['primary'], 13],
-  [['secondary'], 11],
-  [['tertiary'], 10],
-  [['street', 'street_limited', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link', 'motorway_link'], 7],
-  [['service', 'track'], 4],
-  [['pedestrian'], 4],
-  [['path'], 2]
+  [['motorway', 'trunk'], 10],
+  [['primary'], 8],
+  [['secondary'], 7],
+  [['tertiary'], 6],
+  [['street', 'street_limited', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link', 'motorway_link'], 4.5],
+  [['service', 'track'], 3],
+  [['pedestrian'], 3],
+  [['path'], 1.2]
 ];
 
 function metersPerPixel(lat: number, zoom: number) {

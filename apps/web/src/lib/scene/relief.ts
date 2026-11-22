@@ -5,6 +5,7 @@
 //  · flat things (zones, parking, roads, lines, setback areas, parcels, overlays): every vertex lifted (draped)
 //  · instanced trees: each instance on its own terrain height
 import * as THREE from 'three';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Dem } from './terrain';
 
 export type HeightFn = (x: number, y: number) => number;
@@ -111,6 +112,70 @@ function insideConvex(hull: [number, number][], x: number, z: number): boolean {
   return true;
 }
 
+/** längste Kante beim Auflegen auf das Gelände (≈ Maschenweite des Geländenetzes, w/4 m) */
+const DRAPE_MAX_EDGE = 3;
+
+/**
+ * Flache Dreiecksnetze vor dem Auflegen unterteilen (22.11.2026): Eine Grundstücksfläche aus wenigen großen Dreiecken
+ * lag nur an ihren Ecken auf dem Gelände, dazwischen stieß das Gelände durch (Flimmern, weiße Flecken, verdeckte Kontur).
+ * Teilt jedes Dreieck an seiner längsten Kante, bis keine Kante länger als DRAPE_MAX_EDGE ist; alle Attribute linear.
+ */
+export function subdivideFlat(g: THREE.BufferGeometry, maxEdge = DRAPE_MAX_EDGE): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  const names = Object.keys(src.attributes).filter((n) => !(src.attributes[n] as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute);
+  const attrs = names.map((n) => src.getAttribute(n) as THREE.BufferAttribute);
+  const pos = src.getAttribute('position');
+  const out: number[][] = names.map(() => []);
+  const vert = (i: number) => attrs.map((a) => Array.from({ length: a.itemSize }, (_, k) => a.array[i * a.itemSize + k] as number));
+  const mid = (A: number[][], B: number[][]) => A.map((a, j) => a.map((x, k) => (x + B[j][k]) / 2));
+  const len = (A: number[][], B: number[][]) => Math.hypot(A[0][0] - B[0][0], A[0][1] - B[0][1], A[0][2] - B[0][2]);
+  let budget = 200000; // Schutz gegen riesige Flächen
+  const emit = (A: number[][], B: number[][], C: number[][]) => {
+    const ab = len(A, B);
+    const bc = len(B, C);
+    const ca = len(C, A);
+    const m = Math.max(ab, bc, ca);
+    if (m <= maxEdge || budget-- <= 0) {
+      for (const V of [A, B, C]) V.forEach((x, j) => out[j].push(...x));
+      return;
+    }
+    if (m === ab) {
+      const M = mid(A, B);
+      emit(A, M, C);
+      emit(M, B, C);
+    } else if (m === bc) {
+      const M = mid(B, C);
+      emit(A, B, M);
+      emit(A, M, C);
+    } else {
+      const M = mid(C, A);
+      emit(A, B, M);
+      emit(M, B, C);
+    }
+  };
+  for (let i = 0; i + 2 < pos.count; i += 3) emit(vert(i), vert(i + 1), vert(i + 2));
+  const res = new THREE.BufferGeometry();
+  names.forEach((n, j) => res.setAttribute(n, new THREE.Float32BufferAttribute(out[j], attrs[j].itemSize, attrs[j].normalized)));
+  res.groups = [];
+  return res;
+}
+
+/** Linienpunkte (je Paar ein Segment) so verdichten, dass kein Segment länger als maxEdge ist */
+function densifySegments(arr: ArrayLike<number>, maxEdge = DRAPE_MAX_EDGE): number[] {
+  const out: number[] = [];
+  for (let k = 0; k + 5 < arr.length; k += 6) {
+    const a = [arr[k], arr[k + 1], arr[k + 2]];
+    const b = [arr[k + 3], arr[k + 4], arr[k + 5]];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / maxEdge));
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n;
+      const t1 = (i + 1) / n;
+      out.push(...a.map((x, j) => x + (b[j] - x) * t0), ...a.map((x, j) => x + (b[j] - x) * t1));
+    }
+  }
+  return out;
+}
+
 /** drape every vertex of meshes and (fat) lines onto the terrain */
 export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
   obj.updateWorldMatrix(true, true);
@@ -118,7 +183,11 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
     if ((o as THREE.Sprite).isSprite) {
       const wp = new THREE.Vector3();
       o.getWorldPosition(wp);
-      o.position.y += h(wp.x, -wp.z) + lift;
+      const dy = h(wp.x, -wp.z) + lift;
+      o.position.y += dy;
+      // Grenzpunkte werden jedes Bild aus userData.base neu gesetzt (SceneView.layoutCornerPoints) – mit anheben
+      const base = o.userData.base as THREE.Vector3 | undefined;
+      if (base?.isVector3) base.y += dy;
       return;
     }
     if ((o as THREE.InstancedMesh).isInstancedMesh) {
@@ -135,9 +204,34 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
       im.computeBoundingSphere();
       return;
     }
-    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    let g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (!g || g.userData.draped) return;
     inv.copy(o.matrixWorld).invert();
+    // flache Flächen und lange Linien erst verdichten, damit sie dem Gelände folgen
+    const fat = g.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute | undefined;
+    if (fat?.isInterleavedBufferAttribute && !g.getAttribute('instanceColorStart') && 'setPositions' in g) {
+      // als Segmentpaare setzen (LineGeometry.setPositions erwartet sonst eine Polylinie)
+      LineSegmentsGeometry.prototype.setPositions.call(g as LineSegmentsGeometry, densifySegments(fat.data.array as Float32Array));
+    } else if ((o as THREE.Mesh).isMesh && !fat && g.getAttribute('position')) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox && g.boundingBox.max.y - g.boundingBox.min.y < 0.6) {
+        const d = subdivideFlat(g);
+        if (d.getAttribute('position').count > g.getAttribute('position').count) {
+          g.dispose();
+          (o as THREE.Mesh).geometry = d;
+          g = d;
+        }
+      }
+    } else if ((o as THREE.LineSegments).isLineSegments && !fat) {
+      const p = g.getAttribute('position');
+      if (p && !g.index) {
+        const d = new THREE.BufferGeometry();
+        d.setAttribute('position', new THREE.Float32BufferAttribute(densifySegments(p.array as Float32Array), 3));
+        g.dispose();
+        (o as THREE.LineSegments).geometry = d;
+        g = d;
+      }
+    }
     const start = g.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute | undefined;
     if (start && (start as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
       // LineSegmentsGeometry: [sx, sy, sz, ex, ey, ez] per segment in one interleaved buffer
@@ -165,5 +259,8 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
     g.userData.draped = true;
     g.computeBoundingSphere();
     g.computeBoundingBox();
+    // gestrichelte breite Linien: Strichlängen nach dem Verdichten neu berechnen
+    const fl = o as unknown as { computeLineDistances?: () => void; material?: { dashed?: boolean } };
+    if (fl.material?.dashed && typeof fl.computeLineDistances === 'function') fl.computeLineDistances();
   });
 }
