@@ -21,16 +21,21 @@ export interface LineJoints {
 export interface DecompPart {
   polygon: V[];
   kind: 'line' | 'fan';
-  /** Liniengebäude mit Fugen (`joints`) und verdeckten Strecken (`covered`), kind = line */
-  line?: PolylineFootprint;
+  /**
+   * Liniengebäude mit Fugen (`joints`) und verdeckten Strecken (`covered`), kind = line; `facadeRuns` = geglättete Vor- und
+   * Rücksprünge an seinem Umriss (gleiche Koordinaten wie `covered`), für die plastische Fassade (relief.ts `reliefFromRuns`)
+   */
+  line?: PolylineFootprint & { facadeRuns?: FacadeRun[] };
 }
 
 export interface Decomposition {
   parts: DecompPart[];
   /** Sehnen zwischen den Teilen */
   chords: { a: V; b: V }[];
-  /** vor der Zerlegung geglättete Vor-/Rücksprünge (≤ 2 m) */
+  /** vor der Zerlegung geglättete Vor-/Rücksprünge und Eckschrägen (≤ 3 m) */
   jogs: FlattenedJog[];
+  /** die geglätteten Sprünge als Strecken auf dem geglätteten Umriss mit Versatz (für die Fassade) */
+  runs: FacadeRun[];
 }
 
 const MIN_PART_AREA = 60;
@@ -58,24 +63,82 @@ function clean(polyIn: V[]): V[] {
   return P;
 }
 
-/** geglätteter Sprung: Kante a–b (Länge = Sprungtiefe) zwischen zwei gleichgerichteten Fassadenstücken */
+/**
+ * geglätteter Sprung: Kante a–b (`depth` = Sprungtiefe quer zur Flucht) zwischen zwei Fassadenstücken; `corner` = kurze Schräge an
+ * einer Ecke; `knick` = flacher Knick, a = b = entfallene Ecke, `depth` = ihr Abstand zur Geraden
+ */
 export interface FlattenedJog {
   a: V;
   b: V;
   depth: number;
+  kind?: 'jog' | 'corner' | 'knick';
 }
 
 /**
- * Vor- und Rücksprünge bis `maxDepth` glätten (SD v3: 82 % der Pläne haben Sprünge von 0,5–2 m, Dok. 68 §3.5): eine kurze Kante
- * quer zwischen zwei gleichgerichteten Fassadenstücken wird entfernt, das kürzere Stück auf die Flucht des längeren gelegt. Die
- * Sprünge werden zurückgegeben (später als Plastizität, relief.ts).
+ * Vor- oder Rücksprung, den die Glättung aus der Fassade genommen hat: Strecke a→b auf dem geglätteten Umriss (Umlaufrichtung
+ * gegen den Uhrzeigersinn), an der die ursprüngliche Fassade um `d` nach außen (Vorsprung, > 0) bzw. innen (Rücksprung, < 0) lag.
+ * Die plastische Fassade zeigt sie wieder (relief.ts `reliefFromRuns`).
+ */
+export interface FacadeRun {
+  a: V;
+  b: V;
+  d: number;
+}
+
+/** Neigung (Grad, 0…180) zwischen zwei Richtungen */
+const turnDeg = (u: V, w: V) => (Math.acos(Math.max(-1, Math.min(1, dot(u, w)))) * 180) / Math.PI;
+const crossV = (u: V, w: V) => u.x * w.y - u.y * w.x;
+
+/** einfaches Polygon (keine Kanten, die sich echt schneiden) */
+function isSimple(P: V[]): boolean {
+  const n = P.length;
+  for (let i = 0; i < n; i++) {
+    const a = P[i]!;
+    const b = P[(i + 1) % n]!;
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = P[j]!;
+      const d = P[(j + 1) % n]!;
+      const d1 = crossV(sub(b, a), sub(c, a));
+      const d2 = crossV(sub(b, a), sub(d, a));
+      const d3 = crossV(sub(d, c), sub(a, c));
+      const d4 = crossV(sub(d, c), sub(b, c));
+      if (d1 * d2 < -1e-9 && d3 * d4 < -1e-9) return false;
+    }
+  }
+  return true;
+}
+
+/** Schnitt der Geraden p + s·d und q + t·e */
+function lineX(p: V, d: V, q: V, e: V): V | null {
+  const den = crossV(d, e);
+  if (Math.abs(den) < 1e-9) return null;
+  return add(p, mul(d, crossV(sub(q, p), e) / den));
+}
+
+/** Gleichgerichtete Nachbarn: bis zu dieser Abweichung gilt eine kurze Kante dazwischen als Sprung (zwei leicht verdrehte Raster) */
+const JOG_PARALLEL_DEG = 15;
+/** flacher Knick (≤ 8°): größter Abstand der Ecke von der Geraden ihrer Nachbarn, bis zu dem sie entfällt (m; 8–12°: 0,4 m) */
+const KNICK_MAX_DEV = 0.75;
+
+/**
+ * Vor- und Rücksprünge bis `maxDepth` glätten (SD v3: 82 % der Pläne haben Sprünge von 0,5–2 m, Dok. 68 §3.5), kürzeste zuerst:
+ * - Sprung: eine kurze Kante zwischen zwei (fast, ≤ 15°) gleichgerichteten Fassadenstücken – quer oder schräg, auch in schief
+ *   verlaufenden Fassaden und zwischen zwei leicht verdrehten Rastern. Das kürzere Stück wird quer zur Flucht des längeren auf
+ *   diese gelegt (nur der Querversatz, ein schräger Sprung verschiebt nichts längs).
+ * - Ecke mit kurzer Schräge (Fase, abgeschnittene oder eingekerbte Ecke bis `maxDepth`): die Nachbarkanten werden bis zu ihrem
+ *   Schnitt verlängert.
+ * - flacher Knick, dessen Ecke nah an der Geraden ihrer Nachbarn liegt (≤ 8°: 0,75 m, ≤ 12°: 0,4 m; Rest zweier Raster): Ecke entfällt.
+ * Ein Schritt gilt nur, wenn das Polygon einfach bleibt und sich die Fläche je Schritt um höchstens 15 %, insgesamt um höchstens
+ * 25 % ändert. Die Sprünge werden zurückgegeben; die Fassade zeigt sie wieder (`facadeRuns`, relief.ts).
  */
 export function flattenJogs(polyIn: V[], maxDepth = 3): { polygon: V[]; jogs: FlattenedJog[] } {
   let P = clean(polyIn);
+  const A0 = polygonArea(P);
   const jogs: FlattenedJog[] = [];
-  for (let guard = 0; guard < 200 && P.length > 4; guard++) {
+  for (let guard = 0; guard < 300 && P.length > 4; guard++) {
     const n = P.length;
-    let done = true;
+    const cands: { score: number; Q: V[]; jog: FlattenedJog }[] = [];
     for (let i = 0; i < n; i++) {
       const p0 = P[(i - 1 + n) % n]!;
       const a = P[i]!;
@@ -83,34 +146,166 @@ export function flattenJogs(polyIn: V[], maxDepth = 3): { polygon: V[]; jogs: Fl
       const p3 = P[(i + 2) % n]!;
       const e = dist(a, b);
       if (e < 0.05 || e > maxDepth) continue;
-      const dPrev = norm(sub(a, p0));
-      const dNext = norm(sub(p3, b));
-      const dE = norm(sub(b, a));
-      if (dot(dPrev, dNext) < Math.cos((5 * Math.PI) / 180)) continue; // Nachbarn nicht gleichgerichtet
-      if (Math.abs(dot(dE, dPrev)) > Math.sin((10 * Math.PI) / 180)) continue; // Sprungkante nicht quer
       const lPrev = dist(p0, a);
       const lNext = dist(b, p3);
-      if (Math.min(lPrev, lNext) < 1) continue;
-      const off = sub(b, a);
-      const Q = [...P];
-      if (lPrev >= lNext) {
-        // nächstes Stück auf die Flucht des vorigen: b und p3 um −off verschieben
-        Q[(i + 1) % n] = sub(b, off);
-        Q[(i + 2) % n] = sub(p3, off);
-      } else {
-        Q[i] = add(a, off);
-        Q[(i - 1 + n) % n] = add(p0, off);
+      const dPrev = norm(sub(a, p0));
+      const dNext = norm(sub(p3, b));
+      const turn = turnDeg(dPrev, dNext);
+      if (turn <= JOG_PARALLEL_DEG) {
+        // Sprung: das kürzere Stück quer auf die Flucht des längeren
+        if (Math.max(lPrev, lNext) < 1.5 || Math.min(lPrev, lNext) < 0.2) continue;
+        const Q = [...P];
+        let off: number;
+        if (lPrev >= lNext) {
+          const nL = { x: -dPrev.y, y: dPrev.x };
+          off = dot(sub(b, a), nL);
+          Q[(i + 1) % n] = sub(b, mul(nL, off));
+          Q[(i + 2) % n] = sub(p3, mul(nL, off));
+        } else {
+          const nL = { x: -dNext.y, y: dNext.x };
+          off = dot(sub(a, b), nL);
+          Q[i] = sub(a, mul(nL, off));
+          Q[(i - 1 + n) % n] = sub(p0, mul(nL, off));
+        }
+        if (Math.abs(off) < 0.05 || Math.abs(off) > maxDepth) continue;
+        cands.push({ score: Math.abs(off), Q, jog: { a, b, depth: Math.round(Math.abs(off) * 100) / 100, kind: 'jog' } });
+      } else if (turn <= 165) {
+        // kurze Schräge an einer Ecke: Nachbarkanten bis zum Schnitt verlängern
+        const X = lineX(a, dPrev, b, dNext);
+        if (!X) continue;
+        if (dist(X, a) > maxDepth || dist(X, b) > maxDepth) continue;
+        // die Nachbarkanten dürfen dabei nicht umklappen
+        if (dot(sub(X, p0), dPrev) < 0.5 || dot(sub(p3, X), dNext) < 0.5) continue;
+        const Q = [...P];
+        Q[i] = X;
+        Q.splice((i + 1) % n, 1);
+        cands.push({ score: e + 0.01, Q, jog: { a, b, depth: Math.round(e * 100) / 100, kind: 'corner' } });
       }
-      const R = clean(Q);
-      if (R.length < 4 || Math.abs(polygonArea(R) - polygonArea(P)) > 0.25 * polygonArea(P)) continue;
-      jogs.push({ a, b, depth: Math.round(e * 100) / 100 });
+    }
+    // flacher Knick, dessen Ecke nah an der Geraden ihrer Nachbarn liegt (bis 12°: 0,4 m, bis 8°: 0,75 m): Rest zweier leicht
+    // verdrehter Raster oder eines geglätteten Sprungs – die Ecke entfällt
+    for (let i = 0; i < n; i++) {
+      const a = P[(i - 1 + n) % n]!;
+      const b = P[i]!;
+      const c = P[(i + 1) % n]!;
+      const ac = dist(a, c);
+      if (ac < 1) continue;
+      const tk = turnDeg(norm(sub(b, a)), norm(sub(c, b)));
+      if (tk > 12) continue;
+      const dev = Math.abs(crossV(sub(c, a), sub(b, a))) / ac;
+      if (dev > (tk <= 8 ? KNICK_MAX_DEV : 0.4)) continue;
+      cands.push({ score: dev, Q: P.filter((_, k) => k !== i), jog: { a: b, b: b, depth: Math.round(dev * 100) / 100, kind: 'knick' } });
+    }
+    if (!cands.length) break;
+    cands.sort((x, y) => x.score - y.score);
+    const A = polygonArea(P);
+    let applied = false;
+    for (const c of cands) {
+      const R = clean(c.Q);
+      if (R.length < 4) continue;
+      const AR = polygonArea(R);
+      if (Math.abs(AR - A) > 0.15 * A || Math.abs(AR - A0) > 0.25 * A0) continue;
+      if (!isSimple(R)) continue;
+      jogs.push(c.jog);
       P = R;
-      done = false;
+      applied = true;
       break;
     }
-    if (done) break;
+    if (!applied) break;
   }
   return { polygon: P, jogs };
+}
+
+/**
+ * Vor- und Rücksprünge des ursprünglichen Umrisses gegenüber dem geglätteten: Je Kante des geglätteten Umrisses wird alle 0,25 m
+ * quer gemessen, wie weit die ursprüngliche Fassade davor oder dahinter liegt; gleich weit versetzte Strecken (≥ 0,75 m lang,
+ * Versatz ≥ 0,25 m) sind ein Sprung. Schrägen an Ecken (Versatz läuft aus) ergeben keinen.
+ */
+export function facadeRuns(original: V[], flattened: V[], maxDepth = 3): FacadeRun[] {
+  const O = ensureCCW(original);
+  const F = ensureCCW(flattened);
+  const out: FacadeRun[] = [];
+  const reach = maxDepth + 0.3;
+  const STEP = 0.25;
+  for (let k = 0; k < F.length; k++) {
+    const a = F[k]!;
+    const b = F[(k + 1) % F.length]!;
+    const L = dist(a, b);
+    if (L < 0.75) continue;
+    const d = norm(sub(b, a));
+    const nOut = { x: d.y, y: -d.x };
+    const samples: { u: number; t: number }[] = [];
+    for (let u = STEP / 2; u < L; u += STEP) {
+      const p = add(a, mul(d, u));
+      let best = Infinity;
+      for (let j = 0; j < O.length; j++) {
+        const c = O[j]!;
+        const e = sub(O[(j + 1) % O.length]!, c);
+        const den = crossV(nOut, e);
+        if (Math.abs(den) < 1e-9) continue;
+        const w = sub(c, p);
+        const t = crossV(w, e) / den;
+        const s = crossV(w, nOut) / den;
+        if (s < -1e-6 || s > 1 + 1e-6 || Math.abs(t) > reach) continue;
+        if (Math.abs(t) < Math.abs(best)) best = t;
+      }
+      samples.push({ u, t: Number.isFinite(best) ? best : 0 });
+    }
+    // gleich weit versetzte Folgen
+    let i = 0;
+    while (i < samples.length) {
+      const t0 = samples[i]!.t;
+      if (Math.abs(t0) < 0.25) {
+        i++;
+        continue;
+      }
+      let j = i;
+      let sum = 0;
+      while (j < samples.length && Math.sign(samples[j]!.t) === Math.sign(t0) && Math.abs(samples[j]!.t - t0) <= 0.2) sum += samples[j++]!.t;
+      let u0 = Math.max(0, samples[i]!.u - STEP / 2);
+      let u1 = Math.min(L, samples[j - 1]!.u + STEP / 2);
+      // Enden auf die Ecken des ursprünglichen Umrisses einrasten
+      const snap = (u: number) => {
+        let bu = u;
+        let bd = 0.35;
+        for (const q of O) {
+          const ql = dot(sub(q, a), d);
+          const qv = dot(sub(q, a), nOut);
+          if (Math.abs(qv) > reach || Math.abs(ql - u) >= bd) continue;
+          bd = Math.abs(ql - u);
+          bu = ql;
+        }
+        return Math.max(0, Math.min(L, bu));
+      };
+      u0 = snap(u0);
+      u1 = snap(u1);
+      const mean = sum / (j - i);
+      if (u1 - u0 >= 0.75) out.push({ a: add(a, mul(d, u0)), b: add(a, mul(d, u1)), d: Math.round(mean * 100) / 100 });
+      i = j;
+    }
+  }
+  return out;
+}
+
+/** Sprünge, die auf dem Umriss eines Teils liegen (auf gemeinsamen, kollinearen Kanten), auf diese Kanten zugeschnitten */
+function runsOnPart(runs: readonly FacadeRun[], part: V[]): FacadeRun[] {
+  const out: FacadeRun[] = [];
+  for (const r of runs) {
+    const d = norm(sub(r.b, r.a));
+    const len = dist(r.a, r.b);
+    for (let k = 0; k < part.length; k++) {
+      const c = part[k]!;
+      const e = part[(k + 1) % part.length]!;
+      const de = norm(sub(e, c));
+      if (dot(d, de) < 0.999) continue;
+      if (Math.abs(crossV(d, sub(c, r.a))) > 0.05) continue;
+      const s0 = Math.max(0, dot(sub(c, r.a), d));
+      const s1 = Math.min(len, dot(sub(e, r.a), d));
+      if (s1 - s0 < 0.75) continue;
+      out.push({ a: add(r.a, mul(d, s0)), b: add(r.a, mul(d, s1)), d: r.d });
+    }
+  }
+  return out;
 }
 
 const key = (P: V[]) => P.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`).sort().join('|');
@@ -318,16 +513,19 @@ export function decomposePolygon(poly: V[]): Decomposition | null {
   let P = P0;
   let jogs: FlattenedJog[] = [];
   let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map()) : null;
-  if (!best) {
-    const f = flattenJogs(P0);
-    if (f.jogs.length && f.polygon.length <= 40) {
-      best = solve(f.polygon, MAX_PARTS - 1, new Map());
+  // mit geglätteten Sprüngen, wenn es ohne nicht geht oder mit weniger Teilen geht (sonst würde z. B. ein 1,5-m-Vorsprung ein eigenes
+  // Teil); die Sprünge zeigt die Fassade wieder (facadeRuns)
+  const f = flattenJogs(P0);
+  if (f.jogs.length && f.polygon.length <= 40) {
+    const flat = solve(f.polygon, MAX_PARTS - 1, new Map());
+    if (flat && (!best || flat.parts.length < best.parts.length)) {
+      best = flat;
       P = f.polygon;
       jogs = f.jogs;
     }
   }
-  void P;
   if (!best) return null;
+  const runs = jogs.length ? facadeRuns(P0, P) : [];
   const chordsAll = best.parts.length > 1 ? sharedChords(best.parts) : [];
   const parts: DecompPart[] = [];
   for (let i = 0; i < best.parts.length; i++) {
@@ -340,9 +538,10 @@ export function decomposePolygon(poly: V[]): Decomposition | null {
     const here = chordsAll.filter((c) => c.p === i || c.q === i);
     const line = annotate(l.footprint, here);
     if (!line) return null;
-    parts.push({ polygon, kind: 'line', line });
+    const own = runs.length ? runsOnPart(runs, polygon) : [];
+    parts.push({ polygon, kind: 'line', line: own.length ? { ...line, facadeRuns: own } : line });
   }
-  return { parts, chords: chordsAll.map((c) => ({ a: c.a, b: c.b })), jogs };
+  return { parts, chords: chordsAll.map((c) => ({ a: c.a, b: c.b })), jogs, runs };
 }
 
 /* ---------------- Server-Grundriss: verdeckte Strecken ---------------- */

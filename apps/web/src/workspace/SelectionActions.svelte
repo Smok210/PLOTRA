@@ -7,7 +7,10 @@
   import { t } from '../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
-  const canTransform = $derived(!!ws.selected && !ws.selected.properties?.isLocked && !ws.readOnly);
+  // ganz gewählter Gebäudeverbund (Dok. 69): gesperrt, sobald ein Teil gesperrt ist
+  const canTransform = $derived(!!ws.selected && !ws.selectionLocked && !ws.readOnly);
+  const inComplex = $derived(ws.selectedComplexParts.length > 1);
+  const wholeComplex = $derived(ws.selectedComplex.length > 1);
   const canDelete = $derived(!ws.readOnly && ((!!ws.selected && !ws.selected.properties?.isLocked) || ws.contextBuildings.selectedId !== null || ws.contextTrees.selectedId !== null));
 
   function transform(m: 'move' | 'rotate') {
@@ -15,13 +18,26 @@
     ws.transformMode = ws.transformMode === m ? 'none' : m;
   }
   function remove() {
-    if (ws.selectedId && !ws.selected?.properties?.isLocked) ws.remove(ws.selectedId);
+    // Teil eines Verbunds: Rückfrage (ganzer Verbund oder nur das Teil); ganz gewählter Verbund: alle Teile
+    if (ws.selectedId && !ws.selected?.properties?.isLocked) ws.requestRemove(ws.selectedId);
     else if (ws.contextBuildings.selectedId !== null) ws.contextBuildings.remove(ws.contextBuildings.selectedId);
     else if (ws.contextTrees.selectedId !== null) ws.contextTrees.remove(ws.contextTrees.selectedId);
   }
 </script>
 
 <div class="sel-actions" role="toolbar" aria-label={t('Edit tools')}>
+  {#if inComplex}
+    <IconButton
+      size="small"
+      icon="link"
+      label={wholeComplex ? t('Select this part only') : t('Select whole building complex')}
+      description={t('{n} parts move, rotate and delete together', { n: ws.selectedComplexParts.length })}
+      placement="bottom"
+      selected={wholeComplex}
+      pressed={wholeComplex}
+      onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex())}
+    />
+  {/if}
   {#if ws.selected}
     <IconButton size="small" icon="move" label={t('Move')} description={t('M · then type a distance in m')} placement="bottom" selected={ws.transformMode === 'move'} pressed={ws.transformMode === 'move'} disabled={!canTransform} onclick={() => transform('move')} />
     <IconButton size="small" icon="rotate" label={t('Rotate')} description={t('R · then type an angle in °')} placement="bottom" selected={ws.transformMode === 'rotate'} pressed={ws.transformMode === 'rotate'} disabled={!canTransform} onclick={() => transform('rotate')} />

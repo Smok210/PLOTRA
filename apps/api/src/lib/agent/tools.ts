@@ -669,7 +669,10 @@ const generateZone: ToolSpec<typeof generateInput> = {
     };
     // Bestandsbäume des Projekts (Dok. 69 Schritt 2): ausgeblendete gelten als gefällt; die Engine schützt die nahe der Zone
     const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
-    const treeRow = t.ctx.db.prepare('SELECT context_trees FROM projects WHERE id = ?').get(t.access.project.id) as { context_trees?: string } | undefined;
+    const treeRow = t.ctx.db.prepare('SELECT context_trees, context_buildings FROM projects WHERE id = ?').get(t.access.project.id) as { context_trees?: string; context_buildings?: string } | undefined;
+    // Nachbargebäude (Dok. 69 §10): wie die App (store contextSolids) – Umriss je Teil in lokalen Metern, Wandhöhe = Traufe + ⅓ Dach
+    // (LoD2), sonst die Höhe; ausgeblendete gelten als abgerissen. Damit kennt der Chat Fluchten, Höhen und Abstandsflächen der Nachbarn.
+    const contextBuildings = refPt[0] ? contextSolidsOf(fromJson<Obj[]>(treeRow?.context_buildings, []), refPt) : [];
     const contextTrees =
       i.protectTrees === false || !refPt[0]
         ? []
@@ -681,6 +684,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       generativeZone: zone,
       inputs,
       contextTrees,
+      contextBuildings,
       plotraObjects: objects,
       globalInputs: fromJson(ev.config, {}),
       evaluationId: ev.id,
@@ -723,6 +727,37 @@ const generateZone: ToolSpec<typeof generateInput> = {
     };
   },
 };
+
+/** Kontextgebäude des Projekts (lon/lat, Teile mit Grundflächen und LoD2-Flächen) → Körper für die Engine (lokale Meter, Wandhöhe) */
+export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string; polygon: { x: number; y: number }[]; height: number }[] {
+  const out: { id: string; polygon: { x: number; y: number }[]; height: number }[] = [];
+  for (const b of raw) {
+    if (!b || b.hidden) continue;
+    const id = String(b.mapboxBuildingId ?? b.id ?? out.length);
+    (b.parts as Obj[] | undefined)?.forEach((p, pi) => {
+      let h = Number(p.height) || 0;
+      const roof = ((p.lod2?.surfaces ?? []) as Obj[]).filter((x) => x.t === 'r').flatMap((x) => {
+        const r = x.ring as number[];
+        const zs: number[] = [];
+        for (let k = 2; k < r.length; k += 3) zs.push(r[k]!);
+        return zs;
+      });
+      if (roof.length) {
+        const eaves = Math.min(...roof);
+        const ridge = Math.max(...roof);
+        if (ridge > eaves + 0.3) h = eaves + (ridge - eaves) / 3;
+      }
+      if (h <= 0.5) return;
+      for (const poly of (p.footprints ?? []) as number[][][][]) {
+        const ring = poly?.[0];
+        if (!ring || ring.length < 4) continue;
+        const pts = ring.slice(0, -1).map((c) => toLocal(c as [number, number], ref));
+        if (pts.length >= 3) out.push({ id: `${id}:${pi}`, polygon: pts, height: h });
+      }
+    });
+  }
+  return out;
+}
 
 const towerInput = z
   .object({ buildingId: z.string().min(1), sectionIndex: z.number().int().min(0), extend: z.number().min(0).max(40).optional() })

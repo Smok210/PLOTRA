@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { decomposePolygon } from '../src/decompose.js';
+import { decomposePolygon, facadeRuns, flattenJogs } from '../src/decompose.js';
+import { reliefFromRuns, reliefOutline } from '../src/relief.js';
 import { polygonArea } from '../src/geometry.js';
 
 const rot = (pts: { x: number; y: number }[], deg: number) => pts.map((p) => ({ x: p.x * Math.cos((deg * Math.PI) / 180) - p.y * Math.sin((deg * Math.PI) / 180), y: p.x * Math.sin((deg * Math.PI) / 180) + p.y * Math.cos((deg * Math.PI) / 180) }));
@@ -67,6 +68,106 @@ describe('Polygon-Zerlegung mit Knoten (Dok. 69 Schritt 1)', () => {
   });
 });
 
+// Dok. 69 §12: schräge Sprünge, verdrehte Raster, gefaste Ecken
+const len2 = (r: { a: { x: number; y: number }; b: { x: number; y: number } }) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y);
+// Riegel 40 × 12 mit schrägem Sprung (Sprungkante 45°, 1,5 m) in der unteren Fassade
+const OBL = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 21.5, y: -1.5 }, { x: 40, y: -1.5 }, { x: 40, y: 12 }, { x: 0, y: 12 }];
+// T, rechte Stammfassade springt ab y = 24 um 1,2 m vor (Sprungkante 45°)
+const TJOG = [{ x: -25, y: 0 }, { x: 25, y: 0 }, { x: 25, y: 12 }, { x: 6, y: 12 }, { x: 6, y: 22.8 }, { x: 7.2, y: 24 }, { x: 7.2, y: 35 }, { x: -6, y: 35 }, { x: -6, y: 12 }, { x: -25, y: 12 }];
+// T mit vier gefasten Riegelecken (1,5 m unter 45°)
+const TCHAM = [{ x: -23.5, y: 0 }, { x: 23.5, y: 0 }, { x: 25, y: 1.5 }, { x: 25, y: 10.5 }, { x: 23.5, y: 12 }, { x: 6, y: 12 }, { x: 6, y: 35 }, { x: -6, y: 35 }, { x: -6, y: 12 }, { x: -23.5, y: 12 }, { x: -25, y: 10.5 }, { x: -25, y: 1.5 }];
+
+describe('Glättung schräger Sprünge vor der Zerlegung (Dok. 69 §12)', () => {
+  it('schräger Sprung in schief stehender Fassade: Riegel wird Linie, der Vorsprung bleibt als Fassadensprung erhalten', () => {
+    for (const deg of [0, 17, -33]) {
+      const d = decomposePolygon(rot(OBL, deg))!;
+      expect(d).not.toBeNull();
+      expect(d.parts).toHaveLength(1);
+      expect(d.parts[0]!.kind).toBe('line');
+      expect(d.jogs).toHaveLength(1);
+      expect(d.jogs[0]!.kind).toBe('jog');
+      expect(d.jogs[0]!.depth).toBeCloseTo(1.5, 2);
+      // Vorsprung 1,5 m über das 18,5 m lange Stück hinter der Sprungkante
+      expect(d.runs).toHaveLength(1);
+      expect(d.runs[0]!.d).toBeCloseTo(1.5, 2);
+      expect(len2(d.runs[0]!)).toBeCloseTo(18.5, 1);
+      expect(d.parts[0]!.line!.facadeRuns).toHaveLength(1);
+    }
+  });
+
+  it('zwei leicht verdrehte Raster (8°) mit Sprung quer: der Sprung wird geglättet, der Knick zwischen den Rastern bleibt', () => {
+    const t8 = Math.tan((8 * Math.PI) / 180);
+    const P = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 12 }, { x: 20, y: 12 }, { x: 20, y: 13 }, { x: 0, y: 13 + 20 * t8 }];
+    for (const deg of [0, 61]) {
+      const f = flattenJogs(rot(P, deg));
+      expect(f.jogs.map((j) => j.kind)).toEqual(['jog']);
+      expect(f.jogs[0]!.depth).toBeCloseTo(1, 1);
+      expect(f.polygon).toHaveLength(5);
+      expect(f.polygon.every((p, i) => len2({ a: p, b: f.polygon[(i + 1) % 5]! }) > 3)).toBe(true);
+    }
+  });
+
+  it('T mit schrägem Sprung am Stamm: zerlegbar (vorher nicht), der Rücksprung liegt am Stamm', () => {
+    const d = decomposePolygon(TJOG)!;
+    expect(d).not.toBeNull();
+    expect(d.parts).toHaveLength(2);
+    const stem = d.parts.find((p) => p.line?.joints)!;
+    expect(stem.line!.facadeRuns).toHaveLength(1);
+    const r = stem.line!.facadeRuns![0]!;
+    expect(r.d).toBeCloseTo(-1.2, 2);
+    expect(len2(r)).toBeCloseTo(10.8, 1);
+    // der durchlaufende Riegel hat keinen Sprung
+    expect(d.parts.find((p) => p !== stem)!.line!.facadeRuns).toBeUndefined();
+  });
+
+  it('Kette bis zur Fassade: der Rücksprung des Stamms wird zum Relief des Abschnitts und stellt die gezeichnete Fassade wieder her', () => {
+    const d = decomposePolygon(TJOG)!;
+    const stem = d.parts.find((p) => p.line?.joints)!.line!;
+    expect(stem.points).toHaveLength(2);
+    const rel = reliefFromRuns({ centerline: stem.points, width: stem.width, runs: stem.facadeRuns! });
+    expect(rel).toHaveLength(1);
+    expect(rel[0]!.d).toBeCloseTo(-1.2, 2);
+    expect(rel[0]!.u1 - rel[0]!.u0).toBeCloseTo(10.8, 1);
+    const out = reliefOutline(stem.points[0]!, stem.points[1]!, stem.width, rel);
+    // die gezeichneten Ecken der Stammfassade (x = 6 von der Fuge bis y = 22,8) liegen wieder auf dem Umriss
+    const near = (q: { x: number; y: number }) => Math.min(...out.map((p) => Math.hypot(p.x - q.x, p.y - q.y)));
+    expect(near({ x: 6, y: 22.8 })).toBeLessThan(0.15);
+    expect(near({ x: 6, y: 12 })).toBeLessThan(0.15);
+  });
+
+  it('gefaste Ecken (Schrägen bis 3 m) werden ergänzt: T mit vier gefasten Riegelecken ist zerlegbar, ohne Fassadensprünge', () => {
+    for (const deg of [0, 17]) {
+      const d = decomposePolygon(rot(TCHAM, deg))!;
+      expect(d).not.toBeNull();
+      expect(d.parts).toHaveLength(2);
+      expect(d.jogs.filter((j) => j.kind === 'corner')).toHaveLength(4);
+      expect(d.runs).toHaveLength(0);
+    }
+  });
+
+  it('echte Formen bleiben: Knick 10° mit 30-m-Schenkeln behält die Ecke, 3,5 m Versatz und spitze Formen werden nicht geglättet', () => {
+    const k = (10 * Math.PI) / 180;
+    const KN = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30 + 30 * Math.cos(k), y: 30 * Math.sin(k) }, { x: 30 + 30 * Math.cos(k) - 12 * Math.sin(k), y: 30 * Math.sin(k) + 12 * Math.cos(k) }, { x: 30 - 12 * Math.tan(k / 2), y: 12 }, { x: 0, y: 12 }];
+    expect(flattenJogs(KN).jogs).toHaveLength(0);
+    const DEEP = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: -3.5 }, { x: 40, y: -3.5 }, { x: 40, y: 12 }, { x: 0, y: 12 }];
+    expect(flattenJogs(DEEP).jogs).toHaveLength(0);
+    // spitzer Keil: die kurze Kante an der Spitze ist keine Fase (die Nachbarkanten würden umklappen)
+    const W = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 1 }, { x: 0, y: 12 }];
+    expect(flattenJogs(W).polygon.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('facadeRuns: Nische 1 m tief und 5 m breit ergibt einen Rücksprung über 5 m; die Fassadenstrecken zeigen in Umlaufrichtung', () => {
+    const orig = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 1 }, { x: 15, y: 1 }, { x: 15, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 12 }, { x: 0, y: 12 }];
+    const flat = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 12 }, { x: 0, y: 12 }];
+    const r = facadeRuns(orig, flat);
+    expect(r).toHaveLength(1);
+    expect(r[0]!.d).toBeCloseTo(-1, 2);
+    expect(r[0]!.a.x).toBeCloseTo(10, 1);
+    expect(r[0]!.b.x).toBeCloseTo(15, 1);
+    expect(facadeRuns(flat, flat)).toHaveLength(0);
+  });
+});
+
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '../src/index.js';
 import { buildingTotals } from '../src/statistics.js';
 import { scenarioSetbackCheck } from '../src/abstandScenario.js';
@@ -126,5 +227,18 @@ describe('Zerlegung beim Teilen (regenerateBuilding)', () => {
     const blocks = stem.detailing.blocks;
     const m = blocks[0].mitre?.start ?? blocks[blocks.length - 1].mitre?.end;
     expect(Math.abs(m)).toBeCloseTo(20, 0);
+  });
+});
+
+describe('gezeichnete Fassadensprünge in der Fassade (Dok. 69 §10)', () => {
+  it('ein 1,5-m-Vorsprung am T-Riegel bleibt nach der Zerlegung als Sprung der Fassade erhalten, auch ohne Plastizität', () => {
+    // T wie oben, Riegel mit 1,5 m Vorsprung an der Südfassade zwischen x = -20 und -12
+    const Tj = [{ x: -25, y: 0 }, { x: -20, y: 0 }, { x: -20, y: -1.5 }, { x: -12, y: -1.5 }, { x: -12, y: 0 }, { x: 25, y: 0 }, { x: 25, y: 12 }, { x: 6, y: 12 }, { x: 6, y: 35 }, { x: -6, y: 35 }, { x: -6, y: 12 }, { x: -25, y: 12 }];
+    const r: any = regenerateBuilding({ building: basicPoly(Tj), blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' } } as any);
+    expect(r.success).toBe(true);
+    const bar = r.plotraObjects.find((b: any) => b.footprint.facadeRuns?.length);
+    expect(bar).toBeTruthy();
+    const reliefs = bar.detailing.blocks.flatMap((bl: any) => bl.relief ?? []);
+    expect(reliefs.some((j: any) => Math.abs(Math.abs(j.d) - 1.5) < 0.05)).toBe(true);
   });
 });

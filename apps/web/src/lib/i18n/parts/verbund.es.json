@@ -1,0 +1,15 @@
+{
+ "Unlock all parts of the building complex to edit its outline.": "Desbloquea todas las partes del conjunto edificado para editar su contorno.",
+ "The parts enclose a courtyard; such an outline cannot be edited as one polygon.": "Las partes encierran un patio; un contorno así no se puede editar como un solo polígono.",
+ "The parts of this building complex do not form one connected outline.": "Las partes de este conjunto edificado no forman un contorno continuo.",
+ "Delete building complex?": "¿Eliminar el conjunto edificado?",
+ "This building is part of a building complex with {n} parts. Delete the whole complex or only this part?": "Este edificio forma parte de un conjunto edificado de {n} partes. ¿Eliminar todo el conjunto o solo esta parte?",
+ "Only this part": "Solo esta parte",
+ "Whole complex ({n} parts)": "Todo el conjunto ({n} partes)",
+ "Select this part only": "Seleccionar solo esta parte",
+ "Select whole building complex": "Seleccionar todo el conjunto edificado",
+ "{n} parts move, rotate and delete together": "{n} partes se mueven, giran y eliminan juntas",
+ "Outline of the building complex: drag the corners, then divide it again into parts.": "Contorno del conjunto: arrastra los vértices y luego vuelve a dividirlo en partes.",
+ "Divide into parts again": "Volver a dividir",
+ "Edit outline of the complex": "Editar el contorno del conjunto"
+}

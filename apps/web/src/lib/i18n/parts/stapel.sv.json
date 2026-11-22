@@ -41,5 +41,8 @@
  "One wing follows the line of a neighbouring building.": "En flygel följer linjen hos en grannbyggnad.",
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Skyddade befintliga träd: {n} (krona + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Ingen solitär passar i zonen (riktningar, träd, avståndsytor); andra typologier användes.",
- "The solitaire reaches a FAR of {x}; the target is not reached.": "Solitären når ett exploateringstal på {x}; målet nås inte."
+ "The solitaire reaches a FAR of {x}; the target is not reached.": "Solitären når ett exploateringstal på {x}; målet nås inte.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parkering: garaget kan nå in under rotzonen hos {n} skyddade träd; kontrollera.",
+ "Solitaire: high point with {n} storeys on one wing.": "Solitär: högpunkt med {n} våningar på en flygel.",
+ "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitär: våningarna stiger från {a} till {b} över flyglarna."
 }
