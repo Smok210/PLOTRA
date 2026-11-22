@@ -171,6 +171,15 @@ export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean 
 }
 
 /** zulässiger Versatz [min, max] längs n: lichte Weite zur nächsten gleichgerichteten Wand je Seite bleibt ≥ MIN_CLEAR_M */
+/** Innenwand-Kette zwischen zwei Räumen derselben Wohnung, gesperrte Wand eine Wohnungstrennwand: das Kettenende darf deren Ecke
+ * verlassen (neues Innenwandstück, planGraph/ops.ts) */
+export function cornerExtends(part: FpModel, chain: WallChain, locked: FpModelWall): boolean {
+  const w = chain.ax.w;
+  if (w.kind !== 'innen' || locked.kind !== 'trenn' || !w.roomLeft || !w.roomRight) return false;
+  const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
+  return !!rl?.unitId && rl.unitId === rr?.unitId;
+}
+
 export function wallMoveRange(part: FpModel, chain: WallChain): [number, number] {
   const th = part.walls.find((x) => x.id === chain.ax.w.id)!.thickness;
   let lo = -Infinity, hi = Infinity;
@@ -258,7 +267,12 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     }
     const k = chain.n[0] * lax.ex + chain.n[1] * lax.ey;
     if (!Number.isFinite(s0) || Math.abs(k) < 0.5) { lo = Math.max(lo, 0); hi = Math.min(hi, 0); continue; }
-    const a = (s0 + th / 2 - tn) / k, b = (s1 - th / 2 - tn) / k;
+    // Ecke einer Wohnungstrennwand (die Trennwandlinie endet am Knoten): eine Innenwand zwischen zwei Räumen derselben Wohnung darf
+    // über das Ende hinaus in ihren Raum wandern – der Wandgraph legt dann ein neues Stück Innenwand von der Ecke bis zum neuen Ende an
+    // (planGraph/ops.ts moveChain), statt die Trennwand in die Wohnung zu verlängern (Nutzermeldung 22.11.)
+    const open = cornerExtends(part, chain, x);
+    const a = open && Math.abs(tn - s0) <= LINE_M ? (k > 0 ? -Infinity : Infinity) : (s0 + th / 2 - tn) / k;
+    const b = open && Math.abs(tn - s1) <= LINE_M ? (k > 0 ? Infinity : -Infinity) : (s1 - th / 2 - tn) / k;
     lo = Math.max(lo, Math.min(a, b));
     hi = Math.min(hi, Math.max(a, b));
   }

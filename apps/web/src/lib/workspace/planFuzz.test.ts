@@ -251,7 +251,9 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       if (!c || !c.range || c.range.max - c.range.min <= 1e-3) return null;
       const R = c.range;
       const st = pick(rnd, R.stops);
-      const s = rnd() < 0.5 && st ? st.len + range(rnd, -0.08, 0.08) : range(rnd, R.min - 0.3, R.max + 0.3);
+      // an Rauten knapp daneben (Fang); am Wandende bzw. an der nächsten Wand auch weiter davor – knapp davor rastet die Oberfläche seit
+      // 22.11. wieder ein (kein Spalt unter der Mindestlichte, planDrawBind.ts snapWallTrim)
+      const s = rnd() < 0.5 && st ? st.len + (st.kind === 'joint' ? range(rnd, -0.08, 0.08) : range(rnd, -1.5, 0.08)) : range(rnd, R.min - 0.3, R.max + 0.3);
       const off = range(rnd, -0.1, 0.1);
       const q: FpModelPt = [R.keep[0] + R.dir[0] * s - R.dir[1] * off, R.keep[1] + R.dir[1] * s + R.dir[0] * off];
       const kinds = new Set<SnapKind>(rnd() < 0.8 ? ['endpoint', 'grid'] : []);

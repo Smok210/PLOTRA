@@ -147,7 +147,7 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
   const newLineP = add(ref.A, shift);
   const fixed = new Set<string>();
   // Endknoten zuerst bestimmen (vor dem Verschieben)
-  const plans: { nid: string; to: Pt; rewire?: { wallId: string; end: 'a' | 'b' }; extend?: { wallId: string; end: 'a' | 'b' } }[] = [];
+  const plans: { nid: string; to: Pt; rewire?: { wallId: string; end: 'a' | 'b' }; extend?: { wallId: string; end: 'a' | 'b' }; stub?: { from: string; like: string } }[] = [];
   for (const [nid, c] of count) {
     const node = g.nodes.get(nid)!;
     if (c >= 2) {
@@ -213,6 +213,12 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
     if (onCross) { plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' } }); continue; }
     const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !lockedFor(kind, l.w.kind));
     if (!ext) return no('range');
+    // Ecke einer Wohnungstrennwand, die Kette eine Innenwand: die Trennwand nicht in die Wohnung verlängern, sondern ein neues Stück
+    // Innenwand von der Ecke bis zum neuen Kettenende (planWall.ts cornerExtends)
+    if (ext.w.kind === 'trenn' && chainWall.kind === 'innen') {
+      plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, stub: { from: nid, like: chainWall.id } });
+      continue;
+    }
     plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, extend: { wallId: ext.w.id, end: ext.w.a === nid ? 'a' : 'b' } });
   }
   for (const p of plans) {
@@ -221,6 +227,13 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
       const cw = g.walls.get(p.rewire.wallId)!;
       cw[p.rewire.end] = nn.id;
       if (p.extend) { const ew = g.walls.get(p.extend.wallId)!; ew[p.extend.end] = nn.id; }
+      if (p.stub) {
+        const like = g.walls.get(p.stub.like)!;
+        let id = `${like.id}.e`;
+        for (let k = 2; g.walls.has(id); k++) id = `${like.id}.e${k}`;
+        g.walls.set(id, { id, a: p.stub.from, b: nn.id, thickness: like.thickness, kind: like.kind, tragend: false, origin: like.origin, trimA: 0, trimB: 0, ...(like.unitId ? { unitId: like.unitId } : {}) });
+        fixed.add(p.stub.from);
+      }
       fixed.add(nn.id);
     } else {
       g.nodes.get(p.nid)!.p = [p.to[0], p.to[1]];

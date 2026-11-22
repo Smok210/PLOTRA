@@ -5,7 +5,7 @@
 import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
 import { applyPlanOps } from './planEdit';
-import { toLocal, WALL_GRID_M } from './planWall';
+import { MIN_CLEAR_M, toLocal, WALL_GRID_M } from './planWall';
 import { graphCapable, nodeLock, type TrimRange } from './planGraphOps';
 import { graphAndFaces } from '../planGraph/faces';
 import { hostOf, wallAxis } from '../planGraph/graph';
@@ -280,6 +280,8 @@ export function inTrimBand(range: Pick<TrimRange, 'keep' | 'dir'>, q: DPt, scale
   return Math.abs(v[0] * range.dir[1] - v[1] * range.dir[0]) <= TRIM_BAND_PX * scale;
 }
 
+/** halbe Stärke der Wand, an der ein gekürztes Ende anschließt (Annahme: Trennwand 25 cm; Innenwände sind dünner – dann bleibt mehr Luft) */
+const TRIM_HOST_HALF_M = 0.125;
 export interface TrimDragCtx { wallId: string; end: 'a' | 'b'; range: TrimRange }
 /**
  * Endgriff längs der Achse ziehen: Länge = Lage des Zeigers auf der Achse ab dem stehen bleibenden Ende, begrenzt auf den Spielraum
@@ -314,6 +316,21 @@ export function snapWallTrim(ctx: TrimDragCtx, q: DPt, o: SnapOpts): { op: PlanO
     len = clamp(Math.round(len / step) * step);
     const p = at(len);
     snap = { point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: kinds.has('grid') ? 'grid' : null, handle: 0, marker: null, dir: null, guides: [] };
+  }
+  // kein Spalt schmaler als die Mindestlichte zur Wand, an der das Ende anschließt bzw. anschließen würde (Nutzermeldung 22.11.: 12,5 cm
+  // zur Trennwand ließen eine Nische ohne Raum zurück): ganz anschließen oder die Lichte freihalten. Nur beim Ziehen – gespeicherte
+  // Operationen rechnen unverändert
+  const reach = !range.free ? range.len : range.stops.find((st) => st.kind === 'wall')?.len;
+  // gezielt bis an eine Raute (Anschluss einer Querwand) gekürzt: die Öffnung dahinter ist gewollt (Abstellraum zur Wohnküche öffnen)
+  const atJoint = range.stops.some((st) => st.kind === 'joint' && Math.abs(st.len - len) < 1e-3);
+  if (reach !== undefined && !atJoint) {
+    const gapMin = MIN_CLEAR_M + TRIM_HOST_HALF_M;
+    const gap = reach - len;
+    if (gap > 1e-3 && gap < gapMin) {
+      len = Math.max(range.min, Math.min(range.max, gap < gapMin / 2 ? reach : reach - gapMin));
+      const p = at(len);
+      snap = { point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: 'endpoint', handle: 0, marker: null, dir: null, guides: [] };
+    }
   }
   const L = r4(len);
   return { op: Math.abs(L - range.len) < 5e-4 ? null : { op: 'wall.trim', id: ctx.wallId, end: ctx.end, len: L }, snap, to: rp(at(len)), len: L };
