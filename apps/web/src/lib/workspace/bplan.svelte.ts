@@ -24,6 +24,11 @@ export interface BplanPlacement {
 /** Plan, den der Dienst am Grundstück als PDF führt (GET /bplan/:id/plan-documents) */
 export interface PlanDocument {
   id: string;
+  /** Name der Unterlage; fehlt er, gilt die Kennung */
+  name?: string;
+  /** Bezeichnung des Plans, wenn sie von der Kennung abweicht */
+  plan?: string;
+  part?: 'drawing' | 'text';
   date?: string;
   kind: 'bplan' | 'older';
   source: string;
