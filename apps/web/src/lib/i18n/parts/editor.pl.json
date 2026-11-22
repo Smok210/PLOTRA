@@ -414,5 +414,6 @@
   "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Przeciągnij koniec, aby dowolnie wydłużyć lub skrócić (co 1 cm; z Shift co moduł 30 cm), drugi koniec pozostaje na miejscu. Wpisz liczbę podczas przeciągania, aby podać dokładną długość.",
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Przeciągnij koniec, aby zmienić długość (Shift: moduły 30 cm), środek, aby przesunąć.",
   "Drag to change the length": "Przeciągnij, aby zmienić długość",
-  "Changed length of {item} to {w} cm": "Zmieniono długość {item} na {w} cm"
+  "Changed length of {item} to {w} cm": "Zmieniono długość {item} na {w} cm",
+  "Shift: straight, at right angles.": "Shift: prosto, pod kątem prostym."
 }

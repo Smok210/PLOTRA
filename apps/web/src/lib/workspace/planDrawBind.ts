@@ -75,6 +75,37 @@ function nearDirs(geom: SnapGeom, base: DPt, reach = 3): SnapPt[] {
 }
 
 /**
+ * Richtung für „gerade zeichnen“ (Shift): Bezugsrichtungen sind der vorige Abschnitt, die Wand, an der der Bezugspunkt liegt, Wände in
+ * 3 m Umkreis und die Gebäudeachsen; jeweils auch senkrecht dazu. Gewählt wird die dem Zeiger nächste (in dieser Reihenfolge bei
+ * Gleichstand), Richtung zum Zeiger hin.
+ */
+export function orthoDir(ctx: Pick<DrawSnapCtx, 'geom' | 'pts'>, base: DPt, q: DPt): P | null {
+  const v: P = [q[0] - base[0], q[1] - base[1]];
+  const l = Math.hypot(v[0], v[1]);
+  if (l < 1e-6) return null;
+  const refs: P[] = [];
+  const n = ctx.pts.length;
+  if (n >= 2) refs.push(unitOf(ctx.pts[n - 2]!, ctx.pts[n - 1]!));
+  // Wand am Bezugspunkt (Achse höchstens 25 cm entfernt: Punkt auf ihrer Fläche bzw. ihrem Ende)
+  let host: { d: number; u: P } | null = null;
+  for (const s of ctx.geom.segments) {
+    if (s.role !== 'axis') continue;
+    const d = closestOnSegment(base, s.a, s.b).d;
+    if (d <= 0.25 && (!host || d < host.d)) host = { d, u: unitOf(s.a, s.b) };
+  }
+  if (host) refs.push(host.u);
+  refs.push(...nearDirs(ctx.geom, base).map((d) => [d[0], d[1]] as P), [1, 0], [0, 1]);
+  let best: { c: number; d: P } | null = null;
+  for (const r of refs) {
+    for (const d of [r, [-r[1], r[0]] as P]) {
+      const c = Math.abs(d[0] * v[0] + d[1] * v[1]) / l;
+      if (!best || c > best.c + 1e-9) best = { c, d: (d[0] * v[0] + d[1] * v[1] < 0 ? [-d[0], -d[1]] : [d[0], d[1]]) as P };
+    }
+  }
+  return best?.d ?? null;
+}
+
+/**
  * Zeichenpunkt fangen: Endpunkte, Schnitt, Mitte, Lot vom letzten Punkt, Wandfläche, Fluchten, parallel/rechtwinklig zum letzten
  * Abschnitt und zu Wänden in der Nähe, Fassadenwinkel. Ohne Objektfang polar: Richtung frei auf 0,1°, Länge im Raster (62,5 mm,
  * wenn „Raster“ an ist) bzw. auf den Millimeter.
@@ -101,6 +132,21 @@ export function snapDrawPoint(ctx: DrawSnapCtx, q: DPt, o: SnapOpts): SnapResult
     const step = grid ? WALL_GRID_M : 0.001;
     const tt = Math.round(t / step) * step;
     return none([b[0] + nn[0] * tt, b[1] + nn[1] * tt]);
+  }
+  // Shift (Nutzerwunsch 22.11.): gerade bzw. rechtwinklig – Richtung nur parallel oder senkrecht zum vorigen Abschnitt, zur Wand am
+  // Bezugspunkt (z. B. 90° zur Außenwand) bzw. zu Wänden in der Nähe und den Gebäudeachsen; auf dieser Geraden weiter Fang an
+  // Wandflächen, Schnitten und Fluchten (ohne die Einschränkung „nur Raster“ der Umschalttaste anderswo)
+  if (o.objectOff && base) {
+    const dir = orthoDir(ctx, base, q);
+    if (dir) {
+      const all = new Set([...(o.free ? [] : o.kinds)].filter((k) => k !== 'grid'));
+      const r = all.size ? snapPoint({ pointer: q, segments: segs, points: ctx.pts, kinds: all, scale: o.scale, radiusPx: o.radiusPx, constraint: { origin: base, dir }, trackDirs: ctx.geom.trackDirs }) : null;
+      if (r?.kind) return { ...r, dir };
+      const t = (q[0] - base[0]) * dir[0] + (q[1] - base[1]) * dir[1];
+      const step = grid ? WALL_GRID_M : 0.001;
+      const tt = Math.round(t / step) * step;
+      return { ...none([base[0] + dir[0] * tt, base[1] + dir[1] * tt]), dir };
+    }
   }
   if (kinds.size) {
     const r = snapPoint({
