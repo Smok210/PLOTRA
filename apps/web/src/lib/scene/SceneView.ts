@@ -1127,6 +1127,18 @@ export class SceneView {
     if (h === this.relief) return;
     this.relief = h;
     this.reliefBase.clear();
+    // dauerhafte Ebenen (Kartenebenen) auf die flache Lage zurücksetzen; das neue Relief legt sie im nächsten Bild wieder auf
+    for (const root of this.drapedRoots)
+      root.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (g?.userData.flatPos) {
+          (g.getAttribute('position').array as Float32Array).set(g.userData.flatPos);
+          g.getAttribute('position').needsUpdate = true;
+          g.userData.draped = false;
+          g.computeBoundingSphere();
+        }
+        o.userData.reliefDone = false;
+      });
     if (this.lastGround) this.setGround(this.lastGround.w, this.lastGround.h, this.lastGround.texture, this.lastGround.center);
     if (this.lastObjects) this.setObjects(this.lastObjects.objects, this.lastObjects.opts);
     if (this.lastContext) this.setContext(...this.lastContext);

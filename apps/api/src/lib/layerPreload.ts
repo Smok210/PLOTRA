@@ -225,8 +225,9 @@ const repaired = new Set<string>();
 export function repairLayerImages(ctx: Ctx, projectId: string, onChange?: () => void): Promise<number> {
   if (repaired.has(projectId) || ctx.cfg.offlineLayers) return Promise.resolve(0);
   repaired.add(projectId);
-  const rows = ctx.db.prepare("SELECT id, layer_id, bbox, width, height, image_path FROM project_layers WHERE project_id = ? AND mode = 'static' AND image_path IS NOT NULL").all(projectId) as {
+  const rows = ctx.db.prepare("SELECT id, layer_id, bbox, width, height, image_path, imported_at FROM project_layers WHERE project_id = ? AND mode = 'static' AND image_path IS NOT NULL").all(projectId) as {
     id: string;
+    imported_at: string | null;
     layer_id: string;
     bbox: string | null;
     width: number | null;
@@ -237,6 +238,7 @@ export function repairLayerImages(ctx: Ctx, projectId: string, onChange?: () => 
   const todo = rows.filter((r) => {
     const cat = catalog.find((l) => l.layerId === r.layer_id);
     const bbox = fromJson<number[]>(r.bbox, []);
+    if (cat?.refreshBefore && bbox.length === 4 && r.width && r.height && (!r.imported_at || r.imported_at < cat.refreshBefore)) return true;
     if (!cat || (!cat.pxPerMeter && !cat.minScale) || bbox.length !== 4 || !r.width || !r.height) return false;
     const want = layerImageSize(cat, bbox, r.width, r.height);
     let have: { width: number } | null = null;

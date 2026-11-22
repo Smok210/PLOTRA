@@ -166,7 +166,8 @@ export const LEGEND_CLASSES: Record<string, LegendSpec> = {
   /* ---------- Umwelt & Risiko ---------- */
   'germany-road-noise-lden': { title: 'Lärmpegel Lden', classes: [...NOISE_LDEN], note: NOISE_NOTE }, // ArcGIS JSON
   'germany-road-noise-night': { title: 'Lärmpegel Lnight', classes: [...NOISE_LNIGHT], note: NOISE_NOTE }, // ArcGIS JSON
-  'germany-rail-noise-lden': { title: 'Lärmpegel Lden', classes: [...NOISE_LDEN], note: NOISE_NOTE }, // ArcGIS JSON
+  'germany-rail-noise-lden': { title: 'Lärmpegel Lden', classes: [...NOISE_LDEN], note: NOISE_NOTE }, // EBA-Isophonen, gleiche Klassen und Farben
+  'germany-rail-noise-night': { title: 'Lärmpegel Lnight', classes: [...NOISE_LNIGHT], note: NOISE_NOTE }, // EBA-Isophonen
   'germany-air-noise-lden': { title: 'Lärmpegel Lden', classes: [...NOISE_LDEN], note: NOISE_NOTE }, // ArcGIS JSON
   'germany-industry-noise-lden': { title: 'Lärmpegel Lden', classes: [...NOISE_LDEN], note: NOISE_NOTE }, // ArcGIS JSON
   // ArcGIS JSON (/layers drawingInfo, NZ.HazardArea: esriSFSSolid, Rand transparent)
@@ -336,7 +337,8 @@ export const LEGEND_SOURCES: Record<string, { url: string; method: string }> = {
   'nw-brw': { url: glg('https://www.wms.nrw.de/boris/wms_nw_brw', '14'), method: 'PNG + Kartenbild' },
   'germany-road-noise-lden': { url: UBA_LEGEND, method: 'ArcGIS JSON' },
   'germany-road-noise-night': { url: UBA_LEGEND, method: 'ArcGIS JSON' },
-  'germany-rail-noise-lden': { url: UBA_LEGEND, method: 'ArcGIS JSON' },
+  'germany-rail-noise-lden': { url: 'https://geoinformation.eisenbahn-bundesamt.de/wms/isophonen?service=WMS&request=GetLegendGraphic&version=1.3.0&format=image/png&layer=isophonen_kombiniert_lden', method: 'PNG (EBA)' },
+  'germany-rail-noise-night': { url: 'https://geoinformation.eisenbahn-bundesamt.de/wms/isophonen?service=WMS&request=GetLegendGraphic&version=1.3.0&format=image/png&layer=isophonen_kombiniert_lnight', method: 'PNG (EBA)' },
   'germany-air-noise-lden': { url: UBA_LEGEND, method: 'ArcGIS JSON' },
   'germany-industry-noise-lden': { url: UBA_LEGEND, method: 'ArcGIS JSON' },
   'germany-flood-hazard-bfg': { url: 'https://geoportal.bafg.de/arcgis1/rest/services/INSPIRE/NZ/MapServer/layers?f=json', method: 'ArcGIS JSON (drawingInfo)' },

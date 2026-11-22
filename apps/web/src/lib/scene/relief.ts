@@ -212,7 +212,7 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
     if (fat?.isInterleavedBufferAttribute && !g.getAttribute('instanceColorStart') && 'setPositions' in g) {
       // als Segmentpaare setzen (LineGeometry.setPositions erwartet sonst eine Polylinie)
       LineSegmentsGeometry.prototype.setPositions.call(g as LineSegmentsGeometry, densifySegments(fat.data.array as Float32Array));
-    } else if ((o as THREE.Mesh).isMesh && !fat && g.getAttribute('position')) {
+    } else if ((o as THREE.Mesh).isMesh && !fat && g.getAttribute('position') && !g.userData.noSubdivide) {
       if (!g.boundingBox) g.computeBoundingBox();
       if (g.boundingBox && g.boundingBox.max.y - g.boundingBox.min.y < 0.6) {
         const d = subdivideFlat(g);
@@ -232,6 +232,8 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
         g = d;
       }
     }
+    // flache Lage merken, damit Ebenen beim Ausschalten des Reliefs zurückgelegt werden können (SceneView.setRelief)
+    if (g.userData.keepFlat && !g.userData.flatPos) g.userData.flatPos = Float32Array.from(g.getAttribute('position').array as Float32Array);
     const start = g.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute | undefined;
     if (start && (start as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
       // LineSegmentsGeometry: [sx, sy, sz, ex, ey, ez] per segment in one interleaved buffer

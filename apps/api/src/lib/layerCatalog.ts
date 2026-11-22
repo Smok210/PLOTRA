@@ -55,6 +55,8 @@ export interface CatalogLayer {
    * Bildgröße wird so begrenzt, dass dieser Maßstab nicht unterschritten wird – z. B. Zensusatlas: 100-m-Zellen erst ab ≈ 1 : 3 000.
    */
   minScale?: number;
+  /** gespeicherte Bilder, die vor diesem Zeitpunkt (ISO) geholt wurden, einmal neu holen – z. B. nach einem Quellenwechsel */
+  refreshBefore?: string;
 }
 
 /** Eine Zeile einer im Katalog hinterlegten Legende: Farbe wie vom Dienst gezeichnet, Text; Linie oder Fläche */
@@ -139,6 +141,8 @@ interface Def {
   legend?: LegendSpec;
   pxPerMeter?: number;
   minScale?: number;
+  /** gespeicherte Bilder, die vor diesem Zeitpunkt geholt wurden, einmal neu holen (Quelle gewechselt) */
+  refreshBefore?: string;
 }
 
 /* ---------- Legenden (Prüfung 17.11.2026) ---------- */
@@ -185,6 +189,7 @@ const ZENSUS: [string, string, string, string][] = [
 ];
 
 const UBA_LK = 'https://datahub.uba.de/server/services/VeLa/LK/MapServer/WMSServer';
+const EBA_ISO = 'https://geoinformation.eisenbahn-bundesamt.de/wms/isophonen';
 
 const DEFS: Def[] = [
   /* ---------- Grundlage ---------- */
@@ -220,7 +225,10 @@ const DEFS: Def[] = [
   /* ---------- Umwelt & Risiko ---------- */
   { id: 'germany-road-noise-lden', name: 'Straßenlärm Lden', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '27,30'), description: 'EU-Lärmkartierung: Straßenverkehr ganztags (Lden) an Hauptverkehrsstraßen und in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Lärmkartierung', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN) },
   { id: 'germany-road-noise-night', name: 'Straßenlärm nachts (Lnight)', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '26,29'), description: 'EU-Lärmkartierung: Straßenverkehr nachts (Lnight) an Hauptverkehrsstraßen und in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Lärmkartierung', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lnight', NOISE_LNIGHT) },
-  { id: 'germany-rail-noise-lden', name: 'Schienenlärm Lden', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '20,23'), description: 'EU-Lärmkartierung: Schienenverkehr ganztags (Lden) an Haupteisenbahnstrecken und in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Eisenbahn-Bundesamt', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN) },
+  // Schienenlärm direkt vom Eisenbahn-Bundesamt (22.11.2026, wie Hektar): Isophonen als Flächen, glatt in jeder Auflösung –
+  // das UBA-Bild derselben Kartierung ist ein 10-m-Raster (Treppenstufen). Bestehende Projekte holen das Bild einmal neu.
+  { id: 'germany-rail-noise-lden', name: 'Schienenlärm Lden', source: 'Eisenbahn-Bundesamt', group: 'environment', region: 'DE', url: wms(EBA_ISO, 'isophonen_kombiniert_lden'), description: 'EU-Lärmkartierung: Schienenverkehr ganztags (Lden) an Haupteisenbahnstrecken und in Ballungsräumen (Isophonen).', license: DL_BY, attribution: '© Eisenbahn-Bundesamt', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN), refreshBefore: '2026-11-22T13:30:00.000Z' },
+  { id: 'germany-rail-noise-night', name: 'Schienenlärm nachts (Lnight)', source: 'Eisenbahn-Bundesamt', group: 'environment', region: 'DE', url: wms(EBA_ISO, 'isophonen_kombiniert_lnight'), description: 'EU-Lärmkartierung: Schienenverkehr nachts (Lnight) an Haupteisenbahnstrecken und in Ballungsräumen (Isophonen).', license: DL_BY, attribution: '© Eisenbahn-Bundesamt', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lnight', NOISE_LNIGHT) },
   { id: 'germany-air-noise-lden', name: 'Fluglärm Lden', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '13,16'), description: 'EU-Lärmkartierung: Flugverkehr (Lden) an Großflughäfen und in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Lärmkartierung', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN) },
   { id: 'germany-industry-noise-lden', name: 'Industrie- und Hafenlärm Lden', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '9'), description: 'EU-Lärmkartierung: Industrie und Häfen (Lden) in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Lärmkartierung', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN) },
   { id: 'germany-flood-hazard-bfg', name: 'Hochwassergefahrenflächen', source: 'BfG', group: 'environment', region: 'DE', url: wms('https://geoportal.bafg.de/arcgis1/services/INSPIRE/NZ/MapServer/WMSServer', 'NZ.HazardArea'), description: 'Überflutungsflächen bei häufigem, 100-jährlichem und extremem Hochwasser (EU-Hochwasserrichtlinie), bundesweit zusammengeführt.', license: DL_BY, attribution: '© BfG / Länder' },
@@ -273,6 +281,7 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
     ...(legend ? { legend } : {}),
     ...(d.pxPerMeter ? { pxPerMeter: d.pxPerMeter } : {}),
     ...(d.minScale ? { minScale: d.minScale } : {}),
+    ...(d.refreshBefore ? { refreshBefore: d.refreshBefore } : {}),
   };
   });
   // Live-Luftbild von Mapbox (Kacheln im Browser) – nur mit öffentlichem Token aus der Server-Umgebung.

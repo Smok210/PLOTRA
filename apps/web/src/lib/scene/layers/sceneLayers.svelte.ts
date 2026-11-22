@@ -233,6 +233,8 @@ export class SceneLayers {
   ) {
     this.group.name = 'map-layers';
     view.scene.add(this.group);
+    // Kartenebenen liegen auf dem 3D-Gelände (22.11.2026, wie Hektar): die Szene legt sie mit dem Relief auf
+    view.drapedRoots.push(this.group);
   }
 
   /* ---------------- lifecycle ---------------- */
@@ -256,6 +258,7 @@ export class SceneLayers {
     for (const d of this.disposers) d();
     this.disposeOverlays();
     this.view.scene.remove(this.group);
+    this.view.drapedRoots = this.view.drapedRoots.filter((g) => g !== this.group);
   }
 
   /** Called by the viewport whenever the terrain (ground plane) changes. */
@@ -725,8 +728,11 @@ export class SceneLayers {
   private mountOverlay(l: ImportedSceneLayer, t: Terrain, texture: THREE.Texture) {
     this.discardOverlay(l.projectLayerId);
     const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: this.getState(l.projectLayerId).opacity, depthWrite: false, polygonOffset: true });
-    const geometry = new THREE.PlaneGeometry(t.w, t.h);
+    // Raster wie das Geländenetz (≈ 3 m), damit die Ebene beim Auflegen dem Relief folgt; flache Lage bleibt gespeichert
+    const geometry = new THREE.PlaneGeometry(t.w, t.h, Math.max(1, Math.min(320, Math.round(t.w / 3))), Math.max(1, Math.min(320, Math.round(t.h / 3))));
     geometry.rotateX(-Math.PI / 2);
+    geometry.userData.noSubdivide = true;
+    geometry.userData.keepFlat = true;
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
