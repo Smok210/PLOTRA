@@ -38,6 +38,8 @@ export const WET_TYPES: ReadonlySet<string> = new Set(['BAD', 'WC']);
 const ENTRANCE_TYPES: ReadonlySet<string> = new Set(['DIELE', 'FLUR', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']);
 /** Fläche des versetzten Raums: höchstens so weit von der bisherigen entfernt */
 export const ROOM_MOVE_AREA_TOL = 0.1;
+/** … in einer Nische (Rechteck bis an beide Kanten einer Ecke, etwa der Stich einer Diele vor einer Zimmertür) */
+export const ROOM_MOVE_NICHE_TOL = 0.25;
 /** schmalster Reststreifen neben dem Rechteck (Durchgang); schmaler: das Rechteck reicht bis an die Wand */
 export const ROOM_MOVE_REST_M = 0.9;
 /** Raster der freien Rechteckkanten (wie Wand verschieben) */
@@ -75,6 +77,16 @@ export interface RoomMoveCandidate {
   walls: { a: FpModelPt; b: FpModelPt; door: boolean }[];
   /** Türen zwischen Ziel und Quelle, vor denen das Rechteck liegt (entfallen: die Quelle geht im Nachbarn auf) */
   dropDoors: string[];
+  /**
+   * Türen des Ziels zu einem dritten Raum X, vor denen das Rechteck liegt und die auf die Wand zwischen X und der bisherigen Fläche der
+   * Quelle wandern (die Quelle geht im Ziel auf – Nutzerwunsch 22.11.: Abstellraum ans Ende der Diele, der Flur reicht dann zur
+   * Zimmertür an der alten Stelle). Fehlt = keine
+   */
+  moveDoors?: { id: string; wallId: string; t: number }[];
+  /** Wände zwischen Quelle und Ziel, die stehen bleiben (Gegenseite der Lage, mit ihrer Tür); fehlt = alle entfallen */
+  keepWalls?: string[];
+  /** stehen bleibende Wände, die bis an die neue Wand verlängert werden (wall.trim, vor dem Zeichnen) */
+  extendWalls?: { id: string; end: 'a' | 'b'; len: number }[];
   /** Raum der Wohnung, an den das Rechteck außer dem Ziel am längsten grenzt (Beschriftung „neben …“), sonst null */
   next: string | null;
   /**
@@ -211,7 +223,7 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
     for (const T of others) {
       const fT = faceOf(T.id);
       if (!fT || fT.clearHoles.length || fT.pinched) continue;
-      for (const c of moveSpots(part, S, T, fT, A0, dS, removed, windowsOf(T.id).length > 0)) {
+      for (const c of moveSpots(part, S, T, fT, A0, dS, removed, windowsOf(T.id).length > 0, removal.into)) {
         const notes: RoomMoveNote[] = WET_TYPES.has(S.type) && !nearWet(c.rect as Pt[]) ? ['shaft'] : [];
         // gleiche Lage über eine andere Ecke: nur einmal
         if (out.some((o) => o.kind === 'move' && o.target === T.id && o.rect.every((p, i) => dist(p as Pt, c.rect[i] as Pt) < 0.05 || c.rect.some((q) => dist(q as Pt, p as Pt) < 0.05)))) continue;
@@ -223,7 +235,7 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
 }
 
 /** Lagen im Zielraum T: an jeder rechten, konvexen Ecke der lichten Fläche ein Rechteck nach den Maßen der Quelle */
-function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms'][number], fT: Face, A0: number, dS: { w: number; l: number }, removed: ReadonlySet<string>, tWindows: boolean): Omit<RoomMoveCandidate, 'notes'>[] {
+function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms'][number], fT: Face, A0: number, dS: { w: number; l: number }, removed: ReadonlySet<string>, tWindows: boolean, intoId: string | null = null): Omit<RoomMoveCandidate, 'notes'>[] {
   const ring = fT.clear as Pt[];
   const n = ring.length;
   const out: Omit<RoomMoveCandidate, 'notes'>[] = [];
@@ -262,6 +274,11 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       sizes.push([lo, hi]);
       if (q > 1) sizes.push([hi, lo]);
     }
+    // genau bis an die Kanten der Ecke (Nische, Stich einer Diele: Nutzerwunsch 22.11. – Abstellraum in den Stich vor der Zimmertür)
+    const eU = dist(c, p2), eV = dist(c, p0);
+    // die neue Wand liegt in der Nische (ihre Außenfläche in der Flucht der Kante, an der die Nische endet)
+    const exactFrom = sizes.length;
+    sizes.push([eU - NEW_WALL_M, A0 / eU], [eU - NEW_WALL_M, eV]);
     const fullV = reachV(Math.min(dS.w || 1, 1)), fullU = reachU(Math.min(dS.w || 1, 1));
     if (Number.isFinite(fullV)) sizes.push([A0 / fullV, fullV]);
     if (Number.isFinite(fullU)) sizes.push([fullU, A0 / fullU]);
@@ -269,8 +286,8 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
     // der Quelle am nächsten, an Fluchten bevorzugt
     const best = new Map<string, { score: number; c: Omit<RoomMoveCandidate, 'notes'> }>();
     const ratioS = dS.w > 0 ? Math.log(dS.l / dS.w) : 0;
-    for (const [a0, b0] of sizes) {
-      const cand = fitRect(a0, b0, A0, reachU, reachV, flU, flV);
+    for (const [k, [a0, b0]] of sizes.entries()) {
+      const cand = fitRect(a0, b0, A0, reachU, reachV, flU, flV, k >= exactFrom && k < exactFrom + 2);
       if (!cand) continue;
       const { a, b, spanU, spanV, aligned } = cand;
       if (spanU && spanV) continue; // ganzer Raum: das wäre ein Tausch
@@ -283,7 +300,9 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       // kein schmaler Schlauch: Seitenverhältnis höchstens 1 : 3 (bzw. wie die Quelle)
       if (Math.max(a, b) / Math.min(a, b) > Math.max(3, 1.25 * Math.exp(ratioS)) + 1e-9) continue;
       const area = a * b;
-      if (Math.abs(area - A0) > ROOM_MOVE_AREA_TOL * A0 + 1e-6) continue;
+      // Nische (Rechteck bis an die Kanten der Ecke): ihre Größe gibt der Grundriss vor – bis 25 % Abweichung, nicht unter dem Mindestmaß
+      const niche = k >= exactFrom && k < exactFrom + 2;
+      if (Math.abs(area - A0) > (niche ? ROOM_MOVE_NICHE_TOL : ROOM_MOVE_AREA_TOL) * A0 + 1e-6 || area < roomMinArea(S.type) - 1e-6) continue;
       const rect: Pt[] = [at(0, 0), at(a, 0), at(a, b), at(0, b)];
       // Rechteck in T (Ring gegen den Uhrzeigersinn: u × v > 0)
       const rr = cross(u, v) > 0 ? rect : [rect[0]!, rect[3]!, rect[2]!, rect[1]!];
@@ -293,7 +312,7 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       const rest = fT.area - area - wallBand;
       if (rest < Math.max(roomMinArea(T.type), 1) - 1e-6) continue;
       // Türen und Fenster am Rand von T: Türen samt Pfeiler und Aufschlagfläche frei; Fenster nach Bedarf
-      const cover = coverage(part, T.id, S.id, rr);
+      const cover = coverage(part, T.id, S.id, rr, T.id === intoId);
       if (cover.door) continue;
       if (habS && !cover.window) continue;
       if (!habS && cover.window) continue;
@@ -301,15 +320,56 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       // neue Wände (Achsen): quer zu u bei s = a + ½ Stärke, quer zu v bei t = b + ½ Stärke; Enden auf den Achsen der Eckwände
       const h = NEW_WALL_M / 2;
       const ws: { a: Pt; b: Pt }[] = [];
-      const farV = spanV ? b + farThick(walls, at(a + h, b + 1e-3), v) : b + h;
-      const farU = spanU ? a + farThick(walls, at(a + 1e-3, b + h), u) : a + h;
+      // Gegenseite auf einer Wand zwischen Quelle und Ziel (die Lage liegt im Ziel neben der bisherigen Quelle, Nutzerwunsch 22.11.):
+      // diese Wand bleibt stehen und wird Wand des versetzten Raums – mit ihrer Tür; die bisherige Fläche geht über die übrigen Wände
+      // an das Ziel
+      const farGone = (p: Pt): string | null => walls.find((w) => removed.has(w.id) && segDist(p, w.a as Pt, w.b as Pt) <= w.thickness / 2 + 0.03)?.id ?? null;
+      const keep = [...new Set([spanV ? farGone(at(a / 2, b + 0.02)) : null, spanU ? farGone(at(a + 0.02, b / 2)) : null].filter((x): x is string => !!x))];
+      if (keep.length && keep.length >= removed.size) continue; // ohne weitere Wand ginge die bisherige Fläche nicht im Ziel auf
+      const keptDoor = keep.length > 0 && part.doors.some((d) => d.kind === 'innen' && keep.includes(d.wallId));
+      // Achse der stehen bleibenden Wand an der Gegenseite: dort enden die neuen Wände (nicht an ihrer Fläche – sie endet vielleicht davor)
+      const keptAxis = (dir: Pt): number | null => {
+        for (const id of keep) {
+          const kw = walls.find((w) => w.id === id)!;
+          if (Math.abs(dot(unit(sub(kw.b as Pt, kw.a as Pt)), dir)) > 0.02) continue;
+          return dot(sub(kw.a as Pt, c), dir);
+        }
+        return null;
+      };
+      const kV = keptAxis(v), kU = keptAxis(u);
+      const farV = spanV ? (kV ?? b + farThick(walls, at(a + h, b + 1e-3), v)) : b + h;
+      const farU = spanU ? (kU ?? a + farThick(walls, at(a + 1e-3, b + h), u)) : a + h;
       if (!spanU) ws.push({ a: at(a + h, -wU.thickness / 2), b: at(a + h, farV) });
       if (!spanV) ws.push({ a: at(-wV.thickness / 2, b + h), b: at(spanU ? farU : a + h, b + h) });
+      // die stehen bleibende Wand endet vor der neuen Wand (dort stieß die entfallende an): neue Wand genau bis an ihre Achse (Schnitt der
+      // Achsen – die Wände stehen nicht immer exakt rechtwinklig) und die stehen bleibende bis dorthin verlängern (wall.trim)
+      const extend: { id: string; end: 'a' | 'b'; len: number }[] = [];
+      for (const id of keep) {
+        const kw = walls.find((w) => w.id === id)!;
+        const ka = kw.a as Pt, kb = kw.b as Pt;
+        const kd = unit(sub(kb, ka));
+        for (const w of ws) {
+          const wd = unit(sub(w.b, w.a));
+          const den = cross(wd, kd);
+          if (Math.abs(den) < 0.5) continue;
+          const X = add(w.a, mul(wd, cross(sub(ka, w.a), kd) / den));
+          // nur das Ende der neuen Wand, das an der stehen bleibenden liegt
+          if (dist(w.b, X) > 0.06) continue;
+          w.b = X;
+          const ta = dot(sub(X, ka), kd);
+          // X liegt hinter b (ta > |ab|) bzw. vor a (ta < 0): das nähere Ende verlängern
+          const L = dist(ka, kb);
+          if (ta > L + 0.005) extend.push({ id, end: 'b', len: r4(ta) });
+          else if (ta < -0.005) extend.push({ id, end: 'a', len: r4(L - ta) });
+        }
+      }
       // Tür in die längste neue Wand (wie das Rechteckwerkzeug); ohne Platz für eine Tür kein Zugang
       let di = -1;
       ws.forEach((w, k) => { if (dist(w.a, w.b) >= DOOR_WALL_M && (di < 0 || dist(w.a, w.b) > dist(ws[di]!.a, ws[di]!.b) + 1e-9)) di = k; });
-      if (di < 0) continue;
-      const doorFirst = [ws[di]!, ...ws.filter((_, k) => k !== di)];
+      // Zugang über die Tür der stehen bleibenden Wand: keine neue Tür
+      if (keptDoor) di = -2;
+      if (di === -1 || !ws.length) continue;
+      const doorFirst = di < 0 ? ws : [ws[di]!, ...ws.filter((_, k) => k !== di)];
       const score = Math.abs(area - A0) / A0 + 0.3 * Math.abs(Math.log(Math.max(a, b) / Math.min(a, b)) - ratioS) - 0.05 * aligned;
       const key = spanU || spanV ? 'span' : 'corner';
       const prev = best.get(key);
@@ -317,7 +377,7 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       best.set(key, {
         score, c: {
           kind: 'move', target: T.id, rect: rr.map(rp), area: Math.round(area * 100) / 100, a: r4(a), b: r4(b),
-          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: k === 0 })), dropDoors: cover.drop, next: neighbourOf(part, S, T.id, rr)
+          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: di >= 0 && k === 0 })), dropDoors: cover.drop, ...(cover.move.length ? { moveDoors: cover.move } : {}), ...(keep.length ? { keepWalls: keep } : {}), ...(extend.length ? { extendWalls: extend } : {}), next: neighbourOf(part, S, T.id, rr)
         }
       });
     }
@@ -382,7 +442,7 @@ function flLines(walls: readonly FpModelWall[], c: Pt, dir: Pt, other: Pt): numb
  * Seitenlängen a (längs u) und b (längs v) für die Wunschmaße a0 × b0 und die Fläche A0: an Fluchten bzw. am Raster; reicht der Rest
  * bis zur Wand gegenüber nicht für einen Durchgang, geht das Rechteck bis dorthin (Stirnseite) und die andere Seite gleicht die Fläche aus
  */
-function fitRect(a0: number, b0: number, A0: number, reachU: (t: number) => number, reachV: (s: number) => number, flU: readonly number[], flV: readonly number[]): { a: number; b: number; spanU: boolean; spanV: boolean; aligned: number } | null {
+function fitRect(a0: number, b0: number, A0: number, reachU: (t: number) => number, reachV: (s: number) => number, flU: readonly number[], flV: readonly number[], exact = false): { a: number; b: number; spanU: boolean; spanV: boolean; aligned: number } | null {
   let aligned = 0;
   const snap = (x: number, fl: readonly number[]): number => {
     const f = fl.filter((y) => Math.abs(y - x) <= 0.08 * x).sort((p, q) => Math.abs(p - x) - Math.abs(q - x))[0];
@@ -395,10 +455,11 @@ function fitRect(a0: number, b0: number, A0: number, reachU: (t: number) => numb
   if (!Number.isFinite(RV)) return null;
   if (b >= RV - ROOM_MOVE_REST_M - NEW_WALL_M) { b = RV; spanV = true; } else b = snap(b, flV);
   if (!spanV && RV - b - NEW_WALL_M < ROOM_MOVE_REST_M) { b = RV; spanV = true; }
-  let a = A0 / b, spanU = false;
+  // exact: Länge genau wie vorgeschlagen (bis an die Kante der Ecke), nicht aus der Fläche
+  let a = exact ? a0 : A0 / b, spanU = false;
   const RU = reachU(b);
   if (!Number.isFinite(RU)) return null;
-  if (a >= RU - ROOM_MOVE_REST_M - NEW_WALL_M) { a = RU; spanU = true; } else a = snap(a, flU);
+  if (a >= RU - ROOM_MOVE_REST_M - NEW_WALL_M) { a = RU; spanU = true; } else if (!exact) a = snap(a, flU);
   if (!spanU && RU - a - NEW_WALL_M < ROOM_MOVE_REST_M) { a = RU; spanU = true; }
   // die Tiefe kann längs a schmaler werden (Versprung): neu messen
   if (spanV) { const rv = reachV(a); if (rv < b - 1e-3) return null; }
@@ -408,7 +469,7 @@ function fitRect(a0: number, b0: number, A0: number, reachU: (t: number) => numb
 /**
  * Was das Rechteck am Rand von T verdeckt: Türen (samt Pfeiler und Aufschlagfläche auf der Seite von T), Fenster (eines, alle)
  */
-function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[]): { door: boolean; drop: string[]; window: boolean; allWindows: boolean } {
+function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[], intoT = false): { door: boolean; drop: string[]; move: { id: string; wallId: string; t: number }[]; window: boolean; allWindows: boolean } {
   const inflate = (r: readonly Pt[], k: number): Pt[] => {
     const cx = r.reduce((s, p) => s + p[0], 0) / r.length, cy = r.reduce((s, p) => s + p[1], 0) / r.length;
     return r.map((p) => { const d = unit(sub(p, [cx, cy])); return add(p, mul(d, k * Math.SQRT2)); });
@@ -425,6 +486,19 @@ function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[]):
   };
   let door = false;
   const drop: string[] = [];
+  const move: { id: string; wallId: string; t: number }[] = [];
+  /** Wand zwischen der Quelle und dem Raum x, auf die eine Tür der Breite `width` passt: Lage in ihrer Mitte */
+  const toSource = (x: string, width: number): { wallId: string; t: number } | null => {
+    let best: { wallId: string; t: number; len: number } | null = null;
+    for (const w of part.walls) {
+      if (w.kind !== 'innen' || !(w.thickness > 0)) continue;
+      if (!((w.roomLeft === sId && w.roomRight === x) || (w.roomLeft === x && w.roomRight === sId))) continue;
+      const len = dist(w.a as Pt, w.b as Pt);
+      if (len < width + 2 * PIER_M - 1e-6 || (best && best.len >= len)) continue;
+      best = { wallId: w.id, t: r4(len / 2), len };
+    }
+    return best ? { wallId: best.wallId, t: best.t } : null;
+  };
   for (const d of part.doors) {
     if (!d.rooms.includes(tId) && d.swingInto !== tId) continue;
     const w = part.walls.find((x) => x.id === d.wallId);
@@ -436,7 +510,13 @@ function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[]):
       if (touches(span, rect, 0.03) || swing.some((p) => pointIn(p, inflate(rect, -0.01))) || rect.some((p) => pointIn(p, swing))) {
         // Tür zur Quelle (Stirnende, an dem sie bisher lag): entfällt; jede andere bleibt frei
         if (d.kind === 'innen' && d.rooms.includes(sId) && touches([wallPt(w, d.t - d.width / 2, sg * h), wallPt(w, d.t + d.width / 2, sg * h)], rect, 0.03)) { if (!drop.includes(d.id)) drop.push(d.id); }
-        else door = true;
+        else {
+          // Ziel = Raum, in dem die Quelle aufgeht: eine Tür zu einem dritten Raum wandert an die bisherige Fläche der Quelle
+          const x = d.kind === 'innen' ? d.rooms.find((r) => !!r && r !== tId) : undefined;
+          const to = intoT && x && x !== sId ? toSource(x, d.width) : null;
+          if (to) { if (!move.some((m) => m.id === d.id)) move.push({ id: d.id, ...to }); }
+          else door = true;
+        }
       }
     }
   }
@@ -448,7 +528,7 @@ function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[]):
     const h = w.thickness / 2;
     if ([1, -1].some((sg) => touches([wallPt(w, f.t - f.width / 2, sg * h), wallPt(w, f.t + f.width / 2, sg * h)], rect, 0.03))) covered++;
   }
-  return { door, drop: door ? [] : drop.sort(), window: covered > 0, allWindows: wins.length > 0 && covered === wins.length };
+  return { door, drop: door ? [] : drop.sort(), move: door ? [] : move, window: covered > 0, allWindows: wins.length > 0 && covered === wins.length };
 }
 function pointIn(p: Pt, r: readonly Pt[]): boolean {
   let c = false;
@@ -481,8 +561,15 @@ export function roomMoveOps(part: FpModel, units: readonly FpUnit[], plan: Pick<
   const N = part.rooms.find((r) => r.id === plan.removal!.into);
   if (!N) return [];
   const ops: PlanOp[] = cand.dropDoors.map((id): PlanOp => ({ op: 'door.remove', id }));
-  ops.push(...cand.walls.map((w, k): PlanOp => ({ op: 'wall.draw', id: ids(k), a: w.a, b: w.b, type: S.type, label: label(S), ...(w.door ? { door: true } : {}) })));
-  ops.push({ op: 'room.set', id: S.id, type: N.type, label: label(N) });
-  for (const id of plan.removal.walls) ops.push({ op: 'wall.remove', id, clean: true });
+  const draw = cand.walls.map((w, k): PlanOp => ({ op: 'wall.draw', id: ids(k), a: w.a, b: w.b, type: S.type, label: label(S), ...(w.door ? { door: true } : {}) }));
+  const merge: PlanOp[] = [{ op: 'room.set', id: S.id, type: N.type, label: label(N) }];
+  // mit stehen bleibender Wand ohne `clean`: sie hätte kurz die Diele auf beiden Seiten und ginge als Wandrest mit
+  for (const id of plan.removal.walls) if (!cand.keepWalls?.includes(id)) merge.push({ op: 'wall.remove', id, ...(cand.keepWalls?.length ? {} : { clean: true }) });
+  // Lage im Ziel neben der Quelle (stehen bleibende Wand): erst die Quelle im Ziel aufgehen lassen, dann den Raum abteilen – sonst
+  // schlössen die neuen Wände zusammen mit der noch stehenden Wand zur Quelle einen Splitter ein
+  const ext: PlanOp[] = (cand.extendWalls ?? []).map((e): PlanOp => ({ op: 'wall.trim', id: e.id, end: e.end, len: e.len }));
+  ops.push(...(cand.keepWalls?.length ? [...merge, ...ext, ...draw] : [...draw, ...merge]));
+  // Türen zu einem dritten Raum: auf die Wand an der bisherigen Fläche der Quelle (gehört jetzt zum Ziel)
+  for (const m of cand.moveDoors ?? []) ops.push({ op: 'door.rehost', id: m.id, wallId: m.wallId, t: m.t });
   return ops;
 }

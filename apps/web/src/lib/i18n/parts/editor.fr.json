@@ -414,5 +414,6 @@
   "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.": "Faites glisser une extrémité pour allonger ou raccourcir librement (pas de 1 cm ; Maj cale sur des modules de 30 cm), l’autre extrémité reste en place. Saisissez un nombre pendant le glissement pour une longueur exacte.",
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Glisser une extrémité modifie la longueur (Maj : modules de 30 cm), glisser le milieu déplace.",
   "Drag to change the length": "Faire glisser pour modifier la longueur",
-  "Changed length of {item} to {w} cm": "Longueur de {item} portée à {w} cm"
+  "Changed length of {item} to {w} cm": "Longueur de {item} portée à {w} cm",
+  "Shift: straight, at right angles.": "Maj : droit, à angle droit."
 }

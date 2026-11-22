@@ -783,6 +783,7 @@ const dict: Record<string, string> = {
   "Click the first point to measure.": "Klik het eerste punt om te meten.",
   "Click the next corner; click the start point or press Enter to close. Backspace removes the last point, Esc cancels.": "Klik de volgende hoek; klik het beginpunt of druk op Enter om te sluiten. Backspace verwijdert het laatste punt, Esc annuleert.",
   "Click the next point or type length and angle. Enter or double-click finishes, Backspace removes the last point, Esc cancels.": "Klik het volgende punt of typ lengte en hoek. Enter of dubbelklik beëindigt, Backspace verwijdert het laatste punt, Esc annuleert.",
+  "Shift: straight, at right angles.": "Shift: recht, haaks.",
   "Click the pivot point.": "Klik op het draaipunt.",
   "Click the points of the line, double-click to finish. Esc ends.": "Klik op de punten van de lijn, dubbelklik om af te ronden. Esc beëindigt.",
   "Click the second corner of the edge or type length and angle.": "Klik de tweede hoek van de zijde of typ lengte en hoek.",

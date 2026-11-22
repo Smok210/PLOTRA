@@ -449,7 +449,7 @@
     const s = draw.state;
     if (!s) return '';
     const n = s.pts.length;
-    if (s.tool === 'wall') return n ? t('Click the next point or type length and angle. Enter or double-click finishes, Backspace removes the last point, Esc cancels.') : t('Click the start point of the wall. Snaps to wall ends, axes and faces; angles are free in 0.1° steps.');
+    if (s.tool === 'wall') return n ? `${t('Click the next point or type length and angle. Enter or double-click finishes, Backspace removes the last point, Esc cancels.')} ${t('Shift: straight, at right angles.')}` : t('Click the start point of the wall. Snaps to wall ends, axes and faces; angles are free in 0.1° steps.');
     if (s.tool === 'polygon') return n ? t('Click the next corner; click the start point or press Enter to close. Backspace removes the last point, Esc cancels.') : t('Click the first corner of the room.');
     if (s.tool === 'rect') return n === 0 ? t('Click the first corner of an edge – at any angle, e.g. parallel to the facade.') : n === 1 ? t('Click the second corner of the edge or type length and angle.') : t('Click or type the depth of the rectangle.');
     if (s.tool === 'guide') return n ? t('Click a second point. The line only helps snapping and is not saved.') : t('Click the first point of the construction line.');
