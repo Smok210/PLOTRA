@@ -279,12 +279,21 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
     const u: FpModelPt = [ax.ex, ax.ey];
     let t = onAxis(ax, c).t;
     const at = (tt: number): FpModelPt => fpWallPoint(ax.w, tt, side * (ax.w.thickness / 2 + f.d / 2));
+    const nd: FpModelPt = [-ax.ey * side, ax.ex * side];
+    // liegt die Querwand quer zur Wand neben dem Möbel (Überdeckung in der Tiefe)? Sonst steht sie woanders im Grundriss
+    // (anderer Raum, gleiche Höhe) und darf das Möbel nicht längs der Wand aufhalten oder wegschieben
+    const beside = (band: readonly FpModelPt[], r: readonly FpModelPt[], min: number): boolean => {
+      const [d0, d1] = proj(band, nd), [q0, q1] = proj(r, nd);
+      return Math.min(d1, q1) - Math.max(d0, q0) >= min;
+    };
     // längs der Wand aus Querwänden herausschieben, dann die Seite an die nächste Querwand fangen (Ecke)
     for (let i = 0; i < 3; i++) {
       let moved = false;
       for (const o of walls) {
         if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
-        const v = pushOut(rectAt(at(t), rot, f.w, f.d), bands.get(o.w.id)!, c, u);
+        const r = rectAt(at(t), rot, f.w, f.d);
+        if (!beside(bands.get(o.w.id)!, r, COLLIDE_M)) continue;
+        const v = pushOut(r, bands.get(o.w.id)!, c, u);
         if (v) { t += v[0] * u[0] + v[1] * u[1]; moved = true; }
       }
       if (!moved) break;
@@ -292,12 +301,10 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
     let corner: number | null = null;
     const r = rectAt(at(t), rot, f.w, f.d);
     const [r0, r1] = proj(r, u);
-    const nd: FpModelPt = [-ax.ey * side, ax.ex * side];
     for (const o of walls) {
       if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
       const band = bands.get(o.w.id)!;
-      const [d0, d1] = proj(band, nd), [q0, q1] = proj(r, nd);
-      if (Math.min(d1, q1) - Math.max(d0, q0) < 0.05) continue; // liegt nicht neben dem Möbel
+      if (!beside(band, r, 0.05)) continue; // liegt nicht neben dem Möbel
       const [b0, b1] = proj(band, u);
       const gapR = b0 - r1, gapL = r0 - b1;
       if (gapR >= -COLLIDE_M && gapR <= SNAP_M && (corner === null || Math.abs(gapR) < Math.abs(corner))) corner = gapR;
