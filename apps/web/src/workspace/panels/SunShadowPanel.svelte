@@ -3,7 +3,6 @@
   import { onDestroy } from 'svelte';
   import PanelHeader from './PanelHeader.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import Select from '../../components/ui/Select.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import RangeSlider from '../../components/ui/RangeSlider.svelte';
   import Button from '../../components/ui/Button.svelte';
@@ -23,7 +22,6 @@
     ['Autumn', 8, 22],
     ['Winter', 11, 21]
   ];
-  const daysIn = $derived(new Date(new Date().getFullYear(), ws.sun.month + 1, 0).getDate());
   const fmtTime = (m: number) => `${String(Math.floor(m / 60) % 25).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 
   // Panel offen → Schatten aktiv
@@ -79,34 +77,15 @@
   }}
   options={[
     { value: 'shadows', label: t('Shadows') },
-    { value: 'sun', label: t('Direct sun hours') },
-    { value: 'vsc', label: t('VSC') }
+    { value: 'sun', label: t('Sun hours') },
+    { value: 'vsc', label: t('Sky') }
   ]}
 />
 {#if ws.sun.mode !== 'shadows'}<p class="desc">{t(DESCRIPTIONS[ws.sun.mode])}</p>{/if}
 
+<!-- Dok. 74 Stufe 5: Datum über die vier Jahreszeiten (21.3., 21.6., 23.9., 21.12.) statt Tag-im-Jahr-Regler bzw. Monat/Tag -->
 <div class="section">
-  {#if ws.sun.mode === 'shadows'}
-    <span class="lbl">{t('{month} {day}', { month: t(MONTHS[ws.sun.month]), day: ws.sun.day })}</span>
-    <Slider
-      value={new Date(new Date().getFullYear(), ws.sun.month, ws.sun.day).getTime() / 86400000 - new Date(new Date().getFullYear(), 0, 1).getTime() / 86400000}
-      min={0}
-      max={364}
-      step={1}
-      showInput={false}
-      oninput={(v) => {
-        const d = new Date(new Date().getFullYear(), 0, 1 + v);
-        ws.sun.month = d.getMonth();
-        ws.sun.day = d.getDate();
-      }}
-    />
-  {:else if ws.sun.mode === 'sun'}
-    <span class="lbl">{t('Date')}</span>
-    <div class="date">
-      <Select ariaLabel={t('Month')} size="small" stretch bind:value={ws.sun.month} options={MONTHS.map((m, i) => ({ value: i, label: t(m) }))} />
-      <Select ariaLabel={t('Day')} size="small" bind:value={ws.sun.day} options={Array.from({ length: daysIn }, (_, i) => ({ value: i + 1, label: String(i + 1) }))} />
-    </div>
-  {/if}
+  {#if ws.sun.mode !== 'vsc'}<span class="lbl">{t('{month} {day}', { month: t(MONTHS[ws.sun.month]), day: ws.sun.day })}</span>{/if}
   {#if ws.sun.mode !== 'vsc'}
     <div class="pills" role="group" aria-label={t('Season presets')}>
       {#each SEASONS as [label, m, d] (label)}
@@ -128,11 +107,6 @@
   <div class="section">
     <span class="lbl wert">{fmtTime(ws.sun.minutes)}</span>
     <Slider bind:value={ws.sun.minutes} min={0} max={1439} step={15} showInput={false} />
-    <div class="pills">
-      {#each [9, 12, 15, 18] as h (h)}
-        <button class="pill tabular" class:active={ws.sun.minutes === h * 60} aria-pressed={ws.sun.minutes === h * 60} onclick={() => (ws.sun.minutes = h * 60)}>{String(h).padStart(2, '0')}:00</button>
-      {/each}
-    </div>
   </div>
 {:else}
   {#if ws.sun.mode === 'sun'}
@@ -194,11 +168,6 @@
   .lbl.wert {
     color: var(--tinte);
   }
-  .date {
-    display: grid;
-    grid-template-columns: 1fr 4.5rem;
-    gap: 8px;
-  }
   .pills {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -217,10 +186,6 @@
     font-variant-numeric: tabular-nums;
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
-  .pill.tabular {
-    font-family: var(--font-family-mono);
-    font-size: 11.5px;
-  }
   .pill:hover {
     color: var(--tinte);
   }
@@ -229,9 +194,6 @@
     color: var(--tinte);
     font-weight: 600;
     box-shadow: 0 0 0 1px var(--v-500);
-  }
-  .pill.tabular.active {
-    font-weight: 500;
   }
   .pill:focus-visible {
     outline: 2px solid var(--v-500);

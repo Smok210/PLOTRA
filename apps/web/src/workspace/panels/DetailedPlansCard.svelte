@@ -107,6 +107,8 @@
     return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
   });
   const windDir = (deg: number) => t(windCompassKey(deg));
+  /** Kurzformen für die eine Zeile „Erkannt“ (Dok. 74 Stufe 5) */
+  const lawShort = $derived(law || lawOverridden ? lawName : t('Detecting building law …'));
   const windOverridden = $derived(detailedPlans.overrides.wind !== undefined);
   /**
    * Hauptwindrichtung (Nutzer 17.11.2026: aus Daten): zum aktuellen Ergebnis die Meldung des Servers, sonst seine Auskunft für den
@@ -122,6 +124,7 @@
     const v = { dir: windDir(w.deg), station: w.station, km: w.distanceKm, period: w.from === w.to ? `${w.from}` : `${w.from}–${w.to}` };
     return w.stations > 1 ? t('{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})', { ...v, n: w.stations }) : t('{dir} (wind rose of DWD station {station}, {km} km, {period})', v);
   });
+  const windShort = $derived(wind.kind === 'none' ? t('Off') : wind.kind === 'pending' ? '…' : windDir(wind.deg));
   /** Zweitrichtung bei zweigipfliger Windrose (z. B. Tallagen): Hinweis, gerechnet wird mit der Hauptrichtung */
   const windNote = $derived(wind.kind === 'station' && wind.secondaryFromDeg !== undefined ? t('The wind here also often blows {dir}. The calculation uses the main direction – you can change it.', { dir: windDir(wind.secondaryFromDeg) }) : null);
   /** Quellenvermerk des DWD unmittelbar an der Angabe (CC BY 4.0, Wortlaut vom Server) */
@@ -237,16 +240,12 @@
   </div>
 
   <!-- Erkannte Einstellungen: Landesrecht (Standort), Straßenlärm (Lärmkarte), Hauptwindrichtung (Annahme); „Ändern“ übersteuert -->
-  <div class="detected">
-    <div class="det-head">
-      <span class="det-title">{t('Detected')}</span>
-      <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
-    </div>
-    <ul class="det-list">
-      <li><span class="det-k">{t('Building law')}</span><span class="det-v" class:own={lawOverridden}>{lawText}</span></li>
-      <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseFallback}>{noiseText}</span></li>
-      <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden} use:tooltip={{ text: t('Main wind direction'), description: windAttribution || undefined, disabled: !windAttribution }}>{windText}</span></li>
-    </ul>
+  <!-- Dok. 74 Stufe 5: eine Zeile statt Kasten; die ausführlichen Herkünfte stehen im Tooltip und beim Ändern -->
+  <div class="detected-line">
+    <span class="det-sum" use:tooltip={{ text: t('Detected'), description: `${t('Building law')}: ${lawText}\n${t('Street noise')}: ${noiseText}\n${t('Main wind direction')}: ${windText}`, placement: 'top' }}>
+      <span class:own={lawOverridden}>{lawShort}</span> · <span class:own={noiseFallback}>{t('Noise')}</span> · <span class:own={windOverridden}>{t('Wind')} {windShort}</span>
+    </span>
+    <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
   </div>
   {#if lawNote}
     <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
@@ -575,26 +574,19 @@
     color: var(--tinte-2);
   }
   /* „Erkannt“ wie `.br-erkannt`: Salbei hell, Radius 8, Name links gedämpft, Wert rechts; von Hand gesetzte Werte 600 */
-  .detected {
+  .detected-line {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px 14px;
-    border-radius: var(--r-kasten);
-    background: var(--salbei-2);
-    font-size: var(--fs-wert);
-  }
-  .det-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
     gap: 8px;
-    margin-bottom: 2px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
-  .det-title {
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    color: var(--tinte);
+  .det-sum {
+    flex: 1;
+    min-width: 0;
+  }
+  .det-sum .own {
+    color: var(--v-500);
   }
   /* Die erkannten Werte sind Sätze, keine Zahlen: Name als kleine gedämpfte Zeile, Satz darunter in voller Breite
      (nebeneinander bliebe dem Satz im 252-px-Panel nur eine schmale Spalte mit 4–5 Umbrüchen) */
@@ -604,31 +596,6 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-  }
-  .det-list li {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding-block: 5px;
-  }
-  .det-list li + li {
-    border-top: 1px solid color-mix(in srgb, var(--linie) 70%, transparent);
-  }
-  .det-k,
-  .det-v {
-    line-height: 1.4;
-  }
-  .det-k {
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
-  }
-  .det-v {
-    min-width: 0;
-    font-weight: 500;
-    color: var(--tinte);
-  }
-  .det-v.own {
-    font-weight: 600;
   }
   .env {
     display: grid;

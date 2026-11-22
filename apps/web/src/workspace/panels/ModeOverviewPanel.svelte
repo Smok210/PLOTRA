@@ -158,7 +158,6 @@
       </section>
     {/if}
   {/each}
-  <p class="foot-note">{t('Overview for this work mode. All figures stay available under "Key figures" and in the step "Location".')}</p>
 </div>
 
 <style>
@@ -255,15 +254,10 @@
     font-size: var(--ui-fs-1);
     line-height: 1.4;
   }
-  .note,
-  .foot-note {
+  .note {
     margin: 0 0 6px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: 1.4;
-  }
-  .foot-note {
-    margin-top: 4px;
-    font-size: 11.5px;
   }
 </style>

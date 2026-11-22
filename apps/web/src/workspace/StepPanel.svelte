@@ -25,8 +25,10 @@
     contextBuildings: ContextBuildingNormalized[];
     onClose: () => void;
     onExport: () => void;
+    /** Präsentationsblätter direkt (Dok. 74 Stufe 5), nicht mehr nur über den Export-Dialog */
+    onReport?: () => void;
   }
-  let { contextBuildings, onClose, onExport }: Props = $props();
+  let { contextBuildings, onClose, onExport, onReport }: Props = $props();
   const ws = getWorkspace();
 
   type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
@@ -59,13 +61,15 @@
         : [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
     // rechte Spalte in Auswerten je Modus: Entwicklung/Städtebau zuerst eine Übersicht, Entwurf wie bisher die Kennzahlen
     review: [
-      ...(preset.review.length ? [{ key: 'overview' as Sub, icon: 'chart', label: t('Overview') }] : []),
+      // Übersicht des Arbeitsmodus steht seit Dok. 74 Stufe 5 oben in „Kennzahlen“ (kein eigener Reiter mehr)
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       // kurze Namen, damit vier Reiter in die 300 px passen (vorher „KI-R…“ abgeschnitten, Dok. 74 §8)
       { key: 'sun', icon: 'sun', label: t('Sun') },
       { key: 'render', icon: 'image', label: t('Images') }
     ]
   });
+  /** Modus-Kennwerte oben in „Kennzahlen“: ohne die Abschnitte, die die Kennzahlen selbst zeigen (Fläche, Grundstück) */
+  const overviewSections = $derived(preset.review.filter((s) => s !== 'yield' && s !== 'ratios'));
   const subStore = persisted<Record<string, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
   const subs = $derived(SUBS[ws.step]);
   /** gemerkter Reiter je Schritt; in Auswerten je Modus (die Übersicht steht nur in Entwicklung und Städtebau vorn) */
@@ -122,7 +126,8 @@
   {/if}
 
   <div class="body hk-scroll">
-    {#if sub === 'overview'}<ModeOverviewPanel sections={preset.review} />
+    {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
+    {#if sub === 'overview'}
     {:else if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
     {:else if sub === 'analysis'}<LocationControls />
@@ -136,10 +141,10 @@
   {#if ws.step === 'review'}
     <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
     <footer class="foot">
-      <span class="spacer"></span>
-      <!-- Hauptknopf der Ansicht ist Exportieren – außer der Teilschritt hat einen eigenen (Sonne, Varianten,
-           Rendering, Tabelle mit „Wohnungsmix optimieren“): dann bleibt es bei einem violetten Knopf je Ansicht -->
-      <Button variant={sub === 'figures' && $statisticsView === 'charts' ? 'primary' : 'secondary'} size="small" icon="download" onclick={onExport}>{t('Export')}</Button>
+      <!-- Dok. 74 Stufe 5: „Bericht“ öffnet die Präsentationsblätter direkt, „Dateien“ den Export (CAD, Tabellen, Bild).
+           Hauptknopf ist der Bericht – außer der Teilschritt hat einen eigenen (Sonne, Bilder, Tabelle mit „Mix optimieren“) -->
+      <Button variant={sub === 'figures' && $statisticsView === 'charts' ? 'primary' : 'secondary'} size="small" icon="print" onclick={() => onReport?.()}>{t('Report')}</Button>
+      <Button variant="secondary" size="small" icon="download" onclick={onExport}>{t('Files')}</Button>
     </footer>
   {/if}
 </aside>
@@ -313,9 +318,6 @@
   /* passen beide Handlungen nicht in eine Zeile, steht jede in voller Breite */
   .foot > :global(.btn) {
     flex: 1 1 auto;
-  }
-  .foot > .spacer {
-    flex: 0 0 0;
   }
   .body {
     flex: 1;

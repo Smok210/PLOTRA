@@ -43,34 +43,31 @@
     /** "Include context" applies */
     context?: boolean;
   }
+  // Dok. 74 Stufe 5: Präsentationsblätter haben in Auswerten einen eigenen Knopf („Bericht“); der Kurzbericht entfällt.
+  // DXF liefert Lageplan und Grundrisse zusammen, die Listen kommen als zwei CSV in einem Schritt – sieben statt elf Formate.
   const GROUPS: { title: string; icon: string; formats: Fmt[] }[] = [
     {
-      title: 'Present',
-      icon: 'layout',
+      title: 'Image and 3D',
+      icon: 'image',
       formats: [
-        // Berichtsvorlage des Projektmodus (Dok. 61 §5.4): „Grundstücksexposé – Übersicht, Lage, Eignung, Bebauung, Kennzahlen“
-        { id: 'sheets', title: 'Presentation sheets', ext: 'PDF', desc: '', descText: () => exportSubtitle(reportTemplate(ws.project?.effectiveMode)), icon: 'layout' },
         { id: 'png', title: 'Image', ext: 'PNG', desc: 'Image of the 3D view as shown on screen.', icon: 'image', context: true },
-        { id: 'pdf', title: 'Short report', ext: 'PDF', desc: 'One-page report with a 3D snapshot and key statistics.', icon: 'file', context: true }
+        { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with buildings on separate layers, georeferenced.', icon: 'cube', context: true },
+        { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true }
       ]
     },
     {
-      title: 'Continue working',
+      title: 'Plans and tables',
       icon: 'cad',
       formats: [
-        { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with buildings on separate layers, georeferenced.', icon: 'cube', context: true },
-        { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true },
-        { id: 'dxf-site', title: 'Site plan', ext: 'DXF', desc: 'For CAD: plot, zones, buildings with floors, parking and trees on layers, in metres.', icon: 'cad', context: true },
-        { id: 'dxf-plans', title: 'Floor plans', ext: 'DXF', desc: 'For CAD: outline, apartments, rooms and cores of all floors on layers.', icon: 'step-plans' },
+        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees; floor plans of all floors as a second file. Layers, in metres.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
         { id: 'excel', title: 'Key figures', ext: 'XLSX', desc: '.xlsx with scenario statistics: areas, ratios, units and parking.', icon: 'table' },
-        { id: 'csv-buildings', title: 'Building list', ext: 'CSV', desc: 'One row per building: floors, areas, apartments.', icon: 'list' },
-        { id: 'csv-units', title: 'Apartment list', ext: 'CSV', desc: 'One row per apartment: building, floor, type, areas.', icon: 'units' }
+        { id: 'csv-buildings', title: 'Building and apartment lists', ext: 'CSV', desc: 'Two files: one row per building, one row per apartment.', icon: 'list' }
       ]
     }
   ];
   const FORMATS = GROUPS.flatMap((g) => g.formats);
-  let format = $state<Format>('sheets');
+  let format = $state<Format>('png');
   let includeContext = $state(false);
   let busy = $state(false);
   const fmt = $derived(FORMATS.find((f) => f.id === format)!);
@@ -136,6 +133,8 @@
         downloadBlob(text(exportOBJ(view, includeContext), 'text/plain'), `${base}.obj`);
       } else if (format === 'dxf-site') {
         downloadBlob(text(sitePlanDXF(planModel(), { context: includeContext }), 'application/dxf'), `${base}-${safeName(t('Site plan'))}.dxf`);
+        // Grundrisse als zweite Datei, sobald ein Haus Wohnungen hat
+        if (planBuilding) downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
       } else if (format === 'svg-site') {
         downloadBlob(text(sitePlanSVG(planModel(), { standalone: true, title: `${ws.project?.name ?? ''} – ${t('Site plan')}` }), 'image/svg+xml'), `${base}-${safeName(t('Site plan'))}.svg`);
       } else if (format === 'dxf-plans') {
@@ -143,6 +142,7 @@
         downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
       } else if (format === 'csv-buildings') {
         downloadBlob(text(buildingsCSV(ws.stats, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Buildings'))}.csv`);
+        if (detailed.length) downloadBlob(text(unitsCSV(ws.objects, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Apartments'))}.csv`);
       } else if (format === 'csv-units') {
         downloadBlob(text(unitsCSV(ws.objects, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Apartments'))}.csv`);
       } else if (format === 'excel') {
@@ -168,7 +168,7 @@
   }
 </script>
 
-<Modal bind:open title={t('Export')} description={t('Finished sheets for presenting, or files to continue working in other programs.')} width="44rem">
+<Modal bind:open title={t('Export')} description={t('Files to continue working in other programs. Presentation sheets: “Report” in the Review step.')} width="44rem">
   <div class="groups" role="radiogroup" aria-label={t('Export format')}>
     {#each GROUPS as g (g.title)}
       <section>
