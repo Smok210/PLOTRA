@@ -227,7 +227,10 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   // am meisten überdeckt, setzt sich in ihr fort); übrige Räume gehen in der Fläche auf, die sie am meisten überdecken (verbunden)
   const ov = new Map<string, Map<Face, number>>();
   const pairs: { id: string; f: Face; a: number }[] = [];
-  for (const r of unitInvolved) {
+  // Räume ohne Wohnung (Treppenhaus, Podest) nur für die Nachfolge: ändert die Operation ihre Fläche (Kernwand verschoben, 22.11.),
+  // setzen sie sich in ihrer Fläche fort – die wird kein neuer Raum einer Wohnung und kein Nachfolger eines Wohnraums
+  const commonInvolved = involved.filter((r) => !r.unitId);
+  for (const r of [...unitInvolved, ...commonInvolved]) {
     const f0 = faceOf0.get(r.id)!;
     const m = new Map<Face, number>();
     for (const f of changedF1) { const a = overlap(f0, f); if (a > 1e-4) { m.set(f, a); if (a >= 0.05) pairs.push({ id: r.id, f, a }); } }
@@ -258,6 +261,8 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
     succ.set(p.id, p.f);
     roomOfFace.set(p.f, p.id);
   }
+  const common = new Map<Face, string>();
+  for (const r of commonInvolved) { const f = succ.get(r.id); if (f) { common.set(f, r.id); roomOfFace.delete(f); } }
   const roomById = new Map(part.rooms.map((r) => [r.id, r]));
   const merged: GraphEditResult['merged'] = [];
   const swapped = new Set<string>();
@@ -285,7 +290,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   const newFaces: { f: Face; from: string; id: string }[] = [];
   let k = 0;
   for (const f of changedF1) {
-    if (roomOfFace.has(f)) continue;
+    if (roomOfFace.has(f) || common.has(f)) continue;
     let src: string | null = null, sa = 0;
     for (const r of unitInvolved) { const a = ov.get(r.id)!.get(f) ?? 0; if (a > sa) { sa = a; src = r.id; } }
     if (!src || sa < 0.05) continue;
@@ -393,6 +398,18 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
     const at = keepAt ? r.at : rp(faceSeed(g.f));
     return { ...r, at, areaM2: r3(g.area), wallIds: g.f.wallIds.filter((id) => part.walls.some((w) => w.id === id)) };
   });
+  // Räume ohne Wohnung: Schildpunkt in ihrer neuen Fläche; die Fläche ändert sich um die Änderung der Graphfläche (das Podest des
+  // Generators ist nur ein Teil des Treppenhauses)
+  if (common.size) {
+    const byId = new Map([...common].map(([f, id]) => [id, f] as const));
+    const faceArea = (f: Face): number => areaB(ringB(part.frame, minusLinings(part, f).ring));
+    part.rooms = part.rooms.map((r) => {
+      const f = byId.get(r.id), f0 = faceOf0.get(r.id);
+      if (!f || !f0) return r;
+      const at = faceContains(f, r.at as Pt) ? r.at : rp(faceSeed(f));
+      return { ...r, at, areaM2: r3(Math.max(0, r.areaM2 + faceArea(f) - faceArea(f0))), wallIds: f.wallIds.filter((id) => part.walls.some((w) => w.id === id)) };
+    });
+  }
   for (const nf of newFaces) {
     const src = roomById.get(nf.from)!;
     const g = geo.get(nf.id)!;

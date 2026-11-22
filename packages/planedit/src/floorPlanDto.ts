@@ -137,6 +137,11 @@ export interface FpModel {
   rooms: FpModelRoom[];
   /** Vorsatzschalen (nur zurückgedrehte Pläne der Stufen 1 und 2) */
   linings?: FpModelLining[];
+  /**
+   * Sperrflächen im Modellrahmen: Treppenlauf, Podest, Aufzug und Schächte der Variante (`cores`, `shafts`). Nicht vom Generator
+   * geliefert, sondern beim Lesen abgeleitet (parseFpModel); eine verschobene Kernwand rutscht nie hinein (planWall.ts wallMoveRange).
+   */
+  keepOut?: FpModelPt[][];
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -177,6 +182,7 @@ function okModel(m: unknown): m is FpModel {
   if (!lists.every(([l, ok]) => Array.isArray(l) && l.every(ok))) return false;
   if (m.openings !== undefined && !(Array.isArray(m.openings) && m.openings.every(okOpening))) return false;
   if (m.linings !== undefined && !(Array.isArray(m.linings) && m.linings.every(okLining))) return false;
+  if (m.keepOut !== undefined && !(Array.isArray(m.keepOut) && m.keepOut.every((q) => Array.isArray(q) && q.every(isMPt)))) return false;
   // Verweise: Türen/Fenster auf bekannte Wände, Räume auf bekannte Wände
   const walls = new Set((m.walls as FpModelWall[]).map((w) => w.id));
   return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && ((m.openings ?? []) as FpModelOpening[]).every((o) => walls.has(o.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));
@@ -190,22 +196,62 @@ const legacyGallery = (w: FpModelWall): boolean => w.kind === 'bruestung' && w.f
 /** normalisierte Fassung je Modell (gleiche Eingabe → dasselbe Ergebnis, Verweise bleiben stabil) */
 const normalized = new WeakMap<object, FpModel[]>();
 
+/** gebäudelokal → Modellrahmen (Umkehrung von fpModelToBuilding; wie planWall.ts toLocal) */
+function buildingToModel(frame: FpModel['frame'], p: PtM): FpModelPt {
+  const s = 1 / 100;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  const det = ux * vy - uy * vx || 1;
+  const dx = p.x - frame.o.x, dy = p.y - frame.o.y;
+  return [(dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det];
+}
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+
+/**
+ * Sperrflächen eines Teilstücks (Treppenlauf, Podest, Aufzug, Schächte) im Modellrahmen: nur Flächen, die den Bereich seiner Wände
+ * berühren (an einer Gebäudefuge liegt der Kern des anderen Teilstücks außerhalb). Zurückgedrehte Pläne (Stufen 1–3) nicht: ihr
+ * Modellrahmen bildet die gebäudelokalen Flächen nicht ab (sie sind im Editor ohnehin gesperrt).
+ */
+function keepOutOf(p: FpModel, v: Partial<Pick<FpVariant, 'cores' | 'shafts'>>): FpModelPt[][] {
+  if (p.skew?.rectified) return [];
+  const polys: PtM[][] = [];
+  for (const c of Array.isArray(v.cores) ? v.cores : []) for (const q of [c?.stair, c?.landing, c?.lift]) if (Array.isArray(q)) polys.push(q);
+  for (const q of Array.isArray(v.shafts) ? v.shafts : []) if (Array.isArray(q)) polys.push(q);
+  if (!polys.length || !p.walls.length) return [];
+  const xs = p.walls.flatMap((w) => [w.a[0], w.b[0]]), ys = p.walls.flatMap((w) => [w.a[1], w.b[1]]);
+  const x0 = Math.min(...xs) - 0.5, x1 = Math.max(...xs) + 0.5, y0 = Math.min(...ys) - 0.5, y1 = Math.max(...ys) + 0.5;
+  const out: FpModelPt[][] = [];
+  for (const q of polys) {
+    if (q.length < 3 || !q.every(isPtM)) continue;
+    const L = q.map((x) => buildingToModel(p.frame, x)).map(([x, y]) => [r4(x), r4(y)] as FpModelPt);
+    if (L.every((x) => x[0] < x0) || L.every((x) => x[0] > x1) || L.every((x) => x[1] < y0) || L.every((x) => x[1] > y1)) continue;
+    out.push(L);
+  }
+  return out;
+}
+
 /**
  * Bauteilmodell einer Variante (null: ohne Modell oder fehlerhaft – das Web zeichnet dann wie bisher aus `drawing`). Pläne aus DTO 34
  * werden beim Lesen normalisiert (Galeriewand als Außenwand, siehe legacyGallery); die gespeicherten Daten bleiben unverändert –
  * ohne solche Wände ist das Ergebnis die Eingabe selbst.
  */
-export function parseFpModel(v: Pick<FpVariant, 'model'>): FpModel[] | null {
+export function parseFpModel(v: Pick<FpVariant, 'model'> & Partial<Pick<FpVariant, 'cores' | 'shafts'>>): FpModel[] | null {
   const m = v.model;
   if (!Array.isArray(m) || !m.length) return null;
   if (!m.every(okModel)) return null;
   const parts = m as FpModel[];
-  if (!parts.some((p) => p.walls.some(legacyGallery))) return parts;
   let out = normalized.get(parts);
-  if (!out) {
-    out = parts.map((p) => (p.walls.some(legacyGallery) ? { ...p, walls: p.walls.map((w) => (legacyGallery(w) ? { ...w, kind: 'aussen' as const } : w)) } : p));
-    normalized.set(parts, out);
-  }
+  if (out) return out;
+  // Sperrflächen aus Kern und Schächten (neue Objekte – die Variante ist oft reaktiver Zustand und wird nie verändert); ohne Kern bzw.
+  // bei schon abgeleiteten Flächen (bearbeitete Fassung, applyPlanOps) bleibt das Teilstück, wie es ist
+  const keep = parts.map((p) => (p.keepOut ? [] : keepOutOf(p, v)));
+  if (!parts.some((p) => p.walls.some(legacyGallery)) && keep.every((k) => !k.length)) return parts;
+  out = parts.map((p, i) => {
+    let q = p.walls.some(legacyGallery) ? { ...p, walls: p.walls.map((w) => (legacyGallery(w) ? { ...w, kind: 'aussen' as const } : w)) } : p;
+    if (keep[i]!.length) q = { ...q, keepOut: keep[i] };
+    return q;
+  });
+  normalized.set(parts, out);
   return out;
 }
 

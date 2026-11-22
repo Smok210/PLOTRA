@@ -2156,8 +2156,8 @@
             {/if}
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
-            <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : t('Interior wall')}</span>
-            {#if sel.wall.kind === 'trenn'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
+            <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : t('Interior wall')}</span>
+            {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if sel.wall.kind === 'innen' || sel.wall.kind === 'trenn'}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
             {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}

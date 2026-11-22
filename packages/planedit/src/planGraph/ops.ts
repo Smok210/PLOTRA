@@ -15,8 +15,13 @@ import { addNode, hostOf, nodeNear, pruneNodes, wallAxis, wallsAt, type GWall, t
 import { arrange, type ArrEdge } from './faces.js';
 
 const ON_AXIS_M = 0.002;
-/** Wandarten, die eine Operation nicht verändert (sie folgen nicht, Kettenenden gleiten auf ihnen) */
+/**
+ * Wandarten, die eine Operation nicht verändert (sie folgen nicht, Kettenenden gleiten auf ihnen). Ausnahme: eine verschobene Kette
+ * derselben Art (Kernwand, 22.11.) – dort strecken bzw. kürzen sich die angrenzenden Kernwände (lockedFor)
+ */
 export const LOCKED: ReadonlySet<GWallKind> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
+/** für eine Kette der Art `chainKind` gesperrt? */
+const lockedFor = (chainKind: GWallKind, kind: GWallKind): boolean => LOCKED.has(kind) && !(kind === 'kern' && chainKind === 'kern');
 /** kürzeste Wand (Achse), die eine Operation übrig lassen darf */
 export const MIN_WALL_M = 0.05;
 
@@ -137,6 +142,7 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
   for (const w of chain) for (const k of [w.a, w.b]) count.set(k, (count.get(k) ?? 0) + 1);
   const ref = wallAxis(g, chain[0]!);
   const dir = ref.d;
+  const kind = chain[0]!.kind;
   const shift = mul(n, delta);
   const newLineP = add(ref.A, shift);
   const fixed = new Set<string>();
@@ -174,13 +180,14 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
       const hx = wallAxis(g, host);
       const l = onSeg(hx.A, hx.B, to);
       if (l.t < -ON_AXIS_M || l.t > l.len + ON_AXIS_M) {
-        if (LOCKED.has(host.kind)) return no('range');
+        if (lockedFor(kind, host.kind)) return no('range');
         plans.push({ nid, to, extend: { wallId: host.id, end: l.t < 0 ? 'a' : 'b' } });
         continue;
       }
     }
-    // gesperrte Wand am Knoten (Kern, Außenwand): sie bleibt, das Kettenende wandert auf ihr (T-Stoß)
-    const locked = others.some((x) => LOCKED.has(x.kind));
+    // gesperrte Wand am Knoten (Kern, Außenwand): sie bleibt, das Kettenende wandert auf ihr (T-Stoß); an einer Kernkette folgen
+    // die Kernwände an den Ecken (sie strecken bzw. kürzen sich)
+    const locked = others.some((x) => lockedFor(kind, x.kind));
     // würde eine Wand am Knoten über einen Anschluss hinweg gekürzt (T-Knoten zwischen altem und neuem Ende), bleibt sie stehen und
     // das Kettenende wird ein T-Stoß auf ihr
     const passes = others.some((x) => {
@@ -203,7 +210,7 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
     const onCross = cross_.find((l) => !l.through && dot(l.d, toward) > 0.5 && wallAxis(g, l.w).len > dist(node.p, to) + MIN_WALL_M)
       ?? cross_.find((l) => l.through);
     if (onCross) { plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' } }); continue; }
-    const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !LOCKED.has(l.w.kind));
+    const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !lockedFor(kind, l.w.kind));
     if (!ext) return no('range');
     plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, extend: { wallId: ext.w.id, end: ext.w.a === nid ? 'a' : 'b' } });
   }
