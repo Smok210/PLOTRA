@@ -167,11 +167,18 @@ export class WorkspaceStore {
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
   colorBy = $state<ColorBy>('none');
+  /**
+   * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
+   * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
+   */
+  showFacade = $state<boolean>(storage.get('showFacade', true));
+  setShowFacade(v: boolean) {
+    this.showFacade = v;
+    storage.set('showFacade', v);
+  }
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
-  /** Fassade aus dem Grundriss im 3D (Fenster, Türen, Balkone der berechneten bzw. bearbeiteten Grundrisse) */
-  showFacades = $state(false);
-  /** Gebäude, deren Fassade gerade aus einem Grundriss gezeigt wird (Hinweis in den Ansichtsoptionen) */
+  /** Gebäude mit detailliertem Grundriss (für die Darstellung „Fassade“) */
   facadeCount = $state(0);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
@@ -184,6 +191,17 @@ export class WorkspaceStore {
   setCameraFov(v: number) {
     this.cameraFov = v;
     storage.set('cameraFov', v);
+  }
+  /** Augenhöhe der Fußgängerperspektive (m) und 2-Fluchtpunkt-Perspektive */
+  eyeHeight = $state<number>(storage.get('eyeHeight', 1.6));
+  twoPoint = $state<boolean>(storage.get('twoPoint', false));
+  setEyeHeight(v: number) {
+    this.eyeHeight = v;
+    storage.set('eyeHeight', v);
+  }
+  setTwoPoint(v: boolean) {
+    this.twoPoint = v;
+    storage.set('twoPoint', v);
   }
   setShowNavHelp(v: boolean) {
     this.showNavHelp = v;
@@ -828,7 +846,7 @@ export class WorkspaceStore {
     return (blocks.length ? blocks : [null]).map((_, i, arr) => ({ buildingId: b.id, blockIndex: i, isStartGable: i === 0, isEndGable: i === arr.length - 1 }));
   }
 
-  async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>, opts: { quiet?: boolean } = {}): Promise<boolean> {
+  async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>, opts: { quiet?: boolean; onRejected?: (res: ComputeResult) => void } = {}): Promise<boolean> {
     this.computing = 'building';
     const before = this.objects;
     const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
@@ -855,6 +873,7 @@ export class WorkspaceStore {
       preview.settle(before, res);
       if (!res.success) {
         if (!opts.quiet) notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
+        opts.onRejected?.(res);
         return false;
       }
       // eigene Umwelt-Korrekturen je Fassadenseite (Panel „Umwelt“) bleiben bei gleicher Blockzahl erhalten
@@ -883,6 +902,42 @@ export class WorkspaceStore {
     if (!ok && this.objects.some((o) => o.id === b.id))
       notify.info(t('The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.'), t('No unit division'));
     return ok;
+  }
+
+  /**
+   * Länge eines Liniengebäudes geändert (Feld „Länge“ oder Endpunkt in der Szene gezogen, Dok. 63). Detaillierte Gebäude werden über
+   * die ganze neue Länge neu geteilt. Ist die Linie dafür zu kurz, gilt die neue Länge als einfaches Volumen mit den Geschossen und
+   * Höhen des Gebäudes (wie beim Zeichnen) – vorher blieb das Gebäude mit Fehlermeldung stehen, die Vorschau zeigte aber schon den
+   * neuen Umriss über den alten Abschnitten (Nutzer 21.11.2026). Einfache Volumen werden nach der Änderung geteilt, außer die
+   * Typengrundrisse wurden ausdrücklich entfernt.
+   */
+  async resizeLine(b: BuildingObject, fp: BuildingObject['footprint']): Promise<boolean> {
+    if (this.readOnly || fp.type !== 'polyline') return false;
+    if (b.detailing.type === 'detailed') {
+      let rejected = false;
+      const ok = await this.regenerateBuilding({ ...b, footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp }, { quiet: true, onRejected: () => (rejected = true) });
+      if (ok || !rejected) return ok;
+      const blocks = b.detailing.blocks ?? [];
+      const top = blocks.length ? blocks.reduce((m, x) => (x.numberOfFloors > m.numberOfFloors ? x : m), blocks[0]!) : null;
+      const n = top?.numberOfFloors ?? 4;
+      const uses = top?.floorFunctionIds ?? [];
+      const floors = basicFloors(n).map((f, i) => ({
+        height: i === 0 ? (top?.firstFloorHeight ?? f.height) : (top?.floorHeight ?? f.height),
+        functionId: uses[i] ?? uses[uses.length - 1] ?? f.functionId
+      }));
+      this.update(b.id, (o) => {
+        const x = o as BuildingObject;
+        x.footprint = fp;
+        x.detailing = { type: 'basic', floors, niaToGfaRatio: 0.8, ...(top?.roof ? { roof: top.roof } : {}) } as BuildingObject['detailing'];
+        return x;
+      });
+      notify.info(t('The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.'), t('No unit division'));
+      return false;
+    }
+    this.update(b.id, (o) => ({ ...o, footprint: fp }) as typeof o);
+    const nb = this.objects.find((x) => x.id === b.id) as BuildingObject | undefined;
+    if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) return this.divideDrawn(nb);
+    return true;
   }
 
   /**
@@ -943,7 +998,9 @@ export class WorkspaceStore {
     const t0 = performance.now();
     void previewCompute(name, payload).then((r) => {
       local = r;
-      if (settled || !r || (!r.success && !r.plotraObjects?.length)) return;
+      // abgelehnte Ergebnisse nicht zeigen: die Engine gibt dann das eingereichte Gebäude zurück (z. B. neuer Umriss mit den alten
+      // Abschnitten, wenn eine Linie zu kurz wird) – das sah aus wie eine Teilung, die der Längenänderung nicht folgt (21.11.2026)
+      if (settled || !r || !r.success) return;
       const next = toObjects(r);
       if (!next) return;
       this.objects = next;

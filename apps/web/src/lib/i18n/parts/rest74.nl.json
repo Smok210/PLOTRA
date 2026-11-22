@@ -1,0 +1,21 @@
+{
+ "Area standard": "Oppervlaktenorm",
+ "Whether the assistant may change the project: only read, ask before each change, or make changes right away.": "Of de assistent het project mag wijzigen: alleen lezen, vóór elke wijziging vragen of direct wijzigen.",
+ "More room actions": "Meer ruimteacties",
+ "Swap, move, delete and join": "Wisselen, verplaatsen, verwijderen en samenvoegen",
+ "Flat ground, no terrain analysis": "Vlakke grond, geen terreinanalyse",
+ "Relief": "Reliëf",
+ "No state building code on file for this state yet – the Model Building Code is used.": "Nog geen bouwverordening voor deze deelstaat – de modelbouwverordening (MBO) wordt gebruikt.",
+ "Building depths and point house size: Settings › Project defaults.": "Gebouwdiepten en puntgebouwmaat: Instellingen › Projectstandaarden.",
+ "Key figures and lists": "Kengetallen en lijsten",
+ "Three sheets: key figures, one row per building, one row per apartment.": "Drie bladen: kengetallen, één rij per gebouw, één rij per woning.",
+ "For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.": "Voor CAD: situatie met perceel, zones, gebouwen, parkeren en bomen en de plattegronden van alle lagen – samen in één ZIP. Op lagen, in meters.",
+ "Building depths for generating": "Gebouwdiepten bij genereren",
+ "Slab depth": "Diepte strokenbouw",
+ "L depth": "L-diepte",
+ "U depth": "U-diepte",
+ "O depth": "O-diepte",
+ "In municipalities with more than 250,000 inhabitants Art. 6 (5a) BayBO can require 1 H next to low buildings – not modelled.": "In gemeenten met meer dan 250 000 inwoners kan art. 6 (5a) BayBO naast lage bebouwing 1 H eisen – niet gemodelleerd.",
+ "Saved": "Opgeslagen",
+ "Point house size": "Puntgebouwmaat"
+}

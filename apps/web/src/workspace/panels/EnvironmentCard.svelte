@@ -166,24 +166,7 @@
     <p class="warn"><Icon name="alert" size={13} />{t('The building has changed – load the environmental data again.')}</p>
   {/if}
 
-  <div class="opt">
-    <span>{t('Facade colours')}</span>
-    <SegmentedControl
-      value={environmentData.bandMode}
-      label={t('Facade colours')}
-      options={[
-        { value: 'off', label: t('Off') },
-        { value: 'noise', label: t('Noise') },
-        { value: 'sun', label: t('Sun') }
-      ]}
-      onchange={(v: BandMode) => environmentData.setBandMode(v)}
-    />
-  </div>
-  {#if bandLegendModel}
-    <!-- Legende an der Stelle, wo die Fassadenfarben eingeschaltet werden (dieselbe wie in der Ansicht) -->
-    <div class="band-legend"><Legend legend={bandLegendModel} compact /></div>
-  {/if}
-
+  <!-- Fassadenfarben (Lärm, Sonne) schaltet man jetzt in der Ansichtsleiste › Darstellung; die Legende steht in der Szene -->
   <ul class="sections">
     {#each sections as s (s.i)}
       <li>

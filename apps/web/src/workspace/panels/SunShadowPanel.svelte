@@ -109,13 +109,7 @@
     <Slider bind:value={ws.sun.minutes} min={0} max={1439} step={15} showInput={false} />
   </div>
 {:else}
-  {#if ws.sun.mode === 'sun'}
-    <div class="section">
-      <span class="lbl">{t('Time range')}</span>
-      <RangeSlider label={t('Time range')} min={0} max={1440} step={30} bind:low={ws.sun.from} bind:high={ws.sun.to} ticks={[0, 360, 720, 1080, 1440]} format={(v) => String(v / 60).padStart(2, '0')} />
-      <span class="muted small wert">{fmtTime(ws.sun.from)} – {fmtTime(ws.sun.to)}</span>
-    </div>
-  {/if}
+  <!-- Sonnenstunden im Standard-Zeitraum 6–18 Uhr (Zeitraum-Regler entfällt, Dok. 74 §12) -->
   {#if res}
     <div class="section">
       <span class="lbl">{res.mode === 'sun' ? t('Filter sun hours [h]') : t('Filter VSC [%]')}</span>

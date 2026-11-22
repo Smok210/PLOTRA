@@ -68,6 +68,13 @@ const unit = (p: PtM): PtM => {
 const dot = (p: PtM, q: PtM): number => p.x * q.x + p.y * q.y;
 const mid = (p: PtM, q: PtM): PtM => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 
+/** Einheitsnormale der Strecke a–b, zur Seite von `dir` gewendet */
+function perpTowards(a: PtM, b: PtM, dir: PtM): PtM {
+  const u = unit(sub(b, a));
+  const n = { x: -u.y, y: u.x };
+  return dot(n, dir) >= 0 ? n : { x: -n.x, y: -n.y };
+}
+
 function inRing(q: PtM, r: readonly PtM[]): boolean {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
@@ -126,7 +133,9 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         if (!s) return null;
         const off = (s * w.thickness) / 2;
         const a = B(fpWallPoint(w, t - width / 2, off)), b = B(fpWallPoint(w, t + width / 2, off));
-        const n = unit(sub(B(fpWallPoint(w, t, off + s)), B(fpWallPoint(w, t, off))));
+        // senkrecht zur Wand im Gebäude: bei schiefwinkligem Rahmen (schiefe Ecken) ist die umgerechnete Querrichtung nicht senkrecht
+        // – die Bauteile würden sonst als Parallelogramme verdreht auf der Wand stehen
+        const n = perpTowards(a, b, sub(B(fpWallPoint(w, t, off + s)), B(fpWallPoint(w, t, off))));
         return { a, b, n };
       };
       for (const w of md.walls) {
@@ -153,9 +162,8 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         // Rückkante (offset quer zur Wandachse); die Tiefe zeigt in Richtung des Versatzes, sonst nach außen
         const s = Math.abs(bc.offset) > 1e-3 ? Math.sign(bc.offset) : sideOf(w, bc.t) || 1;
         const back0 = B(fpWallPoint(w, bc.t - bc.width / 2, bc.offset)), back1 = B(fpWallPoint(w, bc.t + bc.width / 2, bc.offset));
-        const front0 = B(fpWallPoint(w, bc.t - bc.width / 2, bc.offset + s * bc.depth)), front1 = B(fpWallPoint(w, bc.t + bc.width / 2, bc.offset + s * bc.depth));
-        const n = unit(sub(mid(front0, front1), mid(back0, back1)));
-        freisitze.push(bc.kind === 'balcony' ? { kind: 'balcony', a: back0, b: back1, n, depth: bc.depth } : { kind: 'loggia', a: front0, b: front1, n, depth: bc.depth });
+        const n = perpTowards(back0, back1, sub(B(fpWallPoint(w, bc.t, bc.offset + s)), B(fpWallPoint(w, bc.t, bc.offset))));
+        freisitze.push(bc.kind === 'balcony' ? { kind: 'balcony', a: back0, b: back1, n, depth: bc.depth } : { kind: 'loggia', a: add(back0, n, bc.depth), b: add(back1, n, bc.depth), n, depth: bc.depth });
       }
     }
   } else {

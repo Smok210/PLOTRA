@@ -23,10 +23,13 @@ export interface TableLabels {
 }
 
 /** one row per building: floors, areas, units */
-export function buildingsCSV(stats: Pick<ScenarioStatistics, 'buildings'>, L: TableLabels): string {
+export function buildingsTable(stats: Pick<ScenarioStatistics, 'buildings'>, L: TableLabels): (string | number)[][] {
   const lines: (string | number)[][] = [[L.building, L.floors, `${L.gfa} [m²]`, `${L.nia} [m²]`, L.units]];
   stats.buildings.forEach((b, i) => lines.push([`${L.building} ${i + 1}`, b.floors, r2(b.gfa), r2(b.nia), b.units]));
-  return toCSV(lines);
+  return lines;
+}
+export function buildingsCSV(stats: Pick<ScenarioStatistics, 'buildings'>, L: TableLabels): string {
+  return toCSV(buildingsTable(stats, L));
 }
 
 export interface UnitRow {
@@ -55,8 +58,11 @@ export function unitRows(objects: PlotraObject[]): UnitRow[] {
   return rows;
 }
 
-export function unitsCSV(objects: PlotraObject[], L: TableLabels): string {
+export function unitsTable(objects: PlotraObject[], L: TableLabels): (string | number)[][] {
   const lines: (string | number)[][] = [[L.building, L.floor, L.unit, L.type, `${L.nia} [m²]`, `${L.gfa} [m²]`]];
   for (const r of unitRows(objects)) lines.push([`${L.building} ${r.building}`, r.floor === 0 ? L.groundFloor : r.floor, r.unit, L.unitType(r.type), r2(r.nia), r2(r.gfa)]);
-  return toCSV(lines);
+  return lines;
+}
+export function unitsCSV(objects: PlotraObject[], L: TableLabels): string {
+  return toCSV(unitsTable(objects, L));
 }

@@ -69,8 +69,9 @@
     { value: 'ask-for-approval', label: 'Ask for approval', desc: 'Ask before each change' },
     { value: 'accept-edits', label: 'Accept edits', desc: 'Make changes right away' }
   ];
-  let mode = $state<AgentMode>($userSettings.aiChatMode ?? 'ask-for-approval');
-  let modeMenu = $state(false);
+  // Agentenmodus steht seit Dok. 74 §12 in Einstellungen › Konto (kein Menü mehr im Eingabefeld); „Immer erlauben“ in der
+  // Freigabeanfrage setzt ihn weiterhin auf „Änderungen zulassen“
+  let mode = $derived<AgentMode>($userSettings.aiChatMode ?? 'ask-for-approval');
   let messages = $state<Msg[]>([]);
   let input = $state('');
   let streaming = $state(false);
@@ -219,28 +220,8 @@
   }
 
   function setMode(m: AgentMode) {
-    mode = m;
-    modeMenu = false;
     userSettings.update((s) => ({ ...s, aiChatMode: m }));
     userApi.updateSettings({ aiChatMode: m }).catch(() => undefined);
-  }
-
-  function onModeKey(e: KeyboardEvent) {
-    const idx = MODES.findIndex((m) => m.value === mode);
-    if (['1', '2', '3'].includes(e.key)) setMode(MODES[Number(e.key) - 1].value);
-    else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      mode = MODES[(idx + 1) % 3].value;
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      mode = MODES[(idx + 2) % 3].value;
-    } else if (e.key === 'Home') mode = MODES[0].value;
-    else if (e.key === 'End') mode = MODES[2].value;
-    else if (e.key === 'Enter') setMode(mode);
-    else if (e.key === 'Escape') {
-      e.stopPropagation();
-      modeMenu = false;
-    }
   }
 
   const md = (s: string) => marked.parse(s.replace(/</g, '&lt;'), { async: false }) as string;
@@ -331,32 +312,8 @@
       }}
     ></textarea>
     <div class="composer-bar">
-      <div class="mode" use:clickOutside={() => (modeMenu = false)}>
-        <button
-          class="mode-pill"
-          aria-label={t('Agent mode: {mode}', { mode: modeLabel })}
-          aria-haspopup="listbox"
-          aria-expanded={modeMenu}
-          use:tooltip={{ text: t('Choose whether PLOTRA Agent may change the project'), placement: 'top' }}
-          onclick={() => (modeMenu = !modeMenu)}
-          onkeydown={(e) => modeMenu && onModeKey(e)}
-        >
-          <span class="dot {mode}"></span>{modeLabel}<Icon name="chevron-down" size={12} />
-        </button>
-        {#if modeMenu}
-          <ul class="mode-menu" role="listbox" aria-label={t('Agent mode')} tabindex="-1" onkeydown={onModeKey}>
-            {#each MODES as m, i (m.value)}
-              <li role="option" aria-selected={mode === m.value}>
-                <button class:active={mode === m.value} onclick={() => setMode(m.value)}>
-                  <span class="dot {m.value}"></span>
-                  <span><strong>{t(m.label)}</strong><br /><span class="muted">{t(m.desc)}</span></span>
-                  <kbd>{i + 1}</kbd>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
+      <!-- Modus nur als leise Anzeige; ändern in Einstellungen › Konto -->
+      <a class="mode-pill" href="/settings/account" use:tooltip={{ text: t('Choose whether PLOTRA Agent may change the project'), description: t('Settings'), placement: 'top' }}><span class="dot {mode}"></span>{modeLabel}</a>
       <span class="count muted">{input.length > 1800 ? `${input.length}/2000` : ''}</span>
       {#if streaming}
         <IconButton icon="stop" label={t('Stop the answer')} variant="secondary" size="small" placement="top" onclick={() => abort?.abort()} />
@@ -730,27 +687,14 @@
     font-weight: 500;
     color: var(--tinte);
   }
-  .mode-menu button > span:nth-child(2) {
-    flex: 1;
-  }
   .mode-menu button:hover,
   .mode-menu button:focus-visible {
     background: var(--hover);
     outline: none;
   }
-  .mode-menu button.active {
-    background: var(--v-50);
-  }
   .mode-menu .muted {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-  }
-  kbd {
-    font: 500 11px var(--font-family-mono);
-    color: var(--tinte);
-    background: var(--salbei);
-    border-radius: var(--r-marke);
-    padding: 1px 6px;
   }
   .resize-handle {
     position: absolute;

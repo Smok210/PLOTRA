@@ -13,10 +13,13 @@
   import { evaluationApi } from '../../lib/api/endpoints';
   import { t, tServer } from '../../lib/i18n/index.svelte';
   import { variantName } from '../../lib/workspace/variants';
-  import { downloadBlob, downloadDataUrl, exportOBJ, safeName, statisticsCSV } from '../../lib/scene/exporters';
+  import { downloadBlob, downloadDataUrl, exportOBJ, safeName } from '../../lib/scene/exporters';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
-  import { buildingsCSV, unitsCSV, type TableLabels } from '../../lib/export/tables';
+  import { buildingsTable, unitsTable, type TableLabels } from '../../lib/export/tables';
+  import { xlsxWorkbook } from '../../lib/export/xlsx';
+  import { makeZip } from '../../lib/export/zip';
+  import { statisticsTable } from '../../lib/scene/exporters';
   import { unitFloors } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -44,7 +47,8 @@
     context?: boolean;
   }
   // Dok. 74 Stufe 5: Präsentationsblätter haben in Auswerten einen eigenen Knopf („Bericht“); der Kurzbericht entfällt.
-  // DXF liefert Lageplan und Grundrisse zusammen, die Listen kommen als zwei CSV in einem Schritt – sieben statt elf Formate.
+  // DXF liefert Lageplan und Grundrisse als ein ZIP, die XLSX enthält Kennzahlen, Gebäude- und Wohnungsliste als drei
+  // Blätter (im Browser erzeugt) – sechs statt elf Formate (Dok. 74 §12).
   const GROUPS: { title: string; icon: string; formats: Fmt[] }[] = [
     {
       title: 'Image and 3D',
@@ -59,10 +63,9 @@
       title: 'Plans and tables',
       icon: 'cad',
       formats: [
-        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees; floor plans of all floors as a second file. Layers, in metres.', icon: 'cad', context: true },
+        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
-        { id: 'excel', title: 'Key figures', ext: 'XLSX', desc: '.xlsx with scenario statistics: areas, ratios, units and parking.', icon: 'table' },
-        { id: 'csv-buildings', title: 'Building and apartment lists', ext: 'CSV', desc: 'Two files: one row per building, one row per apartment.', icon: 'list' }
+        { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Three sheets: key figures, one row per building, one row per apartment.', icon: 'table' }
       ]
     }
   ];
@@ -132,26 +135,24 @@
         if (!view) throw new Error(t('Scene not ready'));
         downloadBlob(text(exportOBJ(view, includeContext), 'text/plain'), `${base}.obj`);
       } else if (format === 'dxf-site') {
-        downloadBlob(text(sitePlanDXF(planModel(), { context: includeContext }), 'application/dxf'), `${base}-${safeName(t('Site plan'))}.dxf`);
-        // Grundrisse als zweite Datei, sobald ein Haus Wohnungen hat
-        if (planBuilding) downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
+        const site = { name: `${base}-${safeName(t('Site plan'))}.dxf`, data: sitePlanDXF(planModel(), { context: includeContext }) };
+        // Grundrisse aller Häuser mit Wohnungen dazu: dann ein ZIP, sonst nur der Lageplan
+        const plans = detailed.map((b) => ({ name: `${base}-${safeName(objectLabel(b))}-${safeName(t('Floor plans'))}.dxf`, data: floorPlanDXF(b, 'all', (s) => t(s)) }));
+        if (plans.length) downloadBlob(new Blob([makeZip([site, ...plans]) as BlobPart], { type: 'application/zip' }), `${base}-DXF.zip`);
+        else downloadBlob(text(site.data, 'application/dxf'), site.name);
       } else if (format === 'svg-site') {
         downloadBlob(text(sitePlanSVG(planModel(), { standalone: true, title: `${ws.project?.name ?? ''} – ${t('Site plan')}` }), 'image/svg+xml'), `${base}-${safeName(t('Site plan'))}.svg`);
       } else if (format === 'dxf-plans') {
         if (!planBuilding) throw new Error(t('Needs a building with apartments.'));
         downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
-      } else if (format === 'csv-buildings') {
-        downloadBlob(text(buildingsCSV(ws.stats, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Buildings'))}.csv`);
-        if (detailed.length) downloadBlob(text(unitsCSV(ws.objects, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Apartments'))}.csv`);
-      } else if (format === 'csv-units') {
-        downloadBlob(text(unitsCSV(ws.objects, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Apartments'))}.csv`);
       } else if (format === 'excel') {
-        try {
-          downloadBlob(await evaluationApi.downloadExcel(ws.evaluationId), `${base}.xlsx`);
-        } catch {
-          // Fallback ohne XLSX-Bibliothek: CSV (öffnet in Excel)
-          downloadBlob(text(statisticsCSV(variantName(ws.evaluation?.name) || t('Scenario'), ws.stats), 'text/csv;charset=utf-8'), `${base}.csv`);
-        }
+        // im Browser erzeugt (der Server-Export liefert noch keine XLSX): drei Blätter
+        const book = xlsxWorkbook([
+          { name: t('Key figures'), rows: statisticsTable(variantName(ws.evaluation?.name) || t('Scenario'), ws.stats) },
+          { name: t('Buildings'), rows: buildingsTable(ws.stats, labels()) },
+          { name: t('Apartments'), rows: unitsTable(ws.objects, labels()) }
+        ]);
+        downloadBlob(new Blob([book as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${base}.xlsx`);
       } else if (format === 'pdf') {
         const image = view?.capturePNG(1600, 1000);
         downloadBlob(await evaluationApi.downloadPdf({ evaluationId: ws.evaluationId, image, includeContext }), `${base}.pdf`);

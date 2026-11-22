@@ -369,12 +369,7 @@
     const d = { x: (b0.x - a.x) / lineLength, y: (b0.y - a.y) / lineLength };
     const pts = [{ ...a }, { x: a.x + d.x * L, y: a.y + d.y * L }];
     const edited = { ...$state.snapshot(fp), points: pts };
-    if (det) void ws.regenerateBuilding({ ...deepClone($state.snapshot(building) as BuildingObject), footprint: edited as any }, { changedParameter: 'reference_line', editedFootprint: edited });
-    else {
-      ws.update(building.id, (o) => ({ ...o, footprint: edited }) as typeof o);
-      const nb = ws.objects.find((o) => o.id === building.id) as BuildingObject | undefined;
-      if (nb && !(nb.properties as Record<string, unknown>).plainVolume) void ws.divideDrawn(nb);
-    }
+    void ws.resizeLine(deepClone($state.snapshot(building) as BuildingObject), edited as BuildingObject['footprint']);
   }
 
   function resetSideDepths() {

@@ -124,6 +124,13 @@
     const f = ws.cameraFov;
     untrack(() => view?.setFov(f));
   });
+  $effect(() => {
+    const e = ws.eyeHeight, tp = ws.twoPoint;
+    untrack(() => {
+      view?.setEyeHeight(e);
+      view?.setTwoPoint(tp);
+    });
+  });
 
   // pedestrian view off (toolbar button, Esc) → back to the previous camera
   $effect(() => {
@@ -370,13 +377,15 @@
   const facadeCache = new Map<string, FacadeMeshes | null>();
   $effect(() => {
     if (!view) return;
-    const on = ws.showFacades && ws.viewMode === '3d';
+    const on = ws.showFacade && ws.viewMode === '3d';
     const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
-    if (on) {
-      for (const o of ws.objects) {
-        if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
-        const plans = effectivePlans(o);
-        if (!plans.length) continue;
+    let withPlans = 0;
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
+      const plans = effectivePlans(o);
+      if (!plans.length) continue;
+      withPlans++;
+      if (on) {
         const blocks = o.detailing.blocks;
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
         const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
@@ -394,7 +403,7 @@
     }
     untrack(() => {
       view?.setFacades(items);
-      ws.facadeCount = items.filter((x) => x.meshes).length;
+      ws.facadeCount = withPlans;
     });
   });
 
@@ -972,15 +981,9 @@
         pts[h.index!] = loc;
         if (closed && h.index === 0) pts[pts.length - 1] = { ...loc };
         const fp = { ...o.footprint, points: pts };
-        if (o.type === 'building' && o.detailing.type === 'detailed') {
-          await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
-        } else {
-          ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
-          // Dok. 63: ein einfaches Liniengebäude wird nach der Änderung geteilt (z. B. erst lang genug), außer der Nutzer hat die
-          // Typengrundrisse ausdrücklich entfernt
-          const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
-          if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume) void ws.divideDrawn(nb);
-        }
+        // Dok. 63: detaillierte Gebäude über die ganze Länge neu teilen (zu kurz → einfaches Volumen), einfache danach teilen
+        if (o.type === 'building') await ws.resizeLine(o as BuildingObject, fp as BuildingObject['footprint']);
+        else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
       } else {
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
@@ -1501,9 +1504,15 @@
 {#if ws.walkMode === 'placing'}
   <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>
 {/if}
-{#if ws.showNavHelp}
+<!-- Fußgänger: Tasten und Augenhöhe stehen immer da, solange man läuft (Dok. 74 Stufe 2: kein Kamera-Menü mehr) -->
+{#if ws.walkMode === 'on' || ws.showNavHelp}
   <div class="nav-help" aria-label={t('Navigation keys')}>
     {#if ws.walkMode === 'on'}
+      <label class="eye">
+        {t('Eye height')}
+        <input type="range" min="0.5" max="3" step="0.05" value={ws.eyeHeight} aria-label={t('Eye height')} oninput={(e) => ws.setEyeHeight(Number((e.currentTarget as HTMLInputElement).value))} />
+        <span class="eye-val">{formatNumber(ws.eyeHeight, 2)} m</span>
+      </label>
       <span><kbd>{t('Drag')}</kbd> {t('Look around')}</span>
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd> {t('Walk')}</span>
       <span><kbd>←</kbd><kbd>→</kbd> {t('Turn')}</span>
@@ -1520,7 +1529,11 @@
       <span><kbd>N</kbd> {t('North up')}</span>
       <span><kbd>H</kbd> {t('Home view')}</span>
     {/if}
-    <button class="nav-close" aria-label={t('Hide navigation keys')} onclick={() => ws.setShowNavHelp(false)}>×</button>
+    {#if ws.walkMode === 'on'}
+      <button class="nav-close" aria-label={t('End pedestrian view')} onclick={() => (ws.walkMode = 'off')}>×</button>
+    {:else}
+      <button class="nav-close" aria-label={t('Hide navigation keys')} onclick={() => ws.setShowNavHelp(false)}>×</button>
+    {/if}
   </div>
 {/if}
 {#if ws.showGoogle3d && ws.google3dNote}
@@ -1575,6 +1588,20 @@
   }
   .nav-help span {
     white-space: nowrap;
+  }
+  .eye {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .eye input {
+    width: 90px;
+    accent-color: var(--v-500);
+  }
+  .eye-val {
+    font: 500 11.5px/1 var(--font-family-mono);
+    color: var(--tinte);
   }
   .nav-help kbd {
     display: inline-block;

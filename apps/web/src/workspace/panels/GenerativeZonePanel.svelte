@@ -21,6 +21,8 @@
   import { centroid, footprintPolygon, pointInPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
   import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { notify } from '../../lib/stores/ui';
+  import { userSettings } from '../../lib/stores/session';
+  import { isLawDefault, setbackLawOf } from '../../lib/workspace/setbackLaw';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
@@ -97,6 +99,15 @@
     inputs.targetFloorAreaRatio = Math.max(0, +v.toFixed(2));
   }
 
+  // Abstandsregel aus dem Landesrecht des Standorts (Dok. 74 §12): solange die Werte nicht von Hand geändert sind, folgen sie dem Land
+  const setbackLaw = $derived(setbackLawOf(inputs.garageLand));
+  $effect(() => {
+    const law = setbackLaw;
+    const sr = inputs.setbackRules;
+    if (!sr || locked || !isLawDefault(sr.factor, sr.minDepth)) return;
+    if (sr.factor !== law.factor || sr.minDepth !== law.minDepth) inputs.setbackRules = { ...sr, factor: law.factor, minDepth: law.minDepth };
+  });
+
   // Abstandsflächen als eine Wahl: einhalten · an die Nachbargrenze bauen · nicht prüfen
   type SetbackMode = 'keep' | 'boundary' | 'off';
   const setbackMode = $derived<SetbackMode>(!inputs.setbackRules?.enabled ? 'off' : zone.properties.boundaryBuilding ? 'boundary' : 'keep');
@@ -172,11 +183,22 @@
     inputs.parkingSolution =
       m === 'courtyard' ? ['underCourtyardParking', 'undergroundParking'] : m === 'both' ? ['groundParking', 'undergroundParking'] : m === 'surface' ? ['groundParking'] : ['undergroundParking'];
   }
+  /** Typologie-Tiefen und Punkthausgröße aus den Projektvorgaben des Kontos (Dok. 74 §12) – gelten für jede Generierung */
+  function officeDepths(): Partial<GenerateOnParcelInputs> {
+    const b = ($userSettings.projectDefaults?.blockPlanConfig ?? {}) as Record<string, unknown>;
+    const n = (k: string) => (typeof b[k] === 'number' && Number.isFinite(b[k]) ? (b[k] as number) : undefined);
+    const out: Partial<GenerateOnParcelInputs> = {};
+    for (const k of ['slabDepth', 'lDepth', 'uDepth', 'oDepth'] as const) if (n(k) !== undefined) (out as any)[k] = n(k);
+    const ph = n('pointHouseSize');
+    if (ph === 16 || ph === 17 || ph === 18) (out as any).pointHouseVariant = `pointHouse${ph}m`;
+    return out;
+  }
+
   async function generate() {
     // Abstandsflächen may reach the street middle: classify the zone edges from the cadastral parcels first
     const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     // the parking mode shown decides (saved inputs from before planned parking have no flag)
-    const snap = { ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard' };
+    const snap = { ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths() };
     await ws.generateOnParcel(z, snap, presetTag);
   }
 
@@ -305,9 +327,11 @@
       {#if setbackMode !== 'off'}
         <div class="rule-chip">
           <Icon name="check" size={14} />
-          <span>{formatNumber(inputs.setbackRules!.factor, 2)} H · {t('min.')} {formatNumber(inputs.setbackRules!.minDepth, 1)} m{ws.setbackProjections ? ` · ${t('Leave projections out')}` : ''}</span>
+          <span>{isLawDefault(inputs.setbackRules!.factor, inputs.setbackRules!.minDepth) ? `${setbackLaw.law} · ` : ''}{formatNumber(inputs.setbackRules!.factor, 2)} H · {t('min.')} {formatNumber(inputs.setbackRules!.minDepth, 1)} m{ws.setbackProjections ? ` · ${t('Leave projections out')}` : ''}</span>
           <button type="button" class="text-link" aria-expanded={showSetbackRule} onclick={() => (showSetbackRule = !showSetbackRule)}>{showSetbackRule ? t('Done') : t('Change')}</button>
         </div>
+        {#if !setbackLaw.exact}<p class="hint">{t('No state building code on file for this state yet – the Model Building Code is used.')}</p>{/if}
+        {#if setbackLaw.note}<p class="hint">{t(setbackLaw.note)}</p>{/if}
         {#if showSetbackRule}
           <div class="grid2">
             <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>
@@ -444,24 +468,7 @@
         <span class="mini-lbl" use:tooltip={{ text: t('Stay below high-rise limit'), description: t('Top floor level at most 22 m above ground (SächsBO § 2 (4) No. 1); above it high-rise rules apply, e.g. a second structural escape route.') }}>{t('Stay below high-rise limit')}</span>
         <Toggle checked={!!inputs.stayBelowHighRise} label={t('Stay below high-rise limit')} hideLabel disabled={locked} onchange={(v) => (inputs.stayBelowHighRise = v)} />
       </div>
-      <span class="sub">{t('Depths')}</span>
-      <div class="grid2">
-        <label class="mini"><span class="ml">{lbl('Slab depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.slabDepth} /><span class="u">m</span></span></label>
-        <label class="mini"><span class="ml">{lbl('L depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.lDepth} /><span class="u">m</span></span></label>
-        <label class="mini"><span class="ml">{lbl('U depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.uDepth} /><span class="u">m</span></span></label>
-        <label class="mini"><span class="ml">{lbl('O depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.oDepth} /><span class="u">m</span></span></label>
-      </div>
-      <Select
-        ariaLabel={t('Point house size')}
-        stretch
-        size="small"
-        bind:value={inputs.pointHouseVariant}
-        options={[
-          { value: 'pointHouse16m', label: t('Point house {n} m', { n: 16 }) },
-          { value: 'pointHouse17m', label: t('Point house {n} m', { n: 17 }) },
-          { value: 'pointHouse18m', label: t('Point house {n} m', { n: 18 }) }
-        ]}
-      />
+      <p class="hint">{t('Building depths and point house size: Settings › Project defaults.')} <a class="text-link" href="/settings/project-defaults">{t('Change')}</a></p>
     </Disclosure>
   </div>
 

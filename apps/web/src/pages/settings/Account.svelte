@@ -8,7 +8,8 @@
   import ModeCards from '../../components/modes/ModeCards.svelte';
   import { DEFAULT_MODE, isWorkMode, modePreset, type WorkMode } from '../../lib/modes/presets';
   import { userApi } from '../../lib/api/endpoints';
-  import { notify } from '../../lib/stores/ui';
+  import { notify, persisted } from '../../lib/stores/ui';
+  import type { AgentMode } from '../../lib/types';
   import { formatDate } from '../../lib/util/math';
 
   type Lang = 'EN' | 'DE' | 'SV' | 'LV';
@@ -61,6 +62,19 @@
       notify.error((e as Error).message);
     }
   }
+  // Dok. 74 §12: Agentenmodus und Flächennorm hier statt im Eingabefeld des Assistenten bzw. im Panel „Kennzahlen“
+  let agentMode = $state<AgentMode>($userSettings.aiChatMode ?? 'ask-for-approval');
+  async function setAgentMode(v: AgentMode) {
+    userSettings.update((x) => ({ ...x, aiChatMode: v }));
+    try {
+      await userApi.updateSettings({ aiChatMode: v });
+      notify.success(t('Saved'));
+    } catch {
+      notify.error(t('Could not save your changes · click to retry'));
+    }
+  }
+  const statNorm = persisted<'din' | 'intl'>('statisticsNorm', 'din');
+
   async function saveConsent() {
     try {
       await userApi.updateMarketingConsent({ ...consent, newsletterOptIn: consent.addToNewsletter });
@@ -102,6 +116,28 @@
         ]}
       />
       <p class="help">{t('Names of the key figures in panels, tables and exports, independent of the interface language.')}</p>
+      <Select
+        label={t('Area standard')}
+        value={$statNorm}
+        onchange={(v) => statNorm.set(v as 'din' | 'intl')}
+        stretch
+        options={[
+          { value: 'din', label: 'DIN 277' },
+          { value: 'intl', label: 'GFA/NIA' }
+        ]}
+      />
+      <Select
+        label={t('AI assistant')}
+        bind:value={agentMode}
+        onchange={(v) => setAgentMode(v as AgentMode)}
+        stretch
+        options={[
+          { value: 'read-only', label: t('Read-only') },
+          { value: 'ask-for-approval', label: t('Ask for approval') },
+          { value: 'accept-edits', label: t('Accept edits') }
+        ]}
+      />
+      <p class="help">{t('Whether the assistant may change the project: only read, ask before each change, or make changes right away.')}</p>
     </div>
   </Card>
   <Card title={t('Work mode')}>

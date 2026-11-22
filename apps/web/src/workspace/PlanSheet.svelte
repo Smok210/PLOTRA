@@ -1851,6 +1851,8 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  /** Raum-Aktionen „…“ (tauschen, versetzen, löschen und verbinden) aufgeklappt – Dok. 74 §12 */
+  let roomMore = $state(false);
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -2182,6 +2184,9 @@
             </select>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
+            <IconButton size="small" icon="more" label={t('More room actions')} description={t('Swap, move, delete and join')} selected={roomMore} pressed={roomMore} placement="bottom" onclick={() => (roomMore = !roomMore)} />
+            {#if roomMore}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
               {@const swaps = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'swap')}
               {@const spots = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'move')}
@@ -2200,8 +2205,9 @@
                 {/each}
               </select>
             {/key}
+            {/if}
             {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={() => removeRoomSel()} />{/if}
-            {#if sel.intoOptions.length > 1}
+            {#if roomMore && sel.intoOptions.length > 1}
               {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
                 <select class="room-type" title={t('Delete room and join it with …')} aria-label={t('Delete room and join it with …')} value="" onchange={(e) => removeRoomSel(e.currentTarget.value)}>
                   <option value="" disabled>{t('Delete room and join it with …')}</option>

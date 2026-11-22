@@ -91,17 +91,7 @@
     ]}
   />
   <span class="spacer"></span>
-  <Select
-    size="small"
-    variant="quiet"
-    ariaLabel={t('Statistics terms')}
-    value={$norm}
-    onchange={(v) => norm.set(v as StatNorm)}
-    options={[
-      { value: 'din', label: 'DIN 277' },
-      { value: 'intl', label: 'GFA/NIA' }
-    ]}
-  />
+  <!-- Flächennorm DIN 277 / GFA-NIA: Einstellungen › Konto (Dok. 74 §12) -->
   {#if zones.length > 1}
     <!-- Zonenwahl nur, wenn es etwas zu wählen gibt -->
     <Select
