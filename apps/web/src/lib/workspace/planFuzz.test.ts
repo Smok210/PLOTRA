@@ -79,7 +79,14 @@ const OPS_ROOM = [...OPS_LINE, 'room.move', 'room.swap', 'room.move', 'room.swap
  * auch über Teilstücke von Wänden (roomRemoval `partial`, Nutzerbefund Cotta 20.11.); eigene Folgen
  */
 const OPS_TRIM = [...OPS_LINE, 'wall.trim', 'wall.trim', 'wall.trim', 'room.removeAny', 'room.removeAny'] as const;
-type Kind = (typeof OPS_ROOM)[number] | (typeof OPS_TRIM)[number];
+/**
+ * mit Kernwänden des Treppenhauses (Nutzerwunsch 22.11.: verschiebbar wie Trennwände, nie in Treppe, Podest oder Aufzug); eigene
+ * Folgen – die übrigen Wandgeneratoren wählen weiter nur Innen- und Trennwände, damit ihre Folgen gleich bleiben
+ */
+const OPS_CORE = [...OPS_LINE, 'wall.core', 'wall.core', 'wall.core', 'wall.core'] as const;
+/** verschiebbare Wand der bisherigen Folgen (ohne Kernwände) */
+const editableOld = (w: FpModel['walls'][number]): boolean => isEditableWall(w) && w.kind !== 'kern';
+type Kind = (typeof OPS_ROOM)[number] | (typeof OPS_TRIM)[number] | (typeof OPS_CORE)[number];
 /** angebotene Ziele, die beim Übernehmen nicht greifen (die Oberfläche böte sie an, pushGroup lehnte ab) – für die Prüfung unten */
 const roomOffered: { kind: string; ops: PlanOp[]; seq: PlanOp[] }[] = [];
 /** rechnet die Oberfläche das Teilstück über den Wandgraphen? (PlanSheet.svelte graphOk: Ausgangsfassung) – sonst keine Wandlinie */
@@ -179,7 +186,7 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
     case 'wall.move':
     case 'wall.nudge':
     case 'wall.depth': {
-      const w = pick(rnd, part.walls.filter(isEditableWall));
+      const w = pick(rnd, part.walls.filter(editableOld));
       const chain = w ? wallChain(part, w.id) : null;
       if (!w || !chain) return null;
       let delta: number;
@@ -195,7 +202,7 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
     case 'wall.line': {
       // wie PlanSheet: ganze Wandlinie, wo der Wandgraph rechnet; Versatz gefangen bzw. begrenzt wie beim Ziehen und mit den Pfeiltasten
       if (!graphOk(ctx, part)) return null;
-      const chains = part.walls.filter(isEditableWall).map((w) => wallChain(part, w.id, { line: true })).filter((c) => !!c?.line);
+      const chains = part.walls.filter(editableOld).map((w) => wallChain(part, w.id, { line: true })).filter((c) => !!c?.line);
       const chain = pick(rnd, chains);
       if (!chain) return null;
       let delta: number;
@@ -203,6 +210,17 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       else { const [lo, hi] = wallMoveRange(part, chain); delta = Math.round(Math.max(lo, Math.min(hi, range(rnd, -1, 1))) * 1000) / 1000; }
       // übernommen nur, was greift (planEditor.push lehnt sonst ab: z. B. schräger Anschluss am Linienende, der weit gleiten müsste)
       return Math.abs(delta) < 0.0005 ? null : valid(ctx, { op: 'wall.move', id: chain.ax.w.id, delta, line: true });
+    }
+    case 'wall.core': {
+      // Kernwand: wie PlanSheet ganze Linie (Wandgraph) bzw. mit Alt nur das Stück; Versatz gefangen bzw. begrenzt
+      const w = pick(rnd, part.walls.filter((x) => x.kind === 'kern' && isEditableWall(x)));
+      const line = graphOk(ctx, part) && rnd() < 0.7;
+      const chain = w ? wallChain(part, w.id, { line }) : null;
+      if (!w || !chain) return null;
+      let delta: number;
+      if (rnd() < 0.6) delta = snapWallDelta(part, chain, range(rnd, -1.5, 1.5));
+      else { const [lo, hi] = wallMoveRange(part, chain); delta = Math.round(Math.max(lo, Math.min(hi, range(rnd, -1, 1))) * 1000) / 1000; }
+      return Math.abs(delta) < 0.0005 ? null : valid(ctx, { op: 'wall.move', id: w.id, delta, ...(line ? { line } : {}) });
     }
     case 'wall.remove':
     case 'wall.clean': {
@@ -380,6 +398,14 @@ function attachedBand(res: PlanEditResult, wallId: string, delta: number, line =
   const sinTo = (w: { a: FpModelPt; b: FpModelPt }) => { const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1; return Math.max(0.2, Math.abs(((w.b[0] - w.a[0]) / l) * ch!.ax.ey - ((w.b[1] - w.a[1]) / l) * ch!.ax.ex)); };
   return ch ? ch.attached.reduce((s, a) => { const w = part.walls.find((x) => x.id === a.id); return s + (w ? w.thickness / sinTo(w) : 0); }, 0) * Math.abs(delta) * 1.5 : 0;
 }
+/** Kernwand verschoben: Streifen zwischen alter und neuer Lage (Kettenlänge samt Wandstärke × Versatz), sonst 0 */
+function coreStrip(res: PlanEditResult, wallId: string, delta: number, line = false): number {
+  const part = res.parts!.find((p) => p.walls.some((w) => w.id === wallId))!;
+  const w = part.walls.find((x) => x.id === wallId)!;
+  if (w.kind !== 'kern') return 0;
+  const ch = wallChain(part, wallId, { line });
+  return ch ? (ch.t1 - ch.t0 + w.thickness) * Math.abs(delta) : 0;
+}
 /** Knoten verschieben: Fläche, die die Trennwände am Knoten zwischen den Wohnungen überstreichen (Dreieck je Wand, fernes Ende fest) */
 function nodeSwept(res: PlanEditResult, op: Extract<PlanOp, { op: 'node.move' }>): number {
   const part = res.parts!.find((p) => p.walls.some((w) => w.id === op.id));
@@ -546,6 +572,7 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     } else if (op.op === 'wall.move') {
       // nur um die Bänder der angeschlossenen Wände, die länger bzw. kürzer werden
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
+      if (w.kind === 'kern') expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Kernwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + coreStrip(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
       if (w.kind === 'innen' && sidesMapped(before, op.id, op.line === true)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
     } else if (op.op === 'wall.remove') {
       // alle verschwundenen Wände (eine Gruppe „Raum löschen“, mitgenommene Wandreste): höchstens ihre Bänder
@@ -572,7 +599,26 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       expect(Math.abs(d), `${where} Fläche Wohnung ${ix} nach Knoten verschieben`).toBeLessThan(dist * 0.6 + nodeSwept(before, op) + recalc(ix) + 0.05);
     } else expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich bei ${op.op}`).toBeLessThan(1e-9);
   }
-  if (op.op === 'wall.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Verschieben um ${total}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + slack + 0.01);
+  // Kernwand: die Wohnungen geben den überstrichenen Streifen an das Treppenhaus ab bzw. bekommen ihn (Kettenlänge × Versatz)
+  if (op.op === 'wall.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Verschieben um ${total}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + coreStrip(before, op.id, op.delta, op.line === true) + slack + 0.01);
+  // Kernwände rutschen nie (weiter) in Treppenlauf, Podest, Aufzug oder Schacht (Sperrflächen, parseFpModel). Der Generator zeichnet
+  // die Flächen bis an die Wandachse (Laubengang): die halbe Wandstärke liegt schon in der Ausgangsfassung darin
+  const inKeepOut = (res: PlanEditResult): Map<string, number> => {
+    const out = new Map<string, number>();
+    for (const p of res.parts ?? []) {
+      for (const w of p.walls) {
+        if (w.kind !== 'kern' || !p.keepOut?.length) continue;
+        const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, ex = (w.b[0] - w.a[0]) / l, ey = (w.b[1] - w.a[1]) / l, h = w.thickness / 2;
+        const band: Ring = ([[0, -h], [l, -h], [l, h], [0, h]] as const).map(([t, o]) => [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o] as [number, number]);
+        let hit = 0;
+        for (const k of p.keepOut) hit += polygonClipping.intersection([band], [k.map((q) => [q[0], q[1]] as [number, number])]).reduce((sum, pg) => sum + Math.abs(polyArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))), 0);
+        out.set(w.id, hit);
+      }
+    }
+    return out;
+  };
+  const keep0 = inKeepOut(before);
+  for (const [id, hit] of inKeepOut(after)) expect(hit, `${where} Kernwand ${id} rutscht in eine Sperrfläche`).toBeLessThan((keep0.get(id) ?? 0) + 1e-3);
   if (op.op === 'node.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Knoten verschieben um ${total}`).toBeLessThan(Math.hypot(op.to[0] - op.p[0], op.to[1] - op.p[1]) * 0.6 + slack + 0.05);
   // Räume einer Wohnung überlappen sich nicht
   for (const u of after.variant.units) {
@@ -788,6 +834,27 @@ describe('Fuzz: Wand kürzen, Raum löschen über Wandstücke', () => {
       for (let s = 0; s < SEQS * RUNS; s++) runSequence(base, (seed0 + s * 7919) >>> 0, stats, OPS_TRIM);
       if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
       expect(stats.applied['wall.trim'] ?? 0, `${name} wall.trim`).toBeGreaterThan(0);
+    }, 240_000);
+  }
+});
+
+// Nutzerwunsch 22.11.: Kernwände des Treppenhauses verschieben (ganze Linie bzw. Stück), dazwischen alle anderen Wandoperationen;
+// Staging 848a zusätzlich mit synthetischem Kern (Treppenlauf, Podest, Aufzug): die Kernwände bleiben aus den Sperrflächen
+const rectM = (x0: number, y0: number, x1: number, y1: number): PtM[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+const CORE_FIXTURES: Record<string, () => FpVariant> = {
+  'planModel-staging-848a+kern': () => ({ ...fixture('planModel-staging-848a'), cores: [{ stair: rectM(10, 0.475, 12.5, 4.2), landing: rectM(9.75, 4.2, 14.625, 5.5), lift: rectM(12.75, 0.475, 14.625, 2.6) }] }),
+  ...Object.fromEntries(['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-gerade', 'planModel-stufe4', 'planModel-g3-block3-gebaeudefuge'].map((n) => [n, () => fixture(n)]))
+};
+describe('Fuzz: Kernwände verschieben', () => {
+  for (const [name, load] of Object.entries(CORE_FIXTURES)) {
+    it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
+      const base = deepFreeze(load());
+      danglingInBase = dangling(base);
+      const stats: Stats = { applied: {}, rejected: {}, unexpectedSkip: {} };
+      const seed0 = [...name].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261) ^ 0xc0e3;
+      for (let s = 0; s < SEQS * RUNS; s++) runSequence(base, (seed0 + s * 7919) >>> 0, stats, OPS_CORE);
+      if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
+      expect(stats.applied['wall.core'] ?? 0, `${name} wall.core`).toBeGreaterThan(0);
     }, 240_000);
   }
 });

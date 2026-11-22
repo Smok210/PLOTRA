@@ -17,8 +17,9 @@ describe('wallChain', () => {
     expect(c.ids).toEqual(['w28']);
     expect(c.attached).toEqual([{ id: 'w30', end: 'a', extendOnly: true }]);
   });
-  it('Außen-, Kern-, Brüstungs- und offene Wände sind gesperrt; Trennwände sind verschiebbar (E2c)', () => {
-    for (const w of part().walls.filter((x) => x.kind !== 'innen' && x.kind !== 'trenn')) expect(wallChain(part(), w.id), w.id).toBeNull();
+  it('Außen-, Brüstungs- und offene Wände sind gesperrt; Trenn- und (22.11.) Kernwände sind verschiebbar (E2c)', () => {
+    for (const w of part().walls.filter((x) => x.kind !== 'innen' && x.kind !== 'trenn' && x.kind !== 'kern')) expect(wallChain(part(), w.id), w.id).toBeNull();
+    for (const w of part().walls.filter((x) => x.kind === 'kern')) expect(wallChain(part(), w.id)?.ids, w.id).toContain(w.id);
     for (const w of part().walls.filter((x) => x.kind === 'trenn')) expect(wallChain(part(), w.id)?.ids, w.id).toEqual([w.id]);
   });
 });
@@ -131,7 +132,8 @@ describe('Möbel an verschobenen Wänden', () => {
 
 describe('alle Innenwände der Zeile', () => {
   const total = (v: FpVariant) => v.units.reduce((s, u) => s + u.rooms.reduce((t, r) => t + r.areaM2, 0), 0);
-  const walls = part().walls.filter((w) => wallChain(part(), w.id));
+  // Kernwände verschieben Fläche zwischen Wohnung und Treppenhaus (planKernwand.test.ts): hier nur Innen- und Trennwände
+  const walls = part().walls.filter((w) => w.kind !== 'kern' && wallChain(part(), w.id));
   it('es gibt verschiebbare Innenwände', () => expect(walls.length).toBeGreaterThan(10));
   for (const steps of [1, -1, 4, -4]) {
     it(`± Raster × ${steps}: nichts übersprungen, Gesamtfläche bleibt, Polygone ohne Nullflächen`, () => {

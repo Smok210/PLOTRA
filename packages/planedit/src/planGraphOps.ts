@@ -90,7 +90,8 @@ export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, de
   const [lo, hi] = wallMoveRange(part, chain);
   if (delta < lo - 1e-3 || delta > hi + 1e-3) return setGraphFailure('range');
   if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
-  const trenn = chain.ax.w.kind === 'trenn';
+  // Wohnungsumrisse liegen auf der Achse von Trenn- und Kernwänden: sie folgen
+  const trenn = chain.ax.w.kind === 'trenn' || chain.ax.w.kind === 'kern';
   const outline = trenn ? (u: FpUnit) => (u.polygon.length >= 3 && faceMoves(u.polygon, part.frame, chain, 0) ? shiftFace(u.polygon, part.frame, chain, 0, delta) : u.polygon) : undefined;
   const res = applyGraphEdit(part, units, (g) => moveChain(g, chain.ids, chain.n, delta), { newRoomId: `${wallId}~r`, keepRooms: true, ...(outline ? { outline } : {}) });
   // Verschieben teilt und verbindet keine Räume
@@ -103,7 +104,7 @@ export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, de
 function fixedReason(part: FpModel, wallId: string): string {
   const w = part.walls.find((x) => x.id === wallId);
   if (!w) return 'invalid';
-  if (w.kind === 'kern' || w.kind === 'schacht') return 'fixed-core';
+  if (w.kind === 'schacht') return 'fixed-core';
   if (w.kind === 'aussen' && isFirewall(part, w)) return 'fixed-firewall';
   if (w.kind === 'aussen' || w.kind === 'bruestung') return 'fixed-exterior';
   return 'range';

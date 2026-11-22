@@ -9,7 +9,8 @@ export type LockReason = 'aussen' | 'kern' | 'schacht' | 'virtuell' | 'bruestung
 /** Hinweistext je Grund (englischer Schlüssel; deutsch in i18n/parts/editor.de.json) */
 export const LOCK_TEXT: Record<LockReason, string> = {
   aussen: 'Exterior walls belong to the building shell and are fixed.',
-  kern: 'Core walls (stairwell, lift) are fixed.',
+  /** nur noch Zeichenstücke ohne Bauteil (Aufzugsschacht); Kernwände des Treppenhauses sind verschiebbar */
+  kern: 'Lift walls are fixed: the lift shaft runs through all floors.',
   schacht: 'Shaft walls are fixed: the shafts are stacked across all floors.',
   virtuell: 'Open room boundary without a wall – nothing to move here.',
   bruestung: 'Parapets belong to the facade and are fixed.',
@@ -26,7 +27,8 @@ export const LOCK_TEXT: Record<LockReason, string> = {
 
 /** Grund, warum eine Wand im Editor nicht verschiebbar ist; null = verschiebbar */
 export function wallLock(part: FpModel, w: FpModelWall): LockReason | null {
-  if (w.kind === 'aussen' || w.kind === 'kern' || w.kind === 'schacht' || w.kind === 'virtuell' || w.kind === 'bruestung') return w.kind;
+  // Kernwände (Treppenhaus) sind seit 22.11. verschiebbar wie Trennwände; Treppe, Podest und Aufzug begrenzen (wallMoveRange)
+  if (w.kind === 'aussen' || w.kind === 'schacht' || w.kind === 'virtuell' || w.kind === 'bruestung') return w.kind;
   if (!isEditableWall(w)) return 'virtuell';
   const chain = wallChain(part, w.id);
   if (!chain) return 'chain';

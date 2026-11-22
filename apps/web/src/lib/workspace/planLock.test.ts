@@ -12,11 +12,13 @@ describe('Sperrgründe im Editor (E0)', () => {
   it('feste Wandarten nennen ihre Art; verschiebbare Wände keinen Grund', () => {
     for (const w of part.walls) {
       const r = wallLock(part, w);
-      if (w.kind === 'aussen' || w.kind === 'kern' || w.kind === 'schacht' || w.kind === 'virtuell') expect(r, w.id).toBe(w.kind);
+      if (w.kind === 'aussen' || w.kind === 'schacht' || w.kind === 'virtuell') expect(r, w.id).toBe(w.kind);
       else if (wallChain(part, w.id)) expect(r === null || r === 'clear', w.id).toBe(true);
       else expect(r, w.id).toBe('chain');
     }
     expect(part.walls.some((w) => wallLock(part, w) === null)).toBe(true);
+    // Kernwände des Treppenhauses sind verschiebbar (22.11.)
+    expect(part.walls.filter((w) => w.kind === 'kern').map((w) => wallLock(part, w))).toEqual([null, null, null, null]);
   });
   it('Möbel ohne Bezugswand', () => {
     const f = part.furniture[0]!;

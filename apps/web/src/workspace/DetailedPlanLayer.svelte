@@ -105,8 +105,11 @@
             }))
         )
   );
-  /** Bearbeitungsmodus (E0): Grund, warum ein Wandstück fest ist – nach Wandart des Bauteils; Stücke ohne Bauteil sind Aufzugs-/Kernwände */
-  const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
+  /**
+   * Bearbeitungsmodus (E0): Grund, warum ein Wandstück fest ist – nach Wandart des Bauteils; Stücke ohne Bauteil sind Aufzugswände.
+   * Kernwände des Treppenhauses sind verschiebbar (22.11.) und stehen oben bei den bearbeitbaren Wänden
+   */
+  const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'schacht', 'bruestung']);
   const kindsOf = $derived(!editing ? [] : items.map(({ variant }) => new Map((parseFpModel(variant) ?? []).flatMap((p) => p.walls.map((w) => [w.id, w.kind] as const)))));
   const pieceLock = (kind: string | undefined): LockReason | undefined => (editing && kind && FIXED_KINDS.has(kind) ? (kind as LockReason) : undefined);
   const extraLock = (itemIndex: number, e: string | undefined): LockReason | undefined => (!editing ? undefined : e ? pieceLock(kindsOf[itemIndex]?.get(e)) : 'kern');

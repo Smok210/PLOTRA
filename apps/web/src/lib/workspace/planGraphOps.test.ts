@@ -261,7 +261,8 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
     return k > 0.1 ? k : 0;
   };
   for (const [name, v, skew] of [['neustadt', neustadt, false], ['haus2', haus2, false], ['staging-848a', load('planModel-staging-848a'), false], ['ecke84', ecke84, true], ['gebaeudefuge', load('planModel-g3-block3-gebaeudefuge'), true]] as const) {
-    it(`${name}: alle Innen- und Trennwände ± 2 Raster verschieben`, () => {
+    // seit 22.11. auch Kernwände (Treppenhaus): Graph und Polygonrechnung führen Räume und Wohnungsumrisse gleich nach
+    it(`${name}: alle Innen-, Trenn- und Kernwände ± 2 Raster verschieben`, () => {
       for (const w of part(v).walls.filter(isEditableWall)) {
         const c = wallChain(part(v), w.id);
         if (!c) continue;
@@ -271,7 +272,7 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
           compare(v, [{ op: 'wall.move', id: w.id, delta: d }], (p, u) => legacyMoveWall(p, u, w.id, d)?.units ?? null, `${w.id} ${d}`, skew);
         }
       }
-    });
+    }, 30000);
     it(`${name}: jede löschbare Wand löschen`, () => {
       for (const w of part(v).walls.filter((x) => legacyRemovable(part(v), x.id))) compare(v, [{ op: 'wall.remove', id: w.id }], (p, u) => legacyRemoveWall(p, u, w.id)?.units ?? null, w.id, skew);
     });

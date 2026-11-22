@@ -10,11 +10,15 @@
 // - Lage auf angeschlossenen Wänden (Türen, Fenster, Öffnungen, Möbel) bleibt im Raum stehen: wandert das Ende a, wird t nachgeführt.
 // - Räume links und rechts der Kette: Ecken auf der jeweiligen Wandfläche wandern mit; läuft eine Raumkante über das Kettenende
 //   hinaus, entsteht dort ein Versatz (zwei Ecken). Flächen werden aus den Polygonen neu berechnet.
-// Gesperrt sind Außen-, Kern- und Schachtwände und Ketten, die eine gesperrte Wand mitziehen müssten.
+// Gesperrt sind Außen- und Schachtwände, Brüstungen und Ketten, die eine gesperrte Wand mitziehen müssten.
 //
 // E2c: Wohnungstrennwände (`trenn`) lassen sich ebenso verschieben. Sie tragen keine Raumverweise; die Räume beider Wohnungen
 // an ihren Flächen und die Wohnungsumrisse (an der Achse) werden geometrisch gefunden und nachgeführt. Gesperrte Wände, an denen
-// die Kette endet (Kernwand am Treppenhaus), folgen nicht – die Kette darf nur so weit wandern, wie ihr Ende auf ihnen bleibt.
+// die Kette endet (Außenwand), folgen nicht – die Kette darf nur so weit wandern, wie ihr Ende auf ihnen bleibt.
+//
+// Kernwände (`kern`, Treppenhaus; Nutzerwunsch 22.11.) lassen sich ebenso verschieben: die angrenzenden Kernwände an den Ecken und
+// seitlich anstoßende Trenn- und Innenwände folgen, die Wohnungsumrisse (an der Achse) wie bei Trennwänden. Nach innen begrenzen
+// Treppenlauf, Podest, Aufzug und Schächte (FpModel.keepOut): die Wand rutscht nie hinein.
 
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
 import { fpModelToBuilding, type FpModel, type FpModelDoor, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto.js';
@@ -51,10 +55,15 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const isMovableWall = (w: FpModelWall): boolean => w.kind === 'innen' && w.thickness > 0;
-/** im Editor verschiebbar: Innenwände und (E2c) Wohnungstrennwände */
-export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn') && w.thickness > 0;
-/** Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest */
-const follows = (chainKind: string, w: FpModelWall): boolean => w.kind === 'innen' || w.kind === 'virtuell' || w.kind === chainKind;
+/** im Editor verschiebbar: Innenwände, (E2c) Wohnungstrennwände und (22.11.) Kernwände des Treppenhauses */
+export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0;
+/**
+ * Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest. An einer Kernwand folgen auch die
+ * Wohnungstrennwände, die von der Wohnungsseite an sie stoßen (sie strecken bzw. kürzen sich)
+ */
+const follows = (chainKind: string, w: FpModelWall): boolean => w.kind === 'innen' || w.kind === 'virtuell' || w.kind === chainKind || (chainKind === 'kern' && w.kind === 'trenn');
+/** Wandarten, die an der Seite einer Wandlinie (wallChain `line`) anstoßen dürfen */
+const sideOk = (chainKind: string, w: FpModelWall): boolean => w.kind === 'innen' || w.kind === 'virtuell' || (chainKind === 'kern' && w.kind === 'trenn');
 
 /** Wand und Kette, wie sie verschoben würden; null, wenn die Wand nicht verschiebbar ist */
 export interface WallChain {
@@ -84,7 +93,8 @@ const unitOfWall = (part: FpModel, w: FpModelWall): string | null => {
  * Kette der Wand `wallId`. `line`: ganze Wandlinie – zusätzlich über Knoten, an denen von der Seite Innenwände anstoßen (die gerade
  * Trennlinie aus mehreren Stücken: Diele/Wohnküche, Abstell/Wohnküche …); weiter nur mit genau einer gleichgerichteten Fortsetzung
  * gleicher Art und Stärke, in derselben Wohnung, nicht über eine durchlaufende Wand hinweg und nie über Trenn-, Kern- oder Außenwände
- * an der Seite. Die seitlichen Wände folgen dann als Anschlüsse (gestreckt bzw. gekürzt).
+ * an der Seite (Kernwandlinie: auch über seitlich anstoßende Trennwände). Die seitlichen Wände folgen dann als Anschlüsse (gestreckt
+ * bzw. gekürzt).
  */
 export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean } = {}): WallChain | null {
   const w = part.walls.find((x) => x.id === wallId);
@@ -118,7 +128,7 @@ export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean 
       const col = others.filter((x) => colinear(axes.get(x.id)!));
       const side = others.filter((x) => !col.includes(x));
       const o = col[0];
-      if (col.length === 1 && o && o.kind === w.kind && Math.abs(o.thickness - w.thickness) < 1e-3 && side.every((x) => x.kind === 'innen' || x.kind === 'virtuell')
+      if (col.length === 1 && o && o.kind === w.kind && Math.abs(o.thickness - w.thickness) < 1e-3 && side.every((x) => sideOk(w.kind, x))
         && !through(p, (id) => ids.has(id) || others.some((x) => x.id === id))
         && (w.kind !== 'innen' || unitOfWall(part, o) === unit)) {
         next = o;
@@ -252,6 +262,26 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     lo = Math.max(lo, Math.min(a, b));
     hi = Math.min(hi, Math.max(a, b));
   }
+  // Kernwand: nie in Treppenlauf, Podest, Aufzug oder Schacht (Sperrflächen aus der Variante, parseFpModel). Die Fläche begrenzt auf
+  // ihrer Seite wie eine Wand, nur ohne Mindestlichte: die Wandfläche darf bis an sie heran. Flächen, die schon in der Wand liegen
+  // (Podest bis zur Achse gezeichnet), sperren die Seite ganz.
+  if (chain.ax.w.kind === 'kern') {
+    const s0 = chain.t0 + LINE_M, s1 = chain.t1 - LINE_M;
+    for (const poly of part.keepOut ?? []) {
+      const os: number[] = [];
+      for (let i = 0; i < poly.length; i++) {
+        const la = local(chain.ax, poly[i]!), lb = local(chain.ax, poly[(i + 1) % poly.length]!);
+        if (la.t >= s0 && la.t <= s1) os.push(la.o);
+        for (const t of [s0, s1]) if ((la.t - t) * (lb.t - t) < 0) os.push(la.o + ((lb.o - la.o) * (t - la.t)) / (lb.t - la.t));
+      }
+      if (!os.length) continue;
+      const mn = Math.min(...os), mx = Math.max(...os);
+      // die Fläche liegt auf beiden Seiten der Wand (ungültig bzw. über die Wand hinweg gezeichnet): nicht begrenzen
+      if (mn < -th / 2 - LINE_M && mx > th / 2 + LINE_M) continue;
+      if (mn + mx > 0) hi = Math.min(hi, mn - th / 2);
+      else lo = Math.max(lo, mx + th / 2);
+    }
+  }
   // Wohnungs- und Treppenhaustüren auf Wänden am Kettenende: wandert die Kette auf die Tür zu, rückt sie auf ihrer Wand weiter
   // (planAdjust.ts), aber nur bis zur nächsten anstoßenden Wand bzw. Öffnung dahinter. Weiter darf die Kette nicht (sonst führte der
   // Zugang in einen anderen Raum; planAdjust lehnt das ab). Innentüren dürfen ausweichen bzw. den Raum wechseln und begrenzen nicht.
@@ -275,7 +305,10 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     // Seite der Tür: die ihres Raums (die Tür kann über dem Kettenende stehen – auf die anstoßende Wand geschoben, clampDoorT kennt
     // keine anstoßenden Wände; dann läge ihre Mitte schon jenseits der Kette, Fuzz 20.11.), sonst die ihrer Mitte
     const side = doorSide(part, chain, d);
-    const dir = side !== 0 ? side * Math.sign(g) : d.t > sc ? 1 : -1;
+    // Kernkette: die Türwand ist eine angrenzende Wand, die sich mitstreckt (Podest zur Wohnung an der Ecke des Treppenhauses) – die
+    // Kette nähert sich der Tür nur, wenn sie auf sie zuwandert; die Seite des Raums sagt dort nichts (er liegt jenseits des Kettenendes)
+    const stretched = chain.ax.w.kind === 'kern' && chain.attached.some((a) => a.id === host.id);
+    const dir = side !== 0 && !stretched ? side * Math.sign(g) : d.t > sc ? 1 : -1;
     // Hindernisse hinter der Tür (von der Kette aus): anstoßende Wände (außer der Kette), andere Öffnungen, Wandende mit Pfeiler
     let stop = dir > 0 ? hax.len - ACCESS_PIER_M : ACCESS_PIER_M;
     for (const o of part.walls) {
@@ -599,7 +632,7 @@ export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: 
 
   // Raumpolygone und Flächen: die Räume an den Wandflächen geometrisch (nicht über roomLeft/roomRight: eine eingefügte Wand teilt
   // die Seite einer bestehenden Wand, deren Raumverweis nur einen der beiden Räume nennt – Fuzz 18.11.: der neue Raum blieb stehen)
-  return { units: shiftUnits(part, units, chain, delta, chain.ax.w.kind === 'trenn', before), touched: [...touched] };
+  return { units: shiftUnits(part, units, chain, delta, chain.ax.w.kind === 'trenn' || chain.ax.w.kind === 'kern', before), touched: [...touched] };
 }
 
 /** Prüfer: reicht ein Polygon (Begrenzungsrechteck) in den überstrichenen Streifen samt Anschlusswänden? */
