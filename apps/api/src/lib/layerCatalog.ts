@@ -12,6 +12,7 @@ import { LEGEND_CLASSES } from './layerLegendClasses.js';
 import { STATE_NAMES, type StateCode } from './germanStates.js';
 import { BPLAN_SOURCES } from './site/bplanSources.js';
 import { MONUMENT_SERVICES } from './site/stateSources.js';
+import type { WfsSpec } from './wfsLayer.js';
 
 /** Themen der Ebenen (Reihenfolge = Reihenfolge im Panel). */
 export type LayerGroup = 'base' | 'cadastre' | 'planning' | 'value' | 'demography' | 'environment' | 'protection';
@@ -62,6 +63,8 @@ export interface CatalogLayer {
   refreshBefore?: string;
   /** nur Kartenebene, nicht Teil der Standortanalyse */
   mapOnly?: boolean;
+  /** Vektordienst: der Server holt die Objekte und zeichnet das Bild selbst (wfsLayer.ts) */
+  wfs?: WfsSpec;
 }
 
 /** Eine Zeile einer im Katalog hinterlegten Legende: Farbe wie vom Dienst gezeichnet, Text; Linie oder Fläche */
@@ -151,6 +154,8 @@ interface Def {
   bounds?: [number, number, number, number];
   /** nur Kartenebene: die Standortanalyse fragt diesen Dienst nicht ab (sie hat eigene Quellen, z. B. bplanSources) */
   mapOnly?: boolean;
+  /** Vektordienst statt Kartenbild */
+  wfs?: WfsSpec;
 }
 
 /* ---------- Legenden (Prüfung 17.11.2026) ---------- */
@@ -282,6 +287,7 @@ const GEN_LEGEND: Record<string, [string, string, 'line' | 'fill' | 'point' | 'h
   'de-uesg-bfg': [['#ff9999', 'Überschwemmungsgebiet (festgesetzt oder vorläufig gesichert)', 'hatch']],
   'be-uesg': [['#0f7fff', 'Festgesetztes Überschwemmungsgebiet', 'fill']],
   'hb-uesg': [['#131b1d', 'Überschwemmungsgebiet', 'line']],
+  'bb-uesg': [['#0070ff', 'Festgesetztes Überschwemmungsgebiet', 'fill']],
   'hh-uesg': [['#004da8', 'Überschwemmungsgebiet', 'fill'], ['#00c5ff', 'Überschwemmungsgebiet (weitere Fläche)', 'fill']],
   'he-uesg': [['#0070ff', 'Überschwemmungsgebiet HQ100', 'fill'], ['#e600a9', 'Grenze', 'line']],
   'ni-uesg': [['#9cd1ff', 'Festgesetztes Überschwemmungsgebiet', 'fill'], ['#d2efff', 'Vorläufig gesichert', 'fill']],
@@ -353,6 +359,7 @@ const EXTRA: Extra[] = [
   // Überschwemmungsgebiete
   { id: 'de-uesg-bfg', name: 'Überschwemmungsgebiete (bundesweit)', source: 'BfG / WasserBLIcK', group: 'environment', region: 'DE', base: 'https://geoportal.bafg.de/arcgis/services/INSPIRE/AM/MapServer/WMSServer', layers: 'AM.Floodplain', description: 'Festgesetzte und vorläufig gesicherte Überschwemmungsgebiete der Länder, bundesweit zusammengeführt (ohne Baden-Württemberg).', license: 'GeoNutzV', attribution: 'WasserBLIcK/BfG & zuständige Behörden der Länder' },
   { id: 'be-uesg', name: 'Überschwemmungsgebiete Berlin', source: 'SenMVKU Berlin', group: 'environment', region: 'BE', base: 'https://gdi.berlin.de/services/wms/ua_uesg', layers: 'c_ueberschwemmungsgebiete', description: 'Festgesetzte Überschwemmungsgebiete nach § 76 WHG (Umweltatlas).', license: DL_ZERO, attribution: 'Geoportal Berlin / Umweltatlas' },
+  { id: 'bb-uesg', name: 'Überschwemmungsgebiete Brandenburg', source: 'LfU Brandenburg', group: 'environment', region: 'BB', base: 'https://maps.brandenburg.de/services/wms/uesg', layers: 'Festgesetzte_Ueberschwemmungsgebiete', description: 'Festgesetzte Überschwemmungsgebiete.', license: DL_BY, attribution: 'Daten des Landesamtes für Umwelt Brandenburg' },
   { id: 'hb-uesg', name: 'Überschwemmungsgebiete Bremen', source: 'SUKW Bremen', group: 'environment', region: 'HB', base: 'https://geodienste.bremen.de/wms_ueberschwemmungsgebiete', layers: 'ueberschwemmungsgebiete_im_land_bremen', description: 'Überschwemmungsgebiete im Land Bremen.', license: 'CC BY', attribution: 'Freie Hansestadt Bremen, Die Senatorin für Umwelt, Klima und Wissenschaft' },
   { id: 'hh-uesg', name: 'Überschwemmungsgebiete Hamburg', source: 'BUKEA Hamburg', group: 'environment', region: 'HH', base: 'https://geodienste.hamburg.de/HH_WMS_UESG', layers: 'ueberschwemmungsgebiete', description: 'Festgesetzte Überschwemmungsgebiete in Hamburg.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, BUKEA' },
   { id: 'he-uesg', name: 'Überschwemmungsgebiete Hessen', source: 'HLNUG', group: 'environment', region: 'HE', base: 'https://geodienste-umwelt.hessen.de/arcgis/services/inspire/gebiete_naturbedingter_risiken/MapServer/WMSServer', layers: 'Ueberschwemmungsgebiete_HQ100_nach_HWG', description: 'Festgesetzte und vorläufig gesicherte Überschwemmungsgebiete (HQ100) nach Hessischem Wassergesetz.', license: 'CC BY 3.0 DE', attribution: '© HLNUG' },
@@ -379,6 +386,38 @@ for (const e of EXTRA) {
   if (DEF_IDS.has(e.id)) continue;
   const { base, layers, ...rest } = e;
   DEFS.push({ ...rest, url: wms(base, layers), legend: genLegend(e.id), mapOnly: true });
+}
+
+/*
+ * Vektordienste (WFS, wfsLayer.ts): der Server zeichnet die Objekte selbst in PLOTRA-Farben. Je Thema eine Farbe:
+ * Planung Violett 500 (Linie), Denkmäler Rot (Fläche), Überschwemmungsgebiete Blau (Schraffur).
+ */
+const WFS_STYLE = {
+  planning: { line: '#744dbe', fill: '#744dbe', fillOpacity: 0.12, lineM: 0.8 },
+  protection: { line: '#b3261e', fill: '#e8635a', fillOpacity: 0.35, lineM: 0.5 },
+  flood: { line: '#2b6cb0', fill: '#3b82c4', hatch: true, lineM: 0.4 },
+} as const;
+type WfsExtra = Omit<Def, 'url' | 'legend' | 'mapOnly' | 'wfs'> & { wfs: Omit<WfsSpec, 'style'>; theme: keyof typeof WFS_STYLE; label: string };
+const WFS_EXTRA: WfsExtra[] = [
+  { id: 'fr-bplan', name: 'Bebauungspläne Freiburg', source: 'Stadt Freiburg im Breisgau', group: 'planning', region: 'BW', bounds: [7.66, 47.9, 7.93, 48.07], theme: 'planning', label: 'Bebauungsplan in Kraft', description: 'Geltungsbereiche rechtskräftiger Bebauungspläne (Vektordaten).', license: DL_BY, attribution: 'Stadt Freiburg im Breisgau', wfs: { base: 'https://geoportal.freiburg.de/wfs/stpla_bplan/wfs_mapfile/geltungsbereiche', typeNames: 'ms:geltungsbereiche', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'application/json; subtype=geojson; charset=utf-8' } },
+  { id: 'fr-bplan-verf', name: 'Bebauungspläne Freiburg (im Verfahren)', source: 'Stadt Freiburg im Breisgau', group: 'planning', region: 'BW', bounds: [7.66, 47.9, 7.93, 48.07], theme: 'planning', label: 'Bebauungsplan im Verfahren', description: 'Geltungsbereiche von Bebauungsplänen im Verfahren (Vektordaten).', license: DL_BY, attribution: 'Stadt Freiburg im Breisgau', wfs: { base: 'https://geoportal.freiburg.de/wfs/stpla_bplan_verf/stpla_bplan_verf', typeNames: 'ms:bplan_verf', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'application/json; subtype=geojson; charset=utf-8' } },
+  { id: 'nue-bplan', name: 'Bebauungspläne Nürnberg', source: 'Stadt Nürnberg', group: 'planning', region: 'BY', bounds: [10.99, 49.33, 11.21, 49.54], theme: 'planning', label: 'Bebauungsplan (in Kraft / im Verfahren)', description: 'Bebauungspläne in Kraft und im Verfahren (Vektordaten).', license: 'CC BY 4.0', attribution: '© Stadt Nürnberg', wfs: { base: 'https://geoportal.nuernberg.de/server/services/Fachdaten/BISS_MP_F_V/MapServer/WFSServer', typeNames: 'BISS_MP_F_V:Bebauungsplaene_in_Kraft,BISS_MP_F_V:Bebauungsplaene_im_Verfahren', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'GEOJSON' } },
+  { id: 'lkr-r-bplan', name: 'Bebauungspläne LK Regensburg', source: 'Landkreis Regensburg', group: 'planning', region: 'BY', bounds: [11.78, 48.82, 12.42, 49.24], theme: 'planning', label: 'Bebauungsplan (wirksam)', description: 'Geltungsbereiche wirksamer Bebauungspläne im Landkreis (Vektordaten).', license: 'CC0', attribution: 'Landkreis Regensburg', wfs: { base: 'https://geoportal.landkreis-regensburg.de/arcgis/services/www/bauleitplanung/MapServer/WFSServer', typeNames: 'lkr_bauleitplanung:Bebauungsplaene_mit_Wirksamkeit_-_Geltungsbereiche', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'GEOJSON' } },
+  { id: 'lk-fd-bplan', name: 'Bebauungspläne LK Fulda', source: 'Landkreis Fulda', group: 'planning', region: 'HE', bounds: [9.43, 50.34, 10.08, 50.81], theme: 'planning', label: 'Bebauungsplan', description: 'Bebauungspläne im Landkreis Fulda (Vektordaten).', license: 'CC0', attribution: 'Landkreis Fulda', wfs: { base: 'https://gmsck09.kc-systemhaus.de/geoserver/BPLKFD/wfs', typeNames: 'BPLKFD:BP_LKFD', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'application/json' } },
+  { id: 'os-bplan', name: 'Bebauungspläne Osnabrück', source: 'Stadt Osnabrück', group: 'planning', region: 'NI', bounds: [7.95, 52.21, 8.13, 52.33], theme: 'planning', label: 'Bebauungsplan', description: 'Übersicht der Bebauungspläne (Vektordaten).', license: DL_BY, attribution: 'Stadt Osnabrück', wfs: { base: 'https://geo.osnabrueck.de/arcgis/services/Bebauungsplaene/MapServer/WFSServer', typeNames: 'Bebauungsplaene:B_Plan_Uebersicht', version: '2.0.0', crs: 'EPSG:25832', outputFormat: 'GEOJSON' } },
+];
+for (const e of WFS_EXTRA) {
+  if (DEF_IDS.has(e.id)) continue;
+  const { wfs: w, theme, label, ...rest } = e;
+  const style = WFS_STYLE[theme];
+  const sep = w.base.includes('?') ? '&' : '?';
+  DEFS.push({
+    ...rest,
+    url: `${w.base}${sep}service=WFS&request=GetCapabilities`,
+    wfs: { ...w, style },
+    legend: { from: 'catalog', classes: [{ color: style.fill, label, shape: 'hatch' in style && style.hatch ? 'hatch' : 'fill' }, { color: style.line, label: 'Umriss', shape: 'line' }], note: 'Vom Dienst als Vektordaten geholt und in PLOTRA-Farben gezeichnet.' },
+    mapOnly: true,
+  });
 }
 
 /** Upstreams hinter dem alten WMS-Proxy (/proxy/mapbox-layer/<layerId>/…) – nur noch für gespeicherte Alt-URLs. */
@@ -419,6 +458,7 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
     ...(d.minScale ? { minScale: d.minScale } : {}),
     ...(d.refreshBefore ? { refreshBefore: d.refreshBefore } : {}),
     ...(d.mapOnly ? { mapOnly: true } : {}),
+    ...(d.wfs ? { wfs: d.wfs } : {}),
   };
   });
   // Live-Luftbild von Mapbox (Kacheln im Browser) – nur mit öffentlichem Token aus der Server-Umgebung.

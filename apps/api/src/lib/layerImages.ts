@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import type { AppConfig } from '../config.js';
 import { fillServiceUrl, resolveUpstream, type CatalogLayer } from './layerCatalog.js';
+import { fetchWfsImage } from './wfsLayer.js';
 
 /** Browser-like UA: some providers (BfN) reject non-browser clients – likely why PLOTRA proxies them. */
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -37,6 +38,11 @@ export async function fetchLayerImage(
   timeoutMs = 30_000,
 ): Promise<FetchedImage | null> {
   if (cfg.offlineLayers) return null;
+  // Vektordienst: Objekte holen und selbst zeichnen (wfsLayer.ts)
+  if (layer.wfs) {
+    const buf = await fetchWfsImage(layer.wfs, bbox, width, height, UA, timeoutMs);
+    return buf ? { buffer: buf, width, height, contentType: 'image/png', requestedWidth: width } : null;
+  }
   const sizes = [1, 0.5, 0.25];
   for (const f of sizes) {
     const w = Math.max(1, Math.round(width * f));
