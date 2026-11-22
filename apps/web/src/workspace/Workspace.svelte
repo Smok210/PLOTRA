@@ -20,6 +20,7 @@
   import { plan } from '../lib/workspace/planState.svelte';
   import UploadModal from './dialogs/UploadModal.svelte';
   import ShareDialog from './dialogs/ShareDialog.svelte';
+  import BplanDialog from './dialogs/BplanDialog.svelte';
   import ProjectInfoDialog from './dialogs/ProjectInfoDialog.svelte';
   import EditProjectDialog from './dialogs/EditProjectDialog.svelte';
   import ExportDialog from './dialogs/ExportDialog.svelte';
@@ -524,6 +525,7 @@
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
 <ShortcutsModal bind:open={shortcutsOpen} />
 <ComplexDeleteDialog />
+<BplanDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
 
 <style>

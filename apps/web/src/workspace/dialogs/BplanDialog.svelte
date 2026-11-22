@@ -1,0 +1,483 @@
+<script lang="ts">
+  // Bebauungsplan-Steckbrief (Dok. 75 §3, Stufe 1): Festsetzungen je Baugebiet von Hand erfassen und bestätigen, Planunterlagen
+  // ablegen. Der Dialog arbeitet auf einem Entwurf; erst „Speichern“ schreibt (ein Datensatz je Projekt).
+  import Modal from '../../components/ui/Modal.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import IconButton from '../../components/ui/IconButton.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import TextInput from '../../components/ui/TextInput.svelte';
+  import Select from '../../components/ui/Select.svelte';
+  import Checkbox from '../../components/ui/Checkbox.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { bplan, zoneId } from '../../lib/workspace/bplan.svelte';
+  import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
+  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
+  import { parseDecimal } from '../../lib/workspace/bplanForm';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  const ws = getWorkspace();
+  const ro = $derived(ws.readOnly);
+
+  /** Formularfelder eines Baugebiets als Text (Dezimalkomma erlaubt) */
+  const NUM = ['grz', 'gr', 'gfz', 'gf', 'bmz', 'storeys', 'storeysMin', 'eavesM', 'ridgeM', 'heightM'] as const;
+  type NumKey = (typeof NUM)[number];
+  interface ZoneForm extends Omit<BplanZone, NumKey> {
+    num: Record<NumKey, string>;
+  }
+  const toForm = (z: BplanZone): ZoneForm => ({ ...z, num: Object.fromEntries(NUM.map((k) => [k, z[k] === undefined ? '' : String(z[k]).replace('.', ',')])) as Record<NumKey, string> });
+
+  let planName = $state('');
+  let stage = $state('');
+  let date = $state('');
+  let baunvo = $state('');
+  let zones = $state<ZoneForm[]>([]);
+  let files = $state<BplanFile[]>([]);
+  let activeId = $state<string | undefined>(undefined);
+  let shownId = $state<string | undefined>(undefined);
+  let errors = $state<Record<string, string>>({});
+  let uploading = $state(false);
+  let fileInput: HTMLInputElement | undefined = $state();
+
+  /** Plan laut Dienst am Grundstück (Standortanalyse): füllt Name, Stand und Datum vor */
+  const serviceHit = $derived(siteAnalysis.analysis?.planning?.hits.find((h) => !!h.status));
+  const paragraph = $derived(siteAnalysis.analysis?.planning?.hint.paragraph);
+
+  // beim Öffnen den Entwurf aus dem gespeicherten Stand füllen
+  let wasOpen = false;
+  $effect(() => {
+    const open = bplan.dialogOpen;
+    if (open && !wasOpen) {
+      const d = bplan.draft();
+      const hit = serviceHit;
+      const detail = (re: RegExp) => hit?.details.find((x) => re.test(x.key))?.value ?? '';
+      planName = d.planName ?? hit?.label ?? '';
+      stage = d.stage ?? (hit ? detail(/stand|stage|status/i) : '');
+      date = d.date ?? (hit ? detail(/datum|date|kraft/i) : '');
+      baunvo = d.baunvo ?? '';
+      zones = d.zones.map(toForm);
+      files = d.files;
+      activeId = d.activeZoneId ?? d.zones[0]?.id;
+      shownId = activeId;
+      errors = {};
+    }
+    wasOpen = open;
+  });
+
+  const shown = $derived(zones.find((z) => z.id === shownId) ?? null);
+
+  function addZone() {
+    const id = zoneId(zones.map((z) => z.id));
+    const n = zones.length + 1;
+    zones.push(toForm({ id, name: zones.length ? t('Zone {n}', { n }) : 'WA', origin: 'manual', confirmed: false, storeysKind: 'max' }));
+    shownId = id;
+    activeId ??= id;
+  }
+  function removeZone(id: string) {
+    zones = zones.filter((z) => z.id !== id);
+    if (activeId === id) activeId = zones[0]?.id;
+    if (shownId === id) shownId = zones[0]?.id;
+  }
+
+  async function pick(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const list = [...(input.files ?? [])];
+    input.value = '';
+    uploading = true;
+    try {
+      for (const f of list) {
+        if (files.length >= BPLAN_LIMITS.files) break;
+        const up = await bplan.upload(f);
+        if (up) files.push(up);
+      }
+    } finally {
+      uploading = false;
+    }
+  }
+
+  /** Grenzen wie auf dem Server (routes/bplan.ts) */
+  const RANGE: Record<NumKey, [number, number, boolean]> = {
+    grz: [0, 1, false],
+    gr: [0, 1e6, false],
+    gfz: [0, 20, false],
+    gf: [0, 1e7, false],
+    bmz: [0, 60, false],
+    storeys: [1, 80, true],
+    storeysMin: [1, 80, true],
+    eavesM: [0, 400, false],
+    ridgeM: [0, 400, false],
+    heightM: [0, 400, false],
+  };
+
+  function collect(): BplanRecord | null {
+    const errs: Record<string, string> = {};
+    const out: BplanZone[] = [];
+    for (const z of zones) {
+      const { num, ...rest } = z;
+      const zone: BplanZone = { ...rest, name: z.name.trim() };
+      if (!zone.name) errs[`${z.id}.name`] = t('Please enter a name.');
+      for (const k of NUM) {
+        delete zone[k];
+        const raw = num[k].trim();
+        if (!raw) continue;
+        const v = parseDecimal(raw);
+        const [min, max, int] = RANGE[k];
+        if (v === null || v < min || v > max || (int && !Number.isInteger(v))) errs[`${z.id}.${k}`] = int ? t('Whole number from {min} to {max}', { min, max }) : t('Number from {min} to {max}', { min, max });
+        else zone[k] = v;
+      }
+      if (zone.storeysKind !== 'range') delete zone.storeysMin;
+      else if (zone.storeysMin !== undefined && zone.storeys !== undefined && zone.storeysMin > zone.storeys) errs[`${z.id}.storeysMin`] = t('The minimum exceeds the maximum.');
+      for (const k of ['note', 'roofPitch'] as const) if (!zone[k]?.trim()) delete zone[k];
+      out.push(zone);
+    }
+    errors = errs;
+    const bad = Object.keys(errs)[0];
+    if (bad) {
+      // zum Baugebiet mit dem ersten Fehler springen
+      shownId = bad.split('.')[0];
+      return null;
+    }
+    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files };
+  }
+
+  async function save(e?: Event) {
+    e?.preventDefault();
+    const rec = collect();
+    if (!rec) return;
+    if (await bplan.save(rec)) bplan.dialogOpen = false;
+  }
+
+  const useLabel = (u: string) => u;
+  const modeLabel = (m: string) => ({ open: t('open'), closed: t('closed'), deviating: t('deviating') })[m] ?? m;
+  const kindLabel = (k: string) => ({ max: t('maximum'), mandatory: t('mandatory'), range: t('minimum and maximum') })[k] ?? k;
+  const roofLabel = (r: string) => ({ flat: t('Flat roof'), gable: t('Gable roof'), hip: t('Hip roof'), mono: t('Mono-pitch roof'), mansard: t('Mansard roof'), other: t('other') })[r] ?? r;
+  const refLabel = (r: string) => ({ terrain: t('above terrain'), street: t('above street level'), nhn: t('above sea level (NHN)'), other: t('other reference') })[r] ?? r;
+  const none = { value: '', label: '–' };
+</script>
+
+<Modal bind:open={bplan.dialogOpen} title={t('Zoning plan')} description={t('What the plan sets for the plot. The comparison in the statistics uses these values.')} width="46rem">
+  <form class="bp" onsubmit={save} novalidate>
+    {#if !serviceHit && paragraph && paragraph !== '30' && !zones.length}
+      <p class="lead">{t('No zoning plan in force was found at the plot. If one applies, enter it here.')}</p>
+    {/if}
+
+    <section class="grp">
+      <h4>{t('Plan data')}</h4>
+      <div class="plan-row">
+        <TextInput label={t('Name and number')} bind:value={planName} disabled={ro} maxlength={200} />
+        <TextInput label={t('Plan status')} bind:value={stage} disabled={ro} maxlength={120} />
+      </div>
+      <div class="plan-row narrow">
+        <TextInput label={t('Date')} bind:value={date} disabled={ro} maxlength={20} placeholder="TT.MM.JJJJ" />
+        <TextInput label={t('BauNVO version (year)')} bind:value={baunvo} disabled={ro} maxlength={20} placeholder="1990" />
+        {#if serviceHit?.link}
+          <a class="ext" href={serviceHit.link} target="_blank" rel="noopener noreferrer"><Icon name="external" size={13} />{t('Plan at the authority')}</a>
+        {/if}
+      </div>
+    </section>
+
+    <section class="grp">
+      <h4>
+        {t('Plan documents')}
+        {#if !ro}
+          <Button size="small" variant="ghost" icon="upload" loading={uploading} disabled={uploading || files.length >= BPLAN_LIMITS.files} onclick={() => fileInput?.click()}>{t('Upload plan')}</Button>
+          <input bind:this={fileInput} class="sr" type="file" accept="application/pdf,image/png,image/jpeg" multiple onchange={pick} tabindex="-1" aria-hidden="true" />
+        {/if}
+      </h4>
+      {#if files.length}
+        <ul class="files">
+          {#each files as f (f.fileId)}
+            <li>
+              {#if f.urls?.[0]}
+                <a class="thumb" href={f.urls[0]} target="_blank" rel="noopener noreferrer" title={t('Open page 1')}><img src={f.urls[0]} alt="" loading="lazy" /></a>
+              {:else}
+                <span class="thumb empty"><Icon name="file" size={16} /></span>
+              {/if}
+              <span class="fname">
+                {f.name}
+                <small>
+                  {#if f.type === 'pdf'}{f.urls?.length === 1 ? t('1 page') : t('{n} pages', { n: f.urls?.length ?? 0 })}{:else}{t('Image')}{/if}
+                  {#if f.url} · <a href={f.url} target="_blank" rel="noopener noreferrer">{t('Original')}</a>{/if}
+                </small>
+              </span>
+              {#if !ro}<IconButton icon="trash" label={t('Remove from the record')} size="small" onclick={() => (files = files.filter((x) => x.fileId !== f.fileId))} />{/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="note">{t('Plan drawing and written part as PDF or image – for looking things up while entering the values.')}</p>
+      {/if}
+    </section>
+
+    <section class="grp">
+      <h4>{t('Zones of the plan')}</h4>
+      <div class="chips" role="tablist" aria-label={t('Zones of the plan')}>
+        {#each zones as z (z.id)}
+          <button type="button" role="tab" class="chip" class:on={z.id === shownId} class:err={Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))} aria-selected={z.id === shownId} onclick={() => (shownId = z.id)}>
+            {z.name || '–'}
+            {#if z.id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
+          </button>
+        {/each}
+        {#if !ro && zones.length < BPLAN_LIMITS.zones}
+          <button type="button" class="chip add" onclick={addZone}><Icon name="plus" size={12} />{t('Add zone')}</button>
+        {/if}
+      </div>
+
+      {#if shown}
+        {@const z = shown}
+        {@const err = (k: string) => errors[`${z.id}.${k}`]}
+        <div class="zone">
+          <div class="zone-head">
+            <TextInput label={t('Designation in the plan')} bind:value={z.name} disabled={ro} maxlength={BPLAN_LIMITS.name} error={err('name')} placeholder="WA 1" />
+            <Select label={t('Type of use')} value={z.landUse ?? ''} disabled={ro} stretch options={[none, ...BPLAN_LAND_USES.map((u) => ({ value: u, label: useLabel(u) }))]} onchange={(v) => (z.landUse = (v || undefined) as BplanZone['landUse'])} />
+          </div>
+          {#if zones.length > 1}
+            <Checkbox checked={z.id === activeId} disabled={ro || z.id === activeId} label={t('This zone applies to the plot')} onchange={() => (activeId = z.id)} />
+          {/if}
+
+          <div class="sub">{t('Extent of use')}</div>
+          <div class="four">
+            <TextInput label={t('GRZ')} bind:value={z.num.grz} disabled={ro} inputmode="decimal" error={err('grz')} placeholder="0,4" />
+            <TextInput label={t('or footprint (m²)')} bind:value={z.num.gr} disabled={ro} inputmode="decimal" error={err('gr')} />
+            <TextInput label={t('GFZ')} bind:value={z.num.gfz} disabled={ro} inputmode="decimal" error={err('gfz')} placeholder="1,2" />
+            <TextInput label={t('or floor area (m²)')} bind:value={z.num.gf} disabled={ro} inputmode="decimal" error={err('gf')} />
+          </div>
+
+          <div class="sub">{t('Full storeys')}</div>
+          <div class="four">
+            <TextInput label={t('Number')} bind:value={z.num.storeys} disabled={ro} inputmode="numeric" error={err('storeys')} placeholder="3" />
+            <Select label={t('Kind')} value={z.storeysKind ?? 'max'} disabled={ro} stretch options={BPLAN_STOREY_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))} onchange={(v) => (z.storeysKind = v as BplanZone['storeysKind'])} />
+            {#if z.storeysKind === 'range'}
+              <TextInput label={t('Minimum')} bind:value={z.num.storeysMin} disabled={ro} inputmode="numeric" error={err('storeysMin')} />
+            {/if}
+          </div>
+
+          <div class="sub">{t('Heights (maximum, m)')}</div>
+          <div class="four">
+            <TextInput label={t('Eaves height')} bind:value={z.num.eavesM} disabled={ro} inputmode="decimal" error={err('eavesM')} />
+            <TextInput label={t('Ridge height')} bind:value={z.num.ridgeM} disabled={ro} inputmode="decimal" error={err('ridgeM')} />
+            <TextInput label={t('Building height')} bind:value={z.num.heightM} disabled={ro} inputmode="decimal" error={err('heightM')} />
+            <Select label={t('Height reference')} value={z.heightRef ?? ''} disabled={ro} stretch options={[none, ...BPLAN_HEIGHT_REFS.map((r) => ({ value: r, label: refLabel(r) }))]} onchange={(v) => (z.heightRef = (v || undefined) as BplanZone['heightRef'])} />
+          </div>
+
+          <div class="sub">{t('Building mode and roof')}</div>
+          <div class="four">
+            <Select label={t('Building mode')} value={z.buildingMode ?? ''} disabled={ro} stretch options={[none, ...BPLAN_BUILDING_MODES.map((m) => ({ value: m, label: modeLabel(m) }))]} onchange={(v) => (z.buildingMode = (v || undefined) as BplanZone['buildingMode'])} />
+            <Select label={t('Roof form')} value={z.roof ?? ''} disabled={ro} stretch options={[none, ...BPLAN_ROOFS.map((r) => ({ value: r, label: roofLabel(r) }))]} onchange={(v) => (z.roof = (v || undefined) as BplanZone['roof'])} />
+            <TextInput label={t('Roof pitch (°)')} value={z.roofPitch ?? ''} oninput={(e) => (z.roofPitch = (e.currentTarget as HTMLInputElement).value)} disabled={ro} maxlength={20} placeholder="30–45" />
+          </div>
+          <Checkbox checked={!!z.buildingLines} disabled={ro} label={t('The plan sets building lines or building boundaries')} onchange={(v) => (z.buildingLines = v)} />
+
+          <div class="note-field">
+            <label class="label" for="bp-note">{t('Other provisions from the written part')}</label>
+            <textarea id="bp-note" class="control" rows="2" maxlength={BPLAN_LIMITS.note} disabled={ro} placeholder={t('Parking, planting, noise protection, subsidised housing …')} value={z.note ?? ''} oninput={(e) => (z.note = e.currentTarget.value)}></textarea>
+          </div>
+
+          <div class="zone-foot">
+            <Checkbox checked={z.confirmed} disabled={ro} label={t('Checked against the plan')} description={t('Unconfirmed values appear with a note in the comparison.')} onchange={(v) => (z.confirmed = v)} />
+            {#if !ro}<Button size="small" variant="ghost" icon="trash" onclick={() => removeZone(z.id)}>{t('Delete zone')}</Button>{/if}
+          </div>
+        </div>
+      {:else}
+        <p class="note">{t('Add a zone for each usage template of the plan (for example WA 1, WA 2).')}</p>
+      {/if}
+    </section>
+
+    <div class="actions">
+      <Button onclick={() => (bplan.dialogOpen = false)}>{ro ? t('Close') : t('Cancel')}</Button>
+      {#if !ro}<Button type="submit" variant="primary" loading={bplan.saving}>{t('Save')}</Button>{/if}
+    </div>
+  </form>
+</Modal>
+
+<style>
+  .bp {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .lead,
+  .note {
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    margin: 0;
+    line-height: 1.45;
+  }
+  .grp {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  h4 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tinte);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+  }
+  .plan-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+  }
+  .plan-row.narrow {
+    grid-template-columns: 1fr 1fr 2fr;
+    align-items: end;
+  }
+  .ext {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    color: var(--v-500);
+    padding-bottom: 9px;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .files li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .thumb {
+    width: 54px;
+    height: 40px;
+    border: 1px solid var(--linie-2);
+    border-radius: var(--r-reiter);
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    color: var(--tinte-2);
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .fname {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--tinte);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fname small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .fname small a {
+    color: var(--v-500);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: 14px;
+    background: #fff;
+    font-size: 12.5px;
+    color: var(--tinte);
+    cursor: pointer;
+    transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
+  }
+  .chip:hover {
+    border-color: var(--tinte-2);
+  }
+  .chip.on {
+    background: var(--tinte);
+    border-color: var(--tinte);
+    color: #fff;
+  }
+  .chip.err {
+    border-color: var(--ui-danger, #c0392b);
+  }
+  .chip.add {
+    border-style: dashed;
+    color: var(--tinte-2);
+  }
+  .mark {
+    display: inline-flex;
+  }
+  .zone {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--linie-2);
+    border-radius: var(--r-karte, 10px);
+  }
+  .zone-head {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+  }
+  .sub {
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    color: var(--tinte-2);
+    margin-top: 6px;
+  }
+  .four {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  textarea {
+    resize: vertical;
+  }
+  .zone-foot {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--linie-2);
+  }
+  @media (max-width: 640px) {
+    .plan-row,
+    .plan-row.narrow,
+    .zone-head {
+      grid-template-columns: 1fr;
+    }
+    .four {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

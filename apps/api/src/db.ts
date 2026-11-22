@@ -367,6 +367,13 @@ CREATE TABLE IF NOT EXISTS site_sun (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, key)
 );
+-- Bebauungsplan-Steckbrief (Dok. 75 §3): Festsetzungen je Baugebiet, vom Nutzer erfasst und bestätigt; ein Datensatz je Projekt
+CREATE TABLE IF NOT EXISTS site_bplan (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
 CREATE TABLE IF NOT EXISTS suitability_settings (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   profile TEXT NOT NULL,

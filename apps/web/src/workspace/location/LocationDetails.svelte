@@ -19,6 +19,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { siteMapContext } from '../../lib/workspace/siteMapContext.svelte';
   import { suitability } from '../../lib/workspace/suitability.svelte';
+  import { bplan } from '../../lib/workspace/bplan.svelte';
+  import { roman } from '../../lib/workspace/bplanForm';
 
   /**
    * Dok. 74 Stufe 4: das linke Panel zeigt „view“ (Reiter Karte) bzw. „rating“ (Reiter Bewertung = Eignung + Grundlagen des
@@ -32,6 +34,22 @@
   // Planungsrecht der Schichten kommt aus der Standortanalyse (Steckbrief)
   $effect(() => {
     if (ws.projectId) siteAnalysis.open(ws.projectId, ws.evaluationId || null);
+  });
+  // Bebauungsplan-Steckbrief (Dok. 75 §3): Kurzzeile des maßgeblichen Baugebiets
+  $effect(() => {
+    if (ws.projectId) bplan.open(ws.projectId);
+  });
+  const bplanLine = $derived.by(() => {
+    const z = bplan.activeZone;
+    if (!z) return '';
+    return [
+      z.name,
+      z.grz !== undefined ? `GRZ ${formatNumber(z.grz, 2)}` : '',
+      z.gfz !== undefined ? `GFZ ${formatNumber(z.gfz, 2)}` : '',
+      z.storeys !== undefined ? roman(z.storeys) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   });
 
   const map = $derived(siteMap.map);
@@ -293,6 +311,14 @@
             <i class="dot" aria-hidden="true"></i>
             <span class="nm">{t('Planning law')}<small>{planning ? (planning.hits[0]?.label ?? planning.hint.reason) : siteAnalysis.status === 'ready' ? t('no data') : t('loading…')}</small></span>
             <span class="v hk-num">{planning && planning.hint.paragraph !== 'unknown' ? `§ ${planning.hint.paragraph}` : '–'}</span>
+          </li>
+          <!-- Bebauungsplan-Steckbrief (Dok. 75 §3): Festsetzungen ansehen bzw. erfassen -->
+          <li>
+            <button type="button" class="row" style:--c="var(--v-500)" onclick={() => (bplan.dialogOpen = true)}>
+              <i class="dot" aria-hidden="true"></i>
+              <span class="nm">{t('Zoning plan')}<small>{bplan.activeZone ? bplanLine : planning?.hint.paragraph === '30' ? t('enter provisions') : t('none entered')}</small></span>
+              <span class="v"><Icon name={bplan.activeZone ? 'pencil' : 'plus'} size={14} /></span>
+            </button>
           </li>
           <li class="row" style:--c="var(--tinte)">
             <i class="dot" aria-hidden="true"></i>

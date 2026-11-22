@@ -1,0 +1,92 @@
+// Bebauungsplan-Steckbrief (Dok. 75 §3, Stufe 1): Festsetzungen je Baugebiet, von Hand erfasst, mit Herkunft und Bestätigung.
+// Der Steckbrief gehört zum Projekt (Tabelle site_bplan). Spiegel im Browser: apps/web/src/lib/workspace/bplanTypes.ts.
+// Die Werte sind eine Arbeitsgrundlage für den Soll-Ist-Vergleich, keine Planungsauskunft.
+
+/** woher ein Baugebiet stammt: von Hand, aus dem Plan gelesen (Stufe 2), aus XPlanung (Stufe 2) */
+export type BplanOrigin = 'manual' | 'read' | 'xplan';
+
+/** Art der baulichen Nutzung nach BauNVO (Kurzzeichen) */
+export const BPLAN_LAND_USES = ['WS', 'WR', 'WA', 'WB', 'MD', 'MDW', 'MI', 'MU', 'MK', 'GE', 'GI', 'SO'] as const;
+export type BplanLandUse = (typeof BPLAN_LAND_USES)[number];
+
+export const BPLAN_BUILDING_MODES = ['open', 'closed', 'deviating'] as const;
+export type BplanBuildingMode = (typeof BPLAN_BUILDING_MODES)[number];
+
+/** Geschosszahl: Höchstmaß (Regelfall), zwingend oder Mindest- und Höchstmaß */
+export const BPLAN_STOREY_KINDS = ['max', 'mandatory', 'range'] as const;
+export type BplanStoreyKind = (typeof BPLAN_STOREY_KINDS)[number];
+
+export const BPLAN_ROOFS = ['flat', 'gable', 'hip', 'mono', 'mansard', 'other'] as const;
+export type BplanRoof = (typeof BPLAN_ROOFS)[number];
+
+/** Bezug der Höhenangaben */
+export const BPLAN_HEIGHT_REFS = ['terrain', 'street', 'nhn', 'other'] as const;
+export type BplanHeightRef = (typeof BPLAN_HEIGHT_REFS)[number];
+
+/** Festsetzungen eines Baugebiets (Nutzungsschablone); fehlende Felder = nicht festgesetzt bzw. nicht erfasst */
+export interface BplanZone {
+  id: string;
+  /** Bezeichnung im Plan, z. B. „WA 1“ */
+  name: string;
+  origin: BplanOrigin;
+  /** vom Nutzer gegen den Plan geprüft */
+  confirmed: boolean;
+  landUse?: BplanLandUse;
+  /** Grundflächenzahl bzw. zulässige Grundfläche (m²) */
+  grz?: number;
+  gr?: number;
+  /** Geschossflächenzahl bzw. zulässige Geschossfläche (m²) */
+  gfz?: number;
+  gf?: number;
+  /** Baumassenzahl */
+  bmz?: number;
+  /** Zahl der Vollgeschosse (Höchstmaß bzw. zwingend) und ihre Art; storeysMin nur bei 'range' */
+  storeys?: number;
+  storeysKind?: BplanStoreyKind;
+  storeysMin?: number;
+  /** Traufhöhe, Firsthöhe, Gebäudehöhe als Höchstmaß (m) */
+  eavesM?: number;
+  ridgeM?: number;
+  heightM?: number;
+  heightRef?: BplanHeightRef;
+  buildingMode?: BplanBuildingMode;
+  roof?: BplanRoof;
+  /** Dachneigung (°), z. B. „30–45“ */
+  roofPitch?: string;
+  /** Baugrenzen bzw. Baulinien sind im Plan festgesetzt (Geometrie folgt in Stufe 4) */
+  buildingLines?: boolean;
+  /** Sonstiges aus dem Textteil (Stellplätze, Begrünung, Lärm, geförderter Wohnungsbau) */
+  note?: string;
+}
+
+/** Planunterlage (hochgeladen über /file-upload/upload); Adressen löst der Server beim Lesen auf */
+export interface BplanFile {
+  fileId: string;
+  name: string;
+  /** vom Server: Seitenbilder (PDF) bzw. das Bild selbst */
+  urls?: string[];
+  /** vom Server: Original zum Herunterladen */
+  url?: string;
+  type?: 'pdf' | 'image';
+}
+
+export interface BplanRecord {
+  /** Plan laut Dienst bzw. Eingabe, z. B. „Dresden-Seidnitz/Tolkewitz Nr. 3038“ */
+  planName?: string;
+  /** Stand im Wortlaut (in Kraft getreten, Öffentliche Auslegung …) und Datum (TT.MM.JJJJ) */
+  stage?: string;
+  date?: string;
+  /** maßgebliche Fassung der BauNVO (Jahr), z. B. „1990“ */
+  baunvo?: string;
+  zones: BplanZone[];
+  /** das für das Grundstück maßgebliche Baugebiet (BplanZone.id) */
+  activeZoneId?: string;
+  files: BplanFile[];
+  updatedAt?: string;
+}
+
+export interface BplanResponse {
+  record: BplanRecord | null;
+}
+
+export const BPLAN_LIMITS = { zones: 12, files: 8, name: 120, note: 600 } as const;

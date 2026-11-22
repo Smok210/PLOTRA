@@ -7,6 +7,7 @@
 <script lang="ts">
   // Kennzahlen: zuerst als Grafik (Kacheln, Messbalken, Anteile, Rangfolgen), auf Wunsch als Tabelle (Lauf 2, 2026-11-10).
   import StatTable from './StatTable.svelte';
+  import BplanCompareBlock from './BplanCompareBlock.svelte';
   import Select from '../../components/ui/Select.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { UNIT_TYPES, mixCompliance, statRows, type StatNorm } from '../../lib/workspace/statistics';
@@ -151,6 +152,9 @@
         <SegmentBar segments={report.site.segments} label={t('Use of the plot')} />
       {/if}
     </section>
+
+    <!-- Soll-Ist-Vergleich mit dem Bebauungsplan bzw. der Umgebung (Dok. 75 §4.1); gilt für das ganze Grundstück -->
+    {#if zoneId === 'all'}<BplanCompareBlock />{/if}
 
     <section class="block" aria-label={t('Floor areas')}>
       <h4>{t('Floor areas')}</h4>
