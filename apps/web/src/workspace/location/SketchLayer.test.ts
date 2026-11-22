@@ -23,7 +23,7 @@ describe('SketchLayer im Live-Plan', () => {
     siteMap.view = 'reach';
   });
 
-  it('Zeichenwerkzeug: Fangfläche und Werkzeugleiste mit Farbtönen', () => {
+  it('Zeichenwerkzeug: Fangfläche und Werkzeugleiste ohne Farbtöne', () => {
     siteMap.map = map;
     siteMap.canEdit = true;
     siteMap.view = 'reach';
@@ -31,7 +31,8 @@ describe('SketchLayer im Live-Plan', () => {
     const html = draw();
     expect(html).toContain('sk-capture');
     expect(html).toContain('sk-bar');
-    expect(html.match(/class="tone tone-/g)?.length).toBe(3);
+    // Skizzenfarbe entfällt (Dok. 74 Stufe 4): keine Farbtöne mehr in der Leiste
+    expect(html).not.toContain('class="tone tone-');
   });
 
   it('gewählte Skizze: Griffe an den Punkten und Mittelgriffe', () => {

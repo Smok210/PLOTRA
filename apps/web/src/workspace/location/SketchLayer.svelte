@@ -441,14 +441,7 @@
 {:else}
   {#if showBar}
     <div class="sk-bar hk-float" role="toolbar" aria-label={t('Sketch')}>
-      {#if drawKind || selSketch}
-        <div class="tones" role="radiogroup" aria-label={t('Colour')}>
-          {#each SKETCH_TONES as tone (tone)}
-            <button type="button" class="tone tone-{tone}" role="radio" aria-checked={activeTone === tone} aria-label={TONE_LABEL[tone]()} title={TONE_LABEL[tone]()} onclick={() => pickTone(tone)}><i></i></button>
-          {/each}
-        </div>
-        <span class="sep" aria-hidden="true"></span>
-      {/if}
+      <!-- Skizzenfarbe entfällt (Dok. 74 Stufe 4): neue Skizzen in Tinte, bestehende behalten ihre Farbe -->
       <IconButton size="small" icon="undo" label={t('Undo')} description={MOD + '+Z'} placement="bottom" disabled={!siteMap.canUndo && !ui.pts.length} onclick={() => (ui.pts.length ? (ui.pts = ui.pts.slice(0, -1)) : siteMap.undoEdits())} />
       <IconButton size="small" icon="redo" label={t('Redo')} description={MOD + '+Shift+Z'} placement="bottom" disabled={!siteMap.canRedo || !!ui.pts.length} onclick={() => siteMap.redoEdits()} />
       {#if siteMap.selectedShape && !drawKind}
@@ -621,32 +614,11 @@
   .tone:hover {
     background: var(--hover);
   }
-  .tone i {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--t);
-    box-shadow: 0 0 0 2px var(--ui-surface);
-  }
-  .tone[aria-checked='true'] i {
-    box-shadow:
-      0 0 0 2px var(--ui-surface),
-      0 0 0 3.5px var(--t);
-  }
   .tone:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 1px;
   }
   /* die Töne im HTML: dieselben Tokens wie im Plan */
-  .sk-bar .tone-accent {
-    --t: var(--v-500);
-  }
-  .sk-bar .tone-green {
-    --t: var(--green-400);
-  }
-  .sk-bar .tone-ink {
-    --t: var(--tinte);
-  }
   /* Liste der geänderten Vorschläge unter der Werkzeugleiste */
   .sk-changed {
     position: absolute;

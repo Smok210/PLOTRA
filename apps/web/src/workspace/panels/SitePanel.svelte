@@ -93,9 +93,6 @@
     <div class="meta">
       <span>{t('As of {date}', { date: new Date(a.computedAt).toLocaleDateString() })}</span>
       {#if st === 'running'}<span class="state"><Spinner size={12} /> {t('Updating…')}</span>{/if}
-      {#if canEdit && st !== 'running'}
-        <Button variant="secondary" size="small" icon="refresh" onclick={() => siteAnalysis.refresh()}>{t('Reload')}</Button>
-      {/if}
     </div>
     {#if failedText}
       <p class="warn"><Icon name="alert" size={13} />{t('Not reachable right now: {parts}. Reload later.', { parts: failedText })}</p>

@@ -13,6 +13,7 @@
   import OutputMenu from './OutputMenu.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap, viewLabel, viewCaption } from '../../lib/workspace/siteMap.svelte';
+  import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { notify } from '../../lib/stores/ui';
   import { t, intlLocale } from '../../lib/i18n/index.svelte';
 
@@ -25,8 +26,22 @@
   /** Plan zu sehen, aber nicht der des aktuellen Grundstücks: der Server liefert den zuletzt berechneten Plan des Projekts,
    *  wenn der für dieses Grundstück fehlt (Rechnung fehlgeschlagen, keine Kartendaten, kein Grundstück) */
   const stale = $derived(!!map && st === 'unavailable');
-  /** Freigabe-Link: Kennzahlen nur, wenn ein Plan freigegeben ist */
-  const solo = $derived(siteMap.sharedView && !map);
+  /** Dok. 74 Stufe 4: Kennzahlen und Bewertung stehen im linken Panel – der Plan hat die volle Breite. Nur der Freigabe-Link
+   *  (ohne Schrittpanel) behält die rechte Spalte, und auch das nur mit freigegebenem Plan. */
+  const solo = $derived(siteMap.sharedView ? !map : true);
+  type SketchTool = 'arrow' | 'line' | 'area' | 'text';
+  const SKETCH: { kind: SketchTool; icon: string; label: () => string }[] = [
+    { kind: 'arrow', icon: 'sketch-arrow', label: () => t('Draw arrow') },
+    { kind: 'line', icon: 'sketch-line', label: () => t('Draw line') },
+    { kind: 'area', icon: 'sketch-area', label: () => t('Draw area') },
+    { kind: 'text', icon: 'sketch-text', label: () => t('Place text') }
+  ];
+  function pickSketch(tool: SketchTool) {
+    siteMap.tool = siteMap.tool === tool ? 'select' : tool;
+    siteMap.selectedShape = null;
+    // Skizzen sind in den Schichten ausgeblendet
+    if (siteMap.tool !== 'select' && siteMap.view === 'layers') siteMap.setView('reach');
+  }
 
   // schmale Blätter: Kennzahlen als Schublade; ein gewähltes Ziel öffnet sie
   let detailsOpen = $state(false);
@@ -35,8 +50,9 @@
   });
 
   function openProfile() {
-    siteMap.detailTab = 'profile';
-    detailsOpen = true;
+    // Steckbrief-Daten stehen in „Bewertung“ im linken Panel
+    siteMap.detailTab = 'suitability';
+    ws.setPanelOpen(true);
   }
   // Neu berechnen: „Wird aktualisiert …“ bleibt mindestens 700 ms stehen (schnelle Antworten sind sonst unsichtbar), und ist
   // der neue Plan da, bestätigt eine Meldung mit dem Stand. Fehler meldet der Speicher selbst (refresh).
@@ -50,6 +66,8 @@
     if (holdTimer) clearTimeout(holdTimer);
     holdTimer = setTimeout(() => (holdUpdating = false), MIN_UPDATING_MS);
     void siteMap.refresh();
+    // ein Knopf für beides: Analyseplan und Standortdaten (früher „Neu laden“ im Steckbrief)
+    if (siteAnalysis.status !== 'running') void siteAnalysis.refresh();
   }
   $effect(() => () => {
     if (holdTimer) clearTimeout(holdTimer);
@@ -85,6 +103,14 @@
       <!-- Änderungen nicht gespeichert: der Speicher versucht es weiter; hier sofort erneut -->
       <span class="state warn" role="status"><Icon name="alert" size={13} /> {t('Not saved')}</span>
       <IconButton size="small" icon="refresh" label={t('Save again')} description={t('Your sketches and edits are kept in this window until they are saved.')} onclick={() => siteMap.flushEdits()} />
+    {/if}
+    {#if map && canEdit}
+      <!-- Skizzieren im Plankopf (Dok. 74 Stufe 4), nicht mehr in der linken Spalte -->
+      <span class="sketch" role="toolbar" aria-label={t('Sketch')}>
+        {#each SKETCH as s (s.kind)}
+          <IconButton size="small" icon={s.icon} label={s.label()} selected={siteMap.tool === s.kind} pressed={siteMap.tool === s.kind} onclick={() => pickSketch(s.kind)} />
+        {/each}
+      </span>
     {/if}
     {#if map}
       {#if canEdit && !updating}
@@ -170,6 +196,13 @@
 </section>
 
 <style>
+  .sketch {
+    display: inline-flex;
+    gap: 2px;
+    padding-right: 6px;
+    margin-right: 2px;
+    border-right: 1px solid var(--linie-2);
+  }
   /* wie PlanSheet .sheet: schwebendes Blatt im Arbeitsbereich, Haarlinie und Schwebeschatten. Unten ohne Werkzeugleiste
      (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
   .loc-sheet {

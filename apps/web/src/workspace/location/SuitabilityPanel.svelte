@@ -288,19 +288,15 @@
                   <div class="cl-row">
                     <span class="cl-name">{checklistLabel(i.id)}</span>
                     {#if canEdit}
-                      <span class="cl-seg" role="radiogroup" aria-label={checklistLabel(i.id)}>
-                        {#each STATUSES as st (st)}
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={i.status === st}
-                            class="seg {st}"
-                            class:on={i.status === st}
-                            disabled={suitability.savingItem === i.id}
-                            onclick={() => i.status !== st && void suitability.setChecklist(i.id, st)}>{checklistStatusLabel(st)}</button
-                          >
-                        {/each}
-                      </span>
+                      <!-- ein Statusknopf je Punkt statt drei Segmente (Dok. 74 Stufe 4): Klick schaltet offen → geprüft → Problem -->
+                      <button
+                        type="button"
+                        class="cl-status {i.status}"
+                        disabled={suitability.savingItem === i.id}
+                        aria-label={`${checklistLabel(i.id)}: ${checklistStatusLabel(i.status)}`}
+                        title={t('Click to change the status')}
+                        onclick={() => void suitability.setChecklist(i.id, STATUSES[(STATUSES.indexOf(i.status) + 1) % STATUSES.length])}
+                      ><i aria-hidden="true"></i>{checklistStatusLabel(i.status)}</button>
                     {:else}
                       <small class="cl-st">{checklistStatusLabel(i.status)}</small>
                     {/if}
@@ -690,6 +686,44 @@
   }
   .cl-item.problem .cl-st {
     color: var(--ui-danger);
+  }
+  .cl-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 6px;
+    border-radius: var(--r-knopf-s);
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+    box-shadow: inset 0 0 0 1px var(--linie);
+    background: var(--white);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .cl-status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ui-text-3);
+  }
+  .cl-status.checked {
+    color: var(--g-600);
+  }
+  .cl-status.checked i {
+    background: var(--g-600);
+    border-color: var(--g-600);
+  }
+  .cl-status.problem {
+    color: var(--ui-warn-text);
+  }
+  .cl-status.problem i {
+    background: var(--ui-warn);
+    border-color: var(--ui-warn);
+  }
+  .cl-status:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 1px;
   }
   .cl-seg {
     flex: none;

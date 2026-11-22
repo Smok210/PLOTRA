@@ -1,60 +1,42 @@
 <script lang="ts">
-  // Standort-Tool (Dok. 59, Vereinfachung 19.11.2026): linke Spalte im Schritt „Standort“ – nur, was in der gewählten Ansicht
-  // wirkt: Ansicht (Erreichbarkeit mit zuschaltbaren Luftlinien-Ringen; Netz & Struktur mit „Vorschläge bearbeiten“),
-  // Themen und Fortbewegung (nur Erreichbarkeit und Wege), darunter Skizzieren. Die Schichten haben ihre Ebenen rechts.
-  // Bausteine wie in den übrigen Schrittpanels: Gruppentitel (.hk-group-title), Segmentschalter, Symbolknöpfe mit Tooltip.
-  // Themenchips tragen die Themenfarbe als Punkt – die Legende des Plans wiederholt sie nicht.
+  // Standort-Tool, linke Spalte (Dok. 74 Stufe 4): zwei Reiter statt drei Spalten.
+  //  · Karte: vier Ansichten als Kacheln mit Piktogramm, Fortbewegung, darunter die Kennzahlen der Ansicht (Zahlenkacheln,
+  //    nächstes Ziel je Thema mit Piktogramm und Wegbalken, Netz-Befunde, Schichten-Zeilen). Themen und Ebenen filtert die
+  //    Legende im Plan, Skizzieren sitzt im Plankopf.
+  //  · Bewertung: Eignungsprofil mit den Grundlagen des früheren Steckbriefs.
   import Icon from '../../components/ui/Icon.svelte';
-  import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import Toggle from '../../components/ui/Toggle.svelte';
+  import LocationDetails from './LocationDetails.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, MAP_VIEWS, POI_GROUPS, VIEW_ICON, MODE_VIEWS, viewLabel, type MapTool } from '../../lib/workspace/siteMap.svelte';
-  import { groupLabel } from '../../lib/workspace/siteAnalysis.svelte';
-  import { MAP_GROUP_COLOR } from '../../lib/workspace/siteMapDraw';
-  import type { SketchKind, TravelMode } from '../../lib/workspace/siteMapTypes';
+  import { siteMap, MAP_VIEWS, VIEW_ICON, MODE_VIEWS, viewLabel, type MapTool } from '../../lib/workspace/siteMap.svelte';
+  import type { TravelMode } from '../../lib/workspace/siteMapTypes';
   import { t } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
   const canEdit = $derived(!ws.readOnly && siteMap.canEdit);
-  /** Themen und Fortbewegung wirken nur in Erreichbarkeit und Wege */
+  /** Fortbewegung wirkt nur in Erreichbarkeit und Wege */
   const targetView = $derived(MODE_VIEWS.includes(siteMap.view));
-
-  const SKETCH: { kind: SketchKind; icon: string; label: () => string }[] = [
-    { kind: 'arrow', icon: 'sketch-arrow', label: () => t('Draw arrow') },
-    { kind: 'line', icon: 'sketch-line', label: () => t('Draw line') },
-    { kind: 'area', icon: 'sketch-area', label: () => t('Draw area') },
-    { kind: 'text', icon: 'sketch-text', label: () => t('Place text') }
-  ];
-
-  const toolHint = $derived(
-    (
-      {
-        select: t('Sketches also appear on the report sheet.'),
-        arrow: t('Click the start and end point on the plan. Esc ends.'),
-        line: t('Click the points of the line, double-click to finish. Esc ends.'),
-        area: t('Click the corners of the area, double-click to close it. Esc ends.'),
-        text: t('Click where the note should go, then type. Esc ends.'),
-        edit: t('Drag the suggested axes and green corridors or select and delete them. Esc ends.')
-      } as Record<MapTool, string>
-    )[siteMap.tool]
-  );
+  const tab = $derived(siteMap.detailTab === 'view' || siteMap.sharedView ? 'map' : 'rating');
   const editedAuto = $derived(siteMap.edits.hidden.length + Object.keys(siteMap.edits.moved).length);
 
   function pickTool(tool: MapTool) {
     siteMap.tool = siteMap.tool === tool ? 'select' : tool;
     siteMap.selectedShape = null;
-    // Achsen und Grünzüge gibt es nur in „Netz & Struktur“; Skizzen sind in den Schichten ausgeblendet
     if (siteMap.tool === 'edit' && siteMap.view !== 'network') siteMap.setView('network');
-    else if (siteMap.tool !== 'select' && siteMap.tool !== 'edit' && siteMap.view === 'layers') siteMap.setView('reach');
   }
 </script>
 
 <div class="loc-controls" data-testid="location-controls">
-  <section class="grp" aria-labelledby="loc-views">
-    <span id="loc-views" class="hk-group-title">{t('View')}</span>
-    <ul class="views">
+  {#if !siteMap.sharedView}
+    <div class="loc-tabs" role="tablist" aria-label={t('Location analysis')}>
+      <button role="tab" class="loc-tab" class:on={tab === 'map'} aria-selected={tab === 'map'} onclick={() => (siteMap.detailTab = 'view')}>{t('Map')}</button>
+      <button role="tab" class="loc-tab" class:on={tab === 'rating'} aria-selected={tab === 'rating'} onclick={() => (siteMap.detailTab = 'suitability')}>{t('Rating')}</button>
+    </div>
+  {/if}
+
+  {#if tab === 'map'}
+    <ul class="views" aria-label={t('View')}>
       {#each MAP_VIEWS as v (v)}
         <li>
           <button type="button" class="view" class:on={siteMap.view === v} aria-pressed={siteMap.view === v} onclick={() => siteMap.setView(v)}>
@@ -64,38 +46,7 @@
         </li>
       {/each}
     </ul>
-    {#if siteMap.view === 'reach'}
-      <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
-      <div class="overlay">
-        <Toggle checked={siteMap.airRings} label={t('Straight-line rings')} onchange={(on) => siteMap.setAirRings(on)} />
-      </div>
-    {:else if siteMap.view === 'network' && canEdit}
-      <!-- Netz & Struktur: vorgeschlagene Achsen und Grünzüge verschieben oder ausblenden -->
-      <div class="overlay">
-        <div class="edit-row">
-          <Button variant="secondary" size="small" icon="pencil" selected={siteMap.tool === 'edit'} aria-pressed={siteMap.tool === 'edit'} onclick={() => pickTool('edit')}>{t('Edit suggestions')}</Button>
-          <Button variant="ghost" size="small" icon="undo" disabled={!editedAuto} onclick={() => siteMap.resetAuto()}>{t('Reset suggestions')}</Button>
-        </div>
-        {#if siteMap.tool === 'edit'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
-      </div>
-    {/if}
-  </section>
-
-  {#if targetView}
-    <section class="grp" aria-labelledby="loc-groups">
-      <span id="loc-groups" class="hk-group-title">{t('Topics')}</span>
-      <div class="chips" role="group" aria-labelledby="loc-groups">
-        {#each POI_GROUPS as g (g)}
-          {@const on = siteMap.groups.includes(g)}
-          <button type="button" class="chip" class:on aria-pressed={on} style:--c={MAP_GROUP_COLOR[g]} onclick={() => siteMap.toggleGroup(g)}>
-            <i aria-hidden="true"></i>{groupLabel(g)}
-          </button>
-        {/each}
-      </div>
-    </section>
-
-    <section class="grp" aria-labelledby="loc-mode">
-      <span id="loc-mode" class="hk-group-title">{t('Travel mode')}</span>
+    {#if targetView}
       <SegmentedControl
         value={siteMap.mode}
         label={t('Travel mode')}
@@ -106,26 +57,16 @@
         ]}
         onchange={(m) => siteMap.setMode(m)}
       />
-    </section>
-  {/if}
-
-  {#if canEdit}
-    <section class="grp" aria-labelledby="loc-sketch">
-      <span id="loc-sketch" class="hk-group-title">{t('Sketch')}</span>
-      <div class="tools" role="toolbar" aria-labelledby="loc-sketch">
-        {#each SKETCH as s (s.kind)}
-          <IconButton shape="square" size="medium" variant="secondary" icon={s.icon} label={s.label()} selected={siteMap.tool === s.kind} pressed={siteMap.tool === s.kind} onclick={() => pickTool(s.kind)} />
-        {/each}
+    {:else if siteMap.view === 'network' && canEdit}
+      <!-- Netz & Struktur: vorgeschlagene Achsen und Grünzüge verschieben oder ausblenden -->
+      <div class="edit-row">
+        <Button variant="secondary" size="small" icon="pencil" selected={siteMap.tool === 'edit'} aria-pressed={siteMap.tool === 'edit'} onclick={() => pickTool('edit')}>{t('Edit suggestions')}</Button>
+        <Button variant="ghost" size="small" icon="undo" disabled={!editedAuto} onclick={() => siteMap.resetAuto()}>{t('Reset suggestions')}</Button>
       </div>
-      {#if siteMap.selectedShape}
-        <Button variant="ghost" size="small" icon="trash" onclick={() => {
-          if (siteMap.selectedShape) siteMap.removeShape(siteMap.selectedShape);
-          siteMap.selectedShape = null;
-        }}>{t('Remove selected element')}</Button>
-      {/if}
-      <!-- Hinweis nur, solange ein Zeichenwerkzeug aktiv ist -->
-      {#if siteMap.tool !== 'edit' && siteMap.tool !== 'select'}<p class="hint" aria-live="polite">{toolHint}</p>{/if}
-    </section>
+    {/if}
+    <LocationDetails part="view" />
+  {:else}
+    <LocationDetails part="rating" />
   {/if}
 </div>
 
@@ -133,30 +74,49 @@
   .loc-controls {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 14px;
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
-  .grp {
+  /* Reiter „Karte“ | „Bewertung“ wie die Unterreiter des Schrittpanels */
+  .loc-tabs {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
+    gap: 16px;
+    margin: -6px 0 2px;
+    border-bottom: 1px solid var(--linie);
   }
+  .loc-tab {
+    padding: 6px 0 8px;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--tinte-2);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .loc-tab.on {
+    color: var(--tinte);
+    border-bottom-color: var(--v-500);
+  }
+  .loc-tab:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  /* vier Ansichten als 2 × 2 Kacheln mit Piktogramm */
   .views {
     list-style: none;
-    margin: 0 -6px;
+    margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
   }
   .view {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 8px;
+    gap: 8px;
+    padding: 8px;
+    background: var(--hover, #f1f4f3);
     border-radius: var(--r-knopf);
     text-align: left;
     font-size: var(--fs-ui);
@@ -182,76 +142,15 @@
   .view.on :global(svg) {
     color: var(--v-500);
   }
-  .view:focus-visible,
-  .chip:focus-visible {
+  .view:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 1px;
   }
-  .overlay {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin-top: 4px;
-    padding: 8px 0 0;
-    border-top: 1px solid var(--linie-2);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   /* Themenchip: Farbe nur als Punkt (Themenfarbe als feine Marke, wie die Streifen der Ziele im Plan) */
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px 3px 8px;
-    border: 1px solid var(--linie);
-    border-radius: 999px;
-    background: #fff;
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
-    transition:
-      border-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      opacity 160ms var(--kurve);
-  }
-  .chip i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    box-sizing: border-box;
-    border: 1.5px solid var(--c);
-    background: transparent;
-  }
-  .chip.on {
-    border-color: var(--linie-knopf);
-    color: var(--tinte);
-  }
-  .chip.on i {
-    background: var(--c);
-  }
-  .chip:not(.on) {
-    opacity: 0.6;
-  }
-  .chip:hover {
-    opacity: 1;
-    border-color: var(--linie-knopf);
-  }
-  .tools {
-    display: flex;
-    gap: 6px;
-  }
   .edit-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--ui-fs-1);
-    line-height: 1.45;
-    color: var(--ui-text-3);
   }
   /* schmal: das Schrittpanel liegt als Schublade über dem Blatt, unten links schwebt der Assistenten-Knopf (48 px,
      Workspace .agent-fab) – unten so viel Luft, dass sich die letzten Zeilen über ihn hinausschieben lassen */
@@ -261,9 +160,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .view,
-    .view :global(svg),
-    .chip {
+  .view,
+  .view :global(svg) {
       transition: none;
     }
   }
