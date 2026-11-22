@@ -42,18 +42,18 @@
     vector-effect: non-scaling-stroke;
   }
   .clr .zone.own {
-    fill: #5b4ba3;
+    fill: #744dbe;
     fill-opacity: 0.08;
-    stroke: #9c8ad0;
+    stroke: #c8aefa;
   }
   .clr .zone.other {
-    fill: #9c8ad0;
+    fill: #c8aefa;
     fill-opacity: 0.06;
-    stroke: #c9bee6;
+    stroke: #e0d3fc;
     stroke-dasharray: 4 3;
   }
   .clr .zone.hint {
-    fill: #5b4ba3;
+    fill: #744dbe;
     fill-opacity: 0.06;
     stroke: var(--ui-warn, #b76e00);
     stroke-dasharray: 5 3;
@@ -66,7 +66,7 @@
   }
   .clr .rec {
     fill: none;
-    stroke: #9c8ad0;
+    stroke: #c8aefa;
     stroke-width: 1;
     stroke-dasharray: 3 3;
     vector-effect: non-scaling-stroke;
@@ -78,7 +78,7 @@
     stroke-width: 3px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
-    fill: #5b4ba3;
+    fill: #744dbe;
   }
   .clr text.error {
     fill: #c4320a;

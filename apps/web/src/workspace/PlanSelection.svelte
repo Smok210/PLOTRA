@@ -41,13 +41,13 @@
 </script>
 
 <g class="plan-sel" pointer-events="none">
-  <path d={path} fill="rgba(91, 75, 163, 0.10)" fill-rule="evenodd" stroke="#5b4ba3" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+  <path d={path} fill="rgba(116, 77, 190, 0.10)" fill-rule="evenodd" stroke="#744dbe" stroke-width="1.5" vector-effect="non-scaling-stroke" />
   {#each corners as [x, y], i (i)}
-    <circle class="griff" cx={x} cy={y} r={5 * px} fill="#ffffff" stroke="#5b4ba3" stroke-width="2" vector-effect="non-scaling-stroke" />
+    <circle class="griff" cx={x} cy={y} r={5 * px} fill="#ffffff" stroke="#744dbe" stroke-width="2" vector-effect="non-scaling-stroke" />
   {/each}
   {#if name || value}
     <g class="marke">
-      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill="#5b4ba3" />
+      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill="#744dbe" />
       <text x={box.x0 - px + 7 * px} y={box.y0 - 7 * px - labelH / 2} dominant-baseline="central" font-size={fsz} fill="#ffffff">
         {#if name}<tspan font-family="DM Sans Variable, DM Sans, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="DM Sans Variable, DM Sans, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="DM Mono, ui-monospace, monospace" font-weight="500" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
       </text>

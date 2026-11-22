@@ -99,13 +99,17 @@
     background: #fff;
     border-color: var(--tinte);
   }
+  /* Hauptaktion wie der Hauptknopf: Lavendel, Symbol in Bühnengrün (auf Weiß und auf Grün gleich) */
   .primary {
-    background: var(--v-500);
-    color: #fff;
+    background: var(--aktion);
+    color: var(--auf-aktion);
   }
   .primary:hover:not(:disabled) {
-    background: var(--v-400);
-    color: #fff;
+    background: var(--aktion-hover);
+    color: var(--auf-aktion);
+  }
+  .primary:active:not(:disabled) {
+    background: var(--aktion-gedrueckt);
   }
   .ib.selected,
   .ib.selected:hover:not(:disabled) {

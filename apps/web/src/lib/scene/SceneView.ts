@@ -29,60 +29,60 @@ export const COLORS = {
   // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
   background: 0xf3f5f4,
   terrain: 0xf3f5f4,
-  terrainSide: 0xc3d0cc, // Haarlinie Knopf (Website)
+  terrainSide: 0xc3d0cb, // Haarlinie Knopf (Website)
   building: 0xffffff,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
   context: 0xffffff,
-  // Auswahl wie der Auswahlrahmen der Website: ≈ 10 % Violett innen, Hover Fliederhauch
-  selected: 0xefedf6,
-  hovered: 0xf6f3fc,
-  selectedHovered: 0xe6e0f4,
+  // Auswahl (22.11.2026, Farbsystem Lavendel): gewählter Entwurf flächig Lavendel 200, Dach Lavendel 100, Kante Violett 500
+  selected: 0xe0d3fc,
+  hovered: 0xf8f5ff,
+  selectedHovered: 0xf0e9ff,
   invalid: 0xc4320a, // --ui-danger: eine Fehlerfarbe
-  edge: 0x4e6460,
+  edge: 0x4e645e,
   /**
    * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
    * (1.5 CSS px) wide incl. anti-aliasing, core 172 on facades of 195–200 → #adacab as 1 px fat line (1-device-px lines were too
    * thin/pale, #8f8d8a at 1.2 px too dark – user review)
    */
   // Nutzer 11.11.2026: Konturen der Umgebung dunkler (Referenz) – vorher #c9cecb
-  contextEdge: 0x8a9a96, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
+  contextEdge: 0x8a9a94, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
   /** selected context building: blue contour only, the volume keeps its colour */
-  contextSelectedEdge: 0x5b4ba3,
-  /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #e6e0f4 war zu hell) */
-  contextHoverEdge: 0x9c8ad0,
-  generative: 0x5b4ba3,
+  contextSelectedEdge: 0x744dbe,
+  /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #f0e9ff war zu hell) */
+  contextHoverEdge: 0xc8aefa,
+  generative: 0x744dbe,
   /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
-  generativeFill: 0x9c8ad0,
-  statistics: 0x4e6460,
-  siteBoundary: 0x5b4ba3,
+  generativeFill: 0xc8aefa,
+  statistics: 0x4e645e,
+  siteBoundary: 0x744dbe,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
    */
-  setback: 0x16332f, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
-  setbackLine: 0x16332f,
-  setbackExisting: 0x8a9a96,
-  parking: 0x8a9a96,
+  setback: 0x16332d, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
+  setbackLine: 0x16332d,
+  setbackExisting: 0x8a9a94,
+  parking: 0x8a9a94,
   /** ground parking surface */
-  asphalt: 0x5c706c,
+  asphalt: 0x5c706a,
   road: 0x2a4a45,
   /**
    * Grünräume in PLOTRA-Farben (Nutzer 21.11.2026: die warmen Gelbgrüns wirkten fremd): dieselben Stufen wie die Karte
    * (mapPalette: Parks green-150, Wege weiß) – Park und Rasen der Außenanlagen green-150, Parkkante green-300,
    * Wegebelag weiß wie die Wege der Grundkarte; die Bäume (green-200) heben sich durch ihre Schattierung ab.
    */
-  park: 0xd2e7e0,
-  outdoorGreen: 0xd2e7e0,
+  park: 0xd2e7de,
+  outdoorGreen: 0xd2e7de,
   outdoorPaved: 0xffffff,
-  parkLine: 0x8fc4b5,
+  parkLine: 0x90c4b0,
   /** Fang- und Ausrichtungshilfen: ein UI-Zustand, also Violett (17.11.; vorher Rot, das nur für Fehler steht) */
-  guide: 0x5b4ba3,
+  guide: 0x744dbe,
   /**
    * Bäume (Designsystem D, 17.11.2026): Salbei-hell statt des kräftigeren Mint – Bäume sind Bestand und Landschaft, sie
    * sollen hinter dem Geplanten zurücktreten; Stamm im kühlen Grau statt Braun (kein dritter Farbton)
    */
-  tree: 0xbfddd3,
-  trunk: 0x8a9a96
+  tree: 0xc0ddd0,
+  trunk: 0x8a9a94
 };
 
 export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
@@ -99,31 +99,32 @@ const HEMI_INTENSITY = 1.35 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
-const PARCEL_LINE = 0x4e6460;
-const PARCEL_HOVER = 0x9c8ad0;
-const PARCEL_SELECTED = 0x5b4ba3;
+const PARCEL_LINE = 0x4e645e;
+const PARCEL_HOVER = 0xc8aefa;
+const PARCEL_SELECTED = 0x744dbe;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
-export const STAIRCASE_COLOR = '#eaefed';
+export const STAIRCASE_COLOR = '#ebefec';
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
-export const GALLERY_COLOR = '#e5ece9';
+export const GALLERY_COLOR = '#e6ece8';
 /* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
 const PLAN_WALL = '#ffffff';
 /* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
-const SEL_WALL = '#efedf6';
-const SEL_ROOF = '#e6e0f4';
-const LINE_SEL = 0x5b4ba3;
-const LINE_HOV = 0x9c8ad0;
-const LINE_SEL_HOV = 0x4a3c8c;
+const SEL_WALL = '#e0d3fc'; // Lavendel 200 (Fassaden; Licht schattiert die Seiten dunkler)
+const SEL_ROOF = '#f0e9ff'; // Lavendel 100
+const SEL_CORE = '#d4c1fb'; // Treppenhaus der Auswahl: zwischen Lavendel 200 und 300
+const LINE_SEL = 0x744dbe;
+const LINE_HOV = 0xc8aefa;
+const LINE_SEL_HOV = 0x552e95;
 const PLAN_ROOF = '#f8faf9';
 const SHADOW_MAP = 4096;
 
 /** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
 type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
 const HEIGHT_LABEL_STYLES: Record<HeightLabelVariant, { bg: string; border: string; text: string }> = {
-  building: { bg: '#ffffff', border: '#5b4ba3', text: '#16332f' },
-  section: { bg: '#ffffff', border: '#9c8ad0', text: '#5b4ba3' },
-  terrain: { bg: '#e4f0ec', border: '#c3d0cc', text: '#16332f' },
-  context: { bg: '#f6f3fc', border: '#c9bee6', text: '#4e6460' }
+  building: { bg: '#ffffff', border: '#744dbe', text: '#16332d' },
+  section: { bg: '#ffffff', border: '#c8aefa', text: '#744dbe' },
+  terrain: { bg: '#e4f0eb', border: '#c3d0cb', text: '#16332d' },
+  context: { bg: '#f8f5ff', border: '#e0d3fc', text: '#4e645e' }
 };
 
 /** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
@@ -194,8 +195,8 @@ function hatchTexture(color: number, lineAlpha: number, fillAlpha: number): THRE
   return t;
 }
 
-export const UNIT_TYPE_COLORS = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
-export const UNIT_TYPE_GENERIC = '#8a9a96';
+export const UNIT_TYPE_COLORS = ['#efe9fc', '#e4d6ff', '#ccb4fa', '#c8aefa', '#744dbe'];
+export const UNIT_TYPE_GENERIC = '#8a9a94';
 /** colour by index in the project's area-span list (cyclic), unknown / "Generic" grey */
 export function unitTypeColor(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
   if (!name || name === 'Generic') return UNIT_TYPE_GENERIC;
@@ -2102,7 +2103,7 @@ export class SceneView {
         const v3 = [toV3(r[0].x, r[0].y, top), toV3(r[1].x, r[1].y, top), toV3(r[2].x, r[2].y, y + 0.05), toV3(r[3].x, r[3].y, y + 0.05)];
         const g = new THREE.BufferGeometry().setFromPoints([v3[0], v3[1], v3[2], v3[0], v3[2], v3[3]]);
         g.computeVertexNormals();
-        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xc9bee6, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xe0d3fc, side: THREE.DoubleSide }));
         m.raycast = () => {};
         this.garageGroup.add(m);
       }
@@ -2121,12 +2122,13 @@ export class SceneView {
     }
     return m;
   }
-  /** staircase core in the regular view: light grey, pulled in front of the coplanar roof */
-  private static coreMaterial() {
-    let m = SceneView.buildingMats.get('core');
+  /** staircase core in the regular view: light grey (selected: lavender), pulled in front of the coplanar roof */
+  private static coreMaterial(selected = false) {
+    const key = selected ? 'core-sel' : 'core';
+    let m = SceneView.buildingMats.get(key);
     if (!m) {
-      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(STAIRCASE_COLOR), flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-      SceneView.buildingMats.set('core', m);
+      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(selected ? SEL_CORE : STAIRCASE_COLOR), flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      SceneView.buildingMats.set(key, m);
     }
     return m;
   }
@@ -2166,13 +2168,15 @@ export class SceneView {
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
     const wall = SceneView.lambert(PLAN_WALL);
     const roof = SceneView.lambert(PLAN_ROOF);
+    const core = SceneView.coreMaterial();
     grp.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
       const base = (mesh.userData.baseMat as THREE.Material | undefined) ?? mesh.material;
-      if (base !== wall && base !== roof) return;
+      if (base !== wall && base !== roof && base !== core) return;
       mesh.userData.baseMat = base;
-      mesh.material = sel ? SceneView.lambert(base === wall ? SEL_WALL : SEL_ROOF) : base;
+      // Treppenhaus färbt sich mit (22.11.2026): eine Stufe kräftiger als die Fassade, damit der Kern lesbar bleibt
+      mesh.material = sel ? (base === core ? SceneView.coreMaterial(true) : SceneView.lambert(base === wall ? SEL_WALL : SEL_ROOF)) : base;
     });
     grp.traverse((o) => {
       const style = o.userData.lineStyle as LineStyleKey | undefined;
@@ -2275,7 +2279,7 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
-    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#e6e0f4' : fid === 'apartments' ? '#ffffff' : '#eceeed');
+    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#f0e9ff' : fid === 'apartments' ? '#ffffff' : '#eceeed');
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow;
@@ -3069,10 +3073,10 @@ export class SceneView {
       k === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color('#7d9299'), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
       : k === 'frame' ? lam('#3a4044')
       : k === 'rail' ? lam('#41474b')
-      : k === 'sill' ? lam('#cfd5d2')
-      : k === 'slab' ? lam('#e6eae8')
+      : k === 'sill' ? lam('#d0d5d1')
+      : k === 'slab' ? lam('#e6eae7')
       : k === 'door' ? lam('#5d6468')
-      : k === 'recess' ? lam('#7f8a87')
+      : k === 'recess' ? lam('#7f8a86')
       : new THREE.MeshLambertMaterial({ color: new THREE.Color('#a9c2c4'), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
     SceneView.facadeMats[k] = m;
     return m;
@@ -3145,17 +3149,17 @@ export class SceneView {
     c.width = c.height = size;
     const g = c.getContext('2d')!;
     const mid = size / 2;
-    const blue = '#5b4ba3';
+    const blue = '#744dbe';
     if (kind === 'height' || kind === 'section') {
       // height handle (blue double arrow on the roof of the selected building); sections: smaller, lighter
       g.fillStyle = '#ffffff';
       g.beginPath();
       g.arc(mid, mid, mid - 3, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = kind === 'height' ? blue : '#9c8ad0';
+      g.strokeStyle = kind === 'height' ? blue : '#c8aefa';
       g.lineWidth = 4;
       g.stroke();
-      g.fillStyle = kind === 'height' ? blue : '#9c8ad0';
+      g.fillStyle = kind === 'height' ? blue : '#c8aefa';
       const arrow = (dir: 1 | -1) => {
         g.beginPath();
         g.moveTo(mid, mid - dir * 22);
@@ -3173,15 +3177,15 @@ export class SceneView {
       g.beginPath();
       g.arc(mid, mid, 21, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = '#5b4ba3';
+      g.strokeStyle = '#744dbe';
       g.lineWidth = 10;
       g.stroke();
     } else if (kind === 'halo') {
-      g.fillStyle = 'rgba(91, 75, 163, 0.18)';
+      g.fillStyle = 'rgba(116, 77, 190, 0.18)';
       g.beginPath();
       g.arc(mid, mid, mid - 2, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = 'rgba(91, 75, 163, 0.9)';
+      g.strokeStyle = 'rgba(116, 77, 190, 0.9)';
       g.lineWidth = 4;
       g.stroke();
     } else {
@@ -3189,7 +3193,7 @@ export class SceneView {
       g.beginPath();
       g.arc(mid, mid, mid - 8, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = kind === 'closing' ? '#4a3c8c' : blue;
+      g.strokeStyle = kind === 'closing' ? '#552e95' : blue;
       g.lineWidth = kind === 'closing' ? 12 : 9;
       g.stroke();
     }
@@ -3311,7 +3315,7 @@ export class SceneView {
       const o = 0.06; // just in front of the facade
       const q = [toV3(a.x + n.x * o, a.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
       const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9c8ad0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc8aefa, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
       m.raycast = () => {};
       m.renderOrder = 5;
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
@@ -3321,7 +3325,7 @@ export class SceneView {
       const dir = new THREE.Vector3(n.x, 0, -n.y);
       const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
       for (const sg of [1, -1]) {
-        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, 0x5b4ba3, len * 0.35, len * 0.25);
+        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, 0x744dbe, len * 0.35, len * 0.25);
         arrow.traverse((x) => {
           const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
           if (mat) {
@@ -3410,7 +3414,7 @@ export class SceneView {
   previewOutline(poly: Point2[] | null, closed = true, snap?: { p: Point2; snapped: boolean; guides: { from: Point2; to: Point2 }[] }, more: Point2[][] = []) {
     this.clearOverlay();
     if (!poly || poly.length < 2) return;
-    for (const q of more) if (q.length >= 3) this.overlay.add(this.fatLoop(q, 0.35, 0x5b4ba3, 2, false));
+    for (const q of more) if (q.length >= 3) this.overlay.add(this.fatLoop(q, 0.35, 0x744dbe, 2, false));
     if (snap) {
       // snap feedback like the draw tool: guide lines (red) and the snapped corner
       for (const g of snap.guides) {
@@ -3419,7 +3423,7 @@ export class SceneView {
       }
       this.overlay.add(this.marker(snap.p, snap.snapped ? 'snapped' : 'vertex', 13));
     }
-    const l = this.fatLoop(closed ? poly : poly, 0.35, 0x5b4ba3, 2, false);
+    const l = this.fatLoop(closed ? poly : poly, 0.35, 0x744dbe, 2, false);
     if (!closed) {
       // open centre line: fatLoop closes the ring → draw it as a line instead
       disposeObject(l);
@@ -3427,7 +3431,7 @@ export class SceneView {
       for (const p of poly) pts.push(p.x, 0.35, -p.y);
       const g = new LineGeometry();
       g.setPositions(pts);
-      const m = new LineMaterial({ color: 0x5b4ba3, linewidth: 2 });
+      const m = new LineMaterial({ color: 0x744dbe, linewidth: 2 });
       m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       this.overlay.add(new Line2(g, m));
     } else this.overlay.add(l);

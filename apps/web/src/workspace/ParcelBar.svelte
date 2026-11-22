@@ -90,7 +90,7 @@
     width: 14px;
     height: 14px;
     border-radius: var(--r-marke);
-    background: rgba(91, 75, 163, 0.1);
+    background: rgba(116, 77, 190, 0.1);
     border: 1.5px solid var(--v-500);
   }
   .area {
@@ -99,8 +99,8 @@
     color: var(--tinte-2);
   }
   .primary {
-    background: var(--v-500);
-    color: #fff;
+    background: var(--aktion);
+    color: var(--auf-aktion);
     border-radius: var(--r-knopf-s);
     padding: 0 12px;
     font-weight: 600;
@@ -108,10 +108,10 @@
     transition: background-color 160ms var(--kurve);
   }
   .primary:hover {
-    background: var(--v-400);
+    background: var(--aktion-hover);
   }
   .primary:active {
-    background: #4a3c8c;
+    background: var(--aktion-gedrueckt);
   }
   .primary:focus-visible,
   .icon:focus-visible,

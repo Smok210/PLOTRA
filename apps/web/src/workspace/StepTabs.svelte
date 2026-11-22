@@ -127,7 +127,7 @@
   .steps {
     --zelle: 92px;
     --ring: 12px;
-    --ring-farbe: var(--g-text, #e4f0ec);
+    --ring-farbe: var(--g-text, #e4f0eb);
     display: flex;
     align-items: center;
   }
@@ -143,7 +143,7 @@
     gap: 5px;
     padding: 0;
     border-radius: var(--r-reiter, 5px);
-    color: var(--g-text-2, #9db8b0);
+    color: var(--g-text-2, #9db8ad);
     font-size: 12.5px;
     font-weight: 500;
     line-height: 14px;
@@ -151,18 +151,18 @@
     transition: color var(--ui-fast) var(--kurve, ease-out);
   }
   .step:focus-visible {
-    outline: 2px solid var(--v-300, #9c8ad0);
+    outline: 2px solid var(--v-300, #c8aefa);
     outline-offset: 0;
   }
   .step:hover,
   .step.active {
-    color: var(--g-text, #e4f0ec);
+    color: var(--g-text, #e4f0eb);
   }
   /* noch nicht erreicht: leiser, bleibt aber gut lesbar (≈ 5:1 auf Bühnengrün) */
   .step.ahead:not(.active):not(:hover) {
-    color: #8aa59e;
+    color: #8aa59b;
   }
-  /* Grenzpunkt: Ring in Bühnentext auf Bühnengrün; aktiv voll */
+  /* Grenzpunkt: Ring in Bühnentext auf Bühnengrün; aktiv voll in Lavendel */
   .punkt {
     position: relative;
     z-index: 1;
@@ -172,21 +172,22 @@
     height: var(--ring);
     border: 2px solid var(--ring-farbe);
     border-radius: 50%;
-    background: var(--g-800, #16332f);
+    background: var(--g-800, #16332d);
     transition:
       border-color var(--ui-fast) var(--kurve, ease-out),
       background-color 160ms var(--kurve, ease-out);
   }
   .step.ahead .punkt {
-    border-color: rgba(228, 240, 236, 0.38);
+    border-color: rgba(228, 240, 235, 0.38);
   }
   .step:hover .punkt {
     border-color: var(--ring-farbe);
-    background: var(--g-700, #1f433e);
+    background: var(--g-700, #1f433b);
   }
+  /* aktiv: voller Lavendelpunkt (22.11.: Lavendel ist das Licht auf der Bühne) */
   .step.active .punkt {
-    border-color: var(--ring-farbe);
-    background: var(--ring-farbe);
+    border-color: var(--v-300, #c8aefa);
+    background: var(--v-300, #c8aefa);
   }
   /* Kante von Ring zu Ring auf der Ringmitte: Punktoberkante = (43 − 12 − 5 − 14) / 2 = 6 px, Mitte 12 px */
   .kante {
@@ -195,7 +196,7 @@
     left: calc(50% + var(--ring) / 2);
     width: calc(var(--zelle) - var(--ring));
     height: 2px;
-    background: rgba(228, 240, 236, 0.2);
+    background: rgba(228, 240, 235, 0.2);
     pointer-events: none;
   }
   /* erreicht bis zum nächsten erreichten Schritt: Flieder (Violett auf Grün), zieht sich in 180 ms nach */
@@ -203,7 +204,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: var(--v-300, #9c8ad0);
+    background: var(--v-300, #c8aefa);
     transform: scaleX(0);
     transform-origin: left center;
     transition: transform 180ms var(--kurve, cubic-bezier(0.16, 1, 0.3, 1));
@@ -225,16 +226,16 @@
     display: grid;
     place-items: center;
     border-radius: var(--r-reiter, 5px);
-    color: var(--g-text-2, #9db8b0);
+    color: var(--g-text-2, #9db8ad);
     transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
   }
   .more-btn:hover,
   .more-btn.on {
-    color: var(--g-text, #e4f0ec);
+    color: var(--g-text, #e4f0eb);
     background: var(--g-hover, rgba(255, 255, 255, 0.08));
   }
   .more-btn:focus-visible {
-    outline: 2px solid var(--v-300, #9c8ad0);
+    outline: 2px solid var(--v-300, #c8aefa);
   }
   .menu {
     position: fixed;
@@ -243,7 +244,7 @@
     padding: 4px;
     border-radius: var(--r-panel, 10px);
     background: var(--panel, #fff);
-    border: 1px solid var(--linie, #dfe6e3);
+    border: 1px solid var(--linie, #e0e6e2);
     box-shadow: var(--ui-float-shadow);
   }
   .item {

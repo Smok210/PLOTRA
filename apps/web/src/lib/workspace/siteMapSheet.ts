@@ -190,18 +190,18 @@ export interface Palette {
 /** Werte der Tokens (ui.css / tokens.css) – Ersatz, wenn beim Export nichts aufgelöst werden kann (Tests, Server) */
 export const DEFAULT_PALETTE: Palette = {
   paper: '#ffffff',
-  ground: '#f1f6f4',
-  ink: '#16332f',
-  ink2: '#4e6460',
-  ink3: '#8a9a96',
-  accent: '#5b4ba3',
-  accentSoft: '#e6e0f4',
-  line: '#dce4e1',
+  ground: '#f2f6f3',
+  ink: '#16332d',
+  ink2: '#4e645e',
+  ink3: '#8a9a94',
+  accent: '#744dbe',
+  accentSoft: '#f0e9ff',
+  line: '#dee3df',
   bldg: '#ffffff',
-  bldgLine: '#b4c3be',
-  green: '#3f9486',
-  greenCase: '#2c7a6e',
-  groups: { education: '#4e6460', supply: '#2c7a6e', mobility: '#16332f', leisure: '#9c8ad0', green: '#3f9486' }
+  bldgLine: '#b4c3bc',
+  green: '#40957f',
+  greenCase: '#2d7b68',
+  groups: { education: '#4e645e', supply: '#2d7b68', mobility: '#16332d', leisure: '#c8aefa', green: '#40957f' }
 };
 
 /* ------------------------------------------------------------------ */

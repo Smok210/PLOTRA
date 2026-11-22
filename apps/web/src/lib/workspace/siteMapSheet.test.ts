@@ -56,8 +56,8 @@ const texts: SheetInput['texts'] = { legend: 'Legende', facts: 'Kennzahlen', sou
 const legend: LegendItem[] = [
   { sym: 'plot', label: 'Grundstück' },
   { sym: 'iso', label: 'Gehzeit 5 / 10 / 15 min' },
-  { sym: 'pin', label: 'Bildung', color: '#4e6460' },
-  { sym: 'route', label: 'Weg & Steg <Netz>', color: '#2c7a6e' }
+  { sym: 'pin', label: 'Bildung', color: '#4e645e' },
+  { sym: 'route', label: 'Weg & Steg <Netz>', color: '#2d7b68' }
 ];
 
 function sheet(view: MapView, planSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="820" viewBox="0 0 960 820"><rect id="a" width="10" height="10" fill="url(#a)"/></svg>') {

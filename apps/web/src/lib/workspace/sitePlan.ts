@@ -150,16 +150,16 @@ export const PLAN_COLORS = {
   paper: '#ffffff',
   context: '#eceeed',
   road: '#dde0de',
-  park: '#bfddd3',
-  parking: '#e6e0f4',
-  parkingLine: '#5b4ba3',
-  zone: '#5b4ba3',
-  building: '#9c8ad0',
-  buildingLine: '#5b4ba3',
-  site: '#16332f',
-  tree: '#2c7a6e',
-  ink: '#16332f',
-  ink2: '#5c706c'
+  park: '#c0ddd0',
+  parking: '#f0e9ff',
+  parkingLine: '#744dbe',
+  zone: '#744dbe',
+  building: '#c8aefa',
+  buildingLine: '#744dbe',
+  site: '#16332d',
+  tree: '#2d7b68',
+  ink: '#16332d',
+  ink2: '#5c706a'
 } as const;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -226,7 +226,7 @@ export interface SitePlanSvgOptions {
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: '#16332f', existing: '#8a9a96', conflict: '#c4320a', street: '#a86b12' } as const;
+export const SETBACK_COLORS = { free: '#16332d', existing: '#8a9a94', conflict: '#c4320a', street: '#a86b12' } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
@@ -303,7 +303,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     out.push('</g>');
   }
   if (o.labels !== false) {
-    out.push(`<g id="labels" fill="#16332f" font-weight="600" text-anchor="middle">`);
+    out.push(`<g id="labels" fill="#16332d" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
       if (s.layer !== 'building' || !s.floors) continue;
       const b = boundsOf([s.pts]);

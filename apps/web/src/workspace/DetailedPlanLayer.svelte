@@ -74,7 +74,7 @@
   const HEAVY = new Set(['outer', 'party', 'core', 'gallery']);
   const WET = new Set(['BAD', 'WC']);
   const CIRC = new Set(['DIELE', 'FLUR']);
-  const roomFill = (type: string) => (WET.has(type) ? '#e6e0f4' : CIRC.has(type) ? '#f2f4f3' : type === 'ABSTELL' ? '#eceeed' : type === 'FREISITZ' ? 'none' : '#ffffff');
+  const roomFill = (type: string) => (WET.has(type) ? '#f0e9ff' : CIRC.has(type) ? '#f2f4f3' : type === 'ABSTELL' ? '#eceeed' : type === 'FREISITZ' ? 'none' : '#ffffff');
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
@@ -156,7 +156,7 @@
   /** Möbelsymbol: Linien in Metern im Rahmen des Objekts (Ursprung, Länge, Tiefe) → Blatt */
   const symbolPath = (sy: PmSymbol, p: [number, number][], closed: boolean) =>
     p.map(([x, y], i) => { const [X, Y] = tf(sy.o.x + sy.ux.x * x + sy.uy.x * y, sy.o.y + sy.ux.y * x + sy.uy.y * y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + (closed ? 'Z' : '');
-  const wallColor = (dark: boolean) => (dark ? '#16332f' : '#5c706c');
+  const wallColor = (dark: boolean) => (dark ? '#16332d' : '#5c706a');
 
   /** Öffnung: weiße Lücke über der Wand (Breite = Wandstärke + Zugabe) */
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
@@ -174,10 +174,10 @@
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a96" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a94" stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
-          <path d={d(f.polygon)} fill="#ffffff" stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          <path d={d(f.polygon)} fill="#ffffff" stroke="#16332d" stroke-width="0.9" vector-effect="non-scaling-stroke" />
         {/each}
         <path class="unit-outline" d={d(u.polygon)} fill="none" stroke="transparent" stroke-width="1" vector-effect="non-scaling-stroke" />
       </g>
@@ -192,9 +192,9 @@
       <!-- aus dem Bauteilmodell (Dok. 53 E4): Treppe und Aufzug weiter aus der Zeichnung -->
       {#each M.core as x, i (i)}
         {#if x.k === 'poly'}
-          <path d={d(x.p)} fill="#ffffff" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          <path d={d(x.p)} fill="#ffffff" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
         {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
         {/if}
       {/each}
       {#if furniture}
@@ -203,12 +203,12 @@
             <!-- Trefferfläche nur die Fläche: mit pointer-events="all" zählte der (unsichtbare) Strich von 1 m Planbreite mit, kleine Glieder (Stühle) verdeckten das Hauptmöbel -->
             {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
             {#each sy.shapes as sh, i (i)}
-              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, '#9aa8a4')} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, '#9aa8a3')} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
           </g>
         {/each}
         {#each M.looseFurniture as x, i (i)}
-          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a3" stroke-width="0.4" vector-effect="non-scaling-stroke" />
           <!-- ohne sichere Lage im Modell (keine Bezugswand): nicht greifbar, Hinweis beim Überfahren -->
           {#if editing}<path data-fp-lock="noref" d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="stroke" />{/if}
         {/each}
@@ -235,7 +235,7 @@
           {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
           {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
-            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? '#16332f' : tone(w.id, '#16332f')} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
+            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? '#16332d' : tone(w.id, '#16332d')} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
           {/each}
         </g>
       {/each}
@@ -243,11 +243,11 @@
         <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-fp-lock={editing && dr.kind === 'freisitz' ? 'freisitz' : undefined} data-block={blockIndex}>
           {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
-            <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-            <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706a" stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {:else}
-            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, '#16332f')} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
-            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, '#5c706c')} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, '#16332d')} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
+            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, '#5c706a')} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
           {/if}
         </g>
       {/each}
@@ -256,44 +256,44 @@
       <!-- Treppe (Läufe, Stufen, Podeste) und Aufzug (Kreuz) -->
       {#each L.core as x, i (i)}
         {#if x.k === 'poly'}
-          <path d={d(x.p)} fill="#ffffff" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          <path d={d(x.p)} fill="#ffffff" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
         {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
         {/if}
       {/each}
       {#if furniture}
         {#each L.furniture as x, i (i)}
-          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a3" stroke-width="0.4" vector-effect="non-scaling-stroke" />
         {/each}
       {/if}
       <!-- Wände mit Aussparungen für Türen und Fenster -->
       {#each L.walls as x, i (i)}
-        <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332f' : '#5c706c'} stroke={DARK.has(x.s) ? '#16332f' : '#5c706c'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
+        <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
       {/each}
       {#each L.windows as x, i (i)}
         {#if x.k === 'poly'}
           <path d={d(x.p)} fill="#ffffff" stroke="none" />
         {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
         {/if}
       {/each}
       {#each L.doors as x, i (i)}
-        <path d={line(x.p)} fill="none" stroke={x.s === 'door' ? '#16332f' : '#5c706c'} stroke-width={x.s === 'door' ? 0.8 : 0.5} vector-effect="non-scaling-stroke" />
+        <path d={line(x.p)} fill="none" stroke={x.s === 'door' ? '#16332d' : '#5c706a'} stroke-width={x.s === 'door' ? 0.8 : 0.5} vector-effect="non-scaling-stroke" />
       {/each}
     {:else}
       <!-- ältere Ergebnisse (vor DTO-Revision 3): vereinfachte Zeichnung -->
       {#each v.cores as c, i (i)}
-        <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-        {#if c.lift}<path d={d(c.lift)} fill="#dde5e1" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
+        <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+        {#if c.lift}<path d={d(c.lift)} fill="#dee5e0" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
       {/each}
       {#each v.walls as w, i (i)}
-        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332f' : '#5c706c'} stroke="none" />{/if}
+        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332d' : '#5c706a'} stroke="none" />{/if}
       {/each}
       {#each v.windows as w, i (i)}
         {@const [a0, a1] = P(w.a)}
         {@const [b0, b1] = P(w.b)}
         <path d={gap(w.a, w.b)} fill="#ffffff" stroke="none" />
-        <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+        <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332d" stroke-width="0.9" vector-effect="non-scaling-stroke" />
       {/each}
       {#each v.doors as dr, i (i)}
         <path d={gap(dr.a, dr.b)} fill="#ffffff" stroke="none" />
@@ -313,9 +313,9 @@
           {#if lay}
             {@const y = roomLabelBaselines(lay)}
             {#each lay.lines as ln, i (i)}
-              <text x={c[0]} y={c[1] + y.names[i]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+              <text x={c[0]} y={c[1] + y.names[i]} font-size={lay.size} text-anchor="middle" fill="#16332d">{ln}</text>
             {/each}
-            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
+            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706a">{area}</text>
           {/if}
         {/each}
       {/each}
@@ -354,6 +354,6 @@
   .unit:not(.still):focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
-    fill: rgba(91, 75, 163, 0.05);
+    fill: rgba(116, 77, 190, 0.05);
   }
 </style>

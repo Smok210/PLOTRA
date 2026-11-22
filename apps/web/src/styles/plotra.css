@@ -9,12 +9,12 @@
   --tooltip-bg: var(--g-900);
 
   /* Fokus: 2 px Violett mit 2 px Abstand; auf Grün Flieder (in den Bauteilen) */
-  --focus-ring-color: #5b4ba3;
-  --focus-ring-halo: 0 0 0 3px #e6e0f4;
-  --shadow-focus-halo: 0 0 0 3px #e6e0f4;
+  --focus-ring-color: #744dbe;
+  --focus-ring-halo: 0 0 0 3px #f0e9ff;
+  --shadow-focus-halo: 0 0 0 3px #f0e9ff;
 
   /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
-  --shadow-tint: rgb(14, 36, 33);
+  --shadow-tint: rgb(14, 36, 31);
 
   /* Ringgriff (Reglergriffe, Grenzpunkte): weiß mit violettem Ring */
   --punkt: 14px;
@@ -48,4 +48,4 @@
 
 .hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: var(--linie-knopf) transparent; }
+html { caret-color: #744dbe; accent-color: #744dbe; scrollbar-color: var(--linie-knopf) transparent; }

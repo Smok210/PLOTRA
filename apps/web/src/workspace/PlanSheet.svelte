@@ -1925,8 +1925,8 @@
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill="#dde5e1" />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
+            <rect width="0.6" height="0.6" fill="#dee5e0" />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a94" stroke-width="0.12" />
           </pattern>
         </defs>
         {#if overview}
@@ -1935,9 +1935,9 @@
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
-                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="#ffffff" fill-rule="evenodd" stroke="#16332d" stroke-width="1.4" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
-                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if u.fit && !u.fit.ok}
                     <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill="#c4320a" fill-opacity="0.12" stroke="#c4320a" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
@@ -1946,7 +1946,7 @@
                   <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                 {:else}
                   {#each hfp.cores as r, i (i)}
-                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1" vector-effect="non-scaling-stroke" />
+                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="1" vector-effect="non-scaling-stroke" />
                   {/each}
                 {/if}
                 <path class="house-hit" d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="transparent" stroke="transparent" stroke-width="2" vector-effect="non-scaling-stroke" />
@@ -1957,7 +1957,7 @@
             {#if h.fp?.outline[0]}
               {@const c = h.tf(...labelPoint(h.fp.outline[0]))}
               <g class="house-label" pointer-events="none">
-                <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill="#16332f" fill-opacity="0.86" />
+                <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill="#16332d" fill-opacity="0.86" />
                 <text x={c[0]} y={c[1] + fs * 0.12} font-size={fs * 0.85} text-anchor="middle" fill="#ffffff" font-weight="600">{objectLabel(h.b)}</text>
               </g>
             {/if}
@@ -1969,7 +1969,7 @@
           {@const [x1, y1] = rot(eb.b.x, eb.b.y)}
           <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="0.9" stroke-linecap="round"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
         {/each}
-        <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+        <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332d" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
@@ -1980,7 +1980,7 @@
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
-                <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706c" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#f0e9ff' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
@@ -1988,18 +1988,18 @@
                   {#if lay}
                     {@const y = roomLabelBaselines(lay)}
                     {#each lay.lines as ln, j (j)}
-                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332d">{ln}</text>
                     {/each}
-                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
+                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706a">{area}</text>
                   {/if}
                 {/if}
               {/each}
             {:else if !detailed.length}
               {@const c = rot(...labelPoint(u.ring))}
-              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
-              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
+              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332d" font-weight="600">{t(u.type)}</text>
+              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706a">{formatNumber(u.nia, 0)} m²</text>
             {/if}
-            <path d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
+            <path d={rp(u.rings)} fill="none" stroke="#16332d" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
             <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="transparent" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}
@@ -2015,10 +2015,10 @@
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
-            <path d={d(r)} fill="#f1f6f4" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="#f2f6f3" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {/each}
           {#each fp.cores as r, i (i)}
-            <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
         <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
@@ -2030,10 +2030,10 @@
         {/if}
         {#if scaleBar}
           <g transform="translate({scaleBar.x} {scaleBar.y})">
-            <rect width="5" height="0.35" fill="#16332f" />
-            <rect x="5" width="5" height="0.35" fill="none" stroke="#16332f" stroke-width="0.08" />
-            <text x="0" y="1.4" font-size={fs0 * 0.65} fill="#5c706c">0</text>
-            <text x="10" y="1.4" font-size={fs0 * 0.65} fill="#5c706c" text-anchor="middle">10 m</text>
+            <rect width="5" height="0.35" fill="#16332d" />
+            <rect x="5" width="5" height="0.35" fill="none" stroke="#16332d" stroke-width="0.08" />
+            <text x="0" y="1.4" font-size={fs0 * 0.65} fill="#5c706a">0</text>
+            <text x="10" y="1.4" font-size={fs0 * 0.65} fill="#5c706a" text-anchor="middle">10 m</text>
           </g>
         {/if}
       </svg>
@@ -2333,7 +2333,7 @@
   .house:focus-visible .house-hit {
     stroke: var(--v-500);
     stroke-width: 2;
-    fill: rgba(91, 75, 163, 0.05);
+    fill: rgba(116, 77, 190, 0.05);
   }
   /* Darstellungsart als schlichter Text; nur der Zwischenstand trägt die Zustandsfarbe */
   .mode-interim {
@@ -2587,7 +2587,7 @@
   .unit:focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
-    fill: rgba(91, 75, 163, 0.05);
+    fill: rgba(116, 77, 190, 0.05);
   }
   .attr {
     display: block;
@@ -2656,7 +2656,7 @@
     max-width: 280px;
     padding: 6px 9px;
     border-radius: 6px;
-    background: var(--ui-tooltip-bg, #16332f);
+    background: var(--ui-tooltip-bg, #16332d);
     color: var(--ui-tooltip-text, #ffffff);
     font-size: 12px;
     line-height: 1.35;
@@ -2812,14 +2812,17 @@
     padding: 0 12px;
     border: 0;
     border-radius: var(--r-knopf-s);
-    background: var(--v-500);
-    color: #fff;
+    background: var(--aktion);
+    color: var(--auf-aktion);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 160ms var(--kurve);
   }
   .edit-bar .done:hover {
-    background: var(--v-400);
+    background: var(--aktion-hover);
+  }
+  .edit-bar .done:active {
+    background: var(--aktion-gedrueckt);
   }
 </style>

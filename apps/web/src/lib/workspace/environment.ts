@@ -149,7 +149,7 @@ export function sunBandOf(h: number): SunBand {
   return 'high';
 }
 /** Designsystem D: Stufen der Licht-Abstufung (wenig Sonne dunkel); hoch bleibt kräftig genug für den Saum an weißen Fassaden */
-export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: '#16332f', low: '#2c7a6e', medium: '#8fc4b5', high: '#bfddd3' };
+export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: '#16332d', low: '#2d7b68', medium: '#90c4b0', high: '#c0ddd0' };
 export const sunColor = (h: number) => SUN_COLORS[sunBandOf(h)];
 
 export function sunText(v: SideSun | null | undefined): string {

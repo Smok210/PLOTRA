@@ -235,9 +235,9 @@
     padding: 3px 6px;
     border-radius: var(--r-reiter);
     border: 1px solid var(--v-300);
-    background: rgba(14, 36, 33, 0.6);
+    background: rgba(14, 36, 31, 0.6);
     color: #fff;
-    box-shadow: 0 0 0 3px rgba(156, 138, 208, 0.28);
+    box-shadow: 0 0 0 3px rgba(200, 174, 250, 0.28);
     outline: none;
     width: 11rem;
   }

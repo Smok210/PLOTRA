@@ -73,7 +73,7 @@
   }
   .topbar ::selection {
     background: var(--v-300);
-    color: #fff;
+    color: var(--g-800);
   }
   /* Fokus auf Grün: Flieder */
   .topbar :global(:focus-visible) {

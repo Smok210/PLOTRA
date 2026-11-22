@@ -29,8 +29,8 @@
 <svg class="plan-thumb" viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label={label ?? t('Floor plan')}>
   <defs>
     <pattern id="th-hatch-{uid}" width="0.5" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="0.5" height="0.5" fill="#e3e8e6" />
-      <line x1="0" y1="0" x2="0" y2="0.5" stroke="#8a9a96" stroke-width="0.1" />
+      <rect width="0.5" height="0.5" fill="#e4e8e5" />
+      <line x1="0" y1="0" x2="0" y2="0.5" stroke="#8a9a94" stroke-width="0.1" />
     </pattern>
   </defs>
   {#if shape.walls.length}
@@ -42,7 +42,7 @@
     {#each shape.cores as r, i (i)}
       <path d={ringsPath([r])} fill="url(#th-hatch-{uid})" />
     {/each}
-    <path d={ringsPath(shape.walls)} fill="#1d3b36" fill-rule="nonzero" />
+    <path d={ringsPath(shape.walls)} fill="#1d3b33" fill-rule="nonzero" />
   {:else}
     <!-- Teilung der Engine: Wohnungsgrenzen = Achsen der Trennwände → Wände in Projektdicke auf den Achsen,
          Außenwand nach innen (Strich doppelt so breit, auf den Umriss beschnitten) -->
@@ -54,7 +54,7 @@
     {#each shape.cores as r, i (i)}
       <path d={ringsPath([r])} fill="url(#th-hatch-{uid})" />
     {/each}
-    <g clip-path="url(#th-clip-{uid})" fill="none" stroke="#1d3b36" stroke-linejoin="miter">
+    <g clip-path="url(#th-clip-{uid})" fill="none" stroke="#1d3b33" stroke-linejoin="miter">
       {#each shape.units as u, i (i)}
         <path d={ringsPath([u.ring])} stroke-width={walls.inner} />
       {/each}
@@ -66,8 +66,8 @@
   {/if}
   {#if bar}
     <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.94})">
-      <rect width={barM} height={vb.h * 0.025} fill="#1d3b36" />
-      <text x={barM + vb.w * 0.015} y={vb.h * 0.025} font-size={vb.h * 0.075} fill="#5c706c" font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif">{barM} m</text>
+      <rect width={barM} height={vb.h * 0.025} fill="#1d3b33" />
+      <text x={barM + vb.w * 0.015} y={vb.h * 0.025} font-size={vb.h * 0.075} fill="#5c706a" font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif">{barM} m</text>
     </g>
   {/if}
 </svg>

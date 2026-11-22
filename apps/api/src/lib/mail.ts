@@ -41,17 +41,17 @@ export function renderMail(m: MailMessage): { text: string; html: string } {
     FOOTER,
   ].join('\n\n');
   const p = (s: string) => `<p style="margin:0 0 16px;line-height:1.55">${esc(s)}</p>`;
-  const html = `<!doctype html><html lang="de"><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Helvetica,Arial,sans-serif;color:#16332F;font-size:15px">
+  const html = `<!doctype html><html lang="de"><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Helvetica,Arial,sans-serif;color:#16332D;font-size:15px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #dfe5e2;border-radius:10px">
 <tr><td style="padding:28px 32px 8px;font-weight:600;letter-spacing:.06em;font-size:17px">PLOTRA</td></tr>
 <tr><td style="padding:8px 32px 8px">
 ${m.paragraphs.map(p).join('\n')}
 ${m.code ? `<p style="margin:8px 0 24px;font-family:Menlo,Consolas,monospace;font-size:28px;letter-spacing:.18em;font-weight:600">${esc(m.code)}</p>` : ''}
-${m.action ? `<p style="margin:8px 0 24px"><a href="${esc(m.action.url)}" style="display:inline-block;padding:10px 18px;background:#16332F;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${esc(m.action.label)}</a></p>` : ''}
-${m.internal ? '' : `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4f0ec">${SIGNATURE.map(p).join('\n')}<p style="margin:0;line-height:1.55">${GREETING.map(esc).join('<br>')}</p></div>`}
+${m.action ? `<p style="margin:8px 0 24px"><a href="${esc(m.action.url)}" style="display:inline-block;padding:10px 18px;background:#16332D;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${esc(m.action.label)}</a></p>` : ''}
+${m.internal ? '' : `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4f0eb">${SIGNATURE.map(p).join('\n')}<p style="margin:0;line-height:1.55">${GREETING.map(esc).join('<br>')}</p></div>`}
 </td></tr>
-<tr><td style="padding:16px 32px 24px;font-size:12px;color:#5C706C">${esc(FOOTER)}</td></tr>
+<tr><td style="padding:16px 32px 24px;font-size:12px;color:#5C706A">${esc(FOOTER)}</td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }

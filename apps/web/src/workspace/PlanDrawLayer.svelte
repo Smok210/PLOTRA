@@ -112,18 +112,18 @@
     stroke-opacity: 0.7;
   }
   .measure line {
-    stroke: #16332f;
+    stroke: #16332d;
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
   }
   .measure circle {
     fill: #fff;
-    stroke: #16332f;
+    stroke: #16332d;
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
   }
   .measure text {
-    fill: #16332f;
+    fill: #16332d;
     paint-order: stroke;
     stroke: #fff;
     font-weight: 600;

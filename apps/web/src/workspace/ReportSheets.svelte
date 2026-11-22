@@ -1625,7 +1625,7 @@
     color: var(--ui-text);
     font-size: 15px;
     line-height: 1.4;
-    box-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1);
+    box-shadow: 0 0 0 1px rgba(22, 51, 45, 0.1);
     overflow: hidden;
   }
   .p-head {

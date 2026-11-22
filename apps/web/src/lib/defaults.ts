@@ -72,13 +72,13 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
 
 /** Farben für Gebäudefunktionen: Flieder-, Grünblau- und Neutralstufen der PLOTRA-Palette. */
 export const FUNCTION_SWATCHES = [
-  '#f4f1fa', '#e6e0f4', '#d9d1ee', '#cfc6ea', '#bcb0e0', '#9c8ad0', '#7f6dbd', '#5b4ba3', '#483b85', '#eef6f3', '#e4f0ec', '#d2e7e0',
-  '#bfddd3', '#8fc4b5', '#3f9486', '#2c7a6e', '#256a5f', '#f7faf9', '#dde5e1', '#c4d2cd', '#8a9a96', '#5c706c', '#ffffff'
+  '#f6f2fe', '#f0e9ff', '#e4d6ff', '#ddcbff', '#ccb4fa', '#c8aefa', '#8d67d2', '#744dbe', '#552e95', '#eff6f1', '#e4f0eb', '#d2e7de',
+  '#c0ddd0', '#90c4b0', '#40957f', '#2d7b68', '#266b5a', '#f8faf8', '#dee5e0', '#c4d2cb', '#8a9a94', '#5c706a', '#ffffff'
 ];
 
 export const DEFAULT_BUILDING_FUNCTIONS = [
   // Designsystem D: Gebäude neutral – Wohnen weiß, Gewerbe Flieder-hell, Sonstiges hellgrau
   { id: 'apartments', name: 'Apartments', color: '#ffffff' },
-  { id: 'commercial', name: 'Commercial', color: '#e6e0f4' },
+  { id: 'commercial', name: 'Commercial', color: '#f0e9ff' },
   { id: 'other', name: 'Other', color: '#eceeed' }
 ];

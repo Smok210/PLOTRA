@@ -116,7 +116,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px;
-    background: var(--hover, #f1f4f3);
+    background: var(--hover, #f2f4f2);
     border-radius: var(--r-knopf);
     text-align: left;
     font-size: var(--fs-ui);

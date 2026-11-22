@@ -195,7 +195,7 @@
     padding: 14px;
     background: var(--white);
     border-radius: 10px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(22, 51, 47, 0.16));
+    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(22, 51, 45, 0.16));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }

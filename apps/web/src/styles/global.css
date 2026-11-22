@@ -75,7 +75,7 @@ small { font-size: 12px; line-height: 1rem; }
 
 /* Fokus: nur Tastaturfokus sichtbar */
 *:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, #5b4ba3);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, #744dbe);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 *:focus:not(:focus-visible) {

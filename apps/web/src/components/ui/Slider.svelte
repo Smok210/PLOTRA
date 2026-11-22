@@ -159,7 +159,7 @@
     background: transparent;
     cursor: pointer;
   }
-  /* Website-Sprache: Schiene 4 px #EAEFED, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
+  /* Website-Sprache: Schiene 4 px #EBEFEC, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;

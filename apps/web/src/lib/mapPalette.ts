@@ -9,25 +9,25 @@
  */
 export const MAP_PALETTE = {
   /** Grund (grey-100 mit Salbei) */
-  ground: '#f1f6f4',
+  ground: '#f2f6f3',
   /** Straßen und Wege */
   road: '#ffffff',
   path: '#ffffff',
   /** feine Kante unter den weißen Straßen im 2D-Plan (Mapbox braucht sie nicht: dort liegen keine Gebäude daneben) */
-  roadEdge: '#d5dfdb',
+  roadEdge: '#d5dfda',
   /** Parks, Wald (green-150) */
-  green: '#d2e7e0',
+  green: '#d2e7de',
   /** Wiese, Sportplatz, Landwirtschaft (green-100) */
-  greenLight: '#e4f0ec',
+  greenLight: '#e4f0eb',
   /** sonstige Flächen: Bahn, Sand, Schule, Krankenhaus (grey-150 mit Salbei) */
-  area: '#e9f1ee',
-  rail: '#e9f1ee',
-  sand: '#e9f1ee',
+  area: '#eaf1ec',
+  rail: '#eaf1ec',
+  sand: '#eaf1ec',
   /** Wasser: helles, kühles Blau */
   water: '#c9dded',
   /** Uferlinie im 2D-Plan, Flüsse als Linie */
   waterEdge: '#93b6d3',
   /** Gebäude im 2D-Plan: weiß wie die Umgebungsgebäude der 3D-Szene, mit Haarlinie (Nutzerentscheid 19.11.) */
   building: '#ffffff',
-  buildingLine: '#b4c3be'
+  buildingLine: '#b4c3bc'
 } as const;

@@ -56,7 +56,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     background-color: var(--g-800);
-    background-image: radial-gradient(#2e4f49 1.3px, transparent 1.5px);
+    background-image: radial-gradient(#2e4f46 1.3px, transparent 1.5px);
     background-size: 22px 22px;
   }
   .content {
@@ -169,7 +169,7 @@
   }
   .buehne ::selection {
     background: var(--v-300);
-    color: #fff;
+    color: var(--g-800);
   }
   .zeichen {
     width: 5.5rem;

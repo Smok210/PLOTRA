@@ -61,8 +61,8 @@
 
 <style>
   .btn {
-    /* Website-Sprache (18.11.): Zweitknopf weiß mit Haarlinie #C3D0CC, Hover Kante Bühnengrün;
-       Hauptknopf Violett #5B4BA3, Hover #7A69C4 – genau einer je Ansicht. */
+    /* Website-Sprache (18.11.): Zweitknopf weiß mit Haarlinie #C3D0CB, Hover Kante Bühnengrün;
+       Hauptknopf Violett #744DBE, Hover #8A62D6 – genau einer je Ansicht. */
     --btn-bg: #fff;
     --btn-fg: var(--tinte);
     --btn-border: var(--linie-knopf);
@@ -109,12 +109,12 @@
     outline-offset: 2px;
   }
   .primary {
-    --btn-bg: var(--v-500);
-    --btn-fg: #fff;
+    --btn-bg: var(--aktion);
+    --btn-fg: var(--auf-aktion);
     --btn-border: transparent;
-    --btn-bg-hover: var(--v-400);
+    --btn-bg-hover: var(--aktion-hover);
     --btn-border-hover: transparent;
-    --btn-bg-active: #4a3c8c;
+    --btn-bg-active: var(--aktion-gedrueckt);
   }
   .ghost {
     --btn-bg: transparent;

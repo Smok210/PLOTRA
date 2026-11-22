@@ -32,9 +32,9 @@
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
-    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f1f6f4', '#ffffff', '#d2e7e0'] },
+    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f2f6f3', '#ffffff', '#d2e7de'] },
     { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: ['#4b5a3c', '#7c7a5e', '#a9a28a'] },
-    { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: ['#f6f6f4', '#dde5e1', '#cfe3dc'] }
+    { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: ['#f6f6f4', '#dee5e0', '#cfe3da'] }
   ]);
   /** elevation / slope on the plot: site boundaries, else the generative zones */
   const site = $derived.by(() => {
@@ -70,10 +70,10 @@
   });
 
   const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
-    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #e9f1ee)', 'var(--grey-300)'] },
+    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #eaf1ec)', 'var(--grey-300)'] },
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
     { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
-    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#5b4ba3', '#8fc4b5', '#c9bfe4'] }
+    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#744dbe', '#90c4b0', '#d7c4fc'] }
   ]);
 
   /** Abstandsregel der letzten Prüfung (Landesrecht bzw. Zoneneingabe), nicht fest 0,4 H / 3 m */
@@ -131,9 +131,9 @@
       <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
       {#if ws.colorBy === 'heights'}
         <ul class="legend">
-          <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#e4f0ec" style:border-color="#c3d0cc"></span><span class="legend-label">{t('Terrain')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#f6f3fc" style:border-color="#c9bee6"></span><span class="legend-label">{t('Context buildings')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#744dbe"></span><span class="legend-label">{t('Building roofs')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#e4f0eb" style:border-color="#c3d0cb"></span><span class="legend-label">{t('Terrain')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#f8f5ff" style:border-color="#e0d3fc"></span><span class="legend-label">{t('Context buildings')}</span></li>
         </ul>
         <span class="note">
           {ws.terrain3d
@@ -258,7 +258,7 @@
 <style>
   .menu-sep {
     height: 0;
-    border-top: 0.5px solid var(--grey-200, #dde5e1);
+    border-top: 0.5px solid var(--grey-200, #dee5e0);
     margin: 0.45rem 0;
   }
   .facade-colours {
@@ -464,7 +464,7 @@
     height: 2rem;
     border-radius: var(--r-knopf-s);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.1);
   }
   .swatch > span {
     flex: 1;
@@ -509,7 +509,7 @@
     flex-shrink: 0;
     width: 9px;
     height: 9px;
-    border: 1px solid rgba(22, 51, 47, 0.12);
+    border: 1px solid rgba(22, 51, 45, 0.12);
     border-radius: var(--r-balken);
   }
   /* Höhenmarken: Legende zeigt die Marke selbst (Fläche + Kante wie HEIGHT_LABEL_STYLES in SceneView) */

@@ -215,7 +215,7 @@
     place-items: center;
     background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
     box-shadow: inset 0 0 0 1.25px var(--c, var(--tinte-2));
-    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332f);
+    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332d);
   }
   .fpic svg {
     width: 12px;

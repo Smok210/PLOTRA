@@ -217,7 +217,7 @@
     width: 16px;
     height: 16px;
     border-radius: var(--r-marke);
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.15);
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.15);
     display: block;
   }
   .swatch:focus-visible,
@@ -243,7 +243,7 @@
     width: 20px;
     height: 20px;
     border-radius: var(--r-marke);
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.15);
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.15);
   }
   .custom[aria-selected='true'] {
     outline: 2px solid var(--v-500);

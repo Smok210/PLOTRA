@@ -111,7 +111,7 @@
     /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */
     background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
     box-shadow: inset 0 0 0 1.5px var(--c, var(--tinte-2));
-    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332f);
+    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332d);
   }
   .pic svg {
     width: 14px;

@@ -74,7 +74,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Schiene 6 px, Radius 2, #EAEFED; Ist in Flieder, Zielspanne Flieder hell,
+  /* Website-Sprache (18.11.2026): Schiene 6 px, Radius 2, #EBEFEC; Ist in Flieder, Zielspanne Flieder hell,
      Zielstrich 1,5 px Tinte. Überschritten: Gelborange (App-Ausnahme). Wert DM Mono (--font-family-num). */
   .meter {
     display: flex;

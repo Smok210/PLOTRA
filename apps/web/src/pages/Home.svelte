@@ -220,7 +220,7 @@
           />
         </div>
         <p class="total">{totalParts[0]}<span class="wert">{list.length}</span>{totalParts[1]}</p>
-        <!-- Ansicht als Segmentschiene: Schiene #EAEFED, aktives Segment weiß mit violettem Ring -->
+        <!-- Ansicht als Segmentschiene: Schiene #EBEFEC, aktives Segment weiß mit violettem Ring -->
         <div class="view-toggle" role="group" aria-label={t('View')}>
           <button class="seg" class:active={$view === 'grid'} aria-pressed={$view === 'grid'} aria-label={t('Display as grid')} use:tooltip={t('Display as grid')} onclick={() => view.set('grid')}><Icon name="grid" size={16} /></button>
           <button class="seg" class:active={$view === 'table'} aria-pressed={$view === 'table'} aria-label={t('Display as table')} use:tooltip={t('Display as table')} onclick={() => view.set('table')}><Icon name="table" size={16} /></button>

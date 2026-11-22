@@ -72,7 +72,7 @@
   }
   .generative-zone {
     stroke: var(--v-300);
-    fill: rgba(91, 75, 163, 0.06);
+    fill: rgba(116, 77, 190, 0.06);
   }
   .statistics-zone {
     stroke: var(--tinte-2);
@@ -83,9 +83,9 @@
     stroke-width: 1.5;
   }
   .park {
-    fill: rgba(191, 221, 211, 0.7);
+    fill: rgba(192, 221, 208, 0.7);
   }
   .parking {
-    fill: rgba(201, 190, 230, 0.45);
+    fill: rgba(224, 211, 252, 0.45);
   }
 </style>

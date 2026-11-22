@@ -137,7 +137,7 @@
   }
   .bar ::selection {
     background: var(--v-300);
-    color: #fff;
+    color: var(--g-800);
   }
   .center {
     min-height: 100vh;
