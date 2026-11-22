@@ -9,13 +9,16 @@
 import type { AppConfig } from '../config.js';
 import { datasetYear } from './datasetYears.js';
 import { LEGEND_CLASSES } from './layerLegendClasses.js';
+import { STATE_NAMES, type StateCode } from './germanStates.js';
+import { BPLAN_SOURCES } from './site/bplanSources.js';
+import { MONUMENT_SERVICES } from './site/stateSources.js';
 
 /** Themen der Ebenen (Reihenfolge = Reihenfolge im Panel). */
 export type LayerGroup = 'base' | 'cadastre' | 'planning' | 'value' | 'demography' | 'environment' | 'protection';
 export const LAYER_GROUPS: LayerGroup[] = ['base', 'cadastre', 'planning', 'value', 'demography', 'environment', 'protection'];
 
 /** Gültigkeitsgebiet einer Ebene. */
-export type LayerRegion = 'DE' | 'SN' | 'BY' | 'BE' | 'BB' | 'ST' | 'NW' | 'HH' | 'GLOBAL';
+export type LayerRegion = 'DE' | StateCode | 'GLOBAL';
 
 export interface CatalogLayer {
   serviceUrl: string;
@@ -57,6 +60,8 @@ export interface CatalogLayer {
   minScale?: number;
   /** gespeicherte Bilder, die vor diesem Zeitpunkt (ISO) geholt wurden, einmal neu holen – z. B. nach einem Quellenwechsel */
   refreshBefore?: string;
+  /** nur Kartenebene, nicht Teil der Standortanalyse */
+  mapOnly?: boolean;
 }
 
 /** Eine Zeile einer im Katalog hinterlegten Legende: Farbe wie vom Dienst gezeichnet, Text; Linie oder Fläche */
@@ -98,19 +103,18 @@ const BOUNDS: Record<LayerRegion, [number, number, number, number]> = {
   ST: [10.56, 50.94, 13.19, 53.05],
   NW: [5.86, 50.32, 9.46, 52.53],
   HH: [9.73, 53.39, 10.33, 53.74],
+  SH: [7.87, 53.36, 11.32, 55.06],
+  HB: [8.48, 53.01, 8.99, 53.61],
+  NI: [6.65, 51.29, 11.6, 53.89],
+  HE: [7.77, 49.39, 10.24, 51.66],
+  RP: [6.11, 48.97, 8.51, 50.94],
+  BW: [7.51, 47.53, 10.5, 49.79],
+  SL: [6.36, 49.11, 7.41, 49.64],
+  MV: [10.59, 53.11, 14.42, 54.69],
+  TH: [9.87, 50.2, 12.66, 51.65],
   GLOBAL: [-180, -90, 180, 90],
 };
-const REGION_NAME: Record<LayerRegion, string> = {
-  DE: 'bundesweit',
-  SN: 'Sachsen',
-  BY: 'Bayern',
-  BE: 'Berlin',
-  BB: 'Brandenburg',
-  ST: 'Sachsen-Anhalt',
-  NW: 'Nordrhein-Westfalen',
-  HH: 'Hamburg',
-  GLOBAL: 'weltweit',
-};
+const REGION_NAME: Record<LayerRegion, string> = { DE: 'bundesweit', ...STATE_NAMES, GLOBAL: 'weltweit' };
 
 /** WMS-GetMap-Vorlage. 1.3.0 mit crs=, 1.1.1 mit srs= (bei EPSG:3857 ist die Achsfolge in beiden x,y). */
 const wms = (base: string, layers: string, version: '1.3.0' | '1.1.1' = '1.3.0', format: 'png' | 'jpeg' = 'png') =>
@@ -143,6 +147,10 @@ interface Def {
   minScale?: number;
   /** gespeicherte Bilder, die vor diesem Zeitpunkt geholt wurden, einmal neu holen (Quelle gewechselt) */
   refreshBefore?: string;
+  /** engere Abdeckung als die Region (Stadtdienste) [w, s, e, n] */
+  bounds?: [number, number, number, number];
+  /** nur Kartenebene: die Standortanalyse fragt diesen Dienst nicht ab (sie hat eigene Quellen, z. B. bplanSources) */
+  mapOnly?: boolean;
 }
 
 /* ---------- Legenden (Prüfung 17.11.2026) ---------- */
@@ -245,6 +253,134 @@ const DEFS: Def[] = [
   { id: 'be-denkmal', name: 'Denkmalkarte Berlin', source: 'LDA Berlin', group: 'protection', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/denkmale', 'a_baudenkmal,b_bodendenkmal,c_gartendenkmal,d_denkmalbereich_gesamtanlage,e_denkmalbereich_ensemble'), description: 'Bau-, Boden- und Gartendenkmäler sowie Denkmalbereiche.', license: DL_ZERO, attribution: 'Geoportal Berlin / Denkmalkarte', pxPerMeter: LABELLED },
 ];
 
+/*
+ * Landesdienste der Standortanalyse auch als Kartenebenen (22.11.2026, Nutzer: „mit den übrigen Themen ganz Deutschland abdecken“):
+ * Bebauungspläne (bplanSources.ts) und Denkmäler (stateSources.ts) – dieselben Dienste, Lizenzen und Abdeckung, hier per GetMap.
+ * Länder mit eigenem Katalogeintrag (Berlin, Hamburg, Bayern) bleiben beim bestehenden Eintrag.
+ */
+/** Hauptfarben der Dienste (aus Testbildern abgelesen, 22.11.2026); die genaue Zeichenerklärung liefert der Anbieter */
+const GEN_LEGEND: Record<string, [string, string, 'line' | 'fill' | 'point' | 'hatch'][]> = {
+  'dd-bplan': [['#cc0000', 'Bebauungsplan in Kraft', 'line'], ['#005186', 'Bebauungsplan im Verfahren', 'line']],
+  'dd-vbplan': [['#cc0000', 'Vorhabenbezogener Bebauungsplan', 'line'], ['#005186', 'im Verfahren', 'line']],
+  'sn-rapis-bplan': [['#343434', 'Geltungsbereich', 'line']],
+  'bb-bplan': [['#92393f', 'Bebauungsplan (rechtswirksam)', 'fill']],
+  'mv-bplan': [['#00f892', 'Geltungsbereich', 'fill']],
+  'nw-bplan': [['#000000', 'Geltungsbereich', 'line']],
+  'hb-bplan': [['#5b5e58', 'Planinhalt (Planzeichen nach XPlanung)', 'fill']],
+  'hb-bplan-pre': [['#5b5e58', 'Planinhalt im Verfahren (XPlanung)', 'fill']],
+  'sh-bplan': [['#000000', 'Planinhalt (XPlanung)', 'line']],
+  'th-bplan': [['#000000', 'Geltungsbereich', 'line'], ['#d3aa2c', 'Planfläche', 'fill']],
+  'denkmal-sn': [['#ff0000', 'Kulturdenkmal', 'fill'], ['#ffbee8', 'Denkmalbereich', 'fill']],
+  'denkmal-st': [['#ff7f7f', 'Denkmal (Fläche)', 'fill'], ['#ff497f', 'Denkmal', 'point']],
+  'denkmal-he': [['#000000', 'Kulturdenkmal', 'line'], ['#805a52', 'Gesamtanlage', 'fill']],
+  'denkmal-hb': [['#000000', 'Kulturdenkmal', 'line'], ['#804047', 'Ensemble', 'fill']],
+  'denkmal-rp': [['#ff0000', 'Einzeldenkmal', 'fill'], ['#fc7ca3', 'Denkmalzone', 'fill']],
+  'denkmal-sl': [['#fe0d33', 'Baudenkmal', 'point']],
+  'denkmal-sh': [['#ffcccc', 'Baudenkmal', 'fill'], ['#c5e0b4', 'Gründenkmal', 'fill']],
+  'denkmal-th': [['#000000', 'Kulturdenkmal (Fläche)', 'line']],
+  'denkmal-nw-koeln': [['#000000', 'Denkmal', 'line']],
+  'de-uesg-bfg': [['#ff9999', 'Überschwemmungsgebiet (festgesetzt oder vorläufig gesichert)', 'hatch']],
+  'be-uesg': [['#0f7fff', 'Festgesetztes Überschwemmungsgebiet', 'fill']],
+  'hb-uesg': [['#131b1d', 'Überschwemmungsgebiet', 'line']],
+  'hh-uesg': [['#004da8', 'Überschwemmungsgebiet', 'fill'], ['#00c5ff', 'Überschwemmungsgebiet (weitere Fläche)', 'fill']],
+  'he-uesg': [['#0070ff', 'Überschwemmungsgebiet HQ100', 'fill'], ['#e600a9', 'Grenze', 'line']],
+  'ni-uesg': [['#9cd1ff', 'Festgesetztes Überschwemmungsgebiet', 'fill'], ['#d2efff', 'Vorläufig gesichert', 'fill']],
+  'nw-uesg': [['#0070ff', 'Überschwemmungsgebiet', 'fill']],
+  'rp-uesg': [['#00699e', 'Gesetzlich festgesetztes Überschwemmungsgebiet', 'fill']],
+  'sl-uesg': [['#ffaa00', 'Überschwemmungsgebiet', 'fill']],
+  'th-uesg': [['#000000', 'Überschwemmungsgebiet', 'hatch']],
+  'muc-bplan': [['#e60000', 'Umgriff Bebauungsplan', 'line']],
+  'ffm-bplan': [['#443fe3', 'Bebauungsplan rechtsverbindlich', 'line'], ['#b3d4ff', 'Planfläche', 'fill']],
+  'lm-bplan': [['#000000', 'Geltungsbereich', 'line']],
+  'rtk-bplan': [['#000000', 'Geltungsbereich', 'line']],
+  'k-bplan': [['#001422', 'Geltungsbereich', 'line']],
+  'rp-bplan': [['#60fa00', 'Bebauungsplan (gemeldet)', 'fill']],
+  'bw-denkmal': [['#ff0000', 'Kulturdenkmal', 'fill'], ['#5b99ff', 'Gesamtanlage', 'fill'], ['#a3ff34', 'Grünfläche/Garten', 'fill']],
+  'hh-denkmal': [['#f57171', 'Baudenkmal', 'fill'], ['#fbc2c5', 'Ensemble', 'fill']],
+  'nw-denkmal': [['#2d2091', 'Denkmal', 'fill'], ['#e0fcb6', 'Denkmalbereich', 'fill']],
+  'hro-denkmal': [['#ac9ae8', 'Denkmalbereich', 'fill'], ['#473583', 'Baudenkmal', 'fill']],
+  'vie-denkmal': [['#b60000', 'Baudenkmal', 'fill']],
+};
+const genLegend = (id: string): LegendSpec | undefined =>
+  GEN_LEGEND[id] ? { from: 'catalog', classes: GEN_LEGEND[id]!.map(([color, label, shape]) => ({ color, label, shape })), note: 'Hauptfarben des Dienstes; die vollständige Zeichenerklärung liefert der Anbieter.' } : undefined;
+const BPLAN_REGION: Record<string, StateCode> = { dd: 'SN', sn: 'SN', bb: 'BB', mv: 'MV', nw: 'NW', hb: 'HB', sh: 'SH', th: 'TH' };
+const DEF_IDS = new Set(DEFS.map((d) => d.id));
+for (const b of BPLAN_SOURCES) {
+  const region = BPLAN_REGION[b.id.split('-')[0]!];
+  if (!region || DEF_IDS.has(b.id)) continue;
+  DEFS.push({
+    id: b.id,
+    name: b.name,
+    source: b.attribution,
+    group: 'planning',
+    region,
+    bounds: b.bounds,
+    url: wms(b.base, b.layers.join(',')),
+    description: `Geltungsbereiche von Bebauungsplänen${b.coverage === 'partial' ? ' (nicht jede Gemeinde liefert ihre Pläne an den Dienst)' : ''}.`,
+    license: b.license,
+    attribution: `© ${b.attribution}`,
+    legend: genLegend(b.id),
+    mapOnly: true,
+  });
+}
+const MONUMENT_IN_CATALOG = new Set<StateCode>(['BY', 'BE']);
+for (const m of MONUMENT_SERVICES) {
+  // BLDAM Brandenburg: GetFeatureInfo ja, GetMap liefert leere Bilder (geprüft 22.11.2026)
+  if (m.query.kind !== 'wms' || MONUMENT_IN_CATALOG.has(m.state) || DEF_IDS.has(m.id) || m.id === 'denkmal-bb') continue;
+  DEFS.push({
+    id: m.id,
+    name: m.id === 'denkmal-nw-koeln' ? 'Denkmäler Köln' : `Denkmäler ${STATE_NAMES[m.state]}`,
+    source: m.name.split(',')[0]!,
+    group: 'protection',
+    region: m.state,
+    ...(m.id === 'denkmal-nw-koeln' ? { bounds: [6.77, 50.83, 7.17, 51.09] as [number, number, number, number] } : {}),
+    url: m.query.crs === 'CRS:84' ? wms(m.query.base, m.query.layers).replace('crs=EPSG:3857&bbox={bbox-epsg-3857}', 'crs=CRS:84&bbox={bbox-crs84}') : wms(m.query.base, m.query.layers),
+    description: `${m.name}${m.partial ? ' – nicht vollständig erfasst' : ''}.`,
+    license: m.licence,
+    attribution: m.attribution,
+    legend: genLegend(m.id),
+    mapOnly: true,
+  });
+}
+
+/*
+ * Weitere Länder- und Stadtdienste (Recherche 22.11.2026, jeder per GetMap in EPSG:3857 mit Inhalt geprüft; nur offene Lizenzen,
+ * die gewerbliche Nutzung erlauben). Weggelassen: ÜSG Baden-Württemberg (Lizenz unklar), ÜSG Mecklenburg-Vorpommern (CC BY-SA),
+ * ÜSG Schleswig-Holstein (ohne Lizenz, erst ab großem Ausschnitt), B-Pläne Osnabrück/Stuttgart und Denkmäler LK Rostock (Lizenz unklar).
+ */
+type Extra = Omit<Def, 'url' | 'description'> & { base: string; layers: string; description: string };
+const EXTRA: Extra[] = [
+  // Überschwemmungsgebiete
+  { id: 'de-uesg-bfg', name: 'Überschwemmungsgebiete (bundesweit)', source: 'BfG / WasserBLIcK', group: 'environment', region: 'DE', base: 'https://geoportal.bafg.de/arcgis/services/INSPIRE/AM/MapServer/WMSServer', layers: 'AM.Floodplain', description: 'Festgesetzte und vorläufig gesicherte Überschwemmungsgebiete der Länder, bundesweit zusammengeführt (ohne Baden-Württemberg).', license: 'GeoNutzV', attribution: 'WasserBLIcK/BfG & zuständige Behörden der Länder' },
+  { id: 'be-uesg', name: 'Überschwemmungsgebiete Berlin', source: 'SenMVKU Berlin', group: 'environment', region: 'BE', base: 'https://gdi.berlin.de/services/wms/ua_uesg', layers: 'c_ueberschwemmungsgebiete', description: 'Festgesetzte Überschwemmungsgebiete nach § 76 WHG (Umweltatlas).', license: DL_ZERO, attribution: 'Geoportal Berlin / Umweltatlas' },
+  { id: 'hb-uesg', name: 'Überschwemmungsgebiete Bremen', source: 'SUKW Bremen', group: 'environment', region: 'HB', base: 'https://geodienste.bremen.de/wms_ueberschwemmungsgebiete', layers: 'ueberschwemmungsgebiete_im_land_bremen', description: 'Überschwemmungsgebiete im Land Bremen.', license: 'CC BY', attribution: 'Freie Hansestadt Bremen, Die Senatorin für Umwelt, Klima und Wissenschaft' },
+  { id: 'hh-uesg', name: 'Überschwemmungsgebiete Hamburg', source: 'BUKEA Hamburg', group: 'environment', region: 'HH', base: 'https://geodienste.hamburg.de/HH_WMS_UESG', layers: 'ueberschwemmungsgebiete', description: 'Festgesetzte Überschwemmungsgebiete in Hamburg.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, BUKEA' },
+  { id: 'he-uesg', name: 'Überschwemmungsgebiete Hessen', source: 'HLNUG', group: 'environment', region: 'HE', base: 'https://geodienste-umwelt.hessen.de/arcgis/services/inspire/gebiete_naturbedingter_risiken/MapServer/WMSServer', layers: 'Ueberschwemmungsgebiete_HQ100_nach_HWG', description: 'Festgesetzte und vorläufig gesicherte Überschwemmungsgebiete (HQ100) nach Hessischem Wassergesetz.', license: 'CC BY 3.0 DE', attribution: '© HLNUG' },
+  { id: 'ni-uesg', name: 'Überschwemmungsgebiete Niedersachsen', source: 'NLWKN', group: 'environment', region: 'NI', base: 'https://www.umweltkarten-niedersachsen.de/arcgis/services/HWSchutz_wms/MapServer/WMSServer', layers: 'Überschwemmungsgebiete_Verordnungsfläechen_Niedersachsen11182,vorläufig_gesicherte_Überschwemmungsgebiete_Niedersachsen45895', description: 'Per Verordnung festgesetzte und vorläufig gesicherte Überschwemmungsgebiete.', license: DL_BY, attribution: '© NLWKN' },
+  { id: 'nw-uesg', name: 'Überschwemmungsgebiete NRW', source: 'LANUV NRW', group: 'environment', region: 'NW', base: 'https://www.wms.nrw.de/umwelt/uesg', layers: '5,6', description: 'Festgesetzte und vorläufig gesicherte Überschwemmungsgebiete.', license: DL_ZERO, attribution: 'LANUV NRW' },
+  { id: 'rp-uesg', name: 'Überschwemmungsgebiete Rheinland-Pfalz', source: 'MKUEM / LfU RLP', group: 'environment', region: 'RP', base: 'https://geodienste-wasser.rlp-umwelt.de/maps/uesg/wms', layers: 'uesg_gesetzlich', description: 'Gesetzlich festgesetzte Überschwemmungsgebiete.', license: 'CC BY 4.0', attribution: 'MKUEM / LfU Rheinland-Pfalz' },
+  { id: 'sl-uesg', name: 'Überschwemmungsgebiete Saarland', source: 'LUA Saarland', group: 'environment', region: 'SL', base: 'https://geoportal.saarland.de/arcgis/services/Internet/Wasser_Internet/MapServer/WMSServer', layers: 'Ueberschwemmungsgebiet', description: 'Festgesetzte Überschwemmungsgebiete (Neufestsetzungen ab 2018 im Landesdienst gesondert).', license: 'CC BY 4.0', attribution: 'GDI-Saarland / LUA' },
+  { id: 'th-uesg', name: 'Überschwemmungsgebiete Thüringen', source: 'GDI-Th', group: 'environment', region: 'TH', base: 'https://www.geoproxy.geoportal-th.de/geoproxy/services/UESG', layers: 'uesg', description: 'Festgesetzte Überschwemmungsgebiete.', license: 'CC BY 4.0', attribution: '© GDI-Th' },
+  // Bebauungspläne
+  { id: 'muc-bplan', name: 'Bebauungspläne München', source: 'Landeshauptstadt München', group: 'planning', region: 'BY', bounds: [11.36, 48.06, 11.72, 48.25], base: 'https://geoportal.muenchen.de/geoserver/gsm_wfs/vagrund_baug_umgriff_opendata/ows', layers: 'vagrund_baug_umgriff_opendata', description: 'Umgriffe der Bebauungspläne.', license: DL_BY, attribution: 'Landeshauptstadt München' },
+  { id: 'ffm-bplan', name: 'Bebauungspläne Frankfurt am Main', source: 'Stadtplanungsamt Frankfurt', group: 'planning', region: 'HE', bounds: [8.47, 50.01, 8.8, 50.23], base: 'https://planas.frankfurt.de/wms/bebauungsplaene_geltungsbereiche', layers: 'bplan_rv,bplan_iv', description: 'Geltungsbereiche rechtsverbindlicher Bebauungspläne und solcher im Verfahren.', license: DL_BY, attribution: 'Stadtplanungsamt Frankfurt am Main' },
+  { id: 'lm-bplan', name: 'Bebauungspläne LK Limburg-Weilburg', source: 'LK Limburg-Weilburg', group: 'planning', region: 'HE', bounds: [7.98, 50.28, 8.45, 50.6], base: 'https://www.gdi-inspireumsetzer.de/ows/services/org.48.9eb0070a-2cbc-4fc5-a162-9b435248face_wms', layers: 'Bebauungsplaene', description: 'Geltungsbereiche von Bebauungsplänen im Landkreis.', license: DL_BY, attribution: 'Landkreis Limburg-Weilburg' },
+  { id: 'rtk-bplan', name: 'Bebauungspläne Rheingau-Taunus-Kreis', source: 'Rheingau-Taunus-Kreis', group: 'planning', region: 'HE', bounds: [7.75, 49.96, 8.37, 50.35], base: 'https://www.gdi-inspireumsetzer.de/ows/services/org.45.bd7db733-0b0c-4eea-8e18-f68bc6e2ec43_wms', layers: 'Bebauungsplaene', description: 'Geltungsbereiche von Bebauungsplänen im Kreis.', license: DL_BY, attribution: 'Rheingau-Taunus-Kreis' },
+  { id: 'k-bplan', name: 'Bebauungspläne Köln', source: 'Stadt Köln', group: 'planning', region: 'NW', bounds: [6.77, 50.83, 7.17, 51.09], base: 'https://geoportal.stadt-koeln.de/wss/service/bplan_bauportal_wms/guest', layers: 'geltungsbereiche', description: 'Geltungsbereiche der Kölner Bebauungspläne.', license: DL_ZERO, attribution: 'Stadt Köln' },
+  { id: 'rp-bplan', name: 'Bebauungspläne Rheinland-Pfalz', source: 'GeoPortal.rlp', group: 'planning', region: 'RP', base: 'https://www.geoportal.rlp.de/cgi-bin/mapserv?map=/data/mapbender/tools/wms_extent/metadata_bplan.map', layers: 'bplan_polygon', description: 'Geltungsbereiche gemeldeter Bebauungspläne (nicht alle Kommunen, z. B. Mainz und Trier fehlen).', license: DL_BY, attribution: 'GeoPortal.rlp' },
+  // Denkmäler
+  { id: 'bw-denkmal', name: 'Denkmäler Baden-Württemberg', source: 'LAD im RP Stuttgart', group: 'protection', region: 'BW', base: 'https://owsproxy.lgl-bw.de/owsproxy/ows/WMS_LAD_Kulturdenkmale_Bau_Kunstdenkmalpflege', layers: 'v_bau_kunstdenkmalpflege_gesamtanlagen,v_bau_kunstdenkmalpflege_kulturdenkmale', description: 'Kulturdenkmale und Gesamtanlagen der Bau- und Kunstdenkmalpflege.', license: DL_BY, attribution: 'Landesamt für Denkmalpflege im RP Stuttgart' },
+  { id: 'hh-denkmal', name: 'Denkmäler Hamburg', source: 'Denkmalschutzamt Hamburg', group: 'protection', region: 'HH', base: 'https://geodienste.hamburg.de/HH_WMS_Denkmalschutz', layers: 'kd_gebaeude,kd_ensembles,kd_flaechen_gartendenkmale,kd_flaechen_aussenanlagen,kd_denkmalobjekte_symbolhaft', description: 'Baudenkmäler, Ensembles, Garten- und Außenanlagen.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, Denkmalschutzamt' },
+  { id: 'nw-denkmal', name: 'Denkmäler NRW', source: 'Denkmal.NRW', group: 'protection', region: 'NW', base: 'https://www.wms.nrw.de/wms/denkmal', layers: '0,1,2', description: 'Denkmäler aus Denkmal.NRW – nicht alle Städte melden (Köln über eigenen Dienst).', license: DL_ZERO, attribution: 'Denkmal.NRW' },
+  { id: 'hro-denkmal', name: 'Denkmäler Rostock', source: 'Hanse- und Universitätsstadt Rostock', group: 'protection', region: 'MV', bounds: [11.99, 54.04, 12.3, 54.25], base: 'https://geo.sv.rostock.de/geodienste/baudenkmale_denkmalbereiche/wms', layers: 'hro.baudenkmale_denkmalbereiche', description: 'Baudenkmale und Denkmalbereiche im Stadtgebiet.', license: 'CC0', attribution: 'Hanse- und Universitätsstadt Rostock' },
+  { id: 'vie-denkmal', name: 'Denkmäler Kreis Viersen', source: 'Kreis Viersen (KRZN)', group: 'protection', region: 'NW', bounds: [6.08, 51.14, 6.53, 51.43], base: 'https://geoservices.krzn.de/security-proxy/services/wms_kvie_denkmal', layers: 'A_Baudenkmal_Denkmalliste,D_Denkmalbereich_Denkmalliste', description: 'Baudenkmäler und Denkmalbereiche laut Denkmalliste.', license: DL_ZERO, attribution: 'Kreis Viersen' },
+];
+for (const e of EXTRA) {
+  if (DEF_IDS.has(e.id)) continue;
+  const { base, layers, ...rest } = e;
+  DEFS.push({ ...rest, url: wms(base, layers), legend: genLegend(e.id), mapOnly: true });
+}
+
 /** Upstreams hinter dem alten WMS-Proxy (/proxy/mapbox-layer/<layerId>/…) – nur noch für gespeicherte Alt-URLs. */
 export const PROXY_UPSTREAMS: Record<string, string> = {
   'germany-protected-areas': 'https://geodienste.bfn.de',
@@ -264,7 +400,7 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
     layerName: d.name,
     layerType: 'WMS',
     layerDataSource: d.source,
-    maxBounds: BOUNDS[d.region],
+    maxBounds: d.bounds ?? BOUNDS[d.region],
     isLive: false,
     serviceType: d.serviceType ?? 'WMS',
     metadata: {
@@ -276,12 +412,13 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
       attribution: d.attribution ?? `© ${d.source}`,
       license: d.license,
       ...(stand ? { stand } : {}),
-      webpageUrl: new URL(url.replace('{bbox-epsg-3857}', '0')).origin,
+      webpageUrl: new URL(url.replace('{bbox-epsg-3857}', '0').replace('{bbox-crs84}', '0')).origin,
     },
     ...(legend ? { legend } : {}),
     ...(d.pxPerMeter ? { pxPerMeter: d.pxPerMeter } : {}),
     ...(d.minScale ? { minScale: d.minScale } : {}),
     ...(d.refreshBefore ? { refreshBefore: d.refreshBefore } : {}),
+    ...(d.mapOnly ? { mapOnly: true } : {}),
   };
   });
   // Live-Luftbild von Mapbox (Kacheln im Browser) – nur mit öffentlichem Token aus der Server-Umgebung.
@@ -323,6 +460,8 @@ const NOT_ON_MAP = new Set([
   'saxony-cadastral-parcels', 'by-flurstuecke', 'be-flurstuecke', 'bb-flurstuecke', 'st-flurstuecke', 'nw-flurstuecke',
   'de-zensus-einwohner', 'de-zensus-miete', 'de-zensus-alter', 'de-zensus-65plus', 'de-zensus-leerstand', 'de-zensus-eigentum',
   'sn-brw', 'be-brw', 'nw-brw',
+  // Radon (ein Wert für große Gebiete) und Störfallbetriebe (Abstand) wertet der Standort aus
+  'germany-radon-bfs', 'saxony-seveso-sites',
 ]);
 /** gehört die Ebene in die Kartenliste der Szene? (eigene hochgeladene Pläne ohne Katalog-Id: ja) */
 export const isMapLayer = (layerId: string | null | undefined) => !layerId || !NOT_ON_MAP.has(layerId);
@@ -337,6 +476,12 @@ export function layersAt(cfg: AppConfig, lon?: number, lat?: number): CatalogLay
 export function fillServiceUrl(serviceUrl: string, bbox: number[], width: number, height: number): string {
   return serviceUrl
     .replace('{bbox-epsg-3857}', bbox.join(','))
+    // Dienste ohne EPSG:3857 (z. B. BLDAM Brandenburg): CRS:84 mit Länge/Breite; über ≤ 2 km weicht das Bild um < 0,1 % ab
+    .replace('{bbox-crs84}', () => {
+      const lon = (x: number) => (x / 6378137) * (180 / Math.PI);
+      const lat = (y: number) => (2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * (180 / Math.PI);
+      return [lon(bbox[0]!), lat(bbox[1]!), lon(bbox[2]!), lat(bbox[3]!)].map((v) => v.toFixed(7)).join(',');
+    })
     .replace(/([?&])width=\d+/i, `$1width=${width}`)
     .replace(/([?&])height=\d+/i, `$1height=${height}`)
     .replace(/([?&])size=\d+,\d+/i, `$1size=${width},${height}`);

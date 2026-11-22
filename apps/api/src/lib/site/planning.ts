@@ -142,7 +142,7 @@ export function planningHint(hits: PlanningHit[], noBplanData: boolean, building
 }
 
 export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, context: unknown[], opts: { plot?: LonLat[]; planFile?: string } = {}): Promise<Planning> {
-  const layers = layersAt(cfg, at[0], at[1]).filter((l) => !l.isLive && (l.metadata.group === 'planning' || l.metadata.group === 'protection' || ENV_LAYERS.has(l.layerId) || l.layerId.endsWith('-brw')));
+  const layers = layersAt(cfg, at[0], at[1]).filter((l) => !l.isLive && !l.mapOnly && (l.metadata.group === 'planning' || l.metadata.group === 'protection' || ENV_LAYERS.has(l.layerId) || l.layerId.endsWith('-brw')));
   const [results, bplans] = await Promise.all([Promise.all(layers.map(async (l) => ({ l, res: await query(deps, l, at) }))), bplansAt(deps, at, opts.plot)]);
   const hits: PlanningHit[] = [];
   for (const { l, res } of results) {

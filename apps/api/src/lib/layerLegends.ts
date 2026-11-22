@@ -80,7 +80,7 @@ export function legendRequests(layer: CatalogLayer, cfg: Pick<AppConfig, 'public
   if (layer.isLive) return [];
   let u: URL;
   try {
-    u = new URL(resolveUpstream(layer.serviceUrl.replace('{bbox-epsg-3857}', '0,0,1,1'), cfg as AppConfig));
+    u = new URL(resolveUpstream(layer.serviceUrl.replace('{bbox-epsg-3857}', '0,0,1,1').replace('{bbox-crs84}', '0,0,1,1'), cfg as AppConfig));
   } catch {
     return [];
   }
