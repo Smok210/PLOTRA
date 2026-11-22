@@ -1,10 +1,30 @@
 // Bebauungsplan-Steckbrief im Browser (Dok. 75 §3, Stufe 1): ein Speicher je geöffnetem Projekt. Steckbrief-Dialog, Standort-Panel
 // und Statistik lesen daraus. Datenvertrag: bplanTypes.ts (GET/PUT /api/bplan/:projectId).
-import { http } from '../api/http';
+import { http, TIMEOUT } from '../api/http';
 import { miscApi } from '../api/endpoints';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
 import type { BplanFile, BplanRecord, BplanResponse, BplanZone } from './bplanTypes';
+
+/** Vorschlag aus dem Lesen der Planunterlagen (POST /bplan/:id/read) */
+export interface BplanProposal {
+  record: Pick<BplanRecord, 'planName' | 'stage' | 'date' | 'baunvo'> & { zones: BplanZone[] };
+  /** Fundstelle je Baugebiet, gleiche Reihenfolge wie zones */
+  evidence: string[];
+  remarks: string;
+  scale?: string;
+}
+/** Plan, den der Dienst am Grundstück als PDF führt (GET /bplan/:id/plan-documents) */
+export interface PlanDocument {
+  id: string;
+  date?: string;
+  kind: 'bplan' | 'older';
+  source: string;
+  attribution: string;
+  license: string;
+}
+/** so lange darf das Lesen dauern (viele Bilder, große Blätter) */
+const READ_TIMEOUT = 4 * 60_000;
 
 const empty = (): BplanRecord => ({ zones: [], files: [] });
 let seq = 0;
@@ -87,6 +107,53 @@ class BplanStore {
       return { fileId: String(r.fileId), name: String(r.originalFileName ?? file.name), urls: (r.urls as string[]) ?? [], url: r.url as string, type: r.type as 'pdf' | 'image' };
     } catch {
       notify.error(t('The plan could not be uploaded. Use a PDF, PNG or JPEG file.'));
+      return null;
+    }
+  }
+
+  /** Planunterlagen von Claude lesen lassen; der Vorschlag wird nicht gespeichert */
+  async read(fileIds: string[]): Promise<BplanProposal | null> {
+    const id = this.projectId;
+    if (!id || !fileIds.length) return null;
+    try {
+      const r = await http.post<{ proposal: BplanProposal }>(`/bplan/${id}/read`, { fileIds }, { timeout: READ_TIMEOUT });
+      return r.proposal;
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      notify.error(
+        status === 429
+          ? t('The hourly limit for reading plans is reached. Please try again later.')
+          : status === 503
+            ? t('Reading plans is not available right now.')
+            : status === 413
+              ? t('The plan documents are too large to read in one pass.')
+              : t('The plan could not be read. You can enter the values by hand.')
+      );
+      return null;
+    }
+  }
+
+  /** Pläne, die das Amt am Grundstück als PDF führt (zurzeit Hamburg) */
+  async planDocuments(scenarioId?: string | null): Promise<PlanDocument[]> {
+    const id = this.projectId;
+    if (!id) return [];
+    try {
+      const r = await http.get<{ documents: PlanDocument[] }>(`/bplan/${id}/plan-documents`, scenarioId ? { query: { scenario: scenarioId } } : undefined);
+      return r.documents ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Plan vom Amt holen und als Unterlage des Projekts ablegen */
+  async fetchPlan(docId: string, scenarioId?: string | null): Promise<BplanFile | null> {
+    const id = this.projectId;
+    if (!id) return null;
+    try {
+      const r = await http.post<{ file: BplanFile }>(`/bplan/${id}/fetch-plan${scenarioId ? `?scenario=${encodeURIComponent(scenarioId)}` : ''}`, { id: docId }, { timeout: TIMEOUT.long });
+      return r.file;
+    } catch {
+      notify.error(t('The plan could not be fetched from the authority.'));
       return null;
     }
   }

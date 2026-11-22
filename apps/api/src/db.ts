@@ -374,6 +374,13 @@ CREATE TABLE IF NOT EXISTS site_bplan (
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );
+-- Leseergebnisse der Planunterlagen (Dok. 75 Stufe 2): je Inhalt der Dateien, Modell und Fassung des Auftrags; erspart
+-- wiederholtes Lesen derselben Unterlagen (Kosten) und ist die Grundlage für das spätere Teilen bestätigter Werte
+CREATE TABLE IF NOT EXISTS bplan_reads (
+  key TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS suitability_settings (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   profile TEXT NOT NULL,

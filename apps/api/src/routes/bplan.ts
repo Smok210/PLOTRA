@@ -3,11 +3,20 @@
  *
  *   GET /api/bplan/:projectId   → { record: BplanRecord | null }           (Leserecht)
  *   PUT /api/bplan/:projectId   ← BplanRecord → { record }                 (Schreibrecht)
+ *   POST /api/bplan/:projectId/read            ← { fileIds } → { proposal }   (Schreibrecht; Stufe 2)
+ *   GET  /api/bplan/:projectId/plan-documents  → { documents }                (Leserecht; Stufe 2)
+ *   POST /api/bplan/:projectId/fetch-plan      ← { id } → { file }            (Schreibrecht; Stufe 2)
  *
  * Die Festsetzungen werden von Hand erfasst und je Baugebiet bestätigt. Planunterlagen kommen über den vorhandenen Upload
  * (POST /api/file-upload/upload) und werden hier nur mit ihrer Kennung vermerkt; die Adressen löst der Server beim Lesen auf.
  * Eine Unterlage, die aus dem Steckbrief entfernt wird, bleibt als Datei des Projekts erhalten.
+ *
+ * Stufe 2: `read` lässt Claude die Unterlagen lesen (lib/site/bplanRead.ts) und gibt Baugebiete als Vorschlag zurück – gespeichert
+ * wird erst mit PUT, bestätigt erst vom Nutzer. Dieselben Unterlagen werden nur einmal gelesen (Tabelle bplan_reads).
+ * `plan-documents` / `fetch-plan` holen den Plan vom Amt, wo der Dienst ihn als PDF führt (lib/site/bplanFetch.ts, Hamburg);
+ * gesendet wird nur die Koordinate des Grundstücks.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -16,7 +25,12 @@ import type { Ctx } from '../context.js';
 import { fromJson, PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
-import { nowIso } from '../lib/ids.js';
+import { nowIso, objectId, randomToken } from '../lib/ids.js';
+import { renderPdfPages } from '../lib/pdfPages.js';
+import { createLimiter } from '../lib/rateLimit.js';
+import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
+import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
+import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
 import {
   BPLAN_BUILDING_MODES,
@@ -71,6 +85,22 @@ const recordSchema = z
     files: z.array(z.object({ fileId: z.string().regex(/^[\w-]{1,64}$/), name: text(200).min(1) }).passthrough()).max(BPLAN_LIMITS.files),
   })
   .strip();
+
+/** Lesevorgänge je Nutzer und Stunde (jeder kostet eine Modellanfrage mit vielen Bildern) */
+const READS_PER_HOUR = 12;
+/** geholte Pläne je Nutzer und Stunde */
+const FETCHES_PER_HOUR = 20;
+/** größte Unterlagen-Menge je Lesevorgang (Bytes) */
+const READ_MAX_BYTES = 60 * 1024 * 1024;
+
+type Reader = (files: ReadFile[], idOf: (i: number) => string) => Promise<BplanReadResult>;
+type PlanSource = { documents(at: [number, number]): Promise<PlanDocument[]>; download(url: string): Promise<Buffer> };
+let readerOverride: Reader | undefined;
+let planSourceOverride: PlanSource | undefined;
+/** Tests: eingespielter Leser statt der Modellanfrage */
+export const setBplanReaderOverride = (r: Reader | undefined): void => void (readerOverride = r);
+/** Tests: eingespielter Plan-Dienst statt des Netzes */
+export const setBplanPlanSourceOverride = (s: PlanSource | undefined): void => void (planSourceOverride = s);
 
 /** leere Zeichenketten nicht speichern */
 const clean = <T extends Record<string, unknown>>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined)) as T;
@@ -142,6 +172,129 @@ export function bplanRouter(ctx: Ctx): Router {
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
       .run(projectId, JSON.stringify(rec), nowIso(), user.id);
     res.json({ record: load(projectId) });
+  });
+
+  /* ---------------- Stufe 2: Plan lesen lassen ---------------- */
+
+  const readsPerHour = createLimiter(READS_PER_HOUR, 60 * 60 * 1000);
+  const fetchesPerHour = createLimiter(FETCHES_PER_HOUR, 60 * 60 * 1000);
+  const running = new Set<string>();
+
+  r.post('/bplan/:projectId/read', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const body = z.object({ fileIds: z.array(z.string().regex(/^[\w-]{1,64}$/)).min(1).max(BPLAN_LIMITS.files) }).safeParse(req.body);
+    if (!body.success) throw new HttpError(400, 'fileIds is required.');
+    const reader: Reader | null = readerOverride ?? (ctx.cfg.anthropicApiKey ? (files, idOf) => readBplan({ apiKey: ctx.cfg.anthropicApiKey as string, model: ctx.cfg.bplanModel, files, idOf }) : null);
+    if (!reader) throw new HttpError(503, 'Reading plans is not set up on this server.');
+
+    const files: ReadFile[] = [];
+    let bytes = 0;
+    for (const id of [...new Set(body.data.fileIds)]) {
+      const row = ctx.db.prepare('SELECT original_name, mime_type, rel_path FROM files WHERE id = ? AND project_id = ?').get(id, projectId) as { original_name: string; mime_type: string | null; rel_path: string } | undefined;
+      if (!row) throw new HttpError(400, 'Unknown file.');
+      let data: Buffer;
+      try {
+        data = fs.readFileSync(path.join(ctx.cfg.filesDir, row.rel_path));
+      } catch {
+        throw new HttpError(400, 'The file is no longer available.');
+      }
+      bytes += data.length;
+      if (bytes > READ_MAX_BYTES) throw new HttpError(413, 'The plan documents are too large to read in one pass.');
+      files.push({ name: row.original_name, mime: row.mime_type ?? 'application/pdf', data });
+    }
+
+    // dieselben Unterlagen (Inhalt), dasselbe Modell, dieselbe Fassung des Auftrags: Ergebnis aus dem Speicher, ohne Kosten
+    const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+    const hash = sha(Buffer.from(files.map((f) => sha(f.data)).sort().join('|')));
+    const key = `${READ_REVISION}:${readerOverride ? 'test' : ctx.cfg.bplanModel}:${hash}`;
+    let seq = 0;
+    const idOf = () => `r${Date.now().toString(36)}${(seq++).toString(36)}`;
+    const cached = fromJson<BplanReadResult | null>((ctx.db.prepare('SELECT data FROM bplan_reads WHERE key = ?').get(key) as { data: string } | undefined)?.data, null);
+    if (cached) {
+      // neue Kennungen: der Vorschlag kann mehrfach in denselben Steckbrief übernommen werden
+      cached.record.zones = cached.record.zones.map((z) => ({ ...z, id: idOf() }));
+      res.json({ proposal: cached, cached: true });
+      return;
+    }
+
+    if (running.has(projectId)) throw new HttpError(409, 'The plan is already being read.');
+    const limit = readsPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for reading plans reached.', { retryAfter: limit.retryAfterSec });
+    }
+    running.add(projectId);
+    try {
+      const proposal = await reader(files, idOf);
+      ctx.db.prepare('INSERT OR REPLACE INTO bplan_reads (key, data, created_at) VALUES (?, ?, ?)').run(key, JSON.stringify(proposal), nowIso());
+      res.json({ proposal, cached: false });
+    } catch (err) {
+      if (err instanceof BplanReadError) throw new HttpError(err.status, err.message);
+      throw err;
+    } finally {
+      running.delete(projectId);
+    }
+  });
+
+  /* ---------------- Stufe 2: Plan vom Amt holen ---------------- */
+
+  const planSource = (): PlanSource | null => planSourceOverride ?? (ctx.cfg.offlineLayers ? null : { documents: (at) => planDocumentsAt(at), download: (url) => downloadPlan(url) });
+  const scenarioOf = (sc: unknown): string | null => (typeof sc === 'string' && /^[\w-]{1,64}$/.test(sc) ? sc : null);
+
+  r.get('/bplan/:projectId/plan-documents', async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const src = planSource();
+    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
+    res.setHeader('Cache-Control', 'no-store');
+    if (!src || !plot) return void res.json({ documents: [] });
+    try {
+      // die Adresse bleibt auf dem Server: der Browser nennt beim Holen nur die Kennung
+      res.json({ documents: (await src.documents(plot.origin)).map(({ url: _url, ...d }) => d) });
+    } catch {
+      res.json({ documents: [], unavailable: true });
+    }
+  });
+
+  r.post('/bplan/:projectId/fetch-plan', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const body = z.object({ id: z.string().min(1).max(200) }).safeParse(req.body);
+    if (!body.success) throw new HttpError(400, 'id is required.');
+    const src = planSource();
+    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
+    if (!src || !plot) throw new HttpError(404, 'No plan document is available for this plot.');
+    const limit = fetchesPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for fetching plans reached.', { retryAfter: limit.retryAfterSec });
+    }
+    let doc: PlanDocument | undefined;
+    let data: Buffer;
+    let pages: Buffer[];
+    try {
+      doc = (await src.documents(plot.origin)).find((d) => d.id === body.data.id);
+      if (!doc) throw new HttpError(404, 'No plan document is available for this plot.');
+      data = await src.download(doc.url);
+      pages = await renderPdfPages(data);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, 'The plan could not be fetched from the authority.');
+    }
+    if (!pages.length) throw new HttpError(502, 'The plan could not be fetched from the authority.');
+    // Ablage wie beim Upload (routes/misc.ts): zufälliges Verzeichnis, Original + ein Bild je Seite
+    const fileId = objectId();
+    const dir = path.posix.join(projectId, 'uploads', `${fileId}-${randomToken(18)}`);
+    const rel = path.posix.join(dir, 'original.pdf');
+    fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
+    fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), data);
+    pages.forEach((png, i) => fs.writeFileSync(path.join(ctx.cfg.filesDir, dir, `page-${i + 1}.png`), png));
+    const name = `${doc.id}.pdf`;
+    ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(fileId, projectId, user.id, name, 'application/pdf', data.length, rel, nowIso());
+    res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
   });
 
   return r;

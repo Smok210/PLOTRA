@@ -9,7 +9,7 @@
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { bplan, zoneId } from '../../lib/workspace/bplan.svelte';
+  import { bplan, zoneId, type PlanDocument } from '../../lib/workspace/bplan.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanRecord, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
@@ -37,6 +37,13 @@
   let errors = $state<Record<string, string>>({});
   let uploading = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
+  // Stufe 2: Plan lesen lassen, Plan vom Amt holen
+  let reading = $state(false);
+  let readNote = $state<{ count: number; remarks: string } | null>(null);
+  /** Fundstelle je gelesenem Baugebiet (nur in diesem Dialog, nicht gespeichert) */
+  let evidence = $state<Record<string, string>>({});
+  let documents = $state<PlanDocument[]>([]);
+  let fetching = $state<string | null>(null);
 
   /** Plan laut Dienst am Grundstück (Standortanalyse): füllt Name, Stand und Datum vor */
   const serviceHit = $derived(siteAnalysis.analysis?.planning?.hits.find((h) => !!h.status));
@@ -59,6 +66,11 @@
       activeId = d.activeZoneId ?? d.zones[0]?.id;
       shownId = activeId;
       errors = {};
+      readNote = null;
+      evidence = {};
+      documents = [];
+      // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
+      if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => bplan.dialogOpen && (documents = d));
     }
     wasOpen = open;
   });
@@ -91,6 +103,53 @@
       }
     } finally {
       uploading = false;
+    }
+  }
+
+  /** vom Amt geholte Pläne erscheinen unter ihrer Kennung („Niendorf17.pdf“) */
+  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.id}.pdf`)));
+  async function fetchPlan(d: PlanDocument) {
+    if (files.length >= BPLAN_LIMITS.files) return;
+    fetching = d.id;
+    try {
+      const f = await bplan.fetchPlan(d.id, ws.evaluationId || null);
+      if (f) {
+        files.push(f);
+        if (!planName.trim()) planName = d.id;
+        if (!date.trim() && d.date) date = d.date;
+      }
+    } finally {
+      fetching = null;
+    }
+  }
+
+  /**
+   * Claude liest die Unterlagen. Der Vorschlag ersetzt frühere, noch nicht bestätigte Lesungen; von Hand erfasste und
+   * bestätigte Baugebiete bleiben. Gespeichert wird erst mit „Speichern“.
+   */
+  async function readPlan() {
+    if (reading || !files.length) return;
+    reading = true;
+    readNote = null;
+    try {
+      const p = await bplan.read(files.map((f) => f.fileId));
+      if (!p) return;
+      const keep = zones.filter((z) => z.origin !== 'read' || z.confirmed);
+      const room = BPLAN_LIMITS.zones - keep.length;
+      const added = p.record.zones.slice(0, Math.max(0, room));
+      const ev: Record<string, string> = {};
+      added.forEach((z, i) => p.evidence[i] && (ev[z.id] = p.evidence[i]));
+      evidence = ev;
+      zones = [...keep, ...added.map(toForm)];
+      if (!planName.trim() && p.record.planName) planName = p.record.planName;
+      if (!stage.trim() && p.record.stage) stage = p.record.stage;
+      if (!date.trim() && p.record.date) date = p.record.date;
+      if (!baunvo.trim() && p.record.baunvo) baunvo = p.record.baunvo;
+      if (!zones.some((z) => z.id === activeId)) activeId = zones[0]?.id;
+      shownId = added[0]?.id ?? shownId ?? zones[0]?.id;
+      readNote = { count: added.length, remarks: p.remarks };
+    } finally {
+      reading = false;
     }
   }
 
@@ -204,7 +263,32 @@
           {/each}
         </ul>
       {:else}
-        <p class="note">{t('Plan drawing and written part as PDF or image – for looking things up while entering the values.')}</p>
+        <p class="note">{t('Plan drawing and written part as PDF or image. Claude can read the provisions from them.')}</p>
+      {/if}
+      {#if !ro && offered.length}
+        <ul class="offer">
+          {#each offered as d (d.id)}
+            <li>
+              <span class="fname">{d.id}<small>{d.kind === 'older' ? t('older plan') : t('Zoning plan')}{#if d.date} · {d.date}{/if} · {d.attribution}</small></span>
+              <Button size="small" variant="secondary" icon="download" loading={fetching === d.id} disabled={!!fetching || files.length >= BPLAN_LIMITS.files} onclick={() => fetchPlan(d)}>{t('Fetch plan')}</Button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if !ro && files.length}
+        <div class="read">
+          <Button size="small" variant="secondary" icon="bot" loading={reading} disabled={reading || uploading} onclick={readPlan}>{t('Read provisions from the plan')}</Button>
+          <span class="note">{reading ? t('Claude is reading the plan – this can take a minute or two.') : t('The documents are sent to Claude (Anthropic) for this. You check every value.')}</span>
+        </div>
+      {/if}
+      {#if readNote}
+        <p class="read-note" role="status">
+          <Icon name={readNote.count ? 'check' : 'alert'} size={13} />
+          <span>
+            {readNote.count ? t('{n} zones read. Please check each one against the plan and confirm it.', { n: readNote.count }) : t('No zone with provisions was found in the documents.')}
+            {#if readNote.remarks}<small>{readNote.remarks}</small>{/if}
+          </span>
+        </p>
       {/if}
     </section>
 
@@ -214,6 +298,7 @@
         {#each zones as z (z.id)}
           <button type="button" role="tab" class="chip" class:on={z.id === shownId} class:err={Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))} aria-selected={z.id === shownId} onclick={() => (shownId = z.id)}>
             {z.name || '–'}
+            {#if z.origin === 'read' && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
             {#if z.id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
           </button>
         {/each}
@@ -230,6 +315,12 @@
             <TextInput label={t('Designation in the plan')} bind:value={z.name} disabled={ro} maxlength={BPLAN_LIMITS.name} error={err('name')} placeholder="WA 1" />
             <Select label={t('Type of use')} value={z.landUse ?? ''} disabled={ro} stretch options={[none, ...BPLAN_LAND_USES.map((u) => ({ value: u, label: useLabel(u) }))]} onchange={(v) => (z.landUse = (v || undefined) as BplanZone['landUse'])} />
           </div>
+          {#if z.origin === 'read'}
+            <p class="origin" class:ok={z.confirmed}>
+              <Icon name={z.confirmed ? 'check' : 'bot'} size={13} />
+              <span>{z.confirmed ? t('Read from the plan and checked.') : t('Read from the plan – please check against the plan.')}{#if evidence[z.id]}<small>{evidence[z.id]}</small>{/if}</span>
+            </p>
+          {/if}
           {#if zones.length > 1}
             <Checkbox checked={z.id === activeId} disabled={ro || z.id === activeId} label={t('This zone applies to the plot')} onchange={() => (activeId = z.id)} />
           {/if}
@@ -389,6 +480,68 @@
   }
   .fname small a {
     color: var(--v-500);
+  }
+  .offer {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .offer li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px dashed var(--linie-knopf);
+    border-radius: var(--r-reiter);
+  }
+  .read {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .read .note {
+    flex: 1;
+    min-width: 12rem;
+  }
+  .read-note,
+  .origin {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--r-reiter);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .read-note :global(svg),
+  .origin :global(svg) {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .origin.ok {
+    background: transparent;
+    padding: 0;
+    color: var(--tinte-2);
+  }
+  .read-note small,
+  .origin small {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .unread {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-warn);
   }
   .chips {
     display: flex;

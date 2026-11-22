@@ -100,3 +100,133 @@ describe('Bebauungsplan-Steckbrief', () => {
     expect(f.url).toBe(`/api/files/${dir}/original.pdf`);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
+/* ------------------------------------------------------------------ */
+import { afterEach } from 'vitest';
+import { allowedPlanUrl, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
+import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
+import { setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
+
+const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, evidence: 'Blatt 1' } as const;
+
+describe('Plan lesen: Kacheln und Übernahme der Modellausgabe', () => {
+  it('kleine Blätter bleiben ein Bild, große werden überlappend und randbündig gekachelt', () => {
+    expect(tileLayout(1200, 1600)).toEqual([{ x: 0, y: 0, w: 1200, h: 1600 }]);
+    const t = tileLayout(5150, 3640);
+    const xs = [...new Set(t.map((k) => k.x))];
+    const ys = [...new Set(t.map((k) => k.y))];
+    expect(t).toHaveLength(xs.length * ys.length);
+    expect(Math.max(...xs) + TILE_PX).toBe(5150);
+    expect(Math.max(...ys) + TILE_PX).toBe(3640);
+    // Nachbarn überlappen
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeLessThan(TILE_PX - 100);
+    expect(tileLayout(40000, 40000).length).toBeLessThanOrEqual(20);
+  });
+
+  it('übernimmt nur plausible Werte, als ungeprüften Vorschlag', () => {
+    const out: ReadOutput = {
+      planName: 'Plan',
+      stage: null,
+      date: null,
+      baunvo: null,
+      scale: '1:500',
+      remarks: '',
+      zones: [
+        { ...nullZone, name: 'WA 1', landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: null, eavesM: 14, buildingMode: 'open', buildingLines: true, note: '  IV + D ' },
+        { ...nullZone, name: 'wa 1', grz: 0.9 }, // doppelt
+        { ...nullZone, name: 'MK', grz: 40, gfz: -1, storeys: 3.5, storeysKind: 'max', heightM: 240, heightRef: 'nhn' },
+        { ...nullZone, name: 'MU', storeys: 5, storeysKind: 'range', storeysMin: 7 },
+        { ...nullZone, name: '  ' },
+      ],
+    };
+    const z = zonesFromOutput(out, (i) => `r${i}`);
+    expect(z.map((x) => x.name)).toEqual(['WA 1', 'MK', 'MU']);
+    expect(z[0]).toEqual({ id: 'r0', name: 'WA 1', origin: 'read', confirmed: false, landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: 'max', eavesM: 14, buildingMode: 'open', buildingLines: true, note: 'IV + D' });
+    expect(z[1]).toEqual({ id: 'r1', name: 'MK', origin: 'read', confirmed: false, heightM: 240, heightRef: 'nhn' });
+    // Mindestmaß über dem Höchstmaß fällt weg, dann gilt das Höchstmaß
+    expect(z[2]).toMatchObject({ storeys: 5, storeysKind: 'max' });
+    expect(z[2].storeysMin).toBeUndefined();
+  });
+});
+
+describe('Plan vom Amt: Hamburg', () => {
+  it('nur PDF von den erlaubten Rechnern', () => {
+    expect(allowedPlanUrl('https://www.daten-hamburg.de/x/bplan/Niendorf17.pdf')).toBe(true);
+    expect(allowedPlanUrl('http://www.daten-hamburg.de/x/Niendorf17.pdf')).toBe(false);
+    expect(allowedPlanUrl('https://daten-hamburg.de.example.org/x.pdf')).toBe(false);
+    expect(allowedPlanUrl('https://www.daten-hamburg.de/x.html')).toBe(false);
+    expect(allowedPlanUrl('kein link')).toBe(false);
+  });
+
+  it('fragt nur in Hamburg, ordnet Bebauungspläne vor Baustufenpläne', async () => {
+    let calls = 0;
+    const fake = (async (url: string) => {
+      calls++;
+      expect(url).toContain('BBOX=9.94998');
+      return new Response(
+        JSON.stringify({
+          features: [
+            { properties: { geltendes_planrecht: 'BSNiendorf', planrecht: 'https://www.daten-hamburg.de/p/BSNiendorf.pdf', feststellungsdatum: '1960-05-31' } },
+            { properties: { geltendes_planrecht: 'Niendorf17', planrecht: 'https://www.daten-hamburg.de/p/Niendorf17.pdf', feststellungsdatum: '1964-03-18' } },
+            { properties: { geltendes_planrecht: 'Fremd', planrecht: 'https://example.org/x.pdf', feststellungsdatum: '2000-01-01' } },
+          ],
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([9.95, 53.625], fake);
+    expect(docs.map((d) => [d.id, d.kind, d.date])).toEqual([['Niendorf17', 'bplan', '18.03.1964'], ['BSNiendorf', 'older', '31.05.1960']]);
+    expect(await planDocumentsAt([13.74, 51.05], fake)).toEqual([]);
+    expect(calls).toBe(1);
+  });
+});
+
+describe('Routen Stufe 2', () => {
+  afterEach(() => {
+    setBplanReaderOverride(undefined);
+    setBplanPlanSourceOverride(undefined);
+  });
+  const proposal = (idOf: (i: number) => string): BplanReadResult => ({ record: { planName: 'Gelesen', zones: [{ id: idOf(0), name: 'MU 01', origin: 'read', confirmed: false, grz: 0.75, gfz: 3 }] }, evidence: ['Blatt 1'], remarks: '', model: 'test', usage: { input: 1, output: 1, images: 1 } });
+
+  it('lesen: ohne Schlüssel 503, fremde Datei 400, Vorschlag ohne Speichern, zweites Mal aus dem Speicher', async () => {
+    await request(app).post(`/api/bplan/${projectId}/read`).set(auth).send({ fileIds: ['f1'] }).expect(503);
+    let calls = 0;
+    setBplanReaderOverride(async (files, idOf) => {
+      calls++;
+      expect(files.map((f) => [f.name, f.mime])).toEqual([['Rechtsplan.pdf', 'application/pdf']]);
+      return proposal(idOf);
+    });
+    await request(app).post(`/api/bplan/${projectId}/read`).send({ fileIds: ['f1'] }).expect(401);
+    await request(app).post(`/api/bplan/${projectId}/read`).set(auth).send({ fileIds: ['fremd'] }).expect(400);
+    await request(app).post(`/api/bplan/${projectId}/read`).set(auth).send({}).expect(400);
+    const before = (await request(app).get(`/api/bplan/${projectId}`).set(auth)).body.record;
+    const a = await request(app).post(`/api/bplan/${projectId}/read`).set(auth).send({ fileIds: ['f1'] }).expect(200);
+    expect(a.body.cached).toBe(false);
+    expect(a.body.proposal.record.zones[0]).toMatchObject({ name: 'MU 01', origin: 'read', confirmed: false, grz: 0.75 });
+    const b = await request(app).post(`/api/bplan/${projectId}/read`).set(auth).send({ fileIds: ['f1'] }).expect(200);
+    expect(b.body.cached).toBe(true);
+    expect(b.body.proposal.record.zones[0].id).not.toBe(a.body.proposal.record.zones[0].id);
+    expect(calls).toBe(1);
+    // gespeichert wird erst mit PUT
+    expect((await request(app).get(`/api/bplan/${projectId}`).set(auth)).body.record).toEqual(before);
+  });
+
+  it('Plan holen: ohne Dienst leer; Adresse bleibt auf dem Server; Datei wird abgelegt', async () => {
+    const none = await request(app).get(`/api/bplan/${projectId}/plan-documents`).set(auth).expect(200);
+    expect(none.body.documents).toEqual([]);
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+    const doc = { id: 'Niendorf17', date: '18.03.1964', kind: 'bplan' as const, source: 'Bebauungspläne Hamburg', attribution: 'FHH', license: 'dl-de/by-2-0', url: 'https://www.daten-hamburg.de/p/Niendorf17.pdf' };
+    let downloaded = '';
+    setBplanPlanSourceOverride({ documents: async () => [doc], download: async (url) => ((downloaded = url), pdf) });
+    const list = await request(app).get(`/api/bplan/${projectId}/plan-documents`).set(auth).expect(200);
+    if (!list.body.documents.length) return; // Demo-Projekt ohne Grundstück: nichts zu holen
+    expect(list.body.documents[0]).toEqual({ id: 'Niendorf17', date: '18.03.1964', kind: 'bplan', source: 'Bebauungspläne Hamburg', attribution: 'FHH', license: 'dl-de/by-2-0' });
+    await request(app).post(`/api/bplan/${projectId}/fetch-plan`).set(auth).send({ id: 'Unbekannt' }).expect(404);
+    const got = await request(app).post(`/api/bplan/${projectId}/fetch-plan`).set(auth).send({ id: 'Niendorf17' }).expect(200);
+    expect(downloaded).toBe(doc.url);
+    expect(got.body.file).toMatchObject({ name: 'Niendorf17.pdf', type: 'pdf' });
+    expect(got.body.file.urls).toHaveLength(1);
+    expect(fs.existsSync(path.join(filesDir, got.body.file.url.replace('/api/files/', '')))).toBe(true);
+  });
+});
