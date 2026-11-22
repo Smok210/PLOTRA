@@ -32,6 +32,7 @@ import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bp
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
 import { detectWindows, type BuildingWindow } from '../lib/site/bplanWindows.js';
+import { cachedSiteAnalysis } from '../lib/site/index.js';
 import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
 import {
@@ -44,6 +45,8 @@ import {
   type BplanFile,
   type BplanGeoref,
   type BplanRecord,
+  type BplanShared,
+  type BplanZone,
 } from '../lib/site/bplanTypes.js';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -68,7 +71,7 @@ const zoneSchema = z
   .object({
     id: z.string().regex(/^[\w-]{1,40}$/),
     name: text(BPLAN_LIMITS.name).min(1),
-    origin: z.enum(['manual', 'read', 'xplan']).default('manual'),
+    origin: z.enum(['manual', 'read', 'xplan', 'shared']).default('manual'),
     confirmed: z.boolean().default(false),
     landUse: z.enum(BPLAN_LAND_USES).optional(),
     grz: ratio(1).optional(),
@@ -128,6 +131,9 @@ type PlanSource = { documents(at: [number, number]): Promise<PlanDocument[]>; do
 let readerOverride: Reader | undefined;
 let planSourceOverride: PlanSource | undefined;
 let placeDepsOverride: PlaceDeps | undefined;
+let planKeyOverride: ((projectId: string) => { key: string; label: string } | null) | undefined;
+/** Tests: Plan am Grundstück ohne Standortanalyse */
+export const setBplanPlanKeyOverride = (f: typeof planKeyOverride): void => void (planKeyOverride = f);
 let windowsOverride: ((pdf: Buffer, g: BplanGeoref) => Promise<BuildingWindow[]>) | undefined;
 /** Tests: eingespielte Baufenster statt der Erkennung am PDF */
 export const setBplanWindowsOverride = (f: typeof windowsOverride): void => void (windowsOverride = f);
@@ -172,11 +178,47 @@ export function bplanRouter(ctx: Ctx): Router {
     return { ...rec, zones: rec.zones ?? [], files: (rec.files ?? []).map((f) => resolveFile(projectId, f)).filter((f): f is BplanFile => !!f), updatedAt: row.updated_at };
   }
 
+  /* ---------------- Teilen bestätigter Werte (Entscheidung 9.1) ---------------- */
+
+  /** Kennung des Plans am Grundstück: Dienst und Bezeichnung laut Standortanalyse; null ohne Plan aus einem Dienst */
+  function planKey(projectId: string): { key: string; label: string } | null {
+    if (planKeyOverride) return planKeyOverride(projectId);
+    const hit = cachedSiteAnalysis(ctx, projectId, null)?.planning?.hits.find((h) => !!h.status && h.share !== 'part');
+    const label = hit?.label.trim();
+    if (!hit || !label) return null;
+    return { key: crypto.createHash('sha256').update(`${hit.layerId}|${label.toLowerCase().replace(/\s+/g, ' ')}`).digest('hex').slice(0, 32), label };
+  }
+  function sharedFor(projectId: string): BplanShared | null {
+    const k = planKey(projectId);
+    if (!k) return null;
+    const row = ctx.db.prepare('SELECT data, updated_at FROM bplan_shared WHERE plan_key = ?').get(k.key) as { data: string; updated_at: string } | undefined;
+    const data = row && fromJson<Omit<BplanShared, 'updatedAt'> | null>(row.data, null);
+    return data?.zones?.length ? { ...data, updatedAt: row!.updated_at } : null;
+  }
+  /** bestätigte Baugebiete für den Plan ablegen: ohne Notiz (kann Projektbezug haben), ohne Kennungen des Projekts */
+  function share(projectId: string, rec: BplanRecord, userId: string): void {
+    const k = planKey(projectId);
+    const zones = rec.zones.filter((z) => z.confirmed);
+    if (!k || !zones.length) return;
+    const data: Omit<BplanShared, 'updatedAt'> = {
+      planName: rec.planName,
+      stage: rec.stage,
+      date: rec.date,
+      baunvo: rec.baunvo,
+      zones: zones.map(({ note: _note, ...z }, i): BplanZone => ({ ...z, id: `s${i + 1}`, origin: 'shared', confirmed: false })),
+    };
+    ctx.db
+      .prepare('INSERT INTO bplan_shared (plan_key, plan_label, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(plan_key) DO UPDATE SET plan_label = excluded.plan_label, data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+      .run(k.key, k.label, JSON.stringify(data), nowIso(), userId);
+  }
+
   r.get('/bplan/:projectId', (req, res) => {
     const projectId = req.params.projectId as string;
     requireProject(ctx, authOf(req).user.id, projectId);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ record: load(projectId) });
+    const record = load(projectId);
+    // Angebot nur, solange im Projekt noch keine Baugebiete erfasst sind
+    res.json({ record, shared: record?.zones.length ? null : sharedFor(projectId) });
   });
 
   r.put('/bplan/:projectId', (req, res) => {
@@ -211,6 +253,7 @@ export function bplanRouter(ctx: Ctx): Router {
     ctx.db
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
       .run(projectId, JSON.stringify(rec), nowIso(), user.id);
+    share(projectId, rec, user.id);
     res.json({ record: load(projectId) });
   });
 

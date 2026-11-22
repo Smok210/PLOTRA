@@ -3861,5 +3861,9 @@ const dict: Record<string, string> = {
   "Adopt": "Reprendre",
   "Remove building windows": "Retirer les emprises",
   "Within the building window": "Dans l’emprise constructible",
+  "Other users have confirmed {n} zones for this plan.": "D’autres utilisateurs ont confirmé {n} zones pour ce plan.",
+  "Not official – please check the values against the plan yourself.": "Non officiel – veuillez vérifier vous-même les valeurs par rapport au plan.",
+  "Confirmed by other users and checked.": "Confirmé par d’autres utilisateurs et vérifié.",
+  "Confirmed by other users, not official – please check against the plan.": "Confirmé par d’autres utilisateurs, non officiel – veuillez vérifier par rapport au plan.",
 };
 export default dict;

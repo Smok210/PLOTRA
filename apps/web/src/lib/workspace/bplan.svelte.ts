@@ -4,7 +4,7 @@ import { http, TIMEOUT } from '../api/http';
 import { miscApi } from '../api/endpoints';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
-import type { BplanFile, BplanGeoref, BplanRecord, BplanResponse, BplanWindow, BplanZone } from './bplanTypes';
+import type { BplanFile, BplanGeoref, BplanRecord, BplanResponse, BplanShared, BplanWindow, BplanZone } from './bplanTypes';
 
 /** Vorschlag aus dem Lesen der Planunterlagen (POST /bplan/:id/read) */
 export interface BplanProposal {
@@ -46,6 +46,8 @@ export const zoneId = (taken: string[]): string => {
 class BplanStore {
   projectId = $state<string | null>(null);
   record = $state<BplanRecord | null>(null);
+  /** von anderen Nutzern für den Plan am Grundstück bestätigte Werte (nur, solange das Projekt keine eigenen hat) */
+  shared = $state<BplanShared | null>(null);
   status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
   saving = $state(false);
   /** Steckbrief-Dialog (einmal im Arbeitsbereich eingehängt) */
@@ -61,6 +63,7 @@ class BplanStore {
   close() {
     this.projectId = null;
     this.record = null;
+    this.shared = null;
     this.status = 'idle';
     this.dialogOpen = false;
   }
@@ -80,6 +83,7 @@ class BplanStore {
       const r = await http.get<BplanResponse>(`/bplan/${id}`);
       if (this.projectId !== id) return;
       this.record = r.record;
+      this.shared = r.shared ?? null;
       this.status = 'ready';
     } catch {
       if (this.projectId === id) this.status = 'error';
@@ -95,7 +99,10 @@ class BplanStore {
       const body = { ...next, files: next.files.map((f) => ({ fileId: f.fileId, name: f.name })) };
       delete (body as { updatedAt?: string }).updatedAt;
       const r = await http.put<BplanResponse>(`/bplan/${id}`, body);
-      if (this.projectId === id) this.record = r.record;
+      if (this.projectId === id) {
+        this.record = r.record;
+        if (r.record?.zones.length) this.shared = null;
+      }
       return true;
     } catch {
       notify.error(t('The zoning record could not be saved.'));

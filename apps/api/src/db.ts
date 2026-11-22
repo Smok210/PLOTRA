@@ -381,6 +381,15 @@ CREATE TABLE IF NOT EXISTS bplan_reads (
   data TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+-- Von Nutzern bestätigte Festsetzungen je Plan (Dok. 75 Entscheidung 9.1): nur Werte, keine Dateien, keine Notizen, kein Nutzerbezug
+-- in den Daten. plan_key = Dienst + Planbezeichnung am Grundstück (Standortanalyse).
+CREATE TABLE IF NOT EXISTS bplan_shared (
+  plan_key TEXT PRIMARY KEY,
+  plan_label TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
 CREATE TABLE IF NOT EXISTS suitability_settings (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   profile TEXT NOT NULL,

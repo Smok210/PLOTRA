@@ -272,3 +272,44 @@ describe('Lage und Baufenster', () => {
     expect(res.body.windows).toEqual([win]);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Teilen bestätigter Werte (Entscheidung 9.1)                         */
+/* ------------------------------------------------------------------ */
+import { setBplanPlanKeyOverride } from '../src/routes/bplan.js';
+
+describe('Bestätigte Werte je Plan teilen', () => {
+  afterEach(() => setBplanPlanKeyOverride(undefined));
+  const put = (zones: unknown[]) => request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones, files: [] }).expect(200);
+  const shared = async () => (await request(app).get(`/api/bplan/${projectId}`).set(auth).expect(200)).body.shared;
+
+  it('ohne Plan aus einem Dienst wird nichts geteilt', async () => {
+    setBplanPlanKeyOverride(() => null);
+    await put([{ ...zone, confirmed: true }]);
+    await put([]);
+    expect(await shared()).toBeNull();
+  });
+
+  it('nur bestätigte Baugebiete, ohne Notiz; Angebot nur, solange das Projekt keine eigenen hat', async () => {
+    setBplanPlanKeyOverride(() => ({ key: 'plan-a', label: 'Plan A' }));
+    await put([{ ...zone, id: 'a', name: 'WA 1', confirmed: true, note: 'intern: Ankauf prüfen' }, { ...zone, id: 'b', name: 'WA 2', confirmed: false }]);
+    // eigenes Projekt hat Baugebiete: kein Angebot
+    expect(await shared()).toBeNull();
+    await put([]);
+    const s = await shared();
+    expect(s.zones).toHaveLength(1);
+    expect(s.zones[0]).toMatchObject({ name: 'WA 1', origin: 'shared', confirmed: false, grz: 0.4, gfz: 1.2 });
+    expect(s.zones[0].note).toBeUndefined();
+    expect(s.updatedAt).toBeTruthy();
+    // anderer Plan: nichts
+    setBplanPlanKeyOverride(() => ({ key: 'plan-b', label: 'Plan B' }));
+    expect(await shared()).toBeNull();
+  });
+
+  it('ein Speichern ohne bestätigte Baugebiete überschreibt die geteilten Werte nicht', async () => {
+    setBplanPlanKeyOverride(() => ({ key: 'plan-a', label: 'Plan A' }));
+    await put([{ ...zone, id: 'x', name: 'Entwurf', confirmed: false }]);
+    await put([]);
+    expect((await shared()).zones[0].name).toBe('WA 1');
+  });
+});

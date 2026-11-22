@@ -2,8 +2,11 @@
 // Spiegel von apps/api/src/lib/site/bplanTypes.ts (Datenvertrag GET/PUT /api/bplan/:projectId) – beide gleich halten.
 // Die Werte sind eine Arbeitsgrundlage für den Soll-Ist-Vergleich, keine Planungsauskunft.
 
-/** woher ein Baugebiet stammt: von Hand, aus dem Plan gelesen (Stufe 2), aus XPlanung (Stufe 2) */
-export type BplanOrigin = 'manual' | 'read' | 'xplan';
+/**
+ * woher ein Baugebiet stammt: von Hand, aus dem Plan gelesen, aus XPlanung, oder von anderen Nutzern für denselben Plan
+ * bestätigt (shared – nicht amtlich, der Nutzer prüft selbst)
+ */
+export type BplanOrigin = 'manual' | 'read' | 'xplan' | 'shared';
 
 /** Art der baulichen Nutzung nach BauNVO (Kurzzeichen) */
 export const BPLAN_LAND_USES = ['WS', 'WR', 'WA', 'WB', 'MD', 'MDW', 'MI', 'MU', 'MK', 'GE', 'GI', 'SO'] as const;
@@ -125,8 +128,20 @@ export interface BplanRecord {
   updatedAt?: string;
 }
 
+/** von anderen Nutzern für denselben Plan bestätigte Werte (Dok. 75 Entscheidung 9.1): nur Werte, keine Dateien, keine Notizen */
+export interface BplanShared {
+  planName?: string;
+  stage?: string;
+  date?: string;
+  baunvo?: string;
+  zones: BplanZone[];
+  updatedAt: string;
+}
+
 export interface BplanResponse {
   record: BplanRecord | null;
+  /** nur, wenn der Dienst am Grundstück einen Plan nennt und dafür bestätigte Werte vorliegen */
+  shared?: BplanShared | null;
 }
 
 export const BPLAN_LIMITS = { zones: 12, files: 8, name: 120, note: 600, windows: 60, windowPoints: 200 } as const;

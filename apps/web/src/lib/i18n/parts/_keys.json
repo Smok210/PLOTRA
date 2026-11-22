@@ -3512,5 +3512,9 @@
  "{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.",
  "Adopt",
  "Remove building windows",
- "Within the building window"
+ "Within the building window",
+ "Other users have confirmed {n} zones for this plan.",
+ "Not official – please check the values against the plan yourself.",
+ "Confirmed by other users and checked.",
+ "Confirmed by other users, not official – please check against the plan."
 ]

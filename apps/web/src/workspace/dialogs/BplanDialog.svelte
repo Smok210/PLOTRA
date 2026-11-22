@@ -250,6 +250,25 @@
     }
   }
 
+  /** von anderen Nutzern bestätigte Werte für diesen Plan übernehmen (nicht amtlich; hier noch unbestätigt) */
+  function adoptShared() {
+    const sh = bplan.shared;
+    if (!sh || ro) return;
+    const taken = zones.map((z) => z.id);
+    const added = sh.zones.slice(0, BPLAN_LIMITS.zones - zones.length).map((z) => {
+      const id = zoneId(taken);
+      taken.push(id);
+      return toForm({ ...z, id, origin: 'shared', confirmed: false });
+    });
+    zones = [...zones, ...added];
+    if (!planName.trim() && sh.planName) planName = sh.planName;
+    if (!stage.trim() && sh.stage) stage = sh.stage;
+    if (!date.trim() && sh.date) date = sh.date;
+    if (!baunvo.trim() && sh.baunvo) baunvo = sh.baunvo;
+    activeId ??= added[0]?.id;
+    shownId = added[0]?.id ?? shownId;
+  }
+
   /** Grenzen wie auf dem Server (routes/bplan.ts) */
   const RANGE: Record<NumKey, [number, number, boolean]> = {
     grz: [0, 1, false],
@@ -437,11 +456,21 @@
 
     <section class="grp">
       <h4>{t('Zones of the plan')}</h4>
+      {#if bplan.shared && !zones.length && !ro}
+        <div class="read-note shared" role="status">
+          <Icon name="users" size={13} />
+          <span>
+            {t('Other users have confirmed {n} zones for this plan.', { n: bplan.shared.zones.length })}
+            <small>{t('Not official – please check the values against the plan yourself.')}</small>
+          </span>
+          <Button size="small" variant="secondary" onclick={adoptShared}>{t('Adopt')}</Button>
+        </div>
+      {/if}
       <div class="chips" role="tablist" aria-label={t('Zones of the plan')}>
         {#each zones as z (z.id)}
           <button type="button" role="tab" class="chip" class:on={z.id === shownId} class:err={Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))} aria-selected={z.id === shownId} onclick={() => (shownId = z.id)}>
             {z.name || '–'}
-            {#if z.origin === 'read' && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
+            {#if (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
             {#if z.id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
           </button>
         {/each}
@@ -458,6 +487,12 @@
             <TextInput label={t('Designation in the plan')} bind:value={z.name} disabled={ro} maxlength={BPLAN_LIMITS.name} error={err('name')} placeholder="WA 1" />
             <Select label={t('Type of use')} value={z.landUse ?? ''} disabled={ro} stretch options={[none, ...BPLAN_LAND_USES.map((u) => ({ value: u, label: useLabel(u) }))]} onchange={(v) => (z.landUse = (v || undefined) as BplanZone['landUse'])} />
           </div>
+          {#if z.origin === 'shared'}
+            <p class="origin" class:ok={z.confirmed}>
+              <Icon name={z.confirmed ? 'check' : 'users'} size={13} />
+              <span>{z.confirmed ? t('Confirmed by other users and checked.') : t('Confirmed by other users, not official – please check against the plan.')}</span>
+            </p>
+          {/if}
           {#if z.origin === 'read'}
             <p class="origin" class:ok={z.confirmed}>
               <Icon name={z.confirmed ? 'check' : 'bot'} size={13} />
@@ -764,6 +799,12 @@
     background: transparent;
     padding: 0;
     color: var(--tinte-2);
+  }
+  .read-note.shared {
+    align-items: center;
+  }
+  .read-note.shared span {
+    flex: 1;
   }
   .read-note small.placed {
     color: var(--tinte);
