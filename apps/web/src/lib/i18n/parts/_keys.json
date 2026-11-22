@@ -3539,5 +3539,6 @@
  "No FAR or site coverage entered for the governing zone",
  "{zone}: values not yet confirmed against the plan",
  "Enter the date the request was received in the zoning record to see the deadline.",
- "Open zoning record"
+ "Open zoning record",
+ "{plan} – enter provisions"
 ]

@@ -129,8 +129,9 @@
     }
   }
 
-  /** vom Amt geholte Pläne erscheinen unter ihrer Kennung („Niendorf17.pdf“) */
-  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.id}.pdf`)));
+  /** vom Amt geholte Pläne erscheinen unter ihrem Namen („Niendorf17.pdf“); in dieser Sitzung geholte merkt sich `fetched` */
+  let fetched = $state<Record<string, string>>({});
+  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.name ?? d.id}.pdf` || f.fileId === fetched[d.id])));
   async function fetchPlan(d: PlanDocument) {
     if (files.length >= BPLAN_LIMITS.files) return;
     fetching = d.id;
@@ -138,7 +139,8 @@
       const f = await bplan.fetchPlan(d.id, ws.evaluationId || null);
       if (f) {
         files.push(f);
-        if (!planName.trim()) planName = d.id;
+        fetched[d.id] = f.fileId;
+        if (!planName.trim()) planName = d.plan ?? d.id;
         if (!date.trim() && d.date) date = d.date;
       }
     } finally {
@@ -387,7 +389,7 @@
         <ul class="offer">
           {#each offered as d (d.id)}
             <li>
-              <span class="fname">{d.id}<small>{d.kind === 'older' ? t('older plan') : t('Zoning plan')}{#if d.date} · {d.date}{/if} · {d.attribution}</small></span>
+              <span class="fname">{d.name ?? d.id}<small>{d.kind === 'older' ? t('older plan') : t('Zoning plan')}{#if d.date} · {d.date}{/if} · {d.attribution}</small></span>
               <Button size="small" variant="secondary" icon="download" loading={fetching === d.id} disabled={!!fetching || files.length >= BPLAN_LIMITS.files} onclick={() => fetchPlan(d)}>{t('Fetch plan')}</Button>
             </li>
           {/each}

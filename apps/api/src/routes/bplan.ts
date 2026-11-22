@@ -13,7 +13,7 @@
  *
  * Stufe 2: `read` lässt Claude die Unterlagen lesen (lib/site/bplanRead.ts) und gibt Baugebiete als Vorschlag zurück – gespeichert
  * wird erst mit PUT, bestätigt erst vom Nutzer. Dieselben Unterlagen werden nur einmal gelesen (Tabelle bplan_reads).
- * `plan-documents` / `fetch-plan` holen den Plan vom Amt, wo der Dienst ihn als PDF führt (lib/site/bplanFetch.ts, Hamburg);
+ * `plan-documents` / `fetch-plan` holen den Plan vom Amt, wo ein Dienst ihn als PDF führt (lib/site/bplanFetch.ts: Hamburg, DiPlanPortal/München);
  * gesendet wird nur die Koordinate des Grundstücks.
  */
 import crypto from 'node:crypto';
@@ -389,9 +389,10 @@ export function bplanRouter(ctx: Ctx): Router {
     fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
     fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), data);
     pages.forEach((png, i) => fs.writeFileSync(path.join(ctx.cfg.filesDir, dir, `page-${i + 1}.png`), png));
-    const name = `${doc.id}.pdf`;
+    // Dateiname aus dem Namen der Unterlage, ohne Zeichen, die in Pfaden oder Kopfzeilen stören
+    const name = `${(doc.name ?? doc.id).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Plan'}.pdf`;
     ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(fileId, projectId, user.id, name, 'application/pdf', data.length, rel, nowIso());
-    res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
+    res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, name: doc.name, plan: doc.plan, part: doc.part, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
   });
 
   /* ---------------- Stufe 4: Baufenster aus der Planzeichnung ---------------- */

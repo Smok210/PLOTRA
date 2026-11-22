@@ -114,7 +114,7 @@ describe('Bebauungsplan-Steckbrief', () => {
 /* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
 /* ------------------------------------------------------------------ */
 import { afterEach } from 'vitest';
-import { allowedPlanUrl, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
+import { allowedPlanUrl, downloadPlan, inGeometry, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
 import { setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
@@ -191,6 +191,144 @@ describe('Plan vom Amt: Hamburg', () => {
   });
 });
 
+describe('Plan vom Amt: DiPlanPortal (München)', () => {
+  const square = { type: 'MultiPolygon', coordinates: [[[[11.57, 48.134], [11.573, 48.134], [11.573, 48.136], [11.57, 48.136], [11.57, 48.134]], [[11.571, 48.1345], [11.572, 48.1345], [11.572, 48.135], [11.571, 48.135], [11.571, 48.1345]]]] };
+  const plan = (id: string, title: string, spatial: unknown, documents: unknown[]) => ({ data: { attributes: { id, title, procedurePeriod: { endDate: '1971-08-20T00:00:00Z' }, maintainerNames: ['München, Landeshauptstadt (09162000)'], spatial, documents } } });
+  const s3 = 'https://by.cockpit.diplanung.de/api/cockpit/s3/09162_000_BP684/dokumente';
+
+  it('Punkt im Geltungsbereich, Löcher ausgenommen', () => {
+    expect(inGeometry([11.5725, 48.1355], square)).toBe(true);
+    expect(inGeometry([11.5715, 48.1347], square)).toBe(false);
+    expect(inGeometry([11.58, 48.1355], square)).toBe(false);
+    expect(inGeometry([11.5725, 48.1355], { type: 'Point', coordinates: [1, 2] })).toBe(false);
+    expect(inGeometry([11.5725, 48.1355], null)).toBe(false);
+  });
+
+  it('nur Pläne am Punkt; Planteil vor Text; keine Vermerke, Archive oder fremden Rechner', async () => {
+    const urls: string[] = [];
+    const fake = (async (url: string) => {
+      urls.push(url);
+      if (url.includes('/plans/?')) return new Response(JSON.stringify({ data: [{ id: 'a1' }, { id: 'b2' }, { id: '../x' }] }));
+      if (url.endsWith('/a1'))
+        return new Response(
+          JSON.stringify(
+            plan('a1', 'Bebauungsplan Nr. 684 -  Singlspielerstraße', square, [
+              { url: `${s3}/ID_1/t_SB_BP_Nr_684_Satzungstext.pdf`, title: 't_SB_BP_Nr_684_Satzungstext.pdf', pluDocType: 'unknown', format: 'PDF' },
+              { url: `${s3}/ID_2/p_SB_BP_Nr_684_Planteil.pdf`, title: 'p_SB_BP_Nr_684_Planteil.pdf', pluDocType: 'planDrawing', format: 'PDF' },
+              { url: `${s3}/ID_3/v_SB_BP_Nr_684_Verfahrensvermerke.pdf`, title: 'v_SB_BP_Nr_684_Verfahrensvermerke.pdf', pluDocType: 'otherDocuments', format: 'PDF' },
+              { url: 'https://by.cockpit.diplanung.de/api/cockpit/verfahren/ID_4', title: 'Archiv', pluDocType: 'xplanArchive', format: 'ZIP' },
+              { url: 'https://example.org/p_Planteil.pdf', title: 'p_Planteil.pdf', pluDocType: 'planDrawing', format: 'PDF' },
+            ]),
+          ),
+        );
+      // Rechteck trifft, Geltungsbereich nicht
+      return new Response(JSON.stringify(plan('b2', 'Bebauungsplan Nr. 1', { type: 'Polygon', coordinates: [[[11.6, 48.2], [11.61, 48.2], [11.61, 48.21], [11.6, 48.2]]] }, [{ url: `${s3}/ID_9/p_Planteil.pdf`, title: 'p_Planteil.pdf', pluDocType: 'planDrawing', format: 'PDF' }])));
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([11.5725, 48.1355], fake);
+    expect(urls[0]).toContain('&filter[bbox]=48.11550&');
+    expect(urls[0]).toContain('&filter[bbox]=48.15550');
+    expect(urls).toHaveLength(3); // die unzulässige Kennung wird nicht nachgeschlagen
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date, d.attribution])).toEqual([
+      ['diplan:a1:1', 'Bebauungsplan Nr. 684 - Singlspielerstraße – Planteil', 'drawing', '20.08.1971', 'München, Landeshauptstadt'],
+      ['diplan:a1:0', 'Bebauungsplan Nr. 684 - Singlspielerstraße – Text', 'text', '20.08.1971', 'München, Landeshauptstadt'],
+    ]);
+    expect(docs[0].plan).toBe('Bebauungsplan Nr. 684 - Singlspielerstraße');
+    expect(allowedPlanUrl(docs[0].url)).toBe(true);
+    expect(allowedPlanUrl('https://by.cockpit.diplanung.de.example.org/x.pdf')).toBe(false);
+    expect(allowedPlanUrl('https://xby.cockpit.diplanung.de/x.pdf')).toBe(false);
+  });
+
+  it('antwortet der Dienst nicht, wirft die Abfrage; außerhalb Bayerns wird er nicht gefragt', async () => {
+    let calls = 0;
+    const down = (async () => (calls++, new Response('', { status: 503 }))) as unknown as typeof fetch;
+    await expect(planDocumentsAt([11.5725, 48.1355], down)).rejects.toThrow();
+    expect(await planDocumentsAt([6.96, 50.94], down)).toEqual([]);
+    expect(calls).toBe(1);
+  });
+});
+
+describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
+  it('Berlin: Planzeichnung je festgesetztem Plan, ganz ersetzte Pläne und fremde Rechner fallen weg', async () => {
+    const fake = (async (url: string) => {
+      expect(url).toContain('gdi.berlin.de');
+      expect(url).toContain('TYPENAMES=bplan:b_bp_fs');
+      return new Response(
+        JSON.stringify({
+          features: [
+            { properties: { planid: '0101000B4a', planname: 'I-B4a', festsg_am: '2000-04-02', fsg_gvbl_n: 13, scan_www: 'https://mitte.gis-broker.de/bplaene/0101000B4a.pdf', grund_www: 'https://fbinter.stadt-berlin.de//ScansBPlan/Begruendungen/x.pdf' } },
+            { properties: { planid: '05000VIII24a', planname: 'VIII-24a', festsg_am: '1969-09-23', scan_www: 'http://www.berlin.de/ba-spandau/plan.pdf' } },
+            { properties: { planid: 'alt', planname: 'I-1', festsg_am: '1960-01-01', scan_www: 'https://www.berlin.de/alt.pdf', ersetztdurchvoll: 'I-B4a' } },
+            { properties: { planid: 'intern', planname: 'X-1', festsg_am: '2001-01-01', scan_www: 'https://geointra2.ba-tk.verwalt-berlin.de/x.pdf' } },
+          ],
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([13.4132, 52.5219], fake);
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date, d.url])).toEqual([
+      ['be:0101000B4a', 'Bebauungsplan I-B4a', 'drawing', '02.04.2000', 'https://mitte.gis-broker.de/bplaene/0101000B4a.pdf'],
+      ['be:05000VIII24a', 'Bebauungsplan VIII-24a', 'drawing', '23.09.1969', 'https://www.berlin.de/ba-spandau/plan.pdf'],
+    ]);
+  });
+
+  it('Thüringen: fragt in UTM 32, liest GML, nur Bebauungspläne in Kraft mit PDF im Landesdienst', async () => {
+    const member = (id: number, f: Record<string, string>) => `<wfs:member><kommunal:komm_bp xmlns:kommunal="k" gml:id="ID_KOMMUNAL_KOMM_BP.${id}">${Object.entries(f).map(([k, v]) => `<kommunal:${k}>${v}</kommunal:${k}>`).join('')}<kommunal:GEOM><gml:Polygon/></kommunal:GEOM></kommunal:komm_bp></wfs:member>`;
+    const base = { Gemeinde: 'Weimar', Planart_Beschreibung: 'Bebauungsplan', Rechtsstand_Beschreibung: 'Inkraftgetreten', Datum_Rechtskraft: '2014-03-22', Verantwortliche_Stelle: 'Stadtverwaltung Weimar' };
+    const fake = (async (url: string) => {
+      const m = /BBOX=([\d.]+),([\d.]+),([\d.]+),([\d.]+),urn:ogc:def:crs:EPSG::25832/.exec(url)!;
+      // Weimar liegt bei rund 663.150 / 5.650.730
+      expect(Math.abs((Number(m[1]) + Number(m[3])) / 2 - 663150)).toBeLessThan(3);
+      expect(Math.abs((Number(m[2]) + Number(m[4])) / 2 - 5650730)).toBeLessThan(3);
+      return new Response(
+        `<wfs:FeatureCollection>${member(502, { ...base, Name: 'Bauhaus-Museum / Am  Weimarhallenpark &amp; Umfeld', Planunterlagen: 'https://www.geoproxy.geoportal-th.de/download-service/opendata/ko_we/BINST13.pdf' })}${member(7, { ...base, Name: 'Gestaltung', Planart_Beschreibung: 'Örtliche Bauvorschrift', Planunterlagen: 'https://www.geoproxy.geoportal-th.de/a.pdf' })}${member(8, { ...base, Name: 'Im Verfahren', Rechtsstand_Beschreibung: 'Aufstellungsbeschluss', Planunterlagen: 'https://www.geoproxy.geoportal-th.de/b.pdf' })}${member(9, { ...base, Gemeinde: 'Erfurt', Name: 'Seite der Stadt', Planunterlagen: 'https://www.erfurt.de/ef123456' })}</wfs:FeatureCollection>`,
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([11.324463879845046, 50.9850102701846], fake);
+    expect(docs.map((d) => [d.id, d.name, d.date, d.attribution])).toEqual([['th:502', 'Weimar – Bauhaus-Museum / Am Weimarhallenpark & Umfeld', '22.03.2014', '© GDI-Th, Stadtverwaltung Weimar']]);
+  });
+
+  it('Städte: Chemnitz, Kassel, Freiburg, Rostock – je nur geltende Pläne und Planunterlagen', async () => {
+    const answer = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+    const c = await planDocumentsAt(
+      [12.9214, 50.8323],
+      answer({ features: [{ attributes: { VNR: '1993/022/01', TITEL_VERFAHREN: '"Stadtzentrum" Teil A', RECHTSKRAFT: '18.07.2012', STATUS: 'D', PLANZEICHNUNG: 'https://www-11.stadt-chemnitz.de/wss/x/1993_022_01.pdf' } }, { attributes: { VNR: '1992/085/00', TITEL_VERFAHREN: 'Aufgehoben', AUFHEBUNG: '01.06.2004', STATUS: 'E' } }] }),
+    );
+    expect(c.map((d) => [d.id, d.name, d.date])).toEqual([['c:1993/022/01', '1993/022/01 Stadtzentrum Teil A', '18.07.2012']]);
+    const ks = await planDocumentsAt([9.4797, 51.3127], answer({ features: [{ attributes: { Name_Inter: 'II 7', Name: 'Sophienstraße', Nummer: 'II_7', Datum: -156556800000, PDF_KS: 'https://geoportal.kassel.de/Dokumente/pdf/bplan/II_7.pdf', PDF_KS_B: 'https://geoportal.kassel.de/Dokumente/pdf/bplan/Begruendung_II_7.pdf' } }] }));
+    expect(ks.map((d) => [d.id, d.name, d.date, d.url])).toEqual([['ks:II_7', 'II 7 Sophienstraße', '15.01.1965', 'https://geoportal.kassel.de/Dokumente/pdf/bplan/II_7.pdf']]);
+    let asked = '';
+    const fr = await planDocumentsAt([7.8494, 47.9959], (async (url: string) => {
+      asked = url;
+      return new Response(
+        JSON.stringify({
+          features: [
+            { properties: { plannr: '1-001', planbez: 'Baufluchtenplan "Altstadt"', status_enm: 'in Kraft', datum: '23.09.1956', ausfertigung_laden: 'https://geoportal.freiburg.de/files/bplandaten/1-001/BP_1-001_Ausfertigung.pdf', plan_laden_plus: 'https://geospatial/x' } },
+            { properties: { plannr: '1-037', planbez: 'Bebauungsplan "Fußgängerbereich"', status_enm: 'in Kraft', datum: '25.10.1973', ausfertigung_laden: 'https://geoportal.freiburg.de/files/bplandaten/1-037/BP_1-037_Ausfertigung.pdf', text_laden: 'https://geoportal.freiburg.de/files/bplandaten/1-037/BP_1-037_Text.pdf' } },
+          ],
+        }),
+      );
+    }) as unknown as typeof fetch);
+    expect(asked).toContain('BBOX=47.99588'); // Breite vor Länge
+    expect(fr.map((d) => [d.id, d.part, d.kind])).toEqual([['fr:1-037:plan', 'drawing', 'bplan'], ['fr:1-037:text', 'text', 'bplan'], ['fr:1-001:plan', 'drawing', 'older']]);
+    const hro = await planDocumentsAt([12.02045, 54.16768], answer({ features: [{ properties: { nummer: '01.GOLF.145_1', bezeichnung: 'Golfplatz, 1. Änderung', inkrafttretensdatum: '2006-11-29', downloads: 'https://bauleitplaene-mv.de/download/QBP_145.pdf;https://bauleitplaene-mv.de/download/01_GOLF_145_1AE-begr-355371.pdf' } }, { properties: { nummer: '01.GOLF.145_2', bezeichnung: 'nur Begründung', inkrafttretensdatum: '2012-12-12', downloads: 'https://bauleitplaene-mv.de/download/01_GOLF_145_2AE-begr-831673.pdf' } }] }));
+    expect(hro.map((d) => [d.id, d.name, d.date])).toEqual([['hro:01.GOLF.145_1:0', '01.GOLF.145_1 Golfplatz, 1. Änderung', '29.11.2006']]);
+  });
+
+  it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {
+    const pdf = Buffer.from('%PDF-1.4 x');
+    const hops: string[] = [];
+    const to = (target: string) =>
+      (async (url: string) => {
+        hops.push(url);
+        return url.endsWith('/a.pdf') ? new Response(null, { status: 307, headers: { location: target } }) : new Response(pdf);
+      }) as unknown as typeof fetch;
+    expect((await downloadPlan('https://www.berlin.de/a.pdf', to('/ba/b.pdf'))).toString()).toBe('%PDF-1.4 x');
+    expect(hops).toEqual(['https://www.berlin.de/a.pdf', 'https://www.berlin.de/ba/b.pdf']);
+    await expect(downloadPlan('https://www.berlin.de/a.pdf', to('https://example.org/b.pdf'))).rejects.toThrow('not allowed');
+    await expect(downloadPlan('https://www.berlin.de/a.pdf', to('https://www.berlin.de/a.pdf'))).rejects.toThrow('too many redirects');
+    await expect(downloadPlan('https://www.berlin.de/c.pdf', (async () => new Response('<html>')) as unknown as typeof fetch)).rejects.toThrow('not a PDF');
+  });
+});
+
 describe('Routen Stufe 2', () => {
   afterEach(() => {
     setBplanReaderOverride(undefined);
@@ -237,6 +375,11 @@ describe('Routen Stufe 2', () => {
     expect(got.body.file).toMatchObject({ name: 'Niendorf17.pdf', type: 'pdf' });
     expect(got.body.file.urls).toHaveLength(1);
     expect(fs.existsSync(path.join(filesDir, got.body.file.url.replace('/api/files/', '')))).toBe(true);
+    // benannte Unterlage: Dateiname aus dem Namen, ohne Pfadzeichen
+    setBplanPlanSourceOverride({ documents: async () => [{ ...doc, id: 'diplan:a1:1', name: 'Bebauungsplan Nr. 684 - Sendlinger Str./Rosental – Planteil', plan: 'Bebauungsplan Nr. 684', part: 'drawing' as const }], download: async () => pdf });
+    const named = await request(app).post(`/api/bplan/${projectId}/fetch-plan`).set(auth).send({ id: 'diplan:a1:1' }).expect(200);
+    expect(named.body.file.name).toBe('Bebauungsplan Nr. 684 - Sendlinger Str. Rosental – Planteil.pdf');
+    expect(named.body.document).toMatchObject({ id: 'diplan:a1:1', plan: 'Bebauungsplan Nr. 684', part: 'drawing' });
   });
 });
 
