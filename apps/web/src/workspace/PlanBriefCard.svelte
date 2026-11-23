@@ -145,6 +145,8 @@
                   {/each}
                   {#if p.documents.length > 5}<li class="more">{t('and {n} more', { n: p.documents.length - 5 })}</li>{/if}
                 </ul>
+              {:else}
+                <p class="note upload"><Icon name="upload" size={14} /> <span>{p.draft ? t('Drafts in procedure cannot be fetched automatically. Please upload the plan yourself.') : t('This plan cannot be fetched automatically. Please upload it yourself.')}</span></p>
               {/if}
               <p class="source">{[p.source, p.license].filter(Boolean).join(' · ')}</p>
             </div>
@@ -153,7 +155,7 @@
       {/each}
       {#if !ws.readOnly}
         <footer>
-          <Button size="small" variant="secondary" icon="file" onclick={openRecord}>{t('Open zoning record')}</Button>
+          <Button size="small" variant="secondary" icon="upload" onclick={openRecord}>{t('Open zoning record')}</Button>
         </footer>
       {/if}
   </div>
@@ -369,6 +371,15 @@
     padding: 8px 10px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
+  }
+  .note.upload {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    padding: 8px 10px;
+    border-radius: var(--r-kasten);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
   }
   .docs {
     display: flex;

@@ -1041,7 +1041,7 @@ const rlp: PlanProvider = {
 // Bad Nauheim (Verweise ohne Rechnernamen). Frankfurt, Wiesbaden, Offenbach sowie Mittel- und Nordhessen haben keinen solchen Dienst.
 
 const HE_BASE = 'https://www.gdi-inspireumsetzer.de/ows/services/';
-const HE_SERVICES: readonly { name: string; id: string; bounds: Bounds; slow?: boolean }[] = [
+export const HE_SERVICES: readonly { name: string; id: string; bounds: [number, number, number, number]; slow?: boolean }[] = [
   { name: 'Landkreis Limburg-Weilburg', id: 'org.48.9eb0070a-2cbc-4fc5-a162-9b435248face', bounds: [7.97, 50.27, 8.42, 50.6] },
   { name: 'Rheingau-Taunus-Kreis', id: 'org.45.bd7db733-0b0c-4eea-8e18-f68bc6e2ec43', bounds: [7.77, 49.97, 8.37, 50.3] },
   { name: 'Hochtaunuskreis', id: 'org.11.b749c494-5ea4-4edb-9551-3f34fe245119', bounds: [8.27, 50.15, 8.72, 50.42] },

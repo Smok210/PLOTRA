@@ -3919,5 +3919,8 @@ const dict: Record<string, string> = {
   "Plan sheet of the project": "Steckbrief des Projekts",
   "entered in the project": "im Projekt erfasst",
   "In procedure": "Im Verfahren",
+  "Drafts in procedure cannot be fetched automatically. Please upload the plan yourself.": "Entwürfe im Verfahren lassen sich nicht automatisch holen. Bitte den Plan selbst hochladen.",
+  "This plan cannot be fetched automatically. Please upload it yourself.": "Dieser Plan lässt sich nicht automatisch holen. Bitte selbst hochladen.",
+  "No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.": "Für dieses Grundstück bietet kein Dienst den Plan zum direkten Abruf an. Bitte bei der Gemeinde herunterladen und hier hochladen.",
 };
 export default dict;

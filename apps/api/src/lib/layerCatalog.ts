@@ -10,6 +10,7 @@ import type { AppConfig } from '../config.js';
 import { datasetYear } from './datasetYears.js';
 import { LEGEND_CLASSES } from './layerLegendClasses.js';
 import { STATE_NAMES, type StateCode } from './germanStates.js';
+import { HE_SERVICES } from './site/bplanFetch.js';
 import { BPLAN_SOURCES } from './site/bplanSources.js';
 import { MONUMENT_SERVICES } from './site/stateSources.js';
 import type { WfsSpec } from './wfsLayer.js';
@@ -265,6 +266,22 @@ const DEFS: Def[] = [
  */
 /** Hauptfarben der Dienste (aus Testbildern abgelesen, 22.11.2026); die genaue Zeichenerklärung liefert der Anbieter */
 const GEN_LEGEND: Record<string, [string, string, 'line' | 'fill' | 'point' | 'hatch'][]> = {
+  // Planebenen zu den Abruf-Anbietern: Hauptfarben aus Kartenbildern vom 23.11.2026 (1,5 km um den Testpunkt)
+  's-bplan': [['#a8a8a8', 'Geltungsbereich', 'fill']],
+  'r-bplan': [['#787878', 'Bebauungsplan', 'fill']],
+  'hro-bplan': [['#c8c808', 'Rechtskraft', 'fill'], ['#7838a8', 'Entwurf', 'line'], ['#089808', 'Aufstellung', 'fill']],
+  'da-bplan': [['#e81818', 'Geltungsbereich', 'line']],
+  'bhv-bplan': [['#e81818', 'Bebauungsplan', 'line']],
+  'fks-bplan': [['#f80808', 'Plan in Rechtskraft', 'line'], ['#f89808', 'Plan im Verfahren', 'line']],
+  'hi-bplan': [['#080808', 'Geltungsbereich', 'line']],
+  'd-bplan': [['#082868', 'Bebauungsplan', 'fill']],
+  'ks-bplan': [['#f88888', 'Bebauungsplan', 'fill']],
+  'goe-bplan': [['#38a808', 'Bebauungsplan', 'line']],
+  'ol-bplan': [['#78b8f8', 'Bebauungsplan', 'line']],
+  'l-bplan': [['#38a808', 'Bebauungsplan', 'line']],
+  'bs-bplan': [['#f83818', 'Bebauungsplan', 'line']],
+  'de-bplan': [['#f80808', 'Bebauungsplan', 'fill']],
+  'a-bplan': [['#f88808', 'Bebauungsplan', 'fill']],
   'dd-bplan': [['#cc0000', 'Bebauungsplan in Kraft', 'line'], ['#005186', 'Bebauungsplan im Verfahren', 'line']],
   'dd-vbplan': [['#cc0000', 'Vorhabenbezogener Bebauungsplan', 'line'], ['#005186', 'im Verfahren', 'line']],
   'sn-rapis-bplan': [['#343434', 'Geltungsbereich', 'line']],
@@ -375,6 +392,16 @@ const EXTRA: Extra[] = [
   { id: 'rtk-bplan', name: 'Bebauungspläne Rheingau-Taunus-Kreis', source: 'Rheingau-Taunus-Kreis', group: 'planning', region: 'HE', bounds: [7.75, 49.96, 8.37, 50.35], base: 'https://www.gdi-inspireumsetzer.de/ows/services/org.45.bd7db733-0b0c-4eea-8e18-f68bc6e2ec43_wms', layers: 'Bebauungsplaene', description: 'Geltungsbereiche von Bebauungsplänen im Kreis.', license: DL_BY, attribution: 'Rheingau-Taunus-Kreis' },
   { id: 'k-bplan', name: 'Bebauungspläne Köln', source: 'Stadt Köln', group: 'planning', region: 'NW', bounds: [6.77, 50.83, 7.17, 51.09], base: 'https://geoportal.stadt-koeln.de/wss/service/bplan_bauportal_wms/guest', layers: 'geltungsbereiche', description: 'Geltungsbereiche der Kölner Bebauungspläne.', license: DL_ZERO, attribution: 'Stadt Köln' },
   { id: 'rp-bplan', name: 'Bebauungspläne Rheinland-Pfalz', source: 'GeoPortal.rlp', group: 'planning', region: 'RP', base: 'https://www.geoportal.rlp.de/cgi-bin/mapserv?map=/data/mapbender/tools/wms_extent/metadata_bplan.map', layers: 'bplan_polygon', description: 'Geltungsbereiche gemeldeter Bebauungspläne (nicht alle Kommunen, z. B. Mainz und Trier fehlen).', license: DL_BY, attribution: 'GeoPortal.rlp' },
+  // Planebenen zu den Abruf-Anbietern (bplanFetch.ts), damit der Steckbrief per Klick auch dort geht (Dok. 75 §23); je Dienst
+  // am 23.11.2026 ein Kartenbild am Testpunkt abgerufen
+  { id: 's-bplan', name: 'Bebauungspläne Stuttgart', source: 'Landeshauptstadt Stuttgart', group: 'planning', region: 'BW', bounds: [9.03, 48.69, 9.32, 48.87], base: 'https://geoserver.stuttgart.de/geoserver/GEOLINE_FLEX/A61_BPLAN_EPSG25832/wms', layers: 'A61_BPLAN_EPSG25832', description: 'Geltungsbereiche der Stuttgarter Bebauungspläne (oft mehrere übereinander).', license: 'Vorbehalt der Stadt für gewerbliche Nutzung', attribution: 'Landeshauptstadt Stuttgart, Stadtmessungsamt' },
+  { id: 'r-bplan', name: 'Bebauungspläne Regensburg', source: 'Stadt Regensburg', group: 'planning', region: 'BY', bounds: [12.0, 48.96, 12.2, 49.08], base: 'https://mapservice.regensburg.de/cgi-bin/mapserv?map=/data/ows/maps/bebauungsplaene.map', layers: 'bebauungsplaene_inkraftgetreten,bebauungsplan_oeffentlichkeitsbeteiligung,bebauungsplan_fruehzeitige_oeffentlichkeitsbeteiligung', description: 'Bebauungspläne in Kraft und in der Beteiligung.', license: 'Vorbehalt der Stadt für gewerbliche Nutzung', attribution: 'Stadt Regensburg' },
+  { id: 'hro-bplan', name: 'Bebauungspläne Rostock', source: 'Hanse- und Universitätsstadt Rostock', group: 'planning', region: 'MV', bounds: [11.99, 54.05, 12.3, 54.25], base: 'https://geo.sv.rostock.de/geodienste/bplaene/wms', layers: 'hro.bplaene.bplaene_rechtskraft_geltungsbereiche,hro.bplaene.bplaene_entwurf_geltungsbereiche,hro.bplaene.bplaene_aufstellung_geltungsbereiche', description: 'Geltungsbereiche: Rechtskraft, Entwurf und Aufstellung.', license: 'CC0 1.0', attribution: 'Hanse- und Universitätsstadt Rostock' },
+  { id: 'da-bplan', name: 'Bebauungspläne Darmstadt', source: 'Wissenschaftsstadt Darmstadt', group: 'planning', region: 'HE', bounds: [8.55, 49.79, 8.75, 49.96], base: 'https://geowebdienste.darmstadt.de/geoserver/DA-Planen/wms', layers: 'v_bebauungsplaene_25832_poly', description: 'Geltungsbereiche der Darmstädter Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Wissenschaftsstadt Darmstadt' },
+  { id: 'bhv-bplan', name: 'Bebauungspläne Bremerhaven', source: 'Stadt Bremerhaven', group: 'planning', region: 'HB', bounds: [8.48, 53.46, 8.67, 53.61], base: 'https://geoportal.bremerhaven.de/frei/ows/pg/projects/basisinformationen', layers: 'Bebauungsplan', description: 'Geltungsbereiche der Bremerhavener Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Bremerhaven' },
+  { id: 'fks-bplan', name: 'Bebauungspläne Falkensee', source: 'Stadt Falkensee', group: 'planning', region: 'BB', bounds: [12.99, 52.52, 13.17, 52.62], base: 'https://www.geoportal-falkensee.de/isk/falk_xp_uebersicht', layers: 'xp_uebersicht,xp_uebersicht_verfahren', description: 'Pläne in Rechtskraft und im Verfahren.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Falkensee' },
+  { id: 'hi-bplan', name: 'Bebauungspläne Hildesheim', source: 'Stadt Hildesheim', group: 'planning', region: 'NI', bounds: [9.85, 52.09, 10.05, 52.2], base: 'https://services.gdi.stadt-hildesheim.de/ows/services/org.2.75925358-79cc-4fa7-81de-bc9f0adcda9f_wms', layers: 'LU.SpatialPlan', description: 'Geltungsbereiche der Hildesheimer Bauleitpläne.', license: DL_BY, attribution: 'Stadt Hildesheim' },
+  { id: 'd-bplan', name: 'Bebauungspläne Düsseldorf', source: 'Landeshauptstadt Düsseldorf', group: 'planning', region: 'NW', bounds: [6.68, 51.12, 6.95, 51.36], base: 'https://geodata.o-sp.de/service/duesseldorf.cgi', layers: 'bebauungsplaene', description: 'Geltungsbereiche der Düsseldorfer Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Landeshauptstadt Düsseldorf' },
   // Denkmäler
   { id: 'bw-denkmal', name: 'Denkmäler Baden-Württemberg', source: 'LAD im RP Stuttgart', group: 'protection', region: 'BW', base: 'https://owsproxy.lgl-bw.de/owsproxy/ows/WMS_LAD_Kulturdenkmale_Bau_Kunstdenkmalpflege', layers: 'v_bau_kunstdenkmalpflege_gesamtanlagen,v_bau_kunstdenkmalpflege_kulturdenkmale', description: 'Kulturdenkmale und Gesamtanlagen der Bau- und Kunstdenkmalpflege.', license: DL_BY, attribution: 'Landesamt für Denkmalpflege im RP Stuttgart' },
   { id: 'hh-denkmal', name: 'Denkmäler Hamburg', source: 'Denkmalschutzamt Hamburg', group: 'protection', region: 'HH', base: 'https://geodienste.hamburg.de/HH_WMS_Denkmalschutz', layers: 'kd_gebaeude,kd_ensembles,kd_flaechen_gartendenkmale,kd_flaechen_aussenanlagen,kd_denkmalobjekte_symbolhaft', description: 'Baudenkmäler, Ensembles, Garten- und Außenanlagen.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, Denkmalschutzamt' },
@@ -386,6 +413,23 @@ for (const e of EXTRA) {
   if (DEF_IDS.has(e.id)) continue;
   const { base, layers, ...rest } = e;
   DEFS.push({ ...rest, url: wms(base, layers), legend: genLegend(e.id), mapOnly: true });
+}
+// ArcGIS-Kartendienste der Abruf-Anbieter (Dok. 75 §23)
+const AGS_BPLAN: Def[] = [
+  { id: 'ks-bplan', name: 'Bebauungspläne Kassel', source: 'Stadt Kassel', group: 'planning', region: 'HE', bounds: [9.35, 51.26, 9.58, 51.37], serviceType: 'WMTS', url: arcgis('https://geoportal.kassel.de/arcgis/rest/services/Service_Daten/B_Plan/MapServer/export', '3'), description: 'Geltungsbereiche rechtsverbindlicher Bebauungspläne.', license: DL_BY, attribution: 'Stadt Kassel', mapOnly: true },
+  { id: 'goe-bplan', name: 'Bebauungspläne Göttingen', source: 'Stadt Göttingen', group: 'planning', region: 'NI', bounds: [9.8, 51.48, 10.06, 51.6], serviceType: 'WMTS', url: arcgis('https://geoportal.goettingen.de/arcgis/rest/services/Inspire/Inspire_Internet/MapServer/export', '0'), description: 'Geltungsbereiche der Göttinger Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Göttingen', mapOnly: true },
+  { id: 'ol-bplan', name: 'Bebauungspläne Oldenburg', source: 'Stadt Oldenburg', group: 'planning', region: 'NI', bounds: [8.13, 53.08, 8.32, 53.21], serviceType: 'WMTS', url: arcgis('https://gis4ol.oldenburg.de/portal/sharing/servers/b0a09ae4c16f48e09d380fb5208427b3/rest/services/FD400/FD400_Bebauungsplanauskunft/MapServer/export', '12'), description: 'Geltungsbereiche der Oldenburger Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Oldenburg', mapOnly: true },
+  { id: 'l-bplan', name: 'Bebauungspläne Leipzig', source: 'Stadt Leipzig', group: 'planning', region: 'SN', bounds: [12.23, 51.23, 12.55, 51.45], serviceType: 'WMTS', url: arcgis('https://geo.leipzig.de/ags2/rest/services/Anwendungsfaelle/bebauungsplaene_extern/MapServer/export', '1,2'), description: 'Bebauungspläne rechtskräftig und im Verfahren.', license: 'Vorbehalt der Stadt für gewerbliche Nutzung', attribution: 'Stadt Leipzig', mapOnly: true },
+  { id: 'bs-bplan', name: 'Bebauungspläne Braunschweig', source: 'Stadt Braunschweig', group: 'planning', region: 'NI', bounds: [10.41, 52.18, 10.66, 52.37], serviceType: 'WMTS', url: arcgis('https://geoportal.braunschweig.de/arcgis/rest/services/BPlanKat_Net_WMS/MapServer/export', '0'), description: 'Gültige Bebauungspläne.', license: 'Vorbehalt der Stadt für gewerbliche Nutzung', attribution: 'Stadt Braunschweig', mapOnly: true },
+  { id: 'de-bplan', name: 'Bebauungspläne Dessau-Roßlau', source: 'Stadt Dessau-Roßlau', group: 'planning', region: 'ST', bounds: [12.1, 51.75, 12.4, 51.93], serviceType: 'WMTS', url: arcgis('https://geoportal.dessau-rosslau.de/arcgis/rest/services/Geoportal/Geoportal_Staedtebau/MapServer/export', '4'), description: 'Geltungsbereiche der Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Dessau-Roßlau', mapOnly: true },
+  { id: 'a-bplan', name: 'Bebauungspläne Augsburg', source: 'Stadt Augsburg', group: 'planning', region: 'BY', bounds: [10.76, 48.26, 10.96, 48.46], serviceType: 'WMTS', url: arcgis('https://geodaten.augsburg.de/server/rest/services/Geoportal_Projekte/Planen_Bauen/MapServer/export', '77'), description: 'Geltungsbereiche rechtsverbindlicher Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Augsburg', mapOnly: true },
+];
+for (const d of AGS_BPLAN) if (!DEF_IDS.has(d.id)) DEFS.push({ ...d, legend: genLegend(d.id) });
+// Hessen: je Kreis- oder Stadtdienst „Kommunale Boden- und Raumplanung“ eine Ebene (Limburg-Weilburg und Rheingau-Taunus stehen oben)
+const HE_HAVE = new Set(DEFS.map((d) => (typeof d.url === 'string' ? /services\/(org\.[\w.-]+)_wms/.exec(d.url)?.[1] : undefined)).filter(Boolean));
+for (const h of HE_SERVICES) {
+  if (HE_HAVE.has(h.id)) continue;
+  DEFS.push({ id: `he-${h.id.split('.')[1]}-bplan`, name: `Bebauungspläne ${h.name}`, source: h.name, group: 'planning', region: 'HE', bounds: h.bounds, url: wms(`https://www.gdi-inspireumsetzer.de/ows/services/${h.id}_wms`, 'Bebauungsplaene'), description: 'Geltungsbereiche von Bebauungsplänen.', license: DL_BY, attribution: h.name, legend: { from: 'catalog', classes: [{ color: '#080808', label: 'Geltungsbereich', shape: 'line' }], note: 'Hauptfarbe des Dienstes; die vollständige Zeichenerklärung liefert der Anbieter.' }, mapOnly: true });
 }
 
 /*

@@ -60,6 +60,8 @@
   /** Fundstelle je gelesenem Baugebiet (nur in diesem Dialog, nicht gespeichert) */
   let evidence = $state<Record<string, string>>({});
   let documents = $state<PlanDocument[]>([]);
+  /** die Dienste sind gefragt worden (erst dann steht fest, dass es nichts zu holen gibt) */
+  let documentsChecked = $state(false);
   let fetching = $state<string | null>(null);
 
   /** Plan laut Dienst am Grundstück (Standortanalyse): füllt Name, Stand und Datum vor */
@@ -92,8 +94,13 @@
       windows = d.windows ?? [];
       found = null;
       documents = [];
+      documentsChecked = false;
       // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
-      if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => bplan.dialogOpen && (documents = d));
+      if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => {
+          if (!bplan.dialogOpen) return;
+          documents = d;
+          documentsChecked = true;
+        });
     }
     wasOpen = open;
   });
@@ -394,6 +401,9 @@
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if !ro && documentsChecked && !documents.length && !files.length}
+        <p class="note manual"><Icon name="upload" size={14} /> {t('No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.')}</p>
       {/if}
       {#if !ro && files.length}
         <div class="read">
@@ -940,5 +950,14 @@
     .four {
       grid-template-columns: 1fr 1fr;
     }
+  }
+  .note.manual {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    padding: 8px 10px;
+    border-radius: var(--r-kasten);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
   }
 </style>

@@ -379,9 +379,8 @@ export function bplanRouter(ctx: Ctx): Router {
     const km = Math.hypot((at[0] - plot.origin[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (at[1] - plot.origin[1]) * 110.57);
     if (km > 5) throw new HttpError(400, 'The point lies too far from the project.');
     const areas = await (planAreasOverride ?? ((p, ids) => bplanAreasAt(siteDeps(), ctx.cfg, p, ids)))(at, q.data.layers.split(','));
-    if (!areas.length) return void res.json({ plans: [] });
     const docs = await src.documents(at).catch(() => [] as PlanDocument[]);
-    res.json({ plans: areaBriefs(areas, planBriefs(docs)) });
+    res.json({ plans: clickBriefs(areas, planBriefs(docs)) });
   });
 
   r.post('/bplan/:projectId/fetch-plan', async (req, res) => {
@@ -497,6 +496,16 @@ export function areaBriefs(areas: PlanningHit[], withDocs: PlanBrief[]): PlanBri
     out.push({ name: a.label, date: docs?.date ?? detail(/in kraft seit|rechtskr|festsetz|datum/i)?.match(/\d{2}\.\d{2}\.\d{4}/)?.[0], kind: docs?.kind ?? 'bplan', draft, ...(draft && stage && !/^im verfahren$/i.test(stage) ? { stage } : {}), source: docs?.source ?? a.layerName, attribution: docs?.attribution ?? '', license: docs?.license ?? '', documents: draft ? [] : (docs?.documents ?? []) });
   }
   return out;
+}
+
+/**
+ * Steckbriefe am Klickpunkt. Führt ein Abrufdienst hier Pläne mit Unterlagen, sind sie maßgeblich (verlässliche Namen); die
+ * Flächen der Kartenebene ergänzen nur Pläne im Verfahren. Ohne Abrufdienst zählen allein die Flächen der Ebene.
+ */
+export function clickBriefs(areas: PlanningHit[], withDocs: PlanBrief[]): PlanBrief[] {
+  if (!withDocs.length) return areaBriefs(areas, []);
+  const extra = areaBriefs(areas, withDocs).filter((b) => b.draft && !withDocs.some((d) => samePlanName(d.name, b.name)));
+  return [...withDocs, ...extra];
 }
 
 /** Unterlagen je Plan zusammenfassen (Reihenfolge der Dienste bleibt: Pläne in Kraft zuerst, jüngste vorn) */

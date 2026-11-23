@@ -3919,5 +3919,8 @@ const dict: Record<string, string> = {
   "Core area": "Zona central",
   "Commercial area": "Zona comercial",
   "Industrial area": "Zona industrial",
+  "Drafts in procedure cannot be fetched automatically. Please upload the plan yourself.": "Los borradores en tramitación no se pueden obtener automáticamente. Suba usted mismo el plan.",
+  "This plan cannot be fetched automatically. Please upload it yourself.": "Este plan no se puede obtener automáticamente. Súbalo usted mismo.",
+  "No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.": "Ningún servicio ofrece el plan de esta parcela para su obtención directa. Descárguelo del municipio y súbalo aquí.",
 };
 export default dict;
