@@ -114,7 +114,7 @@ describe('Bebauungsplan-Steckbrief', () => {
 /* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
 /* ------------------------------------------------------------------ */
 import { afterEach } from 'vitest';
-import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, planDocumentsAt, type PlanDocument } from '../src/lib/site/bplanFetch.js';
+import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, PLAN_PROVIDERS, planDocumentsAt, type PlanDocument, type PlanProvider } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
 import { areaBriefs, planBriefs, samePlanName, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
@@ -186,7 +186,7 @@ describe('Plan vom Amt: Hamburg', () => {
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([9.95, 53.625], fake);
     expect(docs.map((d) => [d.id, d.kind, d.date])).toEqual([['Niendorf17', 'bplan', '18.03.1964'], ['BSNiendorf', 'older', '31.05.1960']]);
-    expect(await planDocumentsAt([11.63, 52.13], fake)).toEqual([]); // Magdeburg: kein Dienst mit Unterlagen
+    expect(await planDocumentsAt([9.73, 52.37], fake)).toEqual([]); // Hannover: kein Dienst mit Unterlagen
     expect(calls).toBe(1);
   });
 });
@@ -207,6 +207,8 @@ describe('Plan vom Amt: DiPlanPortal (München)', () => {
   it('nur Pläne am Punkt; Planteil vor Text; keine Vermerke, Archive oder fremden Rechner', async () => {
     const urls: string[] = [];
     const fake = (async (url: string) => {
+      // der Kartendienst des Landes kennt hier keinen Plan: erst dann wird das DiPlanPortal gefragt
+      if (url.includes('gdiserv.bayern.de')) return new Response('Search returned no results.');
       urls.push(url);
       if (url.includes('/plans/?')) return new Response(JSON.stringify({ data: [{ id: 'a1' }, { id: 'b2' }, { id: '../x' }] }));
       if (url.endsWith('/a1'))
@@ -235,15 +237,17 @@ describe('Plan vom Amt: DiPlanPortal (München)', () => {
     expect(docs[0].plan).toBe('Bebauungsplan Nr. 684 - Singlspielerstraße');
     expect(allowedPlanUrl(docs[0].url)).toBe(true);
     expect(allowedPlanUrl('https://by.cockpit.diplanung.de.example.org/x.pdf')).toBe(false);
-    expect(allowedPlanUrl('https://xby.cockpit.diplanung.de/x.pdf')).toBe(false);
+    expect(allowedPlanUrl('https://xby.cockpit.diplanung.de/x.pdf', PLAN_PROVIDERS.filter((p) => p.id === 'diplan'))).toBe(false);
   });
 
   it('antwortet der Dienst nicht, wirft die Abfrage; außerhalb Bayerns wird er nicht gefragt', async () => {
     let calls = 0;
     const down = (async () => (calls++, new Response('', { status: 503 }))) as unknown as typeof fetch;
     await expect(planDocumentsAt([11.5725, 48.1355], down)).rejects.toThrow();
-    expect(await planDocumentsAt([11.63, 52.13], down)).toEqual([]); // Magdeburg: kein Dienst mit Unterlagen
-    expect(calls).toBe(1);
+    // Kartendienst des Landes und DiPlanPortal, nacheinander
+    expect(calls).toBe(2);
+    expect(await planDocumentsAt([9.73, 52.37], down)).toEqual([]); // Hannover: kein Dienst mit Unterlagen
+    expect(calls).toBe(2);
   });
 });
 
@@ -419,6 +423,71 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(docs.map((d) => [d.id, d.name, d.date])).toEqual([['dd:357 B:1', 'Dresden-Neustadt Nr. 39 (357 B) – Blatt 1', '11.06.2020']]);
     expect(asked.filter((u) => u.includes('detail_planen'))).toHaveLength(1);
   });
+
+  it('Bayern: Kartenabfrage des Landes nennt die Planzeichnung direkt; eingestreutes HTML und doppelte Einträge stören nicht', async () => {
+    const block = (id: string, more: string) => `--------------------------------------------\nplanname = Guggenberger See\nnummer = 2208\nstadt = Neutraubling\nplanid = ${id}\ninkrafttre = 1984-01-25\n${more}\n`;
+    const asked: string[] = [];
+    const fake = (async (url: string) => {
+      asked.push(url);
+      return new Response(`Results for FeatureType 'bp_plan_rechtskraft':\n${block('09375_2208', 'rechtssta = 4000\nscanurl = https://geoportal.landkreis-regensburg.de/dokumente/bplan/BPlan-2208.pdf\ntexturl = https://geoportal.landkreis-regensburg.de/dokumente/bplan/BPlan-2208.pdf')}${block('09375_2208', 'rechtssta = 4000\nscanurl = https://geoportal.landkreis-regensburg.de/dokumente/bplan/BPlan-2208.pdf')}<table><tr><td>fremd</td></tr></table>\n${block('09375_9', 'rechtssta = 2000\nscanurl = https://x.de/a.pdf')}${block('09375_7', 'rechtssta = 4000\nscanurl = http://x.de/a.pdf\ntexturl = https://10.0.0.1/t.pdf')}${block('09375_8', 'rechtssta = 4000\nscanurl = https://gemeinde.example.org/a.pdf\ntexturl = https://www.neutraubling.de/t.pdf')}`);
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([12.2216, 48.9787], fake);
+    // nur der Kartendienst wird gefragt – das DiPlanPortal bleibt Rückfall
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('SRS=EPSG:3857');
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date, d.url])).toEqual([
+      ['by:09375_2208:plan', 'Neutraubling – Guggenberger See (Nr. 2208) – Planteil', 'drawing', '25.01.1984', 'https://geoportal.landkreis-regensburg.de/dokumente/bplan/BPlan-2208.pdf'],
+      ['by:09375_8:text', 'Neutraubling – Guggenberger See (Nr. 2208) – Text', 'text', '25.01.1984', 'https://www.neutraubling.de/t.pdf'],
+    ]);
+  });
+
+  it('Sachsen-Anhalt: Verweise aus dem Textfeld, nur Pläne in Kraft und am Punkt', async () => {
+    const sq = (x: number, y: number) => ({ type: 'Polygon', coordinates: [[[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]] });
+    const f = (nummer: string, rechtsstand: string, geometry: unknown) => ({ geometry, properties: { nummer, rechtsstand, name: `Hafenstr_150020000000_${nummer}`, hatGenerAttribut: '["portalname"="Hafenstraße / Sophienhafen"]["x"="y"]', inkrafttretensDatum: '2002-03-20', externeReferenz: `[https://st.xplanboxcloud.dataport.de/d/${nummer}_B.pdf | Begruendung][https://st.xplanboxcloud.dataport.de/d/${nummer}.pdf | Rechtsplan]`, texte: `[ | Externe Referenz: https://xplan2.geodatenportal.sachsen-anhalt.de/d/${nummer}_TF.pdf]` } });
+    const fake = (async (url: string) => {
+      expect(url).toContain('typeNames=xplan:BP_Plan');
+      return new Response(JSON.stringify({ features: [f('Halle_BP_102', '4000', sq(11.95, 51.48)), f('Halle_BP_7', '2100', sq(11.95, 51.48)), f('Halle_BP_9', '4000', sq(12.5, 51.48))] }));
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([11.9547, 51.4839], fake);
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date, d.url])).toEqual([
+      ['st:Halle_BP_102:plan', 'Hafenstraße / Sophienhafen (Halle BP 102) – Planteil', 'drawing', '20.03.2002', 'https://st.xplanboxcloud.dataport.de/d/Halle_BP_102.pdf'],
+      ['st:Halle_BP_102:text', 'Hafenstraße / Sophienhafen (Halle BP 102) – Text', 'text', '20.03.2002', 'https://xplan2.geodatenportal.sachsen-anhalt.de/d/Halle_BP_102_TF.pdf'],
+    ]);
+  });
+
+  it('Heilbronn (komm.one): Verweis als Objekt oder Liste, Begründung bleibt weg; Wiesbaden über die Planseite', async () => {
+    const geometry = { type: 'Polygon', coordinates: [[[9.21, 49.13], [9.23, 49.13], [9.23, 49.15], [9.21, 49.15], [9.21, 49.13]]] };
+    const ref = (typ: string, file: string) => ({ XP_SpezExterneReferenz: { referenzURL: `https://geodienste.komm.one/store/${file}`, typ, referenzName: 'Bebauungsplan mit Textteil' } });
+    const hn = (async (url: string) => {
+      expect(url).toContain('org.789.');
+      return new Response(JSON.stringify({ features: [{ geometry, properties: { nummer: '07A/10', name: 'Wollhausplatz', rechtsstand: '4500', inkrafttretensDatum: '1973-04-19', externeReferenz: ref('9998', 'a.pdf') } }, { geometry, properties: { nummer: '01A/29', name: 'Altstadt', rechtsstand: '4000', externeReferenz: [ref('1010', 'b.pdf'), ref('1030', 'p.pdf'), ref('1030', 'x.zip')] } }, { geometry, properties: { nummer: '3', name: 'Entwurf', rechtsstand: '2000', externeReferenz: ref('1030', 'e.pdf') } }] }));
+    }) as unknown as typeof fetch;
+    expect((await planDocumentsAt([9.2195, 49.1392], hn)).map((d) => [d.id, d.date, d.url])).toEqual([
+      ['hn:07A/10:0', '19.04.1973', 'https://geodienste.komm.one/store/a.pdf'],
+      ['hn:01A/29:0', undefined, 'https://geodienste.komm.one/store/p.pdf'],
+    ].sort((a, b) => (a[1] ? 0 : 1) - (b[1] ? 0 : 1)));
+    const wi = (async (url: string) => {
+      if (url.includes('geodata.o-sp.de/service/wiesbaden.cgi')) return new Response(JSON.stringify({ features: [{ properties: { name: '2020 / 01 Platter Straße', url: 'https://www.o-sp.de/wiesbaden/plan?pid=35714', rechtskraft_datum: '2020-09-08', aufhebung_datum: '' } }] }));
+      if (url === 'https://www.o-sp.de/wiesbaden/plan?pid=35714') return new Response(`<a class='download' title='Download Bebauungsplan' href='/download/wiesbaden/564453'>Bebauungsplan</a><a class='download' href='/download/wiesbaden/564455'>Begründung zum Bebauungsplan</a>`, { headers: { 'content-type': 'text/html' } });
+      return new Response('{"features":[]}');
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([8.234, 50.0847], wi);
+    expect(docs.map((d) => [d.id, d.source, d.url])).toEqual([['wi:35714:0', 'Bebauungspläne Wiesbaden', 'https://www.o-sp.de/download/wiesbaden/564453']]);
+  });
+
+  it('hängt ein Nachbardienst, kommen die Unterlagen des anderen nach kurzer Frist', async () => {
+    const doc = (id: string): PlanDocument => ({ id, kind: 'bplan', source: 'S', attribution: 'A', license: 'L', url: `https://a.example.de/${id}.pdf` });
+    const quick: PlanProvider = { id: 'q', bounds: [0, 0, 20, 60], hosts: ['a.example.de'], documentsAt: async () => [doc('q1')] };
+    const hanging: PlanProvider = { id: 'h', bounds: [0, 0, 20, 60], hosts: ['a.example.de'], documentsAt: () => new Promise((r) => setTimeout(() => r([doc('h1')]), 8000)) };
+    const later: PlanProvider = { id: 'l', bounds: [0, 0, 20, 60], hosts: ['a.example.de'], tier: 1, documentsAt: async () => [doc('l1')] };
+    const t = Date.now();
+    const docs = await planDocumentsAt([10, 50], fetch, 12_000, [hanging, quick, later]);
+    expect(docs.map((d) => d.id)).toEqual(['q1']); // der hängende Dienst fehlt, die höhere Stufe wird nicht gefragt
+    expect(Date.now() - t).toBeLessThan(5000);
+    // ohne Unterlagen der ersten Stufe kommt die nächste
+    const empty: PlanProvider = { ...quick, id: 'e', documentsAt: async () => [] };
+    expect((await planDocumentsAt([10, 50], fetch, 12_000, [empty, later])).map((d) => d.id)).toEqual(['l1']);
+  }, 10_000);
 
   it('Hessen: die Lage wird nachgerechnet; der Nutzungshinweis des Landkreises steht in der Lizenzzeile', async () => {
     const square = (x: number, y: number) => ({ type: 'MultiPolygon', coordinates: [[[[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]]] });

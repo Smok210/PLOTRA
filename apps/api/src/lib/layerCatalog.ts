@@ -10,7 +10,7 @@ import type { AppConfig } from '../config.js';
 import { datasetYear } from './datasetYears.js';
 import { LEGEND_CLASSES } from './layerLegendClasses.js';
 import { STATE_NAMES, type StateCode } from './germanStates.js';
-import { HE_SERVICES } from './site/bplanFetch.js';
+import { HE_SERVICES, KOMMONE } from './site/bplanFetch.js';
 import { BPLAN_SOURCES } from './site/bplanSources.js';
 import { MONUMENT_SERVICES } from './site/stateSources.js';
 import type { WfsSpec } from './wfsLayer.js';
@@ -66,6 +66,8 @@ export interface CatalogLayer {
   mapOnly?: boolean;
   /** Vektordienst: der Server holt die Objekte und zeichnet das Bild selbst (wfsLayer.ts) */
   wfs?: WfsSpec;
+  /** Deckkraft beim ersten Einblenden (Standard 1) – für Dienste, die Flächen deckend füllen */
+  defaultOpacity?: number;
 }
 
 /** Eine Zeile einer im Katalog hinterlegten Legende: Farbe wie vom Dienst gezeichnet, Text; Linie oder Fläche */
@@ -157,6 +159,8 @@ interface Def {
   mapOnly?: boolean;
   /** Vektordienst statt Kartenbild */
   wfs?: WfsSpec;
+  /** Deckkraft beim ersten Einblenden (Standard 1) */
+  opacity?: number;
 }
 
 /* ---------- Legenden (Prüfung 17.11.2026) ---------- */
@@ -275,6 +279,11 @@ const GEN_LEGEND: Record<string, [string, string, 'line' | 'fill' | 'point' | 'h
   'fks-bplan': [['#f80808', 'Plan in Rechtskraft', 'line'], ['#f89808', 'Plan im Verfahren', 'line']],
   'hi-bplan': [['#080808', 'Geltungsbereich', 'line']],
   'd-bplan': [['#082868', 'Bebauungsplan', 'fill']],
+  'by-bplan': [['#707078', 'Bebauungsplan', 'fill'], ['#f8f800', 'Umring', 'line']],
+  'st-bplan': [['#606058', 'Geltungsbereich', 'line']],
+  'hn-bplan': [['#000000', 'Geltungsbereich', 'line']],
+  'hd-bplan': [['#000000', 'Geltungsbereich', 'line']],
+  'wi-bplan': [['#002060', 'Bebauungsplan', 'fill']],
   'ks-bplan': [['#f88888', 'Bebauungsplan', 'fill']],
   'goe-bplan': [['#38a808', 'Bebauungsplan', 'line']],
   'ol-bplan': [['#78b8f8', 'Bebauungsplan', 'line']],
@@ -401,7 +410,11 @@ const EXTRA: Extra[] = [
   { id: 'bhv-bplan', name: 'Bebauungspläne Bremerhaven', source: 'Stadt Bremerhaven', group: 'planning', region: 'HB', bounds: [8.48, 53.46, 8.67, 53.61], base: 'https://geoportal.bremerhaven.de/frei/ows/pg/projects/basisinformationen', layers: 'Bebauungsplan', description: 'Geltungsbereiche der Bremerhavener Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Bremerhaven' },
   { id: 'fks-bplan', name: 'Bebauungspläne Falkensee', source: 'Stadt Falkensee', group: 'planning', region: 'BB', bounds: [12.99, 52.52, 13.17, 52.62], base: 'https://www.geoportal-falkensee.de/isk/falk_xp_uebersicht', layers: 'xp_uebersicht,xp_uebersicht_verfahren', description: 'Pläne in Rechtskraft und im Verfahren.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Falkensee' },
   { id: 'hi-bplan', name: 'Bebauungspläne Hildesheim', source: 'Stadt Hildesheim', group: 'planning', region: 'NI', bounds: [9.85, 52.09, 10.05, 52.2], base: 'https://services.gdi.stadt-hildesheim.de/ows/services/org.2.75925358-79cc-4fa7-81de-bc9f0adcda9f_wms', layers: 'LU.SpatialPlan', description: 'Geltungsbereiche der Hildesheimer Bauleitpläne.', license: DL_BY, attribution: 'Stadt Hildesheim' },
-  { id: 'd-bplan', name: 'Bebauungspläne Düsseldorf', source: 'Landeshauptstadt Düsseldorf', group: 'planning', region: 'NW', bounds: [6.68, 51.12, 6.95, 51.36], base: 'https://geodata.o-sp.de/service/duesseldorf.cgi', layers: 'bebauungsplaene', description: 'Geltungsbereiche der Düsseldorfer Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Landeshauptstadt Düsseldorf' },
+  { id: 'd-bplan', name: 'Bebauungspläne Düsseldorf', source: 'Landeshauptstadt Düsseldorf', group: 'planning', region: 'NW', bounds: [6.68, 51.12, 6.95, 51.36], base: 'https://geodata.o-sp.de/service/duesseldorf.cgi', layers: 'bebauungsplaene', description: 'Geltungsbereiche der Düsseldorfer Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Landeshauptstadt Düsseldorf', opacity: 0.5 },
+  // Dok. 75 §26: Länder und Städte mit Kartendienst und direktem Abruf
+  { id: 'by-bplan', name: 'Bebauungspläne Bayern', source: 'Bauleitpläne Bayern', group: 'planning', region: 'BY', bounds: [8.97, 47.27, 13.84, 50.57], base: 'https://gdiserv.bayern.de/bauleitplanung/wms', layers: 'bplan_rechtskraft,bplan_im_verfahren', description: 'Umringe der Bebauungspläne teilnehmender Gemeinden (in Kraft und im Verfahren).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Bauleitpläne Bayern', opacity: 0.45 },
+  { id: 'st-bplan', name: 'Bebauungspläne Sachsen-Anhalt', source: 'Land Sachsen-Anhalt', group: 'planning', region: 'ST', bounds: [10.56, 50.93, 13.19, 53.05], base: 'https://xplan2.geodatenportal.sachsen-anhalt.de/xplan-wms/services/wms', layers: 'bp_plan', description: 'Bebauungspläne im landesweiten XPlanung-Dienst (im Aufbau).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Land Sachsen-Anhalt und Gemeinden' },
+  { id: 'wi-bplan', name: 'Bebauungspläne Wiesbaden', source: 'Landeshauptstadt Wiesbaden', group: 'planning', region: 'HE', bounds: [8.11, 49.99, 8.39, 50.16], base: 'https://geodata.o-sp.de/service/wiesbaden.cgi', layers: 'bebauungsplaene', description: 'Geltungsbereiche der Wiesbadener Bebauungspläne.', license: DL_BY, attribution: 'Landeshauptstadt Wiesbaden, Stadtplanungsamt', opacity: 0.5 },
   // Denkmäler
   { id: 'bw-denkmal', name: 'Denkmäler Baden-Württemberg', source: 'LAD im RP Stuttgart', group: 'protection', region: 'BW', base: 'https://owsproxy.lgl-bw.de/owsproxy/ows/WMS_LAD_Kulturdenkmale_Bau_Kunstdenkmalpflege', layers: 'v_bau_kunstdenkmalpflege_gesamtanlagen,v_bau_kunstdenkmalpflege_kulturdenkmale', description: 'Kulturdenkmale und Gesamtanlagen der Bau- und Kunstdenkmalpflege.', license: DL_BY, attribution: 'Landesamt für Denkmalpflege im RP Stuttgart' },
   { id: 'hh-denkmal', name: 'Denkmäler Hamburg', source: 'Denkmalschutzamt Hamburg', group: 'protection', region: 'HH', base: 'https://geodienste.hamburg.de/HH_WMS_Denkmalschutz', layers: 'kd_gebaeude,kd_ensembles,kd_flaechen_gartendenkmale,kd_flaechen_aussenanlagen,kd_denkmalobjekte_symbolhaft', description: 'Baudenkmäler, Ensembles, Garten- und Außenanlagen.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, Denkmalschutzamt' },
@@ -425,6 +438,8 @@ const AGS_BPLAN: Def[] = [
   { id: 'a-bplan', name: 'Bebauungspläne Augsburg', source: 'Stadt Augsburg', group: 'planning', region: 'BY', bounds: [10.76, 48.26, 10.96, 48.46], serviceType: 'WMTS', url: arcgis('https://geodaten.augsburg.de/server/rest/services/Geoportal_Projekte/Planen_Bauen/MapServer/export', '77'), description: 'Geltungsbereiche rechtsverbindlicher Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Augsburg', mapOnly: true },
 ];
 for (const d of AGS_BPLAN) if (!DEF_IDS.has(d.id)) DEFS.push({ ...d, legend: genLegend(d.id) });
+// Städte beim Dienstleister komm.one (XPlanung)
+for (const c of KOMMONE) DEFS.push({ id: `${c.id}-bplan`, name: `Bebauungspläne ${c.name}`, source: `Stadt ${c.name}`, group: 'planning', region: 'BW', bounds: [...c.bounds], url: wms(`https://geodienste.komm.one/ows/services/${c.service}_wms`, 'bp_plan'), description: 'Geltungsbereiche der Bebauungspläne.', license: 'ohne Lizenzangabe des Dienstes', attribution: `Stadt ${c.name}`, legend: genLegend(`${c.id}-bplan`), mapOnly: true });
 // Hessen: je Kreis- oder Stadtdienst „Kommunale Boden- und Raumplanung“ eine Ebene (Limburg-Weilburg und Rheingau-Taunus stehen oben)
 const HE_HAVE = new Set(DEFS.map((d) => (typeof d.url === 'string' ? /services\/(org\.[\w.-]+)_wms/.exec(d.url)?.[1] : undefined)).filter(Boolean));
 for (const h of HE_SERVICES) {
@@ -455,6 +470,7 @@ const WFS_EXTRA: WfsExtra[] = [
   { id: 'p-bplan', name: 'Bebauungspläne Potsdam', source: 'Landeshauptstadt Potsdam', group: 'planning', region: 'BB', bounds: [12.88, 52.34, 13.17, 52.52], theme: 'planning', label: 'Bebauungsplan in Kraft', description: 'Geltungsbereiche der Bebauungspläne (Vektordaten).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Landeshauptstadt Potsdam', wfs: { base: 'https://services-eu1.arcgis.com/J2gm83t5cQNxVGkH/arcgis/rest/services/Rechtsgueltige_Bebauungsplaene_Potsdam/FeatureServer/0', typeNames: '', version: '2.0.0', crs: 'EPSG:4326', arcgis: true } },
   { id: 'ka-bplan', name: 'Bebauungspläne Karlsruhe', source: 'Stadt Karlsruhe', group: 'planning', region: 'BW', bounds: [8.27, 48.94, 8.55, 49.1], theme: 'planning', label: 'Bebauungsplan', description: 'Geltungsbereiche der Bebauungspläne (Vektordaten).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Karlsruhe', wfs: { base: 'https://geoportal.karlsruhe.de/ags04/rest/services/Hosted/Bebauungsplan/FeatureServer/0', typeNames: '', version: '2.0.0', crs: 'EPSG:4326', arcgis: true } },
   { id: 'tr-bplan', name: 'Bebauungspläne Trier', source: 'Stadt Trier', group: 'planning', region: 'RP', bounds: [6.55, 49.68, 6.75, 49.86], theme: 'planning', label: 'Bebauungsplan', description: 'Geltungsbereiche der Bebauungspläne (Vektordaten).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Trier', wfs: { base: 'https://geoportal.trier.de/trier/mod_ogc/wfs_getmap.php?mapfile=b_plan_poly', typeNames: 'ms:b_plan_poly', version: '1.1.0', crs: 'EPSG:25832', outputFormat: '' } },
+  { id: 'pf-bplan', name: 'Bebauungspläne Pforzheim', source: 'Stadt Pforzheim', group: 'planning', region: 'BW', bounds: [8.6, 48.84, 8.8, 48.94], theme: 'planning', label: 'Bebauungsplan', description: 'Geltungsbereiche der Bebauungspläne (Vektordaten).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'Stadt Pforzheim', wfs: { base: 'https://services-eu1.arcgis.com/HqGXuqnJjW8wYYe3/arcgis/rest/services/INSPIRE_PF/FeatureServer/0', typeNames: '', version: '2.0.0', crs: 'EPSG:4326', arcgis: true } },
   // Saarland: der Landesdienst kennt nur UTM – das Bild wird umgerechnet; von weitem Umringe, aus der Nähe die Planzeichnungen selbst
   { id: 'sl-bplan', name: 'Bebauungspläne Saarland', source: 'LVGL Saarland', group: 'planning', region: 'SL', bounds: [6.35, 49.11, 7.41, 49.64], theme: 'planning', label: 'Bebauungsplan', description: 'Bebauungspläne und Umringe saarlandweit (Kartenbild des Landes).', license: 'ohne Lizenzangabe des Dienstes', attribution: 'LVGL Saarland', wfs: { base: 'https://geoportal.saarland.de/geofachdaten/mapserv?map=/data/mapfiles/geofachdaten/Internet/bplan/gesamt/gesamt_raster.map', typeNames: '', version: '1.1.0', crs: 'EPSG:25832', raster: { layers: 'BPLAENE_GESAMT_RASTER' } } },
 ];
@@ -513,6 +529,7 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
     ...(d.refreshBefore ? { refreshBefore: d.refreshBefore } : {}),
     ...(d.mapOnly ? { mapOnly: true } : {}),
     ...(d.wfs ? { wfs: d.wfs } : {}),
+    ...(d.opacity ? { defaultOpacity: d.opacity } : {}),
   };
   });
   // Live-Luftbild von Mapbox (Kacheln im Browser) – nur mit öffentlichem Token aus der Server-Umgebung.

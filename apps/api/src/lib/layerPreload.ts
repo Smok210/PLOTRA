@@ -191,9 +191,9 @@ export function preloadProjectLayers(ctx: Ctx, projectId: string, userId: string
         ctx.db
           .prepare(
             `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
-             VALUES (?, ?, ?, 'static', ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, 'static', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run(id, projectId, l.layerId, toJson(req.bbox), req.width, req.height, nextStackIndex(ctx, projectId), rel, now, userId, now, now);
+          .run(id, projectId, l.layerId, toJson(req.bbox), req.width, req.height, l.defaultOpacity ?? 1, nextStackIndex(ctx, projectId), rel, now, userId, now, now);
         onChange?.();
       } catch (e) {
         console.warn('[api] preload layer failed', l.layerId, (e as Error).message);

@@ -464,9 +464,9 @@ export function miscRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, max + 1, rel, now, user.id, now, now);
+      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, cat.defaultOpacity ?? 1, max + 1, rel, now, user.id, now, now);
     layersChanged(body.projectId);
     res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow), ...(warning ? { warning } : {}) });
   });
