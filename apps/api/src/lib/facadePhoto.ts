@@ -18,7 +18,7 @@ const wall = z.enum(WALL_MAT_IDS);
 const PHOTO_OUTPUT = z.object({
   isFacade: z.boolean().describe('true only if the image shows the facade of a building well enough to judge materials and windows'),
   style: z.enum(FACADE_STYLE_IDS).describe(
-    'closest base style: render = rendered wall with punched windows and dark frames; surround = render with projecting window surrounds and white frames; brick = brick with deep reveals; timber = timber cladding, possibly sliding shutters; awning = render with fabric awnings; concrete = fair-faced concrete with flush glazing',
+    'closest base style: render = rendered wall with punched windows and dark frames; surround = render with projecting window surrounds and white frames; brick = brick with deep reveals; timber = timber cladding, possibly sliding shutters; awning = render with fabric awnings; concrete = fair-faced concrete with flush glazing; brick_light = sand-coloured brick with white frames; brick_dark = dark clinker with bronze frames; timber_grey = greyed timber cladding; render_sage = sage green render with white frames; stone = natural stone with deep reveals; metal = metal panels with flush glazing; classic, brick_arched, base_brick, top_metal are variants of render and brick – prefer render, surround or brick and report plinth, bands, arches and differing storeys in their own fields',
   ),
   wall: wall.describe('main wall material of the regular storeys'),
   roof: z.enum(ROOF_MAT_IDS).describe('flat roof covering if visible, otherwise roof_gravel'),

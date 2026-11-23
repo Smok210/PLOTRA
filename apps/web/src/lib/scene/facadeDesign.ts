@@ -221,6 +221,10 @@ export function shadeParts(kind: ShadeKind, mat?: string): SymPart[] {
 
 /** Schallschutz-Regel: Fenster an Fassaden ab dieser Lärmklasse bekommen eine Prallscheibe vor der Öffnung */
 export interface NoiseRule { from: 'loud' | 'very_loud' }
+/** Sonnenschutz ohne eigene Angabe: an Ost-, Süd- und Westseite (Dok. 76 §19) */
+export const SHADE_AUTO: readonly Side[] = ['E', 'S', 'W'];
+/** Schallschutzfenster ohne eigene Angabe: an sehr lauten Fassaden (Lärmpegelbereich V und höher) */
+export const NOISE_AUTO: NoiseRule['from'] = 'very_loud';
 export const isLoud = (r: NoiseRule | null, n: FacadeNoise | null | undefined): boolean => !!r && !!n && NOISE_RANK[n] >= NOISE_RANK[r.from];
 /** Schallschutz: Prallscheibe in der Außenebene der Wand mit Halteprofilen oben und unten (hinterlüftet) */
 export function noiseParts(): SymPart[] {
@@ -247,6 +251,11 @@ export interface FacadeStyle {
   /** Geländer an Balkon, Loggia und Laubengang */
   railing: Railing;
   groups: Record<string, SymPart[]>;
+  /**
+   * Ordnung, die zum Stil gehört (Dok. 76 §19): abgesetzte Geschosse, Gliederung, Bogenfenster. Sie wird beim Wählen des Stils
+   * in die Gestaltung geschrieben und lässt sich dort wie jede andere Wahl ändern.
+   */
+  preset?: Pick<FacadeDesign, 'scopes' | 'trims' | 'arched'>;
 }
 
 export type Railing = 'glass' | 'bars' | 'solid';
@@ -290,13 +299,13 @@ export function balconyParts(railing: Railing): SymPart[] {
   return out;
 }
 
-function makeStyle(id: string, label: string, wall: string, roof: string, reveal: number, o: Opt, extra?: (kind: OpeningKind, g: string) => SymPart[]): FacadeStyle {
+function makeStyle(id: string, label: string, wall: string, roof: string, reveal: number, o: Opt, extra?: ((kind: OpeningKind, g: string) => SymPart[]) | null, preset?: FacadeStyle['preset']): FacadeStyle {
   const groups: Record<string, SymPart[]> = {};
   for (const g of ALL_GROUPS) {
     const kind = kindOfGroup(g);
     groups[g] = [...baseParts(kind, o), ...(extra?.(kind, g) ?? [])];
   }
-  return { id, label, wall, roof, reveal, parapet: 0.4, railing: o.guard === 'bars' ? 'bars' : id === 'concrete' ? 'solid' : 'glass', groups };
+  return { id, label, wall, roof, reveal, parapet: 0.4, railing: o.guard === 'bars' ? 'bars' : id === 'concrete' || id === 'stone' ? 'solid' : 'glass', groups, ...(preset ? { preset } : {}) };
 }
 
 const living = (k: OpeningKind) => k === 'window' || k === 'french' || k === 'glassDoor';
@@ -308,7 +317,30 @@ export const FACADE_STYLES: readonly FacadeStyle[] = [
   makeStyle('timber', 'Timber with sliding shutters', 'timber', 'roof_green', 0.2, { frame: 'frame_wood', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, (k, g) => (k === 'window' && g !== 'window:l' ? shutters('timber_grey') : [])),
   makeStyle('awning', 'Render with awnings', 'plaster_white', 'roof_gravel', 0.16, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, (k) => (living(k) || k === 'shop' ? awning('textile_green') : [])),
   makeStyle('concrete', 'Concrete, flush glazing', 'concrete', 'roof_membrane', 0.12, { frame: 'frame_bronze', frameW: 0.05, frameD: 0.06, glassAt: 0.05, sillOut: 0, mullion: true, guard: 'glass' }),
+  // weitere Stile (Dok. 76 §19): in der einfachen Ansicht unter „Weitere Stile“
+  makeStyle('brick_light', 'Sand brick, white frames', 'brick_light', 'roof_gravel', 0.26, { frame: 'frame_white', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'sill', sillOut: 0.03, mullion: true, guard: 'bars' }),
+  makeStyle('brick_dark', 'Dark clinker, bronze frames', 'brick_dark', 'roof_green', 0.3, { frame: 'frame_bronze', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'glass' }, (k) => (living(k) ? blindBox('metal_dark') : [])),
+  makeStyle('timber_grey', 'Greyed timber, calm', 'timber_grey', 'roof_green', 0.18, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'bars' }),
+  makeStyle('render_sage', 'Sage render, white frames', 'plaster_sage', 'roof_green', 0.16, { frame: 'frame_white', frameW: 0.07, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'bars' }),
+  makeStyle('stone', 'Natural stone, deep reveals', 'stone', 'roof_gravel', 0.32, { frame: 'frame_bronze', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillOut: 0, mullion: true, guard: 'glass' }),
+  makeStyle('metal', 'Metal panels, flush glazing', 'metal_light', 'roof_membrane', 0.1, { frame: 'frame', frameW: 0.05, frameD: 0.06, glassAt: 0.04, sillOut: 0, mullion: true, guard: 'glass' }),
+  makeStyle('classic', 'Classic render with plinth and cornice', 'plaster_warm', 'roof_gravel', 0.2, { frame: 'frame_white', frameW: 0.07, frameD: 0.07, glassAt: 0.03, sillMat: 'sill', sillOut: 0.05, mullion: true, surround: { mat: 'plaster_white', w: 0.12, out: 0.03 }, guard: 'bars' }, null, {
+    trims: { plinth: { mat: 'stone', size: 0.9, out: 0.03 }, band: { mat: 'plaster_white', size: 0.25, out: 0.03 }, cornice: { mat: 'plaster_white', size: 0.3, out: 0.12 } },
+  }),
+  makeStyle('brick_arched', 'Brick with arched windows', 'brick_red', 'roof_gravel', 0.3, { frame: 'frame_white', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'stone', sillOut: 0.04, mullion: true, guard: 'bars' }, null, {
+    arched: true,
+    trims: { plinth: { mat: 'concrete', size: 0.9, out: 0.03 } },
+  }),
+  makeStyle('base_brick', 'Render above a brick ground floor', 'plaster_white', 'roof_gravel', 0.18, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, null, {
+    scopes: { base: { wall: 'brick_dark' } },
+    trims: { band: { mat: 'plaster_warm', size: 0.25, out: 0.03 } },
+  }),
+  makeStyle('top_metal', 'Brick with a metal top floor', 'brick_light', 'roof_membrane', 0.26, { frame: 'frame', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'glass' }, null, {
+    scopes: { top: { wall: 'metal_dark' } },
+  }),
 ];
+/** Zahl der Stile, die die einfache Ansicht sofort zeigt; die übrigen stehen unter „Weitere Stile“ */
+export const MAIN_STYLES = 6;
 export const styleOf = (id: string | undefined): FacadeStyle => FACADE_STYLES.find((s) => s.id === id) ?? FACADE_STYLES[0]!;
 
 /** Gestaltung eines Gebäudes: Stil plus eigene Änderungen */
@@ -325,10 +357,10 @@ export interface FacadeDesign {
   scopes?: Partial<Record<Scope, ScopeDesign>>;
   /** Gliederung der Wand (vorhanden = eingeschaltet) */
   trims?: Partial<Record<TrimKind, Trim>>;
-  /** Sonnenschutz nur auf bestimmten Seiten */
+  /** Sonnenschutz nur auf bestimmten Seiten; ohne Angabe an Ost-, Süd- und Westseite */
   shade?: ShadeRule;
-  /** Schallschutzfenster an lauten Fassaden */
-  noise?: NoiseRule;
+  /** Schallschutzfenster an lauten Fassaden; ohne Angabe ab „sehr laut“, `off` schaltet sie ab */
+  noise?: NoiseRule | { from: 'off' };
   /** einfache Wahl (Dok. 76 §18): Rahmenfarbe aller Fenster und Türen, statt der des Stils */
   frame?: string;
   /** einfache Wahl: Fenster und Fenstertüren mit Bogen */
@@ -339,8 +371,13 @@ export interface ResolvedDesign {
   style: string; wall: string; roof: string; reveal: number; parapet: number; railing: Railing; groups: Record<string, SymPart[]>; custom: ReadonlySet<string>;
   scopes: Partial<Record<Scope, { wall?: string; groups: Record<string, SymPart[]> }>>;
   trims: Partial<Record<TrimKind, Trim>>;
-  shade: ShadeRule | null;
+  /** immer gesetzt: eigene Regel oder die selbsttätige (Ost, Süd, West) */
+  shade: ShadeRule;
+  /** eigene Regel, sonst die selbsttätige; null = abgeschaltet */
   noise: NoiseRule | null;
+  /** Sonnenschutz und Schallschutz stammen aus der Gestaltung (nicht selbsttätig) */
+  ownShade: boolean;
+  ownNoise: boolean;
   frame: string | null;
   arched: boolean;
 }
@@ -408,10 +445,13 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     trims[k] = { mat: isMat(v.mat) ? v.mat : def.mat, size: clamp(v.size, TRIM_SIZE[k][0], TRIM_SIZE[k][1], def.size), out: clamp(v.out, 0.005, 0.6, def.out) };
   }
   const sh = d?.shade;
-  const shade: ShadeRule | null = sh && Array.isArray(sh.sides)
-    ? { sides: SIDES.filter((x) => sh.sides.includes(x)), add: sh.add && SHADE_KINDS.includes(sh.add) ? sh.add : undefined, mat: isMat(sh.mat) ? sh.mat : undefined }
-    : null;
-  const noise: NoiseRule | null = d?.noise && (d.noise.from === 'loud' || d.noise.from === 'very_loud') ? { from: d.noise.from } : null;
+  const ownShade = !!sh && Array.isArray(sh.sides);
+  const shade: ShadeRule = ownShade
+    ? { sides: SIDES.filter((x) => sh!.sides.includes(x)), add: sh!.add && SHADE_KINDS.includes(sh!.add) ? sh!.add : undefined, mat: isMat(sh!.mat) ? sh!.mat : undefined }
+    : { sides: [...SHADE_AUTO] };
+  const nf = d?.noise?.from;
+  const ownNoise = nf === 'loud' || nf === 'very_loud' || nf === 'off';
+  const noise: NoiseRule | null = nf === 'loud' || nf === 'very_loud' ? { from: nf } : nf === 'off' ? null : { from: NOISE_AUTO };
   // einfache Wahlen (Dok. 76 §18) wirken auf alle Symbole, auch auf bearbeitete und die der Bereiche
   const frame = typeof d?.frame === 'string' && (FRAME_MATS as readonly string[]).includes(d.frame) ? d.frame : null;
   const arched = d?.arched === true;
@@ -430,6 +470,8 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     trims,
     shade,
     noise,
+    ownShade,
+    ownNoise,
     frame,
     arched,
     style: st.id,
@@ -458,18 +500,19 @@ const shadeCache = new WeakMap<ResolvedDesign, Map<string, SymPart[]>>();
 export function partsFor(d: ResolvedDesign, group: string, zone: Zone, side: Side, front?: Front | null, loud = false): SymPart[] {
   const base = (zone !== 'regular' ? d.scopes[zone]?.groups[group] : undefined) ?? (front ? d.scopes[front]?.groups[group] : undefined) ?? d.scopes[side]?.groups[group] ?? d.groups[group] ?? [];
   const r = d.shade;
-  const baffle = loud && !!d.noise && LIVING.has(kindOfGroup(group));
-  if (!r && !baffle) return base;
+  const baffle = loud && !!d.noise && LIVING.has(kindOfGroup(group)) && !base.some((p) => p.tag === 'noise');
+  const hasShade = base.some((p) => p.tag === 'shade');
+  const drop = hasShade && !r.sides.includes(side);
+  const addShade = !hasShade && !!r.add && r.sides.includes(side) && LIVING.has(kindOfGroup(group));
+  // nichts zu ändern: dasselbe Feld zurück (der Aufrufer erkennt daran ein unverändertes Symbol)
+  if (!drop && !addShade && !baffle) return base;
   const key = `${group}|${zone}|${side}|${front ?? ''}|${baffle ? 1 : 0}`;
   let c = shadeCache.get(d);
   if (!c) shadeCache.set(d, (c = new Map()));
   let out = c.get(key);
   if (!out) {
-    if (!r) out = base;
-    else if (!r.sides.includes(side)) out = base.filter((p) => p.tag !== 'shade');
-    else if (r.add && LIVING.has(kindOfGroup(group)) && !base.some((p) => p.tag === 'shade')) out = [...base, ...shadeParts(r.add, r.mat).map((p, i) => ({ ...p, id: `shade${i}` }))];
-    else out = base;
-    if (baffle && !out.some((p) => p.tag === 'noise')) out = [...out, ...noiseParts().map((p, i) => ({ ...p, id: `noise${i}` }))];
+    out = drop ? base.filter((p) => p.tag !== 'shade') : addShade ? [...base, ...shadeParts(r.add!, r.mat).map((p, k) => ({ ...p, id: `shade${k}` }))] : base;
+    if (baffle) out = [...out, ...noiseParts().map((p, k) => ({ ...p, id: `noise${k}` }))];
     c.set(key, out);
   }
   return out;

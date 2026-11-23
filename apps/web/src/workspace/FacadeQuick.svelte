@@ -3,7 +3,7 @@
   // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
   // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
   import {
-    FACADE_STYLES, FRAME_MATS, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
+    FACADE_STYLES, FRAME_MATS, MAIN_STYLES, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
     type FacadeDesign, type FacadeStyle, type Railing, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import { t } from '../lib/i18n/index.svelte';
@@ -28,18 +28,22 @@
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
 
-  /** neuer Stil: seine Wand, sein Dach und seine Rahmen gelten; abgesetzte Flächen, Gliederung und Regeln bleiben */
+  /**
+   * neuer Stil: seine Wand, sein Dach und seine Rahmen gelten. Bringt der Stil eine eigene Ordnung mit (abgesetzte Geschosse,
+   * Gliederung, Bogenfenster), gilt sie; sonst bleiben die bisherigen abgesetzten Flächen und die Gliederung. Regeln bleiben.
+   */
   function pickStyle(id: string) {
+    const st = styleOf(id);
     const scopes = Object.fromEntries(Object.entries(raw.scopes ?? {}).flatMap(([k, v]) => (v?.wall ? [[k, { wall: v.wall }]] : [])));
-    write({
-      style: id,
-      ...(Object.keys(scopes).length ? { scopes } : {}),
-      ...(raw.trims ? { trims: raw.trims } : {}),
-      ...(raw.shade ? { shade: raw.shade } : {}),
-      ...(raw.noise ? { noise: raw.noise } : {}),
-      ...(raw.arched ? { arched: true } : {}),
-    });
+    const order: FacadeDesign = st.preset
+      ? structuredClone(st.preset)
+      : { ...(Object.keys(scopes).length ? { scopes } : {}), ...(raw.trims ? { trims: $state.snapshot(raw.trims) } : {}), ...(raw.arched ? { arched: true } : {}) };
+    write({ style: id, ...order, ...(raw.shade ? { shade: raw.shade } : {}), ...(raw.noise ? { noise: raw.noise } : {}) });
   }
+  // weitere Stile: ausgeklappt, wenn der gewählte Stil dort liegt
+  let more = $state(false);
+  const inMore = $derived(FACADE_STYLES.findIndex((x) => x.id === design.style) >= MAIN_STYLES);
+  const shown = $derived(more || inMore ? FACADE_STYLES : FACADE_STYLES.slice(0, MAIN_STYLES));
 
   // kleines Bild je Stil: ein Fenster des Stils auf seiner Wand
   const PX = 15;
@@ -66,7 +70,7 @@
 
   // Sonnenschutz: wie im Stil, keiner, oder eine Art – dann an Ost-, Süd- und Westseite
   type Shade = 'style' | 'none' | ShadeKind;
-  const shade = $derived<Shade>(!design.shade ? 'style' : !design.shade.sides.length ? 'none' : (design.shade.add ?? 'style'));
+  const shade = $derived<Shade>(!design.shade.sides.length ? 'none' : (design.shade.add ?? 'style'));
   const SHADE_SHORT: Record<Shade, string> = { style: 'As in the style', none: 'None', awning: 'Awnings', blind: 'Blinds', shutters: 'Shutters' };
   function setShade(v: Shade) {
     if (v === 'style') {
@@ -100,17 +104,26 @@
   <section>
     <h3>{t('Style')}</h3>
     <div class="cards">
-      {#each FACADE_STYLES as st (st.id)}
+      {#each shown as st (st.id)}
         <button type="button" class="card" class:on={design.style === st.id} disabled={readOnly} onclick={() => pickStyle(st.id)} title={t(st.label)}>
           <svg viewBox="0 0 64 44" aria-hidden="true">
             <rect width="64" height="44" fill={matOf(st.wall).color} />
+            {#if st.preset?.scopes?.top?.wall}<rect width="64" height="9" fill={matOf(st.preset.scopes.top.wall).color} />{/if}
+            {#if st.preset?.scopes?.base?.wall}<rect y="36" width="64" height="8" fill={matOf(st.preset.scopes.base.wall).color} />{/if}
+            {#if st.preset?.trims?.cornice}<rect width="64" height="3" fill={matOf(st.preset.trims.cornice.mat).color} />{/if}
+            {#if st.preset?.trims?.band}<rect y="8" width="64" height="2.5" fill={matOf(st.preset.trims.band.mat).color} />{/if}
+            {#if st.preset?.trims?.plinth}<rect y="38" width="64" height="6" fill={matOf(st.preset.trims.plinth.mat).color} />{/if}
             <rect x={32 - (1.26 * PX) / 2} y={36 - 1.38 * PX} width={1.26 * PX} height={1.38 * PX} fill="#4d5654" />
             {#each thumb(st) as r, i (i)}<rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />{/each}
+            {#if st.preset?.arched}<path d={`M${32 - (1.26 * PX) / 2 - 0.5} ${36 - 1.38 * PX - 0.5}h${1.26 * PX + 1}v${0.63 * PX}a${0.63 * PX + 0.5} ${0.63 * PX} 0 0 0 ${-(1.26 * PX + 1)} 0z`} fill={matOf(st.wall).color} />{/if}
           </svg>
           <span>{t(st.label)}</span>
         </button>
       {/each}
     </div>
+    {#if !inMore}
+      <button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>{more ? t('Fewer styles') : t('More styles')} <span aria-hidden="true">{more ? '▴' : '▾'}</span></button>
+    {/if}
   </section>
 
   <section>
@@ -162,10 +175,8 @@
         {#each SHADE_KINDS as k (k)}<option value={k}>{t(SHADE_SHORT[k])}</option>{/each}
       </select>
     </div>
-    {#if shade !== 'style' && shade !== 'none'}<p class="hint">{t('Sun protection sits on the east, south and west sides.')}</p>{/if}
-    {#if hasNoise}
-      <label class="check"><input type="checkbox" checked={!!design.noise} disabled={readOnly} onchange={(e) => { if (e.currentTarget.checked) patch({ noise: { from: 'loud' } }); else { const { noise: _n, ...rest } = raw; write({ ...rest, style: design.style }); } }} /> {t('Sound-control glazing on loud facades')}</label>
-    {/if}
+    {#if shade !== 'none' && !design.ownShade || (design.ownShade && shade !== 'none' && shade !== 'style')}<p class="hint">{t('Sun protection sits on the east, south and west sides.')}</p>{/if}
+    {#if hasNoise && design.noise}<p class="hint">{t('Very loud facades get sound-control glazing.')}</p>{/if}
   </section>
 
   <section>
@@ -208,6 +219,7 @@
   .card span { padding: 0 2px; }
   .card.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }
   .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
+  .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, #744dbe); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .swatches.small { display: flex; gap: 6px; }
   .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid rgb(0 0 0 / 0.22); border-radius: 6px; cursor: pointer; padding: 0; }
@@ -229,5 +241,4 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { padding: 4px 10px; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 999px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
   .chips button.on { background: var(--blue-100, #f0e9ff); border-color: var(--blue-300, #c8aefa); font-weight: 600; }
-  .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 </style>

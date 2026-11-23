@@ -84,7 +84,10 @@
   const boxes = $derived(resolveParts(parts, size.W, size.H, T, { guard: true, sill: size.sill > 0.05 }));
 
   // ---- Ansicht (Dok. 76 §18): einfach = Erscheinungsbild ohne Maße (Standard), Feinheiten = Bauteile in drei Ansichten ----
-  let mode = $state<'simple' | 'detail'>(storage.get<string>('facadeEditorMode', 'simple') === 'detail' ? 'detail' : 'simple');
+  // Arbeitsmodus (Dok. 61): nur im Modus „Entwurf“ steht der Schalter zu den Feinheiten oben und die letzte Ansicht wird gemerkt.
+  // In den übrigen Modi (frühe Phase) öffnet der Editor immer einfach; die Feinheiten bleiben über eine Zeile am Ende erreichbar.
+  const designMode = $derived(ws.project?.effectiveMode === 'design');
+  let mode = $state<'simple' | 'detail'>(ws.project?.effectiveMode === 'design' && storage.get<string>('facadeEditorMode', 'simple') === 'detail' ? 'detail' : 'simple');
   function setMode(m: 'simple' | 'detail') {
     mode = m;
     storage.set('facadeEditorMode', m);
@@ -158,20 +161,14 @@
     write({ ...raw, style: design.style, trims: tr });
   }
   function setShade(on: boolean, p: { sides?: Side[]; add?: ShadeKind | '' } = {}) {
-    if (!on) {
-      const { shade: _drop, ...rest } = raw;
-      return write(rest);
-    }
-    const cur = design.shade ?? { sides: ['S', 'W'] as Side[] };
+    // aus = Sonnenschutz an allen Seiten, wie im Symbol gezeichnet (ohne Angabe gilt sonst Ost, Süd, West)
+    if (!on) return write({ ...raw, style: design.style, shade: { sides: [...SIDES], ...(design.shade.add ? { add: design.shade.add } : {}) } });
+    const cur = design.shade.sides.length < 4 ? design.shade : { ...design.shade, sides: ['E', 'S', 'W'] as Side[] };
     const add = p.add === undefined ? cur.add : p.add || undefined;
     write({ ...raw, style: design.style, shade: { sides: p.sides ?? cur.sides, ...(add ? { add } : {}) } });
   }
   function setNoise(from: 'loud' | 'very_loud' | null) {
-    if (!from) {
-      const { noise: _drop, ...rest } = raw;
-      return write(rest);
-    }
-    write({ ...raw, style: design.style, noise: { from } });
+    write({ ...raw, style: design.style, noise: { from: from ?? 'off' } });
   }
   const SIDE_SHORT: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
   function setStyle(id: string) {
@@ -534,10 +531,14 @@
       </select>
     {/if}
     <span class="grow"></span>
-    <div class="modes" role="group" aria-label={t('View')}>
-      <button type="button" class:on={mode === 'simple'} onclick={() => setMode('simple')}>{t('Simple')}</button>
-      <button type="button" class:on={mode === 'detail'} onclick={() => setMode('detail')}>{t('Fine details')}</button>
-    </div>
+    {#if designMode}
+      <div class="modes" role="group" aria-label={t('View')}>
+        <button type="button" class:on={mode === 'simple'} onclick={() => setMode('simple')}>{t('Simple')}</button>
+        <button type="button" class:on={mode === 'detail'} onclick={() => setMode('detail')}>{t('Fine details')}</button>
+      </div>
+    {:else if mode === 'detail'}
+      <button type="button" class="link" onclick={() => setMode('simple')}>{t('Simple view')}</button>
+    {/if}
     <IconButton icon="x" size="small" label={t('Close')} onclick={() => (ws.facadeEditorOpen = false)} />
   </header>
 
@@ -585,6 +586,7 @@
           <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as style')}</button>
           <button type="button" class="link" disabled={reading} onclick={() => photoInput?.click()}>{reading ? t('Reading the photo …') : t('Style from a photo')}</button>
           <input bind:this={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={readPhoto} />
+          {#if !designMode}<span class="grow"></span><button type="button" class="link quiet" onclick={() => setMode('detail')}>{t('Edit parts in detail')}</button>{/if}
         {/if}
       </div>
     {/if}
@@ -679,7 +681,7 @@
       {#if scope && scopeHas(scope) && !ws.readOnly}<button type="button" class="link" onclick={resetScope}>{t('Reset')}</button>{/if}
     </nav>
     <details class="order">
-      <summary>{t('Wall articulation and sun protection')}{#if Object.keys(design.trims).length || design.shade || design.noise}<small> · {Object.keys(design.trims).length + (design.shade ? 1 : 0) + (design.noise ? 1 : 0)}</small>{/if}</summary>
+      <summary>{t('Wall articulation and sun protection')}{#if Object.keys(design.trims).length || design.ownShade || design.ownNoise}<small> · {Object.keys(design.trims).length + (design.ownShade ? 1 : 0) + (design.ownNoise ? 1 : 0)}</small>{/if}</summary>
       <div class="trims">
         {#each TRIM_KINDS as k (k)}
           {@const tr = design.trims[k]}
@@ -695,8 +697,8 @@
         {/each}
       </div>
       <div class="shade">
-        <label class="tk"><input type="checkbox" checked={!!design.shade} disabled={ws.readOnly} onchange={(e) => setShade(e.currentTarget.checked)} /> {t('Sun protection only on')}</label>
-        {#if design.shade}
+        <label class="tk"><input type="checkbox" checked={design.shade.sides.length < 4} disabled={ws.readOnly} onchange={(e) => setShade(e.currentTarget.checked)} /> {t('Sun protection only on')}</label>
+        {#if design.shade.sides.length < 4}
           {@const sh = design.shade}
           {#each SIDES as sd (sd)}
             <label><input type="checkbox" checked={sh.sides.includes(sd)} disabled={ws.readOnly} onchange={(e) => setShade(true, { sides: SIDES.filter((x) => (x === sd ? e.currentTarget.checked : sh.sides.includes(x))) })} /> {t(SIDE_SHORT[sd])}</label>

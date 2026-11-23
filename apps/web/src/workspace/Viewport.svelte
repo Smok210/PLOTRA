@@ -413,6 +413,7 @@
       const skin = ws.colorBy === 'none';
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
       const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
+      // (Schallschutz gilt ohne eigene Angabe selbsttätig – die Lage wird also fast immer gebraucht)
       const tail = '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
       let key: string;
       if (d.type === 'detailed') {

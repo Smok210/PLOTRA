@@ -3309,9 +3309,13 @@ export class SceneView {
 
   private static facadeMats: Record<string, THREE.Material> = {};
   /** Materialien der Fassade aus der Materialliste (facadeDesign): Glas mit Glanzlicht, Brüstungsglas durchscheinend, sonst matt */
+  /** Schlüssel des weißen Materials für Wand und Dach nicht gestalteter Gebäude */
+  private static readonly PLAIN = '__plain';
   private static facadeMaterial(k: string): THREE.Material {
     const have = SceneView.facadeMats[k];
     if (have) return have;
+    // Gebäude ohne eigene Gestaltung: Wand und Dach weiß wie der Baukörper (Nutzer 23.11.2026: Gebäude bleiben weiß)
+    if (k === SceneView.PLAIN) return (SceneView.facadeMats[k] = new THREE.MeshLambertMaterial({ color: COLORS.building, flatShading: true }));
     const def = matOf(k);
     const m: THREE.Material =
       def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
@@ -3356,12 +3360,14 @@ export class SceneView {
           const g = new THREE.BufferGeometry();
           g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
           g.computeVertexNormals();
-          const mesh = new THREE.Mesh(g, SceneView.facadeMaterial(k));
+          // Wand und Dach: Kanten kommen aus den Fassadenlinien (die Wand besteht aus vielen Feldern)
+          const isWall = it.walls ? it.walls.includes(k) : k === it.wall;
+          // ohne eigene Gestaltung bleibt das Gebäude weiß: Wandschicht, Attika und Dachfläche im Weiß des Baukörpers
+          const plain = !it.designed && (isWall || k.startsWith('roof_'));
+          const mesh = new THREE.Mesh(g, SceneView.facadeMaterial(plain ? SceneView.PLAIN : k));
           mesh.castShadow = look === 'opaque' && k !== 'recess';
           mesh.receiveShadow = look !== 'clear';
           mesh.userData.category = 'facade';
-          // Wand und Dach: Kanten kommen aus den Fassadenlinien (die Wand besteht aus vielen Feldern)
-          const isWall = it.walls ? it.walls.includes(k) : k === it.wall;
           mesh.userData.facadeWall = isWall;
           mesh.userData.facadeMat = k;
           mesh.userData.noEdges = isWall || k.startsWith('roof_');

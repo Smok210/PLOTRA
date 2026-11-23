@@ -16,5 +16,20 @@
  "This building only": "Ce bâtiment uniquement",
  "Simple": "Simple",
  "Saved styles": "Styles enregistrés",
- "Fine details": "Détails fins"
+ "Fine details": "Détails fins",
+ "More styles": "Plus de styles",
+ "Fewer styles": "Moins de styles",
+ "Very loud facades get sound-control glazing.": "Les façades très bruyantes reçoivent un vitrage acoustique.",
+ "Simple view": "Vue simple",
+ "Edit parts in detail": "Modifier les éléments en détail",
+ "Sand brick, white frames": "Brique sable, cadres blancs",
+ "Dark clinker, bronze frames": "Clinker sombre, cadres bronze",
+ "Greyed timber, calm": "Bois grisé, calme",
+ "Sage render, white frames": "Enduit sauge, cadres blancs",
+ "Natural stone, deep reveals": "Pierre naturelle, tableaux profonds",
+ "Metal panels, flush glazing": "Panneaux métalliques, vitrage affleurant",
+ "Classic render with plinth and cornice": "Enduit classique avec soubassement et corniche",
+ "Brick with arched windows": "Brique avec fenêtres cintrées",
+ "Render above a brick ground floor": "Enduit sur rez-de-chaussée en brique",
+ "Brick with a metal top floor": "Brique avec dernier étage en métal"
 }

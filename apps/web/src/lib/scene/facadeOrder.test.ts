@@ -87,8 +87,10 @@ describe('Fassadenordnung (Dok. 76 §13)', () => {
   });
 
   it('Sonnenschutz nur an Süd und West: Markisen nur an den Fenstern der Südseite', () => {
-    const all = build({ style: 'awning' });
+    // ohne Angabe sitzt der Sonnenschutz an Ost, Süd und West; „überall“ braucht alle vier Seiten
+    const all = build({ style: 'awning', shade: { sides: ['N', 'E', 'S', 'W'] } });
     const rule = build({ style: 'awning', shade: { sides: ['S', 'W'] } });
+    expect(count(build({ style: 'awning' }).m.textile_green)).toBe(count(rule.m.textile_green));
     // Stil „Markisen“: Fenster 3 × 4 Süd + 4 Fenstertüren Süd + 2 × 4 Nord = 24 Markisen, mit Regel nur die 16 der Südseite
     const awnings = (b: typeof all) => count(b.m.textile_green);
     expect(awnings(rule) / awnings(all)).toBeCloseTo(16 / 24, 6);
@@ -146,7 +148,9 @@ describe('Fassadenordnung (Dok. 76 §13)', () => {
   it('Schallschutz: Prallscheibe nur an Fenstern lauter Fassaden, Schwelle wählbar', () => {
     // Süd sehr laut, Nord laut
     const noiseAt = (_p: PtM, n: PtM) => (n.y < -0.5 ? ('very_loud' as const) : n.y > 0.5 ? ('loud' as const) : ('quiet' as const));
-    const off = build({}, 0, { noiseAt });
+    // ohne Angabe: selbsttätig ab „sehr laut“; `off` schaltet ab
+    const off = build({ noise: { from: 'off' } }, 0, { noiseAt });
+    expect(count(build({}, 0, { noiseAt }).m.railGlass)).toBe(count(build({ noise: { from: 'very_loud' } }, 0, { noiseAt }).m.railGlass));
     const loud = build({ noise: { from: 'loud' } }, 0, { noiseAt });
     const very = build({ noise: { from: 'very_loud' } }, 0, { noiseAt });
     const panes = (b: typeof off) => count(b.m.railGlass);
@@ -182,7 +186,10 @@ describe('Fassadenordnung (Dok. 76 §13)', () => {
     expect(d.scopes).toEqual({});
     expect(d.trims.band).toEqual({ mat: 'plaster_white', size: 1, out: 0.005 });
     expect(d.shade).toEqual({ sides: ['S'], add: undefined, mat: undefined });
-    expect(resolveDesign({ noise: { from: 'quiet' } } as never).noise).toBeNull();
+    // ungültige Lärmangabe: es gilt die selbsttätige Regel
+    expect(resolveDesign({ noise: { from: 'quiet' } } as never)).toMatchObject({ noise: { from: 'very_loud' }, ownNoise: false });
+    expect(resolveDesign({ noise: { from: 'off' } })).toMatchObject({ noise: null, ownNoise: true });
+    expect(resolveDesign({})).toMatchObject({ shade: { sides: ['E', 'S', 'W'] }, ownShade: false });
     expect(resolveDesign({ noise: { from: 'very_loud' } }).noise).toEqual({ from: 'very_loud' });
   });
 });

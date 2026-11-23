@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PtM } from '../workspace/floorPlanDto';
 import { composeFacade, emptyMeshes, emptyRecord, FACADE_LINES, type FacadeLayout, type FormatStats } from './facade3d';
 import { BALCONY, archInfill, balconyParts, cleanParts, inOutline, partOutline, resolveDesign, resolveParts, type FacadeDesign, type PartBox, type SymPart } from './facadeDesign';
+import * as facadeDesignModule from './facadeDesign';
 import { elevationViews } from './facadeElevation';
 import { facadeStats, openingMaterials } from './facadeStats';
 
@@ -185,5 +186,32 @@ describe('einfache Wahlen (Dok. 76 §18)', () => {
     const none = build({ style: 'awning', shade: { sides: [] } });
     expect(all.m.textile_green!.length).toBeGreaterThan(0);
     expect(none.m.textile_green).toBeUndefined();
+  });
+});
+
+describe('weitere Stile und selbsttätige Regeln (Dok. 76 §19)', () => {
+  it('sechzehn Stile mit eindeutigen Kennungen; vier bringen eine eigene Ordnung mit, alle lassen sich auflösen und bauen', () => {
+    const { FACADE_STYLES, MAIN_STYLES } = facadeDesignModule;
+    expect(FACADE_STYLES).toHaveLength(16);
+    expect(new Set(FACADE_STYLES.map((s) => s.id)).size).toBe(16);
+    expect(MAIN_STYLES).toBe(6);
+    expect(FACADE_STYLES.filter((s) => s.preset).map((s) => s.id)).toEqual(['classic', 'brick_arched', 'base_brick', 'top_metal']);
+    for (const st of FACADE_STYLES) {
+      // Stil samt seiner Ordnung, wie die einfache Ansicht ihn schreibt
+      const { m, design } = build({ style: st.id, ...(st.preset ?? {}) });
+      expect([st.id, design.style, Object.keys(m).length > 3]).toEqual([st.id, st.id, true]);
+    }
+    const classic = resolveDesign({ style: 'classic', ...FACADE_STYLES.find((s) => s.id === 'classic')!.preset });
+    expect(Object.keys(classic.trims).sort()).toEqual(['band', 'cornice', 'plinth']);
+    expect(resolveDesign({ style: 'brick_arched', arched: true }).arched).toBe(true);
+  });
+
+  it('unveränderte Symbole kommen als dasselbe Feld zurück (daran erkennt der Zusammenbau den festen Balkon)', () => {
+    const d = resolveDesign({ style: 'render' });
+    for (const side of ['N', 'E', 'S', 'W'] as const) expect(facadeDesignModule.partsFor(d, BALCONY, 'regular', side)).toBe(d.groups[BALCONY]);
+    // Stil mit Sonnenschutz: an der Nordseite gefiltert, an der Südseite unverändert
+    const a = resolveDesign({ style: 'awning' });
+    expect(facadeDesignModule.partsFor(a, 'window:m', 'regular', 'S')).toBe(a.groups['window:m']);
+    expect(facadeDesignModule.partsFor(a, 'window:m', 'regular', 'N')).not.toBe(a.groups['window:m']);
   });
 });

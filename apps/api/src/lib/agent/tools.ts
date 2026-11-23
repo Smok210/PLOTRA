@@ -897,7 +897,7 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
       buildingId: { type: 'string', description: 'Building id from get_scenario. Omit only together with allBuildings.' },
       allBuildings: { type: 'boolean', description: 'Apply to every building of the scenario.' },
       reset: { type: 'boolean', description: 'Discard the current design first.' },
-      style: { type: 'string', enum: [...FACADE_STYLE_IDS], description: 'render = render with punched windows; surround = render with window surrounds; brick = brick with deep reveals; timber = timber with sliding shutters; awning = render with awnings; concrete = concrete with flush glazing.' },
+      style: { type: 'string', enum: [...FACADE_STYLE_IDS], description: 'render = render with punched windows; surround = render with window surrounds; brick = brick with deep reveals; timber = timber with sliding shutters; awning = render with awnings; concrete = concrete with flush glazing; brick_light = sand brick with white frames; brick_dark = dark clinker with bronze frames; timber_grey = greyed timber; render_sage = sage render; stone = natural stone; metal = metal panels. The ids classic, brick_arched, base_brick and top_metal set only the base look here – add their plinth, bands, arched windows or differing storeys with trims, arched and scopes.' },
       wall: { ...wallEnum, description: 'Wall material of the whole building.' },
       roof: { type: 'string', enum: [...ROOF_MAT_IDS] },
       railing: { type: 'string', enum: [...RAILING_IDS] },
@@ -920,9 +920,9 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
           { type: 'null' },
           { type: 'object', properties: { sides: { type: 'array', items: { type: 'string', enum: [...SIDE_IDS] } }, add: { type: 'string', enum: [...SHADE_KINDS], description: 'Add this sun protection on those sides where the symbol has none.' } }, required: ['sides'], additionalProperties: false },
         ],
-        description: 'Sun protection only on these compass sides (e.g. S and W); null removes the rule.',
+        description: 'Sun protection only on these compass sides. Without a rule it sits on E, S and W by itself; give all four sides for everywhere; null = back to automatic.',
       },
-      noise: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['loud', 'very_loud'] }], description: 'Sound-control glazing (baffle pane) on facades from this noise class; null removes the rule.' },
+      noise: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['loud', 'very_loud', 'off'] }], description: 'Sound-control glazing (baffle pane) on facades from this noise class. Without a value it applies to very loud facades by itself; off = none; null = back to automatic.' },
       frame: { anyOf: [{ type: 'null' }, { type: 'string', enum: [...FRAME_MAT_IDS] }], description: 'Frame colour of all windows and doors: frame = anthracite, frame_white, frame_wood = timber, frame_bronze; null = as in the style.' },
       arched: { type: 'boolean', description: 'Windows and French windows with an arched top.' },
     },
@@ -939,10 +939,10 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
     if (sc.length) parts.push(sc.map(([k, v]) => `${k}: ${v ?? (de(t) ? 'wie Gebäude' : 'as building')}`).join(', '));
     const tr = Object.entries(i.trims ?? {}).filter(([, v]) => v !== undefined);
     if (tr.length) parts.push(tr.map(([k, v]) => `${k} ${v === null ? (de(t) ? 'aus' : 'off') : (de(t) ? 'an' : 'on')}`).join(', '));
-    if (i.shade !== undefined) parts.push(i.shade ? (de(t) ? `Sonnenschutz nur ${i.shade.sides.join('/')}` : `sun protection only ${i.shade.sides.join('/')}`) : de(t) ? 'Sonnenschutz-Regel aus' : 'sun protection rule off');
+    if (i.shade !== undefined) parts.push(i.shade ? (de(t) ? `Sonnenschutz nur ${i.shade.sides.join('/')}` : `sun protection only ${i.shade.sides.join('/')}`) : de(t) ? 'Sonnenschutz selbsttätig' : 'sun protection automatic');
     if (i.frame !== undefined) parts.push(i.frame ? (de(t) ? `Rahmen ${i.frame}` : `frames ${i.frame}`) : de(t) ? 'Rahmen wie Stil' : 'frames as in the style');
     if (i.arched !== undefined) parts.push(i.arched ? (de(t) ? 'Bogenfenster' : 'arched windows') : de(t) ? 'gerade Fenster' : 'straight windows');
-    if (i.noise !== undefined) parts.push(i.noise ? (de(t) ? `Schallschutzfenster ab ${i.noise}` : `sound-control glazing from ${i.noise}`) : de(t) ? 'Schallschutz-Regel aus' : 'noise rule off');
+    if (i.noise !== undefined) parts.push(i.noise === 'off' ? (de(t) ? 'keine Schallschutzfenster' : 'no sound-control glazing') : i.noise ? (de(t) ? `Schallschutzfenster ab ${i.noise}` : `sound-control glazing from ${i.noise}`) : de(t) ? 'Schallschutzfenster selbsttätig' : 'sound-control glazing automatic');
     const what = parts.join('; ') || (de(t) ? 'ohne Änderung' : 'no change');
     return de(t) ? `Fassade ${i.allBuildings ? 'aller Gebäude' : 'des Gebäudes'} gestalten: ${what}` : `Design the facade of ${i.allBuildings ? 'all buildings' : 'the building'}: ${what}`;
   },

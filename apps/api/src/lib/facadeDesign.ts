@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete'] as const;
+export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete', 'brick_light', 'brick_dark', 'timber_grey', 'render_sage', 'stone', 'metal', 'classic', 'brick_arched', 'base_brick', 'top_metal'] as const;
 export const WALL_MAT_IDS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MAT_IDS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
 /** Rahmenfarben der Fenster und Türen (einfache Wahl, Dok. 76 §18) */
@@ -41,7 +41,8 @@ export const designPatchSchema = z
     scopes: z.object(Object.fromEntries(SCOPE_IDS.map((s) => [s, wall.nullable().optional()])) as Record<(typeof SCOPE_IDS)[number], z.ZodOptional<z.ZodNullable<typeof wall>>>).strict().optional(),
     trims: z.object(Object.fromEntries(TRIM_KINDS.map((k) => [k, trim.nullable().optional()])) as Record<(typeof TRIM_KINDS)[number], z.ZodOptional<z.ZodNullable<typeof trim>>>).strict().optional(),
     shade: z.object({ sides: z.array(z.enum(SIDE_IDS)).min(1).max(4), add: z.enum(SHADE_KINDS).optional() }).strict().nullable().optional(),
-    noise: z.enum(['loud', 'very_loud']).nullable().optional(),
+    /** null = selbsttätig (sehr laute Fassaden), off = keine */
+    noise: z.enum(['loud', 'very_loud', 'off']).nullable().optional(),
     /** Rahmenfarbe aller Fenster und Türen; null = die des Stils */
     frame: z.enum(FRAME_MAT_IDS).nullable().optional(),
     /** Fenster und Fenstertüren mit Bogen */
