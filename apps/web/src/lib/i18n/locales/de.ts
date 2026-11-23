@@ -134,6 +134,7 @@ const dict: Record<string, string> = {
   "Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.": "Teil eines Gebäudeverbunds ({n} Teile): Fugen ohne Giebel, angrenzende Fassaden ohne Fenster.",
   "Divided into {n} parts of one building complex ({k} with a unit division).": "In {n} Teile eines Gebäudeverbunds zerlegt ({k} davon mit Wohnungsteilung).",
   "Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.": "Gedrehte Geschosse behalten den Grundriss des Regelgeschosses, um die Gebäudemitte gedreht; der Kern steht senkrecht durch.",
+  "{n} units per floor in a ring around a stairwell with an atrium (point house): the outline set back by the unit depth is the stairwell, with a surrounding corridor and a single-flight stair. Floor plans for the ring follow.": "{n} Wohnungen je Geschoss im Ring um ein Treppenhaus mit Luftraum (Punkthaus): Treppenhaus ist der um die Wohnungstiefe nach innen versetzte Umriss, mit umlaufendem Flur und einläufiger Treppe. Grundrisse für den Ring folgen.",
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} Wohnungen je Geschoss als Fächer um einen Mittelkern (Punkthaus). Grundrisse für Fächer folgen später.",
   "Unit {n}": "Wohnung {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Wohnung wählen – in der Liste oder im Plan –, um ihre Typengrundrisse zu sehen.",

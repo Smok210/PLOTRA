@@ -13,6 +13,7 @@ import { add, centroid, cleanPolygon, clipPolygon, dist, distToPolygonBoundary, 
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 import { coreParams, DOOR_ZONE, pinwheelCores, transformCore, type PinwheelCoreLayout } from './pinwheelCore.js';
 import { crossDivision } from './fanCross.js';
+import { ringDivision } from './fanRing.js';
 
 export interface FanUnit {
   polygon: V[];
@@ -56,7 +57,12 @@ export interface FanDivision {
    * 'pinwheel': Windmühle – vier Wohnungen, Trennwände verlängern die Kernseiten (Dok. 69 §13); 'cross': Kreuzteilung – Trennwände
    * senkrecht zur Fassade durch die Kernmitte, jede Wohnung um eine Kernecke (Dok. 69 §15). Beide mit Grundrissen.
    */
-  layout?: 'pinwheel' | 'cross';
+  layout?: 'pinwheel' | 'cross' | 'ring';
+  /**
+   * Ring (Dok. 69 §23): Treppenhaus = `core` (Umriss um RING_DEPTH versetzt), darin der Luftraum `void` (Flurring dazwischen), die
+   * einläufige Treppe als Laufstücke `stair` mit Stufenlinien `treads` und der Aufzug `lift`
+   */
+  hall?: { void: V[]; stair: V[][]; treads: [V, V][]; lift: V[] };
   /**
    * Windmühlen-Kern (Dok. 69 §14, pinwheelCore.ts): Bauart A (Treppe und Aufzug in Ecken) oder D (Aufzug im Treppenauge), Treppe,
    * Aufzugsschacht, Aufzugstür und Stufenlinien in lokalen Koordinaten
@@ -104,6 +110,15 @@ export function isCompactOutline(poly: V[]): boolean {
   const { r } = poleOfInaccessibility(P);
   const depth = 2 * r;
   return depth >= 13 && depth <= 32 && A >= 200 && A <= 1200 && A / (depth * depth) < 2;
+}
+
+/** Ring um ein Treppenhaus (Dok. 69 §23): kompakter, aber tiefer oder großer Umriss bis 45 m Tiefe und 2000 m² */
+export function isRingOutline(poly: V[]): boolean {
+  const P = ensureCCW(poly);
+  const A = polygonArea(P);
+  const { r } = poleOfInaccessibility(P);
+  const depth = 2 * r;
+  return depth >= 20 && depth <= 45 && A >= 400 && A <= 2000 && A / (depth * depth) < 2;
 }
 
 /** Wohnungstypen für N Wohnungen aus dem Mix (größter Rest), abwechselnd groß und klein im Kreis */
@@ -162,7 +177,9 @@ const angBetween = (a: number, lo: number, hi: number) => {
  */
 export function fanDivision(poly: V[], mix: { name: string; percentage: number }[], floorHeights?: number[]): FanDivision | null {
   const P = ensureCCW(poly);
-  if (P.length < 3 || !isCompactOutline(P)) return null;
+  if (P.length < 3) return null;
+  // sehr tiefe, große Punkthäuser (über die Fächer-Grenzen hinaus): nur der Ring um ein Treppenhaus (Dok. 69 §23)
+  if (!isCompactOutline(P)) return isRingOutline(P) ? ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3) : null;
   const { p: c } = poleOfInaccessibility(P);
   // Kern an der längsten Kante ausgerichtet
   let longest = 0;
@@ -204,6 +221,9 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
     const pw = pinwheel(P, c, dirAng, mix, floorHeights);
     if (pw) return pw;
   }
+  // Ring um ein Treppenhaus mit Luftraum (Dok. 69 §23): große, tiefe Punkthäuser mit fünf und mehr Wohnungen
+  const rg = ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3);
+  if (rg) return rg;
   for (let n = bestN!.n; n >= 3; n--) {
     const types = n === bestN!.n ? bestN!.types : pickTypes(mix, n);
     const r = cut(P, c, core, types);

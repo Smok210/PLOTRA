@@ -111,7 +111,10 @@ describe('Kreuzteilung (Dok. 69 §15)', () => {
     const g = f.units.map((u) => u.grossArea);
     expect((Math.max(...g) - Math.min(...g)) / (g.reduce((s, x) => s + x, 0) / 4)).toBeLessThan(0.1);
   });
-  it('große Achtecke (Ø 30 m) bleiben Strahlenteilung: vier Wohnungen wären über 115 m² groß', () => {
-    expect(fanDivision(oct(15), mix)?.layout).toBeUndefined();
+  it('große Achtecke (Ø 30 m): Ring um ein Treppenhaus (Dok. 69 §23), vier Wohnungen wären über 115 m² groß', () => {
+    const f = fanDivision(oct(15), mix);
+    expect(f?.layout).toBe('ring');
+    expect(f!.units.length).toBeGreaterThanOrEqual(5);
+    expect(f!.hall?.stair.length).toBe(1);
   });
 });

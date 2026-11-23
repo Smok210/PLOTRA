@@ -411,6 +411,7 @@
   });
 
   /** Vieleck-Punkthaus (Dok. 68 §5.3): Fächerteilung des einfachen Gebäudes */
+  const ringFan = $derived(building.detailing.type === 'basic' && (building.detailing.fan as { layout?: string } | undefined)?.layout === 'ring');
   const fanUnits = $derived(building.detailing.type === 'basic' ? (building.detailing.fan?.units.length ?? 0) : 0);
   /** Windmühle (Dok. 69 §13): Grundrisse planbar */
   const pinwheel = $derived(!!pinwheelFan(building));
@@ -691,7 +692,9 @@
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
     {#if fanUnits && !locked}
-      {#if pinwheel}
+      {#if ringFan}
+        <p class="roof-note">{t('{n} units per floor in a ring around a stairwell with an atrium (point house): the outline set back by the unit depth is the stairwell, with a surrounding corridor and a single-flight stair. Floor plans for the ring follow.', { n: fanUnits })}</p>
+      {:else if pinwheel}
         <p class="roof-note">{t('{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.', { n: fanUnits })}</p>
       {:else}
         <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
