@@ -537,10 +537,17 @@ export class FloorplanService {
       if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
+      // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
+      // stehen. Vorher überschrieb „Teilstücke zu kurz“ den eigentlichen Grund des Generators (23.11.2026: Eckabschnitt mit neun
+      // Geschossen, Hochhaus – außerhalb des Anwendungsbereichs).
+      const prev = { status: b.status, plan: b.plan, geom: b.geom, parts: b.parts, split: b.split, quietRetry: b.quietRetry, reserved: b.reserved, reason: b.reason };
       b.status = 'pending';
       delete b.plan;
       b.geom = geom;
-      return this.plan(mod, b, s);
+      if (this.plan(mod, b, s)) return true;
+      Object.assign(b, prev);
+      for (const k of ['plan', 'geom', 'split', 'quietRetry', 'reserved', 'reason'] as const) if (prev[k] === undefined) delete b[k];
+      return false;
     };
     if (!has && b.quietRetry && !b.quietTried) {
       b.quietTried = true;

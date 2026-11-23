@@ -1127,6 +1127,25 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const walls = (Array.isArray(v['walls']) ? v['walls'] : []).filter(isSegment) as Seg[];
     const wi = solveWalls(walls);
     // Kernwände (Trapezkern) und Schachtwände dürfen zwischen beiden Lagen liegen; jede andere Wand hätte einen Keil
+    // Kernwandlinie bleibt eine Linie (Nutzer 23.11.2026: „Kern sieht unten versetzt aus“): stoßen zwei Kernwandstücke in einer
+    // Flucht aneinander (eine Wohnungstrennwand trifft die Kernwand) und liegen ihre Räume in verschiedenen Lagen, stünden die Stücke
+    // nach dem Drehen versetzt (bis ≈ 0,25 m). Dann ist die Variante hier nicht starr lösbar – die nächste Stufe (Diele/Flur als
+    // Trapez bzw. das Bauteilmodell) hält die Kernwand gerade.
+    for (let i = 0; i < wi.length; i++) {
+      const x = wi[i]!;
+      if (!x.core || x.len < 1e-6) continue;
+      for (let j = i + 1; j < wi.length; j++) {
+        const y = wi[j]!;
+        if (!y.core || y.len < 1e-6 || Math.abs(x.dir.x * y.dir.y - x.dir.y * y.dir.x) > 0.02) continue;
+        for (const [pe, pi] of [[x.w.a, x.a1], [x.w.b, x.b1]] as const) {
+          for (const [qe, qi] of [[y.w.a, y.a1], [y.w.b, y.b1]] as const) {
+            if (Math.hypot(pe.x - qe.x, pe.y - qe.y) > 0.01) continue;
+            const off = Math.hypot(pi.x - qi.x, pi.y - qi.y);
+            if (off > 0.03) unsafe(`Kernwand versetzt (${off.toFixed(2)} m bei ${r3(pe.x)}/${r3(pe.y)})`);
+          }
+        }
+      }
+    }
     for (const x of wi) if (x.conflict && x.w.kind !== 'core' && x.w.kind !== 'shaft') unsafe(`Wand zwischen Räumen beider Lagen (${x.w.kind ?? ''}, ${x.len.toFixed(2)} m bei ${r3((x.w.a.x + x.w.b.x) / 2)}/${r3((x.w.a.y + x.w.b.y) / 2)})`);
     const doorsIn = (Array.isArray(v['doors']) ? v['doors'] : []) as Seg[];
     const openingWall = (o: { a: PtM; b: PtM }): WI | null => {

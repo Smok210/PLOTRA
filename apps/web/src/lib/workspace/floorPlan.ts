@@ -34,6 +34,8 @@ export interface FloorPlan {
   floor: number;
   units: PlanUnit[];
   cores: Ring[];
+  /** Abschnitt je Kern (parallel zu cores); fehlt beim Windmühlen-Punkthaus */
+  coreBlocks?: number[];
   /** Laubengang (Galerie) des Geschosses – Erschließungsfläche, keine Wohnung */
   galleries?: Ring[];
   outline: Ring[];
@@ -149,6 +151,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
   const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
   const units: PlanUnit[] = [];
   const cores: Ring[] = [];
+  const coreBlocks: number[] = [];
   const galleries: Ring[] = [];
   const outline: Ring[] = [];
   const blockTris: P[][] = [];
@@ -162,7 +165,9 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
     } else if (p.type === 'gallery' && p.floorIndex === floor) {
       galleries.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'staircase') {
-      cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+      const rs = boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
+      cores.push(...rs);
+      coreBlocks.push(...rs.map(() => p.blockIndex));
     } else if (p.type === 'block-volume') {
       blockTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
     }
@@ -178,7 +183,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------
