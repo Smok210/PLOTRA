@@ -6,10 +6,12 @@
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
   import {
-    FACADE_MATS, FACADE_STYLES, PART_SHAPES, RAILINGS, ROOF_MATS, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
-    type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type SymPart,
+    FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
+    type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
+  import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -18,11 +20,6 @@
 
   const ws = getWorkspace();
 
-  const GROUP_LABEL: Record<string, string> = {
-    'window:s': 'Window, narrow', 'window:m': 'Window', 'window:l': 'Window, wide',
-    'french:s': 'French window, narrow', 'french:m': 'French window', 'french:l': 'French window, wide',
-    glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance',
-  };
   const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0] };
 
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));
@@ -36,7 +33,7 @@
     const s: FormatStats = new Map();
     if (!building || building.detailing.type !== 'detailed') return s;
     const st = stackParts(building as any);
-    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s });
+    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, rotation: building.transformation.rotation ?? 0 });
     return s;
   });
   const groups = $derived(
@@ -60,7 +57,16 @@
     const d = DEFAULT_SIZE[kindOfGroup(gid)]!;
     return { W: d[0], H: d[1], sill: d[2] };
   });
-  const parts = $derived(design.groups[gid] ?? []);
+  // Fassadenordnung (Dok. 76 §13): Geltungsbereich der Bearbeitung – ganzes Gebäude, eine Zone in der Höhe oder eine Seite
+  let scopeSel = $state<Scope | null>(null);
+  const scope = $derived(scopeSel);
+  const scopeHas = (sc: Scope) => !!design.scopes[sc];
+  // Lage des Gebäudes: Straßenkanten der Zone und Lärmdaten (für die Bereiche Straße/Hof und die Schallschutz-Regel)
+  const fctx = $derived(building ? facadeContextOf(building, ws.objects, environmentData.of(building)) : null);
+  const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
+  const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);
+  const custom = $derived(scope ? gid in (design.scopes[scope]?.groups ?? {}) : design.custom.has(gid));
+  const parts = $derived((scope ? design.scopes[scope]?.groups[gid] : undefined) ?? design.groups[gid] ?? []);
   let partSel = $state<string | null>(null);
   const part = $derived(parts.find((p) => p.id === partSel) ?? null);
   const T = $derived(design.reveal);
@@ -73,9 +79,53 @@
     ws.update(building.id, (o) => ({ ...o, properties: { ...o.properties, facadeDesign: next } }) as typeof o, { record, save });
   }
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, ...p });
-  function setParts(next: SymPart[], record = true, save = true) {
-    write({ ...raw, style: design.style, groups: { ...(raw.groups ?? {}), [gid]: next } }, record, save);
+  /** Symbole des Geltungsbereichs schreiben (`groups` = neue Gruppen des Bereichs) */
+  function writeGroups(fn: (g: Record<string, SymPart[]>) => Record<string, SymPart[]>, record = true, save = true) {
+    if (!scope) return write({ ...raw, style: design.style, groups: fn({ ...(raw.groups ?? {}) }) }, record, save);
+    const cur = raw.scopes?.[scope] ?? {};
+    write({ ...raw, style: design.style, scopes: { ...(raw.scopes ?? {}), [scope]: { ...cur, groups: fn({ ...(cur.groups ?? {}) }) } } }, record, save);
   }
+  function setParts(next: SymPart[], record = true, save = true) {
+    writeGroups((g) => ({ ...g, [gid]: next }), record, save);
+  }
+  function setWall(v: string) {
+    if (!scope) return patch({ style: design.style, wall: v });
+    const cur = { ...(raw.scopes?.[scope] ?? {}) };
+    if (v) cur.wall = v;
+    else delete cur.wall;
+    write({ ...raw, style: design.style, scopes: { ...(raw.scopes ?? {}), [scope]: cur } });
+  }
+  function resetScope() {
+    if (!scope) return;
+    const sc = { ...(raw.scopes ?? {}) };
+    delete sc[scope];
+    write({ ...raw, scopes: sc });
+    partSel = null;
+  }
+  const TRIM_SIZE_LABEL: Record<TrimKind, string> = { plinth: 'Height', band: 'Height', pilaster: 'Width', cornice: 'Height' };
+  function setTrim(k: TrimKind, v: Trim | null) {
+    const tr = { ...(raw.trims ?? {}) };
+    if (v) tr[k] = v;
+    else delete tr[k];
+    write({ ...raw, style: design.style, trims: tr });
+  }
+  function setShade(on: boolean, p: { sides?: Side[]; add?: ShadeKind | '' } = {}) {
+    if (!on) {
+      const { shade: _drop, ...rest } = raw;
+      return write(rest);
+    }
+    const cur = design.shade ?? { sides: ['S', 'W'] as Side[] };
+    const add = p.add === undefined ? cur.add : p.add || undefined;
+    write({ ...raw, style: design.style, shade: { sides: p.sides ?? cur.sides, ...(add ? { add } : {}) } });
+  }
+  function setNoise(from: 'loud' | 'very_loud' | null) {
+    if (!from) {
+      const { noise: _drop, ...rest } = raw;
+      return write(rest);
+    }
+    write({ ...raw, style: design.style, noise: { from } });
+  }
+  const SIDE_SHORT: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
   function setStyle(id: string) {
     // neuer Stil: eigene Symbole, Wand und Dach verwerfen
     write({ style: id });
@@ -83,7 +133,7 @@
   }
   const SHAPE_LABEL: Record<PartShape, string> = { round: 'Round', ring: 'Ring', roundHole: 'Wall with round cut-out' };
   /** Material eines Bauteils (löst „wie die Wand“ auf) */
-  const pm = (mat: string) => matOf(partMat(mat, design.wall));
+  const pm = (mat: string) => matOf(partMat(mat, wallHere));
   function makeRound() {
     const frame = parts.find((p) => p.name.startsWith('Frame'))?.mat ?? 'frame';
     setParts(roundWindowParts(frame));
@@ -123,16 +173,19 @@
   }
 
   function resetGroup() {
-    const g = { ...(raw.groups ?? {}) };
-    delete g[gid];
-    write({ ...raw, groups: g });
+    writeGroups((g) => {
+      delete g[gid];
+      return g;
+    });
     partSel = null;
   }
   function copyToSiblings() {
     const kind = kindOfGroup(gid);
-    const g = { ...(raw.groups ?? {}) };
-    for (const k of Object.keys(GROUP_LABEL)) if (kindOfGroup(k) === kind) g[k] = parts.map((p) => ({ ...p }));
-    write({ ...raw, style: design.style, groups: g });
+    const src = parts.map((p) => ({ ...p }));
+    writeGroups((g) => {
+      for (const k of Object.keys(GROUP_LABEL)) if (kindOfGroup(k) === kind) g[k] = src.map((p) => ({ ...p }));
+      return g;
+    });
   }
   function editPart(id: string, fn: (p: SymPart) => SymPart, record = true, save = true) {
     setParts(parts.map((p) => (p.id === id ? fn({ ...p }) : p)), record, save);
@@ -300,9 +353,10 @@
           {/if}
         </select>
       </label>
-      <label><span>{t('Wall')}</span>
-        <span class="swsel"><i style:background={matOf(design.wall).color}></i>
-          <select class="in" value={design.wall} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, wall: e.currentTarget.value })}>
+      <label><span>{scope ? `${t('Wall')} · ${t(SCOPE_LABEL[scope])}` : t('Wall')}</span>
+        <span class="swsel"><i style:background={matOf(wallHere).color}></i>
+          <select class="in" value={scope ? (design.scopes[scope]?.wall ?? '') : design.wall} disabled={ws.readOnly} onchange={(e) => setWall(e.currentTarget.value)}>
+            {#if scope}<option value="">{t('Like the building')}</option>{/if}
             {#each WALL_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
           </select></span>
       </label>
@@ -342,6 +396,56 @@
       </div>
     {/if}
 
+    <!-- Fassadenordnung: Geltungsbereich, Gliederung der Wand, Sonnenschutz nach Seite -->
+    <nav class="scopes" aria-label={t('Applies to')}>
+      <span>{t('Applies to')}</span>
+      <button type="button" class:on={!scope} onclick={() => { scopeSel = null; partSel = null; }}>{t('Whole building')}</button>
+      {#each SCOPES as sc (sc)}
+        <button type="button" class:on={scope === sc} class:has={scopeHas(sc)} disabled={scopeOff(sc) && !scopeHas(sc)} title={scopeOff(sc) ? t('No street edge on the site yet.') : undefined} onclick={() => { scopeSel = sc; partSel = null; }}>{t(SCOPE_LABEL[sc])}</button>
+      {/each}
+      {#if scope && scopeHas(scope) && !ws.readOnly}<button type="button" class="link" onclick={resetScope}>{t('Reset')}</button>{/if}
+    </nav>
+    <details class="order">
+      <summary>{t('Wall articulation and sun protection')}{#if Object.keys(design.trims).length || design.shade || design.noise}<small> · {Object.keys(design.trims).length + (design.shade ? 1 : 0) + (design.noise ? 1 : 0)}</small>{/if}</summary>
+      <div class="trims">
+        {#each TRIM_KINDS as k (k)}
+          {@const tr = design.trims[k]}
+          <label class="tk"><input type="checkbox" checked={!!tr} disabled={ws.readOnly} onchange={(e) => setTrim(k, e.currentTarget.checked ? { ...TRIM_DEFAULT[k] } : null)} /> {t(TRIM_LABEL[k])}</label>
+          {#if tr}
+            <span class="swsel"><i style:background={matOf(tr.mat).color}></i>
+              <select class="in" value={tr.mat} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, mat: e.currentTarget.value })} aria-label={t('Material')}>
+                {#each FACADE_MATS.filter((m) => m.look === 'opaque' && !m.id.startsWith('roof_') && m.id !== 'recess') as m (m.id)}<option value={m.id}>{t(m.label)}</option>{/each}
+              </select></span>
+            <span class="unit">{t(TRIM_SIZE_LABEL[k])} <input class="in" type="number" min="5" step="5" value={cm(tr.size)} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, size: Number(e.currentTarget.value) / 100 })} />cm</span>
+            <span class="unit">{t('Projection')} <input class="in" type="number" min="1" step="1" value={cm(tr.out)} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, out: Number(e.currentTarget.value) / 100 })} />cm</span>
+          {:else}<span></span><span></span><span></span>{/if}
+        {/each}
+      </div>
+      <div class="shade">
+        <label class="tk"><input type="checkbox" checked={!!design.shade} disabled={ws.readOnly} onchange={(e) => setShade(e.currentTarget.checked)} /> {t('Sun protection only on')}</label>
+        {#if design.shade}
+          {@const sh = design.shade}
+          {#each SIDES as sd (sd)}
+            <label><input type="checkbox" checked={sh.sides.includes(sd)} disabled={ws.readOnly} onchange={(e) => setShade(true, { sides: SIDES.filter((x) => (x === sd ? e.currentTarget.checked : sh.sides.includes(x))) })} /> {t(SIDE_SHORT[sd])}</label>
+          {/each}
+          <select class="in add" value={sh.add ?? ''} disabled={ws.readOnly} onchange={(e) => setShade(true, { add: e.currentTarget.value as ShadeKind | '' })} aria-label={t('Sun protection')}>
+            <option value="">{t('As drawn in the symbol')}</option>
+            {#each SHADE_KINDS as sk (sk)}<option value={sk}>{t(SHADE_LABEL[sk])}</option>{/each}
+          </select>
+        {/if}
+      </div>
+      <div class="shade">
+        <label class="tk"><input type="checkbox" checked={!!design.noise} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.checked ? 'loud' : null)} /> {t('Sound-control glazing on facades from')}</label>
+        {#if design.noise}
+          <select class="in add" value={design.noise.from} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.value as 'loud' | 'very_loud')} aria-label={t('Noise class')}>
+            <option value="loud">{t('loud (noise level range IV)')}</option>
+            <option value="very_loud">{t('very loud (noise level range V and above)')}</option>
+          </select>
+          {#if !fctx?.hasNoise}<small class="note">{t('No noise data for this building yet.')}</small>{/if}
+        {/if}
+      </div>
+    </details>
+
     {#if !groups.length}
       <p class="empty">{building.detailing.type === 'detailed' ? t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.') : t('This building has no floor plans: wall, roof and parapet apply, window types appear once it has sections with floor plans.')}</p>
     {:else}
@@ -349,7 +453,7 @@
         {#each groups as g (g.id)}
           <button type="button" class:on={g.id === gid} onclick={() => { groupSel = g.id; formatIdx = 0; partSel = null; }}>
             <b>{t(GROUP_LABEL[g.id]!)}</b>
-            <small>{g.count}× · {g.formats.length === 1 ? `${num(g.formats[0]!.w)} × ${num(g.formats[0]!.h)} m` : t('{n} formats', { n: g.formats.length })}{design.custom.has(g.id) ? ` · ${t('edited')}` : ''}</small>
+            <small>{g.count}× · {g.formats.length === 1 ? `${num(g.formats[0]!.w)} × ${num(g.formats[0]!.h)} m` : t('{n} formats', { n: g.formats.length })}{(scope ? g.id in (design.scopes[scope]?.groups ?? {}) : design.custom.has(g.id)) ? ` · ${t('edited')}` : ''}</small>
           </button>
         {/each}
       </nav>
@@ -367,20 +471,20 @@
           <!-- Front -->
           <text class="vl" x={geo.fx} y={geo.fy - 8}>{t('Front view')}</text>
           <rect class="frame" x={geo.fx} y={geo.fy} width={geo.fw} height={geo.fh} />
-          <rect class="wallfill" x={geo.fx} y={geo.fy} width={geo.fw} height={geo.fh} fill={matOf(design.wall).color} />
+          <rect class="wallfill" x={geo.fx} y={geo.fy} width={geo.fw} height={geo.fh} fill={matOf(wallHere).color} />
           <rect class="hole" x={X(0)} y={Z(size.H)} width={size.W * geo.s} height={size.H * geo.s} />
           <!-- Seite: Rohbau links, Wandschicht, außen rechts -->
           <text class="vl" x={geo.sx} y={geo.fy - 8}>{t('Side view')}</text>
           <rect class="frame" x={geo.sx} y={geo.fy} width={geo.dw} height={geo.fh} />
           <rect class="struct" x={geo.sx} y={geo.fy} width={SY(0) - geo.sx} height={geo.fh} />
-          <rect class="wallfill" x={SY(0)} y={geo.fy} width={T * geo.s} height={Z(size.H) - geo.fy} fill={matOf(design.wall).color} />
-          <rect class="wallfill" x={SY(0)} y={Z(0)} width={T * geo.s} height={geo.fy + geo.fh - Z(0)} fill={matOf(design.wall).color} />
+          <rect class="wallfill" x={SY(0)} y={geo.fy} width={T * geo.s} height={Z(size.H) - geo.fy} fill={matOf(wallHere).color} />
+          <rect class="wallfill" x={SY(0)} y={Z(0)} width={T * geo.s} height={geo.fy + geo.fh - Z(0)} fill={matOf(wallHere).color} />
           <!-- Draufsicht: Rohbau oben, außen unten -->
           <text class="vl" x={geo.tx} y={geo.ty - 8}>{t('Top view')}</text>
           <rect class="frame" x={geo.tx} y={geo.ty} width={geo.fw} height={geo.dw} />
           <rect class="struct" x={geo.tx} y={geo.ty} width={geo.fw} height={TY(0) - geo.ty} />
-          <rect class="wallfill" x={geo.tx} y={TY(0)} width={XT(0) - geo.tx} height={T * geo.s} fill={matOf(design.wall).color} />
-          <rect class="wallfill" x={XT(size.W)} y={TY(0)} width={geo.tx + geo.fw - XT(size.W)} height={T * geo.s} fill={matOf(design.wall).color} />
+          <rect class="wallfill" x={geo.tx} y={TY(0)} width={XT(0) - geo.tx} height={T * geo.s} fill={matOf(wallHere).color} />
+          <rect class="wallfill" x={XT(size.W)} y={TY(0)} width={geo.tx + geo.fw - XT(size.W)} height={T * geo.s} fill={matOf(wallHere).color} />
 
           {#each boxes as b, i (b.part.id + ':' + i)}
             {@const sel = b.part.id === partSel}
@@ -492,7 +596,7 @@
         <footer>
           <Button size="small" onclick={makeRound} disabled={kindOfGroup(gid) !== 'window' && kindOfGroup(gid) !== 'stair'}>{t('Round window')}</Button>
           <Button size="small" onclick={copyToSiblings} disabled={!gid.includes(':')}>{t('Apply to all widths')}</Button>
-          <Button size="small" onclick={resetGroup} disabled={!design.custom.has(gid)}>{t('Reset to style')}</Button>
+          <Button size="small" onclick={resetGroup} disabled={!custom}>{scope ? t('Reset to building') : t('Reset to style')}</Button>
         </footer>
       {/if}
     {/if}
@@ -518,7 +622,8 @@
     box-shadow: 0 8px 28px rgb(22 51 45 / 0.14);
     color: var(--grey-700, #16332d);
     font-size: 13px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   header { display: flex; align-items: center; gap: 10px; }
   h2 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -569,6 +674,22 @@
   .formats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-500, #4e645e); }
   .formats button { padding: 2px 7px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #16332d); cursor: pointer; }
   .formats button.on { background: var(--green-100, #e4f0eb); border-color: var(--green-300, #90c4b0); }
+  .scopes, .order, .row, .tools, header, .formats { flex: none; }
+  .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-500, #4e645e); }
+  .scopes button:not(.link) { padding: 2px 8px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #16332d); cursor: pointer; }
+  .scopes button.has { border-color: var(--blue-300, #c8aefa); }
+  .scopes button.has::after { content: ' •'; color: var(--blue-400, #744dbe); }
+  .scopes button.on { background: var(--blue-100, #f0e9ff); border-color: var(--blue-300, #c8aefa); }
+  .order { font-size: 12px; }
+  .order summary { cursor: pointer; font-weight: 600; }
+  .order summary small { font-weight: 400; color: var(--grey-500, #4e645e); }
+  .trims { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; align-items: center; gap: 4px 10px; padding-top: 6px; }
+  .tk { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .shade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 6px; }
+  .shade label { display: flex; align-items: center; gap: 4px; }
+  .in.add { width: 170px; }
+  .scopes button:disabled { opacity: 0.45; cursor: default; }
+  .note { color: var(--grey-500, #4e645e); }
   .canvas { flex: 3 1 300px; min-height: 240px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--grey-50, #f8faf9); overflow: hidden; }
   svg { display: block; touch-action: none; user-select: none; }
   .vl { font-size: 10.5px; fill: var(--grey-400, #8a9a94); }

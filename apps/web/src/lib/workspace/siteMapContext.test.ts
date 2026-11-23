@@ -71,14 +71,16 @@ describe('Ebene „Gelände und Wasser“', () => {
 });
 
 describe('Ebene „Planungsrecht“', () => {
-  it('Kartenbild der Planungsebene als Maske, beschnitten, mit Quelle – ohne Schraffurhinweis', () => {
+  it('Kartenbild der Planungsebene in den Farben des Dienstes, beschnitten, mit Quelle – ohne Schraffurhinweis', () => {
     siteMap.projectId = 'p1';
     siteMapContext.planning = {
       [`p1|${key}`]: [{ id: 'l1', name: 'Bebauungspläne', attribution: 'Stadt Dresden', rect: { x0: -500, y0: -500, x1: 500, y1: 500 }, href: 'data:image/png;base64,AAAA' }]
     };
     const html = draw();
     expect(html).toContain('class="plan-raster"');
-    expect(html).toMatch(/<mask id="[^"]+-pm0"/);
+    // als Bild, nicht mehr als graue Maske (23.11.2026: die Flächen waren kaum zu sehen)
+    expect(html).toMatch(/<image[^>]*href="data:image\/png;base64,AAAA"[^>]*class="plan-raster"|<image[^>]*class="plan-raster"[^>]*href="data:image\/png;base64,AAAA"/);
+    expect(html).not.toContain('<mask');
     // innerhalb der beschnittenen Gruppe der Ebene
     expect(html).toMatch(/<g clip-path="url\(#[^)]+-clip\)">(?:(?!<\/g>)[\s\S])*class="plan-raster"/);
     const s = text(html);
