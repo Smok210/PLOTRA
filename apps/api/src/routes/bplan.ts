@@ -28,7 +28,8 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { createLimiter } from '../lib/rateLimit.js';
-import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
+import { downloadPlan, planDocumentsAt, setPlanDraftSearch, type PlanDocument } from '../lib/site/bplanFetch.js';
+import { claudeDraftSearch } from '../lib/site/bplanSearch.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
 import { detectWindows, type BuildingWindow } from '../lib/site/bplanWindows.js';
@@ -337,6 +338,8 @@ export function bplanRouter(ctx: Ctx): Router {
 
   /* ---------------- Stufe 2: Plan vom Amt holen ---------------- */
 
+  // Entwürfe ohne Verzeichnis (Dresden) sucht Claude im Web – nur mit Schlüssel und nur im Netzbetrieb
+  setPlanDraftSearch(ctx.cfg.anthropicApiKey && !ctx.cfg.offlineLayers ? claudeDraftSearch({ apiKey: ctx.cfg.anthropicApiKey, model: ctx.cfg.bplanModel }) : null);
   const planSource = (): PlanSource | null => planSourceOverride ?? (ctx.cfg.offlineLayers ? null : { documents: (at) => planDocumentsAt(at), download: (url) => downloadPlan(url) });
   const scenarioOf = (sc: unknown): string | null => (typeof sc === 'string' && /^[\w-]{1,64}$/.test(sc) ? sc : null);
 

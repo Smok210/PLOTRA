@@ -4,6 +4,7 @@
 // nie vom Browser, und nur von den beim Anbieter genannten Rechnern.
 import { _utm } from '../canopyTrees.js';
 import { toUtm33 } from '../lod2.js';
+import type { DraftSearch } from './bplanSearch.js';
 import type { LonLat } from './types.js';
 
 export interface PlanDocument {
@@ -261,6 +262,132 @@ const older = (text: string): 'bplan' | 'older' => (/bau(flucht|linien)|fluchtli
  * Nutzungsbedingungen des Themenstadtplans: gewerbliche Nutzung einzelner Inhalte nach Absprache mit dem Geoservice der
  * Stadt – der Nutzer hat am 22.11.2026 entschieden, trotzdem anzubinden.
  */
+/* Dresden, Pläne im Verfahren (Dok. 75 §20): Der Themenstadtplan führt dazu keine Unterlagen. Zwei Wege:
+ * 1. Laufende Beteiligungen stehen im Beteiligungsportal Sachsen. Die Verfahrensseite nennt die Gegenstände (Rechtsplan,
+ *    textliche Festsetzungen, Begründung); die PDF-Adresse je Gegenstand kommt erst über den Formularabruf der Seite
+ *    (derselbe Lesezugriff wie beim Klick in der Anwendung, mit der Sitzung der eben geladenen Seite).
+ * 2. Abgeschlossene Beteiligungen liegen offen unter dresden.de/media/pdf/stadtplanung/offenlagen/, ohne Verzeichnis.
+ *    Dafür sucht Claude im Web (setPlanDraftSearch); angenommen werden nur Dateien dieses Ordners mit der Plannummer im Namen.
+ */
+const SN_PORTAL = 'https://buergerbeteiligung.sachsen.de';
+const DD_OFFENLAGEN = '/media/pdf/stadtplanung/offenlagen/';
+const DRAFT_SKIP = /begr(ü|ue|u)nd|umweltbericht|gutachten|pr(ä|ae)si|amtsblatt|bekanntmachung|vorlage|erkl(ä|ae)rung|\bgop\b|gr(ü|ue)nordnung|artenschutz|schall|l(ä|ae)rm|verkehr|baugrund|protokoll|niederschrift|abw(ä|ae)gung/i;
+const DRAFT_PLAN = /rechtsplan|planzeichnung|planteil|zeichnung|festsetz|textteil|vorhabenplan|vorhaben-?\s?und-?\s?erschl|[_-]plan[_.-]|blatt/i;
+const DRAFT_KEEP_MS = 6 * 3600_000;
+type Draft = { url: string; label: string; ref: string };
+const ddDrafts = new Map<string, { at: number; docs: Draft[] }>();
+let ddTopics: { at: number; list: Promise<{ title: string; href: string }[]> } | undefined;
+let draftSearch: DraftSearch | null = null;
+/** Websuche für Entwürfe ohne Verzeichnis einhängen (oder mit null abschalten) */
+export const setPlanDraftSearch = (fn: DraftSearch | null): void => {
+  draftSearch = fn;
+};
+/** Plannummer als Muster: „129.3“ auch als „129_3“, „85z“ auch als „85 z“ oder „85-z“ */
+const noPattern = (key: string): string => key.replace(/[.]/g, '[ ._-]?').replace(/(\d)([a-z])/gi, '$1[ _-]?$2');
+
+async function ddPortalDrafts(fetch: Fetch, key: string, timeoutMs: number): Promise<Draft[]> {
+  if (!ddTopics || Date.now() - ddTopics.at > DRAFT_KEEP_MS) {
+    const list = getText(fetch, `${SN_PORTAL}/portal/dresden/beteiligung/themen`, timeoutMs).then((html) => {
+      const raw = /markerData\s*=\s*(\[[\s\S]*?\]);/.exec(html)?.[1];
+      const rows = raw ? (JSON.parse(raw) as { kategorie?: unknown; href?: unknown }[]) : [];
+      return rows.flatMap((r) => (typeof r.kategorie === 'string' && typeof r.href === 'string' && /^\/portal\/dresden\/beteiligung\/themen\/\d+$/.test(r.href) ? [{ title: unxml(r.kategorie), href: r.href }] : []));
+    });
+    list.catch(() => (ddTopics = undefined));
+    ddTopics = { at: Date.now(), list };
+  }
+  const titled = new RegExp(`^(?:vorhabenbezogener\\s+)?bebauungsplan\\s+(?:nr\\.?\\s*)?${noPattern(key)}(?![\\w.])`, 'i');
+  const topic = (await ddTopics.list).find((t) => titled.test(t.title));
+  if (!topic) return [];
+  const res = await fetch(SN_PORTAL + topic.href, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`plan service answered ${res.status}`);
+  const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const page = await res.text();
+  const state = /name="jakarta\.faces\.ViewState"[^>]*value="([^"]*)"/.exec(page)?.[1];
+  if (!state) return [];
+  const items = [...page.matchAll(/<a id="(gegenstaende:repeat:\d+:gegenstand)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ id: m[1]!, label: unxml(m[2]!.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ') })).filter((i) => i.label && !DRAFT_SKIP.test(i.label));
+  const out: Draft[] = [];
+  for (const item of items.slice(0, 4)) {
+    const body = new URLSearchParams({ 'jakarta.faces.partial.ajax': 'true', 'jakarta.faces.source': item.id, 'jakarta.faces.partial.execute': '@all', 'jakarta.faces.partial.render': 'gegenstandUndInfoUpdate contentPanelGroup', [item.id]: item.id, tabForm: 'tabForm', 'jakarta.faces.ViewState': unxml(state) });
+    const part = await fetch(SN_PORTAL + topic.href, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'faces-request': 'partial/ajax', 'x-requested-with': 'XMLHttpRequest', cookie }, body: body.toString(), signal: AbortSignal.timeout(timeoutMs) });
+    if (!part.ok) continue;
+    const files = new Set([...(await part.text()).matchAll(/\/portal\/download\/resources\/beteiligung\/\d+\/gegenstand\/(\d+)\/datei\/[^"'<>\s]+?\.pdf/gi)].map((m) => `${m[1]} ${unxml(m[0])}`));
+    [...files].slice(0, 3).forEach((f, i) => out.push({ url: SN_PORTAL + f.slice(f.indexOf(' ') + 1), label: `${item.label}${files.size > 1 ? ` (${i + 1})` : ''}`, ref: `e${f.slice(0, f.indexOf(' '))}${i ? `-${i}` : ''}` }));
+  }
+  return out;
+}
+
+/** Namensteile, unter denen Dresden neben der Begründung die Planzeichnung und die Festsetzungen ablegt (beobachtet, nicht amtlich) */
+const DD_SIBLINGS = ['Planzeichnung', 'Planzeichnung-neu', 'Rechtsplan', 'Rechtsplan-neu', 'Rechtsplan_Blatt-1', 'Rechtsplan_Blatt-2', 'Textliche-Festsetzungen', 'Textliche_Festsetzungen'];
+/** Gibt es die Datei als PDF? (nur die ersten Bytes) */
+const isPdfAt = async (fetch: Fetch, url: string, timeoutMs: number): Promise<boolean> => {
+  try {
+    const res = await fetch(url, { headers: { range: 'bytes=0-7' }, signal: AbortSignal.timeout(timeoutMs) });
+    return res.ok && Buffer.from(await res.arrayBuffer()).subarray(0, 5).toString('latin1') === '%PDF-';
+  } catch {
+    return false;
+  }
+};
+
+async function ddSearchDrafts(fetch: Fetch, key: string, name: string, kind: string, timeoutMs: number): Promise<Draft[]> {
+  if (!draftSearch) return [];
+  const hits = await draftSearch({ number: key, name, kind, domains: ['dresden.de'], folder: `dresden.de${DD_OFFENLAGEN}` }, AbortSignal.timeout(timeoutMs));
+  const numbered = new RegExp(`(^|[^0-9])${noPattern(key)}([^0-9]|$)`, 'i');
+  const plans: Draft[] = [];
+  const reasons: Draft[] = [];
+  const seen = new Set<string>();
+  for (const h of hits) {
+    let u: URL;
+    try {
+      u = new URL(h.url);
+    } catch {
+      continue;
+    }
+    const file = decodeURIComponent(u.pathname.slice(u.pathname.lastIndexOf('/') + 1));
+    if (!/^(www\.)?dresden\.de$/.test(u.hostname) || !u.pathname.startsWith(DD_OFFENLAGEN) || !/\.pdf$/i.test(file) || !numbered.test(file) || seen.has(file)) continue;
+    seen.add(file);
+    const draft = { url: `https://www.dresden.de${u.pathname}`, label: file.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60) };
+    // Stellungnahmen und Gutachten tragen ebenfalls die Plannummer: nur Dateien, die sich als Plan oder Festsetzungen ausweisen
+    if (DRAFT_PLAN.test(file) && !DRAFT_SKIP.test(file)) plans.push({ ...draft, ref: `w${plans.length}` });
+    else if (/begr(ü|ue|u)nd/i.test(file) && !/anlage|gutachten/i.test(file)) reasons.push({ ...draft, label: `Begründung (${draft.label})`.slice(0, 70), ref: 'wb' });
+  }
+  // Große Planzeichnungen findet die Suche nicht immer; dann hilft die Begründung des Entwurfs beim Lesen der geplanten Werte
+  if (plans.length) return plans.slice(0, 4);
+  const reason = reasons.sort((x, y) => Number(/entwurf/i.test(y.label)) - Number(/entwurf/i.test(x.label)))[0];
+  if (!reason) return [];
+  // Die Planzeichnung liegt meist neben der Begründung, mit demselben Namensanfang: bekannte Endungen durchprobieren
+  const stem = /^(.*?)Begr(?:ue|%C3%BC|u)ndung[^/]*\.pdf$/i.exec(reason.url)?.[1];
+  if (stem) {
+    const found = (await Promise.all(DD_SIBLINGS.map(async (n) => ((await isPdfAt(fetch, `${stem}${n}.pdf`, Math.min(timeoutMs, 10_000))) ? n : null)))).filter((n): n is string => !!n);
+    found.slice(0, 3).forEach((n, i) => plans.push({ url: `${stem}${n}.pdf`, label: n.replace(/[_-]+/g, ' '), ref: `w${i}` }));
+  }
+  return [...plans, reason];
+}
+
+/** Entwürfe eines Plans im Verfahren: erst das Beteiligungsportal, sonst die Websuche; das Ergebnis wird sechs Stunden gehalten */
+async function ddDraftDocs(fetch: Fetch, key: string, name: string, kind: string, timeoutMs: number): Promise<Draft[]> {
+  const hit = ddDrafts.get(key);
+  if (hit && Date.now() - hit.at < DRAFT_KEEP_MS) return hit.docs;
+  let docs: Draft[] = [];
+  let failed = false;
+  try {
+    docs = await ddPortalDrafts(fetch, key, timeoutMs);
+  } catch {
+    failed = true;
+  }
+  if (!docs.length) {
+    try {
+      // die Suche braucht länger als ein Dienstabruf
+      docs = await ddSearchDrafts(fetch, key, name, kind, Math.max(timeoutMs, 45_000));
+    } catch (err) {
+      failed = true;
+      console.warn(`[bplan-search] Plan ${key}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  // ein Ausfall wird nicht gemerkt, ein leeres Ergebnis schon (sonst sucht jeder Aufruf erneut)
+  if (docs.length || !failed) ddDrafts.set(key, { at: Date.now(), docs });
+  return docs;
+}
+
 const DD_DETAIL = 'https://stadtplan.dresden.de/project/cm3/Detail/PLANEN_BAUEN/detail_planen.aspx';
 const DD_WFS = 'https://kommisdd.dresden.de/net3/public/ogc.ashx?NodeId=486&Service=WFS&Request=GetFeature&Version=2.0.0';
 /** WFS-Ebene und zugehörige Ebene des Themenstadtplans */
@@ -271,14 +398,14 @@ const DD_LAYERS = [
 const dresden: PlanProvider = {
   id: 'dd',
   bounds: [13.57, 50.97, 13.97, 51.18],
-  hosts: ['stadtplan.dresden.de'],
+  hosts: ['stadtplan.dresden.de', 'buergerbeteiligung.sachsen.de', 'www.dresden.de'],
   accepts: (u) => u.pathname === '/getimage/image.ashx' && /^\d{1,12}$/.test(u.searchParams.get('id') ?? '') && /^[0-9A-F]{16,64}$/.test(u.searchParams.get('k') ?? ''),
   async documentsAt(at, fetch, timeoutMs) {
     const [x, y] = toUtm33(at[0], at[1]);
     const box = `${(x - 1.5).toFixed(1)},${(y - 1.5).toFixed(1)},${(x + 1.5).toFixed(1)},${(y + 1.5).toFixed(1)},urn:ogc:def:crs:EPSG::25833`;
     const answers = await Promise.allSettled(DD_LAYERS.map((l) => getText(fetch, `${DD_WFS}&TypeNames=cls:${l.type}&Count=20&BBOX=${box}`, timeoutMs)));
     if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
-    const plans: { key: string; layer: string; plan: string; date?: string; inForce: boolean }[] = [];
+    const plans: { key: string; layer: string; plan: string; date?: string; inForce: boolean; title: string; kind: string }[] = [];
     answers.forEach((a, i) => {
       if (a.status !== 'fulfilled') return;
       const l = DD_LAYERS[i]!;
@@ -290,7 +417,7 @@ const dresden: PlanProvider = {
         const inForce = /^in kraft/i.test(stand);
         const art = field('verf_art');
         const tag = `${art && !/^bebauungsplan$/i.test(art) ? `${art} ` : ''}${key}${inForce ? '' : `, im Verfahren: ${stand.slice(0, 40)}`}`;
-        plans.push({ key, layer: l.layer, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${tag})`, date: inForce ? day(field('ab_dat')) : undefined, inForce });
+        plans.push({ key, layer: l.layer, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${tag})`, date: inForce ? day(field('ab_dat')) : undefined, inForce, title: [field('name1'), field('name2')].filter(Boolean).join(' – '), kind: /^v[be]-plan$/i.test(art) ? 'vorhabenbezogenen Bebauungsplan' : 'Bebauungsplan' });
       }
     });
     const out: PlanDocument[] = [];
@@ -330,6 +457,11 @@ const dresden: PlanProvider = {
         if (taken.has(id)) id = `${id}-${a[2]}`;
         taken.add(id);
         out.push({ ...base, id, name, part, url });
+      }
+      // Plan im Verfahren ohne Unterlage im Themenstadtplan: Entwurf aus dem Beteiligungsportal oder aus der Websuche
+      if (!p.inForce && !taken.size) {
+        const drafts = await ddDraftDocs(fetch, p.key, p.title, p.kind, timeoutMs);
+        for (const d of drafts) out.push({ ...base, id: `dd:${p.key}:${d.ref}`, name: `${p.title.slice(0, 70)} (${p.key}) – Entwurf: ${d.label}`.slice(0, 150), part: /textlich|textteil|begr(ü|ue|u)nd/i.test(d.label) && !/zeichn/i.test(d.label) ? 'text' : 'drawing', source: d.ref.startsWith('w') ? 'dresden.de, Offenlagen (über Websuche gefunden)' : 'Beteiligungsportal Sachsen', url: d.url });
       }
     }
     return out;
@@ -1287,6 +1419,8 @@ export function allowedPlanUrl(link: string, providers: readonly PlanProvider[] 
 export const clearPlanCache = (): void => {
   diplanSeen.clear();
   heSlow.clear();
+  ddDrafts.clear();
+  ddTopics = undefined;
 };
 
 /** Unterlagen am Punkt aus allen Diensten des Gebiets; leer außerhalb der abgedeckten Gebiete. Fällt ein Dienst aus, zählen die übrigen. */
