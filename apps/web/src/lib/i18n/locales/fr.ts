@@ -4285,5 +4285,12 @@ const dict: Record<string, string> = {
   "Low surroundings, about {h} m high": "Environnement bas, env. {h} m de haut",
   "Tall surroundings, about {h} m high": "Environnement haut, env. {h} m de haut",
   "Mixed surroundings, about {h} m high": "Environnement mixte, env. {h} m de haut",
+  "All styles": "Tous les styles",
+  "Hide styles": "Masquer les styles",
+  "Current style": "Style choisi",
+  "Set apart": "Distinguer",
+  "Changed from the style": "Modifié par rapport au style",
+  "Back to the style": "Revenir au style",
+  "Add blinds to the east, south and west": "Ajouter des stores à l’est, au sud et à l’ouest",
 };
 export default dict;
