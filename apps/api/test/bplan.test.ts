@@ -114,7 +114,7 @@ describe('Bebauungsplan-Steckbrief', () => {
 /* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
 /* ------------------------------------------------------------------ */
 import { afterEach } from 'vitest';
-import { allowedPlanUrl, downloadPlan, inGeometry, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
+import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, planDocumentsAt } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
 import { setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
@@ -186,7 +186,7 @@ describe('Plan vom Amt: Hamburg', () => {
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([9.95, 53.625], fake);
     expect(docs.map((d) => [d.id, d.kind, d.date])).toEqual([['Niendorf17', 'bplan', '18.03.1964'], ['BSNiendorf', 'older', '31.05.1960']]);
-    expect(await planDocumentsAt([13.74, 51.05], fake)).toEqual([]);
+    expect(await planDocumentsAt([11.63, 52.13], fake)).toEqual([]); // Magdeburg: kein Dienst mit Unterlagen
     expect(calls).toBe(1);
   });
 });
@@ -242,7 +242,7 @@ describe('Plan vom Amt: DiPlanPortal (München)', () => {
     let calls = 0;
     const down = (async () => (calls++, new Response('', { status: 503 }))) as unknown as typeof fetch;
     await expect(planDocumentsAt([11.5725, 48.1355], down)).rejects.toThrow();
-    expect(await planDocumentsAt([6.96, 50.94], down)).toEqual([]);
+    expect(await planDocumentsAt([11.63, 52.13], down)).toEqual([]); // Magdeburg: kein Dienst mit Unterlagen
     expect(calls).toBe(1);
   });
 });
@@ -311,6 +311,107 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(fr.map((d) => [d.id, d.part, d.kind])).toEqual([['fr:1-037:plan', 'drawing', 'bplan'], ['fr:1-037:text', 'text', 'bplan'], ['fr:1-001:plan', 'drawing', 'older']]);
     const hro = await planDocumentsAt([12.02045, 54.16768], answer({ features: [{ properties: { nummer: '01.GOLF.145_1', bezeichnung: 'Golfplatz, 1. Änderung', inkrafttretensdatum: '2006-11-29', downloads: 'https://bauleitplaene-mv.de/download/QBP_145.pdf;https://bauleitplaene-mv.de/download/01_GOLF_145_1AE-begr-355371.pdf' } }, { properties: { nummer: '01.GOLF.145_2', bezeichnung: 'nur Begründung', inkrafttretensdatum: '2012-12-12', downloads: 'https://bauleitplaene-mv.de/download/01_GOLF_145_2AE-begr-831673.pdf' } }] }));
     expect(hro.map((d) => [d.id, d.name, d.date])).toEqual([['hro:01.GOLF.145_1:0', '01.GOLF.145_1 Golfplatz, 1. Änderung', '29.11.2006']]);
+  });
+
+  it('NRW: nur Bebauungspläne in Kraft mit direktem PDF bei der Gemeinde', async () => {
+    const base = { 'planTypeName.code': 1000, 'processStepGeneral.code': 4000, kommune: 'Köln', gkz: '05315000' };
+    let asked = '';
+    const fake = (async (url: string) => {
+      if (!url.includes('ogc-api.nrw.de')) return new Response('<html>ohne Verweise</html>');
+      asked = url;
+      return new Response(
+        JSON.stringify({
+          features: [
+            { properties: { ...base, nr: '67452.14.000.00', officialTitle: 'Groß St. Martin', validFrom: '2005-07-20', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/bplan-public/67452.14.000.00.pdf' } },
+            { properties: { ...base, kommune: 'Nottuln', gkz: '05558036', nr: '12', officialTitle: 'Seite des Dienstleisters', validFrom: '2001-01-01', officialDocument: 'https://www.o-sp.de/nottuln/plan?pid=74181' } },
+            { properties: { ...base, 'processStepGeneral.code': 2000, nr: '9', officialTitle: 'Im Verfahren', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/bplan-public/9.pdf' } },
+            { properties: { ...base, 'planTypeName.code': 2000, nr: 'F1', officialTitle: 'Flächennutzungsplan', officialDocument: 'https://geoportal.stadt-koeln.de/pdf/f1.pdf' } },
+          ],
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([6.9603, 50.9375], fake);
+    expect(asked).toContain('ogc-api.nrw.de');
+    expect(asked).toContain('planTypeName.code=1000&processStepGeneral.code=4000');
+    expect(docs.map((d) => [d.id, d.name, d.date, d.attribution])).toEqual([['nw:05315000:67452.14.000.00', 'Köln – 67452.14.000.00 Groß St. Martin', '20.07.2005', 'Köln, Bauleitplanung NRW']]);
+  });
+
+  it('Seiten mit Verweisen: Zeichnung vor Text, ohne Begründung, Entwürfe und Datenformate', () => {
+    const html = `<a class='download' href='/download/bochum/184084'>Begründung</a> <a href='/download/bochum/184083'>Bebauungsplan Nr. 576 bIa</a>
+      <a href="/download/bochum/314089">Textliche  <b>Festsetzungen</b></a> <a href='/download/bochum/385798'>Plan im Xplan-Format</a> <a href='/download/bochum/9'>Planentwurf</a>
+      <a href='https://example.org/download/bochum/1'>fremd</a> <a href='/download/bochum/184083'>doppelt</a> <a href='/bochum/plan?pid=1'>Seite</a>`;
+    const keep = (u: URL) => u.hostname === 'www.o-sp.de' && /^\/download\/[\w-]+\/\d+$/.test(u.pathname);
+    expect(pageLinks(html, 'https://www.o-sp.de/bochum/plan?pid=33624', keep)).toEqual([
+      { url: 'https://www.o-sp.de/download/bochum/184083', label: 'Bebauungsplan Nr. 576 bIa', part: 'drawing' },
+      { url: 'https://www.o-sp.de/download/bochum/314089', label: 'Textliche Festsetzungen', part: 'text' },
+    ]);
+  });
+
+  it('NRW: Seite des Dienstleisters wird gelesen; Essen und Aachen ohne „.pdf“ am Ende gelten', async () => {
+    const base = { 'planTypeName.code': 1000, 'processStepGeneral.code': 4000 };
+    const fake = (async (url: string) => {
+      if (url.includes('ogc-api.nrw.de'))
+        return new Response(
+          JSON.stringify({
+            features: [
+              { properties: { ...base, kommune: 'Stadt Bochum', gkz: '05911000', nr: '_33624', officialTitle: '576 bI', validFrom: '1990-11-14', officialDocument: 'https://www.o-sp.de/bochum/plan?pid=33624' } },
+              { properties: { ...base, kommune: 'Alsdorf', gkz: '05334004', nr: '205', officialTitle: 'Wasserturm', validFrom: '1997-12-19', officialDocument: 'https://geoportal.staedteregion-aachen.de/BPlan?bplan=bp_al_205_00' } },
+              { properties: { ...base, kommune: 'Fremd', gkz: '05000000', nr: '1', officialTitle: 'Seite woanders', officialDocument: 'https://example.org/plan?pid=1' } },
+            ],
+          }),
+        );
+      expect(url).toBe('https://www.o-sp.de/bochum/plan?pid=33624');
+      return new Response("<a href='/download/bochum/184083'>Bebauungsplan Nr. 576bI</a><a href='/download/bochum/184084'>Begründung</a>");
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([7.216, 51.482], fake);
+    expect(docs.map((d) => [d.id, d.name, d.url])).toEqual([
+      ['nw:05334004:205', 'Alsdorf – 205 Wasserturm', 'https://geoportal.staedteregion-aachen.de/BPlan?bplan=bp_al_205_00'],
+      ['nw:05911000:_33624:0', 'Stadt Bochum – 33624 576 bI – Bebauungsplan Nr. 576bI', 'https://www.o-sp.de/download/bochum/184083'],
+    ]);
+    expect(allowedPlanUrl('https://www.o-sp.de/download/bochum/184083')).toBe(true);
+    expect(allowedPlanUrl('https://www.o-sp.de/bochum/plan?pid=33624')).toBe(false);
+    expect(allowedPlanUrl('https://wapps.essen.de/BauleitplanungExt/BauverfahrensplaeneDownload?ordnr=04/85&dateiname=Jahr_1985_B0485.pdf&ApiKey=x')).toBe(true);
+    expect(allowedPlanUrl('https://wapps.essen.de/Anderes?dateiname=a.pdf')).toBe(false);
+  });
+
+  it('Dresden: Plan in Kraft aus dem WFS, Planblätter von der Detailseite – ohne Begründung und Amtsblatt', async () => {
+    const asked: string[] = [];
+    const fake = (async (url: string) => {
+      asked.push(url);
+      if (url.includes('kommisdd.dresden.de'))
+        return new Response(
+          `<wfs:FeatureCollection><wfs:member><cls:L354 gml:id="a"><cls:schluessel>3038</cls:schluessel><cls:name1>Dresden-Seidnitz/Tolkewitz</cls:name1><cls:name2>Kipsdorfer Straße</cls:name2><cls:plan_stand>In Kraft getreten</cls:plan_stand><cls:ab_dat>2025-07-03T00:00:00</cls:ab_dat></cls:L354></wfs:member>
+           <wfs:member><cls:L354 gml:id="b"><cls:schluessel>3052</cls:schluessel><cls:name1>Altstadt II Nr. 33</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand></cls:L354></wfs:member></wfs:FeatureCollection>`,
+        );
+      return new Response(
+        `Downloads: <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230800&k=76048A177DDD10460BF8BAD260E72DCF' target='_blank'>3038_0_Amtsbl.pdf </a>
+         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230798&k=6C8ACC97405E02784303A012511259C0' target='_blank'>3038_0_Begr.pdf </a>
+         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230799&amp;k=1D4DC23B9763097B2F5D7D81A9E55F7D' target='_blank'>3038_0_Bl1.pdf </a>
+         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230801&k=084B8C9CA250F4A0387044147960DA14' target='_blank'>3038_0_Bl02.pdf </a>`,
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([13.8, 51.03], fake);
+    expect(asked).toHaveLength(2); // der Plan im Verfahren wird nicht nachgeschlagen
+    expect(asked[0]).toContain('EPSG::25833');
+    expect(asked[1]).toContain('detail_planen.aspx?id=3038&');
+    expect(docs.map((d) => [d.id, d.name, d.date, d.url])).toEqual([
+      ['dd:3038:1', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 1', '03.07.2025', 'https://stadtplan.dresden.de/getimage/image.ashx?id=2230799&k=1D4DC23B9763097B2F5D7D81A9E55F7D'],
+      ['dd:3038:2', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 2', '03.07.2025', 'https://stadtplan.dresden.de/getimage/image.ashx?id=2230801&k=084B8C9CA250F4A0387044147960DA14'],
+    ]);
+    expect(allowedPlanUrl(docs[0].url)).toBe(true);
+    expect(allowedPlanUrl('https://stadtplan.dresden.de/getimage/image.ashx?id=1&k=zz')).toBe(false);
+    expect(allowedPlanUrl('https://stadtplan.dresden.de/content.aspx?id=1&k=76048A177DDD10460BF8BAD260E72DCF')).toBe(false);
+  });
+
+  it('Hessen: die Lage wird nachgerechnet, Pläne mit Nutzungsvorbehalt fallen weg', async () => {
+    const square = (x: number, y: number) => ({ type: 'MultiPolygon', coordinates: [[[[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]]] });
+    const f = (id: string, NAME: string, geometry: unknown, more: Record<string, string> = {}) => ({ id, geometry, properties: { TYP: 'Bebauungsplan', NAME, GEMEINDE: 'Hanau', RECHTSKR: '1988-10-19', PLAN_GES: `https://www.hanau.de/${id}.pdf`, ...more } });
+    const fake = (async (url: string) => {
+      expect(url).toContain('org.59.');
+      return new Response(JSON.stringify({ features: [f('PLANUNG_64', '73 - Innenstadt', square(8.91, 50.13), { PLANTEXT: 'https://www.hanau.de/t64.pdf' }), f('PLANUNG_9', 'Woanders', square(8.95, 50.15)), f('PLANUNG_7', 'Vorbehalt', square(8.91, 50.13), { NUTZUNGSR: 'nur für nicht kommerzielle Zwecke' }), f('PLANUNG_5', 'Satzung', square(8.91, 50.13), { TYP: 'Weitere Satzung' })] }));
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([8.917, 50.133], fake);
+    expect(docs.map((d) => [d.id, d.part, d.date])).toEqual([['he:59:PLANUNG_64:plan', 'drawing', '19.10.1988'], ['he:59:PLANUNG_64:text', 'text', '19.10.1988']]);
   });
 
   it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {
