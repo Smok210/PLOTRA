@@ -1995,7 +1995,8 @@
                   {/if}
                 {/if}
               {/each}
-            {:else if !detailed.length}
+            {:else}
+              <!-- auch neben fertigen Grundrissen: Abschnitte ohne Grundriss zeigen weiter Typ und Fläche (Nutzer 23.11.2026) -->
               {@const c = rot(...labelPoint(u.ring))}
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332d" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706a">{formatNumber(u.nia, 0)} m²</text>
@@ -2014,6 +2015,12 @@
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
+          <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
+          {#each fp.cores as r, i (i)}
+            {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
+              <path d={d(r)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            {/if}
+          {/each}
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
             <path d={d(r)} fill="#f2f6f3" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />

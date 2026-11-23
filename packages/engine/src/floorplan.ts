@@ -179,8 +179,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   auf) und Eckwohnung unter dem Podest (Teilung.knot) zwischen zwei Fugenabschnitten mit je einer Wohnung, die der Kern im Keil
  *   erschließt (Teilung.externalCores); Fugenabschnitt A bekommt den Fuß unter dem Podest (zweites Rechteck im Feld, höchstens
  *   3,5 m breit). Vorher Eckmodul, das der Grundrissgenerator nicht plante.
+ * 19 (23.11.2026): Eckkern mit Stichflur bündig an der Innenecke – die Linie zwischen Kern/Eckquadrat und zweitem Arm rückt um
+ *   0,375 m (Wandzone 0,5 m minus halbe Kernwandstärke), die Außenfläche der Kernwand liegt in der Flucht der Außenwand des ersten
+ *   Arms; der Kern wird um dieses Maß tiefer, das Feld im zweiten Arm beginnt später (layoutCorner `lift`).
  */
-export const TEILUNG_REVISION = 18;
+export const TEILUNG_REVISION = 19;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -1537,6 +1540,8 @@ export interface CornerSkew {
   /** Streifen der rektifizierten Mittellinie */
   strips: Strip[];
 }
+/** halbe Kernwandstärke: so weit liegt die Kernkante hinter der Flucht der Außenwand an der Innenecke (Außenflächen bündig) */
+const CORE_FLUSH_INSET = 0.125;
 const SKEW_MIN_DEG = 1;
 const SKEW_MAX_DEG = 12;
 /** Knotenmodul (Dok. 69 §10): stumpfe Ecken bis 150° Innenwinkel rechtwinklig teilen und zurückdrehen (wie host/skew.ts MAX_OBTUSE_SKEW_DEG) */
@@ -1675,12 +1680,25 @@ function layoutCorner(
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
   // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang
   const armX0 = (a: Strip): number => (access.stich ? Math.min(a.startFace, -(w / 2 - y1)) : a.startFace);
-  const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0: b0, y1: b1 };
+  // Kern bündig an der Innenecke (Nutzer 23.11.2026: die Kernwand zum zweiten Arm lag 0,325 m neben der Achse der Außenwand des ersten
+  // Arms, der Plan ging an der Gebäudeecke nicht auf): Eckkern in der Innenecke – die Linie zwischen Eckquadrat/Kern und zweitem Arm
+  // rückt aus der Wandzone der Hoffassade (w/2 − y1) bis eine halbe Kernwandstärke hinter die Flucht der Außenwand; die Außenfläche
+  // der Kernwand liegt dann bündig mit der Außenfläche der Außenwand. Der Kern wird um dieses Maß tiefer (Band vor dem Kern und
+  // seine Muster bleiben, der Stichflur wird entsprechend länger), das Feld im zweiten Arm beginnt entsprechend später. Nur beim
+  // Eckkern mit Stichflur (dort reicht das Feld des zweiten Arms bis an die Kernoberkante); nicht beim Kern an der Außenfassade
+  // (coreAt). Vergleich an der Eck-Matrix 23.11.2026 (114 Ecken): wie bisher 107 sauber; diese Fassung 106; Kern verschoben statt
+  // tiefer 99; nur der Kern gerückt (Feld des zweiten Arms mit Kerbe) 106, aber mehr Ecken in Rückdreh-Stufe 3.
+  const lift = access.stich ? Math.max(0, tw - CORE_FLUSH_INSET) : 0;
+  /** Feld des zweiten Arms ab der gerückten Linie */
+  const armPieces = (a: Strip, start: number): Piece[] => [{ strip: a, x0: start + lift, x1: a.len - a.endFace, y0: b0, y1: b1 }];
+  /** Felder des Eckquadrats neben dem Kern bis an die gerückte Linie (siehe lift) */
+  const lifted = (r: CRect): CRect => (lift > 0 && r.f === 0 && r.x0 >= geom.cx1 - 1e-6 && Math.abs(r.y1 - y1) < 1e-6 ? { ...r, y1: y1 + lift } : r);
   const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
   /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
-  const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean | boolean[] } | null => {
+  const plan = (rects0: CRect[]): { pieces: Piece[]; pre: boolean | boolean[] } | null => {
     if (!tools) return null;
-    const base: Piece[] = rects.map((r) => (r.f === 1 ? armPiece : { strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
+    const rects = rects0.map(lifted);
+    const base: Piece[] = rects.flatMap((r) => (r.f === 1 ? armPieces(r1, armX0(r1)) : [{ strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }]));
     // Knotenmodul (stumpfe Ecke, Dok. 69 §10): die Teilung geht schon rechtwinklig an den Host, er dreht nichts (host/skew.ts
     // rectifyTeilung, `wide`) – jedes Feld kommt so an, wie es hier geteilt wurde
     if (wideSkew) return { pieces: base, pre: false };
@@ -1839,12 +1857,13 @@ function layoutCorner(
       const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
       // Kern an der Außenfassade: kein Stichflur, der zweite Arm beginnt an seiner Stirnseite
       const armStart = (a: Strip): number => (coreAt ? a.startFace : armX0(a));
+      const up = coreAt ? 0 : lift;
       const mk = (a0: Strip, a1: Strip, mapX: (x: number) => number): Piece[][] =>
         fields.map((f) =>
-          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armStart(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
+          f.rects.map((r0_) => (coreAt ? r0_ : lifted(r0_))).flatMap((r) => (r.f === 1 ? (coreAt ? [{ strip: a1, x0: armStart(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 }] : armPieces(a1, armStart(a1))) : [{ strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 }])),
         );
       const kc = cornerCoreRect({ ...geom, ...(coreAt ? { coreAt } : {}) });
-      const cores: Core[] = coreAt ? [{ strip: s0, x0: mx(kc.x0), x1: mx(kc.x1), y0: kc.y0, y1: kc.y1 }] : [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
+      const cores: Core[] = coreAt ? [{ strip: s0, x0: mx(kc.x0), x1: mx(kc.x1), y0: kc.y0, y1: kc.y1 }] : [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1: y1 + up }];
       const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: (boolean | boolean[])[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
         layout: { cores, tiles: mk(s0, s1, mx) },
         mirror: cross < 0,
@@ -1874,7 +1893,7 @@ function layoutCorner(
       }
       if (skew) {
         const plans = fields.map((f) => plan(f.rects)!);
-        res.teilungLayout = { cores: [{ strip: r0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }], tiles: plans.map((q) => q.pieces) };
+        res.teilungLayout = { cores: [{ strip: r0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1: y1 + up }], tiles: plans.map((q) => q.pieces) };
         res.preimage = plans.map((q) => q.pre);
       }
       return res;
