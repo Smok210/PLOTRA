@@ -43,6 +43,8 @@
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
+  import PlanBriefCard from './PlanBriefCard.svelte';
+  import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
   import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
@@ -1457,12 +1459,31 @@
         ws.contextBuildings.select(c && contextEditable ? Number(c.id) : null);
         // legacy read-only panel only for buildings without stored context (no editing possible)
         onContextSelect?.(contextEditable ? null : c);
+        // Klick ins Freie bei eingeblendeter Planebene: Steckbrief des Bebauungsplans an dieser Stelle (Dok. 75 §21)
+        // … oder auf eine eingepasste Planzeichnung: Steckbrief des Bebauungsplans an dieser Stelle (Dok. 75 §21)
+        showPlanBrief(e, !tree && !c);
       } else {
+        showPlanBrief(e, isImageOverlay(ws.selected ?? ({} as never)));
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
         onContextSelect?.(null);
       }
     }
+  }
+
+  /** Steckbrief am Klickpunkt öffnen, wenn dort eine Planzeichnung liegt oder eine Planebene eingeblendet ist; sonst schließen */
+  function showPlanBrief(e: PointerEvent, free: boolean) {
+    const ground = free && view ? view.groundPoint(e.clientX, e.clientY) : null;
+    const onSheet = !!ground && ws.objects.some((o) => isImageOverlay(o) && o.properties.isVisible !== false && pointInPolygon(ground, transformPoints(o.footprint.polygon, o.transformation)));
+    if (!ground || !(onSheet || planLayerShown())) return planBrief.close();
+    const [lon, lat] = localToLonLat(ground, ws.referencePoint);
+    void planBrief.show(e.clientX, e.clientY, lon, lat, onSheet);
+  }
+
+  /** ist eine Ebene der Gruppe „Planung“ (Bebauungspläne) sichtbar eingeblendet? */
+  function planLayerShown(): boolean {
+    const layers = ws.sceneLayers;
+    return !!layers && layers.imported.some((l) => l.group === 'planning' && layers.getState(l.projectLayerId).visible);
   }
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
@@ -1556,6 +1577,7 @@
 {#if ws.showGoogle3d && ws.google3dNote}
   <div class="google-attr" class:err={ws.google3dNote.startsWith('Google 3D')}>{ws.google3dNote.startsWith('Google') ? t(ws.google3dNote) : `Google · ${ws.google3dNote}`}</div>
 {/if}
+<PlanBriefCard />
 {#if editLabel}
   <div class="edit-label" style:left="{editLabel.x + 16}px" style:top="{editLabel.y - 10}px">{editLabel.text}</div>
 {/if}

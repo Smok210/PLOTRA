@@ -35,6 +35,20 @@ export interface PlanDocument {
   attribution: string;
   license: string;
 }
+/** Plan an einem Punkt der Karte, mit seinen Unterlagen (GET /bplan/:id/plans-at) */
+export interface PlanBrief {
+  name: string;
+  date?: string;
+  kind: 'bplan' | 'older';
+  /** Plan im Verfahren (Entwurf) */
+  draft: boolean;
+  /** Verfahrensstand im Wortlaut */
+  stage?: string;
+  source: string;
+  attribution: string;
+  license: string;
+  documents: { id: string; name: string; part?: 'drawing' | 'text' }[];
+}
 /** so lange darf das Lesen dauern (viele Bilder, große Blätter) */
 const READ_TIMEOUT = 4 * 60_000;
 
@@ -161,6 +175,18 @@ class BplanStore {
       return r.documents ?? [];
     } catch {
       return [];
+    }
+  }
+
+  /** Pläne, die die Dienste an einem Punkt führen (Klick in der 3D-Ansicht); null, wenn kein Dienst geantwortet hat */
+  async plansAt(lon: number, lat: number): Promise<PlanBrief[] | null> {
+    const id = this.projectId;
+    if (!id) return [];
+    try {
+      const r = await http.get<{ plans: PlanBrief[]; unavailable?: boolean }>(`/bplan/${id}/plans-at`, { query: { lon: lon.toFixed(6), lat: lat.toFixed(6) }, timeout: TIMEOUT.long });
+      return r.unavailable ? null : (r.plans ?? []);
+    } catch {
+      return null;
     }
   }
 

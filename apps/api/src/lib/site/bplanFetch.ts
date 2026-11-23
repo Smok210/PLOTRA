@@ -416,7 +416,7 @@ const dresden: PlanProvider = {
         const stand = field('plan_stand');
         const inForce = /^in kraft/i.test(stand);
         const art = field('verf_art');
-        const tag = `${art && !/^bebauungsplan$/i.test(art) ? `${art} ` : ''}${key}${inForce ? '' : `, im Verfahren: ${stand.slice(0, 40)}`}`;
+        const tag = `${art && !/^bebauungsplan$/i.test(art) ? `${art} ` : ''}${key}${inForce ? '' : `, im Verfahren: ${stand.slice(0, 60)}`}`;
         plans.push({ key, layer: l.layer, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${tag})`, date: inForce ? day(field('ab_dat')) : undefined, inForce, title: [field('name1'), field('name2')].filter(Boolean).join(' – '), kind: /^v[be]-plan$/i.test(art) ? 'vorhabenbezogenen Bebauungsplan' : 'Bebauungsplan' });
       }
     });
@@ -461,7 +461,7 @@ const dresden: PlanProvider = {
       // Plan im Verfahren ohne Unterlage im Themenstadtplan: Entwurf aus dem Beteiligungsportal oder aus der Websuche
       if (!p.inForce && !taken.size) {
         const drafts = await ddDraftDocs(fetch, p.key, p.title, p.kind, timeoutMs);
-        for (const d of drafts) out.push({ ...base, id: `dd:${p.key}:${d.ref}`, name: `${p.title.slice(0, 70)} (${p.key}) – Entwurf: ${d.label}`.slice(0, 150), part: /textlich|textteil|begr(ü|ue|u)nd/i.test(d.label) && !/zeichn/i.test(d.label) ? 'text' : 'drawing', source: d.ref.startsWith('w') ? 'dresden.de, Offenlagen (über Websuche gefunden)' : 'Beteiligungsportal Sachsen', url: d.url });
+        for (const d of drafts) out.push({ ...base, id: `dd:${p.key}:${d.ref}`, name: `${p.title.slice(0, 70)} (${p.key}) – Entwurf: ${d.label}`.slice(0, 150), part: /textlich|textteil|begr(ü|ue|u)nd/i.test(d.label) && !/zeichn/i.test(d.label) ? 'text' : 'drawing', source: d.ref.startsWith('w') ? 'dresden.de, Offenlagen (über Websuche gefunden)' : 'Beteiligungsportal Sachsen', license: 'Entwurf aus der öffentlichen Auslegung, ohne Lizenzangabe', url: d.url });
       }
     }
     return out;

@@ -358,6 +358,27 @@ export function bplanRouter(ctx: Ctx): Router {
     }
   });
 
+  // Steckbrief am Klickpunkt der 3D-Ansicht (Dok. 75 §21): Pläne, die die Dienste an dieser Stelle führen, je Plan zusammengefasst.
+  // Nur im Umkreis des Projekts (5 km) – die Route fragt fremde Dienste ab und soll kein allgemeiner Abfragedienst sein.
+  r.get('/bplan/:projectId/plans-at', async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const q = z.object({ lon: z.coerce.number().min(5).max(16), lat: z.coerce.number().min(47).max(56) }).safeParse(req.query);
+    if (!q.success) throw new HttpError(400, 'lon and lat are required.');
+    const src = planSource();
+    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
+    res.setHeader('Cache-Control', 'no-store');
+    if (!src || !plot) return void res.json({ plans: [] });
+    const at: [number, number] = [q.data.lon, q.data.lat];
+    const km = Math.hypot((at[0] - plot.origin[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (at[1] - plot.origin[1]) * 110.57);
+    if (km > 5) throw new HttpError(400, 'The point lies too far from the project.');
+    try {
+      res.json({ plans: planBriefs(await src.documents(at)) });
+    } catch {
+      res.json({ plans: [], unavailable: true });
+    }
+  });
+
   r.post('/bplan/:projectId/fetch-plan', async (req, res) => {
     const { user } = authOf(req);
     const projectId = req.params.projectId as string;
@@ -432,4 +453,36 @@ export function bplanRouter(ctx: Ctx): Router {
   });
 
   return r;
+}
+
+export interface PlanBrief {
+  name: string;
+  date?: string;
+  kind: PlanDocument['kind'];
+  /** Plan im Verfahren (Entwurf), noch nicht in Kraft */
+  draft: boolean;
+  /** Verfahrensstand im Wortlaut, wenn der Dienst ihn nennt */
+  stage?: string;
+  source: string;
+  attribution: string;
+  license: string;
+  documents: { id: string; name: string; part?: PlanDocument['part'] }[];
+}
+
+/** Unterlagen je Plan zusammenfassen (Reihenfolge der Dienste bleibt: Pläne in Kraft zuerst, jüngste vorn) */
+export function planBriefs(docs: PlanDocument[]): PlanBrief[] {
+  const out = new Map<string, PlanBrief>();
+  for (const d of docs) {
+    const full = d.plan ?? d.name ?? d.id;
+    // „… (3093, im Verfahren: Öffentliche Auslegung)“ → Name mit Nummer, der Stand eigens
+    const stage = /,\s*im Verfahren:\s*([^)]*)\)/i.exec(full)?.[1]?.trim();
+    const name = full.replace(/,\s*im Verfahren:[^)]*\)/i, ')');
+    let brief = out.get(name);
+    if (!brief) {
+      brief = { name, date: d.date, kind: d.kind, draft: /im Verfahren/i.test(full), ...(stage ? { stage } : {}), source: d.source, attribution: d.attribution, license: d.license, documents: [] };
+      out.set(name, brief);
+    }
+    brief.documents.push({ id: d.id, name: d.name ?? d.id, part: d.part });
+  }
+  return [...out.values()];
 }

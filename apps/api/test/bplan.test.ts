@@ -114,9 +114,9 @@ describe('Bebauungsplan-Steckbrief', () => {
 /* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
 /* ------------------------------------------------------------------ */
 import { afterEach } from 'vitest';
-import { allowedPlanUrl, clearPlanCache, downloadPlan, inGeometry, pageLinks, planDocumentsAt, setPlanDraftSearch } from '../src/lib/site/bplanFetch.js';
+import { allowedPlanUrl, clearPlanCache, downloadPlan, inGeometry, pageLinks, planDocumentsAt, setPlanDraftSearch, type PlanDocument } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
-import { setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
+import { planBriefs, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
 const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
 
@@ -581,6 +581,16 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
       ['sl:10042113_081_0_:plan', 'Kreisstadt Merzig – Gewerbegebiet Süd – Planteil', 'drawing', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/p.pdf'],
       ['sl:10042113_081_0_:text', 'Kreisstadt Merzig – Gewerbegebiet Süd – Text', 'text', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/t.pdf'],
     ]);
+  });
+
+  it('Steckbrief am Klickpunkt: Unterlagen je Plan, Verfahrensstand aus dem Namen gelöst', () => {
+    const doc = (id: string, plan: string, more: Partial<PlanDocument> = {}): PlanDocument => ({ id, name: `${plan} – Blatt ${id}`, plan, kind: 'bplan', source: 'S', attribution: 'A', license: 'L', url: 'https://x/y.pdf', ...more });
+    const briefs = planBriefs([doc('1', 'Seidnitz (3038)', { date: '03.07.2025', part: 'drawing' }), doc('2', 'Seidnitz (3038)'), doc('3', 'Neustadt Nr. 47 (3093, im Verfahren: Öffentliche Auslegung)')]);
+    expect(briefs.map((b) => [b.name, b.draft, b.stage, b.date, b.documents.map((d) => d.id)])).toEqual([
+      ['Seidnitz (3038)', false, undefined, '03.07.2025', ['1', '2']],
+      ['Neustadt Nr. 47 (3093)', true, 'Öffentliche Auslegung', undefined, ['3']],
+    ]);
+    expect(JSON.stringify(briefs)).not.toContain('https://');
   });
 
   it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {
