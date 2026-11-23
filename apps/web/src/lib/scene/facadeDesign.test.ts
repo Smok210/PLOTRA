@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACADE_MATS, FACADE_STYLES, anchorAs, anchorAt, anchorTo, cleanParts, designPrompt, groupKey, resolveDesign, resolveParts, type SymPart } from './facadeDesign';
+import { FACADE_MATS, FACADE_STYLES, WALL_REF, anchorAs, anchorAt, anchorTo, cleanParts, designPrompt, groupKey, resolveDesign, resolveParts, roundWindowParts, type SymPart } from './facadeDesign';
 import { composeFacade, type FacadeLayout, type FormatStats } from './facade3d';
 
 const flags = { guard: false, sill: true };
@@ -97,4 +97,32 @@ describe('Fenstersymbole', () => {
     expect([...stats.keys()].sort()).toEqual(['french:s', 'window:m']);
     expect([...stats.get('window:m')!.values()]).toEqual([{ w: expect.closeTo(1.26, 5), h: expect.closeTo(1.38, 5), sill: expect.closeTo(0.9, 5), count: 6 }]);
   });
+
+  it('Rundfenster: Wandfüllung mit rundem Ausschnitt im Wandmaterial, Glas als Scheibe; Geländerart aus dem Stil', () => {
+    const outline = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+    const layout: FacadeLayout = { outline, openings: [{ kind: 'window', a: { x: 3, y: 0 }, b: { x: 4.2, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.2 }], freisitze: [], cores: [], galleries: [], facadeEdges: [], source: 'variant' };
+    const edges = outline.map((p, i) => [p, outline[(i + 1) % 4]!] as [typeof p, typeof p]);
+    const design = resolveDesign({ style: 'brick', groups: { 'window:m': roundWindowParts() } });
+    expect(design.groups['window:m']![0]!.mat).toBe(WALL_REF);
+    expect(design.railing).toBe('bars');
+    const closed = composeFacade([{ layout: { ...layout, openings: [] }, floors: [{ z: 0, h: 3, commercial: false }], edges, flatRoof: false }], design);
+    const m = composeFacade([{ layout, floors: [{ z: 0, h: 3, commercial: false }], edges, flatRoof: false }], design);
+    // Fläche der zusätzlichen Wanddreiecke in der Außenebene (Tiefe = Laibung): Rechteck − Kreis, beide Drehrichtungen
+    const T = design.reveal;
+    const frontArea = (tri: number[]) => {
+      let a = 0;
+      for (let i = 0; i < tri.length; i += 9) {
+        const zs = [tri[i + 2]!, tri[i + 5]!, tri[i + 8]!];
+        if (!zs.every((z) => Math.abs(z - T) < 1e-6)) continue;
+        const [x0, y0, x1, y1, x2, y2] = [tri[i]!, tri[i + 1]!, tri[i + 3]!, tri[i + 4]!, tri[i + 6]!, tri[i + 7]!];
+        a += Math.abs((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)) / 2;
+      }
+      return a;
+    };
+    const extra = frontArea(m.brick_red!) - frontArea(closed.brick_red!);
+    // geschlossene Wand minus Öffnung plus Füllung (doppelt gezählt): −1,44 + 2 · (1,44 − π · 0,36)
+    expect(extra).toBeCloseTo(-1.44 + 2 * (1.44 - Math.PI * 0.36), 1);
+    expect(m.glass!.length).toBeGreaterThan(0);
+  });
 });
+

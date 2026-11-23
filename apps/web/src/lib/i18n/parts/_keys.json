@@ -3641,5 +3641,22 @@
  "Glass",
  "Front view",
  "Side view",
- "Top view"
+ "Railing",
+ "Bars",
+ "Solid parapet",
+ "My styles",
+ "Name of the style",
+ "Save as my style",
+ "Apply to all buildings",
+ "This building has no floor plans: wall, roof and parapet apply, window types appear once it has sections with floor plans.",
+ "Round",
+ "Wall with round cut-out",
+ "Like the wall",
+ "Shape",
+ "Box",
+ "Ring width",
+ "Round window",
+ "Wall infill",
+ "Frame ring",
+ "{n} building(s) use the material of their facade design."
 ]

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from '../workspace/floorPlanDto';
-import { FACADE_LINES, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, type FacadeLayout } from './facade3d';
+import { FACADE_LINES, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
 import { resolveDesign } from './facadeDesign';
 import type { Block } from '../types';
 
@@ -283,14 +283,62 @@ describe('Flachdach', () => {
     expect(m.sill!.length).toBeGreaterThan(0); // Abdeckblech
     expect(m[FACADE_LINES]!.length % 6).toBe(0);
   });
-  it('geneigtes Dach und Färbung des Baukörpers: kein Dach, keine Wandschicht', () => {
+  it('geneigtes Dach: kein Flachdach; Färbung des Baukörpers: keine Wandschicht, aber Attika und Dachfläche', () => {
     const edges = rectEdges(0, 0, 20, 12);
     const pitched = composeFacade([{ layout: null, floors: FLOOR, edges, flatRoof: false }], design);
     expect(pitched[design.roof]).toBeUndefined();
     const flat = composeFacade([{ layout: layoutWith([{ kind: 'window', a: { x: 3, y: 0 }, b: { x: 4.2, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.4 }], [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }]), floors: FLOOR, edges, flatRoof: true }], design, {}, undefined, false);
-    expect(flat[design.wall]).toBeUndefined();
-    expect(flat[design.roof]).toBeUndefined();
-    expect(flat[FACADE_LINES]).toBeUndefined();
+    // Wandmaterial nur als Attika über der Dachkante
+    const ys = flat[design.wall]!.filter((_, i) => i % 3 === 1);
+    expect(Math.min(...ys)).toBeCloseTo(3, 5);
+    expect(volume(flat[design.roof]!)).toBeCloseTo(240 * 0.06, 4);
     expect(flat.glass!.length).toBeGreaterThan(0);
+    // Bauteile sitzen flach vor der Wand (höchstens 6 cm Schicht)
+    expect(Math.max(...flat.glass!.filter((_, i) => i % 3 === 2))).toBeLessThan(0.06);
+  });
+});
+
+describe('Geschossstapel und einfache Volumen', () => {
+  const design = resolveDesign({ style: 'render', parapet: 0.4 });
+  const T = design.reveal;
+  const base = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+  /** Länge der Attika: Wand über der Dachkante (Rauminhalt / Querschnitt) */
+  const maxY = (tri: readonly number[]) => Math.max(...tri.filter((_, i) => i % 3 === 1));
+
+  it('einfaches Volumen: Wandschicht ringsum, Attika und Dachfläche', () => {
+    const m = simpleFacade(base, [3.5, 3, 3], true, { design })!;
+    expect(volume(m[design.roof]!)).toBeCloseTo(240 * 0.06, 4);
+    expect(maxY(m[design.wall]!)).toBeCloseTo(9.5 + 0.4, 5);
+    const coloured = simpleFacade(base, [3.5, 3, 3], true, { design, skin: false })!;
+    expect(Math.min(...coloured[design.wall]!.filter((_, i) => i % 3 === 1))).toBeCloseTo(9.5, 5); // nur die Attika
+    expect(simpleFacade(base, [3.5, 3, 3], false, { design })![design.roof]).toBeUndefined();
+  });
+
+  it('Staffelgeschoss: unten Terrasse mit Attika nur an den zurückspringenden Seiten, oben eigenes Dach', () => {
+    // oberstes Geschoss springt an der Südseite 2 m zurück; die anderen drei Seiten laufen bündig durch
+    const top = [{ x: 0, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+    const parts = [
+      { blockIndex: null, z0: 0, polygon: base, modified: false, floorHeights: [3, 3] },
+      { blockIndex: null, z0: 6, polygon: top, modified: true, floorHeights: [3] },
+    ];
+    const m = simpleFacade(base, [3, 3, 3], true, { design, parts })!;
+    // zwei Dachflächen: der ganze untere Umriss (unter dem Staffelgeschoss verdeckt) und das Staffelgeschoss
+    expect(volume(m[design.roof]!)).toBeCloseTo((240 + 200) * 0.06, 4);
+    expect(maxY(m[design.wall]!)).toBeCloseTo(9 + 0.4, 5);
+    // Abdeckblech: oben ringsum (64 m + Ecken), unten nur die Südseite und die zwei 2-m-Stücke der Giebel
+    const cop = (len: number) => len * (T + 0.025 + 0.16) * 0.035;
+    const upper = 2 * (20 + 2 * T + 0.04) + 2 * (10 + 2 * T + 0.04);
+    const lower = 20 + 2 * T + 0.04 + 2 * (2 + T + 0.04);
+    expect(volume(m.sill!)).toBeCloseTo(cop(upper + lower), 3);
+  });
+
+  it('detailliertes Gebäude mit Staffel: Abschnitt endet unter dem veränderten Geschoss, das Stapelteil bekommt Schicht und Dach', () => {
+    const bl = { ...block(3, ['apartments', 'apartments', 'apartments']), firstFloorHeight: 3 };
+    const positions = [0, 0, 0, 20, 0, 0, 20, 12, 0, 0, 12, 0];
+    const meshDatas = [{ properties: { type: 'block-volume', blockIndex: 0 }, mesh: { positions, indices: [0, 1, 2, 0, 2, 3] } }];
+    const top = [{ x: 0, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+    const m = buildingFacade([bl], [], meshDatas, { design, floorsOf: () => 2, parts: [{ blockIndex: 0, z0: 6, polygon: top, modified: true, floorHeights: [3] }] })!;
+    expect(maxY(m[design.wall]!)).toBeCloseTo(9 + 0.4, 5);
+    expect(volume(m[design.roof]!)).toBeCloseTo((240 + 200) * 0.06, 4);
   });
 });

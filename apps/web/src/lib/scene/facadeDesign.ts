@@ -26,7 +26,18 @@ export interface SymPart {
   repeat?: { pitch: number; min: number };
   /** nur bei bodentiefen Öffnungen ohne Balkon davor (Absturzsicherung) */
   when?: 'guard' | 'sill';
+  /**
+   * Form in der Frontansicht: Quader (Standard), Ellipse im Rahmen des Bauteils, Ring (Ellipse mit Stärke `ring`) oder
+   * Rechteck mit elliptischem Ausschnitt (Wandfüllung um ein Rundfenster)
+   */
+  shape?: PartShape;
+  /** Stärke des Rings (m) */
+  ring?: number;
 }
+export type PartShape = 'round' | 'ring' | 'roundHole';
+export const PART_SHAPES: readonly PartShape[] = ['round', 'ring', 'roundHole'];
+/** Material „wie die Wand“ (folgt dem Wandmaterial der Gestaltung) */
+export const WALL_REF = '@wall';
 
 export type OpeningKind = 'window' | 'french' | 'glassDoor' | 'door' | 'shop' | 'stair' | 'entrance';
 export const OPENING_KINDS: readonly OpeningKind[] = ['window', 'french', 'glassDoor', 'door', 'shop', 'stair', 'entrance'];
@@ -72,6 +83,8 @@ export const FACADE_MATS: readonly FacadeMat[] = [
   { id: 'roof_membrane', label: 'Roof, membrane', color: '#8d9291', look: 'opaque', prompt: 'grey roofing membrane' },
 ];
 export const matOf = (id: string): FacadeMat => FACADE_MATS.find((m) => m.id === id) ?? FACADE_MATS[2]!;
+/** Material eines Bauteils in einer Gestaltung (löst „wie die Wand“ auf) */
+export const partMat = (mat: string, wall: string): string => (mat === WALL_REF ? wall : mat);
 export const WALL_MATS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MATS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
 
@@ -139,8 +152,13 @@ export interface FacadeStyle {
   reveal: number;
   /** Attikahöhe über der Dachfläche (m) */
   parapet: number;
+  /** Geländer an Balkon, Loggia und Laubengang */
+  railing: Railing;
   groups: Record<string, SymPart[]>;
 }
+
+export type Railing = 'glass' | 'bars' | 'solid';
+export const RAILINGS: readonly Railing[] = ['glass', 'bars', 'solid'];
 
 const ALL_GROUPS = ['window:s', 'window:m', 'window:l', 'french:s', 'french:m', 'french:l', 'glassDoor', 'door', 'shop', 'stair', 'entrance'];
 
@@ -150,7 +168,7 @@ function makeStyle(id: string, label: string, wall: string, roof: string, reveal
     const kind = kindOfGroup(g);
     groups[g] = [...baseParts(kind, o), ...(extra?.(kind, g) ?? [])];
   }
-  return { id, label, wall, roof, reveal, parapet: 0.4, groups };
+  return { id, label, wall, roof, reveal, parapet: 0.4, railing: o.guard === 'bars' ? 'bars' : id === 'concrete' ? 'solid' : 'glass', groups };
 }
 
 const living = (k: OpeningKind) => k === 'window' || k === 'french' || k === 'glassDoor';
@@ -172,11 +190,12 @@ export interface FacadeDesign {
   roof?: string;
   reveal?: number;
   parapet?: number;
+  railing?: Railing;
   /** geänderte Symbole je Gruppe (fehlt die Gruppe, gilt der Stil) */
   groups?: Record<string, SymPart[]>;
 }
 
-export interface ResolvedDesign { style: string; wall: string; roof: string; reveal: number; parapet: number; groups: Record<string, SymPart[]>; custom: ReadonlySet<string> }
+export interface ResolvedDesign { style: string; wall: string; roof: string; reveal: number; parapet: number; railing: Railing; groups: Record<string, SymPart[]>; custom: ReadonlySet<string> }
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const isAnchor = (a: unknown): a is Anchor => !!a && typeof a === 'object' && ['start', 'end', 'frac'].includes((a as Anchor).at) && Number.isFinite((a as Anchor).d);
@@ -187,7 +206,9 @@ export function cleanParts(v: unknown): SymPart[] | null {
   const out: SymPart[] = [];
   for (const p of v as SymPart[]) {
     if (!p || typeof p !== 'object' || !isPair(p.x) || !isPair(p.z) || !isPair(p.y)) continue;
-    const q: SymPart = { id: String(p.id ?? `p${out.length}`), name: String(p.name ?? 'Part').slice(0, 60), mat: matOf(String(p.mat)).id, x: p.x, z: p.z, y: p.y };
+    const q: SymPart = { id: String(p.id ?? `p${out.length}`), name: String(p.name ?? 'Part').slice(0, 60), mat: p.mat === WALL_REF ? WALL_REF : matOf(String(p.mat)).id, x: p.x, z: p.z, y: p.y };
+    if (p.shape && PART_SHAPES.includes(p.shape)) q.shape = p.shape;
+    if (q.shape === 'ring') q.ring = clamp(p.ring, 0.01, 0.5, 0.06);
     if (isPair(p.yTop)) q.yTop = p.yTop;
     if (p.repeat && Number.isFinite(p.repeat.pitch) && p.repeat.pitch > 0.03) q.repeat = { pitch: p.repeat.pitch, min: clamp(p.repeat.min, 0, 20, 0) };
     if (p.when === 'guard' || p.when === 'sill') q.when = p.when;
@@ -214,6 +235,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
     reveal: clamp(d?.reveal, 0.04, 0.5, st.reveal),
     parapet: clamp(d?.parapet, 0, 1.2, st.parapet),
+    railing: d?.railing && RAILINGS.includes(d.railing) ? d.railing : st.railing,
     groups,
     custom,
   };
@@ -249,10 +271,21 @@ export function resolveParts(parts: readonly SymPart[], W: number, H: number, T:
   return out.filter((b) => b.x1 - b.x0 > 1e-3 && b.z1 - b.z0 > 1e-3 && (Math.abs(b.y1 - b.y0) > 1e-3 || Math.abs(b.yt1 - b.yt0) > 1e-3));
 }
 
+/** Rundfenster in der rechteckigen Öffnung: Wandfüllung mit rundem Ausschnitt, Glas und Rahmenring */
+export function roundWindowParts(frame = 'frame'): SymPart[] {
+  const full = (): [Anchor, Anchor] => [{ at: 'start', d: 0 }, { at: 'end', d: 0 }];
+  const id = () => `r${Math.random().toString(36).slice(2, 8)}`;
+  return [
+    { id: id(), name: 'Wall infill', mat: WALL_REF, x: full(), z: full(), y: full(), shape: 'roundHole' },
+    { id: id(), name: 'Glass', mat: 'glass', x: full(), z: full(), y: [{ at: 'start', d: 0.035 }, { at: 'start', d: 0.055 }], shape: 'round' },
+    { id: id(), name: 'Frame ring', mat: frame, x: full(), z: full(), y: [{ at: 'start', d: 0.02 }, { at: 'start', d: 0.09 }], shape: 'ring', ring: 0.06 },
+  ];
+}
+
 /** kurze Materialbeschreibung des Gebäudes für das KI-Rendering */
 export function designPrompt(d: ResolvedDesign): string {
   const used = new Map<string, number>();
-  for (const parts of Object.values(d.groups)) for (const p of parts) if (p.mat !== 'glass' && p.mat !== 'railGlass' && p.mat !== 'recess') used.set(p.mat, (used.get(p.mat) ?? 0) + 1);
+  for (const parts of Object.values(d.groups)) for (const p of parts) if (p.mat !== 'glass' && p.mat !== 'railGlass' && p.mat !== 'recess' && p.mat !== WALL_REF) used.set(p.mat, (used.get(p.mat) ?? 0) + 1);
   const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => matOf(m).prompt);
   return [matOf(d.wall).prompt, ...top, matOf(d.roof).prompt].join(', ');
 }

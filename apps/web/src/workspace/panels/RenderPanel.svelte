@@ -101,9 +101,19 @@
     ['zinc', 'Zinc'],
     ['concrete', 'Concrete']
   ];
+  /** Fassadengestaltung (Dok. 76) → nächstes Material der Render-Vorgaben; die Gestaltung geht vor der Auswahl hier */
+  const WALL_TO_RENDER: Record<string, string> = {
+    plaster_white: 'whiteRender', plaster_warm: 'whiteRender', plaster_sage: 'whiteRender', brick_red: 'redBrick', brick_light: 'lightBrick', brick_dark: 'redBrick',
+    concrete: 'concrete', timber: 'woodCladding', timber_grey: 'woodCladding', metal_dark: 'zinc', metal_light: 'zinc', stone: 'lightBrick'
+  };
+  const designMat = (o: { properties?: Record<string, unknown> } | undefined): string | null =>
+    o?.properties?.facadeDesign ? (WALL_TO_RENDER[resolveDesign(o.properties.facadeDesign as FacadeDesign).wall] ?? 'mixed') : null;
+  const designedCount = $derived(renderBuildings.filter((o) => designMat(o)).length);
   const matOf = (id: string) => {
-    if (!perBuilding) return facadeMaterial;
     const b = ws.objects.find((o) => o.id === id);
+    const own = designMat(b);
+    if (own) return own;
+    if (!perBuilding) return facadeMaterial;
     return (b && savedFacade(b)) ?? facadeMaterial;
   };
   let roof = $state('auto');
@@ -240,10 +250,11 @@
       const long = 1536;
       const width = rw >= rh ? long : Math.round((long * rw) / rh);
       const height = rw >= rh ? Math.round((long * rh) / rw) : long;
-      const buildingColors = perBuilding ? Object.fromEntries(renderBuildings.map((b) => [b.id, FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed])) : undefined;
+      const each = perBuilding || designedCount > 0;
+      const buildingColors = each ? Object.fromEntries(renderBuildings.map((b) => [b.id, FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed])) : undefined;
       const shot = view.captureForRender({ width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
       // Material je Gebäude mit Bildposition (nur Gebäude, die im Bild sind)
-      const buildingMaterials = perBuilding
+      const buildingMaterials = each
         ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
         : undefined;
       return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials };
@@ -354,6 +365,9 @@
       bind:value={facadeMaterial}
       options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
     />
+    {#if designedCount}
+      <p class="design-note">{t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
+    {/if}
     {#if renderBuildings.length > 1}
       <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
       {#if perBuilding}
@@ -363,7 +377,7 @@
               label={objectLabel(b)}
               stretch
               value={matOf(b.id)}
-              disabled={ws.readOnly}
+              disabled={ws.readOnly || !!designMat(b)}
               onchange={(v: string) => setBuildingFacade(b.id, v)}
               options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
             />
@@ -568,6 +582,11 @@
 </Modal>
 
 <style>
+  .design-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--grey-500, #4e645e);
+  }
   .env-note {
     margin: 0;
     font-size: 0.8rem;

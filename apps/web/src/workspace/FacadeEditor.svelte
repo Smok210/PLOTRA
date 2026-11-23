@@ -6,14 +6,15 @@
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
   import {
-    FACADE_MATS, FACADE_STYLES, ROOF_MATS, WALL_MATS, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, resolveDesign, resolveParts,
-    type Anchor, type AnchorAt, type FacadeDesign, type SymPart,
+    FACADE_MATS, FACADE_STYLES, PART_SHAPES, RAILINGS, ROOF_MATS, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
+    type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type SymPart,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
+  import { storage } from '../lib/stores/ui';
 
   const ws = getWorkspace();
 
@@ -24,7 +25,7 @@
   };
   const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0] };
 
-  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && o.properties?.isVisible !== false));
+  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));
   let buildingId = $state<string | null>(null);
   const building = $derived(buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.id === ws.selectedId) ?? buildings[0] ?? null);
   const design = $derived(resolveDesign(building?.properties?.facadeDesign as FacadeDesign | undefined));
@@ -80,6 +81,47 @@
     write({ style: id });
     partSel = null;
   }
+  const SHAPE_LABEL: Record<PartShape, string> = { round: 'Round', ring: 'Ring', roundHole: 'Wall with round cut-out' };
+  /** Material eines Bauteils (löst „wie die Wand“ auf) */
+  const pm = (mat: string) => matOf(partMat(mat, design.wall));
+  function makeRound() {
+    const frame = parts.find((p) => p.name.startsWith('Frame'))?.mat ?? 'frame';
+    setParts(roundWindowParts(frame));
+    partSel = null;
+  }
+  const RAIL_LABEL: Record<Railing, string> = { glass: 'Glass', bars: 'Bars', solid: 'Solid parapet' };
+  /** Gestaltung dieses Gebäudes auf alle Gebäude der Variante übertragen (ein Undo-Schritt) */
+  function applyToAll() {
+    if (!building || ws.readOnly) return;
+    const d = structuredClone($state.snapshot(raw)) as FacadeDesign;
+    const full: FacadeDesign = { ...d, style: design.style };
+    ws.commit(ws.objects.map((o) => (o.type === 'building' && o.id !== building.id ? ({ ...o, properties: { ...o.properties, facadeDesign: structuredClone(full) } } as typeof o) : o)));
+  }
+  // eigene Stile: im Browser gespeichert, als vollständige Gestaltung auf das Gebäude kopiert
+  let ownStyles = $state<{ name: string; design: FacadeDesign }[]>(storage.get('facadeStyles', []));
+  let naming = $state(false);
+  let styleName = $state('');
+  function saveOwnStyle() {
+    const name = styleName.trim().slice(0, 40);
+    if (!name) return;
+    const d = { ...(structuredClone($state.snapshot(raw)) as FacadeDesign), style: design.style };
+    ownStyles = [...ownStyles.filter((s) => s.name !== name), { name, design: d }].slice(-20);
+    storage.set('facadeStyles', $state.snapshot(ownStyles));
+    naming = false;
+    styleName = '';
+  }
+  function pickStyle(v: string) {
+    if (v.startsWith('own:')) {
+      const own = ownStyles.find((s) => s.name === v.slice(4));
+      if (own) write(structuredClone($state.snapshot(own.design)) as FacadeDesign);
+      partSel = null;
+    } else setStyle(v);
+  }
+  function removeOwnStyle(name: string) {
+    ownStyles = ownStyles.filter((s) => s.name !== name);
+    storage.set('facadeStyles', $state.snapshot(ownStyles));
+  }
+
   function resetGroup() {
     const g = { ...(raw.groups ?? {}) };
     delete g[gid];
@@ -249,8 +291,13 @@
   {:else}
     <section class="row">
       <label><span>{t('Style')}</span>
-        <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => setStyle(e.currentTarget.value)}>
+        <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => pickStyle(e.currentTarget.value)}>
           {#each FACADE_STYLES as s (s.id)}<option value={s.id}>{t(s.label)}</option>{/each}
+          {#if ownStyles.length}
+            <optgroup label={t('My styles')}>
+              {#each ownStyles as s (s.name)}<option value={`own:${s.name}`}>{s.name}</option>{/each}
+            </optgroup>
+          {/if}
         </select>
       </label>
       <label><span>{t('Wall')}</span>
@@ -268,13 +315,35 @@
       <label class="narrow"><span>{t('Reveal')}</span>
         <span class="unit"><input class="in" type="number" min="4" max="50" step="1" value={cm(design.reveal)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, reveal: Number(e.currentTarget.value) / 100 })} />cm</span>
       </label>
+      <label class="mid"><span>{t('Railing')}</span>
+        <select class="in" value={design.railing} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, railing: e.currentTarget.value as Railing })}>
+          {#each RAILINGS as r (r)}<option value={r}>{t(RAIL_LABEL[r])}</option>{/each}
+        </select>
+      </label>
       <label class="narrow"><span>{t('Parapet')}</span>
         <span class="unit"><input class="in" type="number" min="0" max="120" step="5" value={cm(design.parapet)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, parapet: Number(e.currentTarget.value) / 100 })} />cm</span>
       </label>
     </section>
 
+    {#if !ws.readOnly}
+      <div class="tools">
+        {#if naming}
+          <input class="in" placeholder={t('Name of the style')} bind:value={styleName} onkeydown={(e) => e.key === 'Enter' && saveOwnStyle()} />
+          <button type="button" class="link" onclick={saveOwnStyle}>{t('Save')}</button>
+          <button type="button" class="link quiet" onclick={() => (naming = false)}>{t('Cancel')}</button>
+        {:else}
+          <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as my style')}</button>
+          {#each ownStyles as s (s.name)}
+            <span class="chip">{s.name}<button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removeOwnStyle(s.name)}>×</button></span>
+          {/each}
+          <span class="grow"></span>
+          {#if buildings.length > 1}<button type="button" class="link" onclick={applyToAll}>{t('Apply to all buildings')}</button>{/if}
+        {/if}
+      </div>
+    {/if}
+
     {#if !groups.length}
-      <p class="empty">{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}</p>
+      <p class="empty">{building.detailing.type === 'detailed' ? t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.') : t('This building has no floor plans: wall, roof and parapet apply, window types appear once it has sections with floor plans.')}</p>
     {:else}
       <nav class="types" aria-label={t('Window types')}>
         {#each groups as g (g.id)}
@@ -315,9 +384,15 @@
 
           {#each boxes as b, i (b.part.id + ':' + i)}
             {@const sel = b.part.id === partSel}
-            {@const col = matOf(b.part.mat)}
+            {@const col = pm(b.part.mat)}
             {@const op = col.look === 'opaque' ? 0.92 : 0.55}
-            <rect class="part" class:sel x={X(b.x0)} y={Z(b.z1)} width={(b.x1 - b.x0) * geo.s} height={(b.z1 - b.z0) * geo.s} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            {#if b.part.shape === 'roundHole'}
+              <path class="part" class:sel fill-rule="evenodd" d={`M${X(b.x0)} ${Z(b.z1)}H${X(b.x1)}V${Z(b.z0)}H${X(b.x0)}Z M${X(b.x0)} ${(Z(b.z0) + Z(b.z1)) / 2}a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${(b.x1 - b.x0) * geo.s} 0a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${-(b.x1 - b.x0) * geo.s} 0Z`} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            {:else if b.part.shape}
+              <ellipse class="part" class:sel cx={(X(b.x0) + X(b.x1)) / 2} cy={(Z(b.z0) + Z(b.z1)) / 2} rx={((b.x1 - b.x0) * geo.s) / 2} ry={((b.z1 - b.z0) * geo.s) / 2} fill={b.part.shape === 'ring' ? 'none' : col.color} fill-opacity={op} stroke={b.part.shape === 'ring' ? col.color : undefined} stroke-width={b.part.shape === 'ring' ? Math.max(2, (b.part.ring ?? 0.06) * geo.s) : undefined} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            {:else}
+              <rect class="part" class:sel x={X(b.x0)} y={Z(b.z1)} width={(b.x1 - b.x0) * geo.s} height={(b.z1 - b.z0) * geo.s} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            {/if}
             <polygon class="part" class:sel points={sidePts(b)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
             <polygon class="grab" points={sidePts(b)} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
             <rect class="part" class:sel x={XT(b.x0)} y={TY(Math.min(b.y0, b.yt0))} width={(b.x1 - b.x0) * geo.s} height={Math.max(1.5, (Math.max(b.y1, b.yt1) - Math.min(b.y0, b.yt0)) * geo.s)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'top', 'move')} role="presentation" />
@@ -358,7 +433,7 @@
           <ul>
             {#each parts as p (p.id)}
               <li class:on={p.id === partSel}>
-                <button type="button" class="pick" onclick={() => (partSel = p.id)}><i style:background={matOf(p.mat).color}></i>{t(p.name)}{p.repeat ? ' ⋯' : ''}{p.when === 'guard' ? ' ◦' : ''}</button>
+                <button type="button" class="pick" onclick={() => (partSel = p.id)}><i style:background={pm(p.mat).color}></i>{t(p.name)}{p.repeat ? ' ⋯' : ''}{p.when === 'guard' ? ' ◦' : ''}</button>
                 {#if !ws.readOnly}
                   <button type="button" class="mini" title={t('Duplicate')} aria-label={t('Duplicate')} onclick={() => duplicatePart(p.id)}>⧉</button>
                   <button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removePart(p.id)}>×</button>
@@ -371,8 +446,9 @@
           {#if part}
             <div class="pe-row">
               <input class="in name" value={t(part.name)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t('Name')} />
-              <span class="swsel"><i style:background={matOf(part.mat).color}></i>
+              <span class="swsel"><i style:background={pm(part.mat).color}></i>
                 <select class="in" value={part.mat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, mat: e.currentTarget.value }))} aria-label={t('Material')}>
+                  <option value={WALL_REF}>{t('Like the wall')}</option>
                   {#each FACADE_MATS as m (m.id)}<option value={m.id}>{t(m.label)}</option>{/each}
                 </select></span>
             </div>
@@ -391,6 +467,15 @@
               {/if}
             {/each}
             <div class="opts">
+              <label>{t('Shape')}
+                <select class="in shape" value={part.shape ?? ''} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, shape: (e.currentTarget.value || undefined) as PartShape | undefined, ring: e.currentTarget.value === 'ring' ? (p.ring ?? 0.06) : undefined }))}>
+                  <option value="">{t('Box')}</option>
+                  {#each PART_SHAPES as sh (sh)}<option value={sh}>{t(SHAPE_LABEL[sh])}</option>{/each}
+                </select>
+              </label>
+              {#if part.shape === 'ring'}
+                <span class="unit">{t('Ring width')} <input class="in" type="number" min="1" step="0.5" value={cm(part.ring ?? 0.06)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, ring: Math.max(0.01, Number(e.currentTarget.value) / 100) }))} />cm</span>
+              {/if}
               <label><input type="checkbox" checked={!!part.yTop} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, yTop: e.currentTarget.checked ? ([...p.y] as [Anchor, Anchor]) : undefined }))} /> {t('Sloped in side view')}</label>
               <label><input type="checkbox" checked={!!part.repeat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: e.currentTarget.checked ? { pitch: 1.1, min: 0 } : undefined, x: e.currentTarget.checked ? [{ at: 'start', d: 0.05 }, { at: 'start', d: 0 }] : [{ at: 'start', d: 0 }, { at: 'end', d: 0 }] }))} /> {t('Repeat across width')}</label>
               {#if part.repeat}
@@ -405,6 +490,7 @@
       </div>
       {#if !ws.readOnly}
         <footer>
+          <Button size="small" onclick={makeRound} disabled={kindOfGroup(gid) !== 'window' && kindOfGroup(gid) !== 'stair'}>{t('Round window')}</Button>
           <Button size="small" onclick={copyToSiblings} disabled={!gid.includes(':')}>{t('Apply to all widths')}</Button>
           <Button size="small" onclick={resetGroup} disabled={!design.custom.has(gid)}>{t('Reset to style')}</Button>
         </footer>
@@ -440,6 +526,11 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px 10px; }
   .row label { display: flex; flex-direction: column; gap: 3px; flex: 1 1 120px; min-width: 0; }
   .row label.narrow { flex: 0 0 78px; }
+  .row label.mid { flex: 0 1 110px; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
+  .tools .in { width: 180px; }
+  .link.quiet { color: var(--grey-500, #4e645e); font-weight: 400; }
+  .chip { display: inline-flex; align-items: center; padding: 1px 2px 1px 8px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 999px; font-size: 11px; }
   .row label > span:first-child { font-size: 11px; color: var(--grey-500, #4e645e); }
   .in {
     height: 28px;
@@ -509,6 +600,7 @@
   .edge { display: grid; grid-template-columns: 78px 84px 1fr; align-items: center; gap: 6px; font-size: 12px; }
   .opts { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 4px; font-size: 12px; }
   .opts label { display: flex; align-items: center; gap: 5px; }
+  .in.shape { width: 150px; }
   .hint, .empty { margin: 0; color: var(--grey-500, #4e645e); line-height: 1.45; }
   footer { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

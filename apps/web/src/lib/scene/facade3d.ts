@@ -22,7 +22,7 @@
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
-import { groupKey, resolveDesign, resolveParts, type OpeningKind, type ResolvedDesign } from './facadeDesign';
+import { groupKey, partMat, resolveDesign, resolveParts, type OpeningKind, type PartBox, type ResolvedDesign } from './facadeDesign';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
 export interface FacadeOpening {
@@ -327,13 +327,71 @@ function fbox(out: number[], a: PtM, u: PtM, n: PtM, s0: number, s1: number, o0:
 
 const RAIL_H = 1.0;
 
-/** Geländer längs a–b (Glas mit Handlauf) */
-function railing(m: FacadeMeshes, a: PtM, b: PtM, inward: PtM, z: number) {
+/**
+ * Runde Formen in der Wandebene (Frontansicht): Ellipse im Rahmen [x0, x1] × [z0, z1], von Tiefe o0 bis o1. `round` = Scheibe,
+ * `ring` = Ring der Stärke `ring`, `roundHole` = Rechteck mit elliptischem Ausschnitt (mit Laibung).
+ */
+function roundPart(out: number[], a: PtM, u: PtM, n: PtM, zBase: number, b: PartBox) {
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, rx = (b.x1 - b.x0) / 2, rz = (b.z1 - b.z0) / 2;
+  const o0 = Math.min(b.y0, b.y1), o1 = Math.max(b.y0, b.y1);
+  if (rx < 0.02 || rz < 0.02 || o1 - o0 < 1e-4) return;
+  const P = (x: number, z: number, o: number): V3 => v3(add(add(a, u, x), n, o), zBase + z);
+  // Winkel: gleichmäßig, dazu die vier Ecken des Rechtecks (für den Ausschnitt)
+  const N = 32;
+  const corner = Math.atan2(rz, rx);
+  const angles = [...new Set([...Array.from({ length: N }, (_, i) => (i * 2 * Math.PI) / N), corner, Math.PI - corner, Math.PI + corner, 2 * Math.PI - corner].map((t) => Math.round(t * 1e6) / 1e6))].sort((p, q) => p - q);
+  const ell = (t: number, k = 1): [number, number] => [cx + Math.cos(t) * rx * k, cz + Math.sin(t) * rz * k];
+  const kIn = b.part.shape === 'ring' ? Math.max(0, 1 - (b.part.ring ?? 0.06) / Math.min(rx, rz)) : 0;
+  /** Punkt auf dem Rechteck in Richtung des Winkels (Ellipsenparameter) */
+  const rect = (t: number): [number, number] => {
+    const c = Math.cos(t), sn = Math.sin(t);
+    const k = 1 / Math.max(Math.abs(c), Math.abs(sn) , 1e-9);
+    // Strahl vom Mittelpunkt im normierten Quadrat, zurück in den Rahmen
+    return [cx + c * k * rx, cz + sn * k * rz];
+  };
+  // beide Drehrichtungen: die Flächen sind von vorn und aus der Laibung sichtbar, eine Seite fällt jeweils weg (Rückseiten-Culling)
+  const quad = (p0: V3, p1: V3, p2: V3, p3: V3) => out.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3, ...p0, ...p2, ...p1, ...p0, ...p3, ...p2);
+  for (let i = 0; i < angles.length; i++) {
+    const t0 = angles[i]!, t1 = angles[(i + 1) % angles.length]! + (i + 1 === angles.length ? 2 * Math.PI : 0);
+    const [ax, az] = ell(t0), [bx, bz] = ell(t1);
+    if (b.part.shape === 'roundHole') {
+      const [rx0, rz0] = rect(t0), [rx1, rz1] = rect(t1);
+      // Vorderfläche (außen), Rückfläche, Laibung des Ausschnitts
+      quad(P(ax, az, o1), P(rx0, rz0, o1), P(rx1, rz1, o1), P(bx, bz, o1));
+      quad(P(ax, az, o0), P(bx, bz, o0), P(rx1, rz1, o0), P(rx0, rz0, o0));
+      quad(P(ax, az, o0), P(ax, az, o1), P(bx, bz, o1), P(bx, bz, o0));
+      continue;
+    }
+    const [ix0, iz0] = ell(t0, kIn), [ix1, iz1] = ell(t1, kIn);
+    quad(P(ix0, iz0, o1), P(ax, az, o1), P(bx, bz, o1), P(ix1, iz1, o1));
+    quad(P(ix0, iz0, o0), P(ix1, iz1, o0), P(bx, bz, o0), P(ax, az, o0));
+    quad(P(ax, az, o0), P(bx, bz, o0), P(bx, bz, o1), P(ax, az, o1));
+    if (kIn > 0) quad(P(ix0, iz0, o0), P(ix0, iz0, o1), P(ix1, iz1, o1), P(ix1, iz1, o0));
+  }
+}
+
+/** Geländer längs a–b: Glas mit Handlauf, Stäbe mit Ober- und Untergurt oder geschlossene Brüstung im Wandmaterial */
+function railing(m: FacadeMeshes, a: PtM, b: PtM, inward: PtM, z: number, d: Pick<ResolvedDesign, 'railing' | 'wall'> = { railing: 'glass', wall: 'slab' }) {
   const L = len(sub(b, a));
   if (L < 0.1) return;
   const u = unit(sub(b, a));
-  fbox(bucket(m, 'railGlass'), a, u, inward, 0, L, 0.03, 0.045, z + 0.06, z + RAIL_H - 0.04);
+  if (d.railing === 'solid') {
+    fbox(bucket(m, d.wall), a, u, inward, 0, L, 0, 0.1, z, z + RAIL_H - 0.03);
+    fbox(bucket(m, 'sill'), a, u, inward, -0.01, L + 0.01, -0.015, 0.115, z + RAIL_H - 0.03, z + RAIL_H);
+    return;
+  }
   fbox(bucket(m, 'rail'), a, u, inward, 0, L, 0.015, 0.065, z + RAIL_H - 0.04, z + RAIL_H);
+  if (d.railing === 'bars') {
+    const rail = bucket(m, 'rail');
+    fbox(rail, a, u, inward, 0, L, 0.025, 0.055, z + 0.06, z + 0.09);
+    const k = Math.min(400, Math.max(1, Math.round(L / 0.125)));
+    for (let i = 0; i <= k; i++) {
+      const s = Math.min(L - 0.016, Math.max(0, (i * L) / k - 0.008));
+      fbox(rail, a, u, inward, s, s + 0.016, 0.032, 0.048, z + 0.09, z + RAIL_H - 0.04);
+    }
+    return;
+  }
+  fbox(bucket(m, 'railGlass'), a, u, inward, 0, L, 0.03, 0.045, z + 0.06, z + RAIL_H - 0.04);
 }
 
 /** Lage [von, bis] einer Öffnung längs der Kante a→b, null wenn nicht auf derselben Fassadenlinie */
@@ -544,6 +602,51 @@ function freeSpans(f: VolFace, z: number, vols: readonly Vol[], own: Vol): [numb
   return out;
 }
 
+/** Abschnitte der Fläche, über denen in der Höhe z ein Baukörper steht (Probe knapp hinter der Fläche): dort läuft die Wand weiter */
+function risingSpans(f: VolFace, z: number, vols: readonly Vol[]): [number, number][] {
+  const above = vols.filter((v) => v.z0 < z && v.z1 > z);
+  if (!above.length) return [];
+  const cuts = [0, f.L];
+  for (const v of above) {
+    for (const [p, q] of v.edges) {
+      for (const e of [p, q]) cuts.push(dot(sub(e, f.a), f.u));
+      const dp = dot(sub(p, f.a), f.n) + 0.04, dq = dot(sub(q, f.a), f.n) + 0.04;
+      if (dp * dq < -1e-9) cuts.push(dot(sub(add(p, sub(q, p), dp / (dp - dq)), f.a), f.u));
+    }
+  }
+  const cs = [...new Set(cuts.filter((c) => c >= 0 && c <= f.L).map((c) => Math.round(c * 1000) / 1000))].sort((x, y) => x - y);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < cs.length; i++) {
+    const s0 = cs[i]!, s1 = cs[i + 1]!;
+    if (s1 - s0 < 0.02) continue;
+    const probe = add(add(f.a, f.u, (s0 + s1) / 2), f.n, -0.04);
+    if (!above.some((v) => inEdges(probe, v.edges))) continue;
+    const last = out[out.length - 1];
+    if (last && Math.abs(last[1] - s0) < 1e-3) last[1] = s1;
+    else out.push([s0, s1]);
+  }
+  return out;
+}
+
+/** Abschnitte a ohne die Abschnitte b */
+function minusSpans(a: readonly [number, number][], b: readonly [number, number][]): [number, number][] {
+  let out = a.map((x) => [...x] as [number, number]);
+  for (const [b0, b1] of b) {
+    out = out.flatMap(([x0, x1]) => {
+      if (b1 <= x0 + 1e-3 || b0 >= x1 - 1e-3) return [[x0, x1] as [number, number]];
+      const r: [number, number][] = [];
+      if (b0 - x0 > 0.02) r.push([x0, b0]);
+      if (x1 - b1 > 0.02) r.push([b1, x1]);
+      return r;
+    });
+  }
+  return out;
+}
+
+/** Dachrand: frei liegende Abschnitte an der Oberkante, über denen kein Baukörper weiterläuft (Staffelgeschoss, höherer Nachbar) */
+const roofEdgeSpans = (f: VolFace, top: number, vols: readonly Vol[], own: Vol): [number, number][] =>
+  minusSpans(freeSpans(f, top - 0.05, vols, own), risingSpans(f, top + 0.05, vols));
+
 /** Öffnung auf die passende Volumenfläche legen (Lage längs der Fläche, Normale der Fläche); null ohne Fläche in Reichweite */
 function snapToFace(p: Placed, faces: readonly VolFace[]): { face: VolFace; s0: number; s1: number } | null {
   const m = add(p.a, p.u, p.L / 2);
@@ -646,8 +749,6 @@ export interface FacadeBlockInput {
   /** Außenkanten des Volumens im Grundriss (gebäudelokal) */
   edges: readonly [PtM, PtM][];
   flatRoof: boolean;
-  /** Zahl der Geschosse mit Grundriss und Wandschicht (Geschossstapel: veränderte Geschosse darüber bleiben Rohbau) */
-  limit?: number;
 }
 
 /** Zählung der Formate je Symbolgruppe (für den Symbol-Editor) */
@@ -658,14 +759,14 @@ export type FormatStats = Map<string, Map<string, { w: number; h: number; sill: 
 export const FACADE_LINES = '__lines';
 
 /**
- * `skin = false` (Färbung nach Wohnungen, Sonne usw.): keine Wandschicht und kein Dach, damit die Farben des Baukörpers sichtbar
- * bleiben – die Bauteile sitzen dann flach vor der Wand.
+ * `skin = false` (Färbung nach Wohnungen, Sonne usw.): keine Wandschicht, damit die Farben des Baukörpers an den Wänden sichtbar
+ * bleiben – die Bauteile sitzen dann flach vor der Wand. Attika und Dachfläche bleiben.
  */
 export function composeFacade(blocks: readonly FacadeBlockInput[], design: ResolvedDesign = resolveDesign(null), into: FacadeMeshes = emptyMeshes(), stats?: FormatStats, skin = true): FacadeMeshes {
   const m = into;
   const T = skin ? design.reveal : 0.06;
   const wall = skin ? bucket(m, design.wall) : [];
-  const lines = skin ? bucket(m, FACADE_LINES) : [];
+  const lines = bucket(m, FACADE_LINES);
   const line = (p: PtM, z0: number, q: PtM, z1: number) => lines.push(...v3(p, z0), ...v3(q, z1));
   const vols: Vol[] = blocks.map((b) => {
     const all = b.floors[b.floors.length - 1];
@@ -679,7 +780,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
 
   blocks.forEach((b, bi) => {
     const vol = vols[bi]!;
-    const n = b.limit === undefined ? b.floors.length : Math.min(b.limit, b.floors.length);
+    const n = b.floors.length;
     if (!vol.faces.length || !n) return;
     const pre = b.layout ? prepare(b.layout) : null;
     for (let i = 0; i < n; i++) {
@@ -694,7 +795,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           const c = (hit.s0 + hit.s1) / 2;
           if (!freeSpans(hit.face, zm, vols, volOf.get(hit.face) ?? vol).some(([x0, x1]) => c > x0 && c < x1)) continue;
         }
-        let a = p.a, u = p.u, nrm = p.n, L = p.L, depth = T;
+        let a = p.a, u = p.u, nrm = p.n, L = p.L, depth = T, cutOutline = false;
         if (hit) {
           const f = hit.face;
           // Richtung der Fläche kann gegen u laufen: linke Ecke von außen gesehen bestimmen
@@ -705,12 +806,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           L = hit.s1 - hit.s0;
           if (!holes.has(f)) holes.set(f, []);
           holes.get(f)!.push({ s0: hit.s0, s1: hit.s1, z0: p.z0, z1: p.z1 });
-          // Kante der Aussparung in der Außenebene
-          const o0 = add(a, nrm, T), o1 = add(o0, u, L);
-          line(o0, p.z0, o1, p.z0);
-          line(o0, p.z1, o1, p.z1);
-          line(o0, p.z0, o0, p.z1);
-          line(o1, p.z0, o1, p.z1);
+          cutOutline = skin;
         } else {
           // keine Fläche in Reichweite: Bauteile flach vor die ursprüngliche Lage (ohne Aussparung)
           a = add(p.a, p.n, T);
@@ -718,16 +814,40 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         }
         const H = p.z1 - p.z0;
         if (p.kind === 'loggia') {
+          if (cutOutline) {
+            const o0 = add(a, nrm, T), o1 = add(o0, u, L);
+            line(o0, p.z0, o1, p.z0);
+            line(o0, p.z1, o1, p.z1);
+            line(o0, p.z0, o0, p.z1);
+            line(o1, p.z0, o1, p.z1);
+          }
           // Einschnitt im Schatten: dunkle Rückfläche auf dem Rohbau, Deckenstirn bleibt Wand; Brüstung als Glas in der Außenebene
           fbox(bucket(m, 'recess'), a, u, nrm, 0, L, 0.002, 0.012, p.z0, p.z1);
           if (!ground) {
             fbox(bucket(m, 'slab'), a, u, nrm, 0, L, 0, depth + 0.02, fl.z - 0.2, fl.z + 0.02);
             const o = add(a, nrm, depth);
-            railing(m, add(o, u, L), o, nrm, fl.z + 0.02);
+            railing(m, add(o, u, L), o, nrm, fl.z + 0.02, design);
           }
           continue;
         }
         const g = groupKey(p.kind, L);
+        if (cutOutline) {
+          // Kante der Aussparung in der Außenebene: Rechteck, beim Rundfenster die Ellipse
+          const o0 = add(a, nrm, T);
+          if ((design.groups[g] ?? []).some((q) => q.shape === 'roundHole')) {
+            const pt = (t: number): [PtM, number] => [add(o0, u, L / 2 + (Math.cos(t) * L) / 2), p.z0 + H / 2 + (Math.sin(t) * H) / 2];
+            for (let i = 0; i < 32; i++) {
+              const [q0, z0] = pt((i * Math.PI) / 16), [q1, z1] = pt(((i + 1) * Math.PI) / 16);
+              line(q0, z0, q1, z1);
+            }
+          } else {
+            const o1 = add(o0, u, L);
+            line(o0, p.z0, o1, p.z0);
+            line(o0, p.z1, o1, p.z1);
+            line(o0, p.z0, o0, p.z1);
+            line(o1, p.z0, o1, p.z1);
+          }
+        }
         if (stats) {
           const key = `${L.toFixed(2)}x${H.toFixed(2)}`;
           if (!stats.has(g)) stats.set(g, new Map());
@@ -736,7 +856,9 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           else stats.get(g)!.set(key, { w: L, h: H, sill: p.z0 - fl.z, count: 1 });
         }
         for (const bx of resolveParts(design.groups[g] ?? [], L, H, depth, { guard: p.guard, sill: p.sill })) {
-          fbox(bucket(m, bx.part.mat), a, u, nrm, bx.x0, bx.x1, bx.y0, bx.y1, p.z0 + bx.z0, p.z0 + bx.z1, bx.yt0, bx.yt1);
+          const tri = bucket(m, partMat(bx.part.mat, design.wall));
+          if (bx.part.shape) roundPart(tri, a, u, nrm, p.z0, bx);
+          else fbox(tri, a, u, nrm, bx.x0, bx.x1, bx.y0, bx.y1, p.z0 + bx.z0, p.z0 + bx.z1, bx.yt0, bx.yt1);
         }
       }
       // Balkone und außen liegende Laubengänge
@@ -753,10 +875,10 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
             continue;
           }
           prism(bucket(m, 'slab'), [fz.a, fz.b, fb, fa], fl.z - 0.2, fl.z + 0.02);
-          railing(m, fb, fa, { x: -fz.n.x, y: -fz.n.y }, fl.z + 0.02);
+          railing(m, fb, fa, { x: -fz.n.x, y: -fz.n.y }, fl.z + 0.02, design);
           // Seiten: Glas nach innen zur Mittellinie des Balkons, ab der Außenkante der Wandschicht
-          railing(m, fa, add(fz.a, fz.n, T), u, fl.z + 0.02);
-          railing(m, add(fz.b, fz.n, T), fb, { x: -u.x, y: -u.y }, fl.z + 0.02);
+          railing(m, fa, add(fz.a, fz.n, T), u, fl.z + 0.02, design);
+          railing(m, add(fz.b, fz.n, T), fb, { x: -u.x, y: -u.y }, fl.z + 0.02, design);
         }
         for (const g of b.layout.galleries) {
           if (g.inside || ground) continue;
@@ -766,31 +888,31 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
             const u = unit(sub(bb, a));
             let nn: PtM = { x: -u.y, y: u.x };
             if (dot(nn, sub(c, mid(a, bb))) < 0) nn = { x: -nn.x, y: -nn.y };
-            railing(m, a, bb, nn, fl.z + 0.02);
+            railing(m, a, bb, nn, fl.z + 0.02, design);
           }
         }
       }
     }
     // Flachdach: Attika (Wandschicht läuft hoch, innen aufgedoppelt), Abdeckblech, Dachfläche
-    if (skin && n === b.floors.length) {
+    if (n === b.floors.length && (skin || b.flatRoof)) {
       // Oberkante der Wandschicht bzw. der Attika
       const top = vol.z1, P = b.flatRoof ? design.parapet : 0;
       for (const f of vol.faces) {
-        for (const [sa, sb] of freeSpans(f, top - 0.05, vols, vol)) {
+        for (const [sa, sb] of roofEdgeSpans(f, top, vols, vol)) {
           const ea = sa < 1e-3 && !continuesAt(f, true, top - 0.05, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, top - 0.05, vols, vol) ? f.L + T : sb;
           const o = P > 0.02 ? T + 0.025 : T, z = P > 0.02 ? top + P + 0.035 : top;
           line(add(add(f.a, f.u, ea), f.n, o), z, add(add(f.a, f.u, eb), f.n, o), z);
         }
       }
     }
-    if (skin && b.flatRoof && n === b.floors.length) {
+    if (b.flatRoof && n === b.floors.length) {
       const top = vol.z1;
       const P = design.parapet;
       if (P > 0.02) {
         for (const f of vol.faces) {
-          for (const [sa, sb] of freeSpans(f, top - 0.05, vols, vol)) {
+          for (const [sa, sb] of roofEdgeSpans(f, top, vols, vol)) {
             const ea = sa < 1e-3 && !continuesAt(f, true, top - 0.05, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, top - 0.05, vols, vol) ? f.L + T : sb;
-            fbox(wall, f.a, f.u, f.n, ea, eb, -0.14, T, top, top + P);
+            fbox(bucket(m, design.wall), f.a, f.u, f.n, ea, eb, -0.14, T, top, top + P);
             fbox(bucket(m, 'sill'), f.a, f.u, f.n, ea - 0.02, eb + 0.02, -0.16, T + 0.025, top + P, top + P + 0.035);
           }
         }
@@ -804,7 +926,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
   if (skin) {
     blocks.forEach((b, bi) => {
       const vol = vols[bi]!;
-      const n = b.limit === undefined ? b.floors.length : Math.min(b.limit, b.floors.length);
+      const n = b.floors.length;
       for (let i = 0; i < n; i++) {
         const fl = b.floors[i]!;
         const zm = fl.z + fl.h / 2;
@@ -906,14 +1028,30 @@ export function alignToVolume(l: FacadeLayout, faces: readonly [PtM, PtM][]): Fa
   return { ...l, openings: l.openings.map(mv), freisitze: l.freisitze.map(mv), cores: l.cores.map(mv), facadeEdges: l.facadeEdges.map(mv) };
 }
 
+/** Teil eines Geschossstapels (Dok. 68; wie `StackPart` der Engine): zusammenhängende Geschosse mit eigenem Umriss */
+export interface FacadeStackPart { blockIndex: number | null; z0: number; polygon: readonly PtM[]; modified: boolean; floorHeights: readonly number[] }
+
 export interface FacadeOptions {
   /** Zahl der Geschosse mit Grundriss (Geschossstapel, Dok. 68: veränderte Geschosse haben keinen) */
   floorsOf?: (blockIndex: number) => number | undefined;
+  /** Teile des Geschossstapels: veränderte Geschosse bekommen Wandschicht und Dach ohne Öffnungen */
+  parts?: readonly FacadeStackPart[];
   design?: ResolvedDesign;
   stats?: FormatStats;
   /** Wandschicht und Dach erzeugen (aus bei Färbungen des Baukörpers) */
   skin?: boolean;
 }
+
+const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i + 1) % r.length]!] as [PtM, PtM]);
+const partInput = (p: FacadeStackPart, flatRoof: boolean): FacadeBlockInput => {
+  let z = p.z0;
+  const floors = p.floorHeights.map((h) => {
+    const f = { z, h, commercial: false };
+    z += h;
+    return f;
+  });
+  return { layout: null, floors, edges: ringEdges(p.polygon), flatRoof };
+};
 
 /**
  * Fassade eines Gebäudes aus den wirksamen Plänen je Abschnitt; `meshDatas` = Volumen der Engine. Abschnitte ohne Grundriss
@@ -935,9 +1073,31 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
       if (!edges.length) edges = l.outline.map((q, i) => [q, l.outline[(i + 1) % l.outline.length]!] as [PtM, PtM]);
     }
     const roof = (bl as { roof?: { type?: string } }).roof;
-    inputs.push({ layout, floors: blockFloors(bl), edges, flatRoof: !roof || roof.type === 'flat', limit: opt.floorsOf?.(bi) });
+    const all = blockFloors(bl);
+    const lim = opt.floorsOf?.(bi);
+    const cut = lim !== undefined && lim < all.length;
+    // unter einem veränderten Geschoss endet der Abschnitt mit einer Dachfläche (Terrasse), darüber folgen die Stapelteile
+    inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: cut || !roof || roof.type === 'flat' });
+    if (cut) for (const part of opt.parts ?? []) if (part.blockIndex === bi && part.modified && part.polygon.length >= 3) inputs.push(partInput(part, true));
   });
   const skin = opt.skin !== false;
-  if (!any && (!skin || !inputs.some((i) => i.edges.length))) return null;
+  if (!any && !inputs.some((i) => i.edges.length)) return null;
   return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, skin);
+}
+
+/**
+ * Wandschicht und Dach eines Gebäudes ohne Abschnitte (einfaches Volumen): Umriss und Geschosshöhen, bei einem Geschossstapel
+ * dessen Teile. Bei einer Färbung des Baukörpers (`skin = false`) bleiben Attika und Dachfläche.
+ */
+export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin'> = {}): FacadeMeshes | null {
+  const parts = (opt.parts ?? []).filter((p) => p.polygon.length >= 3 && p.floorHeights.length);
+  let inputs: FacadeBlockInput[];
+  if (parts.length) {
+    const top = Math.max(...parts.map((p) => p.z0 + p.floorHeights.reduce((a, h) => a + h, 0)));
+    inputs = parts.map((p) => partInput(p, p.modified || p.z0 + p.floorHeights.reduce((a, h) => a + h, 0) < top - 1e-3 || flatRoof));
+  } else {
+    if (outline.length < 3 || !floorHeights.length) return null;
+    inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof)];
+  }
+  return composeFacade(inputs, opt.design, emptyMeshes(), undefined, opt.skin !== false);
 }
