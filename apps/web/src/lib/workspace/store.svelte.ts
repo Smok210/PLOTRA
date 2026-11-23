@@ -172,6 +172,8 @@ export class WorkspaceStore {
    * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
    */
   showFacade = $state<boolean>(storage.get('showFacade', true));
+  /** Fassade gestalten (Fenstersymbole, Dok. 76): Editor über der Szene offen */
+  facadeEditorOpen = $state(false);
   setShowFacade(v: boolean) {
     this.showFacade = v;
     storage.set('showFacade', v);

@@ -27,6 +27,7 @@
   import ReportSheets from './ReportSheets.svelte';
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
+  import FacadeEditor from './FacadeEditor.svelte';
   import ComplexDeleteDialog from './dialogs/ComplexDeleteDialog.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
   import PageLoader from '../components/ui/PageLoader.svelte';
@@ -479,6 +480,9 @@
           <ToolPrompt />
           <ParcelBar />
           <BottomToolbar />
+        {/if}
+        {#if ws.facadeEditorOpen && ws.step !== 'location'}
+          <FacadeEditor />
         {/if}
         {#if ws.step !== 'location'}
           <ViewToolbar />
