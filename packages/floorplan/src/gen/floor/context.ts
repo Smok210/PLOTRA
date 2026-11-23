@@ -16,7 +16,7 @@
 import {
   type BoxSide, type BoundaryLabel, type CorePlacement, type FacadeEdge, type Id, type Interval, type LabelKind, type Mm, type ParamKey,
   type PlateContext, type Rect, type Sector8, type ShaftPlan, type Skeleton, type SkewSlotCtx, type SlotContext, type SlotPartition,
-  type TrackedProfileView, type Transform2, type Typology,
+  type TrackedProfileView, type Transform2, type Typology, type Vec2,
 } from '@/model';
 import { cmpStr, deriveSeed, hashHex, makeId, stableStringify } from '@/core';
 import {
@@ -203,7 +203,7 @@ function sortLabels(ls: BoundaryLabel[]): BoundaryLabel[] {
   return ls.sort((a, b) => cmpStr(a.kind, b.kind) || rank(a.side) - rank(b.side) || a.interval.lo - b.interval.lo || a.interval.hi - b.interval.hi || cmpStr(a.id, b.id));
 }
 
-type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand' | 'skew' | 'dayZone' | 'dayZoneLossMm2' | 'facadeGrowthMm' | 'cornerNight'>;
+type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand' | 'skew' | 'dayZone' | 'dayZoneLossMm2' | 'facadeGrowthMm' | 'cornerNight' | 'realOutline'>;
 
 /** Rand um den Slot, auf den die Anker-Bereiche eines schiefen Eckgelenks begrenzt werden (mm) */
 const SKEW_CLAMP = 20_000;
@@ -237,8 +237,8 @@ function slotSkew(plate: PlateContext, rects: readonly Rect[], dx: number, dy: n
 const DAY_ZONE_MIN_OVERLAP = 1_000_000;
 
 /** Planungshinweis Tagzone im Slot-Rahmen (PlateContext.dayZonesLocal ∩ Slot-Rahmen); undefined ohne Zone im Slot */
-function slotDayZone(plate: PlateContext, rects: readonly Rect[], dx: number, dy: number, box: Rect): { rect: Rect; lossMm2: number; growthMm: number; cornerNight?: boolean } | undefined {
-  for (const { rect: z, lossMm2, growthMm, cornerNight } of plate.dayZonesLocal ?? []) {
+function slotDayZone(plate: PlateContext, rects: readonly Rect[], dx: number, dy: number, box: Rect): { rect: Rect; lossMm2: number; growthMm: number; cornerNight?: boolean; outline?: Vec2[] } | undefined {
+  for (const { rect: z, lossMm2, growthMm, cornerNight, outline } of plate.dayZonesLocal ?? []) {
     let ov = 0;
     for (const r of rects) {
       const i = intersection(r, z);
@@ -246,7 +246,7 @@ function slotDayZone(plate: PlateContext, rects: readonly Rect[], dx: number, dy
     }
     if (ov < DAY_ZONE_MIN_OVERLAP) continue;
     const i = intersection(translate(z, dx, dy), box);
-    if (i) return { rect: i, lossMm2, growthMm, ...(cornerNight ? { cornerNight } : {}) };
+    if (i) return { rect: i, lossMm2, growthMm, ...(cornerNight ? { cornerNight } : {}), ...(outline ? { outline: outline.map((v) => ({ x: v.x + dx, y: v.y + dy })) } : {}) };
   }
   return undefined;
 }
@@ -311,7 +311,7 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     grid,
     // schiefes Eckgelenk: nur angehängt, wenn vorhanden (Schlüssel ohne Gelenk unverändert)
     // Planungshinweis Tagzone: nur angehängt, wenn vorhanden (Schlüssel ohne Hinweis unverändert)
-    ...(c.dayZone ? { dayZone: rr(c.dayZone), ...(c.dayZoneLossMm2 ? { dayZoneLoss: q(c.dayZoneLossMm2 / 1000) } : {}), ...(c.facadeGrowthMm ? { facadeGrowth: q(c.facadeGrowthMm) } : {}), ...(c.cornerNight ? { cornerNight: 1 } : {}) } : {}),
+    ...(c.dayZone ? { dayZone: rr(c.dayZone), ...(c.dayZoneLossMm2 ? { dayZoneLoss: q(c.dayZoneLossMm2 / 1000) } : {}), ...(c.facadeGrowthMm ? { facadeGrowth: q(c.facadeGrowthMm) } : {}), ...(c.cornerNight ? { cornerNight: 1 } : {}), ...(c.realOutline ? { realOutline: c.realOutline.map((v) => applyD4Point(t, v)).map((v) => `${Math.round(v.x / 10)},${Math.round(v.y / 10)}`).join(';') } : {}) } : {}),
     ...(c.skew ? { skew: [rr(c.skew.joint), c.skew.a.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.b.map(rr).map((x) => x.join(',')).sort(cmpStr), rr(c.skew.facA), rr(c.skew.facB), c.skew.cores.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.coreFrames.join(''), rr(c.skew.pi), c.skew.tan, c.skew.shrink] } : {}),
   });
 }
@@ -527,6 +527,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       if (dayZone.lossMm2 > 0) core.dayZoneLossMm2 = dayZone.lossMm2;
       if (dayZone.growthMm > 0) core.facadeGrowthMm = dayZone.growthMm;
       if (dayZone.cornerNight) core.cornerNight = true;
+      if (dayZone.outline) core.realOutline = dayZone.outline;
     }
     const canon = canonicalD4(box, (t) => encodeContext(core, t));
     // canonical label ids: numbered per kind in the canonical label order ⇒ equal ids in contexts sharing a key
@@ -636,6 +637,7 @@ export function canonicalizeContext(ctx: SlotContext): SlotContext {
   if (ctx.galleryFacadeSide) out.galleryFacadeSide = applyD4Side(t.d4, ctx.galleryFacadeSide);
   else delete out.galleryFacadeSide;
   if (ctx.dayZone) out.dayZone = applyD4Rect(t, ctx.dayZone);
+  if (ctx.realOutline) out.realOutline = ctx.realOutline.map((v) => applyD4Point(t, v));
   if (ctx.skew) out.skew = { ...ctx.skew, joint: applyD4Rect(t, ctx.skew.joint), a: ctx.skew.a.map((r) => applyD4Rect(t, r)), b: ctx.skew.b.map((r) => applyD4Rect(t, r)), facA: applyD4Rect(t, ctx.skew.facA), facB: applyD4Rect(t, ctx.skew.facB), cores: ctx.skew.cores.map((r) => applyD4Rect(t, r)), pi: applyD4Rect(t, ctx.skew.pi) };
   return out;
 }

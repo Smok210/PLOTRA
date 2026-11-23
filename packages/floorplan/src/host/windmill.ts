@@ -8,6 +8,7 @@
  * Dok. 70 §11): Innenwände bleiben gerade, die Räume an der Fassade nehmen die Schräge auf. Jede Variante wird danach geprüft.
  */
 import type { FixedCore, GenInput, Polygon } from '@/model';
+import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
 import { adjustAreas, checked, dropOutside, fromFrame, placeWarped, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
 
@@ -85,7 +86,7 @@ const DAY_ZONE_MIN = 3;
 /** kleinster Innenwinkel an einer Fassadenecke, ab dem die Ecke als flach gilt (Grad; Zwölfeck 150°, Achteck 135°) */
 const FLAT_CORNER_DEG = 145;
 /** Ecke dem Nachtraum (AnchoredField.cornerNight) setzen – vorerst aus, siehe fanArmGenInput */
-const CORNER_NIGHT_ON = false;
+const CORNER_NIGHT_ON = true;
 
 /** Alle Ecken zwischen zwei Fassadenkanten der Wohnung sind flach (≥ FLAT_CORNER_DEG) – und es gibt mindestens eine */
 export function flatCorner(a: FanArmSpec): boolean {
@@ -388,8 +389,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     facadeGrowthM = Math.round(Math.max(0, gTop, gRight) * 100) / 100;
   }
   // Ecke dem Nachtraum (Dok. 69 §22): flache Polygonecke (Zwölfeck) – Zimmer in die Ecke, Wohnküche neben das Bad
-  // vorerst aus (23.11.2026): der Generator kennt den Flächenverlust je Raum an der Polygonecke nur als Schätzung, das Zwölfeck fiel damit auf
-  // 2 Zi zurück (Dok. 69 §22 offen)
+  // der Generator prüft die Räume dann gegen den echten Umriss (realOutline), nicht gegen die Platte
   const cornerNight = CORNER_NIGHT_ON && !!dz && flatCorner(a);
   const rot = ((block.buildingRotationDeg ?? 0) * Math.PI) / 180;
   const wy = { x: frame.ey.x * Math.cos(rot) - frame.ey.y * Math.sin(rot), y: frame.ey.x * Math.sin(rot) + frame.ey.y * Math.cos(rot) };
@@ -407,14 +407,14 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     facadeTags,
     fixedCores: [fixedCore],
     anchoredDivision: rectMode
-      ? { fields: [{ rect: rect({ x: px0, y: py0 }, { x: X, y: Y }), unitType: zi, ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true } : {}) } : {}) }], tolMm: 625 }
+      ? { fields: [{ rect: rect({ x: px0, y: py0 }, { x: X, y: Y }), unitType: zi, ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true, realOutline: { outer: armLocal(a).map(toPlan) } } : {}) } : {}) }], tolMm: 625 }
       : a.corner
       ? {
           fields: [{
             rect: planPolygon([{ x: a.coreLen, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: a.coreDepth }, { x: a.coreLen, y: a.coreDepth }], [null, null, null, null, null, null], toPlan).outline,
             rects: [rect({ x: a.coreLen, y: 0 }, { x: X, y: a.coreDepth }), rect({ x: 0, y: a.coreDepth }, { x: X, y: Y })],
             unitType: zi,
-            ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true } : {}) } : {}),
+            ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true, realOutline: { outer: armLocal(a).map(toPlan) } } : {}) } : {}),
           }],
           tolMm: 625,
         }
@@ -574,6 +574,11 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     clipToArm(out, a);
     if (a.corner) coreWall(out, a);
     kinkToFacade(out, a);
+    // Lücken an der Ecke füllen, danach den Wandknick erneut (die gefüllten Raumkanten treffen die Fassade sonst schräg)
+    if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) {
+      fillCornerGaps(out, a);
+      kinkToFacade(out, a);
+    }
     trimWindowsAtWalls(out, a.polygon);
     splitWindows(out, a.polygon);
     if (light) growWindows(out, a.polygon, light);
@@ -582,6 +587,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     if (a.core) (out.drawing as unknown[]).push(...coreDrawing(a));
     adjustAreas(v0, out);
     shrinkAreas(v0, out);
+    if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) recheckMaxArea(out);
     return { before: v0, after: out };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
@@ -880,7 +886,6 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     const fc = hit.fc;
     const du = dist(u, fc);
     const dv = hit.d;
-    if (du < dv + 1.5) return null;
     // Winkel der Kante zur Fassade
     const ex = v.x - u.x;
     const ey = v.y - u.y;
@@ -888,8 +893,12 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     const cos = Math.abs((ex * fc.dir.x + ey * fc.dir.y) / el);
     const dev = (Math.asin(Math.min(1, cos)) * 180) / Math.PI;
     if (dev < KINK_MIN_DEG) return null;
-    // Knick in festem Abstand zur Fassade (für beide Raumkanten und die Wand gleich): KINK_INSET vor dem inneren Ende, mindestens 0,6 m vor der Fassade
-    const dk = Math.max(dv + 0.6, du - KINK_INSET);
+    // Knick in festem Abstand zur Fassade (für beide Raumkanten und die Wand gleich): KINK_INSET vor dem inneren Ende, mindestens 0,6 m vor der Fassade.
+    // Kurze Kante (Raumkante endet an einem Nachbarraum, Dok. 69 §22): kurzer Knick vor der Fassade wie an einer Ecke (WALL + Landung · tan θ)
+    const short = du < dv + 1.5;
+    if (short && dev < CORNER_KINK_MIN_DEG) return null;
+    const dk = short ? Math.min(du - 0.3, WALL + CORNER_KINK_LAND * Math.tan(((90 - dev) * Math.PI) / 180)) : Math.max(dv + 0.6, du - KINK_INSET);
+    if (dk < dv + 0.3) return null;
     const s0 = (du - dk) / (du - dv);
     const K = { x: u.x + ex * s0, y: u.y + ey * s0 };
     // senkrecht zur Fassade bis auf den Abstand dv
@@ -1095,6 +1104,65 @@ export function untangleRing(pts0: P[]): P[] {
     if (!done) break;
   }
   return pts;
+}
+
+/**
+ * Lücken an der Polygonecke füllen (Dok. 69 §22): Ragt die Platte über die Ecke, bildet die Randabbildung die Räume dort nicht bis an die
+ * Fassade ab – zwischen Raum und Außenwand bleibt ein Dreieck ohne Raum (Zwölfeck: das Zimmer in der Ecke verlor rund 5 m²). Jede Lücke
+ * innerhalb der Außenwand (über 0,3 m²) geht an den Raum, an dem sie am längsten anliegt.
+ */
+function fillCornerGaps(out: Record<string, unknown>, a: FanArmSpec): void {
+  type R = { polygon: P[]; areaM2?: number };
+  const rooms = ((out.units as { rooms?: R[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  if (!rooms.length) return;
+  const mm = (ps: P[]) => ({ outer: ps.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) });
+  const m = (ps: { x: number; y: number }[]): P[] => ps.map((q) => ({ x: q.x / 1000, y: q.y / 1000 }));
+  const inner = offsetPolygon(mm(a.polygon), -Math.round(WALL * 1000))[0];
+  if (!inner) return;
+  // Räume samt halber Innenwand (Spalte zwischen Räumen sind keine Lücke)
+  const covered = clipUnion(rooms.flatMap((r) => offsetPolygon(mm(r.polygon), 120)));
+  let gaps = [inner];
+  for (const c of covered) gaps = gaps.flatMap((g) => clipDifference(g, c));
+  for (const g of gaps) {
+    if (polygonArea(g) / 1e6 < 0.3) continue;
+    const grown = offsetPolygon(g, 200)[0];
+    if (!grown) continue;
+    let best: { r: R; ov: number } | null = null;
+    for (const r of rooms) {
+      const ov = clipIntersection(grown, mm(r.polygon)).reduce((s2, x) => s2 + polygonArea(x), 0);
+      if (ov > 0 && (!best || ov > best.ov)) best = { r, ov };
+    }
+    if (!best) continue;
+    // Schließen: Raum und Lücke vereinigen, um die Fuge (Innenwand-Abstand) erweitert und wieder zurückgenommen, im Innenumriss
+    const u = clipUnion([...offsetPolygon(mm(best.r.polygon), 150), ...offsetPolygon(g, 150)]);
+    const back = u.flatMap((x) => offsetPolygon(x, -150)).flatMap((x) => clipIntersection(x, inner)).sort((p1, p2) => polygonArea(p2) - polygonArea(p1))[0];
+    if (!back) continue;
+    const before = Math.abs(best.r.polygon.reduce((s2, q, i) => s2 + q.x * best!.r.polygon[(i + 1) % best!.r.polygon.length]!.y - best!.r.polygon[(i + 1) % best!.r.polygon.length]!.x * q.y, 0)) / 2;
+    best.r.polygon = m(back.outer);
+    const after = polygonArea(back) / 1e6;
+    if (typeof best.r.areaM2 === 'number' && after > before) best.r.areaM2 = Math.round((best.r.areaM2 + (after - before)) * 100) / 100;
+  }
+}
+
+/**
+ * Höchstfläche nach dem Setzen (Dok. 69 §22, Ecke dem Nachtraum): der Generator misst B2-MAXAREA-HART an der Platte; ragt die Platte über
+ * die Polygonecke, ist der Raum dort größer als nach dem Setzen. Ein solcher Befund entfällt, wenn der gesetzte Raum die Höchstfläche hält;
+ * bleibt kein harter Befund, ist die Variante konform.
+ */
+function recheckMaxArea(out: Record<string, unknown>): void {
+  type F = { severity: string; title: string; message: string };
+  const fs = (out.findings as F[] | undefined) ?? [];
+  const rooms = ((out.units as { rooms?: { label?: string; areaM2?: number }[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  const num = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'));
+  const kept = fs.filter((f) => {
+    if (f.severity !== 'hard') return true;
+    const m = /^(.+?): [\d.,]+ m² > Höchstfläche ([\d.,]+) m²/.exec(f.message);
+    if (!m) return true;
+    const r = rooms.find((x) => x.label === m[1]);
+    return !(r && typeof r.areaM2 === 'number' && r.areaM2 <= num(m[2]!) + 0.005);
+  });
+  out.findings = kept;
+  out.conform = !kept.some((f) => f.severity === 'hard');
 }
 
 /** Abstand der Fensterkante von der Wandfläche einer Innenwand an der Fassade (m) */

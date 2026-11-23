@@ -232,7 +232,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 45 (Zweig wt/zerlegung, Dok. 69 §21) = Ersatzkern eines externen Kerns liegt längs der Trennwand so, dass er am wenigsten Feldfläche
  *    nimmt (Windmühle: kein leerer Spalt mehr zwischen Kern und Bad); Fenster an Innenwänden der Windmühle gekürzt (trimWindowsAtWalls).
  */
-const DTO_REVISION = 45;
+/* 46 (Zweig wt/zerlegung, Dok. 69 §22) = Ecke dem Nachtraum bei flachen Polygonecken (Zwölfeck, Nutzerskizze): Wohnküche am Eingang,
+ *    Abstellraum am Dielenende, Zimmer in der Ecke, Schlafen über dem Bad; Raumflächen gegen den echten Umriss, Lücken an der Ecke gefüllt.
+ */
+const DTO_REVISION = 46;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
