@@ -6,11 +6,12 @@
  *         lichte Höhe unter law.clearHeight
  * info  : Gebäudeklasse, Aufzugspflicht, Tiefe > 18 m (A-14), Hochhaus-Nähe
  */
-import type { Arm, Finding, GenInput, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
+import type { Arm, Finding, GenInput, HochhausAssessment, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
 import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM } from '@/core';
 import { areaMm2, polygonArea } from '@/geom';
 import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
 import { floorFinding } from './findings';
+import { assessHochhaus, ROUTE_LABEL_DE, tierLabel, tierLowerLimit } from './hochhaus';
 import { fixedJointCore, typologyRestriction } from './plate';
 import { capFor, mixMeanMin, mixMeanTarget, mixShares, unitBand, roomsOf, minUnitWidth } from './util';
 
@@ -95,6 +96,42 @@ export function unitsFor(arm: Arm, typology: Typology, cores: number, meanTarget
   }
 }
 
+/** Text zu LBO-HOCHHAUS: Stufe, Weg und warum (noch) kein Grundriss entsteht. */
+function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment | null): string {
+  const head = `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus`;
+  if (!hoch) return `${head} – Hochhausrichtlinie im Landesprofil fehlt, außerhalb des Anwendungsbereichs.`;
+  const law = P.get('law.hochhaus');
+  const stufe = `Stufe ${tierLabel(hoch.tier, law)}`;
+  if (hoch.tier === 'ueber60') return `${head}, ${stufe}. Über 60 m plant PLOTRA noch keine Grundrisse (zwei Sicherheitstreppenräume nötig, Nr. 4.2.2).`;
+  if (!hoch.route) return `${head}, ${stufe}. Kein zulässiger Brandschutzweg.`;
+  const req = hoch.requested !== 'auto' && hoch.requested !== hoch.route
+    ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
+  const weg = `Brandschutzweg „${ROUTE_LABEL_DE[hoch.route]}“.${req}`;
+  if (hoch.preview) {
+    return `${head}, ${stufe}, ${weg} Vorschau: geplant mit dem Kern eines Gebäudes unter der Grenze – Sicherheitstreppenraum, Feuerwehraufzug und notwendiger Flur fehlen noch.`;
+  }
+  return `${head}, ${stufe}, ${weg} Hochhausgrundrisse plant PLOTRA noch nicht: es fehlen Kerne mit Sicherheitstreppenraum, Feuerwehraufzug, zweitem Aufzug und notwendigem Flur.`;
+}
+
+/** HH-W-RESERVE (Dok. 78 § 6.1): bis ein Geschoss über einer Stufengrenze spart ein Geschoss weniger die Stufe. */
+function hochhausReserveFindings(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment, storeyHeight: number): Finding[] {
+  const law = P.get('law.hochhaus');
+  const lower = tierLowerLimit(hoch.tier, hh, law);
+  const over = ffl - mm(lower);
+  if (over > storeyHeight) return [];
+  const what = lower === hh ? 'entfällt die Einstufung als Hochhaus' : `gilt die Stufe bis ${fmtNum(lower, 0)} m`;
+  return [
+    floorFinding(P, 'HH-W-RESERVE', {
+      status: 'fail',
+      message_de: `Oberster Fußboden ${fmtM(ffl)} liegt nur ${fmtM(over)} über der Grenze ${fmtM(mm(lower))}: mit einem Geschoss weniger ${what}.`,
+      measured: toM(ffl),
+      required: lower,
+      unit: 'm',
+      idSuffix: 'precheck',
+    }),
+  ];
+}
+
 /** S2: precheck. */
 export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): PrecheckResult {
   const fatal: Finding[] = [];
@@ -106,17 +143,21 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   // --- GK, Hochhaus, Aufzug -----------------------------------------------------------------------------------------
   const gk = gkOf(P, ffl);
   const hh = mm(P.get('law.hochhausAbove'));
+  const opts = resolveProjectOptions(input.options);
+  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true) : null;
   if (gk === 'Hochhaus') {
-    fatal.push(
+    const blocking = !hoch || !hoch.preview || hoch.tier === 'ueber60' || !hoch.route;
+    (blocking ? fatal : warnings).push(
       floorFinding(P, 'LBO-HOCHHAUS', {
         status: 'fail',
-        message_de: `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus – außerhalb des Anwendungsbereichs.`,
+        message_de: hochhausMessage(P, ffl, hh, hoch),
         measured: toM(ffl),
         required: toM(hh),
         unit: 'm',
         idSuffix: 'precheck',
       }),
     );
+    if (hoch) info.push(...hochhausReserveFindings(P, ffl, hh, hoch, b.storeyHeight));
   } else {
     if (ffl > hh - 1000) {
       info.push(
@@ -154,7 +195,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
     );
   }
   // RFC 017 (E3): office option „Aufzug ab n Geschossen“ – a lift in every core without Aufzugspflicht
-  const liftFrom = resolveProjectOptions(input.options).liftFromStoreys;
+  const liftFrom = opts.liftFromStoreys;
   const liftPlanned = liftPlannedFor(P, b, liftFrom);
   if (liftPlanned && !liftRequired) {
     info.push(
@@ -345,6 +386,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const sortF = (fs: Finding[]) => fs.sort((a, b) => cmpStr(a.ruleId, b.ruleId) || cmpStr(a.id, b.id));
   return {
     ok: fatal.length === 0,
+    ...(hoch ? { hochhaus: hoch } : {}),
     fatal: sortF(fatal),
     warnings: sortF(warnings),
     info: sortF(info),

@@ -197,6 +197,7 @@ function fundingCaps(state: StateId, funding: FundingId): ReturnType<NonNullable
 const PARAM_SPECS: Record<ParamKey, Spec> = {
   'law.gk': { cat: 'law', src: [c('gebaeudeklassen')] },
   'law.hochhausAbove': { cat: 'law', src: [c('hochhausAbove')] },
+  'law.hochhaus': { cat: 'law', src: [s('hochhaus')] },
   'law.elevator.requiredAbove': { cat: 'law', src: [c('elevatorRequiredAbove')] },
   'law.elevator.car': { cat: 'law', src: [c('elevatorCar')] },
   'law.elevator.exceptions': { cat: 'law', src: [s('elevatorExceptions')] },

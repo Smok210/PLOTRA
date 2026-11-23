@@ -415,6 +415,8 @@ export interface ParamValueMap {
   // ---------- law (state-profiles.json) ----------
   'law.gk': Record<string, unknown>;
   'law.hochhausAbove': number;
+  /** Dok. 78 G1: Hochhausrichtlinie des Landes (SächsHHBauR 2019, HHR BY 2015, MHHR 2008 als Rückfall), Profil `hochhaus`. */
+  'law.hochhaus': HochhausLaw;
   'law.elevator.requiredAbove': number;
   'law.elevator.car': { stretcher: [number, number]; wheelchair: [number, number]; doorClearWidth: number; frontAreaDIN18040: [number, number]; [k: string]: unknown };
   'law.elevator.exceptions': Record<string, unknown>;
@@ -1062,6 +1064,69 @@ export interface ProjectOptions {
   secondEscape: SecondEscapeMode;
   /** RFC 024 L6: option „Laubengang“ ('gewinn' | 'neutral' | 'nachteil'); default 'neutral'. */
   galleryAttitude: GalleryAttitude;
+  /** Dok. 78 G1: Brandschutzweg im Hochhaus ('A' baulich, 'B' Sprinkler, 'C' zwei Treppenräume, 'auto'). Nur gesetzt, wenn
+   *  ≠ 'auto' (Ergebnis-Hashes stabil). */
+  fireRoute?: FireRoute;
+  /** Dok. 78 G1: Hochhaus-Vorschau – LBO-HOCHHAUS bricht nicht ab, der Generator plant mit den heutigen Kernen und meldet die
+   *  Hochhausregeln (noch ohne Hochhauskern). Nur gesetzt, wenn true. */
+  highRisePreview?: boolean;
+}
+
+/** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
+ *  B mit Sprinkler (Sicherheitstreppenraum innen mit Vorraum), C zwei notwendige Treppenräume (bis 30 m, SN/BY). D (über 60 m)
+ *  ist noch nicht gebaut. */
+export type FireRoute = 'A' | 'B' | 'C' | 'auto';
+export const FIRE_ROUTES: readonly FireRoute[] = ['auto', 'A', 'B', 'C'] as const;
+/** Höhenstufe nach Fußboden des obersten Aufenthaltsgeschosses: über 22 bis 30 m, über 30 bis 60 m, über 60 m. In der
+ *  Muster-Fassung gibt es die Grenze 30 m nicht; dann ist die erste Stufe 'bis60'. */
+export type HochhausTier = 'bis30' | 'bis60' | 'ueber60';
+
+/** Profilwert `hochhaus` (state-profiles.json; Maße in m, Flächen in m²). */
+export interface HochhausLaw {
+  tierHeights: number[];
+  safetyStairUpTo60m: number;
+  exteriorIfNoSprinkler: boolean;
+  allSafetyStairsAbove60m: boolean;
+  twoStairwellsUpTo30m: boolean;
+  escapeRouteWidth: number;
+  unitDoorToCorridor: number;
+  maxDistance: number;
+  deadEnd: number;
+  stairDoorDistance: number;
+  fireLiftCoverage: number;
+  fireLiftLobbyMinArea: number;
+  fireLiftDoorToCorridorDoor: number;
+  fireLiftCar: [number, number];
+  liftsPerStorey: number;
+  sharedLobbyUpTo60m: boolean;
+  unitsAtLobbyWithSprinkler: number;
+  cellMaxUnitArea: number;
+  cellParapet: number;
+  [k: string]: unknown;
+}
+
+/** Ein Brandschutzweg in der Vorprüfung: zulässig in Stufe und Land, gebaut im Generator, Begründung. */
+export interface FireRouteOption {
+  route: Exclude<FireRoute, 'auto'> | 'D';
+  /** rechtlich zulässig in dieser Höhenstufe und diesem Land */
+  allowed: boolean;
+  /** der Generator hat die Kernbausteine dafür (Dok. 78 G2 ff.) */
+  built: boolean;
+  reason_de: string;
+}
+
+/** Dok. 78 § 3.3: Einstufung des Hochhauses in der Vorprüfung. */
+export interface HochhausAssessment {
+  tier: HochhausTier;
+  /** Fußboden des obersten Aufenthaltsgeschosses über Gelände, mm */
+  topFFL: Mm;
+  /** gewünschter Weg (Option); 'auto' = Generator wählt */
+  requested: FireRoute;
+  /** gewählter Weg: der gewünschte, wenn zulässig, sonst die Voreinstellung (Dok. 78 § 7.4); null = keiner zulässig */
+  route: Exclude<FireRoute, 'auto'> | 'D' | null;
+  options: FireRouteOption[];
+  /** Vorschau (Option highRisePreview): geplant wird mit den heutigen Kernen */
+  preview: boolean;
 }
 
 /** Partial user input; missing fields fall back to DEFAULT_PROJECT_OPTIONS field by field. */
@@ -1080,6 +1145,8 @@ export interface ProjectOptionsInput {
   freisitz?: FreisitzMode;
   secondEscape?: SecondEscapeMode;
   galleryAttitude?: GalleryAttitude;
+  fireRoute?: FireRoute;
+  highRisePreview?: boolean;
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */
@@ -1203,6 +1270,8 @@ export interface PrecheckResult {
   liftRequired: boolean;
   /** RFC 017 (E3): cores get a lift (law or office option „Aufzug ab n Geschossen“); absent ⇒ = liftRequired */
   liftPlanned?: boolean;
+  /** Dok. 78 G1: Einstufung als Hochhaus (nur bei gk 'Hochhaus'). */
+  hochhaus?: HochhausAssessment;
 }
 
 // =====================================================================================

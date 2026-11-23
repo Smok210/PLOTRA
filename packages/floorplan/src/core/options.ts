@@ -3,7 +3,7 @@
  * against DEFAULT_PROJECT_OPTIONS field by field. Pure, deterministic; stage cache keys must use the RESOLVED value
  * (absent options ≡ explicit defaults).
  */
-import { DEFAULT_PROJECT_OPTIONS, FREISITZ_MODES, SECOND_ESCAPE_MODES, GALLERY_ATTITUDES, STRATEGY_MODES, TEMPLATE_VARIANT_MODES, type KitchenMode, type ProjectOptions, type ProjectOptionsInput, type StorageOptions } from '@/model';
+import { DEFAULT_PROJECT_OPTIONS, FIRE_ROUTES, FREISITZ_MODES, SECOND_ESCAPE_MODES, GALLERY_ATTITUDES, STRATEGY_MODES, TEMPLATE_VARIANT_MODES, type KitchenMode, type ProjectOptions, type ProjectOptionsInput, type StorageOptions } from '@/model';
 
 const KITCHEN_MODES: readonly KitchenMode[] = ['auto', 'wohnkueche', 'geschlossen'];
 const HWR_MODES: readonly StorageOptions['hwr'][] = ['auto', 'prefer', 'never'];
@@ -54,6 +54,9 @@ export function resolveProjectOptions(input?: ProjectOptionsInput | null): Proje
     // RFC 024 L6: „Laubengang“ ('gewinn' | 'neutral' | 'nachteil'), default 'neutral'
     galleryAttitude: input?.galleryAttitude !== undefined && GALLERY_ATTITUDES.includes(input.galleryAttitude) ? input.galleryAttitude : d.galleryAttitude,
     // spitzes schiefes Eckgelenk (host/skew): Reserve auf die Mindestmaße der Räume, nur wenn gesetzt
+    // Dok. 78 G1: Brandschutzweg und Hochhaus-Vorschau, nur gesetzt, wenn vom Standard abweichend (Hashes stabil)
+    ...(input?.fireRoute !== undefined && input.fireRoute !== 'auto' && FIRE_ROUTES.includes(input.fireRoute) ? { fireRoute: input.fireRoute } : {}),
+    ...(input?.highRisePreview === true ? { highRisePreview: true } : {}),
     ...(typeof input?.skewRoomMinScale === 'number' && input.skewRoomMinScale > 1.0001 ? { skewRoomMinScale: Math.min(1.15, input.skewRoomMinScale) } : {}),
   };
 }

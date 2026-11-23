@@ -6,6 +6,84 @@ import type { ParamKey, RuleId, RuleMeta } from '@/model';
 
 type M = Omit<RuleMeta, 'allowsBaseFallback'> & { allowsBaseFallback?: boolean };
 
+/** Hochhausregel (Dok. 78): Kennung, Titel, Fundstelle, Stufe der Durchsetzung, Wege, für die sie gilt. */
+export interface HochhausRuleDef {
+  id: RuleId;
+  title_de: string;
+  ref: string;
+  scope: RuleMeta['scope'];
+  severity: RuleMeta['defaultSeverity'];
+  tier: RuleMeta['generationTier'];
+  routes: readonly ('A' | 'B' | 'C' | 'D')[];
+  /** Paket in Dok. 78 § 11.2, ab dem die Regel am Grundriss prüfbar ist */
+  paket: string;
+}
+
+const ALL = ['A', 'B', 'C', 'D'] as const;
+const hh = (id: string, title_de: string, ref: string, tier: RuleMeta['generationTier'], routes: readonly ('A' | 'B' | 'C' | 'D')[], paket: string, scope: RuleMeta['scope'] = 'floor', severity: RuleMeta['defaultSeverity'] = 'hard'): HochhausRuleDef =>
+  ({ id, title_de, ref, scope, severity, tier, routes, paket });
+
+/** Dok. 78 § 5 (harte Regeln) und § 6.1 (Warnungen). K = construction, A = contract, M = posthoc. */
+export const HOCHHAUS_RULES: readonly HochhausRuleDef[] = Object.freeze([
+  // § 5.1 Einstufung und Weg
+  hh('HH-STUFE', 'Hochhaus: Höhenstufe', 'Nr. 4.2.1–4.2.3; Hochhausbegriff der Landesbauordnung', 'contract', ALL, 'G1', 'building'),
+  hh('HH-WEG-ZULAESSIG', 'Hochhaus: Brandschutzweg zulässig', 'Nr. 4.2.1–4.2.3, 8.1', 'contract', ALL, 'G1', 'building'),
+  hh('HH-2RW-BAULICH', 'Hochhaus: zwei bauliche Rettungswege oder Sicherheitstreppenraum', 'Nr. 4.1.1, 4.2.1', 'contract', ALL, 'G2'),
+  hh('HH-STR-ZAHL', 'Hochhaus über 60 m: mindestens zwei Sicherheitstreppenräume', 'Nr. 4.2.2', 'contract', ['D'], 'später'),
+  hh('HH-TR-30', 'Zwei gewöhnliche Treppenräume nur bis 30 m', 'Nr. 4.2.3 Satz 2', 'contract', ['C'], 'G1', 'building'),
+  // § 5.2 Treppenraum und Vorraum
+  hh('HH-STR-LAGE', 'Ohne Sprinkler: Sicherheitstreppenraum außen am offenen Gang', 'Nr. 4.2.1 Satz 2', 'contract', ['A'], 'G4'),
+  hh('HH-TR-FENSTER', 'Treppenraum ohne Fenster: Sicherheitstreppenraum oder Treppenpaar mit Vorraum', 'Nr. 4.2.3, 4.2.9', 'contract', ['B', 'C'], 'G2'),
+  hh('HH-OFFENER-GANG-BREITE', 'Offener Gang vor dem Treppenraum höchstens 2,0 m', 'Nr. 4.2.7', 'construction', ['A'], 'G4'),
+  hh('HH-OFFENER-GANG-LAGE', 'Offener Gang im freien Luftstrom', 'Nr. 4.2.7 Nr. 1, 2', 'contract', ['A'], 'G4'),
+  hh('HH-TUERABSTAND-GANG', 'Türabstand Treppenraum – Flur am offenen Gang', 'Nr. 4.2.7', 'construction', ['A'], 'G4'),
+  hh('HH-STR-OEFFNUNG', 'Öffnungen des Sicherheitstreppenraums', 'Nr. 4.2.7, 4.2.8', 'construction', ['A', 'B', 'D'], 'G2'),
+  hh('HH-VORRAUM', 'Vorraum vor dem innenliegenden Sicherheitstreppenraum', 'Nr. 4.2.8', 'construction', ['B', 'D'], 'G2'),
+  hh('HH-VORRAUM-OEFFNUNG', 'Öffnungen des Vorraums; mit Sprinkler bis zu zwei Wohnungen', 'Nr. 4.2.8, 8.4', 'contract', ['B'], 'G2'),
+  hh('HH-TUERABSTAND', 'Türabstand im Vorraum 3,0 m', 'Nr. 4.2.8, 4.2.9', 'construction', ['B', 'C', 'D'], 'G2'),
+  hh('HH-VORRAUM-GEMEINSAM', 'Gemeinsamer Vorraum Treppe und Feuerwehraufzug', 'Nr. 8.3', 'construction', ['A', 'B'], 'G2'),
+  hh('HH-TR-AUSGANG', 'Ausgang des Treppenraums ins Freie', 'Nr. 4.2.5', 'posthoc', ALL, 'G6', 'building'),
+  hh('HH-KELLER-TREPPE', 'Kellertreppe getrennt von der Treppe der Obergeschosse', 'Nr. 4.2.4', 'posthoc', ALL, 'G6', 'building'),
+  // § 5.3 Flur und Wege
+  hh('HH-FLUR-PFLICHT', 'Wohnungstür an notwendigem Flur, offenem Gang oder Vorraum', 'Nr. 4.3.1, 3.3.1, 8.4', 'contract', ALL, 'G3'),
+  hh('HH-FLUR-STICH', 'Stichflur höchstens 15 m', 'Nr. 4.3.3', 'contract', ALL, 'G3'),
+  hh('HH-FLUR-ZIEL', 'Stichflur führt zu Vorraum, Flur mit zwei Richtungen oder offenem Gang', 'Nr. 4.3.3 Satz 2', 'contract', ALL, 'G3'),
+  hh('HH-RW-35', 'Rettungsweg bis Treppenraum oder Vorraum höchstens 35 m', 'Nr. 4.3.2', 'posthoc', ALL, 'G3', 'unit'),
+  hh('HH-RW-BREITE', 'Lichte Breite von Flur, Gang, Treppe mindestens 1,20 m', 'Nr. 4.1.2', 'construction', ALL, 'G3'),
+  hh('HH-TUER-WOHNUNG', 'Wohnungstür mindestens 0,90 m licht', 'Nr. 4.1.2', 'construction', ALL, 'G3', 'unit'),
+  hh('HH-RW-UNABHAENGIG', 'Zwei Treppenräume in entgegengesetzter Richtung erreichbar', 'Nr. 4.1.1', 'contract', ['C'], 'G5'),
+  // § 5.4 Aufzüge
+  hh('HH-FWA', 'Feuerwehraufzug mit eigenem Schacht', 'Nr. 6.1.1.1, 6.1.1.3', 'construction', ALL, 'G2'),
+  hh('HH-FWA-KABINE', 'Feuerwehraufzug: Fahrkorb für Krankentrage', 'Nr. 6.1.1.6', 'construction', ALL, 'G2'),
+  hh('HH-FWA-50', 'Feuerwehraufzug höchstens 50 m entfernt', 'Nr. 6.1.1.2', 'contract', ALL, 'G3'),
+  hh('HH-FWA-VORRAUM', 'Vorraum des Feuerwehraufzugs mindestens 6 m²', 'Nr. 6.1.1.4, 6.1.3.1', 'construction', ALL, 'G2'),
+  hh('HH-FWA-NAEHE', 'Feuerwehraufzug nah am notwendigen Treppenraum', 'Nr. 6.1.1.4 (Maß eigene Annahme)', 'contract', ALL, 'G2', 'floor', 'warning'),
+  hh('HH-AUFZUG-2', 'Mindestens zwei Aufzüge je Geschoss', 'Nr. 7.1.1', 'construction', ALL, 'G2'),
+  hh('HH-AUFZUG-VORRAUM', 'Vorraum vor jeder Fahrschachttür', 'Nr. 7.1.2', 'construction', ALL, 'G2'),
+  hh('HH-AUFZUG-TR', 'Kein Aufzug im Treppenraum', 'Landesbauordnung (Aufzüge)', 'construction', ALL, 'G2'),
+  // § 5.5 Brandzellen, Schächte, Fassade
+  hh('HH-ZELLE-NE', 'Wohnung höchstens 200 m² Brutto-Grundfläche', 'Nr. 8.1 Nr. 2', 'contract', ['A', 'C'], 'G1', 'unit'),
+  hh('HH-ZELLE-BRUESTUNG', 'Je Geschoss 1 m Brüstung oder Kragplatte', 'Nr. 8.1 Nr. 3', 'posthoc', ['A', 'C'], 'Fassade', 'building'),
+  hh('HH-SCHACHT-ELEKTRO', 'Elektroleitungen im eigenen Schacht', 'Nr. 7.2.1', 'posthoc', ALL, 'G2'),
+  hh('HH-SCHACHT-SPRINKLER', 'Zwei Sprinkler-Steigleitungen in getrennten Schächten', 'Nr. 6.3.1.2', 'posthoc', ['B', 'D'], 'G2'),
+  hh('HH-HYDRANT', 'Nasse Steigleitung mit Wandhydrant', 'Nr. 6.3.2.1', 'construction', ALL, 'G2'),
+  // § 6.1 Warnungen
+  hh('HH-W-RESERVE', 'Hochhaus knapp über einer Stufengrenze', 'Nr. 4.2.1–4.2.3', 'posthoc', ALL, 'G1', 'building', 'warning'),
+  hh('HH-W-STICH-RESERVE', 'Stichflur nah an 15 m', 'eigene Annahme', 'posthoc', ALL, 'G3', 'floor', 'warning'),
+  hh('HH-W-RW-RESERVE', 'Rettungsweg nah an 35 m', 'eigene Annahme', 'posthoc', ALL, 'G3', 'unit', 'warning'),
+  hh('HH-W-RAUCHABSCHNITT', 'Notwendiger Flur über 30 m: Rauchschutztür', 'Landesbauordnung (notwendige Flure, Soll-Vorschrift)', 'posthoc', ALL, 'G3', 'floor', 'warning'),
+  hh('HH-W-KERNANTEIL', 'Hoher Anteil von Kern und Flur', 'eigene Annahme', 'posthoc', ALL, 'G2', 'floor', 'warning'),
+  hh('HH-W-WE-JE-KERN', 'Wenige Wohnungen je Hochhauskern', 'eigene Annahme', 'posthoc', ALL, 'G2', 'floor', 'warning'),
+  hh('HH-W-AUFZUG-ZAHL', 'Zwei Aufzüge können knapp sein', 'eigene Annahme', 'posthoc', ALL, 'G1', 'building', 'warning'),
+  hh('HH-W-GANG-WIND', 'Offener Gang in großer Höhe', 'eigene Annahme', 'posthoc', ['A'], 'G1', 'building', 'warning'),
+  hh('HH-W-TURM-ABSTAND', 'Treppenturm vor der Fassade: Abstandsflächen', 'Bauordnung', 'posthoc', ['A'], 'G4', 'building', 'warning'),
+  hh('HH-W-GESTAFFELT', 'Niedriger Abschnitt hängt am Hochhaus', 'Hochhausbegriff der Landesbauordnung', 'posthoc', ALL, 'Server', 'building', 'warning'),
+  hh('HH-W-TECHNIK-FLAECHE', 'Technikflächen im Sockel', 'Nr. 6.4.4, 6.6.1', 'posthoc', ALL, 'G6', 'building', 'warning'),
+  hh('HH-W-BRANDSCHUTZBEAUFTRAGTER', 'Betriebspflichten (Brandschutzbeauftragter)', 'Nr. 9.3.2', 'posthoc', ALL, 'G1', 'building', 'info'),
+  hh('HH-W-ABWEICHUNG-LAND', 'Land ohne ausgewertete Hochhausrichtlinie', 'Dok. 77 § 1.1', 'posthoc', ALL, 'G1', 'building', 'warning'),
+]);
+
+
 const law = (id: RuleId, title_de: string, scope: RuleMeta['scope'], defaultSeverity: RuleMeta['defaultSeverity'], paramKeys: ParamKey[], generationTier: RuleMeta['generationTier'], refs: string[] = []): M =>
   ({ id, title_de, scope, category: 'law', basis: 'statute', defaultSeverity, paramKeys, refs, generationTier });
 const fund = (id: RuleId, title_de: string, scope: RuleMeta['scope'], paramKeys: ParamKey[], generationTier: RuleMeta['generationTier'], refs: string[] = []): M =>
@@ -46,6 +124,8 @@ const DEFS: M[] = [
   law('LBO-GK', 'Gebäudeklasse', 'building', 'info', ['law.gk'], 'posthoc', ['A-17']),
   law('LBO-TRENNWAND', 'Feuerwiderstand der Wohnungstrennwände', 'floor', 'info', ['law.trennwaende', 'law.gk'], 'posthoc'),
   law('LBO-RAUCHMELDER', 'Rauchwarnmelder', 'unit', 'info', ['law.smokeDetectors'], 'posthoc'),
+  // ---------- Hochhaus (Dok. 78 § 5, § 6.1; SächsHHBauR 2019 / HHR BY 2015 / MHHR 2008) ----------
+  ...HOCHHAUS_RULES.map((r) => law(r.id, r.title_de, r.scope, r.severity, ['law.hochhaus', 'law.hochhausAbove'], r.tier, [r.ref])),
   // ---------- Förderung ----------
   fund('FOE-FLAECHE', 'Förderfähige Wohnfläche', 'unit', ['funding.caps', 'funding.bandTolerance'], 'construction'),
   fund('FOE-RAUM-MIN', 'Mindestgröße der Individualräume (Förderung)', 'room', ['funding.roomMin'], 'posthoc'),
