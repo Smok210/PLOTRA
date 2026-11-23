@@ -168,13 +168,13 @@ function nichesKeepPath(ns: readonly Rect[], niches: readonly Rect[], keep: Mm):
  * clearance zones and the free rect at the entrance, and leaves a walkway ≥ keepPathWidth through every part of the
  * room (nichesKeepPath). Placements are LOCAL rects; their area counts as niche storage (core.nicheAreaM2).
  */
-function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Rect[], nr: StorageRules['niche'], passes: (niches: readonly Rect[]) => boolean = () => true): Rect[] {
+function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Rect[], nr: StorageRules['niche'], passes: (niches: readonly Rect[]) => boolean = () => true, where: (r: Rect) => boolean = () => true): Rect[] {
   const minD = mm(nr.minDepth);
   const maxD = Math.max(minD, mm(nr.maxDepth));
   const minW = mm(nr.minWidth);
   const keep = mm(nr.keepPathWidth);
   const out: Rect[] = [];
-  const free = (r: Rect) => !blocked.some((q) => overlaps(q, r)) && !out.some((q) => overlaps(q, r));
+  const free = (r: Rect) => where(r) && !blocked.some((q) => overlaps(q, r)) && !out.some((q) => overlaps(q, r));
   // the exact passage test (EV-PASSAGE) last: a niche in the junction of two net rects passes the conservative per-rect check but
   // pinches the way – rejected here, a shallower or other niche is tried instead of dropping it afterwards (dropBlockingNiches)
   const ok = (r: Rect) => free(r) && nichesKeepPath(ns, [...out, r], keep) && passes([...out, r]);
@@ -238,6 +238,9 @@ function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Re
   }
   return out;
 }
+
+/** Schrankmöbel (Nischen) in Diele/Flur nur so nah an der Zone vor der Wohnungstür (mm, Eingangsbereich) */
+const ENTRY_NICHE_REACH: Mm = 1250;
 
 /** depth of the keep-free zone on both sides of an open edge (passage width, RFC 014 EV-PASSAGE) */
 const OPEN_ZONE = 900;
@@ -431,7 +434,11 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       // der Türflügel schlägt über die Zone SWING (0,90 m ab Wandachse) hinaus: Flügel (≈ Rohbaubreite) + halbe Wand, damit der
       // Nischenschrank nicht im Aufschlag steht (MOEBEL-TUER der Abstandsprüfung)
       const leaves = u.doors.filter((d) => d.swingInto === room.id && d.swing !== 'sliding').map((d) => openingZone(d.center, d.roughWidth, d.roughWidth + LEAF_REACH, u.rooms));
-      const niches = storageNicheRects(room, ns, [...blocked, ...leaves], nicheRules, passes);
+      // Schrankmöbel nur im Eingangsbereich (Nutzer 23.11.2026): eine Nische reicht bis höchstens ENTRY_NICHE_REACH an die Zone vor der
+      // Wohnungstür heran; Räume ohne Wohnungstür (Flur) bekommen keine
+      const ezN = entrance && entrance.between.includes(room.id) ? openingZone(entrance.center, entrance.roughWidth, SWING, u.rooms) : null;
+      const nearEntry = (r: Rect) => !!ezN && gap(r, ezN) <= ENTRY_NICHE_REACH;
+      const niches = storageNicheRects(room, ns, [...blocked, ...leaves], nicheRules, passes, nearEntry);
       if (niches.length) out.push({ roomId: room.id, kind: 'storageNiche', placements: niches, pass: true, count: niches.length });
     }
 

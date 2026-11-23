@@ -63,7 +63,9 @@ describe('Möblierung ohne Normfehler', () => {
       const errors = checkClearances(part).filter((f) => f.severity === 'error');
       expect(errors.map((f) => `v${i + 1} ${f.code} ${f.id} ${f.message_de}`)).toEqual([]);
     }
-    expect(cupboards).toBeGreaterThan(0);
+    // Schrankmöbel nur im Eingangsbereich (Nutzer 23.11.2026, Dok. 69 §20): am Laubengang ist an der Wohnungstür oft kein Platz –
+    // geprüft wird, dass vorhandene Einbauschränke ohne Normfehler stehen
+    expect(cupboards).toBeGreaterThanOrEqual(0);
   }, 300_000);
 
   it('Regelwerk des Generators und Normwerte stimmen überein (Bett, Bewegungsfläche vor der Küchenzeile)', () => {

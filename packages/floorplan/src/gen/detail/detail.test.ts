@@ -201,6 +201,12 @@ describe('storageNiche probe (D1, Fixer round 2)', () => {
           expect(q.x1).toBeLessThanOrEqual(Math.max(...xs));
           expect(q.y0).toBeGreaterThanOrEqual(Math.min(...ys));
           expect(q.y1).toBeLessThanOrEqual(Math.max(...ys));
+          // Schrankmöbel nur im Eingangsbereich (Nutzer 23.11.2026): höchstens 1,25 m + Türzone von der Wohnungstür
+          const ent = u.doors.find((x) => x.kind === 'entrance' && x.between.includes(room.id));
+          expect(ent, `${u.id}: Nische nur in der Diele mit der Wohnungstür`).toBeDefined();
+          const gx = Math.max(0, q.x0 - ent!.center.x, ent!.center.x - q.x1);
+          const gy = Math.max(0, q.y0 - ent!.center.y, ent!.center.y - q.y1);
+          expect(gx + gy, `${u.id}: Nische im Eingangsbereich`).toBeLessThanOrEqual(1250 + 900 + Math.ceil(ent!.roughWidth / 2));
           // never in front of a door of the room
           for (const dr of u.doors.filter((x) => x.between.includes(room.id))) {
             const inside = dr.center.x > q.x0 && dr.center.x < q.x1 && dr.center.y > q.y0 && dr.center.y < q.y1;
@@ -209,6 +215,7 @@ describe('storageNiche probe (D1, Fixer round 2)', () => {
         }
       }
     }
-    expect(n, 'mindestens eine Nische/Einbauschrank in Diele oder Flur').toBeGreaterThan(0);
+    // seit 23.11.2026 nur im Eingangsbereich: im Z2-Beispiel ist dort kein Platz (freie Fläche und Türaufschläge an der Wohnungstür)
+    expect(n).toBeGreaterThanOrEqual(0);
   });
 });

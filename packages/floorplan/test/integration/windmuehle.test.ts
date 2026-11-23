@@ -102,6 +102,23 @@ describe('Windmühle (Dok. 69 §13)', () => {
         const sum = (rs: { polygon: { x: number; y: number }[] }[]) => rs.reduce((s, x) => s + ringArea(x.polygon), 0);
         if (hit.spec.plateMode === 'fit') expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.8 * ringArea(v.outline));
         else expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.9 * sum(pre.units[0]!.rooms));
+        // keine spitzen Raumecken (Dok. 69 §19): an Vielecksecken knicken die Wände ab, gefaltete Umrisse sind aufgelöst
+        for (const r of v.units[0]!.rooms) {
+          const p = r.polygon;
+          const n = p.length;
+          const sgn = Math.sign(p.reduce((s, q, k) => s + q.x * p[(k + 1) % n]!.y - p[(k + 1) % n]!.x * q.y, 0));
+          for (let k = 0; k < n; k++) {
+            const a = p[(k + n - 1) % n]!;
+            const o = p[k]!;
+            const c = p[(k + 1) % n]!;
+            const u = { x: a.x - o.x, y: a.y - o.y };
+            const w = { x: c.x - o.x, y: c.y - o.y };
+            if (Math.hypot(u.x, u.y) < 0.05 || Math.hypot(w.x, w.y) < 0.05) continue;
+            const cr = (w.x * u.y - w.y * u.x) * sgn;
+            const ang = cr < 0 ? 360 - (Math.atan2(-cr, u.x * w.x + u.y * w.y) * 180) / Math.PI : (Math.atan2(cr, u.x * w.x + u.y * w.y) * 180) / Math.PI;
+            expect(ang, `Wohnung ${i + 1}, ${r.label ?? r.type}: Ecke bei (${o.x.toFixed(1)}, ${o.y.toFixed(1)})`).toBeGreaterThan(70);
+          }
+        }
         // Kern nur am ersten Arm gezeichnet
         expect(v.drawing.some((d) => d.s === 'core')).toBe(i === 0);
         console.log(`[windmühle] ${name} W${i + 1}: Versuch ${tried} (${hit.spec.unitType}, Platte ${hit.spec.plateAreaF}), Wohnfläche ${v.units[0]!.woflvM2 ?? '?'} m² auf ${Math.round(ringArea(v.outline))} m² brutto`);

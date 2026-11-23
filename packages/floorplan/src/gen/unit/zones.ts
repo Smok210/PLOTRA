@@ -31,7 +31,7 @@ import {
 } from '@/rules';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
-  NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
+  NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation, Vec2,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
 import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
@@ -316,6 +316,10 @@ interface WF {
   dayZoneLossMm2?: number;
   /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (mm) */
   facadeGrowthMm?: number;
+  /** Ecke dem Nachtraum (SlotContext.cornerNight, Dok. 69 §22) */
+  cornerNight?: boolean;
+  /** echter Umriss der Wohnung im Arbeitsrahmen (SlotContext.realOutline) */
+  realOutline?: Vec2[];
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -377,7 +381,7 @@ function workFrames(ctx: SlotContext): WF[] {
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
-      ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}) } : {}),
+      ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}), ...(f.cornerNight ? { cornerNight: true } : {}), ...(f.realOutline ? { realOutline: f.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
     });
   }
   return out;
@@ -961,10 +965,74 @@ function zoneFacade(ps: readonly Rect[], wf: WF): number {
   return s;
 }
 
+/** Dicke der Außenwand beim Setzen auf den echten Umriss (host/windmill WALL), mm */
+const SET_WALL = 350;
+/** Rand der Platte, ab dem ein Raumstück als an der Fassade liegend gilt (Außenwand + Toleranz), mm */
+const SET_EDGE = 600;
+
+/**
+ * Fläche von Raumstücken nach dem Setzen auf den echten Umriss (Dok. 69 §22): ein Stück an einer Fassadenseite der Platte reicht bis an
+ * die echte Fassade (dort, wo die Wohnung über die Platte hinausgeht, wächst es; wo die Polygonecke die Platte abschneidet, schrumpft es);
+ * geschnitten mit den Fassadenkanten des Umrisses, je um die Außenwand nach innen versetzt. Näherung der Randabbildung des Hosts.
+ */
+function setArea(pieces: readonly Rect[], wf: WF): number {
+  const ring = wf.realOutline as Vec2[];
+  const n = ring.length;
+  const c = { x: wf.W / 2, y: wf.D / 2 };
+  const sides = new Set(wf.fac.filter((l) => !l.gallery && !l.noWin).map((l) => l.side));
+  // jenseits der Platte auf einer Fensterseite (die Wohnung reicht dort über die Platte hinaus)
+  const beyond = (v: Vec2) => (sides.has('S') && v.y < -300) || (sides.has('N') && v.y > wf.D + 300) || (sides.has('W') && v.x < -300) || (sides.has('E') && v.x > wf.W + 300);
+  // Fassadenkanten (schräg, oder achsparallel jenseits der Platte auf einer Fensterseite) als Halbebenen n·p ≥ d, um SET_WALL nach innen;
+  // Trennwände und Kerbe (achsparallel am Plattenrand bzw. innen) begrenzen die Raumstücke ohnehin
+  const hs: { nx: number; ny: number; d: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    const axis = Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1;
+    if (axis && !beyond({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) continue;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1) continue;
+    let nx = -(b.y - a.y) / L;
+    let ny = (b.x - a.x) / L;
+    if (nx * (c.x - a.x) + ny * (c.y - a.y) < 0) { nx = -nx; ny = -ny; }
+    hs.push({ nx, ny, d: nx * a.x + ny * a.y + SET_WALL });
+  }
+  const BIG = 6000;
+  let total = 0;
+  for (const q of pieces) {
+    const r = {
+      x0: q.x0 <= SET_EDGE && sides.has('W') ? q.x0 - BIG : q.x0,
+      x1: q.x1 >= wf.W - SET_EDGE && sides.has('E') ? q.x1 + BIG : q.x1,
+      y0: q.y0 <= SET_EDGE && sides.has('S') ? q.y0 - BIG : q.y0,
+      y1: q.y1 >= wf.D - SET_EDGE && sides.has('N') ? q.y1 + BIG : q.y1,
+    };
+    let poly: Vec2[] = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
+    for (const h of hs) {
+      const out: Vec2[] = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i]!;
+        const q2 = poly[(i + 1) % poly.length]!;
+        const fp = h.nx * p.x + h.ny * p.y - h.d;
+        const fq = h.nx * q2.x + h.ny * q2.y - h.d;
+        if (fp >= 0) out.push(p);
+        if ((fp >= 0) !== (fq >= 0)) {
+          const t = fp / (fp - fq);
+          out.push({ x: p.x + (q2.x - p.x) * t, y: p.y + (q2.y - p.y) * t });
+        }
+      }
+      poly = out;
+      if (poly.length < 3) break;
+    }
+    if (poly.length >= 3) total += Math.abs(poly.reduce((s2, p, i) => s2 + p.x * poly[(i + 1) % poly.length]!.y - poly[(i + 1) % poly.length]!.x * p.y, 0)) / 2;
+  }
+  return total;
+}
+
 /** Kostenterme der Tagzone (leer ohne Hinweis) */
 function zoneTerms(rooms: readonly RoomInfo[], pieces: ReadonlyMap<string, Rect[]>, wf: WF): CostTerms {
   const z = wf.dayZone;
-  if (!z) return {};
+  // Ecke dem Nachtraum (Dok. 69 §22): die Zone ist hier kein Wohnraum-Gebot
+  if (!z || wf.cornerNight) return {};
   const total = zoneFacade([z], wf);
   if (total <= 0) return {};
   const out: CostTerms = {};
@@ -1083,7 +1151,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     const rp = it.rp.get(r.tag) ?? params.room(r.type, zimmer);
     const n = netPieces(r.tag, ps, wf, extra);
-    const area = n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    // Ecke dem Nachtraum (Dok. 69 §22): Mindest- und Höchstfläche gelten für die Fläche nach dem Setzen auf den echten Umriss
+    const area = wf.cornerNight && wf.realOutline ? setArea(n.net, wf) : n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
     const wid = inscribed(n.net);
     if (wid + 10 < rp.minW) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: lichte Breite ${fmtM(wid)} < ${fmtM(rp.minW)}` };
     if (area < rp.minA) return { ruleId: 'B2-MINAREA', message_de: `${r.tag}: Fläche zu klein` };
@@ -1382,7 +1451,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     const loss = wf.dayZoneLossMm2 ?? 0;
     if (loss > 0) {
       for (const r of it.rooms) {
-        if (!ZONE_COVER.has(r.type) || zoneFacade(pieces.get(r.tag) ?? [], wf) <= 0) continue;
+        if (wf.cornerNight || !ZONE_COVER.has(r.type) || zoneFacade(pieces.get(r.tag) ?? [], wf) <= 0) continue;
         const minA = (it.rp.get(r.tag) ?? params.room(r.type, zimmer)).minA;
         const a = areaOf.get(r.tag) ?? 0;
         if (a - loss < minA) {
@@ -1854,12 +1923,14 @@ const ECK_DAY_W = [2500, 3000] as const;
 /** Breiten des Bads in der Kerbenreihe und Tiefe, wenn es nur einen Teil der Reihe nimmt (Rest Diele), mm */
 const ECK_BATH_W = [1875, 2250] as const;
 const ECK_BATH_D = 2625;
-/** Breite eines Dielenstichs an der Seitenkante der Kerbe, mm */
-const ECK_STUB_W = [1125, 1250, 1500, 1750, 2000] as const;
+/** Breite eines Dielenstichs an der Seitenkante der Kerbe, mm – einheitlich 1,75 m (lichte Breite rund 1,57 m) in allen Wohnungen
+ *  (Nutzer 23.11.2026: „Flure einheitlich breit“; vorher 1,125–2,00 m, im Zwölfeck 1,57 und 1,82 m nebeneinander) */
+const ECK_STUB_W = [1750] as const;
 /** Länge der Diele über die Tür von Nachtraum B hinaus (Tür + Wände), mm */
 const ECK_DOOR_REACH = 1250;
-/** Tiefe des Wohnraum-Streifens, den Nachtraum B in einer tiefen Kerbenreihe abgibt, mm */
-const ECK_LIVING_SUB = [1250, 1500] as const;
+/** Tiefe des Wohnraum-Streifens, den Nachtraum B in einer tiefen Kerbenreihe abgibt, mm (1,00 m: B bleibt gedrungen, wenn die
+ *  schmalere Diele ihn breiter macht) */
+const ECK_LIVING_SUB = [1000, 1250, 1500] as const;
 
 /** Arbeitsrahmen der Eck-Bandstruktur: Fenster nur auf S und E, Tagzone an (W, 0), genau eine Kerbe oben links */
 function eckFrame(wf: WF): { nx: number; ny: number } | null {
@@ -1896,6 +1967,7 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   if (!fr) return [];
   const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
   if (!dTag || it.hasFl) return [];
+  if (wf.cornerNight) return eckSwapLayouts(wf, it, params, fr, dTag);
   // dienender Ring: nur das Bad (Abstellraum/HWR/WC nicht in dieser Struktur – die Ecke bleibt dem Wohnraum)
   const bTag = it.service.length === 1 && it.rooms.find((r) => r.tag === it.service[0])?.type === 'BAD' ? it.service[0] as string : null;
   if (!bTag) return [];
@@ -1936,6 +2008,8 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
       // hinteres Band (Kerbenreihe): Kerbe | Dielenstich? | Bad (ggf. über der Diele) | Nachtraum B bzw. Wohnraum-Fortsatz
       // Bad im Mittelband unter der Kerbe (innenliegend am Kern, -1) oder in der Kerbenreihe neben Kerbe bzw. Dielenstich (Breite bw)
       for (const stub of [0, ...ECK_STUB_W]) for (const bw of [-1, ...ECK_BATH_W]) {
+        // Flure einheitlich breit (Nutzer 23.11.2026): der Dielenstich ist so breit wie das Mittelband tief (die Diele als L mit gleichen Schenkeln)
+        if (stub && stub !== hc) continue;
         const midBath = bw < 0;
         if (midBath && !stub) continue;
         const xs = stub ? sx(nx + stub) : nx;
@@ -1953,9 +2027,15 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
         for (const be of backEnds) {
         const back1 = [...back, be as LayEl];
         // Mittelband: (Bad unter der Kerbe |) Diele bis über die Tür von B hinaus | Fortsatz des Wohnraums an der Fassade E
-        const xms = nB ? [sx(xb + ECK_DOOR_REACH), sx(xb + ECK_DOOR_REACH + 250)] : [sx(xb), sx(xb + ECK_DOOR_REACH)];
+        // Gibt Nachtraum B den Streifen am Mittelband dem Wohnraum ab, grenzt er nicht mehr an das Mittelband: die Diele dort über das Bad
+        // hinaus zu verlängern (Türlänge zu B) ergab nur eine Aufweitung, die vom Wohnraum umschlossen war (Zwölfeck, Nutzer 23.11.2026).
+        // Die Diele endet dann bündig mit dem Dielenstich; B erreicht man über den Stich.
+        // ebenso, wenn B direkt am Dielenstich liegt (Bad unter der Kerbe): die Tür von B liegt am Stich
+        const flush = !!(be as LayEl).sub || (!!stub && midBath && !!nB);
+        if (flush && !stub) continue;
+        const xms = flush ? [xs] : nB ? [sx(xb + ECK_DOOR_REACH), sx(xb + ECK_DOOR_REACH + 250)] : [sx(xb), sx(xb + ECK_DOOR_REACH)];
         for (const xm of [...new Set(xms)]) {
-          if (W - xm < 1500 || xm <= Math.max(nx, xs)) continue;
+          if (W - xm < 1500 || (flush ? xm < Math.max(nx, xs) : xm <= Math.max(nx, xs))) continue;
           const mid: LayEl[] = midBath
             ? [{ tag: bTag, x: [0, nx] }, { tag: dTag, x: [nx, xm] }, { tag: living, x: [xm, W] }]
             : [{ tag: dTag, x: [0, xm] }, { tag: living, x: [xm, W] }];
@@ -1974,6 +2054,79 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
           seen.add(key);
           out.push({ placed, key, bands });
         }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Eck-Bandstruktur, Ecke dem Nachtraum (Dok. 69 §22, Nutzer 23.11.2026: „Wohnküche mit dem Zimmer tauschen“ – Zimmer in die flache
+ * Polygonecke, Wohnküche an die Halbseite neben dem Bad, Küche am Badschacht):
+ *   vorn  (y ∈ [0, y1]):        Wohnraum (an der Trennwand x = 0, über dem Bad) | Nachtraum A (Spalte an der Ecke)
+ *   Mitte (y ∈ [y1, yB]):       Bad unter der Kerbe | Diele bis an Nachtraum A | Nachtraum A
+ *   hinten (Kerbenreihe):       Kerbe | Dielenstich (so breit wie das Mittelband tief) | Nachtraum B an der Halbseite
+ * Nachtraum A ist ein Rechteck über Vorder- und Mittelband an der Fassade E; die Diele erschließt Wohnraum, Bad, A und (über den Stich) B.
+ */
+/** Länge der Diele im Mittelband über den Dielenstich hinaus (Achsmaß), mm – Ecke dem Nachtraum (Dok. 69 §22) */
+const ECK_SWAP_DIELE_EXT = [0, 500, 1000, 1250, 1500, 1750, 2000, 2250] as const;
+/** Breiten des Abstellraums am Dielenende (Achsmaß), mm */
+const ECK_SWAP_AB_W = [1375, 1500, 1750, 2000] as const;
+/** Türstück eines Raums an der Diele (Achsmaß), mm */
+const ECK_SWAP_DOOR = 1250;
+
+/**
+ * Eck-Bandstruktur, Ecke dem Nachtraum (Dok. 69 §22, Nutzerskizze Zwölfeck 23.11.2026: „Wohnküche direkt am Eingang und kleiner
+ * Abstellraum“; Zimmer klein in der flachen Polygonecke, Schlafen über dem Bad, Bäder und Schlafräume Rücken an Rücken):
+ *   hinten (Kerbenreihe y ∈ [yB, D]): Kerbe | Dielenstich (Wohnungstür) | Wohnküche an der Halbseite (Fassade E)
+ *   Mitte  (y ∈ [y1, yB]):           Bad unter der Kerbe | Diele | Abstellraum | Wohnküche
+ *   vorn   (y ∈ [0, y1]):            Nachtraum A an der Trennwand x = 0 (unter dem Bad) | Nachtraum B in der Ecke
+ * Die Diele erschließt die Wohnküche am Stich, Bad, Abstellraum und beide Nachträume (Grenze A | B unter der Diele).
+ */
+function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; ny: number }, dTag: string): Layout[] {
+  const living = it.dayChain[it.dayChain.length - 1];
+  if (!living || it.dayChain.length !== 1 || it.night.length !== 2) return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const abTag = it.service.find((t) => typeOf(t) === 'ABSTELL');
+  if (!bTag || it.service.some((t) => t !== bTag && t !== abTag)) return [];
+  const { W, D } = wf;
+  const { nx, ny } = fr;
+  const yB = D - ny;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const hc of ECK_MID) {
+    const y1 = snapTo(yB - hc, wf.py);
+    if (y1 < 3000 || yB - y1 < 1375) continue;
+    for (const stub of ECK_STUB_W) {
+      if (stub !== hc) continue;
+      const xs = sx(nx + stub);
+      for (const ext of ECK_SWAP_DIELE_EXT) {
+        const xd = sx(xs + ext);
+        for (const abw of abTag ? ECK_SWAP_AB_W : [0]) {
+          const xab = sx(xd + abw);
+          if (W - xab < 2000) continue;
+          for (let xz = sx(nx + ECK_SWAP_DOOR); xz <= xd - ECK_SWAP_DOOR; xz += G) {
+            for (const [nA, nB] of [[it.night[0] as string, it.night[1] as string], [it.night[1] as string, it.night[0] as string]] as const) {
+              const mid: LayEl[] = [{ tag: bTag, x: [0, nx] }, { tag: dTag, x: [nx, xd] }];
+              if (abTag) mid.push({ tag: abTag, x: [xd, xab] });
+              mid.push({ tag: living, x: [xab, W] });
+              const bands: Layout['bands'] = [
+                { y: [0, y1], els: [{ tag: nA, x: [0, xz] }, { tag: nB, x: [xz, W] }] },
+                { y: [y1, yB], els: mid },
+                { y: [yB, D], els: [{ tag: '', x: [0, nx] }, { tag: dTag, x: [nx, xs] }, { tag: living, x: [xs, W] }] },
+              ];
+              const placed: Placed[] = [];
+              for (const b of bands) for (const e of b.els) placed.push({ tag: e.tag, rect: { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] } });
+              if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+              const key = `${wf.d4}|ECKN|${bands.map((b) => `${b.y.join('-')}:${b.els.map((e) => `${e.tag}@${e.x.join('-')}`).join(',')}`).join('/')}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              out.push({ placed, key, bands });
+            }
+          }
         }
       }
     }
