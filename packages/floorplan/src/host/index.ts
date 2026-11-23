@@ -222,7 +222,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 42 (Zweig wt/zerlegung, Dok. 69 §18) = Fenster wachsen beim Setzen der Windmühlen-Wohnungen mit dem Raum (growWindows): Fensteranteil
  *    der an den Halbseiten gewachsenen Räume hält, 3 Zi auch am Zwölfeck und am gedrehten Achteck.
  */
-const DTO_REVISION = 42;
+/* 43 (Zweig wt/zerlegung, Dok. 69 §19) = keine spitzen Ecken an Vielecksecken: Wände knicken auch an Ecken auf die spitz getroffene
+ *    Kante ab (Zwölfeck: 60°-Wohnküchen), Faltung der Raumumrisse über einer Vielecksecke aufgelöst (untangleRing).
+ */
+const DTO_REVISION = 43;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
