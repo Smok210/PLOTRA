@@ -26,6 +26,7 @@ import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
 import { FACADE_LINES, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
+import { MASK_COLOURS, maskLegend } from './renderMask';
 
 export const COLORS = {
   // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
@@ -3362,6 +3363,7 @@ export class SceneView {
           // Wand und Dach: Kanten kommen aus den Fassadenlinien (die Wand besteht aus vielen Feldern)
           const isWall = it.walls ? it.walls.includes(k) : k === it.wall;
           mesh.userData.facadeWall = isWall;
+          mesh.userData.facadeMat = k;
           mesh.userData.noEdges = isWall || k.startsWith('roof_');
           mesh.raycast = () => {};
           if (look === 'clear') mesh.renderOrder = 3;
@@ -3909,7 +3911,9 @@ export class SceneView {
     /** Material je Gebäude: Farbe je Objekt-ID (sonst buildingColor) */
     buildingColors?: Record<string, string>;
     crop?: { x: number; y: number; w: number; h: number };
-  }): { image: string; lines: string; positions: Record<string, { x: number; y: number }> } {
+    /** Materialkarte (Dok. 76 §15): Materialien in Wunschreihenfolge; die ersten im Bild vorhandenen bekommen eine Kartenfarbe */
+    maskMaterials?: readonly string[];
+  }): { image: string; lines: string; positions: Record<string, { x: number; y: number }>; mask?: string; maskLegend: string[] } {
     const { width, height } = opts;
     // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
     let onProject: (() => void) | undefined;
@@ -4068,7 +4072,38 @@ export class SceneView {
         e.parent?.remove(e);
         disposeObject(e);
       }
-      return { image, lines, positions };
+      restoreMaterials();
+
+      // 3) Materialkarte: Flächen der gestalteten Gebäude in reinen Farben je Material, alles andere schwarz, ohne Licht und Linien
+      let mask: string | undefined;
+      let legend: string[] = [];
+      if (opts.maskMaterials?.length) {
+        const present = new Set<string>();
+        this.facades.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh && o.parent?.userData.designed && typeof o.userData.facadeMat === 'string') present.add(o.userData.facadeMat);
+        });
+        legend = maskLegend(opts.maskMaterials, present);
+      }
+      if (legend.length) {
+        const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
+        const flat = legend.map((_, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(MASK_COLOURS[i]!), toneMapped: false }));
+        temp.push(black, ...flat);
+        this.scene.traverse((o) => {
+          const m = o as THREE.Mesh & THREE.Line;
+          if (!m.material || !o.visible) return;
+          if ((m.material as LineMaterial).isLineMaterial || m.isLine) return hide(o);
+          if (!m.isMesh) return;
+          const fm = o.userData.category === 'facade' && o.parent?.userData.designed ? (o.userData.facadeMat as string | undefined) : undefined;
+          // Glasbrüstungen ausblenden: die Wand dahinter behält ihr Material
+          if (fm && matOf(fm).look === 'clear') return hide(o);
+          swapped.push([m, m.material]);
+          const i = fm ? legend.indexOf(fm) : -1;
+          m.material = i >= 0 ? flat[i]! : black;
+        });
+        this.scene.background = new THREE.Color(0x000000);
+        mask = shoot();
+      }
+      return { image, lines, positions, mask, maskLegend: legend };
     } finally {
       restoreMaterials();
       this.scene.background = bg;

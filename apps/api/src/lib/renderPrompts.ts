@@ -12,7 +12,46 @@
  */
 
 export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'collage'] as const;
-export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete'] as const;
+/** `asModelled`: Gebäude mit eigener Fassadengestaltung (Dok. 76) – Materialien stehen im Eingabebild und in der Materialkarte */
+export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete', 'asModelled'] as const;
+
+/**
+ * Materialkarte (Dok. 76 §15): zweites Eingabebild derselben Ansicht, in dem jede Fläche eines gestalteten Gebäudes in einer
+ * reinen Farbe für ihr Material steht (schwarz = keine Angabe). Die Legende ordnet die Farben in dieser Reihenfolge zu.
+ * Gleiche Liste und Reihenfolge wie apps/web/src/lib/scene/renderMask.ts (dort gegen diese Datei geprüft).
+ */
+export const MASK_COLOURS = [
+  ['#ff0000', 'red'],
+  ['#00ff00', 'green'],
+  ['#0000ff', 'blue'],
+  ['#ffff00', 'yellow'],
+  ['#ff00ff', 'magenta'],
+  ['#00ffff', 'cyan'],
+  ['#ff8000', 'orange'],
+  ['#8000ff', 'violet'],
+] as const;
+/** Materialien, die in der Karte stehen können: Kennung der Fassadengestaltung → Beschreibung fürs Modell */
+export const MASK_MATERIALS = {
+  plaster_white: 'smooth white mineral render',
+  plaster_warm: 'warm grey fine-grained render',
+  plaster_sage: 'sage green mineral render',
+  brick_red: 'red clinker brick in stretcher bond',
+  brick_light: 'sand-coloured facing brick',
+  brick_dark: 'dark anthracite clinker brick',
+  concrete: 'fair-faced concrete with fine formwork joints',
+  timber: 'vertical larch timber cladding',
+  timber_grey: 'silver-grey weathered timber cladding',
+  metal_dark: 'dark standing-seam metal',
+  metal_light: 'light anodised aluminium panels',
+  stone: 'light limestone cladding',
+  textile_green: 'green fabric awnings',
+  textile_sand: 'sand-coloured fabric awnings',
+  textile_terracotta: 'terracotta fabric awnings',
+  roof_gravel: 'gravel-covered flat roof',
+  roof_green: 'extensive green roof with sedum',
+  roof_membrane: 'grey roofing membrane',
+} as const;
+export const MASK_MATERIAL_IDS = Object.keys(MASK_MATERIALS) as [keyof typeof MASK_MATERIALS, ...(keyof typeof MASK_MATERIALS)[]];
 export const ROOFS = ['auto', 'gravel', 'green', 'solar', 'clayTile', 'standingSeam'] as const;
 export const WINDOW_FRAMES = ['auto', 'anthracite', 'white', 'timber', 'aluminium'] as const;
 export const GROUND_FLOORS = ['auto', 'shops', 'residential', 'office'] as const;
@@ -62,6 +101,10 @@ export interface RenderPromptInput {
   withPhoto?: boolean;
   /** Ortsname für den Hintergrund (optional) */
   locationName?: string;
+  /** Materialien der Materialkarte in der Reihenfolge der Kartenfarben (Dok. 76 §15) */
+  materialLegend?: (keyof typeof MASK_MATERIALS)[];
+  /** die Materialkarte geht als zweites Bild ans Modell (sonst nennt der Prompt die Materialien nur als Text) */
+  withMaterialMap?: boolean;
 }
 
 const LOCK =
@@ -102,6 +145,7 @@ const FACADE: Record<Of<typeof FACADE_MATERIALS>, string> = {
   glassAndSteel: 'Facades: glass curtain wall with slim dark steel mullions and transoms.',
   zinc: 'Facades: standing-seam zinc in dark blue-grey, regular vertical seams, matt.',
   concrete: 'Facades: smooth fair-faced concrete with a regular formwork pattern, light grey.',
+  asModelled: 'Facades: keep the facade materials exactly as modelled in the input – every material stays on the surfaces where the input shows it.',
 };
 
 const ROOF: Record<Of<typeof ROOFS>, string> = {
@@ -274,6 +318,18 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (realistic) lines.push(perBuilding ?? FACADE[single]);
   else if (style === 'lineAndWash' && p.facadeMaterial && p.facadeMaterial !== 'mixed')
     lines.push(`Washes hint at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
+
+  // gestaltete Gebäude: Materialkarte als zweites Bild mit Legende, sonst die Materialien als Text
+  const legend = (p.materialLegend ?? []).filter((id) => id in MASK_MATERIALS).slice(0, MASK_COLOURS.length);
+  if (legend.length && style !== 'physicalModel') {
+    if (p.withMaterialMap)
+      lines.push(
+        `The second image is a material map of the same view, not a picture to reproduce: on the modelled buildings each flat colour marks one material – ${legend
+          .map((id, i) => `${MASK_COLOURS[i]![1]}: ${MASK_MATERIALS[id]}`)
+          .join('; ')}. Apply each material exactly within its coloured area and keep the boundaries between materials where the map shows them. Black areas carry no material instruction. Never show the map colours in the result.`,
+      );
+    else lines.push(`Materials of the modelled facades, placed as the input shows them: ${legend.map((id) => MASK_MATERIALS[id]).join('; ')}.`);
+  }
 
   const frames = FRAMES[p.windowFrames ?? 'auto'];
   if (p.hasFacades) {

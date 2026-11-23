@@ -4112,5 +4112,9 @@ const dict: Record<string, string> = {
   "Baffle pane": "Vitre pare-bruit",
   "Baffle rail bottom": "Profilé bas",
   "Baffle rail top": "Profilé haut",
+  "The materials come from the facade design of the buildings.": "Les matériaux proviennent de la conception de façade des bâtiments.",
+  "Render again without the material map": "Recalculer sans la carte des matériaux",
+  "Render again with the material map": "Recalculer avec la carte des matériaux",
+  "Material map for the model": "Carte des matériaux pour le modèle",
 };
 export default dict;

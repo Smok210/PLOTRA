@@ -300,7 +300,7 @@ export const renderApi = {
   /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
   preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
   /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
-  compare: (renderId: string) => http.post<Render>(`/render/${renderId}/compare`, {}, { timeout: TIMEOUT.render }),
+  compare: (renderId: string, body: AnyObj = {}) => http.post<Render>(`/render/${renderId}/compare`, body, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })

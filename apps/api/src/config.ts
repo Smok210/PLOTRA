@@ -68,6 +68,8 @@ export interface AppConfig {
    * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen. Standard 0,7 (Vergleich 20.11.: Gemini zoomte heran → 0,65, Qwen 0,81).
    */
   renderFidelityRetryBelow: number;
+  /** Materialkarte gestalteter Gebäude als zweites Bild an Gemini geben (Dok. 76 §15); aus = nur Text */
+  renderMaterialMask: boolean;
   /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
   falKey: string | null;
   qwenModel: string;
@@ -209,6 +211,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderTemperature: Number(env.RENDER_TEMPERATURE ?? 1),
     renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
     renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0.7),
+    renderMaterialMask: (env.RENDER_MATERIAL_MASK ?? '1') !== '0',
     falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
     qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
     qwenSteps: Number(env.QWEN_STEPS ?? 28),

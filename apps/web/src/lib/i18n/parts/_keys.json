@@ -3720,5 +3720,9 @@
  "{n} of {total} windows, {a} m²",
  "Baffle pane",
  "Baffle rail bottom",
- "Baffle rail top"
+ "Baffle rail top",
+ "The materials come from the facade design of the buildings.",
+ "Render again without the material map",
+ "Render again with the material map",
+ "Material map for the model"
 ]
