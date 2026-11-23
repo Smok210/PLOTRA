@@ -1420,6 +1420,8 @@
           ws.update(d.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
         }
       }
+      // Antippen einer schon gewählten Planzeichnung (ohne Bewegung): Steckbrief der Planfläche darunter
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5 && ws.selected && isImageOverlay(ws.selected)) showPlanBrief(e, true);
       down = null;
       return;
     }
@@ -1478,13 +1480,14 @@
     planBrief.close();
     if (!ground) return;
     const [lon, lat] = localToLonLat(ground, ws.referencePoint);
-    void planBrief.show(e.clientX, e.clientY, lon, lat, layers);
+    if (ws.projectId) void planBrief.show(ws.projectId, e.clientX, e.clientY, lon, lat, layers);
   }
 
   /** sichtbar eingeblendete Kartenebenen der Gruppe „Planung“ (Katalogkennungen) */
   function planLayersShown(): string[] {
     const layers = ws.sceneLayers;
-    return layers ? layers.imported.filter((l) => l.group === 'planning' && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
+    // die Gruppe steht nicht bei jeder gespeicherten Ebene dabei: Planebenen zusätzlich an der Kennung erkennen
+    return layers ? layers.imported.filter((l) => (l.group === 'planning' || /bplan/.test(l.layerId)) && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */

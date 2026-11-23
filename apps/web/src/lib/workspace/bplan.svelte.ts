@@ -179,8 +179,9 @@ class BplanStore {
   }
 
   /** Pläne, die die eingeblendeten Planebenen an einem Punkt als Fläche zeigen (Klick in der 3D-Ansicht); leer ohne Treffer */
-  async plansAt(lon: number, lat: number, layerIds: string[]): Promise<PlanBrief[]> {
-    const id = this.projectId;
+  async plansAt(projectId: string, lon: number, lat: number, layerIds: string[]): Promise<PlanBrief[]> {
+    // der Speicher ist nicht in jedem Schritt geöffnet (erst Standort/Auswerten laden den Steckbrief): Projekt vom Aufrufer
+    const id = projectId;
     if (!id) return [];
     try {
       const r = await http.get<{ plans: PlanBrief[]; unavailable?: boolean }>(`/bplan/${id}/plans-at`, { query: { lon: lon.toFixed(6), lat: lat.toFixed(6), layers: layerIds.slice(0, 8).join(',') }, timeout: TIMEOUT.long });

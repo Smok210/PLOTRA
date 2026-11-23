@@ -36,11 +36,13 @@ class PlanBriefStore {
   private seq = 0;
 
   /** Pläne der eingeblendeten Ebenen am Klickpunkt abfragen; die Karte klappt nur auf, wenn dort eine Planfläche liegt */
-  async show(x: number, y: number, lon: number, lat: number, layerIds: string[]) {
+  async show(projectId: string, x: number, y: number, lon: number, lat: number, layerIds: string[]) {
     const mine = ++this.seq;
     this.open = false;
     this.loading = true;
-    const plans = await bplan.plansAt(lon, lat, layerIds);
+    // Werte des Projekts für den Abgleich bereithalten (lädt nur beim ersten Mal)
+    bplan.open(projectId);
+    const plans = await bplan.plansAt(projectId, lon, lat, layerIds);
     if (mine !== this.seq) return;
     this.loading = false;
     if (!plans.length) return;
