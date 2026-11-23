@@ -15,7 +15,7 @@ import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { layerLegends } from '../lib/layerLegends.js';
-import { writeLayerFile } from '../lib/layerImages.js';
+import { fetchLayerImage, writeLayerFile } from '../lib/layerImages.js';
 import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
 import { requireProject } from '../lib/permissions.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
@@ -412,6 +412,8 @@ export function miscRouter(ctx: Ctx): Router {
       opacity: row.opacity,
       stackIndex: row.sort_order,
       metadata: cat?.metadata,
+      // Zeichen der Ebene (Farbe, Text) – der Standort-Plan zeigt sie in seiner Legende
+      legendClasses: cat?.legend?.classes?.map((c) => ({ color: c.color, label: c.label })) ?? [],
       // false: Ebene wurde aus dem Katalog genommen (Dienst defekt/entfernt) – die Oberfläche bietet nur noch „Entfernen“ an
       available: !!cat,
     };
@@ -464,9 +466,9 @@ export function miscRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, max + 1, rel, now, user.id, now, now);
+      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, cat.defaultOpacity ?? 1, max + 1, rel, now, user.id, now, now);
     layersChanged(body.projectId);
     res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow), ...(warning ? { warning } : {}) });
   });
@@ -532,6 +534,39 @@ export function miscRouter(ctx: Ctx): Router {
     } else ctx.db.prepare('UPDATE project_layers SET imported_at = ?, updated_at = ? WHERE id = ?').run(now, now, row.id);
     layersChanged(row.project_id);
     res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(row.id) as LayerRow), ...(warning ? { warning } : {}) });
+  });
+
+  /**
+   * Kartenbild einer Projektebene für einen größeren Ausschnitt (Standort-Plan, Ansicht „Schichten“: das ganze
+   * 10-Minuten-Gebiet statt nur des 3D-Ausschnitts). bbox in EPSG:3857; höchstens AREA_MAX_M je Kante und nur rund um den
+   * gespeicherten Ausschnitt der Ebene. Das Bild wird nicht gespeichert, nur kurz im Speicher gehalten.
+   */
+  const AREA_MAX_M = 9000;
+  const areaCache = new Map<string, { at: number; png: Buffer | null }>();
+  r.get('/project-layer/:layerId/area', auth, async (req, res) => {
+    const row = loadLayer(req, req.params.layerId as string, P.READ_PROJECT);
+    const cat = layerCatalog(ctx.cfg).find((l) => l.layerId === row.layer_id);
+    if (!cat || cat.isLive) throw new HttpError(404, 'Layer not found in catalogue');
+    const bbox = String(req.query.bbox ?? '').split(',').map(Number);
+    const own = fromJson<number[] | null>(row.bbox, null);
+    if (bbox.length !== 4 || bbox.some((v) => !Number.isFinite(v)) || bbox[2]! <= bbox[0]! || bbox[3]! <= bbox[1]!) throw new HttpError(400, 'bbox is required.');
+    const [x0, y0, x1, y1] = bbox as [number, number, number, number];
+    if (x1 - x0 > AREA_MAX_M || y1 - y0 > AREA_MAX_M) throw new HttpError(400, 'The area is too large.');
+    // nur rund um das Projekt: der Ausschnitt muss den gespeicherten der Ebene schneiden
+    if (!own || own.length !== 4 || x1 < own[0]! || x0 > own[2]! || y1 < own[1]! || y0 > own[3]!) throw new HttpError(400, 'The area lies outside the project.');
+    const key = `${row.layer_id}|${bbox.map((v) => Math.round(v / 10)).join(',')}`;
+    let hit = areaCache.get(key);
+    if (!hit || Date.now() - hit.at > 3600_000) {
+      const k = 1280 / Math.max(x1 - x0, y1 - y0);
+      const img = await fetchLayerImage(cat, bbox, Math.max(16, Math.round((x1 - x0) * k)), Math.max(16, Math.round((y1 - y0) * k)), ctx.cfg, 20_000);
+      hit = { at: Date.now(), png: img && /png/i.test(img.contentType) ? img.buffer : null };
+      if (areaCache.size >= 24) areaCache.delete(areaCache.keys().next().value as string);
+      areaCache.set(key, hit);
+    }
+    if (!hit.png) throw new HttpError(404, 'No image for this area.');
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.send(hit.png);
   });
 
   r.post('/project-layer/:layerId/state', auth, (req, res) => {

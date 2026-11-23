@@ -1120,6 +1120,13 @@ describe('map layers', () => {
     const live = await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'mapbox-satellite' }).expect(200);
     expect(live.body.layer).toMatchObject({ type: 'live', stackIndex: 1 });
     expect(live.body.layer.serviceUrl).toContain('/tiles/512/{z}/{x}/{y}');
+    // größerer Ausschnitt für den Standort-Plan: nur rund um das Projekt, begrenzte Größe; ohne Netz kein Bild
+    const area = (b: number[]) => request(app).get(`/api/project-layer/${st.body.layer._id}/area`).query({ bbox: b.join(',') }).set(bearer(token));
+    await area([bbox[0]! - 1500, bbox[1]! - 1500, bbox[2]! + 1500, bbox[3]! + 1500]).expect(404);
+    await area([bbox[0]! - 9000, bbox[1]!, bbox[2]! + 9000, bbox[3]!]).expect(400);
+    await area([bbox[0]! + 50_000, bbox[1]!, bbox[2]! + 50_000, bbox[3]!]).expect(400);
+    await request(app).get(`/api/project-layer/${st.body.layer._id}/area`).set(bearer(token)).expect(400);
+    await request(app).get(`/api/project-layer/${live.body.layer._id}/area`).query({ bbox: bbox.join(',') }).set(bearer(token)).expect(404);
     await request(app).post(`/api/project-layer/${st.body.layer._id}/state`).set(bearer(token)).send({ isVisible: false, opacity: 0.4 }).expect(200, 'OK');
     await request(app).post('/api/project-layer/reorder').set(bearer(token)).send({ projectId, orderedIds: [live.body.layer._id, st.body.layer._id] }).expect(200);
     const list = await request(app).get(`/api/project-layer/${projectId}`).set(bearer(token)).expect(200);

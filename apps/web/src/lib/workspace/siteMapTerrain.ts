@@ -275,10 +275,10 @@ export function demContours(dem: DemLike, origin: LonLat, radius = 1200, cellM =
 /* ---------------- Kartenbilder → Maske ---------------- */
 
 /**
- * Maske aus einem Kartenbild (RGBA): Weiß, Deckkraft wie im Bild; fast durchsichtige Bildpunkte (Kantenglättung, Rauschen)
+ * Maske aus einem Kartenbild (RGBA): Weiß (mit `keepColor` die Farben des Dienstes), Deckkraft wie im Bild; fast durchsichtige Bildpunkte (Kantenglättung, Rauschen)
  * entfallen. Ergibt den Anteil gedeckter Bildpunkte – 0 heißt: an diesem Ort zeigt der Dienst nichts.
  */
-export function rasterToMask(px: Uint8ClampedArray, minAlpha = 24): number {
+export function rasterToMask(px: Uint8ClampedArray, minAlpha = 24, keepColor = false): number {
   let n = 0;
   const total = px.length / 4;
   for (let k = 0; k < px.length; k += 4) {
@@ -286,9 +286,11 @@ export function rasterToMask(px: Uint8ClampedArray, minAlpha = 24): number {
     // weiße Flächen (Hintergrund mancher Dienste ohne Transparenz) zählen nicht als Inhalt
     const white = px[k] > 245 && px[k + 1] > 245 && px[k + 2] > 245;
     const keep = a >= minAlpha && !white;
-    px[k] = 255;
-    px[k + 1] = 255;
-    px[k + 2] = 255;
+    if (!keepColor) {
+      px[k] = 255;
+      px[k + 1] = 255;
+      px[k + 2] = 255;
+    }
     px[k + 3] = keep ? a : 0;
     if (keep) n++;
   }

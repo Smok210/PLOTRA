@@ -36,10 +36,14 @@ export interface PlanProvider {
   hosts: readonly (string | RegExp)[];
   /** Adressen ohne „.pdf“ am Ende, die dieser Anbieter trotzdem als Unterlage liefert (geprüft wird beim Laden der Dateianfang) */
   accepts?: (u: URL) => boolean;
+  /** Rang: Anbieter höherer Stufe werden erst gefragt, wenn die niedrigeren am Punkt nichts liefern (Standard 0; Bayern 1, DiPlan 2) */
+  tier?: number;
   documentsAt(at: LonLat, fetch: Fetch, timeoutMs: number): Promise<PlanDocument[]>;
 }
 
 export const PLAN_MAX_BYTES = 50 * 1024 * 1024;
+/** so lange warten die übrigen Dienste eines Orts noch, nachdem der erste Unterlagen geliefert hat (ms) */
+const PLAN_GRACE_MS = 2500;
 
 const within = (at: LonLat, b: Bounds): boolean => at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3];
 const day = (iso: string | null | undefined): string | undefined => {
@@ -241,8 +245,8 @@ const rostock: PlanProvider = {
 
 /* ---------------- Städte ohne Lizenzangabe am Dienst (Dok. 75 §16.6/§16.8, Entscheidung des Nutzers vom 22.11.2026) ---------------- */
 // Angebunden auf Entscheidung des Nutzers, obwohl die Dienste keine Lizenz nennen. Als Lizenz steht deshalb „ohne Angabe“.
-// Nicht angebunden bleiben Städte mit ausdrücklichem Vorbehalt (Stuttgart, Leipzig, Regensburg, Braunschweig, Bremen, Saarland)
-// und solche, deren robots.txt den Dienst sperrt (Osnabrück, Wolfsburg).
+// Städte mit ausdrücklichem Vorbehalt stehen weiter unten („mit Vorbehalt“, Entscheidung vom 23.11.2026).
+// Nicht angebunden bleiben Dienste, deren robots.txt den Abruf sperrt (Osnabrück, Wolfsburg).
 
 const NO_LICENSE = 'ohne Lizenzangabe der Stadt';
 const getText = async (fetch: Fetch, url: string, timeoutMs: number): Promise<string> => {
@@ -254,11 +258,21 @@ const older = (text: string): 'bplan' | 'older' => (/bau(flucht|linien)|fluchtli
 
 /**
  * Dresden: Der WFS nennt den Plan (Feld `schluessel`), die Detailseite des Themenstadtplans die Unterlagen. Die Adressen
- * tragen einen Schlüssel `k`, der sich nicht ableiten lässt – die Seite wird je Plan gelesen. Angeboten werden die Planblätter;
- * Begründung und Amtsblatt nicht. Nutzungsbedingungen des Themenstadtplans: gewerbliche Nutzung einzelner Inhalte nach Absprache
- * mit dem Geoservice der Stadt – der Nutzer hat am 22.11.2026 entschieden, trotzdem anzubinden.
+ * tragen einen Schlüssel `k`, der sich nicht ableiten lässt – die Seite wird je Plan gelesen. Angeboten werden Planblätter und
+ * Satzungstext; Begründung und Amtsblatt nicht. Zwei Ebenen: Bebauungspläne sowie Vorhaben- und Erschließungs- und
+ * vorhabenbezogene Pläne (VE-/VB-Pläne, 125 in Kraft, alle mit Unterlagen). Nur Pläne in Kraft: zu Plänen im Verfahren führt
+ * der Themenstadtplan keine Unterlagen; der Weg über Beteiligungsportal und Websuche (Commit 99d18a5) wurde auf Wunsch des
+ * Nutzers am 23.11.2026 wieder entfernt (Dok. 75 §22).
+ * Nutzungsbedingungen des Themenstadtplans: gewerbliche Nutzung einzelner Inhalte nach Absprache mit dem Geoservice der
+ * Stadt – der Nutzer hat am 22.11.2026 entschieden, trotzdem anzubinden.
  */
 const DD_DETAIL = 'https://stadtplan.dresden.de/project/cm3/Detail/PLANEN_BAUEN/detail_planen.aspx';
+const DD_WFS = 'https://kommisdd.dresden.de/net3/public/ogc.ashx?NodeId=486&Service=WFS&Request=GetFeature&Version=2.0.0';
+/** WFS-Ebene und zugehörige Ebene des Themenstadtplans */
+const DD_LAYERS = [
+  { type: 'L354', layer: 'L1535' },
+  { type: 'L575', layer: 'L1544' },
+] as const;
 const dresden: PlanProvider = {
   id: 'dd',
   bounds: [13.57, 50.97, 13.97, 51.18],
@@ -266,29 +280,59 @@ const dresden: PlanProvider = {
   accepts: (u) => u.pathname === '/getimage/image.ashx' && /^\d{1,12}$/.test(u.searchParams.get('id') ?? '') && /^[0-9A-F]{16,64}$/.test(u.searchParams.get('k') ?? ''),
   async documentsAt(at, fetch, timeoutMs) {
     const [x, y] = toUtm33(at[0], at[1]);
-    const xml = await getText(fetch, `https://kommisdd.dresden.de/net3/public/ogc.ashx?NodeId=489&Service=WFS&Request=GetFeature&Version=2.0.0&TypeNames=cls:L354&Count=20&BBOX=${(x - 1.5).toFixed(1)},${(y - 1.5).toFixed(1)},${(x + 1.5).toFixed(1)},${(y + 1.5).toFixed(1)},urn:ogc:def:crs:EPSG::25833`, timeoutMs);
-    const plans: { key: string; plan: string; date?: string }[] = [];
-    for (const m of xml.matchAll(/<cls:L354\b[\s\S]*?<\/cls:L354>/g)) {
-      const field = (k: string) => unxml(new RegExp(`<cls:${k}>([^<]*)</cls:${k}>`).exec(m[0])?.[1] ?? '');
-      const key = field('schluessel');
-      if (!/^[\w.-]{1,20}$/.test(key) || !/in kraft/i.test(field('plan_stand'))) continue;
-      plans.push({ key, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${key})`, date: day(field('ab_dat')) });
-    }
+    const box = `${(x - 1.5).toFixed(1)},${(y - 1.5).toFixed(1)},${(x + 1.5).toFixed(1)},${(y + 1.5).toFixed(1)},urn:ogc:def:crs:EPSG::25833`;
+    const answers = await Promise.allSettled(DD_LAYERS.map((l) => getText(fetch, `${DD_WFS}&TypeNames=cls:${l.type}&Count=20&BBOX=${box}`, timeoutMs)));
+    if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
+    const plans: { key: string; layer: string; plan: string; date?: string }[] = [];
+    answers.forEach((a, i) => {
+      if (a.status !== 'fulfilled') return;
+      const l = DD_LAYERS[i]!;
+      for (const m of a.value.matchAll(new RegExp(`<cls:${l.type}\\b[\\s\\S]*?</cls:${l.type}>`, 'g'))) {
+        const field = (k: string) => unxml(new RegExp(`<cls:${k}>([^<]*)</cls:${k}>`).exec(m[0])?.[1] ?? '');
+        const key = field('schluessel');
+        if (!/^[\w.-]+( [\w.-]+)*$/.test(key) || key.length > 20 || !/^in kraft/i.test(field('plan_stand'))) continue;
+        const art = field('verf_art');
+        const tag = `${art && !/^bebauungsplan$/i.test(art) ? `${art} ` : ''}${key}`;
+        plans.push({ key, layer: l.layer, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${tag})`, date: day(field('ab_dat')) });
+      }
+    });
     const out: PlanDocument[] = [];
     // höchstens vier Pläne am Ort nachschlagen, nacheinander
     for (const p of plans.slice(0, 4)) {
       let page: string;
       try {
-        page = await getText(fetch, `${DD_DETAIL}?id=${encodeURIComponent(p.key)}&CARDOMAP_TH_ID=6.1951&CARDOMAP_TH_ALIAS=SPA_BPLAN&CARDOMAP_L_ID=L1535`, timeoutMs);
+        page = await getText(fetch, `${DD_DETAIL}?id=${encodeURIComponent(p.key)}&CARDOMAP_TH_ID=6.1951&CARDOMAP_TH_ALIAS=SPA_BPLAN&CARDOMAP_L_ID=${p.layer}`, timeoutMs);
       } catch {
         continue;
       }
-      let sheets = 0;
-      for (const a of page.matchAll(/<a\s+href=['"](https:\/\/stadtplan\.dresden\.de\/getimage\/image\.ashx\?id=\d+&(?:amp;)?k=[0-9A-F]+)['"][^>]*>\s*([^<]+?)\s*</g)) {
-        const file = unxml(a[2]!);
-        const sheet = /_Bl0*(\d+)\.pdf$/i.exec(file)?.[1];
-        if (!sheet || ++sheets > 12) continue;
-        out.push({ id: `dd:${p.key}:${sheet}`, name: `${p.plan.slice(0, 95)} – Blatt ${sheet}`, plan: p.plan, part: 'drawing', date: p.date, kind: 'bplan', source: 'Themenstadtplan Dresden', attribution: 'Landeshauptstadt Dresden', license: 'Nutzungsbedingungen des Themenstadtplans', url: unxml(a[1]!) });
+      const base = { plan: p.plan, date: p.date, kind: 'bplan' as const, source: 'Themenstadtplan Dresden', attribution: 'Landeshauptstadt Dresden', license: 'Nutzungsbedingungen des Themenstadtplans' };
+      const label = p.plan.slice(0, 95);
+      const taken = new Set<string>();
+      for (const a of page.matchAll(/<a\s+href=['"](https:\/\/stadtplan\.dresden\.de\/getimage\/image\.ashx\?id=(\d+)&(?:amp;)?k=[0-9A-F]+)['"][^>]*>\s*([^<]+?)\s*</g)) {
+        const file = unxml(a[3]!);
+        if (taken.size >= 12 || !/\.pdf$/i.test(file) || /begr|amtsbl|erkl/i.test(file)) continue;
+        const url = unxml(a[1]!);
+        const sheet = /_Bl\s*0*(\d+)\s*([^.]*)\.pdf$/i.exec(file);
+        let id: string;
+        let name: string;
+        let part: 'drawing' | 'text' = 'drawing';
+        if (sheet) {
+          const extra = sheet[2]!.replace(/[_()]+/g, ' ').trim();
+          if (/text/i.test(extra)) part = 'text';
+          id = `dd:${p.key}:${sheet[1]}`;
+          name = `${label} – Blatt ${sheet[1]}${/[a-zäöü]{3}/i.test(extra) ? ` ${extra.slice(0, 30)}` : ''}`;
+        } else if (/_(satzung|textl)/i.test(file)) {
+          part = 'text';
+          id = `dd:${p.key}:text`;
+          name = `${label} – Satzungstext`;
+        } else if (/^[\w.]+_\d+\.pdf$/i.test(file)) {
+          id = `dd:${p.key}:plan`;
+          name = `${label} – Plan`;
+        } else continue;
+        // zwei Dateien zum selben Blatt (z. B. Bl1 und Bl1_Schnitte) bleiben unterscheidbar
+        if (taken.has(id)) id = `${id}-${a[2]}`;
+        taken.add(id);
+        out.push({ ...base, id, name, part, url });
       }
     }
     return out;
@@ -460,6 +504,175 @@ const falkensee: PlanProvider = {
       if (!no || !/BPlan/i.test(field('Planart')) || !/inkraft/i.test(field('Rechtsstand'))) continue;
       const plan = field('Name') || `Bebauungsplan ${no}`;
       out.push({ id: `fks:${no}`, name: plan.slice(0, 110), plan, part: 'drawing', date: dotted(field('Inkrafttreten')), kind: 'bplan', source: 'Bebauungspläne Falkensee', attribution: 'Stadt Falkensee', license: 'entgeltfrei, ohne Lizenzangabe', url: field('Plandokument') });
+    }
+    return out;
+  },
+};
+
+/* ---------------- Städte und Länder mit ausdrücklichem Vorbehalt (Dok. 75 §19, Entscheidung des Nutzers vom 23.11.2026) ---------------- */
+// Die Nutzungsbedingungen dieser Portale schließen gewerbliche Nutzung oder das Kopieren aus oder binden sie an eine Absprache.
+// Der Bebauungsplan selbst ist als Satzung ein amtliches Werk (§ 5 Abs. 1 UrhG) und öffentlich bekannt zu machen (§ 10a BauGB);
+// geholt wird nur das einzelne Plan-PDF auf Klick des Nutzers, keine Karten und kein Bestand. Der Nutzer hat entschieden,
+// anzubinden und die Stellen zu unterrichten; widerspricht eine, wird ihr Anbieter entfernt. Die Lizenzzeile nennt den Vorbehalt.
+
+const RESERVED = 'Vorbehalt der Stadt für gewerbliche Nutzung – Plan als amtliches Werk (§ 5 UrhG)';
+const THEMATIC = /vergn(ü|ue)gung|stellplatz|werbeanlagen|erhaltungssatzung|gestaltungssatzung/i;
+
+/** Stuttgart: an einem Punkt liegen oft viele Pläne übereinander (auch stadtweite Satzungen); jüngste zuerst, höchstens zehn */
+const stuttgart: PlanProvider = {
+  id: 's',
+  bounds: [9.03, 48.69, 9.32, 48.87],
+  hosts: ['geodienste.komm.one'],
+  async documentsAt(at, fetch, timeoutMs) {
+    // im Filter Länge vor Breite
+    const body = await getJson(fetch, `https://geoserver.stuttgart.de/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=GEOLINE_FLEX:A61_BPLAN_EPSG25832&count=40&outputFormat=application/json&propertyName=BPLAN_ID,NAME,JAHR,AUSFERTIGUNG_URL,TEXT_URL&cql_filter=${encodeURIComponent(`INTERSECTS(geom,SRID=4326;POINT(${at[0]} ${at[1]}))`)}`, timeoutMs);
+    const rows = (body.features ?? []).map((f) => f.properties ?? {}).filter((p) => /^[\w.-]{1,40}$/.test(str(p, 'BPLAN_ID')));
+    rows.sort((a, b) => Number(str(b, 'JAHR')) - Number(str(a, 'JAHR')));
+    const out: PlanDocument[] = [];
+    for (const p of rows.slice(0, 10)) {
+      const no = str(p, 'BPLAN_ID');
+      const plan = `${no.replace('_', '/')} ${str(p, 'NAME')}`.trim();
+      // stadtweite Satzungen (Vergnügungsstätten, Stellplätze) setzen kein Maß der Nutzung fest: nach hinten
+      const base = { plan, kind: THEMATIC.test(plan) ? ('older' as const) : ('bplan' as const), source: 'Bebauungspläne Stuttgart', attribution: 'Landeshauptstadt Stuttgart, Stadtmessungsamt', license: RESERVED };
+      if (str(p, 'AUSFERTIGUNG_URL')) out.push({ ...base, id: `s:${no}:plan`, name: `${plan.slice(0, 95)} – Planteil`, part: 'drawing', url: str(p, 'AUSFERTIGUNG_URL') });
+      if (str(p, 'TEXT_URL')) out.push({ ...base, id: `s:${no}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: str(p, 'TEXT_URL') });
+    }
+    return out;
+  },
+};
+
+/** Leipzig: rechtskräftige Pläne; der Dienst nennt nur den Dateinamen (das Muster BP_<Nr>.pdf stimmt nicht durchgehend) */
+const L_FILES = 'https://geodaten.leipzig.de/public/projekte/bebauungsplaene/pdf/';
+const leipzig: PlanProvider = {
+  id: 'l',
+  bounds: [12.23, 51.23, 12.55, 51.45],
+  hosts: ['geodaten.leipzig.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const rows = await arcgisAt(fetch, 'https://geo.leipzig.de/ags2/rest/services/Anwendungsfaelle/bebauungsplaene_extern/MapServer/1', at, timeoutMs);
+    return rows
+      .filter((p) => str(p, 'bplan_nr') && /^[\w.() -]+\.pdf$/i.test(str(p, 'link_pdf')))
+      .map((p) => {
+        const plan = `${str(p, 'bplan_nr')} ${str(p, 'bez_bplan')}${str(p, 'zusatz') ? ` (${str(p, 'zusatz')})` : ''}`.trim();
+        return { id: `l:${str(p, 'bplan_nr')}:${str(p, 'objectid')}`, name: plan.slice(0, 110), plan, part: 'drawing' as const, date: dayOfMs(p.dat_erf), kind: 'bplan' as const, source: 'Bebauungspläne Leipzig', attribution: 'Stadt Leipzig, Stadtplanungsamt', license: RESERVED, url: L_FILES + encodeURIComponent(str(p, 'link_pdf')) };
+      });
+  },
+};
+
+/** Braunschweig: gültige Pläne; der Dienst nennt den Pfad im Ordner der Bebauungsplanauskunft (nicht amtlich beschrieben) */
+const BS_FILES = 'https://geoportal.braunschweig.de/GIS_Docs/BPlankataster/';
+const braunschweig: PlanProvider = {
+  id: 'bs',
+  bounds: [10.41, 52.18, 10.66, 52.37],
+  hosts: ['geoportal.braunschweig.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const rows = await arcgisAt(fetch, 'https://geoportal.braunschweig.de/arcgis/rest/services/BPlanKat_Net_WMS/MapServer/0', at, timeoutMs);
+    const file = (v: string): string | undefined => (/^[\w-]+(\/[\w.-]+)*\.pdf$/i.test(v) && !v.includes('..') ? BS_FILES + v : undefined);
+    const out: PlanDocument[] = [];
+    for (const p of rows) {
+      const no = str(p, 'BPLAN_NAME');
+      if (!/^[\w .-]{1,40}$/.test(no)) continue;
+      const base = { plan: `Bebauungsplan ${no}`, kind: 'bplan' as const, source: 'Bebauungspläne Braunschweig', attribution: 'Stadt Braunschweig', license: RESERVED };
+      const plan = file(str(p, 'DOKUMENT9'));
+      const project = file(str(p, 'DOKUMENT10'));
+      if (plan) out.push({ ...base, id: `bs:${no}:plan`, name: `Bebauungsplan ${no} – Rechtsplan`, part: 'drawing', url: plan });
+      if (project) out.push({ ...base, id: `bs:${no}:ve`, name: `Bebauungsplan ${no} – Vorhaben- und Erschließungsplan`, part: 'drawing', url: project });
+    }
+    return out;
+  },
+};
+
+/** Regensburg: Kartenabfrage als HTML; Dateiliste und Ordner stehen im Skript der Antwort */
+const R_FILES = 'https://mapservice.regensburg.de/daten/bebauungsplaene/';
+const regensburg: PlanProvider = {
+  id: 'r',
+  bounds: [12.0, 48.96, 12.2, 49.08],
+  hosts: ['mapservice.regensburg.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const e = 0.0002;
+    const html = await getText(fetch, `https://mapservice.regensburg.de/cgi-bin/mapserv?map=/data/ows/maps/bebauungsplaene.map&service=WMS&version=1.1.1&request=GetFeatureInfo&layers=bebauungsplaene_inkraftgetreten&query_layers=bebauungsplaene_inkraftgetreten&styles=&srs=EPSG:4326&bbox=${at[0] - e},${at[1] - e},${at[0] + e},${at[1] + e}&width=101&height=101&x=50&y=50&info_format=text/html&feature_count=10&format=image/png`, timeoutMs);
+    const out: PlanDocument[] = [];
+    for (const block of html.split(/<h1>\s*Bebauungsplan\s*<\/h1>/i).slice(1)) {
+      const files = /let\s+plaene\s*=\s*"([^"]*)"/.exec(block)?.[1] ?? '';
+      const folder = /let\s+filePath\s*=\s*"([^"]*)"\s*\+\s*"([^"]*)"/.exec(block);
+      const cell = (k: string) => unxml((new RegExp(`<th>${k}:?</th>\\s*<td[^>]*>\\s*([^<]*?)\\s*</td>`).exec(block)?.[1] ?? '').replace(/&auml;/g, 'ä').replace(/&ouml;/g, 'ö').replace(/&uuml;/g, 'ü').replace(/&szlig;/g, 'ß'));
+      const no = cell('Nummer');
+      if (!no || !folder || folder[1] !== R_FILES || !/^[\w .()/-]+\/$/.test(folder[2]!) || folder[2]!.includes('..')) continue;
+      const plan = `Nr. ${no} ${cell('Planname')}`.trim();
+      const base = { plan, date: dotted(cell('Inkraftgetreten am')), kind: 'bplan' as const, source: 'Bebauungspläne Regensburg', attribution: 'Stadt Regensburg', license: RESERVED };
+      const at2 = (f: string) => R_FILES + folder[2]!.split('/').map(encodeURIComponent).join('/') + encodeURIComponent(f);
+      const pdfs = files.split(';').map((f) => f.trim()).filter((f) => /\.pdf$/i.test(f) && !f.includes('/') && !LINK_SKIP.test(f));
+      const drawing = pdfs.filter((f) => /plan/i.test(f.replace(/^\S+\s*-\s*/, ''))).slice(0, 3);
+      const text = pdfs.find((f) => /satzung|text/i.test(f));
+      drawing.forEach((f, i) => out.push({ ...base, id: `r:${no}:plan${i || ''}`, name: `${plan.slice(0, 95)} – Planteil${drawing.length > 1 ? ` (${i + 1})` : ''}`, part: 'drawing', url: at2(f) }));
+      if (text) out.push({ ...base, id: `r:${no}:text`, name: `${plan.slice(0, 95)} – Satzung`, part: 'text', url: at2(text) });
+    }
+    return out;
+  },
+};
+
+/**
+ * Bremen (Stadt): XPlanungsplattform wie Schleswig-Holstein, drei Dienste je XPlan-Fassung. Planzeichnung = Typ 1030; fehlt sie,
+ * gilt das feste Muster des Bauleitplan-Portals (bp_<fünfstellige Nummer>.pdf). Impressum des Bauressorts: CC BY-NC-ND.
+ */
+const HB_BASE = 'https://hb.xplanboxcloud.dataport.de/xplan-wfs/services/';
+const bremen: PlanProvider = {
+  id: 'hb',
+  bounds: [8.48, 53.01, 8.99, 53.23],
+  hosts: ['hb.xplanboxcloud.dataport.de', 'www.bauleitplan.bremen.de', 'bauleitplan.bremen.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const e = 0.00002;
+    const answers = await Promise.allSettled(['wfs52', 'wfs50', 'wfs60'].map((v) => getText(fetch, `${HB_BASE}${v}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BP_Plan&COUNT=20&BBOX=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326`, timeoutMs)));
+    if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
+    const out: PlanDocument[] = [];
+    for (const a of answers) {
+      if (a.status !== 'fulfilled') continue;
+      for (const m of a.value.matchAll(/<(?:\w+:)?BP_Plan\b[^>]*gml:id="([^"]+)"[\s\S]*?<\/(?:\w+:)?BP_Plan>/g)) {
+        const field = (k: string, from = m[0]) => unxml(new RegExp(`<(?:\\w+:)?${k}>([^<]*)</(?:\\w+:)?${k}>`).exec(from)?.[1] ?? '');
+        const name = field('name').replace(/\s+/g, ' ');
+        const stand = field('rechtsstand');
+        if (!name || (stand && stand !== '4000') || out.some((d) => d.plan === name)) continue;
+        const refs = [...m[0].matchAll(/<(?:\w+:)?XP_SpezExterneReferenz\b[\s\S]*?<\/(?:\w+:)?XP_SpezExterneReferenz>/g)].map((r) => ({ url: field('referenzURL', r[0]), typ: field('typ', r[0]) }));
+        const no = /[?&]BP_NR=(\d{1,5})\b/.exec(refs.find((r) => r.typ === '9999')?.url ?? '')?.[1];
+        const url = refs.find((r) => r.typ === '1030')?.url ?? (no ? `https://www.bauleitplan.bremen.de/bplan/bp_${no.padStart(5, '0')}.pdf` : '');
+        out.push({ id: `hb:${m[1]!.replace(/[^\w-]/g, '').slice(-60)}`, name: name.slice(0, 110), plan: name, part: 'drawing', date: day(field('inkrafttretensDatum')), kind: 'bplan', source: 'Bebauungspläne Bremen', attribution: 'Freie Hansestadt Bremen, Die Senatorin für Bau, Mobilität und Stadtentwicklung', license: 'CC BY-NC-ND laut Impressum – Plan als amtliches Werk (§ 5 UrhG)', url });
+      }
+    }
+    return out;
+  },
+};
+
+/**
+ * Saarland: landesweite Kartenabfrage (kein WFS, nur UTM 32, Antwort als Text in Latin-1); 40 von 52 Gemeinden, Saarbrücken fehlt.
+ * Dienst: „Sämtliche Rechte an diesem Dienst liegen bei den einzelnen Gemeinden.“ Der Dienst braucht rund 3 s je Abfrage.
+ */
+const saarland: PlanProvider = {
+  id: 'sl',
+  bounds: [6.35, 49.11, 7.41, 49.64],
+  hosts: ['geoportal.saarland.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const [x, y] = _utm.utmForward(at[0], at[1], 32);
+    const res = await fetch(`https://geoportal.saarland.de/geofachdaten/mapserv?map=/data/mapfiles/geofachdaten/Internet/bplan/gesamt/gesamt_raster.map&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=Umringe_Saarland&QUERY_LAYERS=Umringe_Saarland&SRS=EPSG:25832&BBOX=${(x - 5).toFixed(1)},${(y - 5).toFixed(1)},${(x + 5).toFixed(1)},${(y + 5).toFixed(1)}&WIDTH=101&HEIGHT=101&X=50&Y=50&INFO_FORMAT=text/plain&FEATURE_COUNT=10&STYLES=`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new Error(`plan service answered ${res.status}`);
+    // der Dienst antwortet je nach Gemeinde in UTF-8 oder Latin-1
+    const raw = await res.arrayBuffer();
+    let text: string;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    } catch {
+      text = new TextDecoder('latin1').decode(raw);
+    }
+    const out: PlanDocument[] = [];
+    for (const block of text.split(/^\s*Feature\s+\d+:/m).slice(1)) {
+      const field = (k: string) => (new RegExp(`^\\s*${k} = '([^'\\n]*)'`, 'm').exec(block)?.[1] ?? '').trim();
+      const name = field('name') || field('title');
+      const key = (field('nummer') || `${field('gkz')}-${field('gid')}`).replace(/[^\w-]/g, '').slice(0, 60);
+      // 4000 = in Kraft; der Flächennutzungsplan des Regionalverbands ist kein Bebauungsplan
+      if (!name || !key || !/bplan/i.test(field('typ')) || (field('rechtsst') && field('rechtsst') !== '4000')) continue;
+      const plan = [field('stadt') || field('gemeinde'), name].filter(Boolean).join(' – ');
+      const base = { plan, date: day(field('dat_ink')), kind: 'bplan' as const, source: 'Bebauungspläne Saarland', attribution: `GDI-Saarland${field('stadt') ? `, ${field('stadt')}` : ''}`, license: 'Rechte bei der Gemeinde – Plan als amtliches Werk (§ 5 UrhG)' };
+      const https = (v: string) => v.replace(/^http:\/\//, 'https://');
+      if (field('plan_pdf')) out.push({ ...base, id: `sl:${key}:plan`, name: `${plan.slice(0, 95)} – Planteil`, part: 'drawing', url: https(field('plan_pdf')) });
+      if (field('textte_pdf')) out.push({ ...base, id: `sl:${key}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: https(field('textte_pdf')) });
     }
     return out;
   },
@@ -730,16 +943,16 @@ const nrw: PlanProvider = {
   },
 };
 
-/** Düsseldorf: im Landesdatensatz fast nicht enthalten; eigener Dienst beim Dienstleister O-SP (1.502 Pläne), Unterlagen auf der Planseite */
-const duesseldorf: PlanProvider = {
-  id: 'd',
-  bounds: [6.68, 51.12, 6.94, 51.36],
+/** Städte beim Dienstleister O-SP: Flächen als GeoJSON, Unterlagen auf der Planseite (Düsseldorf: im Landesdatensatz fast nicht enthalten, 1.502 Pläne) */
+const osp = (o: { id: string; city: string; bounds: Bounds; source: string; attribution: string; license: string }): PlanProvider => ({
+  id: o.id,
+  bounds: o.bounds,
   hosts: ['www.o-sp.de'],
   accepts: ospDownload,
   async documentsAt(at, fetch, timeoutMs) {
     const e = 0.00002;
-    // Rechteck hier Breite vor Länge
-    const rows = (await getJson(fetch, `https://geodata.o-sp.de/service/duesseldorf.cgi?SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=bebauungsplaene&BBOX=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326&OUTPUTFORMAT=${encodeURIComponent('application/json; subtype=geojson')}`, timeoutMs)).features ?? [];
+    // Rechteck hier Breite vor Länge; die Antwort nennt Länge vor Breite
+    const rows = (await getJson(fetch, `https://geodata.o-sp.de/service/${o.city}.cgi?SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=bebauungsplaene&BBOX=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326&OUTPUTFORMAT=${encodeURIComponent('application/json; subtype=geojson')}`, timeoutMs)).features ?? [];
     const out: PlanDocument[] = [];
     let pages = 0;
     for (const f of rows) {
@@ -757,14 +970,92 @@ const duesseldorf: PlanProvider = {
       pages++;
       const html = await readPage(fetch, link.href, timeoutMs);
       if (!html) continue;
-      pageLinks(html, link.href, ospDownload).forEach((l, i) =>
-        out.push({ id: `d:${pid}:${i}`, name: `${plan.slice(0, 80)} – ${(l.label || 'Planteil').slice(0, 40)}`, plan, part: l.part, date: day(str(p, 'rechtskraft_datum')), kind: 'bplan', source: 'Bebauungspläne Düsseldorf', attribution: 'Landeshauptstadt Düsseldorf', license: NO_LICENSE, url: l.url }),
+      // Verweise ohne Text sind Vorschaubilder (Wiesbaden), keine Unterlagen
+      pageLinks(html, link.href, ospDownload).filter((l) => l.label).forEach((l, i) =>
+        out.push({ id: `${o.id}:${pid}:${i}`, name: `${plan.slice(0, 80)} – ${(l.label || 'Planteil').slice(0, 40)}`, plan, part: l.part, date: day(str(p, 'rechtskraft_datum')), kind: 'bplan', source: o.source, attribution: o.attribution, license: o.license, url: l.url }),
       );
+    }
+    return out;
+  },
+});
+const duesseldorf = osp({ id: 'd', city: 'duesseldorf', bounds: [6.68, 51.12, 6.94, 51.36], source: 'Bebauungspläne Düsseldorf', attribution: 'Landeshauptstadt Düsseldorf', license: NO_LICENSE });
+const wiesbaden = osp({ id: 'wi', city: 'wiesbaden', bounds: [8.11, 49.99, 8.39, 50.16], source: 'Bebauungspläne Wiesbaden', attribution: 'Landeshauptstadt Wiesbaden, Stadtplanungsamt', license: DL_BY });
+
+/* ---------------- XPlanung-Dienste: Sachsen-Anhalt (Land), Heilbronn und Heidelberg (komm.one) ---------------- */
+
+type GeoFeature = { properties?: Props; geometry?: { type?: string; coordinates?: unknown } | null };
+/** WFS 2.0 als GeoJSON: Pläne, deren Fläche den Punkt enthält */
+const wfsPlansAt = async (fetch: Fetch, base: string, at: LonLat, timeoutMs: number): Promise<Props[]> => {
+  const e = 0.00003;
+  const j = (await getJson(fetch, `${base}?service=WFS&version=2.0.0&request=GetFeature&typeNames=xplan:BP_Plan&count=30&srsName=EPSG:4326&outputFormat=${encodeURIComponent('application/geo+json')}&bbox=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326`, timeoutMs)) as { features?: GeoFeature[] };
+  return (j.features ?? []).filter((f) => inGeometry(at, f.geometry)).map((f) => f.properties ?? {});
+};
+/** in Kraft (4000) oder teilweise untergegangen (4500) */
+const xplanInForce = (v: string): boolean => v === '4000' || v === '4500';
+const httpsPdf = (v: string): string => {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && /\.pdf$/i.test(u.pathname) ? u.href : '';
+  } catch {
+    return '';
+  }
+};
+
+/** Sachsen-Anhalt: landesweiter XPlanung-Dienst (im Aufbau; u. a. Magdeburg und Halle). Verweise stehen als „[Adresse | Art]“ in einem Textfeld. */
+const sachsenAnhalt: PlanProvider = {
+  id: 'st',
+  bounds: [10.56, 50.93, 13.19, 53.05],
+  hosts: ['xplan2.geodatenportal.sachsen-anhalt.de', 'st.xplanboxcloud.dataport.de'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const rows = await wfsPlansAt(fetch, 'https://xplan2.geodatenportal.sachsen-anhalt.de/xplansyn-wfs/services/xplansynwfs', at, timeoutMs);
+    const out: PlanDocument[] = [];
+    for (const p of rows) {
+      const no = str(p, 'nummer');
+      if (!/^[\w.-]{1,60}$/.test(no) || !xplanInForce(str(p, 'rechtsstand'))) continue;
+      const title = /"portalname"="([^"]{1,120})"/.exec(str(p, 'hatGenerAttribut'))?.[1] ?? str(p, 'name').replace(/_\d{12}_.*$/, '').replace(/_/g, ' ');
+      const plan = `${title} (${no.replace(/_/g, ' ')})`;
+      const base = { plan, date: day(str(p, 'inkrafttretensDatum')), kind: 'bplan' as const, source: 'XPlanung Sachsen-Anhalt', attribution: 'Land Sachsen-Anhalt und Gemeinden', license: 'ohne Lizenzangabe des Dienstes' };
+      const drawing = [...str(p, 'externeReferenz').matchAll(/\[\s*(https:[^\s|\]]+)\s*\|\s*Rechtsplan\s*\]/g)].map((m) => httpsPdf(m[1]!)).find(Boolean);
+      const text = [...str(p, 'texte').matchAll(/Externe Referenz:\s*(https:[^\s|\]]+)/g)].map((m) => httpsPdf(m[1]!)).find(Boolean);
+      if (drawing) out.push({ ...base, id: `st:${no}:plan`, name: `${plan.slice(0, 95)} – Planteil`, part: 'drawing', url: drawing });
+      if (text) out.push({ ...base, id: `st:${no}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: text });
     }
     return out;
   },
 };
 
+/** Städte beim Dienstleister komm.one (XPlanung): der Verweis auf die Unterlage steht als Objekt oder Liste im Plan */
+export const KOMMONE = [
+  { id: 'hn', name: 'Heilbronn', service: 'org.789.db4fb62e-e0b5-4111-a607-ae0d42fa13a7', bounds: [9.1, 49.08, 9.31, 49.21] },
+  // Heidelberg führt hier bisher nur wenige Pläne (Schlierbach)
+  { id: 'hd', name: 'Heidelberg', service: 'org.805.cc9d8c5d-26ab-44b6-aeca-102e04446a35', bounds: [8.57, 49.35, 8.8, 49.46] },
+] as const satisfies readonly { id: string; name: string; service: string; bounds: Bounds }[];
+const kommone = KOMMONE.map((c): PlanProvider => ({
+  id: c.id,
+  bounds: c.bounds,
+  hosts: ['geodienste.komm.one'],
+  async documentsAt(at, fetch, timeoutMs) {
+    const rows = await wfsPlansAt(fetch, `https://geodienste.komm.one/ows/services/${c.service}_wfs`, at, timeoutMs);
+    const out: PlanDocument[] = [];
+    for (const p of rows) {
+      const no = str(p, 'nummer');
+      if (!no || no.length > 40 || !xplanInForce(str(p, 'rechtsstand'))) continue;
+      const plan = `${no} ${str(p, 'name')}`.trim();
+      const refs = (Array.isArray(p.externeReferenz) ? p.externeReferenz : [p.externeReferenz]) as ({ XP_SpezExterneReferenz?: Props } | null | undefined)[];
+      let n = 0;
+      for (const r of refs) {
+        const ref = r?.XP_SpezExterneReferenz ?? {};
+        const url = httpsPdf(str(ref, 'referenzURL'));
+        const typ = str(ref, 'typ');
+        // 1030 Rechtsplan, 1060/1065 Satzung und Verordnung, 9998 rechtsverbindliche Unterlage; Begründung (1010) und Übriges bleiben weg
+        if (!url || !['1030', '1060', '1065', '9998'].includes(typ) || n >= 4) continue;
+        const part = typ === '1060' || typ === '1065' ? ('text' as const) : ('drawing' as const);
+        out.push({ id: `${c.id}:${no}:${n++}`, name: `${plan.slice(0, 80)} – ${(str(ref, 'referenzName') || (part === 'text' ? 'Text' : 'Planteil')).slice(0, 40)}`, plan, part, date: day(str(p, 'inkrafttretensDatum')), kind: 'bplan', source: `Bebauungspläne ${c.name}`, attribution: `Stadt ${c.name}`, license: NO_LICENSE, url });
+      }
+    }
+    return out;
+  },
+}));
 /* ---------------- Mecklenburg-Vorpommern: Landesdienst → Seite im Bau- und Planungsportal → PDF ---------------- */
 // Dok. 75 §16.5: 11.100 Einträge aus 691 Gemeinden; `link` zeigt auf die Detailseite, dort stehen die Unterlagen als Verweise.
 
@@ -833,12 +1124,13 @@ const rlp: PlanProvider = {
 };
 
 /* ---------------- Hessen: Dienste „Kommunale Boden- und Raumplanung“ der Kreise und Städte in Südhessen ---------------- */
-// Dok. 75 §16.7: kein Landesdienst; elf Dienste mit gleichem Schema und Dokumentverweis (rund 5.500 Pläne). Nicht dabei:
-// Landkreis Darmstadt-Dieburg (Attribut NUTZUNGSR: nur nicht kommerziell), Maintal und Hochheim (ohne Unterlagen), Bad Nauheim
-// (Verweise ohne Rechnernamen). Frankfurt, Wiesbaden, Offenbach sowie Mittel- und Nordhessen haben keinen solchen Dienst.
+// Dok. 75 §16.7: kein Landesdienst; Dienste mit gleichem Schema und Dokumentverweis (rund 6.000 Pläne). Sechs Gemeinden des
+// Landkreises Darmstadt-Dieburg tragen am Plan den Hinweis „nur für nicht kommerzielle Zwecke“ – angebunden auf Entscheidung
+// des Nutzers vom 23.11.2026, der Hinweis steht in der Lizenzzeile. Nicht dabei: Maintal und Hochheim (ohne Unterlagen),
+// Bad Nauheim (Verweise ohne Rechnernamen). Frankfurt, Wiesbaden, Offenbach sowie Mittel- und Nordhessen haben keinen solchen Dienst.
 
 const HE_BASE = 'https://www.gdi-inspireumsetzer.de/ows/services/';
-const HE_SERVICES: readonly { name: string; id: string; bounds: Bounds }[] = [
+export const HE_SERVICES: readonly { name: string; id: string; bounds: [number, number, number, number]; slow?: boolean }[] = [
   { name: 'Landkreis Limburg-Weilburg', id: 'org.48.9eb0070a-2cbc-4fc5-a162-9b435248face', bounds: [7.97, 50.27, 8.42, 50.6] },
   { name: 'Rheingau-Taunus-Kreis', id: 'org.45.bd7db733-0b0c-4eea-8e18-f68bc6e2ec43', bounds: [7.77, 49.97, 8.37, 50.3] },
   { name: 'Hochtaunuskreis', id: 'org.11.b749c494-5ea4-4edb-9551-3f34fe245119', bounds: [8.27, 50.15, 8.72, 50.42] },
@@ -850,19 +1142,48 @@ const HE_SERVICES: readonly { name: string; id: string; bounds: Bounds }[] = [
   { name: 'Rüsselsheim am Main', id: 'org.31.d0dea01a-0f0a-47de-8c76-633e568564fc', bounds: [8.33, 49.95, 8.47, 50.03] },
   { name: 'Dietzenbach', id: 'org.49.5e820b4f-d7bf-4654-98ca-b40b834cb9f1', bounds: [8.74, 49.98, 8.83, 50.04] },
   { name: 'Hanau', id: 'org.59.5e174c7e-0b46-44d5-b47e-f7ff16e325fb', bounds: [8.85, 50.07, 9.02, 50.17] },
+  { name: 'Eppertshausen', id: 'org.28.d74b2234-287c-4838-8a52-4700639eed46', bounds: [8.8, 49.91, 8.9, 49.98], slow: true },
+  { name: 'Roßdorf', id: 'org.29.997ef096-b9eb-496e-ae16-e3667d1da787', bounds: [8.7, 49.82, 8.84, 49.9], slow: true },
+  { name: 'Ober-Ramstadt', id: 'org.39.b1617d49-b70e-4c49-8852-f990a1de3ffe', bounds: [8.68, 49.77, 8.84, 49.87], slow: true },
+  { name: 'Modautal', id: 'org.44.32254d78-57f0-4479-b317-2854edd3db57', bounds: [8.65, 49.69, 8.81, 49.81], slow: true },
+  { name: 'Otzberg', id: 'org.57.19f6936c-0db1-4a8b-bf6b-eaa5ef33a2d2', bounds: [8.85, 49.78, 8.99, 49.87], slow: true },
+  { name: 'Münster (Hessen)', id: 'org.56.858e0b74-e7b9-4b22-819e-aeeca1370b3d', bounds: [8.8, 49.88, 8.92, 49.96], slow: true },
 ];
+
+// Die sechs Dienste im Landkreis Darmstadt-Dieburg antworten auf jede Abfrage erst nach rund 26 s (gemessen 23.11.2026, auch
+// ohne Lagefilter). Sie werden deshalb je Gemeinde einmal ganz geladen (höchstens 150 Pläne) und einen Tag gehalten; läuft das
+// Laden noch, fällt der Dienst für diese Abfrage aus und steht beim nächsten Klick bereit.
+type HeFeature = { properties?: Props };
+const HE_KEEP_MS = 24 * 3600_000;
+const heSlow = new Map<string, { at: number; rows: Promise<HeFeature[]> }>();
+const heUrl = (id: string, rest: string): string => `${HE_BASE}${id}_wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ft1:Planung&NAMESPACES=${encodeURIComponent('xmlns(ft1,http://www.esdi-humboldt.eu/hale/gpkg)')}&OUTPUTFORMAT=${encodeURIComponent('application/geo+json')}${rest}`;
+function heSlowRows(fetch: Fetch, id: string, timeoutMs: number): Promise<HeFeature[]> {
+  let hit = heSlow.get(id);
+  if (!hit || Date.now() - hit.at > HE_KEEP_MS) {
+    const rows = getJson(fetch, heUrl(id, '&COUNT=1000'), 90_000).then((b) => b.features ?? []);
+    rows.catch(() => heSlow.delete(id));
+    hit = { at: Date.now(), rows };
+    heSlow.set(id, hit);
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('plan service still loading')), timeoutMs);
+    timer.unref();
+  });
+  return Promise.race([hit.rows, late]).finally(() => clearTimeout(timer));
+}
 
 const hessen: PlanProvider = {
   id: 'he',
   bounds: [7.77, 49.39, 9.2, 50.6],
-  hosts: ['gis.wetterau.de', 'prozesse.landkreis-limburg-weilburg.de', 'filetransfer.hochtaunuskreis.de', 'buergergis.kreis-bergstrasse.de', 'www.rheingau-taunus.de', 'kreis-gross-gerau.wheregroup.com', 'www.hofheim.de', 'www.hanau.de', 'bplan.geoventis.de', 'www.ruesselsheim.de', 'buergergis.odenwaldkreis.de'],
+  hosts: ['gis.wetterau.de', 'prozesse.landkreis-limburg-weilburg.de', 'filetransfer.hochtaunuskreis.de', 'buergergis.kreis-bergstrasse.de', 'www.rheingau-taunus.de', 'kreis-gross-gerau.wheregroup.com', 'www.hofheim.de', 'www.hanau.de', 'bplan.geoventis.de', 'www.ruesselsheim.de', 'buergergis.odenwaldkreis.de', 'gmsck13.kc-systemhaus.de'],
   async documentsAt(at, fetch, timeoutMs) {
     const here = HE_SERVICES.filter((s) => within(at, s.bounds));
     if (!here.length) return [];
     const e = 0.00002;
     // Rechteck hier Breite vor Länge
     const answers = await Promise.allSettled(
-      here.map(async (s) => ({ s, rows: (await getJson(fetch, `${HE_BASE}${s.id}_wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ft1:Planung&NAMESPACES=${encodeURIComponent('xmlns(ft1,http://www.esdi-humboldt.eu/hale/gpkg)')}&COUNT=60&OUTPUTFORMAT=${encodeURIComponent('application/geo+json')}&BBOX=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326`, timeoutMs)).features ?? [] })),
+      here.map(async (s) => ({ s, rows: s.slow ? await heSlowRows(fetch, s.id, timeoutMs) : ((await getJson(fetch, heUrl(s.id, `&COUNT=60&BBOX=${at[1] - e},${at[0] - e},${at[1] + e},${at[0] + e},urn:ogc:def:crs:EPSG::4326`), timeoutMs)).features ?? []) })),
     );
     if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
     const out: PlanDocument[] = [];
@@ -874,14 +1195,16 @@ const hessen: PlanProvider = {
         // der Dienst filtert nach dem umschließenden Rechteck (Pläne mit entfernten Teilflächen treffen überall): Lage nachrechnen
         if (!inGeometry(at, g.geometry)) return;
         const name = str(p, 'NAME').replace(/\s+/g, ' ');
-        // der Nutzungshinweis je Plan kann die Verwendung einschränken (so im Landkreis Darmstadt-Dieburg)
-        if (!name || !/ebauungsplan/i.test(str(p, 'TYP')) || /nicht\s+kommerziell/i.test(str(p, 'NUTZUNGSR'))) return;
+        if (!name || !/ebauungsplan/i.test(str(p, 'TYP'))) return;
+        // der Nutzungshinweis je Plan (Landkreis Darmstadt-Dieburg) wird in der Lizenzzeile ausgewiesen
+        const reserved = /nicht\s+kommerziell/i.test(str(p, 'NUTZUNGSR'));
+        const link = (k: string) => (/kein_Hyperlink/i.test(str(p, k)) ? '' : str(p, k));
         const plan = [str(p, 'GEMEINDE'), name].filter(Boolean).join(' – ');
-        const base = { plan, date: day(str(p, 'RECHTSKR')) ?? dotted(str(p, 'RECHTSKR')), kind: 'bplan' as const, source: `Bebauungspläne ${a.value.s.name}`, attribution: a.value.s.name, license: DL_BY };
+        const base = { plan, date: day(str(p, 'RECHTSKR')) ?? dotted(str(p, 'RECHTSKR')), kind: 'bplan' as const, source: `Bebauungspläne ${a.value.s.name}`, attribution: a.value.s.name, license: reserved ? 'Hinweis des Landkreises: ohne Vereinbarung nur nicht kommerziell – Plan als amtliches Werk (§ 5 UrhG)' : DL_BY };
         const id = `he:${a.value.s.id.split('.')[1]}:${typeof g.id === 'string' && /^[\w.-]{1,60}$/.test(g.id) ? g.id : str(p, 'LOKAL_ID') || `${name.slice(0, 60)}-${i}`}`;
-        const drawing = str(p, 'PLANZEICHN') || str(p, 'PLAN_GES');
+        const drawing = link('PLANZEICHN') || link('PLAN_GES');
         if (drawing) out.push({ ...base, id: `${id}:plan`, name: `${plan.slice(0, 95)} – Planteil`, part: 'drawing', url: drawing });
-        if (str(p, 'PLANTEXT') && str(p, 'PLANTEXT') !== drawing) out.push({ ...base, id: `${id}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: str(p, 'PLANTEXT') });
+        if (link('PLANTEXT') && link('PLANTEXT') !== drawing) out.push({ ...base, id: `${id}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: link('PLANTEXT') });
       });
     }
     return out;
@@ -973,9 +1296,43 @@ const diplanPart = (d: { title?: string | null; pluDocType?: string | null }): P
   return null;
 };
 
+/**
+ * Bayern: Kartendienst „Bauleitpläne Bayern (Umringe)“. Die Abfrage am Punkt nennt die Planzeichnung direkt; die Dateien liegen
+ * bei den Gemeinden und Kreisen, deshalb gilt hier jeder Rechner mit .de- oder .bayern-Namen (https, PDF) – die Adressen kommen
+ * allein aus dem Dienst des Landes. Die Antwort ist Text „Feld = Wert“; eingestreutes HTML eines Kreisdienstes wird überlesen.
+ */
+const bayern: PlanProvider = {
+  id: 'by',
+  bounds: DIPLAN_BOUNDS,
+  hosts: [/^([a-z0-9-]+\.)+(de|bayern)$/],
+  tier: 1,
+  async documentsAt(at, fetch, timeoutMs) {
+    const R = 6378137;
+    const x = (R * at[0] * Math.PI) / 180;
+    const y = R * Math.log(Math.tan(Math.PI / 4 + (at[1] * Math.PI) / 360));
+    const text = await getText(fetch, `https://gdiserv.bayern.de/bauleitplanung/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=bplan_rechtskraft&QUERY_LAYERS=bplan_rechtskraft&STYLES=&SRS=EPSG:3857&BBOX=${(x - 5).toFixed(1)},${(y - 5).toFixed(1)},${(x + 5).toFixed(1)},${(y + 5).toFixed(1)}&WIDTH=101&HEIGHT=101&X=50&Y=50&INFO_FORMAT=text/plain&FEATURE_COUNT=10`, timeoutMs);
+    const out: PlanDocument[] = [];
+    const seen = new Set<string>();
+    for (const block of text.split(/^-{10,}\s*$/m)) {
+      const field = (k: string) => (new RegExp(`^${k} = (.*)$`, 'm').exec(block)?.[1] ?? '').trim();
+      const id = field('planid');
+      if (!/^[\w.-]{1,60}$/.test(id) || seen.has(id) || field('rechtssta') !== '4000' || seen.size >= 4) continue;
+      seen.add(id);
+      const plan = `${field('stadt')} – ${field('planname')}${field('nummer') ? ` (Nr. ${field('nummer')})` : ''}`.replace(/^ – /, '');
+      const base = { plan, date: day(field('inkrafttre')), kind: 'bplan' as const, source: 'Bauleitpläne Bayern', attribution: `${field('stadt') || 'Gemeinde'} über Bauleitpläne Bayern`, license: 'Rechte bei der Gemeinde – Plan als amtliches Werk (§ 5 UrhG)' };
+      const drawing = httpsPdf(field('scanurl'));
+      const txt = httpsPdf(field('texturl'));
+      if (drawing) out.push({ ...base, id: `by:${id}:plan`, name: `${plan.slice(0, 95)} – Planteil`, part: 'drawing', url: drawing });
+      if (txt && txt !== drawing) out.push({ ...base, id: `by:${id}:text`, name: `${plan.slice(0, 95)} – Text`, part: 'text', url: txt });
+    }
+    return out;
+  },
+};
+
 const diplan: PlanProvider = {
   id: 'diplan',
   bounds: DIPLAN_BOUNDS,
+  tier: 2,
   hosts: [/^[a-z]{2}\.cockpit\.diplanung\.de$/],
   async documentsAt(at, fetch, timeoutMs) {
     // die vier Zahlen als wiederholter Parameter (W, S, O, N)
@@ -1034,7 +1391,7 @@ const diplan: PlanProvider = {
   },
 };
 
-export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, dresden, karlsruhe, nuernberg, goettingen, salzgitter, oldenburg, darmstadt, bremerhaven, falkensee, potsdam, dessau, augsburg, trier, hildesheim, nrw, duesseldorf, mv, rlp, hessen, sh, diplan];
+export const PLAN_PROVIDERS: readonly PlanProvider[] = [hamburg, berlin, thueringen, chemnitz, kassel, freiburg, rostock, dresden, karlsruhe, nuernberg, goettingen, salzgitter, oldenburg, darmstadt, bremerhaven, falkensee, stuttgart, leipzig, braunschweig, regensburg, bremen, saarland, potsdam, dessau, augsburg, trier, hildesheim, nrw, duesseldorf, wiesbaden, sachsenAnhalt, ...kommone, mv, rlp, hessen, sh, bayern, diplan];
 
 const hostOk = (host: string, hosts: PlanProvider['hosts']): boolean => hosts.some((h) => (typeof h === 'string' ? h === host : h.test(host)));
 
@@ -1049,13 +1406,31 @@ export function allowedPlanUrl(link: string, providers: readonly PlanProvider[] 
 }
 
 /** Tests: Zwischenspeicher der nachgeschlagenen Pläne leeren */
-export const clearPlanCache = (): void => diplanSeen.clear();
+export const clearPlanCache = (): void => {
+  diplanSeen.clear();
+  heSlow.clear();
+};
 
 /** Unterlagen am Punkt aus allen Diensten des Gebiets; leer außerhalb der abgedeckten Gebiete. Fällt ein Dienst aus, zählen die übrigen. */
 export async function planDocumentsAt(at: LonLat, fetch: Fetch = globalThis.fetch, timeoutMs = 12_000, providers: readonly PlanProvider[] = PLAN_PROVIDERS): Promise<PlanDocument[]> {
   const here = providers.filter((p) => within(at, p.bounds));
   if (!here.length) return [];
-  const answers = await Promise.allSettled(here.map(async (p) => (await p.documentsAt(at, fetch, timeoutMs)).filter((d) => d.id && d.id.length <= 200 && allowedPlanUrl(d.url, [p]))));
+  // Stufe für Stufe: teure oder allgemeinere Dienste (Bayern, DiPlan) nur, wenn die genaueren nichts liefern
+  const answers: PromiseSettledResult<PlanDocument[]>[] = [];
+  for (const tier of [...new Set(here.map((p) => p.tier ?? 0))].sort((a, b) => a - b)) {
+    const tasks = here.filter((p) => (p.tier ?? 0) === tier).map(async (p) => (await p.documentsAt(at, fetch, timeoutMs)).filter((d) => d.id && d.id.length <= 200 && allowedPlanUrl(d.url, [p])));
+    // liefert ein Dienst Unterlagen, warten die übrigen nur noch kurz – ein hängender Nachbardienst hält die Antwort nicht auf
+    const done: (PromiseSettledResult<PlanDocument[]> | undefined)[] = tasks.map(() => undefined);
+    const all = Promise.all(tasks.map((t, i) => t.then((value) => void (done[i] = { status: 'fulfilled', value }), (reason) => void (done[i] = { status: 'rejected', reason }))));
+    const first = Promise.any(tasks.map((t) => t.then((v) => (v.length ? v : Promise.reject(new Error('empty')))))).then(
+      () => new Promise<void>((r) => setTimeout(r, PLAN_GRACE_MS)),
+      // kein Dienst mit Unterlagen: auf alle warten
+      () => new Promise<void>(() => undefined),
+    );
+    await Promise.race([all, first]);
+    answers.push(...done.filter((d): d is PromiseSettledResult<PlanDocument[]> => !!d));
+    if (answers.some((a) => a.status === 'fulfilled' && a.value.length)) break;
+  }
   if (answers.every((a) => a.status === 'rejected')) throw (answers[0] as PromiseRejectedResult).reason;
   const seen = new Set<string>();
   // dieselbe Unterlage aus zwei Diensten (z. B. Rostock und Land) zählt einmal

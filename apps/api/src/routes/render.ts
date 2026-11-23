@@ -19,6 +19,7 @@ import {
   ASPECT_RATIOS,
   BACKGROUNDS,
   FACADE_MATERIALS,
+  MASK_MATERIAL_IDS,
   GROUND_FLOORS,
   LIGHTS,
   MOODS,
@@ -29,6 +30,7 @@ import {
   WEATHERS,
   WINDOW_FRAMES,
   buildRenderPrompt,
+  type RenderPromptInput,
 } from '../lib/renderPrompts.js';
 import { isLearningAdmin } from '../lib/learning.js';
 import { RENDER_SIZES, applyWatermark, freeRenderQuota, netHash, reserveFreeRender } from '../lib/renderGuard.js';
@@ -76,6 +78,10 @@ const renderFields = z
     colorCoded: png64.optional(),
     /** Linienzeichnung derselben Ansicht (dunkle Kanten auf weiß) für die Treueprüfung; geht nicht ans Modell */
     lineDrawing: png64.optional(),
+    /** Materialkarte derselben Ansicht (Dok. 76 §15): reine Farben je Material der gestalteten Gebäude, sonst schwarz */
+    materialMask: png64.optional(),
+    /** Materialien der Karte in der Reihenfolge der Kartenfarben */
+    materialLegend: z.array(z.enum(MASK_MATERIAL_IDS)).max(8).optional(),
     /** optionale echte Ansicht (Google-3D-Umgebung + geplante Gebäude als Massenmodell), base64-PNG – ersetzt dann das Capture */
     contextPhoto: z.string().max(20_000_000).optional(),
     /** Capture enthält die Google-3D-Umgebung (Photogrammetrie) – eigener Baustein für den Hintergrund */
@@ -146,6 +152,8 @@ export function renderRouter(ctx: Ctx): Router {
     provider: RenderProvider;
     image: Buffer;
     lines?: Buffer;
+    /** Materialkarte: geht bei Gemini als zweites Bild mit (der Prompt muss sie dann erklären) */
+    mask?: Buffer;
     prompt: string;
     size: RenderSize;
     aspectRatio: string;
@@ -175,7 +183,8 @@ export function renderRouter(ctx: Ctx): Router {
         temperature: ctx.cfg.renderTemperature,
         topP: ctx.cfg.renderTopP,
       };
-      call = (s) => generateRenderImage(opts, { images: [o.image], prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
+      const images = o.mask ? [o.image, o.mask] : [o.image];
+      call = (s) => generateRenderImage(opts, { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
       model = ctx.cfg.geminiImageModel;
       unitUsd = ctx.cfg.renderCostUsd[o.size];
     }
@@ -205,7 +214,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -234,6 +243,7 @@ export function renderRouter(ctx: Ctx): Router {
     fs.writeFileSync(path.join(abs, 'input.png'), o.inputs.png);
     if (o.inputs.photo) fs.writeFileSync(path.join(abs, 'context.png'), o.inputs.photo);
     if (o.inputs.lines) fs.writeFileSync(path.join(abs, 'lines.png'), o.inputs.lines);
+    if (o.inputs.mask) fs.writeFileSync(path.join(abs, 'mask.png'), o.inputs.mask);
     const row: RenderRow = {
       id,
       evaluation_id: o.ev.id,
@@ -283,6 +293,8 @@ export function renderRouter(ctx: Ctx): Router {
       throw new HttpError(400, body.capture ? 'capture must be a base64 encoded PNG image' : 'colorCoded must be a base64 encoded PNG image');
     const lines = body.lineDrawing ? decode(body.lineDrawing) : undefined;
     if (lines && !isPng(lines)) throw new HttpError(400, 'lineDrawing must be a base64 encoded PNG image');
+    const mask = body.materialMask && body.materialLegend?.length ? decode(body.materialMask) : undefined;
+    if (mask && !isPng(mask)) throw new HttpError(400, 'materialMask must be a base64 encoded PNG image');
     let photo: Buffer | undefined;
     if (body.contextPhoto) {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
@@ -313,12 +325,15 @@ export function renderRouter(ctx: Ctx): Router {
     const guard = free ? reserveFreeRender(ctx, { userId: user.id, net, size }) : null;
 
     try {
-      const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true });
+      // Materialkarte nur an Gemini (Qwen bekommt als zweites Bild die Linienzeichnung) und nur, wenn eingeschaltet
+      const useMask = !!mask && provider === 'gemini' && ctx.cfg.renderMaterialMask;
+      const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask });
       const aspectRatio = body.aspectRatio ?? '4:3';
       const result = await runModel({
         provider,
         image: photo ?? png,
         lines,
+        mask: useMask ? mask : undefined,
         prompt,
         size,
         aspectRatio,
@@ -326,14 +341,14 @@ export function renderRouter(ctx: Ctx): Router {
         photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, contextPhoto, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
         result,
         watermark: free,
-        inputs: { png, photo, lines },
-        params: { ...params, provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt },
+        inputs: { png, photo, lines, mask },
+        params: { ...params, provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
         charge: { credits: cost, free },
         size,
         net,
@@ -357,8 +372,9 @@ export function renderRouter(ctx: Ctx): Router {
     if (!ev) throw new HttpError(404, 'Scenario not found');
     requireProject(ctx, user.id, ev.project_id);
     const old = fromJson<Record<string, unknown>>(src.params, {});
-    const { provider: wanted } = parse(z.object({ provider: z.enum(RENDER_PROVIDERS).optional() }), req.body ?? {});
-    const provider: RenderProvider = wanted ?? (old.provider === 'qwen' ? 'gemini' : 'qwen');
+    // `materialMap`: dasselbe Modell mit bzw. ohne Materialkarte neu rechnen (Vergleich der Kantentreue, Dok. 76 §15)
+    const { provider: wanted, materialMap } = parse(z.object({ provider: z.enum(RENDER_PROVIDERS).optional(), materialMap: z.boolean().optional() }), req.body ?? {});
+    const provider: RenderProvider = wanted ?? (materialMap !== undefined ? (old.provider === 'qwen' ? 'qwen' : 'gemini') : old.provider === 'qwen' ? 'gemini' : 'qwen');
     requireProvider(provider);
     const dir = path.join(ctx.cfg.filesDir, path.posix.dirname(src.image_path));
     const read = (f: string) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f)) : undefined);
@@ -366,13 +382,22 @@ export function renderRouter(ctx: Ctx): Router {
     if (!png || typeof old.prompt !== 'string') throw new HttpError(409, 'This render has no stored input to compare with.');
     const photo = read('context.png');
     const lines = read('lines.png');
+    const mask = read('mask.png');
+    if (materialMap !== undefined && (!mask || provider !== 'gemini')) throw new HttpError(409, 'This render has no material map to compare with.');
+    // mit Karte: wie gespeichert bzw. gewünscht; der Prompt wird dann aus den gespeicherten Einstellungen neu gebaut
+    const useMask = !!mask && provider === 'gemini' && (materialMap ?? old.materialMap === true);
+    const prompt =
+      materialMap === undefined && (old.materialMap === true) === useMask
+        ? (old.prompt as string)
+        : buildRenderPrompt({ ...(old as RenderPromptInput), withPhoto: !!photo || old.googleBackdrop === true, withMaterialMap: useMask });
     const size = (old.outputSize === '4K' && provider === 'qwen' ? '2K' : (old.outputSize as RenderSize | undefined)) ?? '2K';
     const aspectRatio = typeof old.aspectRatio === 'string' ? old.aspectRatio : '4:3';
     const result = await runModel({
       provider,
       image: photo ?? png,
       lines,
-      prompt: old.prompt,
+      mask: useMask ? mask : undefined,
+      prompt,
       size,
       aspectRatio,
       allowRetry: false,
@@ -383,8 +408,8 @@ export function renderRouter(ctx: Ctx): Router {
       userId: user.id,
       result,
       watermark: false,
-      inputs: { png, photo, lines },
-      params: { ...old, provider, outputSize: size, comparedTo: src.id },
+      inputs: { png, photo, lines, mask },
+      params: { ...old, provider, outputSize: size, prompt, comparedTo: src.id, ...(mask ? { materialMap: useMask } : {}) },
       charge: null,
       size,
       net: netHash(ctx, req.ip),
@@ -397,11 +422,11 @@ export function renderRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     if (!isLearningAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can preview render prompts.');
     const body = parse(
-      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, contextPhoto: true }).partial(),
+      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true }).partial(),
       req.body,
     );
     res.json({
-      prompt: buildRenderPrompt({ ...body, withPhoto: !!body.contextPhoto || body.googleBackdrop === true }),
+      prompt: buildRenderPrompt({ ...body, withPhoto: !!body.contextPhoto || body.googleBackdrop === true, withMaterialMap: !!body.materialLegend?.length && ctx.cfg.renderMaterialMask }),
       model: ctx.cfg.geminiImageModel,
     });
   });

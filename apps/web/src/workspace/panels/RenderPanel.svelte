@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
+  import { maskPreference } from '../../lib/scene/renderMask';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -90,9 +92,20 @@
     ['zinc', 'Zinc'],
     ['concrete', 'Concrete']
   ];
+  /**
+   * Gebäude mit eigener Fassadengestaltung (Dok. 76 §15): Die Materialauswahl hier gilt für sie nicht. Sie gehen als „wie
+   * gestaltet“ ans Modell; welches Material wo sitzt, sagt die Materialkarte aus dem Capture.
+   */
+  const AS_MODELLED = 'asModelled';
+  const designOf = (o: { properties?: Record<string, unknown> } | undefined) => (o?.properties?.facadeDesign ? resolveDesign(o.properties.facadeDesign as FacadeDesign) : null);
+  const designMat = (o: { properties?: Record<string, unknown> } | undefined): string | null => (o?.properties?.facadeDesign ? AS_MODELLED : null);
+  const designedCount = $derived(renderBuildings.filter((o) => designMat(o)).length);
+  const allDesigned = $derived(renderBuildings.length > 0 && designedCount === renderBuildings.length);
   const matOf = (id: string) => {
-    if (!perBuilding) return facadeMaterial;
     const b = ws.objects.find((o) => o.id === id);
+    const own = designMat(b);
+    if (own) return own;
+    if (!perBuilding) return facadeMaterial;
     return (b && savedFacade(b)) ?? facadeMaterial;
   };
   let roof = $state('auto');
@@ -197,7 +210,7 @@
       dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
       showPeopleAndCars: people,
       facadeMaterial,
-      notes: notes.slice(0, 300),
+      notes: notes.trim().slice(0, 300),
       floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
       buildingFunctions: functionsPayload(),
       ...(ws.view?.cameraParams() ?? {})
@@ -229,26 +242,36 @@
       const long = 1536;
       const width = rw >= rh ? long : Math.round((long * rw) / rh);
       const height = rw >= rh ? Math.round((long * rh) / rw) : long;
-      const buildingColors = perBuilding ? Object.fromEntries(renderBuildings.map((b) => [b.id, FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed])) : undefined;
-      const shot = view.captureForRender({ width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed });
+      const each = perBuilding || designedCount > 0;
+      // gestaltete Gebäude: Baukörper in der Wandfarbe der Gestaltung (die Wandschicht liegt davor), sonst die Farbe des gewählten Materials
+      const colorOf = (b: (typeof renderBuildings)[number]) => {
+        const d = designOf(b);
+        return d ? facadeMatOf(d.wall).color : (FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed);
+      };
+      const buildingColors = each ? Object.fromEntries(renderBuildings.map((b) => [b.id, colorOf(b)])) : undefined;
+      const designs = renderBuildings.flatMap((b) => designOf(b) ?? []);
+      const shot = view.captureForRender({
+        width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
+        maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined
+      });
       // Material je Gebäude mit Bildposition (nur Gebäude, die im Bild sind)
-      const buildingMaterials = perBuilding
+      const buildingMaterials = each
         ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
         : undefined;
-      return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials };
+      return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials, materialLegend: shot.mask && shot.maskLegend.length ? shot.maskLegend : undefined };
     } finally {
       if (facadesWereOff) ws.showFacade = false;
     }
   }
 
   // Admin: Test-Capture – Eingabebild, Linienzeichnung und Prompt ansehen, ohne das Modell aufzurufen
-  let testShot = $state<{ image: string; lines: string; prompt: string; model: string } | null>(null);
+  let testShot = $state<{ image: string; lines: string; mask?: string; prompt: string; model: string } | null>(null);
   async function testCapture() {
     if (!ws.view) return;
     try {
       const { shot, ...body } = await shoot();
       const p = await renderApi.preview(body);
-      testShot = { image: shot.image, lines: shot.lines, prompt: p.prompt, model: p.model };
+      testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, prompt: p.prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
     }
@@ -267,7 +290,8 @@
         provider: activeProvider,
         backdrop: 'studio',
         capture: b64(shot.image),
-        lineDrawing: b64(shot.lines)
+        lineDrawing: b64(shot.lines),
+        ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {})
       });
       spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
@@ -289,10 +313,11 @@
   }
 
   let comparing = $state(false);
-  async function compare(r: Render) {
+  /** `materialMap`: dasselbe Modell mit bzw. ohne Materialkarte neu rechnen (Vergleich der Kantentreue, Dok. 76 §15) */
+  async function compare(r: Render, materialMap?: boolean) {
     comparing = true;
     try {
-      const res = await renderApi.compare(r._id);
+      const res = await renderApi.compare(r._id, materialMap === undefined ? {} : { materialMap });
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
     } catch (e) {
@@ -337,17 +362,22 @@
     ]}
   />
   {#if style !== 'physicalModel'}
-    <Select
-      label={perBuilding ? t('Facade material (other buildings)') : t('Facade material')}
-      stretch
-      bind:value={facadeMaterial}
-      options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
-    />
-    {#if renderBuildings.length > 1}
+    {#if !allDesigned}
+      <Select
+        label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
+        stretch
+        bind:value={facadeMaterial}
+        options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+      />
+    {/if}
+    {#if designedCount}
+      <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
+    {/if}
+    {#if renderBuildings.length - designedCount > 1}
       <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
       {#if perBuilding}
         <div class="per-building">
-          {#each renderBuildings as b (b.id)}
+          {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
             <Select
               label={objectLabel(b)}
               stretch
@@ -534,6 +564,9 @@
         <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} · {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
         <pre>{lightbox.prompt}</pre>
         <Button loading={comparing} onclick={() => lightbox && compare(lightbox)}>{lightbox.provider === 'qwen' ? t('Render again with Premium (Gemini)') : t('Render again with Standard (Qwen)')}</Button>
+        {#if lightbox.materialMap !== undefined && lightbox.provider !== 'qwen'}
+          <Button loading={comparing} onclick={() => lightbox && compare(lightbox, !lightbox.materialMap)}>{lightbox.materialMap ? t('Render again without the material map') : t('Render again with the material map')}</Button>
+        {/if}
       </details>
     {/if}
   {/if}
@@ -543,6 +576,7 @@
     <div class="test-shots">
       <figure><img src={testShot.image} alt={t('Input image for the model')} /><figcaption>{t('Input image for the model')}</figcaption></figure>
       <figure><img src={testShot.lines} alt={t('Line drawing for the edge check')} /><figcaption>{t('Line drawing for the edge check')}</figcaption></figure>
+      {#if testShot.mask}<figure><img src={testShot.mask} alt={t('Material map for the model')} /><figcaption>{t('Material map for the model')}</figcaption></figure>{/if}
     </div>
     <p class="meta">{testShot.model} · {testShot.prompt.length} {t('characters')}</p>
     <pre class="test-prompt">{testShot.prompt}</pre>
@@ -557,6 +591,11 @@
 </Modal>
 
 <style>
+  .design-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--grey-500, #4e645e);
+  }
   .env-note {
     margin: 0;
     font-size: 0.8rem;

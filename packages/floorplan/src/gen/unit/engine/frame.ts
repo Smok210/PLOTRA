@@ -79,6 +79,8 @@ export interface FCtx {
   dayZone?: Rect;
   dayZoneLossMm2?: number;
   facadeGrowthMm?: number;
+  cornerNight?: boolean;
+  realOutline?: Vec2[];
 }
 
 const CACHE = new WeakMap<SlotContext, Map<string, FCtx>>();
@@ -246,7 +248,7 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
     targetArea: ctx.targetArea,
     align: mapHints(t, alignHintsOf(ctx)),
     ...(ctx.skew ? { skew: mapSkew(t, ctx.skew) } : {}),
-    ...(ctx.dayZone ? { dayZone: applyD4Rect(t, ctx.dayZone), ...(ctx.dayZoneLossMm2 ? { dayZoneLossMm2: ctx.dayZoneLossMm2 } : {}), ...(ctx.facadeGrowthMm ? { facadeGrowthMm: ctx.facadeGrowthMm } : {}) } : {}),
+    ...(ctx.dayZone ? { dayZone: applyD4Rect(t, ctx.dayZone), ...(ctx.dayZoneLossMm2 ? { dayZoneLossMm2: ctx.dayZoneLossMm2 } : {}), ...(ctx.facadeGrowthMm ? { facadeGrowthMm: ctx.facadeGrowthMm } : {}), ...(ctx.cornerNight ? { cornerNight: true } : {}), ...(ctx.realOutline ? { realOutline: ctx.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
   };
 }
 

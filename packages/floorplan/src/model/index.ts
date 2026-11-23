@@ -876,6 +876,17 @@ export interface AnchoredField {
    * wachsen, ihre Fenster nicht – der Fensterbedarf rechnet mit der gewachsenen Fläche. Nur mit {@link dayZone}
    */
   facadeGrowthM?: number;
+  /**
+   * Ecke dem Nachtraum (Dok. 69 §22, Nutzer 23.11.2026, Zwölfeck): die Polygonecke ist flach (alle Innenwinkel ≥ 145°), der Wohnraum
+   * liegt an der Halbseite neben dem Bad (Küche am Badschacht), ein Zimmer nimmt die Ecke. Nur mit {@link dayZone}
+   */
+  cornerNight?: boolean;
+  /**
+   * Echter Umriss der Wohnung (Plan-Koordinaten wie {@link rect}), wenn die Platte ihn nur näherungsweise abdeckt (Windmühle: die Platte
+   * ragt über die Polygonecke, an den geraden Halbseiten reicht die Wohnung über die Platte hinaus). Mit {@link cornerNight}: Raumflächen
+   * werden gegen ihn geprüft (Dok. 69 §22)
+   */
+  realOutline?: Polygon;
 }
 /** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
  * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und
@@ -1176,7 +1187,7 @@ export interface PlateContext {
   /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
   skewJointsLocal?: SkewSlotCtx[];
   /** Tagzonen der verankerten Felder (AnchoredField.dayZone) im LOCAL-Rahmen; fehlt ohne Angabe */
-  dayZonesLocal?: { rect: Rect; lossMm2: number; growthMm: number }[];
+  dayZonesLocal?: { rect: Rect; lossMm2: number; growthMm: number; cornerNight?: boolean; outline?: Vec2[] }[];
   warnings: Finding[];                // N1 etc.
 }
 
@@ -1402,6 +1413,10 @@ export interface SlotContext {
   dayZoneLossMm2?: number;
   /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (AnchoredField.facadeGrowthM, mm); nur mit dayZone */
   facadeGrowthMm?: number;
+  /** Ecke dem Nachtraum (AnchoredField.cornerNight); nur mit dayZone, steht im cacheKey */
+  cornerNight?: boolean;
+  /** echter Umriss der Wohnung im Slot-Rahmen (AnchoredField.realOutline); nur mit cornerNight, steht im cacheKey */
+  realOutline?: Vec2[];
 }
 
 // =====================================================================================

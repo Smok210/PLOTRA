@@ -321,14 +321,9 @@
     <pattern id="{uid}-lhatch" patternUnits="userSpaceOnUse" width={6 / layout.s} height={6 / layout.s} patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2={6 / layout.s} class="plan-hatch" stroke-width={0.9 / layout.s} />
     </pattern>
-    {#each planning as r, ri (r.id)}
-      <mask id="{uid}-pm{ri}" maskUnits="userSpaceOnUse" x={r.rect.x0} y={-r.rect.y1} width={r.rect.x1 - r.rect.x0} height={r.rect.y1 - r.rect.y0}>
-        <image href={r.href} x={r.rect.x0} y={-r.rect.y1} width={r.rect.x1 - r.rect.x0} height={r.rect.y1 - r.rect.y0} preserveAspectRatio="none" />
-      </mask>
-    {/each}
   </defs>
   {#each order as { s, i } (s)}
-    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f)}>
+    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f)} data-sheet={s}>
       <path d={clipD} class="sheet-bg" />
       <g clip-path="url(#{uid}-clip)">
         {#if s === 'planning'}
@@ -336,9 +331,9 @@
             <!-- orientierend: im Zusammenhang bebauter Ortsteil (§ 34) bzw. Bebauungsplan (§ 30) – bis Planungsdaten vorliegen -->
             <path d={clipD} fill="url(#{uid}-lhatch)" class="plan-area" />
           {/if}
-          {#each planning as r, ri (r.id)}
-            <!-- Kartenbild des Planungsdienstes als Maske: Festsetzungen in einem Ton der Karte, nicht in den Dienstfarben -->
-            <rect x={r.rect.x0} y={-r.rect.y1} width={r.rect.x1 - r.rect.x0} height={r.rect.y1 - r.rect.y0} class="plan-raster" mask="url(#{uid}-pm{ri})" />
+          {#each planning as r (r.id)}
+            <!-- Kartenbild des Planungsdienstes in dessen Farben, wie die Ebene in der 3D-Ansicht (z. B. Dresden: rot in Kraft, blau im Verfahren) -->
+            <image href={r.href} x={r.rect.x0} y={-r.rect.y1} width={r.rect.x1 - r.rect.x0} height={r.rect.y1 - r.rect.y0} preserveAspectRatio="none" class="plan-raster" />
           {/each}
           <path d={paths.buildings} class="u-ghost" vector-effect="non-scaling-stroke" />
           <path d={paths.plot} class="m-plot" />

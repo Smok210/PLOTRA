@@ -25,6 +25,7 @@
     targets = true,
     sketches = false,
     planHatch = false,
+    planLegend = [],
     rings = false,
     open = $bindable(false),
     width = $bindable(0),
@@ -39,6 +40,8 @@
     sketches?: boolean;
     /** Ebene „Planungsrecht“ mit orientierender Schraffur */
     planHatch?: boolean;
+    /** Zeichen der eingeblendeten Planebenen (Farben des Dienstes) */
+    planLegend?: { color: string; label: string }[];
     /** Luftlinien-Ringe zugeschaltet (Erreichbarkeit) */
     rings?: boolean;
     open?: boolean;
@@ -102,6 +105,7 @@
           { svg: '<path d="M3 1h20v10H3z" class="u-b u-commercial"/>', label: t('Commercial') },
           { svg: '<path d="M3 1h20v10H3z" class="u-b u-public"/>', label: t('Public') },
           ...(planHatch ? [{ svg: `<path d="M3 1h20v10H3z" fill="url(#${uid}-hatch)" class="plan-area"/>`, label: t('Planning context (indicative)') }] : []),
+          ...planLegend.map((c) => ({ svg: `<path d="M3 1h20v10H3z" fill="${c.color}" fill-opacity="0.45" stroke="${c.color}"/>`, label: c.label })),
           plot
         ];
     }

@@ -8,6 +8,7 @@
  * Dok. 70 §11): Innenwände bleiben gerade, die Räume an der Fassade nehmen die Schräge auf. Jede Variante wird danach geprüft.
  */
 import type { FixedCore, GenInput, Polygon } from '@/model';
+import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
 import { adjustAreas, checked, dropOutside, fromFrame, placeWarped, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
 
@@ -81,6 +82,33 @@ const ENTRY = 1.8;
 const ECK_FIT_BLEND = 0.5;
 /** kleinste Tagzone an einer Polygonecke ohne eigene Eckfacette (nur ein Eckpunkt zwischen den Halbseiten), m */
 const DAY_ZONE_MIN = 3;
+
+/** kleinster Innenwinkel an einer Fassadenecke, ab dem die Ecke als flach gilt (Grad; Zwölfeck 150°, Achteck 135°) */
+const FLAT_CORNER_DEG = 145;
+/** Ecke dem Nachtraum (AnchoredField.cornerNight) setzen – vorerst aus, siehe fanArmGenInput */
+const CORNER_NIGHT_ON = true;
+
+/** Alle Ecken zwischen zwei Fassadenkanten der Wohnung sind flach (≥ FLAT_CORNER_DEG) – und es gibt mindestens eine */
+export function flatCorner(a: FanArmSpec): boolean {
+  const local = armLocal(a);
+  const n = local.length;
+  const ccw = local.reduce((s, q, i) => s + q.x * local[(i + 1) % n]!.y - local[(i + 1) % n]!.x * q.y, 0) > 0;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const p = local[(i - 1 + n) % n]!;
+    const v = local[i]!;
+    const q = local[(i + 1) % n]!;
+    if (innerEdge(a, p, v) || innerEdge(a, v, q)) continue;
+    const u = { x: p.x - v.x, y: p.y - v.y };
+    const w = { x: q.x - v.x, y: q.y - v.y };
+    const cr = (w.x * u.y - w.y * u.x) * (ccw ? 1 : -1);
+    let ang = (Math.atan2(Math.abs(cr), u.x * w.x + u.y * w.y) * 180) / Math.PI;
+    if (cr < 0) ang = 360 - ang;
+    if (ang < FLAT_CORNER_DEG) return false;
+    count++;
+  }
+  return count > 0;
+}
 
 /**
  * Tagzone der Platte (Dok. 69 §16 R3/R4): die Plattenecke, in der die Fassade die geraden Halbseiten verlässt – x ab dem Ende der Halbseite
@@ -360,6 +388,9 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     const gRight = dz.y0 > 0.5 ? R(dz.y0 / 2) - X : 0;
     facadeGrowthM = Math.round(Math.max(0, gTop, gRight) * 100) / 100;
   }
+  // Ecke dem Nachtraum (Dok. 69 §22): flache Polygonecke (Zwölfeck) – Zimmer in die Ecke, Wohnküche neben das Bad
+  // der Generator prüft die Räume dann gegen den echten Umriss (realOutline), nicht gegen die Platte
+  const cornerNight = CORNER_NIGHT_ON && !!dz && flatCorner(a);
   const rot = ((block.buildingRotationDeg ?? 0) * Math.PI) / 180;
   const wy = { x: frame.ey.x * Math.cos(rot) - frame.ey.y * Math.sin(rot), y: frame.ey.x * Math.sin(rot) + frame.ey.y * Math.cos(rot) };
   const northDeg = Math.round((((Math.atan2(wy.x, wy.y) * 180) / Math.PI + 360) % 360) * 10) / 10;
@@ -376,14 +407,14 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     facadeTags,
     fixedCores: [fixedCore],
     anchoredDivision: rectMode
-      ? { fields: [{ rect: rect({ x: px0, y: py0 }, { x: X, y: Y }), unitType: zi, ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM } : {}) }], tolMm: 625 }
+      ? { fields: [{ rect: rect({ x: px0, y: py0 }, { x: X, y: Y }), unitType: zi, ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true, realOutline: { outer: armLocal(a).map(toPlan) } } : {}) } : {}) }], tolMm: 625 }
       : a.corner
       ? {
           fields: [{
             rect: planPolygon([{ x: a.coreLen, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: a.coreDepth }, { x: a.coreLen, y: a.coreDepth }], [null, null, null, null, null, null], toPlan).outline,
             rects: [rect({ x: a.coreLen, y: 0 }, { x: X, y: a.coreDepth }), rect({ x: 0, y: a.coreDepth }, { x: X, y: Y })],
             unitType: zi,
-            ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM } : {}),
+            ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true, realOutline: { outer: armLocal(a).map(toPlan) } } : {}) } : {}),
           }],
           tolMm: 625,
         }
@@ -535,11 +566,20 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
   if (!Array.isArray(d.variants)) return dto;
   const pairs = d.variants.map((v0) => {
     const out = placeWarped(v0, toA, fromA, warp, [], false);
+    // Faltung an der Vielecksecke (Platte ragt über die Ecke) aus den Raumumrissen schneiden
+    for (const u of (out.units as { rooms?: { polygon: P[] }[] }[] | undefined) ?? []) for (const r of u.rooms ?? []) r.polygon = untangleRing(r.polygon);
+    for (const it of (out.drawing as { s: string; k: string; p: P[] }[] | undefined) ?? []) if (it.s === 'room' && it.k === 'poly') it.p = untangleRing(it.p);
     rigidWalls(v0, out, a, frame, warp);
     out.outline = a.polygon.map((p) => ({ x: p.x, y: p.y }));
     clipToArm(out, a);
     if (a.corner) coreWall(out, a);
     kinkToFacade(out, a);
+    // Lücken an der Ecke füllen, danach den Wandknick erneut (die gefüllten Raumkanten treffen die Fassade sonst schräg)
+    if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) {
+      fillCornerGaps(out, a);
+      kinkToFacade(out, a);
+    }
+    trimWindowsAtWalls(out, a.polygon);
     splitWindows(out, a.polygon);
     if (light) growWindows(out, a.polygon, light);
     underlayFacadeWall(out, a);
@@ -547,6 +587,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     if (a.core) (out.drawing as unknown[]).push(...coreDrawing(a));
     adjustAreas(v0, out);
     shrinkAreas(v0, out);
+    if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) recheckMaxArea(out);
     return { before: v0, after: out };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
@@ -733,12 +774,16 @@ function rigidWalls(v0: Record<string, unknown>, out: Record<string, unknown>, a
 const KINK_MIN_DEG = 8;
 /** Knick so weit vor dem inneren Ende der Wand (m) */
 const KINK_INSET = 1.0;
+/** an einer Ecke des Umrisses: Abweichung vom rechten Winkel zur spitz getroffenen Kante, ab der die Wand abknickt (Grad) */
+const CORNER_KINK_MIN_DEG = 15;
+/** an einer Ecke: neues Wandende so weit hinter der Innenecke (m) */
+const CORNER_KINK_LAND = 0.6;
 
 /**
  * Wandknick (Nutzer 22.11.2026, Skizze Achteck: „Wand abknicken und rechtwinklig an die Fassade führen“): trifft eine Innenwand – bzw.
  * die Kante eines Raums längs einer Innenwand – eine Fassadenkante schräg, knickt sie KINK_INSET vor ihrem inneren Ende ab und läuft von
  * dort senkrecht zur Fassade. Der Knick liegt in gleichem Abstand zur Fassade für beide Räume und die Wand, so bleibt die Wandstärke.
- * Endet die Wand an einer Ecke des Umrisses (≤ 0,4 m), bleibt sie.
+ * Endet die Wand an einer Ecke des Umrisses, knickt sie kurz davor auf die spitz getroffene Kante (cornerKink, Dok. 69 §19).
  */
 function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
   const local = armLocal(a);
@@ -773,16 +818,74 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     return best;
   };
   const dist = (v: P, fc: (typeof facades)[number]) => (v.x - fc.p.x) * fc.n.x + (v.y - fc.p.y) * fc.n.y;
+  /** liegt v an der Fassadenkante fc (auch wenn eine Nachbarkante näher ist, z. B. in der Innenecke) */
+  const onEdge = (v: P, fc: (typeof facades)[number]) => {
+    const t = (v.x - fc.p.x) * fc.dir.x + (v.y - fc.p.y) * fc.dir.y;
+    const d = dist(v, fc);
+    return t >= -0.05 && t <= fc.len + 0.05 && d >= -0.05 && d <= 0.6;
+  };
   /** umgelegte Zwickel (Knick, altes Ende, neues Ende): Möbel darin entfallen */
   const moved: [P, P, P][] = [];
+  /** Kante auf der Innenlinie der Fassade fc (Abstand d) mit der Geraden durch v und w schneiden */
+  const onLine = (fc: (typeof facades)[number], d: number, v: P, w: P): P | null => {
+    const o = { x: fc.p.x + fc.n.x * d, y: fc.p.y + fc.n.y * d };
+    const ex = w.x - v.x;
+    const ey = w.y - v.y;
+    const den = ex * fc.dir.y - ey * fc.dir.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const s = ((o.x - v.x) * fc.dir.y - (o.y - v.y) * fc.dir.x) / den;
+    return { x: v.x + ex * s, y: v.y + ey * s };
+  };
+  /**
+   * Ende an einer Ecke des Umrisses (Dok. 69 §19): Steht die Wand dort auf der einen Fassadenkante senkrecht, schließt sie mit der anderen
+   * einen spitzen Winkel ein (Zwölfeck: 60° in der Wohnküche). Sie knickt kurz vor der Ecke ab und läuft senkrecht auf die Kante, mit der
+   * sie den spitzen Winkel bildet; der Raum auf der anderen Seite bekommt die Ecke (stumpf) und ein kurzes Stück dieser Kante.
+   * Ergebnis: Knick K, neues Ende V2, Kante E, Innenecke C.
+   */
+  const cornerKink = (u: P, v: P): { K: P; V2: P; fc: (typeof facades)[number]; C: P } | null => {
+    const c = vertices.find((q) => Math.hypot(q.x - v.x, q.y - v.y) < 0.4 + 0.6);
+    if (!c) return null;
+    const adj = facades.filter((fc) => Math.hypot(fc.p.x - c.x, fc.p.y - c.y) < 1e-3 || Math.hypot(fc.q.x - c.x, fc.q.y - c.y) < 1e-3);
+    if (adj.length !== 2) return null;
+    const ex = v.x - u.x;
+    const ey = v.y - u.y;
+    const el = Math.hypot(ex, ey) || 1;
+    const devOf = (fc: (typeof facades)[number]) => (Math.asin(Math.min(1, Math.abs((ex * fc.dir.x + ey * fc.dir.y) / el))) * 180) / Math.PI;
+    const [fc, other] = devOf(adj[0]!) >= devOf(adj[1]!) ? [adj[0]!, adj[1]!] : [adj[1]!, adj[0]!];
+    const dev = devOf(fc);
+    if (dev < CORNER_KINK_MIN_DEG) return null;
+    // alle Linien der Wand (Raumkanten, Wandfläche, Achse) knicken in gleichem Abstand zur Kante und enden auf ihrer Innenseite (WALL)
+    const dv = WALL;
+    const du = dist(u, fc);
+    // nur Linien, die von innen kommen (Wand bzw. Raumkante, nicht Stücke längs der Fassade)
+    if (du < dv + 1.5) return null;
+    // Knick so weit vor der Kante, dass das neue Ende CORNER_KINK_LAND hinter der Innenecke liegt (Winkel θ zur Kante: Abstand · tan θ)
+    const theta = ((90 - dev) * Math.PI) / 180;
+    const dk = Math.min(du - 0.3, dv + CORNER_KINK_LAND * Math.tan(theta));
+    if (dk < dv + 0.3) return null;
+    const dvLine = dist(v, fc);
+    const s0 = (du - dk) / (du - dvLine);
+    const K = { x: u.x + ex * s0, y: u.y + ey * s0 };
+    const V2 = { x: K.x - fc.n.x * (dk - dv), y: K.y - fc.n.y * (dk - dv) };
+    const t2 = (V2.x - fc.p.x) * fc.dir.x + (V2.y - fc.p.y) * fc.dir.y;
+    if (t2 < 0.3 || t2 > fc.len - 0.3) return null;
+    // Innenecke: Innenlinie von fc (Abstand dv) mit der Innenlinie der anderen Kante (Abstand von v zu ihr)
+    const dOther = dist(v, other);
+    const C = onLine(fc, dv, { x: other.p.x + other.n.x * dOther, y: other.p.y + other.n.y * dOther }, { x: other.q.x + other.n.x * dOther, y: other.q.y + other.n.y * dOther }) ?? v;
+    moved.push([K, C, V2]);
+    return { K, V2, fc, C };
+  };
   /** neue Punkte für das Kantenende v (an der Fassade) der Kante u → v, oder null */
   const kinkEnd = (u: P, v: P): [P, P] | null => {
     const hit = facadeAt(v);
-    if (!hit || nearCorner(v)) return null;
+    if (hit && nearCorner(v)) {
+      const ck = cornerKink(u, v);
+      return ck ? [ck.K, ck.V2] : null;
+    }
+    if (!hit) return null;
     const fc = hit.fc;
     const du = dist(u, fc);
     const dv = hit.d;
-    if (du < dv + 1.5) return null;
     // Winkel der Kante zur Fassade
     const ex = v.x - u.x;
     const ey = v.y - u.y;
@@ -790,8 +893,12 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     const cos = Math.abs((ex * fc.dir.x + ey * fc.dir.y) / el);
     const dev = (Math.asin(Math.min(1, cos)) * 180) / Math.PI;
     if (dev < KINK_MIN_DEG) return null;
-    // Knick in festem Abstand zur Fassade (für beide Raumkanten und die Wand gleich): KINK_INSET vor dem inneren Ende, mindestens 0,6 m vor der Fassade
-    const dk = Math.max(dv + 0.6, du - KINK_INSET);
+    // Knick in festem Abstand zur Fassade (für beide Raumkanten und die Wand gleich): KINK_INSET vor dem inneren Ende, mindestens 0,6 m vor der Fassade.
+    // Kurze Kante (Raumkante endet an einem Nachbarraum, Dok. 69 §22): kurzer Knick vor der Fassade wie an einer Ecke (WALL + Landung · tan θ)
+    const short = du < dv + 1.5;
+    if (short && dev < CORNER_KINK_MIN_DEG) return null;
+    const dk = short ? Math.min(du - 0.3, WALL + CORNER_KINK_LAND * Math.tan(((90 - dev) * Math.PI) / 180)) : Math.max(dv + 0.6, du - KINK_INSET);
+    if (dk < dv + 0.3) return null;
     const s0 = (du - dk) / (du - dv);
     const K = { x: u.x + ex * s0, y: u.y + ey * s0 };
     // senkrecht zur Fassade bis auf den Abstand dv
@@ -807,6 +914,8 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     if (n < 3) return pts;
     const fcs = pts.map((q) => facadeAt(q)?.fc ?? null);
     const res: P[] = [];
+    const added = new Set<P>();
+    const cut: { K: P; C: P; V2: P }[] = [];
     for (let i = 0; i < n; i++) {
       const v = pts[i]!;
       const prev = pts[(i - 1 + n) % n]!;
@@ -814,14 +923,28 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
       const fv = fcs[i];
       const fp = fcs[(i - 1 + n) % n];
       const fn = fcs[(i + 1) % n];
-      if (fv && !fp && fn === fv) {
+      // Ende an einer Ecke des Umrisses (Dok. 69 §19): Nachbar innen und Nachbar an der Fassade (gleiche oder andere Kante)
+      if (fv && nearCorner(v) && !fp !== !fn) {
+        const [u, w] = fp ? [next, prev] : [prev, next];
+        const ck = cornerKink(u, v);
+        if (ck) {
+          // Raum auf der Seite der anderen Kante (w weiter entfernt, nicht auf E): er bekommt die Innenecke dazu
+          const onE = Math.hypot(w.x - v.x, w.y - v.y) <= 0.5 || Math.abs(dist(w, ck.fc)) <= 0.6;
+          const seq = onE ? [ck.K, ck.V2] : [ck.K, ck.V2, ck.C];
+          for (const q of seq) added.add(q);
+          cut.push({ K: ck.K, C: ck.C, V2: ck.V2 });
+          res.push(...(fp ? seq.reverse() : seq));
+          continue;
+        }
+      }
+      if (fv && !fp && (fn === fv || onEdge(next, fv))) {
         const k = kinkEnd(prev, v);
         if (k) {
           res.push(k[0], k[1]);
           continue;
         }
       }
-      if (fv && fp === fv && !fn) {
+      if (fv && (fp === fv || onEdge(prev, fv)) && !fn) {
         const k = kinkEnd(next, v);
         if (k) {
           res.push(k[1], k[0]);
@@ -830,7 +953,23 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
       }
       res.push(v);
     }
-    return res;
+    if (!cut.length) return res;
+    // alte Punkte im umgelegten Zwickel (zwischen Innenecke und neuem Ende) entfallen
+    const segD = (q: P, a: P, b: P) => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2));
+      return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+    };
+    const inZw = (q: P, z: { K: P; C: P; V2: P }) => {
+      const s = (a: P, b: P) => (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+      const s1 = s(z.K, z.C);
+      const s2 = s(z.C, z.V2);
+      const s3 = s(z.V2, z.K);
+      return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0) || segD(q, z.C, z.V2) < 0.08 || segD(q, z.K, z.C) < 0.08;
+    };
+    return res.filter((q) => added.has(q) || !cut.some((z) => inZw(q, z)));
   };
   /** offener Linienzug: Ende an der Fassade (vorletzter Punkt innen) */
   const kinkLine = (pts: P[]): P[] => {
@@ -884,6 +1023,234 @@ function kinkToFacade(out: Record<string, unknown>, a: FanArmSpec): void {
     const bad = new Set(all.filter((it) => it.s === 'furniture' && it.e && it.p.some((q) => moved.some((t) => inTri(q, t)))).map((it) => it.e));
     out.drawing = all.filter((it) => !(it.s === 'furniture' && it.e && bad.has(it.e)));
   }
+}
+
+/**
+ * Faltung im Raumumriss auflösen (Dok. 69 §19): Ragt die Platte über eine Vielecksecke hinaus (Zwölfeck: Plattenecke jenseits der
+ * mittleren Ecke), laufen die Innenkanten des rechten und des oberen Rands beide über diese Ecke – der Umriss kreuzt sich und bildet eine
+ * Schleife im Raum. Kreuzen sich zwei Kanten, bleibt der größere der beiden Teilringe; danach werden kurze Reststücke (< 0,3 m) zwischen
+ * zwei längeren Kanten auf den Schnittpunkt dieser Kanten zusammengezogen.
+ */
+export function untangleRing(pts0: P[]): P[] {
+  let pts = pts0.slice();
+  const area = (r: P[]) => Math.abs(r.reduce((s, q, i) => s + q.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * q.y, 0)) / 2;
+  const cross = (a: P, b: P, c: P, d: P): P | null => {
+    const r = { x: b.x - a.x, y: b.y - a.y };
+    const s = { x: d.x - c.x, y: d.y - c.y };
+    const den = r.x * s.y - r.y * s.x;
+    if (Math.abs(den) < 1e-12) return null;
+    const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+    const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+    return t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6 ? { x: a.x + r.x * t, y: a.y + r.y * t } : null;
+  };
+  for (let guard = 0; guard < 20 && pts.length >= 4; guard++) {
+    const n = pts.length;
+    let found: { i: number; j: number; x: P } | null = null;
+    for (let i = 0; i < n && !found; i++) {
+      for (let j = i + 2; j < n && !found; j++) {
+        if (i === 0 && j === n - 1) continue;
+        const x = cross(pts[i]!, pts[(i + 1) % n]!, pts[j]!, pts[(j + 1) % n]!);
+        if (x) found = { i, j, x };
+      }
+    }
+    if (!found) break;
+    const { i, j, x } = found;
+    const inner = [x, ...pts.slice(i + 1, j + 1)];
+    const outer = [...pts.slice(j + 1), ...pts.slice(0, i + 1), x];
+    pts = area(inner) > area(outer) ? inner : outer;
+  }
+  // Spitzen (Rest einer Schleife längs der Fassade: Winkel < 20°, ein Schenkel < 0,4 m) entfallen
+  for (let guard = 0; guard < 10 && pts.length > 3; guard++) {
+    const n = pts.length;
+    const k = pts.findIndex((b, i) => {
+      const a = pts[(i - 1 + n) % n]!;
+      const c = pts[(i + 1) % n]!;
+      const u = { x: a.x - b.x, y: a.y - b.y };
+      const w = { x: c.x - b.x, y: c.y - b.y };
+      const lu = Math.hypot(u.x, u.y);
+      const lw = Math.hypot(w.x, w.y);
+      if (lu < 1e-9 || lw < 1e-9) return true;
+      return Math.min(lu, lw) < 0.4 && (u.x * w.x + u.y * w.y) / (lu * lw) > Math.cos((20 * Math.PI) / 180);
+    });
+    if (k < 0) break;
+    pts = pts.filter((_, i) => i !== k);
+  }
+  // kurze Reststücke zusammenziehen
+  for (let guard = 0; guard < 10 && pts.length > 4; guard++) {
+    const n = pts.length;
+    const len = (k: number) => Math.hypot(pts[(k + 1) % n]!.x - pts[k]!.x, pts[(k + 1) % n]!.y - pts[k]!.y);
+    let done = false;
+    for (let k = 0; k < n && !done; k++) {
+      if (len(k) >= 0.3 || len((k - 1 + n) % n) < 0.6 || len((k + 1) % n) < 0.6) continue;
+      const a = pts[(k - 1 + n) % n]!;
+      const b = pts[k]!;
+      const c = pts[(k + 1) % n]!;
+      const d = pts[(k + 2) % n]!;
+      const r = { x: b.x - a.x, y: b.y - a.y };
+      const s = { x: c.x - d.x, y: c.y - d.y };
+      const den = r.x * s.y - r.y * s.x;
+      // nur echte Ecken (Kanten nicht nahezu parallel), Schnittpunkt vor a → b und vor d → c
+      if (Math.abs(den) < 0.3 * Math.hypot(r.x, r.y) * Math.hypot(s.x, s.y)) continue;
+      const t = ((d.x - a.x) * s.y - (d.y - a.y) * s.x) / den;
+      if (t < 0.5) continue;
+      const m = { x: a.x + r.x * t, y: a.y + r.y * t };
+      if (Math.hypot(m.x - b.x, m.y - b.y) > 0.5 || Math.hypot(m.x - c.x, m.y - c.y) > 0.5) continue;
+      const next = pts.slice();
+      next[k] = m;
+      next.splice((k + 1) % n, 1);
+      pts = next;
+      done = true;
+    }
+    if (!done) break;
+  }
+  return pts;
+}
+
+/**
+ * Lücken an der Polygonecke füllen (Dok. 69 §22): Ragt die Platte über die Ecke, bildet die Randabbildung die Räume dort nicht bis an die
+ * Fassade ab – zwischen Raum und Außenwand bleibt ein Dreieck ohne Raum (Zwölfeck: das Zimmer in der Ecke verlor rund 5 m²). Jede Lücke
+ * innerhalb der Außenwand (über 0,3 m²) geht an den Raum, an dem sie am längsten anliegt.
+ */
+function fillCornerGaps(out: Record<string, unknown>, a: FanArmSpec): void {
+  type R = { polygon: P[]; areaM2?: number };
+  const rooms = ((out.units as { rooms?: R[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  if (!rooms.length) return;
+  const mm = (ps: P[]) => ({ outer: ps.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) });
+  const m = (ps: { x: number; y: number }[]): P[] => ps.map((q) => ({ x: q.x / 1000, y: q.y / 1000 }));
+  const inner = offsetPolygon(mm(a.polygon), -Math.round(WALL * 1000))[0];
+  if (!inner) return;
+  // Räume samt halber Innenwand (Spalte zwischen Räumen sind keine Lücke)
+  const covered = clipUnion(rooms.flatMap((r) => offsetPolygon(mm(r.polygon), 120)));
+  let gaps = [inner];
+  for (const c of covered) gaps = gaps.flatMap((g) => clipDifference(g, c));
+  for (const g of gaps) {
+    if (polygonArea(g) / 1e6 < 0.3) continue;
+    const grown = offsetPolygon(g, 200)[0];
+    if (!grown) continue;
+    let best: { r: R; ov: number } | null = null;
+    for (const r of rooms) {
+      const ov = clipIntersection(grown, mm(r.polygon)).reduce((s2, x) => s2 + polygonArea(x), 0);
+      if (ov > 0 && (!best || ov > best.ov)) best = { r, ov };
+    }
+    if (!best) continue;
+    // Schließen: Raum und Lücke vereinigen, um die Fuge (Innenwand-Abstand) erweitert und wieder zurückgenommen, im Innenumriss
+    const u = clipUnion([...offsetPolygon(mm(best.r.polygon), 150), ...offsetPolygon(g, 150)]);
+    const back = u.flatMap((x) => offsetPolygon(x, -150)).flatMap((x) => clipIntersection(x, inner)).sort((p1, p2) => polygonArea(p2) - polygonArea(p1))[0];
+    if (!back) continue;
+    const before = Math.abs(best.r.polygon.reduce((s2, q, i) => s2 + q.x * best!.r.polygon[(i + 1) % best!.r.polygon.length]!.y - best!.r.polygon[(i + 1) % best!.r.polygon.length]!.x * q.y, 0)) / 2;
+    best.r.polygon = m(back.outer);
+    const after = polygonArea(back) / 1e6;
+    if (typeof best.r.areaM2 === 'number' && after > before) best.r.areaM2 = Math.round((best.r.areaM2 + (after - before)) * 100) / 100;
+  }
+}
+
+/**
+ * Höchstfläche nach dem Setzen (Dok. 69 §22, Ecke dem Nachtraum): der Generator misst B2-MAXAREA-HART an der Platte; ragt die Platte über
+ * die Polygonecke, ist der Raum dort größer als nach dem Setzen. Ein solcher Befund entfällt, wenn der gesetzte Raum die Höchstfläche hält;
+ * bleibt kein harter Befund, ist die Variante konform.
+ */
+function recheckMaxArea(out: Record<string, unknown>): void {
+  type F = { severity: string; title: string; message: string };
+  const fs = (out.findings as F[] | undefined) ?? [];
+  const rooms = ((out.units as { rooms?: { label?: string; areaM2?: number }[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  const num = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'));
+  const kept = fs.filter((f) => {
+    if (f.severity !== 'hard') return true;
+    const m = /^(.+?): [\d.,]+ m² > Höchstfläche ([\d.,]+) m²/.exec(f.message);
+    if (!m) return true;
+    const r = rooms.find((x) => x.label === m[1]);
+    return !(r && typeof r.areaM2 === 'number' && r.areaM2 <= num(m[2]!) + 0.005);
+  });
+  out.findings = kept;
+  out.conform = !kept.some((f) => f.severity === 'hard');
+}
+
+/** Abstand der Fensterkante von der Wandfläche einer Innenwand an der Fassade (m) */
+const WIN_WALL_CLEAR = 0.15;
+/** kürzeste Fensterbreite, die nach dem Kürzen stehen bleibt (m) */
+const WIN_MIN_PIECE = 0.5;
+
+/**
+ * Fenster an Innenwänden kürzen (Nutzer 23.11.2026: „Trennwand zwischen Wohnküche und Schlafen trifft noch auf Fenster“): Der Wandknick
+ * (kinkToFacade) versetzt das Ende einer Innenwand an der Fassade; die Fenster der Platte bleiben, wo sie waren. Ein Fenster, das die
+ * Wand an der Fassade (Achse ± halbe Stärke + WIN_WALL_CLEAR) überdeckt, wird dort geteilt; Stücke unter WIN_MIN_PIECE entfallen. Den
+ * Verlust gleicht danach growWindows im jeweiligen Raum aus.
+ */
+function trimWindowsAtWalls(out: Record<string, unknown>, ring: P[]): void {
+  type W = { a: P; b: P } & Record<string, unknown>;
+  type Wl = { a: P; b: P; kind: string; thicknessM?: number };
+  const ws = (out.windows as W[] | undefined) ?? [];
+  const walls = ((out.walls as Wl[] | undefined) ?? []).filter((w) => w.kind === 'inner');
+  if (!ws.length || !walls.length) return;
+  const n = ring.length;
+  // Wandenden an der Fassade: Fußpunkt auf der Fassadenkante, halbe Breite der Sperre
+  const cuts: { e: number; t: number; h: number }[] = [];
+  for (const w of walls) {
+    for (const [p, q] of [[w.a, w.b], [w.b, w.a]] as const) {
+      for (let e = 0; e < n; e++) {
+        const r0 = ring[e]!;
+        const r1 = ring[(e + 1) % n]!;
+        const L = Math.hypot(r1.x - r0.x, r1.y - r0.y);
+        if (L < 1e-6) continue;
+        const u = { x: (r1.x - r0.x) / L, y: (r1.y - r0.y) / L };
+        const t = (p.x - r0.x) * u.x + (p.y - r0.y) * u.y;
+        const d = Math.abs((p.x - r0.x) * u.y - (p.y - r0.y) * u.x);
+        if (d > 0.6 || t < -0.05 || t > L + 0.05) continue;
+        // nur Wände, die von innen auf diese Kante zulaufen
+        const dq = Math.abs((q.x - r0.x) * u.y - (q.y - r0.y) * u.x);
+        if (dq < d + 0.3) continue;
+        // schräg auftreffende Wand: die Sperre längs der Kante wächst mit 1/sin
+        const wl = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const sin = Math.abs(((q.x - p.x) * u.y - (q.y - p.y) * u.x) / wl) || 1;
+        cuts.push({ e, t, h: ((w.thicknessM ?? 0.1) / 2) / Math.max(0.3, sin) + WIN_WALL_CLEAR });
+      }
+    }
+  }
+  if (!cuts.length) return;
+  const res: W[] = [];
+  for (const win of ws) {
+    let pieces: { lo: number; hi: number }[] | null = null;
+    let edge = -1;
+    let flip = false;
+    for (let e = 0; e < n && edge < 0; e++) {
+      const r0 = ring[e]!;
+      const r1 = ring[(e + 1) % n]!;
+      const L = Math.hypot(r1.x - r0.x, r1.y - r0.y);
+      if (L < 1e-6) continue;
+      const u = { x: (r1.x - r0.x) / L, y: (r1.y - r0.y) / L };
+      const at = (v: P) => ({ t: (v.x - r0.x) * u.x + (v.y - r0.y) * u.y, d: Math.abs((v.x - r0.x) * u.y - (v.y - r0.y) * u.x) });
+      const A = at(win.a);
+      const B = at(win.b);
+      if (A.d > 0.6 || B.d > 0.6 || Math.min(A.t, B.t) < -0.05 || Math.max(A.t, B.t) > L + 0.05) continue;
+      edge = e;
+      flip = A.t > B.t;
+      pieces = [{ lo: Math.min(A.t, B.t), hi: Math.max(A.t, B.t) }];
+    }
+    if (edge < 0 || !pieces) {
+      res.push(win);
+      continue;
+    }
+    for (const c of cuts) {
+      if (c.e !== edge) continue;
+      pieces = pieces.flatMap((pc) => (c.t + c.h <= pc.lo || c.t - c.h >= pc.hi ? [pc] : [{ lo: pc.lo, hi: c.t - c.h }, { lo: c.t + c.h, hi: pc.hi }]));
+    }
+    pieces = pieces.filter((pc) => pc.hi - pc.lo >= WIN_MIN_PIECE - 1e-6);
+    // Stücke auf der Linie des Fensters (a → b) abtragen
+    const tA = (() => {
+      const r0 = ring[edge]!;
+      const r1 = ring[(edge + 1) % n]!;
+      const L = Math.hypot(r1.x - r0.x, r1.y - r0.y);
+      return (v: P) => ((v.x - r0.x) * (r1.x - r0.x) + (v.y - r0.y) * (r1.y - r0.y)) / L;
+    })();
+    const ta = tA(win.a);
+    const tb = tA(win.b);
+    const at = (t: number): P => {
+      const k = (t - ta) / (tb - ta || 1);
+      return { x: win.a.x + (win.b.x - win.a.x) * k, y: win.a.y + (win.b.y - win.a.y) * k };
+    };
+    for (const pc of pieces) res.push(flip ? { ...win, a: at(pc.hi), b: at(pc.lo) } : { ...win, a: at(pc.lo), b: at(pc.hi) });
+  }
+  out.windows = res;
 }
 
 /** Fenster, die über eine Ecke des Umrisses reichen, an der Ecke teilen (sonst Sehne quer durch die Ecke) */

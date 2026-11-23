@@ -32,7 +32,9 @@
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
-  import { buildingFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
+  import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
@@ -43,6 +45,8 @@
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
+  import PlanBriefCard from './PlanBriefCard.svelte';
+  import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
   import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
@@ -395,28 +399,45 @@
   $effect(() => {
     if (!view) return;
     const on = ws.showFacade && ws.viewMode === '3d';
-    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
+    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: string[]; designed?: boolean }[] = [];
     let withPlans = 0;
     for (const o of ws.objects) {
-      if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
-      const plans = effectivePlans(o);
-      if (!plans.length) continue;
-      withPlans++;
-      if (on) {
-        const blocks = o.detailing.blocks;
-        // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
-        const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? ''].join('/')).join(';') +
-          '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0);
-        let meshes = facadeCache.get(`${o.id}@${key}`);
-        if (meshes === undefined) {
-          const st = stackParts(o as any);
-          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas, st ? (bi) => st.firstModified.get(bi) : undefined);
-          facadeCache.set(`${o.id}@${key}`, meshes);
-          if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
-        }
-        items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes });
+      if (o.type !== 'building' || o.properties?.isVisible === false) continue;
+      const d = o.detailing;
+      const plans = d.type === 'detailed' ? effectivePlans(o) : [];
+      if (plans.length) withPlans++;
+      if (!on) continue;
+      const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
+      const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
+      // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
+      const skin = ws.colorBy === 'none';
+      // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
+      const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
+      const tail = '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
+      let key: string;
+      if (d.type === 'detailed') {
+        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
+        key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
+          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null)].join('/')).join(';') +
+          tail + '~' + (d.meshDatas?.length ?? 0);
+      } else {
+        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
       }
+      let meshes = facadeCache.get(`${o.id}@${key}`);
+      if (meshes === undefined) {
+        const st = stackParts(o as any);
+        if (d.type === 'detailed') {
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+        } else {
+          // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
+          const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
+          const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+        }
+        facadeCache.set(`${o.id}@${key}`, meshes);
+        if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
+      }
+      items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, walls: wallMats(design), designed: !!o.properties?.facadeDesign });
     }
     untrack(() => {
       view?.setFacades(items);
@@ -1418,6 +1439,8 @@
           ws.update(d.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
         }
       }
+      // Antippen einer schon gewählten Planzeichnung (ohne Bewegung): Steckbrief der Planfläche darunter
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5 && ws.selected && isImageOverlay(ws.selected)) showPlanBrief(e, true);
       down = null;
       return;
     }
@@ -1457,12 +1480,33 @@
         ws.contextBuildings.select(c && contextEditable ? Number(c.id) : null);
         // legacy read-only panel only for buildings without stored context (no editing possible)
         onContextSelect?.(contextEditable ? null : c);
+        // Steckbrief des Bebauungsplans, wenn der Klick eine Fläche der eingeblendeten Planebene trifft (Dok. 75 §22)
+        showPlanBrief(e, !tree && !c);
       } else {
+        // eine eigene Planzeichnung liegt flach unter der Planebene: der Klick wählt sie und trifft zugleich die Planfläche
+        showPlanBrief(e, !!ws.selected && isImageOverlay(ws.selected));
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
         onContextSelect?.(null);
       }
     }
+  }
+
+  /** Steckbrief am Klickpunkt: nur bei eingeblendeter Planebene; er klappt auf, wenn der Klick eine ihrer Planflächen trifft */
+  function showPlanBrief(e: PointerEvent, free: boolean) {
+    const layers = free ? planLayersShown() : [];
+    const ground = layers.length && view ? view.groundPoint(e.clientX, e.clientY) : null;
+    planBrief.close();
+    if (!ground) return;
+    const [lon, lat] = localToLonLat(ground, ws.referencePoint);
+    if (ws.projectId) void planBrief.show(ws.projectId, e.clientX, e.clientY, lon, lat, layers);
+  }
+
+  /** sichtbar eingeblendete Kartenebenen der Gruppe „Planung“ (Katalogkennungen) */
+  function planLayersShown(): string[] {
+    const layers = ws.sceneLayers;
+    // die Gruppe steht nicht bei jeder gespeicherten Ebene dabei: Planebenen zusätzlich an der Kennung erkennen
+    return layers ? layers.imported.filter((l) => (l.group === 'planning' || /bplan/.test(l.layerId)) && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
@@ -1556,6 +1600,7 @@
 {#if ws.showGoogle3d && ws.google3dNote}
   <div class="google-attr" class:err={ws.google3dNote.startsWith('Google 3D')}>{ws.google3dNote.startsWith('Google') ? t(ws.google3dNote) : `Google · ${ws.google3dNote}`}</div>
 {/if}
+<PlanBriefCard />
 {#if editLabel}
   <div class="edit-label" style:left="{editLabel.x + 16}px" style:top="{editLabel.y - 10}px">{editLabel.text}</div>
 {/if}

@@ -111,3 +111,32 @@ describe('time of day, season and light mood (Dok. 64)', () => {
     expect(p).not.toContain('Light mood');
   });
 });
+
+describe('material map of designed buildings (Dok. 76 §15)', () => {
+  it('explains the map colours in legend order when the map is sent, and only names the materials otherwise', () => {
+    const withMap = buildRenderPrompt({ materialLegend: ['brick_red', 'plaster_sage', 'roof_green'], withMaterialMap: true });
+    expect(withMap).toContain('The second image is a material map');
+    expect(withMap).toContain('red: red clinker brick in stretcher bond; green: sage green mineral render; blue: extensive green roof with sedum');
+    expect(withMap).toContain('Never show the map colours');
+    const text = buildRenderPrompt({ materialLegend: ['brick_red', 'plaster_sage'] });
+    expect(text).not.toContain('second image');
+    expect(text).toContain('Materials of the modelled facades, placed as the input shows them: red clinker brick in stretcher bond; sage green mineral render.');
+    expect(buildRenderPrompt({})).not.toMatch(/material map|modelled facades/);
+    // Arbeitsmodell: keine Materialien
+    expect(buildRenderPrompt({ style: 'physicalModel', materialLegend: ['brick_red'], withMaterialMap: true })).not.toContain('material map');
+  });
+
+  it('designed buildings are "as modelled": alone they replace the facade line, mixed they are listed per building', () => {
+    const all = buildRenderPrompt({ facadeMaterial: 'redBrick', buildingMaterials: [{ material: 'asModelled', x: 0, y: 0 }] });
+    expect(all).toContain('keep the facade materials exactly as modelled in the input');
+    expect(all).not.toContain('red clinker brick with fine light mortar joints');
+    const mixed = buildRenderPrompt({
+      buildingMaterials: [
+        { material: 'asModelled', x: -0.5, y: 0 },
+        { material: 'zinc', x: 0.5, y: 0 },
+      ],
+    });
+    expect(mixed).toContain('building 1 – keep the facade materials exactly as modelled in the input');
+    expect(mixed).toContain('building 2 – standing-seam zinc');
+  });
+});

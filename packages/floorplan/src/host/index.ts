@@ -222,7 +222,20 @@ const PACKAGE_VERSION = '0.1.0';
 /* 42 (Zweig wt/zerlegung, Dok. 69 §18) = Fenster wachsen beim Setzen der Windmühlen-Wohnungen mit dem Raum (growWindows): Fensteranteil
  *    der an den Halbseiten gewachsenen Räume hält, 3 Zi auch am Zwölfeck und am gedrehten Achteck.
  */
-const DTO_REVISION = 42;
+/* 43 (Zweig wt/zerlegung, Dok. 69 §19) = keine spitzen Ecken an Vielecksecken: Wände knicken auch an Ecken auf die spitz getroffene
+ *    Kante ab (Zwölfeck: 60°-Wohnküchen), Faltung der Raumumrisse über einer Vielecksecke aufgelöst (untangleRing).
+ */
+/* 44 (Zweig wt/zerlegung, Dok. 69 §20) = Eck-Bandstruktur: gibt Nachtraum B den Streifen am Mittelband dem Wohnraum ab, endet die Diele
+ *    bündig mit dem Dielenstich (keine vom Wohnraum umschlossene Fluraufweitung mehr); Dielenstich so breit wie das Mittelband tief;
+ *    Schrankmöbel (Nischen) in Diele/Flur nur im Eingangsbereich (alle Grundrisse).
+ */
+/* 45 (Zweig wt/zerlegung, Dok. 69 §21) = Ersatzkern eines externen Kerns liegt längs der Trennwand so, dass er am wenigsten Feldfläche
+ *    nimmt (Windmühle: kein leerer Spalt mehr zwischen Kern und Bad); Fenster an Innenwänden der Windmühle gekürzt (trimWindowsAtWalls).
+ */
+/* 46 (Zweig wt/zerlegung, Dok. 69 §22) = Ecke dem Nachtraum bei flachen Polygonecken (Zwölfeck, Nutzerskizze): Wohnküche am Eingang,
+ *    Abstellraum am Dielenende, Zimmer in der Ecke, Schlafen über dem Bad; Raumflächen gegen den echten Umriss, Lücken an der Ecke gefüllt.
+ */
+const DTO_REVISION = 46;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
