@@ -495,6 +495,9 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
       ['sl:10042113_081_0_:plan', 'Kreisstadt Merzig – Gewerbegebiet Süd – Planteil', 'drawing', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/p.pdf'],
       ['sl:10042113_081_0_:text', 'Kreisstadt Merzig – Gewerbegebiet Süd – Text', 'text', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/t.pdf'],
     ]);
+    // manche Gemeinden antworten in UTF-8
+    const utf8 = (async () => new Response(Buffer.from(text, 'utf8'))) as unknown as typeof fetch;
+    expect((await planDocumentsAt([6.64, 49.445], utf8))[0]!.name).toBe('Kreisstadt Merzig – Gewerbegebiet Süd – Planteil');
   });
 
   it('Steckbrief am Klickpunkt: Unterlagen je Plan, Verfahrensstand aus dem Namen gelöst', () => {

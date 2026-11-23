@@ -649,7 +649,14 @@ const saarland: PlanProvider = {
     const [x, y] = _utm.utmForward(at[0], at[1], 32);
     const res = await fetch(`https://geoportal.saarland.de/geofachdaten/mapserv?map=/data/mapfiles/geofachdaten/Internet/bplan/gesamt/gesamt_raster.map&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=Umringe_Saarland&QUERY_LAYERS=Umringe_Saarland&SRS=EPSG:25832&BBOX=${(x - 5).toFixed(1)},${(y - 5).toFixed(1)},${(x + 5).toFixed(1)},${(y + 5).toFixed(1)}&WIDTH=101&HEIGHT=101&X=50&Y=50&INFO_FORMAT=text/plain&FEATURE_COUNT=10&STYLES=`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) throw new Error(`plan service answered ${res.status}`);
-    const text = new TextDecoder('latin1').decode(await res.arrayBuffer());
+    // der Dienst antwortet je nach Gemeinde in UTF-8 oder Latin-1
+    const raw = await res.arrayBuffer();
+    let text: string;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    } catch {
+      text = new TextDecoder('latin1').decode(raw);
+    }
     const out: PlanDocument[] = [];
     for (const block of text.split(/^\s*Feature\s+\d+:/m).slice(1)) {
       const field = (k: string) => (new RegExp(`^\\s*${k} = '([^'\\n]*)'`, 'm').exec(block)?.[1] ?? '').trim();
