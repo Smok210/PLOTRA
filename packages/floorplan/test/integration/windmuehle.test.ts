@@ -88,6 +88,9 @@ describe('Windmühle (Dok. 69 §13)', () => {
           return;
         }
         const { dto, raw } = hit;
+        // Fenster wachsen beim Setzen mit (Dok. 69 §18): kein Rückfall auf einen kleineren Wohnungstyp
+        expect(hit.spec.unitType, `Wohnung ${i + 1}: ${notes.join(' / ').slice(0, 300)}`).toBe((geom0.fanArm as any).unitType);
+        if (process.env.WINDMUEHLE_NOTES && notes.length) console.log(`[windmühle] ${name} W${i + 1} verworfen: ${notes.join(' / ')}`);
         const v = dto.variants.find((x) => x.conform)!;
         shown.push(v);
         expect(v.units).toHaveLength(1);

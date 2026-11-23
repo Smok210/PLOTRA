@@ -525,7 +525,7 @@ export function fanArmWarp(a: FanArmSpec, X: number, Y: number, px0 = 0, py0 = 0
  * entfallen, Flächen der gewachsenen Räume nachgeführt; am ersten Arm wird der Kern gezeichnet. Varianten, die die Regeln nach dem
  * Setzen nicht halten, entfallen.
  */
-export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck): T {
+export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck, light?: WindowLight): T {
   const a = frame.fanArm;
   const f = armFrame(a);
   const toA = (q: P): P => toFrame(f, planToWorld(frame, q));
@@ -541,6 +541,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck)
     if (a.corner) coreWall(out, a);
     kinkToFacade(out, a);
     splitWindows(out, a.polygon);
+    if (light) growWindows(out, a.polygon, light);
     underlayFacadeWall(out, a);
     dropOutside(out, out.outline as P[]);
     if (a.core) (out.drawing as unknown[]).push(...coreDrawing(a));
@@ -933,6 +934,107 @@ function splitWindows(out: Record<string, unknown>, ring: P[]): void {
     for (let k = 0; k + 1 < pts.length; k++) if (Math.hypot(pts[k + 1]!.x - pts[k]!.x, pts[k + 1]!.y - pts[k]!.y) > 0.3) res.push({ ...w, a: pts[k]!, b: pts[k + 1]! });
   }
   out.windows = res;
+}
+
+/** Fensterregel für das Mitwachsen der Fenster beim Setzen: Anteil der Fensterfläche an der Raumfläche, nur Aufenthaltsräume */
+export interface WindowLight {
+  windowRatio: number;
+  habitable(type: string): boolean;
+}
+/** Abstand eines gewachsenen Fensters zur Raumecke an der Fassade (Innenwand) und zu einer Ecke des Vielecks (Gehrung der Außenwand), m */
+const WIN_ROOM_MARGIN = 0.25;
+const WIN_CORNER_MARGIN = 0.4;
+/** Pfeiler zwischen zwei Fenstern, m */
+const WIN_PIER = 0.5;
+
+/**
+ * Fenster wachsen mit dem Raum (Dok. 69 §18): an den Halbseiten liegt die echte Fassade jenseits des Plattenrands, die Räume werden
+ * beim Setzen größer, ihre Fenster bleiben so breit wie in der Platte – der Fensteranteil fällt unter die Regel. Fehlt einem
+ * Aufenthaltsraum Fensterfläche, werden seine Fenster längs ihrer Fassadenkante breiter (Raster 12,5 cm): zuerst Brüstungsfenster, dann
+ * Fenstertüren; innerhalb des Raums, mit Abstand zu Innenwänden, Vieleck-Ecken und Nachbarfenstern. Enden an einer Ecke (geteilte
+ * Eckfenster) bleiben stehen. Reicht der Platz nicht, bleibt der Raum unter der Regel und die Prüfung nach dem Setzen verwirft ihn.
+ */
+function growWindows(out: Record<string, unknown>, ring: P[], light: WindowLight): void {
+  type W = { a: P; b: P; heightM: number; frenchDoor?: boolean } & Record<string, unknown>;
+  type R = { type?: string; polygon: P[] };
+  const ws = ((out.windows as W[] | undefined) ?? []).map((w) => ({ ...w }));
+  const rooms = ((out.units as { rooms: R[] }[] | undefined) ?? []).flatMap((u) => u.rooms);
+  if (!ws.length || !rooms.length) return;
+  const area = (ps: P[]): number => (ps.length >= 3 ? Math.abs(ps.reduce((t, q, i) => t + q.x * ps[(i + 1) % ps.length]!.y - ps[(i + 1) % ps.length]!.x * q.y, 0)) / 2 : 0);
+  const distSeg = (q: P, a: P, b: P): number => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+  };
+  const distRing = (q: P, ps: P[]): number => Math.min(...ps.map((v, i) => distSeg(q, v, ps[(i + 1) % ps.length]!)));
+  // Raum eines Fensters wie in der Prüfung nach dem Setzen (knotCheck): nächster Raumrand zur Fenstermitte, höchstens 0,5 m
+  const roomOf = (w: W): number => {
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    let best = { d: 0.5, r: -1 };
+    rooms.forEach((r, i) => { const d = distRing(mid, r.polygon); if (d < best.d) best = { d, r: i }; });
+    return best.r;
+  };
+  // Fassadenkante eines Fensters: beide Enden auf derselben Kante; Lage längs der Kante in m
+  const n = ring.length;
+  const span = (w: W): { e: number; lo: number; hi: number; flip: boolean } | null => {
+    for (let e = 0; e < n; e++) {
+      const p = ring[e]!, q = ring[(e + 1) % n]!;
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      if (L < 1e-6) continue;
+      const u = { x: (q.x - p.x) / L, y: (q.y - p.y) / L };
+      const at = (v: P): { t: number; d: number } => ({ t: (v.x - p.x) * u.x + (v.y - p.y) * u.y, d: Math.abs((v.x - p.x) * u.y - (v.y - p.y) * u.x) });
+      const ta = at(w.a), tb = at(w.b);
+      if (ta.d > 0.05 || tb.d > 0.05 || Math.min(ta.t, tb.t) < -1e-3 || Math.max(ta.t, tb.t) > L + 1e-3) continue;
+      return { e, lo: Math.min(ta.t, tb.t), hi: Math.max(ta.t, tb.t), flip: ta.t > tb.t };
+    }
+    return null;
+  };
+  const spans = ws.map(span);
+  const owner = ws.map(roomOf);
+  rooms.forEach((room, ri) => {
+    if (!light.habitable(room.type ?? '')) return;
+    const mine = ws.map((_, i) => i).filter((i) => owner[i] === ri);
+    const need = light.windowRatio * area(room.polygon) + 0.005;
+    let have = mine.reduce((t, i) => t + Math.hypot(ws[i]!.b.x - ws[i]!.a.x, ws[i]!.b.y - ws[i]!.a.y) * ws[i]!.heightM, 0);
+    if (!mine.length || have >= need) return;
+    const order = [...mine].sort((i, j) => Number(!!ws[i]!.frenchDoor) - Number(!!ws[j]!.frenchDoor) || spans[j]!?.hi - spans[j]!?.lo - (spans[i]!?.hi - spans[i]!?.lo) || i - j);
+    for (const i of order) {
+      if (have >= need) break;
+      const w = ws[i]!;
+      const sp = spans[i];
+      if (!sp || !(w.heightM > 0)) continue;
+      const p = ring[sp.e]!, q = ring[(sp.e + 1) % n]!;
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      const u = { x: (q.x - p.x) / L, y: (q.y - p.y) / L };
+      // Ausdehnung des Raums an dieser Kante: seine Ecken an der Fassade
+      const ts = room.polygon.filter((v) => Math.abs((v.x - p.x) * u.y - (v.y - p.y) * u.x) < 0.8).map((v) => (v.x - p.x) * u.x + (v.y - p.y) * u.y).filter((t) => t > -0.6 && t < L + 0.6);
+      if (ts.length < 2) continue;
+      let lo = Math.max(Math.min(...ts) + WIN_ROOM_MARGIN, WIN_CORNER_MARGIN);
+      let hi = Math.min(Math.max(...ts) - WIN_ROOM_MARGIN, L - WIN_CORNER_MARGIN);
+      // Nachbarfenster auf derselben Kante: Pfeiler; stoßen sie an (geteiltes Fenster), bleibt das Ende stehen
+      spans.forEach((o, j) => {
+        if (j === i || !o || o.e !== sp.e) return;
+        if (o.hi <= sp.lo + 1e-6) lo = Math.max(lo, o.hi > sp.lo - 0.05 ? sp.lo : o.hi + WIN_PIER);
+        if (o.lo >= sp.hi - 1e-6) hi = Math.min(hi, o.lo < sp.hi + 0.05 ? sp.hi : o.lo - WIN_PIER);
+      });
+      // Enden jenseits der Grenze (an einer Ecke geteilt, nah an der Innenwand) bleiben, wo sie sind
+      const roomLo = Math.max(0, sp.lo - lo), roomHi = Math.max(0, hi - sp.hi);
+      const want = Math.ceil(((need - have) / w.heightM) / G - 1e-9) * G;
+      const grow = Math.min(want, Math.floor((roomLo + roomHi) / G + 1e-9) * G);
+      if (grow < G - 1e-9) continue;
+      let gl = Math.min(roomLo, grow / 2);
+      const gh = Math.min(roomHi, grow - gl);
+      gl = Math.min(roomLo, grow - gh);
+      const nlo = sp.lo - gl, nhi = sp.hi + gh;
+      const pt = (t: number): P => ({ x: p.x + u.x * t, y: p.y + u.y * t });
+      w.a = pt(sp.flip ? nhi : nlo);
+      w.b = pt(sp.flip ? nlo : nhi);
+      spans[i] = { ...sp, lo: nlo, hi: nhi };
+      have += (gl + gh) * w.heightM;
+    }
+  });
+  out.windows = ws;
 }
 
 /**

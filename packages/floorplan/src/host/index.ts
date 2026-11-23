@@ -25,8 +25,11 @@ import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, 
 import { placeFanArmDTO, type FanArmFrame } from './windmill';
 
 /** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
+function knotRulesOf(profile: KnotProfile | undefined) {
+  return profile ? skewRulesOf([{ profile } as unknown as SkewBend]) : undefined;
+}
 function knotCheckOf(profile: KnotProfile | undefined) {
-  const rules = profile ? skewRulesOf([{ profile } as unknown as SkewBend]) : undefined;
+  const rules = knotRulesOf(profile);
   return knotCheck(rules, (b, a, r) => checkSkewVariant(b, a, [], r, SKEW_MODEL_MAX_ROOM_LOSS).violations);
 }
 import { profileView, resolveProfileForInput } from '@/rules';
@@ -216,7 +219,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 41 (Zweig wt/zerlegung, Dok. 69 §16) = Eck-Bandstruktur der Zonen-Suche (Wohnraum über der Ecke, Nachträume an den Halbseiten,
  *    Bad/Diele an der Kerbe), Eck-Platte 'fit' in der Kette, Reserve für die Polygonecke, Flächen geschrumpfter Räume nachgeführt.
  */
-const DTO_REVISION = 41;
+/* 42 (Zweig wt/zerlegung, Dok. 69 §18) = Fenster wachsen beim Setzen der Windmühlen-Wohnungen mit dem Raum (growWindows): Fensteranteil
+ *    der an den Halbseiten gewachsenen Räume hält, 3 Zi auch am Zwölfeck und am gedrehten Achteck.
+ */
+const DTO_REVISION = 42;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -243,7 +249,7 @@ export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, 
 export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
   // Knotenmodul (Dok. 70): Keil – Eckwohnung auf die Schrägen gesetzt, Flur über dem Kern (host/keil.ts)
   // Windmühle (Dok. 69 §13): Wohnung eines Vieleck-Punkthauses auf ihr Vieleck gesetzt
-  if ((frame as FanArmFrame).fanArm) return withMergedLandings(placeFanArmDTO(dto, frame as FanArmFrame, knotCheckOf((frame as FanArmFrame).profile)));
+  if ((frame as FanArmFrame).fanArm) return withMergedLandings(placeFanArmDTO(dto, frame as FanArmFrame, knotCheckOf((frame as FanArmFrame).profile), knotRulesOf((frame as FanArmFrame).profile)));
   if ((frame as KeilFrame).keil) return withMergedLandings(placeKeilDTO(dto, frame as KeilFrame, knotCheckOf((frame as KeilFrame).profile)));
   if ((frame as FugeFrame).fuge) return withMergedLandings(placeFugeDTO(dto, frame as FugeFrame, knotCheckOf((frame as FugeFrame).profile)));
   const placed = placeDTOPlain(dto, frame);
