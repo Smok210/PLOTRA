@@ -10,6 +10,8 @@
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
+  import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -59,6 +61,9 @@
   let scopeSel = $state<Scope | null>(null);
   const scope = $derived(scopeSel);
   const scopeHas = (sc: Scope) => !!design.scopes[sc];
+  // Lage des Gebäudes: Straßenkanten der Zone und Lärmdaten (für die Bereiche Straße/Hof und die Schallschutz-Regel)
+  const fctx = $derived(building ? facadeContextOf(building, ws.objects, environmentData.of(building)) : null);
+  const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
   const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);
   const custom = $derived(scope ? gid in (design.scopes[scope]?.groups ?? {}) : design.custom.has(gid));
   const parts = $derived((scope ? design.scopes[scope]?.groups[gid] : undefined) ?? design.groups[gid] ?? []);
@@ -112,6 +117,13 @@
     const cur = design.shade ?? { sides: ['S', 'W'] as Side[] };
     const add = p.add === undefined ? cur.add : p.add || undefined;
     write({ ...raw, style: design.style, shade: { sides: p.sides ?? cur.sides, ...(add ? { add } : {}) } });
+  }
+  function setNoise(from: 'loud' | 'very_loud' | null) {
+    if (!from) {
+      const { noise: _drop, ...rest } = raw;
+      return write(rest);
+    }
+    write({ ...raw, style: design.style, noise: { from } });
   }
   const SIDE_SHORT: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
   function setStyle(id: string) {
@@ -389,12 +401,12 @@
       <span>{t('Applies to')}</span>
       <button type="button" class:on={!scope} onclick={() => { scopeSel = null; partSel = null; }}>{t('Whole building')}</button>
       {#each SCOPES as sc (sc)}
-        <button type="button" class:on={scope === sc} class:has={scopeHas(sc)} onclick={() => { scopeSel = sc; partSel = null; }}>{t(SCOPE_LABEL[sc])}</button>
+        <button type="button" class:on={scope === sc} class:has={scopeHas(sc)} disabled={scopeOff(sc) && !scopeHas(sc)} title={scopeOff(sc) ? t('No street edge on the site yet.') : undefined} onclick={() => { scopeSel = sc; partSel = null; }}>{t(SCOPE_LABEL[sc])}</button>
       {/each}
       {#if scope && scopeHas(scope) && !ws.readOnly}<button type="button" class="link" onclick={resetScope}>{t('Reset')}</button>{/if}
     </nav>
     <details class="order">
-      <summary>{t('Wall articulation and sun protection')}{#if Object.keys(design.trims).length || design.shade}<small> · {Object.keys(design.trims).length + (design.shade ? 1 : 0)}</small>{/if}</summary>
+      <summary>{t('Wall articulation and sun protection')}{#if Object.keys(design.trims).length || design.shade || design.noise}<small> · {Object.keys(design.trims).length + (design.shade ? 1 : 0) + (design.noise ? 1 : 0)}</small>{/if}</summary>
       <div class="trims">
         {#each TRIM_KINDS as k (k)}
           {@const tr = design.trims[k]}
@@ -420,6 +432,16 @@
             <option value="">{t('As drawn in the symbol')}</option>
             {#each SHADE_KINDS as sk (sk)}<option value={sk}>{t(SHADE_LABEL[sk])}</option>{/each}
           </select>
+        {/if}
+      </div>
+      <div class="shade">
+        <label class="tk"><input type="checkbox" checked={!!design.noise} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.checked ? 'loud' : null)} /> {t('Sound-control glazing on facades from')}</label>
+        {#if design.noise}
+          <select class="in add" value={design.noise.from} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.value as 'loud' | 'very_loud')} aria-label={t('Noise class')}>
+            <option value="loud">{t('loud (noise level range IV)')}</option>
+            <option value="very_loud">{t('very loud (noise level range V and above)')}</option>
+          </select>
+          {#if !fctx?.hasNoise}<small class="note">{t('No noise data for this building yet.')}</small>{/if}
         {/if}
       </div>
     </details>
@@ -666,6 +688,8 @@
   .shade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 6px; }
   .shade label { display: flex; align-items: center; gap: 4px; }
   .in.add { width: 170px; }
+  .scopes button:disabled { opacity: 0.45; cursor: default; }
+  .note { color: var(--grey-500, #4e645e); }
   .canvas { flex: 3 1 300px; min-height: 240px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--grey-50, #f8faf9); overflow: hidden; }
   svg { display: block; touch-action: none; user-select: none; }
   .vl { font-size: 10.5px; fill: var(--grey-400, #8a9a94); }

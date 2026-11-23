@@ -11,7 +11,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { bearingOf, partMat, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
+import { bearingOf, isLoud, partMat, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
 export { bearingOf };
 
 export const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -36,6 +36,8 @@ export interface FormatRow { group: string; w: number; h: number; count: number;
 export interface FacadeStats {
   sides: SideStats[];
   total: { facade: number; windows: number; share: number; openings: number };
+  /** Fenster an lauten Fassaden (Lärmklasse laut oder sehr laut): Anzahl und Fläche; `known` = Lärmdaten lagen vor */
+  loud: { count: number; area: number; known: boolean };
   /** Ansichtsfläche je Material (m²), absteigend */
   materials: { mat: string; area: number }[];
   formats: FormatRow[];
@@ -140,15 +142,21 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     wallAdd(p.mat, a);
   }
   let windows = 0;
+  const loud = { count: 0, area: 0, known: false };
   const openings = rec.cuts.reduce((s, c) => s + (c.s1 - c.s0) * (c.z1 - c.z0), 0);
   const formats = new Map<string, FormatRow>();
   for (const o of distinctOpenings(rec)) {
     const H = o.z1 - o.z0;
-    const wm = wallFor(design, o.zone, o.side);
+    const wm = wallFor(design, o.zone, o.side, o.front);
     if (o.face) wallAdd(wm, -o.L * H);
     if (o.kind === 'loggia' || !o.group) {
       if (o.face) addMat('recess', o.L * H);
       continue;
+    }
+    if (o.noise) loud.known = true;
+    if (GLAZED_KINDS.has(o.kind) && (o.noise === 'loud' || o.noise === 'very_loud')) {
+      loud.count++;
+      loud.area += o.L * H;
     }
     if (GLAZED_KINDS.has(o.kind)) {
       windows += o.L * H;
@@ -161,7 +169,7 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     const f = formats.get(fk);
     if (f) { f.count++; f.area += o.L * H; }
     else formats.set(fk, { group: o.group, w: fw, h: fh, count: 1, area: o.L * H });
-    const sym = partsFor(design, o.group, o.zone, o.side);
+    const sym = partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise));
     const parts = resolveParts(sym, o.L, H, o.depth, { guard: o.guard, sill: o.sill });
     let sk = symKey.get(sym);
     if (!sk) symKey.set(sym, (sk = JSON.stringify(sym)));
@@ -182,7 +190,15 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
   }
   // Gliederung deckt Wand ab
   for (const t of rec.trims) {
-    const a = (t.s1 - t.s0) * (t.z1 - t.z0);
+    let a = (t.s1 - t.s0) * (t.z1 - t.z0);
+    // Lisene hinter Band, Sockel und Gesims: die Kreuzung zählt beim waagerechten Bauteil
+    if (t.kind === 'pilaster') {
+      for (const q of rec.trims) {
+        if (q.kind === 'pilaster' || q.face !== t.face) continue;
+        a -= Math.max(0, Math.min(t.s1, q.s1) - Math.max(t.s0, q.s0)) * Math.max(0, Math.min(t.z1, q.z1) - Math.max(t.z0, q.z0));
+      }
+      a = Math.max(0, a);
+    }
     addMat(t.mat, a);
     wallAdd(t.over, -a);
   }
@@ -195,6 +211,7 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
   return {
     sides,
     total: { facade, windows, share: facade > 0 ? windows / facade : 0, openings },
+    loud,
     materials: [...mats].filter(([, v]) => v > 0.005).map(([mat, area]) => ({ mat, area })).sort((a, b) => b.area - a.area),
     formats: [...formats.values()].sort((a, b) => a.group.localeCompare(b.group) || b.count - a.count),
   };

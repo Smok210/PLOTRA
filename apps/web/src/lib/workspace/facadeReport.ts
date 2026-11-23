@@ -3,7 +3,7 @@
 // Immer mit Wandschicht – unabhängig von der Färbung im 3D.
 
 import { stackParts } from '@plotra/engine/stack';
-import { buildingFacade, emptyRecord, simpleFacade, type FacadeRecord } from '../scene/facade3d';
+import { buildingFacade, emptyRecord, simpleFacade, type FacadeOptions, type FacadeRecord } from '../scene/facade3d';
 import { resolveDesign, type FacadeDesign, type ResolvedDesign } from '../scene/facadeDesign';
 import { elevationViews, type ElevationView } from '../scene/facadeElevation';
 import { facadeStats, type FacadeStats } from '../scene/facadeStats';
@@ -25,19 +25,19 @@ export interface FacadeReportBuilding {
 }
 
 /** Fassade eines Gebäudes für den Bericht; null, wenn das Gebäude keine Wandfläche hat */
-export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw): FacadeReportBuilding | null {
+export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw, context?: FacadeOptions['context']): FacadeReportBuilding | null {
   const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
   const rec = emptyRecord(design);
   const d = o.detailing;
   const st = stackParts(o as never);
   const rot = o.transformation.rotation ?? 0;
   if (d.type === 'detailed') {
-    buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, record: rec, rotation: rot });
+    buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, record: rec, rotation: rot, context });
   } else {
     // einfaches Volumen wie im 3D: Volumen in 3-m-Geschossen, sonst die Geschosse des Grundtyps
     const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
     const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-    simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, record: rec, rotation: rot });
+    simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, record: rec, rotation: rot, context });
   }
   if (!rec.walls.length) return null;
   return {

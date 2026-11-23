@@ -23,6 +23,13 @@
   const rooms = $derived(list.flatMap((fr) => fr.daylight.map((r) => ({ ...r, building: objectLabel(fr.building), id: fr.building.id, multi: new Set(fr.daylight.map((x) => x.blockIndex)).size > 1 }))));
   const below = $derived(rooms.filter((r) => !r.ok).sort((a, b) => a.ratio - b.ratio));
   const withPlans = $derived(list.some((fr) => fr.withPlans));
+  // Fenster an lauten Fassaden (Dok. 76 §14): nur wenn Lärmdaten vorliegen
+  const loud = $derived({
+    known: list.some((fr) => fr.stats.loud.known),
+    count: list.reduce((n, fr) => n + fr.stats.loud.count, 0),
+    area: list.reduce((n, fr) => n + fr.stats.loud.area, 0),
+    total: list.reduce((n, fr) => n + fr.stats.formats.filter((f) => !f.group.startsWith('door')).reduce((k, f) => k + f.count, 0), 0),
+  });
   const share = $derived(Math.abs(law.ratio - 0.1) < 1e-9 ? t('one tenth') : t('one eighth'));
   const m2 = (v: number) => formatNumber(v, 2);
   const roomName = (r: { type: string; unit: number | null; blockIndex: number; multi: boolean }) =>
@@ -71,6 +78,12 @@
       </section>
     {:else if !withPlans}
       <p class="hint">{t('Calculate floor plans to check the daylight of the rooms.')}</p>
+    {/if}
+    {#if loud.known}
+      <section class="blk">
+        <h3>{t('Windows on loud facades')}<span class="aside">{t('noise level range IV and above')}</span></h3>
+        <p class="rule">{t('{n} of {total} windows, {a} m²', { n: loud.count, total: loud.total, a: formatNumber(loud.area, 0) })}</p>
+      </section>
     {/if}
   </aside>
 </div>

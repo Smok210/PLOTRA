@@ -4100,5 +4100,17 @@ const dict: Record<string, string> = {
   "Sun protection": "Solskydd",
   "Like the building": "Som byggnaden",
   "Reset to building": "Återställ till byggnaden",
+  "Street side": "Gatusidan",
+  "Courtyard side": "Gårdssidan",
+  "No street edge on the site yet.": "Ingen gatukant är angiven på tomten ännu.",
+  "Sound-control glazing on facades from": "Ljudskyddsfönster på fasader från",
+  "Noise class": "Bullerklass",
+  "No noise data for this building yet.": "Det finns inga bullerdata för den här byggnaden ännu.",
+  "Windows on loud facades": "Fönster på bullriga fasader",
+  "noise level range IV and above": "bullernivåområde IV och högre",
+  "{n} of {total} windows, {a} m²": "{n} av {total} fönster, {a} m²",
+  "Baffle pane": "Skärmglas",
+  "Baffle rail bottom": "Profil nedtill",
+  "Baffle rail top": "Profil upptill",
 };
 export default dict;

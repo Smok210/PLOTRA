@@ -17,5 +17,17 @@
  "As drawn in the symbol": "Como en el símbolo",
  "Sun protection": "Protección solar",
  "Like the building": "Como el edificio",
- "Reset to building": "Restablecer al edificio"
+ "Reset to building": "Restablecer al edificio",
+ "Street side": "Lado de la calle",
+ "Courtyard side": "Lado del patio",
+ "No street edge on the site yet.": "Aún no hay ningún borde de calle en la parcela.",
+ "Sound-control glazing on facades from": "Acristalamiento acústico en fachadas desde",
+ "Noise class": "Clase de ruido",
+ "No noise data for this building yet.": "Aún no hay datos de ruido para este edificio.",
+ "Windows on loud facades": "Ventanas en fachadas ruidosas",
+ "noise level range IV and above": "rango de nivel sonoro IV o superior",
+ "{n} of {total} windows, {a} m²": "{n} de {total} ventanas, {a} m²",
+ "Baffle pane": "Vidrio deflector",
+ "Baffle rail bottom": "Perfil inferior",
+ "Baffle rail top": "Perfil superior"
 }

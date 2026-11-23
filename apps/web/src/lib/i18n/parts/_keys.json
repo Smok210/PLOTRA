@@ -3708,5 +3708,17 @@
  "As drawn in the symbol",
  "Sun protection",
  "Like the building",
- "Reset to building"
+ "Reset to building",
+ "Street side",
+ "Courtyard side",
+ "No street edge on the site yet.",
+ "Sound-control glazing on facades from",
+ "Noise class",
+ "No noise data for this building yet.",
+ "Windows on loud facades",
+ "noise level range IV and above",
+ "{n} of {total} windows, {a} m²",
+ "Baffle pane",
+ "Baffle rail bottom",
+ "Baffle rail top"
 ]

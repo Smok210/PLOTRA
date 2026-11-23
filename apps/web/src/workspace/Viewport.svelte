@@ -34,6 +34,7 @@
   import { facadeStrips } from '../lib/workspace/environment';
   import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
   import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
+  import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
@@ -410,7 +411,9 @@
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
       const skin = ws.colorBy === 'none';
-      const tail = '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f');
+      // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
+      const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
+      const tail = '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
       let key: string;
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
@@ -424,12 +427,12 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0 });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0 });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);

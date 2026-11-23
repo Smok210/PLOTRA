@@ -34,7 +34,7 @@ export interface SymPart {
   /** Stärke des Rings (m) */
   ring?: number;
   /** Sonnenschutz (Markise, Laden, Raffstorekasten): entfällt auf Seiten, für die die Sonnenschutz-Regel nicht gilt */
-  tag?: 'shade';
+  tag?: 'shade' | 'noise';
 }
 export type PartShape = 'round' | 'ring' | 'roundHole';
 export const PART_SHAPES: readonly PartShape[] = ['round', 'ring', 'roundHole'];
@@ -159,13 +159,18 @@ export type Side = 'N' | 'E' | 'S' | 'W';
 export const SIDES: readonly Side[] = ['N', 'E', 'S', 'W'];
 /** Zone in der Höhe: Erdgeschoss, Regelgeschosse, oberstes Geschoss */
 export type Zone = 'base' | 'regular' | 'top';
+/** Lage einer Fassade zur Straße: sieht auf eine Straßenkante der Zone oder nicht (Hof, Garten, Nachbar) */
+export type Front = 'street' | 'court';
+/** Lärmklasse einer Fassade (wie environment.ts) */
+export type FacadeNoise = 'quiet' | 'moderate' | 'loud' | 'very_loud';
+const NOISE_RANK: Readonly<Record<FacadeNoise, number>> = { quiet: 0, moderate: 1, loud: 2, very_loud: 3 };
 /**
- * Geltungsbereich einer Abweichung: eine Zone in der Höhe oder eine Himmelsrichtung. Für eine Öffnung gilt zuerst die Zone
- * (Erdgeschoss, oberstes Geschoss), dann die Seite, sonst das Gebäude.
+ * Geltungsbereich einer Abweichung: eine Zone in der Höhe, die Lage zur Straße oder eine Himmelsrichtung. Für eine Öffnung gilt
+ * zuerst die Zone (Erdgeschoss, oberstes Geschoss), dann Straße bzw. Hof, dann die Himmelsrichtung, sonst das Gebäude.
  */
-export type Scope = 'base' | 'top' | Side;
-export const SCOPES: readonly Scope[] = ['base', 'top', 'N', 'E', 'S', 'W'];
-export const SCOPE_LABEL: Readonly<Record<Scope, string>> = { base: 'Ground floor', top: 'Top floor', N: 'North side', E: 'East side', S: 'South side', W: 'West side' };
+export type Scope = 'base' | 'top' | Front | Side;
+export const SCOPES: readonly Scope[] = ['base', 'top', 'street', 'court', 'N', 'E', 'S', 'W'];
+export const SCOPE_LABEL: Readonly<Record<Scope, string>> = { base: 'Ground floor', top: 'Top floor', street: 'Street side', court: 'Courtyard side', N: 'North side', E: 'East side', S: 'South side', W: 'West side' };
 
 /** Richtung (Grad ab Nord, im Uhrzeigersinn) einer gebäudelokalen Normale bei Drehung des Gebäudes in Grad (wie environment.ts) */
 export function bearingOf(n: { x: number; y: number }, rotationDeg = 0): number {
@@ -199,6 +204,19 @@ const SHADE_MAT: Readonly<Record<ShadeKind, string>> = { awning: 'textile_sand',
 export function shadeParts(kind: ShadeKind, mat?: string): SymPart[] {
   const m = mat && FACADE_MATS.some((x) => x.id === mat) ? mat : SHADE_MAT[kind];
   return kind === 'awning' ? awning(m) : kind === 'blind' ? blindBox(m) : shutters(m);
+}
+
+/** Schallschutz-Regel: Fenster an Fassaden ab dieser Lärmklasse bekommen eine Prallscheibe vor der Öffnung */
+export interface NoiseRule { from: 'loud' | 'very_loud' }
+export const isLoud = (r: NoiseRule | null, n: FacadeNoise | null | undefined): boolean => !!r && !!n && NOISE_RANK[n] >= NOISE_RANK[r.from];
+/** Schallschutz: Prallscheibe in der Außenebene der Wand mit Halteprofilen oben und unten (hinterlüftet) */
+export function noiseParts(): SymPart[] {
+  const t = { tag: 'noise' as const };
+  return [
+    part('Baffle pane', 'railGlass', [S(0.03), E(-0.03)], [S(0.06), E(-0.06)], [E(-0.035), E(-0.02)], t),
+    part('Baffle rail bottom', 'metal_light', [S(0), E(0)], [S(0.02), S(0.06)], [E(-0.05), E(-0.005)], t),
+    part('Baffle rail top', 'metal_light', [S(0), E(0)], [E(-0.06), E(-0.02)], [E(-0.05), E(-0.005)], t),
+  ];
 }
 
 /** Abweichung eines Geltungsbereichs: eigenes Wandmaterial und eigene Symbole je Gruppe */
@@ -260,6 +278,8 @@ export interface FacadeDesign {
   trims?: Partial<Record<TrimKind, Trim>>;
   /** Sonnenschutz nur auf bestimmten Seiten */
   shade?: ShadeRule;
+  /** Schallschutzfenster an lauten Fassaden */
+  noise?: NoiseRule;
 }
 
 export interface ResolvedDesign {
@@ -267,6 +287,7 @@ export interface ResolvedDesign {
   scopes: Partial<Record<Scope, { wall?: string; groups: Record<string, SymPart[]> }>>;
   trims: Partial<Record<TrimKind, Trim>>;
   shade: ShadeRule | null;
+  noise: NoiseRule | null;
 }
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -284,7 +305,7 @@ export function cleanParts(v: unknown): SymPart[] | null {
     if (isPair(p.yTop)) q.yTop = p.yTop;
     if (p.repeat && Number.isFinite(p.repeat.pitch) && p.repeat.pitch > 0.03) q.repeat = { pitch: p.repeat.pitch, min: clamp(p.repeat.min, 0, 20, 0) };
     if (p.when === 'guard' || p.when === 'sill') q.when = p.when;
-    if (p.tag === 'shade') q.tag = 'shade';
+    if (p.tag === 'shade' || p.tag === 'noise') q.tag = p.tag;
     out.push(q);
     if (out.length >= 40) break;
   }
@@ -326,10 +347,12 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
   const shade: ShadeRule | null = sh && Array.isArray(sh.sides)
     ? { sides: SIDES.filter((x) => sh.sides.includes(x)), add: sh.add && SHADE_KINDS.includes(sh.add) ? sh.add : undefined, mat: isMat(sh.mat) ? sh.mat : undefined }
     : null;
+  const noise: NoiseRule | null = d?.noise && (d.noise.from === 'loud' || d.noise.from === 'very_loud') ? { from: d.noise.from } : null;
   return {
     scopes,
     trims,
     shade,
+    noise,
     style: st.id,
     wall: d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
@@ -342,28 +365,32 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
 }
 
 /** Wandmaterial an einer Stelle: Zone vor Seite vor Gebäude */
-export function wallFor(d: ResolvedDesign, zone: Zone, side: Side): string {
-  return (zone !== 'regular' ? d.scopes[zone]?.wall : undefined) ?? d.scopes[side]?.wall ?? d.wall;
+export function wallFor(d: ResolvedDesign, zone: Zone, side: Side, front?: Front | null): string {
+  return (zone !== 'regular' ? d.scopes[zone]?.wall : undefined) ?? (front ? d.scopes[front]?.wall : undefined) ?? d.scopes[side]?.wall ?? d.wall;
 }
 const LIVING: ReadonlySet<string> = new Set(['window', 'french', 'glassDoor']);
 const shadeCache = new WeakMap<ResolvedDesign, Map<string, SymPart[]>>();
 /**
- * Symbol einer Gruppe an einer Stelle: Zone vor Seite vor Gebäude. Mit Sonnenschutz-Regel entfallen die Sonnenschutz-Bauteile
- * auf den übrigen Seiten; auf den gewählten Seiten kommt der gewählte Sonnenschutz hinzu, wenn das Symbol keinen hat (nur
- * Fenster, Fenstertüren und Balkontüren).
+ * Symbol einer Gruppe an einer Stelle: Zone vor Straße/Hof vor Himmelsrichtung vor Gebäude. Mit Sonnenschutz-Regel entfallen die
+ * Sonnenschutz-Bauteile auf den übrigen Seiten; auf den gewählten Seiten kommt der gewählte Sonnenschutz hinzu, wenn das Symbol
+ * keinen hat. An lauten Fassaden (`loud`, Schallschutz-Regel) kommt die Prallscheibe hinzu. Beides nur an Fenstern,
+ * Fenstertüren und Balkontüren.
  */
-export function partsFor(d: ResolvedDesign, group: string, zone: Zone, side: Side): SymPart[] {
-  const base = (zone !== 'regular' ? d.scopes[zone]?.groups[group] : undefined) ?? d.scopes[side]?.groups[group] ?? d.groups[group] ?? [];
+export function partsFor(d: ResolvedDesign, group: string, zone: Zone, side: Side, front?: Front | null, loud = false): SymPart[] {
+  const base = (zone !== 'regular' ? d.scopes[zone]?.groups[group] : undefined) ?? (front ? d.scopes[front]?.groups[group] : undefined) ?? d.scopes[side]?.groups[group] ?? d.groups[group] ?? [];
   const r = d.shade;
-  if (!r) return base;
-  const key = `${group}|${zone}|${side}`;
+  const baffle = loud && !!d.noise && LIVING.has(kindOfGroup(group));
+  if (!r && !baffle) return base;
+  const key = `${group}|${zone}|${side}|${front ?? ''}|${baffle ? 1 : 0}`;
   let c = shadeCache.get(d);
   if (!c) shadeCache.set(d, (c = new Map()));
   let out = c.get(key);
   if (!out) {
-    if (!r.sides.includes(side)) out = base.filter((p) => p.tag !== 'shade');
+    if (!r) out = base;
+    else if (!r.sides.includes(side)) out = base.filter((p) => p.tag !== 'shade');
     else if (r.add && LIVING.has(kindOfGroup(group)) && !base.some((p) => p.tag === 'shade')) out = [...base, ...shadeParts(r.add, r.mat).map((p, i) => ({ ...p, id: `shade${i}` }))];
     else out = base;
+    if (baffle && !out.some((p) => p.tag === 'noise')) out = [...out, ...noiseParts().map((p, i) => ({ ...p, id: `noise${i}` }))];
     c.set(key, out);
   }
   return out;
@@ -424,5 +451,7 @@ export function designPrompt(d: ResolvedDesign): string {
   if (d.trims.band) zones.push('horizontal storey bands');
   if (d.trims.pilaster) zones.push('vertical pilaster strips between the windows');
   if (d.trims.cornice) zones.push('projecting cornice');
+  if (d.scopes.street?.wall && d.scopes.street.wall !== d.wall) zones.push(`street front in ${matOf(d.scopes.street.wall).prompt}`);
+  if (d.scopes.court?.wall && d.scopes.court.wall !== d.wall) zones.push(`courtyard side in ${matOf(d.scopes.court.wall).prompt}`);
   return [matOf(d.wall).prompt, ...zones, ...top, matOf(d.roof).prompt].join(', ');
 }

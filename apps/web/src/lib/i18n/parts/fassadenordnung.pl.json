@@ -17,5 +17,17 @@
  "As drawn in the symbol": "Jak w symbolu",
  "Sun protection": "Ochrona przeciwsłoneczna",
  "Like the building": "Jak budynek",
- "Reset to building": "Przywróć jak w budynku"
+ "Reset to building": "Przywróć jak w budynku",
+ "Street side": "Strona od ulicy",
+ "Courtyard side": "Strona od podwórza",
+ "No street edge on the site yet.": "Na działce nie określono jeszcze krawędzi od ulicy.",
+ "Sound-control glazing on facades from": "Okna dźwiękochłonne na elewacjach od",
+ "Noise class": "Klasa hałasu",
+ "No noise data for this building yet.": "Brak jeszcze danych o hałasie dla tego budynku.",
+ "Windows on loud facades": "Okna na głośnych elewacjach",
+ "noise level range IV and above": "zakres poziomu hałasu IV i wyżej",
+ "{n} of {total} windows, {a} m²": "{n} z {total} okien, {a} m²",
+ "Baffle pane": "Szyba osłonowa",
+ "Baffle rail bottom": "Profil dolny",
+ "Baffle rail top": "Profil górny"
 }

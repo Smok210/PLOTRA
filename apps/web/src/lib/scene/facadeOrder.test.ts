@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PtM } from '../workspace/floorPlanDto';
-import { composeFacade, emptyMeshes, emptyRecord, type FacadeLayout } from './facade3d';
+import { composeFacade, emptyMeshes, emptyRecord, type FacadeContext, type FacadeLayout } from './facade3d';
 import { designPrompt, partsFor, resolveDesign, shadeParts, sideOf, wallFor, wallMats, type FacadeDesign } from './facadeDesign';
 import { elevationViews } from './facadeElevation';
 import { facadeStats } from './facadeStats';
@@ -30,10 +30,10 @@ const layout: FacadeLayout = {
   source: 'variant',
 };
 
-function build(d: FacadeDesign, rotation = 0) {
+function build(d: FacadeDesign, rotation = 0, ctx: Pick<FacadeContext, 'frontAt' | 'noiseAt'> = {}) {
   const design = resolveDesign({ style: 'render', parapet: 0.4, ...d });
   const rec = emptyRecord(design);
-  const m = composeFacade([{ layout, floors: FLOORS, edges: rectEdges(0, 0, 20, 12), flatRoof: true }], design, emptyMeshes(), undefined, true, rec, rotation);
+  const m = composeFacade([{ layout, floors: FLOORS, edges: rectEdges(0, 0, 20, 12), flatRoof: true }], design, emptyMeshes(), undefined, true, rec, { rotation, ...ctx });
   return { design, rec, m };
 }
 const count = (tri: readonly number[] | undefined) => (tri?.length ?? 0) / 9;
@@ -127,10 +127,62 @@ describe('Fassadenordnung (Dok. 76 §13)', () => {
     expect(designPrompt(design)).toContain('storey bands');
   });
 
+  it('Straße und Hof: eigenes Wandmaterial und Symbol je Lage; die Zone geht vor, die Himmelsrichtung dahinter', () => {
+    // Straße im Süden: alles mit Normale nach Süden ist Straßenseite
+    const frontAt = (_p: PtM, n: PtM) => (n.y < -0.5 ? ('street' as const) : ('court' as const));
+    const { rec, design } = build({ scopes: { street: { wall: 'brick_red' }, court: { wall: 'timber' }, S: { wall: 'stone' }, top: { wall: 'metal_dark' } } }, 0, { frontAt });
+    const south = rec.walls.filter((w) => w.face.n.y === -1), north = rec.walls.filter((w) => w.face.n.y === 1);
+    expect(new Set(south.filter((w) => w.z0 < 9).map((w) => w.mat))).toEqual(new Set(['brick_red']));
+    expect(new Set(north.filter((w) => w.z0 < 9).map((w) => w.mat))).toEqual(new Set(['timber']));
+    expect(new Set(south.filter((w) => w.z0 === 9).map((w) => w.mat))).toEqual(new Set(['metal_dark']));
+    expect(rec.openings.filter((o) => o.n.y === -1).every((o) => o.front === 'street')).toBe(true);
+    expect(wallFor(design, 'regular', 'S', 'street')).toBe('brick_red');
+    // ohne Aussage zur Lage gilt die Himmelsrichtung
+    expect(wallFor(design, 'regular', 'S', null)).toBe('stone');
+    const none = build({ scopes: { street: { wall: 'brick_red' } } });
+    expect(new Set(none.rec.walls.map((w) => w.mat))).toEqual(new Set(['plaster_white']));
+  });
+
+  it('Schallschutz: Prallscheibe nur an Fenstern lauter Fassaden, Schwelle wählbar', () => {
+    // Süd sehr laut, Nord laut
+    const noiseAt = (_p: PtM, n: PtM) => (n.y < -0.5 ? ('very_loud' as const) : n.y > 0.5 ? ('loud' as const) : ('quiet' as const));
+    const off = build({}, 0, { noiseAt });
+    const loud = build({ noise: { from: 'loud' } }, 0, { noiseAt });
+    const very = build({ noise: { from: 'very_loud' } }, 0, { noiseAt });
+    const panes = (b: typeof off) => count(b.m.railGlass);
+    // 6 Öffnungen je Geschoss × 4 Geschosse; die Fenstertüren haben schon eine Glasbrüstung
+    expect(panes(loud) - panes(off)).toBeGreaterThan(0);
+    expect((panes(very) - panes(off)) / (panes(loud) - panes(off))).toBeCloseTo(16 / 24, 6);
+    expect(partsFor(loud.design, 'window:m', 'regular', 'N', null, true).filter((p) => p.tag === 'noise')).toHaveLength(3);
+    expect(partsFor(loud.design, 'window:m', 'regular', 'N', null, false).some((p) => p.tag === 'noise')).toBe(false);
+    expect(partsFor(loud.design, 'stair', 'regular', 'N', null, true).some((p) => p.tag === 'noise')).toBe(false);
+    // Kennzahlen: Fenster an lauten Fassaden unabhängig von der Regel
+    const st = facadeStats(off.rec, off.design, 0);
+    expect(st.loud).toEqual({ count: 24, area: expect.closeTo(4 * (5 * 1.26 * 1.38 + 1.26 * 2.26), 2), known: true });
+    expect(facadeStats(build({}).rec, off.design, 0).loud.known).toBe(false);
+  });
+
+  it('Lisenen stehen in allen Geschossen in denselben Achsen; die Kreuzung mit dem Band zählt nicht doppelt', () => {
+    // Achsen aus den Öffnungen aller Geschosse der Fläche (hier in jedem Geschoss gleich; die Fenstertür ist höher als die Fenster)
+    const l2 = layout;
+    const design = resolveDesign({ style: 'render', trims: { pilaster: { mat: 'brick_light', size: 0.3, out: 0.04 } } });
+    const rec = emptyRecord(design);
+    composeFacade([{ layout: l2, floors: FLOORS, edges: rectEdges(0, 0, 20, 12), flatRoof: true }], design, emptyMeshes(), undefined, true, rec);
+    const south = rec.trims.filter((t) => t.face.n.y === -1);
+    const at = (z: number) => south.filter((t) => t.z0 === z).map((t) => Math.round(t.s0 * 100)).sort((a, b) => a - b);
+    for (const z of [3, 6, 9]) expect(at(z)).toEqual(at(0));
+    // Kreuzung mit dem Band zählt nicht doppelt
+    const both = build({ trims: { pilaster: { mat: 'brick_light', size: 0.3, out: 0.04 }, band: { mat: 'stone', size: 0.25, out: 0.03 } } });
+    const st = facadeStats(both.rec, both.design, 0);
+    expect(st.materials.reduce((s, x) => s + x.area, 0)).toBeCloseTo(st.total.facade, 1);
+  });
+
   it('fremde Daten: ungültige Bereiche, Materialien und Maße werden verworfen bzw. begrenzt', () => {
     const d = resolveDesign({ scopes: { base: { wall: 'nope' }, X: { wall: 'timber' } } as never, trims: { band: { mat: 'nope', size: 99, out: -1 } } as never, shade: { sides: ['S', 'Q'] } as never });
     expect(d.scopes).toEqual({});
     expect(d.trims.band).toEqual({ mat: 'plaster_white', size: 1, out: 0.005 });
     expect(d.shade).toEqual({ sides: ['S'], add: undefined, mat: undefined });
+    expect(resolveDesign({ noise: { from: 'quiet' } } as never).noise).toBeNull();
+    expect(resolveDesign({ noise: { from: 'very_loud' } }).noise).toEqual({ from: 'very_loud' });
   });
 });

@@ -22,7 +22,7 @@
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
-import { groupKey, partMat, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type OpeningKind, type PartBox, type ResolvedDesign, type Side, type TrimKind, type Zone } from './facadeDesign';
+import { groupKey, isLoud, partMat, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type PartBox, type ResolvedDesign, type Side, type TrimKind, type Zone } from './facadeDesign';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
 export interface FacadeOpening {
@@ -775,7 +775,7 @@ export interface FacadeRecord {
    * Öffnungen: a = linke untere Ecke von außen gesehen, u nach rechts, n nach außen (Rohbaukante); `group` = Symbolgruppe,
    * null bei Loggien und Laubengängen im Volumen; `face` null, wenn keine Fläche in Reichweite lag (Bauteile flach vor der Wand)
    */
-  openings: { face: VolFace | null; kind: Placed['kind']; group: string | null; a: PtM; u: PtM; n: PtM; L: number; z0: number; z1: number; guard: boolean; sill: boolean; depth: number; floorZ: number; zone: Zone; side: Side }[];
+  openings: { face: VolFace | null; kind: Placed['kind']; group: string | null; a: PtM; u: PtM; n: PtM; L: number; z0: number; z1: number; guard: boolean; sill: boolean; depth: number; floorZ: number; zone: Zone; side: Side; front: Front | null; noise: FacadeNoise | null }[];
   /** Attika über dem Dachrand einer Fläche, z0 = Dachoberkante */
   parapets: { face: VolFace; e0: number; e1: number; z0: number; z1: number; mat: string }[];
   /** Gliederung der Wand (Sockel, Geschossband, Lisene, Gesims): Feld auf der Fläche, `out` vor der Wandschicht, `over` = Wandmaterial darunter */
@@ -788,14 +788,25 @@ export interface FacadeRecord {
 }
 export const emptyRecord = (d: ResolvedDesign): FacadeRecord => ({ reveal: d.reveal, wall: d.wall, roof: d.roof, railing: d.railing, walls: [], cuts: [], openings: [], parapets: [], trims: [], slabs: [], levels: [], top: 0 });
 
+/**
+ * Lage des Gebäudes für die Fassadenordnung (Dok. 76 §13–14): Drehung (Himmelsrichtung), Lage einer Fassadenstelle zur Straße
+ * und ihre Lärmklasse. `p` = Punkt auf der Rohbaukante, `n` = Normale nach außen (gebäudelokal).
+ */
+export interface FacadeContext {
+  rotation?: number;
+  frontAt?: (p: PtM, n: PtM) => Front | null;
+  noiseAt?: (p: PtM, n: PtM) => FacadeNoise | null;
+}
+
 /** Fassade eines Gebäudes aus seinen Abschnitten: Wandschicht mit Öffnungen, Symbol-Bauteile, Freisitze, Attika und Dach */
 
 /**
  * `skin = false` (Färbung nach Wohnungen, Sonne usw.): keine Wandschicht, damit die Farben des Baukörpers an den Wänden sichtbar
  * bleiben – die Bauteile sitzen dann flach vor der Wand. Attika und Dachfläche bleiben.
  */
-export function composeFacade(blocks: readonly FacadeBlockInput[], design: ResolvedDesign = resolveDesign(null), into: FacadeMeshes = emptyMeshes(), stats?: FormatStats, skin = true, rec?: FacadeRecord, rotation = 0): FacadeMeshes {
+export function composeFacade(blocks: readonly FacadeBlockInput[], design: ResolvedDesign = resolveDesign(null), into: FacadeMeshes = emptyMeshes(), stats?: FormatStats, skin = true, rec?: FacadeRecord, ctx: FacadeContext = {}): FacadeMeshes {
   const m = into;
+  const rotation = ctx.rotation ?? 0;
   const T = skin ? design.reveal : 0.06;
   if (rec) {
     rec.reveal = T;
@@ -886,7 +897,9 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         }
         const H = p.z1 - p.z0;
         const zone = zoneOf(bi, i), side = hit ? sideOfFace(hit.face) : sideOf(nrm, rotation);
-        rec?.openings.push({ face: hit?.face ?? null, kind: p.kind, group: p.kind === 'loggia' ? null : groupKey(p.kind, L), a, u, n: nrm, L, z0: p.z0, z1: p.z1, guard: p.guard, sill: p.sill, depth, floorZ: fl.z, zone, side });
+        const pc = add(a, u, L / 2);
+        const front = ctx.frontAt?.(pc, nrm) ?? null, noise = ctx.noiseAt?.(pc, nrm) ?? null;
+        rec?.openings.push({ face: hit?.face ?? null, kind: p.kind, group: p.kind === 'loggia' ? null : groupKey(p.kind, L), a, u, n: nrm, L, z0: p.z0, z1: p.z1, guard: p.guard, sill: p.sill, depth, floorZ: fl.z, zone, side, front, noise });
         if (p.kind === 'loggia') {
           if (cutOutline) {
             const o0 = add(a, nrm, T), o1 = add(o0, u, L);
@@ -905,7 +918,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           continue;
         }
         const g = groupKey(p.kind, L);
-        const sym = partsFor(design, g, zone, side), wm = wallFor(design, zone, side);
+        const sym = partsFor(design, g, zone, side, front, isLoud(design.noise, noise)), wm = wallFor(design, zone, side, front);
         if (cutOutline) {
           // Kante der Aussparung in der Außenebene: Rechteck, beim Rundfenster die Ellipse
           const o0 = add(a, nrm, T);
@@ -990,7 +1003,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         for (const f of vol.faces) {
           for (const [sa, sb] of roofEdgeSpans(f, top, vols, vol)) {
             const ea = sa < 1e-3 && !continuesAt(f, true, top - 0.05, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, top - 0.05, vols, vol) ? f.L + T : sb;
-            const pm = wallFor(design, zoneOf(bi, n - 1), sideOfFace(f));
+            const pm = wallFor(design, zoneOf(bi, n - 1), sideOfFace(f), ctx.frontAt?.(add(f.a, f.u, (sa + sb) / 2), f.n) ?? null);
             fbox(bucket(m, pm), f.a, f.u, f.n, ea, eb, -0.14, T, top, top + P);
             rec?.parapets.push({ face: f, e0: ea, e1: eb, z0: top, z1: top + P + 0.035, mat: pm });
             fbox(bucket(m, 'sill'), f.a, f.u, f.n, ea - 0.02, eb + 0.02, -0.16, T + 0.025, top + P, top + P + 0.035);
@@ -1003,6 +1016,21 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       }
     }
   });
+  // Öffnungen einer Fläche über alle Geschosse, längs der Fläche zusammengefasst (für durchlaufende Lisenen)
+  const axesCache = new Map<VolFace, { s0: number; s1: number }[]>();
+  const axesOf = (f: VolFace) => {
+    let v = axesCache.get(f);
+    if (!v) {
+      v = [];
+      for (const h of [...(holes.get(f) ?? [])].sort((x, y) => x.s0 - y.s0)) {
+        const l = v[v.length - 1];
+        if (l && h.s0 < l.s1 + 1e-3) l.s1 = Math.max(l.s1, h.s1);
+        else v.push({ s0: h.s0, s1: h.s1 });
+      }
+      axesCache.set(f, v);
+    }
+    return v;
+  };
   if (skin) {
     blocks.forEach((b, bi) => {
       const vol = vols[bi]!;
@@ -1013,10 +1041,11 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         // Wandschicht: frei liegende Abschnitte jeder Fläche, um die Öffnungen herum
         const zone = zoneOf(bi, i);
         for (const f of vol.faces) {
-          const wm = wallFor(design, zone, sideOfFace(f));
-          const wall = wallOf(wm);
           const hs = (holes.get(f) ?? []).filter((h) => h.z1 > fl.z && h.z0 < fl.z + fl.h).sort((x, y) => x.s0 - y.s0);
           for (const [sa, sb] of freeSpans(f, zm, vols, vol)) {
+            // Wandmaterial des Abschnitts: Zone vor Straße/Hof (in der Mitte des Abschnitts bestimmt) vor Himmelsrichtung
+            const wm = wallFor(design, zone, sideOfFace(f), ctx.frontAt?.(add(f.a, f.u, (sa + sb) / 2), f.n) ?? null);
+            const wall = wallOf(wm);
             // an den Enden der Fläche um die Schichtstärke verlängern (Ecken schließen)
             const ea = sa < 1e-3 && !continuesAt(f, true, zm, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, zm, vols, vol) ? f.L + T : sb;
             if (ea < sa) line(add(add(f.a, f.u, ea), f.n, T), fl.z, add(add(f.a, f.u, ea), f.n, T), fl.z + fl.h);
@@ -1056,12 +1085,14 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
                 fbox(bucket(m, tr.pilaster!.mat), f.a, f.u, f.n, a, b, T, T + o, fl.z, fl.z + fl.h);
                 rec?.trims.push({ kind: 'pilaster', face: f, s0: a, s1: b, z0: fl.z, z1: fl.z + fl.h, out: o, mat: tr.pilaster!.mat, over: wm });
               };
-              const first = fields[0]?.s0 ?? sb, last = fields[fields.length - 1]?.s1 ?? sa;
+              // Achsen über alle Geschosse der Fläche: Lücken zwischen den Öffnungen aller Geschosse, damit die Lisenen durchlaufen
+              const axes = axesOf(f).filter((x) => x.s1 > sa && x.s0 < sb);
+              const first = axes[0]?.s0 ?? sb, last = axes[axes.length - 1]?.s1 ?? sa;
               // an freien Ecken und in jeder Wandachse zwischen zwei Öffnungen
               if (cornerA && first - sa >= w + 0.05) put(ea - o, sa + w);
               if (cornerB && sb - Math.max(last, cornerA ? sa + w : sa) >= w + 0.05) put(sb - w, eb + o);
-              for (let k = 0; k + 1 < fields.length; k++) {
-                const g0 = fields[k]!.s1, g1 = fields[k + 1]!.s0;
+              for (let k = 0; k + 1 < axes.length; k++) {
+                const g0 = axes[k]!.s1, g1 = axes[k + 1]!.s0;
                 if (g1 - g0 >= w + 0.1) put((g0 + g1 - w) / 2, (g0 + g1 + w) / 2);
               }
             }
@@ -1151,6 +1182,8 @@ export interface FacadeOptions {
   record?: FacadeRecord;
   /** Drehung des Gebäudes in Grad (Himmelsrichtung der Flächen für Symbole und Material je Seite, Dok. 76 §13) */
   rotation?: number;
+  /** Lage zur Straße und Lärmklasse je Fassadenstelle (Dok. 76 §14) */
+  context?: Pick<FacadeContext, 'frontAt' | 'noiseAt'>;
 }
 
 const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i + 1) % r.length]!] as [PtM, PtM]);
@@ -1193,14 +1226,14 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
   });
   const skin = opt.skin !== false;
   if (!any && !inputs.some((i) => i.edges.length)) return null;
-  return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, skin, opt.record, opt.rotation ?? 0);
+  return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, skin, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
 }
 
 /**
  * Wandschicht und Dach eines Gebäudes ohne Abschnitte (einfaches Volumen): Umriss und Geschosshöhen, bei einem Geschossstapel
  * dessen Teile. Bei einer Färbung des Baukörpers (`skin = false`) bleiben Attika und Dachfläche.
  */
-export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation'> = {}): FacadeMeshes | null {
+export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context'> = {}): FacadeMeshes | null {
   const parts = (opt.parts ?? []).filter((p) => p.polygon.length >= 3 && p.floorHeights.length);
   let inputs: FacadeBlockInput[];
   if (parts.length) {
@@ -1210,5 +1243,5 @@ export function simpleFacade(outline: readonly PtM[], floorHeights: readonly num
     if (outline.length < 3 || !floorHeights.length) return null;
     inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof)];
   }
-  return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, opt.skin !== false, opt.record, opt.rotation ?? 0);
+  return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, opt.skin !== false, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
 }

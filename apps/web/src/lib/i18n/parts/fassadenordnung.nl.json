@@ -17,5 +17,17 @@
  "As drawn in the symbol": "Zoals in het symbool",
  "Sun protection": "Zonwering",
  "Like the building": "Zoals het gebouw",
- "Reset to building": "Terug naar gebouw"
+ "Reset to building": "Terug naar gebouw",
+ "Street side": "Straatzijde",
+ "Courtyard side": "Hofzijde",
+ "No street edge on the site yet.": "Op het perceel is nog geen straatzijde vastgelegd.",
+ "Sound-control glazing on facades from": "Geluidwerende beglazing aan gevels vanaf",
+ "Noise class": "Geluidsklasse",
+ "No noise data for this building yet.": "Voor dit gebouw zijn nog geen geluidsgegevens.",
+ "Windows on loud facades": "Ramen aan luide gevels",
+ "noise level range IV and above": "geluidsniveaubereik IV en hoger",
+ "{n} of {total} windows, {a} m²": "{n} van {total} ramen, {a} m²",
+ "Baffle pane": "Voorzetruit",
+ "Baffle rail bottom": "Profiel onder",
+ "Baffle rail top": "Profiel boven"
 }
