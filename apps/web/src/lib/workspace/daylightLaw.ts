@@ -51,6 +51,8 @@ export interface RoomDaylightRow {
   window: number;
   ratio: number;
   ok: boolean;
+  /** Fenster des Raums im 3D (FacadeOpening.room, Dok. 76 §21) */
+  keys: string[];
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -78,15 +80,16 @@ export function roomDaylightRows(blockIndex: number, v: FpVariant, law: Daylight
   const out: RoomDaylightRow[] = [];
   const parts = parseFpModel(v);
   if (parts) {
-    for (const part of parts as FpModel[]) {
+    for (const [pi, part] of (parts as FpModel[]).entries()) {
       const done = new Set<string>();
       for (const r of part.rooms) {
         if (!HABITABLE.has(r.type) || done.has(r.id)) continue;
         const dl = roomDaylight(part, r.id);
         // offen verbundene Aufenthaltsräume gelten als ein Raum (Wohnen + Essen)
-        for (const q of part.rooms) if (sameGroup(part, r.id, q.id)) done.add(q.id);
+        const keys = [`${pi}:${r.id}`];
+        for (const q of part.rooms) if (sameGroup(part, r.id, q.id)) { done.add(q.id); keys.push(`${pi}:${q.id}`); }
         const dto = dtoRoomOf(v, part, r.id);
-        out.push({ blockIndex, unit: dto ? (v.units[dto.ui]?.index ?? dto.ui) + 1 : null, type: r.type, label: dto?.room.label ?? r.type, area: r2(dl.areaM2), window: r2(dl.windowM2), ratio: dl.ratio, ok: dl.windowM2 >= law.ratio * dl.areaM2 - 1e-6 });
+        out.push({ blockIndex, unit: dto ? (v.units[dto.ui]?.index ?? dto.ui) + 1 : null, type: r.type, label: dto?.room.label ?? r.type, area: r2(dl.areaM2), window: r2(dl.windowM2), ratio: dl.ratio, ok: dl.windowM2 >= law.ratio * dl.areaM2 - 1e-6, keys });
       }
     }
     return out;
@@ -95,12 +98,16 @@ export function roomDaylightRows(blockIndex: number, v: FpVariant, law: Daylight
     for (const r of u.rooms) {
       if (!HABITABLE.has(r.type) || r.polygon.length < 3) continue;
       let win = 0;
-      for (const w of v.windows) {
+      const keys: string[] = [];
+      v.windows.forEach((w, wi) => {
         const m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
         const near = r.polygon.some((p, i) => segDist(m, p, r.polygon[(i + 1) % r.polygon.length]!) < 0.35) || inRing(m, r.polygon);
-        if (near) win += Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) * w.heightM;
-      }
-      out.push({ blockIndex, unit: u.index + 1, type: r.type, label: r.label, area: r2(r.areaM2), window: r2(win), ratio: r.areaM2 > 0 ? win / r.areaM2 : 0, ok: win >= law.ratio * r.areaM2 - 1e-6 });
+        if (near) {
+          win += Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) * w.heightM;
+          keys.push(`w${wi}`);
+        }
+      });
+      out.push({ blockIndex, unit: u.index + 1, type: r.type, label: r.label, area: r2(r.areaM2), window: r2(win), ratio: r.areaM2 > 0 ? win / r.areaM2 : 0, ok: win >= law.ratio * r.areaM2 - 1e-6, keys });
     }
   }
   return out;
@@ -123,4 +130,18 @@ function sameGroup(part: FpModel, a: string, b: string): boolean {
     }
   }
   return false;
+}
+
+/** Räume unter dem Mindestwert je Abschnitt (Schlüssel wie FacadeOpening.room), für die Markierung im 3D (Dok. 76 §21) */
+export function dimRoomKeys(plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw): Map<number, Set<string>> {
+  const out = new Map<number, Set<string>>();
+  for (const p of plans) {
+    for (const r of roomDaylightRows(p.blockIndex, p.variant, law)) {
+      if (r.ok || !r.keys.length) continue;
+      const set = out.get(p.blockIndex) ?? new Set<string>();
+      for (const k of r.keys) set.add(k);
+      out.set(p.blockIndex, set);
+    }
+  }
+  return out;
 }

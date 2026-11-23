@@ -15,6 +15,13 @@
     hasStreets = false,
     hasNoise = false,
     write,
+    variants = [],
+    note = '',
+    insight = null,
+    marks = false,
+    onMarks,
+    onStreetView,
+    onRender,
   }: {
     design: ResolvedDesign;
     raw: FacadeDesign;
@@ -24,6 +31,16 @@
     /** für das Gebäude liegen Lärmdaten vor */
     hasNoise?: boolean;
     write: (next: FacadeDesign) => void;
+    /** drei Stile passend zum Ort, als kleine Ansicht des Gebäudes (Dok. 76 §21) */
+    variants?: { id: string; svg: string }[];
+    /** was der Vorschlag über den Ort weiß */
+    note?: string;
+    /** was die Fassade über den Entwurf sagt: Räume unter dem Mindestwert, Fensteranteil nach Süden und Westen */
+    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean } | null;
+    marks?: boolean;
+    onMarks?: (v: boolean) => void;
+    onStreetView?: () => void;
+    onRender?: () => void;
   } = $props();
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
@@ -38,7 +55,8 @@
     const order: FacadeDesign = st.preset
       ? structuredClone(st.preset)
       : { ...(Object.keys(scopes).length ? { scopes } : {}), ...(raw.trims ? { trims: $state.snapshot(raw.trims) } : {}), ...(raw.arched ? { arched: true } : {}) };
-    write({ style: id, ...order, ...(raw.shade ? { shade: raw.shade } : {}), ...(raw.noise ? { noise: raw.noise } : {}) });
+    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
+    write({ style: id, ...order, ...keep });
   }
   // weitere Stile: ausgeklappt, wenn der gewählte Stil dort liegt
   let more = $state(false);
@@ -97,10 +115,32 @@
     const { frame: _drop, ...rest } = raw;
     write({ ...rest, style: design.style });
   }
+  /** Schalter der Gestaltung (Dach, Ecken, Eingänge): an = true, aus = Feld entfernen */
+  function flag(k: 'pv' | 'terrace' | 'corner' | 'entrance', on: boolean) {
+    const next: FacadeDesign = { ...raw, style: design.style };
+    if (on) next[k] = true;
+    else delete next[k];
+    write(next);
+  }
   const styleFrame = $derived(styleOf(design.style).groups['window:m']?.find((p) => (FRAME_MATS as readonly string[]).includes(p.mat))?.mat ?? 'frame');
 </script>
 
 <div class="fq">
+  {#if variants.length}
+    <section>
+      <h3>{t('Suggested for this location')}</h3>
+      <div class="vars">
+        {#each variants as v (v.id)}
+          <button type="button" class="var" class:on={design.style === v.id} disabled={readOnly} onclick={() => pickStyle(v.id)} title={t(styleOf(v.id).label)}>
+            <span class="vimg">{@html v.svg}</span>
+            <span>{t(styleOf(v.id).label)}</span>
+          </button>
+        {/each}
+      </div>
+      {#if note}<p class="hint">{note}</p>{/if}
+    </section>
+  {/if}
+
   <section>
     <h3>{t('Style')}</h3>
     <div class="cards">
@@ -197,6 +237,10 @@
         {/each}
       </div>
     </div>
+    <div class="chips">
+      <button type="button" class:on={design.pv} disabled={readOnly} aria-pressed={design.pv} onclick={() => flag('pv', !design.pv)}>{t('Photovoltaics')}</button>
+      <button type="button" class:on={design.terrace} disabled={readOnly} aria-pressed={design.terrace} onclick={() => flag('terrace', !design.terrace)}>{t('Roof terrace')}</button>
+    </div>
   </section>
 
   <section>
@@ -205,11 +249,44 @@
       {#each TRIM_KINDS as k (k)}
         <button type="button" class:on={!!design.trims[k]} disabled={readOnly} aria-pressed={!!design.trims[k]} onclick={() => toggleTrim(k)}>{t(TRIM_LABEL[k])}</button>
       {/each}
+      <button type="button" class:on={!!design.corner} disabled={readOnly} aria-pressed={!!design.corner} onclick={() => flag('corner', !design.corner)}>{t('Corner emphasis')}</button>
+      <button type="button" class:on={design.entrance} disabled={readOnly} aria-pressed={design.entrance} onclick={() => flag('entrance', !design.entrance)}>{t('Entrances')}</button>
     </div>
+  </section>
+
+  {#if insight && (insight.dim > 0 || insight.swShare > 0.35)}
+    <section class="notes">
+      <h3>{t('What the facade says')}</h3>
+      {#if insight.dim > 0}
+        <p class="warn">{t('{n} of {total} habitable rooms get too little daylight.', { n: insight.dim, total: insight.rooms })}</p>
+        <label class="tick"><input type="checkbox" checked={marks} onchange={(e) => onMarks?.(e.currentTarget.checked)} /> {t('Mark their windows in 3D')}</label>
+      {/if}
+      {#if insight.swShare > 0.35}
+        <p class="warn">{t('High window share to the south and west ({p} %): check summer heat protection (DIN 4108-2).', { p: Math.round(insight.swShare * 100) })}{#if shade === 'none'} {t('No sun protection chosen.')}{/if}</p>
+      {/if}
+    </section>
+  {/if}
+
+  <section class="go">
+    <button type="button" class="ghost" onclick={() => onStreetView?.()}>{t('Street view')}</button>
+    <button type="button" class="primary" disabled={readOnly} onclick={() => onRender?.()}>{t('Render like this')}</button>
   </section>
 </div>
 
 <style>
+  .vars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .var { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 10.5px; line-height: 1.25; text-align: left; cursor: pointer; }
+  .var.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }
+  .var:disabled { cursor: default; opacity: 0.6; }
+  .vimg { display: block; aspect-ratio: 132 / 72; background: #f4f6f4; border-radius: 5px; overflow: hidden; }
+  .vimg :global(svg) { display: block; }
+  .notes .warn { margin: 0; font-size: 12px; color: var(--ui-danger, #b3261e); }
+  .tick { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .go { flex-direction: row; gap: 6px; }
+  .go button { flex: 1; padding: 7px 8px; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .go .ghost { border: 0.5px solid var(--grey-300, #c3d0cb); background: var(--white, #fff); color: inherit; }
+  .go .primary { border: 0; background: var(--blue-300, #c8aefa); color: var(--green-900, #16332d); }
+  .go .primary:disabled { opacity: 0.6; cursor: default; }
   .fq { display: flex; flex-direction: column; gap: 14px; }
   section { display: flex; flex-direction: column; gap: 7px; }
   h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, #4e645e); }

@@ -24,7 +24,7 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_LINES, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, FACADE_WARN, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 
@@ -3316,6 +3316,8 @@ export class SceneView {
     if (have) return have;
     // Gebäude ohne eigene Gestaltung: Wand und Dach weiß wie der Baukörper (Nutzer 23.11.2026: Gebäude bleiben weiß)
     if (k === SceneView.PLAIN) return (SceneView.facadeMats[k] = new THREE.MeshLambertMaterial({ color: COLORS.building, flatShading: true }));
+    // zu wenig Tageslicht (Dok. 76 §21): kräftiges Rot, unabhängig vom Licht
+    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: '#d93b2b' }));
     const def = matOf(k);
     const m: THREE.Material =
       def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })

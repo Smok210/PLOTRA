@@ -241,3 +241,19 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
   out.push('</svg>');
   return out.join('');
 }
+
+/** kleines Bild einer Ansicht ohne Koten und Maßstab (Varianten in der einfachen Ansicht, Dok. 76 §21), eingepasst in w × h */
+export function elevationThumb(v: ElevationView, w: number, h: number): string {
+  const k = Math.min((w - 6) / Math.max(1, v.x1 - v.x0), (h - 6) / Math.max(1, v.parapetTop));
+  const ground = h - 3;
+  const mid = (v.x0 + v.x1) / 2;
+  const px = (x: number) => w / 2 + (x - mid) * k;
+  const pz = (z: number) => ground - z * k;
+  const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" aria-hidden="true">`];
+  for (const p of v.prims) {
+    const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(1)},${pz(z).toFixed(1)}`).join('L') + 'Z').join('');
+    out.push(`<path d="${d}" fill="${p.fill}" fill-rule="evenodd"${p.opacity ? ` fill-opacity="${p.opacity}"` : ''}${p.stroke ? ` stroke="${p.stroke}" stroke-width="0.4"` : ''}/>`);
+  }
+  out.push(`<line x1="0" y1="${ground}" x2="${w}" y2="${ground}" stroke="${LINE}" stroke-width="1"/>`, '</svg>');
+  return out.join('');
+}

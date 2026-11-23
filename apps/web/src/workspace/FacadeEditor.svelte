@@ -13,6 +13,12 @@
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { facadeReportOf } from '../lib/workspace/facadeReport';
+  import { daylightLawOf } from '../lib/workspace/daylightLaw';
+  import { elevationThumb } from '../lib/scene/facadeElevation';
+  import { designOfStyle, siteFacts, siteNote, suggestStyles } from '../lib/workspace/facadeSuggest';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { centroid, footprintPolygon as fpPoly, transformPoints } from '../lib/util/geo';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
@@ -68,6 +74,43 @@
   const scopeHas = (sc: Scope) => !!design.scopes[sc];
   // Lage des Gebäudes: Straßenkanten der Zone und Lärmdaten (für die Bereiche Straße/Hof und die Schallschutz-Regel)
   const fctx = $derived(building ? facadeContextOf(building, ws.objects, environmentData.of(building)) : null);
+  // ---- Dok. 76 §21: Stil passend zum Ort, drei Varianten, was die Fassade über den Entwurf sagt ----
+  const land = $derived(detailedPlans.law?.land ?? null);
+  const facts = $derived.by(() => {
+    if (!building) return null;
+    const ring = transformPoints(fpPoly(building.footprint), building.transformation);
+    return siteFacts(ring.length ? centroid(ring) : building.transformation.position, ws.contextSolids(), land);
+  });
+  const suggestions = $derived(facts ? suggestStyles(facts) : []);
+  const note = $derived.by(() => {
+    if (!facts) return '';
+    const n = siteNote(facts);
+    const ln = detailedPlans.law?.landName;
+    return t(n.key, n.params) + (ln ? ` · ${t(ln)}` : '');
+  });
+  /** dasselbe Gebäude in den drei vorgeschlagenen Stilen (Straßenansicht bzw. längste Ansicht) */
+  const variants = $derived.by(() => {
+    if (!building || mode !== 'simple') return [];
+    const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
+    const law = daylightLawOf(null);
+    return suggestions.map((sg) => {
+      const d = designOfStyle(sg.id, raw);
+      const fr = facadeReportOf({ ...building, properties: { ...building.properties, facadeDesign: d } } as BuildingObject, plans, law, fctx?.context);
+      const v = fr?.views[0];
+      return { id: sg.id, svg: v ? elevationThumb(v, 132, 72) : '' };
+    });
+  });
+  /** Fassade des gewählten Gebäudes mit der Belichtungsprüfung des Landes */
+  const insight = $derived.by(() => {
+    if (!building || mode !== 'simple') return null;
+    const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
+    const fr = facadeReportOf(building, plans, daylightLawOf(land), fctx?.context);
+    if (!fr) return null;
+    // Fensterflächenanteil der Süd-, Südwest- und Westseiten (sommerlicher Wärmeschutz, DIN 4108-2)
+    const sw = fr.stats.sides.filter((x) => x.compass === 'S' || x.compass === 'SW' || x.compass === 'W');
+    const fa = sw.reduce((a, x) => a + x.facade, 0), wa = sw.reduce((a, x) => a + x.windows, 0);
+    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans };
+  });
   const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
   const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);
   const custom = $derived(scope ? gid in (design.scopes[scope]?.groups ?? {}) : design.custom.has(gid));
@@ -556,7 +599,10 @@
         </select>
       {/if}
     {/if}
-    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} />
+    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {variants} {note} {insight}
+      marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
+      onStreetView={() => (ws.streetViewOf = building!.id)}
+      onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }} />
     {#if proposal}
       <div class="proposal" role="status">
         <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>

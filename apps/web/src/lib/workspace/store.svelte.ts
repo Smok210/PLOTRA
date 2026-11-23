@@ -1,6 +1,7 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
 import { schemeDesign, withSchemeDesign } from './facadeScheme';
+import { designOfStyle, siteFacts, suggestStyles } from './facadeSuggest';
 import { detailedPlans } from './detailedPlans.svelte';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
@@ -173,6 +174,26 @@ export class WorkspaceStore {
    * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
    */
   showFacade = $state<boolean>(storage.get('showFacade', true));
+  /** Fenster von Aufenthaltsräumen unter dem Mindestwert der Belichtung im 3D rot markieren (Dok. 76 §21) */
+  facadeDaylightMarks = $state(false);
+  /**
+   * Erscheinungsbild beim ersten Generieren (Dok. 76 §21): 'site' = Stil passend zum Ort, 'none' = weißes Modell, sonst eine
+   * Stilkennung. Gilt nur, solange noch kein Gebäude eine Gestaltung hat; danach übernehmen neue Gebäude die vorhandene.
+   */
+  facadeOnGenerate = $state<string>(storage.get<string>('facadeOnGenerate', 'site'));
+  setFacadeOnGenerate(v: string) {
+    this.facadeOnGenerate = v;
+    storage.set('facadeOnGenerate', v);
+  }
+  /** Gestaltung für die ersten generierten Gebäude einer Zone; null, wenn schon ein Gebäude gestaltet ist oder „weißes Modell“ */
+  firstFacadeDesign(zone: ZoneObject): Record<string, unknown> | null {
+    const pref = this.facadeOnGenerate;
+    if (pref === 'none' || this.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)) return null;
+    const ring = this.zonePolygon(zone);
+    const at = ring.length ? centroid(ring) : zone.transformation.position;
+    const id = pref === 'site' ? (suggestStyles(siteFacts(at, this.contextSolids(), detailedPlans.law?.land ?? null))[0]?.id ?? 'render') : pref;
+    return designOfStyle(id) as Record<string, unknown>;
+  }
   /** Fassade gestalten (Fenstersymbole, Dok. 76): Editor über der Szene offen */
   facadeEditorOpen = $state(false);
   setShowFacade(v: boolean) {
@@ -228,6 +249,10 @@ export class WorkspaceStore {
   showGoogle3d = $state<boolean>(false);
   /** pedestrian perspective – 'placing' waits for a click on the ground, 'on' = walking */
   walkMode = $state<'off' | 'placing' | 'on'>('off');
+  /** Straßenansicht eines Gebäudes anfordern (Dok. 76 §21); der Viewport stellt die Kamera und setzt es zurück */
+  streetViewOf = $state<string | null>(null);
+  /** Render-Panel öffnen (aus dem Fassaden-Editor, Dok. 76 §21) */
+  renderRequest = $state(0);
   /** attribution / error text of the Google 3D tiles (shown in the viewport) */
   google3dNote = $state<string>('');
   /** basement level shown in the underground view (1 = upper basement) */
@@ -1026,7 +1051,8 @@ export class WorkspaceStore {
     const poly = this.zonePolygon(zone);
     const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
     // Erscheinungsbild des Entwurfs (Dok. 76 §18): tragen alle Gebäude dieselbe Fassadengestaltung, bekommen die neuen sie auch
-    const scheme = schemeDesign(this.objects);
+    // erstes Generieren (Dok. 76 §21): noch kein Gebäude gestaltet – Stil passend zum Ort bzw. gewählter Stil
+    const scheme = schemeDesign(this.objects) ?? this.firstFacadeDesign(zone);
     const known = new Set(this.objects.map((o) => o.id));
     const fresh = new Set(res.plotraObjects.filter((o) => o.type === 'building' && !known.has(o.id)).map((o) => o.id));
     if (returnedIds.has(zone.id)) return withSchemeDesign(res.plotraObjects, fresh, scheme);

@@ -100,6 +100,9 @@ export const FACADE_MATS: readonly FacadeMat[] = [
   { id: 'roof_gravel', label: 'Roof, gravel', color: '#c6c8c2', look: 'opaque', prompt: 'gravel-covered flat roof' },
   { id: 'roof_green', label: 'Roof, green', color: '#8fae84', look: 'opaque', prompt: 'extensive green roof with sedum' },
   { id: 'roof_membrane', label: 'Roof, membrane', color: '#8d9291', look: 'opaque', prompt: 'grey roofing membrane' },
+  // Dachlandschaft (Dok. 76 §21)
+  { id: 'pv', label: 'Photovoltaics', color: '#2c3b52', look: 'opaque', prompt: 'rows of dark photovoltaic panels on the flat roof' },
+  { id: 'deck', label: 'Timber decking', color: '#a77d52', look: 'opaque', prompt: 'timber-decked roof terrace' },
 ];
 export const matOf = (id: string): FacadeMat => FACADE_MATS.find((m) => m.id === id) ?? FACADE_MATS[2]!;
 /** Material eines Bauteils in einer Gestaltung (löst „wie die Wand“ auf) */
@@ -365,6 +368,14 @@ export interface FacadeDesign {
   frame?: string;
   /** einfache Wahl: Fenster und Fenstertüren mit Bogen */
   arched?: boolean;
+  /** Dachlandschaft (Dok. 76 §21): Photovoltaik auf Flachdächern */
+  pv?: boolean;
+  /** Dachterrasse auf Flachdächern (südlicher Teil des Dachs) */
+  terrace?: boolean;
+  /** Eckbetonung: die freien Gebäudeecken über alle Geschosse in einem abgesetzten Material */
+  corner?: boolean | { mat: string };
+  /** Hauseingänge betont: Rahmen um den Eingang, breiteres Vordach */
+  entrance?: boolean;
 }
 
 export interface ResolvedDesign {
@@ -380,6 +391,26 @@ export interface ResolvedDesign {
   ownNoise: boolean;
   frame: string | null;
   arched: boolean;
+  pv: boolean;
+  terrace: boolean;
+  /** Material der Eckbetonung; null = aus */
+  corner: string | null;
+  entrance: boolean;
+}
+
+/** Material der Eckbetonung, das sich von der Wand abhebt */
+export function cornerMatFor(wall: string): string {
+  const pick: Record<string, string> = { plaster_white: 'brick_dark', plaster_warm: 'brick_red', plaster_sage: 'plaster_white', brick_red: 'plaster_white', brick_light: 'brick_dark', brick_dark: 'brick_light', concrete: 'metal_dark', timber: 'metal_dark', timber_grey: 'plaster_white', metal_dark: 'metal_light', metal_light: 'metal_dark', stone: 'brick_dark' };
+  return pick[wall] ?? 'metal_dark';
+}
+/** Portal um einen betonten Hauseingang: seitliche Rahmen, Sturz und ein breites Vordach */
+export function entranceParts(mat: string): SymPart[] {
+  return [
+    part('Portal left', mat, [S(-0.45), S(-0.05)], [S(0), E(0.4)], [E(-0.02), E(0.1)]),
+    part('Portal right', mat, [E(0.05), E(0.45)], [S(0), E(0.4)], [E(-0.02), E(0.1)]),
+    part('Portal top', mat, [S(-0.45), E(0.45)], [E(0.05), E(0.4)], [E(-0.02), E(0.1)]),
+    part('Canopy, wide', 'slab', [S(-1.1), E(1.1)], [E(0.4), E(0.55)], [E(0), E(1.6)]),
+  ];
 }
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -455,6 +486,10 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
   // einfache Wahlen (Dok. 76 §18) wirken auf alle Symbole, auch auf bearbeitete und die der Bereiche
   const frame = typeof d?.frame === 'string' && (FRAME_MATS as readonly string[]).includes(d.frame) ? d.frame : null;
   const arched = d?.arched === true;
+  const entrance = d?.entrance === true;
+  const wall0 = d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall;
+  const corner = d?.corner ? (typeof d.corner === 'object' && isMat(d.corner.mat) ? d.corner.mat : cornerMatFor(wall0)) : null;
+  if (entrance && groups.entrance) groups.entrance = [...groups.entrance.filter((p) => p.name !== 'Canopy'), ...entranceParts(corner ?? cornerMatFor(wall0))];
   if (frame || arched) {
     const tune = (g: string, parts: SymPart[]): SymPart[] => {
       let out = frame && parts.some((p) => (FRAME_MATS as readonly string[]).includes(p.mat) && p.mat !== frame) ? parts.map((p) => ((FRAME_MATS as readonly string[]).includes(p.mat) ? { ...p, mat: frame } : p)) : parts;
@@ -474,8 +509,12 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     ownNoise,
     frame,
     arched,
+    pv: d?.pv === true,
+    terrace: d?.terrace === true,
+    corner,
+    entrance,
     style: st.id,
-    wall: d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall,
+    wall: wall0,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
     reveal: clamp(d?.reveal, 0.04, 0.5, st.reveal),
     parapet: clamp(d?.parapet, 0, 1.2, st.parapet),
@@ -621,5 +660,9 @@ export function designPrompt(d: ResolvedDesign): string {
   if (d.trims.cornice) zones.push('projecting cornice');
   if (d.scopes.street?.wall && d.scopes.street.wall !== d.wall) zones.push(`street front in ${matOf(d.scopes.street.wall).prompt}`);
   if (d.scopes.court?.wall && d.scopes.court.wall !== d.wall) zones.push(`courtyard side in ${matOf(d.scopes.court.wall).prompt}`);
+  if (d.corner) zones.push(`building corners emphasised in ${matOf(d.corner).prompt}`);
+  if (d.entrance) zones.push('emphasised entrance portals with wide canopies');
+  if (d.pv) zones.push(matOf('pv').prompt);
+  if (d.terrace) zones.push(matOf('deck').prompt);
   return [matOf(d.wall).prompt, ...zones, ...top, matOf(d.roof).prompt].join(', ');
 }

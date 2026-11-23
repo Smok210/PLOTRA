@@ -1,6 +1,7 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
   // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
+  import { untrack } from 'svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
@@ -81,6 +82,19 @@
     if (s.step) ws.setStep(s.step);
     else subStore.update((m) => ({ ...m, [subKey]: s.key }));
   }
+
+  // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21): Auswerten › Bilder öffnen
+  let renderSeen = 0;
+  $effect(() => {
+    const r = ws.renderRequest;
+    if (!r || r === renderSeen) return;
+    renderSeen = r;
+    untrack(() => {
+      if (ws.step !== 'review') ws.setStep('review');
+      const key = preset.review.length ? `review.${preset.id}` : 'review';
+      subStore.update((m) => ({ ...m, [key]: 'render' }));
+    });
+  });
 
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
