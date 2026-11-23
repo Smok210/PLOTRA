@@ -430,7 +430,9 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   // fringe pruning: unownable joint cells (staircase of angled edges, small bumps) would block every skeleton
   // Eckabschnitt (v2, fester Kern der Teilung): a squat L (corner square + short leg) splits into two arms + joint
   // instead of losing its short leg (decomposeArms, second pass); other inputs keep the single pass
-  const relaxedArms = input.pipeline === 'v2' && (input.fixedCores?.length ?? 0) === 1;
+  // Teilung mit L-Feldern (Kacheln eines Felds, z. B. Kreuzteilung der Windmühle): der kurze Schenkel neben dem Kern gehört zur Wohnung
+  const lField = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.some((f) => (f.rects?.length ?? 0) > 1);
+  const relaxedArms = input.pipeline === 'v2' && (input.fixedCores?.length ?? 0) === 1 ? (lField ? 'leg' as const : true) : false;
   const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : null;
   const blocked = pre0 !== null && (pre0.arms.length
     ? pre0.joints.some((j) => areaMm2(j) >= NOISE_JOINT_MM2 && !jointOwnable(j, pre0.arms))
@@ -588,6 +590,8 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   // fixed cores and shafts in LOCAL
   const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   const skewJointsLocal = skewJointsToLocal(input, rotDeg, origin, fixedCoresLocal);
+  // Planungshinweis Tagzone der verankerten Felder (Dok. 69 §16 R3): nur Pipeline v2 (dort gelten die Felder)
+  const dayZonesLocal = input.pipeline === 'v2' ? (input.anchoredDivision?.fields ?? []).flatMap((f) => (f.dayZone ? [{ rect: toLocalRect(f.dayZone), lossMm2: Math.round((f.dayZoneLossM2 ?? 0) * 1e6), growthMm: Math.round((f.facadeGrowthM ?? 0) * 1000) }] : [])) : [];
 
   const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
   // Fixer 1: the real outline outside the usable plate (wedge, curve, staircase) is kept as Restfläche and drawn
@@ -613,6 +617,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     fixedCoresLocal,
     fixedShaftsLocal,
     ...(skewJointsLocal.length ? { skewJointsLocal } : {}),
+    ...(dayZonesLocal.length ? { dayZonesLocal } : {}),
     warnings,
   };
 }

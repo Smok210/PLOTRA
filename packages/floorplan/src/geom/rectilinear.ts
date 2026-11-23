@@ -119,7 +119,7 @@ export function maxRectDecomposition(p: Polygon): Rect[] {
  * The result is only used if it has ≥ 2 arms and more than the first pass (a single squat rectangle never changes).
  * TODO(arch §4.2): T/U-specific roles and bump filtering are refined by gen/floor (A4).
  */
-export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass = false): { arms: Rect[]; joints: Rect[] } {
+export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass: boolean | 'leg' = false): { arms: Rect[]; joints: Rect[] } {
   assertRectilinear(p, 'decomposeArms');
   const g = gridFromPolygon(p);
   const cellArea = (i: number, j: number) => ((g.xs[i + 1] as number) - (g.xs[i] as number)) * ((g.ys[j + 1] as number) - (g.ys[j] as number));
@@ -129,9 +129,10 @@ export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass = false)
   const open: CellGrid = { ...g, occ: g.occ.map((v, q) => (v && !first.cover[q] ? 1 : 0)) };
   let openArea = 0;
   for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (open.occ[j * g.nx + i]) openArea += cellArea(i, j);
-  if (secondPass && openArea >= SECOND_PASS_MIN_MM2) {
+  const minOpen = secondPass === 'leg' ? SECOND_PASS_LEG_MIN_MM2 : SECOND_PASS_MIN_MM2;
+  if (secondPass && openArea >= minOpen) {
     const widest = maximalCellRects(open).reduce((m, c) => Math.max(m, Math.min(toRect(g, c).x1 - toRect(g, c).x0, toRect(g, c).y1 - toRect(g, c).y0)), 0);
-    if (widest >= SECOND_PASS_MIN_SIDE_MM) {
+    if (widest >= (secondPass === 'leg' ? SECOND_PASS_LEG_MIN_SIDE_MM : SECOND_PASS_MIN_SIDE_MM)) {
       const second = takeArms(g, all, 1 / SECOND_PASS_FRESH_SHARE, cellArea);
       if (second.chosen.length >= 2 && second.chosen.length > first.chosen.length) pick = second;
     }
@@ -152,6 +153,13 @@ export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass = false)
 const SECOND_PASS_MIN_MM2 = 20_000_000;
 /** Second pass: the uncovered cells hold a rectangle with a short side of at least this [mm] (3 m). */
 const SECOND_PASS_MIN_SIDE_MM = 3000;
+/**
+ * Second pass for a plate whose L shape is fixed by an anchored division (fields with several tiles, e.g. the cross division of the
+ * windmill, Dok. 69 §15): the short leg beside the core is a part of the unit, not fringe – it is kept from 10 m² and 2,5 m width
+ * (Messung 22.11.2026, unregelmäßiger Turm: Schenkel 2,75 × 6,43 m = 17,7 m² fiel als Restfläche weg, die Wohnung lag dort ohne Fassade)
+ */
+const SECOND_PASS_LEG_MIN_MM2 = 10_000_000;
+const SECOND_PASS_LEG_MIN_SIDE_MM = 2500;
 /** Second pass: least fresh share of a candidate's area (0,25 ließ den kurzen Schenkel 13,3 × 4,1 m einer schiefen Ecke, Tiefe 14 m, als Restfläche fallen: 23,7 %) */
 const SECOND_PASS_FRESH_SHARE = 0.2;
 

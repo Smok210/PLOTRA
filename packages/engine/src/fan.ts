@@ -11,6 +11,8 @@
  */
 import { add, centroid, cleanPolygon, clipPolygon, dist, distToPolygonBoundary, ensureCCW, mul, norm, pointInPolygon, polygonArea, rotate, sub, type V } from './geometry.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
+import { coreParams, DOOR_ZONE, pinwheelCores, transformCore, type PinwheelCoreLayout } from './pinwheelCore.js';
+import { crossDivision } from './fanCross.js';
 
 export interface FanUnit {
   polygon: V[];
@@ -26,7 +28,23 @@ export interface FanUnit {
    * `coreLen`), `ey` vom Kern weg. Der Arm liegt in x ≥ 0, y ≥ 0; Trennwände auf x = 0 (über dem Kern) und y = 0 (jenseits der
    * Kernseite), die Kernseite ist y = 0, 0 ≤ x ≤ coreLen. `coreDepth`: Kerntiefe senkrecht zur Kernseite.
    */
-  arm?: { origin: V; ex: V; ey: V; coreLen: number; coreDepth: number };
+  arm?: {
+    origin: V;
+    ex: V;
+    ey: V;
+    coreLen: number;
+    coreDepth: number;
+    /** Wohnungstür: Abschnitt [t0, t1] längs ex auf der Kernseite (Windmühlen-Kern, Dok. 69 §14) */
+    entry?: [number, number];
+    /**
+     * Kreuzteilung (Dok. 69 §15): Ursprung in der Kernmitte, die Wohnung liegt in x ≥ 0, y ≥ 0 ohne das Kernviertel [0, coreLen] ×
+     * [0, coreDepth] (L-förmig); die Tür liegt auf der Kante y = coreDepth ('y', t längs x) oder x = coreLen ('x', t längs y)
+     */
+    corner?: true;
+    entryEdge?: 'x' | 'y';
+    /** weitere Türlagen zum Probieren (Kreuzteilung), die erste wie entryEdge/entry */
+    entries?: { edge: 'x' | 'y'; t0: number; t1: number }[];
+  };
 }
 
 export interface FanDivision {
@@ -34,8 +52,16 @@ export interface FanDivision {
   core: V[];
   units: FanUnit[];
   center: V;
-  /** 'pinwheel': Windmühle – vier Wohnungen, Trennwände verlängern die Kernseiten (Grundrisse planbar, Dok. 69 §13) */
-  layout?: 'pinwheel';
+  /**
+   * 'pinwheel': Windmühle – vier Wohnungen, Trennwände verlängern die Kernseiten (Dok. 69 §13); 'cross': Kreuzteilung – Trennwände
+   * senkrecht zur Fassade durch die Kernmitte, jede Wohnung um eine Kernecke (Dok. 69 §15). Beide mit Grundrissen.
+   */
+  layout?: 'pinwheel' | 'cross';
+  /**
+   * Windmühlen-Kern (Dok. 69 §14, pinwheelCore.ts): Bauart A (Treppe und Aufzug in Ecken) oder D (Aufzug im Treppenauge), Treppe,
+   * Aufzugsschacht, Aufzugstür und Stufenlinien in lokalen Koordinaten
+   */
+  coreLayout?: { kind: 'A' | 'D'; stair: V[]; lift: V[]; liftDoor: [V, V]; treads: [V, V][] };
 }
 
 /** Kern eines Punkthauses mit Aufzug (Treppe zweiläufig, Aufzug, Podest), m */
@@ -134,7 +160,7 @@ const angBetween = (a: number, lo: number, hi: number) => {
  * Fächerteilung eines kompakten Umrisses (lokale Koordinaten), oder null, wenn der Umriss nicht passt (zu flach, Kern passt nicht,
  * Fassade je Wohnung zu kurz).
  */
-export function fanDivision(poly: V[], mix: { name: string; percentage: number }[]): FanDivision | null {
+export function fanDivision(poly: V[], mix: { name: string; percentage: number }[], floorHeights?: number[]): FanDivision | null {
   const P = ensureCCW(poly);
   if (P.length < 3 || !isCompactOutline(P)) return null;
   const { p: c } = poleOfInaccessibility(P);
@@ -172,7 +198,10 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
   // Ringfläche nicht deutlich schlechter füllen als die beste Zahl
   const g4 = pickTypes(mix, 4).reduce((s, t) => s + UNIT_SIZES[t].nominal / FAN_NET_RATIO, 0);
   if (bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK) {
-    const pw = pinwheel(P, c, dirAng, mix);
+    // Kreuzteilung (Dok. 69 §15, Referenzen SD v3: Trennwände senkrecht zur Fassade, Ausgleich innen) vor der Windmühle
+    const cx = crossDivision(P, c, mix, floorHeights);
+    if (cx) return cx;
+    const pw = pinwheel(P, c, dirAng, mix, floorHeights);
     if (pw) return pw;
   }
   for (let n = bestN!.n; n >= 3; n--) {
@@ -191,7 +220,7 @@ export const PINWHEEL_MAX_NET = 115;
 export const PINWHEEL_MIN_NET = 45;
 
 /** Wohnungstyp für eine Wohnfläche: nächster Nennwert unter den Typen des Mix, sonst unter allen */
-function typeForArea(net: number, mix: { name: string; percentage: number }[]): UnitType {
+export function typeForArea(net: number, mix: { name: string; percentage: number }[]): UnitType {
   const all = Object.keys(UNIT_SIZES) as UnitType[];
   const inMix = mix.filter((m) => m.percentage > 0 && m.name in UNIT_SIZES).map((m) => m.name as UnitType);
   const fits = (t: UnitType) => net >= UNIT_SIZES[t].min * 0.95 && net <= UNIT_SIZES[t].max * 1.1;
@@ -204,9 +233,39 @@ function typeForArea(net: number, mix: { name: string; percentage: number }[]): 
  * und an einer Seite über die Kernecke hinaus bis zur Verlängerung der nächsten Kernseite läuft. Beide Drehsinne werden versucht, es
  * gewinnt der mit den gleichmäßigeren Flächen. Jeder Arm muss ein Stück sein, die Mindestfassade haben und als eine Wohnung planbar sein.
  */
-function pinwheel(P: V[], c: V, dirAng: number, mix: { name: string; percentage: number }[]): FanDivision | null {
-  const hw = FAN_CORE.w / 2;
-  const hd = FAN_CORE.d / 2;
+function pinwheel(P: V[], c: V, dirAng: number, mix: { name: string; percentage: number }[], floorHeights?: number[]): FanDivision | null {
+  // Windmühlen-Kern je Gebäude gesucht (Aufzug nach Höhe, Treppe nach Geschosshöhe); ohne Lösung der feste Kern. Alle acht Lagen des
+  // Kerns (gedreht, gespiegelt) werden mit beiden Drehsinnen der Windmühle versucht; es gewinnt die beste Türlage (Messung 22.11.2026:
+  // Tür am Anfang der Kernseite – an der Trennwand über dem Kern – plante nicht, am hinteren Ende im 2. Versuch, in der Mitte im 1.)
+  const cores = pinwheelCores(coreParams(floorHeights ?? []));
+  let best: { div: FanDivision; score: number } | null = null;
+  for (const core of cores.length ? cores : [null]) {
+    for (const k of core ? (Math.abs(core.w - core.h) < 1e-6 ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 4, 5, 6, 7]) : [0]) {
+      const r = pinwheelWith(P, c, dirAng, mix, core ? transformCore(core, k) : null);
+      // Kernfläche zählt mit CORE_AREA_WEIGHT je m² (größerer Kern = kleinere Wohnungen)
+      const score = r ? r.score + (core ? CORE_AREA_WEIGHT * core.w * core.h : 0) : Infinity;
+      if (r && (!best || score < best.score - 1e-9)) best = { div: r.div, score };
+    }
+  }
+  return best?.div ?? null;
+}
+
+/** Gewicht der Kernfläche gegen die Türlage (je m² Kern; die Türstrafe ist in m) */
+const CORE_AREA_WEIGHT = 0.25;
+
+/**
+ * Strafe der Türlage auf einer Kernseite der Länge len (t = Türmitte längs der Laufrichtung der Wohnung): hintere Hälfte wenig, vordere
+ * viel, näher als 1,5 m an der Trennwand über dem Kern fast ausgeschlossen (Messung 22.11.2026 mit dem echten Generator: vorn kein oder
+ * erst im 5. Versuch ein Grundriss, hinten im 2., in der Mitte im 1.)
+ */
+function doorPenalty(t: number, len: number): number {
+  const d = t - len / 2;
+  return (d >= 0 ? 0.3 * d : -2 * d) + (t < 1.5 ? 10 : 0);
+}
+
+function pinwheelWith(P: V[], c: V, dirAng: number, mix: { name: string; percentage: number }[], lay: PinwheelCoreLayout | null): { div: FanDivision; score: number } | null {
+  const hw = (lay?.w ?? FAN_CORE.w) / 2;
+  const hd = (lay?.h ?? FAN_CORE.d) / 2;
   const toW = (q: V): V => add(c, rotate(q, dirAng));
   const BIG = 1e3;
   // Rechteck im Kernrahmen → Polygon in Weltkoordinaten (gegen den Uhrzeigersinn)
@@ -231,9 +290,36 @@ function pinwheel(P: V[], c: V, dirAng: number, mix: { name: string; percentage:
     ],
   ];
   const core = box(-hw, -hd, hw, hd);
-  let best: { units: FanUnit[]; spread: number } | null = null;
+  // Kern mit Abstand zur Fassade (wie fanDivision)
+  if (!core.every((q) => pointInPolygon(q, P) && distToPolygonBoundary(q, P) >= 4)) return null;
+  // Vorraum-Stücke des Kerns im zentrierten Kernrahmen (Kern [−hw, hw] × [−hd, hd]); je Wohnung die Tür im Stück, so nah an der Mitte
+  // ihrer Kernseite wie möglich, sonst lieber hinten (doorPenalty)
+  const segsC = (lay?.contacts ?? []).map((d) => {
+    const pt = (t: number): V => (d.side === 0 ? { x: t - hw, y: -hd } : d.side === 1 ? { x: hw, y: t - hd } : d.side === 2 ? { x: t - hw, y: hd } : { x: -hw, y: t - hd });
+    return [pt(d.a), pt(d.b)] as const;
+  });
+  const entryOf = (a: { o: V; ex: V; ey: V; len: number }): { e: [number, number]; pen: number } | undefined => {
+    let pick: { e: [number, number]; pen: number } | undefined;
+    for (const [p, q] of segsC) {
+      const on = (r: V) => Math.abs((r.x - a.o.x) * a.ey.x + (r.y - a.o.y) * a.ey.y) < 1e-6;
+      if (!on(p) || !on(q)) continue;
+      const t0 = (p.x - a.o.x) * a.ex.x + (p.y - a.o.y) * a.ex.y;
+      const t1 = (q.x - a.o.x) * a.ex.x + (q.y - a.o.y) * a.ex.y;
+      const lo = Math.max(0, Math.min(t0, t1));
+      const hi = Math.min(a.len, Math.max(t0, t1));
+      const L = Math.min(DOOR_ZONE, hi - lo);
+      if (L < 1.2 - 1e-6) continue;
+      // Mitte der Tür: so nah an len/2 wie möglich, sonst so weit hinten wie möglich
+      const cx = Math.max(lo + L / 2, Math.min(hi - L / 2, a.len / 2));
+      const pen = doorPenalty(cx, a.len);
+      if (!pick || pen < pick.pen) pick = { e: [Math.round((cx - L / 2) * 1000) / 1000, Math.round((cx + L / 2) * 1000) / 1000], pen };
+    }
+    return pick;
+  };
+  let best: { units: FanUnit[]; spread: number; score: number } | null = null;
   for (const arms of variants) {
     const units: FanUnit[] = [];
+    let pen = 0;
     let ok = true;
     for (const a of arms) {
       const piece = cleanPolygon(clipPolygon(P, ensureCCW(a.quad)));
@@ -262,21 +348,37 @@ function pinwheel(P: V[], c: V, dirAng: number, mix: { name: string; percentage:
         break;
       }
       const unitType = typeForArea(net, mix);
+      const ent = entryOf(a);
+      pen += ent ? ent.pen : lay ? 10 : 0;
       units.push({
         polygon: ensureCCW(piece),
         unitType,
         grossArea: Math.round(gross * 10) / 10,
         netArea: Math.round(net * 10) / 10,
         facade: Math.round(facade * 10) / 10,
-        arm: { origin: o, ex, ey, coreLen: a.len, coreDepth: a.depth },
+        arm: { origin: o, ex, ey, coreLen: a.len, coreDepth: a.depth, ...(ent ? { entry: ent.e } : {}) },
       });
     }
     if (!ok) continue;
     const areas = units.map((u) => u.grossArea);
     const spread = (Math.max(...areas) - Math.min(...areas)) / (areas.reduce((s, x) => s + x, 0) / areas.length);
-    if (!best || spread < best.spread) best = { units, spread };
+    // Wertung: Türlage (m) und gleichmäßige Flächen
+    const score = pen + 5 * spread;
+    if (!best || score < best.score - 1e-9) best = { units, spread, score };
   }
-  return best ? { core, units: best.units, center: c, layout: 'pinwheel' } : null;
+  if (!best) return null;
+  // Kernzeichnung in lokalen Koordinaten (Kern-Ecke unten links = (−hw, −hd) im Kernrahmen)
+  const L = (q: { x: number; y: number }): V => toW({ x: q.x - hw, y: q.y - hd });
+  const coreLayout = lay
+    ? {
+        kind: lay.kind,
+        stair: lay.stair.map(L),
+        lift: [{ x: lay.lift.x0, y: lay.lift.y0 }, { x: lay.lift.x1, y: lay.lift.y0 }, { x: lay.lift.x1, y: lay.lift.y1 }, { x: lay.lift.x0, y: lay.lift.y1 }].map(L),
+        liftDoor: [L(lay.liftDoor[0]), L(lay.liftDoor[1])] as [V, V],
+        treads: lay.treads.map(([p, q]) => [L(p), L(q)] as [V, V]),
+      }
+    : undefined;
+  return { div: { core, units: best.units, center: c, layout: 'pinwheel', ...(coreLayout ? { coreLayout } : {}) }, score: best.score };
 }
 
 /** Schnitte entlang des Rands für die Zielanteile der Typen; bestes Startpunkt-Raster, eingerastet auf Ecken/Kantenmitten */

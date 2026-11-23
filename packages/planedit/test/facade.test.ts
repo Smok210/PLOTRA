@@ -107,7 +107,11 @@ describe('Galeriewand als Außenwand (DTO 35)', () => {
     expect(p.walls.filter((w) => w.kind === 'bruestung').map((w) => w.id)).toEqual(['w3', 'w6', 'w8', 'w11']);
     expect(part0(BASE).walls.find((w) => w.id === 'w14')!.kind).toBe('bruestung');
     expect(parseFpModel(BASE)).toBe(parseFpModel(BASE));
-    expect(parseFpModel(NEW)).toBe(NEW.model);
+    // ohne Kern und Schächte ist das Ergebnis die Eingabe selbst; mit Kern kommen nur die Sperrflächen dazu (keepOut), die Wände bleiben
+    expect(parseFpModel({ model: NEW.model })).toBe(NEW.model);
+    expect(parseFpModel(NEW)).toBe(parseFpModel(NEW));
+    expect(parsed(NEW).walls).toBe(part0(NEW).walls);
+    expect(part0(NEW).keepOut).toBeUndefined();
     expect(parsed(NEW)).toEqual(p);
     expect(parsed(OLD).walls.find((w) => w.id === 'w14')!.kind).toBe('bruestung');
   });
