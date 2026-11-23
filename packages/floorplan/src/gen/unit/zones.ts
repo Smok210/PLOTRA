@@ -316,6 +316,8 @@ interface WF {
   dayZoneLossMm2?: number;
   /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (mm) */
   facadeGrowthMm?: number;
+  /** Ecke dem Nachtraum (SlotContext.cornerNight, Dok. 69 §22) */
+  cornerNight?: boolean;
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -377,7 +379,7 @@ function workFrames(ctx: SlotContext): WF[] {
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
-      ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}) } : {}),
+      ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}), ...(f.cornerNight ? { cornerNight: true } : {}) } : {}),
     });
   }
   return out;
@@ -964,7 +966,8 @@ function zoneFacade(ps: readonly Rect[], wf: WF): number {
 /** Kostenterme der Tagzone (leer ohne Hinweis) */
 function zoneTerms(rooms: readonly RoomInfo[], pieces: ReadonlyMap<string, Rect[]>, wf: WF): CostTerms {
   const z = wf.dayZone;
-  if (!z) return {};
+  // Ecke dem Nachtraum (Dok. 69 §22): die Zone ist hier kein Wohnraum-Gebot
+  if (!z || wf.cornerNight) return {};
   const total = zoneFacade([z], wf);
   if (total <= 0) return {};
   const out: CostTerms = {};
@@ -1083,7 +1086,12 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     const rp = it.rp.get(r.tag) ?? params.room(r.type, zimmer);
     const n = netPieces(r.tag, ps, wf, extra);
-    const area = n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    // Ecke dem Nachtraum (Dok. 69 §22): der Nachtraum an der Zone verliert beim Setzen die Plattenecke jenseits der Polygonecke
+    // (dayZoneLossMm2) – Mindest- und Höchstfläche gelten für die Fläche danach
+    // – verteilt auf die Räume an der Zone nach ihrem Anteil an der Zonenfassade (die Polygonecke schneidet längs der Fassade ab)
+    const zTot = wf.cornerNight && (wf.dayZoneLossMm2 ?? 0) > 0 && wf.dayZone ? zoneFacade([wf.dayZone], wf) : 0;
+    const cornerLoss = zTot > 0 && r.night ? ((wf.dayZoneLossMm2 as number) * Math.min(1, zoneFacade(ps, wf) / zTot)) : 0;
+    const area = Math.max(0, n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0) - cornerLoss);
     const wid = inscribed(n.net);
     if (wid + 10 < rp.minW) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: lichte Breite ${fmtM(wid)} < ${fmtM(rp.minW)}` };
     if (area < rp.minA) return { ruleId: 'B2-MINAREA', message_de: `${r.tag}: Fläche zu klein` };
@@ -1382,7 +1390,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     const loss = wf.dayZoneLossMm2 ?? 0;
     if (loss > 0) {
       for (const r of it.rooms) {
-        if (!ZONE_COVER.has(r.type) || zoneFacade(pieces.get(r.tag) ?? [], wf) <= 0) continue;
+        if (wf.cornerNight || !ZONE_COVER.has(r.type) || zoneFacade(pieces.get(r.tag) ?? [], wf) <= 0) continue;
         const minA = (it.rp.get(r.tag) ?? params.room(r.type, zimmer)).minA;
         const a = areaOf.get(r.tag) ?? 0;
         if (a - loss < minA) {
@@ -1903,6 +1911,7 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   if (!bTag) return [];
   const living = it.dayChain[it.dayChain.length - 1];
   if (!living || !it.rooms.find((r) => r.tag === living)?.living || it.night.length < 1 || it.night.length > 2 || it.dayChain.length > 3) return [];
+  if (wf.cornerNight) return eckSwapLayouts(wf, it, params, fr, dTag, bTag, living);
   const { W, D } = wf;
   const { nx, ny } = fr;
   const yB = D - ny;
@@ -1984,6 +1993,55 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
           seen.add(key);
           out.push({ placed, key, bands });
         }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Eck-Bandstruktur, Ecke dem Nachtraum (Dok. 69 §22, Nutzer 23.11.2026: „Wohnküche mit dem Zimmer tauschen“ – Zimmer in die flache
+ * Polygonecke, Wohnküche an die Halbseite neben dem Bad, Küche am Badschacht):
+ *   vorn  (y ∈ [0, y1]):        Wohnraum (an der Trennwand x = 0, über dem Bad) | Nachtraum A (Spalte an der Ecke)
+ *   Mitte (y ∈ [y1, yB]):       Bad unter der Kerbe | Diele bis an Nachtraum A | Nachtraum A
+ *   hinten (Kerbenreihe):       Kerbe | Dielenstich (so breit wie das Mittelband tief) | Nachtraum B an der Halbseite
+ * Nachtraum A ist ein Rechteck über Vorder- und Mittelband an der Fassade E; die Diele erschließt Wohnraum, Bad, A und (über den Stich) B.
+ */
+/** Breiten der Eckspalte des Nachtraums (Achsmaß), mm – Ecke dem Nachtraum (Dok. 69 §22); die Ecke kostet ihr beim Setzen Fläche */
+const ECK_SWAP_CORNER_W = [3375, 3750, 4125, 4500, 4875, 5250] as const;
+
+function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; ny: number }, dTag: string, bTag: string, living: string): Layout[] {
+  if (it.dayChain.length !== 1 || it.night.length !== 2) return [];
+  const { W, D } = wf;
+  const { nx, ny } = fr;
+  const yB = D - ny;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const hc of ECK_MID) {
+    const y1 = snapTo(yB - hc, wf.py);
+    if (y1 < 3000 || yB - y1 < 1375) continue;
+    for (const stub of ECK_STUB_W) {
+      if (stub !== hc) continue;
+      const xs = sx(nx + stub);
+      for (const [nA, nB] of [[it.night[0] as string, it.night[1] as string], [it.night[1] as string, it.night[0] as string]] as const) {
+        for (const wa of ECK_SWAP_CORNER_W) {
+          const xl = sx(W - wa);
+          // Wohnraum mindestens so breit wie Bad + Diele (die Diele läuft im Mittelband bis an A), Spalte A mindestens 2,75 m
+          if (xl < xs + 1000 || xl > W - 2750) continue;
+          const bands: Layout['bands'] = [
+            { y: [0, y1], els: [{ tag: living, x: [0, xl] }, { tag: nA, x: [xl, W] }] },
+            { y: [y1, yB], els: [{ tag: bTag, x: [0, nx] }, { tag: dTag, x: [nx, xl] }, { tag: nA, x: [xl, W] }] },
+            { y: [yB, D], els: [{ tag: '', x: [0, nx] }, { tag: dTag, x: [nx, xs] }, { tag: nB, x: [xs, W] }] },
+          ];
+          const placed: Placed[] = [];
+          for (const b of bands) for (const e of b.els) placed.push({ tag: e.tag, rect: { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] } });
+          if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+          const key = `${wf.d4}|ECKN|${bands.map((b) => `${b.y.join('-')}:${b.els.map((e) => `${e.tag}@${e.x.join('-')}`).join(',')}`).join('/')}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ placed, key, bands });
         }
       }
     }

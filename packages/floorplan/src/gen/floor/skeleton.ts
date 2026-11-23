@@ -1206,7 +1206,34 @@ function fixedExternalCoreSkeletons(env: ArmEnv): Skeleton[] {
     // über der Anlage
     const cb0 = buildCoreBaustein('stairQuer+lift', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
     const mid = Math.round((lo + hi) / 2 / GRID_MM) * GRID_MM;
-    const w0 = mid - Math.round(cb0.w / 2 / GRID_MM) * GRID_MM;
+    // Lage längs der Trennwand: mittig über der Anlage – außer der Ersatzkern ragte dort in die Felder dieses Stücks. Windmühle (Dok. 69
+    // §21, Zwölfeck 23.11.2026): der Standard-Querkern (≈ 5,1 m) ist länger als die Kernseite des Kernviertels (3,6 m); mittig über einer
+    // Tür in der Mitte der Kernseite ragte er 1 m über die Kerbe hinaus, die Felder verloren diesen Streifen und zwischen Kern und Bad
+    // blieb ein leerer Spalt. Gewählt wird die Lage (mittig, bündig mit dem einen oder dem anderen Ende der Kernseite), die die Tür
+    // abdeckt und am wenigsten Feldfläche wegnimmt.
+    const wMid = mid - Math.round(cb0.w / 2 / GRID_MM) * GRID_MM;
+    const Rlo = along === 'y' ? R.y0 : R.x0;
+    const Rhi = along === 'y' ? R.y1 : R.x1;
+    const tilesL = input.anchoredDivision.fields.flatMap((fd) => (fd.rects?.length ? fd.rects : [fd.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin))));
+    const targetAt = (w: number): Rect => side === 'E' ? rect(A.x1, w, A.x1 + cb0.d, w + cb0.w)
+      : side === 'W' ? rect(A.x0 - cb0.d, w, A.x0, w + cb0.w)
+      : side === 'N' ? rect(w, A.y1, w + cb0.w, A.y1 + cb0.d)
+      : rect(w, A.y0 - cb0.d, w + cb0.w, A.y0);
+    const lossOf = (w: number): number => tilesL.reduce((s, q) => {
+      const r = targetAt(w);
+      return s + Math.max(0, Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0)) * Math.max(0, Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0));
+    }, 0);
+    // das Podest des Bausteins muss an der Anlage liegen (Tür); Überdeckungen unter 1 m² (Randstreifen der Felder) zählen nicht
+    const landOk = (w: number): boolean => {
+      const lt = applyD4Rect(coreTransform(cb0, targetAt(w), side), cb0.landing);
+      const l0 = along === 'y' ? lt.y0 : lt.x0;
+      const l1 = along === 'y' ? lt.y1 : lt.x1;
+      return Math.min(l1, hi) - Math.max(l0, lo) >= entryMin(P);
+    };
+    const w0 = [wMid, Math.round((Rhi - cb0.w) / GRID_MM) * GRID_MM, Math.round(Rlo / GRID_MM) * GRID_MM]
+      .filter((w) => w <= lo && w + cb0.w >= hi && (w === wMid || landOk(w)))
+      .map((w) => ({ w, loss: Math.floor(lossOf(w) / 1e6) }))
+      .sort((a, b) => a.loss - b.loss || Number(b.w === wMid) - Number(a.w === wMid))[0]?.w ?? wMid;
     const target = side === 'E' ? rect(A.x1, w0, A.x1 + cb0.d, w0 + cb0.w)
       : side === 'W' ? rect(A.x0 - cb0.d, w0, A.x0, w0 + cb0.w)
       : side === 'N' ? rect(w0, A.y1, w0 + cb0.w, A.y1 + cb0.d)

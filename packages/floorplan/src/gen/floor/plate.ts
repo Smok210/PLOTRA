@@ -591,7 +591,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   const skewJointsLocal = skewJointsToLocal(input, rotDeg, origin, fixedCoresLocal);
   // Planungshinweis Tagzone der verankerten Felder (Dok. 69 §16 R3): nur Pipeline v2 (dort gelten die Felder)
-  const dayZonesLocal = input.pipeline === 'v2' ? (input.anchoredDivision?.fields ?? []).flatMap((f) => (f.dayZone ? [{ rect: toLocalRect(f.dayZone), lossMm2: Math.round((f.dayZoneLossM2 ?? 0) * 1e6), growthMm: Math.round((f.facadeGrowthM ?? 0) * 1000) }] : [])) : [];
+  const dayZonesLocal = input.pipeline === 'v2' ? (input.anchoredDivision?.fields ?? []).flatMap((f) => (f.dayZone ? [{ rect: toLocalRect(f.dayZone), lossMm2: Math.round((f.dayZoneLossM2 ?? 0) * 1e6), growthMm: Math.round((f.facadeGrowthM ?? 0) * 1000), ...(f.cornerNight ? { cornerNight: true } : {}) }] : [])) : [];
 
   const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
   // Fixer 1: the real outline outside the usable plate (wedge, curve, staircase) is kept as Restfläche and drawn
