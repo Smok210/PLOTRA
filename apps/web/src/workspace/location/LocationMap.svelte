@@ -81,6 +81,8 @@
   import MapLegend from './map/MapLegend.svelte';
   import SketchEditor from './SketchLayer.svelte';
   import { siteMapContext, TERRAIN_CREDIT } from '../../lib/workspace/siteMapContext.svelte';
+  import { localToLonLat } from '../../lib/workspace/siteMapTerrain';
+  import { planBrief } from '../../lib/workspace/planBrief.svelte';
 
   interface Props {
     /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
@@ -315,6 +317,27 @@
   function local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = svgEl!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  /**
+   * Liegt der Klick auf der Schicht „Planungsrecht“ und im Bild einer Planebene? Dann die Pläne an dieser Stelle abfragen;
+   * die Karte klappt nur auf, wenn dort ein Plan liegt (planBrief.show). Der Punkt wird über die Abbildung der Schicht
+   * (isometrisch) in Planmeter und weiter in Länge/Breite zurückgerechnet.
+   */
+  function planBriefAt(e: MouseEvent) {
+    // nach einem Ziehen (Verschieben des Plans) kein Klick
+    if (dragDist > 3 || e.defaultPrevented) return;
+    const origin = m?.base.origin;
+    if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView || !planningRasters.length) return;
+    const top = document.elementsFromPoint(e.clientX, e.clientY).find((el) => svgEl!.contains(el));
+    const sheet = top?.closest('[data-sheet]') as SVGGraphicsElement | null;
+    const ctm = sheet?.getAttribute('data-sheet') === 'planning' ? sheet.getScreenCTM() : null;
+    if (!ctm) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    // Planmeter: x nach Osten, y nach Süden (SVG)
+    const hit = planningRasters.filter((r) => r.layerId && p.x >= r.rect.x0 && p.x <= r.rect.x1 && -p.y >= r.rect.y0 && -p.y <= r.rect.y1);
+    if (!hit.length) return;
+    const [lon, lat] = localToLonLat(p.x, -p.y, origin);
+    void planBrief.show(siteMap.projectId, e.clientX, e.clientY, lon, lat, hit.map((r) => r.layerId!).slice(0, 8));
   }
   function onpointerdown(e: PointerEvent) {
     if (!pannable || e.defaultPrevented || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -617,6 +640,7 @@
   onkeydown={still ? undefined : onkeydown}
 >
   {#if W > 0 && H > 0}
+    <!-- svelte-ignore a11y_click_events_have_key_events (Klick auf eine Planfläche: reine Zeigerbedienung, der Steckbrief ist auch über die Zeile „Bebauungsplan“ erreichbar) -->
     <svg
       bind:this={svgEl}
       xmlns="http://www.w3.org/2000/svg"
@@ -628,6 +652,7 @@
       onpointerdown={still ? undefined : onpointerdown}
       onpointermove={still ? undefined : onpointermove}
       onpointerup={still ? undefined : onpointerup}
+      onclick={still || view !== 'layers' ? undefined : planBriefAt}
       onpointercancel={still ? undefined : onpointerup}
     >
       <PoiSymbols {uid} />

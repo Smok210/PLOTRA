@@ -121,7 +121,8 @@
                   {#if h}
                     <div class="tile">
                       <span class="k">{h.label}</span>
-                      <span class="val">{num(h.value)}<small> m</small></span>
+                      <!-- Höhen über NHN sind keine Gebäudehöhen über Gelände: die Bezugsangabe gehört dazu -->
+                      <span class="val">{num(h.value)}<small> m{z.heightRef === 'nhn' ? ` ${t('above sea level (NHN)')}` : ''}</small></span>
                     </div>
                   {/if}
                   {#if z.buildingMode}

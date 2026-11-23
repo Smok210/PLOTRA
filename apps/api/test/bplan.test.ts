@@ -468,7 +468,7 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     ].sort((a, b) => (a[1] ? 0 : 1) - (b[1] ? 0 : 1)));
     const wi = (async (url: string) => {
       if (url.includes('geodata.o-sp.de/service/wiesbaden.cgi')) return new Response(JSON.stringify({ features: [{ properties: { name: '2020 / 01 Platter Straße', url: 'https://www.o-sp.de/wiesbaden/plan?pid=35714', rechtskraft_datum: '2020-09-08', aufhebung_datum: '' } }] }));
-      if (url === 'https://www.o-sp.de/wiesbaden/plan?pid=35714') return new Response(`<a class='download' title='Download Bebauungsplan' href='/download/wiesbaden/564453'>Bebauungsplan</a><a class='download' href='/download/wiesbaden/564455'>Begründung zum Bebauungsplan</a>`, { headers: { 'content-type': 'text/html' } });
+      if (url === 'https://www.o-sp.de/wiesbaden/plan?pid=35714') return new Response(`<a href='/download/wiesbaden/194608'><img src='/vorschau.jpg'></a><a class='download' title='Download Bebauungsplan' href='/download/wiesbaden/564453'>Bebauungsplan</a><a class='download' href='/download/wiesbaden/564455'>Begründung zum Bebauungsplan</a>`, { headers: { 'content-type': 'text/html' } });
       return new Response('{"features":[]}');
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([8.234, 50.0847], wi);

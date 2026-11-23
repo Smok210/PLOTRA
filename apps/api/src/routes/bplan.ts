@@ -348,16 +348,24 @@ export function bplanRouter(ctx: Ctx): Router {
   const planSource = (): PlanSource | null => planSourceOverride ?? (ctx.cfg.offlineLayers ? null : { documents: (at) => planDocumentsAt(at), download: (url) => downloadPlan(url) });
   const scenarioOf = (sc: unknown): string | null => (typeof sc === 'string' && /^[\w-]{1,64}$/.test(sc) ? sc : null);
 
+  /** Bezugspunkt der Abfragen: das Grundstück, ohne gewähltes Flurstück die Mitte des Geländes */
+  const pointOf = (projectId: string, scenario: unknown): [number, number] | null => {
+    const origin = resolvePlot(ctx, projectId, scenarioOf(scenario))?.origin;
+    if (origin) return [origin[0], origin[1]];
+    const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
+    return row ? sitePoint(row) : null;
+  };
+
   r.get('/bplan/:projectId/plan-documents', async (req, res) => {
     const projectId = req.params.projectId as string;
     requireProject(ctx, authOf(req).user.id, projectId);
     const src = planSource();
-    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
+    const at = pointOf(projectId, req.query.scenario);
     res.setHeader('Cache-Control', 'no-store');
-    if (!src || !plot) return void res.json({ documents: [] });
+    if (!src || !at) return void res.json({ documents: [] });
     try {
       // die Adresse bleibt auf dem Server: der Browser nennt beim Holen nur die Kennung
-      res.json({ documents: (await src.documents(plot.origin)).map(({ url: _url, ...d }) => d) });
+      res.json({ documents: (await src.documents(at)).map(({ url: _url, ...d }) => d) });
     } catch {
       res.json({ documents: [], unavailable: true });
     }
@@ -373,8 +381,7 @@ export function bplanRouter(ctx: Ctx): Router {
     if (!q.success) throw new HttpError(400, 'lon, lat and layers are required.');
     const src = planSource();
     // Bezugspunkt: das Grundstück, ohne gewähltes Flurstück die Mitte des Geländes – die Planebene ist auch dann anklickbar
-    const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
-    const near = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario))?.origin ?? (row ? sitePoint(row) : null);
+    const near = pointOf(projectId, req.query.scenario);
     res.setHeader('Cache-Control', 'no-store');
     if (!src || !near) return void res.json({ plans: [] });
     const at: [number, number] = [q.data.lon, q.data.lat];
@@ -392,8 +399,8 @@ export function bplanRouter(ctx: Ctx): Router {
     const body = z.object({ id: z.string().min(1).max(200) }).safeParse(req.body);
     if (!body.success) throw new HttpError(400, 'id is required.');
     const src = planSource();
-    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
-    if (!src || !plot) throw new HttpError(404, 'No plan document is available for this plot.');
+    const at = pointOf(projectId, req.query.scenario);
+    if (!src || !at) throw new HttpError(404, 'No plan document is available for this plot.');
     const limit = fetchesPerHour.hit(user.id);
     if (!limit.ok) {
       res.setHeader('Retry-After', String(limit.retryAfterSec));
@@ -403,7 +410,7 @@ export function bplanRouter(ctx: Ctx): Router {
     let data: Buffer;
     let pages: Buffer[];
     try {
-      doc = (await src.documents(plot.origin)).find((d) => d.id === body.data.id);
+      doc = (await src.documents(at)).find((d) => d.id === body.data.id);
       if (!doc) throw new HttpError(404, 'No plan document is available for this plot.');
       data = await src.download(doc.url);
       pages = await renderPdfPages(data);

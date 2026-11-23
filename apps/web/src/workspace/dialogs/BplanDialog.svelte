@@ -139,16 +139,24 @@
   /** vom Amt geholte Pläne erscheinen unter ihrem Namen („Niendorf17.pdf“); in dieser Sitzung geholte merkt sich `fetched` */
   let fetched = $state<Record<string, string>>({});
   const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.name ?? d.id}.pdf` || f.fileId === fetched[d.id])));
+  /** höchstens so viele Unterlagen eines Plans auf einmal (Zeichnung, Text, weitere Blätter) */
+  const FETCH_TOGETHER = 4;
+  /**
+   * Plan holen: mit der gewählten Unterlage kommen die übrigen desselben Plans (Zeichnung und Text gehören zusammen –
+   * Claude liest sonst nur das eine Blatt). Gelingt eine nicht, bleiben die anderen.
+   */
   async function fetchPlan(d: PlanDocument) {
-    if (files.length >= BPLAN_LIMITS.files) return;
+    const together = [d, ...offered.filter((o) => o.id !== d.id && !!d.plan && o.plan === d.plan)].slice(0, FETCH_TOGETHER);
     fetching = d.id;
     try {
-      const f = await bplan.fetchPlan(d.id, ws.evaluationId || null);
-      if (f) {
+      for (const doc of together) {
+        if (files.length >= BPLAN_LIMITS.files) break;
+        const f = await bplan.fetchPlan(doc.id, ws.evaluationId || null);
+        if (!f) continue;
         files.push(f);
-        fetched[d.id] = f.fileId;
-        if (!planName.trim()) planName = d.plan ?? d.id;
-        if (!date.trim() && d.date) date = d.date;
+        fetched[doc.id] = f.fileId;
+        if (!planName.trim()) planName = doc.plan ?? doc.id;
+        if (!date.trim() && doc.date) date = doc.date;
       }
     } finally {
       fetching = null;
@@ -401,6 +409,9 @@
             </li>
           {/each}
         </ul>
+        {#if offered.some((d) => !!d.plan && offered.filter((o) => o.plan === d.plan).length > 1)}
+          <p class="note">{t('“Fetch plan” fetches all documents of that plan together (drawing and written part).')}</p>
+        {/if}
       {/if}
       {#if !ro && documentsChecked && !documents.length && !files.length}
         <p class="note manual"><Icon name="upload" size={14} /> {t('No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.')}</p>

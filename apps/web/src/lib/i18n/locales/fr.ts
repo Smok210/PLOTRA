@@ -3888,6 +3888,7 @@ const dict: Record<string, string> = {
   "{zone}: values not yet confirmed against the plan": "{zone} : valeurs pas encore confirmées par rapport au plan",
   "Enter the date the request was received in the zoning record to see the deadline.": "Saisissez dans la fiche du plan la date de réception de la demande pour voir le délai.",
   "Open zoning record": "Ouvrir la fiche du plan",
+  "“Fetch plan” fetches all documents of that plan together (drawing and written part).": "« Récupérer le plan » récupère ensemble tous les documents de ce plan (plan graphique et partie écrite).",
   "{plan} – enter provisions": "{plan} – saisir les prescriptions",
   "Zoning plan at this point": "Plan d’urbanisme à cet endroit",
   "Asking the authority’s services …": "Interrogation des services des autorités …",
