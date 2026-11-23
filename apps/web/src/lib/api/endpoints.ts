@@ -343,6 +343,8 @@ export const miscApi = {
   layerLegends: (layerIds: string[]) => http.get<AnyObj[]>('/mapbox/layer-legend', { query: { layerIds: layerIds.join(',') }, timeout: TIMEOUT.long }),
   layerPreviews: (projectId: string) => http.get<AnyObj[]>(`/project-layer/previews/${projectId}`, { timeout: TIMEOUT.long }),
   reorderLayers: (body: { projectId: string; orderedIds: string[] }) => http.post(`/project-layer/reorder`, body),
+  /** Kartenbild einer Projektebene für einen größeren Ausschnitt (bbox EPSG:3857) – Standort-Plan, Ansicht „Schichten“ */
+  layerArea: (id: string, bbox: number[]) => http.get<Blob>(`/project-layer/${id}/area?bbox=${bbox.map((v) => v.toFixed(1)).join(',')}`, { responseType: 'blob', timeout: TIMEOUT.long }),
   layerState: (id: string, body: { isVisible?: boolean; opacity?: number }) => http.post(`/project-layer/${id}/state`, body),
   upload: (file: File, projectId: string) => {
     const fd = new FormData();

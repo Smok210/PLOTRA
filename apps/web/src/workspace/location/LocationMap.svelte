@@ -184,6 +184,8 @@
     };
   });
   const planningRasters = $derived(view === 'layers' && !siteMap.sharedView ? siteMapContext.planningFor(siteMap.projectId, m?.base.origin) : []);
+  /** Zeichen der Planebenen, je Farbe einmal (zwei Dresdner Ebenen teilen sich Rot und Blau – die erste Ebene benennt sie) */
+  const planningLegend = $derived([...planningRasters.flatMap((r) => r.legend ?? []).reduce((m, c) => (m.has(c.color.toLowerCase()) ? m : m.set(c.color.toLowerCase(), c)), new Map<string, { color: string; label: string }>()).values()].slice(0, 5));
   $effect(() => {
     if (!m || view !== 'layers' || mapProp !== undefined) return;
     if (sheets.includes('ground') && !m.base.contours.length) siteMapContext.ensureTerrain(m.base.origin);
@@ -761,7 +763,8 @@
 
   {#if controls && m && !busy}
     <MapLegend {view} {mode} {uid} targets={groups.length > 0} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
-      planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34')}
+      planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34') && !planningRasters.length}
+      planLegend={sheets.includes('planning') ? planningLegend : []}
       bind:open={() => legendShown, (v) => (legendOpen = v)}
       bind:width={legendW}
       bind:height={legendH}
