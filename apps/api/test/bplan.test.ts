@@ -374,44 +374,123 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(allowedPlanUrl('https://wapps.essen.de/Anderes?dateiname=a.pdf')).toBe(false);
   });
 
-  it('Dresden: Plan in Kraft aus dem WFS, Planblätter von der Detailseite – ohne Begründung und Amtsblatt', async () => {
+  it('Dresden: Bebauungs- und Vorhabenpläne aus zwei Ebenen, Planblätter und Satzungstext – ohne Begründung und Amtsblatt', async () => {
     const asked: string[] = [];
+    const link = (id: number, file: string) => `<a href='https://stadtplan.dresden.de/getimage/image.ashx?id=${id}&amp;k=1D4DC23B9763097B2F5D7D81A9E55F7D' target='_blank'>${file} </a>`;
     const fake = (async (url: string) => {
       asked.push(url);
-      if (url.includes('kommisdd.dresden.de'))
+      if (url.includes('TypeNames=cls:L354'))
         return new Response(
-          `<wfs:FeatureCollection><wfs:member><cls:L354 gml:id="a"><cls:schluessel>3038</cls:schluessel><cls:name1>Dresden-Seidnitz/Tolkewitz</cls:name1><cls:name2>Kipsdorfer Straße</cls:name2><cls:plan_stand>In Kraft getreten</cls:plan_stand><cls:ab_dat>2025-07-03T00:00:00</cls:ab_dat></cls:L354></wfs:member>
-           <wfs:member><cls:L354 gml:id="b"><cls:schluessel>3052</cls:schluessel><cls:name1>Altstadt II Nr. 33</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand></cls:L354></wfs:member></wfs:FeatureCollection>`,
+          `<wfs:FeatureCollection><wfs:member><cls:L354 gml:id="b"><cls:schluessel>3052</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>Altstadt II Nr. 33</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand><cls:ab_dat>2026-01-05T00:00:00</cls:ab_dat></cls:L354></wfs:member>
+           <wfs:member><cls:L354 gml:id="a"><cls:schluessel>3038</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>Dresden-Seidnitz/Tolkewitz</cls:name1><cls:name2>Kipsdorfer Straße</cls:name2><cls:plan_stand>In Kraft getreten</cls:plan_stand><cls:ab_dat>2025-07-03T00:00:00</cls:ab_dat></cls:L354></wfs:member></wfs:FeatureCollection>`,
         );
-      return new Response(
-        `Downloads: <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230800&k=76048A177DDD10460BF8BAD260E72DCF' target='_blank'>3038_0_Amtsbl.pdf </a>
-         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230798&k=6C8ACC97405E02784303A012511259C0' target='_blank'>3038_0_Begr.pdf </a>
-         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230799&amp;k=1D4DC23B9763097B2F5D7D81A9E55F7D' target='_blank'>3038_0_Bl1.pdf </a>
-         <a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2230801&k=084B8C9CA250F4A0387044147960DA14' target='_blank'>3038_0_Bl02.pdf </a>`,
-      );
+      if (url.includes('TypeNames=cls:L575')) return new Response(`<wfs:FeatureCollection><wfs:member><cls:L575 gml:id="c"><cls:schluessel>501</cls:schluessel><cls:verf_art>VE-Plan</cls:verf_art><cls:name1>Dresden-Altstadt I</cls:name1><cls:name2>World-Trade-Center</cls:name2><cls:plan_stand>In Kraft getreten</cls:plan_stand><cls:ab_dat>1993-01-08T00:00:00</cls:ab_dat></cls:L575></wfs:member></wfs:FeatureCollection>`);
+      if (url.includes('id=3038&')) return new Response(`Downloads: ${link(1, '3038_0_Amtsbl.pdf')}${link(2, '3038_0_Begr.pdf')}${link(3, '3038_0_Bl1.pdf')}${link(4, '3038_0_Bl02.pdf')}${link(5, '3038_0_Bl2_Schnitte.pdf')}${link(6, '3038_0_Bl3.jpg')}`);
+      if (url.includes('id=501&')) return new Response(`Downloads: ${link(7, '501_0.pdf')}${link(8, '501_0_Amtsbl.pdf')}${link(9, '501_0_Satzungstext.pdf')}${link(10, '501_0_zus_Erkl.pdf')}`);
+      return new Response('Downloads: Es stehen keine Downloads zur Verfügung.');
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([13.8, 51.03], fake);
-    expect(asked).toHaveLength(2); // der Plan im Verfahren wird nicht nachgeschlagen
     expect(asked[0]).toContain('EPSG::25833');
-    expect(asked[1]).toContain('detail_planen.aspx?id=3038&');
-    expect(docs.map((d) => [d.id, d.name, d.date, d.url])).toEqual([
-      ['dd:3038:1', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 1', '03.07.2025', 'https://stadtplan.dresden.de/getimage/image.ashx?id=2230799&k=1D4DC23B9763097B2F5D7D81A9E55F7D'],
-      ['dd:3038:2', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 2', '03.07.2025', 'https://stadtplan.dresden.de/getimage/image.ashx?id=2230801&k=084B8C9CA250F4A0387044147960DA14'],
+    // Pläne in Kraft zuerst, der Plan im Verfahren zuletzt; jede Ebene mit ihrer Kennung im Themenstadtplan
+    expect(asked.slice(2).map((u) => /id=([\w.]+)&.*CARDOMAP_L_ID=(L\d+)/.exec(u)!.slice(1).join(' '))).toEqual(['3038 L1535', '501 L1544', '3052 L1535']);
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date])).toEqual([
+      ['dd:3038:1', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 1', 'drawing', '03.07.2025'],
+      ['dd:3038:2', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 2', 'drawing', '03.07.2025'],
+      ['dd:3038:2-5', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 2 Schnitte', 'drawing', '03.07.2025'],
+      ['dd:501:plan', 'Dresden-Altstadt I – World-Trade-Center (VE-Plan 501) – Plan', 'drawing', '08.01.1993'],
+      ['dd:501:text', 'Dresden-Altstadt I – World-Trade-Center (VE-Plan 501) – Satzungstext', 'text', '08.01.1993'],
     ]);
+    expect(docs[0].url).toBe('https://stadtplan.dresden.de/getimage/image.ashx?id=3&k=1D4DC23B9763097B2F5D7D81A9E55F7D');
     expect(allowedPlanUrl(docs[0].url)).toBe(true);
     expect(allowedPlanUrl('https://stadtplan.dresden.de/getimage/image.ashx?id=1&k=zz')).toBe(false);
     expect(allowedPlanUrl('https://stadtplan.dresden.de/content.aspx?id=1&k=76048A177DDD10460BF8BAD260E72DCF')).toBe(false);
   });
 
-  it('Hessen: die Lage wird nachgerechnet, Pläne mit Nutzungsvorbehalt fallen weg', async () => {
+  it('Dresden: ein Plan im Verfahren wird angeboten, sobald die Stadt Unterlagen einstellt – als solcher bezeichnet, ohne Datum', async () => {
+    const fake = (async (url: string) => {
+      if (url.includes('TypeNames=cls:L354')) return new Response(`<cls:L354 gml:id="b"><cls:schluessel>3052</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>Altstadt II Nr. 33</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand><cls:ab_dat>2026-01-05T00:00:00</cls:ab_dat></cls:L354>`);
+      if (url.includes('kommisdd')) return new Response('<wfs:FeatureCollection/>');
+      return new Response(`<a href='https://stadtplan.dresden.de/getimage/image.ashx?id=11&k=1D4DC23B9763097B2F5D7D81A9E55F7D'>3052_0_Bl1.pdf</a>`);
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([13.8, 51.03], fake);
+    expect(docs.map((d) => [d.id, d.name, d.date])).toEqual([['dd:3052:1', 'Altstadt II Nr. 33 (3052, im Verfahren: Öffentliche Auslegung) – Blatt 1', undefined]]);
+  });
+
+  it('Hessen: die Lage wird nachgerechnet; der Nutzungshinweis des Landkreises steht in der Lizenzzeile', async () => {
     const square = (x: number, y: number) => ({ type: 'MultiPolygon', coordinates: [[[[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]]] });
     const f = (id: string, NAME: string, geometry: unknown, more: Record<string, string> = {}) => ({ id, geometry, properties: { TYP: 'Bebauungsplan', NAME, GEMEINDE: 'Hanau', RECHTSKR: '1988-10-19', PLAN_GES: `https://www.hanau.de/${id}.pdf`, ...more } });
     const fake = (async (url: string) => {
       expect(url).toContain('org.59.');
-      return new Response(JSON.stringify({ features: [f('PLANUNG_64', '73 - Innenstadt', square(8.91, 50.13), { PLANTEXT: 'https://www.hanau.de/t64.pdf' }), f('PLANUNG_9', 'Woanders', square(8.95, 50.15)), f('PLANUNG_7', 'Vorbehalt', square(8.91, 50.13), { NUTZUNGSR: 'nur für nicht kommerzielle Zwecke' }), f('PLANUNG_5', 'Satzung', square(8.91, 50.13), { TYP: 'Weitere Satzung' })] }));
+      return new Response(JSON.stringify({ features: [f('PLANUNG_64', '73 - Innenstadt', square(8.91, 50.13), { PLANTEXT: 'https://www.hanau.de/t64.pdf' }), f('PLANUNG_9', 'Woanders', square(8.95, 50.15)), f('PLANUNG_7', 'Vorbehalt', square(8.91, 50.13), { NUTZUNGSR: 'nur für nicht kommerzielle Zwecke', PLANTEXT: 'https://www.hanau.de/bas_kein_Hyperlink_vorhanden.pdf' }), f('PLANUNG_5', 'Satzung', square(8.91, 50.13), { TYP: 'Weitere Satzung' })] }));
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([8.917, 50.133], fake);
-    expect(docs.map((d) => [d.id, d.part, d.date])).toEqual([['he:59:PLANUNG_64:plan', 'drawing', '19.10.1988'], ['he:59:PLANUNG_64:text', 'text', '19.10.1988']]);
+    expect(docs.map((d) => [d.id, d.part, d.date])).toEqual([['he:59:PLANUNG_64:plan', 'drawing', '19.10.1988'], ['he:59:PLANUNG_64:text', 'text', '19.10.1988'], ['he:59:PLANUNG_7:plan', 'drawing', '19.10.1988']]);
+    expect(docs[0].license).toContain('Namensnennung');
+    expect(docs[2].license).toContain('nicht kommerziell');
+  });
+
+  it('Stuttgart: jüngste Pläne zuerst, stadtweite Satzungen nach hinten', async () => {
+    const row = (BPLAN_ID: string, NAME: string, JAHR: string, more: Record<string, string> = {}) => ({ properties: { BPLAN_ID, NAME, JAHR, AUSFERTIGUNG_URL: `https://geodienste.komm.one/store/attachments/buckets/org/152/${BPLAN_ID}/raw/ausfertigung.pdf`, ...more } });
+    const fake = (async (url: string) => {
+      expect(decodeURIComponent(url)).toContain('POINT(9.1722 48.774)');
+      return new Response(JSON.stringify({ features: [row('1964_048', 'Sophienstraße 40', '1964'), row('2023_002', 'Kfz-Stellplatzsatzung', '2023'), row('2001_011', 'Rotebühlplatz', '2001', { TEXT_URL: 'https://geodienste.komm.one/store/x/raw/text.pdf' }), row('böse/id', 'x', '2020')] }));
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([9.1722, 48.774], fake);
+    expect(docs.map((d) => [d.id, d.kind])).toEqual([['s:2001_011:plan', 'bplan'], ['s:2001_011:text', 'bplan'], ['s:1964_048:plan', 'bplan'], ['s:2023_002:plan', 'older']]);
+    expect(docs[0].license).toContain('Vorbehalt');
+  });
+
+  it('Leipzig und Braunschweig: nur der Dateiname kommt aus dem Dienst, der Ordner steht fest', async () => {
+    const leipzig = (async () => new Response(JSON.stringify({ features: [{ attributes: { objectid: 1108, bplan_nr: '392', bez_bplan: 'Wilhelm-Leuschner-Platz', link_pdf: 'BP_392.pdf', veroeff: 'BP_392_Begruendung.pdf' } }, { attributes: { objectid: 2, bplan_nr: '45.6', bez_bplan: 'x', link_pdf: '../../etc/BP.pdf' } }, { attributes: { objectid: 3, bplan_nr: '7', bez_bplan: 'ohne', link_pdf: null } }] }))) as unknown as typeof fetch;
+    expect((await planDocumentsAt([12.3761, 51.3347], leipzig)).map((d) => [d.id, d.url])).toEqual([['l:392:1108', 'https://geodaten.leipzig.de/public/projekte/bebauungsplaene/pdf/BP_392.pdf']]);
+    const bs = (async () => new Response(JSON.stringify({ features: [{ attributes: { BPLAN_NAME: 'IN220', DOKUMENT9: '_10/in220_a_10_2.pdf', DOKUMENT10: '_21/in220_VE_2.pdf', DOKUMENT12: '_DV/DV-IN220.pdf' } }, { attributes: { BPLAN_NAME: 'ME68', DOKUMENT9: '../x.pdf' } }] }))) as unknown as typeof fetch;
+    expect((await planDocumentsAt([10.527, 52.264], bs)).map((d) => [d.id, d.url])).toEqual([
+      ['bs:IN220:plan', 'https://geoportal.braunschweig.de/GIS_Docs/BPlankataster/_10/in220_a_10_2.pdf'],
+      ['bs:IN220:ve', 'https://geoportal.braunschweig.de/GIS_Docs/BPlankataster/_21/in220_VE_2.pdf'],
+    ]);
+  });
+
+  it('Regensburg: Dateiliste und Ordner aus dem Skript der Kartenantwort', async () => {
+    const page = (folder: string) => `<h1>Bebauungsplan</h1><script>let plaene = "231 - Begründung.pdf;231 - Legende.pdf;231 - Plan (mit Unterschrift).pdf;231 - Satzung.pdf;231 - Verfahrensvermerke.pdf;231 - Notiz.txt"
+      let filePath = "${folder}" +  "231/Dokumente/Rechtskraft/";</script><table><tr><th>Nummer:</th>\n<td>231</td></tr><tr><th>Planname:</th><td colspan="3">Burgweinting Nordwest I</td></tr><tr><th>Inkraftgetreten am:</th>\n<td colspan="3">07.01.2003</td></tr></table>`;
+    const fake = (folder: string) => (async () => new Response(page(folder))) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([12.1354, 48.992], fake('https://mapservice.regensburg.de/daten/bebauungsplaene/'));
+    expect(docs.map((d) => [d.id, d.part, d.date, d.url])).toEqual([
+      ['r:231:plan', 'drawing', '07.01.2003', 'https://mapservice.regensburg.de/daten/bebauungsplaene/231/Dokumente/Rechtskraft/231%20-%20Plan%20(mit%20Unterschrift).pdf'],
+      ['r:231:text', 'text', '07.01.2003', 'https://mapservice.regensburg.de/daten/bebauungsplaene/231/Dokumente/Rechtskraft/231%20-%20Satzung.pdf'],
+    ]);
+    expect(await planDocumentsAt([12.1354, 48.992], fake('https://example.org/'))).toEqual([]);
+  });
+
+  it('Bremen: Planzeichnung aus dem Dienst, sonst das feste Muster des Bauleitplan-Portals', async () => {
+    const ref = (typ: string, url: string) => `<xplan:externeReferenz><xplan:XP_SpezExterneReferenz><xplan:referenzURL>${url}</xplan:referenzURL><xplan:typ>${typ}</xplan:typ></xplan:XP_SpezExterneReferenz></xplan:externeReferenz>`;
+    const fake = (async (url: string) => {
+      if (!url.includes('/wfs52?')) return new Response('<wfs:FeatureCollection/>');
+      expect(url).toContain('BBOX=53.0790');
+      return new Response(
+        `<xplan:BP_Plan gml:id="XPLAN_BP_PLAN_a1"><xplan:name>Bebauungsplan 588</xplan:name><xplan:rechtsstand>4000</xplan:rechtsstand><xplan:inkrafttretensDatum>1966-02-04</xplan:inkrafttretensDatum>${ref('1010', 'https://hb.xplanboxcloud.dataport.de/d/21/begr_00588.pdf')}${ref('1030', 'https://hb.xplanboxcloud.dataport.de/d/21/bp_00588.pdf')}</xplan:BP_Plan>
+         <xplan:BP_Plan gml:id="XPLAN_BP_PLAN_b2"><xplan:name>Bebauungsplan 2325</xplan:name><xplan:rechtsstand>4000</xplan:rechtsstand><xplan:inkrafttretensDatum>2007-07-20</xplan:inkrafttretensDatum>${ref('9999', 'https://www.bauleitplan.bremen.de/bplan.php?BP_NR=2325')}</xplan:BP_Plan>
+         <xplan:BP_Plan gml:id="XPLAN_BP_PLAN_c3"><xplan:name>Bebauungsplan 9000</xplan:name><xplan:rechtsstand>2400</xplan:rechtsstand>${ref('1030', 'https://hb.xplanboxcloud.dataport.de/d/1/bp_09000.pdf')}</xplan:BP_Plan>`,
+      );
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([8.8141, 53.0791], fake);
+    expect(docs.map((d) => [d.id, d.date, d.url])).toEqual([
+      ['hb:XPLAN_BP_PLAN_b2', '20.07.2007', 'https://www.bauleitplan.bremen.de/bplan/bp_02325.pdf'],
+      ['hb:XPLAN_BP_PLAN_a1', '04.02.1966', 'https://hb.xplanboxcloud.dataport.de/d/21/bp_00588.pdf'],
+    ]);
+  });
+
+  it('Saarland: Kartenabfrage als Text in Latin-1, Adressen auf https gehoben', async () => {
+    const text = `GetFeatureInfo results:\n\nLayer 'Umringe_Merzig'\n  Feature 1154: \n    gid = '1154'\n    typ = 'BPlan'\n    name = 'Gewerbegebiet Süd'\n    nummer = '10042113_081_0_'\n    stadt = 'Kreisstadt Merzig'\n    rechtsst = '4000'\n    dat_ink = '2016-03-09'\n    plan_pdf = 'http://geoportal.saarland.de/bplan/Merzig/p.pdf'\n    textte_pdf = 'http://geoportal.saarland.de/bplan/Merzig/t.pdf'\n    begrue_pdf = ''\n  Feature 7: \n    gid = '7'\n    typ = 'FNP'\n    name = 'Flächennutzungsplan'\n    plan_pdf = 'http://geoportal.saarland.de/fnp.pdf'\n`;
+    const fake = (async (url: string) => {
+      expect(url).toContain('SRS=EPSG:25832');
+      return new Response(Buffer.from(text, 'latin1'));
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([6.64, 49.445], fake);
+    expect(docs.map((d) => [d.id, d.name, d.part, d.date, d.url])).toEqual([
+      ['sl:10042113_081_0_:plan', 'Kreisstadt Merzig – Gewerbegebiet Süd – Planteil', 'drawing', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/p.pdf'],
+      ['sl:10042113_081_0_:text', 'Kreisstadt Merzig – Gewerbegebiet Süd – Text', 'text', '09.03.2016', 'https://geoportal.saarland.de/bplan/Merzig/t.pdf'],
+    ]);
   });
 
   it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {
