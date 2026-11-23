@@ -581,8 +581,8 @@
       <label class="facade-first">
         <span>{t('Facade')}</span>
         <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
-          <option value="site">{t('Suited to the location')}</option>
           <option value="none">{t('White model')}</option>
+          <option value="site">{t('Suited to the location')}</option>
           {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
         </select>
       </label>

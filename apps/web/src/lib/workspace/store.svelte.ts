@@ -178,9 +178,9 @@ export class WorkspaceStore {
   facadeDaylightMarks = $state(false);
   /**
    * Erscheinungsbild beim ersten Generieren (Dok. 76 §21): 'site' = Stil passend zum Ort, 'none' = weißes Modell, sonst eine
-   * Stilkennung. Gilt nur, solange noch kein Gebäude eine Gestaltung hat; danach übernehmen neue Gebäude die vorhandene.
+   * Stilkennung. Vorgabe weiß (Entscheidung des Nutzers 23.11.). Gilt nur, solange noch kein Gebäude eine Gestaltung hat; danach übernehmen neue Gebäude die vorhandene.
    */
-  facadeOnGenerate = $state<string>(storage.get<string>('facadeOnGenerate', 'site'));
+  facadeOnGenerate = $state<string>(storage.get<string>('facadeOnGenerate', 'none'));
   setFacadeOnGenerate(v: string) {
     this.facadeOnGenerate = v;
     storage.set('facadeOnGenerate', v);
