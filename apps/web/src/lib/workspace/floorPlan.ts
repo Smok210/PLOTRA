@@ -34,6 +34,8 @@ export interface FloorPlan {
   floor: number;
   units: PlanUnit[];
   cores: Ring[];
+  /** Abschnitt je Kern (parallel zu cores); fehlt beim Windmühlen-Punkthaus */
+  coreBlocks?: number[];
   /** Laubengang (Galerie) des Geschosses – Erschließungsfläche, keine Wohnung */
   galleries?: Ring[];
   outline: Ring[];
@@ -143,12 +145,27 @@ function pinwheelFloor(b: BuildingObject, floor: number): FloorPlan | null {
   return { floors: floors.length, floor, units, cores: [ring(fan.core)], outline, bounds: { minX, minY, maxX, maxY } };
 }
 
-export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null {
+/** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
+export const DIVISION_MESH_TYPES = new Set(['apartment', 'commercial', 'staircase']);
+
+/**
+ * `division`: Wohnungs- und Kernvolumen der Teilung je Abschnitt, bevor ein Grundriss sie ersetzt hat (store.divisionMeshes). Für
+ * Abschnitte mit übernommenem Grundriss (floorplanKey) zeichnet der Plan dann die Teilung statt der Grundriss-Wohnungen – während
+ * der Berechnung sollen alle Abschnitte gleich aussehen: übernommene Wohnungen sind Innenflächen, zwischen ihnen stünden sonst
+ * Außen- und Trennwände, und der Kern der Teilung passte nicht zu ihnen (Nutzer 23.11.2026).
+ */
+export function extractFloor(b: BuildingObject, floor: number, division?: ReadonlyMap<number, readonly unknown[]> | null): FloorPlan | null {
   if (pinwheelFan(b)) return pinwheelFloor(b, floor);
   if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
-  const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
+  const blocks = b.detailing.blocks;
+  const swap = new Set([...(division?.keys() ?? [])].filter((k) => !!blocks?.[k]?.floorplanKey));
+  const all = swap.size
+    ? [...(b.detailing.meshDatas as MD[]).filter((m) => !(swap.has(m.properties.blockIndex) && DIVISION_MESH_TYPES.has(m.properties.type))), ...[...swap].flatMap((k) => division!.get(k) as MD[])]
+    : (b.detailing.meshDatas as MD[]);
+  const md = all.filter((m) => m.mesh?.positions?.length);
   const units: PlanUnit[] = [];
   const cores: Ring[] = [];
+  const coreBlocks: number[] = [];
   const galleries: Ring[] = [];
   const outline: Ring[] = [];
   const blockTris: P[][] = [];
@@ -158,11 +175,13 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
       const ring = rings[0];
-      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' && !b.detailing.blocks?.[p.blockIndex]?.floorplanKey ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' && (swap.has(p.blockIndex) || !b.detailing.blocks?.[p.blockIndex]?.floorplanKey) ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
     } else if (p.type === 'gallery' && p.floorIndex === floor) {
       galleries.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'staircase') {
-      cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+      const rs = boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
+      cores.push(...rs);
+      coreBlocks.push(...rs.map(() => p.blockIndex));
     } else if (p.type === 'block-volume') {
       blockTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
     }
@@ -178,7 +197,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------

@@ -40,6 +40,8 @@ const stub: FloorplanModule = {
   blockToGenInputs: (g, settings) => {
     lastSettings = settings as Record<string, unknown>;
     const geom = g as unknown as Geom;
+    // Ecke teilen (letzte Stufe): beide Arme zu kurz für ein eigenes Teilstück
+    if ((settings as { splitCorners?: string }).splitCorners === 'all' && geom.centerline.length >= 3) return { ok: false, reason_de: 'Teilstücke zu kurz' };
     const noise = !!geom.skew && (settings as { skewNoise?: boolean }).skewNoise !== false;
     const input: In = { x: geom.centerline[0]!.x, t: geom.teilung?.id ?? '-', noise, ...(geom.sideSun ? { sun: true } : {}) };
     return { ok: true, split: false, skewed: !!geom.skew, ...(noise ? { quietRetry: true } : {}), parts: [{ input, frame: { dx: input.x } }] };
@@ -163,6 +165,24 @@ describe('Rückfallkette Lärmseite → Ersatzteilung', () => {
     expect(calls).toEqual(['T0', 'T1']);
     expect(job.blocks[0].status).toBe('done');
     expect(job.blocks[0].plan.variants).toEqual([]);
+  });
+
+  // 23.11.2026, Eckabschnitt mit neun Geschossen (Hochhaus): der Generator lehnt mit Hinweis ab, die letzte Stufe „Ecke teilen“ lässt
+  // sich nicht anlegen (Arme unter 6 m) – der Hinweis des Generators bleibt, nicht „Teilstücke zu kurz“
+  it('Ecke ohne Grundriss, Teilen nicht möglich: der Hinweis des Generators bleibt stehen', async () => {
+    calls = [];
+    okKeys = new Set();
+    const b = building('q5e', 450, false, false);
+    b.detailing.blocks[0]!.centerline = [{ x: 450, y: 0 }, { x: 461, y: 0 }, { x: 461, y: 11 }];
+    const { job } = await run(b);
+    expect(calls).toEqual(['T0']);
+    expect(job.blocks[0].status).toBe('done');
+    expect(job.blocks[0].reason).toBeNull();
+    expect(job.blocks[0].plan.notice_de).toMatch(/^kein Grundriss/);
+    // zweiter Auftrag aus dem Cache: derselbe Stand
+    const again = await run(b);
+    expect(again.first.blocks[0].status).toBe('cached');
+    expect(again.first.blocks[0].plan.notice_de).toMatch(/^kein Grundriss/);
   });
 
   // Zusammenführung mit dem Zweig Laubengang (15.11.2026): ein Plan ohne regelkonforme Variante führt zur nächsten Ersatzteilung

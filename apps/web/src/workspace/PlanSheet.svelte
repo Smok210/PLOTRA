@@ -72,7 +72,8 @@
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
-  const fp = $derived(building ? extractFloor(building, plan.floor) : null);
+  // während der Berechnung zeigen Abschnitte mit übernommenem Grundriss wieder ihre Teilung (sonst nur dort Wände, Kern passt nicht)
+  const fp = $derived(building ? extractFloor(building, plan.floor, detailedPlans.running(building.id) ? ws.divisionMeshes.get(building.id) : null) : null);
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
   // Übersicht aller Häuser (Nutzer 11.11.2026: mit drei Baukörpern irritiert ein einzelnes Haus) – genordet, in der
   // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
@@ -88,8 +89,8 @@
       const r = rotationToRad(b.transformation.rotation);
       const c = Math.cos(r), sn = Math.sin(r);
       const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
-      const hf = extractFloor(b, f);
       const busy = detailedPlans.running(b.id);
+      const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : effectivePlans(b);
       return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
     });
@@ -954,10 +955,8 @@
     // Abschnitte mit Grundriss ohne Umriss-Unterlage (sonst schiene sie durch Tür- und Fensteröffnungen)
     return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
   });
-  const progress = $derived(fpJob?.progress ?? null);
   /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“), gebäude-lokal wie der Umriss */
   const envBands = $derived(building ? facadeBands(building, environmentData.of(building), environmentData.bandMode, 0.9) : []);
-  const fmtInt = (n: number) => formatNumber(n, 0);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
   const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
@@ -984,6 +983,52 @@
   /** Grundfläche einer Wohnung exakt wie im 3D-Modell (Dreiecke der Unterseite, ein Pfad) */
   const tp = (tris: [number, number][][]) => tris.map((tr) => d(tr)).join(' ');
   const rp = (rings: Ring[]) => rings.map((r) => d(r)).join(' ');
+  /**
+   * Rechen-Animation (Nutzer 23.11.2026: „soll nach Rechnen aussehen, nicht den Grundriss überblenden“): in jeder Wohnung, deren
+   * Abschnitt noch keinen Zwischenstand hat, ziehen sich nacheinander Probewände längs und quer zur Wohnung, halten kurz und
+   * verblassen – wie ein Löser, der Teilungen ausprobiert. Lage je Wohnung fest (aus dem Schlüssel), Takt versetzt.
+   */
+  const trials = $derived.by(() => {
+    if (!calculating || !fp) return new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
+    const hash = (str: string, i: number) => {
+      let h = 2166136261 ^ i;
+      for (let k = 0; k < str.length; k++) h = Math.imul(h ^ str.charCodeAt(k), 16777619);
+      return ((h >>> 0) % 1000) / 1000;
+    };
+    const out = new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
+    zoned.forEach(({ u }, ui) => {
+      const r = u.ring;
+      if (r.length < 3) return;
+      // Richtung der Wohnung: längste Kante
+      let ex = 1, ey = 0, best = 0;
+      for (let i = 0; i < r.length; i++) {
+        const [ax, ay] = r[i]!, [bx, by] = r[(i + 1) % r.length]!;
+        const l = Math.hypot(bx - ax, by - ay);
+        if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; }
+      }
+      const nx = -ey, ny = ex;
+      let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+      for (const [x, y] of r) {
+        const pe = x * ex + y * ey, pn = x * nx + y * ny;
+        e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn);
+      }
+      const lines: { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[] = [];
+      for (let i = 0; i < 5; i++) {
+        const f = 0.22 + 0.56 * hash(u.key, i);
+        const across = i % 2 === 0;
+        // quer: Linie bei e = const über die ganze Tiefe; längs: bei n = const über die ganze Länge (Clip schneidet auf die Wohnung)
+        const [pa, pb] = across
+          ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]]
+          : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
+        const A = rot(pa[0]! * ex + pa[1]! * nx, pa[0]! * ey + pa[1]! * ny);
+        const B = rot(pb[0]! * ex + pb[1]! * nx, pb[0]! * ey + pb[1]! * ny);
+        lines.push({ x1: A[0], y1: A[1], x2: B[0], y2: B[1], len: Math.hypot(B[0] - A[0], B[1] - A[1]), delay: ((ui * 0.37 + i * 0.62) % 3.1) });
+      }
+      out.set(u.key, lines);
+    });
+    return out;
+  });
+  const clipId = `plan-clip-${Math.random().toString(36).slice(2, 8)}`;
   const centroid = (r: Ring): [number, number] => {
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i < r.length; i++) {
@@ -1877,7 +1922,7 @@
         <span class="floor">{floorLabel(plan.floor)}</span>
         <span class="mode mode-{mode}" class:busy={calculating}>
           {#if calculating}<span class="pulse" aria-hidden="true"></span>{/if}
-          {mode === 'final' ? t('Floor plan') : mode === 'interim' ? t('Interim result') : t('Preview: unit outlines')}
+          {calculating ? (fpJob?.status === 'queued' ? t('Waiting for a free calculation slot …') : t('Calculating floor plans …')) : mode === 'final' ? t('Floor plan') : t('Preview: unit outlines')}
         </span>
       {/if}
       <span class="spacer"></span>
@@ -1995,10 +2040,20 @@
                   {/if}
                 {/if}
               {/each}
-            {:else if !detailed.length}
+            {:else}
+              <!-- auch neben fertigen Grundrissen: Abschnitte ohne Grundriss zeigen weiter Typ und Fläche (Nutzer 23.11.2026) -->
               {@const c = rot(...labelPoint(u.ring))}
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332d" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706a">{formatNumber(u.nia, 0)} m²</text>
+            {/if}
+            {#if trials.get(u.key)}
+              {@const cid = `${clipId}-${u.key.replace(/[^0-9a-z]/gi, '-')}`}
+              <clipPath id={cid}><path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} /></clipPath>
+              <g class="trial" clip-path="url(#{cid})" pointer-events="none" aria-hidden="true">
+                {#each trials.get(u.key)! as ln, k (k)}
+                  <line x1={ln.x1} y1={ln.y1} x2={ln.x2} y2={ln.y2} stroke-width={px * 1.6} style:--len={ln.len} style:animation-delay="{ln.delay.toFixed(2)}s" />
+                {/each}
+              </g>
             {/if}
             <path d={rp(u.rings)} fill="none" stroke="#16332d" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
             <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="transparent" stroke-width="1.4" vector-effect="non-scaling-stroke" />
@@ -2014,6 +2069,12 @@
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
+          <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
+          {#each fp.cores as r, i (i)}
+            {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
+              <path d={d(r)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            {/if}
+          {/each}
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
             <path d={d(r)} fill="#f2f6f3" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
@@ -2038,24 +2099,6 @@
           </g>
         {/if}
       </svg>
-      {#if calculating}
-        <div class="calc" role="status" aria-live="polite">
-          <div class="calc-row">
-            <span class="spinner" aria-hidden="true"></span>
-            <strong>{fpJob?.status === 'queued' ? t('Waiting for a free calculation slot …') : t('Calculating floor plans …')}</strong>
-            {#if progress?.elapsedMs}<span class="calc-time hk-num">{fmtInt(progress.elapsedMs / 1000)} s</span>{/if}
-          </div>
-          {#if progress}
-            <div class="calc-stats">
-              <span><span class="hk-num">{fmtInt(progress.checked ?? 0)}</span> {t('candidates checked')}</span>
-              <span><span class="hk-num">{fmtInt(progress.found ?? 0)}</span> {t('variants found')}</span>
-              <span><span class="hk-num">{progress.jobsDone}</span>/<span class="hk-num">{progress.jobsTotal}</span> {t('layouts explored')}</span>
-            </div>
-            <div class="calc-bar"><span style:width="{progress.jobsTotal ? Math.round((progress.jobsDone / progress.jobsTotal) * 100) : 0}%"></span></div>
-          {/if}
-          <p class="calc-hint">{mode === 'interim' ? t('Shown: the best variant so far. It can still change.') : t('The first variants appear here as soon as they are found.')}</p>
-        </div>
-      {/if}
       {#if editing && building && activeBlock !== null}
         <!-- Leiste und Befundliste übereinander gestapelt: eine zweizeilige Leiste schiebt die Liste nach unten -->
         <div class="edit-stack">
@@ -2272,6 +2315,8 @@
         {t('All houses of the design, north up. Click a house to open its floor plans.')}
       {:else if mode === 'interim'}
         {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
+      {:else if calculating}
+        {t('The first variants appear here as soon as they are found.')}
       {:else if detailed.length}
         {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
         {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
@@ -2351,86 +2396,27 @@
     0%, 100% { opacity: 0.35; transform: scale(0.8); }
     50% { opacity: 1; transform: scale(1.15); }
   }
-  /* während der Berechnung: Umrisse atmen, Zwischenstand leicht zurückgenommen */
-  svg.calculating :global(.unit) {
-    animation: breathe 2.4s ease-in-out infinite;
+  /* während der Berechnung: Probewände ziehen sich durch die Wohnungen (Rechen-Animation, kein Überblenden) */
+  .trial line {
+    stroke: var(--v-500);
+    stroke-linecap: round;
+    stroke-dasharray: var(--len) var(--len);
+    stroke-dashoffset: var(--len);
+    opacity: 0;
+    animation: trial 3.1s cubic-bezier(0.45, 0, 0.2, 1) infinite;
   }
-  @keyframes breathe {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.55; }
+  @keyframes trial {
+    0% { stroke-dashoffset: var(--len); opacity: 0.9; }
+    32% { stroke-dashoffset: 0; opacity: 0.9; }
+    55% { stroke-dashoffset: 0; opacity: 0.55; }
+    75%, 100% { stroke-dashoffset: 0; opacity: 0; }
   }
   .detailed-wrap.interim {
     opacity: 0.82;
   }
-  .calc {
-    position: absolute;
-    top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(440px, calc(100% - 32px));
-    padding: 12px 14px;
-    border-radius: var(--r-panel);
-    background: #fff;
-    box-shadow: var(--ui-float-shadow);
-    font-size: var(--fs-ui);
-    color: var(--tinte);
-    pointer-events: none;
-  }
-  .calc-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .calc-row strong {
-    font-weight: 600;
-  }
-  .calc-time {
-    margin-left: auto;
-    color: var(--tinte-2);
-  }
-  .spinner {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 2px solid var(--v-100);
-    border-top-color: var(--v-500);
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-  .calc-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    margin-top: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
-  }
-  .calc-stats .hk-num {
-    color: var(--tinte);
-  }
-  .calc-bar {
-    height: 4px;
-    margin-top: 8px;
-    border-radius: var(--r-balken);
-    background: var(--segment);
-    overflow: hidden;
-  }
-  .calc-bar span {
-    display: block;
-    height: 100%;
-    border-radius: var(--r-balken);
-    background: var(--v-500);
-    transition: width 500ms var(--kurve);
-  }
-  .calc-hint {
-    margin: 6px 0 0;
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
-  }
   @media (prefers-reduced-motion: reduce) {
-    .pulse, .spinner, svg.calculating :global(.unit) { animation: none; }
+    .pulse { animation: none; }
+    .trial line { animation: none; stroke-dashoffset: 0; opacity: 0.35; }
   }
   .sheet {
     position: absolute;
