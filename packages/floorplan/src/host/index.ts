@@ -235,7 +235,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 46 (Zweig wt/zerlegung, Dok. 69 §22) = Ecke dem Nachtraum bei flachen Polygonecken (Zwölfeck, Nutzerskizze): Wohnküche am Eingang,
  *    Abstellraum am Dielenende, Zimmer in der Ecke, Schlafen über dem Bad; Raumflächen gegen den echten Umriss, Lücken an der Ecke gefüllt.
  */
-const DTO_REVISION = 46;
+/* 47 (Zweig wt/hochhaus, Dok. 78 G2/G3) = Hochhaus mit Weg B: Hochhauskern K2-F2 (Vorräume, Feuerwehraufzug, zweiter Aufzug,
+ *    Schächte) im Mittelgang und im Punkthaus mit Flurring; Flurregeln HH-* gemessen.
+ */
+const DTO_REVISION = 47;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

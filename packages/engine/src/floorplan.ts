@@ -2272,7 +2272,10 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     // Typ nach Fläche: Nordwohnungen und Giebelwohnungen nach ihrer Fläche gestuft (einseitige Flurwohnungen bleiben 1 Zi)
     const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);
     const up = upgradeByArea(l.types, shr, 1.07);
-    return { l, types: l.types.map((t, i) => (t === 'Studio' ? t : up[i])) };
+    // Dok. 78 G3 (Messung 24.11.2026, 60 × 16 m): im Hochhaus bleibt die L-Wohnung um das Flurende an der Haustrennwand höchstens
+    // 3 Zi – ihr Endstück hat nur eine Fassade, ein viertes Zimmer bekam dort kein Fenster (LBO-FENSTER)
+    const cap = (t: UnitType, i: number): UnitType => (hochhaus && (l.tiles[i]?.length ?? 0) > 1 && UNIT_SIZES[t].nominal > UNIT_SIZES['2-bed'].nominal ? '2-bed' : t);
+    return { l, types: l.types.map((t, i) => (t === 'Studio' ? t : cap(up[i]!, i))) };
   };
   if (mgBlock) {
     const r = mgLayout(1);

@@ -112,7 +112,8 @@ export function makeGenInput(id: GoldenId, state: StateId = 'SN', funding: Fundi
     case 'G5-PH-22x22':
       return base(poly([[0, 0], [22000, 0], [22000, 22000], [0, 22000]]), 6, mix(['3Zi', 0.5], ['4Zi', 0.5]));
     case 'G6-IMPOSSIBLE':
-      return base(poly([[0, 0], [25000, 0], [25000, 19000], [0, 19000]]), 10, mix(['5Zi', 1.0]));
+      // Dok. 78 G3: Weg B (Sprinkler) ist gebaut – der Fall bleibt unlösbar mit dem gewünschten Weg A (ohne Sprinkler, Kern K1 = Paket G4)
+      return { ...base(poly([[0, 0], [25000, 0], [25000, 19000], [0, 19000]]), 10, mix(['5Zi', 1.0])), options: { fireRoute: 'A' } };
   }
 }
 

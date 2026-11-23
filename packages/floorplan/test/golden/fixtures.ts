@@ -174,7 +174,7 @@ function expectations(id: GoldenId): { expect: GoldenExpectations; extra: Golden
       };
     case 'G6-IMPOSSIBLE':
       return {
-        title_de: 'Unlösbar: 25 × 19 m, 10 Geschosse, nur 5-Zimmer-Wohnungen',
+        title_de: 'Unlösbar: 25 × 19 m, 10 Geschosse, nur 5-Zimmer-Wohnungen, Hochhaus mit Weg A (Kern noch nicht gebaut)',
         expect: { ...base, precheckOk: false, minVariants: 0, invariants: [], maxSelectedFallbackShare: 0 },
         extra: { precheck: { fatal: ['LBO-HOCHHAUS'], notes: ['A-14'] } },
       };
