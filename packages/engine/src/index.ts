@@ -9,6 +9,9 @@ export {
   createStreetNetwork,
   subdividePolygon,
   TOO_SMALL_MESSAGE,
+  HIGH_RISE_LEVEL,
+  topFloorLevel,
+  maxStoreysBelowHighRise,
 } from './generate.js';
 export { computeStatistics, buildingTotals } from './statistics.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';

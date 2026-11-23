@@ -4,6 +4,7 @@
   // Hausabschnitt: Auswahl gemeinsam mit dem Viewport (sectionFocus – zweiter Klick auf das Gebäude wählt den Abschnitt
   // unter dem Mauszeiger). Teilungsvarianten (Typengrundrisse) erst, wenn ein Abschnitt gewählt ist (vgl. Hektar/Forma).
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
+  import Callout from '../../components/ui/Callout.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Select from '../../components/ui/Select.svelte';
@@ -18,6 +19,9 @@
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
   import PlanThumb from '../PlanThumb.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { highRiseBlocks, HIGH_RISE_LIMIT } from '../../lib/workspace/highRise';
+  import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
+  import { highRiseLawOf, highRiseTier, tierHint } from '../../lib/workspace/highRiseLaw';
   import { divisionShapes, variantKey } from '../../lib/workspace/divisionPreview';
   import { commonFrame, orient, shapeBounds, mainAxisAngle, type ThumbShape } from '../../lib/workspace/planThumbs';
   import { blockPolygon, polylineToPolygon } from '../../lib/util/geo';
@@ -47,6 +51,18 @@
   const sel = $derived(section !== null ? blocks[section] : blocks[0]);
 
   const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
+  /** gewählter Abschnitt (ohne Auswahl: der höchste) über der Hochhausgrenze – dafür gibt es keine Grundrisse */
+  const highRise = $derived(highRiseBlocks(building).filter((h) => section === null || h.blockIndex === section).sort((a, b) => b.level - a.level)[0] ?? null);
+  /** was die Höhenstufe verlangt (Dok. 77, Stufe 1): Richtlinie des Landes, sonst die Muster-Richtlinie */
+  const highRiseNeeds = $derived.by(() => {
+    if (!highRise) return '';
+    const ov = detailedPlans.overrides.state;
+    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null));
+    const tier = highRiseTier(highRise.level, law);
+    if (!tier) return '';
+    const h = tierHint(tier, law);
+    return t(h.text, h.params);
+  });
   const floorHeight = $derived(
     sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3) : 3
   );
@@ -512,6 +528,9 @@
     <span class="lbl">{t('Floors')}</span>
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
+  {#if highRise}
+    <Callout level="warning">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA does not calculate floor plans for high-rises yet; with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+  {/if}
 
   {#if lineLength !== null}
     <div class="row-field">

@@ -501,11 +501,12 @@
       "level": "hard_override"
     },
     "hochhaus": {
-      "value": {"safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoStairwellsUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "deadEnd": 15, "fireLiftCoverage": 50, "fireLiftLobbyMinArea": 6.0, "fireLiftDoorToCorridorDoor": 3.0},
-      "ref": "SächsHHBauR (Anl. 9 VwVSächsBO) Nr. 4.1-4.3, 6.1, 6.2, 6.6.1, 8.3",
+      "value": {"tierHeights": [30, 60], "safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoStairwellsUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "maxDistance": 35, "deadEnd": 15, "stairDoorDistance": 3.0, "fireLiftCoverage": 50, "fireLiftLobbyMinArea": 6.0, "fireLiftDoorToCorridorDoor": 3.0, "fireLiftCar": [1.10, 2.10], "liftsPerStorey": 2, "sharedLobbyUpTo60m": true, "unitsAtLobbyWithSprinkler": 2, "cellMaxUnitArea": 200, "cellParapet": 1.0},
+      "ref": "SächsHHBauR vom 9. Mai 2019 (Anl. 9 VwVSächsBO; VwV TB A 2.2.2.7) Nr. 4.1.1, 4.1.2, 4.2.1-4.2.3, 4.2.8, 4.3.2, 4.3.3, 6.1.1, 6.1.3.1, 7.1.1, 8.1, 8.3, 8.4",
       "url": "https://www.revosax.sachsen.de/vorschrift/18180",
       "verified": true,
-      "level": "info"
+      "level": "info",
+      "note": "Am Wortlaut geprüft 23.11.2026 (Referenzarchiv, Fassung 2019; Dok. 77). tierHeights: Stufen über 22 bis 30 m, bis 60 m, darüber. cell*: Zellenbauweise ohne Sprinkler (Nr. 8.1). Noch nicht vom Generator benutzt (Dok. 77 Stufe 1: Bericht und Hinweis)."
     },
     "lawTexts": {
       "value": {
@@ -747,11 +748,12 @@
       "note": "WFB2023 verified at source; BayWP2027 values only partially verified (verified=false semantics for that block)"
     },
     "hochhaus": {
-      "value": {"safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoInteriorStairwellsWithVorraumUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "unitDoorVerified": false, "maxDistance": 35, "deadEnd": 15},
-      "ref": "HHR Bayern 2015 Nr. 4.1-4.3, 6.1, 8.1, 8.4; BayTB A 2.1.15.5",
+      "value": {"tierHeights": [30, 60], "safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoStairwellsUpTo30m": true, "twoInteriorStairwellsWithVorraumUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "unitDoorVerified": true, "maxDistance": 35, "deadEnd": 15, "stairDoorDistance": 3.0, "fireLiftCoverage": 50, "fireLiftLobbyMinArea": 6.0, "fireLiftDoorToCorridorDoor": 3.0, "fireLiftCar": [1.10, 2.10], "liftsPerStorey": 2, "sharedLobbyUpTo60m": true, "unitsAtLobbyWithSprinkler": 2, "cellMaxUnitArea": 200, "cellParapet": 1.0},
+      "ref": "HHR Bayern, Fassung März 2015, Nr. 4.1.1, 4.1.2, 4.2.1-4.2.3, 4.2.8, 4.3.2, 4.3.3, 6.1.1, 6.1.3.1, 7.1.1, 8.1, 8.3, 8.4; BayTB A 2.1.15.5",
       "url": "https://www.gesetze-bayern.de/Content/Document/BayVwV306092/true",
       "verified": true,
-      "level": "info"
+      "level": "info",
+      "note": "Am Wortlaut der Erläuterungsfassung geprüft 23.11.2026 (Referenzarchiv „04 Technische Richtlinien/Hochhausrichtlinie“; die amtliche Anlage der Bekanntmachung fehlt im Archiv; Dok. 77). Noch nicht vom Generator benutzt."
     },
     "lawTexts": {
       "value": {
@@ -1101,19 +1103,31 @@
     },
     "hochhaus": {
       "value": {
+        "tierHeights": [60],
         "safetyStairUpTo60m": 1,
+        "exteriorIfNoSprinkler": false,
         "allSafetyStairsAbove60m": true,
+        "twoStairwellsUpTo30m": false,
         "escapeRouteWidth": 1.2,
         "unitDoorToCorridor": 0.9,
         "maxDistance": 35,
         "deadEnd": 15,
-        "fireLiftCoverage": 50
+        "stairDoorDistance": 3.0,
+        "fireLiftCoverage": 50,
+        "fireLiftLobbyMinArea": 6.0,
+        "fireLiftDoorToCorridorDoor": 3.0,
+        "fireLiftCar": [1.1, 2.1],
+        "liftsPerStorey": 2,
+        "sharedLobbyUpTo60m": false,
+        "unitsAtLobbyWithSprinkler": 0,
+        "cellMaxUnitArea": 200,
+        "cellParapet": 1.0
       },
-      "ref": "MHHR (Fassung April 2008) Nr. 4.1.2, 4.2.1, 4.2.2, 4.3.2, 4.3.3, 6.1.1.2",
+      "ref": "MHHR (Fassung April 2008, geändert Februar 2012) Nr. 4.1.1, 4.1.2, 4.2.1-4.2.3, 4.2.8, 4.3.2, 4.3.3, 6.1.1, 6.1.3.1, 7.1.1, 8",
       "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
       "verified": true,
       "level": "info",
-      "note": "Nur die genannten Nummern geprüft; Vorräume, Feuerwehraufzug-Vorraum und Sprinkler-Bedingungen nicht übernommen (Hochhaus liegt außerhalb des Generators)."
+      "note": "Am Wortlaut geprüft 23.11.2026 (Referenzarchiv, Abruf 13.11.2026; Dok. 77). Die MHHR kennt weder die Stufe 30 m noch den gemeinsamen Vorraum oder Wohnungen direkt am Vorraum (SN/BY Nr. 4.2.3 Satz 2, 8.3, 8.4); Zellenbauweise ohne Sprinkler nach Nr. 8. Noch nicht vom Generator benutzt."
     },
     "gk4SplitUnits": {
       "value": {"allowed": false},

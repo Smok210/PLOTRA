@@ -10,6 +10,7 @@
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Callout from '../../components/ui/Callout.svelte';
+  import { highRiseBlocks, HIGH_RISE_LIMIT, type HighRiseBlock } from '../../lib/workspace/highRise';
   import Badge from '../../components/ui/Badge.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
@@ -209,8 +210,13 @@
    * im Bereich Baukörper (Callout „warning“, Nutzer 17.11.2026), nicht als neutrale Zeile. null = Abschnitt hat einen Plan oder
    * wartet/rechnet noch.
    */
+  /** Abschnitte über der Hochhausgrenze: Hinweis schon vor der Berechnung und statt der Meldung des Generators */
+  const highRise = $derived(highRiseBlocks(building));
+  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m) – no floor plan is calculated for it yet. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors });
   function unplanned(b: JobBlock): string | null {
     if (b.plan?.variants.length) return null;
+    const hr = highRise.find((h) => h.blockIndex === b.blockIndex);
+    if (hr && b.status !== 'pending' && b.status !== 'running') return highRiseText(hr);
     if (b.plan) return b.plan.notice_de ?? t('no floor plan found');
     if (b.status === 'unsupported') return b.reason ?? t('not supported');
     if (b.status === 'failed') return b.reason ?? t('no floor plan found');
@@ -355,6 +361,11 @@
     <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   {/if}
 
+  {#if !running && !(job && current)}
+    {#each highRise as h (h.blockIndex)}
+      <Callout level="warning"><strong>{blockName(h.blockIndex)}:</strong> {highRiseText(h)}</Callout>
+    {/each}
+  {/if}
   {#if stale}
     <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
   {/if}
