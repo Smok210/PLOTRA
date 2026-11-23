@@ -1,0 +1,229 @@
+// Fassadenansichten (Dok. 76 §12, Stufe 1): orthogonale Ansicht eines Gebäudes je Hauptrichtung als Vektorzeichnung, aus denselben
+// Bauteilen wie das 3D (FacadeRecord aus composeFacade, Symbolteile aus facadeDesign.resolveParts).
+//
+// Blickrichtungen: die Hauptachse des Gebäudes (Flächennormale mit dem größten Wandanteil, modulo 90°) und ihre drei Drehungen um
+// 90° – so liegen die Hauptfassaden parallel zur Zeichenebene. Benannt nach der Himmelsrichtung der gezeigten Fassade.
+//
+// Zeichnen: Maleralgorithmus von hinten nach vorn. Jede Wandfläche ist ein Pfad mit ihren Aussparungen als Löchern (gerade/ungerade);
+// hinter jedem Loch liegt die Laibung (dunkel), davor die Bauteile des Symbols. Schräg gesehene Flächen werden verkürzt und leicht
+// abgedunkelt. Gelände ist eben angenommen (±0,00 = Geländeoberkante am Gebäude).
+
+import type { PtM } from '../workspace/floorPlanDto';
+import type { FacadeRecord } from './facade3d';
+import { matOf, partMat, resolveParts, type ResolvedDesign } from './facadeDesign';
+import { bearingOf, compassOf, distinctOpenings, type Compass } from './facadeStats';
+
+const dot = (p: PtM, q: PtM) => p.x * q.x + p.y * q.y;
+const add = (p: PtM, q: PtM, s = 1): PtM => ({ x: p.x + q.x * s, y: p.y + q.y * s });
+
+/** Zeichenelement in Ansichtskoordinaten (X nach rechts, Z nach oben, Meter); `rings` mit Löchern (gerade/ungerade) */
+export interface ElevPrim {
+  rings: [number, number][][];
+  fill: string;
+  stroke?: string;
+  /** Strichstärke in Metern (wird beim Zeichnen in Pixel umgerechnet, mindestens 0,5 px) */
+  sw?: number;
+  opacity?: number;
+  depth: number;
+}
+export interface ElevationView {
+  /** Blickrichtung = Normale der gezeigten Fassade (gebäudelokal), Betrachter steht davor */
+  dir: PtM;
+  compass: Compass;
+  bearing: number;
+  prims: ElevPrim[];
+  /** Ausdehnung der Zeichnung */
+  x0: number;
+  x1: number;
+  top: number;
+  /** Geschossebenen (Oberkante Rohdecke) und Dach- bzw. Attikaoberkante */
+  levels: number[];
+  parapetTop: number;
+}
+
+function mix(hex: string, k: number, to = 0): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (s: number) => Math.round(((n >> s) & 255) * (1 - k) + to * k);
+  return `#${[16, 8, 0].map((s) => ch(s).toString(16).padStart(2, '0')).join('')}`;
+}
+const LINE = '#2b3135';
+const REVEAL = '#4d5654';
+
+/** Hauptrichtung der Wände (Winkel der Normale in rad, modulo 90°), nach Fläche gewichtet */
+export function mainAxis(rec: FacadeRecord): number {
+  const bins = new Float64Array(90);
+  for (const w of rec.walls) {
+    const a = (Math.atan2(w.face.n.y, w.face.n.x) * 180) / Math.PI;
+    bins[((Math.round(a) % 90) + 90) % 90] += (w.s1 - w.s0) * (w.z1 - w.z0);
+  }
+  // geglättet (±2°), damit leicht schiefe Ecken die Achse nicht teilen
+  let best = 0, bestV = -1;
+  for (let i = 0; i < 90; i++) {
+    let v = 0;
+    for (let k = -2; k <= 2; k++) v += bins[(i + k + 90) % 90]! * (3 - Math.abs(k));
+    if (v > bestV) { bestV = v; best = i; }
+  }
+  return (best * Math.PI) / 180;
+}
+
+/** Ansicht in Blickrichtung `dir` (Normale der gezeigten Fassade) */
+export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: PtM, rotationDeg = 0): ElevationView {
+  const r: PtM = { x: -dir.y, y: dir.x }; // nach rechts, von außen gesehen (wie `place` in facade3d.ts)
+  const X = (p: PtM) => dot(p, r);
+  const D = (p: PtM) => dot(p, dir);
+  const T = rec.reveal;
+  const prims: ElevPrim[] = [];
+  const shade = (n: PtM) => Math.max(0, Math.min(0.35, (1 - dot(n, dir)) * 0.4));
+  const seen = (n: PtM) => dot(n, dir) > 0.05;
+  const rect = (xa: number, xb: number, z0: number, z1: number): [number, number][] => [[Math.min(xa, xb), z0], [Math.max(xa, xb), z0], [Math.max(xa, xb), z1], [Math.min(xa, xb), z1]];
+  let x0 = Infinity, x1 = -Infinity;
+  const ext = (...xs: number[]) => { for (const x of xs) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } };
+
+  // Wände mit Aussparungen
+  for (const w of rec.walls) {
+    if (!seen(w.face.n)) continue;
+    const f = w.face;
+    const pa = add(add(f.a, f.u, w.e0), f.n, T), pb = add(add(f.a, f.u, w.e1), f.n, T);
+    ext(X(pa), X(pb));
+    const holes = rec.cuts
+      .filter((c) => c.face === f && c.z1 > w.z0 + 1e-3 && c.z0 < w.z1 - 1e-3 && c.s1 > w.s0 + 1e-3 && c.s0 < w.s1 - 1e-3)
+      .map((c) => rect(X(add(add(f.a, f.u, Math.max(c.s0, w.s0)), f.n, T)), X(add(add(f.a, f.u, Math.min(c.s1, w.s1)), f.n, T)), Math.max(c.z0, w.z0), Math.min(c.z1, w.z1)));
+    prims.push({ rings: [rect(X(pa), X(pb), w.z0, w.z1), ...holes], fill: mix(matOf(rec.wall).color, shade(f.n)), depth: (D(pa) + D(pb)) / 2 });
+  }
+  // Attika und Abdeckung
+  for (const p of rec.parapets) {
+    if (!seen(p.face.n)) continue;
+    const f = p.face;
+    const pa = add(add(f.a, f.u, p.e0), f.n, T), pb = add(add(f.a, f.u, p.e1), f.n, T);
+    ext(X(pa), X(pb));
+    const d = (D(pa) + D(pb)) / 2;
+    prims.push({ rings: [rect(X(pa), X(pb), p.z0, p.z1 - 0.035)], fill: mix(matOf(rec.wall).color, shade(f.n)), depth: d });
+    prims.push({ rings: [rect(X(pa), X(pb), p.z1 - 0.035, p.z1)], fill: matOf('sill').color, stroke: LINE, sw: 0.015, depth: d + 0.03 });
+  }
+  // Öffnungen: Laibung hinter dem Loch, Bauteile des Symbols davor
+  for (const o of distinctOpenings(rec)) {
+    if (!seen(o.n)) continue;
+    const H = o.z1 - o.z0;
+    const P = (x: number, y: number) => add(add(o.a, o.u, x), o.n, y);
+    const base = D(P(o.L / 2, 0));
+    prims.push({ rings: [rect(X(P(0, 0)), X(P(o.L, 0)), o.z0, o.z1)], fill: o.kind === 'loggia' ? matOf('recess').color : REVEAL, depth: base - 0.001 });
+    if (o.kind === 'loggia' || !o.group) continue;
+    for (const b of resolveParts(design.groups[o.group] ?? [], o.L, H, o.depth, { guard: o.guard, sill: o.sill })) {
+      const y = Math.max(b.y0, b.y1, b.yt0, b.yt1);
+      const xa = X(P(b.x0, y)), xb = X(P(b.x1, y));
+      const z0 = o.z0 + b.z0, z1 = o.z0 + b.z1;
+      const mat = matOf(partMat(b.part.mat, design.wall));
+      let rings: [number, number][][];
+      if (!b.part.shape) rings = [rect(xa, xb, z0, z1)];
+      else {
+        const cx = (xa + xb) / 2, cz = (z0 + z1) / 2, rx = Math.abs(xb - xa) / 2, rz = (z1 - z0) / 2;
+        const ell = (k: number) => Array.from({ length: 36 }, (_, i) => [cx + Math.cos((i * Math.PI) / 18) * rx * k, cz + Math.sin((i * Math.PI) / 18) * rz * k] as [number, number]);
+        if (b.part.shape === 'round') rings = [ell(1)];
+        else if (b.part.shape === 'roundHole') rings = [rect(xa, xb, z0, z1), ell(1)];
+        else rings = [ell(1), ell(Math.max(0, 1 - (b.part.ring ?? 0.06) / Math.max(1e-3, Math.min(rx, rz))))];
+      }
+      const glassy = mat.look !== 'opaque';
+      prims.push({ rings, fill: glassy ? mat.color : mix(mat.color, shade(o.n) * 0.6), stroke: glassy ? undefined : LINE, sw: 0.008, opacity: mat.look === 'clear' ? 0.55 : undefined, depth: base + y * dot(o.n, dir) + 1e-4 });
+    }
+  }
+  // Balkonplatten, Laubengänge und Geländer
+  const railFill = rec.railing === 'solid' ? matOf(rec.wall).color : rec.railing === 'bars' ? matOf('rail').color : matOf('railGlass').color;
+  for (const s of rec.slabs) {
+    const xs = s.ring.map(X), ds = s.ring.map(D);
+    ext(...xs);
+    prims.push({ rings: [rect(Math.min(...xs), Math.max(...xs), s.z - 0.22, s.z)], fill: matOf('slab').color, stroke: LINE, sw: 0.012, depth: Math.max(...ds) + 0.002 });
+    for (const [p, q] of s.rails) {
+      const xa = X(p), xb = X(q);
+      if (Math.abs(xb - xa) < 0.05) continue;
+      const d = Math.max(D(p), D(q)) + 0.003;
+      if (rec.railing === 'bars') {
+        prims.push({ rings: [rect(xa, xb, s.z + 0.96, s.z + 1.0)], fill: railFill, depth: d });
+        const n = Math.max(1, Math.round(Math.abs(xb - xa) / 0.125));
+        for (let i = 0; i <= n; i++) {
+          const x = Math.min(xa, xb) + (i * Math.abs(xb - xa)) / n;
+          prims.push({ rings: [rect(x - 0.008, x + 0.008, s.z + 0.06, s.z + 0.96)], fill: railFill, depth: d });
+        }
+      } else {
+        prims.push({ rings: [rect(xa, xb, s.z, s.z + 1.0)], fill: railFill, stroke: LINE, sw: 0.01, opacity: rec.railing === 'glass' ? 0.55 : undefined, depth: d });
+      }
+    }
+  }
+  prims.sort((a, b) => a.depth - b.depth);
+  const levels = [...new Set(rec.levels.flatMap((l) => [Math.round(l.z * 100) / 100]))].sort((a, b) => a - b);
+  const parapetTop = Math.max(rec.top, ...rec.parapets.map((p) => p.z1));
+  return { dir, compass: compassOf(dir, rotationDeg), bearing: bearingOf(dir, rotationDeg), prims, x0: Number.isFinite(x0) ? x0 : 0, x1: Number.isFinite(x1) ? x1 : 0, top: rec.top, levels, parapetTop };
+}
+
+/**
+ * Vier Ansichten eines Gebäudes: zuerst die beiden Fassaden der Längsrichtung (die nach Süden zuerst), dann die Stirnseiten.
+ * Ansichten ohne sichtbare Wand entfallen.
+ */
+export function elevationViews(rec: FacadeRecord, design: ResolvedDesign, rotationDeg = 0): ElevationView[] {
+  if (!rec.walls.length) return [];
+  const a = mainAxis(rec);
+  const dirs = [0, 1, 2, 3].map((k) => ({ x: Math.cos(a + (k * Math.PI) / 2), y: Math.sin(a + (k * Math.PI) / 2) }));
+  const views = dirs.map((d) => elevationView(rec, design, d, rotationDeg)).filter((v) => v.prims.length && v.x1 - v.x0 > 0.1);
+  const width = (v: ElevationView) => v.x1 - v.x0;
+  const south = (v: ElevationView) => Math.abs(((v.bearing - 180 + 540) % 360) - 180);
+  // Paare gegenüberliegender Ansichten; das breitere Paar zuerst, darin die südlichere Fassade
+  const pairs = [views.filter((v) => [0, 2].some((k) => dot(v.dir, dirs[k]!) > 0.99)), views.filter((v) => [1, 3].some((k) => dot(v.dir, dirs[k]!) > 0.99))];
+  pairs.sort((p, q) => Math.max(0, ...q.map(width)) - Math.max(0, ...p.map(width)));
+  return pairs.flatMap((p) => [...p].sort((u, v) => south(u) - south(v)));
+}
+
+/** Maßstab, der eine Ausdehnung von `m` Metern auf `mm` Millimeter Papier bringt: nächster üblicher Wert darüber */
+export function niceScale(m: number, mm: number): number {
+  const need = (m * 1000) / Math.max(1e-6, mm);
+  return [50, 100, 200, 250, 500, 1000, 2000].find((s) => s >= need) ?? Math.ceil(need / 1000) * 1000;
+}
+
+export interface ElevationSvgOptions {
+  /** Pixel je Meter (für alle Ansichten eines Blatts gleich) */
+  pxPerM: number;
+  width: number;
+  height: number;
+  /** linker Rand für die Höhenkoten (px) */
+  margin?: number;
+  idPrefix: string;
+}
+
+const f2 = (v: number) => (Math.abs(v) < 0.005 ? '±0,00' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2).replace('.', ',')}`);
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/** SVG einer Ansicht (ohne Überschrift): Zeichnung, Geländeoberkante, Geschosslinien und Höhenkoten links */
+export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
+  const m = o.margin ?? 64;
+  const k = o.pxPerM;
+  const ground = o.height - 22;
+  // waagerecht in der Mitte des Rahmens
+  const cx = m + (o.width - m - 8) / 2;
+  const mid = (v.x0 + v.x1) / 2;
+  const px = (x: number) => cx + (x - mid) * k;
+  const pz = (z: number) => ground - z * k;
+  const out: string[] = [];
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${o.width} ${o.height}" width="100%" height="100%" font-family="DM Sans Variable, DM Sans, sans-serif">`);
+  out.push(`<defs><pattern id="${o.idPrefix}-gr" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#8d958f" stroke-width="1"/></pattern></defs>`);
+  const gx0 = px(v.x0) - 18, gx1 = px(v.x1) + 18;
+  // Geschosslinien (dünn, gestrichelt) hinter der Zeichnung
+  for (const z of v.levels) if (z > 0.01) out.push(`<line x1="${(m - 6).toFixed(1)}" y1="${pz(z).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${pz(z).toFixed(1)}" stroke="#9aa39d" stroke-width="0.6" stroke-dasharray="6 3 1 3"/>`);
+  for (const p of v.prims) {
+    const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(2)},${pz(z).toFixed(2)}`).join('L') + 'Z').join('');
+    const sw = p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * k).toFixed(2) : '';
+    out.push(`<path d="${d}" fill="${p.fill}" fill-rule="evenodd"${p.opacity ? ` fill-opacity="${p.opacity}"` : ''}${p.stroke ? ` stroke="${p.stroke}" stroke-width="${sw}"` : ''}/>`);
+  }
+  // Umriss der Wandflächen kräftiger: Außenkante aller Wände als Linie oben und seitlich übernimmt die Geländelinie unten
+  out.push(`<rect x="${gx0.toFixed(1)}" y="${ground.toFixed(1)}" width="${(gx1 - gx0).toFixed(1)}" height="10" fill="url(#${o.idPrefix}-gr)"/>`);
+  out.push(`<line x1="${gx0.toFixed(1)}" y1="${ground.toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${ground.toFixed(1)}" stroke="${LINE}" stroke-width="1.6"/>`);
+  // Höhenkoten links: Dreieck auf der Linie, Wert darüber
+  const kotes = [0, ...v.levels.filter((z) => z > 0.01), v.parapetTop];
+  let last = Infinity;
+  for (const z of kotes) {
+    const y = pz(z);
+    if (Math.abs(last - y) < 11) continue;
+    last = y;
+    out.push(`<path d="M${m - 14},${(y - 6).toFixed(1)}L${m - 6},${(y - 6).toFixed(1)}L${m - 10},${y.toFixed(1)}Z" fill="${LINE}"/>`);
+    out.push(`<text x="${m - 16}" y="${(y - 1.5).toFixed(1)}" font-size="9.5" text-anchor="end" fill="${LINE}">${esc(f2(z))}</text>`);
+  }
+  out.push('</svg>');
+  return out.join('');
+}

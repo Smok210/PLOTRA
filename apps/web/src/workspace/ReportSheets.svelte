@@ -50,6 +50,12 @@
   import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
   import { openSpaceArea } from '@plotra/engine/siteFigures';
   import BplanReportBody from './BplanReportBody.svelte';
+  import FacadeElevationBody from './FacadeElevationBody.svelte';
+  import FacadeFiguresBody from './FacadeFiguresBody.svelte';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
+  import { daylightLawOf } from '../lib/workspace/daylightLaw';
   import BplanReportExtra from './BplanReportExtra.svelte';
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
@@ -167,6 +173,31 @@
   const envData = $derived(envBuilding ? environmentData.of(envBuilding) : null);
   const envRows = $derived(envBuilding ? environmentReportRows(envBuilding, envData) : []);
   const envHints = $derived(hazardHints(envData?.hazards));
+
+  /**
+   * Fassade (Dok. 76 §12): Ansichten je Gebäude (ein Blatt je Gebäude, Gebäude mit Grundriss zuerst, höchstens FACADE_MAX) und ein
+   * Blatt „Fenster und Belichtung“. Dieselbe Fassade wie im 3D, immer mit Wandschicht. Belichtung nach dem Landesrecht des Standorts
+   * (Übersteuerung der Grundrissberechnung vor erkanntem Land; ohne Land die Musterbauordnung).
+   */
+  const FACADE_MAX = 10;
+  const facadeLand = $derived.by(() => {
+    const ov = detailedPlans.overrides.state;
+    return ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null);
+  });
+  const facadeLaw = $derived(daylightLawOf(facadeLand));
+  const facadeList = $derived.by<FacadeReportBuilding[]>(() => {
+    if (!open) return [];
+    const out: FacadeReportBuilding[] = [];
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.properties?.isVisible === false) continue;
+      const b = o as BuildingObject;
+      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw);
+      if (fr) out.push(fr);
+    }
+    return out.sort((a, c) => Number(c.withPlans) - Number(a.withPlans)).slice(0, FACADE_MAX);
+  });
+  const facadeKey = (fr: FacadeReportBuilding, i: number): SheetKey => (i === 0 ? 'facade' : `facade-b-${fr.building.id}`);
+  const facadeOf = (k: SheetKey) => facadeList.find((fr, i) => facadeKey(fr, i) === k);
   const envStatus = $derived(envData ? hazardStatusLines(envData, envHints) : []);
 
   // ---- Blätter ------------------------------------------------------------
@@ -176,7 +207,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -424,6 +455,10 @@
     { key: 'setbacks', icon: 'ruler', title: t('Setback areas'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
+    // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
+    ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
+    ...(facadeList.length ? [] : [{ key: 'facade', icon: 'building', title: t('Facade elevations'), available: false } as SheetDef]),
+    { key: 'facade-figures', icon: 'table', title: t('Windows and daylight'), available: facadeList.length > 0, parent: 'facade' },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
     { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined },
     // Entscheidungsvorlage, Blatt 1 (Dok. 75 §4.4): Festsetzungen bzw. Rahmen der Umgebung gegen den Entwurf
@@ -853,7 +888,7 @@
               </article>
             {:else}
             <article class="page" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1465,6 +1500,10 @@
                 <div class="p-body"><BplanReportExtra kind="neighbours" around={bpNeighbours} designStoreys={bpDesign.storeysMax} designHeight={bpDesign.heightMax} setbackLine={sbHead} /></div>
               {:else if pg.key === 'bplan-concerns'}
                 <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
+              {:else if facadeOf(pg.key)}
+                <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} />
+              {:else if pg.key === 'facade-figures'}
+                <FacadeFiguresBody list={facadeList} law={facadeLaw} />
               {:else if pg.key === 'env' && envBuilding}
                 <div class="p-body env" data-testid="report-environment">
                   <section class="env-main">
