@@ -245,14 +245,14 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
     // fixed cores: kind follows the input ('stair+lift' ⇒ only kinds with lift)
     if (fixedHere.some((c) => c.kind === 'stair+lift')) kinds = kinds.filter((k) => k !== 'stair2');
     // Dok. 41 Schritt 1c: mit pipeline 'v2' steht an einem festen Kern der gemeinsame querliegende Kern der Engine
-    if (input.pipeline === 'v2' && fixedHere.length && (t === 'Zweispaenner' || t === 'Dreispaenner' || t === 'Vierspaenner')) {
+    if (input.pipeline === 'v2' && fixedHere.length && !pre.hochhaus?.built && (t === 'Zweispaenner' || t === 'Dreispaenner' || t === 'Vierspaenner')) {
       // Kernform aus der Breite des festen Kerns entlang des Arms: schmal = Längskern (Zweispänner), sehr breit = Eckkern
       const wFixed = Math.max(...fixedHere.map((c) => { const q = rectInArm(f, c.rect); return q.u1 - q.u0; }));
       kinds = [wFixed < 4000 ? 'stairLaengs+lift' : wFixed > 6000 ? 'stairEck+lift' : 'stairQuer+lift'];
     }
     // Laubengang der Teilung (Engine-Typologie Laubengang, 14.11.2026): der gemeinsame Laubengangkern mit Aufzug nach Baurecht,
     // Podest im Galeriestreifen (Engine coreDepth.ts 'laubengang')
-    if (input.pipeline === 'v2' && fixedHere.length && t === 'Laubengang') kinds = ['stairLaubengang+lift'];
+    if (input.pipeline === 'v2' && fixedHere.length && t === 'Laubengang' && !pre.hochhaus?.built) kinds = ['stairLaubengang+lift'];
     // Baukörper der Engine (Umriss fest): kein Aufzugsturm vor der Galerie, sondern der Laubengangkern mit innenliegendem Aufzug
     if (input.coresInsideOutline && t === 'Laubengang' && !lgDeep) kinds = [...new Set(kinds.map((k): CoreKind => (k === 'stairLaubengang+liftOutside' ? 'stairLaubengang+lift' : k)))];
     if (!kinds.length) continue;
@@ -316,9 +316,11 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
       }
       for (const kind of kinds) {
         const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+        // Dok. 78 G3: der Flurstreifen des Hochhauskerns (Podest) ist der Mittelgang – im Nordband steht nur der Kern ohne Flur
+        const cbN = mgCoreDepth(cb);
         const rest = D - cb.d;
-        if (t === 'Mittelgang' && cb.d > MG_CORE_MAX_DEPTH_MM) continue;
-        const needRest = t === 'Dreispaenner' || t === 'Vierspaenner' ? 5000 : t === 'Mittelgang' ? Math.max(0, MG_NORTH_MIN_MM - cb.d) + MG_CORRIDOR_MM + MG_SOUTH_MIN_MM : 2500;
+        if (t === 'Mittelgang' && cbN > MG_CORE_MAX_DEPTH_MM) continue;
+        const needRest = t === 'Dreispaenner' || t === 'Vierspaenner' ? 5000 : t === 'Mittelgang' ? Math.max(0, MG_NORTH_MIN_MM - cbN) + MG_CORRIDOR_MM + MG_SOUTH_MIN_MM - (cb.d - cbN) : 2500;
         if (rest < needRest) {
           env.rejections.push(
             rejection('skeleton', `${arm.id}|${t}|${kind}`, 'A-14', `${t} verworfen: Kern (${fmtM(cb.d)} tief) lässt bei Tiefe ${fmtM(D)} nur ${fmtM(rest)} Hinterzone`, {
@@ -409,7 +411,7 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           const position: CorePosition = fixedHere.length ? 'fixed' : positionOf(plate, arm, side);
           // RFC 022 Giebelspänner: number of single-aspect south units between the two south corner units, from the mean
           // target (WoFlV → width in the south band); two neighbouring counts compete
-          const dS = D - Math.max(cb.d, MG_NORTH_MIN_MM) - MG_CORRIDOR_MM;
+          const dS = D - Math.max(cbN, MG_NORTH_MIN_MM) - MG_CORRIDOR_MM;
           const wT = Math.max(minW, (meanTarget / PRECHECK_KNET.Mittelgang) * 1e6 / Math.max(1, dS));
           const mid0 = Math.max(0, Math.round(L / wT) - 2);
           const mids = t === 'Mittelgang' ? (mgAnchor ? [mgAnchor.m] : [mid0, mid0 + 1].filter((m) => L / (m + 2) >= minW)) : [-1];
@@ -457,11 +459,11 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
             const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${Array(n).fill(kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}` : ''}`;
             let corridor: [Mm, Mm, Mm, Mm][] | undefined;
             if (t === 'Mittelgang') {
-              const dN = Math.max(cb.d, MG_NORTH_MIN_MM);
+              const dN = Math.max(cbN, MG_NORTH_MIN_MM);
               const v0 = side === 'hi' ? f.v1 - dN - MG_CORRIDOR_MM : f.v0 + dN;
               corridor = [[f.u0 + gEnd, f.u1 - gEnd, v0, v0 + MG_CORRIDOR_MM]];
               // connector between a shallower core and the corridor (part of the notwendiger Flur)
-              if (dN > cb.d) corridor.push(side === 'hi' ? [a0, a0 + cb.w, f.v1 - dN, f.v1 - cb.d] : [a0, a0 + cb.w, f.v0 + cb.d, f.v0 + dN]);
+              if (dN > cbN) corridor.push(side === 'hi' ? [a0, a0 + cb.w, f.v1 - dN, f.v1 - cbN] : [a0, a0 + cb.w, f.v0 + cbN, f.v0 + dN]);
             }
             const opt: ArmOption = {
               armId: arm.id, typology: t, cores, behind, side, gallery: t === 'Laubengang', score: s, unitsPerCore, keyPart, ...(corridor ? { corridor } : {}),
@@ -1102,6 +1104,11 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   return out;
 }
 
+/** Tiefe des Kerns im Nordband des Mittelgangs: beim Hochhauskern ohne seinen Flurstreifen (der Flurstreifen ist der Gang). */
+function mgCoreDepth(cb: CoreBaustein): Mm {
+  return cb.kind === 'stairHH-flach' ? cb.landing.y0 : cb.d;
+}
+
 /** Mindestabstand eines festen Innenkerns zu jeder Fassade (Achsmaß): darunter ist es ein Kern an der Fassade. */
 const INNER_CORE_MIN_MARGIN_MM = 2500;
 
@@ -1507,7 +1514,21 @@ function innerCoreStart(u0: Mm, u1: Mm, w: Mm, gableLo: Mm | null, gableHi: Mm |
 }
 
 /** S3: enumerate skeletons, sorted by upperBound desc, key asc; ≤ budget.maxSkeletons. */
+/**
+ * Dok. 78 G3: im Hochhaus mit gebautem Weg (precheck.hochhaus.built) nur Skelette, deren Kerne Hochhauskerne sind – die Kerne
+ * der Gebäude unter der Grenze (Treppenraum mit Fenster, ein Aufzug) sind dort unzulässig (HH-VORRAUM, HH-FWA, HH-AUFZUG-2).
+ */
 export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: ProfileView, input: GenInput, budget: GenBudget): { skeletons: Skeleton[]; rejections: Rejection[] } {
+  const r = enumerateSkeletonsAll(plate, pre, P, input, budget);
+  if (!pre.hochhaus?.built) return r;
+  const ok = r.skeletons.filter((s) => s.cores.length > 0 && s.cores.every((c) => !!c.baustein.hochhaus || c.baustein.kind === 'stairOutside' || c.baustein.kind === 'stairOutside1'));
+  for (const s of r.skeletons) {
+    if (!ok.includes(s)) r.rejections.push(rejection('skeleton', s.key, 'HH-VORRAUM', `Hochhaus: Skelett mit ${[...new Set(s.cores.map((c) => c.baustein.kind))].join(', ')} verworfen – im Hochhaus nur Kerne mit Sicherheitstreppenraum, Vorraum und Feuerwehraufzug (Dok. 78)`));
+  }
+  return { skeletons: ok, rejections: r.rejections };
+}
+
+function enumerateSkeletonsAll(plate: PlateContext, pre: PrecheckResult, P: ProfileView, input: GenInput, budget: GenBudget): { skeletons: Skeleton[]; rejections: Rejection[] } {
   const rejections: Rejection[] = [];
   if (!pre.ok) {
     rejections.push(rejection('skeleton', 'precheck', pre.fatal[0]?.ruleId ?? 'PRECHECK', 'Vorprüfung nicht bestanden – keine Skelette erzeugt'));

@@ -9,7 +9,7 @@ import type {
 } from '@/model';
 import { AXIS_GRID_MM } from '@/model';
 import { InvariantError, fmtM, hashHex, makeId, mm, resolveProjectOptions, trace } from '@/core';
-import { applyD4Rect, axisPositions, nearestOf, polygonArea, rectsToPolygons } from '@/geom';
+import { applyD4Point, applyD4Rect, axisPositions, nearestOf, polygonArea, rectsToPolygons } from '@/geom';
 import { buildWalls, unitIdOf } from './walls';
 import { netRooms } from './rooms';
 import { attachRoom, freisitzLabel, loggiaFacades, loggiaFromLeaf, placeFreisitz } from './freisitz';
@@ -100,6 +100,21 @@ function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>)
       smokeVent: b.smokeVentTop || !b.needsFacade,
     };
     if (b.lift) layout.liftRect = applyD4Rect(c.transform, b.lift);
+    if (b.hochhaus) {
+      const hh = b.hochhaus;
+      const tf = (r: Rect) => applyD4Rect(c.transform, r);
+      const stair = layout.stairRect;
+      const alongY = stair.y1 - stair.y0 >= stair.x1 - stair.x0;
+      const t = hh.doors.find((d) => d.kind === 'treppe');
+      const tm = t ? applyD4Point(c.transform, { x: (t.seg.a.x + t.seg.b.x) / 2, y: (t.seg.a.y + t.seg.b.y) / 2 }) : null;
+      layout.hochhaus = {
+        lobbies: hh.lobbies.map((l) => tf(l.rect)),
+        lift2: tf(hh.lift2),
+        technik: hh.technik.map(tf),
+        doors: hh.doors.map((d) => ({ id: d.id, kind: d.kind, seg: { a: applyD4Point(c.transform, d.seg.a), b: applyD4Point(c.transform, d.seg.b) } })),
+        stairEntryLow: !tm || (alongY ? tm.y < (stair.y0 + stair.y1) / 2 : tm.x < (stair.x0 + stair.x1) / 2),
+      };
+    }
     if (b.needsFacade) {
       const contacts = facadeContacts(c.rect, asm.plate.facades.filter((f) => !f.tags.includes('noWindows')), T.outer)
         .sort((x, y) => (y.hi - y.lo) - (x.hi - x.lo) || cmpStr(x.facade.id, y.facade.id));
@@ -276,6 +291,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
   // RFC 022 (Nutzer 04.11.2026): door between Treppenraum and notwendigem Flur, centred in its wall, opening into the
   // Treppenraum (escape direction); clear width as a unit entrance door
   const circulationDoors: Door[] = [];
+  const hhCores = new Set(asm.skeleton.cores.filter((c) => !!c.baustein.hochhaus).map((c) => c.id));
   const dcl = P.get('design.doorClear');
   const stairClear = Math.max(mm(dcl.entrance), liftPresent ? mm(P.tryGet('law.unitEntryDoor.withElevator') ?? dcl.entrance) : 0);
   for (const w of floorWalls.filter((x) => x.id.includes('stair-corridor')).sort((a, b) => cmpStr(a.id, b.id))) {
@@ -285,6 +301,8 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     const coreId = w.sides.find((x) => x !== null && sortedCoreIds.has(x)) ?? null;
     const corrId = w.sides.find((x) => x !== null && x !== coreId) ?? null;
     if (!coreId || !corrId) continue;
+    // Dok. 78 G3: Hochhauskern – die Türen der Vorräume zum notwendigen Flur stehen an ihren festen Stellen (Türabstände)
+    if (hhCores.has(coreId)) continue;
     const landing = circulation.find((c) => c.kind === 'LANDING' && c.coreId === coreId);
     const door: Door = {
       id: makeId('door', 'stair', coreId, corrId), wallId: w.id, between: [landing?.id ?? coreId, corrId],
@@ -294,6 +312,34 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     };
     circulationDoors.push(door);
     wallsById.get(w.id)?.openingIds.push(door.id);
+  }
+  // Dok. 78 G3: Flurtüren der Hochhauskerne (Vorraum → notwendiger Flur) an den Stellen des Kernplans, auf der Wand, die sie trifft
+  for (const c of asm.skeleton.cores) {
+    const hh = c.baustein.hochhaus;
+    if (!hh) continue;
+    for (const d of hh.doors.filter((x) => x.kind === 'flur')) {
+      const a = applyD4Point(c.transform, d.seg.a);
+      const b = applyD4Point(c.transform, d.seg.b);
+      const m = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
+      const w = [...floorWalls].sort((p, q) => cmpStr(p.id, q.id)).find((x) => {
+        const horiz = x.a.y === x.b.y;
+        const [lo, hi] = horiz ? [Math.min(x.a.x, x.b.x), Math.max(x.a.x, x.b.x)] : [Math.min(x.a.y, x.b.y), Math.max(x.a.y, x.b.y)];
+        const along = horiz ? m.x : m.y;
+        const off = horiz ? Math.abs(m.y - x.a.y) : Math.abs(m.x - x.a.x);
+        return off <= 200 && along - 500 >= lo - 1 && along + 500 <= hi + 1;
+      });
+      if (!w) continue;
+      const corrId = w.sides.find((x) => x !== null && x !== c.id) ?? c.id;
+      const clear = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+      const door: Door = {
+        id: makeId('door', 'hh', c.id, d.id), wallId: w.id, between: [c.id, corrId],
+        center: { x: w.a.y === w.b.y ? m.x : w.a.x, y: w.a.y === w.b.y ? w.a.y : m.y },
+        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge: 'a', swing: 'out', swingInto: corrId,
+        kind: 'interior', accessEdge: null,
+      };
+      circulationDoors.push(door);
+      wallsById.get(w.id)?.openingIds.push(door.id);
+    }
   }
   for (const w of wallsById.values()) w.openingIds.sort();
 

@@ -40,7 +40,7 @@ export const ROUTE_LABEL_DE: Readonly<Record<Route, string>> = {
 };
 
 /** Kernbausteine, die der Generator für einen Weg schon hat (Dok. 78 § 11.2: G2 = B, G4 = A, G5 = C). */
-export const BUILT_ROUTES: ReadonlySet<Route> = new Set<Route>();
+export const BUILT_ROUTES: ReadonlySet<Route> = new Set<Route>(['B']);
 
 /** Zulässige Wege je Stufe und Land (Dok. 78 § 2.2, § 7.2). */
 export function fireRouteOptions(tier: HochhausTier, law: HochhausLaw): FireRouteOption[] {
@@ -79,10 +79,15 @@ export function fireRouteOptions(tier: HochhausTier, law: HochhausLaw): FireRout
   return out;
 }
 
-/** Gewählter Weg: der gewünschte, wenn zulässig; sonst ohne Sprinkler (A vor C), dann B, über 60 m D. */
+/**
+ * Gewählter Weg: der gewünschte, wenn zulässig; sonst der erste zulässige Weg, für den der Generator Kerne hat (Reihenfolge
+ * ohne Sprinkler A vor C, dann B, über 60 m D); hat er für keinen zulässigen Weg Kerne, der erste zulässige (Vorschau/Bericht).
+ */
 export function chooseFireRoute(requested: FireRoute, options: readonly FireRouteOption[]): Route | null {
   const ok = (r: Route): boolean => options.some((o) => o.route === r && o.allowed);
+  const built = (r: Route): boolean => options.some((o) => o.route === r && o.allowed && o.built);
   if (requested !== 'auto' && ok(requested)) return requested;
+  for (const r of ['A', 'C', 'B', 'D'] as const) if (built(r)) return r;
   for (const r of ['A', 'C', 'B', 'D'] as const) if (ok(r)) return r;
   return null;
 }
@@ -95,7 +100,9 @@ export function assessHochhaus(P: ProfileView, topFFL: Mm, requested: FireRoute,
   const tier = hochhausTier(topFFL, above, law);
   if (!tier) return null;
   const options = fireRouteOptions(tier, law);
-  return { tier, topFFL, requested, route: chooseFireRoute(requested, options), options, preview };
+  const route = chooseFireRoute(requested, options);
+  const built = !!route && options.some((o) => o.route === route && o.built);
+  return { tier, topFFL, requested, route, options, preview, built };
 }
 
 /** Fußbodenhöhe, ab der die nächste Stufe beginnt (m), oder null in der obersten Stufe. */

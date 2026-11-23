@@ -1,0 +1,274 @@
+/**
+ * Dok. 78 G2 – Hochhauskerne für Weg B (Dok. 79, vom Büro gewählt 23.11.2026): K2-F2 „flach, getrennte Vorräume“
+ * ('stairHH-flach', alle Länder; Mittelgang/Riegel) und K2-T1 „tief, gemeinsamer Vorraum“ ('stairHH-tief', nur wo das
+ * Profil den gemeinsamen Vorraum bis 60 m kennt; Punkthaus).
+ *
+ * Kernrahmen wie in coreBaustein.ts: Ursprung unten links, Fassadenseite S (y = 0); `d` und `w` schließen das Podest ein.
+ * Das Podest ist hier der Anfang des notwendigen Flurs vor den Flurtüren der Vorräume (die Flurform selbst ist Paket G3).
+ * Alle Maße auf das 125-mm-Raster; Treppenlänge aus der Geschosshöhe wie die übrigen Kerne, Türabstände nach dem Profil
+ * (law.hochhaus.stairDoorDistance, fireLiftDoorToCorridorDoor). Die Lage der Türen folgt den Plänen in Dok. 79; die Länge
+ * der Vorräume wird so gerechnet, dass jeder Türabstand eingehalten ist. Engine-Gegenstück: engine coreDepth.ts hochhausCore.
+ */
+import {
+  GRID_MM,
+  type CoreBaustein, type HochhausCoreDoor, type HochhausCoreLobby, type HochhausCoreParts, type HochhausLaw, type Mm, type ProfileView, type Rect, type Segment,
+} from '@/model';
+import { ceilTo, mm } from '@/core';
+import { rect } from '@/geom';
+
+const up = (x: Mm): Mm => ceilTo(x, GRID_MM);
+
+/** Konstanten der Kernpläne (Dok. 79, Maße in mm). */
+export const HH_CORE = {
+  /** Geschosspodest im Treppenraum (vor der Treppenraumtür) */
+  landing: 1500,
+  /** Feuerwehraufzug: Schacht innen (Kabine 1,10 × 2,10 m) */
+  fireLiftInner: [1700, 2600] as const,
+  /** zweiter Aufzug: Schacht innen (Kabine 1,10 × 1,40 m) */
+  liftInner: [1700, 1900] as const,
+  /** lichte Tiefe der Vorräume: K2-F2 (Treppentür und Flurtür an gegenüberliegenden Längswänden); 2,625 statt 2,60 m (Dok. 79),
+   *  damit der Kern ohne Flur 6,00 m tief ist = Nordband des Mittelgangs (Generator MG_NORTH_MIN_MM, Engine sharedMittelgang) */
+  lobbyDepthFlach: 2625,
+  /** lichte Tiefe des gemeinsamen Vorraums K2-T1 (Krankentrage vor dem Fahrkorb, Annahme 2,0 m) */
+  lobbyDepthTief: 2000,
+  /** lichte Tür: Treppenraum / Flur 1,00 m, Fahrschacht Feuerwehraufzug 1,10 m, zweiter Aufzug 0,90 m */
+  door: { treppe: 1000, flur: 1000, fwa: 1100, aufzug: 900 },
+  /** Abstand der Tür von der Raumecke */
+  doorInset: 150,
+  /** Schachtspalte neben dem Treppen-Vorraum (K2-F2) bzw. Technikraum neben der Treppe (K2-T1), mindestens */
+  shaftMin: 1000,
+  technikMin: 1875,
+} as const;
+
+export interface HochhausStair {
+  /** Lauflänge einer zweiläufigen Treppe (coreBaustein stairDims.run) */
+  run: Mm;
+  flightWidth: Mm;
+  eye: Mm;
+  wall: Mm;
+}
+
+/** Treppenraum licht: Länge = Geschosspodest + Lauf + Zwischenpodest (Laufbreite), Breite = zwei Läufe + Auge. */
+export function hochhausStairRoom(st: HochhausStair): { len: Mm; wid: Mm } {
+  return { len: up(HH_CORE.landing + st.run + st.flightWidth), wid: up(2 * st.flightWidth + st.eye) };
+}
+
+const hseg = (y: Mm, x0: Mm, x1: Mm): Segment => ({ a: { x: x0, y }, b: { x: x1, y } });
+const vseg = (x: Mm, y0: Mm, y1: Mm): Segment => ({ a: { x, y: y0 }, b: { x, y: y1 } });
+
+/** kürzester Abstand zweier Strecken */
+export function segDist(p: Segment, q: Segment): number {
+  const ptSeg = (pt: { x: number; y: number }, s: Segment): number => {
+    const dx = s.b.x - s.a.x;
+    const dy = s.b.y - s.a.y;
+    const L = dx * dx + dy * dy;
+    const t = L === 0 ? 0 : Math.max(0, Math.min(1, ((pt.x - s.a.x) * dx + (pt.y - s.a.y) * dy) / L));
+    return Math.hypot(pt.x - (s.a.x + t * dx), pt.y - (s.a.y + t * dy));
+  };
+  return Math.min(ptSeg(p.a, q), ptSeg(p.b, q), ptSeg(q.a, p), ptSeg(q.b, p));
+}
+
+/** waagrechter Mindestversatz, damit zwei Türen auf Wänden im Achsabstand dy mindestens `dist` auseinander liegen */
+const dxFor = (dist: Mm, dy: Mm): Mm => (dy >= dist ? 0 : Math.sqrt(dist * dist - dy * dy));
+
+export interface HochhausCoreGeometry {
+  w: Mm;
+  d: Mm;
+  stair: Rect;
+  lift: Rect;
+  landing: Rect;
+  shafts: Rect[];
+  parts: Omit<HochhausCoreParts, 'lift2Car'>;
+}
+
+/**
+ * K2-F2 im Kernrahmen (Plan Dok. 79, an der Waagrechten gespiegelt: Kernblock an der Fassade S, Vorräume, Flur N).
+ * x: Treppenraum (liegend) über Treppen-Vorraum + Schachtspalte | Feuerwehraufzug + zweiter Aufzug über dem Aufzugs-Vorraum.
+ */
+export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const dist = mm(law.stairDoorDistance);
+  const distF = mm(law.fireLiftDoorToCorridorDoor);
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const [fw, fd] = HH_CORE.fireLiftInner;
+  const [aw, ad] = HH_CORE.liftInner;
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const ld = HH_CORE.lobbyDepthFlach;
+  // y: Kernblock, Vorräume, Flur
+  const blockD = Math.max(sw, fd, ad);
+  const yB0 = W;
+  const yB1 = W + blockD;
+  const yL0 = yB1 + W;
+  const yL1 = yL0 + ld;
+  const dCore = yL1 + W;
+  const yInner = yB1 + W / 2; // Wandachse Kernblock | Vorräume (Treppen-, Fahrschachttüren)
+  const yOuter = yL1 + W / 2; // Wandachse Vorräume | Flur (Flurtüren)
+  const dy = yOuter - yInner;
+  // Treppen-Vorraum: Treppentür am linken Ende, Flurtür am rechten Ende der Gegenwand
+  const tvLen = up(ins + D.treppe + dxFor(dist, dy) + D.flur + ins);
+  const tvX0 = W;
+  const tvX1 = W + tvLen;
+  // der liegende Treppenraum deckt Treppen-Vorraum und Schachtspalte; reicht er nicht, wird er länger (Podest)
+  const stairX1 = W + Math.max(sl, tvLen + W + HH_CORE.shaftMin);
+  // Aufzüge rechts der Treppe, Aufzugs-Vorraum darunter über beide Schächte
+  const fX0 = stairX1 + W;
+  const fX1 = fX0 + fw;
+  const aX0 = fX1 + W;
+  const aX1 = aX0 + aw;
+  // Fahrschachttür FwA zur Flurtür: Flurtür am rechten Ende; der Vorraum wächst, bis der Abstand reicht
+  const fDoor = hseg(yInner, fX0 + 200, fX0 + 200 + D.fwa);
+  const vX1min = fDoor.b.x + dxFor(distF, dy) + D.flur + ins;
+  const vX1 = Math.max(aX1, up(vX1min));
+  const w = vX1 + W;
+  const stair = rect(W, yB0, stairX1, yB0 + sw);
+  const lobbies: HochhausCoreLobby[] = [
+    { rect: rect(tvX0, yL0, tvX1, yL1), stair: true, fireLift: false },
+    { rect: rect(fX0, yL0, vX1, yL1), stair: false, fireLift: true },
+  ];
+  const doors: HochhausCoreDoor[] = [
+    { id: 'T', kind: 'treppe', seg: hseg(yInner, tvX0 + ins, tvX0 + ins + D.treppe), lobby: 0 },
+    { id: 'C1', kind: 'flur', seg: hseg(yOuter, tvX1 - ins - D.flur, tvX1 - ins), lobby: 0 },
+    { id: 'F', kind: 'fwa', seg: fDoor, lobby: 1 },
+    { id: 'A', kind: 'aufzug', seg: hseg(yInner, Math.round((aX0 + aX1 - D.aufzug) / 2), Math.round((aX0 + aX1 + D.aufzug) / 2)), lobby: 1 },
+    { id: 'C2', kind: 'flur', seg: hseg(yOuter, vX1 - ins - D.flur, vX1 - ins), lobby: 1 },
+  ];
+  const shafts = [rect(tvX1 + W, yL0, fX0 - W, yL1)];
+  return {
+    w,
+    d: dCore + flurDepth,
+    stair,
+    lift: rect(fX0, yB1 - fd, fX1, yB1),
+    landing: rect(0, dCore, w, dCore + flurDepth),
+    shafts,
+    parts: { variant: 'K2-F2', lobbies, lift2: rect(aX0, yB1 - ad, aX1, yB1), technik: [], doors },
+  };
+}
+
+/**
+ * K2-T1 im Kernrahmen (Plan Dok. 79): S Treppenraum (liegend) + Technik, gemeinsamer Vorraum über die ganze Breite,
+ * N Schächte + Feuerwehraufzug + zweiter Aufzug; Flurtür an der Stirnseite O, davor das Podest (Flurstreifen über die
+ * ganze Kerntiefe – Ring oder Stich um den Kern ist Paket G3).
+ */
+export function k2Tief(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const dist = mm(law.stairDoorDistance);
+  const distF = mm(law.fireLiftDoorToCorridorDoor);
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const [fw, fd] = HH_CORE.fireLiftInner;
+  const [aw, ad] = HH_CORE.liftInner;
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const ld = HH_CORE.lobbyDepthTief;
+  const yS1 = W + sw;
+  const yL0 = yS1 + W;
+  const yL1 = yL0 + ld;
+  const yN0 = yL1 + W;
+  const dCore = yN0 + Math.max(fd, ad) + W;
+  const yBot = yS1 + W / 2;
+  const yTop = yL1 + W / 2;
+  const dy = yTop - yBot;
+  // Treppentür am Geschosspodest (linkes Ende), Fahrschachttür FwA so weit rechts, dass 3 m erreicht sind
+  const tDoor = hseg(yBot, W + ins, W + ins + D.treppe);
+  const fX0 = up(tDoor.b.x + dxFor(dist, dy) - 200);
+  const fX1 = fX0 + fw;
+  const aX0 = fX1 + W;
+  const aX1 = aX0 + aw;
+  const fDoor = hseg(yTop, fX0 + 200, fX0 + 200 + D.fwa);
+  // Flurtür an der Stirnseite O im unteren Teil des Vorraums; Kernbreite, bis die Abstände reichen
+  const cY0 = yL0 + 75;
+  const cY1 = cY0 + D.flur;
+  const xE = Math.max(
+    fDoor.b.x + dxFor(distF, yTop - cY1),
+    aX1 + W / 2,
+    tDoor.b.x + dxFor(dist, Math.max(0, cY0 - yBot)),
+  );
+  const wCore = Math.max(up(xE + W / 2), up(W + sl + W + HH_CORE.technikMin + W));
+  const xAxisE = wCore - W / 2;
+  const lobbies: HochhausCoreLobby[] = [{ rect: rect(W, yL0, wCore - W, yL1), stair: true, fireLift: true }];
+  const doors: HochhausCoreDoor[] = [
+    { id: 'T', kind: 'treppe', seg: tDoor, lobby: 0 },
+    { id: 'F', kind: 'fwa', seg: fDoor, lobby: 0 },
+    { id: 'A', kind: 'aufzug', seg: hseg(yTop, Math.round((aX0 + aX1 - D.aufzug) / 2), Math.round((aX0 + aX1 + D.aufzug) / 2)), lobby: 0 },
+    { id: 'C', kind: 'flur', seg: vseg(xAxisE, cY0, cY1), lobby: 0 },
+  ];
+  return {
+    w: wCore + flurDepth,
+    d: dCore,
+    stair: rect(W, W, W + sl, yS1),
+    lift: rect(fX0, yN0, fX1, yN0 + fd),
+    landing: rect(wCore, 0, wCore + flurDepth, dCore),
+    shafts: [rect(W, yN0, fX0 - W, dCore - W)],
+    parts: { variant: 'K2-T1', lobbies, lift2: rect(aX0, yN0, aX1, yN0 + ad), technik: [rect(W + sl + W, W, wCore - W, yS1)], doors },
+  };
+}
+
+export interface HochhausCoreFinding {
+  rule: string;
+  ok: boolean;
+  message_de: string;
+}
+
+const area = (r: Rect): number => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6;
+const fmM = (v: number): string => (v / 1000).toFixed(2).replace('.', ',');
+
+/** Prüft einen Hochhauskern gegen die Kernregeln der Stufe K (Dok. 78 § 5.2, 5.4). */
+export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCoreFinding[] {
+  const hh = cb.hochhaus;
+  if (!hh) return [];
+  const law = P.get('law.hochhaus');
+  const out: HochhausCoreFinding[] = [];
+  const dist = mm(law.stairDoorDistance);
+  const distF = mm(law.fireLiftDoorToCorridorDoor);
+  const doorsOf = (i: number): HochhausCoreDoor[] => hh.doors.filter((d) => d.lobby === i);
+  const stairLobby = hh.lobbies.findIndex((l) => l.stair);
+  out.push({ rule: 'HH-VORRAUM', ok: stairLobby >= 0, message_de: stairLobby >= 0 ? 'Vorraum vor dem Sicherheitstreppenraum vorhanden.' : 'Kein Vorraum vor dem Treppenraum.' });
+  // Öffnungen des Treppenraums nur zum Vorraum: jede Treppenraumtür liegt an einem Vorraum
+  const tDoors = hh.doors.filter((d) => d.kind === 'treppe');
+  const tOk = tDoors.length > 0 && tDoors.every((d) => hh.lobbies[d.lobby]?.stair);
+  out.push({ rule: 'HH-STR-OEFFNUNG', ok: tOk, message_de: tOk ? 'Treppenraum öffnet sich nur zum Vorraum.' : 'Treppenraumtür ohne Vorraum.' });
+  // Türabstand: Treppenraumtür zu jeder anderen Tür im Vorraum
+  for (const t of tDoors) {
+    for (const o of doorsOf(t.lobby)) {
+      if (o === t) continue;
+      const v = segDist(t.seg, o.seg);
+      out.push({ rule: 'HH-TUERABSTAND', ok: v >= dist - 1, message_de: `Tür ${t.id} → ${o.id}: ${fmM(v)} m (mindestens ${fmM(dist)} m).` });
+    }
+  }
+  // Feuerwehraufzug: eigener Schacht mit Krankentragen-Kabine, Vorraum ≥ 6 m², Fahrschachttür zur Flurtür ≥ 3 m
+  const fDoors = hh.doors.filter((d) => d.kind === 'fwa');
+  out.push({ rule: 'HH-FWA', ok: !!cb.lift && fDoors.length > 0, message_de: cb.lift ? 'Feuerwehraufzug im eigenen Schacht.' : 'Kein Feuerwehraufzug.' });
+  const car = cb.liftCar ? [...cb.liftCar].sort((a, b) => a - b) : null;
+  const need = law.fireLiftCar.map((v) => mm(v)).sort((a, b) => a - b);
+  const carOk = !!car && car[0]! >= need[0]! && car[1]! >= need[1]!;
+  out.push({ rule: 'HH-FWA-KABINE', ok: carOk, message_de: car ? `Fahrkorb ${fmM(car[0]!)} × ${fmM(car[1]!)} m (mindestens ${fmM(need[0]!)} × ${fmM(need[1]!)} m).` : 'Fahrkorb unbekannt.' });
+  for (const f of fDoors) {
+    const lob = hh.lobbies[f.lobby];
+    const a = lob ? area(lob.rect) : 0;
+    const minA = law.fireLiftLobbyMinArea;
+    out.push({ rule: 'HH-FWA-VORRAUM', ok: a >= minA - 1e-6, message_de: `Vorraum des Feuerwehraufzugs ${a.toFixed(2).replace('.', ',')} m² (mindestens ${minA} m²).` });
+    for (const c of doorsOf(f.lobby).filter((d) => d.kind === 'flur')) {
+      const v = segDist(f.seg, c.seg);
+      out.push({ rule: 'HH-FWA-VORRAUM', ok: v >= distF - 1, message_de: `Fahrschachttür ${f.id} → Flurtür ${c.id}: ${fmM(v)} m (mindestens ${fmM(distF)} m).` });
+    }
+  }
+  // gemeinsamer Vorraum von Treppe und Feuerwehraufzug nur, wo das Land ihn kennt (bis 60 m)
+  const shared = hh.lobbies.some((l) => l.stair && l.fireLift);
+  out.push({
+    rule: 'HH-VORRAUM-GEMEINSAM',
+    ok: !shared || law.sharedLobbyUpTo60m,
+    message_de: !shared ? 'Getrennte Vorräume für Treppe und Feuerwehraufzug.' : law.sharedLobbyUpTo60m ? 'Gemeinsamer Vorraum von Treppe und Feuerwehraufzug (zulässig bis 60 m).' : 'Gemeinsamer Vorraum ist nach dieser Richtlinie nicht vorgesehen.',
+  });
+  // zwei Aufzüge, Vorraum vor jeder Fahrschachttür, kein Aufzug im Treppenraum
+  const nLifts = (cb.lift ? 1 : 0) + (hh.lift2 ? 1 : 0);
+  out.push({ rule: 'HH-AUFZUG-2', ok: nLifts >= law.liftsPerStorey, message_de: `${nLifts} Aufzüge je Geschoss (mindestens ${law.liftsPerStorey}).` });
+  const liftDoors = hh.doors.filter((d) => d.kind === 'fwa' || d.kind === 'aufzug');
+  const vOk = liftDoors.length === nLifts && liftDoors.every((d) => !!hh.lobbies[d.lobby]);
+  out.push({ rule: 'HH-AUFZUG-VORRAUM', ok: vOk, message_de: vOk ? 'Jede Fahrschachttür liegt an einem Vorraum.' : 'Fahrschachttür ohne Vorraum.' });
+  const inStair = [cb.lift, hh.lift2].some((l) => !!l && l.x0 < cb.stair.x1 && cb.stair.x0 < l.x1 && l.y0 < cb.stair.y1 && cb.stair.y0 < l.y1);
+  out.push({ rule: 'HH-AUFZUG-TR', ok: !inStair, message_de: inStair ? 'Aufzug liegt im Treppenraum.' : 'Kein Aufzug im Treppenraum.' });
+  // lichte Breite der Treppe
+  const wOk = cb.flightWidth >= mm(law.escapeRouteWidth);
+  out.push({ rule: 'HH-RW-BREITE', ok: wOk, message_de: `Laufbreite ${fmM(cb.flightWidth)} m (mindestens ${fmM(mm(law.escapeRouteWidth))} m).` });
+  return out;
+}

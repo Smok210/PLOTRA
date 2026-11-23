@@ -1125,8 +1125,10 @@ export interface HochhausAssessment {
   /** gewählter Weg: der gewünschte, wenn zulässig, sonst die Voreinstellung (Dok. 78 § 7.4); null = keiner zulässig */
   route: Exclude<FireRoute, 'auto'> | 'D' | null;
   options: FireRouteOption[];
-  /** Vorschau (Option highRisePreview): geplant wird mit den heutigen Kernen */
+  /** Vorschau (Option highRisePreview): geplant wird mit den heutigen Kernen, solange der Weg nicht gebaut ist */
   preview: boolean;
+  /** Dok. 78 G3: der Generator hat Kerne und Flur für den gewählten Weg – geplant wird mit Hochhauskernen */
+  built: boolean;
 }
 
 /** Partial user input; missing fields fall back to DEFAULT_PROJECT_OPTIONS field by field. */
@@ -1281,7 +1283,37 @@ export interface PrecheckResult {
 /** 'stairOutside' (RFC 018 §4.6, Nutzer 03.11.2026): offene Außentreppe am Ende eines Laubengangs (zweiter Rettungsweg). */
 /** 'stairOutside1' (RFC 024 § 6 Nr. 1, Skizze 06.11.2026): einläufige offene Außentreppe parallel vor dem Laubengang.
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside';
+/** 'stairHH-flach' / 'stairHH-tief' (Dok. 78 G2, Dok. 79 K2-F2 / K2-T1): Hochhauskerne für Weg B – innenliegender
+ *  Sicherheitstreppenraum, Vorraum, Feuerwehraufzug und zweiter Aufzug, Schächte; Teile in CoreBaustein.hochhaus. */
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief';
+
+/** Tür im Hochhauskern (Achse der Wand, Kernrahmen). 'flur' führt auf den notwendigen Flur (= Podest des Bausteins). */
+export interface HochhausCoreDoor {
+  id: string;
+  kind: 'treppe' | 'fwa' | 'aufzug' | 'flur';
+  seg: Segment;
+  /** Index in HochhausCoreParts.lobbies */
+  lobby: number;
+}
+
+export interface HochhausCoreLobby {
+  rect: Rect;
+  /** Vorraum vor dem Treppenraum */
+  stair: boolean;
+  /** Vorraum vor dem Feuerwehraufzug */
+  fireLift: boolean;
+}
+
+/** Teile eines Hochhauskerns (Dok. 79). `CoreBaustein.lift` ist der Feuerwehraufzug, `lift2` der zweite Aufzug. */
+export interface HochhausCoreParts {
+  variant: 'K2-F2' | 'K2-T1';
+  lobbies: HochhausCoreLobby[];
+  lift2: Rect;
+  lift2Car: [Mm, Mm];
+  /** Technikraum (Druckbelüftung), soweit nicht in den Schächten */
+  technik: Rect[];
+  doors: HochhausCoreDoor[];
+}
 
 /** Parametric core building block (dimensions from profile). Local core frame: origin bottom-left, facade side = S. */
 export interface CoreBaustein {
@@ -1298,6 +1330,8 @@ export interface CoreBaustein {
   /** Stichflur des Eckkerns (stairEck+lift): Podestfläche vom Podest bis an die Gegenseite des Kerns (weitere Wohnungstür) */
   landingExt?: Rect;
   shafts: Rect[];
+  /** Dok. 78 G2: Vorräume, zweiter Aufzug und Türen der Hochhauskerne */
+  hochhaus?: HochhausCoreParts;
   needsFacade: boolean;               // true: window ≥ 0.5 m²/storey (A-16); false: inside with smoke vent ≥ 1 m²
   smokeVentTop: boolean;
   refs: string[];
@@ -1971,6 +2005,15 @@ export interface CoreLayout {
   stairRect: Rect;
   flightWidth: Mm;
   liftRect?: Rect;
+  /** Dok. 78 G3: Teile des Hochhauskerns in LOCAL (Vorräume, zweiter Aufzug, Technik, Türen in Wandachse) */
+  hochhaus?: {
+    lobbies: Rect[];
+    lift2: Rect;
+    technik: Rect[];
+    doors: { id: string; kind: HochhausCoreDoor['kind']; seg: Segment }[];
+    /** Geschosspodest am unteren (x0/y0) Ende des Treppenraums – Seite der Treppenraumtür */
+    stairEntryLow: boolean;
+  };
   landing: Rect;
   shafts: Rect[];
   window?: Window;

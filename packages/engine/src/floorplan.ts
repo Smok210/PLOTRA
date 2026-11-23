@@ -11,7 +11,7 @@ import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
-import { ECK_STICH, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
+import { ECK_STICH, HOCHHAUS_ABOVE_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
@@ -2068,6 +2068,9 @@ function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
   return { ...r, meshDatas, lineDatas };
 }
 
+/** Wandachse → Innenkante der Außenwand (m), wie coreDepth.ts AXIS_TO_INNER */
+const AXIS_TO_INNER_M = 0.15;
+
 function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   const { cfg } = input;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
@@ -2091,6 +2094,9 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   // Aufzug für Krankentragen nur über der baurechtlichen Schwelle (oberster Fußboden > 13 m), sonst der kleinere Schacht
   const topFloorFFL = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
   const stretcher = topFloorFFL > PLAN.stretcherLiftAboveM;
+  // Dok. 78: Hochhaus, wenn der oberste Fußboden über 22 m liegt (Generator precheck LBO-HOCHHAUS)
+  const hochhaus = floors > 1 && topFloorFFL > HOCHHAUS_ABOVE_M + 1e-9;
+  const hhCore = hochhausCore('flach', input.floorHeight);
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
   // Kerntiefe aus Geschosshöhe und Aufzugsart wie im Grundrissgenerator (coreDepth.ts)
   const coreD = Math.min(Math.max(0, innerDepth - 1), sharedCoreDepth('quer', input.floorHeight, stretcher));
@@ -2193,7 +2199,11 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   // Mittelgang: Teilung je Endbreite (1 = gleich breite Wohnungen am Südband); Typ je Feld nach Fläche (wie Punkthaus und Eckteilung):
   // die größeren Typen der Variante in die größeren Felder; Wohnungen am Giebel (zwei Fassaden) mindestens 2 Zimmer (Nutzer 13.11.2026)
   const mgLayout = (scale: number): { l: BlockLayout & { corridor: Piece }; types: UnitType[] } | null => {
-    const l = layoutMittelgang(s0!, y0, y1, coreW, coreD, !!input.startGable, !!input.endGable, scale);
+    // Dok. 78 G3: im Hochhaus der Hochhauskern K2-F2 (getrennte Vorräume, Feuerwehraufzug + zweiter Aufzug) im Nordband; sein
+    // Flurstreifen ist der Mittelgang. Kern ohne Flur 6,00 m ab Wandachse = Nordband (Generator hochhausCore.ts k2Flach)
+    const l = hochhaus
+      ? layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale)
+      : layoutMittelgang(s0!, y0, y1, coreW, coreD, !!input.startGable, !!input.endGable, scale);
     if (!l) return null;
     // Typ nach Fläche: Nordwohnungen und Giebelwohnungen nach ihrer Fläche gestuft (einseitige Flurwohnungen bleiben 1 Zi)
     const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);

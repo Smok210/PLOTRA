@@ -107,6 +107,9 @@ function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: Hochhaus
   const req = hoch.requested !== 'auto' && hoch.requested !== hoch.route
     ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
   const weg = `Brandschutzweg „${ROUTE_LABEL_DE[hoch.route]}“.${req}`;
+  if (hoch.built) {
+    return `${head}, ${stufe}, ${weg} Geplant mit Hochhauskern (Sicherheitstreppenraum mit Vorraum, Feuerwehraufzug, zweiter Aufzug) am notwendigen Flur; Erschließung Mittelgang.`;
+  }
   if (hoch.preview) {
     return `${head}, ${stufe}, ${weg} Vorschau: geplant mit dem Kern eines Gebäudes unter der Grenze – Sicherheitstreppenraum, Feuerwehraufzug und notwendiger Flur fehlen noch.`;
   }
@@ -146,8 +149,8 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const opts = resolveProjectOptions(input.options);
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true) : null;
   if (gk === 'Hochhaus') {
-    const blocking = !hoch || !hoch.preview || hoch.tier === 'ueber60' || !hoch.route;
-    (blocking ? fatal : warnings).push(
+    const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);
+    (blocking ? fatal : hoch?.built ? info : warnings).push(
       floorFinding(P, 'LBO-HOCHHAUS', {
         status: 'fail',
         message_de: hochhausMessage(P, ffl, hh, hoch),

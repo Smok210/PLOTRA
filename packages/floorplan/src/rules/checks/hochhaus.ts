@@ -6,6 +6,7 @@
 import { FALLBACK_STATE, type RuleInput } from '@/model';
 import { profileIdFor } from '@/core';
 import { HOCHHAUS_RULES, type HochhausRuleDef } from '../catalog';
+import { checkHochhausCore } from '@/gen/floor/hochhausCore';
 import type { CheckFn, RuleOutcome } from './types';
 import { fm, sortedUnits, topFFL, unitWoflv } from './util';
 
@@ -80,11 +81,26 @@ function applies(def: HochhausRuleDef, ri: RuleInput): boolean {
   return def.routes.includes(h.route);
 }
 
+/** Kernregeln der Stufe K, die checkHochhausCore prüft (Dok. 78 G2) */
+const CORE_RULES = new Set(['HH-VORRAUM', 'HH-STR-OEFFNUNG', 'HH-TUERABSTAND', 'HH-VORRAUM-GEMEINSAM', 'HH-FWA', 'HH-FWA-KABINE', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-AUFZUG-TR']);
+
+/** Ergebnis je Hochhauskern des Geschosses; null, wenn kein Kern Hochhausteile hat (Vorschau mit gewöhnlichen Kernen). */
+function coreCheck(id: string, ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOutcome[] | null {
+  if (!CORE_RULES.has(id)) return null;
+  const cores = [...ri.floor.cores].filter((c) => !!c.placement.baustein.hochhaus).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (!cores.length) return null;
+  return cores.flatMap((c) => checkHochhausCore(c.placement.baustein, P)
+    .filter((f) => f.rule === id)
+    .map((f, i): RuleOutcome => ({ status: f.ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: ${f.message_de}`, elementIds: [c.id], idSuffix: `${c.id}:${i}` })));
+}
+
 function makeCheck(def: HochhausRuleDef): CheckFn {
   const specific = SPECIFIC[def.id];
   return (ri, P) => {
     if (!applies(def, ri)) return [];
     if (specific) return specific(ri, P);
+    const r = coreCheck(def.id, ri, P);
+    if (r) return r;
     return [{
       status: 'notCheckable',
       message_de: `Vorschau ohne Hochhauskern: prüfbar ab Paket ${def.paket} (Dok. 78).`,

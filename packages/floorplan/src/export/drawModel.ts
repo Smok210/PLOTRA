@@ -414,7 +414,7 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   if (wid < 2 * fw) return;
   const L = core.landing;
   // Geschosspodest at the low end of the long axis if the landing lies there
-  const landLow = alongY ? (L.y1 <= s.y0 + 1 || (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2) : (L.x1 <= s.x0 + 1 || (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2);
+  const landLow = core.hochhaus ? core.hochhaus.stairEntryLow : alongY ? (L.y1 <= s.y0 + 1 || (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2) : (L.x1 <= s.x0 + 1 || (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2);
   const p0 = alongY ? s.y0 : s.x0;
   const p1 = alongY ? s.y1 : s.x1;
   // Zwischenpodest line
@@ -436,7 +436,67 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   }
 }
 
+/**
+ * Dok. 78 G3: Hochhauskern – Treppenraum, Vorräume, Feuerwehraufzug, zweiter Aufzug, Technik und Schächte als eigene Räume
+ * (dazwischen die Kernwände), innere Türen: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttüren als
+ * Schiebetüren. Das Podest ist hier der Flur (gezeichnet vom Flur), deshalb kein eigenes Podestrechteck.
+ */
+function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>): void {
+  const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
+  const label = (r: Rect, text: string) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((r.x0 + r.x1) / 2), y: Math.round((r.y0 + r.y1) / 2) }], text: `${text}\n${fmtM2(areaMm2(r) / 1e6)}`, textHeight: ROOM_TEXT_HEIGHT, elementId: core.id });
+  rectPrim(c, core.stairRect, base);
+  stairSteps(c, core, base);
+  for (const l of hh.lobbies) rectPrim(c, l, base);
+  if (core.liftRect) {
+    rectPrim(c, core.liftRect, base);
+    crossLines(c, core.liftRect, base);
+  }
+  rectPrim(c, hh.lift2, base);
+  crossLines(c, hh.lift2, base);
+  for (const t of hh.technik) rectPrim(c, t, base);
+  const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };
+  for (const sh of core.shafts) rectPrim(c, sh, sb);
+  // Türöffnungen in den Kernwänden (weiß überdeckt), dann Türblatt bzw. Schiebetür
+  const WALL = 250;
+  for (const d of hh.doors) {
+    if (d.kind === 'flur') continue;
+    const horiz = d.seg.a.y === d.seg.b.y;
+    const lo = horiz ? Math.min(d.seg.a.x, d.seg.b.x) : Math.min(d.seg.a.y, d.seg.b.y);
+    const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
+    const ax = horiz ? d.seg.a.y : d.seg.a.x;
+    const gap: Rect = horiz ? { x0: lo, y0: ax - WALL / 2 - 10, x1: hi, y1: ax + WALL / 2 + 10 } : { x0: ax - WALL / 2 - 10, y0: lo, x1: ax + WALL / 2 + 10, y1: hi };
+    push(c, { layer: DXF_LAYERS.wallCore, style: 'wallCore', kind: 'polygon', pts: rectToPolygon(gap).outer, closed: true, elementId: core.id });
+    const db = { layer: DXF_LAYERS.door, elementId: `${core.id}:${d.id}` } as const;
+    if (d.kind === 'treppe') {
+      // Blatt in den Treppenraum: Seite der Wand, auf der der Treppenraum liegt
+      const s = core.stairRect;
+      const side = horiz ? ((s.y0 + s.y1) / 2 > ax ? 1 : -1) : ((s.x0 + s.x1) / 2 > ax ? 1 : -1);
+      const face = ax + (side * WALL) / 2;
+      const hinge = horiz ? { x: lo, y: face } : { x: face, y: lo };
+      const w = hi - lo;
+      const leaf = horiz ? { x: lo, y: face + side * w } : { x: face + side * w, y: lo };
+      push(c, { ...db, style: 'door', kind: 'line', pts: [hinge, leaf] });
+      const [st, en] = horiz ? (side > 0 ? [0, 90] : [270, 360]) : (side > 0 ? [0, 90] : [90, 180]);
+      push(c, { ...db, style: 'doorSwing', kind: 'arc', pts: [hinge], arc: { center: hinge, r: w, startDeg: st, endDeg: en } });
+    } else {
+      const off = 40;
+      push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax - off }, { x: hi, y: ax - off }] : [{ x: ax - off, y: lo }, { x: ax - off, y: hi }] });
+      push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax + off }, { x: hi, y: ax + off }] : [{ x: ax + off, y: lo }, { x: ax + off, y: hi }] });
+    }
+  }
+  label(core.stairRect, 'Sicherheitstreppenraum');
+  hh.lobbies.forEach((l, i) => label(l, hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum'));
+  if (core.liftRect) label(core.liftRect, 'FwA');
+  label(hh.lift2, 'Aufzug');
+  for (const t of hh.technik) label(t, 'Technik');
+  for (const sh of core.shafts) label(sh, 'Schächte');
+}
+
 function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
+  if (core.hochhaus) {
+    corePrimsHH(c, core, core.hochhaus);
+    return;
+  }
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   if (core.stairRect.x1 > core.stairRect.x0 && core.stairRect.y1 > core.stairRect.y0) rectPrim(c, core.stairRect, base);
   // stair eye: drawn in stairSteps between the flights only (not through the landings)

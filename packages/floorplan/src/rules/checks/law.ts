@@ -668,6 +668,9 @@ const hochhaus: CheckFn = (ri, P) => {
   const ok = h <= mm(lim);
   const near = ok && h > mm(lim - 1);
   // Dok. 78 G1: in der Hochhaus-Vorschau prüfen die Regeln HH-* – die Grenze selbst ist dann kein Verstoß des Grundrisses
+  if (!ok && ri.precheck.hochhaus?.built) {
+    return [pass(`FFB oberstes Geschoss ${fm(h / 1000)} > ${fm(lim)}: Hochhaus, geplant nach der Hochhausrichtlinie (siehe Regeln HH-*).`, { measured: toMeter(h), required: lim, unit: 'm' })];
+  }
   if (!ok && ri.precheck.hochhaus?.preview) {
     return [{
       status: 'notCheckable',

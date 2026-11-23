@@ -85,3 +85,55 @@ export function sharedLandingDepth(): number {
  * wie coreBaustein 'stairEck+lift' (Wand + Aufzug innen + Wand + Treppenzone 4,30 + Wand = 6,75 m).
  */
 export const ECK_STICH = 1.625;
+
+/** Hochhausgrenze: Fußboden eines Geschosses mit Aufenthaltsräumen über 22 m (Generator law.hochhausAbove, § 2 Abs. 4 Nr. 1 MBO) */
+export const HOCHHAUS_ABOVE_M = 22;
+
+/** Treppenauge (Generator design.core.stairEye) */
+const STAIR_EYE = 200;
+
+/**
+ * Dok. 78 G2 / Dok. 79: Außenmaße der Hochhauskerne für Weg B (m, Wandachse, Kern einschließlich Flurstreifen), dieselbe
+ * Rechnung wie der Generator (packages/floorplan/src/gen/floor/hochhausCore.ts k2Flach / k2Tief; Paritätstest coreParity).
+ * 'flach' = K2-F2 (getrennte Vorräume, alle Länder; `w` längs der Fassade, `d` von der Fassade bis Ende Flur);
+ * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
+ * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
+ */
+export function hochhausCore(kind: 'flach' | 'tief', floorHeight: number): { w: number; d: number; flur: number } {
+  const W = CORE_WALL;
+  const DIST = 3000;
+  const { run } = stairRun(floorHeight);
+  const sl = up(LANDING + run + FLIGHT_WIDTH);
+  const sw = up(2 * FLIGHT_WIDTH + STAIR_EYE);
+  const fire: [number, number] = [1700, 2600];
+  const small: [number, number] = [1700, 1900];
+  const flur = up(LANDING);
+  const dx = (dy: number): number => (dy >= DIST ? 0 : Math.sqrt(DIST * DIST - dy * dy));
+  if (kind === 'flach') {
+    const ld = 2625;
+    const dy = ld + W;
+    const tv = up(150 + 1000 + dx(dy) + 1000 + 150);
+    const stairX1 = W + Math.max(sl, tv + W + 1000);
+    const fX0 = stairX1 + W;
+    const aX1 = fX0 + fire[0] + W + small[0];
+    const vX1 = Math.max(aX1, up(fX0 + 200 + 1100 + dx(dy) + 1000 + 150));
+    const dCore = W + Math.max(sw, fire[1], small[1]) + W + ld + W;
+    return { w: (vX1 + W) / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
+  }
+  const ld = 2000;
+  const yS1 = W + sw;
+  const yL0 = yS1 + W;
+  const yL1 = yL0 + ld;
+  const dCore = yL1 + W + Math.max(fire[1], small[1]) + W;
+  const yBot = yS1 + W / 2;
+  const yTop = yL1 + W / 2;
+  const tEnd = W + 150 + 1000;
+  const fX0 = up(tEnd + dx(yTop - yBot) - 200);
+  const fEnd = fX0 + 200 + 1100;
+  const aX1 = fX0 + fire[0] + W + small[0];
+  const cY0 = yL0 + 75;
+  const cY1 = cY0 + 1000;
+  const xE = Math.max(fEnd + dx(yTop - cY1), aX1 + W / 2, tEnd + dx(Math.max(0, cY0 - yBot)));
+  const wCore = Math.max(up(xE + W / 2), up(W + sl + W + 1875 + W));
+  return { w: (wCore + flur) / 1000, d: dCore / 1000, flur: flur / 1000 };
+}
