@@ -225,7 +225,11 @@ const PACKAGE_VERSION = '0.1.0';
 /* 43 (Zweig wt/zerlegung, Dok. 69 §19) = keine spitzen Ecken an Vielecksecken: Wände knicken auch an Ecken auf die spitz getroffene
  *    Kante ab (Zwölfeck: 60°-Wohnküchen), Faltung der Raumumrisse über einer Vielecksecke aufgelöst (untangleRing).
  */
-const DTO_REVISION = 43;
+/* 44 (Zweig wt/zerlegung, Dok. 69 §20) = Eck-Bandstruktur: gibt Nachtraum B den Streifen am Mittelband dem Wohnraum ab, endet die Diele
+ *    bündig mit dem Dielenstich (keine vom Wohnraum umschlossene Fluraufweitung mehr); Dielenstich so breit wie das Mittelband tief;
+ *    Schrankmöbel (Nischen) in Diele/Flur nur im Eingangsbereich (alle Grundrisse).
+ */
+const DTO_REVISION = 44;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

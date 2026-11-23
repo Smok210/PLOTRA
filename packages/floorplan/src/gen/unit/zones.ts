@@ -1854,12 +1854,14 @@ const ECK_DAY_W = [2500, 3000] as const;
 /** Breiten des Bads in der Kerbenreihe und Tiefe, wenn es nur einen Teil der Reihe nimmt (Rest Diele), mm */
 const ECK_BATH_W = [1875, 2250] as const;
 const ECK_BATH_D = 2625;
-/** Breite eines Dielenstichs an der Seitenkante der Kerbe, mm */
-const ECK_STUB_W = [1125, 1250, 1500, 1750, 2000] as const;
+/** Breite eines Dielenstichs an der Seitenkante der Kerbe, mm – einheitlich 1,75 m (lichte Breite rund 1,57 m) in allen Wohnungen
+ *  (Nutzer 23.11.2026: „Flure einheitlich breit“; vorher 1,125–2,00 m, im Zwölfeck 1,57 und 1,82 m nebeneinander) */
+const ECK_STUB_W = [1750] as const;
 /** Länge der Diele über die Tür von Nachtraum B hinaus (Tür + Wände), mm */
 const ECK_DOOR_REACH = 1250;
-/** Tiefe des Wohnraum-Streifens, den Nachtraum B in einer tiefen Kerbenreihe abgibt, mm */
-const ECK_LIVING_SUB = [1250, 1500] as const;
+/** Tiefe des Wohnraum-Streifens, den Nachtraum B in einer tiefen Kerbenreihe abgibt, mm (1,00 m: B bleibt gedrungen, wenn die
+ *  schmalere Diele ihn breiter macht) */
+const ECK_LIVING_SUB = [1000, 1250, 1500] as const;
 
 /** Arbeitsrahmen der Eck-Bandstruktur: Fenster nur auf S und E, Tagzone an (W, 0), genau eine Kerbe oben links */
 function eckFrame(wf: WF): { nx: number; ny: number } | null {
@@ -1936,6 +1938,8 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
       // hinteres Band (Kerbenreihe): Kerbe | Dielenstich? | Bad (ggf. über der Diele) | Nachtraum B bzw. Wohnraum-Fortsatz
       // Bad im Mittelband unter der Kerbe (innenliegend am Kern, -1) oder in der Kerbenreihe neben Kerbe bzw. Dielenstich (Breite bw)
       for (const stub of [0, ...ECK_STUB_W]) for (const bw of [-1, ...ECK_BATH_W]) {
+        // Flure einheitlich breit (Nutzer 23.11.2026): der Dielenstich ist so breit wie das Mittelband tief (die Diele als L mit gleichen Schenkeln)
+        if (stub && stub !== hc) continue;
         const midBath = bw < 0;
         if (midBath && !stub) continue;
         const xs = stub ? sx(nx + stub) : nx;
@@ -1953,9 +1957,15 @@ function eckLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
         for (const be of backEnds) {
         const back1 = [...back, be as LayEl];
         // Mittelband: (Bad unter der Kerbe |) Diele bis über die Tür von B hinaus | Fortsatz des Wohnraums an der Fassade E
-        const xms = nB ? [sx(xb + ECK_DOOR_REACH), sx(xb + ECK_DOOR_REACH + 250)] : [sx(xb), sx(xb + ECK_DOOR_REACH)];
+        // Gibt Nachtraum B den Streifen am Mittelband dem Wohnraum ab, grenzt er nicht mehr an das Mittelband: die Diele dort über das Bad
+        // hinaus zu verlängern (Türlänge zu B) ergab nur eine Aufweitung, die vom Wohnraum umschlossen war (Zwölfeck, Nutzer 23.11.2026).
+        // Die Diele endet dann bündig mit dem Dielenstich; B erreicht man über den Stich.
+        // ebenso, wenn B direkt am Dielenstich liegt (Bad unter der Kerbe): die Tür von B liegt am Stich
+        const flush = !!(be as LayEl).sub || (!!stub && midBath && !!nB);
+        if (flush && !stub) continue;
+        const xms = flush ? [xs] : nB ? [sx(xb + ECK_DOOR_REACH), sx(xb + ECK_DOOR_REACH + 250)] : [sx(xb), sx(xb + ECK_DOOR_REACH)];
         for (const xm of [...new Set(xms)]) {
-          if (W - xm < 1500 || xm <= Math.max(nx, xs)) continue;
+          if (W - xm < 1500 || (flush ? xm < Math.max(nx, xs) : xm <= Math.max(nx, xs))) continue;
           const mid: LayEl[] = midBath
             ? [{ tag: bTag, x: [0, nx] }, { tag: dTag, x: [nx, xm] }, { tag: living, x: [xm, W] }]
             : [{ tag: dTag, x: [0, xm] }, { tag: living, x: [xm, W] }];
