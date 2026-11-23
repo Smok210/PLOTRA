@@ -53,6 +53,8 @@ export interface FanArmSpec {
   partyRight?: true;
   innerEdges?: [PtM, PtM][];
   liftNotch?: { w: number; d: number };
+  /** Ring: Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten) – Ring-Abbildung statt Randabbildung */
+  ring?: { inner: PtM[]; facade: PtM[] };
   /** Treppenhaus des Rings (nur am ersten Arm): Kante, Luftraum, Treppenlauf mit Stufen, Aufzug */
   hall?: { edge: PtM[]; void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[] };
   /**
@@ -256,6 +258,13 @@ function edges(local: P[]): { R: (y: number) => number; T: (x: number) => number
  */
 export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; y0: number } {
   const local = armLocal(a);
+  if (a.ring) {
+    // Ring (Dok. 69 §23): Platte so breit wie das Mittel aus Treppenhauskante und Fassade, so tief wie Fläche / Breite
+    const { innerLen, facadeLen } = ringLens(a);
+    const w = (innerLen + facadeLen) / 2;
+    // Tiefe mit dem Plattenanteil der Kette (0,95 / 0,85): flachere Platten plant der Generator mit einer Fassade leichter
+    return { X: fl(w), Y: fl((polyAreaM(local) / w) * (a.plateAreaF ?? PLATE_AREA_F[0])), x0: 0, y0: 0 };
+  }
   const { R, T, maxX, maxY } = edges(local);
   const f = a.plateAreaF ?? PLATE_AREA_F[0];
   if (a.corner && a.plateMode === 'rect') {
@@ -368,8 +377,12 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     return { outer: [{ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.min(p.y, q.y) }, { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) }, { x: Math.min(p.x, q.x), y: Math.max(p.y, q.y) }] };
   };
   // Eingang: wo der Vorraum des Windmühlen-Kerns die Kernseite berührt (Dok. 69 §14), sonst in der Mitte der Kernseite
+  // Ring: Maße längs der Treppenhauskante auf die Plattenbreite, quer auf die Plattentiefe umgerechnet
+  const rsc = a.ring ? ringScale(a, X, Y) : null;
   const mid = a.coreLen / 2;
-  const [e0, e1] = a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
+  // Ring: Tür am linken Ende der Treppenhauskante (hinter der Aufzugsaussparung); so plante der Generator am ehesten (Messung 23.11.2026)
+  const ringLo = rsc ? (a.liftNotch ? fl(a.liftNotch.w * rsc.sx) : 0) + 0.3 : 0;
+  const [e0, e1] = rsc ? [ringLo, ringLo + ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
   const clampT = (t: number, hi: number) => Math.max(0, Math.min(hi, t));
   const fixedCore: FixedCore = a.corner
     ? {
@@ -383,7 +396,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
       }
     : {
         id: 'windmuehle',
-        polygon: rect({ x: 0, y: -EXT - a.coreDepth }, { x: a.coreLen, y: -EXT }),
+        polygon: rect({ x: 0, y: -EXT - a.coreDepth }, { x: rsc ? X : a.coreLen, y: -EXT }),
         kind: 'stair+lift',
         external: { a: toPlan({ x: e0, y: -EXT }), b: toPlan({ x: e1, y: -EXT }) },
       };
@@ -427,6 +440,8 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     outline,
     northDeg,
     facadeTags,
+    // Ring (Dok. 69 §23): die Seiten sind Trennwände zu den Nachbarwohnungen, keine fensterlosen Fassaden
+    ...(a.ring && !rectMode && !a.corner ? { partyWallSpans: [1, 3].map((e) => ({ edgeIndex: e, a: outline.outer[e]!, b: outline.outer[(e + 1) % 4]! })) } : {}),
     fixedCores: [fixedCore],
     anchoredDivision: rectMode
       ? { fields: [{ rect: rect({ x: px0, y: py0 }, { x: X, y: Y }), unitType: zi, ...(dayZone ? { dayZone, dayZoneLossM2, facadeGrowthM, ...(cornerNight ? { cornerNight: true, realOutline: { outer: armLocal(a).map(toPlan) } } : {}) } : {}) }], tolMm: 625 }
@@ -443,7 +458,8 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
       : a.liftNotch
       ? (() => {
           // Ring (Dok. 69 §23): Aufzug als Aussparung am linken Türende – L-Feld wie die Kerbe der Kreuzteilung
-          const { w, d } = a.liftNotch;
+          const w = fl(a.liftNotch.w * (rsc?.sx ?? 1));
+          const d = fl(a.liftNotch.d * (rsc?.sy ?? 1));
           return {
             fields: [{
               rect: planPolygon([{ x: w, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: d }, { x: w, y: d }], [null, null, null, null, null, null], toPlan).outline,
@@ -495,6 +511,63 @@ function knotsOf(chain: P[]): number[] {
     if (L > 1e-9) out.push(acc / L);
   }
   return out;
+}
+
+/** Ketten des Rings im Armrahmen und ihre Längen */
+function ringChains(a: FanArmSpec): { inner: P[]; facade: P[]; innerLen: number; facadeLen: number } {
+  const f = armFrame(a);
+  const inner = a.ring!.inner.map((q) => toFrame(f, q));
+  const facade = a.ring!.facade.map((q) => toFrame(f, q));
+  const len = (c: P[]) => c.slice(1).reduce((t, q, i) => t + Math.hypot(q.x - c[i]!.x, q.y - c[i]!.y), 0);
+  return { inner, facade, innerLen: len(inner), facadeLen: len(facade) };
+}
+
+function ringLens(a: FanArmSpec): { innerLen: number; facadeLen: number } {
+  const c = ringChains(a);
+  return { innerLen: c.innerLen, facadeLen: c.facadeLen };
+}
+
+/** Umrechnung Ring → Platte: längs der Treppenhauskante (sx) und quer (sy, mittlere Tiefe der Wohnung) */
+function ringScale(a: FanArmSpec, X: number, Y: number): { sx: number; sy: number } {
+  const c = ringChains(a);
+  const depth = polyAreaM(armLocal(a)) / ((c.innerLen + c.facadeLen) / 2);
+  return { sx: X / (c.innerLen || 1), sy: Y / (depth || 1) };
+}
+
+/**
+ * Ring-Abbildung (Dok. 69 §23): die Platte [0, X] × [0, Y] wird zwischen Treppenhauskante (y = 0) und Fassade (y = Y) aufgespannt – die
+ * Spalte x verbindet den Punkt der Treppenhauskante beim Anteil x / X ihrer Länge mit dem Punkt der Fassade beim selben Anteil. So füllt
+ * die Wohnung den Keil von der schmalen Seite am Treppenhaus bis zur breiten Fassade; die Trennwände (x = 0, x = X) sind die Ränder.
+ */
+function ringWarp(a: FanArmSpec, X: number, Y: number): EdgeWarp {
+  const c = ringChains(a);
+  const at = (chain: P[], L: number, u: number): P => {
+    // jenseits der Enden geradlinig verlängert (halbe Trennwand)
+    if (u <= 0) {
+      const a0 = chain[0]!;
+      const a1 = chain[1]!;
+      const l = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
+      return { x: a0.x + ((a1.x - a0.x) / l) * u * L, y: a0.y + ((a1.y - a0.y) / l) * u * L };
+    }
+    if (u >= 1) {
+      const a0 = chain[chain.length - 2]!;
+      const a1 = chain[chain.length - 1]!;
+      const l = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
+      return { x: a1.x + ((a1.x - a0.x) / l) * (u - 1) * L, y: a1.y + ((a1.y - a0.y) / l) * (u - 1) * L };
+    }
+    return along(chain, u);
+  };
+  const f = ((p: P): P => {
+    const u = p.x / X;
+    const v = p.y / Y;
+    const i = at(c.inner, c.innerLen, u);
+    const o = at(c.facade, c.facadeLen, u);
+    return { x: i.x + v * (o.x - i.x), y: i.y + v * (o.y - i.y) };
+  }) as EdgeWarp;
+  f.interior = f;
+  f.isEdge = (pts: P[]): boolean => pts.length > 0 && pts.every((q) => q.y >= Y - WALL - 0.01);
+  f.split = { rows: [], cols: [...new Set([...knotsOf(c.inner), ...knotsOf(c.facade)].map((t) => Math.round(t * X * 1000) / 1000))] };
+  return f;
 }
 
 /**
@@ -596,7 +669,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
   const f = armFrame(a);
   const toA = (q: P): P => toFrame(f, planToWorld(frame, q));
   const fromA = (p: P): P => fromFrame(f, p);
-  const warp = fanArmWarp(a, frame.plate.X, frame.plate.Y, frame.plate.x0 ?? 0, frame.plate.y0 ?? 0);
+  const warp = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y) : fanArmWarp(a, frame.plate.X, frame.plate.Y, frame.plate.x0 ?? 0, frame.plate.y0 ?? 0);
   const d = dto as unknown as { variants?: Record<string, unknown>[] };
   if (!Array.isArray(d.variants)) return dto;
   const pairs = d.variants.map((v0) => {
@@ -1577,7 +1650,7 @@ export function fanArmOf(block: Pick<BlockGeometry, 'fanArm'>): FanArmSpec | nul
 }
 
 /** Engine-Gebäude mit Windmühlen-Teilung (detailing.fan.layout 'pinwheel') → ein Block je Arm */
-export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: number; functionId?: string }[]; fan?: { layout?: string; core: PtM[]; coreLayout?: FanArmSpec['coreLayout']; hall?: { void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[] }; units: { polygon: PtM[]; unitType: string; arm?: { origin: PtM; ex: PtM; ey: PtM; coreLen: number; coreDepth: number; entry?: [number, number]; corner?: true; entryEdge?: 'x' | 'y'; entries?: { edge: 'x' | 'y'; t0: number; t1: number }[]; partyRight?: true; innerEdges?: [PtM, PtM][]; liftNotch?: { w: number; d: number } } }[] } }; transformation?: { rotation?: number } }): BlockGeometry[] {
+export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: number; functionId?: string }[]; fan?: { layout?: string; core: PtM[]; coreLayout?: FanArmSpec['coreLayout']; hall?: { void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[] }; units: { polygon: PtM[]; unitType: string; arm?: { origin: PtM; ex: PtM; ey: PtM; coreLen: number; coreDepth: number; entry?: [number, number]; corner?: true; entryEdge?: 'x' | 'y'; entries?: { edge: 'x' | 'y'; t0: number; t1: number }[]; partyRight?: true; innerEdges?: [PtM, PtM][]; liftNotch?: { w: number; d: number }; ring?: { inner: PtM[]; facade: PtM[] } } }[] } }; transformation?: { rotation?: number } }): BlockGeometry[] {
   const fan = b.detailing.type === 'basic' ? b.detailing.fan : undefined;
   if ((fan?.layout !== 'pinwheel' && fan?.layout !== 'cross' && fan?.layout !== 'ring') || !fan.units.every((u) => u.arm)) return [];
   const floors = b.detailing.floors ?? [];
@@ -1593,6 +1666,7 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       ...(arm.partyRight ? { partyRight: true as const } : {}),
       ...(arm.innerEdges ? { innerEdges: arm.innerEdges } : {}),
       ...(arm.liftNotch ? { liftNotch: arm.liftNotch } : {}),
+      ...(arm.ring ? { ring: arm.ring } : {}),
       ...(i === 0 && fan.layout === 'ring' && fan.hall ? { hall: { edge: fan.core, ...fan.hall } } : {}),
       ...(i === 0 ? { core: fan.core, ...(fan.coreLayout ? { coreLayout: fan.coreLayout } : {}) } : {}),
     };

@@ -140,10 +140,15 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
     for (let k = ca.k; k !== cb.k; k = (k + 1) % I.length) inner.push(I[(k + 1) % I.length]!);
     inner.push(cb.g);
     for (let i = 0; i + 1 < inner.length; i++) innerEdges.push([inner[i]!, inner[i + 1]!]);
+    const facade: V[] = [ca.f];
+    for (let s0 = ca.s; s0 !== cb.s; s0 = (s0 + 1) % n) facade.push(P[(s0 + 1) % n]!);
+    facade.push(cb.f);
     return {
       origin: c0.g, ex, ey, coreLen, coreDepth: RING_CORRIDOR,
       entry: [Math.round((coreLen / 2 - door / 2) * 1000) / 1000, Math.round((coreLen / 2 + door / 2) * 1000) / 1000],
       partyRight: true, innerEdges,
+      // Ketten für die Abbildung des Hosts, ab der Seite des Rahmens (x = 0)
+      ring: { inner: right ? [...inner].reverse() : inner, facade: right ? [...facade].reverse() : facade },
     };
   };
   /** gerade Türkante an einem Ende: vom Türpunkt bis zur nächsten Ecke des Treppenhauses (links ab g_a, rechts ab g_b) */
