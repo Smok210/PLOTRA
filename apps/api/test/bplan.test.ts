@@ -406,6 +406,20 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(allowedPlanUrl('https://stadtplan.dresden.de/content.aspx?id=1&k=76048A177DDD10460BF8BAD260E72DCF')).toBe(false);
   });
 
+  it('Dresden: Schlüssel mit Leerzeichen („357 B“) wird nachgeschlagen', async () => {
+    const asked: string[] = [];
+    const fake = (async (url: string) => {
+      asked.push(url);
+      if (url.includes('TypeNames=cls:L354')) return new Response(`<wfs:FeatureCollection><wfs:member><cls:L354 gml:id="a"><cls:schluessel>357 B</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>Dresden-Neustadt Nr. 39</cls:name1><cls:plan_stand>In Kraft getreten</cls:plan_stand><cls:ab_dat>2020-06-11T00:00:00</cls:ab_dat></cls:L354></wfs:member><wfs:member><cls:L354 gml:id="x"><cls:schluessel>1&amp;k=2</cls:schluessel><cls:plan_stand>In Kraft getreten</cls:plan_stand></cls:L354></wfs:member></wfs:FeatureCollection>`);
+      if (url.includes('TypeNames=cls:L575')) return new Response('<wfs:FeatureCollection />');
+      if (url.includes('id=357%20B&')) return new Response(`<a href='https://stadtplan.dresden.de/getimage/image.ashx?id=2072493&amp;k=D5373CBA14F079FCE634EC72142B822B'>357B_0_Bl1.pdf </a>`);
+      return new Response('');
+    }) as unknown as typeof fetch;
+    const docs = await planDocumentsAt([13.7336, 51.063], fake);
+    expect(docs.map((d) => [d.id, d.name, d.date])).toEqual([['dd:357 B:1', 'Dresden-Neustadt Nr. 39 (357 B) – Blatt 1', '11.06.2020']]);
+    expect(asked.filter((u) => u.includes('detail_planen'))).toHaveLength(1);
+  });
+
   it('Hessen: die Lage wird nachgerechnet; der Nutzungshinweis des Landkreises steht in der Lizenzzeile', async () => {
     const square = (x: number, y: number) => ({ type: 'MultiPolygon', coordinates: [[[[x, y], [x + 0.01, y], [x + 0.01, y + 0.01], [x, y + 0.01], [x, y]]]] });
     const f = (id: string, NAME: string, geometry: unknown, more: Record<string, string> = {}) => ({ id, geometry, properties: { TYP: 'Bebauungsplan', NAME, GEMEINDE: 'Hanau', RECHTSKR: '1988-10-19', PLAN_GES: `https://www.hanau.de/${id}.pdf`, ...more } });
@@ -574,6 +588,28 @@ describe('Routen Stufe 2', () => {
     const named = await request(app).post(`/api/bplan/${projectId}/fetch-plan`).set(auth).send({ id: 'diplan:a1:1' }).expect(200);
     expect(named.body.file.name).toBe('Bebauungsplan Nr. 684 - Sendlinger Str. Rosental – Planteil.pdf');
     expect(named.body.document).toMatchObject({ id: 'diplan:a1:1', plan: 'Bebauungsplan Nr. 684', part: 'drawing' });
+  });
+});
+
+describe('Steckbrief am Klickpunkt (Route)', () => {
+  afterEach(() => setBplanPlanSourceOverride(undefined));
+
+  it('antwortet auch ohne gewähltes Flurstück: Bezugspunkt ist dann die Mitte des Geländes', async () => {
+    const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null };
+    const b = JSON.parse(row.context_bounds) as number[];
+    const at = [(b[0]! + b[2]!) / 2, (b[1]! + b[3]!) / 2];
+    ctx.db.prepare('UPDATE projects SET property = NULL WHERE id = ?').run(projectId);
+    try {
+      const doc = { id: 'l:118.2:994', name: '118.2 Tangentenviereck-Ost', plan: '118.2 Tangentenviereck-Ost', part: 'drawing' as const, kind: 'bplan' as const, source: 'Bebauungspläne Leipzig', attribution: 'Stadt Leipzig', license: 'x', url: 'https://geodaten.leipzig.de/p/BP_118_2.pdf' };
+      setBplanPlanSourceOverride({ documents: async () => [doc], download: async () => Buffer.alloc(0) });
+      const res = await request(app).get(`/api/bplan/${projectId}/plans-at`).query({ lon: at[0], lat: at[1], layers: 'l-bplan' }).set(auth).expect(200);
+      expect(res.body.plans).toHaveLength(1);
+      expect(res.body.plans[0]).toMatchObject({ name: '118.2 Tangentenviereck-Ost', documents: [{ id: 'l:118.2:994' }] });
+      // weit weg vom Projekt: abgelehnt
+      await request(app).get(`/api/bplan/${projectId}/plans-at`).query({ lon: at[0]! + 0.2, lat: at[1], layers: 'l-bplan' }).set(auth).expect(400);
+    } finally {
+      ctx.db.prepare('UPDATE projects SET property = ? WHERE id = ?').run(row.property, projectId);
+    }
   });
 });
 

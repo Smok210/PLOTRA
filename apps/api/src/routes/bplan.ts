@@ -30,7 +30,7 @@ import { renderPdfPages } from '../lib/pdfPages.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
 import { bplanAreasAt } from '../lib/site/planning.js';
-import { siteDeps } from '../lib/site/index.js';
+import { siteDeps, sitePoint } from '../lib/site/index.js';
 import type { PlanningHit } from '../lib/site/types.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
@@ -372,11 +372,13 @@ export function bplanRouter(ctx: Ctx): Router {
     const q = z.object({ lon: z.coerce.number().min(5).max(16), lat: z.coerce.number().min(47).max(56), layers: z.string().regex(/^[\w-]{1,48}(,[\w-]{1,48}){0,7}$/) }).safeParse(req.query);
     if (!q.success) throw new HttpError(400, 'lon, lat and layers are required.');
     const src = planSource();
-    const plot = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario));
+    // Bezugspunkt: das Grundstück, ohne gewähltes Flurstück die Mitte des Geländes – die Planebene ist auch dann anklickbar
+    const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
+    const near = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario))?.origin ?? (row ? sitePoint(row) : null);
     res.setHeader('Cache-Control', 'no-store');
-    if (!src || !plot) return void res.json({ plans: [] });
+    if (!src || !near) return void res.json({ plans: [] });
     const at: [number, number] = [q.data.lon, q.data.lat];
-    const km = Math.hypot((at[0] - plot.origin[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (at[1] - plot.origin[1]) * 110.57);
+    const km = Math.hypot((at[0] - near[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (at[1] - near[1]) * 110.57);
     if (km > 5) throw new HttpError(400, 'The point lies too far from the project.');
     const areas = await (planAreasOverride ?? ((p, ids) => bplanAreasAt(siteDeps(), ctx.cfg, p, ids)))(at, q.data.layers.split(','));
     const docs = await src.documents(at).catch(() => [] as PlanDocument[]);

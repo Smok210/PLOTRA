@@ -286,7 +286,7 @@ const dresden: PlanProvider = {
       for (const m of a.value.matchAll(new RegExp(`<cls:${l.type}\\b[\\s\\S]*?</cls:${l.type}>`, 'g'))) {
         const field = (k: string) => unxml(new RegExp(`<cls:${k}>([^<]*)</cls:${k}>`).exec(m[0])?.[1] ?? '');
         const key = field('schluessel');
-        if (!/^[\w.-]{1,20}$/.test(key) || !/^in kraft/i.test(field('plan_stand'))) continue;
+        if (!/^[\w.-]+( [\w.-]+)*$/.test(key) || key.length > 20 || !/^in kraft/i.test(field('plan_stand'))) continue;
         const art = field('verf_art');
         const tag = `${art && !/^bebauungsplan$/i.test(art) ? `${art} ` : ''}${key}`;
         plans.push({ key, layer: l.layer, plan: `${[field('name1'), field('name2')].filter(Boolean).join(' – ')} (${tag})`, date: day(field('ab_dat')) });
