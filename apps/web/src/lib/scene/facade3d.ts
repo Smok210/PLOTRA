@@ -22,7 +22,7 @@
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
-import { groupKey, isLoud, partMat, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type PartBox, type ResolvedDesign, type Side, type TrimKind, type Zone } from './facadeDesign';
+import { BALCONY, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type PartBox, type ResolvedDesign, type Side, type TrimKind, type Zone } from './facadeDesign';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
 export interface FacadeOpening {
@@ -368,6 +368,34 @@ function roundPart(out: number[], a: PtM, u: PtM, n: PtM, zBase: number, b: Part
     quad(P(ax, az, o0), P(bx, bz, o0), P(bx, bz, o1), P(ax, az, o1));
     if (kIn > 0) quad(P(ix0, iz0, o0), P(ix0, iz0, o1), P(ix1, iz1, o1), P(ix1, iz1, o0));
   }
+}
+
+/**
+ * Bauteil mit Vieleck-Umriss in der Wandebene (Bogen, Bogenausschnitt, freier Umriss; Dok. 76 §17): Vorder- und Rückfläche aus
+ * dem Umriss, dazu die Mantelflächen. Die Tiefe ist über die Höhe gleich (keine Schräge).
+ */
+function outlinePart(out: number[], a: PtM, u: PtM, n: PtM, zBase: number, b: PartBox) {
+  const ring = partOutline(b);
+  const o0 = Math.min(b.y0, b.y1), o1 = Math.max(b.y0, b.y1);
+  if (!ring || o1 - o0 < 1e-4) return;
+  const P = (x: number, z: number, o: number): V3 => v3(add(add(a, u, x), n, o), zBase + z);
+  // beide Drehrichtungen wie bei den runden Formen: die Flächen sind von vorn und aus der Laibung sichtbar
+  const tri = (p0: V3, p1: V3, p2: V3) => out.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p1);
+  for (const [p, q, r] of earclip(ring.map(([x, z]) => ({ x, y: z })))) {
+    tri(P(p.x, p.y, o1), P(q.x, q.y, o1), P(r.x, r.y, o1));
+    tri(P(p.x, p.y, o0), P(q.x, q.y, o0), P(r.x, r.y, o0));
+  }
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i]!, [x1, z1] = ring[(i + 1) % ring.length]!;
+    tri(P(x0, z0, o0), P(x1, z1, o0), P(x1, z1, o1));
+    tri(P(x0, z0, o0), P(x1, z1, o1), P(x0, z0, o1));
+  }
+}
+/** Bauteil eines Symbols in sein Material legen: Quader, runde Form oder Vieleck-Umriss */
+function emitPart(tri: number[], a: PtM, u: PtM, n: PtM, zBase: number, bx: PartBox) {
+  if (isOutlineShape(bx.part.shape)) outlinePart(tri, a, u, n, zBase, bx);
+  else if (bx.part.shape) roundPart(tri, a, u, n, zBase, bx);
+  else fbox(tri, a, u, n, bx.x0, bx.x1, bx.y0, bx.y1, zBase + bx.z0, zBase + bx.z1, bx.yt0, bx.yt1);
 }
 
 /** Geländer längs a–b: Glas mit Handlauf, Stäbe mit Ober- und Untergurt oder geschlossene Brüstung im Wandmaterial */
@@ -752,7 +780,8 @@ export interface FacadeBlockInput {
 }
 
 /** Zählung der Formate je Symbolgruppe (für den Symbol-Editor) */
-export type FormatStats = Map<string, Map<string, { w: number; h: number; sill: number; count: number }>>;
+/** `depth`: Auskragung (nur Balkon) */
+export type FormatStats = Map<string, Map<string, { w: number; h: number; sill: number; count: number; depth?: number }>>;
 
 /** Schlüssel der Kantenlinien in `FacadeMeshes` (Streckenpaare, keine Dreiecke) */
 export const FACADE_LINES = '__lines';
@@ -775,7 +804,7 @@ export interface FacadeRecord {
    * Öffnungen: a = linke untere Ecke von außen gesehen, u nach rechts, n nach außen (Rohbaukante); `group` = Symbolgruppe,
    * null bei Loggien und Laubengängen im Volumen; `face` null, wenn keine Fläche in Reichweite lag (Bauteile flach vor der Wand)
    */
-  openings: { face: VolFace | null; kind: Placed['kind']; group: string | null; a: PtM; u: PtM; n: PtM; L: number; z0: number; z1: number; guard: boolean; sill: boolean; depth: number; floorZ: number; zone: Zone; side: Side; front: Front | null; noise: FacadeNoise | null }[];
+  openings: { face: VolFace | null; kind: Placed['kind'] | 'balcony'; group: string | null; a: PtM; u: PtM; n: PtM; L: number; z0: number; z1: number; guard: boolean; sill: boolean; depth: number; floorZ: number; zone: Zone; side: Side; front: Front | null; noise: FacadeNoise | null }[];
   /** Attika über dem Dachrand einer Fläche, z0 = Dachoberkante */
   parapets: { face: VolFace; e0: number; e1: number; z0: number; z1: number; mat: string }[];
   /** Gliederung der Wand (Sockel, Geschossband, Lisene, Gesims): Feld auf der Fläche, `out` vor der Wandschicht, `over` = Wandmaterial darunter */
@@ -928,6 +957,19 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
               const [q0, z0] = pt((i * Math.PI) / 16), [q1, z1] = pt(((i + 1) * Math.PI) / 16);
               line(q0, z0, q1, z1);
             }
+          } else if (sym.some((q) => q.shape === 'archHole')) {
+            // Bogenfenster: Kante entlang des Bogens statt der geraden Oberkante
+            const hole = resolveParts(sym.filter((q) => q.shape === 'archHole'), L, H, depth, { guard: p.guard, sill: p.sill })[0];
+            const ring = hole ? partOutline(hole) : null;
+            const o1 = add(o0, u, L);
+            line(o0, p.z0, o1, p.z0);
+            if (ring) {
+              const zs = p.z0 + ring[0]![1];
+              line(o0, p.z0, o0, zs);
+              line(o1, p.z0, o1, zs);
+              const arc = ring.slice(3);
+              for (let k = 0; k + 1 < arc.length; k++) line(add(o0, u, arc[k]![0]), p.z0 + arc[k]![1], add(o0, u, arc[k + 1]![0]), p.z0 + arc[k + 1]![1]);
+            }
           } else {
             const o1 = add(o0, u, L);
             line(o0, p.z0, o1, p.z0);
@@ -945,9 +987,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           else stats.get(g)!.set(key, { w: L, h: H, sill: p.z0 - fl.z, count: 1 });
         }
         for (const bx of resolveParts(sym, L, H, depth, { guard: p.guard, sill: p.sill })) {
-          const tri = bucket(m, partMat(bx.part.mat, wm));
-          if (bx.part.shape) roundPart(tri, a, u, nrm, p.z0, bx);
-          else fbox(tri, a, u, nrm, bx.x0, bx.x1, bx.y0, bx.y1, p.z0 + bx.z0, p.z0 + bx.z1, bx.yt0, bx.yt1);
+          emitPart(bucket(m, partMat(bx.part.mat, wm)), a, u, nrm, p.z0, bx);
         }
       }
       // Balkone und außen liegende Laubengänge
@@ -961,6 +1001,26 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           if (ground) {
             // Terrasse im EG: flache Platte
             prism(bucket(m, 'slab'), [fz.a, fz.b, fb, fa], fl.z, fl.z + 0.08);
+            continue;
+          }
+          // Balkon als Symbol (Dok. 76 §17): sobald er bearbeitet ist, aus seinen Bauteilen statt aus Platte und Geländer
+          const bZone = zoneOf(bi, i), bSide = sideOf(fz.n, rotation);
+          const bFront = ctx.frontAt?.(add(fz.a, u, L / 2), fz.n) ?? null;
+          const bSym = partsFor(design, BALCONY, bZone, bSide, bFront);
+          if (stats) {
+            const key = `${L.toFixed(2)}x${fz.depth.toFixed(2)}`;
+            if (!stats.has(BALCONY)) stats.set(BALCONY, new Map());
+            const e = stats.get(BALCONY)!.get(key);
+            if (e) e.count++;
+            else stats.get(BALCONY)!.set(key, { w: L, h: fl.h, sill: 0, count: 1, depth: fz.depth });
+          }
+          if (design.custom.has(BALCONY) || bSym !== design.groups[BALCONY]) {
+            // linke Ecke von außen gesehen (rechts = Normale um 90° gedreht)
+            const right = dot(u, { x: -fz.n.y, y: fz.n.x }) >= 0;
+            const ba = right ? fz.a : fz.b, bu = right ? u : { x: -u.x, y: -u.y };
+            const bw = wallFor(design, bZone, bSide, bFront);
+            for (const bx of resolveParts(bSym, L, fl.h, fz.depth, { guard: true, sill: true })) emitPart(bucket(m, partMat(bx.part.mat, bw)), ba, bu, fz.n, fl.z, bx);
+            rec?.openings.push({ face: null, kind: 'balcony', group: BALCONY, a: ba, u: bu, n: fz.n, L, z0: fl.z, z1: fl.z + fl.h, guard: true, sill: true, depth: fz.depth, floorZ: fl.z, zone: bZone, side: bSide, front: bFront, noise: null });
             continue;
           }
           prism(bucket(m, 'slab'), [fz.a, fz.b, fb, fa], fl.z - 0.2, fl.z + 0.02);

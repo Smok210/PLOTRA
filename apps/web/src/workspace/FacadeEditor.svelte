@@ -6,7 +6,7 @@
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
   import {
-    FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
+    BALCONY, FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, archInfill, isOutlineShape, matOf, partMat, partOutline, resolveDesign, resolveParts, roundWindowParts,
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
@@ -22,7 +22,7 @@
 
   const ws = getWorkspace();
 
-  const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0] };
+  const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0], balcony: [3.2, 3, 0] };
 
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));
   let buildingId = $state<string | null>(null);
@@ -70,8 +70,14 @@
   const custom = $derived(scope ? gid in (design.scopes[scope]?.groups ?? {}) : design.custom.has(gid));
   const parts = $derived((scope ? design.scopes[scope]?.groups[gid] : undefined) ?? design.groups[gid] ?? []);
   let partSel = $state<string | null>(null);
+  // Mehrfachauswahl (Umschalt-Klick): gemeinsam verschieben und löschen; `partSel` bleibt das Bauteil mit Griffen
+  let multi = $state<string[]>([]);
+  // Verknüpfung der Ansichten: das überfahrene Bauteil leuchtet in allen drei Ansichten und in der Liste
+  let hoverId = $state<string | null>(null);
   const part = $derived(parts.find((p) => p.id === partSel) ?? null);
-  const T = $derived(design.reveal);
+  /** Balkon: Tiefe des Rahmens = Auskragung statt Laibung */
+  const isBalcony = $derived(gid === BALCONY);
+  const T = $derived(isBalcony ? (format?.depth ?? 1.6) : design.reveal);
   const boxes = $derived(resolveParts(parts, size.W, size.H, T, { guard: true, sill: size.sill > 0.05 }));
 
   // ---- Speichern ----
@@ -133,13 +139,45 @@
     write({ style: id });
     partSel = null;
   }
-  const SHAPE_LABEL: Record<PartShape, string> = { round: 'Round', ring: 'Ring', roundHole: 'Wall with round cut-out' };
+  const SHAPE_LABEL: Record<PartShape, string> = { round: 'Round', ring: 'Ring', roundHole: 'Wall with round cut-out', arch: 'Arched top', archHole: 'Wall above an arch', poly: 'Free outline' };
   /** Material eines Bauteils (löst „wie die Wand“ auf) */
   const pm = (mat: string) => matOf(partMat(mat, wallHere));
   function makeRound() {
     const frame = parts.find((p) => p.name.startsWith('Frame'))?.mat ?? 'frame';
     setParts(roundWindowParts(frame));
     partSel = null;
+  }
+  function makeArch() {
+    if (parts.some((p) => p.shape === 'archHole')) return;
+    setParts([...parts.filter((p) => p.shape !== 'roundHole'), archInfill()]);
+    partSel = null;
+  }
+  /** freie Form: ein Fünfeck als Ausgang, die Punkte lassen sich in der Frontansicht ziehen */
+  function addFree() {
+    const id = `u${Date.now().toString(36)}`;
+    const p: SymPart = { id, name: t('Free shape'), mat: 'metal_dark', x: [{ at: 'frac', d: 0.2 }, { at: 'frac', d: 0.8 }], z: [{ at: 'frac', d: 0.2 }, { at: 'frac', d: 0.8 }], y: [{ at: 'end', d: 0 }, { at: 'end', d: 0.04 }], shape: 'poly', pts: [[0, 0], [1, 0], [1, 0.6], [0.5, 1], [0, 0.6]] };
+    setParts([...parts, p]);
+    partSel = id;
+    multi = [];
+  }
+  function removeSelected() {
+    const ids = new Set(multi);
+    setParts(parts.filter((p) => !ids.has(p.id)));
+    multi = [];
+    partSel = null;
+  }
+  function setShape(v: string) {
+    if (!part) return;
+    const sh = (v || undefined) as PartShape | undefined;
+    editPart(part.id, (p) => ({
+      ...p,
+      shape: sh,
+      ring: sh === 'ring' ? (p.ring ?? 0.06) : undefined,
+      rise: sh === 'arch' || sh === 'archHole' ? p.rise : undefined,
+      pts: sh === 'poly' ? (p.pts ?? [[0, 0], [1, 0], [1, 1], [0, 1]]) : undefined,
+      // Vieleck-Formen haben keine Schräge
+      yTop: sh && isOutlineShape(sh) ? undefined : p.yTop,
+    }));
   }
   const RAIL_LABEL: Record<Railing, string> = { glass: 'Glass', bars: 'Bars', solid: 'Solid parapet' };
   /** Gestaltung dieses Gebäudes auf alle Gebäude der Variante übertragen (ein Undo-Schritt) */
@@ -328,8 +366,9 @@
   const TY = (y: number) => geo.ty + (y - range.y0) * geo.s;
 
   type View = 'front' | 'side' | 'top';
-  type Grab = 'move' | 'x0' | 'x1' | 'z0' | 'z1' | 'y0' | 'y1' | 't0' | 't1';
-  let drag: { id: string; view: View; grab: Grab; px: number; py: number; start: SymPart; moved: boolean } | null = null;
+  /** `p<n>`: Punkt n eines freien Umrisses */
+  type Grab = 'move' | 'x0' | 'x1' | 'z0' | 'z1' | 'y0' | 'y1' | 't0' | 't1' | `p${number}`;
+  let drag: { id: string; view: View; grab: Grab; px: number; py: number; start: SymPart; others: SymPart[]; moved: boolean } | null = null;
   const snap = (v: number) => Math.round(v * 200) / 200;
   const shift = (a: Anchor, dm: number, sz: number): Anchor => anchorTo(a, snap(anchorAt(a, sz) + dm), sz);
 
@@ -339,8 +378,17 @@
     if (!p) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.shiftKey && grab === 'move') {
+      // Umschalt-Klick: zur Auswahl hinzufügen oder herausnehmen, ohne zu ziehen
+      const cur = multi.length ? multi : partSel ? [partSel] : [];
+      multi = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      partSel = multi.at(-1) ?? null;
+      return;
+    }
+    if (!multi.includes(id)) multi = [];
     partSel = id;
-    drag = { id, view, grab, px: e.clientX, py: e.clientY, start: structuredClone($state.snapshot(p) as SymPart), moved: false };
+    const others = grab === 'move' ? parts.filter((q) => q.id !== id && multi.includes(q.id)).map((q) => structuredClone($state.snapshot(q) as SymPart)) : [];
+    drag = { id, view, grab, px: e.clientX, py: e.clientY, start: structuredClone($state.snapshot(p) as SymPart), others, moved: false };
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
@@ -354,22 +402,35 @@
     requestAnimationFrame(() => {
       pending = false;
       if (drag !== d) return;
-      const s = d.start, { W, H } = size;
-      const q: SymPart = { ...s, x: [...s.x], z: [...s.z], y: [...s.y], yTop: s.yTop ? [...s.yTop] : undefined };
+      const { W, H } = size;
       // Achsen der Ansicht: Front x/z, Seite y/z, Draufsicht x/y
       const h = d.view === 'side' ? 'y' : 'x', v = d.view === 'top' ? 'y' : 'z';
       const dh = dx, dv = d.view === 'top' ? dy : -dy;
       const sz = (ax: string) => (ax === 'x' ? W : ax === 'z' ? H : T);
+      /** Bauteil als Ganzes verschieben */
+      const moved = (s: SymPart): SymPart => {
+        const q: SymPart = { ...s, x: [...s.x], z: [...s.z], y: [...s.y], yTop: s.yTop ? [...s.yTop] : undefined };
+        for (const i of [0, 1] as const) {
+          for (const [ax, dm] of [[h, dh], [v, dv]] as ['x' | 'z' | 'y', number][]) if (!(ax === 'x' && s.repeat)) q[ax][i] = shift(s[ax][i], dm, sz(ax));
+          if (q.yTop && s.yTop && (h === 'y' || v === 'y')) q.yTop[i] = shift(s.yTop[i], h === 'y' ? dh : dv, T);
+        }
+        return q;
+      };
+      const s = d.start;
+      let q: SymPart = { ...s, x: [...s.x], z: [...s.z], y: [...s.y], yTop: s.yTop ? [...s.yTop] : undefined };
       const mv = (ax: 'x' | 'z' | 'y', i: 0 | 1, dm: number) => {
         if (ax === 'x' && s.repeat) return;
         q[ax][i] = shift(s[ax][i], dm, sz(ax));
       };
       if (d.grab === 'move') {
-        for (const i of [0, 1] as const) {
-          mv(h as 'x' | 'y', i, dh);
-          mv(v as 'z' | 'y', i, dv);
-          if (q.yTop && s.yTop && (h === 'y' || v === 'y')) q.yTop[i] = shift(s.yTop[i], h === 'y' ? dh : dv, T);
-        }
+        q = moved(s);
+      } else if (d.grab[0] === 'p') {
+        // Punkt eines freien Umrisses: im Rahmen des Bauteils (0 … 1), auf 5 mm gerastet
+        const i = Number(d.grab.slice(1));
+        const bw = Math.max(0.01, anchorAt(s.x[1], W) - anchorAt(s.x[0], W)), bh = Math.max(0.01, anchorAt(s.z[1], H) - anchorAt(s.z[0], H));
+        const pts = (s.pts ?? []).map((pt) => [...pt] as [number, number]);
+        if (pts[i]) pts[i] = [snap(pts[i]![0] * bw + dx) / bw, snap(pts[i]![1] * bh - dy) / bh];
+        q.pts = pts;
       } else if (d.grab === 't0' || d.grab === 't1') {
         const i = d.grab === 't0' ? 0 : 1;
         const base = s.yTop ?? s.y;
@@ -379,7 +440,8 @@
         const ax = d.grab[0] as 'x' | 'z' | 'y', i = Number(d.grab[1]) as 0 | 1;
         mv(ax, i, ax === h ? dh : dv);
       }
-      editPart(d.id, () => q, !d.moved, false);
+      const byId = new Map<string, SymPart>([[d.id, q], ...d.others.map((o) => [o.id, moved(o)] as [string, SymPart])]);
+      setParts(parts.map((p) => byId.get(p.id) ?? p), !d.moved, false);
       d.moved = true;
     });
   }
@@ -407,6 +469,19 @@
   }
   const edgeValue = (a: Anchor) => (a.at === 'frac' ? Math.round(a.d * 1000) / 10 : cm(a.d));
   const edgeParse = (a: Anchor, v: number): Anchor => ({ at: a.at, d: a.at === 'frac' ? v / 100 : v / 100 });
+  /** Umriss einer Vieleck-Form als SVG-Punkte der Frontansicht */
+  const outlinePts = (b: (typeof boxes)[number]) => (partOutline(b) ?? []).map(([x, z]) => `${X(x)},${Z(z)}`).join(' ');
+  function removePoint(id: string, i: number) {
+    editPart(id, (p) => ((p.pts?.length ?? 0) > 3 ? { ...p, pts: p.pts!.filter((_, k) => k !== i) } : p));
+  }
+  function insertPoint(id: string, i: number) {
+    editPart(id, (p) => {
+      const pts = p.pts ?? [];
+      if (pts.length < 3 || pts.length >= 40) return p;
+      const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+      return { ...p, pts: [...pts.slice(0, i + 1), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ...pts.slice(i + 1)] as [number, number][] };
+    });
+  }
   const sidePts = (b: (typeof boxes)[number]) => `${SY(b.y0)},${Z(b.z0)} ${SY(b.y1)},${Z(b.z0)} ${SY(b.yt1)},${Z(b.z1)} ${SY(b.yt0)},${Z(b.z1)}`;
 </script>
 
@@ -596,19 +671,22 @@
           <rect class="wallfill" x={XT(size.W)} y={TY(0)} width={geo.tx + geo.fw - XT(size.W)} height={T * geo.s} fill={matOf(wallHere).color} />
 
           {#each boxes as b, i (b.part.id + ':' + i)}
-            {@const sel = b.part.id === partSel}
+            {@const sel = b.part.id === partSel || multi.includes(b.part.id)}
+            {@const hov = b.part.id === hoverId}
             {@const col = pm(b.part.mat)}
             {@const op = col.look === 'opaque' ? 0.92 : 0.55}
-            {#if b.part.shape === 'roundHole'}
-              <path class="part" class:sel fill-rule="evenodd" d={`M${X(b.x0)} ${Z(b.z1)}H${X(b.x1)}V${Z(b.z0)}H${X(b.x0)}Z M${X(b.x0)} ${(Z(b.z0) + Z(b.z1)) / 2}a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${(b.x1 - b.x0) * geo.s} 0a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${-(b.x1 - b.x0) * geo.s} 0Z`} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            {#if isOutlineShape(b.part.shape)}
+              <polygon class="part" class:sel class:hov points={outlinePts(b)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} onpointerenter={() => (hoverId = b.part.id)} onpointerleave={() => (hoverId = null)} role="presentation" />
+            {:else if b.part.shape === 'roundHole'}
+              <path class="part" class:sel class:hov fill-rule="evenodd" d={`M${X(b.x0)} ${Z(b.z1)}H${X(b.x1)}V${Z(b.z0)}H${X(b.x0)}Z M${X(b.x0)} ${(Z(b.z0) + Z(b.z1)) / 2}a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${(b.x1 - b.x0) * geo.s} 0a${((b.x1 - b.x0) * geo.s) / 2} ${((b.z1 - b.z0) * geo.s) / 2} 0 1 0 ${-(b.x1 - b.x0) * geo.s} 0Z`} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
             {:else if b.part.shape}
-              <ellipse class="part" class:sel cx={(X(b.x0) + X(b.x1)) / 2} cy={(Z(b.z0) + Z(b.z1)) / 2} rx={((b.x1 - b.x0) * geo.s) / 2} ry={((b.z1 - b.z0) * geo.s) / 2} fill={b.part.shape === 'ring' ? 'none' : col.color} fill-opacity={op} stroke={b.part.shape === 'ring' ? col.color : undefined} stroke-width={b.part.shape === 'ring' ? Math.max(2, (b.part.ring ?? 0.06) * geo.s) : undefined} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+              <ellipse class="part" class:sel class:hov cx={(X(b.x0) + X(b.x1)) / 2} cy={(Z(b.z0) + Z(b.z1)) / 2} rx={((b.x1 - b.x0) * geo.s) / 2} ry={((b.z1 - b.z0) * geo.s) / 2} fill={b.part.shape === 'ring' ? 'none' : col.color} fill-opacity={op} stroke={b.part.shape === 'ring' ? col.color : undefined} stroke-width={b.part.shape === 'ring' ? Math.max(2, (b.part.ring ?? 0.06) * geo.s) : undefined} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
             {:else}
-              <rect class="part" class:sel x={X(b.x0)} y={Z(b.z1)} width={(b.x1 - b.x0) * geo.s} height={(b.z1 - b.z0) * geo.s} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+              <rect class="part" class:sel class:hov x={X(b.x0)} y={Z(b.z1)} width={(b.x1 - b.x0) * geo.s} height={(b.z1 - b.z0) * geo.s} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} onpointerenter={() => (hoverId = b.part.id)} onpointerleave={() => (hoverId = null)} role="presentation" />
             {/if}
-            <polygon class="part" class:sel points={sidePts(b)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
-            <polygon class="grab" points={sidePts(b)} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
-            <rect class="part" class:sel x={XT(b.x0)} y={TY(Math.min(b.y0, b.yt0))} width={(b.x1 - b.x0) * geo.s} height={Math.max(1.5, (Math.max(b.y1, b.yt1) - Math.min(b.y0, b.yt0)) * geo.s)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'top', 'move')} role="presentation" />
+            <polygon class="part" class:sel class:hov points={sidePts(b)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
+            <polygon class="grab" points={sidePts(b)} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} onpointerenter={() => (hoverId = b.part.id)} onpointerleave={() => (hoverId = null)} role="presentation" />
+            <rect class="part" class:sel class:hov onpointerenter={() => (hoverId = b.part.id)} onpointerleave={() => (hoverId = null)} x={XT(b.x0)} y={TY(Math.min(b.y0, b.yt0))} width={(b.x1 - b.x0) * geo.s} height={Math.max(1.5, (Math.max(b.y1, b.yt1) - Math.min(b.y0, b.yt0)) * geo.s)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'top', 'move')} role="presentation" />
           {/each}
 
           {#each boxes.filter((b) => b.part.id === partSel).slice(0, 1) as b (b.part.id)}
@@ -633,20 +711,39 @@
             <rect class="h ns" x={(XT(b.x0) + XT(b.x1)) / 2 - 7} y={TY(b.y0) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'top', 'y0')} role="presentation" />
             <rect class="h ns" x={(XT(b.x0) + XT(b.x1)) / 2 - 7} y={TY(b.y1) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'top', 'y1')} role="presentation" />
           {/each}
+          <!-- freier Umriss: Punkte ziehen, Doppelklick löscht einen Punkt, das kleine Plus auf der Kante fügt einen ein -->
+          {#each boxes.filter((b) => b.part.id === partSel && b.part.shape === 'poly').slice(0, 1) as b (b.part.id + ':pts')}
+            {@const w = b.x1 - b.x0}
+            {@const h = b.z1 - b.z0}
+            {@const pts = b.part.pts ?? []}
+            {#if !ws.readOnly}
+              {#each pts as pt, i (i)}
+                {@const nx = pts[(i + 1) % pts.length]!}
+                <circle class="h add" cx={X(b.x0 + ((pt[0] + nx[0]) / 2) * w)} cy={Z(b.z0 + ((pt[1] + nx[1]) / 2) * h)} r="3" onpointerdown={(e) => { e.stopPropagation(); insertPoint(b.part.id, i); }} role="presentation" />
+              {/each}
+              {#each pts as pt, i (i)}
+                <circle class="h pt" cx={X(b.x0 + pt[0] * w)} cy={Z(b.z0 + pt[1] * h)} r="5" onpointerdown={(e) => down(e, b.part.id, 'front', `p${i}`)} ondblclick={() => removePoint(b.part.id, i)} role="presentation" />
+              {/each}
+            {/if}
+          {/each}
           <text class="dim" x={X(size.W / 2)} y={geo.fy + geo.fh + 13} text-anchor="middle">{num(size.W)} m</text>
-          <text class="dim" x={geo.sx + geo.dw / 2} y={geo.fy + geo.fh + 13} text-anchor="middle">{t('Reveal')} {cm(T)} cm</text>
+          <text class="dim" x={geo.sx + geo.dw / 2} y={geo.fy + geo.fh + 13} text-anchor="middle">{isBalcony ? t('Depth') : t('Reveal')} {cm(T)} cm</text>
         </svg>
       </div>
 
       <div class="lower">
         <div class="plist">
           <div class="phead"><b>{t('Parts')}</b><span class="grow"></span>
-            {#if !ws.readOnly}<button type="button" class="link" onclick={addPart}>+ {t('Part')}</button>{/if}
+            {#if !ws.readOnly}
+              {#if multi.length > 1}<button type="button" class="link quiet" onclick={removeSelected}>{t('Delete {n} selected', { n: multi.length })}</button>{/if}
+              <button type="button" class="link" onclick={addFree}>+ {t('Free shape')}</button>
+              <button type="button" class="link" onclick={addPart}>+ {t('Part')}</button>
+            {/if}
           </div>
           <ul>
             {#each parts as p (p.id)}
-              <li class:on={p.id === partSel}>
-                <button type="button" class="pick" onclick={() => (partSel = p.id)}><i style:background={pm(p.mat).color}></i>{t(p.name)}{p.repeat ? ' ⋯' : ''}{p.when === 'guard' ? ' ◦' : ''}</button>
+              <li class:on={p.id === partSel || multi.includes(p.id)} class:hov={p.id === hoverId} onpointerenter={() => (hoverId = p.id)} onpointerleave={() => (hoverId = null)}>
+                <button type="button" class="pick" onclick={(e) => { if (e.shiftKey) { const cur = multi.length ? multi : partSel ? [partSel] : []; multi = cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id]; partSel = multi.at(-1) ?? null; } else { multi = []; partSel = p.id; } }}><i style:background={pm(p.mat).color}></i>{t(p.name)}{p.repeat ? ' ⋯' : ''}{p.when === 'guard' ? ' ◦' : ''}</button>
                 {#if !ws.readOnly}
                   <button type="button" class="mini" title={t('Duplicate')} aria-label={t('Duplicate')} onclick={() => duplicatePart(p.id)}>⧉</button>
                   <button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removePart(p.id)}>×</button>
@@ -681,7 +778,7 @@
             {/each}
             <div class="opts">
               <label>{t('Shape')}
-                <select class="in shape" value={part.shape ?? ''} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, shape: (e.currentTarget.value || undefined) as PartShape | undefined, ring: e.currentTarget.value === 'ring' ? (p.ring ?? 0.06) : undefined }))}>
+                <select class="in shape" value={part.shape ?? ''} disabled={ws.readOnly} onchange={(e) => setShape(e.currentTarget.value)}>
                   <option value="">{t('Box')}</option>
                   {#each PART_SHAPES as sh (sh)}<option value={sh}>{t(SHAPE_LABEL[sh])}</option>{/each}
                 </select>
@@ -689,7 +786,11 @@
               {#if part.shape === 'ring'}
                 <span class="unit">{t('Ring width')} <input class="in" type="number" min="1" step="0.5" value={cm(part.ring ?? 0.06)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, ring: Math.max(0.01, Number(e.currentTarget.value) / 100) }))} />cm</span>
               {/if}
-              <label><input type="checkbox" checked={!!part.yTop} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, yTop: e.currentTarget.checked ? ([...p.y] as [Anchor, Anchor]) : undefined }))} /> {t('Sloped in side view')}</label>
+              {#if part.shape === 'arch' || part.shape === 'archHole'}
+                <span class="unit">{t('Arch rise')} <input class="in" type="number" min="2" step="1" placeholder={t('semicircle')} value={part.rise ? cm(part.rise) : ''} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, rise: e.currentTarget.value ? Math.max(0.02, Number(e.currentTarget.value) / 100) : undefined }))} />cm</span>
+              {/if}
+              {#if part.shape === 'poly'}<small class="note">{t('Drag the points in the front view; double-click removes a point, the small dot on an edge adds one.')}</small>{/if}
+              <label><input type="checkbox" checked={!!part.yTop} disabled={ws.readOnly || isOutlineShape(part.shape)} onchange={(e) => editPart(part.id, (p) => ({ ...p, yTop: e.currentTarget.checked ? ([...p.y] as [Anchor, Anchor]) : undefined }))} /> {t('Sloped in side view')}</label>
               <label><input type="checkbox" checked={!!part.repeat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: e.currentTarget.checked ? { pitch: 1.1, min: 0 } : undefined, x: e.currentTarget.checked ? [{ at: 'start', d: 0.05 }, { at: 'start', d: 0 }] : [{ at: 'start', d: 0 }, { at: 'end', d: 0 }] }))} /> {t('Repeat across width')}</label>
               {#if part.repeat}
                 <span class="unit">{t('Width')} <input class="in" type="number" min="1" step="0.5" value={cm(Math.abs(part.x[0].d))} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, x: [{ at: 'start', d: Number(e.currentTarget.value) / 100 }, p.x[1]] }))} />cm</span>
@@ -704,6 +805,7 @@
       {#if !ws.readOnly}
         <footer>
           <Button size="small" onclick={makeRound} disabled={kindOfGroup(gid) !== 'window' && kindOfGroup(gid) !== 'stair'}>{t('Round window')}</Button>
+          <Button size="small" onclick={makeArch} disabled={isBalcony || kindOfGroup(gid) === 'door' || parts.some((p) => p.shape === 'archHole')}>{t('Arched window')}</Button>
           <Button size="small" onclick={copyToSiblings} disabled={!gid.includes(':')}>{t('Apply to all widths')}</Button>
           <Button size="small" onclick={resetGroup} disabled={!custom}>{scope ? t('Reset to building') : t('Reset to style')}</Button>
         </footer>
@@ -813,6 +915,10 @@
   .struct { fill: var(--grey-200, #dee3df); }
   .part { stroke: rgb(22 51 45 / 0.55); stroke-width: 0.6; cursor: move; }
   .part.sel { stroke: var(--blue-400, #744dbe); stroke-width: 1.6; }
+  .part.hov { stroke: var(--blue-400, #744dbe); stroke-width: 1.1; stroke-dasharray: 3 2; }
+  li.hov { background: var(--grey-100, #eef2f0); }
+  .h.pt { cursor: move; }
+  .h.add { cursor: copy; stroke-width: 0.8; fill: var(--blue-100, #f0e9ff); }
   /* dünne Bauteile (Markise, Blech) bleiben greifbar */
   .grab { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: move; }
   .h { fill: #fff; stroke: var(--blue-400, #744dbe); stroke-width: 1.2; }
@@ -820,7 +926,8 @@
   .h.ns { cursor: ns-resize; }
   .lower { display: flex; gap: 12px; flex: 1 1 170px; min-height: 140px; max-height: 240px; }
   .plist { flex: 0 0 42%; display: flex; flex-direction: column; min-height: 0; }
-  .phead { display: flex; align-items: center; padding-bottom: 4px; }
+  .phead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-bottom: 4px; }
+  .phead .link { white-space: nowrap; }
   .link { border: 0; background: none; color: var(--blue-400, #744dbe); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
   ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
   li { display: flex; align-items: center; border-radius: 6px; }

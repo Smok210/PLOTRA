@@ -11,7 +11,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { bearingOf, isLoud, partMat, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
+import { bearingOf, inOutline, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
 export { bearingOf };
 
 export const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -79,6 +79,10 @@ function covers(b: PartBox, x: number, z: number): boolean {
   if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
   const shape = b.part.shape;
   if (!shape) return true;
+  if (isOutlineShape(shape)) {
+    const ring = partOutline(b);
+    return !!ring && inOutline(ring, x, z);
+  }
   const rx = (b.x1 - b.x0) / 2, rz = (b.z1 - b.z0) / 2;
   const e = ((x - (b.x0 + rx)) / rx) ** 2 + ((z - (b.z0 + rz)) / rz) ** 2;
   if (shape === 'round') return e <= 1;
@@ -146,6 +150,8 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
   const openings = rec.cuts.reduce((s, c) => s + (c.s1 - c.s0) * (c.z1 - c.z0), 0);
   const formats = new Map<string, FormatRow>();
   for (const o of distinctOpenings(rec)) {
+    // Balkon: kein Teil der Wandfläche (steht davor)
+    if (o.kind === 'balcony') continue;
     const H = o.z1 - o.z0;
     const wm = wallFor(design, o.zone, o.side, o.front);
     if (o.face) wallAdd(wm, -o.L * H);

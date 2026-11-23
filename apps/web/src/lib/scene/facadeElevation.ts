@@ -10,7 +10,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { isLoud, matOf, partMat, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
+import { isLoud, isOutlineShape, matOf, partMat, partOutline, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
 import { bearingOf, compassOf, distinctOpenings, type Compass } from './facadeStats';
 
 const dot = (p: PtM, q: PtM) => p.x * q.x + p.y * q.y;
@@ -106,7 +106,9 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
     const H = o.z1 - o.z0;
     const P = (x: number, y: number) => add(add(o.a, o.u, x), o.n, y);
     const base = D(P(o.L / 2, 0));
-    prims.push({ rings: [rect(X(P(0, 0)), X(P(o.L, 0)), o.z0, o.z1)], fill: o.kind === 'loggia' ? matOf('recess').color : REVEAL, depth: base - 0.001 });
+    // Balkon: kein Loch dahinter
+    if (o.kind !== 'balcony') prims.push({ rings: [rect(X(P(0, 0)), X(P(o.L, 0)), o.z0, o.z1)], fill: o.kind === 'loggia' ? matOf('recess').color : REVEAL, depth: base - 0.001 });
+    else ext(X(P(0, o.depth)), X(P(o.L, o.depth)));
     if (o.kind === 'loggia' || !o.group) continue;
     const wm = wallFor(design, o.zone, o.side, o.front);
     for (const b of resolveParts(partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise)), o.L, H, o.depth, { guard: o.guard, sill: o.sill })) {
@@ -115,7 +117,10 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
       const z0 = o.z0 + b.z0, z1 = o.z0 + b.z1;
       const mat = matOf(partMat(b.part.mat, wm));
       let rings: [number, number][][];
+      const ol = isOutlineShape(b.part.shape) ? partOutline(b) : null;
       if (!b.part.shape) rings = [rect(xa, xb, z0, z1)];
+      else if (ol) rings = [ol.map(([x, z]) => [X(P(x, y)), o.z0 + z] as [number, number])];
+      else if (isOutlineShape(b.part.shape)) continue;
       else {
         const cx = (xa + xb) / 2, cz = (z0 + z1) / 2, rx = Math.abs(xb - xa) / 2, rz = (z1 - z0) / 2;
         const ell = (k: number) => Array.from({ length: 36 }, (_, i) => [cx + Math.cos((i * Math.PI) / 18) * rx * k, cz + Math.sin((i * Math.PI) / 18) * rz * k] as [number, number]);

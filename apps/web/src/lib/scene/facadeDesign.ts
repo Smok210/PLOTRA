@@ -33,15 +33,26 @@ export interface SymPart {
   shape?: PartShape;
   /** Stärke des Rings (m) */
   ring?: number;
+  /** Stich des Bogens (m) bei `arch` und `archHole`; ohne Angabe ein Halbkreis (halbe Breite), höchstens die Höhe des Bauteils */
+  rise?: number;
+  /** freier Umriss bei `poly`: Punkte im Rahmen des Bauteils, x und z je 0 … 1 (links unten = 0, 0) */
+  pts?: [number, number][];
   /** Sonnenschutz (Markise, Laden, Raffstorekasten): entfällt auf Seiten, für die die Sonnenschutz-Regel nicht gilt */
   tag?: 'shade' | 'noise';
 }
-export type PartShape = 'round' | 'ring' | 'roundHole';
-export const PART_SHAPES: readonly PartShape[] = ['round', 'ring', 'roundHole'];
+/**
+ * `arch` = Rechteck mit Bogen als Oberkante, `archHole` = Rechteck mit Bogenausschnitt (Wandfüllung über einem Bogenfenster),
+ * `poly` = freier Umriss
+ */
+export type PartShape = 'round' | 'ring' | 'roundHole' | 'arch' | 'archHole' | 'poly';
+export const PART_SHAPES: readonly PartShape[] = ['round', 'ring', 'roundHole', 'arch', 'archHole', 'poly'];
+/** Formen mit Umriss als Vieleck (partOutline) statt Ellipse */
+export const isOutlineShape = (s: PartShape | undefined): s is 'arch' | 'archHole' | 'poly' => s === 'arch' || s === 'archHole' || s === 'poly';
 /** Material „wie die Wand“ (folgt dem Wandmaterial der Gestaltung) */
 export const WALL_REF = '@wall';
 
-export type OpeningKind = 'window' | 'french' | 'glassDoor' | 'door' | 'shop' | 'stair' | 'entrance';
+/** `balcony`: kein Loch in der Wand, sondern der Freisitz davor (Rahmen: Länge × Geschosshöhe × Auskragung) */
+export type OpeningKind = 'window' | 'french' | 'glassDoor' | 'door' | 'shop' | 'stair' | 'entrance' | 'balcony';
 export const OPENING_KINDS: readonly OpeningKind[] = ['window', 'french', 'glassDoor', 'door', 'shop', 'stair', 'entrance'];
 
 /** Gruppe ähnlicher Formate: Art und Breitenklasse (Fenster und Fenstertüren: schmal / normal / breit) */
@@ -54,7 +65,7 @@ export const kindOfGroup = (g: string): OpeningKind => g.split(':')[0] as Openin
 export const GROUP_LABEL: Readonly<Record<string, string>> = {
   'window:s': 'Window, narrow', 'window:m': 'Window', 'window:l': 'Window, wide',
   'french:s': 'French window, narrow', 'french:m': 'French window', 'french:l': 'French window, wide',
-  glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance',
+  glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance', balcony: 'Balcony',
 };
 
 export interface FacadeMat { id: string; label: string; color: string; look: 'opaque' | 'glass' | 'clear'; prompt: string }
@@ -240,6 +251,42 @@ export type Railing = 'glass' | 'bars' | 'solid';
 export const RAILINGS: readonly Railing[] = ['glass', 'bars', 'solid'];
 
 const ALL_GROUPS = ['window:s', 'window:m', 'window:l', 'french:s', 'french:m', 'french:l', 'glassDoor', 'door', 'shop', 'stair', 'entrance'];
+/** Gruppe des Balkons (Dok. 76 §17): Rahmen = Länge × Geschosshöhe, Tiefe 0 = Rohbaukante … Ende = Vorderkante der Platte */
+export const BALCONY = 'balcony';
+
+/**
+ * Balkon als Symbol: Platte und Geländer vorn und an beiden Seiten – dasselbe Bild wie der fest eingebaute Balkon, aber aus
+ * Bauteilen, die sich bearbeiten lassen. z = 0 ist die Oberkante des Fertigfußbodens.
+ */
+export function balconyParts(railing: Railing): SymPart[] {
+  const bp = (name: string, mat: string, x: [Anchor, Anchor], z: [Anchor, Anchor], y: [Anchor, Anchor], extra: Partial<SymPart> = {}): SymPart => ({ id: `b_${name.toLowerCase().replace(/[^a-z]+/g, '_')}`, name, mat, x, z, y, ...extra });
+  const out: SymPart[] = [bp('Balcony slab', 'slab', FULL, [S(-0.2), S(0.02)], FULL)];
+  const sides: [string, [Anchor, Anchor], [Anchor, Anchor]][] = [
+    ['left', [S(0), S(0.05)], [S(0.03), S(0.045)]],
+    ['right', [E(-0.05), E(0)], [E(-0.045), E(-0.03)]],
+  ];
+  if (railing === 'solid') {
+    out.push(bp('Parapet front', WALL_REF, FULL, [S(0.02), S(0.99)], [E(-0.1), E(0)]));
+    out.push(bp('Parapet left', WALL_REF, [S(0), S(0.1)], [S(0.02), S(0.99)], [S(0), E(-0.1)]));
+    out.push(bp('Parapet right', WALL_REF, [E(-0.1), E(0)], [S(0.02), S(0.99)], [S(0), E(-0.1)]));
+    out.push(bp('Coping', 'sill', [S(-0.01), E(0.01)], [S(0.99), S(1.02)], [E(-0.115), E(0.015)]));
+    return out;
+  }
+  out.push(bp('Handrail front', 'rail', FULL, [S(0.98), S(1.02)], [E(-0.065), E(-0.015)]));
+  for (const [k, x] of sides) out.push(bp(`Handrail ${k}`, 'rail', x, [S(0.98), S(1.02)], [S(0), E(-0.015)]));
+  if (railing === 'bars') {
+    out.push(bp('Bottom rail front', 'rail', FULL, [S(0.08), S(0.11)], [E(-0.055), E(-0.025)]));
+    out.push(bp('Baluster', 'rail', [S(0.016), S(0)], [S(0.11), S(0.98)], [E(-0.048), E(-0.032)], { repeat: { pitch: 0.125, min: 0 } }));
+    for (const [k, x] of sides) {
+      out.push(bp(`Bottom rail ${k}`, 'rail', x, [S(0.08), S(0.11)], [S(0), E(-0.015)]));
+      out.push(bp(`Mid rail ${k}`, 'rail', x, [S(0.53), S(0.56)], [S(0), E(-0.015)]));
+    }
+    return out;
+  }
+  out.push(bp('Glass front', 'railGlass', FULL, [S(0.08), S(0.98)], [E(-0.045), E(-0.03)]));
+  for (const [k, , g] of sides) out.push(bp(`Glass ${k}`, 'railGlass', g, [S(0.08), S(0.98)], [S(0), E(-0.03)]));
+  return out;
+}
 
 function makeStyle(id: string, label: string, wall: string, roof: string, reveal: number, o: Opt, extra?: (kind: OpeningKind, g: string) => SymPart[]): FacadeStyle {
   const groups: Record<string, SymPart[]> = {};
@@ -302,6 +349,13 @@ export function cleanParts(v: unknown): SymPart[] | null {
     const q: SymPart = { id: String(p.id ?? `p${out.length}`), name: String(p.name ?? 'Part').slice(0, 60), mat: p.mat === WALL_REF ? WALL_REF : matOf(String(p.mat)).id, x: p.x, z: p.z, y: p.y };
     if (p.shape && PART_SHAPES.includes(p.shape)) q.shape = p.shape;
     if (q.shape === 'ring') q.ring = clamp(p.ring, 0.01, 0.5, 0.06);
+    if ((q.shape === 'arch' || q.shape === 'archHole') && typeof p.rise === 'number' && Number.isFinite(p.rise)) q.rise = clamp(p.rise, 0.02, 10, 0.5);
+    if (q.shape === 'poly') {
+      const pts = Array.isArray(p.pts) ? p.pts.filter((v) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))).slice(0, 40) : [];
+      // ohne gültigen Umriss (mindestens drei Punkte) bleibt es ein Quader
+      if (pts.length >= 3) q.pts = pts.map(([x, z]) => [clamp(x, -1, 2, 0), clamp(z, -1, 2, 0)] as [number, number]);
+      else delete q.shape;
+    }
     if (isPair(p.yTop)) q.yTop = p.yTop;
     if (p.repeat && Number.isFinite(p.repeat.pitch) && p.repeat.pitch > 0.03) q.repeat = { pitch: p.repeat.pitch, min: clamp(p.repeat.min, 0, 20, 0) };
     if (p.when === 'guard' || p.when === 'sill') q.when = p.when;
@@ -314,11 +368,13 @@ export function cleanParts(v: unknown): SymPart[] | null {
 
 export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesign {
   const st = styleOf(d?.style);
-  const groups: Record<string, SymPart[]> = { ...st.groups };
+  const railing: Railing = d?.railing && RAILINGS.includes(d.railing) ? d.railing : st.railing;
+  // Balkon: ohne eigene Bearbeitung das Symbol zum gewählten Geländer
+  const groups: Record<string, SymPart[]> = { ...st.groups, [BALCONY]: balconyParts(railing) };
   const custom = new Set<string>();
   for (const [g, parts] of Object.entries(d?.groups ?? {})) {
     const c = cleanParts(parts);
-    if (c && g in st.groups) {
+    if (c && g in groups) {
       groups[g] = c;
       custom.add(g);
     }
@@ -331,7 +387,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     const g: Record<string, SymPart[]> = {};
     for (const [k, parts] of Object.entries(v.groups ?? {})) {
       const c = cleanParts(parts);
-      if (c && k in st.groups) g[k] = c;
+      if (c && k in groups) g[k] = c;
     }
     const wall = isMat(v.wall) ? v.wall : undefined;
     if (wall || Object.keys(g).length) scopes[sc] = { wall, groups: g };
@@ -358,7 +414,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
     reveal: clamp(d?.reveal, 0.04, 0.5, st.reveal),
     parapet: clamp(d?.parapet, 0, 1.2, st.parapet),
-    railing: d?.railing && RAILINGS.includes(d.railing) ? d.railing : st.railing,
+    railing,
     groups,
     custom,
   };
@@ -407,6 +463,47 @@ export const anchorAs = (a: Anchor, at: AnchorAt, size: number): Anchor => ancho
 
 export interface PartBox { part: SymPart; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; yt0: number; yt1: number }
 
+/** Punkte je Viertelbogen */
+const ARC_N = 10;
+/**
+ * Umriss eines Bauteils mit Vieleck-Form in der Frontansicht (x nach rechts, z nach oben, Meter im Rahmen der Öffnung),
+ * gegen den Uhrzeigersinn; null bei Quadern und runden Formen.
+ *  - arch: Rechteck, dessen Oberkante ein Bogen mit Stich `rise` ist (Halbellipse über die ganze Breite)
+ *  - archHole: was vom Rechteck über diesem Bogen bleibt (die Zwickel; Wandfüllung über einem Bogenfenster)
+ *  - poly: die freien Punkte, auf den Rahmen des Bauteils gespannt
+ */
+export function partOutline(b: PartBox): [number, number][] | null {
+  const sh = b.part.shape;
+  if (!isOutlineShape(sh)) return null;
+  const w = b.x1 - b.x0, h = b.z1 - b.z0;
+  if (sh === 'poly') {
+    const pts = (b.part.pts ?? []).map(([x, z]) => [b.x0 + x * w, b.z0 + z * h] as [number, number]);
+    if (pts.length < 3) return null;
+    const area = pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % pts.length]![1] - pts[(i + 1) % pts.length]![0] * p[1], 0);
+    return area < 0 ? pts.reverse() : pts;
+  }
+  const rise = Math.max(0.01, Math.min(h, b.part.rise ?? w / 2));
+  const zs = b.z1 - rise, cx = (b.x0 + b.x1) / 2;
+  // Bogen von rechts (x1, zs) über den Scheitel nach links (x0, zs)
+  const arc: [number, number][] = [];
+  for (let i = 0; i <= 2 * ARC_N; i++) {
+    const t = (i * Math.PI) / (2 * ARC_N);
+    arc.push([cx + (Math.cos(t) * w) / 2, zs + Math.sin(t) * rise]);
+  }
+  if (sh === 'arch') return [[b.x0, b.z0], [b.x1, b.z0], ...arc];
+  // Zwickel: oben herum, dann den Bogen von links nach rechts zurück
+  return [[b.x1, zs], [b.x1, b.z1], [b.x0, b.z1], ...arc.reverse()];
+}
+/** liegt der Punkt im Vieleck? */
+export function inOutline(ring: readonly [number, number][], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]!, [xj, zj] = ring[j]!;
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 /** Bauteile eines Symbols für eine Öffnung B × H bei Wandschicht T auflösen (Wiederholungen ausgerollt) */
 export function resolveParts(parts: readonly SymPart[], W: number, H: number, T: number, flags: { guard: boolean; sill: boolean }): PartBox[] {
   const out: PartBox[] = [];
@@ -437,6 +534,11 @@ export function roundWindowParts(frame = 'frame'): SymPart[] {
     { id: id(), name: 'Glass', mat: 'glass', x: full(), z: full(), y: [{ at: 'start', d: 0.035 }, { at: 'start', d: 0.055 }], shape: 'round' },
     { id: id(), name: 'Frame ring', mat: frame, x: full(), z: full(), y: [{ at: 'start', d: 0.02 }, { at: 'start', d: 0.09 }], shape: 'ring', ring: 0.06 },
   ];
+}
+
+/** Bogenfenster in der rechteckigen Öffnung: das vorhandene Fenster bleibt, die Zwickel über dem Bogen füllt die Wand */
+export function archInfill(): SymPart {
+  return { id: `a${Math.random().toString(36).slice(2, 8)}`, name: 'Wall infill', mat: WALL_REF, x: [{ at: 'start', d: 0 }, { at: 'end', d: 0 }], z: [{ at: 'start', d: 0 }, { at: 'end', d: 0 }], y: [{ at: 'start', d: 0 }, { at: 'end', d: 0 }], shape: 'archHole' };
 }
 
 /** kurze Materialbeschreibung des Gebäudes für das KI-Rendering */

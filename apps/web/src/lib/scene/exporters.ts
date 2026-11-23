@@ -29,7 +29,7 @@ export function downloadDataUrl(url: string, filename: string) {
 
 export const safeName = (s: string) => s.replace(/[^\w\-. ]+/g, '_').trim().replace(/\s+/g, '_') || 'scenario';
 
-/** OBJ-Export (Gebäude + Flächen; optional Kontext und Gelände). Koordinaten in Metern, y oben. */
+/** OBJ-Export (Gebäude + Flächen, mit eingeblendeter Fassade auch deren Bauteile; optional Kontext und Gelände). Koordinaten in Metern, y oben. */
 export function exportOBJ(view: SceneView, includeContext: boolean): string {
   const root = new THREE.Group();
   const add = (src: THREE.Object3D, prefix: string) => {
@@ -39,12 +39,17 @@ export function exportOBJ(view: SceneView, includeContext: boolean): string {
       if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
       const cat = String(o.userData.category ?? '');
       if (cat.startsWith('analysis')) return;
+      // dicke Linien (Kanten) sind technisch Meshes, aber keine Flächen
+      if ((m as unknown as { isLineSegments2?: boolean }).isLineSegments2 || cat === 'facade-line') return;
       const clone = new THREE.Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), new THREE.MeshBasicMaterial());
-      clone.name = `${prefix}_${cat || 'object'}_${o.userData.objectId ?? root.children.length}`;
+      // Fassade: Name mit Material und Gebäude, damit sich die Bauteile im CAD nach Material trennen lassen
+      clone.name = cat === 'facade' ? `${prefix}_${o.userData.facadeMat ?? 'part'}_${o.parent?.userData.solidOf ?? root.children.length}` : `${prefix}_${cat || 'object'}_${o.userData.objectId ?? root.children.length}`;
       root.add(clone);
     });
   };
   add(view.objects, 'scenario');
+  // Fassade aus dem Grundriss (Dok. 76 §17): Wandschicht, Fenster, Balkone und Dach, wenn sie im 3D eingeblendet ist
+  if (view.facades.visible && view.facades.children.length) add(view.facades, 'facade');
   if (includeContext) {
     add(view.context, 'context');
     add(view.ground, 'terrain');
