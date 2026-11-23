@@ -295,6 +295,17 @@ export interface RenderQuota {
   providers?: { id: 'gemini' | 'qwen'; available: boolean; sizes: { size: '1K' | '2K' | '4K'; credits: number }[] }[];
 }
 
+/** gespeicherter Stil der Fassadengestaltung (Dok. 76 §16); `mine`: darf gelöscht und überschrieben werden */
+export interface FacadeStyleEntry { id: string; scope: 'user' | 'project' | 'office'; name: string; design: AnyObj; updatedAt: string; mine: boolean }
+export interface FacadeStyleLibrary { own: FacadeStyleEntry[]; project: FacadeStyleEntry[]; office: FacadeStyleEntry[]; officeName: string | null }
+export const facadeStyleApi = {
+  list: (projectId?: string) => http.get<FacadeStyleLibrary>('/facade-styles', projectId ? { query: { projectId } } : undefined),
+  save: (body: { name: string; scope: FacadeStyleEntry['scope']; projectId?: string; design: AnyObj }) => http.post<FacadeStyleEntry>('/facade-styles', body),
+  remove: (id: string) => http.del(`/facade-styles/${id}`),
+  /** Stil aus Referenzfoto: Vorschlag einer Gestaltung (Claude), nichts wird gespeichert */
+  fromPhoto: (image: string) => http.post<{ design: AnyObj; summary: string }>('/facade-styles/from-photo', { image }, { timeout: TIMEOUT.long * 2 })
+};
+
 export const renderApi = {
   quota: () => http.get<RenderQuota>('/render/quota'),
   /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */

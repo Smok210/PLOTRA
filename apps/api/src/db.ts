@@ -390,6 +390,19 @@ CREATE TABLE IF NOT EXISTS bplan_shared (
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );
+-- Stilbibliothek der Fassadengestaltung (Dok. 76 §16): gespeicherte Gestaltungen je Nutzer, je Projekt oder je Büro.
+-- scope_key = Nutzer-ID, Projekt-ID bzw. Büro-Schlüssel (officeOf in lib/learning.ts); Name je Bereich eindeutig.
+CREATE TABLE IF NOT EXISTS facade_styles (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL,
+  scope_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  design TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (scope, scope_key, name)
+);
 CREATE TABLE IF NOT EXISTS suitability_settings (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   profile TEXT NOT NULL,

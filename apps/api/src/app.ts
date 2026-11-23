@@ -29,6 +29,7 @@ import { planEditRouter } from './routes/planEdits.js';
 import { learningRouter } from './routes/learning.js';
 import { projectRouter } from './routes/project.js';
 import { renderRouter } from './routes/render.js';
+import { facadeStylesRouter } from './routes/facadeStyles.js';
 import { shareRouter } from './routes/share.js';
 import { userRouter } from './routes/user.js';
 import { seedDemo } from './seed.js';
@@ -169,6 +170,7 @@ export function createApp(ctx: Ctx) {
   api.use(computeRouter(ctx));
   api.use(shareRouter(ctx));
   api.use(renderRouter(ctx));
+  api.use(facadeStylesRouter(ctx));
   api.use(chatRouter(ctx));
   api.use(miscRouter(ctx));
   api.use(notFoundHandler);

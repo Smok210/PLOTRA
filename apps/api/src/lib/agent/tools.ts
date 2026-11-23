@@ -17,6 +17,7 @@ import { nowIso, uuid } from '../ids.js';
 import { hasPerm, type ProjectAccess } from '../permissions.js';
 import { sanitizedName } from '../validate.js';
 import { toLocal } from '../geo.js';
+import { FACADE_STYLE_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
 import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
@@ -105,6 +106,7 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
         ...shape,
         position: positionOf(objectCentre(o), ref),
         ...stackOf(o),
+        ...facadeOf(o),
         sections: blocks.map((b, k) => {
           const cl = (b.centerline ?? []) as { x: number; y: number }[];
           const c = cl.length ? toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })) : objectCentre(o);
@@ -116,13 +118,22 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
       const floors = (d.floors ?? []) as Obj[];
       return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof), ...stackOf(o) };
     }
-    return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof), ...stackOf(o) };
+    return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof), ...stackOf(o), ...facadeOf(o) };
   }
   if (o.type === 'zone') {
     const halves = (o.properties?.streetHalfWidths ?? []) as number[];
     return { ...base, zoneType: o.properties?.type, name: o.properties?.name, area: r1(area(o.footprint?.polygon)), streetEdges: halves.filter((h) => h > 0).length };
   }
   return { ...base, name: o.properties?.name, kind: o.properties?.type };
+}
+
+/** Fassadengestaltung eines Gebäudes für das Modell (Dok. 76 §16), ohne die von Hand geänderten Symbole; nur wenn gesetzt */
+function facadeOf(o: Obj): Obj {
+  const d = o.properties?.facadeDesign;
+  if (!d || typeof d !== 'object') return {};
+  const { groups: _g, scopes, ...rest } = d as Obj;
+  const sc = scopes && typeof scopes === 'object' ? Object.fromEntries(Object.entries(scopes as Obj).flatMap(([k, v]) => (v?.wall ? [[k, v.wall]] : []))) : {};
+  return { facadeDesign: { ...rest, ...(Object.keys(sc).length ? { scopes: sc } : {}) } };
 }
 
 /** Geschossstapel eines Gebäudes für das Modell (Dok. 68), nur wenn gesetzt */
@@ -865,9 +876,98 @@ function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) 
   return inside;
 }
 
+/* ---------------- facade design (Dok. 76 §16) ---------------- */
+
+const facadeInput = designPatchSchema.extend({ buildingId: z.string().min(1).optional(), allBuildings: z.boolean().optional(), reset: z.boolean().optional() }).strict();
+const wallEnum = { type: 'string', enum: [...WALL_MAT_IDS] } as const;
+const trimJson = (what: string) => ({
+  anyOf: [
+    { type: 'null' },
+    { type: 'object', properties: { mat: wallEnum, sizeCm: { type: 'number', description: `${what} in cm.` }, outCm: { type: 'number', description: 'Projection in front of the wall in cm, 1–60.' } }, additionalProperties: false },
+  ],
+});
+const setFacadeDesign: ToolSpec<typeof facadeInput> = {
+  name: 'set_facade_design',
+  kind: 'write',
+  description:
+    'Change the facade design of a building (shown in 3D with "Facade from the floor plan", in the facade elevations of the report and in AI renders): base style, wall and roof material, railing, reveal depth, parapet height; a different wall material for the ground floor, the top floor, the street side, the courtyard side or a compass side; wall articulation (plinth, storey bands, pilaster strips, cornice); sun protection only on chosen sides; sound-control glazing on loud facades. Only the named fields change; null removes a scope, an articulation element or a rule. Changing `style` drops symbols the user edited by hand and falls back to the wall and roof of the new style unless given. Use `allBuildings` to apply the same change to every building, `reset` to return to the plain default first. Street/courtyard sides only take effect when the site has a street edge; the noise rule only where noise data exists.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      buildingId: { type: 'string', description: 'Building id from get_scenario. Omit only together with allBuildings.' },
+      allBuildings: { type: 'boolean', description: 'Apply to every building of the scenario.' },
+      reset: { type: 'boolean', description: 'Discard the current design first.' },
+      style: { type: 'string', enum: [...FACADE_STYLE_IDS], description: 'render = render with punched windows; surround = render with window surrounds; brick = brick with deep reveals; timber = timber with sliding shutters; awning = render with awnings; concrete = concrete with flush glazing.' },
+      wall: { ...wallEnum, description: 'Wall material of the whole building.' },
+      roof: { type: 'string', enum: [...ROOF_MAT_IDS] },
+      railing: { type: 'string', enum: [...RAILING_IDS] },
+      revealCm: { type: 'number', description: 'Reveal depth in cm, 4–50.' },
+      parapetCm: { type: 'number', description: 'Parapet height above the roof in cm, 0–120.' },
+      scopes: {
+        type: 'object',
+        description: 'Wall material per scope: base = ground floor, top = top floor, street / court = side towards a street edge or not, N/E/S/W = compass side. Precedence: floor zone, then street/court, then compass side, then building. null removes the scope material.',
+        properties: Object.fromEntries(SCOPE_IDS.map((k) => [k, { anyOf: [{ type: 'null' }, wallEnum] }])),
+        additionalProperties: false,
+      },
+      trims: {
+        type: 'object',
+        description: 'Wall articulation; an empty object switches an element on with its defaults, null switches it off.',
+        properties: { plinth: trimJson('Height'), band: trimJson('Height'), pilaster: trimJson('Width'), cornice: trimJson('Height') },
+        additionalProperties: false,
+      },
+      shade: {
+        anyOf: [
+          { type: 'null' },
+          { type: 'object', properties: { sides: { type: 'array', items: { type: 'string', enum: [...SIDE_IDS] } }, add: { type: 'string', enum: [...SHADE_KINDS], description: 'Add this sun protection on those sides where the symbol has none.' } }, required: ['sides'], additionalProperties: false },
+        ],
+        description: 'Sun protection only on these compass sides (e.g. S and W); null removes the rule.',
+      },
+      noise: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['loud', 'very_loud'] }], description: 'Sound-control glazing (baffle pane) on facades from this noise class; null removes the rule.' },
+    },
+    additionalProperties: false,
+  },
+  schema: facadeInput,
+  describe: (i, t) => {
+    const parts: string[] = [];
+    if (i.reset) parts.push(de(t) ? 'zurücksetzen' : 'reset');
+    if (i.style) parts.push(de(t) ? `Stil ${i.style}` : `style ${i.style}`);
+    if (i.wall) parts.push(de(t) ? `Wand ${i.wall}` : `wall ${i.wall}`);
+    if (i.roof) parts.push(de(t) ? `Dach ${i.roof}` : `roof ${i.roof}`);
+    const sc = Object.entries(i.scopes ?? {}).filter(([, v]) => v !== undefined);
+    if (sc.length) parts.push(sc.map(([k, v]) => `${k}: ${v ?? (de(t) ? 'wie Gebäude' : 'as building')}`).join(', '));
+    const tr = Object.entries(i.trims ?? {}).filter(([, v]) => v !== undefined);
+    if (tr.length) parts.push(tr.map(([k, v]) => `${k} ${v === null ? (de(t) ? 'aus' : 'off') : (de(t) ? 'an' : 'on')}`).join(', '));
+    if (i.shade !== undefined) parts.push(i.shade ? (de(t) ? `Sonnenschutz nur ${i.shade.sides.join('/')}` : `sun protection only ${i.shade.sides.join('/')}`) : de(t) ? 'Sonnenschutz-Regel aus' : 'sun protection rule off');
+    if (i.noise !== undefined) parts.push(i.noise ? (de(t) ? `Schallschutzfenster ab ${i.noise}` : `sound-control glazing from ${i.noise}`) : de(t) ? 'Schallschutz-Regel aus' : 'noise rule off');
+    const what = parts.join('; ') || (de(t) ? 'ohne Änderung' : 'no change');
+    return de(t) ? `Fassade ${i.allBuildings ? 'aller Gebäude' : 'des Gebäudes'} gestalten: ${what}` : `Design the facade of ${i.allBuildings ? 'all buildings' : 'the building'}: ${what}`;
+  },
+  run: async (i, t) => {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    if (!i.allBuildings && !i.buildingId) throw new ToolError('Give a buildingId or set allBuildings.');
+    const { buildingId, allBuildings, reset, ...patch } = i;
+    const hit = objects.filter((o) => o.type === 'building' && (allBuildings || o.id === buildingId));
+    if (!hit.length) throw new ToolError(allBuildings ? 'The scenario has no building.' : 'Unknown building id – call get_scenario for the ids.');
+    const changed: string[] = [];
+    for (const o of hit) {
+      if (o.properties?.isLocked) {
+        if (!allBuildings) throw new ToolError('This building is locked.');
+        continue;
+      }
+      o.properties = { ...(o.properties ?? {}), facadeDesign: applyDesignPatch(reset ? undefined : o.properties?.facadeDesign, patch) };
+      changed.push(o.id);
+    }
+    if (!changed.length) throw new ToolError('All buildings are locked.');
+    await saveObjects(t, ev, objects);
+    const first = objects.find((o) => o.id === changed[0]);
+    return { ok: true, buildings: changed, facadeDesign: first?.properties?.facadeDesign, hint: 'Visible in 3D with the display option "Facade from the floor plan"; windows need calculated floor plans.' };
+  },
+};
+
 /* ---------------- registry ---------------- */
 
-export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, createCustomBuilding, deleteObjects] as unknown as ToolSpec[];
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, createCustomBuilding, setFacadeDesign, deleteObjects] as unknown as ToolSpec[];
 export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
 
 /** Tool definitions for the API (stable order → stable cache prefix). */

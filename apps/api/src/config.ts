@@ -34,6 +34,8 @@ export interface AppConfig {
   agentModel: string;
   /** Modell für das Lesen von Bebauungsplänen (Dok. 75 Stufe 2) */
   bplanModel: string;
+  /** Modell für „Stil aus Referenzfoto“ (Dok. 76 §16) */
+  facadeModel: string;
   renderLimitPerHour: number;
   /**
    * Schutz der KI-Renderings im Gratis-Tarif (20.11.2026, Dok. 64): höchstens so viele Renders je Kalendermonat (UTC), nur 1K und
@@ -192,6 +194,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
     bplanModel: env.BPLAN_MODEL ?? readEnvLocal('BPLAN_MODEL') ?? 'claude-opus-5-5',
+    facadeModel: env.FACADE_MODEL ?? readEnvLocal('FACADE_MODEL') ?? 'claude-opus-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
     freeMonthlyRenders: Number(env.FREE_MONTHLY_RENDERS ?? readEnvLocal('FREE_MONTHLY_RENDERS') ?? 3),
     freeRendersPerNetPerDay: Number(env.FREE_RENDERS_PER_NET_PER_DAY ?? 5),

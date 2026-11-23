@@ -1,0 +1,102 @@
+/**
+ * Fassadengestaltung am Server (Dok. 76 §16): Kennungen, Prüfung und Zusammenführen einer Änderung. Die Gestaltung selbst
+ * (Symbole, Geometrie) lebt in der Web-App (apps/web/src/lib/scene/facadeDesign.ts); der Server kennt nur die Kennungen, damit
+ * der Assistent, die Stilbibliothek und das Lesen eines Referenzfotos gültige Werte schreiben. Die Listen müssen zur Web-App
+ * passen (dort geprüft: facadeDesignIds.test.ts).
+ */
+import { z } from 'zod';
+
+export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete'] as const;
+export const WALL_MAT_IDS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
+export const ROOF_MAT_IDS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
+/** Materialien der Gliederung (Sockel, Band, Lisene, Gesims): die Wandmaterialien */
+export const TRIM_MAT_IDS = WALL_MAT_IDS;
+export const RAILING_IDS = ['glass', 'bars', 'solid'] as const;
+export const SCOPE_IDS = ['base', 'top', 'street', 'court', 'N', 'E', 'S', 'W'] as const;
+export const SIDE_IDS = ['N', 'E', 'S', 'W'] as const;
+export const TRIM_KINDS = ['plinth', 'band', 'pilaster', 'cornice'] as const;
+export const SHADE_KINDS = ['awning', 'blind', 'shutters'] as const;
+/** Voreinstellung der Gliederung in Metern (wie TRIM_DEFAULT in der Web-App) */
+export const TRIM_DEFAULT: Record<(typeof TRIM_KINDS)[number], { mat: (typeof WALL_MAT_IDS)[number]; size: number; out: number }> = {
+  plinth: { mat: 'concrete', size: 0.9, out: 0.03 },
+  band: { mat: 'plaster_white', size: 0.25, out: 0.03 },
+  pilaster: { mat: 'plaster_white', size: 0.3, out: 0.04 },
+  cornice: { mat: 'plaster_white', size: 0.3, out: 0.12 },
+};
+
+const wall = z.enum(WALL_MAT_IDS);
+const trim = z.object({ mat: z.enum(TRIM_MAT_IDS).optional(), sizeCm: z.number().min(5).max(300).optional(), outCm: z.number().min(1).max(60).optional() }).strict();
+
+/** Änderung an einer Gestaltung: nur genannte Felder ändern sich; `null` entfernt einen Bereich, ein Bauteil oder eine Regel */
+export const designPatchSchema = z
+  .object({
+    style: z.enum(FACADE_STYLE_IDS).optional(),
+    wall: wall.optional(),
+    roof: z.enum(ROOF_MAT_IDS).optional(),
+    railing: z.enum(RAILING_IDS).optional(),
+    revealCm: z.number().min(4).max(50).optional(),
+    parapetCm: z.number().min(0).max(120).optional(),
+    scopes: z.object(Object.fromEntries(SCOPE_IDS.map((s) => [s, wall.nullable().optional()])) as Record<(typeof SCOPE_IDS)[number], z.ZodOptional<z.ZodNullable<typeof wall>>>).strict().optional(),
+    trims: z.object(Object.fromEntries(TRIM_KINDS.map((k) => [k, trim.nullable().optional()])) as Record<(typeof TRIM_KINDS)[number], z.ZodOptional<z.ZodNullable<typeof trim>>>).strict().optional(),
+    shade: z.object({ sides: z.array(z.enum(SIDE_IDS)).min(1).max(4), add: z.enum(SHADE_KINDS).optional() }).strict().nullable().optional(),
+    noise: z.enum(['loud', 'very_loud']).nullable().optional(),
+  })
+  .strict();
+export type DesignPatch = z.infer<typeof designPatchSchema>;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Änderung in eine gespeicherte Gestaltung einarbeiten. Eigene Symbole (`groups`, auch die der Bereiche) bleiben, außer der Stil
+ * wechselt – sie gehören zum alten Stil. Rückgabe ist ein neues Objekt.
+ */
+export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
+  const d: Obj = isObj(old) ? structuredClone(old) : {};
+  const scopes: Record<string, Obj> = isObj(d.scopes) ? (d.scopes as Record<string, Obj>) : {};
+  if (p.style && p.style !== d.style) {
+    d.style = p.style;
+    delete d.groups;
+    // Wand und Dach des neuen Stils gelten, wenn die Änderung nichts anderes nennt
+    delete d.wall;
+    delete d.roof;
+    for (const k of Object.keys(scopes)) if (isObj(scopes[k])) delete scopes[k]!.groups;
+  }
+  if (p.wall) d.wall = p.wall;
+  if (p.roof) d.roof = p.roof;
+  if (p.railing) d.railing = p.railing;
+  if (p.revealCm !== undefined) d.reveal = p.revealCm / 100;
+  if (p.parapetCm !== undefined) d.parapet = p.parapetCm / 100;
+  for (const [k, v] of Object.entries(p.scopes ?? {})) {
+    if (v === undefined) continue;
+    const cur: Obj = isObj(scopes[k]) ? scopes[k]! : {};
+    if (v === null) delete cur.wall;
+    else cur.wall = v;
+    if (Object.keys(cur).length) scopes[k] = cur;
+    else delete scopes[k];
+  }
+  if (Object.keys(scopes).length) d.scopes = scopes;
+  else delete d.scopes;
+  const trims: Record<string, Obj> = isObj(d.trims) ? (d.trims as Record<string, Obj>) : {};
+  for (const k of TRIM_KINDS) {
+    const v = p.trims?.[k];
+    if (v === undefined) continue;
+    if (v === null) {
+      delete trims[k];
+      continue;
+    }
+    const cur = isObj(trims[k]) ? trims[k]! : { ...TRIM_DEFAULT[k] };
+    trims[k] = { mat: v.mat ?? cur.mat, size: v.sizeCm !== undefined ? v.sizeCm / 100 : cur.size, out: v.outCm !== undefined ? v.outCm / 100 : cur.out };
+  }
+  if (Object.keys(trims).length) d.trims = trims;
+  else delete d.trims;
+  if (p.shade === null) delete d.shade;
+  else if (p.shade) d.shade = { sides: [...new Set(p.shade.sides)], ...(p.shade.add ? { add: p.shade.add } : {}) };
+  if (p.noise === null) delete d.noise;
+  else if (p.noise) d.noise = { from: p.noise };
+  if (!d.style) d.style = 'render';
+  return d;
+}
+
+/** gespeicherter Stil der Bibliothek: beliebige Gestaltung der Web-App, nur in der Größe begrenzt (die Web-App prüft beim Lesen) */
+export const storedDesignSchema = z.record(z.string(), z.unknown()).refine((v) => JSON.stringify(v).length <= 120_000, { message: 'The style is too large.' });

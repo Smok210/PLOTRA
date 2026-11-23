@@ -16,7 +16,9 @@
   import Button from '../components/ui/Button.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
-  import { storage } from '../lib/stores/ui';
+  import { notify, storage } from '../lib/stores/ui';
+  import { facadeStyleApi, type FacadeStyleEntry, type FacadeStyleLibrary } from '../lib/api/endpoints';
+  import { tServer } from '../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
 
@@ -147,29 +149,110 @@
     const full: FacadeDesign = { ...d, style: design.style };
     ws.commit(ws.objects.map((o) => (o.type === 'building' && o.id !== building.id ? ({ ...o, properties: { ...o.properties, facadeDesign: structuredClone(full) } } as typeof o) : o)));
   }
-  // eigene Stile: im Browser gespeichert, als vollständige Gestaltung auf das Gebäude kopiert
-  let ownStyles = $state<{ name: string; design: FacadeDesign }[]>(storage.get('facadeStyles', []));
+  // Stilbibliothek am Server (Dok. 76 §16): eigene Stile, Stile des Projekts und des Büros. Ein Stil ist eine vollständige
+  // Gestaltung und wird beim Wählen auf das Gebäude kopiert.
+  let lib = $state<FacadeStyleLibrary>({ own: [], project: [], office: [], officeName: null });
+  const libAll = $derived([...lib.own, ...lib.project, ...lib.office]);
   let naming = $state(false);
   let styleName = $state('');
-  function saveOwnStyle() {
-    const name = styleName.trim().slice(0, 40);
-    if (!name) return;
-    const d = { ...(structuredClone($state.snapshot(raw)) as FacadeDesign), style: design.style };
-    ownStyles = [...ownStyles.filter((s) => s.name !== name), { name, design: d }].slice(-20);
-    storage.set('facadeStyles', $state.snapshot(ownStyles));
-    naming = false;
-    styleName = '';
+  let styleScope = $state<FacadeStyleEntry['scope']>('user');
+  let busy = $state(false);
+  async function loadLib() {
+    try {
+      lib = await facadeStyleApi.list(ws.projectId);
+    } catch {
+      /* Bibliothek nicht erreichbar: der Editor arbeitet ohne gespeicherte Stile weiter */
+    }
+  }
+  $effect(() => {
+    // einmal je Projekt laden; Stile aus dem Browser-Speicher (ältere Fassung) einmalig als eigene Stile übernehmen
+    void ws.projectId;
+    (async () => {
+      const local = storage.get<{ name: string; design: FacadeDesign }[]>('facadeStyles', []);
+      if (local.length && !ws.readOnly) {
+        let moved = 0;
+        for (const st of local.slice(0, 20)) {
+          try {
+            await facadeStyleApi.save({ name: st.name, scope: 'user', design: st.design as Record<string, unknown> });
+            moved++;
+          } catch {
+            break;
+          }
+        }
+        if (moved === Math.min(local.length, 20)) storage.set('facadeStyles', []);
+      }
+      await loadLib();
+    })();
+  });
+  async function saveOwnStyle() {
+    const name = styleName.trim().slice(0, 60);
+    if (!name || busy) return;
+    busy = true;
+    try {
+      const d = { ...(structuredClone($state.snapshot(raw)) as FacadeDesign), style: design.style };
+      await facadeStyleApi.save({ name, scope: styleScope, projectId: styleScope === 'project' ? ws.projectId : undefined, design: d as Record<string, unknown> });
+      naming = false;
+      styleName = '';
+      await loadLib();
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      busy = false;
+    }
   }
   function pickStyle(v: string) {
-    if (v.startsWith('own:')) {
-      const own = ownStyles.find((s) => s.name === v.slice(4));
+    if (v.startsWith('lib:')) {
+      const own = libAll.find((x) => x.id === v.slice(4));
       if (own) write(structuredClone($state.snapshot(own.design)) as FacadeDesign);
       partSel = null;
     } else setStyle(v);
   }
-  function removeOwnStyle(name: string) {
-    ownStyles = ownStyles.filter((s) => s.name !== name);
-    storage.set('facadeStyles', $state.snapshot(ownStyles));
+  async function removeOwnStyle(id: string) {
+    try {
+      await facadeStyleApi.remove(id);
+      await loadLib();
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+
+  // Stil aus Referenzfoto: Claude schlägt eine Gestaltung vor; übernommen wird erst auf Knopfdruck
+  let photoInput = $state<HTMLInputElement | null>(null);
+  let proposal = $state<{ design: FacadeDesign; summary: string } | null>(null);
+  let reading = $state(false);
+  /** Bild auf höchstens 1600 px an der langen Kante verkleinern (JPEG): genug für Material und Gliederung, klein in der Übertragung */
+  async function shrink(file: File): Promise<string> {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    img.close?.();
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+  async function readPhoto(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || reading) return;
+    reading = true;
+    proposal = null;
+    try {
+      const r = await facadeStyleApi.fromPhoto(await shrink(file));
+      proposal = { design: r.design as FacadeDesign, summary: r.summary };
+    } catch (err) {
+      notify.error(tServer((err as Error).message) || t('The photo could not be read.'));
+    } finally {
+      reading = false;
+    }
+  }
+  function applyProposal() {
+    if (!proposal) return;
+    write(structuredClone($state.snapshot(proposal.design)) as FacadeDesign);
+    proposal = null;
+    partSel = null;
+    scopeSel = null;
   }
 
   function resetGroup() {
@@ -346,9 +429,19 @@
       <label><span>{t('Style')}</span>
         <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => pickStyle(e.currentTarget.value)}>
           {#each FACADE_STYLES as s (s.id)}<option value={s.id}>{t(s.label)}</option>{/each}
-          {#if ownStyles.length}
+          {#if lib.own.length}
             <optgroup label={t('My styles')}>
-              {#each ownStyles as s (s.name)}<option value={`own:${s.name}`}>{s.name}</option>{/each}
+              {#each lib.own as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if lib.project.length}
+            <optgroup label={t('Project styles')}>
+              {#each lib.project as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if lib.office.length}
+            <optgroup label={lib.officeName ? `${t('Office styles')} · ${lib.officeName}` : t('Office styles')}>
+              {#each lib.office as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
             </optgroup>
           {/if}
         </select>
@@ -383,16 +476,32 @@
       <div class="tools">
         {#if naming}
           <input class="in" placeholder={t('Name of the style')} bind:value={styleName} onkeydown={(e) => e.key === 'Enter' && saveOwnStyle()} />
-          <button type="button" class="link" onclick={saveOwnStyle}>{t('Save')}</button>
+          <select class="in for" bind:value={styleScope} aria-label={t('Visible to')}>
+            <option value="user">{t('Only me')}</option>
+            <option value="project">{t('This project')}</option>
+            {#if lib.officeName}<option value="office">{t('My office')} · {lib.officeName}</option>{/if}
+          </select>
+          <button type="button" class="link" disabled={busy} onclick={saveOwnStyle}>{t('Save')}</button>
           <button type="button" class="link quiet" onclick={() => (naming = false)}>{t('Cancel')}</button>
         {:else}
-          <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as my style')}</button>
-          {#each ownStyles as s (s.name)}
-            <span class="chip">{s.name}<button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removeOwnStyle(s.name)}>×</button></span>
+          <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as style')}</button>
+          <button type="button" class="link" disabled={reading} onclick={() => photoInput?.click()}>{reading ? t('Reading the photo …') : t('Style from a photo')}</button>
+          <input bind:this={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={readPhoto} />
+          {#each libAll.filter((x) => x.mine) as s (s.id)}
+            <span class="chip" class:shared={s.scope !== 'user'} title={s.scope === 'project' ? t('Project styles') : s.scope === 'office' ? t('Office styles') : t('My styles')}>{s.name}<button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removeOwnStyle(s.id)}>×</button></span>
           {/each}
           <span class="grow"></span>
           {#if buildings.length > 1}<button type="button" class="link" onclick={applyToAll}>{t('Apply to all buildings')}</button>{/if}
         {/if}
+      </div>
+    {/if}
+
+    {#if proposal}
+      <div class="proposal" role="status">
+        <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>
+        <span class="grow"></span>
+        <button type="button" class="link" onclick={applyProposal}>{t('Apply to this building')}</button>
+        <button type="button" class="link quiet" onclick={() => (proposal = null)}>{t('Discard')}</button>
       </div>
     {/if}
 
@@ -634,6 +743,10 @@
   .row label.mid { flex: 0 1 110px; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
   .tools .in { width: 180px; }
+  .tools .in.for { width: 150px; }
+  .chip.shared { border-color: var(--blue-300, #c8aefa); }
+  .proposal { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 0.5px solid var(--blue-300, #c8aefa); border-radius: 8px; background: var(--blue-100, #f0e9ff); font-size: 12px; }
+  .proposal p { margin: 0; flex: 1 1 260px; line-height: 1.4; }
   .link.quiet { color: var(--grey-500, #4e645e); font-weight: 400; }
   .chip { display: inline-flex; align-items: center; padding: 1px 2px 1px 8px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 999px; font-size: 11px; }
   .row label > span:first-child { font-size: 11px; color: var(--grey-500, #4e645e); }
