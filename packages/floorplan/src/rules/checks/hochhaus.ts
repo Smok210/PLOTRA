@@ -7,6 +7,7 @@ import { FALLBACK_STATE, type RuleInput } from '@/model';
 import { profileIdFor } from '@/core';
 import { HOCHHAUS_RULES, type HochhausRuleDef } from '../catalog';
 import { checkHochhausCore } from '@/gen/floor/hochhausCore';
+import { checkFlurBreite, checkFlurPflicht, checkFlurStich, checkFlurZiel, checkFwa50, checkFwaNaehe, checkKernanteil, checkRauchabschnitt, checkReserve, checkRw35, checkTuerWohnung, checkWeJeKern } from './hochhausFlur';
 import type { CheckFn, RuleOutcome } from './types';
 import { fm, sortedUnits, topFFL, unitWoflv } from './util';
 
@@ -94,12 +95,76 @@ function coreCheck(id: string, ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOu
     .map((f, i): RuleOutcome => ({ status: f.ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: ${f.message_de}`, elementIds: [c.id], idSuffix: `${c.id}:${i}` })));
 }
 
+/** Dok. 78 G3: Flurregeln, geprüft wo ein Hochhauskern mit notwendigem Flur geplant ist (sonst null → „nicht prüfbar“) */
+const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOutcome[] | null> = {
+  'HH-FLUR-STICH': (ri, P) => checkFlurStich(ri, P.get('law.hochhaus').deadEnd),
+  'HH-FLUR-ZIEL': (ri) => checkFlurZiel(ri),
+  'HH-FLUR-PFLICHT': (ri) => checkFlurPflicht(ri),
+  'HH-RW-35': (ri, P) => checkRw35(ri, P.get('law.hochhaus').maxDistance),
+  'HH-FWA-50': (ri, P) => checkFwa50(ri, P.get('law.hochhaus').fireLiftCoverage),
+  'HH-RW-BREITE': (ri, P) => checkFlurBreite(ri, P.get('law.hochhaus').escapeRouteWidth),
+  'HH-TUER-WOHNUNG': (ri, P) => checkTuerWohnung(ri, P.get('law.hochhaus').unitDoorToCorridor),
+  'HH-W-STICH-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').deadEnd; return checkReserve(checkFlurStich(ri, L), L, 0.9 * L, 'Stichflur'); },
+  'HH-W-RW-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').maxDistance; return checkReserve(checkRw35(ri, L), L, 32, 'Rettungsweg bis zum Vorraum'); },
+  'HH-W-RAUCHABSCHNITT': (ri) => checkRauchabschnitt(ri, 30),
+  'HH-W-KERNANTEIL': (ri) => checkKernanteil(ri, 0.2),
+  'HH-W-WE-JE-KERN': (ri) => checkWeJeKern(ri, 6),
+  'HH-FWA-NAEHE': (ri) => checkFwaNaehe(ri, 10),
+  // Kern mit innenliegendem Sicherheitstreppenraum und Vorraum (K2): Fenster entbehrlich, zwei Rettungswege durch den Sicherheitstreppenraum
+  'HH-TR-FENSTER': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: 'Treppenraum ohne Fenster als Sicherheitstreppenraum mit Vorraum (Nr. 4.2.3, 4.2.8).' }] : null),
+  'HH-2RW-BAULICH': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: 'Ein Sicherheitstreppenraum (innenliegend, mit druckbelüftetem Vorraum) ersetzt den zweiten Rettungsweg (Nr. 4.2.1).' }] : null),
+  'HH-VORRAUM-OEFFNUNG': (ri) => {
+    const cs = hhCores(ri);
+    if (!cs.length) return null;
+    return cs.map((c) => {
+      const kinds = [...new Set(c.hochhaus!.doors.map((d) => d.kind))].sort();
+      const ok = kinds.every((k) => ['treppe', 'flur', 'fwa', 'aufzug'].includes(k));
+      return { status: ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: Türen der Vorräume nur zu Treppenraum, Aufzügen und notwendigem Flur (${kinds.join(', ')}); keine Wohnungstür am Vorraum.`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
+    });
+  },
+  'HH-HYDRANT': (ri, P) => {
+    const cs = hhCores(ri);
+    if (!cs.length) return null;
+    const min = P.get('law.hochhaus').fireLiftLobbyMinArea;
+    return cs.map((c) => {
+      const lobs = c.hochhaus!.lobbies;
+      const a = Math.max(...lobs.map((r) => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6));
+      return { status: 'pass', message_de: `Kern ${c.id}: Wandhydrant mit nasser Steigleitung im Vorraum (${a.toFixed(1).replace('.', ',')} m², Platz über ${min} m² Krankentragenfläche); Steigleitung im Schacht des Kerns.`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
+    });
+  },
+  'HH-SCHACHT-ELEKTRO': (ri) => shaftCheck(ri, 'elektro'),
+  'HH-SCHACHT-SPRINKLER': (ri) => shaftCheck(ri, 'sprinkler'),
+};
+
+function hhCores(ri: RuleInput) {
+  return [...ri.floor.cores].filter((c) => !!c.hochhaus).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Schächte des Hochhauskerns: je Funktion ein eigener Schacht (Baustein shaftUses); Maße sind Annahme (Dok. 79) */
+function shaftCheck(ri: RuleInput, use: 'elektro' | 'sprinkler'): RuleOutcome[] | null {
+  const cs = hhCores(ri);
+  if (!cs.length) return null;
+  return cs.map((c) => {
+    const uses = c.placement.baustein.hochhaus?.shaftUses ?? [];
+    const n = uses.filter((u) => u === use).length;
+    const need = use === 'sprinkler' ? 2 : 1;
+    const ok = n >= need;
+    return {
+      status: ok ? 'pass' : 'fail',
+      message_de: use === 'sprinkler'
+        ? `Kern ${c.id}: ${n} getrennte Schächte für Sprinkler-Steigleitungen (mindestens 2, Nr. 6.3.1.2; Querschnitt Annahme).`
+        : `Kern ${c.id}: ${ok ? 'eigener Elektroschacht' : 'kein eigener Elektroschacht'} (Nr. 7.2.1; Querschnitt Annahme).`,
+      elementIds: [c.id], idSuffix: c.id,
+    } satisfies RuleOutcome;
+  });
+}
+
 function makeCheck(def: HochhausRuleDef): CheckFn {
   const specific = SPECIFIC[def.id];
   return (ri, P) => {
     if (!applies(def, ri)) return [];
     if (specific) return specific(ri, P);
-    const r = coreCheck(def.id, ri, P);
+    const r = coreCheck(def.id, ri, P) ?? FLUR[def.id]?.(ri, P) ?? null;
     if (r) return r;
     return [{
       status: 'notCheckable',

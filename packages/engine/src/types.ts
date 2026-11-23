@@ -326,7 +326,7 @@ export interface GlobalInputs {
 
 export type VolumePriority = 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
 export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking';
-export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
+export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m' | 'pointHouse24m';
 
 export interface GenerateOnParcelInputs {
   /** Plastische Fassade der erzeugten Gebäude (Dok. 68 §5.4): aus | leicht | stark; fehlt = aus */

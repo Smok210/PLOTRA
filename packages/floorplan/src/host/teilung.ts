@@ -48,7 +48,7 @@ export interface Teilung {
   typologyId: string;
   variantId: string;
   /** Erschließungsform; fehlt = Spänner; 'mittelgang' (Dok. 63): Giebelspänner mit Flur in der Tiefenmitte */
-  access?: 'laubengang' | 'mittelgang';
+  access?: 'laubengang' | 'mittelgang' | 'flur';
   /** Mittelgang: Flur(e) der Teilung (nur Darstellung; den Flur legt das Giebelspänner-Gerüst des Generators selbst an) */
   corridors?: TeilungGallery[];
   /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */
@@ -191,7 +191,10 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     const user = teilung.user?.fields.includes(f.id) ? { user: true as const } : {};
     fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user });
   }
-  return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM } };
+  // Dok. 78 G3: Punkthaus-Hochhaus – Flurstreifen neben dem Hochhauskern
+  const flur = teilung.access === 'flur' && teilung.corridors?.length
+    ? { access: 'Flur' as const, corridors: teilung.corridors.map((c) => toPlanPoly(c.rect)) } : {};
+  return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM, ...flur } };
 }
 
 /**

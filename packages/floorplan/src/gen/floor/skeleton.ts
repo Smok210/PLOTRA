@@ -970,7 +970,9 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   const R = fj.core.rect;
   const rw = R.x1 - R.x0;
   const rh = R.y1 - R.y0;
-  const kind: CoreKind = Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
+  const hhFlur = !!pre.hochhaus?.built && input.anchoredDivision?.access === 'Flur';
+  const kind: CoreKind = hhFlur ? 'stairHH-flach' : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
   const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
   // orientation: Baustein width along x ('y' facing, box side N/S) or along y ('x' facing, box side E/W)
   const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
@@ -1054,7 +1056,9 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   if (Math.min(R.x0 - A.x0, A.x1 - R.x1, R.y0 - A.y0, A.y1 - R.y1) < INNER_CORE_MIN_MARGIN_MM) return [];
   const rw = R.x1 - R.x0;
   const rh = R.y1 - R.y0;
-  const kind: CoreKind = Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
+  const hhFlur = !!pre.hochhaus?.built && input.anchoredDivision?.access === 'Flur';
+  const kind: CoreKind = hhFlur ? 'stairHH-flach' : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
   const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
   const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
   const devX = Math.max(Math.abs(cb0.d - rw), Math.abs(cb0.w - rh));
@@ -1098,6 +1102,22 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
       };
       const sk = buildSkeleton(plate, P, [option], [], draft);
       const ext = sk.cores[0]?.landingExt;
+      if (hhFlur) {
+        // Flurstreifen der Teilung (Plan → LOCAL); nur ein Skelett, dessen Kernflur (Podest) beide Streifen verbindet
+        const strips = (input.anchoredDivision?.corridors ?? []).map((pg) => polygonBBox(toLocal(pg, plate.frameRotationDeg, plate.frameOrigin)));
+        const land = sk.cores[0]!.landing;
+        const touches = (q: Rect) => Math.min(q.y1, land.y1) - Math.max(q.y0, land.y0) >= 1000 && (Math.abs(q.x1 - land.x0) <= 150 || Math.abs(q.x0 - land.x1) <= 150)
+          || Math.min(q.x1, land.x1) - Math.max(q.x0, land.x0) >= 1000 && (Math.abs(q.y1 - land.y0) <= 150 || Math.abs(q.y0 - land.y1) <= 150);
+        // Ring (Dok. 78 G3): zwei Seitenstreifen am Kernflur, ein Streifen an der Gegenseite
+        if (strips.length < 2 || strips.filter(touches).length < 2) continue;
+        out.push({
+          ...sk,
+          key: `${sk.key}|HH-Flur`,
+          circulation: [...sk.circulation, ...strips.map((q, i): CirculationSpace => ({ id: makeId('circ', 'corridor', 'hh', i), kind: 'CORRIDOR', rect: q, coreId: sk.cores[0]!.id }))],
+          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', 'Punkthaus-Hochhaus: Hochhauskern K2-F2, sein Flurstreifen verbindet die beiden Flurstreifen der Teilung (U-förmiger notwendiger Flur, Dok. 78 G3)', ['A-16'], {})],
+        });
+        continue;
+      }
       out.push(ext ? { ...sk, circulation: [...sk.circulation, { id: makeId('circ', 'landing-ext', 'innen'), kind: 'LANDING', rect: { ...ext }, coreId: sk.cores[0]!.id }] } : sk);
     }
   }

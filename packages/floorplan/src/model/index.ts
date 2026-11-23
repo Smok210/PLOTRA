@@ -899,7 +899,9 @@ export interface AnchoredDivision {
    * Erschließungsform der Teilung (Dok. 63): 'Mittelgang' = Giebelspänner (RFC 022) – Flur in der Tiefenmitte, der Kern der Teilung
    * an der Fassade; die Felder liegen wie die Slots von giebelSteps. Fehlt = nach Wohnungen je Kern (bzw. Galerie-Tag)
    */
-  access?: 'Mittelgang';
+  access?: 'Mittelgang' | 'Flur';
+  /** Dok. 78 G3 ('Flur', Punkthaus-Hochhaus): Flurstreifen neben dem Hochhauskern, Plan-mm (Erschließung, nie Wohnfläche) */
+  corridors?: Polygon[];
   /** erlaubte Abweichung der Trennwände von der Feldgrenze, mm; Standard = AXIS_GRID_MM (625) */
   tolMm: number;
 }
@@ -1313,6 +1315,8 @@ export interface HochhausCoreParts {
   /** Technikraum (Druckbelüftung), soweit nicht in den Schächten */
   technik: Rect[];
   doors: HochhausCoreDoor[];
+  /** Nutzung je Schacht (CoreBaustein.shafts, gleiche Reihenfolge): Druckbelüftung, Elektro (Nr. 7.2.1), Sprinkler (Nr. 6.3.1.2) */
+  shaftUses: ('druck' | 'elektro' | 'sprinkler')[];
 }
 
 /** Parametric core building block (dimensions from profile). Local core frame: origin bottom-left, facade side = S. */
@@ -2013,6 +2017,7 @@ export interface CoreLayout {
     doors: { id: string; kind: HochhausCoreDoor['kind']; seg: Segment }[];
     /** Geschosspodest am unteren (x0/y0) Ende des Treppenraums – Seite der Treppenraumtür */
     stairEntryLow: boolean;
+    shaftUses: HochhausCoreParts['shaftUses'];
   };
   landing: Rect;
   shafts: Rect[];

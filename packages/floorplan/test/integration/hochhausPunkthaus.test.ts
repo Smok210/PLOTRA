@@ -1,0 +1,46 @@
+/**
+ * Dok. 78 G3: Punkthaus-Hochhaus Ende zu Ende wie der Server – Engine (generateOnParcel, Punkthaus 24 m, Hochhauskern K2-F2 mit
+ * U-Flur, Windmühle aus Wohnungen am U-Flur) → Teilung → Generator (v2). Kernregeln HH bestehen, jede Wohnung hat ihren Eingang am Flur.
+ */
+import { describe, expect, it } from 'vitest';
+// @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
+import { generateOnParcel } from '@plotra/engine';
+import { blockToGenInputs, blocksOfBuilding, generate, newCaches, resetDeriveMemo } from '@/host';
+import { renderHH } from './hochhausHelpers';
+
+const zone = (h: number) => ({
+  id: 'zone-hh', type: 'zone',
+  footprint: { type: 'polygon', polygon: [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }] },
+  transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+  properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Generative zone 1' },
+});
+const inputs = (floors: number) => ({ slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: true, averageNumberOfFloorsMin: floors, averageNumberOfFloorsMax: floors, maxHeight: 80 });
+
+describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
+  for (const floors of [10, 14]) {
+    it(`${floors} Geschosse: Hochhauskern K2-F2, Wohnungen am U-Flur am Flur`, () => {
+      const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(floors) as never, plotraObjects: [], seed: 1 });
+      const buildings = result.plotraObjects.filter((o: { type: string }) => o.type === 'building');
+      expect(buildings.length).toBeGreaterThan(0);
+      const blocks = blocksOfBuilding(buildings[0] as never);
+      expect(blocks.length).toBe(1);
+      expect((blocks[0] as any).teilung?.access).toBe('flur');
+      const g = blockToGenInputs(blocks[0]!, { state: 'SN', effort: 'normal' });
+      expect(g.ok).toBe(true);
+      if (!g.ok) return;
+      const input = g.parts[0]!.input;
+      expect(input.anchoredDivision?.access).toBe('Flur');
+      resetDeriveMemo();
+      const r = generate({ ...input, pipeline: 'v2' }, { caches: newCaches() });
+      expect(r.precheck.hochhaus?.built).toBe(true);
+      const conform = r.variants.filter((v) => v.report.hard.length === 0);
+      expect(conform.length, r.rejections.slice(0, 12).map((x) => `${x.ruleId}: ${x.message_de}`).join(' ; ')).toBeGreaterThan(0);
+      const v = conform[0]!;
+      renderHH(`PT-24-${floors}G`, v);
+      expect(v.floor.cores.every((c) => c.placement.baustein.kind === 'stairHH-flach')).toBe(true);
+      expect(v.floor.units.length).toBe(input.anchoredDivision!.fields.length);
+      const all = [...v.report.hard, ...v.report.warnings, ...v.report.passed];
+      for (const id of ['HH-VORRAUM', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG']) expect(all.filter((f) => f.ruleId === id).every((f) => f.status === 'pass'), id).toBe(true);
+    }, 900_000);
+  }
+});

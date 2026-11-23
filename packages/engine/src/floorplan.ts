@@ -103,10 +103,11 @@ export interface Teilung {
   typologyId: string;
   variantId: string;
   /** Erschließungsform; fehlt = Spänner (Wohnungen am Geschosspodest); 'mittelgang' (Dok. 63): Flur in der Tiefenmitte */
-  access?: 'laubengang' | 'mittelgang';
+  access?: 'laubengang' | 'mittelgang' | 'flur';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
-  /** Mittelgang: Flur(e) in der Tiefenmitte (ohne den Anschluss vom Kern, den legt der Generator selbst an) */
+  /** Mittelgang: Flur(e) in der Tiefenmitte (ohne den Anschluss vom Kern, den legt der Generator selbst an); 'flur' (Dok. 78 G3,
+   *  Punkthaus-Hochhaus): die beiden Flurstreifen neben dem Hochhauskern (sein eigener Flurstreifen gehört zum Kern) */
   corridors?: TeilungGallery[];
   /** Schallschutz-Grundriss (Regel UMW-L12, noiseDivision.ts): nur, wenn der Block eine laute und eine ruhigere Seite hat */
   noise?: TeilungNoise;
@@ -451,7 +452,7 @@ const MG_NORTH_MAX_L = 11;
 /** Breiten der Mittelgang-Ersatzteilungen relativ zur ersten Teilung (Kette Teilung.alt, höchstens drei versucht der Server) */
 const MG_ALT_END_SCALES = [1.15, 0.88, 1.3];
 
-function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
+function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
   const mg = sharedMittelgang();
   const xa = st.startFace;
   const xb = st.len - st.endFace;
@@ -490,18 +491,25 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
     : startGable
       ? Math.min(xb - ge - mg.entryBeyondCore - 0.05 - coreW, Math.max(xa + gs + mg.entryBeyondCore + 0.05, xa + MG_NORTH_MAX_L))
       : Math.max(xa + gs + mg.entryBeyondCore + 0.05, Math.min(xb - ge - mg.entryBeyondCore - 0.05 - coreW, xb - MG_NORTH_MAX_L - coreW));
-  const cx1 = cx0 + coreW;
-  if (cx0 - (xa + gs) < mg.entryBeyondCore - 1e-6 || xb - ge - cx1 < mg.entryBeyondCore - 1e-6) return null;
+  // Dok. 78 G3 (Hochhauskern 9,40 m): die Nordwohnung am Giebel neben dem Kern mindestens minNorthGable breit (8,10 m planten nicht,
+  // 8,80 m planten – Messung 24.11.2026); der Kern rückt dafür zum anderen Ende, solange der Flur dort reicht
+  let cxA = cx0;
+  if (minNorthGable > 0) {
+    if (startGable && cxA - xa < minNorthGable) cxA = Math.min(xa + minNorthGable, xb - ge - mg.entryBeyondCore - 0.05 - coreW);
+    if (endGable && xb - (cxA + coreW) < minNorthGable) cxA = Math.max(xb - minNorthGable - coreW, xa + gs + mg.entryBeyondCore + 0.05);
+  }
+  const cx1 = cxA + coreW;
+  if (cxA - (xa + gs) < mg.entryBeyondCore - 1e-6 || xb - ge - cx1 < mg.entryBeyondCore - 1e-6) return null;
   const piece = (x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
   // Ende ohne Giebel (Haustrennwand): Nordwohnung und Endwohnung als eine durchgesteckte Wohnung um das Flurende (Nord- und Südfassade)
   // – eine reine Nordwohnung plant der Generator nicht (Regel D-04, Messreihe 20.11.2026: 2 Zi 7,4 × 6,0 m ohne Grundriss)
   const tiles: Piece[][] = [];
   const types: UnitType[] = [];
   if (startGable) {
-    tiles.push([piece(xa, cx0, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
+    tiles.push([piece(xa, cxA, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
     types.push('1-bed', '1-bed');
   } else {
-    tiles.push([piece(xa, cx0, y0, nE), piece(xa, xa + gs, nE, y1)]);
+    tiles.push([piece(xa, cxA, y0, nE), piece(xa, xa + gs, nE, y1)]);
     types.push('2-bed');
   }
   for (let i = 0; i < m; i++) {
@@ -515,7 +523,7 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
     tiles.push([piece(cx1, xb, y0, nE), piece(xb - ge, xb, nE, y1)]);
     types.push('2-bed');
   }
-  return { cores: [{ strip: st, x0: cx0, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+  return { cores: [{ strip: st, x0: cxA, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
 }
 
 /**
@@ -1936,6 +1944,55 @@ function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: num
 }
 
 /**
+ * Dok. 78 G3: Punkthaus-Hochhaus. Kern (Breite w, Tiefe d einschließlich seines Flurstreifens) im Ring des notwendigen Flurs (Breite
+ * fl): Streifen links, rechts und an der Gegenseite; der Flurstreifen des Kerns schließt den Ring. Wohnungen: Bänder vor und hinter
+ * dem Ring (je n Wohnungen) und je eine links und rechts. Der Generator legt den Hochhauskern so, dass sein Flurstreifen die beiden
+ * Seitenstreifen verbindet.
+ */
+/** Punkthaus-Hochhaus: Zielbreite einer Wohnung in den Bändern vor und hinter dem U (m) und Mindestlänge ihres Eingangs am U (m) */
+const HH_POINT_UNIT_W_M = 8;
+const HH_POINT_ENTRY_M = 1.5;
+
+function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[] }) | null {
+  // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
+  const base = layoutPoint(s, y0, y1, w + 2 * fl, d + fl);
+  if (!base) return null;
+  const u = base.cores[0]!;
+  const xa = s.startFace;
+  const xb = s.len - s.endFace;
+  const core: Core = { strip: s, x0: u.x0 + fl, x1: u.x1 - fl, y0: u.y0, y1: u.y1 - fl };
+  // Bänder vor und hinter dem Ring über die ganze Breite, je n Wohnungen (rund 8 m breit); jede berührt den Ring auf mindestens
+  // HH_POINT_ENTRY_M; links und rechts des Rings je eine Wohnung
+  const L = xb - xa;
+  let n = Math.max(2, Math.round(L / HH_POINT_UNIT_W_M));
+  const reach = (k: number): boolean => {
+    for (let i = 0; i < k; i++) {
+      const a = xa + (L * i) / k;
+      const b = xa + (L * (i + 1)) / k;
+      if (Math.min(b, u.x1) - Math.max(a, u.x0) < HH_POINT_ENTRY_M) return false;
+    }
+    return true;
+  };
+  while (n > 2 && !reach(n)) n--;
+  if (!reach(n)) return null;
+  const P = (ax: number, bx: number, ay: number, by: number): Piece[] => [{ strip: s, x0: ax, x1: bx, y0: ay, y1: by }];
+  const tiles: Piece[][] = [];
+  for (let i = 0; i < n; i++) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, y0, u.y0));
+  tiles.push(P(u.x1, xb, u.y0, u.y1));
+  for (let i = n - 1; i >= 0; i--) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, u.y1, y1));
+  tiles.push(P(xa, u.x0, u.y0, u.y1));
+  return {
+    cores: [core],
+    tiles,
+    corridors: [
+      { strip: s, x0: u.x0, x1: u.x0 + fl, y0: u.y0, y1: u.y1 },
+      { strip: s, x0: u.x1 - fl, x1: u.x1, y0: u.y0, y1: u.y1 },
+      { strip: s, x0: u.x0 + fl, x1: u.x1 - fl, y0: u.y1 - fl, y1: u.y1 },
+    ],
+  };
+}
+
+/**
  * Point house storeys with covered sides (a lower wing abuts the tower): two units instead of four, split through the
  * core across the covered side, so each unit reaches from the core to the free facades (a covered long side → split
  * along the length; only covered ends → split across the depth). Every unit keeps at least one free facade.
@@ -2068,6 +2125,9 @@ function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
   return { ...r, meshDatas, lineDatas };
 }
 
+/** Dok. 78 G3: Mindestbreite der Nordwohnung am Giebel neben dem Hochhauskern im Mittelgang (m, Messung 24.11.2026) */
+const HH_MG_NORTH_GABLE_MIN_M = 8.8;
+
 /** Wandachse → Innenkante der Außenwand (m), wie coreDepth.ts AXIS_TO_INNER */
 const AXIS_TO_INNER_M = 0.15;
 
@@ -2171,12 +2231,16 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   // Kern des Punkthauses (17.11.2026): der Eckkern mit Stichflur (Breite eckW) statt des Querkerns – am Querkern liegt das Podest
   // nur an einer Kernseite, die Wohnung an der Gegenseite (hinter Treppe und Aufzug) hätte keinen Eingang („Kein Grundgerüst trägt
   // die Teilung"); der Stichflur neben der Treppe führt vom Podest bis an die Gegenseite. Nur wo der breitere Kern nicht passt, der Querkern.
-  const point = !generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null;
+  // Dok. 78 G3: Punkthaus im Hochhaus – Hochhauskern K2-F2 mit U-förmigem notwendigem Flur (eigener Flurstreifen + zwei Seitenstreifen),
+  // die Wohnungen in Bändern um das U; jede berührt einen Flurstreifen (Eingang)
+  const hhPoint = hochhaus && !generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable)
+    ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  const point = hhPoint ?? (!generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null);
   // Punkthaus: Typ je Feld nach Fläche (wie Regel B der Eckteilung) – die größeren Typen der Variante in die größeren Felder. Mit dem
   // Eckkern sind die Felder an den Kern-Längsseiten breiter (z. B. 12,4 × 5,9 m) als die an den Schmalseiten (5,6 × 11,1 m); ein
   // 3-Zi-Typ im schmalen Feld fand keinen Grundriss. Die Zahl der Wohnungen je Typ bleibt unverändert.
   const pointTypes = (l: BlockLayout): UnitType[] => {
-    const cyc = [0, 1, 2, 3].map((i) => input.units[i % input.units.length]);
+    const cyc = l.tiles.map((_, i) => input.units[i % input.units.length]);
     const area = l.tiles.map((ps) => ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0));
     const order = area.map((_, i) => i).sort((a, b) => area[b] - area[a] || a - b);
     const bySize = cyc.map((t, i) => ({ t, i })).sort((a, b) => UNIT_SIZES[b.t].nominal - UNIT_SIZES[a.t].nominal || a.i - b.i).map((x) => x.t);
@@ -2202,7 +2266,7 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     // Dok. 78 G3: im Hochhaus der Hochhauskern K2-F2 (getrennte Vorräume, Feuerwehraufzug + zweiter Aufzug) im Nordband; sein
     // Flurstreifen ist der Mittelgang. Kern ohne Flur 6,00 m ab Wandachse = Nordband (Generator hochhausCore.ts k2Flach)
     const l = hochhaus
-      ? layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale)
+      ? layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M)
       : layoutMittelgang(s0!, y0, y1, coreW, coreD, !!input.startGable, !!input.endGable, scale);
     if (!l) return null;
     // Typ nach Fläche: Nordwohnungen und Giebelwohnungen nach ihrer Fläche gestuft (einseitige Flurwohnungen bleiben 1 Zi)
@@ -2305,6 +2369,10 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
       const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
       f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(bg.y1 - bg.gEnd), range: lgRange(unitTypes[i], pos, bw) };
     });
+  }
+  if (teilung && hhPoint) {
+    teilung.access = 'flur';
+    teilung.corridors = hhPoint.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
   }
   // Mittelgang: Flur als Erschließung der Teilung, Ampel je Feld nach dem Flächenband des Typs (keine Messung wie beim Spänner)
   if (teilung && mgCorridor) {

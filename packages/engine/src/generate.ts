@@ -3,6 +3,7 @@
  * createDetailedBuilding, createStreetNetwork.
  */
 import { polygonToLine } from './polygonLine.js';
+import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { fanDivision } from './fan.js';
 import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
@@ -1007,7 +1008,11 @@ function generateZone(
   // Laubengang gewählt (14.11.2026): die Gebäudetiefe muss in seinem Band liegen (9,5–12 m), sonst wirkte der Schalter bei
   // der Standardtiefe 13 m gar nicht – außerhalb des Bands die geprüfte Laubengangtiefe 10,5 m
   if (inputs.laubengang === true) for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!laubengangFor(depth[k], true)) depth[k] = LG_DEFAULT_DEPTH;
-  const point = pointHouseSpec(inputs.pointHouseVariant);
+  // Dok. 78 G3: wird schon die kleinste Geschosszahl ein Hochhaus (oberster Fußboden über 22 m), ist das Punkthaus 24 m groß – nur dort
+  // haben Hochhauskern, U-Flur und Wohnungen Platz (18 × 19 m trägt den Hochhauskern nicht)
+  const minFloors = Math.max(1, Math.floor(inputs.averageNumberOfFloorsMin));
+  const hhAlways = minFloors > 1 && inputs.firstFloorHeight + (minFloors - 2) * inputs.floorHeight > HOCHHAUS_ABOVE_M + 1e-9;
+  const point = pointHouseSpec(hhAlways ? 'pointHouse24m' : inputs.pointHouseVariant);
   const rules = resolveSetbackRules(inputs.setbackRules);
   const T = inputs.targetFloorAreaRatio * zoneArea;
   // building line of the neighbours per street front (cached by edge). A front is a run of street edges of the
@@ -2197,8 +2202,14 @@ function resegment(
   const ring = closed ? pts.slice(0, -1) : pts;
   const sides = closed ? ring.length : ring.length - 1;
   const wOf = (k: number): number => widths?.[k] ?? width;
-  if (!closed && ring.length === 2 && mittelgangFor(wOf(0), mgSides?.[0])) {
-    const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables);
+  // Dok. 78 G3: im Hochhaus (oberster Fußboden über 22 m) der Mittelgang mit Hochhauskern auch ohne Wahl, wo die Tiefe passt (abschaltbar
+  // mit mittelgang: false); Spänner sind im Hochhaus gesperrt
+  const tpl = template as { floorHeight?: number; firstFloorHeight?: number } | undefined;
+  const fh = tpl?.floorHeight ?? DEFAULT_INPUTS.floorHeight ?? 3;
+  const ffh = tpl?.firstFloorHeight ?? DEFAULT_INPUTS.firstFloorHeight ?? 3.5;
+  const hochhaus = floors > 1 && ffh + (floors - 2) * fh > HOCHHAUS_ABOVE_M + 1e-9;
+  if (!closed && ring.length === 2 && (mittelgangFor(wOf(0), mgSides?.[0]) || (hochhaus && mgSides?.[0] !== false && mittelgangFor(wOf(0), true)))) {
+    const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables, hochhaus);
     if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
     // keine Mittelgang-Teilung für diese Länge: wie ohne Mittelgang teilen (regenerateBuilding meldet es)
   }
@@ -2213,6 +2224,11 @@ function resegment(
 
 /** Mittelgang-Abschnitte (Dok. 63): bevorzugt 25 m, 23–28 m – ein Kern je Abschnitt (Giebelspänner) */
 export const MG_BLOCK = { min: 23, preferred: 25, max: 28 } as const;
+/**
+ * Dok. 78 G3: Mittelgang-Abschnitte im Hochhaus – der Hochhauskern ist 9,40 statt 5,125 m breit: 26–34 m, bevorzugt 30 m (ein Kern je
+ * Abschnitt; Stichflur vom Vorraum bis zum Flurende unter 15 m, Nr. 4.3.3)
+ */
+export const MG_BLOCK_HH = { min: 26, preferred: 30, max: 34 } as const;
 /** zwei Mittelgang-Abschnitte nur bis zu dieser Tiefe (tiefer werden die durchgesteckten Eckwohnungen an der Haustrennwand 4–5-Zi-Felder
  *  ohne Grundriss, Messreihe 20.11.2026) */
 export const MG_TWO_MAX_W = 16;
@@ -2220,16 +2236,17 @@ export const MG_TWO_MAX_W = 16;
 export const MG_ONE_MIN_L = 24;
 
 /** Gerade Linie in gleich lange Mittelgang-Abschnitte teilen; null, wenn kein Abschnitt in MG_BLOCK passt */
-function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }): SegBlock[] | null {
+function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, hochhaus = false): SegBlock[] | null {
   const [a, b] = pts;
   const L = dist(a, b);
+  const B = hochhaus ? MG_BLOCK_HH : MG_BLOCK;
   // Abschnittszahl mit der Länge nächst dem bevorzugten Maß (alle zulässigen Zahlen geprüft)
   let cnt: number | undefined;
-  for (let c = Math.max(1, Math.ceil(L / MG_BLOCK.max - 1e-9)); c <= Math.floor(L / MG_BLOCK.min + 1e-9); c++)
-    if (cnt === undefined || Math.abs(L / c - MG_BLOCK.preferred) < Math.abs(L / cnt - MG_BLOCK.preferred)) cnt = c;
+  for (let c = Math.max(1, Math.ceil(L / B.max - 1e-9)); c <= Math.floor(L / B.min + 1e-9); c++)
+    if (cnt === undefined || Math.abs(L / c - B.preferred) < Math.abs(L / cnt - B.preferred)) cnt = c;
   // höchstens zwei Abschnitte: jeder hat dann einen Giebel; Mittelstücke ohne Giebel trägt der Giebelspänner des Generators nicht
   // verlässlich (Messreihe 20.11.2026) – längere Gebäude teilen wie ohne Mittelgang (resegment)
-  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6) || (cnt === 1 && L < MG_ONE_MIN_L - 1e-6)) return null;
+  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6 && !hochhaus) || (cnt === 1 && L < (hochhaus ? MG_BLOCK_HH.min : MG_ONE_MIN_L) - 1e-6)) return null;
   const out: SegBlock[] = [];
   for (let i = 0; i < cnt; i++) {
     const p0 = add(a, mul(sub(b, a), i / cnt));

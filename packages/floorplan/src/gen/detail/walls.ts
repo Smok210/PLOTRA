@@ -84,6 +84,7 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
     cores.push({ id: c.id, rect: c.rect });
   }
   const circ = asm.skeleton.circulation;
+  const hhCoreIds = new Set(asm.skeleton.cores.filter((c) => !!c.baustein.hochhaus).map((c) => c.id));
 
   const classify = (p: Vec2): Space => {
     for (const r of rooms) if (inside(p, r.rect)) return r.space;
@@ -110,7 +111,8 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
   // RFC 022: corridor edges too (after the rooms, so a room keeps its side) – the wall between Treppenraum and
   // notwendigem Flur has no room on either side
   for (const c of circ) {
-    if (c.kind !== 'CORRIDOR') continue;
+    // Dok. 78 G3: auch der Flurstreifen eines Hochhauskerns (Wand Vorräume | Flur mit den Flurtüren)
+    if (c.kind !== 'CORRIDOR' && !(c.kind === 'LANDING' && hhCoreIds.has(c.coreId))) continue;
     const space = { k: 'circ' as const, id: c.id, coreId: c.coreId, kind: c.kind };
     const r = c.rect;
     push({ orient: 'h', coord: r.y0, lo: r.x0, hi: r.x1, side: 'high', space });
@@ -198,6 +200,17 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
     // (landing or core) and a CORRIDOR; gen/detail places the stairwell door in it
     const stairSide = (x: Space) => x.k === 'core' || (x.k === 'circ' && x.kind === 'LANDING');
     const corrSide = (x: Space) => x.k === 'circ' && x.kind === 'CORRIDOR';
+    // Dok. 78 G3: Hochhauskern – sein Flurstreifen (Podest) ist Teil des notwendigen Flurs: keine Wand zum Flur; die Wand zwischen
+    // Kern (Vorräume) und Flur trägt die Flurtüren der Vorräume (detailFloor)
+    const hhLanding = (x: Space) => x.k === 'circ' && x.kind === 'LANDING' && hhCoreIds.has(x.coreId);
+    const hhCore = (x: Space) => x.k === 'core' && hhCoreIds.has(x.id);
+    if ((hhLanding(low) && corrSide(high)) || (hhLanding(high) && corrSide(low))) continue;
+    if ((hhCore(low) && (hhLanding(high) || corrSide(high))) || (hhCore(high) && (hhLanding(low) || corrSide(low)))) {
+      const idOf = (x: Space) => (x.k === 'circ' ? (x.kind === 'LANDING' ? `${x.coreId}:flur` : x.id) : x.k === 'core' ? x.id : '');
+      const sides = order<Id | null>(idOf(low), idOf(high));
+      runs.push({ ...base, owner: null, kind: 'core', sides, tags: 'core|hh-flur', key: `f|core|hh|${sides.join(',')}` });
+      continue;
+    }
     if ((stairSide(low) && corrSide(high)) || (stairSide(high) && corrSide(low))) {
       const idOf = (x: Space) => (x.k === 'circ' ? (x.kind === 'LANDING' ? x.coreId : x.id) : x.k === 'core' ? x.id : '');
       const sides = order<Id | null>(idOf(low), idOf(high));

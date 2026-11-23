@@ -489,7 +489,9 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   if (core.liftRect) label(core.liftRect, 'FwA');
   label(hh.lift2, 'Aufzug');
   for (const t of hh.technik) label(t, 'Technik');
-  for (const sh of core.shafts) label(sh, 'Schächte');
+  // Schächte: Kurzzeichen (Druckbelüftung, Elektro, Sprinkler) ohne Fläche – zu klein für die Raumbeschriftung
+  const SH: Record<string, string> = { druck: 'DBA', elektro: 'E', sprinkler: 'SPR' };
+  core.shafts.forEach((sh, i) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((sh.x0 + sh.x1) / 2), y: Math.round((sh.y0 + sh.y1) / 2) }], text: SH[hh.shaftUses[i] ?? ''] ?? 'S', textHeight: 180, elementId: core.id }));
 }
 
 function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {

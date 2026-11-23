@@ -814,7 +814,8 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const galleryRects = layout.circulation.filter((c) => c.kind === 'GALLERY').map((c) => c.rect);
   // Mittelgang (Dok. 63): der Flur des Giebelspänners ist Erschließung wie die Galerie – Fanglinie, nie Wohnfläche, zählt zur Deckung
   const mittelgang = Object.values(sk.typologyByArm).some((t) => t === 'Mittelgang');
-  if (mittelgang) galleryRects.push(...layout.circulation.filter((c) => c.kind === 'CORRIDOR').map((c) => c.rect));
+  // Dok. 78 G3: Punkthaus-Hochhaus – die Flurstreifen neben dem Hochhauskern ebenso
+  if (mittelgang || sk.key.includes('|HH-Flur')) galleryRects.push(...layout.circulation.filter((c) => c.kind === 'CORRIDOR').map((c) => c.rect));
   // Laubengang: die Kante der Galerie liegt wie die Wandachse nicht auf dem 125-mm-Raster (Umriss − 0,35 − 1,50 m) – sie ist
   // eine Fanglinie wie Rahmen und Kerne, sonst bliebe zwischen Feld und Galerie ein Spalt (kein Eingang)
   const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];

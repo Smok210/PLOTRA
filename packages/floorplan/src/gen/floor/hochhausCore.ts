@@ -71,6 +71,21 @@ export function segDist(p: Segment, q: Segment): number {
 /** waagrechter Mindestversatz, damit zwei Türen auf Wänden im Achsabstand dy mindestens `dist` auseinander liegen */
 const dxFor = (dist: Mm, dy: Mm): Mm => (dy >= dist ? 0 : Math.sqrt(dist * dist - dy * dy));
 
+/** Schachtzone in getrennte Schächte (Trennwand 100 mm) längs der längeren Seite: Druckbelüftung, Elektro, zwei Sprinkler-Steigleitungen */
+const SHAFT_USES = ['druck', 'elektro', 'sprinkler', 'sprinkler'] as const;
+const SHAFT_SEP = 100;
+function splitShafts(z: Rect): Rect[] {
+  const n = SHAFT_USES.length;
+  const alongX = z.x1 - z.x0 >= z.y1 - z.y0;
+  const L = alongX ? z.x1 - z.x0 : z.y1 - z.y0;
+  const each = Math.floor((L - (n - 1) * SHAFT_SEP) / n);
+  return Array.from({ length: n }, (_, i) => {
+    const a = (alongX ? z.x0 : z.y0) + i * (each + SHAFT_SEP);
+    const b = i === n - 1 ? (alongX ? z.x1 : z.y1) : a + each;
+    return alongX ? rect(a, z.y0, b, z.y1) : rect(z.x0, a, z.x1, b);
+  });
+}
+
 export interface HochhausCoreGeometry {
   w: Mm;
   d: Mm;
@@ -133,7 +148,7 @@ export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoc
     { id: 'A', kind: 'aufzug', seg: hseg(yInner, Math.round((aX0 + aX1 - D.aufzug) / 2), Math.round((aX0 + aX1 + D.aufzug) / 2)), lobby: 1 },
     { id: 'C2', kind: 'flur', seg: hseg(yOuter, vX1 - ins - D.flur, vX1 - ins), lobby: 1 },
   ];
-  const shafts = [rect(tvX1 + W, yL0, fX0 - W, yL1)];
+  const shafts = splitShafts(rect(tvX1 + W, yL0, fX0 - W, yL1));
   return {
     w,
     d: dCore + flurDepth,
@@ -141,7 +156,7 @@ export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoc
     lift: rect(fX0, yB1 - fd, fX1, yB1),
     landing: rect(0, dCore, w, dCore + flurDepth),
     shafts,
-    parts: { variant: 'K2-F2', lobbies, lift2: rect(aX0, yB1 - ad, aX1, yB1), technik: [], doors },
+    parts: { variant: 'K2-F2', lobbies, lift2: rect(aX0, yB1 - ad, aX1, yB1), technik: [], doors, shaftUses: [...SHAFT_USES] },
   };
 }
 
@@ -198,8 +213,8 @@ export function k2Tief(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoch
     stair: rect(W, W, W + sl, yS1),
     lift: rect(fX0, yN0, fX1, yN0 + fd),
     landing: rect(wCore, 0, wCore + flurDepth, dCore),
-    shafts: [rect(W, yN0, fX0 - W, dCore - W)],
-    parts: { variant: 'K2-T1', lobbies, lift2: rect(aX0, yN0, aX1, yN0 + ad), technik: [rect(W + sl + W, W, wCore - W, yS1)], doors },
+    shafts: splitShafts(rect(W, yN0, fX0 - W, dCore - W)),
+    parts: { variant: 'K2-T1', lobbies, lift2: rect(aX0, yN0, aX1, yN0 + ad), technik: [rect(W + sl + W, W, wCore - W, yS1)], doors, shaftUses: [...SHAFT_USES] },
   };
 }
 

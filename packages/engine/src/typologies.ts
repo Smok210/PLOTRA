@@ -231,6 +231,8 @@ export const FAMILIES: Family[] = [
   // Länge ohne Grundriss; Tiefe 15–18,5 m)
   { id: 'MG6_a', spans: 6, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [23, 26] }], mittelgang: true, prior: 0 },
   { id: 'MG7_a', spans: 7, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [24, 28] }], mittelgang: true, prior: 0.005 },
+  // Dok. 78 G3: Mittelgang im Hochhaus (Hochhauskern 9,40 m, generate.ts MG_BLOCK_HH 26–34 m) – längere Abschnitte, ein Feld mehr am Flur
+  { id: 'MG8_a', spans: 8, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [28, 34] }], mittelgang: true, prior: 0.01 },
   // corner modules (22.7 m legs)
   { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
   { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },

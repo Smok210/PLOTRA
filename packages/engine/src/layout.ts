@@ -85,6 +85,9 @@ export function pointHouseSpec(variant: GenerateOnParcelInputs['pointHouseVarian
       return { length: 25, width: 16, blocks: [{ typologyId: 'AO2_a', length: 12.5 }, { typologyId: 'AO2_a', length: 12.5 }] };
     case 'pointHouse17m':
       return { length: 18, width: 17, blocks: [{ typologyId: 'AO4_a', length: 18 }] };
+    case 'pointHouse24m':
+      // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit U-Flur und Windmühle aus sechs Wohnungen (floorplan.ts layoutPointHH)
+      return { length: 24, width: 24, blocks: [{ typologyId: 'AO4_a', length: 24 }] };
     default:
       return { length: 19, width: 18, blocks: [{ typologyId: 'AO4_a', length: 19 }] };
   }

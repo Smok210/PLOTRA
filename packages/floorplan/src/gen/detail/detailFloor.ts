@@ -113,6 +113,7 @@ function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>)
         technik: hh.technik.map(tf),
         doors: hh.doors.map((d) => ({ id: d.id, kind: d.kind, seg: { a: applyD4Point(c.transform, d.seg.a), b: applyD4Point(c.transform, d.seg.b) } })),
         stairEntryLow: !tm || (alongY ? tm.y < (stair.y0 + stair.y1) / 2 : tm.x < (stair.x0 + stair.x1) / 2),
+        shaftUses: [...hh.shaftUses],
       };
     }
     if (b.needsFacade) {

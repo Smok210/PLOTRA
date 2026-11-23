@@ -392,7 +392,7 @@ export interface GenerateOnParcelInputs {
   lDepth: number;
   uDepth: number;
   oDepth: number;
-  pointHouseVariant: 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
+  pointHouseVariant: 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m' | 'pointHouse24m';
   targetUnitDistribution: TargetUnitDistribution;
   /** roof of the generated buildings (default flat) */
   roof?: Roof;
