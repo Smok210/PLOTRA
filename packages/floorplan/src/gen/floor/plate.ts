@@ -618,6 +618,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     fixedShaftsLocal,
     ...(skewJointsLocal.length ? { skewJointsLocal } : {}),
     ...(dayZonesLocal.length ? { dayZonesLocal } : {}),
+    ...(input.pipeline === 'v2' && input.anchoredDivision?.fields.some((f) => f.backEntry) ? { backEntry: true } : {}),
     warnings,
   };
 }

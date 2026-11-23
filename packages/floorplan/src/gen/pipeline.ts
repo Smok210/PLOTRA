@@ -596,7 +596,12 @@ export function solveSkeleton(
             continue;
           }
           const { df, ug, fg, esc } = detailed;
-          const report = timer.time('S17.rules', () => evaluateRules({ input, plate, precheck: prep.precheck, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc }, P));
+          const report0 = timer.time('S17.rules', () => evaluateRules({ input, plate, precheck: prep.precheck, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc }, P));
+          // Ring (Dok. 69 §23): die Platte ist schmaler als die echte Fassade, die Fenster wachsen beim Setzen mit – die Fensterfläche
+          // prüft der Host nach dem Setzen (windmill.ts recheckWindows); hier bleibt der Befund eine Warnung
+          const report = input.anchoredDivision?.fields.some((f) => f.backEntry) && report0.hard.some((h) => h.ruleId === 'LBO-FENSTER')
+            ? { ...report0, hard: report0.hard.filter((h) => h.ruleId !== 'LBO-FENSTER'), warnings: [...report0.warnings, ...report0.hard.filter((h) => h.ruleId === 'LBO-FENSTER').map((h) => ({ ...h, severity: 'warning' as const }))] }
+            : report0;
           const m = timer.time('S18.score', () => computeMetrics({ input, plate, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc, pairTerms: asm.pairTerms }, P));
           const sc = timer.time('S18.score', () => scoreVariant(m, report, weights, input.preset, input.exploration, asm.pairTerms, input.groupWeightsOverride));
           const floor = composeFloorPlan(df, ug, m.units, fg);

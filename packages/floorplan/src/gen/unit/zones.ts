@@ -320,6 +320,8 @@ interface WF {
   cornerNight?: boolean;
   /** echter Umriss der Wohnung im Arbeitsrahmen (SlotContext.realOutline) */
   realOutline?: Vec2[];
+  /** Eingang hinten (SlotContext.backEntry, Dok. 69 §23) */
+  backEntry?: boolean;
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -382,6 +384,7 @@ function workFrames(ctx: SlotContext): WF[] {
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
       ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}), ...(f.cornerNight ? { cornerNight: true } : {}), ...(f.realOutline ? { realOutline: f.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
+      ...(f.backEntry ? { backEntry: true } : {}),
     });
   }
   return out;
@@ -1194,7 +1197,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       return { ruleId: r.type === 'WC' ? 'EV-WC-MAX' : 'B2-MAXAREA', message_de: `${r.tag}: Fläche über dem Höchstmaß ${fmtM(Math.round(rp.hardMaxA / 1000))}` };
     }
     // upper area bound (no surplus dumping)
-    const cap = roomAreaCap(rp, r.tag);
+    // Ring (Dok. 69 §23): bei der Erschließung von hinten läuft die Diele als Stich von der Innenkante bis vor die Zimmer – länger als üblich
+    const cap = roomAreaCap(rp, r.tag) * (wf.backEntry && CIRC_TYPES.has(r.type) ? 1.4 : 1);
     // NUTZER 05.11.2026: an Aufenthaltsraum never more than ROOM_OVER_HARD_FACTOR × the plausibility cap – hard in
     // EVERY tier (the soft tier spread 60–110 m² Wohnküchen over oversized slots; B2-MAXAREA-HART in the report)
     if (area > roomHardCap(cap, r.type)) return { ruleId: 'B2-MAXAREA', message_de: `${r.tag}: Fläche über der Höchstfläche ${fmtM(Math.round(roomHardCap(cap, r.type) / 1000))} (Spanne + ${roomHardPctDe(r.type)})` };
@@ -1271,7 +1275,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     // more than CIRC_FACADE_MAX of non-gallery facade is hard in tiers 0–2 and a cost in tier 3 (gallery = entrance side)
     // Planungshinweis Tagzone (Kreuzteilung, Dok. 69 §16 R5): Kerbkanten und Wohnungstrennwände sind dort fensterlose Plattenränder
     // (noWindows), keine Fassadenfront – die Diele am Kern verliert keine Fensterfläche; gezählt wird nur Fassade, an der Fenster möglich sind
-    const circFac = wf.dayZone ? n.facWin : n.facNoGallery;
+    const circFac = wf.dayZone || wf.backEntry ? n.facWin : n.facNoGallery;
     if (CIRC_TYPES.has(r.type) && circFac > CIRC_FACADE_MAX) {
       if (wetHard) return { ruleId: 'EV-CIRC-FASSADE', message_de: `${r.tag}: Verkehrsfläche an ${fmtM(circFac)} Fassade ohne Fenster` };
       add('circFacade', 0.5 * (circFac / 1000));
@@ -2134,6 +2138,114 @@ function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; 
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Bandstruktur „Eingang hinten“ (Dok. 69 §23, Ring-Wohnung): eine Fassade (S, y = 0), die Wohnungstür gegenüber (N, y = D).
+//   vorn (y ∈ [0, yN]):              Schlafräume nebeneinander an der Fassade (4–5,5 m tief)
+//   Mitte (y ∈ [yN, yN + 1,25]):     Dielenstreifen hinter den Schlafräumen bis an die Wohnküche
+//   hinten (y ∈ [yN + 1,25, D]):     Dielenstich zur Tür | Bad (bzw. Bad und Abstellraum) | Reste zur Diele
+//   Wohnküche:                       Spalte von der Fassade bis hinten (Küche hinten neben Bad und Diele)
+// ---------------------------------------------------------------------------------------------------------------------
+const BE_FRONT = [4000, 4500, 5000, 5500, 6000] as const;
+const BE_CORR = 1375;
+const BE_STUB = [1375, 1500] as const;
+const BE_BATH_D = [2250, 2500] as const;
+const BE_BATH_W = [1875, 2250] as const;
+
+function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
+  if (!win.length || win.some((l) => l.side !== 'S') || wf.entry.side !== 'N') return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const extra = it.service.filter((t) => t !== bTag);
+  const living = it.dayChain[it.dayChain.length - 1];
+  if (!dTag || !bTag || !living || it.hasFl || it.dayChain.length !== 1 || it.night.length < 1 || it.night.length > 3 || extra.length > 1) return [];
+  const { W, D } = wf;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const sy = (v: number) => snapTo(v, wf.py);
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  // Breiten der Schlafräume: kartesisch über ECK_NIGHT_A (höchstens 3 Räume)
+  let widths: number[][] = [[]];
+  for (let i = 0; i < it.night.length; i++) widths = widths.flatMap((ws) => ECK_NIGHT_A.map((w) => [...ws, w]));
+  for (const yN0 of BE_FRONT) {
+    const yN = sy(yN0);
+    const yC = sy(yN + BE_CORR);
+    if (D - yC < 2000) continue;
+    for (const ws of widths) {
+      for (const livingLeft of [false, true]) {
+        // Schlafräume als Block: rechts bzw. links der Wohnküche
+        const xL = sx(ws.reduce((t, w) => t + w, 0));
+        if (W - xL < 3000) continue;
+        const nx0 = livingLeft ? W - xL : 0;
+        const nx1 = livingLeft ? W : xL;
+        const lx: [number, number] = livingLeft ? [0, nx0] : [nx1, W];
+        // Stich zur Tür: muss die Tür decken und im Bereich der Schlafräume liegen
+        const e = wf.entry;
+        for (const stub of BE_STUB) {
+          let xs0 = sx(Math.max(nx0, Math.min(e.lo - 125, nx1 - stub)));
+          let xs1 = Math.min(nx1, Math.max(sx(xs0 + stub), sx(e.hi + 125)));
+          // keine schmalen Reststreifen neben dem Stich: bündig an die Kante des Schlafblocks
+          if (xs0 - nx0 < 1000) xs0 = nx0;
+          if (nx1 - xs1 < 1000) xs1 = nx1;
+          if (xs1 - xs0 < stub - 1 || e.lo < xs0 - 1 || e.hi > xs1 + 1) continue;
+          const pieces: [number, number][] = [];
+          if (xs0 - nx0 >= 1) pieces.push([nx0, xs0]);
+          if (nx1 - xs1 >= 1) pieces.push([xs1, nx1]);
+          // Bad bis zur Innenkante (Dok. 69 §23): kein Reststück hinter dem Bad am Stich (dort landete der Durchgang zur Wohnküche,
+          // der Flur vor den Zimmern endete blind) – außer es wird der zusätzliche Abstellraum
+          for (const bd0 of [...BE_BATH_D, D - yC]) {
+            const bd = Math.min(D - yC, sy(bd0));
+            if (D - (yC + bd) >= 1 && !extra[0]) continue;
+            for (const bi of pieces.map((_, i) => i)) for (const bw of BE_BATH_W) {
+              const [p0, p1] = pieces[bi]!;
+              if (p1 - p0 < bw - 1 || bw * bd > 5.5e6) continue;
+              // Bad am Stich: links vom Stich an dessen linker Kante, rechts an dessen rechter
+              const leftOfStub = p1 <= xs0 + 1;
+              const b0 = leftOfStub ? sx(p1 - bw) : p0;
+              const b1 = leftOfStub ? p1 : sx(p0 + bw);
+              const rest: [number, number] | null = leftOfStub ? (b0 - p0 >= 1 ? [p0, b0] : null) : (p1 - b1 >= 1 ? [b1, p1] : null);
+              if (rest && rest[1] - rest[0] < 1000) continue;
+              const others = pieces.filter((_, k) => k !== bi);
+              // Reste hinten: an der Wohnküche zur Wohnküche (Küche hinten), sonst Diele
+              const touchesLiving = (r: [number, number]) => Math.abs(r[1] - lx[0]) < 1 || Math.abs(r[0] - lx[1]) < 1;
+              const restTag = (r: [number, number]) => (touchesLiving(r) ? living : dTag);
+              if ([...(rest ? [rest] : []), ...others].some((r) => !touchesLiving(r)) && !extra[0]) continue;
+              const placed: Placed[] = [];
+              const els: { tag: string; x: [number, number]; y: [number, number] }[] = [];
+              let x = nx0;
+              const order = livingLeft ? [...ws].reverse() : ws;
+              const tags = livingLeft ? [...it.night].reverse() : it.night;
+              for (let i = 0; i < order.length; i++) {
+                const x1 = i === order.length - 1 ? nx1 : sx(x + order[i]!);
+                els.push({ tag: tags[i]!, x: [x, x1], y: [0, yN] });
+                x = x1;
+              }
+              els.push({ tag: living, x: lx, y: [0, D] });
+              els.push({ tag: dTag, x: [nx0, nx1], y: [yN, yC] });
+              els.push({ tag: dTag, x: [xs0, xs1], y: [yC, D] });
+              // Bad an der Diele; dahinter (wenn tiefer als das Bad) der Abstellraum bzw. die Diele
+              els.push({ tag: bTag, x: [b0, b1], y: [yC, yC + bd] });
+              if (D - (yC + bd) >= 500) els.push({ tag: extra[0] ?? restTag([b0, b1]), x: [b0, b1], y: [yC + bd, D] });
+              // der Rest neben dem Bad und das andere Stück hinten: zusätzlicher Raum, sonst Diele
+              if (rest) els.push({ tag: restTag(rest), x: rest, y: [yC, D] });
+              for (let k = 0; k < pieces.length; k++) if (k !== bi) els.push({ tag: extra[0] && D - (yC + bd) < 500 ? extra[0] : restTag(pieces[k]!), x: pieces[k]!, y: [yC, D] });
+              for (const el of els) for (const r of carve({ x0: el.x[0], y0: el.y[0], x1: el.x[1], y1: el.y[1] }, wf.voids)) placed.push({ tag: el.tag, rect: r });
+              if (extra[0] && !placed.some((p) => p.tag === extra[0])) continue;
+              if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+              const key = `${wf.d4}|BE|${els.map((el) => `${el.tag}@${el.x.join('-')}:${el.y.join('-')}`).join(',')}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              out.push({ placed, key, bands: [{ y: [0, yN], els: els.filter((el) => el.y[0] === 0).map((el) => ({ tag: el.tag, x: el.x })) }] });
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
@@ -2199,9 +2311,9 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   };
   for (const wf of frames) {
     if (done()) break;
-    // Eck-Bandstruktur (Planungshinweis Tagzone): zuerst, dann die übrigen Bandstrukturen
-    if (ctx.dayZone && !loggia) {
-      for (const l of eckLayouts(wf, it, params)) {
+    // Eck-Bandstruktur (Planungshinweis Tagzone) bzw. „Eingang hinten“ (Ring, Dok. 69 §23): zuerst, dann die übrigen Bandstrukturen
+    if ((ctx.dayZone || wf.backEntry) && !loggia) {
+      for (const l of wf.backEntry ? backEntryLayouts(wf, it, params) : eckLayouts(wf, it, params)) {
         state.builds++;
         state.evals++;
         const ev = evaluate(l.placed, it, wf, params, zimmer, tier);

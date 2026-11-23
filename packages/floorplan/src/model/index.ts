@@ -887,6 +887,11 @@ export interface AnchoredField {
    * werden gegen ihn geprüft (Dok. 69 §22)
    */
   realOutline?: Polygon;
+  /**
+   * Eingang hinten (Dok. 69 §23, Ring-Wohnung): eine Fassade, die Wohnungstür gegenüber am Flur – die Zonen-Suche versucht zuerst die
+   * Bandstruktur „Eingang hinten“ (Schlafräume vorn, Diele und Bad hinten, Wohnküche durchgehend)
+   */
+  backEntry?: boolean;
 }
 /** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
  * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und
@@ -1188,6 +1193,8 @@ export interface PlateContext {
   skewJointsLocal?: SkewSlotCtx[];
   /** Tagzonen der verankerten Felder (AnchoredField.dayZone) im LOCAL-Rahmen; fehlt ohne Angabe */
   dayZonesLocal?: { rect: Rect; lossMm2: number; growthMm: number; cornerNight?: boolean; outline?: Vec2[] }[];
+  /** Eingang hinten (AnchoredField.backEntry) */
+  backEntry?: boolean;
   warnings: Finding[];                // N1 etc.
 }
 
@@ -1417,6 +1424,8 @@ export interface SlotContext {
   cornerNight?: boolean;
   /** echter Umriss der Wohnung im Slot-Rahmen (AnchoredField.realOutline); nur mit cornerNight, steht im cacheKey */
   realOutline?: Vec2[];
+  /** Eingang hinten (AnchoredField.backEntry, Dok. 69 §23); steht im cacheKey */
+  backEntry?: boolean;
 }
 
 // =====================================================================================

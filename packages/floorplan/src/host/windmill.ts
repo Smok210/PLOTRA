@@ -465,11 +465,12 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
               rect: planPolygon([{ x: w, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: d }, { x: w, y: d }], [null, null, null, null, null, null], toPlan).outline,
               rects: [rect({ x: w, y: 0 }, { x: X, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })],
               unitType: zi,
+              ...(a.ring ? { backEntry: true } : {}),
             }],
             tolMm: 625,
           };
         })()
-      : { fields: [{ rect: rect({ x: 0, y: 0 }, { x: X, y: Y }), unitType: zi }], tolMm: 625 },
+      : { fields: [{ rect: rect({ x: 0, y: 0 }, { x: X, y: Y }), unitType: zi, ...(a.ring ? { backEntry: true } : {}) }], tolMm: 625 },
     pipeline: project.pipeline ?? 'v2',
     noFreeFallback: true,
     // D-11 gegen die echte Wohnung (nach dem Setzen), nicht gegen die Platte
@@ -696,6 +697,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     adjustAreas(v0, out);
     shrinkAreas(v0, out);
     if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) recheckMaxArea(out);
+    if (a.ring && light) recheckWindows(out, light);
     return { before: v0, after: out };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
@@ -1268,6 +1270,47 @@ function recheckMaxArea(out: Record<string, unknown>): void {
     if (!m) return true;
     const r = rooms.find((x) => x.label === m[1]);
     return !(r && typeof r.areaM2 === 'number' && r.areaM2 <= num(m[2]!) + 0.005);
+  });
+  out.findings = kept;
+  out.conform = !kept.some((f) => f.severity === 'hard');
+}
+
+/**
+ * Fensterfläche nach dem Setzen (Ring, Dok. 69 §23): die Platte ist so breit wie das Mittel aus Treppenhauskante und Fassade, die echte
+ * Fassade ist länger – der Generator misst LBO-FENSTER an der schmaleren Platte. Nach dem Mitwachsen der Fenster (growWindows) entfällt
+ * ein solcher Befund, wenn der gesetzte Raum 1/8 seiner Fläche an Fenstern hat; bleibt kein harter Befund, ist die Variante konform.
+ */
+function recheckWindows(out: Record<string, unknown>, light: WindowLight): void {
+  type F = { severity: string; title: string; message: string; ruleId?: string };
+  type W = { a: P; b: P; heightM: number };
+  type R = { type?: string; label?: string; polygon: P[] };
+  const fs = (out.findings as F[] | undefined) ?? [];
+  const ws = (out.windows as W[] | undefined) ?? [];
+  const rooms = ((out.units as { rooms?: R[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  const area = (ps: P[]): number => (ps.length >= 3 ? Math.abs(ps.reduce((t, q, i) => t + q.x * ps[(i + 1) % ps.length]!.y - ps[(i + 1) % ps.length]!.x * q.y, 0)) / 2 : 0);
+  const distSeg = (q: P, a: P, b: P): number => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+  };
+  const owner = ws.map((w) => {
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    let best = { d: 0.5, r: -1 };
+    rooms.forEach((r, i) => { const d = Math.min(...r.polygon.map((v, k) => distSeg(mid, v, r.polygon[(k + 1) % r.polygon.length]!))); if (d < best.d) best = { d, r: i }; });
+    return best.r;
+  });
+  const lit = (r: R): boolean => {
+    const i = rooms.indexOf(r);
+    const have = ws.reduce((t, w, k) => t + (owner[k] === i ? Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) * w.heightM : 0), 0);
+    return have + 0.005 >= light.windowRatio * area(r.polygon);
+  };
+  // der Generator führt den Plattenbefund als Warnung: entfällt, wenn der gesetzte Raum genug Fenster hat, sonst wieder hart
+  const kept = fs.flatMap((f) => {
+    const m = /^(.+?): Fensterfläche \(Rohbaumaß\)/.exec(f.message);
+    if (!m) return [f];
+    const r = rooms.find((x) => x.label === m[1]);
+    return r && lit(r) ? [] : [{ ...f, severity: 'hard' }];
   });
   out.findings = kept;
   out.conform = !kept.some((f) => f.severity === 'hard');
