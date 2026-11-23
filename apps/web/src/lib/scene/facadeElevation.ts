@@ -10,7 +10,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { matOf, partMat, resolveParts, type ResolvedDesign } from './facadeDesign';
+import { matOf, partMat, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
 import { bearingOf, compassOf, distinctOpenings, type Compass } from './facadeStats';
 
 const dot = (p: PtM, q: PtM) => p.x * q.x + p.y * q.y;
@@ -88,7 +88,7 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
     const holes = rec.cuts
       .filter((c) => c.face === f && c.z1 > w.z0 + 1e-3 && c.z0 < w.z1 - 1e-3 && c.s1 > w.s0 + 1e-3 && c.s0 < w.s1 - 1e-3)
       .map((c) => rect(X(add(add(f.a, f.u, Math.max(c.s0, w.s0)), f.n, T)), X(add(add(f.a, f.u, Math.min(c.s1, w.s1)), f.n, T)), Math.max(c.z0, w.z0), Math.min(c.z1, w.z1)));
-    prims.push({ rings: [rect(X(pa), X(pb), w.z0, w.z1), ...holes], fill: mix(matOf(rec.wall).color, shade(f.n)), depth: (D(pa) + D(pb)) / 2 });
+    prims.push({ rings: [rect(X(pa), X(pb), w.z0, w.z1), ...holes], fill: mix(matOf(w.mat).color, shade(f.n)), depth: (D(pa) + D(pb)) / 2 });
   }
   // Attika und Abdeckung
   for (const p of rec.parapets) {
@@ -97,7 +97,7 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
     const pa = add(add(f.a, f.u, p.e0), f.n, T), pb = add(add(f.a, f.u, p.e1), f.n, T);
     ext(X(pa), X(pb));
     const d = (D(pa) + D(pb)) / 2;
-    prims.push({ rings: [rect(X(pa), X(pb), p.z0, p.z1 - 0.035)], fill: mix(matOf(rec.wall).color, shade(f.n)), depth: d });
+    prims.push({ rings: [rect(X(pa), X(pb), p.z0, p.z1 - 0.035)], fill: mix(matOf(p.mat).color, shade(f.n)), depth: d });
     prims.push({ rings: [rect(X(pa), X(pb), p.z1 - 0.035, p.z1)], fill: matOf('sill').color, stroke: LINE, sw: 0.015, depth: d + 0.03 });
   }
   // Öffnungen: Laibung hinter dem Loch, Bauteile des Symbols davor
@@ -108,11 +108,12 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
     const base = D(P(o.L / 2, 0));
     prims.push({ rings: [rect(X(P(0, 0)), X(P(o.L, 0)), o.z0, o.z1)], fill: o.kind === 'loggia' ? matOf('recess').color : REVEAL, depth: base - 0.001 });
     if (o.kind === 'loggia' || !o.group) continue;
-    for (const b of resolveParts(design.groups[o.group] ?? [], o.L, H, o.depth, { guard: o.guard, sill: o.sill })) {
+    const wm = wallFor(design, o.zone, o.side);
+    for (const b of resolveParts(partsFor(design, o.group, o.zone, o.side), o.L, H, o.depth, { guard: o.guard, sill: o.sill })) {
       const y = Math.max(b.y0, b.y1, b.yt0, b.yt1);
       const xa = X(P(b.x0, y)), xb = X(P(b.x1, y));
       const z0 = o.z0 + b.z0, z1 = o.z0 + b.z1;
-      const mat = matOf(partMat(b.part.mat, design.wall));
+      const mat = matOf(partMat(b.part.mat, wm));
       let rings: [number, number][][];
       if (!b.part.shape) rings = [rect(xa, xb, z0, z1)];
       else {
@@ -125,6 +126,14 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
       const glassy = mat.look !== 'opaque';
       prims.push({ rings, fill: glassy ? mat.color : mix(mat.color, shade(o.n) * 0.6), stroke: glassy ? undefined : LINE, sw: 0.008, opacity: mat.look === 'clear' ? 0.55 : undefined, depth: base + y * dot(o.n, dir) + 1e-4 });
     }
+  }
+  // Gliederung: Sockel, Geschossbänder, Lisenen, Gesims
+  for (const t of rec.trims) {
+    if (!seen(t.face.n)) continue;
+    const f = t.face;
+    const pa = add(add(f.a, f.u, t.s0), f.n, T + t.out), pb = add(add(f.a, f.u, t.s1), f.n, T + t.out);
+    ext(X(pa), X(pb));
+    prims.push({ rings: [rect(X(pa), X(pb), t.z0, t.z1)], fill: mix(matOf(t.mat).color, shade(f.n)), stroke: LINE, sw: 0.008, depth: (D(pa) + D(pb)) / 2 });
   }
   // Balkonplatten, Laubengänge und Geländer
   const railFill = rec.railing === 'solid' ? matOf(rec.wall).color : rec.railing === 'bars' ? matOf('rail').color : matOf('railGlass').color;

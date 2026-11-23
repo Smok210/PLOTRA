@@ -30,16 +30,16 @@ export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: 
   const rec = emptyRecord(design);
   const d = o.detailing;
   const st = stackParts(o as never);
+  const rot = o.transformation.rotation ?? 0;
   if (d.type === 'detailed') {
-    buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, record: rec });
+    buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, record: rec, rotation: rot });
   } else {
     // einfaches Volumen wie im 3D: Volumen in 3-m-Geschossen, sonst die Geschosse des Grundtyps
     const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
     const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-    simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, record: rec });
+    simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, record: rec, rotation: rot });
   }
   if (!rec.walls.length) return null;
-  const rot = o.transformation.rotation ?? 0;
   return {
     building: o,
     design,

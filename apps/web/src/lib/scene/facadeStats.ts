@@ -11,18 +11,12 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { partMat, resolveParts, type PartBox, type ResolvedDesign } from './facadeDesign';
+import { bearingOf, partMat, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
+export { bearingOf };
 
 export const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 export type Compass = (typeof COMPASS)[number];
 
-/** Richtung (Grad ab Nord, im Uhrzeigersinn) einer gebäudelokalen Normale bei Drehung des Gebäudes in Grad (wie environment.ts) */
-export function bearingOf(n: PtM, rotationDeg = 0): number {
-  const r = (rotationDeg * Math.PI) / 180;
-  const wx = n.x * Math.cos(r) - n.y * Math.sin(r);
-  const wy = n.x * Math.sin(r) + n.y * Math.cos(r);
-  return ((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360;
-}
 export const compassOf = (n: PtM, rotationDeg = 0): Compass => COMPASS[Math.round(bearingOf(n, rotationDeg) / 45) % 8]!;
 
 /** verglaste Öffnungen (zählen als Fensterfläche) */
@@ -76,6 +70,7 @@ export function distinctOpenings(rec: FacadeRecord): FacadeRecord['openings'] {
 const STEP = 0.02;
 type Raster = { inside: Map<string, number>; outside: Map<string, number> };
 const rasterCache = new Map<string, Raster>();
+const symKey = new WeakMap<object, string>();
 
 /** liegt der Punkt (Frontansicht) im Bauteil? Ellipse, Ring und Rechteck mit rundem Ausschnitt wie roundPart in facade3d.ts */
 function covers(b: PartBox, x: number, z: number): boolean {
@@ -129,23 +124,28 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
   const mats = new Map<string, number>();
   const addMat = (k: string, v: number) => mats.set(k, (mats.get(k) ?? 0) + v);
   let facade = 0;
+  // Wandfläche je Wandmaterial (Zonen und Seiten können ein eigenes haben)
+  const wallM = new Map<string, number>();
+  const wallAdd = (k: string, v: number) => wallM.set(k, (wallM.get(k) ?? 0) + v);
   for (const w of rec.walls) {
     const a = (w.s1 - w.s0) * (w.z1 - w.z0);
     at(w.face.n).facade += a;
     facade += a;
+    wallAdd(w.mat, a);
   }
   for (const p of rec.parapets) {
     const a = (p.e1 - p.e0) * (p.z1 - p.z0);
     at(p.face.n).facade += a;
     facade += a;
+    wallAdd(p.mat, a);
   }
-  let wall = facade;
   let windows = 0;
   const openings = rec.cuts.reduce((s, c) => s + (c.s1 - c.s0) * (c.z1 - c.z0), 0);
   const formats = new Map<string, FormatRow>();
   for (const o of distinctOpenings(rec)) {
     const H = o.z1 - o.z0;
-    if (o.face) wall -= o.L * H;
+    const wm = wallFor(design, o.zone, o.side);
+    if (o.face) wallAdd(wm, -o.L * H);
     if (o.kind === 'loggia' || !o.group) {
       if (o.face) addMat('recess', o.L * H);
       continue;
@@ -161,11 +161,14 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     const f = formats.get(fk);
     if (f) { f.count++; f.area += o.L * H; }
     else formats.set(fk, { group: o.group, w: fw, h: fh, count: 1, area: o.L * H });
-    const parts = resolveParts(design.groups[o.group] ?? [], o.L, H, o.depth, { guard: o.guard, sill: o.sill });
-    const key = `${design.style}|${JSON.stringify(design.groups[o.group] ?? [])}|${design.wall}|${o.L.toFixed(2)}|${H.toFixed(2)}|${o.depth.toFixed(3)}|${o.guard}|${o.sill}`;
+    const sym = partsFor(design, o.group, o.zone, o.side);
+    const parts = resolveParts(sym, o.L, H, o.depth, { guard: o.guard, sill: o.sill });
+    let sk = symKey.get(sym);
+    if (!sk) symKey.set(sym, (sk = JSON.stringify(sym)));
+    const key = `${sk}|${wm}|${o.L.toFixed(2)}|${H.toFixed(2)}|${o.depth.toFixed(3)}|${o.guard}|${o.sill}`;
     let r = rasterCache.get(key);
     if (!r) {
-      r = openingMaterials(parts, o.L, H, design.wall);
+      r = openingMaterials(parts, o.L, H, wm);
       rasterCache.set(key, r);
       if (rasterCache.size > 400) rasterCache.delete(rasterCache.keys().next().value!);
     }
@@ -173,12 +176,18 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     for (const [k, v] of r.inside) addMat(k, v);
     for (const [k, v] of r.outside) {
       addMat(k, v);
-      wall -= v;
+      wallAdd(wm, -v);
     }
-    if (!o.face) wall -= [...r.inside.values()].reduce((s, v) => s + v, 0);
+    if (!o.face) wallAdd(wm, -[...r.inside.values()].reduce((s, v) => s + v, 0));
+  }
+  // Gliederung deckt Wand ab
+  for (const t of rec.trims) {
+    const a = (t.s1 - t.s0) * (t.z1 - t.z0);
+    addMat(t.mat, a);
+    wallAdd(t.over, -a);
   }
   // Bauteile im Wandmaterial (Brüstung, Fasche „wie die Wand“) zählen als Wand
-  addMat(design.wall, Math.max(0, wall));
+  for (const [k, v] of wallM) addMat(k, Math.max(0, v));
   const sides = COMPASS.flatMap((c) => {
     const s = side.get(c);
     return s && s.facade > 0.01 ? [{ ...s, share: s.windows / s.facade }] : [];

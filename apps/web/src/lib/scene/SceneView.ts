@@ -3324,7 +3324,7 @@ export class SceneView {
    * Fassade aus dem Grundriss je Gebäude (Dreiecke je Material, gebäudelokal). Unveränderte Gebäude (gleicher `key`) behalten ihre
    * Meshes, nur Lage und Drehung werden nachgeführt. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
    */
-  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; designed?: boolean }[]) {
+  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean }[]) {
     const keep = new Set<string>();
     for (const it of items) {
       if (!it.meshes) continue;
@@ -3360,8 +3360,9 @@ export class SceneView {
           mesh.receiveShadow = look !== 'clear';
           mesh.userData.category = 'facade';
           // Wand und Dach: Kanten kommen aus den Fassadenlinien (die Wand besteht aus vielen Feldern)
-          mesh.userData.facadeWall = k === it.wall;
-          mesh.userData.noEdges = k === it.wall || k.startsWith('roof_');
+          const isWall = it.walls ? it.walls.includes(k) : k === it.wall;
+          mesh.userData.facadeWall = isWall;
+          mesh.userData.noEdges = isWall || k.startsWith('roof_');
           mesh.raycast = () => {};
           if (look === 'clear') mesh.renderOrder = 3;
           grp.add(mesh);

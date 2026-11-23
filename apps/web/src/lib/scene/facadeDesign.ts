@@ -33,6 +33,8 @@ export interface SymPart {
   shape?: PartShape;
   /** Stärke des Rings (m) */
   ring?: number;
+  /** Sonnenschutz (Markise, Laden, Raffstorekasten): entfällt auf Seiten, für die die Sonnenschutz-Regel nicht gilt */
+  tag?: 'shade';
 }
 export type PartShape = 'round' | 'ring' | 'roundHole';
 export const PART_SHAPES: readonly PartShape[] = ['round', 'ring', 'roundHole'];
@@ -138,16 +140,69 @@ function baseParts(kind: OpeningKind, o: Opt): SymPart[] {
   return out;
 }
 
+const SHADE = { tag: 'shade' as const };
 const awning = (mat: string): SymPart[] => [
-  part('Awning', mat, [S(-0.03), E(0.03)], [E(-0.75), E(0.02)], [E(0.62), E(0.64)], { yTop: [E(0.02), E(0.04)] }),
-  part('Awning box', 'metal_dark', [S(-0.05), E(0.05)], [E(0), E(0.1)], [E(0), E(0.1)]),
+  part('Awning', mat, [S(-0.03), E(0.03)], [E(-0.75), E(0.02)], [E(0.62), E(0.64)], { yTop: [E(0.02), E(0.04)], ...SHADE }),
+  part('Awning box', 'metal_dark', [S(-0.05), E(0.05)], [E(0), E(0.1)], [E(0), E(0.1)], SHADE),
 ];
 const shutters = (mat: string): SymPart[] => [
-  part('Shutter left', mat, [S(-0.52), S(-0.02)], [S(0), E(0)], [E(0.01), E(0.05)]),
-  part('Shutter right', mat, [E(0.02), E(0.52)], [S(0), E(0)], [E(0.01), E(0.05)]),
-  part('Shutter rail', 'metal_dark', [S(-0.56), E(0.56)], [E(0.02), E(0.06)], [E(0), E(0.06)]),
+  part('Shutter left', mat, [S(-0.52), S(-0.02)], [S(0), E(0)], [E(0.01), E(0.05)], SHADE),
+  part('Shutter right', mat, [E(0.02), E(0.52)], [S(0), E(0)], [E(0.01), E(0.05)], SHADE),
+  part('Shutter rail', 'metal_dark', [S(-0.56), E(0.56)], [E(0.02), E(0.06)], [E(0), E(0.06)], SHADE),
 ];
-const blindBox = (mat: string): SymPart[] => [part('Blind box', mat, [S(0), E(0)], [E(-0.16), E(0)], [E(-0.1), E(0)])];
+const blindBox = (mat: string): SymPart[] => [part('Blind box', mat, [S(0), E(0)], [E(-0.16), E(0)], [E(-0.1), E(0)], SHADE)];
+
+// ---- Fassadenordnung (Dok. 76 §13, Stufe 2) ----
+
+/** Himmelsrichtung einer Fassade (vier Sektoren) */
+export type Side = 'N' | 'E' | 'S' | 'W';
+export const SIDES: readonly Side[] = ['N', 'E', 'S', 'W'];
+/** Zone in der Höhe: Erdgeschoss, Regelgeschosse, oberstes Geschoss */
+export type Zone = 'base' | 'regular' | 'top';
+/**
+ * Geltungsbereich einer Abweichung: eine Zone in der Höhe oder eine Himmelsrichtung. Für eine Öffnung gilt zuerst die Zone
+ * (Erdgeschoss, oberstes Geschoss), dann die Seite, sonst das Gebäude.
+ */
+export type Scope = 'base' | 'top' | Side;
+export const SCOPES: readonly Scope[] = ['base', 'top', 'N', 'E', 'S', 'W'];
+export const SCOPE_LABEL: Readonly<Record<Scope, string>> = { base: 'Ground floor', top: 'Top floor', N: 'North side', E: 'East side', S: 'South side', W: 'West side' };
+
+/** Richtung (Grad ab Nord, im Uhrzeigersinn) einer gebäudelokalen Normale bei Drehung des Gebäudes in Grad (wie environment.ts) */
+export function bearingOf(n: { x: number; y: number }, rotationDeg = 0): number {
+  const r = (rotationDeg * Math.PI) / 180;
+  const wx = n.x * Math.cos(r) - n.y * Math.sin(r);
+  const wy = n.x * Math.sin(r) + n.y * Math.cos(r);
+  return ((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360;
+}
+export const sideOf = (n: { x: number; y: number }, rotationDeg = 0): Side => SIDES[Math.round(bearingOf(n, rotationDeg) / 90) % 4]!;
+
+/** Gliederung der Wand: `size` = Höhe (Band, Sockel, Gesims) bzw. Breite (Lisene), `out` = Vorsprung vor der Wandschicht */
+export interface Trim { mat: string; size: number; out: number }
+export type TrimKind = 'plinth' | 'band' | 'pilaster' | 'cornice';
+export const TRIM_KINDS: readonly TrimKind[] = ['plinth', 'band', 'pilaster', 'cornice'];
+export const TRIM_LABEL: Readonly<Record<TrimKind, string>> = { plinth: 'Plinth', band: 'Storey band', pilaster: 'Pilaster strips', cornice: 'Cornice' };
+export const TRIM_DEFAULT: Readonly<Record<TrimKind, Trim>> = {
+  plinth: { mat: 'concrete', size: 0.9, out: 0.03 },
+  band: { mat: 'plaster_white', size: 0.25, out: 0.03 },
+  pilaster: { mat: 'plaster_white', size: 0.3, out: 0.04 },
+  cornice: { mat: 'plaster_white', size: 0.3, out: 0.12 },
+};
+const TRIM_SIZE: Readonly<Record<TrimKind, [number, number]>> = { plinth: [0.2, 3], band: [0.05, 1], pilaster: [0.08, 1.5], cornice: [0.05, 1] };
+
+/** Sonnenschutz-Regel: Sonnenschutz nur auf diesen Seiten; `add` ergänzt ihn dort, wo das Symbol keinen hat */
+export type ShadeKind = 'awning' | 'blind' | 'shutters';
+export const SHADE_KINDS: readonly ShadeKind[] = ['awning', 'blind', 'shutters'];
+export const SHADE_LABEL: Readonly<Record<ShadeKind, string>> = { awning: 'Awning', blind: 'Blind box', shutters: 'Sliding shutters' };
+export interface ShadeRule { sides: Side[]; add?: ShadeKind; mat?: string }
+const SHADE_MAT: Readonly<Record<ShadeKind, string>> = { awning: 'textile_sand', blind: 'metal_dark', shutters: 'timber_grey' };
+/** Bauteile eines Sonnenschutzes (für die Regel und den Editor) */
+export function shadeParts(kind: ShadeKind, mat?: string): SymPart[] {
+  const m = mat && FACADE_MATS.some((x) => x.id === mat) ? mat : SHADE_MAT[kind];
+  return kind === 'awning' ? awning(m) : kind === 'blind' ? blindBox(m) : shutters(m);
+}
+
+/** Abweichung eines Geltungsbereichs: eigenes Wandmaterial und eigene Symbole je Gruppe */
+export interface ScopeDesign { wall?: string; groups?: Record<string, SymPart[]> }
 
 export interface FacadeStyle {
   id: string;
@@ -199,9 +254,20 @@ export interface FacadeDesign {
   railing?: Railing;
   /** geänderte Symbole je Gruppe (fehlt die Gruppe, gilt der Stil) */
   groups?: Record<string, SymPart[]>;
+  /** Fassadenordnung: Abweichungen je Zone und Seite */
+  scopes?: Partial<Record<Scope, ScopeDesign>>;
+  /** Gliederung der Wand (vorhanden = eingeschaltet) */
+  trims?: Partial<Record<TrimKind, Trim>>;
+  /** Sonnenschutz nur auf bestimmten Seiten */
+  shade?: ShadeRule;
 }
 
-export interface ResolvedDesign { style: string; wall: string; roof: string; reveal: number; parapet: number; railing: Railing; groups: Record<string, SymPart[]>; custom: ReadonlySet<string> }
+export interface ResolvedDesign {
+  style: string; wall: string; roof: string; reveal: number; parapet: number; railing: Railing; groups: Record<string, SymPart[]>; custom: ReadonlySet<string>;
+  scopes: Partial<Record<Scope, { wall?: string; groups: Record<string, SymPart[]> }>>;
+  trims: Partial<Record<TrimKind, Trim>>;
+  shade: ShadeRule | null;
+}
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const isAnchor = (a: unknown): a is Anchor => !!a && typeof a === 'object' && ['start', 'end', 'frac'].includes((a as Anchor).at) && Number.isFinite((a as Anchor).d);
@@ -218,6 +284,7 @@ export function cleanParts(v: unknown): SymPart[] | null {
     if (isPair(p.yTop)) q.yTop = p.yTop;
     if (p.repeat && Number.isFinite(p.repeat.pitch) && p.repeat.pitch > 0.03) q.repeat = { pitch: p.repeat.pitch, min: clamp(p.repeat.min, 0, 20, 0) };
     if (p.when === 'guard' || p.when === 'sill') q.when = p.when;
+    if (p.tag === 'shade') q.tag = 'shade';
     out.push(q);
     if (out.length >= 40) break;
   }
@@ -235,7 +302,34 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
       custom.add(g);
     }
   }
+  const isMat = (m: unknown): m is string => typeof m === 'string' && FACADE_MATS.some((x) => x.id === m);
+  const scopes: ResolvedDesign['scopes'] = {};
+  for (const sc of SCOPES) {
+    const v = d?.scopes?.[sc];
+    if (!v || typeof v !== 'object') continue;
+    const g: Record<string, SymPart[]> = {};
+    for (const [k, parts] of Object.entries(v.groups ?? {})) {
+      const c = cleanParts(parts);
+      if (c && k in st.groups) g[k] = c;
+    }
+    const wall = isMat(v.wall) ? v.wall : undefined;
+    if (wall || Object.keys(g).length) scopes[sc] = { wall, groups: g };
+  }
+  const trims: ResolvedDesign['trims'] = {};
+  for (const k of TRIM_KINDS) {
+    const v = d?.trims?.[k];
+    if (!v || typeof v !== 'object') continue;
+    const def = TRIM_DEFAULT[k];
+    trims[k] = { mat: isMat(v.mat) ? v.mat : def.mat, size: clamp(v.size, TRIM_SIZE[k][0], TRIM_SIZE[k][1], def.size), out: clamp(v.out, 0.005, 0.6, def.out) };
+  }
+  const sh = d?.shade;
+  const shade: ShadeRule | null = sh && Array.isArray(sh.sides)
+    ? { sides: SIDES.filter((x) => sh.sides.includes(x)), add: sh.add && SHADE_KINDS.includes(sh.add) ? sh.add : undefined, mat: isMat(sh.mat) ? sh.mat : undefined }
+    : null;
   return {
+    scopes,
+    trims,
+    shade,
     style: st.id,
     wall: d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
@@ -246,6 +340,36 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     custom,
   };
 }
+
+/** Wandmaterial an einer Stelle: Zone vor Seite vor Gebäude */
+export function wallFor(d: ResolvedDesign, zone: Zone, side: Side): string {
+  return (zone !== 'regular' ? d.scopes[zone]?.wall : undefined) ?? d.scopes[side]?.wall ?? d.wall;
+}
+const LIVING: ReadonlySet<string> = new Set(['window', 'french', 'glassDoor']);
+const shadeCache = new WeakMap<ResolvedDesign, Map<string, SymPart[]>>();
+/**
+ * Symbol einer Gruppe an einer Stelle: Zone vor Seite vor Gebäude. Mit Sonnenschutz-Regel entfallen die Sonnenschutz-Bauteile
+ * auf den übrigen Seiten; auf den gewählten Seiten kommt der gewählte Sonnenschutz hinzu, wenn das Symbol keinen hat (nur
+ * Fenster, Fenstertüren und Balkontüren).
+ */
+export function partsFor(d: ResolvedDesign, group: string, zone: Zone, side: Side): SymPart[] {
+  const base = (zone !== 'regular' ? d.scopes[zone]?.groups[group] : undefined) ?? d.scopes[side]?.groups[group] ?? d.groups[group] ?? [];
+  const r = d.shade;
+  if (!r) return base;
+  const key = `${group}|${zone}|${side}`;
+  let c = shadeCache.get(d);
+  if (!c) shadeCache.set(d, (c = new Map()));
+  let out = c.get(key);
+  if (!out) {
+    if (!r.sides.includes(side)) out = base.filter((p) => p.tag !== 'shade');
+    else if (r.add && LIVING.has(kindOfGroup(group)) && !base.some((p) => p.tag === 'shade')) out = [...base, ...shadeParts(r.add, r.mat).map((p, i) => ({ ...p, id: `shade${i}` }))];
+    else out = base;
+    c.set(key, out);
+  }
+  return out;
+}
+/** alle Wandmaterialien einer Gestaltung (Gebäude, Zonen, Seiten) */
+export const wallMats = (d: ResolvedDesign): string[] => [...new Set([d.wall, ...SCOPES.flatMap((s) => (d.scopes[s]?.wall ? [d.scopes[s]!.wall!] : []))])];
 
 /** Kante auflösen: Wert in Metern im Bereich 0 … size */
 export const anchorAt = (a: Anchor, size: number): number => (a.at === 'start' ? a.d : a.at === 'end' ? size + a.d : a.d * size);
@@ -293,5 +417,12 @@ export function designPrompt(d: ResolvedDesign): string {
   const used = new Map<string, number>();
   for (const parts of Object.values(d.groups)) for (const p of parts) if (p.mat !== 'glass' && p.mat !== 'railGlass' && p.mat !== 'recess' && p.mat !== WALL_REF) used.set(p.mat, (used.get(p.mat) ?? 0) + 1);
   const top = [...used.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => matOf(m).prompt);
-  return [matOf(d.wall).prompt, ...top, matOf(d.roof).prompt].join(', ');
+  const zones: string[] = [];
+  if (d.scopes.base?.wall && d.scopes.base.wall !== d.wall) zones.push(`ground floor in ${matOf(d.scopes.base.wall).prompt}`);
+  if (d.scopes.top?.wall && d.scopes.top.wall !== d.wall) zones.push(`top floor in ${matOf(d.scopes.top.wall).prompt}`);
+  if (d.trims.plinth) zones.push(`plinth in ${matOf(d.trims.plinth.mat).prompt}`);
+  if (d.trims.band) zones.push('horizontal storey bands');
+  if (d.trims.pilaster) zones.push('vertical pilaster strips between the windows');
+  if (d.trims.cornice) zones.push('projecting cornice');
+  return [matOf(d.wall).prompt, ...zones, ...top, matOf(d.roof).prompt].join(', ');
 }
