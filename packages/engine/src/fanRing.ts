@@ -27,9 +27,9 @@ const RISER = 0.175;
 const LIFT = { w: 2.1, d: 2.3 } as const;
 /** kleinste Fassade bzw. Türkante einer Wohnung, m */
 const MIN_FACADE = 4.5;
-const MIN_DOOR_EDGE = 2.0;
+const MIN_DOOR_EDGE = 3.5;
 /** gerade Türkante am linken Ende (Tür, Diele), m */
-const FIRST_DOOR_MIN = 1.5;
+const FIRST_DOOR_MIN = 3.25;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
 const NET_MIN = 35;
@@ -39,6 +39,14 @@ type Mix = { name: string; percentage: number }[];
 
 /** Trennwand: Fassadenpunkt f auf Kante s (Abstand t vom Kantenanfang), Treppenhauspunkt g auf Innenkante k */
 interface Cut { s: number; t: number; k: number; f: V; g: V; pos: number }
+
+/** Wohnungstyp nach Fläche, im Mix: größer als der größte Mix-Typ bleibt dieser (keine 5-Zimmer-Wohnung außerhalb des Mix) */
+function ringType(net: number, mix: Mix): UnitType {
+  const inMix = mix.filter((m) => m.percentage > 0 && m.name in UNIT_SIZES).map((m) => m.name as UnitType);
+  if (!inMix.length) return typeForArea(net, mix);
+  const largest = inMix.reduce((b, t) => (UNIT_SIZES[t].nominal > UNIT_SIZES[b].nominal ? t : b), inMix[0]!);
+  return net > UNIT_SIZES[largest].max ? largest : typeForArea(net, mix);
+}
 
 function targetsOf(mix: Mix): number[] {
   const inMix = mix.filter((m) => m.percentage > 0 && m.name in UNIT_SIZES);
@@ -203,7 +211,7 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
           ok = false;
           break;
         }
-        units.push({ polygon, unitType: typeForArea(net, mix), grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10, arm: armOf(ca, cb) });
+        units.push({ polygon, unitType: ringType(net, mix), grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10, arm: armOf(ca, cb) });
       }
       if (!ok) continue;
       const areas = units.map((u) => u.grossArea);
