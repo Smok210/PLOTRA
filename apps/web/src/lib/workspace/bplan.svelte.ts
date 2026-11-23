@@ -178,15 +178,15 @@ class BplanStore {
     }
   }
 
-  /** Pläne, die die Dienste an einem Punkt führen (Klick in der 3D-Ansicht); null, wenn kein Dienst geantwortet hat */
-  async plansAt(lon: number, lat: number): Promise<PlanBrief[] | null> {
+  /** Pläne, die die eingeblendeten Planebenen an einem Punkt als Fläche zeigen (Klick in der 3D-Ansicht); leer ohne Treffer */
+  async plansAt(lon: number, lat: number, layerIds: string[]): Promise<PlanBrief[]> {
     const id = this.projectId;
     if (!id) return [];
     try {
-      const r = await http.get<{ plans: PlanBrief[]; unavailable?: boolean }>(`/bplan/${id}/plans-at`, { query: { lon: lon.toFixed(6), lat: lat.toFixed(6) }, timeout: TIMEOUT.long });
-      return r.unavailable ? null : (r.plans ?? []);
+      const r = await http.get<{ plans: PlanBrief[]; unavailable?: boolean }>(`/bplan/${id}/plans-at`, { query: { lon: lon.toFixed(6), lat: lat.toFixed(6), layers: layerIds.slice(0, 8).join(',') }, timeout: TIMEOUT.long });
+      return r.plans ?? [];
     } catch {
-      return null;
+      return [];
     }
   }
 

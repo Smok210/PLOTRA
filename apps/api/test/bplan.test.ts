@@ -114,9 +114,9 @@ describe('Bebauungsplan-Steckbrief', () => {
 /* Stufe 2: Plan lesen lassen, Plan vom Amt holen                      */
 /* ------------------------------------------------------------------ */
 import { afterEach } from 'vitest';
-import { allowedPlanUrl, clearPlanCache, downloadPlan, inGeometry, pageLinks, planDocumentsAt, setPlanDraftSearch, type PlanDocument } from '../src/lib/site/bplanFetch.js';
+import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, planDocumentsAt, type PlanDocument } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
-import { planBriefs, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
+import { areaBriefs, planBriefs, samePlanName, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
 const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
 
@@ -391,8 +391,8 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     }) as unknown as typeof fetch;
     const docs = await planDocumentsAt([13.8, 51.03], fake);
     expect(asked[0]).toContain('EPSG::25833');
-    // Pläne in Kraft zuerst, der Plan im Verfahren zuletzt; jede Ebene mit ihrer Kennung im Themenstadtplan
-    expect(asked.filter((u) => u.includes('detail_planen')).map((u) => /id=([\w.]+)&.*CARDOMAP_L_ID=(L\d+)/.exec(u)!.slice(1).join(' '))).toEqual(['3038 L1535', '501 L1544', '3052 L1535']);
+    // nur Pläne in Kraft werden nachgeschlagen; jede Ebene mit ihrer Kennung im Themenstadtplan
+    expect(asked.filter((u) => u.includes('detail_planen')).map((u) => /id=([\w.]+)&.*CARDOMAP_L_ID=(L\d+)/.exec(u)!.slice(1).join(' '))).toEqual(['3038 L1535', '501 L1544']);
     expect(docs.map((d) => [d.id, d.name, d.part, d.date])).toEqual([
       ['dd:3038:1', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 1', 'drawing', '03.07.2025'],
       ['dd:3038:2', 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038) – Blatt 2', 'drawing', '03.07.2025'],
@@ -404,106 +404,6 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
     expect(allowedPlanUrl(docs[0].url)).toBe(true);
     expect(allowedPlanUrl('https://stadtplan.dresden.de/getimage/image.ashx?id=1&k=zz')).toBe(false);
     expect(allowedPlanUrl('https://stadtplan.dresden.de/content.aspx?id=1&k=76048A177DDD10460BF8BAD260E72DCF')).toBe(false);
-  });
-
-  it('Dresden: ein Plan im Verfahren wird angeboten, sobald die Stadt Unterlagen einstellt – als solcher bezeichnet, ohne Datum', async () => {
-    const fake = (async (url: string) => {
-      if (url.includes('TypeNames=cls:L354')) return new Response(`<cls:L354 gml:id="b"><cls:schluessel>3052</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>Altstadt II Nr. 33</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand><cls:ab_dat>2026-01-05T00:00:00</cls:ab_dat></cls:L354>`);
-      if (url.includes('kommisdd')) return new Response('<wfs:FeatureCollection/>');
-      return new Response(`<a href='https://stadtplan.dresden.de/getimage/image.ashx?id=11&k=1D4DC23B9763097B2F5D7D81A9E55F7D'>3052_0_Bl1.pdf</a>`);
-    }) as unknown as typeof fetch;
-    const docs = await planDocumentsAt([13.8, 51.03], fake);
-    expect(docs.map((d) => [d.id, d.name, d.date])).toEqual([['dd:3052:1', 'Altstadt II Nr. 33 (3052, im Verfahren: Öffentliche Auslegung) – Blatt 1', undefined]]);
-  });
-
-  const inProcedure = (key: string, name: string) => (url: string) =>
-    url.includes('TypeNames=cls:L354') ? new Response(`<cls:L354 gml:id="b"><cls:schluessel>${key}</cls:schluessel><cls:verf_art>Bebauungsplan</cls:verf_art><cls:name1>${name}</cls:name1><cls:plan_stand>Öffentliche Auslegung</cls:plan_stand></cls:L354>`) : url.includes('kommisdd') ? new Response('<wfs:FeatureCollection/>') : url.includes('detail_planen') ? new Response('Downloads: Es stehen keine Downloads zur Verfügung.') : null;
-
-  it('Dresden im Verfahren: Entwurf aus dem Beteiligungsportal – Verfahren über die Nummer, PDF je Gegenstand über den Formularabruf', async () => {
-    clearPlanCache();
-    const posts: { url: string; body: string; cookie: string | null }[] = [];
-    const wfs = inProcedure('3078', 'Dresden-Altstadt II Nr. 38');
-    const fake = (async (url: string, init?: RequestInit) => {
-      const early = wfs(url);
-      if (early) return early;
-      if (url.endsWith('/portal/dresden/beteiligung/themen'))
-        return new Response(`<script>var markerData = [{"kategorie":"Bebauungsplan Nr. 38, Etwas anderes","href":"/portal/dresden/beteiligung/themen/1"},{"kategorie":"Bebauungsplan Nr. 3078, Dresden-Altstadt II Nr. 38, Comeniusstra&szlig;e","href":"/portal/dresden/beteiligung/themen/1069706"},{"kategorie":"x","href":"https://example.org/"}];</script>`);
-      if (init?.method === 'POST') {
-        const body = String(init.body);
-        posts.push({ url, body, cookie: new Headers(init.headers).get('cookie') });
-        const n = /repeat%3A(\d)%3Agegenstand/.exec(body)![1];
-        return new Response(`<partial-response><![CDATA[<a href="/portal/download/resources/beteiligung/1069706/gegenstand/115091${n}/datei/5651195_1/01_B3078-C_Rechtsplan%2C+Blatt+${n}.pdf">Download</a>]]></partial-response>`);
-      }
-      expect(url).toBe('https://buergerbeteiligung.sachsen.de/portal/dresden/beteiligung/themen/1069706');
-      return new Response(
-        `<input type="hidden" name="jakarta.faces.ViewState" value="-1:2" /><a id="gegenstaende:repeat:0:gegenstand" href="#" class="x">Rechtsplan zeichnerische Festsetzungen</a><a id="gegenstaende:repeat:1:gegenstand" href="#">Rechtsplan textliche Festsetzungen</a><a id="gegenstaende:repeat:2:gegenstand" href="#">Begründung zum Bebauungsplan</a>`,
-        { headers: { 'set-cookie': 'JSESSIONID=abc.node; Path=/portal; HttpOnly' } },
-      );
-    }) as unknown as typeof fetch;
-    const docs = await planDocumentsAt([13.8, 51.03], fake);
-    expect(posts.map((p) => p.cookie)).toEqual(['JSESSIONID=abc.node', 'JSESSIONID=abc.node']); // die Begründung wird nicht abgerufen
-    expect(posts[0].body).toContain('jakarta.faces.ViewState=-1%3A2');
-    expect(docs.map((d) => [d.id, d.name, d.part, d.source, d.url])).toEqual([
-      ['dd:3078:e1150910', 'Dresden-Altstadt II Nr. 38 (3078) – Entwurf: Rechtsplan zeichnerische Festsetzungen', 'drawing', 'Beteiligungsportal Sachsen', 'https://buergerbeteiligung.sachsen.de/portal/download/resources/beteiligung/1069706/gegenstand/1150910/datei/5651195_1/01_B3078-C_Rechtsplan%2C+Blatt+0.pdf'],
-      ['dd:3078:e1150911', 'Dresden-Altstadt II Nr. 38 (3078) – Entwurf: Rechtsplan textliche Festsetzungen', 'text', 'Beteiligungsportal Sachsen', 'https://buergerbeteiligung.sachsen.de/portal/download/resources/beteiligung/1069706/gegenstand/1150911/datei/5651195_1/01_B3078-C_Rechtsplan%2C+Blatt+1.pdf'],
-    ]);
-    expect(allowedPlanUrl(docs[0].url)).toBe(true);
-    clearPlanCache();
-  });
-
-  it('Dresden im Verfahren: Websuche nimmt nur Plan und Festsetzungen aus dem Offenlagen-Ordner mit der Plannummer', async () => {
-    clearPlanCache();
-    const wfs = inProcedure('3052', 'Dresden-Altstadt II Nr. 33');
-    const asked: unknown[] = [];
-    const base = 'https://www.dresden.de/media/pdf/stadtplanung/offenlagen/';
-    setPlanDraftSearch(async (q) => {
-      asked.push(q);
-      return [`${base}B-3052-Umweltamt_09102020.pdf`, `${base}B-3052_Schalltechnische_Untersuchung.pdf`, `${base}B-3052_Entwurf_Rechtsplan_Blatt-1.pdf`, `https://dresden.de/media/pdf/stadtplanung/offenlagen/B-3052_Textliche-Festsetzungen.pdf`, `${base}B-13052_Rechtsplan.pdf`, `https://example.org/media/pdf/stadtplanung/offenlagen/B-3052_Rechtsplan.pdf`, `https://www.dresden.de/media/pdf/amtsblatt/B-3052_Rechtsplan.pdf`, 'kein Link'].map((url) => ({ url, title: '' }));
-    });
-    const fake = (async (url: string) => wfs(url) ?? new Response('<html>')) as unknown as typeof fetch;
-    try {
-      const docs = await planDocumentsAt([13.8, 51.03], fake);
-      expect(asked).toEqual([{ number: '3052', name: 'Dresden-Altstadt II Nr. 33', kind: 'Bebauungsplan', domains: ['dresden.de'], folder: 'dresden.de/media/pdf/stadtplanung/offenlagen/' }]);
-      expect(docs.map((d) => [d.id, d.part, d.url])).toEqual([
-        ['dd:3052:w0', 'drawing', `${base}B-3052_Entwurf_Rechtsplan_Blatt-1.pdf`],
-        ['dd:3052:w1', 'text', `${base}B-3052_Textliche-Festsetzungen.pdf`],
-      ]);
-      expect(docs[0].source).toContain('Websuche');
-      // zweiter Aufruf: aus dem Zwischenspeicher, ohne erneute Suche
-      await planDocumentsAt([13.8, 51.03], fake);
-      expect(asked).toHaveLength(1);
-    } finally {
-      setPlanDraftSearch(null);
-      clearPlanCache();
-    }
-  });
-
-  it('Dresden im Verfahren: findet die Suche nur die Begründung, werden die Nachbardateien geprüft', async () => {
-    clearPlanCache();
-    const wfs = inProcedure('3052', 'Nicolaistraße');
-    const base = 'https://www.dresden.de/media/pdf/stadtplanung/offenlagen/B-3052_Nicolai_Entwurf_';
-    const probed: string[] = [];
-    setPlanDraftSearch(async () => [{ url: `${base}Begruendung.pdf`, title: 'Begründung' }, { url: 'https://www.dresden.de/media/pdf/stadtplanung/offenlagen/B-3052-Baumgutachten.pdf', title: '' }]);
-    const fake = (async (url: string) => {
-      const early = wfs(url);
-      if (early) return early;
-      if (url.startsWith(base)) {
-        probed.push(url.slice(base.length));
-        return url.endsWith('Planzeichnung-neu.pdf') ? new Response('%PDF-1.6') : new Response('<html>nicht gefunden', { status: 404 });
-      }
-      return new Response('<html>');
-    }) as unknown as typeof fetch;
-    try {
-      const docs = await planDocumentsAt([13.8, 51.03], fake);
-      expect(probed).toHaveLength(8);
-      expect(docs.map((d) => [d.id, d.name, d.part])).toEqual([
-        ['dd:3052:w0', 'Nicolaistraße (3052) – Entwurf: Planzeichnung neu', 'drawing'],
-        ['dd:3052:wb', 'Nicolaistraße (3052) – Entwurf: Begründung (B 3052 Nicolai Entwurf Begruendung)', 'text'],
-      ]);
-    } finally {
-      setPlanDraftSearch(null);
-      clearPlanCache();
-    }
   });
 
   it('Hessen: die Lage wird nachgerechnet; der Nutzungshinweis des Landkreises steht in der Lizenzzeile', async () => {
@@ -591,6 +491,20 @@ describe('Plan vom Amt: Berlin, Thüringen, Umleitungen', () => {
       ['Neustadt Nr. 47 (3093)', true, 'Öffentliche Auslegung', undefined, ['3']],
     ]);
     expect(JSON.stringify(briefs)).not.toContain('https://');
+  });
+
+  it('Steckbrief am Klickpunkt: nur Flächen der eingeblendeten Ebene, Unterlagen nur zum selben Plan, Entwürfe ohne Unterlagen', () => {
+    const area = (label: string, status: 'in-force' | 'in-progress', details: { key: string; value: string }[] = []) => ({ layerId: 'dd-bplan', layerName: 'Bebauungspläne Dresden', group: 'planning' as const, label, details, status });
+    const docs = planBriefs([
+      { id: 'dd:3038:1', name: 'x – Blatt 1', plan: 'Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038)', date: '03.07.2025', kind: 'bplan', source: 'Themenstadtplan Dresden', attribution: 'A', license: 'L', url: 'https://x/1.pdf' },
+      { id: 'dd:606:1', name: 'y – Blatt 1', plan: 'Straßburger Platz (VB-Plan 606)', kind: 'bplan', source: 'S', attribution: 'A', license: 'L', url: 'https://x/2.pdf' },
+    ]);
+    const briefs = areaBriefs([area('Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038)', 'in-force'), area('Dresden-Altstadt II Nr. 33 – Nicolaistraße (3052)', 'in-progress', [{ key: 'Stand', value: 'Öffentliche Auslegung' }]), area('Kipsdorfer Straße (3038)', 'in-force')], docs);
+    expect(briefs.map((b) => [b.name, b.draft, b.stage, b.date, b.source, b.documents.map((d) => d.id)])).toEqual([
+      ['Dresden-Seidnitz/Tolkewitz – Kipsdorfer Straße (3038)', false, undefined, '03.07.2025', 'Themenstadtplan Dresden', ['dd:3038:1']],
+      ['Dresden-Altstadt II Nr. 33 – Nicolaistraße (3052)', true, 'Öffentliche Auslegung', undefined, 'Bebauungspläne Dresden', []],
+    ]);
+    expect(samePlanName('Testplan Neustadt Nr. 1', 'Dresden-Neustadt Nr. 47 (3093)')).toBe(false);
   });
 
   it('Laden folgt nur Umleitungen auf erlaubte Rechner', async () => {

@@ -4,7 +4,6 @@
   // Liegen mehrere Pläne übereinander, klappt je einer auf.
   import Icon from '../components/ui/Icon.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
   import { bplan, type PlanBrief } from '../lib/workspace/bplan.svelte';
   import { planBrief, roman } from '../lib/workspace/planBrief.svelte';
   import { getWorkspace } from '../lib/workspace/context';
@@ -19,7 +18,6 @@
     // Höhe nach jedem Inhaltswechsel neu messen, damit die Karte im Fenster bleibt
     void planBrief.plans;
     void planBrief.expanded;
-    void planBrief.loading;
     if (card) height = card.offsetHeight;
   });
   const left = $derived(Math.max(12, Math.min(planBrief.x + 14, window.innerWidth - W - 12)));
@@ -77,13 +75,6 @@
       <button class="close" aria-label={t('Close')} onclick={() => planBrief.close()}><Icon name="x" size={14} /></button>
     </header>
 
-    {#if planBrief.loading}
-      <div class="state"><Spinner size={16} /> {t('Asking the authority’s services …')}</div>
-    {:else if planBrief.plans === null}
-      <div class="state">{t('The plan services did not answer. Please try again.')}</div>
-    {:else if !planBrief.plans.length}
-      <div class="state">{t('No zoning plan with documents is recorded here.')}</div>
-    {:else}
       {#each planBrief.plans as p, i (p.name)}
         {@const s = stand(p)}
         {@const open = planBrief.expanded === i}
@@ -155,7 +146,7 @@
                   {#if p.documents.length > 5}<li class="more">{t('and {n} more', { n: p.documents.length - 5 })}</li>{/if}
                 </ul>
               {/if}
-              <p class="source">{p.source} · {p.license}</p>
+              <p class="source">{[p.source, p.license].filter(Boolean).join(' · ')}</p>
             </div>
           {/if}
         </section>
@@ -165,7 +156,6 @@
           <Button size="small" variant="secondary" icon="file" onclick={openRecord}>{t('Open zoning record')}</Button>
         </footer>
       {/if}
-    {/if}
   </div>
 {/if}
 

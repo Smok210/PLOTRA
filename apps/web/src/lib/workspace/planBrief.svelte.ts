@@ -1,9 +1,8 @@
-// Steckbrief eines Bebauungsplans am Klickpunkt der 3D-Ansicht (Dok. 75 §21): ein Klick auf eine eingeblendete Planebene
-// fragt die Pläne an dieser Stelle ab und zeigt sie als Karte am Mauszeiger. Die Werte (Art, Maß der Nutzung) kommen aus dem
+// Steckbrief eines Bebauungsplans am Klickpunkt der 3D-Ansicht (Dok. 75 §21/§22): ein Klick auf eine farbige Planfläche einer
+// eingeblendeten Planebene zeigt die Pläne an dieser Stelle als Karte am Mauszeiger. Ohne Ebene oder neben den Flächen geschieht nichts. Die Werte (Art, Maß der Nutzung) kommen aus dem
 // Steckbrief des Projekts bzw. aus bestätigten Werten anderer Nutzer – die Dienste selbst liefern nur Name, Datum und Unterlagen.
 import { bplan, type PlanBrief } from './bplan.svelte';
 import type { BplanZone } from './bplanTypes';
-import { t } from '../i18n/index.svelte';
 
 /** Nummern in einer Planbezeichnung („3052“, „129.3“, „85 z“ → „85z“); zum Abgleich zweier Schreibweisen desselben Plans */
 const numbers = (s: string): string[] => [...s.toLowerCase().matchAll(/\d+(?:[.,]\d+)?(?:\s?[a-z]\b)?/g)].map((m) => m[0].replace(/\s/g, '').replace(',', '.'));
@@ -31,29 +30,25 @@ class PlanBriefStore {
   x = $state(0);
   y = $state(0);
   loading = $state(false);
-  /** null: kein Dienst hat geantwortet */
-  plans = $state.raw<PlanBrief[] | null>([]);
+  plans = $state.raw<PlanBrief[]>([]);
   /** aufgeklappter Plan */
   expanded = $state(0);
   private seq = 0;
 
-  /** `onSheet`: der Klick traf eine eingepasste Planzeichnung – dann gehört der Steckbrief des Projekts dazu, auch ohne Dienst */
-  async show(x: number, y: number, lon: number, lat: number, onSheet = false) {
+  /** Pläne der eingeblendeten Ebenen am Klickpunkt abfragen; die Karte klappt nur auf, wenn dort eine Planfläche liegt */
+  async show(x: number, y: number, lon: number, lat: number, layerIds: string[]) {
     const mine = ++this.seq;
+    this.open = false;
+    this.loading = true;
+    const plans = await bplan.plansAt(lon, lat, layerIds);
+    if (mine !== this.seq) return;
+    this.loading = false;
+    if (!plans.length) return;
     this.x = x;
     this.y = y;
-    this.open = true;
-    this.loading = true;
-    this.plans = [];
+    this.plans = plans;
     this.expanded = 0;
-    const plans = await bplan.plansAt(lon, lat);
-    if (mine !== this.seq) return;
-    const own = bplan.record;
-    const mineToo = onSheet && own?.planName && !(plans ?? []).some((p) => samePlan(own.planName, p.name));
-    this.plans = mineToo
-      ? [{ name: own.planName!, date: own.date, kind: 'bplan', draft: !!own.stage && !/in\s?kraft|rechtskr/i.test(own.stage), source: t('Plan sheet of the project'), attribution: '', license: t('entered in the project'), documents: own.files.map((f) => ({ id: f.fileId, name: f.name })) }, ...(plans ?? [])]
-      : plans;
-    this.loading = false;
+    this.open = true;
   }
 
   close() {

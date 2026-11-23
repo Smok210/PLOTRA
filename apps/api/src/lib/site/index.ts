@@ -26,6 +26,9 @@ export const SITE_REVISION = 4;
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };
 let depsOverride: SiteDeps | undefined;
 
+/** Zugriff auf die Dienste (in Tests die eingespielten Antworten) */
+export const siteDeps = (): SiteDeps => depsOverride ?? DEFAULT_DEPS;
+
 /** Nur für Tests: eingespielte Antworten statt Live-Dienste */
 export function setSiteDepsOverride(d: SiteDeps | undefined): void {
   depsOverride = d;

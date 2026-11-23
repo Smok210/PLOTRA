@@ -1459,11 +1459,11 @@
         ws.contextBuildings.select(c && contextEditable ? Number(c.id) : null);
         // legacy read-only panel only for buildings without stored context (no editing possible)
         onContextSelect?.(contextEditable ? null : c);
-        // Klick ins Freie bei eingeblendeter Planebene: Steckbrief des Bebauungsplans an dieser Stelle (Dok. 75 §21)
-        // … oder auf eine eingepasste Planzeichnung: Steckbrief des Bebauungsplans an dieser Stelle (Dok. 75 §21)
+        // Steckbrief des Bebauungsplans, wenn der Klick eine Fläche der eingeblendeten Planebene trifft (Dok. 75 §22)
         showPlanBrief(e, !tree && !c);
       } else {
-        showPlanBrief(e, isImageOverlay(ws.selected ?? ({} as never)));
+        // eine eigene Planzeichnung liegt flach unter der Planebene: der Klick wählt sie und trifft zugleich die Planfläche
+        showPlanBrief(e, !!ws.selected && isImageOverlay(ws.selected));
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
         onContextSelect?.(null);
@@ -1471,19 +1471,20 @@
     }
   }
 
-  /** Steckbrief am Klickpunkt öffnen, wenn dort eine Planzeichnung liegt oder eine Planebene eingeblendet ist; sonst schließen */
+  /** Steckbrief am Klickpunkt: nur bei eingeblendeter Planebene; er klappt auf, wenn der Klick eine ihrer Planflächen trifft */
   function showPlanBrief(e: PointerEvent, free: boolean) {
-    const ground = free && view ? view.groundPoint(e.clientX, e.clientY) : null;
-    const onSheet = !!ground && ws.objects.some((o) => isImageOverlay(o) && o.properties.isVisible !== false && pointInPolygon(ground, transformPoints(o.footprint.polygon, o.transformation)));
-    if (!ground || !(onSheet || planLayerShown())) return planBrief.close();
+    const layers = free ? planLayersShown() : [];
+    const ground = layers.length && view ? view.groundPoint(e.clientX, e.clientY) : null;
+    planBrief.close();
+    if (!ground) return;
     const [lon, lat] = localToLonLat(ground, ws.referencePoint);
-    void planBrief.show(e.clientX, e.clientY, lon, lat, onSheet);
+    void planBrief.show(e.clientX, e.clientY, lon, lat, layers);
   }
 
-  /** ist eine Ebene der Gruppe „Planung“ (Bebauungspläne) sichtbar eingeblendet? */
-  function planLayerShown(): boolean {
+  /** sichtbar eingeblendete Kartenebenen der Gruppe „Planung“ (Katalogkennungen) */
+  function planLayersShown(): string[] {
     const layers = ws.sceneLayers;
-    return !!layers && layers.imported.some((l) => l.group === 'planning' && layers.getState(l.projectLayerId).visible);
+    return layers ? layers.imported.filter((l) => l.group === 'planning' && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
