@@ -73,6 +73,11 @@ describe('Änderung an einer Gestaltung', () => {
     // gleicher Stil: nichts geht verloren
     expect(applyDesignPatch(old, { style: 'brick' }).groups).toEqual({ 'window:m': [] });
     expect(applyDesignPatch(undefined, {})).toEqual({ style: 'render' });
+    // einfache Wahlen: Rahmenfarbe und Bogenfenster; der Stilwechsel nimmt die Rahmenfarbe des neuen Stils
+    const f = applyDesignPatch({ style: 'render' }, { frame: 'frame_wood', arched: true });
+    expect(f).toEqual({ style: 'render', frame: 'frame_wood', arched: true });
+    expect(applyDesignPatch(f, { style: 'brick' })).toEqual({ style: 'brick', arched: true });
+    expect(applyDesignPatch(f, { frame: null, arched: false })).toEqual({ style: 'render' });
   });
 
   it('unbekannte Felder und Werte werden abgelehnt', () => {
@@ -178,14 +183,16 @@ describe('Stil aus Referenzfoto', () => {
   });
 
   it('Antwort des Modells wird zur Gestaltung: abweichende Geschosse, Gliederung, Sonnenschutz nur wenn der Stil keinen hat', () => {
-    const base = { isFacade: true, style: 'render' as const, wall: 'plaster_warm' as const, roof: 'roof_gravel' as const, railing: 'bars' as const, revealCm: 61.4, baseWall: 'brick_dark' as const, topWall: 'plaster_warm' as const, plinth: null, band: 'stone' as const, pilaster: null, cornice: null, shade: 'awning' as const, summary: '' };
+    const base = { isFacade: true, style: 'render' as const, wall: 'plaster_warm' as const, roof: 'roof_gravel' as const, railing: 'bars' as const, revealCm: 61.4, baseWall: 'brick_dark' as const, topWall: 'plaster_warm' as const, plinth: null, band: 'stone' as const, pilaster: null, cornice: null, frame: 'frame_white' as const, arched: true, shade: 'awning' as const, summary: '' };
     expect(designFromPhoto(base)).toEqual({
-      style: 'render', wall: 'plaster_warm', roof: 'roof_gravel', railing: 'bars', reveal: 0.5,
+      style: 'render', wall: 'plaster_warm', roof: 'roof_gravel', railing: 'bars', reveal: 0.5, frame: 'frame_white', arched: true,
       scopes: { base: { wall: 'brick_dark' } },
       trims: { band: { mat: 'stone', size: 0.25, out: 0.03 } },
       shade: { sides: ['N', 'E', 'S', 'W'], add: 'awning' },
     });
     expect(designFromPhoto({ ...base, style: 'awning' }).shade).toBeUndefined();
+    const plain = designFromPhoto({ ...base, frame: null, arched: false });
+    expect('frame' in plain || 'arched' in plain).toBe(false);
   });
 });
 

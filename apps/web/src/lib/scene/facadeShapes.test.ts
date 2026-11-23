@@ -146,3 +146,44 @@ describe('Balkon als Symbol (Dok. 76 §17)', () => {
     expect(other.slabs).toHaveLength(2);
   });
 });
+
+describe('einfache Wahlen (Dok. 76 §18)', () => {
+  it('Rahmenfarbe tauscht die Rahmen aller Symbole, auch der bearbeiteten und der Bereiche; ohne Angabe gilt der Stil', () => {
+    const plain = resolveDesign({ style: 'render' });
+    expect(plain.frame).toBeNull();
+    expect(plain.groups['window:m']!.some((p) => p.mat === 'frame')).toBe(true);
+    const own = plain.groups['door']!.map((p) => ({ ...p }));
+    const d = resolveDesign({ style: 'render', frame: 'frame_wood', groups: { door: own }, scopes: { base: { groups: { 'window:m': plain.groups['window:m']! } } } });
+    expect(d.frame).toBe('frame_wood');
+    for (const parts of [d.groups['window:m']!, d.groups['french:l']!, d.groups.door!, d.scopes.base!.groups['window:m']!]) {
+      expect(parts.some((p) => p.mat === 'frame')).toBe(false);
+      expect(parts.some((p) => p.mat === 'frame_wood')).toBe(true);
+    }
+    // Glas, Geländer und Fensterbank bleiben
+    expect(d.groups['window:m']!.map((p) => p.mat).filter((m) => m !== 'frame_wood').sort()).toEqual(plain.groups['window:m']!.map((p) => p.mat).filter((m) => m !== 'frame').sort());
+    expect(resolveDesign({ frame: 'glass' }).frame).toBeNull();
+    // Geometrie: Rahmen liegen im neuen Material
+    const m = build({ frame: 'frame_wood' }).m;
+    expect(m.frame_wood!.length).toBeGreaterThan(0);
+    expect(m.frame).toBeUndefined();
+  });
+
+  it('Bogenfenster: Fenster und Fenstertüren bekommen die Wandfüllung über dem Bogen, Türen und Balkon nicht', () => {
+    const d = resolveDesign({ style: 'render', arched: true });
+    for (const g of ['window:s', 'window:m', 'window:l', 'french:m']) expect(d.groups[g]!.filter((p) => p.shape === 'archHole')).toHaveLength(1);
+    for (const g of ['door', 'entrance', 'stair', 'shop', BALCONY]) expect(d.groups[g]!.some((p) => p.shape === 'archHole')).toBe(false);
+    // feste Kennung: die Auswahl im Editor bleibt über Änderungen stabil
+    expect(resolveDesign({ arched: true }).groups['window:m']!.at(-1)!.id).toBe('arch_infill');
+    // schon rund oder mit Bogen bearbeitet: nichts doppelt
+    const round = resolveDesign({ arched: true, groups: { 'window:m': [...d.groups['window:m']!] } });
+    expect(round.groups['window:m']!.filter((p) => p.shape === 'archHole')).toHaveLength(1);
+    expect(build({ arched: true }).m[FACADE_LINES]!.length).toBeGreaterThan(build({}).m[FACADE_LINES]!.length);
+  });
+
+  it('Sonnenschutz „keiner“: leere Seitenliste nimmt ihn überall weg', () => {
+    const all = build({ style: 'awning' });
+    const none = build({ style: 'awning', shade: { sides: [] } });
+    expect(all.m.textile_green!.length).toBeGreaterThan(0);
+    expect(none.m.textile_green).toBeUndefined();
+  });
+});

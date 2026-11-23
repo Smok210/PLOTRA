@@ -9,6 +9,8 @@ import { z } from 'zod';
 export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete'] as const;
 export const WALL_MAT_IDS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MAT_IDS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
+/** Rahmenfarben der Fenster und Türen (einfache Wahl, Dok. 76 §18) */
+export const FRAME_MAT_IDS = ['frame', 'frame_white', 'frame_wood', 'frame_bronze'] as const;
 /** Materialien der Gliederung (Sockel, Band, Lisene, Gesims): die Wandmaterialien */
 export const TRIM_MAT_IDS = WALL_MAT_IDS;
 export const RAILING_IDS = ['glass', 'bars', 'solid'] as const;
@@ -40,6 +42,10 @@ export const designPatchSchema = z
     trims: z.object(Object.fromEntries(TRIM_KINDS.map((k) => [k, trim.nullable().optional()])) as Record<(typeof TRIM_KINDS)[number], z.ZodOptional<z.ZodNullable<typeof trim>>>).strict().optional(),
     shade: z.object({ sides: z.array(z.enum(SIDE_IDS)).min(1).max(4), add: z.enum(SHADE_KINDS).optional() }).strict().nullable().optional(),
     noise: z.enum(['loud', 'very_loud']).nullable().optional(),
+    /** Rahmenfarbe aller Fenster und Türen; null = die des Stils */
+    frame: z.enum(FRAME_MAT_IDS).nullable().optional(),
+    /** Fenster und Fenstertüren mit Bogen */
+    arched: z.boolean().optional(),
   })
   .strict();
 export type DesignPatch = z.infer<typeof designPatchSchema>;
@@ -60,6 +66,7 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
     // Wand und Dach des neuen Stils gelten, wenn die Änderung nichts anderes nennt
     delete d.wall;
     delete d.roof;
+    delete d.frame;
     for (const k of Object.keys(scopes)) if (isObj(scopes[k])) delete scopes[k]!.groups;
   }
   if (p.wall) d.wall = p.wall;
@@ -94,6 +101,10 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
   else if (p.shade) d.shade = { sides: [...new Set(p.shade.sides)], ...(p.shade.add ? { add: p.shade.add } : {}) };
   if (p.noise === null) delete d.noise;
   else if (p.noise) d.noise = { from: p.noise };
+  if (p.frame === null) delete d.frame;
+  else if (p.frame) d.frame = p.frame;
+  if (p.arched === true) d.arched = true;
+  else if (p.arched === false) delete d.arched;
   if (!d.style) d.style = 'render';
   return d;
 }

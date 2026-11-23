@@ -1,6 +1,8 @@
 <script lang="ts">
   // Fassade gestalten (Dok. 76): je Fenstertyp ein Symbol in drei Ansichten (Front, Seite, Draufsicht). Jede Änderung wirkt sofort
   // auf alle Öffnungen der Gruppe im 3D. Gespeichert je Gebäude als `properties.facadeDesign` (normales Speichern mit Undo).
+  import { onDestroy, onMount } from 'svelte';
+  import FacadeQuick from './FacadeQuick.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { stackParts } from '@plotra/engine/stack';
@@ -17,6 +19,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
   import { notify, storage } from '../lib/stores/ui';
+  import { objectLabel } from '../lib/workspace/factory';
   import { facadeStyleApi, type FacadeStyleEntry, type FacadeStyleLibrary } from '../lib/api/endpoints';
   import { tServer } from '../lib/i18n/index.svelte';
 
@@ -80,10 +83,47 @@
   const T = $derived(isBalcony ? (format?.depth ?? 1.6) : design.reveal);
   const boxes = $derived(resolveParts(parts, size.W, size.H, T, { guard: true, sill: size.sill > 0.05 }));
 
+  // ---- Ansicht (Dok. 76 §18): einfach = Erscheinungsbild ohne Maße (Standard), Feinheiten = Bauteile in drei Ansichten ----
+  let mode = $state<'simple' | 'detail'>(storage.get<string>('facadeEditorMode', 'simple') === 'detail' ? 'detail' : 'simple');
+  function setMode(m: 'simple' | 'detail') {
+    mode = m;
+    storage.set('facadeEditorMode', m);
+  }
+  /**
+   * In der einfachen Ansicht gilt eine Änderung für alle Gebäude – in der frühen Planung hat der Entwurf ein Erscheinungsbild.
+   * Haben die Gebäude schon verschiedene Gestaltungen, gilt sie zunächst nur für das gewählte.
+   */
+  const sameEverywhere = () => new Set(buildings.map((b) => JSON.stringify(b.properties?.facadeDesign ?? null))).size <= 1;
+  let allBuildings = $state(true);
+  let allInit = false;
+  $effect(() => {
+    if (allInit || !buildings.length) return;
+    allInit = true;
+    allBuildings = sameEverywhere();
+  });
+  // Fassade beim Gestalten sichtbar: einblenden und die Färbung des Baukörpers aussetzen (sie blendet die Wandschicht aus)
+  let colorBefore: typeof ws.colorBy | null = null;
+  onMount(() => {
+    if (!ws.showFacade) ws.setShowFacade(true);
+    if (ws.colorBy !== 'none') {
+      colorBefore = ws.colorBy;
+      ws.colorBy = 'none';
+    }
+  });
+  onDestroy(() => {
+    if (colorBefore && ws.colorBy === 'none') ws.colorBy = colorBefore;
+  });
+
   // ---- Speichern ----
   let pending = false;
   function write(next: FacadeDesign, record = true, save = true) {
     if (!building || ws.readOnly) return;
+    if (mode === 'simple' && allBuildings && buildings.length > 1) {
+      // ein Schritt für alle Gebäude
+      const plain = structuredClone($state.snapshot(next)) as FacadeDesign;
+      ws.commit(ws.objects.map((o) => (o.type === 'building' ? ({ ...o, properties: { ...o.properties, facadeDesign: structuredClone(plain) } } as typeof o) : o)), { record, save });
+      return;
+    }
     ws.update(building.id, (o) => ({ ...o, properties: { ...o.properties, facadeDesign: next } }) as typeof o, { record, save });
   }
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, ...p });
@@ -485,20 +525,69 @@
   const sidePts = (b: (typeof boxes)[number]) => `${SY(b.y0)},${Z(b.z0)} ${SY(b.y1)},${Z(b.z0)} ${SY(b.yt1)},${Z(b.z1)} ${SY(b.yt0)},${Z(b.z1)}`;
 </script>
 
-<aside class="fe" aria-label={t('Design facade')}>
+<aside class="fe" class:simple={mode === 'simple'} aria-label={t('Design facade')}>
   <header>
     <h2>{t('Design facade')}</h2>
-    {#if buildings.length > 1}
+    {#if buildings.length > 1 && mode === 'detail'}
       <select class="in" value={building?.id} onchange={(e) => { buildingId = e.currentTarget.value; groupSel = null; partSel = null; }} aria-label={t('Building')}>
         {#each buildings as b, i (b.id)}<option value={b.id}>{t('Building')} {i + 1}</option>{/each}
       </select>
     {/if}
     <span class="grow"></span>
+    <div class="modes" role="group" aria-label={t('View')}>
+      <button type="button" class:on={mode === 'simple'} onclick={() => setMode('simple')}>{t('Simple')}</button>
+      <button type="button" class:on={mode === 'detail'} onclick={() => setMode('detail')}>{t('Fine details')}</button>
+    </div>
     <IconButton icon="x" size="small" label={t('Close')} onclick={() => (ws.facadeEditorOpen = false)} />
   </header>
 
   {#if !building}
     <p class="empty">{t('No building with sections yet. Generate or draw a building first.')}</p>
+  {:else if mode === 'simple'}
+    {#if buildings.length > 1}
+      <div class="who" role="group" aria-label={t('Applies to')}>
+        <button type="button" class:on={allBuildings} disabled={ws.readOnly} onclick={() => { allBuildings = true; if (!sameEverywhere()) applyToAll(); }}>{t('All buildings')}</button>
+        <button type="button" class:on={!allBuildings} onclick={() => (allBuildings = false)}>{t('This building only')}</button>
+      </div>
+      {#if !allBuildings}
+        <select class="in" value={building?.id} onchange={(e) => { buildingId = e.currentTarget.value; groupSel = null; partSel = null; }} aria-label={t('Building')}>
+          {#each buildings as b (b.id)}<option value={b.id}>{objectLabel(b)}</option>{/each}
+        </select>
+      {/if}
+    {/if}
+    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} />
+    {#if proposal}
+      <div class="proposal" role="status">
+        <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>
+        <span class="grow"></span>
+        <button type="button" class="link" onclick={applyProposal}>{t('Apply')}</button>
+        <button type="button" class="link quiet" onclick={() => (proposal = null)}>{t('Discard')}</button>
+      </div>
+    {/if}
+    {#if !ws.readOnly}
+      <div class="tools simple">
+        {#if naming}
+          <input class="in" placeholder={t('Name of the style')} bind:value={styleName} onkeydown={(e) => e.key === 'Enter' && saveOwnStyle()} />
+          <select class="in for" bind:value={styleScope} aria-label={t('Visible to')}>
+            <option value="user">{t('Only me')}</option>
+            <option value="project">{t('This project')}</option>
+            {#if lib.officeName}<option value="office">{t('My office')} · {lib.officeName}</option>{/if}
+          </select>
+          <button type="button" class="link" disabled={busy} onclick={saveOwnStyle}>{t('Save')}</button>
+          <button type="button" class="link quiet" onclick={() => (naming = false)}>{t('Cancel')}</button>
+        {:else}
+          {#if libAll.length}
+            <select class="in saved" value="" onchange={(e) => { if (e.currentTarget.value) pickStyle(e.currentTarget.value); e.currentTarget.value = ''; }} aria-label={t('Saved styles')}>
+              <option value="">{t('Saved styles')} …</option>
+              {#each libAll as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
+            </select>
+          {/if}
+          <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as style')}</button>
+          <button type="button" class="link" disabled={reading} onclick={() => photoInput?.click()}>{reading ? t('Reading the photo …') : t('Style from a photo')}</button>
+          <input bind:this={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={readPhoto} />
+        {/if}
+      </div>
+    {/if}
   {:else}
     <section class="row">
       <label><span>{t('Style')}</span>
@@ -837,6 +926,16 @@
     overflow-y: auto;
   }
   header { display: flex; align-items: center; gap: 10px; }
+  /* einfache Ansicht: schmale Spalte, die Szene bleibt groß */
+  .fe.simple { width: 372px; min-width: 340px; gap: 12px; }
+  .fe.simple > .in { flex: none; }
+  .modes, .who { flex: none; display: flex; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 7px; overflow: hidden; }
+  .modes button, .who button { padding: 4px 9px; border: 0; border-left: 0.5px solid var(--grey-300, #c3d0cb); background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .modes button:first-child, .who button:first-child { border-left: 0; }
+  .modes button.on, .who button.on { background: var(--blue-100, #f0e9ff); font-weight: 600; }
+  .who button { flex: 1; }
+  .tools.simple { padding-top: 10px; border-top: 0.5px solid var(--grey-200, #dee3df); }
+  .tools .in.saved { width: 100%; }
   h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .grow { flex: 1; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 10px; }

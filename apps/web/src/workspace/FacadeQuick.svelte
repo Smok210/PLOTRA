@@ -1,0 +1,233 @@
+<script lang="ts">
+  // Fassade gestalten, einfache Ansicht (Dok. 76 §18): für die frühe Planung nur Entscheidungen über das Erscheinungsbild –
+  // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
+  // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
+  import {
+    FACADE_STYLES, FRAME_MATS, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
+    type FacadeDesign, type FacadeStyle, type Railing, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
+  } from '../lib/scene/facadeDesign';
+  import { t } from '../lib/i18n/index.svelte';
+
+  let {
+    design,
+    raw,
+    readOnly = false,
+    hasStreets = false,
+    hasNoise = false,
+    write,
+  }: {
+    design: ResolvedDesign;
+    raw: FacadeDesign;
+    readOnly?: boolean;
+    /** das Grundstück hat eine Straßenkante: „Straßenseite“ lässt sich absetzen */
+    hasStreets?: boolean;
+    /** für das Gebäude liegen Lärmdaten vor */
+    hasNoise?: boolean;
+    write: (next: FacadeDesign) => void;
+  } = $props();
+
+  const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
+
+  /** neuer Stil: seine Wand, sein Dach und seine Rahmen gelten; abgesetzte Flächen, Gliederung und Regeln bleiben */
+  function pickStyle(id: string) {
+    const scopes = Object.fromEntries(Object.entries(raw.scopes ?? {}).flatMap(([k, v]) => (v?.wall ? [[k, { wall: v.wall }]] : [])));
+    write({
+      style: id,
+      ...(Object.keys(scopes).length ? { scopes } : {}),
+      ...(raw.trims ? { trims: raw.trims } : {}),
+      ...(raw.shade ? { shade: raw.shade } : {}),
+      ...(raw.noise ? { noise: raw.noise } : {}),
+      ...(raw.arched ? { arched: true } : {}),
+    });
+  }
+
+  // kleines Bild je Stil: ein Fenster des Stils auf seiner Wand
+  const PX = 15;
+  function thumb(st: FacadeStyle) {
+    const W = 1.26, H = 1.38;
+    const x0 = 32 - (W * PX) / 2, zb = 36;
+    return resolveParts(st.groups['window:m'] ?? [], W, H, st.reveal, { guard: false, sill: true })
+      .filter((b) => !b.part.shape)
+      .sort((a, b) => Math.max(a.y1, a.yt1) - Math.max(b.y1, b.yt1))
+      .map((b) => ({ x: x0 + b.x0 * PX, y: zb - b.z1 * PX, w: (b.x1 - b.x0) * PX, h: (b.z1 - b.z0) * PX, fill: matOf(partMat(b.part.mat, st.wall)).color }));
+  }
+
+  // abgesetzte Flächen: eigenes Wandmaterial für Erdgeschoss, oberstes Geschoss und Straßenseite
+  const APART: [Scope, string][] = [['base', 'Ground floor'], ['top', 'Top floor'], ['street', 'Street side']];
+  function setApart(sc: Scope, wall: string) {
+    const scopes = { ...(raw.scopes ?? {}) };
+    const cur = { ...(scopes[sc] ?? {}) };
+    if (wall) cur.wall = wall;
+    else delete cur.wall;
+    if (Object.keys(cur).length) scopes[sc] = cur;
+    else delete scopes[sc];
+    patch({ scopes });
+  }
+
+  // Sonnenschutz: wie im Stil, keiner, oder eine Art – dann an Ost-, Süd- und Westseite
+  type Shade = 'style' | 'none' | ShadeKind;
+  const shade = $derived<Shade>(!design.shade ? 'style' : !design.shade.sides.length ? 'none' : (design.shade.add ?? 'style'));
+  const SHADE_SHORT: Record<Shade, string> = { style: 'As in the style', none: 'None', awning: 'Awnings', blind: 'Blinds', shutters: 'Shutters' };
+  function setShade(v: Shade) {
+    if (v === 'style') {
+      const { shade: _drop, ...rest } = raw;
+      return write({ ...rest, style: design.style });
+    }
+    patch({ shade: v === 'none' ? { sides: [] } : { sides: ['E', 'S', 'W'], add: v } });
+  }
+
+  const RAIL_LABEL: Record<Railing, string> = { glass: 'Glass', bars: 'Bars', solid: 'Solid parapet' };
+
+  /** Gliederung ein- und ausschalten; das Material hebt sich von der Wand ab */
+  function toggleTrim(k: TrimKind) {
+    const trims = { ...(raw.trims ?? {}) };
+    if (trims[k]) delete trims[k];
+    else {
+      const def = TRIM_DEFAULT[k];
+      trims[k] = { ...def, mat: def.mat === design.wall ? (design.wall === 'plaster_white' ? 'plaster_warm' : 'plaster_white') : def.mat };
+    }
+    patch({ trims });
+  }
+  function setFrame(m: string) {
+    if (m) return patch({ frame: m });
+    const { frame: _drop, ...rest } = raw;
+    write({ ...rest, style: design.style });
+  }
+  const styleFrame = $derived(styleOf(design.style).groups['window:m']?.find((p) => (FRAME_MATS as readonly string[]).includes(p.mat))?.mat ?? 'frame');
+</script>
+
+<div class="fq">
+  <section>
+    <h3>{t('Style')}</h3>
+    <div class="cards">
+      {#each FACADE_STYLES as st (st.id)}
+        <button type="button" class="card" class:on={design.style === st.id} disabled={readOnly} onclick={() => pickStyle(st.id)} title={t(st.label)}>
+          <svg viewBox="0 0 64 44" aria-hidden="true">
+            <rect width="64" height="44" fill={matOf(st.wall).color} />
+            <rect x={32 - (1.26 * PX) / 2} y={36 - 1.38 * PX} width={1.26 * PX} height={1.38 * PX} fill="#4d5654" />
+            {#each thumb(st) as r, i (i)}<rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />{/each}
+          </svg>
+          <span>{t(st.label)}</span>
+        </button>
+      {/each}
+    </div>
+  </section>
+
+  <section>
+    <h3>{t('Wall')}</h3>
+    <div class="swatches">
+      {#each WALL_MATS as m (m)}
+        <button type="button" class="sw" class:on={design.wall === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.wall === m} onclick={() => patch({ wall: m })}></button>
+      {/each}
+    </div>
+    <p class="name">{t(matOf(design.wall).label)}</p>
+    <div class="apart">
+      {#each APART.filter(([sc]) => sc !== 'street' || hasStreets) as [sc, label] (sc)}
+        {@const cur = design.scopes[sc]?.wall ?? ''}
+        <label>
+          <span>{t(label)}</span>
+          <span class="swsel"><i style:background={matOf(cur || design.wall).color} class:same={!cur}></i>
+            <select class="in" value={cur} disabled={readOnly} onchange={(e) => setApart(sc, e.currentTarget.value)}>
+              <option value="">{t('Like the building')}</option>
+              {#each WALL_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
+            </select></span>
+        </label>
+      {/each}
+    </div>
+  </section>
+
+  <section>
+    <h3>{t('Windows')}</h3>
+    <div class="line">
+      <span class="k">{t('Frame')}</span>
+      <div class="swatches small">
+        {#each FRAME_MATS as m (m)}
+          {@const on = (design.frame ?? styleFrame) === m}
+          <button type="button" class="sw" class:on style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={on} onclick={() => setFrame(m === styleFrame ? '' : m)}></button>
+        {/each}
+      </div>
+    </div>
+    <div class="line">
+      <span class="k">{t('Shape')}</span>
+      <div class="seg">
+        <button type="button" class:on={!design.arched} disabled={readOnly} onclick={() => { const { arched: _a, ...rest } = raw; write({ ...rest, style: design.style }); }}>{t('Straight')}</button>
+        <button type="button" class:on={design.arched} disabled={readOnly} onclick={() => patch({ arched: true })}>{t('Arched')}</button>
+      </div>
+    </div>
+    <div class="line">
+      <span class="k">{t('Sun protection')}</span>
+      <select class="in" value={shade} disabled={readOnly} onchange={(e) => setShade(e.currentTarget.value as Shade)}>
+        <option value="style">{t(SHADE_SHORT.style)}</option>
+        <option value="none">{t(SHADE_SHORT.none)}</option>
+        {#each SHADE_KINDS as k (k)}<option value={k}>{t(SHADE_SHORT[k])}</option>{/each}
+      </select>
+    </div>
+    {#if shade !== 'style' && shade !== 'none'}<p class="hint">{t('Sun protection sits on the east, south and west sides.')}</p>{/if}
+    {#if hasNoise}
+      <label class="check"><input type="checkbox" checked={!!design.noise} disabled={readOnly} onchange={(e) => { if (e.currentTarget.checked) patch({ noise: { from: 'loud' } }); else { const { noise: _n, ...rest } = raw; write({ ...rest, style: design.style }); } }} /> {t('Sound-control glazing on loud facades')}</label>
+    {/if}
+  </section>
+
+  <section>
+    <h3>{t('Balconies and roof')}</h3>
+    <div class="line">
+      <span class="k">{t('Railing')}</span>
+      <div class="seg">
+        {#each RAILINGS as r (r)}
+          <button type="button" class:on={design.railing === r} disabled={readOnly} onclick={() => patch({ railing: r })}>{t(RAIL_LABEL[r])}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="line">
+      <span class="k">{t('Roof')}</span>
+      <div class="swatches small">
+        {#each ROOF_MATS as m (m)}
+          <button type="button" class="sw" class:on={design.roof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.roof === m} onclick={() => patch({ roof: m })}></button>
+        {/each}
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h3>{t('Articulation')}</h3>
+    <div class="chips">
+      {#each TRIM_KINDS as k (k)}
+        <button type="button" class:on={!!design.trims[k]} disabled={readOnly} aria-pressed={!!design.trims[k]} onclick={() => toggleTrim(k)}>{t(TRIM_LABEL[k])}</button>
+      {/each}
+    </div>
+  </section>
+</div>
+
+<style>
+  .fq { display: flex; flex-direction: column; gap: 14px; }
+  section { display: flex; flex-direction: column; gap: 7px; }
+  h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, #4e645e); }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 10.5px; line-height: 1.25; text-align: left; cursor: pointer; }
+  .card svg { display: block; width: 100%; border-radius: 5px; }
+  .card span { padding: 0 2px; }
+  .card.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }
+  .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .swatches.small { display: flex; gap: 6px; }
+  .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid rgb(0 0 0 / 0.22); border-radius: 6px; cursor: pointer; padding: 0; }
+  .swatches.small .sw { width: 30px; height: 22px; aspect-ratio: auto; }
+  .sw.on { outline: 2px solid var(--blue-400, #744dbe); outline-offset: 1.5px; }
+  .name, .hint { margin: 0; font-size: 11px; color: var(--grey-500, #4e645e); }
+  .apart { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; }
+  .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }
+  .k, .apart label > span:first-child { color: var(--grey-600, #2f4a43); }
+  .swsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .swsel i { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 0.5px solid rgb(0 0 0 / 0.25); }
+  .swsel i.same { opacity: 0.35; }
+  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 6px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; }
+  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--blue-300, #c8aefa); outline-offset: 1px; }
+  .seg { display: flex; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 7px; overflow: hidden; }
+  .seg button { flex: 1; padding: 5px 6px; border: 0; border-left: 0.5px solid var(--grey-300, #c3d0cb); background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--blue-100, #f0e9ff); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { padding: 4px 10px; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 999px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .chips button.on { background: var(--blue-100, #f0e9ff); border-color: var(--blue-300, #c8aefa); font-weight: 600; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+</style>

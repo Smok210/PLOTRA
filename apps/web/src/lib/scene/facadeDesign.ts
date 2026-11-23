@@ -104,6 +104,8 @@ export const FACADE_MATS: readonly FacadeMat[] = [
 export const matOf = (id: string): FacadeMat => FACADE_MATS.find((m) => m.id === id) ?? FACADE_MATS[2]!;
 /** Material eines Bauteils in einer Gestaltung (löst „wie die Wand“ auf) */
 export const partMat = (mat: string, wall: string): string => (mat === WALL_REF ? wall : mat);
+/** Rahmenfarben der Fenster und Türen: die einfache Wahl „Rahmen“ tauscht sie in allen Symbolen */
+export const FRAME_MATS = ['frame', 'frame_white', 'frame_wood', 'frame_bronze'] as const;
 export const WALL_MATS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MATS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
 
@@ -327,6 +329,10 @@ export interface FacadeDesign {
   shade?: ShadeRule;
   /** Schallschutzfenster an lauten Fassaden */
   noise?: NoiseRule;
+  /** einfache Wahl (Dok. 76 §18): Rahmenfarbe aller Fenster und Türen, statt der des Stils */
+  frame?: string;
+  /** einfache Wahl: Fenster und Fenstertüren mit Bogen */
+  arched?: boolean;
 }
 
 export interface ResolvedDesign {
@@ -335,6 +341,8 @@ export interface ResolvedDesign {
   trims: Partial<Record<TrimKind, Trim>>;
   shade: ShadeRule | null;
   noise: NoiseRule | null;
+  frame: string | null;
+  arched: boolean;
 }
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -404,11 +412,26 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     ? { sides: SIDES.filter((x) => sh.sides.includes(x)), add: sh.add && SHADE_KINDS.includes(sh.add) ? sh.add : undefined, mat: isMat(sh.mat) ? sh.mat : undefined }
     : null;
   const noise: NoiseRule | null = d?.noise && (d.noise.from === 'loud' || d.noise.from === 'very_loud') ? { from: d.noise.from } : null;
+  // einfache Wahlen (Dok. 76 §18) wirken auf alle Symbole, auch auf bearbeitete und die der Bereiche
+  const frame = typeof d?.frame === 'string' && (FRAME_MATS as readonly string[]).includes(d.frame) ? d.frame : null;
+  const arched = d?.arched === true;
+  if (frame || arched) {
+    const tune = (g: string, parts: SymPart[]): SymPart[] => {
+      let out = frame && parts.some((p) => (FRAME_MATS as readonly string[]).includes(p.mat) && p.mat !== frame) ? parts.map((p) => ((FRAME_MATS as readonly string[]).includes(p.mat) ? { ...p, mat: frame } : p)) : parts;
+      const kind = kindOfGroup(g);
+      if (arched && (kind === 'window' || kind === 'french') && !out.some((p) => p.shape === 'archHole' || p.shape === 'roundHole')) out = [...out, { ...archInfill(), id: 'arch_infill' }];
+      return out;
+    };
+    for (const g of Object.keys(groups)) groups[g] = tune(g, groups[g]!);
+    for (const sc of SCOPES) for (const g of Object.keys(scopes[sc]?.groups ?? {})) scopes[sc]!.groups[g] = tune(g, scopes[sc]!.groups[g]!);
+  }
   return {
     scopes,
     trims,
     shade,
     noise,
+    frame,
+    arched,
     style: st.id,
     wall: d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,

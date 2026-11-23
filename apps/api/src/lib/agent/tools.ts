@@ -17,7 +17,7 @@ import { nowIso, uuid } from '../ids.js';
 import { hasPerm, type ProjectAccess } from '../permissions.js';
 import { sanitizedName } from '../validate.js';
 import { toLocal } from '../geo.js';
-import { FACADE_STYLE_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
+import { FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
 import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
@@ -923,6 +923,8 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
         description: 'Sun protection only on these compass sides (e.g. S and W); null removes the rule.',
       },
       noise: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['loud', 'very_loud'] }], description: 'Sound-control glazing (baffle pane) on facades from this noise class; null removes the rule.' },
+      frame: { anyOf: [{ type: 'null' }, { type: 'string', enum: [...FRAME_MAT_IDS] }], description: 'Frame colour of all windows and doors: frame = anthracite, frame_white, frame_wood = timber, frame_bronze; null = as in the style.' },
+      arched: { type: 'boolean', description: 'Windows and French windows with an arched top.' },
     },
     additionalProperties: false,
   },
@@ -938,6 +940,8 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
     const tr = Object.entries(i.trims ?? {}).filter(([, v]) => v !== undefined);
     if (tr.length) parts.push(tr.map(([k, v]) => `${k} ${v === null ? (de(t) ? 'aus' : 'off') : (de(t) ? 'an' : 'on')}`).join(', '));
     if (i.shade !== undefined) parts.push(i.shade ? (de(t) ? `Sonnenschutz nur ${i.shade.sides.join('/')}` : `sun protection only ${i.shade.sides.join('/')}`) : de(t) ? 'Sonnenschutz-Regel aus' : 'sun protection rule off');
+    if (i.frame !== undefined) parts.push(i.frame ? (de(t) ? `Rahmen ${i.frame}` : `frames ${i.frame}`) : de(t) ? 'Rahmen wie Stil' : 'frames as in the style');
+    if (i.arched !== undefined) parts.push(i.arched ? (de(t) ? 'Bogenfenster' : 'arched windows') : de(t) ? 'gerade Fenster' : 'straight windows');
     if (i.noise !== undefined) parts.push(i.noise ? (de(t) ? `Schallschutzfenster ab ${i.noise}` : `sound-control glazing from ${i.noise}`) : de(t) ? 'Schallschutz-Regel aus' : 'noise rule off');
     const what = parts.join('; ') || (de(t) ? 'ohne Änderung' : 'no change');
     return de(t) ? `Fassade ${i.allBuildings ? 'aller Gebäude' : 'des Gebäudes'} gestalten: ${what}` : `Design the facade of ${i.allBuildings ? 'all buildings' : 'the building'}: ${what}`;

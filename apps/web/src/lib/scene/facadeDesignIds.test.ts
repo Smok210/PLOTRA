@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FACADE_STYLES, RAILINGS, ROOF_MATS, SCOPES, SHADE_KINDS, SIDES, TRIM_DEFAULT, TRIM_KINDS, WALL_MATS, resolveDesign } from './facadeDesign';
+import { FACADE_STYLES, FRAME_MATS, RAILINGS, ROOF_MATS, SCOPES, SHADE_KINDS, SIDES, TRIM_DEFAULT, TRIM_KINDS, WALL_MATS, resolveDesign } from './facadeDesign';
 
 /** Liste `export const NAME = [...] as const;` aus der Server-Datei lesen */
 function serverList(src: string, name: string): string[] {
@@ -17,6 +17,7 @@ describe('Kennungen der Fassadengestaltung am Server (apps/api/src/lib/facadeDes
     expect(serverList(api, 'FACADE_STYLE_IDS')).toEqual(FACADE_STYLES.map((s) => s.id));
     expect(serverList(api, 'WALL_MAT_IDS')).toEqual([...WALL_MATS]);
     expect(serverList(api, 'ROOF_MAT_IDS')).toEqual([...ROOF_MATS]);
+    expect(serverList(api, 'FRAME_MAT_IDS')).toEqual([...FRAME_MATS]);
     expect(serverList(api, 'RAILING_IDS')).toEqual([...RAILINGS]);
     expect(serverList(api, 'SCOPE_IDS')).toEqual([...SCOPES]);
     expect(serverList(api, 'SIDE_IDS')).toEqual([...SIDES]);

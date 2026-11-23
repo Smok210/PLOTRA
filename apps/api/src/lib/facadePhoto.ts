@@ -6,7 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import { FACADE_STYLE_IDS, RAILING_IDS, ROOF_MAT_IDS, SHADE_KINDS, TRIM_MAT_IDS, WALL_MAT_IDS, applyDesignPatch, type DesignPatch } from './facadeDesign.js';
+import { FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SHADE_KINDS, TRIM_MAT_IDS, WALL_MAT_IDS, applyDesignPatch, type DesignPatch } from './facadeDesign.js';
 
 export class FacadePhotoError extends Error {
   constructor(message: string, readonly status = 502) {
@@ -30,6 +30,8 @@ const PHOTO_OUTPUT = z.object({
   band: z.enum(TRIM_MAT_IDS).nullable().describe('material of horizontal bands at the floor levels, otherwise null'),
   pilaster: z.enum(TRIM_MAT_IDS).nullable().describe('material of vertical pilaster strips between the windows, otherwise null'),
   cornice: z.enum(TRIM_MAT_IDS).nullable().describe('material of a projecting cornice at the roof edge, otherwise null'),
+  frame: z.enum(FRAME_MAT_IDS).nullable().describe('colour of the window frames if clearly visible: frame = dark anthracite, frame_white, frame_wood = natural timber, frame_bronze; otherwise null'),
+  arched: z.boolean().describe('true only if most windows have an arched (round or segmental) top'),
   shade: z.enum(SHADE_KINDS).nullable().describe('visible sun protection: awning, blind (external blind box), shutters (sliding or folding), otherwise null'),
   summary: z.string().describe('one or two plain German sentences naming what was recognised (materials, window character, articulation) and what could not be matched'),
 });
@@ -63,6 +65,8 @@ export function designFromPhoto(o: PhotoOutput): Record<string, unknown> {
       roof: o.roof,
       railing: o.railing,
       revealCm: clampCm(o.revealCm, 4, 50),
+      ...(o.frame ? { frame: o.frame } : {}),
+      ...(o.arched ? { arched: true } : {}),
       ...(Object.keys(scopes).length ? { scopes } : {}),
       ...(Object.keys(trims).length ? { trims } : {}),
       // Sonnenschutz, den der Stil nicht schon mitbringt: an allen Seiten ergänzen

@@ -1,5 +1,6 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
+import { schemeDesign, withSchemeDesign } from './facadeScheme';
 import { detailedPlans } from './detailedPlans.svelte';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
@@ -1024,8 +1025,12 @@ export class WorkspaceStore {
   private mergeGenerated(res: ComputeResult, zone: ZoneObject, base: PlotraObject[]): PlotraObject[] {
     const poly = this.zonePolygon(zone);
     const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
-    if (returnedIds.has(zone.id)) return res.plotraObjects;
-    return replaceZoneObjects(base, res.plotraObjects, poly);
+    // Erscheinungsbild des Entwurfs (Dok. 76 §18): tragen alle Gebäude dieselbe Fassadengestaltung, bekommen die neuen sie auch
+    const scheme = schemeDesign(this.objects);
+    const known = new Set(this.objects.map((o) => o.id));
+    const fresh = new Set(res.plotraObjects.filter((o) => o.type === 'building' && !known.has(o.id)).map((o) => o.id));
+    if (returnedIds.has(zone.id)) return withSchemeDesign(res.plotraObjects, fresh, scheme);
+    return withSchemeDesign(replaceZoneObjects(base, res.plotraObjects, poly), fresh, scheme);
   }
 
   // ---------------- Variantenverlauf (Dok. 66 P5) ----------------
