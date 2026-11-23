@@ -40,6 +40,7 @@ import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
 import {
   BPLAN_BUILDING_MODES,
+  BPLAN_HOUSE_TYPES,
   BPLAN_HEIGHT_REFS,
   BPLAN_LAND_USES,
   BPLAN_LIMITS,
@@ -88,8 +89,10 @@ const zoneSchema = z
     eavesM: metres.optional(),
     ridgeM: metres.optional(),
     heightM: metres.optional(),
+    heightMinM: metres.optional(),
     heightRef: z.enum(BPLAN_HEIGHT_REFS).optional(),
     buildingMode: z.enum(BPLAN_BUILDING_MODES).optional(),
+    houseTypes: z.enum(BPLAN_HOUSE_TYPES).optional(),
     roof: z.enum(BPLAN_ROOFS).optional(),
     roofPitch: text(20).optional(),
     buildingLines: z.boolean().optional(),
@@ -240,6 +243,7 @@ export function bplanRouter(ctx: Ctx): Router {
     if (ids.size !== body.zones.length) throw new HttpError(400, 'Zone ids must be unique.');
     for (const z of body.zones) {
       if (z.storeysKind === 'range' && z.storeysMin !== undefined && z.storeys !== undefined && z.storeysMin > z.storeys) throw new HttpError(400, 'Minimum storeys exceed the maximum.');
+      if (z.heightMinM !== undefined && (z.heightM === undefined || z.heightMinM > z.heightM)) throw new HttpError(400, 'The lowest height needs a building height and must not exceed it.');
     }
     for (const f of body.files) {
       if (!ctx.db.prepare('SELECT 1 FROM files WHERE id = ? AND project_id = ?').get(f.fileId, projectId)) throw new HttpError(400, 'Unknown file.');

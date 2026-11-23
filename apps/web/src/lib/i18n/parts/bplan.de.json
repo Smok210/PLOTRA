@@ -246,5 +246,14 @@
   "Drafts in procedure cannot be fetched automatically. Please upload the plan yourself.": "Entwürfe im Verfahren lassen sich nicht automatisch holen. Bitte den Plan selbst hochladen.",
   "This plan cannot be fetched automatically. Please upload it yourself.": "Dieser Plan lässt sich nicht automatisch holen. Bitte selbst hochladen.",
   "No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.": "Für dieses Grundstück bietet kein Dienst den Plan zum direkten Abruf an. Bitte bei der Gemeinde herunterladen und hier hochladen.",
-  "“Fetch plan” fetches all documents of that plan together (drawing and written part).": "„Plan holen“ holt alle Unterlagen dieses Plans zusammen (Zeichnung und Textteil)."
+  "“Fetch plan” fetches all documents of that plan together (drawing and written part).": "„Plan holen“ holt alle Unterlagen dieses Plans zusammen (Zeichnung und Textteil).",
+  "House types": "Hausform",
+  "Detached houses only": "nur Einzelhäuser",
+  "Semi-detached houses only": "nur Doppelhäuser",
+  "Terraced houses only": "nur Hausgruppen",
+  "Detached and semi-detached houses only": "nur Einzel- und Doppelhäuser",
+  "Semi-detached and terraced houses only": "nur Doppelhäuser und Hausgruppen",
+  "Lowest building height": "Niedrigste Gebäudehöhe",
+  "only for a range": "nur bei einer Spanne",
+  "Needs a building height and must not exceed it.": "Braucht eine Gebäudehöhe und darf sie nicht überschreiten."
 }

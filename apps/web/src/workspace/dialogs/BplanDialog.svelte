@@ -11,7 +11,7 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { bplan, zoneId, type PlanDocument } from '../../lib/workspace/bplan.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
-  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanWindow, type BplanZone } from '../../lib/workspace/bplanTypes';
+  import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_HOUSE_TYPES, HOUSE_TYPE_LABEL, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanWindow, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
   import { consentDeadline } from '../../lib/workspace/bplanScenario';
   import { sheetPlacement } from '../../lib/workspace/bplanGeoref';
@@ -28,7 +28,7 @@
   const ro = $derived(ws.readOnly);
 
   /** Formularfelder eines Baugebiets als Text (Dezimalkomma erlaubt) */
-  const NUM = ['grz', 'gr', 'gfz', 'gf', 'bmz', 'storeys', 'storeysMin', 'eavesM', 'ridgeM', 'heightM'] as const;
+  const NUM = ['grz', 'gr', 'gfz', 'gf', 'bmz', 'storeys', 'storeysMin', 'eavesM', 'ridgeM', 'heightM', 'heightMinM'] as const;
   type NumKey = (typeof NUM)[number];
   interface ZoneForm extends Omit<BplanZone, NumKey> {
     num: Record<NumKey, string>;
@@ -138,7 +138,14 @@
 
   /** vom Amt geholte Pläne erscheinen unter ihrem Namen („Niendorf17.pdf“); in dieser Sitzung geholte merkt sich `fetched` */
   let fetched = $state<Record<string, string>>({});
-  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.name ?? d.id}.pdf` || f.fileId === fetched[d.id])));
+  /** Namen vergleichen ohne Satzzeichen: der Server bereinigt und kürzt Dateinamen („2020 / 01 …“ → „2020 01 …“) */
+  const nameKey = (v: string) => v.toLowerCase().replace(/\.pdf$/, '').replace(/[^a-z0-9äöüß]+/g, '');
+  const sameFile = (file: string, doc: string) => {
+    const f = nameKey(file);
+    const d = nameKey(doc);
+    return f === d || (f.length >= 24 && d.startsWith(f));
+  };
+  const offered = $derived(documents.filter((d) => !files.some((f) => sameFile(f.name, d.name ?? d.id) || f.fileId === fetched[d.id])));
   /** höchstens so viele Unterlagen eines Plans auf einmal (Zeichnung, Text, weitere Blätter) */
   const FETCH_TOGETHER = 4;
   /**
@@ -298,6 +305,7 @@
     eavesM: [0, 400, false],
     ridgeM: [0, 400, false],
     heightM: [0, 400, false],
+    heightMinM: [0, 400, false],
   };
 
   function collect(): BplanRecord | null {
@@ -318,6 +326,8 @@
       }
       if (zone.storeysKind !== 'range') delete zone.storeysMin;
       else if (zone.storeysMin !== undefined && zone.storeys !== undefined && zone.storeysMin > zone.storeys) errs[`${z.id}.storeysMin`] = t('The minimum exceeds the maximum.');
+      // Spanne der Gebäudehöhe: der untere Wert braucht das Höchstmaß und liegt nicht darüber
+      if (zone.heightMinM !== undefined && (zone.heightM === undefined || zone.heightMinM > zone.heightM)) errs[`${z.id}.heightMinM`] = t('Needs a building height and must not exceed it.');
       for (const k of ['note', 'roofPitch'] as const) if (!zone[k]?.trim()) delete zone[k];
       out.push(zone);
     }
@@ -548,12 +558,14 @@
             <TextInput label={t('Eaves height')} bind:value={z.num.eavesM} disabled={ro} inputmode="decimal" error={err('eavesM')} />
             <TextInput label={t('Ridge height')} bind:value={z.num.ridgeM} disabled={ro} inputmode="decimal" error={err('ridgeM')} />
             <TextInput label={t('Building height')} bind:value={z.num.heightM} disabled={ro} inputmode="decimal" error={err('heightM')} />
+            <TextInput label={t('Lowest building height')} bind:value={z.num.heightMinM} disabled={ro} inputmode="decimal" error={err('heightMinM')} placeholder={t('only for a range')} />
             <Select label={t('Height reference')} value={z.heightRef ?? ''} disabled={ro} stretch options={[none, ...BPLAN_HEIGHT_REFS.map((r) => ({ value: r, label: refLabel(r) }))]} onchange={(v) => (z.heightRef = (v || undefined) as BplanZone['heightRef'])} />
           </div>
 
           <div class="sub">{t('Building mode and roof')}</div>
           <div class="four">
             <Select label={t('Building mode')} value={z.buildingMode ?? ''} disabled={ro} stretch options={[none, ...BPLAN_BUILDING_MODES.map((m) => ({ value: m, label: modeLabel(m) }))]} onchange={(v) => (z.buildingMode = (v || undefined) as BplanZone['buildingMode'])} />
+            <Select label={t('House types')} value={z.houseTypes ?? ''} disabled={ro} stretch options={[none, ...BPLAN_HOUSE_TYPES.map((h) => ({ value: h, label: t(HOUSE_TYPE_LABEL[h]) }))]} onchange={(v) => (z.houseTypes = (v || undefined) as BplanZone['houseTypes'])} />
             <Select label={t('Roof form')} value={z.roof ?? ''} disabled={ro} stretch options={[none, ...BPLAN_ROOFS.map((r) => ({ value: r, label: roofLabel(r) }))]} onchange={(v) => (z.roof = (v || undefined) as BplanZone['roof'])} />
             <TextInput label={t('Roof pitch (°)')} value={z.roofPitch ?? ''} oninput={(e) => (z.roofPitch = (e.currentTarget as HTMLInputElement).value)} disabled={ro} maxlength={20} placeholder="30–45" />
           </div>

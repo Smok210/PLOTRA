@@ -15,6 +15,10 @@ export type BplanLandUse = (typeof BPLAN_LAND_USES)[number];
 export const BPLAN_BUILDING_MODES = ['open', 'closed', 'deviating'] as const;
 export type BplanBuildingMode = (typeof BPLAN_BUILDING_MODES)[number];
 
+/** Hausform nach § 22 Abs. 2 BauNVO: nur Einzelhäuser (E), nur Doppelhäuser (D), nur Hausgruppen (H) oder zwei davon (ED, DH) */
+export const BPLAN_HOUSE_TYPES = ['single', 'double', 'group', 'single-double', 'double-group'] as const;
+export type BplanHouseTypes = (typeof BPLAN_HOUSE_TYPES)[number];
+
 /** Geschosszahl: Höchstmaß (Regelfall), zwingend oder Mindest- und Höchstmaß */
 export const BPLAN_STOREY_KINDS = ['max', 'mandatory', 'range'] as const;
 export type BplanStoreyKind = (typeof BPLAN_STOREY_KINDS)[number];
@@ -51,8 +55,14 @@ export interface BplanZone {
   eavesM?: number;
   ridgeM?: number;
   heightM?: number;
+  /**
+   * kleinste festgesetzte Gebäudehöhe (m), wenn der Plan eine Spanne nennt („GH 13,5–14,0“) oder je Baufenster
+   * verschiedene Höhen festsetzt; heightM bleibt das Höchstmaß, mit dem verglichen wird
+   */
+  heightMinM?: number;
   heightRef?: BplanHeightRef;
   buildingMode?: BplanBuildingMode;
+  houseTypes?: BplanHouseTypes;
   roof?: BplanRoof;
   /** Dachneigung (°), z. B. „30–45“ */
   roofPitch?: string;

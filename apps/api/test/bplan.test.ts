@@ -118,7 +118,7 @@ import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, PLAN_PROVIDERS, pl
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
 import { areaBriefs, planBriefs, samePlanName, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
-const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightRef: null, buildingMode: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
+const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightMinM: null, heightRef: null, buildingMode: null, houseTypes: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
 
 describe('Plan lesen: Kacheln und Übernahme der Modellausgabe', () => {
   it('kleine Blätter bleiben ein Bild, große werden überlappend und randbündig gekachelt', () => {
@@ -145,13 +145,18 @@ describe('Plan lesen: Kacheln und Übernahme der Modellausgabe', () => {
       zones: [
         { ...nullZone, name: 'WA 1', landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: null, eavesM: 14, buildingMode: 'open', buildingLines: true, note: '  IV + D ' },
         { ...nullZone, name: 'wa 1', grz: 0.9 }, // doppelt
-        { ...nullZone, name: 'MK', grz: 40, gfz: -1, storeys: 3.5, storeysKind: 'max', heightM: 240, heightRef: 'nhn' },
+        { ...nullZone, name: 'MK', grz: 40, gfz: -1, storeys: 3.5, storeysKind: 'max', heightM: 240, heightMinM: 240, heightRef: 'nhn' },
         { ...nullZone, name: 'MU', storeys: 5, storeysKind: 'range', storeysMin: 7 },
+        { ...nullZone, name: 'MI 1', heightM: 161.5, heightMinM: 148, heightRef: 'nhn', houseTypes: 'single-double' },
+        { ...nullZone, name: 'SO', heightMinM: 13.5 },
         { ...nullZone, name: '  ' },
       ],
     };
     const z = zonesFromOutput(out, (i) => `r${i}`);
-    expect(z.map((x) => x.name)).toEqual(['WA 1', 'MK', 'MU']);
+    expect(z.map((x) => x.name)).toEqual(['WA 1', 'MK', 'MU', 'MI 1', 'SO']);
+    // Höhenspanne nur als echte Spanne unter dem Höchstmaß; die Hausform wird übernommen
+    expect(z[3]).toMatchObject({ heightM: 161.5, heightMinM: 148, heightRef: 'nhn', houseTypes: 'single-double' });
+    expect(z[4].heightMinM).toBeUndefined();
     expect(z[0]).toEqual({ id: 'r0', name: 'WA 1', origin: 'read', confirmed: false, landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: 'max', eavesM: 14, buildingMode: 'open', buildingLines: true, note: 'IV + D' });
     expect(z[1]).toEqual({ id: 'r1', name: 'MK', origin: 'read', confirmed: false, heightM: 240, heightRef: 'nhn' });
     // Mindestmaß über dem Höchstmaß fällt weg, dann gilt das Höchstmaß
@@ -694,6 +699,15 @@ describe('Lage und Baufenster', () => {
   afterEach(() => setBplanWindowsOverride(undefined));
   const georef = { fileId: 'f1', page: 1, scale: 500, origin: [13.74, 51.05], ox: 100, oy: 80, rot: 0.98, k: 1, sheet: { w: 3370, h: 1683 } };
   const win = { ring: [[13.74, 51.05], [13.7404, 51.05], [13.7404, 51.0503], [13.74, 51.0503]], area: 930 };
+
+  it('Höhenspanne und Hausform: gespeichert; der untere Wert braucht das Höchstmaß', async () => {
+    const z2 = { ...zone, heightM: 14, heightMinM: 13.5, houseTypes: 'single-double' };
+    const ok = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [z2], files: [] }).expect(200);
+    expect(ok.body.record.zones[0]).toMatchObject({ heightM: 14, heightMinM: 13.5, houseTypes: 'single-double' });
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [{ ...zone, heightM: 12, heightMinM: 13 }], files: [] }).expect(400);
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [{ ...zone, heightMinM: 13 }], files: [] }).expect(400);
+    await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [{ ...zone, houseTypes: 'villa' }], files: [] }).expect(400);
+  });
 
   it('speichert Lage und Baufenster nur zusammen mit ihrer Unterlage', async () => {
     const with_ = await request(app).put(`/api/bplan/${projectId}`).set(auth).send({ zones: [zone], files: [{ fileId: 'f1', name: 'Rechtsplan.pdf' }], georef, windows: [win] }).expect(200);

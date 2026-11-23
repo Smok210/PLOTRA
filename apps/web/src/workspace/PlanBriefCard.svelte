@@ -6,6 +6,7 @@
   import Button from '../components/ui/Button.svelte';
   import { bplan, type PlanBrief } from '../lib/workspace/bplan.svelte';
   import { planBrief, roman } from '../lib/workspace/planBrief.svelte';
+  import { HOUSE_TYPE_LABEL } from '../lib/workspace/bplanTypes';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
@@ -48,8 +49,8 @@
 
   const num = (v: number, digits = 1) => formatNumber(v, digits);
   /** Höchstmaß der Höhe, das der Plan nennt (Gebäude-, First- oder Traufhöhe) */
-  const heightOf = (z: { heightM?: number; ridgeM?: number; eavesM?: number }): { label: string; value: number } | null =>
-    z.heightM !== undefined ? { label: t('Building height'), value: z.heightM } : z.ridgeM !== undefined ? { label: t('Ridge height'), value: z.ridgeM } : z.eavesM !== undefined ? { label: t('Eaves height'), value: z.eavesM } : null;
+  const heightOf = (z: { heightM?: number; heightMinM?: number; ridgeM?: number; eavesM?: number }): { label: string; value: number; min?: number } | null =>
+    z.heightM !== undefined ? { label: t('Building height'), value: z.heightM, min: z.heightMinM } : z.ridgeM !== undefined ? { label: t('Ridge height'), value: z.ridgeM } : z.eavesM !== undefined ? { label: t('Eaves height'), value: z.eavesM } : null;
 
   /** Name der Unterlage ohne den vorangestellten Plannamen („… – Blatt 1“ → „Blatt 1“) */
   const docLabel = (doc: string, plan: string): string => {
@@ -119,10 +120,10 @@
                     </div>
                   {/if}
                   {#if h}
-                    <div class="tile">
+                    <div class="tile" class:wide={h.min !== undefined || z.heightRef === 'nhn'}>
                       <span class="k">{h.label}</span>
                       <!-- Höhen über NHN sind keine Gebäudehöhen über Gelände: die Bezugsangabe gehört dazu -->
-                      <span class="val">{num(h.value)}<small> m{z.heightRef === 'nhn' ? ` ${t('above sea level (NHN)')}` : ''}</small></span>
+                      <span class="val">{h.min !== undefined ? `${num(h.min)}–` : ''}{num(h.value)}<small> m{z.heightRef === 'nhn' ? ` ${t('above sea level (NHN)')}` : ''}</small></span>
                     </div>
                   {/if}
                   {#if z.buildingMode}
@@ -132,6 +133,7 @@
                     </div>
                   {/if}
                 </div>
+                {#if z.houseTypes}<p class="note">{t(HOUSE_TYPE_LABEL[z.houseTypes])}</p>{/if}
                 <p class="note">
                   {v.origin === 'project' ? (z.confirmed ? t('Values from the project’s plan sheet, checked against the plan.') : t('Values from the project’s plan sheet, not yet checked against the plan.')) : t('Values confirmed by other users for this plan.')}
                 </p>
@@ -315,6 +317,10 @@
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     min-height: 58px;
+  }
+  /* Spanne oder Höhe über NHN: der Wert braucht zwei Spalten */
+  .tile.wide {
+    grid-column: span 2;
   }
   .k {
     font-size: var(--ui-fs-1);
