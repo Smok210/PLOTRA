@@ -6,7 +6,7 @@
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
   import {
-    FACADE_MATS, FACADE_STYLES, PART_SHAPES, RAILINGS, ROOF_MATS, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
+    FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, partMat, resolveDesign, resolveParts, roundWindowParts,
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type SymPart,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
@@ -18,11 +18,6 @@
 
   const ws = getWorkspace();
 
-  const GROUP_LABEL: Record<string, string> = {
-    'window:s': 'Window, narrow', 'window:m': 'Window', 'window:l': 'Window, wide',
-    'french:s': 'French window, narrow', 'french:m': 'French window', 'french:l': 'French window, wide',
-    glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance',
-  };
   const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0] };
 
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));

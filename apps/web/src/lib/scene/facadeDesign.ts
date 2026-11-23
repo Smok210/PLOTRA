@@ -48,6 +48,12 @@ export function groupKey(kind: OpeningKind, width: number): string {
   return `${kind}:${width < 1.0 ? 's' : width < 1.8 ? 'm' : 'l'}`;
 }
 export const kindOfGroup = (g: string): OpeningKind => g.split(':')[0] as OpeningKind;
+/** Name einer Gruppe (Übersetzungsschlüssel) */
+export const GROUP_LABEL: Readonly<Record<string, string>> = {
+  'window:s': 'Window, narrow', 'window:m': 'Window', 'window:l': 'Window, wide',
+  'french:s': 'French window, narrow', 'french:m': 'French window', 'french:l': 'French window, wide',
+  glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance',
+};
 
 export interface FacadeMat { id: string; label: string; color: string; look: 'opaque' | 'glass' | 'clear'; prompt: string }
 /** Materialien: Farbe im 3D und Beschreibung für das KI-Rendering */
