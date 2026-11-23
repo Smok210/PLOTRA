@@ -16,6 +16,8 @@ export interface PlanningRaster {
   rect: { x0: number; y0: number; x1: number; y1: number };
   /** Kartenbild in den Farben des Dienstes (weißer Grund entfernt) als data:-URL – auch im heruntergeladenen SVG gültig */
   href: string;
+  /** Kennung der Ebene im Kartenkatalog (z. B. dd-bplan) – für die Abfrage der Pläne am Klickpunkt */
+  layerId?: string;
   /** Zeichen der Ebene aus dem Kartenkatalog (z. B. rot „in Kraft“, blau „im Verfahren“) */
   legend?: { color: string; label: string }[];
 }
@@ -128,9 +130,11 @@ async function planningRasters(projectId: string, origin: LonLat): Promise<Plann
   const b = demBounds(origin, DEM_HALF);
   const wide = [...lonLatToMercator(b[0], b[1]), ...lonLatToMercator(b[2], b[3])];
   const out: PlanningRaster[] = [];
-  for (const l of layers) {
-    const planning = (l.metadata?.group ?? l.metadata?.category) === 'planning' || /bplan/.test(String(l.layerId ?? ''));
-    if (l.type === 'live' || !l.imageUrl || !Array.isArray(l.bbox) || !planning) continue;
+  const isPlanning = (l: (typeof layers)[number]) => l.type !== 'live' && !!l.imageUrl && Array.isArray(l.bbox) && ((l.metadata?.group ?? l.metadata?.category) === 'planning' || /bplan/.test(String(l.layerId ?? '')));
+  // eingeblendete Planebenen haben Vorrang (wie in der 3D-Ansicht); ist keine eingeblendet, zeigt die Schicht alle vorgeladenen
+  const candidates = layers.filter(isPlanning);
+  const shown = candidates.some((l) => l.isVisible) ? candidates.filter((l) => l.isVisible) : candidates;
+  for (const l of shown) {
     // erst das Bild für das ganze Gebiet vom Server; gelingt das nicht, das gespeicherte Bild der Ebene (kleinerer Ausschnitt)
     let bbox = wide;
     let href = await miscApi
@@ -143,7 +147,7 @@ async function planningRasters(projectId: string, origin: LonLat): Promise<Plann
     }
     const rect = rectFromMercator(bbox, origin);
     if (!href || !rect) continue;
-    out.push({ id: String(l._id ?? l.layerId), name: String(l.layerName ?? l.layerId), attribution: String(l.metadata?.attribution ?? l.layerDataSource ?? ''), rect, href, legend: Array.isArray(l.legendClasses) ? (l.legendClasses as { color: string; label: string }[]).filter((c) => /^#[0-9a-f]{6}$/i.test(String(c?.color)) && typeof c?.label === 'string').slice(0, 4) : [] });
+    out.push({ id: String(l._id ?? l.layerId), name: String(l.layerName ?? l.layerId), attribution: String(l.metadata?.attribution ?? l.layerDataSource ?? ''), rect, href, layerId: String(l.layerId ?? ''), legend: Array.isArray(l.legendClasses) ? (l.legendClasses as { color: string; label: string }[]).filter((c) => /^#[0-9a-f]{6}$/i.test(String(c?.color)) && typeof c?.label === 'string').slice(0, 4) : [] });
   }
   return out;
 }

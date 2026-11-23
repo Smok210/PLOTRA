@@ -323,7 +323,7 @@
     </pattern>
   </defs>
   {#each order as { s, i } (s)}
-    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f)}>
+    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f)} data-sheet={s}>
       <path d={clipD} class="sheet-bg" />
       <g clip-path="url(#{uid}-clip)">
         {#if s === 'planning'}

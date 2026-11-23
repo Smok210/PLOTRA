@@ -9,11 +9,11 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { z } from 'zod';
-import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanRecord, type BplanZone } from './bplanTypes.js';
+import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_HOUSE_TYPES, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanRecord, type BplanZone } from './bplanTypes.js';
 
 /** Kantenlänge einer Kachel bzw. der Übersicht (px) – in dieser Größe liest das Modell Schrift zuverlässig */
 /** Fassung von Auftrag und Ausgabeformat: bei Änderungen erhöhen, dann wird neu gelesen statt aus bplan_reads geliefert */
-export const READ_REVISION = 3;
+export const READ_REVISION = 4;
 export const TILE_PX = 1568;
 /** Auflösung, in der große Blätter gerendert werden (px je Zoll): 6-pt-Schrift bleibt lesbar */
 export const SHEET_DPI = 110;
@@ -132,9 +132,11 @@ const zoneOut = z.object({
   storeysMin: num.describe('Mindestzahl der Vollgeschosse, nur bei range'),
   eavesM: num.describe('Traufhöhe (TH) als Höchstmaß in Metern; bei Spanne der obere Wert'),
   ridgeM: num.describe('Firsthöhe (FH) als Höchstmaß in Metern'),
-  heightM: num.describe('Gebäudehöhe / Oberkante (GH, OK, HbA) als Höchstmaß in Metern'),
+  heightM: num.describe('Gebäudehöhe / Oberkante (GH, OK, HbA) als Höchstmaß in Metern; bei einer Spanne oder mehreren Baufenstern der höchste Wert'),
+  heightMinM: num.describe('kleinste festgesetzte Gebäudehöhe in Metern – nur wenn der Plan eine Spanne nennt (GH 13,5–14,0) oder im Baugebiet je Baufenster verschiedene Höhen festsetzt; sonst null'),
   heightRef: z.enum(BPLAN_HEIGHT_REFS).nullable().describe('Bezug der Höhen: terrain = über Gelände, street = über Straße/Gehweg, nhn = absolute Höhe über NHN/NN/HN, other = anderer Bezugspunkt'),
   buildingMode: z.enum(BPLAN_BUILDING_MODES).nullable().describe('open = offene (o), closed = geschlossene (g), deviating = abweichende (a) Bauweise'),
+  houseTypes: z.enum(BPLAN_HOUSE_TYPES).nullable().describe('Hausform nach § 22 Abs. 2 BauNVO: single = nur Einzelhäuser (E), double = nur Doppelhäuser (D), group = nur Hausgruppen (H), single-double = ED, double-group = DH; null wenn nicht festgesetzt'),
   roof: z.enum(BPLAN_ROOFS).nullable().describe('festgesetzte Dachform: flat FD, gable SD, hip WD, mono PD, mansard MD'),
   roofPitch: z.string().nullable().describe('festgesetzte Dachneigung in Grad, z. B. "40–50"'),
   buildingLines: z.boolean().describe('true, wenn in diesem Baugebiet Baulinien oder Baugrenzen gezeichnet sind'),
@@ -174,6 +176,8 @@ So gehst du vor:
 - Römische Geschosszahlen in arabische umrechnen. Eine Zahl im Kreis ist zwingend. Ein Zusatz wie „+ D“ oder „+ Staffelgeschoss“ gehört in note.
 - Sind in einem Baugebiet Teilflächen mit verschiedenen Geschosszahlen abgegrenzt, ohne eigene Schablone: storeys = die höchste Zahl als Höchstmaß, die Staffelung (z. B. „VI, V und I je Teilfläche“) in note.
 - Höhen als Höchstmaß in Metern. Bei absoluten Höhen (über NHN, NN, HN) heightRef = nhn und den Wert unverändert übernehmen.
+- Nennt der Plan für die Gebäudehöhe eine Spanne oder im selben Baugebiet je Baufenster verschiedene Höhen: heightM = der höchste, heightMinM = der niedrigste Wert. Gilt überall derselbe Wert, bleibt heightMinM null.
+- Ein Dreieck oder Kürzel mit E, D, H, ED oder DH in der Schablone setzt die Hausform fest (houseTypes).
 - Was nicht festgesetzt oder nicht sicher lesbar ist, bleibt null. Rate nicht. Nenne Unsicheres in remarks.
 - Flächen ohne Baugebiet (Verkehr, Grün, Gemeinbedarf ohne Maßfestsetzung) sind keine Einträge.
 - Gib zu jedem Baugebiet mit anchor an, wo seine Fläche in der Planzeichnung liegt: einen Punkt im Inneren der Fläche. Stehen die Schablonen gesammelt am Rand, suche die zugehörige Fläche über die Bezeichnung oder die Nummer im Plan.
@@ -198,6 +202,8 @@ export function zonesFromOutput(out: ReadOutput, idOf: (i: number) => string): B
     const storeys = within(z.storeys, 1, 80, true);
     const kind = storeys === undefined ? undefined : (z.storeysKind ?? 'max');
     const storeysMin = kind === 'range' ? within(z.storeysMin, 1, storeys ?? 80, true) : undefined;
+    const heightM = within(z.heightM, 0, 400);
+    const heightMin = within(z.heightMinM, 0, 400);
     const zone: BplanZone = {
       id: idOf(zones.length),
       name,
@@ -214,9 +220,12 @@ export function zonesFromOutput(out: ReadOutput, idOf: (i: number) => string): B
       storeysMin,
       eavesM: within(z.eavesM, 0, 400),
       ridgeM: within(z.ridgeM, 0, 400),
-      heightM: within(z.heightM, 0, 400),
+      heightM,
+      // nur als echte Spanne unter dem Höchstmaß
+      heightMinM: heightM !== undefined && heightMin !== undefined && heightMin < heightM ? heightMin : undefined,
       heightRef: z.heightRef ?? undefined,
       buildingMode: z.buildingMode ?? undefined,
+      houseTypes: z.houseTypes ?? undefined,
       roof: z.roof ?? undefined,
       roofPitch: text(z.roofPitch, 20),
       buildingLines: z.buildingLines || undefined,

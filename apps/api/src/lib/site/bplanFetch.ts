@@ -970,7 +970,8 @@ const osp = (o: { id: string; city: string; bounds: Bounds; source: string; attr
       pages++;
       const html = await readPage(fetch, link.href, timeoutMs);
       if (!html) continue;
-      pageLinks(html, link.href, ospDownload).forEach((l, i) =>
+      // Verweise ohne Text sind Vorschaubilder (Wiesbaden), keine Unterlagen
+      pageLinks(html, link.href, ospDownload).filter((l) => l.label).forEach((l, i) =>
         out.push({ id: `${o.id}:${pid}:${i}`, name: `${plan.slice(0, 80)} – ${(l.label || 'Planteil').slice(0, 40)}`, plan, part: l.part, date: day(str(p, 'rechtskraft_datum')), kind: 'bplan', source: o.source, attribution: o.attribution, license: o.license, url: l.url }),
       );
     }
