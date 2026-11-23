@@ -24,11 +24,30 @@ export interface BplanPlacement {
 /** Plan, den der Dienst am Grundstück als PDF führt (GET /bplan/:id/plan-documents) */
 export interface PlanDocument {
   id: string;
+  /** Name der Unterlage; fehlt er, gilt die Kennung */
+  name?: string;
+  /** Bezeichnung des Plans, wenn sie von der Kennung abweicht */
+  plan?: string;
+  part?: 'drawing' | 'text';
   date?: string;
   kind: 'bplan' | 'older';
   source: string;
   attribution: string;
   license: string;
+}
+/** Plan an einem Punkt der Karte, mit seinen Unterlagen (GET /bplan/:id/plans-at) */
+export interface PlanBrief {
+  name: string;
+  date?: string;
+  kind: 'bplan' | 'older';
+  /** Plan im Verfahren (Entwurf) */
+  draft: boolean;
+  /** Verfahrensstand im Wortlaut */
+  stage?: string;
+  source: string;
+  attribution: string;
+  license: string;
+  documents: { id: string; name: string; part?: 'drawing' | 'text' }[];
 }
 /** so lange darf das Lesen dauern (viele Bilder, große Blätter) */
 const READ_TIMEOUT = 4 * 60_000;
@@ -154,6 +173,19 @@ class BplanStore {
     try {
       const r = await http.get<{ documents: PlanDocument[] }>(`/bplan/${id}/plan-documents`, scenarioId ? { query: { scenario: scenarioId } } : undefined);
       return r.documents ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Pläne, die die eingeblendeten Planebenen an einem Punkt als Fläche zeigen (Klick in der 3D-Ansicht); leer ohne Treffer */
+  async plansAt(projectId: string, lon: number, lat: number, layerIds: string[]): Promise<PlanBrief[]> {
+    // der Speicher ist nicht in jedem Schritt geöffnet (erst Standort/Auswerten laden den Steckbrief): Projekt vom Aufrufer
+    const id = projectId;
+    if (!id) return [];
+    try {
+      const r = await http.get<{ plans: PlanBrief[]; unavailable?: boolean }>(`/bplan/${id}/plans-at`, { query: { lon: lon.toFixed(6), lat: lat.toFixed(6), layers: layerIds.slice(0, 8).join(',') }, timeout: TIMEOUT.long });
+      return r.plans ?? [];
     } catch {
       return [];
     }

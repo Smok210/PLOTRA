@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expandable } from '../../../lib/actions/expandable';
   // Eine Zeile im Kartenebenen-Panel: Schalter, Name, Gebiet · Quelle, Zustand (lädt / Fehler / Dienst ungeprüft).
   // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf. Keine Vorschaubilder.
   import Icon from '../../../components/ui/Icon.svelte';
@@ -44,8 +45,8 @@
 <li class="lrow" class:on>
   <div class="main">
     <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
-      <span class="name">{name}</span>
-      {#if meta}<span class="meta">{meta}</span>{/if}
+      <span class="name" use:expandable>{name}</span>
+      {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
     </div>
     {#if busy}
       <span class="state" aria-label={t('Loading…')}><Spinner size={13} /></span>

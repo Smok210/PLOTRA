@@ -3540,6 +3540,7 @@
  "{zone}: values not yet confirmed against the plan",
  "Enter the date the request was received in the zoning record to see the deadline.",
  "Open zoning record",
+ "{plan} – enter provisions",
  "Design facade",
  "No building with sections yet. Generate or draw a building first.",
  "Wall",

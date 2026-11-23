@@ -2,7 +2,7 @@
 // Überschwemmungsgebiete nur als WFS an. Der Server holt die Objekte im Projektausschnitt und zeichnet sie selbst zu einem
 // PNG in der gewünschten Größe – in PLOTRA-Farben und gestochen scharf. Im Browser läuft das Bild durch denselben Weg wie ein
 // WMS-Bild (Textur auf dem Gelände). Unterstützt: GeoJSON und GML 2/3 (Polygone, Linien, Punkte; Löcher per even-odd).
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 export interface WfsStyle {
   /** Flächenfarbe (#rrggbb); ohne = keine Füllung */
@@ -30,6 +30,15 @@ export interface WfsSpec {
   style: WfsStyle;
   /** höchstens so viele Objekte (Standard 2000) */
   max?: number;
+  /** ArcGIS-FeatureServer/-MapServer-Ebene statt WFS: `base` ist die Ebene (…/FeatureServer/0), abgefragt wird `query` als GeoJSON (crs EPSG:4326) */
+  arcgis?: boolean;
+  /** ArcGIS: Bedingung der Abfrage (Standard 1=1) */
+  where?: string;
+  /**
+   * Kartendienst (WMS), der nur UTM kennt: `base` ist der WMS, das Bild wird im UTM-Rechteck um den Ausschnitt geholt und
+   * auf den Mercator-Ausschnitt umgerechnet (affin – über wenige Kilometer genau genug). `crs` nennt die Zone.
+   */
+  raster?: { layers: string };
 }
 
 /* ---------------- Koordinaten ---------------- */
@@ -106,6 +115,12 @@ export function wfsBbox(spec: WfsSpec, bbox3857: number[]): string {
 }
 
 export function wfsUrl(spec: WfsSpec, bbox3857: number[]): string {
+  if (spec.arcgis) {
+    const [x0, y0, x1, y1] = bbox3857 as [number, number, number, number];
+    const m = 0.02 * Math.max(x1 - x0, y1 - y0);
+    const q = new URLSearchParams({ where: spec.where ?? '1=1', geometry: `${x0 - m},${y0 - m},${x1 + m},${y1 + m}`, geometryType: 'esriGeometryEnvelope', inSR: '3857', spatialRel: 'esriSpatialRelIntersects', outFields: '', returnGeometry: 'true', outSR: '4326', resultRecordCount: String(spec.max ?? 2000), f: 'geojson' });
+    return `${spec.base}/query?${q.toString()}`;
+  }
   const p = new URLSearchParams({ service: 'WFS', request: 'GetFeature', version: spec.version });
   p.set(spec.version === '2.0.0' ? 'typeNames' : 'typeName', spec.typeNames);
   p.set(spec.version === '2.0.0' ? 'count' : 'maxFeatures', String(spec.max ?? 2000));
@@ -282,9 +297,41 @@ export function renderShapes(shapes: Shape[], style: WfsStyle, bbox3857: number[
   return canvas.toBuffer('image/png');
 }
 
+/** UTM-Rechteck um den Mercator-Ausschnitt und die Abbildung Quellbild → Zielbild (setTransform a, b, c, d, e, f) */
+export function utmWarp(zone: 32 | 33, bbox3857: number[], width: number, height: number): { utm: [number, number, number, number]; sw: number; sh: number; m: [number, number, number, number, number, number] } {
+  const [x0, y0, x1, y1] = bbox3857 as [number, number, number, number];
+  const toUtm = (x: number, y: number) => lonLatToUtm(...mercToLonLat(x, y), zone);
+  const c = [toUtm(x0, y1), toUtm(x1, y1), toUtm(x0, y0), toUtm(x1, y0)];
+  const ux0 = Math.min(...c.map((p) => p[0])), ux1 = Math.max(...c.map((p) => p[0]));
+  const uy0 = Math.min(...c.map((p) => p[1])), uy1 = Math.max(...c.map((p) => p[1]));
+  const sw = Math.min(4096, Math.max(16, Math.round(width)));
+  const sh = Math.min(4096, Math.max(16, Math.round((sw * (uy1 - uy0)) / (ux1 - ux0))));
+  const px = (p: [number, number]): [number, number] => [((p[0] - ux0) / (ux1 - ux0)) * sw, ((uy1 - p[1]) / (uy1 - uy0)) * sh];
+  const s0 = px(c[0]!), s1 = px(c[1]!), s2 = px(c[2]!);
+  // Quelle = s0 + u·dx + v·dy; gesucht ist die Umkehrung
+  const u = [(s1[0] - s0[0]) / width, (s1[1] - s0[1]) / width], v = [(s2[0] - s0[0]) / height, (s2[1] - s0[1]) / height];
+  const det = u[0]! * v[1]! - v[0]! * u[1]!;
+  const a = v[1]! / det, cc = -v[0]! / det, b = -u[1]! / det, d = u[0]! / det;
+  return { utm: [ux0, uy0, ux1, uy1], sw, sh, m: [a, b, cc, d, -(a * s0[0] + cc * s0[1]), -(b * s0[0] + d * s0[1])] };
+}
+
+async function fetchUtmRaster(spec: WfsSpec, bbox3857: number[], width: number, height: number, ua: string, timeoutMs: number): Promise<Buffer | null> {
+  const w = utmWarp(spec.crs === 'EPSG:25833' ? 33 : 32, bbox3857, width, height);
+  const q = new URLSearchParams({ SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', LAYERS: spec.raster!.layers, STYLES: '', SRS: spec.crs, BBOX: w.utm.map((n) => n.toFixed(2)).join(','), WIDTH: String(w.sw), HEIGHT: String(w.sh), FORMAT: 'image/png', TRANSPARENT: 'TRUE' });
+  const r = await fetch(`${spec.base}${spec.base.includes('?') ? '&' : '?'}${q.toString()}`, { headers: { 'User-Agent': ua, Accept: 'image/png' }, signal: AbortSignal.timeout(timeoutMs) });
+  if (!r.ok || !/image\/png/i.test(r.headers.get('content-type') ?? '')) return null;
+  const img = await loadImage(Buffer.from(await r.arrayBuffer()));
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(...w.m);
+  ctx.drawImage(img, 0, 0, w.sw, w.sh);
+  return canvas.toBuffer('image/png');
+}
+
 /** WFS abrufen und zeichnen; null bei Fehler oder ohne Objekte */
 export async function fetchWfsImage(spec: WfsSpec, bbox3857: number[], width: number, height: number, ua: string, timeoutMs = 30_000): Promise<Buffer | null> {
   try {
+    if (spec.raster) return await fetchUtmRaster(spec, bbox3857, width, height, ua, timeoutMs);
     const r = await fetch(wfsUrl(spec, bbox3857), { headers: { 'User-Agent': ua, Accept: 'application/json, application/geo+json, text/xml;q=0.9, */*;q=0.5' }, signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return null;
     const shapes = parseWfs(spec, await r.text());

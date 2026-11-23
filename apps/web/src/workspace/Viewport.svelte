@@ -44,6 +44,8 @@
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
+  import PlanBriefCard from './PlanBriefCard.svelte';
+  import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
   import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
@@ -1434,6 +1436,8 @@
           ws.update(d.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
         }
       }
+      // Antippen einer schon gewählten Planzeichnung (ohne Bewegung): Steckbrief der Planfläche darunter
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5 && ws.selected && isImageOverlay(ws.selected)) showPlanBrief(e, true);
       down = null;
       return;
     }
@@ -1473,12 +1477,33 @@
         ws.contextBuildings.select(c && contextEditable ? Number(c.id) : null);
         // legacy read-only panel only for buildings without stored context (no editing possible)
         onContextSelect?.(contextEditable ? null : c);
+        // Steckbrief des Bebauungsplans, wenn der Klick eine Fläche der eingeblendeten Planebene trifft (Dok. 75 §22)
+        showPlanBrief(e, !tree && !c);
       } else {
+        // eine eigene Planzeichnung liegt flach unter der Planebene: der Klick wählt sie und trifft zugleich die Planfläche
+        showPlanBrief(e, !!ws.selected && isImageOverlay(ws.selected));
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
         onContextSelect?.(null);
       }
     }
+  }
+
+  /** Steckbrief am Klickpunkt: nur bei eingeblendeter Planebene; er klappt auf, wenn der Klick eine ihrer Planflächen trifft */
+  function showPlanBrief(e: PointerEvent, free: boolean) {
+    const layers = free ? planLayersShown() : [];
+    const ground = layers.length && view ? view.groundPoint(e.clientX, e.clientY) : null;
+    planBrief.close();
+    if (!ground) return;
+    const [lon, lat] = localToLonLat(ground, ws.referencePoint);
+    if (ws.projectId) void planBrief.show(ws.projectId, e.clientX, e.clientY, lon, lat, layers);
+  }
+
+  /** sichtbar eingeblendete Kartenebenen der Gruppe „Planung“ (Katalogkennungen) */
+  function planLayersShown(): string[] {
+    const layers = ws.sceneLayers;
+    // die Gruppe steht nicht bei jeder gespeicherten Ebene dabei: Planebenen zusätzlich an der Kennung erkennen
+    return layers ? layers.imported.filter((l) => (l.group === 'planning' || /bplan/.test(l.layerId)) && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
@@ -1572,6 +1597,7 @@
 {#if ws.showGoogle3d && ws.google3dNote}
   <div class="google-attr" class:err={ws.google3dNote.startsWith('Google 3D')}>{ws.google3dNote.startsWith('Google') ? t(ws.google3dNote) : `Google · ${ws.google3dNote}`}</div>
 {/if}
+<PlanBriefCard />
 {#if editLabel}
   <div class="edit-label" style:left="{editLabel.x + 16}px" style:top="{editLabel.y - 10}px">{editLabel.text}</div>
 {/if}

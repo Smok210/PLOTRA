@@ -26,6 +26,9 @@ export const SITE_REVISION = 4;
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };
 let depsOverride: SiteDeps | undefined;
 
+/** Zugriff auf die Dienste (in Tests die eingespielten Antworten) */
+export const siteDeps = (): SiteDeps => depsOverride ?? DEFAULT_DEPS;
+
 /** Nur für Tests: eingespielte Antworten statt Live-Dienste */
 export function setSiteDepsOverride(d: SiteDeps | undefined): void {
   depsOverride = d;
@@ -137,7 +140,7 @@ export async function computeSiteAnalysis(
         console.warn(`[api] site analysis part ${part} failed:`, (reason as Error)?.message);
       },
     );
-  const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, at, context, { plot: plot?.plot, planFile: localPlanFile(ctx) }))]);
+  const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, plot?.origin ?? at, context, { plot: plot?.plot, planFile: localPlanFile(ctx) }))]);
   const slow = settle('accessibility', accessibilityAt(deps, at, localOsmFile(ctx), accessPlot(plot)));
   await fast;
   if (!got.accessibility && onPartial) onPartial(assemble(at, got));
@@ -145,6 +148,7 @@ export async function computeSiteAnalysis(
   const out = assemble(at, got);
   // Luftlinien beziehen sich auf dieses Grundstück (nur, wenn die Erreichbarkeit aus diesem Lauf stammt)
   if (plot && out.accessibility) out.plotHash = plot.hash;
+  if (out.planning) out.planningPlot = plot?.hash ?? '';
   return out;
 }
 
@@ -160,6 +164,10 @@ function mergePrevious(a: SiteAnalysis, prev: SiteAnalysis | null): SiteAnalysis
       if (part === 'accessibility') {
         if (prev.plotHash) out.plotHash = prev.plotHash;
         else delete out.plotHash;
+      }
+      if (part === 'planning') {
+        if (prev.planningPlot !== undefined) out.planningPlot = prev.planningPlot;
+        else delete out.planningPlot;
       }
     }
   }
@@ -179,6 +187,39 @@ function hasContextBuildings(ctx: Ctx, projectId: string): boolean {
   return (r?.n ?? 0) > 2;
 }
 
+/**
+ * Die Planung wurde für ein anderes Grundstück abgefragt (oder vor dem Zeichnen des Grundstücks am Projektmittelpunkt):
+ * Bebauungspläne, die nur das Grundstück erfassen, fehlten dann dauerhaft (Staging 22.11.2026, Dresden Nicolaistraße).
+ */
+export function planningStale(ctx: Ctx, projectId: string, a: SiteAnalysis | null, scenarioId?: string | null): boolean {
+  if (!a?.planning) return false;
+  const plot = resolvePlot(ctx, projectId, scenarioId);
+  return !!plot && a.planningPlot !== plot.hash;
+}
+
+/** nur die Planung neu abfragen (Grundstück geändert); die übrigen Teile bleiben. Läuft wie ein Lauf: gemeldet über `siteAnalysisUpdated` */
+function startPlanningRefresh(ctx: Ctx, projectId: string, at: LonLat, p: ProjectSiteRow, scenarioId: string | null, deps: SiteDeps = depsOverride ?? DEFAULT_DEPS): Promise<SiteAnalysis | null> {
+  const plot = resolvePlot(ctx, projectId, scenarioId);
+  const job = planningAt(deps, ctx.cfg, plot?.origin ?? at, fromJson<unknown[]>(p.context_buildings, []), { plot: plot?.plot, planFile: localPlanFile(ctx) })
+    .then((planning) => {
+      const cur = cachedSiteAnalysis(ctx, projectId, scenarioId);
+      if (!cur) return null;
+      const next: SiteAnalysis = { ...cur, planning, planningPlot: plot?.hash ?? '', failed: cur.failed.filter((f) => f !== 'planning') };
+      store(ctx, projectId, at, next);
+      return next;
+    })
+    .catch((e) => {
+      console.warn('[api] planning refresh failed', (e as Error).message);
+      return null;
+    })
+    .finally(() => {
+      jobs.delete(projectId);
+      ctx.rt.toProject(projectId, 'siteAnalysisUpdated', projectId);
+    });
+  jobs.set(projectId, job);
+  return job;
+}
+
 /** nach einem Teilausfall frühestens so viel später automatisch neu versuchen (ms) – keine Dauerschleife gegen die Dienste */
 export const RETRY_FAILED_AFTER_MS = 10 * 60 * 1000;
 
@@ -195,7 +236,12 @@ export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, sc
     const cached = cachedSiteAnalysis(ctx, projectId, scenarioId);
     // ohne Gebäudedaten eingeordnet (Projekt war gerade angelegt): neu rechnen, sobald die Umgebungsgebäude da sind
     const stale = !!cached?.planning?.hint.noBuildingData && hasContextBuildings(ctx, projectId);
-    if (cached && !stale && !cached.failed.length && !cached.pending?.length) return Promise.resolve(cached);
+    if (cached && !stale && !cached.failed.length && !cached.pending?.length) {
+      if (!planningStale(ctx, projectId, cached, scenarioId)) return Promise.resolve(cached);
+      const row = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
+      const point = row && sitePoint(row);
+      if (row && point) return startPlanningRefresh(ctx, projectId, point, row, scenarioId);
+    }
   }
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);

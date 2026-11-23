@@ -6,7 +6,7 @@
 import { loadDem } from '../scene/terrain';
 import { miscApi } from '../api/endpoints';
 import type { LonLat } from './siteAnalysis.svelte';
-import { demBounds, demContours, rasterToMask, rectFromMercator, type TerrainContours } from './siteMapTerrain';
+import { demBounds, demContours, lonLatToMercator, rasterToMask, rectFromMercator, type TerrainContours } from './siteMapTerrain';
 
 export interface PlanningRaster {
   id: string;
@@ -14,8 +14,10 @@ export interface PlanningRaster {
   attribution: string;
   /** Rechteck in lokalen Metern */
   rect: { x0: number; y0: number; x1: number; y1: number };
-  /** Maske (weiß, Deckkraft wie im Kartenbild) als data:-URL – auch im heruntergeladenen SVG gültig */
+  /** Kartenbild in den Farben des Dienstes (weißer Grund entfernt) als data:-URL – auch im heruntergeladenen SVG gültig */
   href: string;
+  /** Zeichen der Ebene aus dem Kartenkatalog (z. B. rot „in Kraft“, blau „im Verfahren“) */
+  legend?: { color: string; label: string }[];
 }
 
 /** halbe Kantenlänge des Höhenmodells (m): deckt die 10-Minuten-Fläche zu Fuß (≈ 800–1000 m) mit Rand */
@@ -122,23 +124,39 @@ class SiteMapContext {
 
 async function planningRasters(projectId: string, origin: LonLat): Promise<PlanningRaster[]> {
   const layers = await miscApi.projectLayers(projectId);
+  // das ganze Gebiet des Plans (wie das Höhenmodell), nicht nur der Ausschnitt der 3D-Szene
+  const b = demBounds(origin, DEM_HALF);
+  const wide = [...lonLatToMercator(b[0], b[1]), ...lonLatToMercator(b[2], b[3])];
   const out: PlanningRaster[] = [];
   for (const l of layers) {
-    if (l.type === 'live' || !l.imageUrl || !Array.isArray(l.bbox) || (l.metadata?.group ?? l.metadata?.category) !== 'planning') continue;
-    const rect = rectFromMercator(l.bbox as number[], origin);
-    if (!rect) continue;
-    const href = await maskOf(String(l.imageUrl)).catch(() => null);
-    if (!href) continue;
-    out.push({ id: String(l._id ?? l.layerId), name: String(l.layerName ?? l.layerId), attribution: String(l.metadata?.attribution ?? l.layerDataSource ?? ''), rect, href });
+    const planning = (l.metadata?.group ?? l.metadata?.category) === 'planning' || /bplan/.test(String(l.layerId ?? ''));
+    if (l.type === 'live' || !l.imageUrl || !Array.isArray(l.bbox) || !planning) continue;
+    // erst das Bild für das ganze Gebiet vom Server; gelingt das nicht, das gespeicherte Bild der Ebene (kleinerer Ausschnitt)
+    let bbox = wide;
+    let href = await miscApi
+      .layerArea(String(l._id), wide)
+      .then((blob) => maskOfBlob(blob))
+      .catch(() => null);
+    if (!href) {
+      bbox = l.bbox as number[];
+      href = await maskOf(String(l.imageUrl)).catch(() => null);
+    }
+    const rect = rectFromMercator(bbox, origin);
+    if (!href || !rect) continue;
+    out.push({ id: String(l._id ?? l.layerId), name: String(l.layerName ?? l.layerId), attribution: String(l.metadata?.attribution ?? l.layerDataSource ?? ''), rect, href, legend: Array.isArray(l.legendClasses) ? (l.legendClasses as { color: string; label: string }[]).filter((c) => /^#[0-9a-f]{6}$/i.test(String(c?.color)) && typeof c?.label === 'string').slice(0, 4) : [] });
   }
   return out;
 }
 
-/** Kartenbild → verkleinerte weiße Maske als PNG-data:-URL; null, wenn das Bild hier nichts zeigt */
+/** Kartenbild → verkleinertes Bild ohne weißen Grund als PNG-data:-URL; null, wenn das Bild hier nichts zeigt */
 async function maskOf(url: string): Promise<string | null> {
   const r = await fetch(url, { credentials: 'include' });
   if (!r.ok) return null;
-  const bmp = await createImageBitmap(await r.blob());
+  return maskOfBlob(await r.blob());
+}
+
+async function maskOfBlob(blob: Blob): Promise<string | null> {
+  const bmp = await createImageBitmap(blob);
   const s = Math.min(1, MASK_MAX / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * s));
   const h = Math.max(1, Math.round(bmp.height * s));
@@ -151,7 +169,8 @@ async function maskOf(url: string): Promise<string | null> {
   bmp.close?.();
   const img = ctx.getImageData(0, 0, w, h);
   // weniger als 0,2 % gedeckt: an diesem Ort keine Festsetzung (nur Kantenrauschen oder Beschriftungsreste)
-  if (rasterToMask(img.data) < 0.002) return null;
+  // Farben des Dienstes bleiben (23.11.2026): der Plan soll in der Schicht so aussehen wie die Ebene in der 3D-Ansicht
+  if (rasterToMask(img.data, 24, true) < 0.002) return null;
   ctx.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
 }

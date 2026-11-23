@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expandable } from '../../lib/actions/expandable';
   // Standort-Tool (Dok. 59): rechte Spalte – Reiter „Ansicht“ (Kennzahlen der gewählten Ansicht, gewähltes Ziel) und
   // „Steckbrief“ (bisheriges Standort-Panel: Bodenrichtwert, Bevölkerung, Planungsgrundlagen, Quellen) und „Eignung“
   // (Eignungsprofil, Dok. 60: Teilnoten je Nutzungsprofil, SuitabilityPanel).
@@ -145,6 +146,8 @@
       .join(', ');
   });
   const planning = $derived(siteAnalysis.analysis?.planning);
+  /** Bebauungsplan, den der Dienst am Grundstück nennt (in Kraft oder im Verfahren) */
+  const planHit = $derived(planning?.hits.find((h) => !!h.status));
 
   /* ---------------- Im Umkreis (Luftlinie), aufklappbar in der Erreichbarkeit ---------------- */
   /** zugeklappt beim Öffnen des Schritts */
@@ -309,30 +312,30 @@
         <ul class="rows static">
           <li class="row" style:--c="var(--v-500)">
             <i class="dot" aria-hidden="true"></i>
-            <span class="nm">{t('Planning law')}<small>{planning ? (planning.hits[0]?.label ?? planning.hint.reason) : siteAnalysis.status === 'ready' ? t('no data') : t('loading…')}</small></span>
+            <span class="nm">{t('Planning law')}<small use:expandable>{planning ? (planning.hits[0]?.label ?? planning.hint.reason) : siteAnalysis.status === 'ready' ? t('no data') : t('loading…')}</small></span>
             <span class="v hk-num">{planning && planning.hint.paragraph !== 'unknown' ? `§ ${planning.hint.paragraph}` : '–'}</span>
           </li>
           <!-- Bebauungsplan-Steckbrief (Dok. 75 §3): Festsetzungen ansehen bzw. erfassen -->
           <li>
             <button type="button" class="row" style:--c="var(--v-500)" onclick={() => (bplan.dialogOpen = true)}>
               <i class="dot" aria-hidden="true"></i>
-              <span class="nm">{t('Zoning plan')}<small>{bplan.activeZone ? bplanLine : planning?.hint.paragraph === '30' ? t('enter provisions') : t('none entered')}</small></span>
+              <span class="nm">{t('Zoning plan')}<small>{bplan.activeZone ? bplanLine : planHit ? t('{plan} – enter provisions', { plan: planHit.label }) : planning?.hint.paragraph === '30' ? t('enter provisions') : t('none entered')}</small></span>
               <span class="v"><Icon name={bplan.activeZone ? 'pencil' : 'plus'} size={14} /></span>
             </button>
           </li>
           <li class="row" style:--c="var(--tinte)">
             <i class="dot" aria-hidden="true"></i>
-            <span class="nm">{t('Uses nearby')}<small>{useText || t('no buildings')}</small></span>
+            <span class="nm">{t('Uses nearby')}<small use:expandable>{useText || t('no buildings')}</small></span>
             <span class="v hk-num">500 m</span>
           </li>
           <li class="row" style:--c="var(--g-700)">
             <i class="dot" aria-hidden="true"></i>
-            <span class="nm">{t('Green share')}<small>{t('Parks, woods, allotments within 500 m')}</small></span>
+            <span class="nm">{t('Green share')}<small use:expandable>{t('Parks, woods, allotments within 500 m')}</small></span>
             <span class="v hk-num">{pct(map.layers.greenShare500)}</span>
           </li>
           <li class="row" style:--c="var(--g-600)">
             <i class="dot" aria-hidden="true"></i>
-            <span class="nm">{t('Terrain')}<small>{terrainRange !== undefined ? t('Height difference in the plan area') : t('no terrain model')}</small></span>
+            <span class="nm">{t('Terrain')}<small use:expandable>{terrainRange !== undefined ? t('Height difference in the plan area') : t('no terrain model')}</small></span>
             <span class="v hk-num">{terrainRange !== undefined ? `${formatNumber(terrainRange, 1)} m` : '–'}</span>
           </li>
         </ul>

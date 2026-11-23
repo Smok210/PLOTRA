@@ -13,7 +13,7 @@
  *
  * Stufe 2: `read` lässt Claude die Unterlagen lesen (lib/site/bplanRead.ts) und gibt Baugebiete als Vorschlag zurück – gespeichert
  * wird erst mit PUT, bestätigt erst vom Nutzer. Dieselben Unterlagen werden nur einmal gelesen (Tabelle bplan_reads).
- * `plan-documents` / `fetch-plan` holen den Plan vom Amt, wo der Dienst ihn als PDF führt (lib/site/bplanFetch.ts, Hamburg);
+ * `plan-documents` / `fetch-plan` holen den Plan vom Amt, wo ein Dienst ihn als PDF führt (lib/site/bplanFetch.ts: Hamburg, DiPlanPortal/München);
  * gesendet wird nur die Koordinate des Grundstücks.
  */
 import crypto from 'node:crypto';
@@ -29,6 +29,9 @@ import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
+import { bplanAreasAt } from '../lib/site/planning.js';
+import { siteDeps, sitePoint } from '../lib/site/index.js';
+import type { PlanningHit } from '../lib/site/types.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
 import { detectWindows, type BuildingWindow } from '../lib/site/bplanWindows.js';
@@ -129,6 +132,11 @@ const READ_MAX_BYTES = 60 * 1024 * 1024;
 type Reader = (files: ReadFile[], idOf: (i: number) => string) => Promise<BplanReadResult>;
 type PlanSource = { documents(at: [number, number]): Promise<PlanDocument[]>; download(url: string): Promise<Buffer> };
 let readerOverride: Reader | undefined;
+let planAreasOverride: ((at: [number, number], layerIds: string[]) => Promise<PlanningHit[]>) | undefined;
+/** Nur für Tests: Flächen der Planebenen statt Live-Dienste */
+export function setBplanPlanAreasOverride(fn: typeof planAreasOverride): void {
+  planAreasOverride = fn;
+}
 let planSourceOverride: PlanSource | undefined;
 let placeDepsOverride: PlaceDeps | undefined;
 let planKeyOverride: ((projectId: string) => { key: string; label: string } | null) | undefined;
@@ -355,6 +363,28 @@ export function bplanRouter(ctx: Ctx): Router {
     }
   });
 
+  // Steckbrief am Klickpunkt der 3D-Ansicht (Dok. 75 §21/§22): nur Pläne, die eine eingeblendete Planebene an dieser Stelle als
+  // Fläche zeigt. Der Browser nennt die sichtbaren Ebenen; ohne Treffer in einer davon bleibt die Antwort leer. Unterlagen
+  // der Abrufdienste kommen dazu, wenn sie zu einem dieser Pläne gehören. Nur im Umkreis des Projekts (5 km).
+  r.get('/bplan/:projectId/plans-at', async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const q = z.object({ lon: z.coerce.number().min(5).max(16), lat: z.coerce.number().min(47).max(56), layers: z.string().regex(/^[\w-]{1,48}(,[\w-]{1,48}){0,7}$/) }).safeParse(req.query);
+    if (!q.success) throw new HttpError(400, 'lon, lat and layers are required.');
+    const src = planSource();
+    // Bezugspunkt: das Grundstück, ohne gewähltes Flurstück die Mitte des Geländes – die Planebene ist auch dann anklickbar
+    const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
+    const near = resolvePlot(ctx, projectId, scenarioOf(req.query.scenario))?.origin ?? (row ? sitePoint(row) : null);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!src || !near) return void res.json({ plans: [] });
+    const at: [number, number] = [q.data.lon, q.data.lat];
+    const km = Math.hypot((at[0] - near[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (at[1] - near[1]) * 110.57);
+    if (km > 5) throw new HttpError(400, 'The point lies too far from the project.');
+    const areas = await (planAreasOverride ?? ((p, ids) => bplanAreasAt(siteDeps(), ctx.cfg, p, ids)))(at, q.data.layers.split(','));
+    const docs = await src.documents(at).catch(() => [] as PlanDocument[]);
+    res.json({ plans: clickBriefs(areas, planBriefs(docs)) });
+  });
+
   r.post('/bplan/:projectId/fetch-plan', async (req, res) => {
     const { user } = authOf(req);
     const projectId = req.params.projectId as string;
@@ -389,9 +419,10 @@ export function bplanRouter(ctx: Ctx): Router {
     fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
     fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), data);
     pages.forEach((png, i) => fs.writeFileSync(path.join(ctx.cfg.filesDir, dir, `page-${i + 1}.png`), png));
-    const name = `${doc.id}.pdf`;
+    // Dateiname aus dem Namen der Unterlage, ohne Zeichen, die in Pfaden oder Kopfzeilen stören
+    const name = `${(doc.name ?? doc.id).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Plan'}.pdf`;
     ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(fileId, projectId, user.id, name, 'application/pdf', data.length, rel, nowIso());
-    res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
+    res.json({ file: resolveFile(projectId, { fileId, name }), document: { id: doc.id, name: doc.name, plan: doc.plan, part: doc.part, date: doc.date, source: doc.source, attribution: doc.attribution, license: doc.license } });
   });
 
   /* ---------------- Stufe 4: Baufenster aus der Planzeichnung ---------------- */
@@ -428,4 +459,71 @@ export function bplanRouter(ctx: Ctx): Router {
   });
 
   return r;
+}
+
+export interface PlanBrief {
+  name: string;
+  date?: string;
+  kind: PlanDocument['kind'];
+  /** Plan im Verfahren (Entwurf), noch nicht in Kraft */
+  draft: boolean;
+  /** Verfahrensstand im Wortlaut, wenn der Dienst ihn nennt */
+  stage?: string;
+  source: string;
+  attribution: string;
+  license: string;
+  documents: { id: string; name: string; part?: PlanDocument['part'] }[];
+}
+
+const plainName = (v: string): string => v.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '');
+const planNumbers = (v: string): string[] => [...v.toLowerCase().matchAll(/\d+(?:[.,]\d+)?(?:\s?[a-z]\b)?/g)].map((m) => m[0].replace(/\s/g, '').replace(',', '.'));
+/** Bezeichnen zwei Namen denselben Plan? Gemeinsame Nummer (mindestens drei Zeichen) oder ein Name enthält den anderen. */
+export function samePlanName(a: string, b: string): boolean {
+  const pa = plainName(a);
+  const pb = plainName(b);
+  if (pa.length >= 4 && pb.length >= 4 && (pa.includes(pb) || pb.includes(pa))) return true;
+  const nb = new Set(planNumbers(b).filter((n) => n.length >= 3));
+  return planNumbers(a).some((n) => nb.has(n));
+}
+
+/** Je Fläche der Planebene ein Steckbrief; Unterlagen nur, wenn ein Abrufdienst denselben Plan führt */
+export function areaBriefs(areas: PlanningHit[], withDocs: PlanBrief[]): PlanBrief[] {
+  const out: PlanBrief[] = [];
+  for (const a of areas) {
+    if (out.some((b) => samePlanName(b.name, a.label))) continue;
+    const detail = (k: RegExp) => a.details.find((d) => k.test(d.key))?.value;
+    const docs = withDocs.find((b) => samePlanName(b.name, a.label));
+    const draft = a.status ? a.status === 'in-progress' : /verfahren|aufstellung|entwurf|auslegung/i.test(`${a.sublayer ?? ''} ${detail(/stand|status/i) ?? ''}`);
+    const stage = detail(/^stand$/i);
+    out.push({ name: a.label, date: docs?.date ?? detail(/in kraft seit|rechtskr|festsetz|datum/i)?.match(/\d{2}\.\d{2}\.\d{4}/)?.[0], kind: docs?.kind ?? 'bplan', draft, ...(draft && stage && !/^im verfahren$/i.test(stage) ? { stage } : {}), source: docs?.source ?? a.layerName, attribution: docs?.attribution ?? '', license: docs?.license ?? '', documents: draft ? [] : (docs?.documents ?? []) });
+  }
+  return out;
+}
+
+/**
+ * Steckbriefe am Klickpunkt. Führt ein Abrufdienst hier Pläne mit Unterlagen, sind sie maßgeblich (verlässliche Namen); die
+ * Flächen der Kartenebene ergänzen nur Pläne im Verfahren. Ohne Abrufdienst zählen allein die Flächen der Ebene.
+ */
+export function clickBriefs(areas: PlanningHit[], withDocs: PlanBrief[]): PlanBrief[] {
+  if (!withDocs.length) return areaBriefs(areas, []);
+  const extra = areaBriefs(areas, withDocs).filter((b) => b.draft && !withDocs.some((d) => samePlanName(d.name, b.name)));
+  return [...withDocs, ...extra];
+}
+
+/** Unterlagen je Plan zusammenfassen (Reihenfolge der Dienste bleibt: Pläne in Kraft zuerst, jüngste vorn) */
+export function planBriefs(docs: PlanDocument[]): PlanBrief[] {
+  const out = new Map<string, PlanBrief>();
+  for (const d of docs) {
+    const full = d.plan ?? d.name ?? d.id;
+    // „… (3093, im Verfahren: Öffentliche Auslegung)“ → Name mit Nummer, der Stand eigens
+    const stage = /,\s*im Verfahren:\s*([^)]*)\)/i.exec(full)?.[1]?.trim();
+    const name = full.replace(/,\s*im Verfahren:[^)]*\)/i, ')');
+    let brief = out.get(name);
+    if (!brief) {
+      brief = { name, date: d.date, kind: d.kind, draft: /im Verfahren/i.test(full), ...(stage ? { stage } : {}), source: d.source, attribution: d.attribution, license: d.license, documents: [] };
+      out.set(name, brief);
+    }
+    brief.documents.push({ id: d.id, name: d.name ?? d.id, part: d.part });
+  }
+  return [...out.values()];
 }

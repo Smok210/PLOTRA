@@ -11,7 +11,7 @@ import type { AppConfig } from '../../config.js';
 import { getFeatureInfoAny, wmsPartsOf, type InfoFeature } from './featureInfo.js';
 import { haversine } from './geo.js';
 import { planFeaturesAround } from './planDb.js';
-import { bplansAt } from './bplanSources.js';
+import { BPLAN_SOURCES, bplansAt } from './bplanSources.js';
 import type { LonLat, Planning, PlanningHit, SiteDeps } from './types.js';
 
 /** Umweltebenen, die für die Bebaubarkeit rechtlich zählen (die übrigen Umweltdaten stehen in Dok. 49) */
@@ -133,12 +133,31 @@ export function planningHint(hits: PlanningHit[], noBplanData: boolean, building
   if (fixed) return { paragraph: '30', reason: `Im Geltungsbereich eines Bebauungsplans in Kraft (${fixed.label}).` };
   const part = bplan.find((h) => bplanFixed(h));
   const pending = bplan.find((h) => !bplanFixed(h));
-  const pre = (part ? ` Ein Bebauungsplan in Kraft erfasst einen Teil des Grundstücks (${part.label}).` : '') + (pending ? ` Ein Bebauungsplan im Verfahren berührt das Grundstück${pending.status ? ` (${pending.label})` : ''} (§ 33 BauGB möglich).` : '');
-  const basis = coverage === 'complete' ? 'Kein Bebauungsplan in Kraft am Grundstück.' : coverage === 'partial' ? 'Kein Bebauungsplan in den erfassten Plänen gefunden (nicht vollständig).' : 'Bebauungspläne sind hier nicht abrufbar.';
+  const pre = part ? ` Ein Bebauungsplan in Kraft erfasst einen Teil des Grundstücks (${part.label}).` : '';
+  // ein Plan im Verfahren steht vorn: er ist für das Grundstück die wichtigste Auskunft (vorher am Ende des Satzes, in der Spalte abgeschnitten)
+  const lead = pending ? `Bebauungsplan im Verfahren ${pending.share === 'part' ? 'auf einem Teil des Grundstücks' : 'am Grundstück'}${pending.status ? `: ${pending.label}` : ''} (§ 33 BauGB möglich). ` : '';
+  const basis0 = coverage === 'complete' ? 'Kein Bebauungsplan in Kraft am Grundstück.' : coverage === 'partial' ? 'Kein Bebauungsplan in den erfassten Plänen gefunden (nicht vollständig).' : 'Bebauungspläne sind hier nicht abrufbar.';
+  const basis = lead + (pending && coverage === 'complete' ? 'Noch kein Bebauungsplan in Kraft.' : basis0);
   if (buildings100 === null) return { paragraph: 'unknown', reason: `${basis} Die Bebauung der Umgebung liegt noch nicht vor.${pre}`, noBuildingData: true };
   if (buildings100 >= 8) return { paragraph: '34', reason: `${basis} ${buildings100} Gebäude im Umkreis von 100 m – vermutlich Innenbereich.${pre}` };
   if (buildings100 <= 2) return { paragraph: '35', reason: `${basis} Nur ${buildings100} Gebäude im Umkreis von 100 m – möglicherweise Außenbereich.${pre}` };
   return { paragraph: 'unknown', reason: `${basis} ${buildings100} Gebäude im Umkreis von 100 m – Innen- oder Außenbereich ist so nicht zu entscheiden.${pre}` };
+}
+
+/**
+ * Flächen von Bebauungsplänen am Punkt, nur aus den genannten Kartenebenen (Klick auf eine eingeblendete Ebene, Dok. 75 §22).
+ * Ebenen der Stadt- und Landesdienste (bplanSources) werden mit ihrer Lesefunktion gelesen, die übrigen Planebenen des
+ * Katalogs über die allgemeine Punktabfrage. Leere Liste: an dieser Stelle zeigt keine der Ebenen einen Plan.
+ */
+export async function bplanAreasAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, layerIds: string[]): Promise<PlanningHit[]> {
+  const wanted = new Set(layerIds);
+  const own = new Set(BPLAN_SOURCES.map((s) => s.id));
+  const others = layersAt(cfg, at[0], at[1]).filter((l) => wanted.has(l.layerId) && !own.has(l.layerId) && !l.isLive && l.metadata.group === 'planning' && /bplan/.test(l.layerId));
+  const [fromSources, fromCatalog] = await Promise.all([
+    layerIds.some((id) => own.has(id)) ? bplansAt(deps, at).then((r) => r.hits.filter((h) => wanted.has(h.layerId))) : Promise.resolve([] as PlanningHit[]),
+    Promise.all(others.map(async (l) => ((await query(deps, l, at)) ?? []).slice(0, 4).map((f) => hitOf(l, f)))),
+  ]);
+  return [...fromSources, ...fromCatalog.flat()];
 }
 
 export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, context: unknown[], opts: { plot?: LonLat[]; planFile?: string } = {}): Promise<Planning> {

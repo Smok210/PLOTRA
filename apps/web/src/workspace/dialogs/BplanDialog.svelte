@@ -60,6 +60,8 @@
   /** Fundstelle je gelesenem Baugebiet (nur in diesem Dialog, nicht gespeichert) */
   let evidence = $state<Record<string, string>>({});
   let documents = $state<PlanDocument[]>([]);
+  /** die Dienste sind gefragt worden (erst dann steht fest, dass es nichts zu holen gibt) */
+  let documentsChecked = $state(false);
   let fetching = $state<string | null>(null);
 
   /** Plan laut Dienst am Grundstück (Standortanalyse): füllt Name, Stand und Datum vor */
@@ -92,8 +94,13 @@
       windows = d.windows ?? [];
       found = null;
       documents = [];
+      documentsChecked = false;
       // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
-      if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => bplan.dialogOpen && (documents = d));
+      if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => {
+          if (!bplan.dialogOpen) return;
+          documents = d;
+          documentsChecked = true;
+        });
     }
     wasOpen = open;
   });
@@ -129,8 +136,9 @@
     }
   }
 
-  /** vom Amt geholte Pläne erscheinen unter ihrer Kennung („Niendorf17.pdf“) */
-  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.id}.pdf`)));
+  /** vom Amt geholte Pläne erscheinen unter ihrem Namen („Niendorf17.pdf“); in dieser Sitzung geholte merkt sich `fetched` */
+  let fetched = $state<Record<string, string>>({});
+  const offered = $derived(documents.filter((d) => !files.some((f) => f.name === `${d.name ?? d.id}.pdf` || f.fileId === fetched[d.id])));
   async function fetchPlan(d: PlanDocument) {
     if (files.length >= BPLAN_LIMITS.files) return;
     fetching = d.id;
@@ -138,7 +146,8 @@
       const f = await bplan.fetchPlan(d.id, ws.evaluationId || null);
       if (f) {
         files.push(f);
-        if (!planName.trim()) planName = d.id;
+        fetched[d.id] = f.fileId;
+        if (!planName.trim()) planName = d.plan ?? d.id;
         if (!date.trim() && d.date) date = d.date;
       }
     } finally {
@@ -387,11 +396,14 @@
         <ul class="offer">
           {#each offered as d (d.id)}
             <li>
-              <span class="fname">{d.id}<small>{d.kind === 'older' ? t('older plan') : t('Zoning plan')}{#if d.date} · {d.date}{/if} · {d.attribution}</small></span>
+              <span class="fname">{d.name ?? d.id}<small>{d.kind === 'older' ? t('older plan') : t('Zoning plan')}{#if d.date} · {d.date}{/if} · {d.attribution}</small></span>
               <Button size="small" variant="secondary" icon="download" loading={fetching === d.id} disabled={!!fetching || files.length >= BPLAN_LIMITS.files} onclick={() => fetchPlan(d)}>{t('Fetch plan')}</Button>
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if !ro && documentsChecked && !documents.length && !files.length}
+        <p class="note manual"><Icon name="upload" size={14} /> {t('No service offers the plan for this plot for direct retrieval. Please download it from the municipality and upload it here.')}</p>
       {/if}
       {#if !ro && files.length}
         <div class="read">
@@ -938,5 +950,14 @@
     .four {
       grid-template-columns: 1fr 1fr;
     }
+  }
+  .note.manual {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    padding: 8px 10px;
+    border-radius: var(--r-kasten);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
   }
 </style>
