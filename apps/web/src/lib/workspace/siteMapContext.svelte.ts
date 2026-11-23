@@ -14,7 +14,7 @@ export interface PlanningRaster {
   attribution: string;
   /** Rechteck in lokalen Metern */
   rect: { x0: number; y0: number; x1: number; y1: number };
-  /** Maske (weiß, Deckkraft wie im Kartenbild) als data:-URL – auch im heruntergeladenen SVG gültig */
+  /** Kartenbild in den Farben des Dienstes (weißer Grund entfernt) als data:-URL – auch im heruntergeladenen SVG gültig */
   href: string;
 }
 
@@ -134,7 +134,7 @@ async function planningRasters(projectId: string, origin: LonLat): Promise<Plann
   return out;
 }
 
-/** Kartenbild → verkleinerte weiße Maske als PNG-data:-URL; null, wenn das Bild hier nichts zeigt */
+/** Kartenbild → verkleinertes Bild ohne weißen Grund als PNG-data:-URL; null, wenn das Bild hier nichts zeigt */
 async function maskOf(url: string): Promise<string | null> {
   const r = await fetch(url, { credentials: 'include' });
   if (!r.ok) return null;
@@ -151,7 +151,8 @@ async function maskOf(url: string): Promise<string | null> {
   bmp.close?.();
   const img = ctx.getImageData(0, 0, w, h);
   // weniger als 0,2 % gedeckt: an diesem Ort keine Festsetzung (nur Kantenrauschen oder Beschriftungsreste)
-  if (rasterToMask(img.data) < 0.002) return null;
+  // Farben des Dienstes bleiben (23.11.2026): der Plan soll in der Schicht so aussehen wie die Ebene in der 3D-Ansicht
+  if (rasterToMask(img.data, 24, true) < 0.002) return null;
   ctx.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
 }

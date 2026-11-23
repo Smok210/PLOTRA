@@ -1022,7 +1022,7 @@
   .lm :global(.lay-ln) { stroke: var(--m-ink3); stroke-width: 0.8; }
   .lm :global(.lay-c) { font-family: var(--font-family-sans); font-size: 10.5px; fill: var(--m-ink3); }
   /* Kartenbild eines Planungsdienstes (Maske): Festsetzungen als Tintenton, die Dienstfarben bleiben draußen */
-  .lm :global(.plan-raster) { fill: var(--m-ink); opacity: 0.32; }
+  .lm :global(.plan-raster) { opacity: 0.85; }
 
   /* ---------- Skizzen ---------- */
   .lm :global(.sk) { --sk: var(--m-accent); }
