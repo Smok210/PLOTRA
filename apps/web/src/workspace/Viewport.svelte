@@ -33,6 +33,7 @@
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
   import { buildingFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { resolveDesign, type FacadeDesign } from '../lib/scene/facadeDesign';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
@@ -395,27 +396,30 @@
   $effect(() => {
     if (!view) return;
     const on = ws.showFacade && ws.viewMode === '3d';
-    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[] = [];
+    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; designed?: boolean }[] = [];
     let withPlans = 0;
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.detailing.type !== 'detailed' || o.properties?.isVisible === false) continue;
       const plans = effectivePlans(o);
-      if (!plans.length) continue;
-      withPlans++;
+      if (plans.length) withPlans++;
       if (on) {
         const blocks = o.detailing.blocks;
-        // Schlüssel: gewählte Pläne samt Bearbeitungsstand und die Geschosse der Abschnitte
+        const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
+        const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
+        // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
+        const skin = ws.colorBy === 'none';
+        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
         const key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? ''].join('/')).join(';') +
-          '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0);
+          blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null)].join('/')).join(';') +
+          '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + '~' + (o.detailing.meshDatas?.length ?? 0) + (skin ? 's' : 'f');
         let meshes = facadeCache.get(`${o.id}@${key}`);
         if (meshes === undefined) {
           const st = stackParts(o as any);
-          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas, st ? (bi) => st.firstModified.get(bi) : undefined);
+          meshes = buildingFacade(blocks, plans, o.detailing.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, skin });
           facadeCache.set(`${o.id}@${key}`, meshes);
           if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
         }
-        items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes });
+        items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, designed: !!o.properties?.facadeDesign });
       }
     }
     untrack(() => {

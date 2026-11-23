@@ -1,0 +1,514 @@
+<script lang="ts">
+  // Fassade gestalten (Dok. 76): je Fenstertyp ein Symbol in drei Ansichten (Front, Seite, Draufsicht). Jede Änderung wirkt sofort
+  // auf alle Öffnungen der Gruppe im 3D. Gespeichert je Gebäude als `properties.facadeDesign` (normales Speichern mit Undo).
+  import { getWorkspace } from '../lib/workspace/context';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { stackParts } from '@plotra/engine/stack';
+  import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
+  import {
+    FACADE_MATS, FACADE_STYLES, ROOF_MATS, WALL_MATS, anchorAs, anchorAt, anchorTo, kindOfGroup, matOf, resolveDesign, resolveParts,
+    type Anchor, type AnchorAt, type FacadeDesign, type SymPart,
+  } from '../lib/scene/facadeDesign';
+  import type { BuildingObject } from '../lib/types';
+  import IconButton from '../components/ui/IconButton.svelte';
+  import Button from '../components/ui/Button.svelte';
+  import { t } from '../lib/i18n/index.svelte';
+  import { formatNumber } from '../lib/util/math';
+
+  const ws = getWorkspace();
+
+  const GROUP_LABEL: Record<string, string> = {
+    'window:s': 'Window, narrow', 'window:m': 'Window', 'window:l': 'Window, wide',
+    'french:s': 'French window, narrow', 'french:m': 'French window', 'french:l': 'French window, wide',
+    glassDoor: 'Balcony door', door: 'Apartment door', shop: 'Shopfront', stair: 'Stair window', entrance: 'Entrance',
+  };
+  const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0] };
+
+  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && o.properties?.isVisible !== false));
+  let buildingId = $state<string | null>(null);
+  const building = $derived(buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.id === ws.selectedId) ?? buildings[0] ?? null);
+  const design = $derived(resolveDesign(building?.properties?.facadeDesign as FacadeDesign | undefined));
+  const raw = $derived((building?.properties?.facadeDesign ?? {}) as FacadeDesign);
+
+  // Formate je Gruppe aus dem Gebäude (alle Geschosse)
+  const stats = $derived.by(() => {
+    const s: FormatStats = new Map();
+    if (!building || building.detailing.type !== 'detailed') return s;
+    const st = stackParts(building as any);
+    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s });
+    return s;
+  });
+  const groups = $derived(
+    Object.keys(GROUP_LABEL)
+      .filter((g) => stats.has(g))
+      .map((g) => {
+        const formats = [...stats.get(g)!.values()].sort((a, b) => b.count - a.count);
+        return { id: g, formats, count: formats.reduce((n, f) => n + f.count, 0) };
+      })
+  );
+  let groupSel = $state<string | null>(null);
+  const group = $derived(groups.find((g) => g.id === groupSel) ?? groups[0] ?? null);
+  let formatIdx = $state(0);
+  const format = $derived.by(() => {
+    if (group) return group.formats[Math.min(formatIdx, group.formats.length - 1)]!;
+    return null;
+  });
+  const gid = $derived(group?.id ?? 'window:m');
+  const size = $derived.by((): { W: number; H: number; sill: number } => {
+    if (format) return { W: format.w, H: format.h, sill: format.sill };
+    const d = DEFAULT_SIZE[kindOfGroup(gid)]!;
+    return { W: d[0], H: d[1], sill: d[2] };
+  });
+  const parts = $derived(design.groups[gid] ?? []);
+  let partSel = $state<string | null>(null);
+  const part = $derived(parts.find((p) => p.id === partSel) ?? null);
+  const T = $derived(design.reveal);
+  const boxes = $derived(resolveParts(parts, size.W, size.H, T, { guard: true, sill: size.sill > 0.05 }));
+
+  // ---- Speichern ----
+  let pending = false;
+  function write(next: FacadeDesign, record = true, save = true) {
+    if (!building || ws.readOnly) return;
+    ws.update(building.id, (o) => ({ ...o, properties: { ...o.properties, facadeDesign: next } }) as typeof o, { record, save });
+  }
+  const patch = (p: Partial<FacadeDesign>) => write({ ...raw, ...p });
+  function setParts(next: SymPart[], record = true, save = true) {
+    write({ ...raw, style: design.style, groups: { ...(raw.groups ?? {}), [gid]: next } }, record, save);
+  }
+  function setStyle(id: string) {
+    // neuer Stil: eigene Symbole, Wand und Dach verwerfen
+    write({ style: id });
+    partSel = null;
+  }
+  function resetGroup() {
+    const g = { ...(raw.groups ?? {}) };
+    delete g[gid];
+    write({ ...raw, groups: g });
+    partSel = null;
+  }
+  function copyToSiblings() {
+    const kind = kindOfGroup(gid);
+    const g = { ...(raw.groups ?? {}) };
+    for (const k of Object.keys(GROUP_LABEL)) if (kindOfGroup(k) === kind) g[k] = parts.map((p) => ({ ...p }));
+    write({ ...raw, style: design.style, groups: g });
+  }
+  function editPart(id: string, fn: (p: SymPart) => SymPart, record = true, save = true) {
+    setParts(parts.map((p) => (p.id === id ? fn({ ...p }) : p)), record, save);
+  }
+  function addPart() {
+    const id = `u${Date.now().toString(36)}`;
+    const p: SymPart = { id, name: t('New part'), mat: 'metal_dark', x: [{ at: 'start', d: 0 }, { at: 'end', d: 0 }], z: [{ at: 'end', d: 0 }, { at: 'end', d: 0.12 }], y: [{ at: 'end', d: 0 }, { at: 'end', d: 0.12 }] };
+    setParts([...parts, p]);
+    partSel = id;
+  }
+  function removePart(id: string) {
+    setParts(parts.filter((p) => p.id !== id));
+    if (partSel === id) partSel = null;
+  }
+  function duplicatePart(id: string) {
+    const src = parts.find((p) => p.id === id);
+    if (!src) return;
+    const nid = `u${Date.now().toString(36)}`;
+    setParts([...parts, { ...structuredClone($state.snapshot(src) as SymPart), id: nid, name: `${src.name} 2` }]);
+    partSel = nid;
+  }
+
+  // ---- Zeichenfläche: drei Ansichten ----
+  const PAD = 26;
+  let boxW = $state(560), boxH = $state(420);
+  const range = $derived.by(() => {
+    let x0 = -0.22, x1 = size.W + 0.22, z0 = -0.22, z1 = size.H + 0.22, y0 = -0.08, y1 = T + 0.2;
+    for (const b of boxes) {
+      x0 = Math.min(x0, b.x0 - 0.06); x1 = Math.max(x1, b.x1 + 0.06);
+      z0 = Math.min(z0, b.z0 - 0.06); z1 = Math.max(z1, b.z1 + 0.06);
+      y1 = Math.max(y1, b.y1 + 0.06, b.yt1 + 0.06);
+    }
+    x0 = Math.max(x0, -1.2); x1 = Math.min(x1, size.W + 1.2); z0 = Math.max(z0, -0.8); z1 = Math.min(z1, size.H + 1.0); y1 = Math.min(y1, 2);
+    return { x0, x1, z0, z1, y0, y1 };
+  });
+  const GAP = 34;
+  // breite Fläche: alle drei Ansichten nebeneinander, sonst Draufsicht unter der Front
+  const wide = $derived(boxW > boxH * 1.5);
+  const scale = $derived.by(() => {
+    const xr = range.x1 - range.x0, zr = range.z1 - range.z0, yr = range.y1 - range.y0;
+    const sw = wide ? (boxW - 2 * PAD - 2 * GAP) / (2 * xr + yr) : (boxW - 2 * PAD - GAP) / (xr + yr);
+    const sh = wide ? (boxH - 2 * PAD - 26) / Math.max(zr, yr) : (boxH - 2 * PAD - GAP - 14) / (zr + yr);
+    return Math.max(20, Math.min(sw, sh, 260));
+  });
+  const geo = $derived.by(() => {
+    const s = scale, r = range;
+    const fw = (r.x1 - r.x0) * s, fh = (r.z1 - r.z0) * s, dw = (r.y1 - r.y0) * s;
+    const fx = PAD, fy = PAD + 12;
+    const sx = fx + fw + GAP;
+    return { s, fw, fh, dw, fx, fy, sx, tx: wide ? sx + dw + GAP : fx, ty: wide ? fy : fy + fh + GAP };
+  });
+  const X = (x: number) => geo.fx + (x - range.x0) * geo.s;
+  /** x in der Draufsicht (liegt bei breiter Fläche rechts neben der Seitenansicht) */
+  const XT = (x: number) => geo.tx + (x - range.x0) * geo.s;
+  const Z = (z: number) => geo.fy + (range.z1 - z) * geo.s;
+  const SY = (y: number) => geo.sx + (y - range.y0) * geo.s;
+  const TY = (y: number) => geo.ty + (y - range.y0) * geo.s;
+
+  type View = 'front' | 'side' | 'top';
+  type Grab = 'move' | 'x0' | 'x1' | 'z0' | 'z1' | 'y0' | 'y1' | 't0' | 't1';
+  let drag: { id: string; view: View; grab: Grab; px: number; py: number; start: SymPart; moved: boolean } | null = null;
+  const snap = (v: number) => Math.round(v * 200) / 200;
+  const shift = (a: Anchor, dm: number, sz: number): Anchor => anchorTo(a, snap(anchorAt(a, sz) + dm), sz);
+
+  function down(e: PointerEvent, id: string, view: View, grab: Grab) {
+    if (ws.readOnly) return;
+    const p = parts.find((q) => q.id === id);
+    if (!p) return;
+    e.preventDefault();
+    e.stopPropagation();
+    partSel = id;
+    drag = { id, view, grab, px: e.clientX, py: e.clientY, start: structuredClone($state.snapshot(p) as SymPart), moved: false };
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  }
+  function move(e: PointerEvent) {
+    if (!drag || pending) return;
+    const d = drag;
+    const dx = (e.clientX - d.px) / geo.s, dy = (e.clientY - d.py) / geo.s;
+    if (!d.moved && Math.hypot(e.clientX - d.px, e.clientY - d.py) < 2) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      if (drag !== d) return;
+      const s = d.start, { W, H } = size;
+      const q: SymPart = { ...s, x: [...s.x], z: [...s.z], y: [...s.y], yTop: s.yTop ? [...s.yTop] : undefined };
+      // Achsen der Ansicht: Front x/z, Seite y/z, Draufsicht x/y
+      const h = d.view === 'side' ? 'y' : 'x', v = d.view === 'top' ? 'y' : 'z';
+      const dh = dx, dv = d.view === 'top' ? dy : -dy;
+      const sz = (ax: string) => (ax === 'x' ? W : ax === 'z' ? H : T);
+      const mv = (ax: 'x' | 'z' | 'y', i: 0 | 1, dm: number) => {
+        if (ax === 'x' && s.repeat) return;
+        q[ax][i] = shift(s[ax][i], dm, sz(ax));
+      };
+      if (d.grab === 'move') {
+        for (const i of [0, 1] as const) {
+          mv(h as 'x' | 'y', i, dh);
+          mv(v as 'z' | 'y', i, dv);
+          if (q.yTop && s.yTop && (h === 'y' || v === 'y')) q.yTop[i] = shift(s.yTop[i], h === 'y' ? dh : dv, T);
+        }
+      } else if (d.grab === 't0' || d.grab === 't1') {
+        const i = d.grab === 't0' ? 0 : 1;
+        const base = s.yTop ?? s.y;
+        q.yTop = [...base] as [Anchor, Anchor];
+        q.yTop[i] = shift(base[i], dh, T);
+      } else {
+        const ax = d.grab[0] as 'x' | 'z' | 'y', i = Number(d.grab[1]) as 0 | 1;
+        mv(ax, i, ax === h ? dh : dv);
+      }
+      editPart(d.id, () => q, !d.moved, false);
+      d.moved = true;
+    });
+  }
+  function up() {
+    window.removeEventListener('pointermove', move);
+    const d = drag;
+    drag = null;
+    // letzter Stand ist schon gesetzt; hier nur das Speichern anstoßen
+    if (d?.moved) requestAnimationFrame(() => setParts(parts.map((p) => ({ ...p })), false, true));
+  }
+
+  const cm = (v: number) => Math.round(v * 1000) / 10;
+  const num = (v: number, d = 2) => formatNumber(v, d);
+  const AT: [AnchorAt, string][] = [['start', 'from start'], ['end', 'from end'], ['frac', 'share']];
+  const EDGE_LABEL: Record<string, [string, string]> = { x: ['Left', 'Right'], z: ['Bottom', 'Top'], y: ['Inside', 'Outside'], yTop: ['Inside, top', 'Outside, top'] };
+  const AXIS_AT: Record<string, [string, string]> = { x: ['from left', 'from right'], z: ['from bottom', 'from top'], y: ['from structure', 'from wall face'], yTop: ['from structure', 'from wall face'] };
+  const sizeOf = (ax: string) => (ax === 'x' ? size.W : ax === 'z' ? size.H : T);
+  function setEdge(ax: 'x' | 'z' | 'y' | 'yTop', i: 0 | 1, a: Anchor) {
+    if (!part) return;
+    editPart(part.id, (p) => {
+      const cur = [...((p[ax] ?? p.y) as [Anchor, Anchor])] as [Anchor, Anchor];
+      cur[i] = a;
+      return { ...p, [ax]: cur };
+    });
+  }
+  const edgeValue = (a: Anchor) => (a.at === 'frac' ? Math.round(a.d * 1000) / 10 : cm(a.d));
+  const edgeParse = (a: Anchor, v: number): Anchor => ({ at: a.at, d: a.at === 'frac' ? v / 100 : v / 100 });
+  const sidePts = (b: (typeof boxes)[number]) => `${SY(b.y0)},${Z(b.z0)} ${SY(b.y1)},${Z(b.z0)} ${SY(b.yt1)},${Z(b.z1)} ${SY(b.yt0)},${Z(b.z1)}`;
+</script>
+
+<aside class="fe" aria-label={t('Design facade')}>
+  <header>
+    <h2>{t('Design facade')}</h2>
+    {#if buildings.length > 1}
+      <select class="in" value={building?.id} onchange={(e) => { buildingId = e.currentTarget.value; groupSel = null; partSel = null; }} aria-label={t('Building')}>
+        {#each buildings as b, i (b.id)}<option value={b.id}>{t('Building')} {i + 1}</option>{/each}
+      </select>
+    {/if}
+    <span class="grow"></span>
+    <IconButton icon="x" size="small" label={t('Close')} onclick={() => (ws.facadeEditorOpen = false)} />
+  </header>
+
+  {#if !building}
+    <p class="empty">{t('No building with sections yet. Generate or draw a building first.')}</p>
+  {:else}
+    <section class="row">
+      <label><span>{t('Style')}</span>
+        <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => setStyle(e.currentTarget.value)}>
+          {#each FACADE_STYLES as s (s.id)}<option value={s.id}>{t(s.label)}</option>{/each}
+        </select>
+      </label>
+      <label><span>{t('Wall')}</span>
+        <span class="swsel"><i style:background={matOf(design.wall).color}></i>
+          <select class="in" value={design.wall} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, wall: e.currentTarget.value })}>
+            {#each WALL_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
+          </select></span>
+      </label>
+      <label><span>{t('Roof')}</span>
+        <span class="swsel"><i style:background={matOf(design.roof).color}></i>
+          <select class="in" value={design.roof} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, roof: e.currentTarget.value })}>
+            {#each ROOF_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
+          </select></span>
+      </label>
+      <label class="narrow"><span>{t('Reveal')}</span>
+        <span class="unit"><input class="in" type="number" min="4" max="50" step="1" value={cm(design.reveal)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, reveal: Number(e.currentTarget.value) / 100 })} />cm</span>
+      </label>
+      <label class="narrow"><span>{t('Parapet')}</span>
+        <span class="unit"><input class="in" type="number" min="0" max="120" step="5" value={cm(design.parapet)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, parapet: Number(e.currentTarget.value) / 100 })} />cm</span>
+      </label>
+    </section>
+
+    {#if !groups.length}
+      <p class="empty">{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}</p>
+    {:else}
+      <nav class="types" aria-label={t('Window types')}>
+        {#each groups as g (g.id)}
+          <button type="button" class:on={g.id === gid} onclick={() => { groupSel = g.id; formatIdx = 0; partSel = null; }}>
+            <b>{t(GROUP_LABEL[g.id]!)}</b>
+            <small>{g.count}× · {g.formats.length === 1 ? `${num(g.formats[0]!.w)} × ${num(g.formats[0]!.h)} m` : t('{n} formats', { n: g.formats.length })}{design.custom.has(g.id) ? ` · ${t('edited')}` : ''}</small>
+          </button>
+        {/each}
+      </nav>
+      {#if group && group.formats.length > 1}
+        <div class="formats">
+          <span>{t('Preview format')}</span>
+          {#each group.formats.slice(0, 8) as f, i (i)}
+            <button type="button" class:on={i === Math.min(formatIdx, group.formats.length - 1)} onclick={() => (formatIdx = i)}>{num(f.w)} × {num(f.h)} <small>{f.count}×</small></button>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="canvas" bind:clientWidth={boxW} bind:clientHeight={boxH}>
+        <svg width={boxW} height={boxH} role="application" aria-label={t('Symbol in three views')} onpointerdown={() => (partSel = null)}>
+          <!-- Front -->
+          <text class="vl" x={geo.fx} y={geo.fy - 8}>{t('Front view')}</text>
+          <rect class="frame" x={geo.fx} y={geo.fy} width={geo.fw} height={geo.fh} />
+          <rect class="wallfill" x={geo.fx} y={geo.fy} width={geo.fw} height={geo.fh} fill={matOf(design.wall).color} />
+          <rect class="hole" x={X(0)} y={Z(size.H)} width={size.W * geo.s} height={size.H * geo.s} />
+          <!-- Seite: Rohbau links, Wandschicht, außen rechts -->
+          <text class="vl" x={geo.sx} y={geo.fy - 8}>{t('Side view')}</text>
+          <rect class="frame" x={geo.sx} y={geo.fy} width={geo.dw} height={geo.fh} />
+          <rect class="struct" x={geo.sx} y={geo.fy} width={SY(0) - geo.sx} height={geo.fh} />
+          <rect class="wallfill" x={SY(0)} y={geo.fy} width={T * geo.s} height={Z(size.H) - geo.fy} fill={matOf(design.wall).color} />
+          <rect class="wallfill" x={SY(0)} y={Z(0)} width={T * geo.s} height={geo.fy + geo.fh - Z(0)} fill={matOf(design.wall).color} />
+          <!-- Draufsicht: Rohbau oben, außen unten -->
+          <text class="vl" x={geo.tx} y={geo.ty - 8}>{t('Top view')}</text>
+          <rect class="frame" x={geo.tx} y={geo.ty} width={geo.fw} height={geo.dw} />
+          <rect class="struct" x={geo.tx} y={geo.ty} width={geo.fw} height={TY(0) - geo.ty} />
+          <rect class="wallfill" x={geo.tx} y={TY(0)} width={XT(0) - geo.tx} height={T * geo.s} fill={matOf(design.wall).color} />
+          <rect class="wallfill" x={XT(size.W)} y={TY(0)} width={geo.tx + geo.fw - XT(size.W)} height={T * geo.s} fill={matOf(design.wall).color} />
+
+          {#each boxes as b, i (b.part.id + ':' + i)}
+            {@const sel = b.part.id === partSel}
+            {@const col = matOf(b.part.mat)}
+            {@const op = col.look === 'opaque' ? 0.92 : 0.55}
+            <rect class="part" class:sel x={X(b.x0)} y={Z(b.z1)} width={(b.x1 - b.x0) * geo.s} height={(b.z1 - b.z0) * geo.s} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'front', 'move')} role="presentation" />
+            <polygon class="part" class:sel points={sidePts(b)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
+            <polygon class="grab" points={sidePts(b)} onpointerdown={(e) => down(e, b.part.id, 'side', 'move')} role="presentation" />
+            <rect class="part" class:sel x={XT(b.x0)} y={TY(Math.min(b.y0, b.yt0))} width={(b.x1 - b.x0) * geo.s} height={Math.max(1.5, (Math.max(b.y1, b.yt1) - Math.min(b.y0, b.yt0)) * geo.s)} fill={col.color} fill-opacity={op} onpointerdown={(e) => down(e, b.part.id, 'top', 'move')} role="presentation" />
+          {/each}
+
+          {#each boxes.filter((b) => b.part.id === partSel).slice(0, 1) as b (b.part.id)}
+            {@const mx = (X(b.x0) + X(b.x1)) / 2}
+            {@const mz = (Z(b.z0) + Z(b.z1)) / 2}
+            {@const my = (SY(b.y0) + SY(b.y1)) / 2}
+            {@const myt = (TY(b.y0) + TY(b.y1)) / 2}
+            {#if !b.part.repeat}
+              <rect class="h ew" x={X(b.x0) - 4} y={mz - 7} width="8" height="14" onpointerdown={(e) => down(e, b.part.id, 'front', 'x0')} role="presentation" />
+              <rect class="h ew" x={X(b.x1) - 4} y={mz - 7} width="8" height="14" onpointerdown={(e) => down(e, b.part.id, 'front', 'x1')} role="presentation" />
+              <rect class="h ew" x={XT(b.x0) - 4} y={myt - 5} width="8" height="10" onpointerdown={(e) => down(e, b.part.id, 'top', 'x0')} role="presentation" />
+              <rect class="h ew" x={XT(b.x1) - 4} y={myt - 5} width="8" height="10" onpointerdown={(e) => down(e, b.part.id, 'top', 'x1')} role="presentation" />
+            {/if}
+            <rect class="h ns" x={mx - 7} y={Z(b.z0) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'front', 'z0')} role="presentation" />
+            <rect class="h ns" x={mx - 7} y={Z(b.z1) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'front', 'z1')} role="presentation" />
+            <rect class="h ns" x={my - 5} y={Z(b.z0) - 4} width="10" height="8" onpointerdown={(e) => down(e, b.part.id, 'side', 'z0')} role="presentation" />
+            <rect class="h ns" x={(SY(b.yt0) + SY(b.yt1)) / 2 - 5} y={Z(b.z1) - 4} width="10" height="8" onpointerdown={(e) => down(e, b.part.id, 'side', 'z1')} role="presentation" />
+            <rect class="h ew" x={SY(b.y0) - 4} y={Z(b.z0) - 14} width="8" height="10" onpointerdown={(e) => down(e, b.part.id, 'side', 'y0')} role="presentation" />
+            <rect class="h ew" x={SY(b.y1) - 4} y={Z(b.z0) - 14} width="8" height="10" onpointerdown={(e) => down(e, b.part.id, 'side', 'y1')} role="presentation" />
+            <circle class="h ew" cx={SY(b.yt0)} cy={Z(b.z1) + 9} r="4.5" onpointerdown={(e) => down(e, b.part.id, 'side', 't0')} role="presentation" />
+            <circle class="h ew" cx={SY(b.yt1)} cy={Z(b.z1) + 9} r="4.5" onpointerdown={(e) => down(e, b.part.id, 'side', 't1')} role="presentation" />
+            <rect class="h ns" x={(XT(b.x0) + XT(b.x1)) / 2 - 7} y={TY(b.y0) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'top', 'y0')} role="presentation" />
+            <rect class="h ns" x={(XT(b.x0) + XT(b.x1)) / 2 - 7} y={TY(b.y1) - 4} width="14" height="8" onpointerdown={(e) => down(e, b.part.id, 'top', 'y1')} role="presentation" />
+          {/each}
+          <text class="dim" x={X(size.W / 2)} y={geo.fy + geo.fh + 13} text-anchor="middle">{num(size.W)} m</text>
+          <text class="dim" x={geo.sx + geo.dw / 2} y={geo.fy + geo.fh + 13} text-anchor="middle">{t('Reveal')} {cm(T)} cm</text>
+        </svg>
+      </div>
+
+      <div class="lower">
+        <div class="plist">
+          <div class="phead"><b>{t('Parts')}</b><span class="grow"></span>
+            {#if !ws.readOnly}<button type="button" class="link" onclick={addPart}>+ {t('Part')}</button>{/if}
+          </div>
+          <ul>
+            {#each parts as p (p.id)}
+              <li class:on={p.id === partSel}>
+                <button type="button" class="pick" onclick={() => (partSel = p.id)}><i style:background={matOf(p.mat).color}></i>{t(p.name)}{p.repeat ? ' ⋯' : ''}{p.when === 'guard' ? ' ◦' : ''}</button>
+                {#if !ws.readOnly}
+                  <button type="button" class="mini" title={t('Duplicate')} aria-label={t('Duplicate')} onclick={() => duplicatePart(p.id)}>⧉</button>
+                  <button type="button" class="mini" title={t('Delete')} aria-label={t('Delete')} onclick={() => removePart(p.id)}>×</button>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <div class="pedit">
+          {#if part}
+            <div class="pe-row">
+              <input class="in name" value={t(part.name)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t('Name')} />
+              <span class="swsel"><i style:background={matOf(part.mat).color}></i>
+                <select class="in" value={part.mat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, mat: e.currentTarget.value }))} aria-label={t('Material')}>
+                  {#each FACADE_MATS as m (m.id)}<option value={m.id}>{t(m.label)}</option>{/each}
+                </select></span>
+            </div>
+            {#each (part.yTop ? ['x', 'z', 'y', 'yTop'] : ['x', 'z', 'y']) as ax (ax)}
+              {#if !(ax === 'x' && part.repeat)}
+                {#each [0, 1] as i (i)}
+                  {@const a = ((part as any)[ax] as [Anchor, Anchor])[i]!}
+                  <div class="edge">
+                    <span>{t(EDGE_LABEL[ax]![i]!)}</span>
+                    <span class="unit"><input class="in" type="number" step={a.at === 'frac' ? 1 : 0.5} value={edgeValue(a)} disabled={ws.readOnly} onchange={(e) => setEdge(ax as any, i as 0 | 1, edgeParse(a, Number(e.currentTarget.value)))} />{a.at === 'frac' ? '%' : 'cm'}</span>
+                    <select class="in" value={a.at} disabled={ws.readOnly} onchange={(e) => setEdge(ax as any, i as 0 | 1, anchorAs(a, e.currentTarget.value as AnchorAt, sizeOf(ax)))} aria-label={t('Anchor')}>
+                      {#each AT as [k, l], n (k)}<option value={k}>{t(n < 2 ? AXIS_AT[ax]![n]! : l)}</option>{/each}
+                    </select>
+                  </div>
+                {/each}
+              {/if}
+            {/each}
+            <div class="opts">
+              <label><input type="checkbox" checked={!!part.yTop} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, yTop: e.currentTarget.checked ? ([...p.y] as [Anchor, Anchor]) : undefined }))} /> {t('Sloped in side view')}</label>
+              <label><input type="checkbox" checked={!!part.repeat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: e.currentTarget.checked ? { pitch: 1.1, min: 0 } : undefined, x: e.currentTarget.checked ? [{ at: 'start', d: 0.05 }, { at: 'start', d: 0 }] : [{ at: 'start', d: 0 }, { at: 'end', d: 0 }] }))} /> {t('Repeat across width')}</label>
+              {#if part.repeat}
+                <span class="unit">{t('Width')} <input class="in" type="number" min="1" step="0.5" value={cm(Math.abs(part.x[0].d))} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, x: [{ at: 'start', d: Number(e.currentTarget.value) / 100 }, p.x[1]] }))} />cm</span>
+                <span class="unit">{t('Spacing up to')} <input class="in" type="number" min="5" step="5" value={cm(part.repeat.pitch)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: { pitch: Math.max(0.05, Number(e.currentTarget.value) / 100), min: p.repeat?.min ?? 0 } }))} />cm</span>
+              {/if}
+            </div>
+          {:else}
+            <p class="hint">{t('Click a part in one of the views or in the list. Drag it to move, drag the handles to resize – all windows of this type follow.')}</p>
+          {/if}
+        </div>
+      </div>
+      {#if !ws.readOnly}
+        <footer>
+          <Button size="small" onclick={copyToSiblings} disabled={!gid.includes(':')}>{t('Apply to all widths')}</Button>
+          <Button size="small" onclick={resetGroup} disabled={!design.custom.has(gid)}>{t('Reset to style')}</Button>
+        </footer>
+      {/if}
+    {/if}
+  {/if}
+</aside>
+
+<style>
+  .fe {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    bottom: 12px;
+    width: min(640px, calc(100% - 420px));
+    min-width: 440px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--white, #fff);
+    border: 0.5px solid var(--grey-200, #dee3df);
+    border-radius: 12px;
+    box-shadow: 0 8px 28px rgb(22 51 45 / 0.14);
+    color: var(--grey-700, #16332d);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  header { display: flex; align-items: center; gap: 10px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .grow { flex: 1; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+  .row label { display: flex; flex-direction: column; gap: 3px; flex: 1 1 120px; min-width: 0; }
+  .row label.narrow { flex: 0 0 78px; }
+  .row label > span:first-child { font-size: 11px; color: var(--grey-500, #4e645e); }
+  .in {
+    height: 28px;
+    min-width: 0;
+    width: 100%;
+    padding: 0 6px;
+    border: 0.5px solid var(--grey-300, #c3d0cb);
+    border-radius: 6px;
+    background: var(--white, #fff);
+    color: inherit;
+    font: inherit;
+  }
+  .in:focus-visible { outline: 2px solid var(--blue-300, #c8aefa); outline-offset: 1px; }
+  .swsel { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .swsel i, .pick i { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 0.5px solid rgb(0 0 0 / 0.25); }
+  .unit { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--grey-500, #4e645e); white-space: nowrap; }
+  .unit .in { width: 56px; }
+  .types { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex: none; }
+  .types button {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 6px 10px;
+    border: 0.5px solid var(--grey-200, #dee3df);
+    border-radius: 8px;
+    background: var(--grey-50, #f8faf9);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .types button.on { background: var(--blue-100, #f0e9ff); border-color: var(--blue-300, #c8aefa); }
+  .types b { font-weight: 600; font-size: 12px; }
+  .types small, .formats small { font-size: 10.5px; color: var(--grey-500, #4e645e); }
+  .formats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-500, #4e645e); }
+  .formats button { padding: 2px 7px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #16332d); cursor: pointer; }
+  .formats button.on { background: var(--green-100, #e4f0eb); border-color: var(--green-300, #90c4b0); }
+  .canvas { flex: 3 1 300px; min-height: 240px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--grey-50, #f8faf9); overflow: hidden; }
+  svg { display: block; touch-action: none; user-select: none; }
+  .vl { font-size: 10.5px; fill: var(--grey-400, #8a9a94); }
+  .dim { font-size: 10px; fill: var(--grey-400, #8a9a94); }
+  .frame { fill: #fff; stroke: var(--grey-300, #c3d0cb); stroke-width: 0.6; }
+  .wallfill { fill-opacity: 0.55; stroke: none; }
+  .hole { fill: #fff; stroke: var(--grey-400, #8a9a94); stroke-width: 0.6; stroke-dasharray: 3 2; }
+  .struct { fill: var(--grey-200, #dee3df); }
+  .part { stroke: rgb(22 51 45 / 0.55); stroke-width: 0.6; cursor: move; }
+  .part.sel { stroke: var(--blue-400, #744dbe); stroke-width: 1.6; }
+  /* dünne Bauteile (Markise, Blech) bleiben greifbar */
+  .grab { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: move; }
+  .h { fill: #fff; stroke: var(--blue-400, #744dbe); stroke-width: 1.2; }
+  .h.ew { cursor: ew-resize; }
+  .h.ns { cursor: ns-resize; }
+  .lower { display: flex; gap: 12px; flex: 1 1 170px; min-height: 140px; max-height: 240px; }
+  .plist { flex: 0 0 42%; display: flex; flex-direction: column; min-height: 0; }
+  .phead { display: flex; align-items: center; padding-bottom: 4px; }
+  .link { border: 0; background: none; color: var(--blue-400, #744dbe); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+  ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  li { display: flex; align-items: center; border-radius: 6px; }
+  li.on { background: var(--blue-100, #f0e9ff); }
+  .pick { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini { border: 0; background: none; color: var(--grey-400, #8a9a94); cursor: pointer; font-size: 13px; padding: 2px 5px; }
+  .mini:hover { color: var(--grey-700, #16332d); }
+  .pedit { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .pe-row { display: flex; gap: 6px; }
+  .pe-row .name { flex: 1; }
+  .edge { display: grid; grid-template-columns: 78px 84px 1fr; align-items: center; gap: 6px; font-size: 12px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 4px; font-size: 12px; }
+  .opts label { display: flex; align-items: center; gap: 5px; }
+  .hint, .empty { margin: 0; color: var(--grey-500, #4e645e); line-height: 1.45; }
+  footer { display: flex; gap: 8px; justify-content: flex-end; }
+</style>

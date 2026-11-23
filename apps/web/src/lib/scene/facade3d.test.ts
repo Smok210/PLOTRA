@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from '../workspace/floorPlanDto';
-import { blockFloors, buildingFacade, facadeLayout, facadeMeshes } from './facade3d';
+import { FACADE_LINES, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, type FacadeLayout } from './facade3d';
+import { resolveDesign } from './facadeDesign';
 import type { Block } from '../types';
 
 const fixture = (name: string): FpModel[] =>
@@ -79,15 +80,15 @@ describe('Fassade aus dem Grundriss', () => {
     expect(one.glass.length).toBeGreaterThan(0);
     // Schaufenster: weniger, aber größere Glasfelder als die Wohnungsfenster
     expect(shop.glass.length).toBeGreaterThan(0);
-    expect(shop.slab.length).toBe(0);
+    expect((shop.slab ?? []).length).toBe(0);
   });
 
   it('Dreiecke zeigen nach außen, alle Werte endlich', () => {
     const v = variantOf('planModel-cotta');
     const m = buildingFacade([block(5, ['apartments', 'apartments', 'apartments', 'apartments', 'apartments'])], [{ blockIndex: 0, variant: v }])!;
     expect(m).not.toBeNull();
-    for (const arr of Object.values(m)) {
-      expect(arr.length % 9).toBe(0);
+    for (const [k, arr] of Object.entries(m)) {
+      expect(arr.length % (k === FACADE_LINES ? 6 : 9)).toBe(0);
       expect(arr.every(Number.isFinite)).toBe(true);
     }
     expect(m.slab.length).toBeGreaterThan(0); // Balkonplatten
@@ -180,5 +181,116 @@ describe('schiefwinkliger Planrahmen (schiefe Ecke)', () => {
       const ux = x.b.x - x.a.x, uy = x.b.y - x.a.y;
       expect(Math.abs((ux * x.n.x + uy * x.n.y) / Math.hypot(ux, uy))).toBeLessThan(1e-9);
     }
+  });
+});
+
+// ---- Wandschicht, Laibung, Dach (Dok. 76) ----
+
+/** Rauminhalt eines geschlossenen Dreiecksnetzes (Three-Koordinaten); positiv, wenn die Dreiecke nach außen zeigen */
+function volume(tri: readonly number[]): number {
+  let v = 0;
+  for (let i = 0; i < tri.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tri.slice(i, i + 9) as [number, number, number, number, number, number, number, number, number];
+    v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return v;
+}
+const rectEdges = (x0: number, y0: number, x1: number, y1: number): [PtM, PtM][] => {
+  const r = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  return r.map((p, i) => [p, r[(i + 1) % 4]!] as [PtM, PtM]);
+};
+const layoutWith = (openings: FacadeLayout['openings'], outline: PtM[]): FacadeLayout => ({ outline, openings, freisitze: [], cores: [], galleries: [], facadeEdges: [], source: 'variant' });
+const FLOOR = [{ z: 0, h: 3, commercial: false }];
+
+describe('Wandschicht mit Laibung', () => {
+  const design = resolveDesign({ style: 'render' });
+  const T = design.reveal;
+  const outline = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+  const win = { kind: 'window' as const, a: { x: 3, y: 0 }, b: { x: 4.2, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.4 };
+
+  it('Wand ist an der Öffnung ausgespart: Rauminhalt = Umfang × Höhe × Stärke − Öffnung', () => {
+    const closed = composeFacade([{ layout: layoutWith([], outline), floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
+    const open = composeFacade([{ layout: layoutWith([win], outline), floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
+    const full = (2 * (20 + 2 * T) + 2 * (12 + 2 * T)) * 3 * T;
+    expect(volume(closed[design.wall]!)).toBeCloseTo(full, 4);
+    expect(volume(open[design.wall]!)).toBeCloseTo(full - 1.2 * 1.4 * T, 3);
+    expect(open.glass!.length).toBeGreaterThan(0);
+  });
+
+  it('Glas liegt in der Laibung: hinter der Außenkante der Wand, vor dem Rohbau', () => {
+    const m = composeFacade([{ layout: layoutWith([win], outline), floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
+    // Three: z = −y; Südwand y = 0 → Tiefe nach außen = z
+    const depth = m.glass!.filter((_, i) => i % 3 === 2);
+    expect(Math.min(...depth)).toBeGreaterThan(0.005);
+    expect(Math.max(...depth)).toBeLessThan(T - 0.05);
+  });
+
+  it('schief liegende Öffnung wird auf die Volumenfläche gelegt (vorher steckte sie teils im Baukörper)', () => {
+    // 6° gegen die Wand verdreht und 20 cm im Volumen: die Ausrichtung alter Art (parallel, ±0,35 m) griff hier nicht
+    const c = Math.cos((6 * Math.PI) / 180), sn = Math.sin((6 * Math.PI) / 180);
+    const skew = { kind: 'window' as const, a: { x: 3, y: 0.2 }, b: { x: 3 + 1.2 * c, y: 0.2 + 1.2 * sn }, n: { x: sn, y: -c }, sill: 0.9, height: 1.4 };
+    const m = composeFacade([{ layout: layoutWith([skew], outline), floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
+    const depth = m.glass!.filter((_, i) => i % 3 === 2);
+    expect(Math.min(...depth)).toBeGreaterThan(0.005);
+    expect(Math.max(...depth) - Math.min(...depth)).toBeLessThan(0.03); // parallel zur Wand
+    // Aussparung in der Wand: rund 1,19 m × 1,4 m
+    expect(volume(m[design.wall]!)).toBeCloseTo((2 * (20 + 2 * T) + 2 * (12 + 2 * T)) * 3 * T - 1.2 * c * 1.4 * T, 2);
+  });
+
+  it('Abschnittsfuge bleibt offen: zwei Abschnitte nebeneinander bekommen eine gemeinsame Hülle', () => {
+    const two = composeFacade(
+      [
+        { layout: null, floors: FLOOR, edges: rectEdges(0, 0, 10, 12), flatRoof: false },
+        { layout: null, floors: FLOOR, edges: rectEdges(10, 0, 20, 12), flatRoof: false },
+      ],
+      design
+    );
+    // an der Fuge laufen die Längswände ohne Eckverlängerung und ohne Kante durch: dieselbe Hülle wie ein Abschnitt
+    const one = composeFacade([{ layout: null, floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
+    expect(volume(two[design.wall]!)).toBeCloseTo(volume(one[design.wall]!), 3);
+    expect(two[FACADE_LINES]!.length).toBe(one[FACADE_LINES]!.length + 2 * 6); // keine senkrechte Kante an der Fuge, nur die zwei Oberkanten sind geteilt
+  });
+
+  it('höherer Nachbar: seine Wand über dem niedrigen Dach bekommt die Schicht, die Fuge darunter nicht', () => {
+    const hi = [{ z: 0, h: 3, commercial: false }, { z: 3, h: 3, commercial: false }];
+    const m = composeFacade(
+      [
+        { layout: null, floors: FLOOR, edges: rectEdges(0, 0, 10, 12), flatRoof: false },
+        { layout: null, floors: hi, edges: rectEdges(10, 0, 20, 12), flatRoof: false },
+      ],
+      design
+    );
+    // an der Fuge läuft die Längswand im EG durch (keine Verlängerung), an den freien Ecken um die Schichtstärke weiter
+    const lowOnly = (2 * (10 + T) + 12 + 2 * T) * 3 * T;
+    const hiGround = lowOnly;
+    const hiTop = (2 * (10 + 2 * T) + 2 * (12 + 2 * T)) * 3 * T;
+    expect(volume(m[design.wall]!)).toBeCloseTo(lowOnly + hiGround + hiTop, 3);
+  });
+});
+
+describe('Flachdach', () => {
+  const design = resolveDesign({ style: 'render', parapet: 0.4 });
+  it('Dachfläche deckt den Grundriss, Attika läuft um (auch bei L-förmigem Abschnitt)', () => {
+    // L-Form: 20 × 12 ohne die Ecke 12..20 × 6..12
+    const ring = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 6 }, { x: 12, y: 6 }, { x: 12, y: 12 }, { x: 0, y: 12 }];
+    const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as [PtM, PtM]);
+    const m = composeFacade([{ layout: null, floors: FLOOR, edges, flatRoof: true }], design);
+    const area = 20 * 12 - 8 * 6;
+    expect(volume(m[design.roof]!)).toBeCloseTo(area * 0.06, 4);
+    // Attika: Wand über der Dachkante
+    const ys = m[design.wall]!.filter((_, i) => i % 3 === 1);
+    expect(Math.max(...ys)).toBeCloseTo(3 + 0.4, 5);
+    expect(m.sill!.length).toBeGreaterThan(0); // Abdeckblech
+    expect(m[FACADE_LINES]!.length % 6).toBe(0);
+  });
+  it('geneigtes Dach und Färbung des Baukörpers: kein Dach, keine Wandschicht', () => {
+    const edges = rectEdges(0, 0, 20, 12);
+    const pitched = composeFacade([{ layout: null, floors: FLOOR, edges, flatRoof: false }], design);
+    expect(pitched[design.roof]).toBeUndefined();
+    const flat = composeFacade([{ layout: layoutWith([{ kind: 'window', a: { x: 3, y: 0 }, b: { x: 4.2, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.4 }], [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }]), floors: FLOOR, edges, flatRoof: true }], design, {}, undefined, false);
+    expect(flat[design.wall]).toBeUndefined();
+    expect(flat[design.roof]).toBeUndefined();
+    expect(flat[FACADE_LINES]).toBeUndefined();
+    expect(flat.glass!.length).toBeGreaterThan(0);
   });
 });

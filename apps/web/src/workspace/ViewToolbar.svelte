@@ -247,6 +247,9 @@
           {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
           {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
         </span>
+        {#if ws.viewMode === '3d'}
+          <button type="button" class="facade-edit" onclick={() => { ws.facadeEditorOpen = true; menu = null; }}>{t('Design facade')} …</button>
+        {/if}
       {/if}
       {#if GOOGLE_MAPS_KEY}
         <div class="lrow"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
@@ -256,6 +259,19 @@
 </div>
 
 <style>
+  .facade-edit {
+    align-self: flex-start;
+    margin: 2px 0 4px 26px;
+    padding: 4px 10px;
+    border: 0.5px solid var(--blue-300, #c8aefa);
+    border-radius: 6px;
+    background: var(--blue-100, #f0e9ff);
+    color: var(--grey-700, #16332d);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
   .menu-sep {
     height: 0;
     border-top: 0.5px solid var(--grey-200, #dee5e0);

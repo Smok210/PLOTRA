@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { designPrompt, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -76,6 +77,16 @@
         return { ...o, properties: rest } as typeof o;
       })
     );
+  }
+  /** Hinweise fürs Modell: eigene Fassadengestaltung (Dok. 76) als Materialzeile vor den Notizen des Nutzers, zusammen höchstens 300 Zeichen */
+  function notesWithDesign(): string {
+    const lines = renderBuildings
+      .filter((o) => o.properties?.facadeDesign)
+      .map((o) => designPrompt(resolveDesign(o.properties!.facadeDesign as FacadeDesign)));
+    const own = [...new Set(lines)].slice(0, 2).map((l) => `Facade as modelled: ${l}.`).join(' ');
+    const user = notes.trim();
+    if (!own) return user.slice(0, 300);
+    return (user ? `${user.slice(0, Math.max(0, 298 - own.length))} ${own}` : own).trim().slice(0, 300);
   }
   function setBuildingFacade(id: string, v: string) {
     ws.update(id, (o) => ({ ...o, properties: { ...o.properties, renderFacade: v } }) as typeof o);
@@ -197,7 +208,7 @@
       dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
       showPeopleAndCars: people,
       facadeMaterial,
-      notes: notes.slice(0, 300),
+      notes: notesWithDesign(),
       floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
       buildingFunctions: functionsPayload(),
       ...(ws.view?.cameraParams() ?? {})

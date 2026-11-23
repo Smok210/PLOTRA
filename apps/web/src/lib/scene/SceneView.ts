@@ -24,7 +24,8 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_MATERIALS, type FacadeMaterial, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, type FacadeMeshes } from './facade3d';
+import { matOf } from './facadeDesign';
 
 export const COLORS = {
   // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
@@ -3305,21 +3306,16 @@ export class SceneView {
     this.dirty = true;
   }
 
-  private static facadeMats: Partial<Record<FacadeMaterial, THREE.Material>> = {};
-  /** Materialien der Fassade: Glas dunkel grünblau mit Glanzlicht, Rahmen anthrazit, Platten hellgrau (Farbkonzept: ruhig, nicht bunt) */
-  private static facadeMaterial(k: FacadeMaterial): THREE.Material {
+  private static facadeMats: Record<string, THREE.Material> = {};
+  /** Materialien der Fassade aus der Materialliste (facadeDesign): Glas mit Glanzlicht, Brüstungsglas durchscheinend, sonst matt */
+  private static facadeMaterial(k: string): THREE.Material {
     const have = SceneView.facadeMats[k];
     if (have) return have;
-    const lam = (color: string, extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, ...extra });
+    const def = matOf(k);
     const m: THREE.Material =
-      k === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color('#7d9299'), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
-      : k === 'frame' ? lam('#3a4044')
-      : k === 'rail' ? lam('#41474b')
-      : k === 'sill' ? lam('#d0d5d1')
-      : k === 'slab' ? lam('#e6eae7')
-      : k === 'door' ? lam('#5d6468')
-      : k === 'recess' ? lam('#7f8a86')
-      : new THREE.MeshLambertMaterial({ color: new THREE.Color('#a9c2c4'), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+      def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
+      : def.look === 'clear' ? new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide })
+      : new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color), flatShading: true });
     SceneView.facadeMats[k] = m;
     return m;
   }
@@ -3328,7 +3324,7 @@ export class SceneView {
    * Fassade aus dem Grundriss je Gebäude (Dreiecke je Material, gebäudelokal). Unveränderte Gebäude (gleicher `key`) behalten ihre
    * Meshes, nur Lage und Drehung werden nachgeführt. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
    */
-  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null }[]) {
+  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; designed?: boolean }[]) {
     const keep = new Set<string>();
     for (const it of items) {
       if (!it.meshes) continue;
@@ -3343,18 +3339,31 @@ export class SceneView {
         grp = new THREE.Group();
         grp.userData.solidOf = it.id;
         grp.userData.category = 'facade';
-        for (const k of FACADE_MATERIALS) {
-          const tri = it.meshes[k];
+        // eigene Gestaltung: beim Render-Capture bleiben die Materialien des Gebäudes (sonst färbt das Render-Panel die Wand)
+        grp.userData.designed = !!it.designed;
+        for (const k of Object.keys(it.meshes)) {
+          const tri = it.meshes[k]!;
           if (!tri.length) continue;
+          if (k === FACADE_LINES) {
+            const l = this.lineSegments(tri, 'edge');
+            l.userData.category = 'facade-line';
+            l.raycast = () => {};
+            grp.add(l);
+            continue;
+          }
+          const look = matOf(k).look;
           const g = new THREE.BufferGeometry();
           g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
           g.computeVertexNormals();
           const mesh = new THREE.Mesh(g, SceneView.facadeMaterial(k));
-          mesh.castShadow = k === 'slab' || k === 'frame' || k === 'sill' || k === 'rail';
-          mesh.receiveShadow = k !== 'railGlass';
+          mesh.castShadow = look === 'opaque' && k !== 'recess';
+          mesh.receiveShadow = look !== 'clear';
           mesh.userData.category = 'facade';
+          // Wand und Dach: Kanten kommen aus den Fassadenlinien (die Wand besteht aus vielen Feldern)
+          mesh.userData.facadeWall = k === it.wall;
+          mesh.userData.noEdges = k === it.wall || k.startsWith('roof_');
           mesh.raycast = () => {};
-          if (k === 'railGlass') mesh.renderOrder = 3;
+          if (look === 'clear') mesh.renderOrder = 3;
           grp.add(mesh);
         }
         this.facades.add(grp);
@@ -3988,7 +3997,7 @@ export class SceneView {
           // dicke Linien (LineSegments2): Breite gilt in Pixeln der Auflösung → auf die Capture-Größe setzen
           const c = fat.clone();
           c.resolution.set(width, height);
-          if (cat.startsWith('building')) c.color.set(0x2b2f31);
+          if (cat.startsWith('building') || cat === 'facade-line') c.color.set(0x2b2f31);
           swap(m, c);
         } else if (m.isLine) {
           if (cat.startsWith('building')) swap(m, new THREE.LineBasicMaterial({ color: 0x2b2f31 }));
@@ -3996,6 +4005,11 @@ export class SceneView {
         } else if (m.isMesh && cat === 'building') {
           swapped.push([m, m.material]);
           const own = opts.buildingColors?.[String(o.userData.objectId ?? '')];
+          m.material = own ? colored(own) : building;
+        } else if (m.isMesh && cat === 'facade' && m.userData.facadeWall && !m.parent?.userData.designed) {
+          // Wandschicht ohne eigene Gestaltung: Material aus dem Render-Panel wie der Baukörper
+          swapped.push([m, m.material]);
+          const own = opts.buildingColors?.[String(m.parent?.userData.solidOf ?? '')];
           m.material = own ? colored(own) : building;
         } else if (m.isMesh && cat === 'context') {
           swapped.push([m, m.material]);
@@ -4031,7 +4045,7 @@ export class SceneView {
         if (fat) {
           const c = fat.clone();
           c.resolution.set(width, height);
-          c.color.set(cat.startsWith('building') ? 0x000000 : 0xcfcfcf);
+          c.color.set(cat.startsWith('building') || cat === 'facade-line' ? 0x000000 : 0xcfcfcf);
           c.opacity = 1;
           c.linewidth = Math.max(1.5, fat.linewidth);
           swap(m, c);
@@ -4040,7 +4054,7 @@ export class SceneView {
         } else if (m.isMesh) {
           swapped.push([m, m.material]);
           m.material = white;
-          if (cat === 'facade' && m.geometry) {
+          if (cat === 'facade' && m.geometry && !m.userData.noEdges) {
             const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), new THREE.LineBasicMaterial({ color: 0x000000 }));
             m.add(e);
             added.push(e);
