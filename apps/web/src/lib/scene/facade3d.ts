@@ -488,7 +488,7 @@ function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: num
 }
 
 /** Öffnungen eines Geschosses: Grundriss (Wohnen), Schaufenster (Gewerbe), Hauseingang und Treppenhausfenster, Loggien */
-function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }): Placed[] {
+function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }, frontAt?: FacadeContext['frontAt']): Placed[] {
   const out: (Placed | null)[] = [];
   const top = fl.z + fl.h - 0.12;
   if (fl.commercial) {
@@ -503,9 +503,16 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
           const s0 = dot(sub(c.a, e.a), u), s1 = dot(sub(c.b, e.a), u);
           return [Math.min(s0, s1) - 0.3, Math.max(s0, s1) + 0.3] as const;
         });
+      // Erdgeschoss nach Nutzung (Dok. 76 §21): Schaufenster zur Straße; zum Hof Fenster, wenn die Lage bekannt ist
+      const court = frontAt?.(mid(e.a, e.b), e.n) === 'court';
       for (let i = 0; i < k; i++) {
         const s0 = i * bay + 0.3, s1 = (i + 1) * bay - 0.3;
         if (s1 - s0 < 0.8 || busy.some(([b0, b1]) => s1 > b0 && s0 < b1)) continue;
+        if (court) {
+          const c = (s0 + s1) / 2, w = Math.min(1.51, s1 - s0);
+          out.push(place('window', add(e.a, u, c - w / 2), add(e.a, u, c + w / 2), e.n, fl.z + 0.9, Math.min(top, fl.z + 0.9 + 1.5), false, true));
+          continue;
+        }
         out.push(place('shop', add(e.a, u, s0), add(e.a, u, s1), e.n, fl.z + 0.25, Math.min(top, fl.z + 0.25 + Math.max(1.8, fl.h - 1.0)), false, true));
       }
     }
@@ -833,6 +840,14 @@ export interface FacadeRecord {
 }
 export const emptyRecord = (d: ResolvedDesign): FacadeRecord => ({ reveal: d.reveal, wall: d.wall, roof: d.roof, railing: d.railing, walls: [], cuts: [], openings: [], parapets: [], trims: [], slabs: [], levels: [], top: 0, roofs: { area: 0, green: 0, pv: 0, terrace: 0 }, roofItems: [] });
 
+/** Eckbetonung nur an Flächen ab dieser Länge (m) */
+const CORNER_MIN = 4;
+/** stößt an das Ende der Fläche eine Fläche desselben Volumens mit mindestens CORNER_MIN Länge, um mindestens 45° gedreht? */
+function longNeighbour(vol: Vol, f: VolFace, atStart: boolean): boolean {
+  const p = atStart ? f.a : add(f.a, f.u, f.L);
+  return vol.faces.some((g) => g !== f && g.L >= CORNER_MIN && Math.abs(dot(g.u, f.u)) < 0.7 && (len(sub(g.a, p)) < 0.05 || len(sub(add(g.a, g.u, g.L), p)) < 0.05));
+}
+
 /** Leistung je m² Modulfläche (kWp), übliche monokristalline Module */
 export const PV_KWP_PER_M2 = 0.21;
 /** Anteil der Dachfläche, den eine Dachterrasse einnimmt (der sonnigste Teil) */
@@ -987,7 +1002,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     for (let i = 0; i < n; i++) {
       const fl = b.floors[i]!;
       const ground = i === 0;
-      const placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre) : [];
+      const placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre, ctx.frontAt) : [];
       const zm = fl.z + fl.h / 2;
       for (const p of placed) {
         const hit = snapToFace(p, vol.faces) ?? snapToFace(p, allFaces);
@@ -1265,10 +1280,11 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
               }
             }
             // Eckbetonung (Dok. 76 §21): an freien Ecken ein Feld über die ganze Geschosshöhe im abgesetzten Material
-            if (design.corner && skin) {
+            // nur an Gebäudeecken: beide anstoßenden Flächen mindestens 4 m lang (keine Fassadensprünge der Plastizität)
+            if (design.corner && skin && f.L >= CORNER_MIN) {
               const W = Math.min(2.4, f.L / 3);
-              if (cornerA) strip('corner', f, ea - 0.02, Math.min(sb, sa + W), fl.z, fl.z + fl.h, 0.02, design.corner, wm);
-              if (cornerB) strip('corner', f, Math.max(sa, sb - W), eb + 0.02, fl.z, fl.z + fl.h, 0.02, design.corner, wm);
+              if (cornerA && sa < 1e-3 && longNeighbour(vol, f, true)) strip('corner', f, ea - 0.02, Math.min(sb, sa + W), fl.z, fl.z + fl.h, 0.02, design.corner, wm);
+              if (cornerB && sb > f.L - 1e-3 && longNeighbour(vol, f, false)) strip('corner', f, Math.max(sa, sb - W), eb + 0.02, fl.z, fl.z + fl.h, 0.02, design.corner, wm);
             }
           }
         }

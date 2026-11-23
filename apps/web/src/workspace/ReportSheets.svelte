@@ -211,10 +211,12 @@
   const facadeList = $derived.by<FacadeReportBuilding[]>(() => {
     if (!open) return [];
     const out: FacadeReportBuilding[] = [];
+    // Nachbarn in der Abwicklung (Dok. 76 §21): Umgebungsgebäude
+    const solids = ws.contextSolids();
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.properties?.isVisible === false) continue;
       const b = o as BuildingObject;
-      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, facadeContextOf(b, ws.objects, environmentData.of(b)).context);
+      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, facadeContextOf(b, ws.objects, environmentData.of(b)).context, solids);
       if (fr) out.push(fr);
     }
     return out.sort((a, c) => Number(c.withPlans) - Number(a.withPlans)).slice(0, FACADE_MAX);

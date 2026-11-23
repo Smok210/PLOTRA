@@ -86,7 +86,7 @@
     if (!facts) return '';
     const n = siteNote(facts);
     const ln = detailedPlans.law?.landName;
-    return t(n.key, n.params) + (ln ? ` · ${t(ln)}` : '');
+    return t(n.key, n.params) + (ln ? ` · ${ln}` : '');
   });
   /** dasselbe Gebäude in den drei vorgeschlagenen Stilen (Straßenansicht bzw. längste Ansicht) */
   const variants = $derived.by(() => {
@@ -109,7 +109,8 @@
     // Fensterflächenanteil der Süd-, Südwest- und Westseiten (sommerlicher Wärmeschutz, DIN 4108-2)
     const sw = fr.stats.sides.filter((x) => x.compass === 'S' || x.compass === 'SW' || x.compass === 'W');
     const fa = sw.reduce((a, x) => a + x.facade, 0), wa = sw.reduce((a, x) => a + x.windows, 0);
-    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans };
+    const shops = fr.rec.openings.filter((o) => o.kind === 'shop').length;
+    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans, shops };
   });
   const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
   const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);

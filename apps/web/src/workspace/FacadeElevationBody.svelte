@@ -48,7 +48,7 @@
   const long = $derived(fr.views.slice(0, 2));
   const short = $derived(fr.views.slice(2, 4));
   const width = (v: ElevationView) => v.x1 - v.x0 + 2;
-  const hM = $derived(Math.max(...fr.views.map((v) => v.parapetTop)) + 1.5);
+  const hM = $derived(Math.max(...fr.views.map((v) => Math.max(v.parapetTop, ...(v.neighbours ?? []).map((n) => n.h)))) + 1.5);
   const rows = $derived((long.length ? long.length : 0) + (short.length ? 1 : 0));
   /** Maßstab: gemeinsam für alle Ansichten, nächster üblicher Wert, auf dem Papier genau */
   const scale = $derived.by(() => {
@@ -87,7 +87,7 @@
         {/each}
       </div>
     {/if}
-    <p class="hint small">{t('Heights in m above ground level (±0.00); ground assumed level. Openings in structural dimensions.')}</p>
+    <p class="hint small">{t('Heights in m above ground level (±0.00); ground assumed level. Openings in structural dimensions.')}{#if fr.views.some((v) => v.neighbours?.length)}{' '}{t('Neighbouring buildings dashed (outline and height from the surroundings).')}{/if}</p>
   </section>
   <aside class="fe-side">
     <div class="hero">

@@ -910,7 +910,7 @@ export class SceneView {
   }
 
   /** stand at `at` (ground, scenario metres) at eye height, looking towards `lookAt` (else along the current view) */
-  startWalk(at: Point2, lookAt?: Point2) {
+  startWalk(at: Point2, lookAt?: Point2, pitch = 0.05) {
     if (this.viewMode !== '3d') this.setViewMode('3d');
     const cam = this.perspective;
     const saved = { pos: cam.position.clone(), target: this.controls.target.clone(), fov: cam.fov, near: cam.near };
@@ -929,7 +929,7 @@ export class SceneView {
     cam.near = 0.1;
     cam.updateProjectionMatrix();
     cam.position.copy(toV3(at.x, at.y, this.eye + this.heightAt(at)));
-    this.walk = { yaw, pitch: 0.05, keys: new Set(), last: performance.now(), saved };
+    this.walk = { yaw, pitch, keys: new Set(), last: performance.now(), saved };
     this.applyWalkView();
   }
 

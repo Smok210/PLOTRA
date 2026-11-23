@@ -36,7 +36,7 @@
     /** was der Vorschlag über den Ort weiß */
     note?: string;
     /** was die Fassade über den Entwurf sagt: Räume unter dem Mindestwert, Fensteranteil nach Süden und Westen */
-    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean } | null;
+    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean; shops: number } | null;
     marks?: boolean;
     onMarks?: (v: boolean) => void;
     onStreetView?: () => void;
@@ -217,6 +217,7 @@
     </div>
     {#if shade !== 'none' && !design.ownShade || (design.ownShade && shade !== 'none' && shade !== 'style')}<p class="hint">{t('Sun protection sits on the east, south and west sides.')}</p>{/if}
     {#if hasNoise && design.noise}<p class="hint">{t('Very loud facades get sound-control glazing.')}</p>{/if}
+    {#if insight?.shops}<p class="hint">{t('Commercial ground floor: shopfronts to the street, windows to the courtyard.')}</p>{/if}
   </section>
 
   <section>
@@ -262,7 +263,7 @@
         <label class="tick"><input type="checkbox" checked={marks} onchange={(e) => onMarks?.(e.currentTarget.checked)} /> {t('Mark their windows in 3D')}</label>
       {/if}
       {#if insight.swShare > 0.35}
-        <p class="warn">{t('High window share to the south and west ({p} %): check summer heat protection (DIN 4108-2).', { p: Math.round(insight.swShare * 100) })}{#if shade === 'none'} {t('No sun protection chosen.')}{/if}</p>
+        <p class="warn">{t('High window share to the south and west ({p} %): check summer heat protection (DIN 4108-2).', { p: Math.round(insight.swShare * 100) })}{#if shade === 'none'}{' '}{t('No sun protection chosen.')}{/if}</p>
       {/if}
     </section>
   {/if}

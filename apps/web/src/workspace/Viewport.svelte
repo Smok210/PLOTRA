@@ -1538,9 +1538,11 @@
       if (!o || o.type !== 'building') return;
       const ring = transformPoints(footprintPolygon(o.footprint), o.transformation);
       if (ring.length < 3) return;
-      const { at, look } = streetViewpoint(ring, streetEdgesOf(ws.objects));
+      const d = o.detailing;
+      const height = d.type === 'detailed' ? Math.max(0, ...d.blocks.map((bl) => (bl.zOffset ?? 0) + bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight)) : d.type === 'basic' ? d.floors.reduce((a, f) => a + f.height, 0) : d.height;
+      const { at, look, pitch } = streetViewpoint(ring, streetEdgesOf(ws.objects), height);
       view!.hideHover();
-      view!.startWalk(at, look);
+      view!.startWalk(at, look, pitch);
       ws.walkMode = 'on';
     });
   });

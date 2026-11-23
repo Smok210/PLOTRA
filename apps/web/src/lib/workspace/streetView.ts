@@ -12,8 +12,28 @@ function closest(p: Point2, a: Point2, b: Point2): Point2 {
   return { x: a.x + t * dx, y: a.y + t * dy };
 }
 
-/** Standpunkt und Blickziel; `ring` = Umriss des Gebäudes in Weltkoordinaten */
-export function streetViewpoint(ring: readonly Point2[], streets: readonly Seg[]): { at: Point2; look: Point2 } {
+/** Augenhöhe (m) */
+const EYE = 1.6;
+
+/**
+ * Standpunkt, Blickziel und Neigung; `ring` = Umriss des Gebäudes in Weltkoordinaten, `height` = Gebäudehöhe. Der Standpunkt liegt
+ * mindestens 1,2 × Höhe vor der Fassade, damit es ganz ins Bild passt (60° Blickwinkel), der Blick geht zur halben Höhe.
+ */
+export function streetViewpoint(ring: readonly Point2[], streets: readonly Seg[], height = 0): { at: Point2; look: Point2; pitch: number } {
+  const v = rawViewpoint(ring, streets);
+  const c = v.look;
+  let dx = v.at.x - c.x, dy = v.at.y - c.y;
+  const d = Math.hypot(dx, dy) || 1;
+  dx /= d;
+  dy /= d;
+  // Fassadenflucht in Blickrichtung; Abstand ab dort, mindestens 1,2 × Höhe
+  const ext = Math.max(0, ...ring.map((p) => (p.x - c.x) * dx + (p.y - c.y) * dy));
+  const off = Math.max(d - ext, 1.2 * height, 8);
+  const at = { x: c.x + dx * (ext + off), y: c.y + dy * (ext + off) };
+  return { at, look: c, pitch: Math.atan2(Math.max(0, height / 2 - EYE), off + ext / 2) };
+}
+
+function rawViewpoint(ring: readonly Point2[], streets: readonly Seg[]): { at: Point2; look: Point2 } {
   const c = ring.reduce((s, p) => ({ x: s.x + p.x / ring.length, y: s.y + p.y / ring.length }), { x: 0, y: 0 });
   let best: { at: Point2; d: number } | null = null;
   for (const sg of streets) {

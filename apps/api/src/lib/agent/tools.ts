@@ -925,6 +925,10 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
       noise: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['loud', 'very_loud', 'off'] }], description: 'Sound-control glazing (baffle pane) on facades from this noise class. Without a value it applies to very loud facades by itself; off = none; null = back to automatic.' },
       frame: { anyOf: [{ type: 'null' }, { type: 'string', enum: [...FRAME_MAT_IDS] }], description: 'Frame colour of all windows and doors: frame = anthracite, frame_white, frame_wood = timber, frame_bronze; null = as in the style.' },
       arched: { type: 'boolean', description: 'Windows and French windows with an arched top.' },
+      pv: { type: 'boolean', description: 'Photovoltaic panels in rows on the flat roofs (counted in kWp on the facade sheet).' },
+      terrace: { type: 'boolean', description: 'Roof terrace with timber decking on the sunny part of the flat roofs.' },
+      corner: { type: 'boolean', description: 'Corner emphasis: the free building corners over all storeys in a contrasting material.' },
+      entrance: { type: 'boolean', description: 'Emphasised entrances: portal frame and a wide canopy at each house entrance.' },
     },
     additionalProperties: false,
   },
@@ -942,6 +946,8 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
     if (i.shade !== undefined) parts.push(i.shade ? (de(t) ? `Sonnenschutz nur ${i.shade.sides.join('/')}` : `sun protection only ${i.shade.sides.join('/')}`) : de(t) ? 'Sonnenschutz selbsttätig' : 'sun protection automatic');
     if (i.frame !== undefined) parts.push(i.frame ? (de(t) ? `Rahmen ${i.frame}` : `frames ${i.frame}`) : de(t) ? 'Rahmen wie Stil' : 'frames as in the style');
     if (i.arched !== undefined) parts.push(i.arched ? (de(t) ? 'Bogenfenster' : 'arched windows') : de(t) ? 'gerade Fenster' : 'straight windows');
+    const onOff: [keyof typeof i, string, string][] = [['pv', 'Photovoltaik', 'photovoltaics'], ['terrace', 'Dachterrasse', 'roof terrace'], ['corner', 'Eckbetonung', 'corner emphasis'], ['entrance', 'betonte Eingänge', 'emphasised entrances']];
+    for (const [k, dl, en] of onOff) if (i[k] !== undefined) parts.push(`${de(t) ? dl : en} ${i[k] ? (de(t) ? 'an' : 'on') : de(t) ? 'aus' : 'off'}`);
     if (i.noise !== undefined) parts.push(i.noise === 'off' ? (de(t) ? 'keine Schallschutzfenster' : 'no sound-control glazing') : i.noise ? (de(t) ? `Schallschutzfenster ab ${i.noise}` : `sound-control glazing from ${i.noise}`) : de(t) ? 'Schallschutzfenster selbsttätig' : 'sound-control glazing automatic');
     const what = parts.join('; ') || (de(t) ? 'ohne Änderung' : 'no change');
     return de(t) ? `Fassade ${i.allBuildings ? 'aller Gebäude' : 'des Gebäudes'} gestalten: ${what}` : `Design the facade of ${i.allBuildings ? 'all buildings' : 'the building'}: ${what}`;

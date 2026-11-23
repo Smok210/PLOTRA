@@ -47,6 +47,11 @@ export const designPatchSchema = z
     frame: z.enum(FRAME_MAT_IDS).nullable().optional(),
     /** Fenster und Fenstertüren mit Bogen */
     arched: z.boolean().optional(),
+    /** Dachlandschaft und Betonungen (Dok. 76 §21) */
+    pv: z.boolean().optional(),
+    terrace: z.boolean().optional(),
+    corner: z.boolean().optional(),
+    entrance: z.boolean().optional(),
   })
   .strict();
 export type DesignPatch = z.infer<typeof designPatchSchema>;
@@ -106,6 +111,10 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
   else if (p.frame) d.frame = p.frame;
   if (p.arched === true) d.arched = true;
   else if (p.arched === false) delete d.arched;
+  for (const k of ['pv', 'terrace', 'corner', 'entrance'] as const) {
+    if (p[k] === true) d[k] = true;
+    else if (p[k] === false) delete d[k];
+  }
   if (!d.style) d.style = 'render';
   return d;
 }
