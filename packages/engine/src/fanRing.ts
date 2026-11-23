@@ -28,6 +28,8 @@ const LIFT = { w: 2.1, d: 2.3 } as const;
 /** kleinste Fassade bzw. Türkante einer Wohnung, m */
 const MIN_FACADE = 4.5;
 const MIN_DOOR_EDGE = 2.0;
+/** gerade Türkante am linken Ende (Tür, Diele), m */
+const FIRST_DOOR_MIN = 1.5;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
 const NET_MIN = 35;
@@ -117,12 +119,43 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
     pts.push(cb.g);
     return chainLen(pts);
   };
+  /**
+   * Armrahmen (wie die Windmühle, Dok. 69 §23): Ursprung am linken Türpunkt g_a, ex längs der Fassadenkante von ca, ey zur Fassade. Links die
+   * gerade Trennwand (x = 0), unten die Treppenhauskante bis zur ersten Ecke des Treppenhauses (Tür in ihrer Mitte), rechts Treppenhauskante
+   * und Trennwand ohne Fenster (partyRight), oben die Fassade über die Ecken hinweg.
+   */
+  const armOf = (ca: Cut, cb: Cut): NonNullable<FanUnit['arm']> => {
+    // Rahmen an der Seite mit der längeren geraden Türkante: links ab g_a längs der Kante von ca, sonst gespiegelt ab g_b
+    const right = rightDoor(ca, cb) > leftDoor(ca, cb) + 1e-6;
+    const c0 = right ? cb : ca;
+    const a = P[c0.s]!;
+    const b = P[(c0.s + 1) % n]!;
+    const ex = right ? norm(sub(a, b)) : norm(sub(b, a));
+    const ey = mul(perp(norm(sub(b, a))), -1);
+    const firstInner = ca.k === cb.k ? (right ? ca.g : cb.g) : right ? I[cb.k]! : I[(ca.k + 1) % I.length]!;
+    const coreLen = Math.round(dist(c0.g, firstInner) * 1000) / 1000;
+    const door = Math.min(1.5, coreLen - 0.6);
+    const innerEdges: [V, V][] = [[ca.g, ca.f], [cb.g, cb.f]];
+    const inner: V[] = [ca.g];
+    for (let k = ca.k; k !== cb.k; k = (k + 1) % I.length) inner.push(I[(k + 1) % I.length]!);
+    inner.push(cb.g);
+    for (let i = 0; i + 1 < inner.length; i++) innerEdges.push([inner[i]!, inner[i + 1]!]);
+    return {
+      origin: c0.g, ex, ey, coreLen, coreDepth: RING_CORRIDOR,
+      entry: [Math.round((coreLen / 2 - door / 2) * 1000) / 1000, Math.round((coreLen / 2 + door / 2) * 1000) / 1000],
+      partyRight: true, innerEdges,
+    };
+  };
+  /** gerade Türkante an einem Ende: vom Türpunkt bis zur nächsten Ecke des Treppenhauses (links ab g_a, rechts ab g_b) */
+  const leftDoor = (ca: Cut, cb: Cut): number => dist(ca.g, ca.k === cb.k ? cb.g : I[(ca.k + 1) % I.length]!);
+  const rightDoor = (ca: Cut, cb: Cut): number => dist(cb.g, ca.k === cb.k ? ca.g : I[cb.k]!);
+  const firstDoor = (ca: Cut, cb: Cut): number => Math.max(leftDoor(ca, cb), rightDoor(ca, cb));
   // Zahl der Wohnungen: Ringfläche durch die mittlere Zielfläche des Mix
   const shares = targetsOf(mix);
   const mean = shares.reduce((s, x) => s + x, 0);
   const total = acc;
   let best: { units: FanUnit[]; score: number } | null = null;
-  for (let count = Math.max(5, Math.floor(ringArea / mean)); count <= Math.max(5, Math.ceil(ringArea / mean)) + 1; count++) {
+  for (let count = Math.max(5, Math.floor(ringArea / (mean * 1.6))); count <= Math.max(5, Math.ceil(ringArea / mean)) + 1; count++) {
     const target = ringArea / count;
     // Startschnitte: jeder 4. Kandidat (Rechenzeit)
     for (let si = 0; si < cuts.length; si += 4) {
@@ -140,8 +173,8 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
           if (span < MIN_FACADE) continue;
           const A = polygonArea(unitPoly(prev, c));
           const d = Math.abs(A - target) / target;
-          if (A > target * 1.6) break;
-          if (doorLen(prev, c) < MIN_DOOR_EDGE) continue;
+          if (A > target * 2.2) break;
+          if (doorLen(prev, c) < MIN_DOOR_EDGE || firstDoor(prev, c) < FIRST_DOOR_MIN) continue;
           if (!pick || d < pick.d) pick = { c, d };
         }
         if (!pick) ok = false;
@@ -153,7 +186,7 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
       if (!ok) continue;
       // letzte Wohnung schließt den Ring
       const last = chosen[chosen.length - 1]!;
-      if ((chosen[0]!.pos - last.pos + total) % total < MIN_FACADE || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE) continue;
+      if ((chosen[0]!.pos - last.pos + total) % total < MIN_FACADE || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE || firstDoor(last, chosen[0]!) < FIRST_DOOR_MIN) continue;
       const units: FanUnit[] = [];
       for (let i = 0; i < chosen.length; i++) {
         const ca = chosen[i]!;
@@ -165,18 +198,46 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
           ok = false;
           break;
         }
-        units.push({ polygon, unitType: typeForArea(net, mix), grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10 });
+        units.push({ polygon, unitType: typeForArea(net, mix), grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10, arm: armOf(ca, cb) });
       }
       if (!ok) continue;
       const areas = units.map((u) => u.grossArea);
       const spread = (Math.max(...areas) - Math.min(...areas)) / target;
       const typeDev = units.reduce((s, u) => s + Math.abs(UNIT_SIZES[u.unitType].nominal - u.netArea) / UNIT_SIZES[u.unitType].nominal, 0) / units.length;
-      const score = typeDev + 0.5 * spread + 0.2 * dev;
+      // Wohnungszahl nach der Geschossfläche (Nutzer 23.11.2026): Abweichung von Ringfläche / mittlere Zielfläche kostet
+      const score = typeDev + 0.3 * spread + 0.2 * dev + 0.6 * Math.abs(count - ringArea / mean);
       if (!best || score < best.score - 1e-9) best = { units, score };
     }
   }
   if (!best) return null;
-  return { core: I, units: best.units, center: centerOf(I), layout: 'ring', hall: hallOf(I, K, floorHeight) };
+  const hall = hallOf(I, K, floorHeight);
+  // Aufzug im Ring (Nutzer 23.11.2026: „in den Ring außen integrieren, nicht in den Luftraum“): am linken Türende der Wohnung mit der
+  // längsten geraden Türkante, als Aussparung der Wohnung; die Tür rückt daneben
+  const fits = best.units.map((u, i) => ({ u, i })).filter(({ u }) => (u.arm?.coreLen ?? 0) >= LIFT.w + MIN_DOOR_EDGE);
+  const host = fits.length ? fits.reduce((m, x) => (x.u.netArea > m.u.netArea ? x : m)).i : 0;
+  const ua = best.units[host]!;
+  const arm = ua.arm!;
+  if (arm.coreLen >= LIFT.w + MIN_DOOR_EDGE) {
+    const at = (x: number, y: number): V => add(add(arm.origin, mul(arm.ex, x)), mul(arm.ey, y));
+    hall.lift = [at(0, 0), at(LIFT.w, 0), at(LIFT.w, LIFT.d), at(0, LIFT.d)];
+    // Aussparung im Umriss der Wohnung: die Ecke am Ursprung durch die drei Punkte der Aussparung ersetzen
+    const ps = ua.polygon;
+    const j = ps.findIndex((q) => dist(q, arm.origin) < 1e-6);
+    if (j >= 0) {
+      const prev = ps[(j - 1 + ps.length) % ps.length]!;
+      const towardY = Math.abs((prev.x - arm.origin.x) * arm.ey.x + (prev.y - arm.origin.y) * arm.ey.y) > Math.abs((prev.x - arm.origin.x) * arm.ex.x + (prev.y - arm.origin.y) * arm.ex.y);
+      const seq = towardY ? [at(0, LIFT.d), at(LIFT.w, LIFT.d), at(LIFT.w, 0)] : [at(LIFT.w, 0), at(LIFT.w, LIFT.d), at(0, LIFT.d)];
+      const polygon = [...ps.slice(0, j), ...seq, ...ps.slice(j + 1)];
+      const gross = polygonArea(polygon);
+      const door = Math.min(1.5, arm.coreLen - LIFT.w - 0.6);
+      const mid = (LIFT.w + arm.coreLen) / 2;
+      best.units[host] = {
+        ...ua, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
+        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d }, entry: [Math.round((mid - door / 2) * 1000) / 1000, Math.round((mid + door / 2) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(0, LIFT.d), at(LIFT.w, LIFT.d)], [at(LIFT.w, 0), at(LIFT.w, LIFT.d)]] },
+      };
+    }
+  }
+  return { core: I, units: best.units, center: centerOf(I), layout: 'ring', hall };
 }
 
 function centerOf(ps: V[]): V {
@@ -242,13 +303,5 @@ function hallOf(I: V[], K: V[], floorHeight: number): NonNullable<FanDivision['h
     start = 0;
   }
   const stair = [[...outer, ...inner.reverse()]];
-  // Aufzug: Mitte der Kante gegenüber e0, am Flur (im Luftraum)
-  const eL = (e0 + Math.floor(m / 2)) % m;
-  const a = K[eL]!;
-  const b = K[(eL + 1) % m]!;
-  const d = norm(sub(b, a));
-  const mid = add(a, mul(d, dist(a, b) / 2 - LIFT.w / 2));
-  const nIn = inward(eL);
-  const lift = [mid, add(mid, mul(d, LIFT.w)), add(add(mid, mul(d, LIFT.w)), mul(nIn, LIFT.d)), add(mid, mul(nIn, LIFT.d))];
-  return { void: K, stair, treads, lift };
+  return { void: K, stair, treads, lift: [] as V[] };
 }

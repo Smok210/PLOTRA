@@ -45,6 +45,14 @@ export interface FanUnit {
     entryEdge?: 'x' | 'y';
     /** weitere Türlagen zum Probieren (Kreuzteilung), die erste wie entryEdge/entry */
     entries?: { edge: 'x' | 'y'; t0: number; t1: number }[];
+    /**
+     * Ring (Dok. 69 §23): rechte Seite ohne Fenster (schräge Trennwand, Treppenhauskante); `innerEdges` sind alle Kanten des Umrisses ohne
+     * Fassade (Trennwände, Treppenhauskante), Weltkoordinaten
+     */
+    partyRight?: true;
+    innerEdges?: [V, V][];
+    /** Aufzug im Ring (Dok. 69 §23, Nutzer 23.11.2026): Aussparung [0, w] × [0, d] im Armrahmen am linken Türende */
+    liftNotch?: { w: number; d: number };
   };
 }
 
