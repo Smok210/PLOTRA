@@ -320,8 +320,8 @@ interface WF {
   cornerNight?: boolean;
   /** echter Umriss der Wohnung im Arbeitsrahmen (SlotContext.realOutline) */
   realOutline?: Vec2[];
-  /** Eingang hinten (SlotContext.backEntry, Dok. 69 §23) */
-  backEntry?: boolean;
+  /** Eingang hinten (SlotContext.backEntry, Dok. 69 §23); Zahl = Reichweite in mm */
+  backEntry?: boolean | number;
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -384,7 +384,7 @@ function workFrames(ctx: SlotContext): WF[] {
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
       ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}), ...(f.cornerNight ? { cornerNight: true } : {}), ...(f.realOutline ? { realOutline: f.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
-      ...(f.backEntry ? { backEntry: true } : {}),
+      ...(f.backEntry ? { backEntry: f.backEntry } : {}),
     });
   }
   return out;
@@ -1198,7 +1198,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     // upper area bound (no surplus dumping)
     // Ring (Dok. 69 §23): bei der Erschließung von hinten läuft die Diele als Stich von der Innenkante bis vor die Zimmer – länger als üblich
-    const cap = roomAreaCap(rp, r.tag) * (wf.backEntry && CIRC_TYPES.has(r.type) ? 1.4 : 1);
+    // Flur vor drei Zimmern an einer langen Ringfassade: bis 2 × (Abweichung bewusst, Nutzer 24.11.2026: Regeln dürfen für bessere Grundrisse weichen)
+    const cap = roomAreaCap(rp, r.tag) * (wf.backEntry && CIRC_TYPES.has(r.type) ? (r.type === 'FLUR' ? 2 : 1.4) : 1);
     // NUTZER 05.11.2026: an Aufenthaltsraum never more than ROOM_OVER_HARD_FACTOR × the plausibility cap – hard in
     // EVERY tier (the soft tier spread 60–110 m² Wohnküchen over oversized slots; B2-MAXAREA-HART in the report)
     if (area > roomHardCap(cap, r.type)) return { ruleId: 'B2-MAXAREA', message_de: `${r.tag}: Fläche über der Höchstfläche ${fmtM(Math.round(roomHardCap(cap, r.type) / 1000))} (Spanne + ${roomHardPctDe(r.type)})` };
@@ -2147,9 +2148,14 @@ function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; 
 // ---------------------------------------------------------------------------------------------------------------------
 const BE_FRONT = [4000, 4500, 5000, 5500, 6000] as const;
 const BE_CORR = 1375;
+const BE_CORR_FL = [1375, 1625, 1875] as const;
 const BE_STUB = [1375, 1500] as const;
 const BE_BATH_D = [2250, 2500] as const;
 const BE_BATH_W = [1875, 2250] as const;
+/** WC neben dem Bad (Achsmaß: lichte Breite 1,20 m + Wände), mm */
+const BE_WC_W = [1375, 1500] as const;
+/** Reichweite der hinteren Räume ab der Wohnungstür bzw. dem Plattenende an der Tür (Tür 0,3 + Stich 1,375 + Bad 1,875 + WC 1,375), mm */
+const BE_REACH = 5000;
 
 function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
@@ -2159,7 +2165,9 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const bTag = it.service.find((t) => typeOf(t) === 'BAD');
   const extra = it.service.filter((t) => t !== bTag);
   const living = it.dayChain[it.dayChain.length - 1];
-  if (!dTag || !bTag || !living || it.hasFl || it.dayChain.length !== 1 || it.night.length < 1 || it.night.length > 3 || extra.length > 1) return [];
+  // 4/5 Zi mit Flur (Dok. 69 §23): der Flur ist das Querband vor den Zimmern, die Diele der Stich zur Tür
+  const fTag = it.hasFl ? it.rooms.find((r) => r.type === 'FLUR')?.tag : undefined;
+  if (!dTag || !bTag || !living || (it.hasFl && !fTag) || it.dayChain.length !== 1 || it.night.length < 1 || it.night.length > 3 || extra.length > 1) return [];
   const { W, D } = wf;
   const sx = (v: number) => snapTo(v, wf.px);
   const sy = (v: number) => snapTo(v, wf.py);
@@ -2168,9 +2176,10 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   // Breiten der Schlafräume: kartesisch über ECK_NIGHT_A (höchstens 3 Räume)
   let widths: number[][] = [[]];
   for (let i = 0; i < it.night.length; i++) widths = widths.flatMap((ws) => ECK_NIGHT_A.map((w) => [...ws, w]));
-  for (const yN0 of BE_FRONT) {
+  // mit Flur: das Querband braucht an der Wohnküche Platz für die Tür Flur → Wohnküche
+  for (const yN0 of BE_FRONT) for (const corr of fTag ? BE_CORR_FL : [BE_CORR]) {
     const yN = sy(yN0);
-    const yC = sy(yN + BE_CORR);
+    const yC = sy(yN + corr);
     if (D - yC < 2000) continue;
     for (const ws of widths) {
       for (const livingLeft of [false, true]) {
@@ -2197,20 +2206,25 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
           for (const bd0 of [...BE_BATH_D, D - yC]) {
             const bd = Math.min(D - yC, sy(bd0));
             if (D - (yC + bd) >= 1 && !extra[0]) continue;
-            for (const bi of pieces.map((_, i) => i)) for (const bw of BE_BATH_W) {
+            // WC neben dem Bad an der Treppenhauskante (wcW > 0, über die ganze Tiefe hinter dem Querband) oder hinter dem Bad (0)
+            const wcWs = extra[0] && typeOf(extra[0]) === 'WC' ? [0, ...BE_WC_W] : [0];
+            for (const bi of pieces.map((_, i) => i)) for (const bw of BE_BATH_W) for (const wcW of wcWs) {
               const [p0, p1] = pieces[bi]!;
-              if (p1 - p0 < bw - 1 || bw * bd > 5.5e6) continue;
+              if (p1 - p0 < bw + wcW - 1 || bw * bd > 5.5e6) continue;
               // Bad am Stich: links vom Stich an dessen linker Kante, rechts an dessen rechter
               const leftOfStub = p1 <= xs0 + 1;
               const b0 = leftOfStub ? sx(p1 - bw) : p0;
               const b1 = leftOfStub ? p1 : sx(p0 + bw);
-              const rest: [number, number] | null = leftOfStub ? (b0 - p0 >= 1 ? [p0, b0] : null) : (p1 - b1 >= 1 ? [b1, p1] : null);
+              const wc: [number, number] | null = wcW > 0 ? (leftOfStub ? [sx(b0 - wcW), b0] : [b1, sx(b1 + wcW)]) : null;
+              const r0 = wc ? (leftOfStub ? wc[0] : wc[1]) : leftOfStub ? b0 : b1;
+              const rest: [number, number] | null = leftOfStub ? (r0 - p0 >= 1 ? [p0, r0] : null) : (p1 - r0 >= 1 ? [r0, p1] : null);
               if (rest && rest[1] - rest[0] < 1000) continue;
               const others = pieces.filter((_, k) => k !== bi);
               // Reste hinten: an der Wohnküche zur Wohnküche (Küche hinten), sonst Diele
               const touchesLiving = (r: [number, number]) => Math.abs(r[1] - lx[0]) < 1 || Math.abs(r[0] - lx[1]) < 1;
               const restTag = (r: [number, number]) => (touchesLiving(r) ? living : dTag);
-              if ([...(rest ? [rest] : []), ...others].some((r) => !touchesLiving(r)) && !extra[0]) continue;
+              const freeExtra = wc ? undefined : extra[0];
+              if ([...(rest ? [rest] : []), ...others].some((r) => !touchesLiving(r)) && !freeExtra) continue;
               const placed: Placed[] = [];
               const els: { tag: string; x: [number, number]; y: [number, number] }[] = [];
               let x = nx0;
@@ -2222,14 +2236,25 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
                 x = x1;
               }
               els.push({ tag: living, x: lx, y: [0, D] });
-              els.push({ tag: dTag, x: [nx0, nx1], y: [yN, yC] });
+              els.push({ tag: fTag ?? dTag, x: [nx0, nx1], y: [yN, yC] });
               els.push({ tag: dTag, x: [xs0, xs1], y: [yC, D] });
               // Bad an der Diele; dahinter (wenn tiefer als das Bad) der Abstellraum bzw. die Diele
               els.push({ tag: bTag, x: [b0, b1], y: [yC, yC + bd] });
-              if (D - (yC + bd) >= 500) els.push({ tag: extra[0] ?? restTag([b0, b1]), x: [b0, b1], y: [yC + bd, D] });
+              // WC so tief wie das Bad; dahinter (über Bad und WC) der Abstellraum, die Diele bzw. die Wohnküche
+              if (wc) els.push({ tag: extra[0]!, x: wc, y: [yC, yC + bd] });
+              const bx: [number, number] = wc ? [Math.min(b0, wc[0]), Math.max(b1, wc[1])] : [b0, b1];
+              if (D - (yC + bd) >= 500) els.push({ tag: freeExtra ?? restTag(bx), x: bx, y: [yC + bd, D] });
+              else if (wc && D - (yC + bd) >= 1) continue;
               // der Rest neben dem Bad und das andere Stück hinten: zusätzlicher Raum, sonst Diele
               if (rest) els.push({ tag: restTag(rest), x: rest, y: [yC, D] });
-              for (let k = 0; k < pieces.length; k++) if (k !== bi) els.push({ tag: extra[0] && D - (yC + bd) < 500 ? extra[0] : restTag(pieces[k]!), x: pieces[k]!, y: [yC, D] });
+              for (let k = 0; k < pieces.length; k++) if (k !== bi) els.push({ tag: freeExtra && D - (yC + bd) < 500 ? freeExtra : restTag(pieces[k]!), x: pieces[k]!, y: [yC, D] });
+              // Reichweite (Ring): Räume hinten außer der Wohnküche höchstens BE_REACH von der Tür – nur dort ist die Treppenhauskante gerade
+              // und wird beim Setzen nicht gestaucht
+              // (Tür am Plattenende: ab dem Ende gemessen, dort beginnt die unverzerrte Zone des Hosts)
+              const reach = typeof wf.backEntry === 'number' ? wf.backEntry : BE_REACH;
+              const ra = e.lo < 1000 ? 0 : W - e.hi < 1000 ? W - reach : e.hi - reach;
+              const rb = e.lo < 1000 ? reach : W - e.hi < 1000 ? W : e.lo + reach;
+              if (els.some((el) => el.y[0] >= yC - 1 && el.tag !== living && (el.x[0] < ra - 1 || el.x[1] > rb + 1))) continue;
               for (const el of els) for (const r of carve({ x0: el.x[0], y0: el.y[0], x1: el.x[1], y1: el.y[1] }, wf.voids)) placed.push({ tag: el.tag, rect: r });
               if (extra[0] && !placed.some((p) => p.tag === extra[0])) continue;
               if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
@@ -2309,11 +2334,19 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
     if (!v) permMemo.set(k, (v = [...permutations(xs, cap)]));
     return v;
   };
+  // „Eingang hinten“ (Ring): gibt es für die Instanz in einem Rahmen Grundrisse dieser Struktur, nur diese – die übrigen Bandstrukturen legen
+  // Zimmer an die Treppenhauskante, die beim Setzen gestaucht wird (Messung Sechseck 906, 23.11.2026)
+  const beMemo = new Map<WF, Layout[]>();
+  const beOf = (wf: WF): Layout[] => { let v = beMemo.get(wf); if (!v) beMemo.set(wf, (v = backEntryLayouts(wf, it, params))); return v; };
+  // Ring-Wohnungen nur mit „Eingang hinten“ (andere Strukturen legen Bäder an die Fassade bzw. Zimmer in den gestauchten Teil)
+  const beOnly = frames.some((wf) => wf.backEntry);
+  if (beOnly && loggia) return [];
   for (const wf of frames) {
     if (done()) break;
     // Eck-Bandstruktur (Planungshinweis Tagzone) bzw. „Eingang hinten“ (Ring, Dok. 69 §23): zuerst, dann die übrigen Bandstrukturen
     if ((ctx.dayZone || wf.backEntry) && !loggia) {
-      for (const l of wf.backEntry ? backEntryLayouts(wf, it, params) : eckLayouts(wf, it, params)) {
+      const beLs = wf.backEntry ? beOf(wf) : eckLayouts(wf, it, params);
+      for (const l of beLs) {
         state.builds++;
         state.evals++;
         const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
@@ -2328,6 +2361,7 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
         found.push({ wf, lay: l, ev });
       }
       if (done()) break;
+      if (beOnly) continue;
     }
     const sFac = wf.fac.filter((l) => l.side === 'S' && !l.gallery).reduce((s, l) => s + (l.hi - l.lo), 0);
     if (sFac < 2500) {

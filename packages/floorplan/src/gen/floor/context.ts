@@ -312,7 +312,7 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     // schiefes Eckgelenk: nur angehängt, wenn vorhanden (Schlüssel ohne Gelenk unverändert)
     // Planungshinweis Tagzone: nur angehängt, wenn vorhanden (Schlüssel ohne Hinweis unverändert)
     ...(c.dayZone ? { dayZone: rr(c.dayZone), ...(c.dayZoneLossMm2 ? { dayZoneLoss: q(c.dayZoneLossMm2 / 1000) } : {}), ...(c.facadeGrowthMm ? { facadeGrowth: q(c.facadeGrowthMm) } : {}), ...(c.cornerNight ? { cornerNight: 1 } : {}), ...(c.realOutline ? { realOutline: c.realOutline.map((v) => applyD4Point(t, v)).map((v) => `${Math.round(v.x / 10)},${Math.round(v.y / 10)}`).join(';') } : {}) } : {}),
-    ...(c.backEntry ? { backEntry: 1 } : {}),
+    ...(c.backEntry ? { backEntry: c.backEntry === true ? 1 : c.backEntry } : {}),
     ...(c.skew ? { skew: [rr(c.skew.joint), c.skew.a.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.b.map(rr).map((x) => x.join(',')).sort(cmpStr), rr(c.skew.facA), rr(c.skew.facB), c.skew.cores.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.coreFrames.join(''), rr(c.skew.pi), c.skew.tan, c.skew.shrink] } : {}),
   });
 }
@@ -530,7 +530,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       if (dayZone.cornerNight) core.cornerNight = true;
       if (dayZone.outline) core.realOutline = dayZone.outline;
     }
-    if (plate.backEntry) core.backEntry = true;
+    if (plate.backEntry) core.backEntry = plate.backEntry;
     const canon = canonicalD4(box, (t) => encodeContext(core, t));
     // canonical label ids: numbered per kind in the canonical label order ⇒ equal ids in contexts sharing a key
     const pairs = labels.map((l) => ({ l, m: mapLabel(canon.t, box, l) }));

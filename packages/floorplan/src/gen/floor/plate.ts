@@ -618,7 +618,10 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     fixedShaftsLocal,
     ...(skewJointsLocal.length ? { skewJointsLocal } : {}),
     ...(dayZonesLocal.length ? { dayZonesLocal } : {}),
-    ...(input.pipeline === 'v2' && input.anchoredDivision?.fields.some((f) => f.backEntry) ? { backEntry: true } : {}),
+    ...(() => {
+      const be = input.pipeline === 'v2' ? input.anchoredDivision?.fields.find((f) => f.backEntry)?.backEntry : undefined;
+      return be ? { backEntry: typeof be === 'number' ? Math.round(be * 1000) : true } : {};
+    })(),
     warnings,
   };
 }

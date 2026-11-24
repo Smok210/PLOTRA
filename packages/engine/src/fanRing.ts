@@ -30,9 +30,31 @@ const MIN_FACADE = 4.5;
 const MIN_DOOR_EDGE = 3.5;
 /** gerade Türkante am linken Ende (Tür, Diele), m */
 const FIRST_DOOR_MIN = 3.25;
+/**
+ * gerade Türkante nach Wohnungsgröße (brutto, m²): Tür 0,3 + Stich 1,375 + Bad 1,875 (2 Zi), dazu das WC 1,375 (ab 3 Zi) – dort liegen
+ * sie unverzerrt am Treppenhaus (Host-Abbildung, Dok. 69 §23 Stufe 5)
+ */
+function firstDoorMin(gross: number): number {
+  return gross * FAN_NET_RATIO > 80 ? 5 : gross * FAN_NET_RATIO > 55 ? 3.75 : FIRST_DOOR_MIN;
+}
+/**
+ * gerade Treppenhauskante der Wohnung mit Aufzug: Aufzug + Tür, Stich, Bad (wie 2 Zi; das WC rückt hinter das Bad) + 0,5 m Wohnküche
+ */
+function liftHostEdge(gross: number): number {
+  return LIFT.w + Math.min(firstDoorMin(gross), 3.75) + 0.5;
+}
+/** Knick der Treppenhauskante, der als gerade gilt (Grad) */
+export const FLAT_KNOT_DEG = 25;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
+/** radiale Trennwände in den Eckbereichen: Neigung gegen die Senkrechte zur Fassade (Grad) */
+const RADIAL_MIN_DEG = 3;
+const RADIAL_MAX_DEG = 30;
 const NET_MIN = 35;
+/** Gewicht der Flächenspanne in der Wertung (gleich große Wohnungen bevorzugt; 0,3 ergab im Sechseck 1300 abwechselnd Studio/4 Zi) */
+const RING_SPREAD_W = 1;
+/** Wertung: Teilung ohne Wohnung, die den Aufzug aufnehmen kann */
+const NO_LIFT_COST = 2;
 const NET_MAX = 115;
 
 type Mix = { name: string; percentage: number }[];
@@ -60,13 +82,26 @@ function targetsOf(mix: Mix): number[] {
  * floorHeight: Geschosshöhe für die Treppe (Stufenzahl).
  */
 export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision | null {
+  // größte Wohnungstiefe zuerst; reicht die Treppenhauskante bei kleinen Umrissen nicht für Türkanten von MIN_DOOR_EDGE, wird die
+  // Wohnungstiefe schrittweise kleiner (das Treppenhaus wächst) bis RING_DEPTH_MIN
+  // zuerst nur Teilungen mit Aufzug im Ring (eine Wohnung mit genug gerader Treppenhauskante), dann ohne
+  let fallback: FanDivision | null = null;
+  for (let Dm = RING_DEPTH; Dm >= RING_DEPTH_MIN - 1e-9; Dm -= 0.5) {
+    const r = ringDivisionAt(poly, mix, floorHeight, Dm);
+    if (r && r.units.some((u) => u.arm?.liftNotch)) return r;
+    fallback ??= r;
+  }
+  return fallback;
+}
+
+function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: number): FanDivision | null {
   const P = ensureCCW(cleanPolygon(poly));
   const n = P.length;
   // Wohnungstiefe: höchstens RING_DEPTH, bei kleineren Umrissen weniger (bis RING_DEPTH_MIN), damit Flur und Luftraum mit Treppe passen
   let depth = 0;
   let inset: ReturnType<typeof insetPolygon> = null;
   let voidIn: ReturnType<typeof insetPolygon> = null;
-  for (let D = RING_DEPTH; D >= RING_DEPTH_MIN - 1e-9; D -= 0.25) {
+  for (let D = depthMax; D >= RING_DEPTH_MIN - 1e-9; D -= 0.25) {
     const ins = insetPolygon(P, D);
     const vin = ins ? insetPolygon(ins.polygon, RING_CORRIDOR) : null;
     if (ins && vin && insetPolygon(vin.polygon, STAIR_W + 0.5)) {
@@ -100,6 +135,26 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
     for (let t = Math.ceil((ta + 0.6) / CUT_STEP) * CUT_STEP; t <= tb - 0.6 + 1e-9; t += CUT_STEP) {
       const f = add(a, mul(d, t));
       cuts.push({ s, t, k, f, g: add(f, mul(nrm, depth)), pos: edgeStart[s]! + t });
+    }
+  }
+  // Eckbereiche (die Senkrechte trifft das Treppenhaus nicht): Trennwand von der Fassade zur Treppenhausecke, höchstens RADIAL_MAX_DEG
+  // gegen die Senkrechte geneigt (radiale Wände wie Marina City, Recherche Dok. 69 §23)
+  for (let k = 0; k < I.length; k++) {
+    const v = I[k]!;
+    for (const s of new Set([src[(k - 1 + I.length) % I.length]!, src[k]!])) {
+      const a = P[s]!;
+      const b = P[(s + 1) % n]!;
+      const d = norm(sub(b, a));
+      const nrm = perp(d);
+      const L = dist(a, b);
+      for (let t = CUT_STEP; t <= L - CUT_STEP + 1e-9; t += CUT_STEP) {
+        const f = add(a, mul(d, t));
+        const w = sub(v, f);
+        const lw = Math.hypot(w.x, w.y);
+        const cos = (w.x * nrm.x + w.y * nrm.y) / (lw || 1);
+        if (cos < Math.cos((RADIAL_MAX_DEG * Math.PI) / 180) || cos > Math.cos((RADIAL_MIN_DEG * Math.PI) / 180)) continue;
+        cuts.push({ s, t, k, f, g: v, pos: edgeStart[s]! + t });
+      }
     }
   }
   if (cuts.length < 5) return null;
@@ -159,9 +214,27 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
       ring: { inner: right ? [...inner].reverse() : inner, facade: right ? [...facade].reverse() : facade },
     };
   };
-  /** gerade Türkante an einem Ende: vom Türpunkt bis zur nächsten Ecke des Treppenhauses (links ab g_a, rechts ab g_b) */
-  const leftDoor = (ca: Cut, cb: Cut): number => dist(ca.g, ca.k === cb.k ? cb.g : I[(ca.k + 1) % I.length]!);
-  const rightDoor = (ca: Cut, cb: Cut): number => dist(cb.g, ca.k === cb.k ? ca.g : I[cb.k]!);
+  /**
+   * gerade Türkante an einem Ende: vom Türpunkt bis zur nächsten Ecke des Treppenhauses (links ab g_a, rechts ab g_b); flache Knicke
+   * (Richtungswechsel unter FLAT_KNOT_DEG, z. B. Ellipse als Vieleck) zählen als gerade
+   */
+  const turn = (k: number): number => {
+    const a = I[(k - 1 + I.length) % I.length]!, b = I[k]!, c = I[(k + 1) % I.length]!;
+    const u = norm(sub(b, a)), w = norm(sub(c, b));
+    return (Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.y * w.y))) * 180) / Math.PI;
+  };
+  const leftDoor = (ca: Cut, cb: Cut): number => {
+    if (ca.k === cb.k) return dist(ca.g, cb.g);
+    let L = dist(ca.g, I[(ca.k + 1) % I.length]!);
+    for (let k = (ca.k + 1) % I.length; k !== cb.k && turn(k) < FLAT_KNOT_DEG; k = (k + 1) % I.length) L += dist(I[k]!, I[(k + 1) % I.length]!);
+    return L;
+  };
+  const rightDoor = (ca: Cut, cb: Cut): number => {
+    if (ca.k === cb.k) return dist(ca.g, cb.g);
+    let L = dist(cb.g, I[cb.k]!);
+    for (let k = cb.k; k !== ca.k && turn(k) < FLAT_KNOT_DEG; k = (k - 1 + I.length) % I.length) L += dist(I[k]!, I[(k - 1 + I.length) % I.length]!);
+    return L;
+  };
   const firstDoor = (ca: Cut, cb: Cut): number => Math.max(leftDoor(ca, cb), rightDoor(ca, cb));
   // Zahl der Wohnungen: Ringfläche durch die mittlere Zielfläche des Mix
   const shares = targetsOf(mix);
@@ -187,7 +260,7 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
           const A = polygonArea(unitPoly(prev, c));
           const d = Math.abs(A - target) / target;
           if (A > target * 2.2) break;
-          if (doorLen(prev, c) < MIN_DOOR_EDGE || firstDoor(prev, c) < FIRST_DOOR_MIN) continue;
+          if (doorLen(prev, c) < MIN_DOOR_EDGE || firstDoor(prev, c) < firstDoorMin(A)) continue;
           if (!pick || d < pick.d) pick = { c, d };
         }
         if (!pick) ok = false;
@@ -199,7 +272,7 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
       if (!ok) continue;
       // letzte Wohnung schließt den Ring
       const last = chosen[chosen.length - 1]!;
-      if ((chosen[0]!.pos - last.pos + total) % total < MIN_FACADE || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE || firstDoor(last, chosen[0]!) < FIRST_DOOR_MIN) continue;
+      if ((chosen[0]!.pos - last.pos + total) % total < MIN_FACADE || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE || firstDoor(last, chosen[0]!) < firstDoorMin(polygonArea(unitPoly(last, chosen[0]!)))) continue;
       const units: FanUnit[] = [];
       for (let i = 0; i < chosen.length; i++) {
         const ca = chosen[i]!;
@@ -218,7 +291,9 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
       const spread = (Math.max(...areas) - Math.min(...areas)) / target;
       const typeDev = units.reduce((s, u) => s + Math.abs(UNIT_SIZES[u.unitType].nominal - u.netArea) / UNIT_SIZES[u.unitType].nominal, 0) / units.length;
       // Wohnungszahl nach der Geschossfläche (Nutzer 23.11.2026): Abweichung von Ringfläche / mittlere Zielfläche kostet
-      const score = typeDev + 0.3 * spread + 0.2 * dev + 0.6 * Math.abs(count - ringArea / mean);
+      // Aufzug im Ring braucht eine Wohnung mit langer gerader Treppenhauskante
+      const liftOk = units.some((u) => (u.arm?.coreLen ?? 0) >= liftHostEdge(u.grossArea));
+      const score = typeDev + RING_SPREAD_W * spread + 0.2 * dev + 0.6 * Math.abs(count - ringArea / mean) + (liftOk ? 0 : NO_LIFT_COST);
       if (!best || score < best.score - 1e-9) best = { units, score };
     }
   }
@@ -226,11 +301,16 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
   const hall = hallOf(I, K, floorHeight);
   // Aufzug im Ring (Nutzer 23.11.2026: „in den Ring außen integrieren, nicht in den Luftraum“): am linken Türende der Wohnung mit der
   // längsten geraden Türkante, als Aussparung der Wohnung; die Tür rückt daneben
-  const fits = best.units.map((u, i) => ({ u, i })).filter(({ u }) => (u.arm?.coreLen ?? 0) >= LIFT.w + MIN_DOOR_EDGE);
-  const host = fits.length ? fits.reduce((m, x) => (x.u.netArea > m.u.netArea ? x : m)).i : 0;
+  // Wirt: neben dem Aufzug muss die gerade Kante noch Tür, Stich, Bad (und WC) unverzerrt tragen (firstDoorMin + 0,75 für die Wohnküche);
+  // sonst die Wohnung mit der längsten geraden Kante
+  const need = (u: FanUnit) => liftHostEdge(u.grossArea);
+  const fits = best.units.map((u, i) => ({ u, i })).filter(({ u }) => (u.arm?.coreLen ?? 0) >= need(u));
+  const host = fits.length
+    ? fits.reduce((m, x) => (x.u.netArea > m.u.netArea ? x : m)).i
+    : best.units.map((u, i) => ({ u, i })).reduce((m, x) => ((x.u.arm?.coreLen ?? 0) - need(x.u) > (m.u.arm?.coreLen ?? 0) - need(m.u) ? x : m)).i;
   const ua = best.units[host]!;
   const arm = ua.arm!;
-  if (arm.coreLen >= LIFT.w + MIN_DOOR_EDGE) {
+  if (arm.coreLen >= need(ua)) {
     const at = (x: number, y: number): V => add(add(arm.origin, mul(arm.ex, x)), mul(arm.ey, y));
     hall.lift = [at(0, 0), at(LIFT.w, 0), at(LIFT.w, LIFT.d), at(0, LIFT.d)];
     // Aussparung im Umriss der Wohnung: die Ecke am Ursprung durch die drei Punkte der Aussparung ersetzen
@@ -244,8 +324,12 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
       const gross = polygonArea(polygon);
       const door = Math.min(1.5, arm.coreLen - LIFT.w - 0.6);
       const mid = (LIFT.w + arm.coreLen) / 2;
+      // Wohnung mit Aufzug ab 4 Zi einen Typ kleiner: der Aufzug kostet Fläche und gerade Treppenhauskante (Messung Sechseck 906, 24.11.2026)
+      const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+      const oi = ORDER.indexOf(ua.unitType);
+      const unitType = oi >= 3 ? ORDER[oi - 1]! : ua.unitType;
       best.units[host] = {
-        ...ua, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
+        ...ua, unitType, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
         arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d }, entry: [Math.round((mid - door / 2) * 1000) / 1000, Math.round((mid + door / 2) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(0, LIFT.d), at(LIFT.w, LIFT.d)], [at(LIFT.w, 0), at(LIFT.w, LIFT.d)]] },
       };
     }
