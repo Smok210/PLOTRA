@@ -552,18 +552,23 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
       push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax + off }, { x: hi, y: ax + off }] : [{ x: ax + off, y: lo }, { x: ax + off, y: hi }] });
     }
   }
-  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m an einer Stirnwand ohne Tür
+  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m in der Mitte einer Wand ohne Tür
   for (const l of hh.lobbies) {
-    const doorsNear = (x: number) => hh.doors.some((d) => Math.min(Math.abs(d.seg.a.x - x), Math.abs(d.seg.b.x - x)) < 400 && d.seg.a.x === d.seg.b.x);
-    const horiz = l.x1 - l.x0 >= l.y1 - l.y0;
-    const cy = Math.round((l.y0 + l.y1) / 2);
     const cx = Math.round((l.x0 + l.x1) / 2);
-    const atRight = !doorsNear(l.x1);
-    const n: Rect = horiz
-      ? (atRight ? { x0: l.x1 - 250, y0: cy - 400, x1: l.x1, y1: cy + 400 } : { x0: l.x0, y0: cy - 400, x1: l.x0 + 250, y1: cy + 400 })
-      : { x0: cx - 400, y0: l.y1 - 250, x1: cx + 400, y1: l.y1 };
-    push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(n).outer, closed: true, elementId: core.id });
-    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: horiz ? (atRight ? n.x0 - 220 : n.x1 + 220) : cx, y: horiz ? cy : n.y0 - 200 }], text: 'WH', textHeight: 150, elementId: core.id });
+    const cy = Math.round((l.y0 + l.y1) / 2);
+    const cands: { n: Rect; t: Vec2 }[] = [
+      { n: { x0: l.x1 - 250, y0: cy - 400, x1: l.x1, y1: cy + 400 }, t: { x: l.x1 - 470, y: cy } },
+      { n: { x0: l.x0, y0: cy - 400, x1: l.x0 + 250, y1: cy + 400 }, t: { x: l.x0 + 470, y: cy } },
+      { n: { x0: cx - 400, y0: l.y1 - 250, x1: cx + 400, y1: l.y1 }, t: { x: cx, y: l.y1 - 430 } },
+      { n: { x0: cx - 400, y0: l.y0, x1: cx + 400, y1: l.y0 + 250 }, t: { x: cx, y: l.y0 + 430 } },
+    ];
+    const free = cands.find((k) => !hh.doors.some((d) => {
+      const e = { x0: Math.min(d.seg.a.x, d.seg.b.x) - 300, x1: Math.max(d.seg.a.x, d.seg.b.x) + 300, y0: Math.min(d.seg.a.y, d.seg.b.y) - 300, y1: Math.max(d.seg.a.y, d.seg.b.y) + 300 };
+      return k.n.x0 < e.x1 && e.x0 < k.n.x1 && k.n.y0 < e.y1 && e.y0 < k.n.y1;
+    }));
+    if (!free) continue;
+    push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(free.n).outer, closed: true, elementId: core.id });
+    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [free.t], text: 'WH', textHeight: 150, elementId: core.id });
   }
   label(core.stairRect, 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => label(l, hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum'));
