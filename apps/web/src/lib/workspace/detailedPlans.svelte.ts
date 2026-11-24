@@ -273,8 +273,12 @@ class DetailedPlans {
     return !!e?.job && e.signature === this.signatureOf(b);
   }
 
+  /** Auftrag läuft – auch schon, während die Anfrage unterwegs ist (Eintrag ohne Auftrag und ohne Fehler): sonst zeigte der Plan
+   * in dieser Lücke die übernommenen Grundriss-Wohnungen mit ihren Wänden (Nutzer 23.11.2026) */
   running(buildingId: string): boolean {
-    const s = this.entries[buildingId]?.job?.status;
+    const e = this.entries[buildingId];
+    if (e && !e.job && !e.error) return true;
+    const s = e?.job?.status;
     return s === 'queued' || s === 'running';
   }
 

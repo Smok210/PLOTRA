@@ -9,6 +9,7 @@ import { basicFloors, createFromDraw, registerBuildingNumbering } from './factor
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
 import type { AdoptBlock } from './adoptPlan';
+import { DIVISION_MESH_TYPES } from './floorPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
 import { projectLoad } from './projectLoad.svelte';
 import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
@@ -956,6 +957,15 @@ export class WorkspaceStore {
       const r = await previewCompute('adoptFloorplan', { building: b, blocks });
       const nb = r?.success ? (r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined) : undefined;
       if (!nb || this.objects.find((o) => o.id === b.id) !== b) return false;
+      // Teilungsvolumen der erstmals übernommenen Abschnitte merken: der Plan zeigt sie während einer neuen Berechnung (extractFloor)
+      if (b.detailing.type === 'detailed') {
+        const fresh = blocks.map((x) => x.blockIndex).filter((k) => b.detailing.type === 'detailed' && !b.detailing.blocks[k]?.floorplanKey);
+        if (fresh.length) {
+          const m = new Map(this.divisionMeshes.get(b.id) ?? []);
+          for (const k of fresh) m.set(k, (b.detailing.meshDatas ?? []).filter((x) => x.properties?.blockIndex === k && DIVISION_MESH_TYPES.has(String(x.properties?.type))));
+          this.divisionMeshes.set(b.id, m);
+        }
+      }
       this.commit(this.objects.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)), { record: false, save: false });
       return true;
     } finally {
@@ -964,6 +974,8 @@ export class WorkspaceStore {
   }
   /** Gebäude, deren Grundriss-Übernahme gerade läuft (kein zweiter Auftrag für denselben Stand) */
   private adopting = new Set<string>();
+  /** je Gebäude und Abschnitt: Wohnungs- und Kernvolumen der Teilung, bevor adoptFloorplan sie ersetzt hat (nur diese Sitzung) */
+  readonly divisionMeshes = new Map<string, Map<number, unknown[]>>();
 
   /** turn section k of a detailed building into its own rectangular building (rect = world rectangle) */
   async sectionToTower(b: BuildingObject, k: number, rect?: Point2[]): Promise<boolean> {
