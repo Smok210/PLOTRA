@@ -5,7 +5,7 @@ import { t } from '../i18n/index.svelte';
 import { notify } from '../stores/ui';
 import { normalizeContextBuildings } from '../scene/contextData';
 import { fitTrusted, type FitResult, type Pt } from '../scene/layers/planFit';
-import { overlayCorners, overlayFromFit, overlaySize, type ImageOverlayObject } from '../scene/layers/imageOverlays';
+import { overlayCorners, overlayFromFit, overlaySize, scaleOverlay, type ImageOverlayObject } from '../scene/layers/imageOverlays';
 import { localToLonLat } from '../util/geo';
 import { toLocalParcels } from './parcels.svelte';
 import { formatNumber } from '../util/math';
@@ -78,35 +78,84 @@ function runWorker(msg: Record<string, unknown>, transfer: Transferable[], onPro
 
 export type FitOutcome = 'placed' | 'uncertain' | 'no-context' | 'failed';
 
+/** Planangaben vom Server (nur PDF): Blattgröße in mm, Maßstab aus dem Plantext, Fangpunkte [u, v, …] in Blattanteilen */
+export interface PlanInfo {
+  sheet: { w: number; h: number } | null;
+  scale: number | null;
+  snap: number[];
+}
+
+/** Breite des Blatts im Gelände nach den Planangaben (m); null ohne Blattgröße oder Maßstab */
+export const infoWidth = (i: PlanInfo | null | undefined): number | null => (i?.sheet && i.scale ? (i.sheet.w / 1000) * i.scale : null);
+
 class PlanFitter {
   /** Planebene, die gerade eingepasst wird */
   running = $state<string | null>(null);
   progress = $state(0);
   /** letztes Ergebnis je Planebene (für den Hinweis im Panel) */
   last = $state<Record<string, FitOutcome>>({});
+  /** Planangaben je Planebene (geladen bei Bedarf) */
+  info = $state<Record<string, PlanInfo | null>>({});
+  /** Planebene, für die gerade Referenzlängen eingemessen werden (Werkzeug „Messen“ im Einmess-Modus) */
+  calibrating = $state<string | null>(null);
+  private loading = new Map<string, Promise<PlanInfo | null>>();
+
+  /** Planangaben laden (einmal je Planebene) */
+  loadInfo(id: string): Promise<PlanInfo | null> {
+    if (id in this.info) return Promise.resolve(this.info[id]);
+    let p = this.loading.get(id);
+    if (!p) {
+      p = http
+        .get<PlanInfo>(`/reference/${id}/plan-info`)
+        .catch(() => null)
+        .then((i) => {
+          this.info = { ...this.info, [id]: i };
+          this.loading.delete(id);
+          return i;
+        });
+      this.loading.set(id, p);
+    }
+    return p;
+  }
+
+  /** Plan auf die Breite `w` (m) bringen, um die Mitte (Seitenverhältnis bleibt); false, wenn nichts zu tun war */
+  setWidth(ws: WorkspaceStore, id: string, w: number): boolean {
+    const o = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
+    if (!o || o.properties.isLocked) return false;
+    const cur = overlaySize(o).width;
+    if (!(cur > 0) || Math.abs(w / cur - 1) < 1e-4) return false;
+    ws.update(id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, w / cur) }) as typeof x);
+    return true;
+  }
 
   /**
-   * Planebene `id` einpassen. Belastbares Ergebnis → Lage, Drehung und Größe übernehmen (ein Bearbeitungsschritt, wird wie
-   * jede Verschiebung gespeichert); sonst bleibt der Plan, wo er ist. `quiet`: Meldung nur bei Erfolg (nach dem Hochladen).
+   * Planebene `id` einpassen. Bei PDFs mit Maßstab im Plantext bekommt der Plan zuerst die exakte Größe (auch wenn die Lage
+   * danach nicht gefunden wird). Belastbares Ergebnis → Lage, Drehung und Größe übernehmen (ein Bearbeitungsschritt, wird wie
+   * jede Verschiebung gespeichert); sonst bleibt der Plan, wo er ist. `quiet`: keine Hinweise bei Misserfolg (nach dem Hochladen).
    */
   async fit(ws: WorkspaceStore, id: string, opts: { quiet?: boolean } = {}): Promise<FitOutcome> {
     if (this.running) return 'failed';
-    const o = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
-    if (!o || o.properties.isLocked) return 'failed';
+    const o0 = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
+    if (!o0 || o0.properties.isLocked) return 'failed';
     this.running = id;
     this.progress = 0;
     let outcome: FitOutcome = 'failed';
+    let scaled = false;
+    const info = await this.loadInfo(id);
+    const known = infoWidth(info);
     try {
+      if (known) scaled = this.setWidth(ws, id, known);
+      const o = ws.objects.find((x) => x.id === id) as ImageOverlayObject;
       const corners = overlayCorners(o);
       const centre = { x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 };
       const { width, height } = overlaySize(o);
-      // Bestand im Umkreis des Blatts; der Maßstab darf bis zum Dreifachen daneben liegen
+      // Bestand im Umkreis des Blatts; ohne bekannten Maßstab darf er bis zum Dreifachen daneben liegen
       const r = Math.max(80, Math.min(600, Math.max(width, height) * 0.6));
       const [px, ground] = await Promise.all([loadPixels(o.properties.imageUrl), groundLines(ws, centre, r)]);
       if (ground.buildings.length < 4 && ground.parcels.length < 4) outcome = 'no-context';
       else {
         const result = await runWorker(
-          { rgba: px.rgba, w: px.w, h: px.h, buildings: ground.buildings, parcels: ground.parcels, origin: [centre.x, centre.y], k0: px.w / width, kRange: 3 },
+          { rgba: px.rgba, w: px.w, h: px.h, buildings: ground.buildings, parcels: ground.parcels, origin: [centre.x, centre.y], k0: px.w / width, kRange: 3, known: known ? px.w / known : undefined },
           [px.rgba.buffer],
           (s) => (this.progress = s)
         );
@@ -128,9 +177,10 @@ class PlanFitter {
       this.progress = 0;
     }
     this.last = { ...this.last, [id]: outcome };
-    if (!opts.quiet && outcome === 'no-context') notify.info(t('No existing buildings around the plan to fit it to.'));
-    if (!opts.quiet && outcome === 'uncertain') notify.info(t('No reliable position found. Place the plan roughly over the existing buildings and try again.'));
-    if (!opts.quiet && outcome === 'failed') notify.error(t('The plan could not be fitted.'));
+    if (outcome !== 'placed' && scaled && info?.scale) notify.info(t('Scale 1:{m} taken from the PDF. Move and rotate the plan onto the existing buildings.', { m: String(info.scale) }));
+    else if (!opts.quiet && outcome === 'no-context') notify.info(t('No existing buildings around the plan to fit it to.'));
+    else if (!opts.quiet && outcome === 'uncertain') notify.info(t('No reliable position found. Place the plan roughly over the existing buildings and try again.'));
+    else if (!opts.quiet && outcome === 'failed') notify.error(t('The plan could not be fitted.'));
     return outcome;
   }
 }
