@@ -26,13 +26,15 @@ export const HH_CORE = {
   fireLiftInner: [1700, 2600] as const,
   /** zweiter Aufzug: Schacht innen (Kabine 1,10 × 1,40 m) */
   liftInner: [1700, 1900] as const,
-  /** lichte Tiefe der Vorräume: K2-F2 (Treppentür und Flurtür an gegenüberliegenden Längswänden); 2,625 statt 2,60 m (Dok. 79),
-   *  damit der Kern ohne Flur 6,00 m tief ist = Nordband des Mittelgangs (Generator MG_NORTH_MIN_MM, Engine sharedMittelgang) */
-  lobbyDepthFlach: 2625,
+  /** lichte Tiefe der Vorräume K2-F2 (Treppentür und Flurtür an gegenüberliegenden Längswänden): 3,00 m = lichter Türabstand
+   *  (Prüfbericht Dok. 80, 24.11.2026: gemessen wird zwischen den Türzargen an der Vorraumseite, nicht in der Wandachse); Kern
+   *  ohne Flur 6,375 m tief (Dok. 79: 2,60 m und 5,975 m) */
+  lobbyDepthFlach: 3000,
   /** lichte Tiefe des gemeinsamen Vorraums K2-T1 (Krankentrage vor dem Fahrkorb, Annahme 2,0 m) */
   lobbyDepthTief: 2000,
-  /** lichte Tür: Treppenraum / Flur 1,00 m, Fahrschacht Feuerwehraufzug 1,10 m, zweiter Aufzug 0,90 m */
-  door: { treppe: 1000, flur: 1000, fwa: 1100, aufzug: 900 },
+  /** lichte Tür: Treppenraum / Vorraum–Flur 1,20 m (Nr. 4.1.2: jeder Teil des Rettungswegs 1,20 m licht), Fahrschacht
+   *  Feuerwehraufzug 1,10 m, zweiter Aufzug 0,90 m */
+  door: { treppe: 1200, flur: 1200, fwa: 1100, aufzug: 900 },
   /** Abstand der Tür von der Raumecke */
   doorInset: 150,
   /** Schachtspalte neben dem Treppen-Vorraum (K2-F2) bzw. Technikraum neben der Treppe (K2-T1), mindestens */
@@ -68,7 +70,7 @@ export function segDist(p: Segment, q: Segment): number {
   return Math.min(ptSeg(p.a, q), ptSeg(p.b, q), ptSeg(q.a, p), ptSeg(q.b, p));
 }
 
-/** waagrechter Mindestversatz, damit zwei Türen auf Wänden im Achsabstand dy mindestens `dist` auseinander liegen */
+/** waagrechter Mindestversatz, damit zwei Türen mit lichtem Abstand dy (Vorraumseiten der Wände) mindestens `dist` auseinander liegen */
 const dxFor = (dist: Mm, dy: Mm): Mm => (dy >= dist ? 0 : Math.sqrt(dist * dist - dy * dy));
 
 /** Schachtzone in getrennte Schächte (Trennwand 100 mm) längs der längeren Seite: Druckbelüftung, Elektro, zwei Sprinkler-Steigleitungen */
@@ -119,7 +121,7 @@ export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoc
   const dCore = yL1 + W;
   const yInner = yB1 + W / 2; // Wandachse Kernblock | Vorräume (Treppen-, Fahrschachttüren)
   const yOuter = yL1 + W / 2; // Wandachse Vorräume | Flur (Flurtüren)
-  const dy = yOuter - yInner;
+  const dy = ld; // lichter Abstand der Türzargen = Vorraumtiefe
   // Treppen-Vorraum: Treppentür am linken Ende, Flurtür am rechten Ende der Gegenwand
   const tvLen = up(ins + D.treppe + dxFor(dist, dy) + D.flur + ins);
   const tvX0 = W;
@@ -182,7 +184,7 @@ export function k2Tief(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoch
   const dCore = yN0 + Math.max(fd, ad) + W;
   const yBot = yS1 + W / 2;
   const yTop = yL1 + W / 2;
-  const dy = yTop - yBot;
+  const dy = ld; // lichter Abstand der Türzargen = Vorraumtiefe
   // Treppentür am Geschosspodest (linkes Ende), Fahrschachttür FwA so weit rechts, dass 3 m erreicht sind
   const tDoor = hseg(yBot, W + ins, W + ins + D.treppe);
   const fX0 = up(tDoor.b.x + dxFor(dist, dy) - 200);
@@ -193,12 +195,13 @@ export function k2Tief(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoch
   // Flurtür an der Stirnseite O im unteren Teil des Vorraums; Kernbreite, bis die Abstände reichen
   const cY0 = yL0 + 75;
   const cY1 = cY0 + D.flur;
-  const xE = Math.max(
-    fDoor.b.x + dxFor(distF, yTop - cY1),
-    aX1 + W / 2,
-    tDoor.b.x + dxFor(dist, Math.max(0, cY0 - yBot)),
+  // Zargen an den Vorraumseiten: Fahrschachttür an der Oberkante (yL1), Flurtür an der Ostseite (Innenkante der Ostwand)
+  const xFace = Math.max(
+    fDoor.b.x + dxFor(distF, yL1 - cY1),
+    aX1,
+    tDoor.b.x + dxFor(dist, Math.max(0, cY0 - yL0)),
   );
-  const wCore = Math.max(up(xE + W / 2), up(W + sl + W + HH_CORE.technikMin + W));
+  const wCore = Math.max(up(xFace + W), up(W + sl + W + HH_CORE.technikMin + W));
   const xAxisE = wCore - W / 2;
   const lobbies: HochhausCoreLobby[] = [{ rect: rect(W, yL0, wCore - W, yL1), stair: true, fireLift: true }];
   const doors: HochhausCoreDoor[] = [
@@ -236,6 +239,18 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   const dist = mm(law.stairDoorDistance);
   const distF = mm(law.fireLiftDoorToCorridorDoor);
   const doorsOf = (i: number): HochhausCoreDoor[] => hh.doors.filter((d) => d.lobby === i);
+  // lichter Abstand der Türzargen: Tür auf die Vorraumseite ihrer Wand gelegt (Wandachse ± halbe Wandstärke)
+  const face = (d: HochhausCoreDoor): Segment => {
+    const r = hh.lobbies[d.lobby]?.rect;
+    if (!r) return d.seg;
+    const horiz = d.seg.a.y === d.seg.b.y;
+    if (horiz) {
+      const y = Math.abs(d.seg.a.y - r.y0) <= Math.abs(d.seg.a.y - r.y1) ? r.y0 : r.y1;
+      return { a: { x: d.seg.a.x, y }, b: { x: d.seg.b.x, y } };
+    }
+    const x = Math.abs(d.seg.a.x - r.x0) <= Math.abs(d.seg.a.x - r.x1) ? r.x0 : r.x1;
+    return { a: { x, y: d.seg.a.y }, b: { x, y: d.seg.b.y } };
+  };
   const stairLobby = hh.lobbies.findIndex((l) => l.stair);
   out.push({ rule: 'HH-VORRAUM', ok: stairLobby >= 0, message_de: stairLobby >= 0 ? 'Vorraum vor dem Sicherheitstreppenraum vorhanden.' : 'Kein Vorraum vor dem Treppenraum.' });
   // Öffnungen des Treppenraums nur zum Vorraum: jede Treppenraumtür liegt an einem Vorraum
@@ -246,7 +261,7 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   for (const t of tDoors) {
     for (const o of doorsOf(t.lobby)) {
       if (o === t) continue;
-      const v = segDist(t.seg, o.seg);
+      const v = segDist(face(t), face(o));
       out.push({ rule: 'HH-TUERABSTAND', ok: v >= dist - 1, message_de: `Tür ${t.id} → ${o.id}: ${fmM(v)} m (mindestens ${fmM(dist)} m).` });
     }
   }
@@ -263,7 +278,7 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
     const minA = law.fireLiftLobbyMinArea;
     out.push({ rule: 'HH-FWA-VORRAUM', ok: a >= minA - 1e-6, message_de: `Vorraum des Feuerwehraufzugs ${a.toFixed(2).replace('.', ',')} m² (mindestens ${minA} m²).` });
     for (const c of doorsOf(f.lobby).filter((d) => d.kind === 'flur')) {
-      const v = segDist(f.seg, c.seg);
+      const v = segDist(face(f), face(c));
       out.push({ rule: 'HH-FWA-VORRAUM', ok: v >= distF - 1, message_de: `Fahrschachttür ${f.id} → Flurtür ${c.id}: ${fmM(v)} m (mindestens ${fmM(distF)} m).` });
     }
   }

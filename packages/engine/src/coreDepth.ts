@@ -102,6 +102,10 @@ const STAIR_EYE = 200;
 export function hochhausCore(kind: 'flach' | 'tief', floorHeight: number): { w: number; d: number; flur: number } {
   const W = CORE_WALL;
   const DIST = 3000;
+  /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
+  const DOOR = 1200;
+  const DOOR_FWA = 1100;
+  const INS = 150;
   const { run } = stairRun(floorHeight);
   const sl = up(LANDING + run + FLIGHT_WIDTH);
   const sw = up(2 * FLIGHT_WIDTH + STAIR_EYE);
@@ -110,13 +114,13 @@ export function hochhausCore(kind: 'flach' | 'tief', floorHeight: number): { w: 
   const flur = up(LANDING);
   const dx = (dy: number): number => (dy >= DIST ? 0 : Math.sqrt(DIST * DIST - dy * dy));
   if (kind === 'flach') {
-    const ld = 2625;
-    const dy = ld + W;
-    const tv = up(150 + 1000 + dx(dy) + 1000 + 150);
+    // Vorräume 3,00 m licht tief: der lichte Abstand der Türzargen an gegenüberliegenden Wänden ist die Vorraumtiefe
+    const ld = 3000;
+    const tv = up(INS + DOOR + dx(ld) + DOOR + INS);
     const stairX1 = W + Math.max(sl, tv + W + 1000);
     const fX0 = stairX1 + W;
     const aX1 = fX0 + fire[0] + W + small[0];
-    const vX1 = Math.max(aX1, up(fX0 + 200 + 1100 + dx(dy) + 1000 + 150));
+    const vX1 = Math.max(aX1, up(fX0 + 200 + DOOR_FWA + dx(ld) + DOOR + INS));
     const dCore = W + Math.max(sw, fire[1], small[1]) + W + ld + W;
     return { w: (vX1 + W) / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
   }
@@ -125,15 +129,13 @@ export function hochhausCore(kind: 'flach' | 'tief', floorHeight: number): { w: 
   const yL0 = yS1 + W;
   const yL1 = yL0 + ld;
   const dCore = yL1 + W + Math.max(fire[1], small[1]) + W;
-  const yBot = yS1 + W / 2;
-  const yTop = yL1 + W / 2;
-  const tEnd = W + 150 + 1000;
-  const fX0 = up(tEnd + dx(yTop - yBot) - 200);
-  const fEnd = fX0 + 200 + 1100;
+  const tEnd = W + INS + DOOR;
+  const fX0 = up(tEnd + dx(ld) - 200);
+  const fEnd = fX0 + 200 + DOOR_FWA;
   const aX1 = fX0 + fire[0] + W + small[0];
   const cY0 = yL0 + 75;
-  const cY1 = cY0 + 1000;
-  const xE = Math.max(fEnd + dx(yTop - cY1), aX1 + W / 2, tEnd + dx(Math.max(0, cY0 - yBot)));
-  const wCore = Math.max(up(xE + W / 2), up(W + sl + W + 1875 + W));
+  const cY1 = cY0 + DOOR;
+  const xFace = Math.max(fEnd + dx(yL1 - cY1), aX1, tEnd + dx(Math.max(0, cY0 - yL0)));
+  const wCore = Math.max(up(xFace + W), up(W + sl + W + 1875 + W));
   return { w: (wCore + flur) / 1000, d: dCore / 1000, flur: flur / 1000 };
 }

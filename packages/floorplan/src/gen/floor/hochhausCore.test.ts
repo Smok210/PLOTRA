@@ -14,22 +14,22 @@ const area = (r: { x0: number; y0: number; x1: number; y1: number }) => ((r.x1 -
 describe('Dok. 78 G2 – Hochhauskerne K2-F2 / K2-T1', () => {
   const SN = view('SN');
 
-  it('K2-F2 hat die Maße des Plans in Dok. 79 (Geschosshöhe 3,0 m) zuzüglich Flur', () => {
+  it('K2-F2 (Geschosshöhe 3,0 m): Maße nach Prüfbericht Dok. 80 zuzüglich Flur', () => {
     const cb = buildCoreBaustein('stairHH-flach', SN, b(), 'standard');
     expect(cb.w).toBe(9400);
-    expect(cb.landing.y0).toBe(6000); // Kern ohne Flur 9,40 × 6,00 m (Vorräume 2,625 statt 2,60 m tief)
+    expect(cb.landing.y0).toBe(6375); // Kern ohne Flur 9,40 × 6,375 m (Vorräume 3,00 m tief, Prüfbericht Dok. 80)
     expect(cb.d - cb.landing.y0).toBe(1500);
     expect(cb.hochhaus?.lobbies).toHaveLength(2);
     expect(cb.hochhaus?.lobbies.every((l) => !(l.stair && l.fireLift))).toBe(true);
     expect(cb.liftCar).toEqual([1100, 2100]);
   });
 
-  it('K2-T1 hat die Maße des Plans in Dok. 79 (Geschosshöhe 3,0 m) zuzüglich Flur', () => {
+  it('K2-T1 (Geschosshöhe 3,0 m): Maße nach Prüfbericht Dok. 80 zuzüglich Flur', () => {
     const cb = buildCoreBaustein('stairHH-tief', SN, b(), 'standard');
-    expect(cb.landing.x0).toBe(7625); // Kern ohne Flur 7,625 × 8,225 m
+    expect(cb.landing.x0).toBe(8250); // Kern ohne Flur 8,25 × 8,225 m (Türen 1,20 m, lichte Türabstände)
     expect(cb.d).toBe(8225);
     expect(cb.hochhaus?.lobbies).toHaveLength(1);
-    expect(area(cb.hochhaus!.lobbies[0]!.rect)).toBeCloseTo(14.25, 2);
+    expect(area(cb.hochhaus!.lobbies[0]!.rect)).toBeCloseTo(15.5, 2);
   });
 
   for (const h of [2800, 3000, 3200, 3400]) {

@@ -143,13 +143,15 @@ function flurDist(f: HochhausFlurContext, from: Vec2, targets: readonly Vec2[]):
 export function checkFlurStich(ri: RuleInput, maxM: number): RuleOutcome[] | null {
   const f = hochhausFlur(ri);
   if (!f) return null;
-  if (f.ring) return [pass('Notwendiger Flur als Ring um den Kern: zwei Fluchtrichtungen zum Vorraum, kein Stichflur.')];
   const tgt = f.stairDoors.map((t) => cellOf(f.grid, t)).filter((x): x is number => x !== null);
   if (!tgt.length) return [fail('Flurtür des Treppen-Vorraums liegt nicht am Flur.')];
   const d = bfs(f.grid, tgt);
   let worst = 0;
   for (let k = 0; k < d.length; k++) if (f.grid.walk[k] && Number.isFinite(d[k] as number)) worst = Math.max(worst, d[k] as number);
   const v = worst / 1000;
+  // Ring um den Kern: zwei Fluchtrichtungen zum Vorraum – ANNAHME (Prüfbericht Dok. 80: beide Richtungen führen zum selben Vorraum,
+  // vom Büro bzw. Prüfingenieur zu bestätigen); gemessen und als Reserve gemeldet wird der kürzeste Weg vom fernsten Flurpunkt
+  if (f.ring) return [pass(`Notwendiger Flur als Ring um den Kern: zwei Fluchtrichtungen zum Vorraum (Annahme, mit dem Prüfer zu klären); fernster Flurpunkt ${fm(v)} bis zur Tür des Vorraums.`, { measured: v, required: maxM, unit: 'm' })];
   return [(v <= maxM ? pass : fail)(`Längster Stichflur bis zur Tür des Vorraums ${fm(v)} (höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
 }
 
@@ -253,7 +255,7 @@ export function checkFlurZiel(ri: RuleInput): RuleOutcome[] | null {
 export function checkReserve(base: RuleOutcome[] | null, limit: number, warnAt: number, what: string): RuleOutcome[] | null {
   if (!base) return null;
   const vals = base.filter((o) => typeof o.measured === 'number').map((o) => o.measured as number);
-  if (!vals.length) return [pass(`${what}: keine Messung (Ring oder keine Wohnung).`)];
+  if (!vals.length) return [pass(`${what}: keine Messung (keine Wohnung).`)];
   const v = Math.max(...vals);
   return [(v <= warnAt ? pass : fail)(`${what} höchstens ${fm(v)} – ${v <= warnAt ? 'ausreichend Abstand zur' : 'nah an der'} Grenze ${fm(limit)} (Warnung ab ${fm(warnAt)}).`, { measured: v, required: warnAt, unit: 'm' })];
 }

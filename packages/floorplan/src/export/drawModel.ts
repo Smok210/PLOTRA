@@ -315,7 +315,11 @@ function regionRects(floor: FloorPlan): Map<Id, Rect[]> {
     for (const f of u.freisitz) m.set(f.id, [f.rect]);
   }
   for (const cs of floor.circulation) m.set(cs.id, [cs.rect]);
-  for (const c of floor.cores) m.set(c.id, [c.placement.rect]);
+  for (const c of floor.cores) {
+    m.set(c.id, [c.placement.rect]);
+    // Dok. 78 G3: Vorräume des Hochhauskerns (Aufschlagseite der Flurtüren)
+    c.hochhaus?.lobbies.forEach((l, i) => m.set(`${c.id}:vorraum${i}`, [l]));
+  }
   return m;
 }
 
@@ -441,11 +445,75 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
  * (dazwischen die Kernwände), innere Türen: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttüren als
  * Schiebetüren. Das Podest ist hier der Flur (gezeichnet vom Flur), deshalb kein eigenes Podestrechteck.
  */
+/**
+ * Treppenraum des Hochhauskerns (Prüfbericht Dok. 80): das Geschosspodest (1,50 m) liegt IM Treppenraum an der Türseite, dahinter
+ * die beiden Läufe, am anderen Ende das Zwischenpodest. Stufenlinien je Auftritt, Treppenauge zwischen den Läufen.
+ */
+function hhStairSteps(c: Ctx, core: CoreLayout, entryLow: boolean, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
+  const s = core.stairRect;
+  const fw = core.flightWidth;
+  const alongY = s.y1 - s.y0 >= s.x1 - s.x0;
+  const p0 = alongY ? s.y0 : s.x0;
+  const p1 = alongY ? s.y1 : s.x1;
+  const q0 = alongY ? s.x0 : s.y0;
+  const q1 = alongY ? s.x1 : s.y1;
+  const LAND = 1500;
+  if (p1 - p0 < LAND + fw + 500) return;
+  const land = entryLow ? p0 + LAND : p1 - LAND;
+  const zw = entryLow ? p1 - fw : p0 + fw;
+  const seg = (t: number, a: number, b: number) => (alongY ? [{ x: Math.round(a), y: Math.round(t) }, { x: Math.round(b), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(a) }, { x: Math.round(t), y: Math.round(b) }]);
+  push(c, { ...base, kind: 'line', pts: seg(land, q0, q1) });
+  push(c, { ...base, kind: 'line', pts: seg(zw, q0, q1) });
+  const lo = Math.min(land, zw);
+  const hi = Math.max(land, zw);
+  const mid = Math.round((q0 + q1) / 2);
+  push(c, { ...base, kind: 'line', pts: alongY ? [{ x: mid, y: Math.round(lo) }, { x: mid, y: Math.round(hi) }] : [{ x: Math.round(lo), y: mid }, { x: Math.round(hi), y: mid }] });
+  const n = Math.max(1, Math.ceil((core.placement.baustein.risers ?? 18) / 2) - 1);
+  for (let k = 1; k < n; k++) {
+    const t = lo + ((hi - lo) * k) / n;
+    push(c, { ...base, kind: 'line', pts: seg(t, q0, q0 + fw) });
+    push(c, { ...base, kind: 'line', pts: seg(t, q1 - fw, q1) });
+  }
+}
+
+/** Länge des notwendigen Flurs, ab der eine Rauchschutztür ihn in Rauchabschnitte teilt (SächsBO § 36 Abs. 3, Soll 30 m) */
+const RAUCHABSCHNITT_MM = 30000;
+
+/**
+ * Dok. 78 G3 (Prüfbericht Dok. 80): Flurring des Punkthaus-Hochhauses über 30 m – zweiflügelige Rauchschutztür (rauchdicht,
+ * selbstschließend) in der Mitte des Flurstreifens gegenüber dem Kern; beide Rauchabschnitte führen zu den Vorräumen.
+ */
+function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
+  for (const core of floor.cores) {
+    if (!core.hochhaus) continue;
+    const strips = floor.circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);
+    const land = floor.circulation.find((x) => x.kind === 'LANDING' && x.coreId === core.id)?.rect;
+    if (!land || strips.length < 3) continue;
+    const len = [...strips, land].reduce((a, r) => a + Math.max(r.x1 - r.x0, r.y1 - r.y0), 0);
+    if (len <= RAUCHABSCHNITT_MM) continue;
+    const lc = { x: (land.x0 + land.x1) / 2, y: (land.y0 + land.y1) / 2 };
+    const far = [...strips].sort((a, b) => Math.hypot((b.x0 + b.x1) / 2 - lc.x, (b.y0 + b.y1) / 2 - lc.y) - Math.hypot((a.x0 + a.x1) / 2 - lc.x, (a.y0 + a.y1) / 2 - lc.y))[0]!;
+    const horiz = far.x1 - far.x0 >= far.y1 - far.y0;
+    const m = horiz ? Math.round((far.x0 + far.x1) / 2) : Math.round((far.y0 + far.y1) / 2);
+    const a = horiz ? far.y0 : far.x0;
+    const b = horiz ? far.y1 : far.x1;
+    const half = (b - a) / 2;
+    const base = { layer: DXF_LAYERS.door, elementId: `${core.id}:rs` } as const;
+    const P = (t: number, q: number): Vec2 => (horiz ? { x: Math.round(t), y: Math.round(q) } : { x: Math.round(q), y: Math.round(t) });
+    // Blätter von beiden Wandseiten bis zur Mitte, je ein Viertelkreis
+    push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, a), P(m + half, a)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, b), P(m + half, b)] });
+    push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, a)], arc: { center: P(m, a), r: half, startDeg: horiz ? 0 : 0, endDeg: horiz ? 90 : 90 } });
+    push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, b)], arc: { center: P(m, b), r: half, startDeg: horiz ? 270 : 180, endDeg: horiz ? 360 : 270 } });
+    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [P(m - 450, (a + b) / 2)], text: 'RS', textHeight: 180, elementId: `${core.id}:rs` });
+  }
+}
+
 function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>): void {
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   const label = (r: Rect, text: string) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((r.x0 + r.x1) / 2), y: Math.round((r.y0 + r.y1) / 2) }], text: `${text}\n${fmtM2(areaMm2(r) / 1e6)}`, textHeight: ROOM_TEXT_HEIGHT, elementId: core.id });
   rectPrim(c, core.stairRect, base);
-  stairSteps(c, core, base);
+  hhStairSteps(c, core, hh.stairEntryLow, base);
   for (const l of hh.lobbies) rectPrim(c, l, base);
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
@@ -483,6 +551,19 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
       push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax - off }, { x: hi, y: ax - off }] : [{ x: ax - off, y: lo }, { x: ax - off, y: hi }] });
       push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax + off }, { x: hi, y: ax + off }] : [{ x: ax + off, y: lo }, { x: ax + off, y: hi }] });
     }
+  }
+  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m an einer Stirnwand ohne Tür
+  for (const l of hh.lobbies) {
+    const doorsNear = (x: number) => hh.doors.some((d) => Math.min(Math.abs(d.seg.a.x - x), Math.abs(d.seg.b.x - x)) < 400 && d.seg.a.x === d.seg.b.x);
+    const horiz = l.x1 - l.x0 >= l.y1 - l.y0;
+    const cy = Math.round((l.y0 + l.y1) / 2);
+    const cx = Math.round((l.x0 + l.x1) / 2);
+    const atRight = !doorsNear(l.x1);
+    const n: Rect = horiz
+      ? (atRight ? { x0: l.x1 - 250, y0: cy - 400, x1: l.x1, y1: cy + 400 } : { x0: l.x0, y0: cy - 400, x1: l.x0 + 250, y1: cy + 400 })
+      : { x0: cx - 400, y0: l.y1 - 250, x1: cx + 400, y1: l.y1 };
+    push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(n).outer, closed: true, elementId: core.id });
+    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: horiz ? (atRight ? n.x0 - 220 : n.x1 + 220) : cx, y: horiz ? cy : n.y0 - 200 }], text: 'WH', textHeight: 150, elementId: core.id });
   }
   label(core.stairRect, 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => label(l, hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum'));
@@ -595,6 +676,7 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
   const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
   for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
   for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true);
+  rauchschutzPrims(c, floor);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)
   for (const sh of o.includeShafts ? floor.shafts : []) {
     const base = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: sh.id };

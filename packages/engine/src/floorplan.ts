@@ -1953,11 +1953,17 @@ function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: num
 const HH_POINT_UNIT_W_M = 8;
 const HH_POINT_ENTRY_M = 1.5;
 
-function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[] }) | null {
+function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
   // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
   const base = layoutPoint(s, y0, y1, w + 2 * fl, d + fl);
   if (!base) return null;
-  const u = base.cores[0]!;
+  // Ring auf das 125-mm-Raster ab der Innenkante der Fassade (Ringtiefe 9,375 m: die Mitte läge sonst zwischen zwei Rasterlinien)
+  const g = 0.125;
+  const snap = (v: number, o: number): number => o + Math.round((v - o) / g) * g;
+  const u0 = base.cores[0]!;
+  const ux0 = snap(u0.x0, s.startFace);
+  const uy0 = snap(u0.y0, y0);
+  const u: Core = { strip: s, x0: ux0, x1: ux0 + (u0.x1 - u0.x0), y0: uy0, y1: uy0 + (u0.y1 - u0.y0) };
   const xa = s.startFace;
   const xb = s.len - s.endFace;
   const core: Core = { strip: s, x0: u.x0 + fl, x1: u.x1 - fl, y0: u.y0, y1: u.y1 - fl };
@@ -1978,12 +1984,15 @@ function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, f
   const P = (ax: number, bx: number, ay: number, by: number): Piece[] => [{ strip: s, x0: ax, x1: bx, y0: ay, y1: by }];
   const tiles: Piece[][] = [];
   for (let i = 0; i < n; i++) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, y0, u.y0));
+  const endTiles = [tiles.length];
   tiles.push(P(u.x1, xb, u.y0, u.y1));
   for (let i = n - 1; i >= 0; i--) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, u.y1, y1));
+  endTiles.push(tiles.length);
   tiles.push(P(xa, u.x0, u.y0, u.y1));
   return {
     cores: [core],
     tiles,
+    endTiles,
     corridors: [
       { strip: s, x0: u.x0, x1: u.x0 + fl, y0: u.y0, y1: u.y1 },
       { strip: s, x0: u.x1 - fl, x1: u.x1, y0: u.y0, y1: u.y1 },
@@ -2249,6 +2258,9 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
     return out;
   };
   let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
+  // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)
+  // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026)
+  if (hhPoint) for (const i of hhPoint.endTiles) if (unitTypes[i]) unitTypes[i] = 'Studio';
   const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
