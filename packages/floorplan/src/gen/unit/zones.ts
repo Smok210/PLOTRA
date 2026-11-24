@@ -328,6 +328,10 @@ const LIVING_EXT = '~w';
 const LIVING_EXT_MIN = 1625;
 const LIVING_EXT_PREF = 2000;
 const LIVING_EXT_MAX = 3000;
+/** Fortsatz der Wohnküche am Ende des Flurbands einer Eckwohnung (Nutzer 24.11.2026): breiter, wächst vor der Diele */
+const LIVING_EXT_C = '~wc';
+const LIVING_EXT_C_PREF = 2000;
+const LIVING_EXT_C_MAX = 3500;
 interface El { tag: string; kind: ElKind; fixed?: [number, number]; minW: number; prefW: number; grow: number; maxW?: number; softMax?: boolean; hardMaxW?: number }
 interface Placed { tag: string; rect: Rect }
 
@@ -1713,6 +1717,17 @@ function kitchenDepth(rp: RoomP, wNet: number, h: number): number | null {
   return dK;
 }
 
+/**
+ * Eckwohnung (Nutzer 24.11.2026: „Ein Zimmer in den Eckwohnungen kleiner, dafür WK größer und besser möbliert“): das Kinderzimmer
+ * bleibt bei seiner bevorzugten Breite (kein Zuwachs), der Wohnraum bekommt doppeltes Gewicht beim Verteilen des Überschusses
+ */
+function cornerBias(a: { corner?: boolean }, type: RoomType, living: boolean, el: El | null): El | null {
+  if (!el || !a.corner) return el;
+  if (type === 'ZIMMER') return { ...el, prefW: el.minW, grow: 0.2 };
+  if (living) return { ...el, grow: el.grow * 2 };
+  return el;
+}
+
 function sizeEl(tag: string, type: RoomType, h: number, params: UnitParams, zimmer: number, living: boolean, tier: Tier | null = null, rpIn?: RoomP, stack = false): El | null {
   const rp = rpIn ?? params.room(type, zimmer);
   if (stack && kitchenStackable(tag, type, rp, h)) {
@@ -2478,11 +2493,18 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                 const backs0 = resolve(back0, 'BS', y2, wf.D, 'B').map((q) => insertAt(q, plan.raw, 'B')).filter((q): q is string[] => q !== null);
                 // schiefe Ecke (gen/unit/skewJoint.ts): der Wohnraum greift mit einem Fortsatz an einem Ende ins Rückband – am Gelenk
                 // zur anderen Lage (Kern, Nachbarschenkel) liegt dann ein Aufenthaltsraum statt Bad oder Abstell
-                const backs = wf.skew && !swap && hasBack && livingAt === 'F' ? backs0.flatMap((q) => [q, [LIVING_EXT, ...q], [...q, LIVING_EXT]]) : backs0;
-                for (const front of fronts) for (const back of backs) {
+                // Nutzer 24.11.2026 („Die Eckwohnungen sollten größere Wohnküchen bekommen“): auch in der Eckwohnung (zwei Fassaden an einer
+                // Ecke) greift der Wohnraum mit dem Fortsatz ins Rückband – die Diele endet davor statt über die ganze Breite zu laufen
+                const backs = (wf.skew || ctx.kind === 'corner') && !swap && hasBack && livingAt === 'F' ? backs0.flatMap((q) => [q, [LIVING_EXT, ...q], [...q, LIVING_EXT]]) : backs0;
+                // ohne Rückband (Eckwohnung mit Diele im Flurband): der Fortsatz am Ende des Flurbands neben dem Wohnraum
+                const cornerCorr = ctx.kind === 'corner' && !wf.skew && !swap && !hasBack && livingAt === 'F' && hC > 0;
+                const corrs: [string[], string[]][] = cornerCorr
+                  ? [[plan.CL, plan.CR], [[LIVING_EXT_C, ...plan.CL], plan.CR], [plan.CL, [...plan.CR, LIVING_EXT_C]]]
+                  : [[plan.CL, plan.CR]];
+                for (const [corrL, corrR] of corrs) for (const front of fronts) for (const back of backs) {
                 if (hasBack && !back.length && stub?.band !== 'B') continue;
                 state.builds++;
-                const bArgs: BuildArgs = { y1, y2, hF, hC, hB, front, back, corrL: plan.CL, corrR: plan.CR, stub, entryCorr, loggiaBand: null };
+                const bArgs: BuildArgs = { y1, y2, hF, hC, hB, front, back, corrL, corrR, stub, entryCorr, loggiaBand: null, ...(ctx.kind === 'corner' ? { corner: true } : {}) };
                 // RFC 017 § 11 Loggiaband (loggia pass): the structure with the loggia band in front of the living room
                 // on the day facade (the day chain's band: FRONT, swapped structures BACK) – only where that facade is
                 // the day side of the frame (the other frames pay orientPrior anyway; run time)
@@ -2557,6 +2579,8 @@ interface BuildArgs {
   front: string[]; back: string[]; corrL: string[]; corrR: string[];
   stub: { band: 'F' | 'B'; x: [number, number] } | null;
   entryCorr: boolean;
+  /** Eckwohnung (Nutzer 24.11.2026): Kinderzimmer bei der bevorzugten Breite ohne Zuwachs, Wohnraum mit doppeltem Gewicht */
+  corner?: boolean;
   /** RFC 017 § 11 Loggiaband (ES-TD07): the band whose living-room column gets the loggia band on its facade side; the
    *  living room is sized for the depth behind the band. null = no band (the plain layouts) */
   loggiaBand: 'F' | 'B' | null;
@@ -2583,10 +2607,12 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
   const stubKey = a.stub ? `${a.stub.band}${a.stub.x.join('-')}` : '-';
   const mk = (tag: string, h: number, stack = false): El | null => tag === LIVING_EXT
     ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_PREF, grow: 0.5, maxW: LIVING_EXT_MAX }
-    : sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack);
+    : tag === LIVING_EXT_C
+      ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_C_PREF, grow: 1, maxW: LIVING_EXT_C_MAX }
+      : cornerBias(a, typeOf.get(tag) as RoomType, info.get(tag)?.living === true, sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack));
   /** Wohnraum-Fortsatz im Rückband (schiefe Ecke): Teil des Wohnraums, als dessen Tag ausgegeben */
   const livingOf = it.rooms.find((r) => r.living)?.tag ?? LIVING_EXT;
-  const outTag = (t: string): string => (t === LIVING_EXT ? livingOf : t);
+  const outTag = (t: string): string => (t === LIVING_EXT || t === LIVING_EXT_C ? livingOf : t);
   // RFC 017 § 11 Loggiaband: the living-room column of the band `a.loggiaBand` is sized for the depth behind the band
   const LD = a.loggiaBand ? LOGGIA_DEPTH_MM : 0;
   const livingTag = a.loggiaBand ? (a.loggiaBand === 'F' ? a.front : a.back).find((t) => info.get(t)?.living === true) : undefined;
