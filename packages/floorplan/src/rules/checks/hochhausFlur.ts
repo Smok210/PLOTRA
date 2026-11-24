@@ -94,6 +94,8 @@ export interface HochhausFlurContext {
   flurRects: Rect[];
   /** Flur bildet einen Ring (zwei Fluchtrichtungen) */
   ring: boolean;
+  /** Weg A: der Flur ist der offene Gang (Galerie), Ziel die Tür des Sicherheitstreppenraums */
+  gang: boolean;
 }
 
 /** Flur der Ebene mit Hochhauskern; null ohne Hochhauskern */
@@ -101,7 +103,9 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
   const cores = ri.floor.cores.filter((c): c is CoreLayout & { hochhaus: NonNullable<CoreLayout['hochhaus']> } => !!c.hochhaus);
   if (!cores.length) return null;
   const hhIds = new Set(cores.map((c) => c.id));
-  const flurRects = ri.floor.circulation.filter((c) => c.kind === 'CORRIDOR' || (c.kind === 'LANDING' && hhIds.has(c.coreId))).map((c) => c.rect);
+  // Weg A (K1-G): der offene Gang – die Galerie – ist der Flur; Ziel sind Treppenraumtür und Fahrschachttür am Gang
+  const gang = cores.some((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
+  const flurRects = ri.floor.circulation.filter((c) => c.kind === 'CORRIDOR' || (gang && c.kind === 'GALLERY') || (c.kind === 'LANDING' && hhIds.has(c.coreId))).map((c) => c.rect);
   const grid = gridOf(flurRects);
   if (!grid) return null;
   const stairDoors: Vec2[] = [];
@@ -109,8 +113,13 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
   for (const c of cores) {
     const parts = c.placement.baustein.hochhaus!;
     c.hochhaus.doors.forEach((d, k) => {
-      if (d.kind !== 'flur') return;
       const lob = parts.lobbies[parts.doors[k]?.lobby ?? -1];
+      if (lob?.open) {
+        if (d.kind === 'treppe') stairDoors.push(mid(d.seg));
+        if (d.kind === 'fwa') fireDoors.push(mid(d.seg));
+        return;
+      }
+      if (d.kind !== 'flur') return;
       if (lob?.stair) stairDoors.push(mid(d.seg));
       if (lob?.fireLift) fireDoors.push(mid(d.seg));
     });
@@ -125,7 +134,7 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     const m = 400;
     return probe({ x: (r.x0 + r.x1) / 2, y: r.y0 - m }) && probe({ x: (r.x0 + r.x1) / 2, y: r.y1 + m }) && probe({ x: r.x0 - m, y: (r.y0 + r.y1) / 2 }) && probe({ x: r.x1 + m, y: (r.y0 + r.y1) / 2 });
   });
-  return { grid, stairDoors, fireDoors, flurRects, ring };
+  return { grid, stairDoors, fireDoors, flurRects, ring, gang };
 }
 
 const pass = (message_de: string, o: Partial<RuleOutcome> = {}): RuleOutcome => ({ status: 'pass', message_de, ...o });
@@ -151,8 +160,11 @@ export function checkFlurStich(ri: RuleInput, maxM: number): RuleOutcome[] | nul
   const v = worst / 1000;
   // Ring um den Kern: zwei Fluchtrichtungen zum Vorraum – ANNAHME (Prüfbericht Dok. 80: beide Richtungen führen zum selben Vorraum,
   // vom Büro bzw. Prüfingenieur zu bestätigen); gemessen und als Reserve gemeldet wird der kürzeste Weg vom fernsten Flurpunkt
+  // Weg A: der offene Gang ist kein notwendiger Flur; Stichflure dürfen zu ihm führen (Nr. 4.3.3 Satz 2), seine Länge begrenzt die
+  // Richtlinie nicht – maßgebend ist der Rettungsweg bis zum Sicherheitstreppenraum (HH-RW-35, mit dem Gang gerechnet)
+  if (f.gang) return [pass(`Offener Gang statt Stichflur (Nr. 4.3.3 Satz 2, Annahme: Länge nicht begrenzt, maßgebend 35 m bis zum Sicherheitstreppenraum); fernster Gangpunkt ${fm(v)} bis zur Treppenraumtür.`, { measured: v, required: maxM, unit: 'm' })];
   if (f.ring) return [pass(`Notwendiger Flur als Ring um den Kern: zwei Fluchtrichtungen zum Vorraum (Annahme, mit dem Prüfer zu klären); fernster Flurpunkt ${fm(v)} bis zur Tür des Vorraums.`, { measured: v, required: maxM, unit: 'm' })];
-  return [(v <= maxM ? pass : fail)(`Längster Stichflur bis zur Tür des Vorraums ${fm(v)} (höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
+  return [(v <= maxM ? pass : fail)(`Längster Stich${f.gang ? ' am offenen Gang bis zur Tür des Sicherheitstreppenraums' : 'flur bis zur Tür des Vorraums'} ${fm(v)} (höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
 }
 
 export function checkRw35(ri: RuleInput, maxM: number): RuleOutcome[] | null {
@@ -174,7 +186,7 @@ export function checkRw35(ri: RuleInput, maxM: number): RuleOutcome[] | null {
     const flur = flurDist(f, door.center, f.stairDoors);
     const v = (inner + flur) / 1000;
     out.push((Number.isFinite(v) && v <= maxM ? pass : fail)(
-      Number.isFinite(flur) ? `Wohnung ${u.id}: Rettungsweg bis zum Vorraum ${fm(v)} (Wohnung ${fm(inner / 1000)}, Flur ${fm(flur / 1000)}; höchstens ${fm(maxM)}).` : `Wohnung ${u.id}: Wohnungstür nicht über den Flur mit dem Vorraum verbunden.`,
+      Number.isFinite(flur) ? `Wohnung ${u.id}: Rettungsweg bis zum ${f.gang ? 'Sicherheitstreppenraum' : 'Vorraum'} ${fm(v)} (Wohnung ${fm(inner / 1000)}, ${f.gang ? 'offener Gang' : 'Flur'} ${fm(flur / 1000)}; höchstens ${fm(maxM)}).` : `Wohnung ${u.id}: Wohnungstür nicht über den ${f.gang ? 'offenen Gang' : 'Flur'} mit dem ${f.gang ? 'Treppenraum' : 'Vorraum'} verbunden.`,
       { elementIds: [u.id], ...(Number.isFinite(v) ? { measured: Math.round(v * 100) / 100 } : {}), required: maxM, unit: 'm', idSuffix: u.id },
     ));
   }
@@ -204,7 +216,7 @@ export function checkFwa50(ri: RuleInput, maxM: number): RuleOutcome[] | null {
     }
   }
   const v = worst / 1000;
-  return [(Number.isFinite(v) && v <= maxM ? pass : fail)(`Längste Lauflinie zum Vorraum des Feuerwehraufzugs ${Number.isFinite(v) ? fm(v) : 'nicht verbunden'} (Wohnung ${who}; höchstens ${fm(maxM)}).`, { ...(Number.isFinite(v) ? { measured: Math.round(v * 100) / 100 } : {}), required: maxM, unit: 'm' })];
+  return [(Number.isFinite(v) && v <= maxM ? pass : fail)(`Längste Lauflinie zum ${f.gang ? 'Feuerwehraufzug am offenen Gang' : 'Vorraum des Feuerwehraufzugs'} ${Number.isFinite(v) ? fm(v) : 'nicht verbunden'} (Wohnung ${who}; höchstens ${fm(maxM)}).`, { ...(Number.isFinite(v) ? { measured: Math.round(v * 100) / 100 } : {}), required: maxM, unit: 'm' })];
 }
 
 export function checkFlurBreite(ri: RuleInput, minM: number): RuleOutcome[] | null {
@@ -217,7 +229,7 @@ export function checkFlurBreite(ri: RuleInput, minM: number): RuleOutcome[] | nu
   }
   f.flurRects.forEach((r, i) => {
     const w = Math.min(r.x1 - r.x0, r.y1 - r.y0) / 1000;
-    out.push((w >= minM - 1e-9 ? pass : fail)(`Flurstück ${i + 1}: Breite ${fm(w)} (mindestens ${fm(minM)}).`, { measured: w, required: minM, unit: 'm', idSuffix: `flur:${i}` }));
+    out.push((w >= minM - 1e-9 ? pass : fail)(`${f.gang ? 'Offener Gang' : 'Flurstück'} ${i + 1}: Breite ${fm(w)} (mindestens ${fm(minM)}).`, { measured: w, required: minM, unit: 'm', idSuffix: `flur:${i}` }));
   });
   return out;
 }
@@ -228,7 +240,8 @@ export function checkFlurPflicht(ri: RuleInput): RuleOutcome[] | null {
   return [...ri.floor.units].sort((a, b) => (a.id < b.id ? -1 : 1)).map((u) => {
     const door = u.doors.find((d) => d.id === u.entranceDoorId) ?? u.doors.find((d) => d.kind === 'entrance');
     const ok = !!door && cellOf(f.grid, door.center) !== null;
-    return (ok ? pass : fail)(ok ? `Wohnung ${u.id}: Wohnungstür am notwendigen Flur.` : `Wohnung ${u.id}: Wohnungstür nicht am notwendigen Flur.`, { elementIds: [u.id], idSuffix: u.id });
+    const at = f.gang ? 'offenen Gang' : 'notwendigen Flur';
+    return (ok ? pass : fail)(ok ? `Wohnung ${u.id}: Wohnungstür am ${at}.` : `Wohnung ${u.id}: Wohnungstür nicht am ${at}.`, { elementIds: [u.id], idSuffix: u.id });
   });
 }
 
@@ -248,7 +261,7 @@ export function checkFlurZiel(ri: RuleInput): RuleOutcome[] | null {
   const d = tgt.length ? bfs(f.grid, tgt) : null;
   let cut = 0;
   for (let k = 0; k < f.grid.walk.length; k++) if (f.grid.walk[k] && (!d || !Number.isFinite(d[k] as number))) cut++;
-  return [cut === 0 ? pass('Jedes Flurstück führt zum Vorraum des Treppenraums.') : fail(`${Math.round((cut * FLUR_CELL_MM * FLUR_CELL_MM) / 1e6)} m² Flur ohne Verbindung zum Vorraum.`)];
+  return [cut === 0 ? pass(f.gang ? 'Der offene Gang führt zum Sicherheitstreppenraum.' : 'Jedes Flurstück führt zum Vorraum des Treppenraums.') : fail(`${Math.round((cut * FLUR_CELL_MM * FLUR_CELL_MM) / 1e6)} m² Flur ohne Verbindung zum Vorraum.`)];
 }
 
 /** HH-W-STICH-RESERVE / HH-W-RW-RESERVE: nah an der Grenze (eigene Annahme: über 90 % der Grenze) */
@@ -266,6 +279,7 @@ export function checkRauchabschnitt(ri: RuleInput, maxM: number): RuleOutcome[] 
   if (!f) return null;
   // Länge = halber Umfang der Flurflächen (Streifen: Länge + Breite), Summe über die Streifen
   const len = f.flurRects.reduce((a, r) => a + Math.max(r.x1 - r.x0, r.y1 - r.y0), 0) / 1000;
+  if (f.gang) return [pass(`Offener Gang rund ${fm(len)} lang: im Freien, kein Rauchabschnitt nötig.`, { measured: Math.round(len * 100) / 100, required: maxM, unit: 'm' })];
   return [(len <= maxM ? pass : fail)(`Notwendiger Flur rund ${fm(len)} lang${len <= maxM ? '' : ' – Rauchschutztür vorsehen (Rauchabschnitt)'} (Soll höchstens ${fm(maxM)}).`, { measured: Math.round(len * 100) / 100, required: maxM, unit: 'm' })];
 }
 
@@ -306,5 +320,6 @@ export function checkFwaNaehe(ri: RuleInput, maxM: number): RuleOutcome[] | null
   let worst = 0;
   for (const fd of f.fireDoors) worst = Math.max(worst, f.stairDoors.some((s) => s.x === fd.x && s.y === fd.y) ? 0 : flurDist(f, fd, f.stairDoors));
   const v = worst / 1000;
+  if (f.gang) return [(v <= maxM ? pass : fail)(`Feuerwehraufzug ${fm(v)} Lauflinie von der Tür des Sicherheitstreppenraums am offenen Gang (Annahme höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
   return [(v <= maxM ? pass : fail)(`Vorraum des Feuerwehraufzugs ${fm(v)} Lauflinie von der Tür des Treppen-Vorraums (Annahme höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
 }

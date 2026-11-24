@@ -239,7 +239,7 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
   for (const { t, prod } of typologies) {
     let kinds = coreKindsFor(pre, t);
     // RFC 023: the deep Laubengang stands its stair tower in front of the gallery (stair and lift outside the outline)
-    const lgDeep = t === 'Laubengang' && D > mm(LG_DEEP_FROM_M) && !fixedHere.length;
+    const lgDeep = t === 'Laubengang' && D > mm(LG_DEEP_FROM_M) && !fixedHere.length && !pre.hochhaus?.built;
     // RFC 024 § 6 Nr. 1: or the single-flight outside stair parallel to the gallery
     if (lgDeep) kinds = [...kinds.filter((k) => k === 'stairLaubengang'), 'stairOutside1'];
     // fixed cores: kind follows the input ('stair+lift' ⇒ only kinds with lift)
@@ -353,6 +353,9 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           if (input.coresInsideOutline) counts = counts.filter((n) => n === nMin || L / n >= LG_MIN_GALLERY_PER_CORE_MM);
           // RFC 024 L3: second escape route built – at least two stairs on the gallery
           if (escapeBuilt) counts = [...new Set([...counts, ...counts.map((n) => Math.max(2, n))])].sort(cmpNum);
+          // Dok. 81 Phase E: im Hochhaus kostet jeder Kern zwei Aufzüge und einen Sicherheitstreppenraum – nur so viele Kerne, wie der
+          // Rettungsweg verlangt (Prüfung 24.11.2026: 36 × 11 m mit zwei Kernen K1-G für vier Wohnungen, Kernanteil 29 %)
+          if (pre.hochhaus?.built) counts = [nMin];
         }
         else if (t === 'Mittelgang') counts = [1];
         else {

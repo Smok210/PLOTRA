@@ -11,7 +11,7 @@ import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM
 import { areaMm2, polygonArea } from '@/geom';
 import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
 import { floorFinding } from './findings';
-import { assessHochhaus, ROUTE_LABEL_DE, tierLabel, tierLowerLimit } from './hochhaus';
+import { assessHochhaus, ROUTE_A_FORMS, ROUTE_LABEL_DE, tierLabel, tierLowerLimit } from './hochhaus';
 import { fixedJointCore, typologyRestriction } from './plate';
 import { capFor, mixMeanMin, mixMeanTarget, mixShares, unitBand, roomsOf, minUnitWidth } from './util';
 
@@ -107,6 +107,9 @@ function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: Hochhaus
   const req = hoch.requested !== 'auto' && hoch.requested !== hoch.route
     ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
   const weg = `Brandschutzweg „${ROUTE_LABEL_DE[hoch.route]}“.${req}`;
+  if (hoch.built && hoch.route === 'A') {
+    return `${head}, ${stufe}, ${weg} Geplant mit Kern K1-G am Laubengang: Sicherheitstreppenraum und Feuerwehraufzug am offenen Gang, zweiter Aufzug mit Vorraum, ohne Druckbelüftung; Wohnungen als Brandzellen mit 1 m Brüstung je Geschoss.`;
+  }
   if (hoch.built) {
     return `${head}, ${stufe}, ${weg} Geplant mit Hochhauskern (Sicherheitstreppenraum mit Vorraum, Feuerwehraufzug, zweiter Aufzug) am notwendigen Flur; Erschließung Mittelgang.`;
   }
@@ -147,7 +150,12 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const gk = gkOf(P, ffl);
   const hh = mm(P.get('law.hochhausAbove'));
   const opts = resolveProjectOptions(input.options);
-  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true) : null;
+  // Dok. 81 Phase E: Weg A baut der Generator am Laubengang (Kern K1-G); Voreinstellung dort A, sonst B
+  const restr = typologyRestriction(input);
+  // (die Galerieseite der Teilung – Fassadenmarke 'gallery' – lässt nur den Laubengang zu, typologiesForDepth)
+  const galleryTagged = (input.facadeTags ?? []).some((f) => f.tags.includes('gallery'));
+  const formsA = galleryTagged || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
+  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA) : null;
   if (gk === 'Hochhaus') {
     const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);
     (blocking ? fatal : hoch?.built ? info : warnings).push(

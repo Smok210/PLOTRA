@@ -85,6 +85,8 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
   }
   const circ = asm.skeleton.circulation;
   const hhCoreIds = new Set(asm.skeleton.cores.filter((c) => !!c.baustein.hochhaus).map((c) => c.id));
+  // Weg A (K1-G): die Galerie ist der offene Gang vor dem Kern – die Wand Kern | Galerie trägt Treppenraum-, Fahrschacht- und Vorraumtür
+  const hhGang = asm.skeleton.cores.some((c) => c.baustein.hochhaus?.lobbies.some((l) => l.open));
 
   const classify = (p: Vec2): Space => {
     for (const r of rooms) if (inside(p, r.rect)) return r.space;
@@ -202,7 +204,7 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
     const corrSide = (x: Space) => x.k === 'circ' && x.kind === 'CORRIDOR';
     // Dok. 78 G3: Hochhauskern – sein Flurstreifen (Podest) ist Teil des notwendigen Flurs: keine Wand zum Flur; die Wand zwischen
     // Kern (Vorräume) und Flur trägt die Flurtüren der Vorräume (detailFloor)
-    const hhLanding = (x: Space) => x.k === 'circ' && x.kind === 'LANDING' && hhCoreIds.has(x.coreId);
+    const hhLanding = (x: Space) => x.k === 'circ' && ((x.kind === 'LANDING' && hhCoreIds.has(x.coreId)) || (hhGang && x.kind === 'GALLERY'));
     const hhCore = (x: Space) => x.k === 'core' && hhCoreIds.has(x.id);
     if ((hhLanding(low) && corrSide(high)) || (hhLanding(high) && corrSide(low))) continue;
     if ((hhCore(low) && (hhLanding(high) || corrSide(high))) || (hhCore(high) && (hhLanding(low) || corrSide(low)))) {

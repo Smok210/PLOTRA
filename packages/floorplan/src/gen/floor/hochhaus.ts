@@ -39,15 +39,19 @@ export const ROUTE_LABEL_DE: Readonly<Record<Route, string>> = {
   D: 'über 60 m',
 };
 
-/** Kernbausteine, die der Generator für einen Weg schon hat (Dok. 78 § 11.2: G2 = B, G4 = A, G5 = C). */
-export const BUILT_ROUTES: ReadonlySet<Route> = new Set<Route>(['B']);
+/** Kernbausteine, die der Generator für einen Weg schon hat (Dok. 78 § 11.2: G2 = B, G4 = A, G5 = C). Weg A (K1-G) nur am
+ *  Laubengang (Dok. 81 Phase E): `fireRouteOptions(…, formsA)`. */
+export const BUILT_ROUTES: ReadonlySet<Route> = new Set<Route>(['A', 'B']);
 
-/** Zulässige Wege je Stufe und Land (Dok. 78 § 2.2, § 7.2). */
-export function fireRouteOptions(tier: HochhausTier, law: HochhausLaw): FireRouteOption[] {
+/** Erschließungsformen, an denen der Generator Weg A baut (Kern K1-G, Galerie = offener Gang). */
+export const ROUTE_A_FORMS: readonly string[] = ['Laubengang'];
+
+/** Zulässige Wege je Stufe und Land (Dok. 78 § 2.2, § 7.2). `formsA`: die Form des Abschnitts trägt Weg A (Laubengang). */
+export function fireRouteOptions(tier: HochhausTier, law: HochhausLaw, formsA = false): FireRouteOption[] {
   const up60 = tier !== 'ueber60';
   const out: FireRouteOption[] = [
     {
-      route: 'A', allowed: up60, built: BUILT_ROUTES.has('A'),
+      route: 'A', allowed: up60, built: BUILT_ROUTES.has('A') && formsA,
       reason_de: up60
         ? law.exteriorIfNoSprinkler
           ? 'ein Sicherheitstreppenraum außen am offenen Gang, Wohnungen als Brandzellen (Nr. 4.2.1, 4.2.7, 8.1)'
@@ -93,13 +97,13 @@ export function chooseFireRoute(requested: FireRoute, options: readonly FireRout
 }
 
 /** Einstufung für die Vorprüfung; null unter der Hochhausgrenze oder ohne Profilwert. */
-export function assessHochhaus(P: ProfileView, topFFL: Mm, requested: FireRoute, preview: boolean): HochhausAssessment | null {
+export function assessHochhaus(P: ProfileView, topFFL: Mm, requested: FireRoute, preview: boolean, formsA = false): HochhausAssessment | null {
   const law = P.tryGet('law.hochhaus') as HochhausLaw | undefined;
   const above = P.get('law.hochhausAbove');
   if (!law) return null;
   const tier = hochhausTier(topFFL, above, law);
   if (!tier) return null;
-  const options = fireRouteOptions(tier, law);
+  const options = fireRouteOptions(tier, law, formsA);
   const route = chooseFireRoute(requested, options);
   const built = !!route && options.some((o) => o.route === route && o.built);
   return { tier, topFFL, requested, route, options, preview, built };

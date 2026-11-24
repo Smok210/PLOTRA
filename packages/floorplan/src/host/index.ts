@@ -241,7 +241,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 48 (Dok. 81 Phase A/B) = Grundriss-Daten tragen die Hochhausregeln mit Messwert (variant.hochhaus); Meldung „Teilung trägt keinen
  *    Hochhauskern“.
  */
-const DTO_REVISION = 48;
+/* 50 (Dok. 81 Phase E, Zweig wt/hochhaus; 49 belegt die Wandachsen-Arbeit im Hauptordner) = Hochhaus am Laubengang mit Weg A
+ *    (Kern K1-G am offenen Gang, Regeln Weg A); Eckwohnungen mit größerer Wohnküche und Kochnische (5202f91).
+ */
+const DTO_REVISION = 50;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

@@ -6,7 +6,7 @@
 import { FALLBACK_STATE, type RuleInput } from '@/model';
 import { profileIdFor } from '@/core';
 import { HOCHHAUS_RULES, type HochhausRuleDef } from '../catalog';
-import { checkHochhausCore } from '@/gen/floor/hochhausCore';
+import { checkHochhausCore, HH_CORE, segDist } from '@/gen/floor/hochhausCore';
 import { checkFlurBreite, checkFlurPflicht, checkFlurStich, checkFlurZiel, checkFwa50, checkFwaNaehe, checkKernanteil, checkRauchabschnitt, checkReserve, checkRw35, checkTuerWohnung, checkWeJeKern } from './hochhausFlur';
 import type { CheckFn, RuleOutcome } from './types';
 import { fm, sortedUnits, topFFL, unitWoflv } from './util';
@@ -83,7 +83,7 @@ function applies(def: HochhausRuleDef, ri: RuleInput): boolean {
 }
 
 /** Kernregeln der Stufe K, die checkHochhausCore prüft (Dok. 78 G2) */
-const CORE_RULES = new Set(['HH-VORRAUM', 'HH-STR-OEFFNUNG', 'HH-TUERABSTAND', 'HH-VORRAUM-GEMEINSAM', 'HH-FWA', 'HH-FWA-KABINE', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-AUFZUG-TR']);
+const CORE_RULES = new Set(['HH-VORRAUM', 'HH-STR-OEFFNUNG', 'HH-TUERABSTAND', 'HH-OFFENER-GANG-BREITE', 'HH-VORRAUM-GEMEINSAM', 'HH-FWA', 'HH-FWA-KABINE', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-AUFZUG-TR']);
 
 /** Ergebnis je Hochhauskern des Geschosses; null, wenn kein Kern Hochhausteile hat (Vorschau mit gewöhnlichen Kernen). */
 function coreCheck(id: string, ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOutcome[] | null {
@@ -104,15 +104,28 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
   'HH-FWA-50': (ri, P) => checkFwa50(ri, P.get('law.hochhaus').fireLiftCoverage),
   'HH-RW-BREITE': (ri, P) => checkFlurBreite(ri, P.get('law.hochhaus').escapeRouteWidth),
   'HH-TUER-WOHNUNG': (ri, P) => checkTuerWohnung(ri, P.get('law.hochhaus').unitDoorToCorridor),
-  'HH-W-STICH-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').deadEnd; return checkReserve(checkFlurStich(ri, L), L, 0.9 * L, 'Stichflur'); },
-  'HH-W-RW-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').maxDistance; return checkReserve(checkRw35(ri, L), L, 32, 'Rettungsweg bis zum Vorraum'); },
+  'HH-W-STICH-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').deadEnd; return gangOf(ri) ? [{ status: 'pass', message_de: 'Offener Gang statt Stichflur – keine Reserve zu prüfen.' }] : checkReserve(checkFlurStich(ri, L), L, 0.9 * L, 'Stichflur'); },
+  'HH-W-RW-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').maxDistance; return checkReserve(checkRw35(ri, L), L, 32, gangOf(ri) ? 'Rettungsweg bis zum Sicherheitstreppenraum' : 'Rettungsweg bis zum Vorraum'); },
   'HH-W-RAUCHABSCHNITT': (ri) => checkRauchabschnitt(ri, 30),
   'HH-W-KERNANTEIL': (ri) => checkKernanteil(ri, 0.2),
   'HH-W-WE-JE-KERN': (ri) => checkWeJeKern(ri, 6),
   'HH-FWA-NAEHE': (ri) => checkFwaNaehe(ri, 10),
   // Kern mit innenliegendem Sicherheitstreppenraum und Vorraum (K2): Fenster entbehrlich, zwei Rettungswege durch den Sicherheitstreppenraum
-  'HH-TR-FENSTER': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: 'Treppenraum ohne Fenster als Sicherheitstreppenraum mit Vorraum (Nr. 4.2.3, 4.2.8).' }] : null),
-  'HH-2RW-BAULICH': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: 'Ein Sicherheitstreppenraum (innenliegend, mit druckbelüftetem Vorraum) ersetzt den zweiten Rettungsweg (Nr. 4.2.1).' }] : null),
+  'HH-TR-FENSTER': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: gangOf(ri) ? 'Sicherheitstreppenraum am offenen Gang, feste Verglasung zum Gang (Nr. 4.2.7).' : 'Treppenraum ohne Fenster als Sicherheitstreppenraum mit Vorraum (Nr. 4.2.3, 4.2.8).' }] : null),
+  'HH-2RW-BAULICH': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: gangOf(ri) ? 'Ein außenliegender Sicherheitstreppenraum am offenen Gang ersetzt den zweiten Rettungsweg (Nr. 4.2.1, 4.2.7).' : 'Ein Sicherheitstreppenraum (innenliegend, mit druckbelüftetem Vorraum) ersetzt den zweiten Rettungsweg (Nr. 4.2.1).' }] : null),
+  // Weg A (Dok. 81 Phase E): Lage des Treppenraums, offener Gang, Türabstand am Gang, kein Turm vor der Fassade, Brüstung (Fassade)
+  'HH-STR-LAGE': (ri) => {
+    const cs = hhCores(ri);
+    if (!cs.length) return null;
+    return cs.map((c) => {
+      const ok = c.placement.baustein.hochhaus!.lobbies.some((l) => l.open && l.stair);
+      return { status: ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: ${ok ? 'Sicherheitstreppenraum an der Außenwand, nur über den offenen Gang erreichbar (Nr. 4.2.1 Satz 2, 4.2.7).' : 'ohne Sprinkler muss der Sicherheitstreppenraum außen am offenen Gang liegen (Nr. 4.2.1 Satz 2).'}`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
+    });
+  },
+  'HH-OFFENER-GANG-LAGE': (ri) => (gangOf(ri) ? [{ status: 'pass', message_de: 'Der offene Gang (Galerie) liegt in voller Breite vor der Fassade im freien Luftstrom (Nr. 4.2.7 Nr. 1; Umwehrung mit mindestens 30 % Öffnung – Fassade).' }] : null),
+  'HH-TUERABSTAND-GANG': (ri) => checkGangTueren(ri),
+  'HH-W-TURM-ABSTAND': (ri) => (gangOf(ri) ? [{ status: 'pass', message_de: 'Treppenraum im Baukörper an der Galerie – kein Treppenturm vor der Fassade, keine eigene Abstandsfläche.' }] : null),
+  'HH-ZELLE-BRUESTUNG': (ri, P) => (gangOf(ri) ? [{ status: 'notCheckable', message_de: `Je Geschoss ${fm(P.get('law.hochhaus').cellParapet)} feuerbeständige Brüstung oder ${fm(P.get('law.hochhaus').cellParapet)} auskragende Platte (Nr. 8.1 Nr. 3): in der Fassadenplanung festlegen – Fenster mit tieferer Brüstung nur unter einem Balkon über die ganze Fensterbreite.` }] : null),
   'HH-VORRAUM-OEFFNUNG': (ri) => {
     const cs = hhCores(ri);
     if (!cs.length) return null;
@@ -129,12 +142,44 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
     return cs.map((c) => {
       const lobs = c.hochhaus!.lobbies;
       const a = Math.max(...lobs.map((r) => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6));
+      if (c.placement.baustein.hochhaus!.lobbies.some((l) => l.open)) return { status: 'pass', message_de: `Kern ${c.id}: Wandhydrant mit nasser Steigleitung am offenen Gang neben der Treppenraumtür (Nr. 6.3.2.1); Steigleitung im Schacht des Kerns.`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
       return { status: 'pass', message_de: `Kern ${c.id}: Wandhydrant mit nasser Steigleitung im Vorraum (${a.toFixed(1).replace('.', ',')} m², Platz über ${min} m² Krankentragenfläche); Steigleitung im Schacht des Kerns.`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
     });
   },
   'HH-SCHACHT-ELEKTRO': (ri) => shaftCheck(ri, 'elektro'),
   'HH-SCHACHT-SPRINKLER': (ri) => shaftCheck(ri, 'sprinkler'),
 };
+
+/** Weg A: ein Hochhauskern mit offenem Gang (K1-G) */
+function gangOf(ri: RuleInput): boolean {
+  return hhCores(ri).some((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
+}
+
+/** HH-TUERABSTAND-GANG: Wohnungstüren am offenen Gang mindestens 1,50 m (lichter Zargenabstand) von der Treppenraumtür (Nr. 4.2.7 Nr. 1) */
+function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
+  const cs = hhCores(ri).filter((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
+  if (!cs.length) return null;
+  const need = HH_CORE.gangDoorDistance;
+  let worst = Infinity;
+  let who = '';
+  for (const c of cs) {
+    for (const t of c.hochhaus!.doors.filter((d) => d.kind === 'treppe')) {
+      for (const u of ri.floor.units) {
+        const door = u.doors.find((d) => d.id === u.entranceDoorId) ?? u.doors.find((d) => d.kind === 'entrance');
+        if (!door) continue;
+        // Wohnungstür als Strecke in ihrer Wand (Breite entlang der längeren Achse der Treppenraumtür)
+        const horiz = t.seg.a.y === t.seg.b.y;
+        const hw = door.clearWidth / 2;
+        const seg = horiz ? { a: { x: door.center.x - hw, y: door.center.y }, b: { x: door.center.x + hw, y: door.center.y } } : { a: { x: door.center.x, y: door.center.y - hw }, b: { x: door.center.x, y: door.center.y + hw } };
+        const v = segDist(t.seg, seg);
+        if (v < worst) { worst = v; who = u.id; }
+      }
+    }
+  }
+  if (!Number.isFinite(worst)) return [{ status: 'pass', message_de: 'Keine Wohnungstür am offenen Gang neben der Treppenraumtür.' }];
+  const v = worst / 1000;
+  return [{ status: worst >= need - 1 ? 'pass' : 'fail', message_de: `Nächste Wohnungstür (Wohnung ${who}) ${fm(v)} von der Treppenraumtür am offenen Gang (mindestens ${fm(need / 1000)}, Nr. 4.2.7 Nr. 1).`, measured: Math.round(v * 100) / 100, required: need / 1000, unit: 'm' }];
+}
 
 function hhCores(ri: RuleInput) {
   return [...ri.floor.cores].filter((c) => !!c.hochhaus).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

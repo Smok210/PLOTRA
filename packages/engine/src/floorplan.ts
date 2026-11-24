@@ -2176,6 +2176,8 @@ const HH_MG_NORTH_GABLE_MIN_M = 8.8;
 
 /** Wandachse → Innenkante der Außenwand (m), wie coreDepth.ts AXIS_TO_INNER */
 const AXIS_TO_INNER_M = 0.15;
+/** Dok. 81 Phase E: kleinste Tiefe des L-Stücks hinter dem Hochhauskern K1-G, die der Generator plant (m) */
+const HH_L_MIN_M = 3.0;
 
 function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Dok. 81 Phase C: ein gezeichneter Turm über 18,5 m Tiefe hat keine Familie (Generic, keine Teilung). Im Hochhaus wird er, wenn er
@@ -2348,13 +2350,18 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       unitTypes = r.types;
     }
   }
+  // Dok. 81 Phase E: im Hochhaus Weg A mit Kern K1-G (Generator 'stairHH-A'): Treppenraum, Vorraum mit zweitem Aufzug und
+  // Feuerwehraufzug nebeneinander an der Galerie (offener Gang), breiter und tiefer als der Laubengangkern
+  const hhGang = hochhaus && lg && !lgCorner ? hochhausCore('gang', input.floorHeight) : null;
   if (straight) {
     // Mittelgang: Teilung steht
   } else if (lg) {
+    const lgW = hhGang ? hhGang.w : coreW;
+    const lgEnd = hhGang ? Math.min(y1 - 2, y0 + hhGang.d - AXIS_TO_INNER_M) : lgCoreEnd;
     const layGallery = (): BlockLayout =>
       lgCorner
         ? layoutGalleryCorner(strips, shares, unitTypes, lgGeo, coreW, !!input.startGable, !!input.endGable, lgCutB)
-        : layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
+        : layoutGallery(s0, shares, unitTypes, y0, y1, lgW, gEnd, lgEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
     // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
@@ -2432,7 +2439,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const x0 = band && lgCutB !== undefined && band.strip === strips[1] && Math.abs(band.x0 - band.strip.startFace) < 1e-6 ? lgCutB : band?.x0 ?? 0;
       const widthM = band ? band.x1 - x0 : 0;
       const min = lgMinWidth(unitTypes[i], pos, bw);
-      const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
+      // Hochhaus (K1-G, 7,6 m breit): das L-Stück hinter dem Kern unter 3,0 m Tiefe (Riegel 10,5 m: 2,65 m; 11 m: 3,15 m plant er) plant der Generator nicht (Matrix 24.11.2026,
+      // 40 × 10,5 m) – Feld rot, der Server rechnet dann zuerst die freie Suche an der Galerie
+      const hhL = !!hhGang && ps.length > 1 && bg.y1 - (bg.y0 + hhGang.d - AXIS_TO_INNER_M) < HH_L_MIN_M - 1e-6;
+      const ok = !hhL && min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
       f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(bg.y1 - bg.gEnd), range: lgRange(unitTypes[i], pos, bw) };
     });
   }

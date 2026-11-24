@@ -1287,7 +1287,7 @@ export interface PrecheckResult {
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
 /** 'stairHH-flach' / 'stairHH-tief' (Dok. 78 G2, Dok. 79 K2-F2 / K2-T1): Hochhauskerne für Weg B – innenliegender
  *  Sicherheitstreppenraum, Vorraum, Feuerwehraufzug und zweiter Aufzug, Schächte; Teile in CoreBaustein.hochhaus. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief';
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A';
 
 /** Tür im Hochhauskern (Achse der Wand, Kernrahmen). 'flur' führt auf den notwendigen Flur (= Podest des Bausteins). */
 export interface HochhausCoreDoor {
@@ -1296,6 +1296,8 @@ export interface HochhausCoreDoor {
   seg: Segment;
   /** Index in HochhausCoreParts.lobbies */
   lobby: number;
+  /** Tür eines Vorraums, die zum offenen Gang führt (K1-G): zählt im Türabstand am Gang */
+  onGang?: boolean;
 }
 
 export interface HochhausCoreLobby {
@@ -1304,11 +1306,13 @@ export interface HochhausCoreLobby {
   stair: boolean;
   /** Vorraum vor dem Feuerwehraufzug */
   fireLift: boolean;
+  /** offener Gang (Weg A, Nr. 4.2.7) statt Vorraum: nicht druckbelüftet, Türabstand 1,50 m */
+  open?: boolean;
 }
 
 /** Teile eines Hochhauskerns (Dok. 79). `CoreBaustein.lift` ist der Feuerwehraufzug, `lift2` der zweite Aufzug. */
 export interface HochhausCoreParts {
-  variant: 'K2-F2' | 'K2-T1';
+  variant: 'K2-F2' | 'K2-T1' | 'K1-G';
   lobbies: HochhausCoreLobby[];
   lift2: Rect;
   lift2Car: [Mm, Mm];
@@ -1316,7 +1320,7 @@ export interface HochhausCoreParts {
   technik: Rect[];
   doors: HochhausCoreDoor[];
   /** Nutzung je Schacht (CoreBaustein.shafts, gleiche Reihenfolge): Druckbelüftung, Elektro (Nr. 7.2.1), Sprinkler (Nr. 6.3.1.2) */
-  shaftUses: ('druck' | 'elektro' | 'sprinkler')[];
+  shaftUses: ('druck' | 'elektro' | 'sprinkler' | 'steigleitung')[];
 }
 
 /** Parametric core building block (dimensions from profile). Local core frame: origin bottom-left, facade side = S. */

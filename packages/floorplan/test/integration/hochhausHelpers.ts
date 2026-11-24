@@ -15,10 +15,10 @@ export function renderHH(name: string, v: any): void {
   writeFileSync(`${dir}${name}.svg`, toSvgString(buildDrawModel(v, { frame: 'plan', includeFurniture: true, includeGraphs: false, includeAxisGrid: false, labels: true } as any), { pxPerM: 40 }));
 }
 
-export const hhBuilding = (len: number, depth: number, floors: number, mittelgang = true) => {
+export const hhBuilding = (len: number, depth: number, floors: number, mittelgang = true, laubengang = false) => {
   const b: any = {
     id: 'hh', type: 'building',
-    footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: depth, alignment: 'center', ...(mittelgang ? { mittelgang: [true] } : {}) },
+    footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: depth, alignment: 'center', ...(laubengang ? { laubengang: [true] } : mittelgang ? { mittelgang: [true] } : {}) },
     detailing: { type: 'basic', floors: Array.from({ length: floors }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
     transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
     targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: {},
@@ -28,8 +28,8 @@ export const hhBuilding = (len: number, depth: number, floors: number, mittelgan
   return r.plotraObjects[0].detailing.blocks as any[];
 };
 
-export function planHH(len: number, depth: number, floors: number, state = 'SN') {
-  const blocks = hhBuilding(len, depth, floors);
+export function planHH(len: number, depth: number, floors: number, state = 'SN', laubengang = false) {
+  const blocks = hhBuilding(len, depth, floors, true, laubengang);
   const out: { k: number; v: any; r: any; tried: string[] }[] = [];
   for (const [k, bl] of blocks.entries()) {
     let hit: any = null;

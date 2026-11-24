@@ -319,6 +319,7 @@ function regionRects(floor: FloorPlan): Map<Id, Rect[]> {
     m.set(c.id, [c.placement.rect]);
     // Dok. 78 G3: Vorräume des Hochhauskerns (Aufschlagseite der Flurtüren)
     c.hochhaus?.lobbies.forEach((l, i) => m.set(`${c.id}:vorraum${i}`, [l]));
+    if (c.hochhaus) m.set(`${c.id}:treppe`, [c.stairRect]);
   }
   return m;
 }
@@ -516,7 +517,13 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   const esc = { ...base, style: 'escape' as const };
   rectPrim(c, core.stairRect, esc);
   hhStairSteps(c, core, hh.stairEntryLow, base);
-  for (const l of hh.lobbies) rectPrim(c, l, esc);
+  // Weg A (K1-G): der offene Gang ist die Galerie (eigene Zeichnung); der Vorraum des zweiten Aufzugs ist kein Rettungsweg
+  const lobMeta = core.placement.baustein.hochhaus?.lobbies ?? [];
+  const gang = lobMeta.some((l) => l.open);
+  hh.lobbies.forEach((l, i) => {
+    if (lobMeta[i]?.open) return;
+    rectPrim(c, l, gang && !lobMeta[i]?.stair ? base : esc);
+  });
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
     crossLines(c, core.liftRect, base);
@@ -528,8 +535,10 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   for (const sh of core.shafts) rectPrim(c, sh, sb);
   // Türöffnungen in den Kernwänden (weiß überdeckt), dann Türblatt bzw. Schiebetür
   const WALL = 250;
-  for (const d of hh.doors) {
+  for (const [k, d] of hh.doors.entries()) {
     if (d.kind === 'flur') continue;
+    // Türen am offenen Gang (K1-G) zeichnet die Wand Kern | Galerie (detailFloor)
+    if (lobMeta[core.placement.baustein.hochhaus?.doors[k]?.lobby ?? -1]?.open) continue;
     const horiz = d.seg.a.y === d.seg.b.y;
     const lo = horiz ? Math.min(d.seg.a.x, d.seg.b.x) : Math.min(d.seg.a.y, d.seg.b.y);
     const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
@@ -554,8 +563,10 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
       push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax + off }, { x: hi, y: ax + off }] : [{ x: ax + off, y: lo }, { x: ax + off, y: hi }] });
     }
   }
-  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m in der Mitte einer Wand ohne Tür
-  for (const l of hh.lobbies) {
+  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m in der Mitte einer Wand ohne Tür;
+  // Weg A: nur am offenen Gang (in der Kernwand zum Gang)
+  for (const [i, l] of hh.lobbies.entries()) {
+    if (gang && !lobMeta[i]?.open) continue;
     const cx = Math.round((l.x0 + l.x1) / 2);
     const cy = Math.round((l.y0 + l.y1) / 2);
     const cands: { n: Rect; t: Vec2 }[] = [
@@ -564,6 +575,36 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
       { n: { x0: cx - 400, y0: l.y1 - 250, x1: cx + 400, y1: l.y1 }, t: { x: cx, y: l.y1 - 430 } },
       { n: { x0: cx - 400, y0: l.y0, x1: cx + 400, y1: l.y0 + 250 }, t: { x: cx, y: l.y0 + 430 } },
     ];
+    // offener Gang: Nische in der Kernwand zum Gang, möglichst nahe der Treppenraumtür
+    if (lobMeta[i]?.open) {
+      const s = core.stairRect;
+      const edges = [
+        { horiz: true, at: l.y0, inward: 1 }, { horiz: true, at: l.y1, inward: -1 },
+        { horiz: false, at: l.x0, inward: 1 }, { horiz: false, at: l.x1, inward: -1 },
+      ].sort((a, b) => {
+        // Kante, an der der Treppenraum liegt (Abstand zur nächsten Treppenraumkante; ohne Überdeckung entlang der Kante weit weg)
+        const gap = (e: { horiz: boolean; at: number }) => e.horiz
+          ? (s.x1 > l.x0 && s.x0 < l.x1 ? Math.min(Math.abs(s.y0 - e.at), Math.abs(s.y1 - e.at)) : Infinity)
+          : (s.y1 > l.y0 && s.y0 < l.y1 ? Math.min(Math.abs(s.x0 - e.at), Math.abs(s.x1 - e.at)) : Infinity);
+        return gap(a) - gap(b);
+      });
+      const e = edges[0]!;
+      cands.length = 0;
+      const lo = e.horiz ? l.x0 : l.y0;
+      const hi = e.horiz ? l.x1 : l.y1;
+      for (let p = lo + 500; p + 500 <= hi; p += 250) {
+        const n: Rect = e.horiz
+          ? { x0: p - 400, x1: p + 400, y0: e.inward > 0 ? e.at : e.at - 250, y1: e.inward > 0 ? e.at + 250 : e.at }
+          : { y0: p - 400, y1: p + 400, x0: e.inward > 0 ? e.at : e.at - 250, x1: e.inward > 0 ? e.at + 250 : e.at };
+        const t = e.horiz ? { x: p, y: e.at + e.inward * 430 } : { x: e.at + e.inward * 470, y: p };
+        cands.push({ n, t });
+      }
+      const tDoor = hh.doors.find((d) => d.kind === 'treppe');
+      if (tDoor) {
+        const tm = { x: (tDoor.seg.a.x + tDoor.seg.b.x) / 2, y: (tDoor.seg.a.y + tDoor.seg.b.y) / 2 };
+        cands.sort((a, b) => Math.hypot(a.t.x - tm.x, a.t.y - tm.y) - Math.hypot(b.t.x - tm.x, b.t.y - tm.y));
+      }
+    }
     const free = cands.find((k) => !hh.doors.some((d) => {
       const e = { x0: Math.min(d.seg.a.x, d.seg.b.x) - 300, x1: Math.max(d.seg.a.x, d.seg.b.x) + 300, y0: Math.min(d.seg.a.y, d.seg.b.y) - 300, y1: Math.max(d.seg.a.y, d.seg.b.y) + 300 };
       return k.n.x0 < e.x1 && e.x0 < k.n.x1 && k.n.y0 < e.y1 && e.y0 < k.n.y1;
@@ -573,12 +614,15 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [free.t], text: 'WH', textHeight: 150, elementId: core.id });
   }
   label(core.stairRect, 'Sicherheitstreppenraum');
-  hh.lobbies.forEach((l, i) => label(l, hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum'));
+  hh.lobbies.forEach((l, i) => {
+    if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
+    label(l, gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
+  });
   if (core.liftRect) label(core.liftRect, 'FwA');
   label(hh.lift2, 'Aufzug');
   for (const t of hh.technik) label(t, 'Technik');
   // Schächte: Kurzzeichen (Druckbelüftung, Elektro, Sprinkler) ohne Fläche – zu klein für die Raumbeschriftung
-  const SH: Record<string, string> = { druck: 'DBA', elektro: 'E', sprinkler: 'SPR' };
+  const SH: Record<string, string> = { druck: 'DBA', elektro: 'E', sprinkler: 'SPR', steigleitung: 'SL' };
   core.shafts.forEach((sh, i) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((sh.x0 + sh.x1) / 2), y: Math.round((sh.y0 + sh.y1) / 2) }], text: SH[hh.shaftUses[i] ?? ''] ?? 'S', textHeight: 180, elementId: core.id }));
 }
 

@@ -40,6 +40,16 @@ export const HH_CORE = {
   /** Schachtspalte neben dem Treppen-Vorraum (K2-F2) bzw. Technikraum neben der Treppe (K2-T1), mindestens */
   shaftMin: 1000,
   technikMin: 1875,
+  /** Weg A (Nr. 4.2.7 Nr. 1): lichter Abstand Treppenraumtür zu jeder anderen Tür am voll vortretenden offenen Gang */
+  gangDoorDistance: 1500,
+  /** Weg A (Nr. 4.2.7): offener Gang höchstens 2,00 m breit */
+  gangMaxWidth: 2000,
+  /** K1-G: Vorraum des zweiten Aufzugs (Nr. 7.1.2), licht (Dok. 79: 2,25 × 1,75 m) */
+  lift2Lobby: [2250, 1750] as const,
+  /** K1-G: Tür Vorraum zweiter Aufzug → offener Gang (kein Rettungsweg) */
+  lift2LobbyDoor: 1000,
+  /** Schacht hinter einem Aufzug erst ab dieser lichten Tiefe */
+  shaftBehindMin: 500,
 } as const;
 
 export interface HochhausStair {
@@ -75,6 +85,8 @@ const dxFor = (dist: Mm, dy: Mm): Mm => (dy >= dist ? 0 : Math.sqrt(dist * dist 
 
 /** Schachtzone in getrennte Schächte (Trennwand 100 mm) längs der längeren Seite: Druckbelüftung, Elektro, zwei Sprinkler-Steigleitungen */
 const SHAFT_USES = ['druck', 'elektro', 'sprinkler', 'sprinkler'] as const;
+/** Weg A ohne Sprinkler: Elektro (Nr. 7.2.1) und nasse Steigleitung für den Wandhydranten am offenen Gang (Nr. 6.3.2.1) */
+const SHAFT_USES_A = ['elektro', 'steigleitung'] as const;
 const SHAFT_SEP = 100;
 function splitShafts(z: Rect): Rect[] {
   const n = SHAFT_USES.length;
@@ -221,6 +233,67 @@ export function k2Tief(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoch
   };
 }
 
+/**
+ * K1-G (Dok. 79, Weg A ohne Sprinkler) am Laubengang: die Galerie ist der offene Gang (Nr. 4.2.7) und zugleich das Podest
+ * (y 0 … gw, Fassadenseite S). Dahinter im Baukörper, von links: Sicherheitstreppenraum (stehend, Fenster zum offenen Gang),
+ * Vorraum mit zweitem Aufzug (Nr. 7.1.2), Feuerwehraufzug mit Fahrschachttür unmittelbar zum offenen Gang (Nr. 6.1.1.4 Satz 3:
+ * kein Vorraum, keine Druckbelüftung). Treppenraumtür am rechten Ende des Treppenraums: zur Tür der linken Nachbarwohnung bleibt
+ * die Breite des Treppenraums, zur Vorraumtür rechts mindestens 1,50 m (Nr. 4.2.7 Nr. 1, lichter Zargenabstand).
+ */
+export function k1Gang(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const [fw, fd] = HH_CORE.fireLiftInner;
+  const [aw, ad] = HH_CORE.liftInner;
+  const [vw, vd] = HH_CORE.lift2Lobby;
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const y0 = gw + W;
+  // Türen zum Gang an der Gangseite der Kernwand (Rand des Galeriestreifens): dort steht die Wand Kern | Galerie (walls.ts) und
+  // dort wird der lichte Zargenabstand am Gang gemessen
+  const yAx = gw;
+  const xs0 = W;
+  const xs1 = xs0 + sw;
+  const xv0 = xs1 + W;
+  const xv1 = xv0 + Math.max(vw, aw);
+  const xf0 = xv1 + W;
+  const xf1 = xf0 + fw;
+  const w = up(xf1 + W);
+  const inner = Math.max(sl, fd, vd + W + ad);
+  const d = up(y0 + inner + W);
+  const yIn = d - W; // Innenkante der Rückwand
+  const tDoor = hseg(yAx, xs1 - ins - D.treppe, xs1 - ins);
+  // Vorraumtür so weit rechts, dass zur Treppenraumtür 1,50 m bleiben; mindestens am rechten Ende des Vorraums
+  const vDoorX0 = Math.max(xv1 - ins - HH_CORE.lift2LobbyDoor, tDoor.b.x + HH_CORE.gangDoorDistance);
+  const vRect = rect(xv0, y0, xv1, y0 + vd);
+  const lift2 = rect(xv0, y0 + vd + W, xv0 + aw, y0 + vd + W + ad);
+  const fLift = rect(xf0, y0, xf1, y0 + fd);
+  const lobbies: HochhausCoreLobby[] = [
+    { rect: rect(0, 0, w, gw), stair: true, fireLift: true, open: true },
+    { rect: vRect, stair: false, fireLift: false },
+  ];
+  const doors: HochhausCoreDoor[] = [
+    { id: 'T', kind: 'treppe', seg: tDoor, lobby: 0 },
+    { id: 'F', kind: 'fwa', seg: hseg(yAx, xf0 + 200, xf0 + 200 + D.fwa), lobby: 0 },
+    { id: 'C', kind: 'flur', seg: hseg(yAx, vDoorX0, vDoorX0 + HH_CORE.lift2LobbyDoor), lobby: 1, onGang: true },
+    { id: 'A', kind: 'aufzug', seg: hseg(y0 + vd + W / 2, Math.round((lift2.x0 + lift2.x1 - D.aufzug) / 2), Math.round((lift2.x0 + lift2.x1 + D.aufzug) / 2)), lobby: 1 },
+  ];
+  // Schächte hinter den Aufzügen (Elektro, Steigleitung), wo Tiefe bleibt
+  const shafts: Rect[] = [];
+  const uses: HochhausCoreParts['shaftUses'] = [];
+  if (yIn - (fLift.y1 + W) >= HH_CORE.shaftBehindMin) { shafts.push(rect(xf0, fLift.y1 + W, xf1, yIn)); uses.push(SHAFT_USES_A[0]); }
+  if (yIn - (lift2.y1 + W) >= HH_CORE.shaftBehindMin) { shafts.push(rect(xv0, lift2.y1 + W, xv1, yIn)); uses.push(SHAFT_USES_A[1]); }
+  return {
+    w,
+    d,
+    stair: rect(xs0, y0, xs1, y0 + sl),
+    lift: fLift,
+    landing: rect(0, 0, w, gw),
+    shafts,
+    parts: { variant: 'K1-G', lobbies, lift2, technik: [], doors, shaftUses: uses },
+  };
+}
+
 export interface HochhausCoreFinding {
   rule: string;
   ok: boolean;
@@ -252,18 +325,31 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
     return { a: { x, y: d.seg.a.y }, b: { x, y: d.seg.b.y } };
   };
   const stairLobby = hh.lobbies.findIndex((l) => l.stair);
-  out.push({ rule: 'HH-VORRAUM', ok: stairLobby >= 0, message_de: stairLobby >= 0 ? 'Vorraum vor dem Sicherheitstreppenraum vorhanden.' : 'Kein Vorraum vor dem Treppenraum.' });
-  // Öffnungen des Treppenraums nur zum Vorraum: jede Treppenraumtür liegt an einem Vorraum
+  const gang = stairLobby >= 0 && !!hh.lobbies[stairLobby]?.open;
+  out.push({
+    rule: 'HH-VORRAUM',
+    ok: stairLobby >= 0,
+    message_de: gang ? 'Sicherheitstreppenraum am offenen Gang (Nr. 4.2.7), ohne Vorraum und Druckbelüftung.' : stairLobby >= 0 ? 'Vorraum vor dem Sicherheitstreppenraum vorhanden.' : 'Kein Vorraum vor dem Treppenraum.',
+  });
+  // Öffnungen des Treppenraums nur zum Vorraum bzw. offenen Gang: jede Treppenraumtür liegt an einem solchen
   const tDoors = hh.doors.filter((d) => d.kind === 'treppe');
   const tOk = tDoors.length > 0 && tDoors.every((d) => hh.lobbies[d.lobby]?.stair);
-  out.push({ rule: 'HH-STR-OEFFNUNG', ok: tOk, message_de: tOk ? 'Treppenraum öffnet sich nur zum Vorraum.' : 'Treppenraumtür ohne Vorraum.' });
-  // Türabstand: Treppenraumtür zu jeder anderen Tür im Vorraum
+  out.push({ rule: 'HH-STR-OEFFNUNG', ok: tOk, message_de: tOk ? (gang ? 'Treppenraum öffnet sich nur zum offenen Gang.' : 'Treppenraum öffnet sich nur zum Vorraum.') : 'Treppenraumtür ohne Vorraum.' });
+  // Türabstand: Treppenraumtür zu jeder anderen Tür im Vorraum; am offenen Gang 1,50 m zu jeder Tür am Gang (Nr. 4.2.7 Nr. 1)
   for (const t of tDoors) {
-    for (const o of doorsOf(t.lobby)) {
+    const open = !!hh.lobbies[t.lobby]?.open;
+    const need = open ? HH_CORE.gangDoorDistance : dist;
+    const others = open ? hh.doors.filter((o) => o.lobby === t.lobby || o.onGang) : doorsOf(t.lobby);
+    for (const o of others) {
       if (o === t) continue;
-      const v = segDist(face(t), face(o));
-      out.push({ rule: 'HH-TUERABSTAND', ok: v >= dist - 1, message_de: `Tür ${t.id} → ${o.id}: ${fmM(v)} m (mindestens ${fmM(dist)} m).` });
+      const v = open ? segDist(t.seg, o.seg) : segDist(face(t), face(o));
+      out.push({ rule: 'HH-TUERABSTAND', ok: v >= need - 1, message_de: `Tür ${t.id} → ${o.id}${open ? ' am offenen Gang' : ''}: ${fmM(v)} m (mindestens ${fmM(need)} m).` });
     }
+  }
+  if (gang) {
+    const gw = hh.lobbies[stairLobby]!.rect;
+    const width = Math.min(gw.x1 - gw.x0, gw.y1 - gw.y0);
+    out.push({ rule: 'HH-OFFENER-GANG-BREITE', ok: width <= HH_CORE.gangMaxWidth + 1, message_de: `Offener Gang ${fmM(width)} m breit (höchstens ${fmM(HH_CORE.gangMaxWidth)} m).` });
   }
   // Feuerwehraufzug: eigener Schacht mit Krankentragen-Kabine, Vorraum ≥ 6 m², Fahrschachttür zur Flurtür ≥ 3 m
   const fDoors = hh.doors.filter((d) => d.kind === 'fwa');
@@ -274,6 +360,10 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   out.push({ rule: 'HH-FWA-KABINE', ok: carOk, message_de: car ? `Fahrkorb ${fmM(car[0]!)} × ${fmM(car[1]!)} m (mindestens ${fmM(need[0]!)} × ${fmM(need[1]!)} m).` : 'Fahrkorb unbekannt.' });
   for (const f of fDoors) {
     const lob = hh.lobbies[f.lobby];
+    if (lob?.open) {
+      out.push({ rule: 'HH-FWA-VORRAUM', ok: true, message_de: 'Fahrschachttür des Feuerwehraufzugs am offenen Gang – kein Vorraum nötig (Nr. 6.1.1.4 Satz 3).' });
+      continue;
+    }
     const a = lob ? area(lob.rect) : 0;
     const minA = law.fireLiftLobbyMinArea;
     out.push({ rule: 'HH-FWA-VORRAUM', ok: a >= minA - 1e-6, message_de: `Vorraum des Feuerwehraufzugs ${a.toFixed(2).replace('.', ',')} m² (mindestens ${minA} m²).` });
@@ -283,18 +373,18 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
     }
   }
   // gemeinsamer Vorraum von Treppe und Feuerwehraufzug nur, wo das Land ihn kennt (bis 60 m)
-  const shared = hh.lobbies.some((l) => l.stair && l.fireLift);
+  const shared = hh.lobbies.some((l) => l.stair && l.fireLift && !l.open);
   out.push({
     rule: 'HH-VORRAUM-GEMEINSAM',
     ok: !shared || law.sharedLobbyUpTo60m,
-    message_de: !shared ? 'Getrennte Vorräume für Treppe und Feuerwehraufzug.' : law.sharedLobbyUpTo60m ? 'Gemeinsamer Vorraum von Treppe und Feuerwehraufzug (zulässig bis 60 m).' : 'Gemeinsamer Vorraum ist nach dieser Richtlinie nicht vorgesehen.',
+    message_de: !shared ? (gang ? 'Treppe und Feuerwehraufzug am offenen Gang, kein gemeinsamer Vorraum.' : 'Getrennte Vorräume für Treppe und Feuerwehraufzug.') : law.sharedLobbyUpTo60m ? 'Gemeinsamer Vorraum von Treppe und Feuerwehraufzug (zulässig bis 60 m).' : 'Gemeinsamer Vorraum ist nach dieser Richtlinie nicht vorgesehen.',
   });
   // zwei Aufzüge, Vorraum vor jeder Fahrschachttür, kein Aufzug im Treppenraum
   const nLifts = (cb.lift ? 1 : 0) + (hh.lift2 ? 1 : 0);
   out.push({ rule: 'HH-AUFZUG-2', ok: nLifts >= law.liftsPerStorey, message_de: `${nLifts} Aufzüge je Geschoss (mindestens ${law.liftsPerStorey}).` });
   const liftDoors = hh.doors.filter((d) => d.kind === 'fwa' || d.kind === 'aufzug');
   const vOk = liftDoors.length === nLifts && liftDoors.every((d) => !!hh.lobbies[d.lobby]);
-  out.push({ rule: 'HH-AUFZUG-VORRAUM', ok: vOk, message_de: vOk ? 'Jede Fahrschachttür liegt an einem Vorraum.' : 'Fahrschachttür ohne Vorraum.' });
+  out.push({ rule: 'HH-AUFZUG-VORRAUM', ok: vOk, message_de: vOk ? (gang ? 'Zweiter Aufzug mit Vorraum, Feuerwehraufzug am offenen Gang.' : 'Jede Fahrschachttür liegt an einem Vorraum.') : 'Fahrschachttür ohne Vorraum.' });
   const inStair = [cb.lift, hh.lift2].some((l) => !!l && l.x0 < cb.stair.x1 && cb.stair.x0 < l.x1 && l.y0 < cb.stair.y1 && cb.stair.y0 < l.y1);
   out.push({ rule: 'HH-AUFZUG-TR', ok: !inStair, message_de: inStair ? 'Aufzug liegt im Treppenraum.' : 'Kein Aufzug im Treppenraum.' });
   // lichte Breite der Treppe

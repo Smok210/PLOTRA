@@ -367,7 +367,7 @@ export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: 
   const skewMsg = ruleMsg('SKEW-UNSAFE');
   // Dok. 81 Phase A: Hochhaus ohne Skelett mit Hochhauskern – die Teilung ist keine Hochhausform (Mittelgang, Punkthaus mit Flurring)
   const hhNoCore = r.precheck.hochhaus?.built && !variants.length && r.rejections.some((x) => x.ruleId === 'HH-VORRAUM')
-    ? 'Hochhaus: Diese Teilung trägt keinen Hochhauskern. Im Hochhaus plant PLOTRA einen Mittelgang (Abschnitt 28–34 m lang, 15–18,5 m tief) oder ein Punkthaus 24 × 24 m mit Flurring; Spänner und Laubengang sind gesperrt (Sicherheitstreppenraum mit Vorraum und Feuerwehraufzug nötig).'
+    ? 'Hochhaus: Diese Teilung trägt keinen Hochhauskern. Im Hochhaus plant PLOTRA einen Laubengang (9,5–12 m tief, ohne Sprinkler mit Kern am offenen Gang), einen Mittelgang (Abschnitt 28–34 m lang, 15–18,5 m tief) oder ein Punkthaus 24 × 24 m mit Flurring; Spänner sind gesperrt (Sicherheitstreppenraum mit Vorraum und Feuerwehraufzug nötig).'
     : '';
   const notice = variants.length
     ? null

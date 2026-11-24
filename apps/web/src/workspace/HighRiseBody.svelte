@@ -112,7 +112,7 @@
         </ul>
       </section>
       <section class="blk">
-        <p class="hint">{plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
+        <p class="hint">{plan?.route === 'A' ? t('PLOTRA plans this high-rise without sprinkler: safety stairwell and fire-fighting lift at the open gallery, second lift with lobby, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
       </section>
     {/if}
   </aside>

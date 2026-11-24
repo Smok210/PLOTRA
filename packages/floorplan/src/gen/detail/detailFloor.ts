@@ -318,7 +318,8 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
   for (const c of asm.skeleton.cores) {
     const hh = c.baustein.hochhaus;
     if (!hh) continue;
-    for (const d of hh.doors.filter((x) => x.kind === 'flur')) {
+    // Weg A (K1-G): auch Treppenraum- und Fahrschachttür am offenen Gang stehen in der Wand Kern | Galerie
+    for (const d of hh.doors.filter((x) => x.kind === 'flur' || hh.lobbies[x.lobby]?.open)) {
       const a = applyD4Point(c.transform, d.seg.a);
       const b = applyD4Point(c.transform, d.seg.b);
       const m = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
@@ -335,11 +336,15 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       // Fluchtrichtung (Nr. 4.4.1): Tür des Treppen-Vorraums schlägt in den Vorraum (zur Treppe), die des Aufzugs-Vorraums in den Flur
       const lob = hh.lobbies[d.lobby];
       const landingCirc = circulation.find((x) => x.kind === 'LANDING' && x.coreId === c.id);
-      const into = lob?.stair ? `${c.id}:vorraum${d.lobby}` : (landingCirc?.id ?? corrId);
+      // offener Gang: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttür ist eine Schiebetür, die Tür des
+      // Aufzugs-Vorraums schlägt auf den Gang
+      const gangDoor = !!lob?.open;
+      const into = gangDoor ? (d.kind === 'treppe' ? `${c.id}:treppe` : (landingCirc?.id ?? corrId)) : lob?.stair ? `${c.id}:vorraum${d.lobby}` : (landingCirc?.id ?? corrId);
+      const swing: Door['swing'] = gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
       const door: Door = {
         id: makeId('door', 'hh', c.id, d.id), wallId: w.id, between: [c.id, corrId],
         center: { x: w.a.y === w.b.y ? m.x : w.a.x, y: w.a.y === w.b.y ? w.a.y : m.y },
-        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge: 'a', swing: lob?.stair ? 'in' : 'out', swingInto: into,
+        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge: 'a', swing, swingInto: into,
         kind: 'interior', accessEdge: null,
       };
       circulationDoors.push(door);

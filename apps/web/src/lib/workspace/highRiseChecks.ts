@@ -49,8 +49,11 @@ export function heightComparison(perFloor: NonNullable<HighRisePlanSummary['perF
 
 /** Regeln des Blatts in dieser Reihenfolge; `max` = Höchstmaß (größter Messwert ist der knappste) */
 const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
+  { id: 'HH-STR-LAGE', label: 'Safety stairwell at the open gallery', ref: '4.2.1, 4.2.7' },
   { id: 'HH-VORRAUM', label: 'Lobby in front of the safety stairwell', ref: '4.2.8' },
   { id: 'HH-TUERABSTAND', label: 'Door distance in the lobby', ref: '4.2.8' },
+  { id: 'HH-TUERABSTAND-GANG', label: 'Door distance on the open gallery', ref: '4.2.7' },
+  { id: 'HH-OFFENER-GANG-BREITE', label: 'Width of the open gallery', ref: '4.2.7', max: true },
   { id: 'HH-FWA-VORRAUM', label: 'Lobby of the fire-fighting lift', ref: '6.1.1.4, 6.1.3.1' },
   { id: 'HH-AUFZUG-2', label: 'Two lifts, each with a lobby', ref: '7.1.1, 7.1.2' },
   { id: 'HH-RW-BREITE', label: 'Clear width of escape routes', ref: '4.1.2' },
@@ -61,6 +64,8 @@ const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
   { id: 'HH-W-RAUCHABSCHNITT', label: 'Smoke sections of the corridor', ref: 'LBO', max: true },
   { id: 'HH-SCHACHT-SPRINKLER', label: 'Shafts for sprinkler risers', ref: '6.3.1.2' },
   { id: 'HH-HYDRANT', label: 'Wall hydrant in the lobby', ref: '6.3.2.1' },
+  { id: 'HH-ZELLE-NE', label: 'Apartments as fire cells', ref: '8.1', max: true },
+  { id: 'HH-ZELLE-BRUESTUNG', label: 'Parapet or projecting slab per storey', ref: '8.1' },
 ];
 
 const num = (c: FpHochhausCheck): number | null => (typeof c.measured === 'number' && Number.isFinite(c.measured) ? c.measured : null);
