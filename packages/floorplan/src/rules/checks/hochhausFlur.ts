@@ -96,6 +96,8 @@ export interface HochhausFlurContext {
   ring: boolean;
   /** Weg A: der Flur ist der offene Gang (Galerie), Ziel die Tür des Sicherheitstreppenraums */
   gang: boolean;
+  /** K1-M (Dok. 81 §11): Mittelgang mit Stichfluren zum offenen Gang – Ziel des Stichs ist die Tür des Durchgangs zum Gang */
+  gangEntries: Vec2[];
 }
 
 /** Flur der Ebene mit Hochhauskern; null ohne Hochhauskern */
@@ -106,14 +108,26 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
   // Weg A (K1-G): der offene Gang – die Galerie – ist der Flur; Ziel sind Treppenraumtür und Fahrschachttür am Gang
   const gang = cores.some((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
   const flurRects = ri.floor.circulation.filter((c) => c.kind === 'CORRIDOR' || (gang && c.kind === 'GALLERY') || (c.kind === 'LANDING' && hhIds.has(c.coreId))).map((c) => c.rect);
+  // K1-M (Dok. 81 §11): der Durchgang im Kern vom Mittelgang zum offenen Gang gehört zum notwendigen Flur – über die Kernwände
+  // hinaus bis an Mittelgang und Gang verlängert, damit der Weg durch die Türen zusammenhängt
+  for (const c of cores) {
+    const meta = c.placement.baustein.hochhaus!.lobbies;
+    c.hochhaus.lobbies.forEach((r, i) => {
+      if (!meta[i]?.passage) return;
+      const e = 300;
+      flurRects.push(r.y1 - r.y0 >= r.x1 - r.x0 ? { x0: r.x0, y0: r.y0 - e, x1: r.x1, y1: r.y1 + e } : { x0: r.x0 - e, y0: r.y0, x1: r.x1 + e, y1: r.y1 });
+    });
+  }
   const grid = gridOf(flurRects);
   if (!grid) return null;
   const stairDoors: Vec2[] = [];
   const fireDoors: Vec2[] = [];
+  const gangEntries: Vec2[] = [];
   for (const c of cores) {
     const parts = c.placement.baustein.hochhaus!;
     c.hochhaus.doors.forEach((d, k) => {
       const lob = parts.lobbies[parts.doors[k]?.lobby ?? -1];
+      if (lob?.passage && parts.doors[k]?.onGang) gangEntries.push(mid(d.seg));
       if (lob?.open) {
         if (d.kind === 'treppe') stairDoors.push(mid(d.seg));
         if (d.kind === 'fwa') fireDoors.push(mid(d.seg));
@@ -134,7 +148,7 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     const m = 400;
     return probe({ x: (r.x0 + r.x1) / 2, y: r.y0 - m }) && probe({ x: (r.x0 + r.x1) / 2, y: r.y1 + m }) && probe({ x: r.x0 - m, y: (r.y0 + r.y1) / 2 }) && probe({ x: r.x1 + m, y: (r.y0 + r.y1) / 2 });
   });
-  return { grid, stairDoors, fireDoors, flurRects, ring, gang };
+  return { grid, stairDoors, fireDoors, flurRects, ring, gang, gangEntries };
 }
 
 const pass = (message_de: string, o: Partial<RuleOutcome> = {}): RuleOutcome => ({ status: 'pass', message_de, ...o });
@@ -162,6 +176,16 @@ export function checkFlurStich(ri: RuleInput, maxM: number): RuleOutcome[] | nul
   // vom Büro bzw. Prüfingenieur zu bestätigen); gemessen und als Reserve gemeldet wird der kürzeste Weg vom fernsten Flurpunkt
   // Weg A: der offene Gang ist kein notwendiger Flur; Stichflure dürfen zu ihm führen (Nr. 4.3.3 Satz 2), seine Länge begrenzt die
   // Richtlinie nicht – maßgebend ist der Rettungsweg bis zum Sicherheitstreppenraum (HH-RW-35, mit dem Gang gerechnet)
+  // K1-M: der Mittelgang ist notwendiger Flur mit einer Fluchtrichtung zum offenen Gang (Nr. 4.3.3 Satz 2) – gemessen bis zur Tür
+  // des Durchgangs am Gang
+  if (f.gangEntries.length) {
+    const tg = f.gangEntries.map((t) => cellOf(f.grid, t)).filter((x): x is number => x !== null);
+    const dg = tg.length ? bfs(f.grid, tg) : null;
+    let w = 0;
+    if (dg) for (let k = 0; k < dg.length; k++) if (f.grid.walk[k] && Number.isFinite(dg[k] as number)) w = Math.max(w, dg[k] as number);
+    const vg = w / 1000;
+    return [(dg && vg <= maxM ? pass : fail)(dg ? `Längster Stichflur bis zur Tür des Durchgangs am offenen Gang ${fm(vg)} (höchstens ${fm(maxM)}, Nr. 4.3.3).` : 'Durchgang zum offenen Gang liegt nicht am Flur.', { measured: vg, required: maxM, unit: 'm' })];
+  }
   if (f.gang) return [pass(`Offener Gang statt Stichflur (Nr. 4.3.3 Satz 2, Annahme: Länge nicht begrenzt, maßgebend 35 m bis zum Sicherheitstreppenraum); fernster Gangpunkt ${fm(v)} bis zur Treppenraumtür.`, { measured: v, required: maxM, unit: 'm' })];
   if (f.ring) return [pass(`Notwendiger Flur als Ring um den Kern: zwei Fluchtrichtungen zum Vorraum (Annahme, mit dem Prüfer zu klären); fernster Flurpunkt ${fm(v)} bis zur Tür des Vorraums.`, { measured: v, required: maxM, unit: 'm' })];
   return [(v <= maxM ? pass : fail)(`Längster Stich${f.gang ? ' am offenen Gang bis zur Tür des Sicherheitstreppenraums' : 'flur bis zur Tür des Vorraums'} ${fm(v)} (höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];

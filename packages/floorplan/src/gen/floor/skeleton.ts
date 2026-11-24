@@ -644,12 +644,29 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
       const target = c.outward
         ? (c.side === 'hi' ? armRect(f, c.a, c.a + cb.w, f.v1 - gwO, f.v1 - gwO + cb.d) : armRect(f, c.a, c.a + cb.w, f.v0 + gwO - cb.d, f.v0 + gwO))
         : c.side === 'hi' ? armRect(f, c.a, c.a + cb.w, f.v1 - cb.d, f.v1) : armRect(f, c.a, c.a + cb.w, f.v0, f.v0 + cb.d);
-      const t = coreTransform(cb, target, c.outward ? boxSideOf(f, c.side === 'hi' ? 'lo' : 'hi') : boxSideOf(f, c.side));
+      let t = coreTransform(cb, target, c.outward ? boxSideOf(f, c.side === 'hi' ? 'lo' : 'hi') : boxSideOf(f, c.side));
+      // Dok. 81 §11: K1-M gespiegelt, wenn sein Durchgang dann näher an der Flurmitte liegt (die Engine rückt den Kern dafür um den
+      // Versatz des Durchgangs, der Stichflur bis zum offenen Gang bleibt so kurz)
+      const passR = cb.hochhaus?.lobbies.find((l) => l.passage)?.rect;
+      if (cb.kind === 'stairHH-AM' && passR && o.corridor?.[0]) {
+        const side = boxSideOf(f, c.side);
+        const k = ([4, 5, 6, 7] as const).find((x) => applyD4Side(x, 'S') === side);
+        if (k !== undefined) {
+          const r0 = applyD4Rect({ d4: k, tx: 0, ty: 0 }, rect(0, 0, cb.w, cb.d));
+          const tm: Transform2 = { d4: k, tx: target.x0 - r0.x0, ty: target.y0 - r0.y0 };
+          const cc = (o.corridor[0][0] + o.corridor[0][1]) / 2;
+          const pu = (tr: Transform2) => { const q = rectInArm(f, applyD4Rect(tr, passR)); return Math.abs((q.u0 + q.u1) / 2 - cc); };
+          if (pu(tm) < pu(t) - 1) t = tm;
+        }
+      }
       const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
       if (!rectEquals(rectL, target)) throw new RangeError('Kerntransformation inkonsistent');
       const landing = applyD4Rect(t, cb.landing);
       cores.push({ id, armId: o.armId, baustein: cb, transform: t, rect: rectL, landing, position: c.position, fixed: c.fixed });
       circulation.push({ id: makeId('circ', 'landing', idx), kind: 'LANDING', rect: landing, coreId: id });
+      // Dok. 81 §11: K1-M – das Podest ist der offene Gang in einer Nische der Fassade; als Galerie ist ihr Fassadenstück offen
+      // (Brüstung statt Außenwand) und die Wände der Nachbarwohnungen zum Gang sind Galeriewände
+      if (cb.kind === 'stairHH-AM') circulation.push({ id: makeId('circ', 'gallery', 'hh', idx), kind: 'GALLERY', rect: landing, coreId: id });
       behindCore[id] = o.behind;
       unitsPerCore.push(o.unitsPerCore[k] ?? 0);
       armCoreIds.push(id);

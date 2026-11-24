@@ -900,6 +900,8 @@ export interface AnchoredDivision {
    * an der Fassade; die Felder liegen wie die Slots von giebelSteps. Fehlt = nach Wohnungen je Kern (bzw. Galerie-Tag)
    */
   access?: 'Mittelgang' | 'Flur';
+  /** Dok. 81 §11: Hochhaus-Mittelgang – Brandschutzweg, für den die Engine den Kern reserviert hat ('A' = K1-M, 'B' = K2-F2) */
+  hochhausRoute?: 'A' | 'B';
   /** Dok. 78 G3 ('Flur', Punkthaus-Hochhaus): Flurstreifen neben dem Hochhauskern, Plan-mm (Erschließung, nie Wohnfläche) */
   corridors?: Polygon[];
   /** erlaubte Abweichung der Trennwände von der Feldgrenze, mm; Standard = AXIS_GRID_MM (625) */
@@ -1287,7 +1289,7 @@ export interface PrecheckResult {
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
 /** 'stairHH-flach' / 'stairHH-tief' (Dok. 78 G2, Dok. 79 K2-F2 / K2-T1): Hochhauskerne für Weg B – innenliegender
  *  Sicherheitstreppenraum, Vorraum, Feuerwehraufzug und zweiter Aufzug, Schächte; Teile in CoreBaustein.hochhaus. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A';
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM';
 
 /** Tür im Hochhauskern (Achse der Wand, Kernrahmen). 'flur' führt auf den notwendigen Flur (= Podest des Bausteins). */
 export interface HochhausCoreDoor {
@@ -1308,11 +1310,15 @@ export interface HochhausCoreLobby {
   fireLift: boolean;
   /** offener Gang (Weg A, Nr. 4.2.7) statt Vorraum: nicht druckbelüftet, Türabstand 1,50 m */
   open?: boolean;
+  /** offener Gang als Nische, Längsseite bündig mit der Fassade (Nr. 4.2.7 Nr. 2, K1-M): Türabstand 3,00 m */
+  recessed?: boolean;
+  /** Stück des notwendigen Flurs im Kern (K1-M: Durchgang vom Mittelgang zum offenen Gang), kein Vorraum */
+  passage?: boolean;
 }
 
 /** Teile eines Hochhauskerns (Dok. 79). `CoreBaustein.lift` ist der Feuerwehraufzug, `lift2` der zweite Aufzug. */
 export interface HochhausCoreParts {
-  variant: 'K2-F2' | 'K2-T1' | 'K1-G';
+  variant: 'K2-F2' | 'K2-T1' | 'K1-G' | 'K1-M';
   lobbies: HochhausCoreLobby[];
   lift2: Rect;
   lift2Car: [Mm, Mm];

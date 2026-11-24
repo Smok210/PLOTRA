@@ -99,7 +99,7 @@ const STAIR_EYE = 200;
  * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
  * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
  */
-export function hochhausCore(kind: 'flach' | 'tief' | 'gang', floorHeight: number): { w: number; d: number; flur: number } {
+export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
   const W = CORE_WALL;
   const DIST = 3000;
   /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
@@ -119,6 +119,19 @@ export function hochhausCore(kind: 'flach' | 'tief' | 'gang', floorHeight: numbe
     const w = up(W + sw + W + Math.max(2250, small[0]) + W + fire[0] + W);
     const d = up(GALLERY + W + Math.max(sl, fire[1], 1750 + W + small[1]) + W);
     return { w: w / 1000, d: d / 1000, flur: GALLERY / 1000 };
+  }
+  if (kind === 'mittel') {
+    // Dok. 81 §11: K1-M im Nordband des Mittelgangs (Generator hochhausCore.ts k1Mittel) – offener Gang als Nische an der Fassade
+    // (`flur` = Nischentiefe), dahinter Sicherheitstreppenraum (liegend) mit zweitem Aufzug quer + Vorraum dahinter | Durchgang
+    // 1,50 m zum Mittelgang | Feuerwehraufzug mit Schächten dahinter; `d` ab Fassade bis Mittelgang (kein eigener Flurstreifen)
+    const vw = 2250, vd = 1750, pw = 1500, shaftMin = 500;
+    const xs1 = W + Math.max(sl, small[1] + W + vw);
+    const w = up(xs1 + W + pw + W + fire[0] + W);
+    const y0 = GALLERY + W;
+    const yIn = Math.max(y0 + sw + W + Math.max(small[0], vd), y0 + fire[1] + W + shaftMin);
+    // Mitte des Durchgangs neben der Kernmitte (für die Stichflurlänge, Engine floorplan.ts hhMgStich)
+    const passageOff = Math.abs(xs1 + W + pw / 2 - w / 2);
+    return { w: w / 1000, d: up(yIn + W) / 1000, flur: GALLERY / 1000, passageOff: passageOff / 1000 };
   }
   if (kind === 'flach') {
     // Vorräume 3,00 m licht tief: der lichte Abstand der Türzargen an gegenüberliegenden Wänden ist die Vorraumtiefe

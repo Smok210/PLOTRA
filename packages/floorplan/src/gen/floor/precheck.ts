@@ -97,7 +97,7 @@ export function unitsFor(arm: Arm, typology: Typology, cores: number, meanTarget
 }
 
 /** Text zu LBO-HOCHHAUS: Stufe, Weg und warum (noch) kein Grundriss entsteht. */
-function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment | null): string {
+function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment | null, mittelgang = false): string {
   const head = `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus`;
   if (!hoch) return `${head} – Hochhausrichtlinie im Landesprofil fehlt, außerhalb des Anwendungsbereichs.`;
   const law = P.get('law.hochhaus');
@@ -108,7 +108,7 @@ function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: Hochhaus
     ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
   const weg = `Brandschutzweg „${ROUTE_LABEL_DE[hoch.route]}“.${req}`;
   if (hoch.built && hoch.route === 'A') {
-    return `${head}, ${stufe}, ${weg} Geplant mit Kern K1-G am Laubengang: Sicherheitstreppenraum und Feuerwehraufzug am offenen Gang, zweiter Aufzug mit Vorraum, ohne Druckbelüftung; Wohnungen als Brandzellen mit 1 m Brüstung je Geschoss.`;
+    return `${head}, ${stufe}, ${weg} Geplant mit ${mittelgang ? 'Kern K1-M im Mittelgang: offener Gang als Nische an der Fassade, Sicherheitstreppenraum und Feuerwehraufzug am Gang, Durchgang vom Mittelgang zum Gang' : 'Kern K1-G am Laubengang: Sicherheitstreppenraum und Feuerwehraufzug am offenen Gang'}, zweiter Aufzug mit Vorraum, ohne Druckbelüftung; Wohnungen als Brandzellen mit 1 m Brüstung je Geschoss.`;
   }
   if (hoch.built) {
     return `${head}, ${stufe}, ${weg} Geplant mit Hochhauskern (Sicherheitstreppenraum mit Vorraum, Feuerwehraufzug, zweiter Aufzug) am notwendigen Flur; Erschließung Mittelgang.`;
@@ -154,14 +154,18 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const restr = typologyRestriction(input);
   // (die Galerieseite der Teilung – Fassadenmarke 'gallery' – lässt nur den Laubengang zu, typologiesForDepth)
   const galleryTagged = (input.facadeTags ?? []).some((f) => f.tags.includes('gallery'));
-  const formsA = galleryTagged || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
+  // Mittelgang (Dok. 81 §11): die Teilung der Engine ist ein Mittelgang – Kern K1-M mit offenem Gang an der Nordfassade
+  // (nur mit Teilung der Engine, die den Kern K1-M reserviert: hochhausRoute 'A'; reicht der Stichflur durch den Durchgang nicht,
+  // reserviert sie K2-F2 = 'B'; ältere Teilungen ohne Angabe und die freie Suche bleiben bei Weg B)
+  const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
+  const formsA = galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA) : null;
   if (gk === 'Hochhaus') {
     const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);
     (blocking ? fatal : hoch?.built ? info : warnings).push(
       floorFinding(P, 'LBO-HOCHHAUS', {
         status: 'fail',
-        message_de: hochhausMessage(P, ffl, hh, hoch),
+        message_de: hochhausMessage(P, ffl, hh, hoch, !galleryTagged && (mgA || !!restr?.includes('Mittelgang'))),
         measured: toM(ffl),
         required: toM(hh),
         unit: 'm',

@@ -39,12 +39,12 @@ export const ROUTE_LABEL_DE: Readonly<Record<Route, string>> = {
   D: 'über 60 m',
 };
 
-/** Kernbausteine, die der Generator für einen Weg schon hat (Dok. 78 § 11.2: G2 = B, G4 = A, G5 = C). Weg A (K1-G) nur am
- *  Laubengang (Dok. 81 Phase E): `fireRouteOptions(…, formsA)`. */
+/** Kernbausteine, die der Generator für einen Weg schon hat (Dok. 78 § 11.2: G2 = B, G4 = A, G5 = C). Weg A (K1-G, K1-M) nur am
+ *  Laubengang und im Mittelgang (Dok. 81 Phase E, §11): `fireRouteOptions(…, formsA)`. */
 export const BUILT_ROUTES: ReadonlySet<Route> = new Set<Route>(['A', 'B']);
 
-/** Erschließungsformen, an denen der Generator Weg A baut (Kern K1-G, Galerie = offener Gang). */
-export const ROUTE_A_FORMS: readonly string[] = ['Laubengang'];
+/** Erschließungsformen, an denen der Generator Weg A baut (Kern K1-G, Galerie = offener Gang; Mittelgang mit K1-M, Dok. 81 §11). */
+export const ROUTE_A_FORMS: readonly string[] = ['Laubengang', 'Mittelgang'];
 
 /** Zulässige Wege je Stufe und Land (Dok. 78 § 2.2, § 7.2). `formsA`: die Form des Abschnitts trägt Weg A (Laubengang). */
 export function fireRouteOptions(tier: HochhausTier, law: HochhausLaw, formsA = false): FireRouteOption[] {

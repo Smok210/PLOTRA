@@ -244,7 +244,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 50 (Dok. 81 Phase E, Zweig wt/hochhaus; 49 belegt die Wandachsen-Arbeit im Hauptordner) = Hochhaus am Laubengang mit Weg A
  *    (Kern K1-G am offenen Gang, Regeln Weg A); Eckwohnungen mit größerer Wohnküche und Kochnische (5202f91).
  */
-const DTO_REVISION = 50;
+/* 51 (Dok. 81 §10/§11, Zweig wt/hochhaus) = Hochhaus-Mittelgang mit Weg A (Kern K1-M, offener Gang als Nische an der Nordfassade), wo
+ *    die Teilung ihn reserviert; Türabstände am offenen Gang im Ergebnis HH-TUERABSTAND-GANG; Schiebetüren im Kern.
+ */
+const DTO_REVISION = 51;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

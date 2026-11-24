@@ -339,12 +339,26 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       // offener Gang: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttür ist eine Schiebetür, die Tür des
       // Aufzugs-Vorraums schlägt auf den Gang
       const gangDoor = !!lob?.open;
-      const into = gangDoor ? (d.kind === 'treppe' ? `${c.id}:treppe` : (landingCirc?.id ?? corrId)) : lob?.stair ? `${c.id}:vorraum${d.lobby}` : (landingCirc?.id ?? corrId);
-      const swing: Door['swing'] = gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
+      // K1-M (Dok. 81 §11): Durchgang vom Mittelgang zum offenen Gang – die Tür am Mittelgang schlägt in den Durchgang, die am Gang
+      // auf den Gang (Fluchtrichtung); Türen am Mittelgang schlagen in den Mittelgang (das Podest ist hier der Gang)
+      const nische = hh.lobbies.some((l) => l.recessed);
+      const into = lob?.passage
+        ? (d.onGang ? corrId : `${c.id}:vorraum${d.lobby}`)
+        : gangDoor ? (d.kind === 'treppe' ? `${c.id}:treppe` : (landingCirc?.id ?? corrId)) : lob?.stair ? `${c.id}:vorraum${d.lobby}` : nische ? corrId : (landingCirc?.id ?? corrId);
+      const swing: Door['swing'] = lob?.passage ? (d.onGang ? 'out' : 'in') : gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
+      // Schiebetür: das Blatt läuft zu der Seite, auf der es vor der Kernwand bleibt (im gespiegelten Kern sonst ins Nachbarzimmer)
+      let hinge: Door['hinge'] = 'a';
+      if (swing === 'sliding') {
+        const horiz = w.a.y === w.b.y;
+        const dir = horiz ? Math.sign(w.b.x - w.a.x) : Math.sign(w.b.y - w.a.y);
+        const tA = (horiz ? m.x : m.y) - dir * clear * 1.5;
+        const [lo, hi] = horiz ? [c.rect.x0, c.rect.x1] : [c.rect.y0, c.rect.y1];
+        if (tA < lo - 1 || tA > hi + 1) hinge = 'b';
+      }
       const door: Door = {
         id: makeId('door', 'hh', c.id, d.id), wallId: w.id, between: [c.id, corrId],
         center: { x: w.a.y === w.b.y ? m.x : w.a.x, y: w.a.y === w.b.y ? w.a.y : m.y },
-        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge: 'a', swing, swingInto: into,
+        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge, swing, swingInto: into,
         kind: 'interior', accessEdge: null,
       };
       circulationDoors.push(door);

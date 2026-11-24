@@ -42,6 +42,10 @@ export const HH_CORE = {
   technikMin: 1875,
   /** Weg A (Nr. 4.2.7 Nr. 1): lichter Abstand Treppenraumtür zu jeder anderen Tür am voll vortretenden offenen Gang */
   gangDoorDistance: 1500,
+  /** Weg A (Nr. 4.2.7 Nr. 2, letzter Satz): offener Gang nicht voll vortretend (Nische, Längsseite bündig) – 3,00 m */
+  gangDoorDistanceRecessed: 3000,
+  /** K1-M: Durchgang vom Mittelgang zum offenen Gang, licht (wie der Mittelgang) */
+  passageWidth: 1500,
   /** Weg A (Nr. 4.2.7): offener Gang höchstens 2,00 m breit */
   gangMaxWidth: 2000,
   /** K1-G: Vorraum des zweiten Aufzugs (Nr. 7.1.2), licht (Dok. 79: 2,25 × 1,75 m) */
@@ -294,6 +298,79 @@ export function k1Gang(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
   };
 }
 
+/**
+ * K1-M (Dok. 81 §11, Weg A ohne Sprinkler) im Nordband des Mittelgangs: der offene Gang ist eine Nische an der Fassade, die
+ * Längsseite bündig mit ihr (y 0 … gw, Fassadenseite S; Nr. 4.2.7 Nr. 2 – Türabstand am Gang 3,00 m). Dahinter, von links:
+ * Sicherheitstreppenraum (liegend, Treppenraumtür am linken Ende zum Gang, feste Verglasung zum Gang), Durchgang vom Mittelgang
+ * zum offenen Gang (Stück des notwendigen Flurs, Stichflure ≤ 15 m führen zu ihm, Nr. 4.3.3 Satz 2), Feuerwehraufzug mit
+ * Fahrschachttür zum Gang (Nr. 6.1.1.4 Satz 3). Hinter der Treppe zweiter Aufzug mit Vorraum zum Mittelgang (Nr. 7.1.2);
+ * hinter dem Feuerwehraufzug Elektro und Steigleitung. Der Kern endet am Mittelgang (kein eigener Flurstreifen).
+ */
+export function k1Mittel(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const [fw, fd] = HH_CORE.fireLiftInner;
+  const [aw, ad] = HH_CORE.liftInner;
+  const [vw, vd] = HH_CORE.lift2Lobby;
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const pw = HH_CORE.passageWidth;
+  const y0 = gw + W;
+  const yAx = gw;
+  // der zweite Aufzug steht quer hinter der Treppe (Tür zur Seite des Vorraums): Schacht ad längs, aw tief
+  const xs0 = W;
+  const xs1 = xs0 + Math.max(sl, ad + W + vw);
+  const xp0 = xs1 + W;
+  const xp1 = xp0 + pw;
+  const xf0 = xp1 + W;
+  const xf1 = xf0 + fw;
+  const w = up(xf1 + W);
+  const yB0 = y0 + sw + W;
+  const yIn = Math.max(yB0 + Math.max(aw, vd), y0 + fd + W + HH_CORE.shaftBehindMin);
+  const d = up(yIn + W);
+  const yBack = d - W / 2; // Wandachse Kern | Mittelgang
+  const tDoor = hseg(yAx, xs0 + ins, xs0 + ins + D.treppe);
+  // Fahrschachttür und Durchgangstür am Gang mindestens 3,00 m (lichter Zargenabstand) von der Treppenraumtür
+  const dist = HH_CORE.gangDoorDistanceRecessed;
+  const pDoorX0 = Math.max(xp0 + Math.round((pw - D.flur) / 2), tDoor.b.x + dist);
+  const fDoorX0 = Math.max(xf0 + 200, tDoor.b.x + dist);
+  const lift2 = rect(xs0, yB0, xs0 + ad, yB0 + aw);
+  const vRect = rect(lift2.x1 + W, yB0, xs1, yIn);
+  const pRect = rect(xp0, y0, xp1, yIn);
+  const fLift = rect(xf0, y0, xf1, y0 + fd);
+  const lobbies: HochhausCoreLobby[] = [
+    { rect: rect(0, 0, w, gw), stair: true, fireLift: true, open: true, recessed: true },
+    { rect: vRect, stair: false, fireLift: false },
+    { rect: pRect, stair: false, fireLift: false, passage: true },
+  ];
+  const doors: HochhausCoreDoor[] = [
+    { id: 'T', kind: 'treppe', seg: tDoor, lobby: 0 },
+    { id: 'F', kind: 'fwa', seg: hseg(yAx, fDoorX0, fDoorX0 + D.fwa), lobby: 0 },
+    { id: 'G', kind: 'flur', seg: hseg(yAx, pDoorX0, pDoorX0 + D.flur), lobby: 2, onGang: true },
+    { id: 'C', kind: 'flur', seg: hseg(yBack, xp0 + Math.round((pw - D.flur) / 2), xp0 + Math.round((pw + D.flur) / 2)), lobby: 2 },
+    { id: 'C2', kind: 'flur', seg: hseg(yBack, vRect.x1 - ins - HH_CORE.lift2LobbyDoor, vRect.x1 - ins), lobby: 1 },
+    { id: 'A', kind: 'aufzug', seg: vseg(lift2.x1 + W / 2, Math.round((lift2.y0 + lift2.y1 - D.aufzug) / 2), Math.round((lift2.y0 + lift2.y1 + D.aufzug) / 2)), lobby: 1 },
+  ];
+  const shafts: Rect[] = [];
+  const uses: HochhausCoreParts['shaftUses'] = [];
+  const sy0 = fLift.y1 + W;
+  if (yIn - sy0 >= HH_CORE.shaftBehindMin) {
+    // Elektro und Steigleitung nebeneinander hinter dem Feuerwehraufzug (Trennwand 100 mm)
+    const half = Math.floor((xf1 - xf0 - SHAFT_SEP) / 2);
+    shafts.push(rect(xf0, sy0, xf0 + half, yIn), rect(xf0 + half + SHAFT_SEP, sy0, xf1, yIn));
+    uses.push(...SHAFT_USES_A);
+  }
+  return {
+    w,
+    d,
+    stair: rect(xs0, y0, xs1, y0 + sw),
+    lift: fLift,
+    landing: rect(0, 0, w, gw),
+    shafts,
+    parts: { variant: 'K1-M', lobbies, lift2, technik: [], doors, shaftUses: uses },
+  };
+}
+
 export interface HochhausCoreFinding {
   rule: string;
   ok: boolean;
@@ -338,12 +415,12 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   // Türabstand: Treppenraumtür zu jeder anderen Tür im Vorraum; am offenen Gang 1,50 m zu jeder Tür am Gang (Nr. 4.2.7 Nr. 1)
   for (const t of tDoors) {
     const open = !!hh.lobbies[t.lobby]?.open;
-    const need = open ? HH_CORE.gangDoorDistance : dist;
+    const need = open ? (hh.lobbies[t.lobby]?.recessed ? HH_CORE.gangDoorDistanceRecessed : HH_CORE.gangDoorDistance) : dist;
     const others = open ? hh.doors.filter((o) => o.lobby === t.lobby || o.onGang) : doorsOf(t.lobby);
     for (const o of others) {
       if (o === t) continue;
       const v = open ? segDist(t.seg, o.seg) : segDist(face(t), face(o));
-      out.push({ rule: 'HH-TUERABSTAND', ok: v >= need - 1, message_de: `Tür ${t.id} → ${o.id}${open ? ' am offenen Gang' : ''}: ${fmM(v)} m (mindestens ${fmM(need)} m).` });
+      out.push({ rule: 'HH-TUERABSTAND', ok: v >= need - 1, message_de: `Tür ${t.id} → ${o.id}${open ? ' am offenen Gang' : ''}: ${fmM(v)} m (mindestens ${fmM(need)} m${open ? `, Nr. 4.2.7 Nr. ${need > HH_CORE.gangDoorDistance ? 2 : 1}` : ''}).` });
     }
   }
   if (gang) {

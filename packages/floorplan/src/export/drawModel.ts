@@ -522,7 +522,8 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   const gang = lobMeta.some((l) => l.open);
   hh.lobbies.forEach((l, i) => {
     if (lobMeta[i]?.open) return;
-    rectPrim(c, l, gang && !lobMeta[i]?.stair ? base : esc);
+    // K1-M: der Durchgang zum offenen Gang ist Rettungsweg (notwendiger Flur)
+    rectPrim(c, l, gang && !lobMeta[i]?.stair && !lobMeta[i]?.passage ? base : esc);
   });
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
@@ -616,7 +617,7 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   label(core.stairRect, 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => {
     if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
-    label(l, gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
+    label(l, lobMeta[i]?.passage ? 'Flur' : gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
   });
   if (core.liftRect) label(core.liftRect, 'FwA');
   label(hh.lift2, 'Aufzug');

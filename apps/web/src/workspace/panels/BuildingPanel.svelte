@@ -529,7 +529,7 @@
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
   {#if highRise}
-    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: at a gallery access without sprinkler (safety stairwell and fire-fighting lift at the open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
   {/if}
 
   {#if lineLength !== null}

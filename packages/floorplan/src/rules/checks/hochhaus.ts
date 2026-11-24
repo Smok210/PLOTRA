@@ -104,7 +104,7 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
   'HH-FWA-50': (ri, P) => checkFwa50(ri, P.get('law.hochhaus').fireLiftCoverage),
   'HH-RW-BREITE': (ri, P) => checkFlurBreite(ri, P.get('law.hochhaus').escapeRouteWidth),
   'HH-TUER-WOHNUNG': (ri, P) => checkTuerWohnung(ri, P.get('law.hochhaus').unitDoorToCorridor),
-  'HH-W-STICH-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').deadEnd; return gangOf(ri) ? [{ status: 'pass', message_de: 'Offener Gang statt Stichflur – keine Reserve zu prüfen.' }] : checkReserve(checkFlurStich(ri, L), L, 0.9 * L, 'Stichflur'); },
+  'HH-W-STICH-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').deadEnd; return gangOf(ri) && !nischeOf(ri) ? [{ status: 'pass', message_de: 'Offener Gang statt Stichflur – keine Reserve zu prüfen.' }] : checkReserve(checkFlurStich(ri, L), L, 0.9 * L, 'Stichflur'); },
   'HH-W-RW-RESERVE': (ri, P) => { const L = P.get('law.hochhaus').maxDistance; return checkReserve(checkRw35(ri, L), L, 32, gangOf(ri) ? 'Rettungsweg bis zum Sicherheitstreppenraum' : 'Rettungsweg bis zum Vorraum'); },
   'HH-W-RAUCHABSCHNITT': (ri) => checkRauchabschnitt(ri, 30),
   'HH-W-KERNANTEIL': (ri) => checkKernanteil(ri, 0.2),
@@ -122,9 +122,19 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
       return { status: ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: ${ok ? 'Sicherheitstreppenraum an der Außenwand, nur über den offenen Gang erreichbar (Nr. 4.2.1 Satz 2, 4.2.7).' : 'ohne Sprinkler muss der Sicherheitstreppenraum außen am offenen Gang liegen (Nr. 4.2.1 Satz 2).'}`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
     });
   },
-  'HH-OFFENER-GANG-LAGE': (ri) => (gangOf(ri) ? [{ status: 'pass', message_de: 'Der offene Gang (Galerie) liegt in voller Breite vor der Fassade im freien Luftstrom (Nr. 4.2.7 Nr. 1; Umwehrung mit mindestens 30 % Öffnung – Fassade).' }] : null),
-  'HH-TUERABSTAND-GANG': (ri) => checkGangTueren(ri),
-  'HH-W-TURM-ABSTAND': (ri) => (gangOf(ri) ? [{ status: 'pass', message_de: 'Treppenraum im Baukörper an der Galerie – kein Treppenturm vor der Fassade, keine eigene Abstandsfläche.' }] : null),
+  'HH-OFFENER-GANG-LAGE': (ri) => (nischeOf(ri)
+    ? [{ status: 'pass', message_de: 'Der offene Gang liegt als Nische in der Fassade, Längsseite bündig mit ihr, im freien Luftstrom (Nr. 4.2.7 Nr. 2; Türabstand deshalb 3,00 m; Umwehrung mit mindestens 30 % Öffnung – Fassade).' }]
+    : gangOf(ri) ? [{ status: 'pass', message_de: 'Der offene Gang (Galerie) liegt in voller Breite vor der Fassade im freien Luftstrom (Nr. 4.2.7 Nr. 1; Umwehrung mit mindestens 30 % Öffnung – Fassade).' }] : null),
+  'HH-TUERABSTAND-GANG': (ri, P) => {
+    const units = checkGangTueren(ri);
+    if (!units) return null;
+    // Türen des Kerns am offenen Gang: Treppenraumtür zur Flur-, Fahrschacht- und Vorraumtür (lichter Zargenabstand am Gang)
+    const core = hhCores(ri).filter((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open)).flatMap((c) => checkHochhausCore(c.placement.baustein, P)
+      .filter((f) => f.rule === 'HH-TUERABSTAND')
+      .map((f, i): RuleOutcome => ({ status: f.ok ? 'pass' : 'fail', message_de: `Kern ${c.id}: ${f.message_de}`, elementIds: [c.id], idSuffix: `${c.id}:${i}` })));
+    return [...core, ...units];
+  },
+  'HH-W-TURM-ABSTAND': (ri) => (gangOf(ri) ? [{ status: 'pass', message_de: nischeOf(ri) ? 'Treppenraum im Baukörper an der Nische des offenen Gangs – kein Treppenturm vor der Fassade, keine eigene Abstandsfläche.' : 'Treppenraum im Baukörper an der Galerie – kein Treppenturm vor der Fassade, keine eigene Abstandsfläche.' }] : null),
   'HH-ZELLE-BRUESTUNG': (ri, P) => (gangOf(ri) ? [{ status: 'notCheckable', message_de: `Je Geschoss ${fm(P.get('law.hochhaus').cellParapet)} feuerbeständige Brüstung oder ${fm(P.get('law.hochhaus').cellParapet)} auskragende Platte (Nr. 8.1 Nr. 3): in der Fassadenplanung festlegen – Fenster mit tieferer Brüstung nur unter einem Balkon über die ganze Fensterbreite.` }] : null),
   'HH-VORRAUM-OEFFNUNG': (ri) => {
     const cs = hhCores(ri);
@@ -150,6 +160,11 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
   'HH-SCHACHT-SPRINKLER': (ri) => shaftCheck(ri, 'sprinkler'),
 };
 
+/** K1-M: offener Gang als Nische in der Fassade (Nr. 4.2.7 Nr. 2) */
+function nischeOf(ri: RuleInput): boolean {
+  return hhCores(ri).some((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open && l.recessed));
+}
+
 /** Weg A: ein Hochhauskern mit offenem Gang (K1-G) */
 function gangOf(ri: RuleInput): boolean {
   return hhCores(ri).some((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
@@ -159,7 +174,7 @@ function gangOf(ri: RuleInput): boolean {
 function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
   const cs = hhCores(ri).filter((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.open));
   if (!cs.length) return null;
-  const need = HH_CORE.gangDoorDistance;
+  const need = nischeOf(ri) ? HH_CORE.gangDoorDistanceRecessed : HH_CORE.gangDoorDistance;
   let worst = Infinity;
   let who = '';
   for (const c of cs) {
@@ -167,6 +182,9 @@ function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
       for (const u of ri.floor.units) {
         const door = u.doors.find((d) => d.id === u.entranceDoorId) ?? u.doors.find((d) => d.kind === 'entrance');
         if (!door) continue;
+        // nur Wohnungstüren am offenen Gang (K1-M: die Wohnungen öffnen sich zum Mittelgang, nicht zum Gang)
+        const onGang = ri.floor.circulation.some((g) => g.kind === 'GALLERY' && door.center.x >= g.rect.x0 - 400 && door.center.x <= g.rect.x1 + 400 && door.center.y >= g.rect.y0 - 400 && door.center.y <= g.rect.y1 + 400);
+        if (!onGang) continue;
         // Wohnungstür als Strecke in ihrer Wand (Breite entlang der längeren Achse der Treppenraumtür)
         const horiz = t.seg.a.y === t.seg.b.y;
         const hw = door.clearWidth / 2;
@@ -178,7 +196,7 @@ function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
   }
   if (!Number.isFinite(worst)) return [{ status: 'pass', message_de: 'Keine Wohnungstür am offenen Gang neben der Treppenraumtür.' }];
   const v = worst / 1000;
-  return [{ status: worst >= need - 1 ? 'pass' : 'fail', message_de: `Nächste Wohnungstür (Wohnung ${who}) ${fm(v)} von der Treppenraumtür am offenen Gang (mindestens ${fm(need / 1000)}, Nr. 4.2.7 Nr. 1).`, measured: Math.round(v * 100) / 100, required: need / 1000, unit: 'm' }];
+  return [{ status: worst >= need - 1 ? 'pass' : 'fail', message_de: `Nächste Wohnungstür (Wohnung ${who}) ${fm(v)} von der Treppenraumtür am offenen Gang (mindestens ${fm(need / 1000)}, Nr. 4.2.7${need > HH_CORE.gangDoorDistance ? '' : ' Nr. 1'}).`, measured: Math.round(v * 100) / 100, required: need / 1000, unit: 'm' }];
 }
 
 function hhCores(ri: RuleInput) {

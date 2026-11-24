@@ -14,7 +14,7 @@ import {
 import { ceilTo, makeId, mm } from '@/core';
 import { rect } from '@/geom';
 import { entryMin, galleryWidth } from './util';
-import { k1Gang, k2Flach, k2Tief } from './hochhausCore';
+import { k1Gang, k1Mittel, k2Flach, k2Tief } from './hochhausCore';
 
 const up = (x: Mm): Mm => ceilTo(x, GRID_MM);
 
@@ -144,7 +144,7 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 /** S3: parametric core building block. `liftPlanned` (precheck) decides the lift of Laubengang/Punkthaus cores. */
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
-  if (kind === 'stairHH-flach' || kind === 'stairHH-tief' || kind === 'stairHH-A') return buildHochhausCore(kind, P, st, mode);
+  if (kind === 'stairHH-flach' || kind === 'stairHH-tief' || kind === 'stairHH-A' || kind === 'stairHH-AM') return buildHochhausCore(kind, P, st, mode);
   const fw = st.flightWidth;
   const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || kind === 'stairLaubengang+lift' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
@@ -363,13 +363,13 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
  * Dok. 78 G2: Hochhauskerne K2-F2 / K2-T1 (hochhausCore.ts). Laufbreite mindestens law.hochhaus.escapeRouteWidth, Podest =
  * Anfang des notwendigen Flurs (Breite wie das Geschosspodest der übrigen Kerne), Feuerwehraufzug mit Krankentragen-Kabine.
  */
-function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A', P: ProfileView, st: StairDims, mode: Mode): CoreBaustein {
+function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM', P: ProfileView, st: StairDims, mode: Mode): CoreBaustein {
   const law = P.get('law.hochhaus');
   const fwQ = Math.max(st.flightWidth, mm(law.escapeRouteWidth), CORE_QUER.flightWidth);
   const hs = { run: st.run, flightWidth: fwQ, eye: st.eye, wall: st.coreWall };
   const flur = up(Math.max(landingDepth(P, mode, fwQ, true), mm(law.escapeRouteWidth)));
-  // Weg A (K1-G): Podest = Galeriestreifen (offener Gang)
-  const g = kind === 'stairHH-A' ? k1Gang(hs, galleryWidth(P)) : kind === 'stairHH-flach' ? k2Flach(hs, law, flur) : k2Tief(hs, law, flur);
+  // Weg A (K1-G): Podest = Galeriestreifen (offener Gang); K1-M: Podest = Nische des offenen Gangs an der Fassade
+  const g = kind === 'stairHH-A' ? k1Gang(hs, galleryWidth(P)) : kind === 'stairHH-AM' ? k1Mittel(hs, galleryWidth(P)) : kind === 'stairHH-flach' ? k2Flach(hs, law, flur) : k2Tief(hs, law, flur);
   const car = P.get('law.elevator.car');
   const fireCar = law.fireLiftCar.map((v) => mm(v)) as [Mm, Mm];
   const refs = ['A-16', 'A-17', ...P.refs(['law.stair.minFlightWidth', 'law.stair.geometry', 'law.elevator.car', 'law.hochhaus']).map((r) => r.ref)];
@@ -399,8 +399,9 @@ export function coreKindsFor(pre: PrecheckResult, typology: Typology): CoreKind[
   // Dok. 78 G3: im Hochhaus (Weg B gebaut) nur Hochhauskerne – Mittelgang mit K2-F2; Spänner und Laubengang sind gesperrt
   // (Laubengang = Weg A, s. u.), der Punkthauskern K2-F2 mit Flurring kommt über die Teilung
   if (pre.hochhaus?.built && pre.hochhaus.route === 'B') return typology === 'Mittelgang' ? ['stairHH-flach'] : [];
-  // Dok. 81 Phase E: Weg A ohne Sprinkler – Laubengang mit Kern K1-G (Galerie = offener Gang); andere Formen folgen
-  if (pre.hochhaus?.built && pre.hochhaus.route === 'A') return typology === 'Laubengang' ? ['stairHH-A'] : [];
+  // Dok. 81 Phase E: Weg A ohne Sprinkler – Laubengang mit Kern K1-G (Galerie = offener Gang), Mittelgang mit Kern K1-M (offener
+  // Gang als Nische an der Nordfassade, Dok. 81 §11)
+  if (pre.hochhaus?.built && pre.hochhaus.route === 'A') return typology === 'Laubengang' ? ['stairHH-A'] : typology === 'Mittelgang' ? ['stairHH-AM'] : [];
   switch (typology) {
     case 'Punkthaus':
       return ['stairPunkthaus'];
