@@ -265,7 +265,9 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
     const { innerLen, facadeLen } = ringLens(a);
     const f0 = a.plateAreaF ?? PLATE_AREA_F[0];
     // höchstens so breit, dass die Platte RING_MIN_DEPTH tief bleibt (Zimmer 4 m + Flur + Bad hinten; flache Platten am Fünfeck fanden kein Bad)
-    let w = Math.min(innerLen + RING_FACADE_W * (facadeLen - innerLen), Math.max((innerLen + facadeLen) / 2, (polyAreaM(local) * f0) / RING_MIN_DEPTH));
+    // (mit Aufzug: Aufzug und Vorraum zählen zur Fläche, sonst wird die Aufzugswohnung schmaler als ihre Nachbarn – Fünfeck 800, 24.11.2026)
+    const liftArea = a.liftNotch?.x !== undefined ? 2 * a.liftNotch.w * a.liftNotch.d : 0;
+    let w = Math.min(innerLen + RING_FACADE_W * (facadeLen - innerLen), Math.max((innerLen + facadeLen) / 2, (polyAreaM(local) * f0 + liftArea) / RING_MIN_DEPTH));
     // senkrechte Wände (Nutzer 24.11.2026): die Zimmer außerhalb der Eckzonen im Maßstab 1 – Platte so breit wie die Fassade ohne die
     // Eckzonen (plus deren schmale Plattenstücke); nicht breiter als oben
     {
@@ -274,7 +276,11 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
       w = Math.min(w, Math.max(innerLen, straight));
     }
     // Tiefe mit dem Plattenanteil der Kette (0,95 / 0,85): flachere Platten plant der Generator mit einer Fassade leichter
-    return { X: fl(w), Y: fl((polyAreaM(local) / w) * (a.plateAreaF ?? PLATE_AREA_F[0])), x0: 0, y0: 0 };
+    // Aufzugsaussparung (Dok. 69 §23): die Platte verliert sie zusätzlich zur Wohnungsfläche – bei der Aussparung bis zum Plattenende
+    // (kaum Treppenhauskante hinter dem Aufzug) den ganzen Streifen ab dem Aufzug; sonst fehlten dem Grundriss bis zu 13 m² (Fünfeck 800)
+    const ln = a.liftNotch;
+    const lost = ln?.x !== undefined ? (innerLen - (ln.x + ln.w) < RING_LIFT_TAIL ? Math.max(0, w - ln.x) : ln.w) * ln.d : 0;
+    return { X: fl(w), Y: fl((polyAreaM(local) * f0 + lost) / w), x0: 0, y0: 0 };
   }
   const { R, T, maxX, maxY } = edges(local);
   const f = a.plateAreaF ?? PLATE_AREA_F[0];
@@ -812,6 +818,8 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   };
   // Fassadenseite beim Anteil x / X
   let sF = ringFacadeS(c, 0, X);
+  // Stützstellen der Fassadenteilung (Ränder der Eckzonen): dort knickt die Abbildung, Raumkanten werden dort geteilt
+  let zoneCols: number[] = [];
   // hinteres Band (Diele, Bad, WC): starr senkrecht zur Treppenhauskante (Bad und WC bleiben Rechtecke, Nutzer 23.11.2026); darüber
   // linear zur Fassade
   const yb = xa > 0 ? Math.min(RING_BACK_BAND, 0.45 * Y) : 0;
@@ -894,6 +902,7 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
       return X;
     };
     sF = { s: (x) => (x <= 0 || x >= X ? (x / X) * F : sx(x)), inv };
+    zoneCols = xs.slice(1, -1);
   }
   const facadeDir = (x: number): P => {
     const sv = sF.s(x);
@@ -910,8 +919,46 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     if (t1 < 1) n = unit({ x: party1.x + t1 * (n.x - party1.x), y: party1.y + t1 * (n.y - party1.y) });
     return n;
   };
+  // Treppenhauspunkt je Spalte (Nutzer 24.11.2026: auch tiefe Wände rechtwinklig zur Außenwand): hinter der Zone am Türende der Fußpunkt
+  // der Fassadensenkrechten auf der Treppenhauskante, längs der Kante monoton (wo sich Senkrechte an einer Ecke kreuzen, gemittelt)
+  const sInAt = ((): ((x: number) => number) => {
+    const Li = c.innerLen || 1;
+    const N = 200;
+    const vals: number[] = [];
+    for (let k = 0; k <= N; k++) {
+      const x = (X * k) / N;
+      if (x <= xa || k === 0) { vals.push(ringInnerS(x, X, Li, xa)); continue; }
+      if (k === N) { vals.push(Li); continue; }
+      const o = at(c.facade, c.facadeLen, sF.s(x) / (c.facadeLen || 1));
+      const n = facadeDir(x);
+      const hit = rayChainS({ x: o.x - n.x * 0.01, y: o.y - n.y * 0.01 }, n, c.inner);
+      vals.push(hit ?? ringInnerS(x, X, Li, xa));
+    }
+    // Pool Adjacent Violators: monoton steigend, nur hinter der Zone (die Zone am Türende bleibt im Maßstab 1)
+    const k0 = vals.findIndex((_, k) => (X * k) / N > xa);
+    const base = k0 > 0 ? vals[k0 - 1]! : 0;
+    const head = k0 > 0 ? vals.slice(0, k0) : [];
+    const blocks: { v: number; w: number }[] = [];
+    for (const v0 of k0 > 0 ? vals.slice(k0) : vals) {
+      const v = Math.max(base, v0);
+      blocks.push({ v, w: 1 });
+      while (blocks.length > 1 && blocks[blocks.length - 2]!.v > blocks[blocks.length - 1]!.v) {
+        const b2 = blocks.pop()!;
+        const b1 = blocks.pop()!;
+        blocks.push({ v: (b1.v * b1.w + b2.v * b2.w) / (b1.w + b2.w), w: b1.w + b2.w });
+      }
+    }
+    const mono: number[] = [...head];
+    for (const b of blocks) for (let k = 0; k < b.w; k++) mono.push(Math.max(0, Math.min(Li, b.v)));
+    return (x: number) => {
+      if (x <= xa || x <= 0 || x >= X) return ringInnerS(x, X, Li, xa);
+      const t = (x / X) * N;
+      const k = Math.min(N - 1, Math.floor(t));
+      return mono[k]! + (t - k) * (mono[k + 1]! - mono[k]!);
+    };
+  })();
   const f = ((p: P): P => {
-    const sv = ringInnerS(p.x, X, c.innerLen, xa);
+    const sv = sInAt(p.x);
     const i = at(c.inner, c.innerLen, sv / (c.innerLen || 1));
     const o = at(c.facade, c.facadeLen, sF.s(p.x) / (c.facadeLen || 1));
     const v = p.y / Y;
@@ -927,11 +974,14 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     const k = w + wf > 1 ? 1 / (w + wf) : 1;
     let out = lin;
     if (w > 0) {
-      let n = normalAt(sv);
+      // Bad, WC, Diele: Maßstab 1 an der Treppenhauskante (nicht der gemittelte Fußpunkt)
+      const sb = ringInnerS(p.x, X, c.innerLen, xa);
+      const ib = at(c.inner, c.innerLen, sb / (c.innerLen || 1));
+      let n = normalAt(sb);
       // an der Trennwand x = 0 in deren Richtung (radiale Trennwände stehen schräg zur Treppenhauskante)
       const t0 = Math.max(0, Math.min(1, p.x / 1.5));
       if (t0 < 1) n = unit({ x: -party0.x + t0 * (n.x + party0.x), y: -party0.y + t0 * (n.y + party0.y) });
-      const rig = { x: i.x + n.x * p.y, y: i.y + n.y * p.y };
+      const rig = { x: ib.x + n.x * p.y, y: ib.y + n.y * p.y };
       out = { x: out.x + k * w * (rig.x - lin.x), y: out.y + k * w * (rig.y - lin.y) };
     }
     if (wf > 0) {
@@ -945,7 +995,7 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   f.isEdge = (pts: P[]): boolean => pts.length > 0 && pts.every((q) => q.y >= Y - WALL - 0.01);
   // Knicke beider Ketten als Plattenspalten (Treppenhauskante über die Umkehrung der Zonenabbildung), dazu das Ende der Zone
   const sInv = (sv: number): number => (xa <= 0 ? (sv / (c.innerLen || 1)) * X : sv <= xa ? sv : xa + (sv - xa) * ((X - xa) / (c.innerLen - xa)));
-  const cols = [...knotsOf(c.inner).map((t) => sInv(t * c.innerLen)), ...knotsOf(c.facade).map((t) => sF.inv(t * c.facadeLen)), ...(xa > 0 ? [xa] : [])];
+  const cols = [...knotsOf(c.inner).map((t) => sInv(t * c.innerLen)), ...knotsOf(c.facade).map((t) => sF.inv(t * c.facadeLen)), ...(xa > 0 ? [xa] : []), ...zoneCols];
   f.split = { rows: [], cols: [...new Set(cols.map((x) => Math.round(x * 1000) / 1000))] };
   return f;
 }
@@ -1108,6 +1158,9 @@ function clipToArm(out: Record<string, unknown>, a: FanArmSpec): void {
     const ln = a.liftNotch;
     const inNotch = (r: P) => ln?.x !== undefined && r.x >= ln.x - 1e-3 && r.x <= ln.x + ln.w + 1e-3 && r.y >= -1e-3 && r.y <= ln.d + 1e-3;
     if (inNotch(p) && inNotch(q) && !(Math.abs(p.y) < 1e-3 && Math.abs(q.y) < 1e-3)) continue;
+    // Ring: die Treppenhauskante schneidet nicht – an ihren Ecken ist die Wohnung nicht konvex (Windmühle), die Halbebene einer Kante
+    // schnitt sonst Wände jenseits der Ecke ab (Nutzer 24.11.2026: weiße, „zerschnittene“ Wände); dort plant die Platte ohnehin nichts
+    if (a.ring && innerEdge(a, p, q) && !ringCutEdge(a, fromFrame(f, p), fromFrame(f, q))) continue;
     // äußere Normale
     const n = ccw ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
     const party = innerEdge(a, p, q);
@@ -1132,6 +1185,14 @@ function clipToArm(out: Record<string, unknown>, a: FanArmSpec): void {
   const clipped = unionClip(out, regions);
   out.drawing = clipped.drawing;
   out.walls = clipped.walls;
+}
+
+/** Kante ist eine der beiden Trennwände des Rings (Treppenhausende ↔ Fassadenende) */
+function ringCutEdge(a: FanArmSpec, p: P, q: P): boolean {
+  const r = a.ring!;
+  const same = (u: P, v: P) => Math.hypot(u.x - v.x, u.y - v.y) < 1e-3;
+  const ends: [P, P][] = [[r.inner[0]!, r.facade[0]!], [r.inner[r.inner.length - 1]!, r.facade[r.facade.length - 1]!]];
+  return ends.some(([g, fz]) => (same(p, g) && same(q, fz)) || (same(p, fz) && same(q, g)));
 }
 
 /**

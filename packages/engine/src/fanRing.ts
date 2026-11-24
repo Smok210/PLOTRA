@@ -408,10 +408,33 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
     const n2 = ps.length;
     const j = ps.findIndex((q) => dist(q, arm.origin) < 1e-6);
     const k = ps.findIndex((q) => dist(q, at(arm.coreLen, 0)) < 1e-3);
-    const seq = [at(xl, 0), at(xl, LIFT.d), at(arm.coreLen, LIFT.d)];
+    // Aussparung bis zur Trennwand (Nutzer 24.11.2026: keine Löcher): hinter dem Aufzug läuft die Treppenhauskante um die Ecke weiter –
+    // der Zwickel bis zur Tiefe des Aufzugs gehört zur Halle (Vorraum), nicht zur Wohnung
     let polygon: V[] | null = null;
-    if (j >= 0 && k >= 0 && (j + 1) % n2 === k) polygon = [...ps.slice(0, j + 1), ...seq, ...ps.slice(j + 1)];
-    else if (j >= 0 && k >= 0 && (k + 1) % n2 === j) polygon = [...ps.slice(0, k + 1), ...[...seq].reverse(), ...ps.slice(k + 1)];
+    let cross: V = at(arm.coreLen, LIFT.d);
+    if (j >= 0 && k >= 0 && ((j + 1) % n2 === k || (k + 1) % n2 === j)) {
+      const fwd = (j + 1) % n2 === k;
+      // Umlauf ab dem Ursprung in Richtung Treppenhauskante
+      const ring: V[] = [];
+      for (let i = 0; i < n2; i++) ring.push(ps[(j + (fwd ? i : n2 - i)) % n2]!);
+      const ly = (q: V) => (q.x - arm.origin.x) * arm.ey.x + (q.y - arm.origin.y) * arm.ey.y;
+      const out: V[] = [ring[0]!, at(xl, 0), at(xl, LIFT.d)];
+      let i = 1;
+      // Ecken unterhalb der Aufzugstiefe (Treppenhauskante hinter dem Aufzug, Fuß der Trennwand) entfallen; die Kante, die die Tiefe
+      // kreuzt, bekommt den Schnittpunkt
+      while (i < ring.length && ly(ring[i]!) < LIFT.d - 1e-9) {
+        const a0 = ring[i]!;
+        const a1 = ring[(i + 1) % ring.length]!;
+        if (ly(a1) >= LIFT.d - 1e-9) {
+          const t = (LIFT.d - ly(a0)) / (ly(a1) - ly(a0));
+          cross = add(a0, mul(sub(a1, a0), t));
+          out.push(cross);
+        }
+        i++;
+      }
+      for (; i < ring.length; i++) out.push(ring[i]!);
+      polygon = fwd ? out : [out[0]!, ...out.slice(1).reverse()];
+    }
     if (polygon) {
       const gross = polygonArea(polygon);
       const door = Math.min(1.5, xl - 0.6);
@@ -421,7 +444,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
       const unitType = oi >= 3 ? ORDER[oi - 1]! : ua.unitType;
       best.units[host] = {
         ...ua, unitType, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
-        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d, x: Math.round(xl * 1000) / 1000 }, entry: [0.3, Math.round((0.3 + door) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(xl, 0), at(xl, LIFT.d)], [at(xl, LIFT.d), at(arm.coreLen, LIFT.d)]] },
+        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d, x: Math.round(xl * 1000) / 1000 }, entry: [0.3, Math.round((0.3 + door) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(xl, 0), at(xl, LIFT.d)], [at(xl, LIFT.d), cross]] },
       };
     }
   }
