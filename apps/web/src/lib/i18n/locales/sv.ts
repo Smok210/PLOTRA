@@ -4292,5 +4292,13 @@ const dict: Record<string, string> = {
   "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Inga planlösningar än: fönster och balkonger visas efter steget ”Planlösningar”. Stil och material gäller redan.",
   "Suits the location": "Passar platsen",
   "Style, materials, windows and roof of the buildings": "Stil, material, fönster och tak på byggnaderna",
+  "Plan fitted to the existing buildings (width {w} m).": "Planen har passats in mot befintliga byggnader (bredd {w} m).",
+  "No existing buildings around the plan to fit it to.": "Det finns inga befintliga byggnader runt planen att passa in den mot.",
+  "No reliable position found. Place the plan roughly over the existing buildings and try again.": "Ingen säker position hittades. Lägg planen ungefär över de befintliga byggnaderna och försök igen.",
+  "The plan could not be fitted.": "Planen kunde inte passas in.",
+  "Fitting … {p} %": "Passar in … {p} %",
+  "Fit to existing buildings": "Passa in mot befintligt",
+  "Drag a corner to scale the plan. Fitting finds position, rotation and scale from the outlines of the existing buildings.": "Dra i ett hörn för att skala planen. Inpassningen hittar läge, vridning och skala utifrån konturerna av befintliga byggnader.",
+  "Width {w} m": "Bredd {w} m",
 };
 export default dict;

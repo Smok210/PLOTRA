@@ -4292,5 +4292,13 @@ const dict: Record<string, string> = {
   "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Pas encore de plans : fenêtres et balcons apparaissent après l’étape « Plans ». Le style et les matériaux s’appliquent déjà.",
   "Suits the location": "Adapté au site",
   "Style, materials, windows and roof of the buildings": "Style, matériaux, fenêtres et toiture des bâtiments",
+  "Plan fitted to the existing buildings (width {w} m).": "Plan calé sur le bâti existant (largeur {w} m).",
+  "No existing buildings around the plan to fit it to.": "Aucun bâti existant autour du plan pour le caler.",
+  "No reliable position found. Place the plan roughly over the existing buildings and try again.": "Aucune position fiable trouvée. Placez le plan approximativement sur le bâti existant et réessayez.",
+  "The plan could not be fitted.": "Le plan n’a pas pu être calé.",
+  "Fitting … {p} %": "Calage … {p} %",
+  "Fit to existing buildings": "Caler sur l’existant",
+  "Drag a corner to scale the plan. Fitting finds position, rotation and scale from the outlines of the existing buildings.": "Faites glisser un coin pour mettre le plan à l’échelle. Le calage trouve position, rotation et échelle d’après les contours du bâti existant.",
+  "Width {w} m": "Largeur {w} m",
 };
 export default dict;

@@ -4292,5 +4292,13 @@ const dict: Record<string, string> = {
   "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Nog geen plattegronden: ramen en balkons verschijnen na de stap ‘Plattegronden’. Stijl en materialen gelden al.",
   "Suits the location": "Past bij de plek",
   "Style, materials, windows and roof of the buildings": "Stijl, materialen, ramen en dak van de gebouwen",
+  "Plan fitted to the existing buildings (width {w} m).": "Plan ingepast op de bestaande bebouwing (breedte {w} m).",
+  "No existing buildings around the plan to fit it to.": "Geen bestaande bebouwing rond het plan om het op in te passen.",
+  "No reliable position found. Place the plan roughly over the existing buildings and try again.": "Geen betrouwbare positie gevonden. Leg het plan ongeveer over de bestaande bebouwing en probeer het opnieuw.",
+  "The plan could not be fitted.": "Het plan kon niet worden ingepast.",
+  "Fitting … {p} %": "Inpassen … {p} %",
+  "Fit to existing buildings": "Inpassen op bestaande bouw",
+  "Drag a corner to scale the plan. Fitting finds position, rotation and scale from the outlines of the existing buildings.": "Sleep een hoek om het plan te schalen. Inpassen vindt positie, rotatie en schaal aan de hand van de omtrekken van de bestaande bebouwing.",
+  "Width {w} m": "Breedte {w} m",
 };
 export default dict;

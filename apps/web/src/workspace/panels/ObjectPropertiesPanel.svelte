@@ -21,6 +21,8 @@
   import { formatNumber, isSanitizedName } from '../../lib/util/math';
   import type { PlotraObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
+  import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
+  import { planFitter } from '../../lib/workspace/planFit.svelte';
 
   interface Props {
     contextSelection: { id: string; height: number; area: number } | null;
@@ -49,6 +51,15 @@
   /** Grundstück der Außenanlagen (Grundstücksgrenze, sonst Generative Zone) */
   const isPlot = $derived(!!o && o.type === 'zone' && outdoorPlots(ws.objects).some((z) => z.id === o.id));
   const rowLength = $derived(o?.type === 'treeRow' && o.footprint.type === 'polyline' ? polylineLength(o.footprint.points) : 0);
+
+  /** hochgeladener Plan: Breite im Gelände; Änderung skaliert um die Mitte (Seitenverhältnis bleibt) */
+  const planWidth = $derived(o?.type === 'imageOverlay' ? overlaySize(o as ImageOverlayObject).width : 0);
+  function setPlanWidth(v: string) {
+    const w = Number(String(v).replace(',', '.'));
+    if (!o || o.type !== 'imageOverlay' || !(w > 1) || !planWidth) return;
+    const f = w / planWidth;
+    ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f) }) as PlotraObject);
+  }
 
   function toggle(key: 'isLocked' | 'isVisible') {
     if (!o) return;
@@ -164,6 +175,22 @@
           onchange={(v) => ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, width: v } }) as PlotraObject)}
         />
         <Select label={t('Road type')} stretch value={o.properties.roadType} onchange={(v) => setProp('roadType', v)} options={[{ value: 'street', label: t('Street') }, { value: 'path', label: t('Path') }]} />
+      {:else if o.type === 'imageOverlay'}
+        {@const busy = planFitter.running === o.id}
+        {@const locked = ws.readOnly || !!o.properties.isLocked}
+        <label class="plan-width">
+          <span>{t('Width')}</span>
+          <input type="number" min="1" step="1" value={Math.round(planWidth)} disabled={locked} onchange={(e) => setPlanWidth(e.currentTarget.value)} />
+          <span class="muted">m</span>
+        </label>
+        <Button variant="secondary" size="small" icon="target" stretch loading={busy} disabled={locked || (!!planFitter.running && !busy)} onclick={() => planFitter.fit(ws, o.id)}>
+          {busy ? t('Fitting … {p} %', { p: Math.round(planFitter.progress * 100) }) : t('Fit to existing buildings')}
+        </Button>
+        {#if planFitter.last[o.id] === 'uncertain'}
+          <p class="muted small">{t('No reliable position found. Place the plan roughly over the existing buildings and try again.')}</p>
+        {:else}
+          <p class="muted small">{t('Drag a corner to scale the plan. Fitting finds position, rotation and scale from the outlines of the existing buildings.')}</p>
+        {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
         {#if isPlot}<OutdoorPanel zone={o} />{/if}
@@ -315,5 +342,24 @@
   .small {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
+  }
+  .plan-width {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .plan-width span:first-child {
+    flex: 1;
+  }
+  .plan-width input {
+    width: 5.5rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--hk-line, #d9d6d0);
+    border-radius: 6px;
+    font: inherit;
+    text-align: right;
+    background: transparent;
+    color: inherit;
   }
 </style>

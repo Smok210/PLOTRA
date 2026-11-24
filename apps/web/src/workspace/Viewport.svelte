@@ -23,7 +23,7 @@
   import { demSampler } from '../lib/scene/relief';
   import { basemapPixelsPerMeter, renderVectorBasemap } from '../lib/scene/vectorBasemap';
   import { SceneLayers } from '../lib/scene/layers/sceneLayers.svelte';
-  import { ReferenceSync, isImageOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
+  import { ReferenceSync, cornerScale, isImageOverlay, overlayCorners, overlaySize, scaleOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
   import { notify } from '../lib/stores/ui';
   import { t } from '../lib/i18n/index.svelte';
   import { fetchMapboxBuildings, normalizeContextBuildings, normalizeContextTrees } from '../lib/scene/contextData';
@@ -787,6 +787,9 @@
         // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
         const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
         hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
+      } else if (isImageOverlay(sel)) {
+        // hochgeladener Plan: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
+        overlayCorners(sel).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
@@ -905,6 +908,14 @@
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
+      if (o && isImageOverlay(o)) {
+        const { f, anchor } = cornerScale(o, h.index!, raw);
+        const n = { ...o, ...scaleOverlay(o, f, anchor) } as ImageOverlayObject;
+        handleDrag.vertex = raw;
+        view.previewOutline(overlayCorners(n), true);
+        editLabel = { x: e.clientX, y: e.clientY, text: t('Width {w} m', { w: formatNumber(overlaySize(n).width, 0) }) };
+        return;
+      }
       if (!o || !('footprint' in o) || !o.footprint) return;
       const line = o.footprint.type === 'polyline';
       const all = transformPoints(line ? (o.footprint as any).points : (o.footprint as any).polygon, o.transformation);
@@ -1018,6 +1029,11 @@
       view.previewOutline(null);
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
+      if (o && isImageOverlay(o)) {
+        const { f, anchor } = cornerScale(o, h.index!, vertex);
+        ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f, anchor) }) as typeof x);
+        return;
+      }
       if (!o || !('footprint' in o) || !o.footprint) return;
       const loc = toLocal(vertex, o.transformation);
       if (o.footprint.type === 'polyline') {

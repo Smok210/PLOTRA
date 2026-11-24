@@ -9,6 +9,7 @@
   import { miscApi } from '../../lib/api/endpoints';
   import { notify } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
+  import { planFitter } from '../../lib/workspace/planFit.svelte';
   import { DEFAULT_PAPER, PAPER_FORMATS, createImageOverlay, paperSizeMeters } from '../../lib/scene/layers/imageOverlays';
 
   const ws = getWorkspace();
@@ -90,6 +91,8 @@
         ws.setTool('select');
         // placement persisted right away (updateImageOverlay(id, {coordinates}))
         ws.referenceSync?.placed(obj);
+        // gleich am Bestand einpassen; ohne belastbare Lage bleibt der Plan in der Bildmitte (Hinweis im Panel)
+        void planFitter.fit(ws, obj.id, { quiet: true });
       } catch {
         notify.error(t('Failed to load image from URL'));
       }
