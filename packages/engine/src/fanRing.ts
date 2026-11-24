@@ -48,9 +48,9 @@ function liftHostEdge(gross: number): number {
 export const FLAT_KNOT_DEG = 25;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
-/** radiale Trennwände in den Eckbereichen: Neigung gegen die Senkrechte zur Fassade (Grad) */
-const RADIAL_MIN_DEG = 3;
-const RADIAL_MAX_DEG = 30;
+/** Trennwand: Abstand ihres Fassadenendes von der Fassadenecke, Abstand ihres Treppenhausendes von der Treppenhausecke, m */
+const CUT_CORNER_MIN = 1;
+const CUT_INNER_MIN = 0.4;
 const NET_MIN = 35;
 /** Gewicht der Flächenspanne in der Wertung (gleich große Wohnungen bevorzugt; 0,3 ergab im Sechseck 1300 abwechselnd Studio/4 Zi) */
 const RING_SPREAD_W = 1;
@@ -152,7 +152,9 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   const src = inset.edgeSource;
   const K = voidIn.polygon;
   const ringArea = polygonArea(P) - polygonArea(I);
-  // Trennwand-Kandidaten: je Innenkante k (Quelle s) die Senkrechten von der Fassadenkante, die die Innenkante treffen
+  // Trennwand-Kandidaten (Nutzer 24.11.2026: Wohnungstrennwände treffen rechtwinklig auf ein gerades Stück Außenwand, nicht in die
+  // Ecken): die Senkrechte von der Fassadenkante s im Abstand ≥ CUT_CORNER_MIN von ihren Ecken; sie endet, wo sie die Treppenhauskante
+  // trifft (auch eine Nachbarkante im Eckbereich), nicht näher als CUT_INNER_MIN an einer Treppenhausecke
   const cuts: Cut[] = [];
   const edgeStart: number[] = [];
   let acc = 0;
@@ -160,37 +162,47 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
     edgeStart.push(acc);
     acc += dist(P[s]!, P[(s + 1) % n]!);
   }
-  for (let k = 0; k < I.length; k++) {
-    const s = src[k]!;
+  const cross2 = (u: V, w: V) => u.x * w.y - u.y * w.x;
+  const properCross = (p1: V, p2: V, q1: V, q2: V): boolean => {
+    const d1 = cross2(sub(q2, q1), sub(p1, q1));
+    const d2 = cross2(sub(q2, q1), sub(p2, q1));
+    const d3 = cross2(sub(p2, p1), sub(q1, p1));
+    const d4 = cross2(sub(p2, p1), sub(q2, p1));
+    return d1 * d2 < -1e-12 && d3 * d4 < -1e-12;
+  };
+  const m = I.length;
+  for (let s = 0; s < n; s++) {
     const a = P[s]!;
     const b = P[(s + 1) % n]!;
     const d = norm(sub(b, a));
     const nrm = perp(d);
-    const ta = (I[k]!.x - a.x) * d.x + (I[k]!.y - a.y) * d.y;
-    const tb = (I[(k + 1) % I.length]!.x - a.x) * d.x + (I[(k + 1) % I.length]!.y - a.y) * d.y;
-    for (let t = Math.ceil((ta + 0.6) / CUT_STEP) * CUT_STEP; t <= tb - 0.6 + 1e-9; t += CUT_STEP) {
+    const L = dist(a, b);
+    for (let t = Math.ceil(CUT_CORNER_MIN / CUT_STEP) * CUT_STEP; t <= L - CUT_CORNER_MIN + 1e-9; t += CUT_STEP) {
       const f = add(a, mul(d, t));
-      cuts.push({ s, t, k, f, g: add(f, mul(nrm, depth)), pos: edgeStart[s]! + t });
-    }
-  }
-  // Eckbereiche (die Senkrechte trifft das Treppenhaus nicht): Trennwand von der Fassade zur Treppenhausecke, höchstens RADIAL_MAX_DEG
-  // gegen die Senkrechte geneigt (radiale Wände wie Marina City, Recherche Dok. 69 §23)
-  for (let k = 0; k < I.length; k++) {
-    const v = I[k]!;
-    for (const s of new Set([src[(k - 1 + I.length) % I.length]!, src[k]!])) {
-      const a = P[s]!;
-      const b = P[(s + 1) % n]!;
-      const d = norm(sub(b, a));
-      const nrm = perp(d);
-      const L = dist(a, b);
-      for (let t = CUT_STEP; t <= L - CUT_STEP + 1e-9; t += CUT_STEP) {
-        const f = add(a, mul(d, t));
-        const w = sub(v, f);
-        const lw = Math.hypot(w.x, w.y);
-        const cos = (w.x * nrm.x + w.y * nrm.y) / (lw || 1);
-        if (cos < Math.cos((RADIAL_MAX_DEG * Math.PI) / 180) || cos > Math.cos((RADIAL_MIN_DEG * Math.PI) / 180)) continue;
-        cuts.push({ s, t, k, f, g: v, pos: edgeStart[s]! + t });
+      let hit: { lam: number; k: number; g: V } | null = null;
+      for (let k = 0; k < m; k++) {
+        const q0 = I[k]!;
+        const q1 = I[(k + 1) % m]!;
+        const e = sub(q1, q0);
+        const den = cross2(nrm, e);
+        if (Math.abs(den) < 1e-9) continue;
+        const w = sub(q0, f);
+        const lam = cross2(w, e) / den;
+        const u = cross2(w, nrm) / den;
+        if (lam <= 1e-6 || u < 0 || u > 1) continue;
+        const le = Math.hypot(e.x, e.y);
+        if (u * le < CUT_INNER_MIN || (1 - u) * le < CUT_INNER_MIN) {
+          if (!hit || lam < hit.lam) hit = { lam, k: -1, g: f };
+          continue;
+        }
+        if (!hit || lam < hit.lam) hit = { lam, k, g: add(f, mul(nrm, lam)) };
       }
+      if (!hit || hit.k < 0 || hit.lam > 1.6 * depth) continue;
+      // nicht durch eine andere Fassadenkante (nicht konvexe Umrisse)
+      let blocked = false;
+      for (let j = 0; j < n && !blocked; j++) if (j !== s && properCross(f, hit.g, P[j]!, P[(j + 1) % n]!)) blocked = true;
+      if (blocked) continue;
+      cuts.push({ s, t, k: hit.k, f, g: hit.g, pos: edgeStart[s]! + t });
     }
   }
   if (cuts.length < 5) return null;
