@@ -258,7 +258,7 @@ function edges(local: P[]): { R: (y: number) => number; T: (x: number) => number
  */
 export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; y0: number } {
   const local = armLocal(a);
-  if (a.ring && !RING_FAN) {
+  if (a.ring) {
     // Ring (Dok. 69 §23): Platte zur Fassade hin gewichtet (RING_FACADE_W), so tief wie Fläche / Breite – die Zimmer liegen vorn an der
     // Fassade (Bandstruktur „Eingang hinten“), hinten bleiben Diele und Bad in der unverzerrten Zone (ringZone), der Rest der
     // Treppenhauskante gehört der Wohnküche
@@ -268,16 +268,10 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
     let w = Math.min(innerLen + RING_FACADE_W * (facadeLen - innerLen), Math.max((innerLen + facadeLen) / 2, (polyAreaM(local) * f0) / RING_MIN_DEPTH));
     // senkrechte Wände (Nutzer 24.11.2026): die Zimmer außerhalb der Eckzonen im Maßstab 1 – Platte so breit wie die Fassade ohne die
     // Eckzonen (plus deren schmale Plattenstücke); nicht breiter als oben
-    if (RING_EDGE_MARGIN && RING_PLATE_ZONES) {
+    {
       const zs = ringFacadeZones(ringChains(a), RING_ZONE_DEPTH);
       const straight = facadeLen - zs.reduce((t, z) => t + z.b - z.a, 0) + zs.reduce((t, z) => t + z.w, 0);
       w = Math.min(w, Math.max(innerLen, straight));
-      if (process.env.RW_DBG3) {
-        const ch = ringChains(a);
-        const segs = ch.facade.slice(1).map((q, i) => Math.hypot(q.x - ch.facade[i]!.x, q.y - ch.facade[i]!.y).toFixed(2));
-        const isegs = ch.inner.slice(1).map((q, i) => Math.hypot(q.x - ch.inner[i]!.x, q.y - ch.inner[i]!.y).toFixed(2));
-        console.log(`[plate] facade ${segs.join('/')} inner ${isegs.join('/')} zones ${zs.map((z) => `${z.a.toFixed(1)}-${z.b.toFixed(1)}:${z.w}`).join(' ')} X=${w.toFixed(2)} area=${polyAreaM(local).toFixed(1)} f=${f0}`);
-      }
     }
     // Tiefe mit dem Plattenanteil der Kette (0,95 / 0,85): flachere Platten plant der Generator mit einer Fassade leichter
     return { X: fl(w), Y: fl((polyAreaM(local) / w) * (a.plateAreaF ?? PLATE_AREA_F[0])), x0: 0, y0: 0 };
@@ -486,7 +480,8 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
             const inv = (sv: number): number => (xa <= 0 ? (sv / innerLen) * X : sv <= xa ? sv : xa + (sv - xa) * ((X - xa) / Math.max(1e-6, innerLen - xa)));
             const n0 = fl(inv(a.liftNotch.x));
             const n1 = Math.min(X, Math.ceil(inv(a.liftNotch.x + a.liftNotch.w) / G - 1e-9) * G);
-            const atEnd = n1 >= X - 0.5;
+            // hinter dem Aufzug kaum noch Treppenhauskante: das Feld dahinter fiele auf ein schmales Stück – Aussparung bis zum Plattenende
+            const atEnd = n1 >= X - 0.5 || innerLen - (a.liftNotch.x + a.liftNotch.w) < RING_LIFT_TAIL;
             return {
               fields: [{
                 rect: planPolygon(atEnd
@@ -596,6 +591,9 @@ function ringZone(a: FanArmSpec, X: number): number {
   }
   // Aufzug am Ende der geraden Kante: die Zone endet davor
   const liftAt = a.liftNotch?.x;
+  // Aufzug am Ende der geraden Kante: er gehört zur Zone (Maßstab 1); sonst würde er auf den Rest der Platte gedehnt (Sechseck 906:
+  // 2,1 m Aufzug auf 6,75 m Platte, kein Grundgerüst, 24.11.2026)
+  if (liftAt !== undefined) return Math.max(0, fl(Math.min(c.innerLen - 0.3, liftAt + (a.liftNotch?.w ?? 0))));
   return Math.max(0, fl(Math.min(c.innerLen - 0.5, straight, liftAt ?? Infinity, (liftAt === undefined ? a.liftNotch?.w ?? 0 : 0) + RING_ZONE)));
 }
 /** Reichweite der hinteren Räume für den Generator (AnchoredField.backEntry, m): die unverzerrte Zone, sonst Eingang hinten ohne Grenze */
@@ -604,9 +602,9 @@ function ringReach(a: FanArmSpec, X: number): number | true {
   return xa > 0 ? xa : true;
 }
 /** Plattenbreite im Ring: Anteil des Wegs von der Treppenhauskante zur Fassade (0,5 = Mittel) */
-const RING_FACADE_W = Number(process.env.RW_FW ?? 0.7);
+const RING_FACADE_W = 0.7;
 /** kleinste Plattentiefe im Ring, m */
-const RING_MIN_DEPTH = Number(process.env.RW_MD ?? 8.25);
+const RING_MIN_DEPTH = 8.25;
 /** Breite der unverzerrten Zone hinter Tür bzw. Aufzug: Tür 0,3 + Stich 1,5 + Bad 2,25 + WC 1,5 + Reserve ≈ 6,25 m */
 const RING_ZONE = 6.25;
 /** Knick der Treppenhauskante, der als gerade gilt (wie Engine FLAT_KNOT_DEG), Grad */
@@ -616,25 +614,15 @@ const RING_ENTRY = 1.125;
 /** Tiefe des starren hinteren Bands im Ring (Bad, WC, Diele), m */
 const RING_BACK_BAND = 3.5;
 /** Tiefe des starren vorderen Bands (Zimmer an der Fassade), m */
-const RING_FRONT_BAND = Number(process.env.RW_FB ?? 4);
+const RING_FRONT_BAND = 4;
 /** Glättung der Fassadennormale (halbe Sehnenlänge), m */
 const RING_NORMAL_SMOOTH = 1;
-/** Umkreis längs der Fassade, in dem ein starker Knick das starre vordere Band abschaltet, m */
-const RING_CORNER_REACH = 3;
-/** Glättung der Fassadennormale an Knicken je rad Drehung, m (Spalten kreuzen sich erst ab etwa 2·h/θ Tiefe) */
-const RING_KNOT_SMOOTH = Number(process.env.RW_KS ?? 2.75);
 /** an den Trennwänden dreht die Fassadennormale auf deren Richtung, m */
-const RING_PARTY_TURN = Number(process.env.RW_PT ?? 1.5);
-const RING_CORNER_OFF = process.env.RW_CO === '1';
-const RING_EDGE_MARGIN = process.env.RW_EM !== '0';
+const RING_PARTY_TURN = 1.5;
 /** Plattenbreite einer Eckzone (die Spalten darin drehen um die Fassadenecke), m */
-const RING_KNOT_ZONE = Number(process.env.RW_KZ ?? 0.25);
-/** Ring wie die Windmühle setzen (Randabbildung, Inneres unverzerrt) */
-const RING_FAN = process.env.RW_FAN === '1';
-const RING_PLATE_ZONES = process.env.RW_PZ !== '0';
-/** Spaltenabbildung (ringColWarp) */
-const RING_COL = process.env.RW_COL === '1';
-const RING_FRONT_WINS = process.env.RW_FWIN !== '0';
+const RING_KNOT_ZONE = 0.25;
+/** kürzeste Treppenhauskante hinter dem Aufzug, die noch ein Feld trägt, m */
+const RING_LIFT_TAIL = 2;
 /** Überblendung starr → Ring-Abbildung, m */
 const RING_BLEND = 1.5;
 
@@ -666,10 +654,9 @@ function ringWallCols(v0: Record<string, unknown>, toA: (q: P) => P, Y: number):
 }
 /** Eckzone im Raum: Abstand zu dessen Wänden, m; größte Verschiebung gegenüber der gleichmäßigen Teilung, m */
 const RING_ZONE_ROOM_MARGIN = 0.4;
-const RING_ZONE_SHIFT = Number(process.env.RW_ZSH ?? 2.5);
-const RING_ZONE_FIT = process.env.RW_ZF !== '0';
+const RING_ZONE_SHIFT = 2.5;
 /** größte Tiefe des starren vorderen Bands, m */
-const RING_FRONT_MAX = Number(process.env.RW_FM ?? 6.5);
+const RING_FRONT_MAX = 6.5;
 
 /**
  * Eckzonen der Ring-Fassade (Dok. 69 §23, Nutzer 24.11.2026): Fassadenstücke, die je auf ein schmales Plattenstück fallen – die Enden an
@@ -711,10 +698,7 @@ function ringFacadeZones(c: { inner: P[]; facade: P[]; facadeLen: number }, dEff
       // flache Knicke (Ellipse, Freiform) sind keine Ecken: dort glättet die Fassadennormale
       if ((th * 180) / Math.PI < RING_FLAT_KNOT_DEG) continue;
       const m = dEff * Math.tan(th / 2);
-      // reicht das gerade Stück bis zum Fassadenende nicht für ein Zimmer, gehört es zur Eckzone (Eckraum mit der Trennwand als Seite)
-      const a0 = acc - m < RING_ZONE_SNAP ? 0 : acc - m;
-      const b0 = F - (acc + m) < RING_ZONE_SNAP ? F : acc + m;
-      zones.push({ a: a0, b: b0, w: a0 === 0 || b0 === F ? RING_PARTY_TURN : RING_KNOT_ZONE });
+      zones.push({ a: Math.max(0, acc - m), b: Math.min(F, acc + m), w: RING_KNOT_ZONE });
     }
   }
   if (s1 > 0.3) zones.push({ a: F - s1, b: F, w: RING_PARTY_TURN });
@@ -728,8 +712,6 @@ function ringFacadeZones(c: { inner: P[]; facade: P[]; facadeLen: number }, dEff
 }
 /** Tiefe, bis zu der die Eckzonen der Plattenbreite zählen (vorderes Band + halbe Überblendung), m */
 const RING_ZONE_DEPTH = 5.25;
-/** kürzestes gerades Fassadenstück zwischen Eckzone und Wohnungsende, das ein Zimmer trägt, m */
-const RING_ZONE_SNAP = Number(process.env.RW_ZS ?? 2.75);
 
 /** Plattenspalte x → Länge auf der Treppenhauskante (mit unverzerrter Zone am Türende) */
 function ringInnerS(x: number, X: number, innerLen: number, xa: number): number {
@@ -830,7 +812,6 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   };
   // Fassadenseite beim Anteil x / X
   let sF = ringFacadeS(c, 0, X);
-  let marginMode = false;
   // hinteres Band (Diele, Bad, WC): starr senkrecht zur Treppenhauskante (Bad und WC bleiben Rechtecke, Nutzer 23.11.2026); darüber
   // linear zur Fassade
   const yb = xa > 0 ? Math.min(RING_BACK_BAND, 0.45 * Y) : 0;
@@ -854,7 +835,7 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   // Fassadenteilung (Dok. 69 §23, Nutzer 24.11.2026 „kaum eine Wand trifft rechtwinklig“): die Spalten stehen bis RING_FRONT_BAND +
   // RING_BLEND/2 senkrecht zur Fassade; damit sie dort nicht über schräge Trennwände hinausragen, beginnen sie um den Überhang s0 / s1
   // vom Fassadenende – die Räume an den Trennwänden (Plattenrand bis RING_PARTY_TURN) nehmen den Keil auf
-  if (RING_EDGE_MARGIN) {
+  {
     const F = c.facadeLen || 1;
     const zones = ringFacadeZones(c, frontBand + RING_BLEND / 2);
     // überlappende Zonen zusammenlegen
@@ -897,7 +878,6 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
           const x = Math.max(l, Math.min(r, x0));
           if (!best || Math.abs(x - x0) < best.d) best = { x, d: Math.abs(x - x0) };
         }
-        if (process.env.RW_DBG4) console.log(`[zfit] X=${X.toFixed(2)} Y=${Y.toFixed(2)} cols=${cols.map((x) => x.toFixed(2)).join(',')} x0=${x0.toFixed(2)} w=${z.w} best=${best ? best.x.toFixed(2) + '/' + best.d.toFixed(2) : '-'}`);
         if (best && best.d <= RING_ZONE_SHIFT) x0 = best.x;
       }
       if (z.a > ss[ss.length - 1]! + 1e-9) { xs.push(x0); ss.push(z.a); }
@@ -914,27 +894,11 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
       return X;
     };
     sF = { s: (x) => (x <= 0 || x >= X ? (x / X) * F : sx(x)), inv };
-    marginMode = true;
   }
-  // Knicke der Fassade (Länge, Drehwinkel rad): um einen Knick θ wird die Normale über ±RING_KNOT_SMOOTH·θ geglättet, so laufen die
-  // starren Spalten beiderseits erst hinter dem vorderen Band zusammen (Achteck 45°: ±2,2 m, Sechseck 60°: ±2,9 m, Ellipse 22,5°: ±1,1 m)
-  const fKnots: { s: number; h: number }[] = [];
-  {
-    let acc = 0;
-    for (let k = 1; k + 1 < c.facade.length; k++) {
-      const p0 = c.facade[k - 1]!, p1 = c.facade[k]!, p2 = c.facade[k + 1]!;
-      acc += Math.hypot(p1.x - p0.x, p1.y - p0.y);
-      const u = unit({ x: p1.x - p0.x, y: p1.y - p0.y });
-      const w = unit({ x: p2.x - p1.x, y: p2.y - p1.y });
-      const th = Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.y * w.y)));
-      fKnots.push({ s: acc, h: RING_KNOT_SMOOTH * th });
-    }
-  }
-  const smoothAt = (sv: number): number => marginMode ? RING_NORMAL_SMOOTH : fKnots.reduce((h, k) => (Math.abs(sv - k.s) < k.h ? Math.max(h, k.h) : h), RING_NORMAL_SMOOTH);
   const facadeDir = (x: number): P => {
     const sv = sF.s(x);
     const F = c.facadeLen || 1;
-    const hs = smoothAt(sv);
+    const hs = RING_NORMAL_SMOOTH;
     const q0 = at(c.facade, F, (sv - hs) / F);
     const q1 = at(c.facade, F, (sv + hs) / F);
     let n = unit({ x: -(q1.y - q0.y), y: q1.x - q0.x });
@@ -946,25 +910,6 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     if (t1 < 1) n = unit({ x: party1.x + t1 * (n.x - party1.x), y: party1.y + t1 * (n.y - party1.y) });
     return n;
   };
-  // an starken Fassadenknicken (Fünfeck 72°, Sechseck 60°) laufen die starren Normalen zusammen und quetschen die Eckräume: dort zurück zur
-  // Ring-Abbildung (Knick im Umkreis RING_CORNER_REACH über 45°: aus, unter 25°: voll)
-  const cornerFactor = (x: number): number => {
-    const sv = sF.s(x);
-    const F = c.facadeLen || 1;
-    const dir = (t: number): P => { const q0 = at(c.facade, F, (t - 0.25) / F); const q1 = at(c.facade, F, (t + 0.25) / F); return unit({ x: q1.x - q0.x, y: q1.y - q0.y }); };
-    const u = dir(Math.max(0.25, sv - RING_CORNER_REACH));
-    const w = dir(Math.min(F - 0.25, sv + RING_CORNER_REACH));
-    const turn = (Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.y * w.y))) * 180) / Math.PI;
-    return turn <= 25 ? 1 : turn >= 45 ? 0 : 1 - (turn - 25) / 20;
-  };
-  if (RING_COL) return ringColWarp(c, X, Y, frontBand, sF, facadeDir, at);
-  if (process.env.RW_DBG5) {
-    const dl = (q: P) => { const s0 = c.inner[c.inner.length - 1]!, s1 = c.facade[c.facade.length - 1]!; const dx = s1.x - s0.x, dy = s1.y - s0.y; return ((q.x - s0.x) * dy - (q.y - s0.y) * dx) / Math.hypot(dx, dy); };
-    queueMicrotask(() => {
-      const rows = [Y, Y - 2, Y - 4, Y - 6, 1, 0].map((y) => `y=${y.toFixed(1)}: ${[0, 0.125, 0.5, 1.5].map((x) => dl(f({ x: X - x, y })).toFixed(2)).join('/')}`);
-      console.log(`[party] X=${X.toFixed(2)} s(0.125)=${sF.s(0.125).toFixed(2)} s(1.5)=${sF.s(1.5).toFixed(2)} ` + rows.join(' | '));
-    });
-  }
   const f = ((p: P): P => {
     const sv = ringInnerS(p.x, X, c.innerLen, xa);
     const i = at(c.inner, c.innerLen, sv / (c.innerLen || 1));
@@ -974,10 +919,10 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     const ramp = (t: number) => (t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t));
     // vorderes Band (Zimmer, Dok. 69 §23 drei Schalen): starr senkrecht zur Fassade (geglättete Normale), an den Trennwänden in deren Richtung
     const d = Y - p.y;
-    const wf = ramp((d - frontBand) / RING_BLEND) * (RING_CORNER_OFF ? cornerFactor(p.x) : 1);
+    const wf = ramp((d - frontBand) / RING_BLEND);
     // hinteres Band (Diele, Bad, WC): starr senkrecht zur Treppenhauskante in der Zone am Türende
     // das vordere Band hat Vorrang (Wände der Zimmer ganz senkrecht zur Fassade, Nutzer 24.11.2026)
-    const w = (yb > 0 ? ramp((p.x - xa) / RING_BLEND) * ramp((p.y - yb) / RING_BLEND) : 0) * (RING_FRONT_WINS ? 1 - wf : 1);
+    const w = (yb > 0 ? ramp((p.x - xa) / RING_BLEND) * ramp((p.y - yb) / RING_BLEND) : 0) * (1 - wf);
     if (w <= 0 && wf <= 0) return lin;
     const k = w + wf > 1 ? 1 / (w + wf) : 1;
     let out = lin;
@@ -997,110 +942,11 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     return out;
   }) as EdgeWarp;
   f.interior = f;
-  if (process.env.RW_DBG) {
-    const rows: string[] = [];
-    for (const fx of [0.25, 0.5, 0.75]) {
-      const x = fx * X;
-      const a0 = f({ x, y: Y }), a1 = f({ x: x + 0.5, y: Y }), b0 = f({ x, y: Y - 3 }), b1 = f({ x, y: Y - 6 });
-      const ang = (u: P, v: P) => (Math.acos(Math.abs(u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y))) * 180) / Math.PI;
-      const fd = { x: a1.x - a0.x, y: a1.y - a0.y };
-      rows.push(`x=${x.toFixed(1)}: 0-3m ${ang(fd, { x: b0.x - a0.x, y: b0.y - a0.y }).toFixed(0)}° 0-6m ${ang(fd, { x: b1.x - a0.x, y: b1.y - a0.y }).toFixed(0)}°`);
-    }
-    console.log(`[rw] X=${X} Y=${Y} xa=${xa} ` + rows.join(' | '));
-  }
   f.isEdge = (pts: P[]): boolean => pts.length > 0 && pts.every((q) => q.y >= Y - WALL - 0.01);
   // Knicke beider Ketten als Plattenspalten (Treppenhauskante über die Umkehrung der Zonenabbildung), dazu das Ende der Zone
   const sInv = (sv: number): number => (xa <= 0 ? (sv / (c.innerLen || 1)) * X : sv <= xa ? sv : xa + (sv - xa) * ((X - xa) / (c.innerLen - xa)));
   const cols = [...knotsOf(c.inner).map((t) => sInv(t * c.innerLen)), ...knotsOf(c.facade).map((t) => sF.inv(t * c.facadeLen)), ...(xa > 0 ? [xa] : [])];
   f.split = { rows: [], cols: [...new Set(cols.map((x) => Math.round(x * 1000) / 1000))] };
-  return f;
-}
-
-/**
- * Spaltenabbildung des Rings (Nutzer 24.11.2026: Wände rechtwinklig zur Außenwand): jede Plattenspalte x ist eine Linie senkrecht zur
- * Fassade (Punkt o(x), Normale n(x)); bis zur Tiefe frontBand starr, dahinter gerade zum Treppenhauspunkt S(x) – dem Fußpunkt der
- * Senkrechten auf der Treppenhauskante, längs der Kante monoton gemacht (wo sich die Senkrechten an einer Fassadenecke kreuzen würden,
- * gleicht der Bereich hinter den Zimmern aus). Zeilen sind Abstände von der Fassade; die Platte wird nur in der Tiefe hinter den Zimmern
- * gedehnt oder gestaucht.
- */
-function ringColWarp(
-  c: { inner: P[]; facade: P[]; innerLen: number; facadeLen: number },
-  X: number,
-  Y: number,
-  frontBand: number,
-  sF: { s: (x: number) => number; inv: (s: number) => number },
-  facadeDir: (x: number) => P,
-  at: (chain: P[], L: number, u: number) => P,
-): EdgeWarp {
-  const F = c.facadeLen || 1;
-  const Li = c.innerLen || 1;
-  const N = 240;
-  const xs: number[] = [];
-  const raw: (number | null)[] = [];
-  for (let k = 0; k <= N; k++) {
-    const x = (X * k) / N;
-    xs.push(x);
-    if (k === 0) { raw.push(0); continue; }
-    if (k === N) { raw.push(Li); continue; }
-    const o = at(c.facade, F, sF.s(x) / F);
-    const n = facadeDir(x);
-    raw.push(rayChainS({ x: o.x - n.x * 0.01, y: o.y - n.y * 0.01 }, n, c.inner));
-  }
-  // Lücken linear füllen
-  const filled: number[] = raw.map((v) => v ?? NaN);
-  for (let k = 0; k <= N; k++) {
-    if (!Number.isNaN(filled[k]!)) continue;
-    let a = k - 1;
-    while (a > 0 && Number.isNaN(filled[a]!)) a--;
-    let b = k + 1;
-    while (b < N && Number.isNaN(filled[b]!)) b++;
-    const va = filled[a]!, vb = Number.isNaN(filled[b]!) ? Li : filled[b]!;
-    filled[k] = va + ((k - a) / (b - a)) * (vb - va);
-  }
-  // monoton steigend (Pool Adjacent Violators): Kreuzungen an Fassadenecken werden gemittelt
-  const blocks: { v: number; w: number; n: number }[] = [];
-  for (const v of filled) {
-    blocks.push({ v, w: 1, n: 1 });
-    while (blocks.length > 1 && blocks[blocks.length - 2]!.v > blocks[blocks.length - 1]!.v) {
-      const b2 = blocks.pop()!;
-      const b1 = blocks.pop()!;
-      blocks.push({ v: (b1.v * b1.w + b2.v * b2.w) / (b1.w + b2.w), w: b1.w + b2.w, n: b1.n + b2.n });
-    }
-  }
-  const sIn: number[] = [];
-  for (const b of blocks) for (let k = 0; k < b.n; k++) sIn.push(Math.max(0, Math.min(Li, b.v)));
-  const sInAt = (x: number): number => {
-    if (x <= 0) return sIn[0]! + (x / X) * Li;
-    if (x >= X) return sIn[N]! + ((x - X) / X) * Li;
-    const t = (x / X) * N;
-    const k = Math.min(N - 1, Math.floor(t));
-    return sIn[k]! + (t - k) * (sIn[k + 1]! - sIn[k]!);
-  };
-  const f = ((p: P): P => {
-    const o = at(c.facade, F, sF.s(p.x) / F);
-    const n = facadeDir(p.x);
-    const S = at(c.inner, Li, sInAt(p.x) / Li);
-    const d = Y - p.y;
-    // starre Tiefe: das vordere Band, höchstens bis 0,5 m vor den Treppenhauspunkt (in Normalenrichtung)
-    const reach = (S.x - o.x) * n.x + (S.y - o.y) * n.y;
-    const dF = Math.max(0, Math.min(frontBand, reach - 0.5, Y - 0.5));
-    if (d <= dF) return { x: o.x + n.x * d, y: o.y + n.y * d };
-    const q = { x: o.x + n.x * dF, y: o.y + n.y * dF };
-    const t = (d - dF) / Math.max(1e-6, Y - dF);
-    return { x: q.x + t * (S.x - q.x), y: q.y + t * (S.y - q.y) };
-  }) as EdgeWarp;
-  f.interior = f;
-  f.isEdge = (pts: P[]): boolean => pts.length > 0 && pts.every((q) => q.y >= Y - WALL - 0.01);
-  // Spalten an den Knicken der Fassade und der Treppenhauskante
-  const innerKnotCols = knotsOf(c.inner).map((t) => {
-    const sv = t * Li;
-    let k = 0;
-    while (k < N && sIn[k + 1]! < sv) k++;
-    const d = sIn[k + 1]! - sIn[k]!;
-    return xs[k]! + (d > 1e-9 ? (sv - sIn[k]!) / d : 0) * (X / N);
-  });
-  const cols = [...innerKnotCols, ...knotsOf(c.facade).map((t) => sF.inv(t * F))];
-  f.split = { rows: [], cols: [...new Set(cols.filter((x) => x > 0.01 && x < X - 0.01).map((x) => Math.round(x * 1000) / 1000))] };
   return f;
 }
 
@@ -1203,30 +1049,19 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
   const f = armFrame(a);
   const toA = (q: P): P => toFrame(f, planToWorld(frame, q));
   const fromA = (p: P): P => fromFrame(f, p);
-  const warp = a.ring && !RING_FAN ? ringWarp(a, frame.plate.X, frame.plate.Y) : fanArmWarp(a, frame.plate.X, frame.plate.Y, frame.plate.x0 ?? 0, frame.plate.y0 ?? 0);
+  const warp = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y) : fanArmWarp(a, frame.plate.X, frame.plate.Y, frame.plate.x0 ?? 0, frame.plate.y0 ?? 0);
   const d = dto as unknown as { variants?: Record<string, unknown>[] };
   if (!Array.isArray(d.variants)) return dto;
   const pairs = d.variants.map((v0) => {
     // Ring: starres vorderes Band so tief wie die Zimmer an der Fassade (ihre Wände stehen ganz senkrecht zur Außenwand, Nutzer 24.11.2026)
-    const fbD = a.ring && !RING_FAN ? ringFrontDepth(v0, toA, frame.plate.Y) : 0;
-    const wD = a.ring && !RING_FAN ? ringWarp(a, frame.plate.X, frame.plate.Y, fbD, RING_ZONE_FIT ? ringWallCols(v0, toA, frame.plate.Y) : undefined) : warp;
-    if (process.env.RW_DBG2 && a.ring) {
-      const Y = frame.plate.Y;
-      for (const w of (v0.walls as { a: P; b: P; kind: string }[] | undefined) ?? []) {
-        const pa = toA(w.a), pb = toA(w.b);
-        if (Math.abs(pa.x - pb.x) > 0.01 || Math.max(pa.y, pb.y) < Y - 0.6) continue;
-        const top = pa.y > pb.y ? pa : pb, bot = pa.y > pb.y ? pb : pa;
-        const A0 = wD({ x: top.x, y: Y }), A1 = wD({ x: top.x + 0.3, y: Y }), B = wD(bot);
-        const ang = (Math.acos(Math.abs((A1.x - A0.x) * (B.x - A0.x) + (A1.y - A0.y) * (B.y - A0.y)) / (Math.hypot(A1.x - A0.x, A1.y - A0.y) * Math.hypot(B.x - A0.x, B.y - A0.y))) * 180) / Math.PI;
-        console.log(`[wall] fb=${fbD.toFixed(2)} X=${frame.plate.X} Y=${Y} x=${top.x.toFixed(2)} y ${bot.y.toFixed(2)}..${top.y.toFixed(2)} ${w.kind} ang=${ang.toFixed(1)}`);
-      }
-    }
+    const fbD = a.ring ? ringFrontDepth(v0, toA, frame.plate.Y) : 0;
+    const wD = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y, fbD, ringWallCols(v0, toA, frame.plate.Y)) : warp;
     const out = placeWarped(v0, toA, fromA, wD, [], false);
     // Faltung an der Vielecksecke (Platte ragt über die Ecke) aus den Raumumrissen schneiden
     for (const u of (out.units as { rooms?: { polygon: P[] }[] }[] | undefined) ?? []) for (const r of u.rooms ?? []) r.polygon = untangleRing(r.polygon);
     for (const it of (out.drawing as { s: string; k: string; p: P[] }[] | undefined) ?? []) if (it.s === 'room' && it.k === 'poly') it.p = untangleRing(it.p);
     // Ring: Wände folgen derselben Abbildung wie die Räume (drei Schalen), gerade Ersatzwände liefen sonst diagonal durch die Räume
-    if (!a.ring || RING_FAN) rigidWalls(v0, out, a, frame, warp);
+    if (!a.ring) rigidWalls(v0, out, a, frame, warp);
     out.outline = a.polygon.map((p) => ({ x: p.x, y: p.y }));
     clipToArm(out, a);
     if (a.corner) coreWall(out, a);

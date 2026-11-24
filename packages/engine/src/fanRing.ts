@@ -49,7 +49,7 @@ export const FLAT_KNOT_DEG = 25;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
 /** Trennwand: Abstand ihres Fassadenendes von der Fassadenecke, Abstand ihres Treppenhausendes von der Treppenhausecke, m */
-const CUT_CORNER_MIN = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RC_MIN ?? 3.5);
+const CUT_CORNER_MIN = 3.5;
 const CUT_INNER_MIN = 0.4;
 /** kleinster Winkel zwischen Trennwand und Treppenhauskante, Grad */
 const CUT_INNER_DEG = 70;
@@ -58,7 +58,7 @@ const CUT_CORNER_DEG = 30;
 const CUT_FLAT_MIN = 0.5;
 /** Tiefe der Eckzone (wie Host RING_ZONE_DEPTH), m; kleinste gerade Fassade einer Wohnung, m; Wertung je fehlendem Anteil */
 const CORNER_ZONE_DEPTH = 5.25;
-const STRAIGHT_MIN = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RS_MIN ?? 7);
+const STRAIGHT_MIN = 7;
 const NARROW_COST = 3;
 const NET_MIN = 35;
 /** Gewicht der Flächenspanne in der Wertung (gleich große Wohnungen bevorzugt; 0,3 ergab im Sechseck 1300 abwechselnd Studio/4 Zi) */
