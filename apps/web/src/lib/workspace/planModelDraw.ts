@@ -614,6 +614,9 @@ function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: r
 }
 const spanOf = (p: readonly FpModelPt[], k: 0 | 1): number => Math.max(...p.map((q) => q[k])) - Math.min(...p.map((q) => q[k]));
 
+/** Zeichenstile des Kerns: Treppe/Aufzug, Rettungsweg im Hochhauskern, Türöffnungen, Schächte, Beschriftung (Dok. 81) */
+export const CORE_STYLES: ReadonlySet<string> = new Set(['core', 'escape', 'gap', 'shaft', 'label']);
+
 /**
  * Zeichnung einer Variante aus dem Bauteilmodell; null ohne Modell, ohne `drawing` (Treppe und Symbole kommen von dort)
  * oder wenn ein Teilstück im rechtwinkligen Rahmen einer schiefen Ecke liegt (Stufen 1–3).
@@ -627,7 +630,7 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
   const sweeps: Sweep[] = [];
   parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
-  out.core = drawing.filter((d) => d.s === 'core');
+  out.core = drawing.filter((d) => CORE_STYLES.has(d.s));
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
   // überstrichenen Band einer geänderten Wand liegen
   out.extraWalls.push(...drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && !d.e && !sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))));

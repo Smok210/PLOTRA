@@ -238,7 +238,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 47 (Zweig wt/hochhaus, Dok. 78 G2/G3) = Hochhaus mit Weg B: Hochhauskern K2-F2 (Vorräume, Feuerwehraufzug, zweiter Aufzug,
  *    Schächte) im Mittelgang und im Punkthaus mit Flurring; Flurregeln HH-* gemessen.
  */
-const DTO_REVISION = 47;
+/* 48 (Dok. 81 Phase A/B) = Grundriss-Daten tragen die Hochhausregeln mit Messwert (variant.hochhaus); Meldung „Teilung trägt keinen
+ *    Hochhauskern“.
+ */
+const DTO_REVISION = 48;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

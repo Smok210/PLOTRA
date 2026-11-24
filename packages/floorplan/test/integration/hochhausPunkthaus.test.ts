@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { generateOnParcel } from '@plotra/engine';
-import { blockToGenInputs, blocksOfBuilding, generate, newCaches, resetDeriveMemo } from '@/host';
+import { blockToGenInputs, blocksOfBuilding, generate, newCaches, resetDeriveMemo, resultToDTO } from '@/host';
 import { renderHH } from './hochhausHelpers';
 
 const zone = (h: number) => ({
@@ -40,6 +40,12 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       expect(v.floor.cores.every((c) => c.placement.baustein.kind === 'stairHH-flach')).toBe(true);
       expect(v.floor.units.length).toBe(input.anchoredDivision!.fields.length);
       const all = [...v.report.hard, ...v.report.warnings, ...v.report.passed];
+      // Dok. 81 Phase B: Grundriss-Daten für die App tragen die Hochhausregeln mit Messwert
+      const dto = resultToDTO(r, g.parts[0]!.frame as never, { buildingId: 'hh', blockIndex: 0, attribution: null });
+      const hhd = dto.variants[0]!.hochhaus!;
+      expect(hhd.route).toBe('B');
+      expect(hhd.core).toBe('K2-F2');
+      expect(hhd.checks.some((c) => c.id === 'HH-RW-35' && c.status === 'pass' && typeof c.measured === 'number')).toBe(true);
       for (const id of ['HH-VORRAUM', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG']) expect(all.filter((f) => f.ruleId === id).every((f) => f.status === 'pass'), id).toBe(true);
     }, 900_000);
   }
