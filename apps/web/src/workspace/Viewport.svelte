@@ -48,6 +48,8 @@
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
+  import PlanScaleOverlay from './PlanScaleOverlay.svelte';
+  import { planFitter } from '../lib/workspace/planFit.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
@@ -80,6 +82,11 @@
   let xf = $state<{ id: string; pos: Point2; rot: number; parts: { id: string; pos: Point2; rot: number }[]; base?: Point2; pivot?: Point2; refAngle?: number; cursor?: Point2; typed?: string } | null>(null);
   let xfLast: PointerEvent | null = null;
   let measure: MeasureOverlay | undefined = $state();
+  let planScale: PlanScaleOverlay | undefined = $state();
+  // Einmess-Modus endet mit dem Werkzeug „Messen“
+  $effect(() => {
+    if (ws.tool !== 'measure' && planFitter.calibrating) untrack(() => (planFitter.calibrating = null));
+  });
   const xfHint = $derived(
     !xf && ws.transformMode === 'none'
       ? null
@@ -709,6 +716,7 @@
       cancelEdit();
       return true;
     }
+    if (planFitter.calibrating && planScale?.keydown(e)) return true;
     if (measure?.keydown(e)) return true;
     if (xfKey(e)) return true;
     return draw?.keydown(e) ?? false;
@@ -1602,7 +1610,12 @@
   <SiteMapScene {host} view={ws.view} referencePoint={ws.referencePoint} />
 {/if}
 {#if ws.tool === 'measure' && host && ws.view}
-  <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />
+  {#if planFitter.calibrating}
+    <!-- Plan über Referenzlängen skalieren (Werkzeug „Messen“ im Einmess-Modus) -->
+    <PlanScaleOverlay bind:this={planScale} {host} view={ws.view} overlayId={planFitter.calibrating} />
+  {:else}
+    <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />
+  {/if}
 {/if}
 {#if ws.walkMode === 'placing'}
   <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>

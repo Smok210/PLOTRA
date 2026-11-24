@@ -22,7 +22,7 @@
   import type { PlotraObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
-  import { planFitter } from '../../lib/workspace/planFit.svelte';
+  import { infoWidth, planFitter } from '../../lib/workspace/planFit.svelte';
 
   interface Props {
     contextSelection: { id: string; height: number; area: number } | null;
@@ -54,6 +54,10 @@
 
   /** hochgeladener Plan: Breite im Gelände; Änderung skaliert um die Mitte (Seitenverhältnis bleibt) */
   const planWidth = $derived(o?.type === 'imageOverlay' ? overlaySize(o as ImageOverlayObject).width : 0);
+  // Planangaben (PDF: Blattgröße, Maßstab, Fangpunkte) laden, sobald ein Plan ausgewählt ist
+  $effect(() => {
+    if (o?.type === 'imageOverlay') void planFitter.loadInfo(o.id);
+  });
   function setPlanWidth(v: string) {
     const w = Number(String(v).replace(',', '.'));
     if (!o || o.type !== 'imageOverlay' || !(w > 1) || !planWidth) return;
@@ -178,18 +182,28 @@
       {:else if o.type === 'imageOverlay'}
         {@const busy = planFitter.running === o.id}
         {@const locked = ws.readOnly || !!o.properties.isLocked}
+        {@const inf = planFitter.info[o.id]}
+        {@const sheetW = infoWidth(inf)}
         <label class="plan-width">
           <span>{t('Width')}</span>
           <input type="number" min="1" step="1" value={Math.round(planWidth)} disabled={locked} onchange={(e) => setPlanWidth(e.currentTarget.value)} />
           <span class="muted">m</span>
         </label>
+        {#if inf?.sheet}
+          <!-- PDF: Maßstab aus Blattgröße und Breite; Planmaßstab aus dem Plantext -->
+          <div class="kv"><span>{t('Scale')}</span><strong class="hk-num">1:{formatNumber((planWidth * 1000) / inf.sheet.w, 0)}</strong></div>
+          {#if sheetW && inf.scale && Math.abs(planWidth / sheetW - 1) > 0.002}
+            <Button variant="secondary" size="small" stretch disabled={locked} onclick={() => planFitter.setWidth(ws, o.id, sheetW)}>{t('Set to 1:{m} from the PDF', { m: String(inf.scale) })}</Button>
+          {/if}
+        {/if}
+        <Button variant="secondary" size="small" icon="ruler" stretch disabled={locked} onclick={() => { ws.setTool('measure'); planFitter.calibrating = o.id; }}>{t('Scale by reference length')}</Button>
         <Button variant="secondary" size="small" icon="target" stretch loading={busy} disabled={locked || (!!planFitter.running && !busy)} onclick={() => planFitter.fit(ws, o.id)}>
           {busy ? t('Fitting … {p} %', { p: Math.round(planFitter.progress * 100) }) : t('Fit to existing buildings')}
         </Button>
         {#if planFitter.last[o.id] === 'uncertain'}
           <p class="muted small">{t('No reliable position found. Place the plan roughly over the existing buildings and try again.')}</p>
         {:else}
-          <p class="muted small">{t('Drag a corner to scale the plan. Fitting finds position, rotation and scale from the outlines of the existing buildings.')}</p>
+          <p class="muted small">{t('Drag a corner to scale the plan, or measure a known length in it. Fitting finds position and rotation from the outlines of the existing buildings.')}</p>
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>

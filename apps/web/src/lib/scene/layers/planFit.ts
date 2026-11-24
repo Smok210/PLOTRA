@@ -142,6 +142,85 @@ export function distanceField(r: Raster, cap = 12): Float32Array {
   return d;
 }
 
+/**
+ * Trefferwert gegen die Umgebung: Wert minus Mittel im Fenster ±`r` Bildpunkte. Eine Linie im freien Feld zählt voll, dichte
+ * Textur (Baumkronen, Schraffur, Beschriftung) zählt nichts – sonst gewinnen Lagen, die die Geländelinien in dichte Bereiche des
+ * Plans schieben.
+ */
+export function contrastField(field: Float32Array, w: number, h: number, r: number): Float32Array {
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += field[y * w + x];
+      I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + row;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const s = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+      out[y * w + x] = field[y * w + x] - s / ((y1 - y0) * (x1 - x0));
+    }
+  }
+  return out;
+}
+
+/** Gipfel je Drehung und Maßstab, die in die Feinsuche gehen */
+const PEAKS = 5;
+
+/** die `n` höchsten Werte eines Rasters, je mindestens `r` Zellen voneinander entfernt: [x, y, Wert] */
+export function peaks(grid: Float32Array, w: number, h: number, n: number, r: number): [number, number, number][] {
+  // nur lokale Höchstwerte (3×3) sortieren, nicht das ganze Raster
+  const loc: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const v = grid[y * w + x];
+      let top = true;
+      for (let dy = -1; dy <= 1 && top; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if ((dx || dy) && xx >= 0 && yy >= 0 && xx < w && yy < h && grid[yy * w + xx] > v) {
+            top = false;
+            break;
+          }
+        }
+      if (top) loc.push(y * w + x);
+    }
+  loc.sort((a, b) => grid[b] - grid[a]);
+  const out: [number, number, number][] = [];
+  for (const i of loc) {
+    if (out.length >= n) break;
+    const x = i % w;
+    const y = Math.floor(i / w);
+    if (out.every(([px, py]) => Math.max(Math.abs(px - x), Math.abs(py - y)) > r)) out.push([x, y, grid[i]]);
+  }
+  return out;
+}
+
+/** Feld auf Zellen von `f`×`f` Bildpunkten mitteln */
+export function poolMean(field: Float32Array, w: number, h: number, f: number): Float32Array {
+  const W = Math.ceil(w / f);
+  const H = Math.ceil(h / f);
+  const sum = new Float32Array(W * H);
+  const n = new Float32Array(W * H);
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor(y / f) * W;
+    for (let x = 0; x < w; x++) {
+      const i = row + Math.floor(x / f);
+      sum[i] += field[y * w + x];
+      n[i]++;
+    }
+  }
+  for (let i = 0; i < sum.length; i++) sum[i] = n[i] ? sum[i] / n[i] : 0;
+  return sum;
+}
+
 /** Trefferwert je Zelle: 1 auf einer Kante, fällt mit dem Abstand ab (σ in Zellen) */
 export function scoreField(r: Raster, sigma = 1.2): Float32Array {
   const d = distanceField(r);
@@ -193,7 +272,7 @@ export function lineHistogram(lines: Pt[][]): Float64Array {
 export function rotationCandidates(img: Float64Array, ground: Float64Array, peaks = 3): number[] {
   const smooth = (h: Float64Array) => {
     const s = new Float64Array(BINS);
-    for (let i = 0; i < BINS; i++) for (let d = -2; d <= 2; d++) s[i] += h[(i + d + BINS) % BINS] * (3 - Math.abs(d));
+    for (let i = 0; i < BINS; i++) for (let d = -4; d <= 4; d++) s[i] += h[(i + d + BINS) % BINS] * (5 - Math.abs(d));
     return s;
   };
   // Blattrichtung (Rahmen, Schriftfeld, Beschriftung) liegt fast immer achsparallel im Bild: schwächer gewichten, damit die
@@ -210,7 +289,7 @@ export function rotationCandidates(img: Float64Array, ground: Float64Array, peak
   for (const d of order) {
     if (out.length >= peaks) break;
     if (corr[d] < corr[order[0]] * 0.35) break;
-    if (out.every((o) => Math.min(Math.abs(o - d), BINS - Math.abs(o - d)) >= 6)) out.push(d);
+    if (out.every((o) => Math.min(Math.abs(o - d), BINS - Math.abs(o - d)) >= 8)) out.push(d);
   }
   return out;
 }
@@ -294,6 +373,11 @@ function scoreAt(field: Float32Array, r: Raster, f: number, pts: Pt[], origin: P
   return sum / pts.length;
 }
 
+/** Trefferwert einer Lage im feinen Raster (wie die Feinsuche ihn misst; für Tests und Fehlersuche) */
+export function fitScore(raster: Raster, lines: Pt[][], origin: Pt, fit: Fit, step = 1): number {
+  return scoreAt(contrastField(scoreField(raster, 1.5), raster.w, raster.h, 8), raster, 1, samplePolylines(lines, step), origin, fit);
+}
+
 interface Cand extends Fit {
   z: number;
   score: number;
@@ -309,8 +393,10 @@ export function fitPlan(input: FitInput): FitResult | null {
   const kRange = input.kRange ?? 2.5;
   // grobes Raster: längste Seite etwa 110 Zellen
   const cf = Math.max(1, Math.round(Math.max(fine.w, fine.h) / 90));
-  const coarse = coarsen(fine, cf);
-  const cField = scoreField(coarse, 1.0);
+  // grobes Feld: Mittel der feinen Trefferwerte je Zelle (nicht „Zelle ist Kante, wenn ein Teil Kante ist“ – bei dichten
+  // Plänen mit Bäumen, Schraffuren und Farbflächen wäre dann fast jede Zelle Kante und die Vorsuche blind)
+  const coarse = { w: Math.ceil(fine.w / cf), h: Math.ceil(fine.h / cf), data: new Uint8Array(0) };
+  const cField = poolMean(contrastField(scoreField(fine, Math.max(1.5, cf / 3)), fine.w, fine.h, 2 * cf), fine.w, fine.h, cf);
   // Punkte: Schritt etwa eine grobe Zelle beim kleinsten gesuchten Maßstab
   const cellM = cf / (k0 * kRange);
   const allPts = samplePolylines(input.lines, Math.max(0.25, cellM / 2));
@@ -323,7 +409,7 @@ export function fitPlan(input: FitInput): FitResult | null {
   if (input.rot0 !== undefined) rots = [-3, -1.5, 0, 1.5, 3].map((d) => input.rot0! + d);
   else {
     const base = rotationCandidates(input.hist, lineHistogram(input.lines));
-    rots = base.length ? base.flatMap((d) => [0, 90, 180, 270].flatMap((q) => [-1.5, 0, 1.5].map((e) => d + q + e))) : Array.from({ length: 72 }, (_, i) => i * 5);
+    rots = base.length ? base.flatMap((d) => [0, 90, 180, 270].flatMap((q) => [-2, 0, 2].map((e) => d + q + e))) : Array.from({ length: 72 }, (_, i) => i * 5);
   }
   // Maßstäbe: Schritte von 7 %
   const ks: number[] = [];
@@ -349,12 +435,9 @@ export function fitPlan(input: FitInput): FitResult | null {
         dx[i] = Math.round(kc * (ca * qx + sa * qy));
         dy[i] = Math.round(kc * (sa * qx - ca * qy));
       }
-      let best = -1;
-      let bx = 0;
-      let by = 0;
+      const grid = new Float32Array(W * H);
       let sum = 0;
       let sum2 = 0;
-      let n = 0;
       for (let oy = 0; oy < H; oy++) {
         for (let ox = 0; ox < W; ox++) {
           let s = 0;
@@ -364,19 +447,16 @@ export function fitPlan(input: FitInput): FitResult | null {
             if (x >= 0 && y >= 0 && x < W && y < H) s += cField[y * W + x];
           }
           s /= few.length;
+          grid[oy * W + ox] = s;
           sum += s;
           sum2 += s * s;
-          n++;
-          if (s > best) {
-            best = s;
-            bx = ox;
-            by = oy;
-          }
         }
       }
+      const n = W * H;
       const mean = sum / n;
       const sd = Math.sqrt(Math.max(1e-12, sum2 / n - mean * mean));
-      cands.push({ rot, k, ox: (bx + 0.5) * cf, oy: (by + 0.5) * cf, z: (best - mean) / sd, score: best - mean });
+      // die besten getrennten Gipfel (nicht nur den besten: der richtige liegt bei dichten Plänen oft knapp dahinter)
+      for (const [bx, by, best] of peaks(grid, W, H, PEAKS, 3)) cands.push({ rot, k, ox: (bx + 0.5) * cf, oy: (by + 0.5) * cf, z: (best - mean) / sd, score: best - mean });
       done++;
       if (input.onProgress && done % 8 === 0) input.onProgress((0.8 * done) / total);
     }
@@ -384,26 +464,36 @@ export function fitPlan(input: FitInput): FitResult | null {
   if (!cands.length) return null;
 
   // fein: die besten Kandidaten (verschiedene Lagen) im vollen Raster
-  // Rangfolge nach dem Überschuss über den Mittelwert der übrigen Lagen (nach Standardabweichungen gewertet gewönnen sehr große
-  // Maßstäbe, bei denen fast alle Punkte neben dem Blatt liegen)
-  cands.sort((p, q) => q.score - p.score);
+  // Rangfolge: abwechselnd nach dem Überschuss über den Mittelwert der übrigen Lagen und nach Standardabweichungen. Jede Wertung
+  // allein hat eine Schlagseite (Überschuss: sehr kleine Maßstäbe, bei denen viele Punkte in dieselbe Zelle fallen und zufällig
+  // hohe Spitzen entstehen; Standardabweichungen: Lagen mit wenigen Punkten auf dem Blatt)
+  const byScore = [...cands].sort((p, q) => q.score - p.score);
+  const byZ = [...cands].sort((p, q) => q.z - p.z);
+  const ordered: Cand[] = [];
+  const seenC = new Set<Cand>();
+  for (let i = 0; i < cands.length; i++)
+    for (const c of [byZ[i], byScore[i]])
+      if (!seenC.has(c)) {
+        seenC.add(c);
+        ordered.push(c);
+      }
   const centre = (c: Fit) => imageToGround([fine.w / 2, fine.h / 2], origin, c);
   const distinct: Cand[] = [];
-  for (const c of cands) {
-    if (distinct.length >= 8) break;
+  for (const c of ordered) {
+    if (distinct.length >= 16) break;
     const m = centre(c);
     if (distinct.every((d) => { const n = centre(d); return Math.hypot(n[0] - m[0], n[1] - m[1]) > (3 * cf) / k0 || Math.abs(Math.log(d.k / c.k)) > 0.05 || Math.abs(((d.rot - c.rot + 540) % 360) - 180) > 2; }))
       distinct.push(c);
   }
-  const fField = scoreField(fine, 1.5);
+  const fField = contrastField(scoreField(fine, 1.5), fine.w, fine.h, 8);
   const some = take(many, 600);
   const refined = distinct.map((c, i) => {
     let b: Fit & { score: number } = { ...c, score: scoreAt(fField, fine, 1, many, origin, c) };
     const reach = cf;
-    for (const rot of [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2].map((d) => c.rot + d))
-      for (const k of [0.96, 0.97, 0.98, 0.99, 1, 1.01, 1.02, 1.03, 1.04].map((f) => c.k * f))
-        for (let oy = c.oy - reach; oy <= c.oy + reach; oy += Math.max(1, cf / 4))
-          for (let ox = c.ox - reach; ox <= c.ox + reach; ox += Math.max(1, cf / 4)) {
+    for (const rot of [-1.5, -0.75, 0, 0.75, 1.5].map((d) => c.rot + d))
+      for (const k of [0.97, 0.985, 1, 1.015, 1.03].map((f) => c.k * f))
+        for (let oy = c.oy - reach; oy <= c.oy + reach; oy += Math.max(1, cf / 3))
+          for (let ox = c.ox - reach; ox <= c.ox + reach; ox += Math.max(1, cf / 3)) {
             const s = scoreAt(fField, fine, 1, some, origin, { rot, k, ox, oy });
             if (s > b.score) b = { rot, k, ox, oy, score: s };
           }

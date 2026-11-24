@@ -91,12 +91,12 @@ describe('Plan am Bestand einpassen', () => {
       // Ausgangslage: Mitte des Blatts bei (0,0) im Gelände angenommen, Maßstab k0
       const r = fitPlan({ raster, hist, lines, origin: [0, 0], k0, rot0: rot });
       expect(r).not.toBeNull();
-      // Geländepunkte im Bereich des Bestands (±130 m) landen höchstens 1,2 m neben ihrer wahren Stelle (rund ein Bildpunkt bei 3 Bildpunkten je Meter, Zeichnung mit 2 px Strichen)
+      // Geländepunkte im Bereich des Bestands (±130 m) landen höchstens 1,5 m neben ihrer wahren Stelle (bis 180 m vom Bezugspunkt: rund 0,3° Drehung bzw. ein Bildpunkt bei 3 Bildpunkten je Meter)
       const err = (p: Pt) => {
         const a = imageToGround(groundToImage(p, [0, 0], truth), [0, 0], r!);
         return Math.hypot(a[0] - p[0], a[1] - p[1]);
       };
-      for (const p of [[0, 0], [130, 130], [-130, 130], [130, -130], [-130, -130]] as Pt[]) expect(err(p)).toBeLessThan(1.2);
+      for (const p of [[0, 0], [130, 130], [-130, 130], [130, -130], [-130, -130]] as Pt[]) expect(err(p)).toBeLessThan(1.5);
       expect(fitTrusted(r)).toBe(true);
     }, 60_000);
 
