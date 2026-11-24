@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, skewAcceptor, type BlockFrame, type FloorPlanDTO, type FloorPlanVariantDTO, type SkewBend } from '@/host';
-import { extendLiftWalls, mergeLandings } from './landing';
+import { extendLiftWalls, fillLiftWedges, mergeLandings } from './landing';
 
 type P = { x: number; y: number };
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -122,6 +122,38 @@ describe('extendLiftWalls: Aufzugswand zur Treppe bis an die Treppenhauswand', (
     const ang = Math.atan2(e[1]!.y - e[0]!.y, e[1]!.x - e[0]!.x);
     expect(Math.cos(ang - (Math.PI + 0.1))).toBeCloseTo(1, 4);
     expect(Math.hypot(e[1]!.x - e[0]!.x, e[1]!.y - e[0]!.y)).toBeCloseTo(2, 2);
+  });
+});
+
+describe('fillLiftWedges: Keil zwischen Aufzug und verkanteter Kernwand wird Kernwand', () => {
+  // Aufzug 2 × 3 m mit der Unterkante auf der Innenfläche einer Kernwand (Achse y = −0,125, 0,25 m stark); die Wand um Δ um die
+  // linke Aufzugsecke gedreht (Eckkern im Gelenk: Kerninneres in der einen, Wand in der anderen Lage)
+  const lift = rect(1, 0, 3, 3);
+  const stair = rect(3, 0, 6, 4);
+  const wallAt = (delta: number): FloorPlanVariantDTO['walls'][number] => {
+    const r = (q: P): P => ({ x: 1 + (q.x - 1) * Math.cos(delta) - q.y * Math.sin(delta), y: (q.x - 1) * Math.sin(delta) + q.y * Math.cos(delta) });
+    return { a: r({ x: -1, y: -0.125 }), b: r({ x: 7, y: -0.125 }), thicknessM: 0.25, kind: 'core' };
+  };
+  const base = (delta: number): FloorPlanVariantDTO => variant({ cores: [{ stair, landing: rect(3, 4, 6, 5.5), lift }], walls: [wallAt(delta)], drawing: [{ s: 'core', k: 'poly', p: stair }] });
+  it('Wand um −0,1 rad gedreht: Keil von der Aufzugsecke bis an die Wandfläche, an der anderen Ecke ≈ 2 · tan 0,1 breit', () => {
+    const v = fillLiftWedges(base(-0.1));
+    const added = v.drawing!.filter((d) => d.s === 'wallCore');
+    expect(added).toHaveLength(1);
+    const ring = added[0]!.p;
+    // Keil unter der Aufzugsunterkante (y ≤ 0), längs der ganzen Kante, Fläche ½ · 2 · 2 tan 0,1
+    expect(Math.max(...ring.map((q) => q.y))).toBeCloseTo(0, 3);
+    expect(Math.min(...ring.map((q) => q.y))).toBeCloseTo(-2 * Math.tan(0.1), 2);
+    expect(area(ring)).toBeCloseTo(2 * Math.tan(0.1), 2);
+  });
+  it('Wand um +0,1 rad gedreht: der Aufzug ragt dort in die Wand, kein Keil (die Wand deckt ihn)', () => {
+    const v = base(0.1);
+    expect(fillLiftWedges(v)).toBe(v);
+  });
+  it('parallele Wand, Aufzug ohne Kontakt oder rechtwinkliger Plan: unverändert', () => {
+    const par = base(0);
+    expect(fillLiftWedges(par)).toBe(par);
+    const off = variant({ cores: [{ stair, landing: rect(3, 4, 6, 5.5), lift: rect(1, 1, 3, 4) }], walls: [wallAt(-0.1)], drawing: [{ s: 'core', k: 'poly', p: stair }] });
+    expect(fillLiftWedges(off)).toBe(off);
   });
 });
 

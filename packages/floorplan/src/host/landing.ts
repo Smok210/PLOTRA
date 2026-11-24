@@ -178,3 +178,73 @@ export function extendLiftWalls<V extends FloorPlanVariantDTO>(v: V): V {
   }
   return added.length ? { ...v, drawing: [...v.drawing, ...added] } : v;
 }
+
+/** Keil zwischen Aufzug und Kernwand: Winkel ab dem (darunter parallel) und bis zu dem (darüber keine Kontaktwand) gefüllt wird, rad */
+const WEDGE_MIN_RAD = 0.004;
+const WEDGE_MAX_RAD = 0.2;
+/** größte Öffnung des Keils (Δ ≈ 6° über einen 3-m-Schacht ≈ 0,3 m, mit Reserve) */
+const WEDGE_MAX_M = 0.6;
+
+/**
+ * Keil zwischen Aufzugsschacht und Kernwand als Wandfläche (Nutzer 24.11.2026, Eckkern im Gelenk einer schiefen Ecke: „Kern sieht
+ * verschoben aus und die Treppenhauswände überlagern sich“). Dreht das Kerninnere (Lauf, Aufzug) mit der anderen Lage als eine
+ * Kernwand, an der der Schacht steht (Trapezkern, Bauteilmodell), stünden Schachtwand und Kernwand um Δ verkantet aufeinander – an
+ * einem Ende überdeckt, am anderen ein weißer Spalt. Wie beim Trapezkern im Rückdrehen wird der Keil Kernwand: die Fläche zwischen
+ * Schachtkante und Wandfläche wird als `wallCore` gefüllt, Schacht und Wand bilden eine durchgehende, leicht keilförmige Wand.
+ */
+export function fillLiftWedges<V extends FloorPlanVariantDTO>(v: V): V {
+  if (!v.drawing?.length) return v;
+  const added: FloorPlanDrawDTO[] = [];
+  for (const core of v.cores) {
+    const lift = core.lift;
+    if (!lift || lift.length !== 4) continue;
+    const c = centroid(lift);
+    for (let i = 0; i < 4; i++) {
+      const p0 = lift[i]!, p1 = lift[(i + 1) % 4]!;
+      const L = dist(p0, p1);
+      if (L < 0.5) continue;
+      const d = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+      // Normale aus dem Aufzug heraus
+      let n = { x: -d.y, y: d.x };
+      if ((c.x - p0.x) * n.x + (c.y - p0.y) * n.y > 0) n = { x: -n.x, y: -n.y };
+      for (const w of v.walls) {
+        if (!HEAVY.has(w.kind)) continue;
+        const wl = dist(w.a, w.b);
+        if (wl < 0.5) continue;
+        const e = { x: (w.b.x - w.a.x) / wl, y: (w.b.y - w.a.y) / wl };
+        const ang = Math.abs(Math.asin(Math.max(-1, Math.min(1, d.x * e.y - d.y * e.x))));
+        if (ang < WEDGE_MIN_RAD || ang > WEDGE_MAX_RAD || Math.abs(d.x * e.x + d.y * e.y) < 0.5) continue;
+        // Fläche der Wand zum Aufzug: Achse um die halbe Stärke zum Aufzug hin
+        let wn = { x: -e.y, y: e.x };
+        if ((c.x - w.a.x) * wn.x + (c.y - w.a.y) * wn.y < 0) wn = { x: -wn.x, y: -wn.y };
+        const fa = { x: w.a.x + wn.x * (w.thicknessM / 2), y: w.a.y + wn.y * (w.thicknessM / 2) };
+        // Abstand längs n von der Schachtkante bis zur Wandfläche (negativ: die Kante liegt schon in der Wand)
+        const gapAt = (p: P): number | null => {
+          const den = n.x * wn.x + n.y * wn.y;
+          if (den > -0.5) return null;
+          return ((fa.x - p.x) * wn.x + (fa.y - p.y) * wn.y) / den;
+        };
+        const g0 = gapAt(p0);
+        const g1 = gapAt(p1);
+        if (g0 === null || g1 === null) continue;
+        // Kontakt: an einem Ende berührt (oder überdeckt) der Schacht die Wand, am anderen öffnet sich der Keil
+        if (Math.min(g0, g1) > 0.05 || Math.max(g0, g1) > WEDGE_MAX_M || Math.max(g0, g1) < 0.02) continue;
+        // die Wand reicht längs der ganzen Kante (Fußpunkte beider Enden auf dem Wandstück)
+        const along = (p: P) => (p.x - w.a.x) * e.x + (p.y - w.a.y) * e.y;
+        if (Math.min(along(p0), along(p1)) < -w.thicknessM / 2 - 0.05 || Math.max(along(p0), along(p1)) > wl + w.thicknessM / 2 + 0.05) continue;
+        const at = (p: P, g: number): P => ({ x: r3(p.x + n.x * g), y: r3(p.y + n.y * g) });
+        // nur der offene Teil (g > 0); überdeckt ein Ende die Wand, beginnt der Keil am Schnittpunkt
+        let a0 = p0, a1 = p1, h0 = g0, h1 = g1;
+        if (g0 < 0 || g1 < 0) {
+          const t = g0 / (g0 - g1);
+          const x = { x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t };
+          if (g0 < 0) { a0 = x; h0 = 0; } else { a1 = x; h1 = 0; }
+        }
+        const ring = [at(a0, 0), at(a1, 0), at(a1, h1), at(a0, h0)];
+        if (dist(ring[0]!, ring[1]!) < 0.05) continue;
+        added.push({ s: 'wallCore', k: 'poly', p: ring });
+      }
+    }
+  }
+  return added.length ? { ...v, drawing: [...v.drawing, ...added] } : v;
+}
