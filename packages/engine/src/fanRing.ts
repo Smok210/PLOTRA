@@ -49,8 +49,17 @@ export const FLAT_KNOT_DEG = 25;
 /** Abstand der Trennwand-Kandidaten längs der Fassade, m */
 const CUT_STEP = 0.25;
 /** Trennwand: Abstand ihres Fassadenendes von der Fassadenecke, Abstand ihres Treppenhausendes von der Treppenhausecke, m */
-const CUT_CORNER_MIN = 1;
+const CUT_CORNER_MIN = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RC_MIN ?? 3.5);
 const CUT_INNER_MIN = 0.4;
+/** kleinster Winkel zwischen Trennwand und Treppenhauskante, Grad */
+const CUT_INNER_DEG = 70;
+/** Knick, ab dem eine Fassadenecke als Ecke zählt (Grad); Abstand der Trennwand von flachen Knicken, m */
+const CUT_CORNER_DEG = 30;
+const CUT_FLAT_MIN = 0.5;
+/** Tiefe der Eckzone (wie Host RING_ZONE_DEPTH), m; kleinste gerade Fassade einer Wohnung, m; Wertung je fehlendem Anteil */
+const CORNER_ZONE_DEPTH = 5.25;
+const STRAIGHT_MIN = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RS_MIN ?? 7);
+const NARROW_COST = 3;
 const NET_MIN = 35;
 /** Gewicht der Flächenspanne in der Wertung (gleich große Wohnungen bevorzugt; 0,3 ergab im Sechseck 1300 abwechselnd Studio/4 Zi) */
 const RING_SPREAD_W = 1;
@@ -171,13 +180,26 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
     return d1 * d2 < -1e-12 && d3 * d4 < -1e-12;
   };
   const m = I.length;
+  const cornerTurn = (i: number): number => {
+    const u = norm(sub(P[i]!, P[(i - 1 + n) % n]!));
+    const w = norm(sub(P[(i + 1) % n]!, P[i]!));
+    return (Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.y * w.y))) * 180) / Math.PI;
+  };
   for (let s = 0; s < n; s++) {
     const a = P[s]!;
     const b = P[(s + 1) % n]!;
     const d = norm(sub(b, a));
     const nrm = perp(d);
     const L = dist(a, b);
-    for (let t = Math.ceil(CUT_CORNER_MIN / CUT_STEP) * CUT_STEP; t <= L - CUT_CORNER_MIN + 1e-9; t += CUT_STEP) {
+    // Abstand zur Ecke nur an echten Ecken (Knick ≥ CUT_CORNER_DEG); flache Knicke (Ellipse, Freiform) zählen als gerade Fassade
+    const turnAt = (i: number): number => {
+      const u = norm(sub(P[i]!, P[(i - 1 + n) % n]!));
+      const w = norm(sub(P[(i + 1) % n]!, P[i]!));
+      return (Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.y * w.y))) * 180) / Math.PI;
+    };
+    const m0 = turnAt(s) >= CUT_CORNER_DEG ? CUT_CORNER_MIN : CUT_FLAT_MIN;
+    const m1 = turnAt((s + 1) % n) >= CUT_CORNER_DEG ? CUT_CORNER_MIN : CUT_FLAT_MIN;
+    for (let t = Math.ceil(m0 / CUT_STEP) * CUT_STEP; t <= L - m1 + 1e-9; t += CUT_STEP) {
       const f = add(a, mul(d, t));
       let hit: { lam: number; k: number; g: V } | null = null;
       for (let k = 0; k < m; k++) {
@@ -192,6 +214,12 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
         if (lam <= 1e-6 || u < 0 || u > 1) continue;
         const le = Math.hypot(e.x, e.y);
         if (u * le < CUT_INNER_MIN || (1 - u) * le < CUT_INNER_MIN) {
+          if (!hit || lam < hit.lam) hit = { lam, k: -1, g: f };
+          continue;
+        }
+        // Trennwand trifft die Treppenhauskante nicht spitz (Nutzer 24.11.2026: keine spitzen Innenecken an Trennwand und Kern)
+        const sinA = Math.abs(cross2(nrm, e)) / le;
+        if (sinA < Math.sin((CUT_INNER_DEG * Math.PI) / 180)) {
           if (!hit || lam < hit.lam) hit = { lam, k: -1, g: f };
           continue;
         }
@@ -341,7 +369,19 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
       // Wohnungszahl nach der Geschossfläche (Nutzer 23.11.2026): Abweichung von Ringfläche / mittlere Zielfläche kostet
       // Aufzug im Ring braucht eine Wohnung mit langer gerader Treppenhauskante
       const liftOk = units.some((u) => (u.arm?.coreLen ?? 0) >= liftHostEdge(u.grossArea));
-      const score = typeDev + RING_SPREAD_W * spread + 0.2 * dev + 0.6 * Math.abs(count - ringArea / mean) + (liftOk ? 0 : NO_LIFT_COST);
+      // gerade Fassade je Wohnung (ohne die Eckzonen, in denen die Senkrechten beider Schenkel zusammenlaufen): zu wenig → zu schmale Zimmer
+      let narrow = 0;
+      for (let i = 0; i < chosen.length; i++) {
+        const ca = chosen[i]!;
+        const cb = chosen[(i + 1) % chosen.length]!;
+        let straight = facadeLen(ca, cb);
+        for (let s0 = ca.s; s0 !== cb.s; s0 = (s0 + 1) % n) {
+          const th = (cornerTurn((s0 + 1) % n) * Math.PI) / 180;
+          if ((th * 180) / Math.PI >= CUT_CORNER_DEG) straight -= 2 * CORNER_ZONE_DEPTH * Math.tan(th / 2);
+        }
+        if (straight < STRAIGHT_MIN) narrow += (STRAIGHT_MIN - straight) / STRAIGHT_MIN;
+      }
+      const score = typeDev + RING_SPREAD_W * spread + 0.2 * dev + 0.6 * Math.abs(count - ringArea / mean) + (liftOk ? 0 : NO_LIFT_COST) + NARROW_COST * narrow;
       if (!best || score < best.score - 1e-9) best = { units, score };
     }
   }

@@ -713,7 +713,7 @@ export function checked<T>(dto: T, variants: { before: Record<string, unknown>; 
   for (const { before, after } of variants) {
     const vio = check ? check(before, after) : [];
     if (vio.length) problems.push(...vio);
-    else kept.push({ ...after, rank: kept.length + 1 });
+    if (!vio.length || process.env.RING_KEEP) kept.push({ ...after, rank: kept.length + 1 });
   }
   const d = dto as unknown as { notice_de?: string | null };
   const notice = kept.length || !variants.length ? (d.notice_de ?? null) : `${what}: kein Grundriss hält nach dem Setzen auf die Schrägen die Regeln (${[...new Set(problems)].slice(0, 3).join('; ')}).`;
