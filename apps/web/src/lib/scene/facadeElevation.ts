@@ -292,14 +292,11 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
 }
 
 /** kleines Bild einer Ansicht ohne Koten und Maßstab (Varianten in der einfachen Ansicht, Dok. 76 §21), eingepasst in w × h */
-export function elevationThumb(v: ElevationView, w: number, h: number, crop = false): string {
-  // crop: Maßstab nach der Höhe, Ausschnitt vom linken Ende (Ecke) – Material und Fenster bleiben bei langen Gebäuden lesbar
-  const kh = (h - 6) / Math.max(1, v.parapetTop);
-  const k = crop ? kh : Math.min((w - 6) / Math.max(1, v.x1 - v.x0), kh);
+export function elevationThumb(v: ElevationView, w: number, h: number): string {
+  const k = Math.min((w - 6) / Math.max(1, v.x1 - v.x0), (h - 6) / Math.max(1, v.parapetTop));
   const ground = h - 3;
   const mid = (v.x0 + v.x1) / 2;
-  const fits = (v.x1 - v.x0) * k <= w - 6;
-  const px = (x: number) => (crop && !fits ? 3 + (x - v.x0) * k : w / 2 + (x - mid) * k);
+  const px = (x: number) => w / 2 + (x - mid) * k;
   const pz = (z: number) => ground - z * k;
   const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" aria-hidden="true">`];
   for (const p of v.prims) {

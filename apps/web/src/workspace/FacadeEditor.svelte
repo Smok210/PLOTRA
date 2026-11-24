@@ -15,7 +15,6 @@
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { facadeReportOf } from '../lib/workspace/facadeReport';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
-  import { elevationThumb } from '../lib/scene/facadeElevation';
   import { sampleThumb } from '../lib/scene/styleSample';
   import { designOfStyle, siteFacts, siteNote, suggestStyles } from '../lib/workspace/facadeSuggest';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
@@ -89,28 +88,9 @@
     const ln = detailedPlans.law?.landName;
     return t(n.key, n.params) + (ln ? ` · ${ln}` : '');
   });
-  /**
-   * Stilbilder (Dok. 76 §23): das gewählte Gebäude im jeweiligen Stil als Ausschnitt seiner Hauptansicht. Erst bei Bedarf
-   * berechnet und je Gebäude, Grundriss und Schalterstand zwischengespeichert, damit das Raster beim Bearbeiten nicht neu rechnet.
-   */
-  const thumbBase = $derived.by(() => {
-    if (!building || mode !== 'simple') return null;
-    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
-    return { building, plans: building.detailing.type === 'detailed' ? effectivePlans(building) : [], context: fctx?.context, keep, cache: new Map<string, string>() };
-  });
-  function thumbOf(id: string): string {
-    const tb = thumbBase;
-    if (!tb) return '';
-    const hit = tb.cache.get(id);
-    if (hit !== undefined) return hit;
-    const d = designOfStyle(id, tb.keep as FacadeDesign);
-    const fr = facadeReportOf({ ...tb.building, properties: { ...tb.building.properties, facadeDesign: d } } as BuildingObject, tb.plans, daylightLawOf(null), tb.context);
-    const v = fr?.views[0];
-    // ohne Öffnungen (Grundrisse noch nicht geladen) sagt die Ansicht wenig über den Stil: dann das Musterhaus
-    const svg = v && fr!.rec.openings.length ? elevationThumb(v, 150, 96, true) : sampleThumb(d);
-    tb.cache.set(id, svg);
-    return svg;
-  }
+  /** Stilbilder (Dok. 76 §23): Musterhaus im jeweiligen Stil, mit den Schaltern des Gebäudes (Ecken, Eingänge, Sonnenschutz) */
+  const keepFlags = $derived(Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : []))) as FacadeDesign);
+  const thumbOf = (id: string) => sampleThumb(designOfStyle(id, keepFlags));
   const suggested = $derived(suggestions.map((s) => s.id));
   /** Fassade des gewählten Gebäudes mit der Belichtungsprüfung des Landes */
   const insight = $derived.by(() => {
