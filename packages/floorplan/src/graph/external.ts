@@ -28,7 +28,7 @@ import { certify, certifyInstances, defaultExpandOptions } from './certify';
 import { type GedOptions, nearestByGed, type TypedGraph } from './ged';
 import { type UnitGraphJson, parseUnitGraph, unitGraphToInstance } from './io';
 import { templateFor } from './templates';
-import { applyVariant } from './variants';
+import { variantTemplate } from './variants';
 
 export const CERT_VERDICT_SCHEMA = 'bkgh-cert-verdict/1' as const;
 
@@ -122,7 +122,7 @@ export function makeExternalCertifier(rules: RulesJson, P: ProfileView, options:
     const k = `${tpl.key}/${id}`;
     let vt = variantTpl.get(k);
     if (!vt) {
-      vt = applyVariant(tpl, id);
+      vt = variantTemplate(tpl, id);
       variantTpl.set(k, vt);
     }
     return vt;

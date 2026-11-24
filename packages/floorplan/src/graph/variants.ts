@@ -101,17 +101,22 @@ function applyPatch(tpl: UnitTemplate, path: string, patch: TemplateVariant['pat
 export function expandWithVariants(tpl: UnitTemplate, opts: ExpandOptions, P: ProfileView): GraphInstance[] {
   const base = expandTemplate(tpl, opts, P);
   const ids = variantIds(tpl, opts.templateVariants);
-  if (!ids.length) return base;
+  // Zimmer an der Wohnküche: immer zugelassen, für jede Typologie und unabhängig von der Option „Vorlagenvarianten“
+  // (Nutzer 24.11.2026 – Wohnküche als Durchgangsraum vor einer Wohnküche über 50 m²)
+  const az = arbeitszimmerVariant(tpl);
+  if (!ids.length && !az) return base;
   const seen = new Set(base.map((g) => g.wlHash));
   const extra: GraphInstance[] = [];
-  const az = arbeitszimmerVariant(tpl);
-  const code = CODE_VARIANTS.filter((c) => c.template === tpl.key);
+  const code = ids.length ? CODE_VARIANTS.filter((c) => c.template === tpl.key) : [];
   for (const id of [...ids, ...(az ? [ARBEITSZIMMER_ID] : []), ...code.map((c) => c.id)]) {
     const cv = code.find((c) => c.id === id);
     const v = id === ARBEITSZIMMER_ID ? ARBEITSZIMMER : cv ? cv.variant : (tpl.variants as Record<string, TemplateVariant>)[id] as TemplateVariant;
     const eff = id === ARBEITSZIMMER_ID ? (az as UnitTemplate) : cv ? applyPatch(tpl, `code.${id}`, cv.variant.patch) : applyVariant(tpl, id);
     for (const g of expandTemplate(eff, opts, P)) {
       if (seen.has(g.wlHash)) continue;
+      // Zimmer an der Wohnküche: nur Instanzen, in denen das Zimmer wirklich am Essbereich liegt (sonst Basisgraphen mit
+      // verschmolzenem Essen/Wohnen ohne Bezug zur Variante)
+      if (id === ARBEITSZIMMER_ID && !azAtDay(g, tpl)) continue;
       seen.add(g.wlHash);
       extra.push({
         ...g,
@@ -121,6 +126,30 @@ export function expandWithVariants(tpl: UnitTemplate, opts: ExpandOptions, P: Pr
     }
   }
   return [...base, ...extra];
+}
+
+/** true when the Zimmer of the 'arbeitszimmer' variant (highest ZIMMER id) opens to the node holding the Essbereich */
+function azAtDay(g: GraphInstance, tpl: UnitTemplate): boolean {
+  const ag = tpl.accessGraph;
+  const essen = ag.nodes.find((n) => n.type === 'ESSEN')?.id;
+  const last = ag.nodes.filter((n) => n.type === 'ZIMMER').map((n) => n.id).sort(cmpStr).slice(-1)[0];
+  if (!essen || !last) return false;
+  const day = g.nodes.find((n) => n.members.includes(essen))?.id;
+  return g.accessEdges.some((e) => (e.a === last && e.b === day) || (e.b === last && e.a === day));
+}
+
+/**
+ * Effective template of variant `id`: rules.json variants, the code-level variant 'arbeitszimmer' and CODE_VARIANTS
+ * (the external certifier binds instances of all three).
+ */
+export function variantTemplate(tpl: UnitTemplate, id: string): UnitTemplate {
+  if (id === ARBEITSZIMMER_ID) {
+    const az = arbeitszimmerVariant(tpl);
+    if (!az) throw new RulesSchemaError(`unitTemplates.${tpl.key}.variants.${id}`, 'Vorlagenvariante fehlt');
+    return az;
+  }
+  const cv = CODE_VARIANTS.find((c) => c.template === tpl.key && c.id === id);
+  return cv ? applyPatch(tpl, `code.${id}`, cv.variant.patch) : applyVariant(tpl, id);
 }
 
 /** Code-level template variant (Nutzer 05.11.2026), not in rules.json (a change there forces a re-ingest). */
@@ -150,6 +179,10 @@ export function arbeitszimmerVariant(tpl: UnitTemplate): UnitTemplate | null {
   const e = out.accessGraph.edges[i] as TemplateEdge;
   out.accessGraph.edges[i] = { ...e, a: [...e.a.split('|').filter((x) => x !== essen.id), essen.id].join('|') };
   out.accessGraph.wohnflur = true;
+  // das Zimmer liegt an einer Wohnküche: Essen darf mit Wohnen verschmelzen (5 Zi hat sonst nur getrennte Tagräume)
+  const en = out.accessGraph.nodes.find((n) => n.id === essen.id)!;
+  const wohnen = out.accessGraph.nodes.find((n) => n.type === 'WOHNEN');
+  if (!en.mayMergeWith && !en.inside && wohnen && !out.accessGraph.nodes.some((n) => n.mayMergeWith === essen.id && n.id === wohnen.id)) en.mayMergeWith = wohnen.id;
   return out;
 }
 

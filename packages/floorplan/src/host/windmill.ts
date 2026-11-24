@@ -49,6 +49,8 @@ export interface FanArmSpec {
   storage?: boolean;
   /** Plattenfläche als Anteil der echten Wohnung (Standard PLATE_AREA_F[0]) */
   plateAreaF?: number;
+  /** Ring (Nutzer 24.11.2026): größte Wohnküche nach dem Setzen, m² – größer gilt der Grundriss in diesem Versuch als nicht passend */
+  livingMaxM2?: number;
   /** Ring (Dok. 69 §23): rechte Seite ohne Fenster; Kanten ohne Fassade (Weltkoordinaten); Aufzug als Aussparung [0, w] × [0, d] */
   partyRight?: true;
   innerEdges?: [PtM, PtM][];
@@ -279,6 +281,9 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
     // Aufzugsaussparung (Dok. 69 §23): die Platte verliert sie zusätzlich zur Wohnungsfläche (der Streifen dahinter gehört zur Halle)
     const ln = a.liftNotch;
     const lost = ln?.x !== undefined ? ln.w * ln.d : 0;
+    // Aufzugswohnung: die Aussparung kostet Tiefe – die Platte bleibt RING_MIN_DEPTH tief (sonst kein Bad hinter dem Querband,
+    // Fünfeck 800 mit breiteren Eckzonen, 24.11.2026)
+    if (lost > 0) w = Math.min(w, Math.max(innerLen, (polyAreaM(local) * f0 + lost) / RING_MIN_DEPTH));
     return { X: fl(w), Y: fl((polyAreaM(local) * f0 + lost) / w), x0: 0, y0: 0 };
   }
   const { R, T, maxX, maxY } = edges(local);
@@ -616,6 +621,10 @@ const RING_ZONE = 6.25;
 const RING_FLAT_KNOT_DEG = 25;
 /** Türstück am Treppenhaus der Ring-Wohnung (schmaler als ENTRY: der Stich dahinter bleibt 1,375 m breit), m */
 const RING_ENTRY = 1.125;
+/** Eckzone: Breite als Anteil der Plattenlänge an der Ecke (je Seite), mindestens RING_KNOT_ZONE */
+const RING_ZONE_PLATE_F = 0.2;
+/** größte Wohnküche einer Ring-Wohnung im Versuch mit einem Zimmer mehr (Nutzer 24.11.2026), m² */
+const RING_LIVING_MAX = 50;
 /** Tiefe des starren hinteren Bands im Ring (Bad, WC, Diele), m */
 const RING_BACK_BAND = 3.5;
 /** Tiefe des starren vorderen Bands (Zimmer an der Fassade), m */
@@ -659,7 +668,7 @@ function ringWallCols(v0: Record<string, unknown>, toA: (q: P) => P, Y: number):
 }
 /** Eckzone im Raum: Abstand zu dessen Wänden, m; größte Verschiebung gegenüber der gleichmäßigen Teilung, m */
 const RING_ZONE_ROOM_MARGIN = 0.4;
-const RING_ZONE_SHIFT = 2.5;
+const RING_ZONE_SHIFT = 3.5;
 /** größte Tiefe des starren vorderen Bands, m */
 const RING_FRONT_MAX = 6.5;
 
@@ -703,7 +712,7 @@ function ringFacadeZones(c: { inner: P[]; facade: P[]; facadeLen: number }, dEff
       // flache Knicke (Ellipse, Freiform) sind keine Ecken: dort glättet die Fassadennormale
       if ((th * 180) / Math.PI < RING_FLAT_KNOT_DEG) continue;
       const m = dEff * Math.tan(th / 2);
-      zones.push({ a: Math.max(0, acc - m), b: Math.min(F, acc + m), w: RING_KNOT_ZONE });
+      zones.push({ a: Math.max(0, acc - m), b: Math.min(F, acc + m), w: Math.max(RING_KNOT_ZONE, RING_ZONE_PLATE_F * 2 * Math.min(m, acc, F - acc)) });
     }
   }
   if (s1 > 0.3) zones.push({ a: F - s1, b: F, w: RING_PARTY_TURN });
@@ -876,16 +885,26 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
       if (wallCols && z.a > 0 && z.b < F) {
         const cols = [0, ...wallCols.filter((x) => x > 0.2 && x < X - 0.2).sort((p, q) => p - q), X];
         const lo = xs[xs.length - 1]! + 0.3;
-        const hi = X - restW(zi) - z.w - 0.3;
-        let best: { x: number; d: number } | null = null;
+        // die Zone darf schmaler werden, damit sie ganz in einem Raum liegt (sonst läuft dessen Wand schräg in die Ecke); bevorzugt der
+        // breiteste Raum in der Nähe (meist die Wohnküche)
+        let best: { x: number; d: number; w: number; score: number } | null = null;
         for (let k = 0; k + 1 < cols.length; k++) {
+          const usable = cols[k + 1]! - cols[k]! - 2 * RING_ZONE_ROOM_MARGIN;
+          const w = Math.min(z.w, usable);
+          if (w < RING_KNOT_ZONE - 1e-9) continue;
+          const hi = X - restW(zi) - w - 0.3;
           const l = Math.max(lo, cols[k]! + RING_ZONE_ROOM_MARGIN);
-          const r = Math.min(hi, cols[k + 1]! - RING_ZONE_ROOM_MARGIN - z.w);
+          const r = Math.min(hi, cols[k + 1]! - RING_ZONE_ROOM_MARGIN - w);
           if (r < l) continue;
           const x = Math.max(l, Math.min(r, x0));
-          if (!best || Math.abs(x - x0) < best.d) best = { x, d: Math.abs(x - x0) };
+          const d = Math.abs(x - x0);
+          const score = d - 1.5 * w;
+          if (d <= RING_ZONE_SHIFT && (!best || score < best.score)) best = { x, d, w, score };
         }
-        if (best && best.d <= RING_ZONE_SHIFT) x0 = best.x;
+        if (best) {
+          x0 = best.x;
+          z.w = best.w;
+        }
       }
       if (z.a > ss[ss.length - 1]! + 1e-9) { xs.push(x0); ss.push(z.a); }
       xs.push(xs[xs.length - 1]! + z.w);
@@ -1137,6 +1156,21 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     if (a.ring && light) recheckWindows(out, light);
     return { before: v0, after: out };
   });
+  // Ring: Wohnküche über der Grenze dieses Versuchs – die Kette versucht weiter (ohne Grenze)
+  if (a.livingMaxM2 !== undefined && pairs.length) {
+    const max = a.livingMaxM2;
+    const kept = pairs.filter(({ after }) =>
+      ((after.units as { rooms?: { type?: string; label?: string; polygon: P[] }[] }[] | undefined) ?? []).every((u) =>
+        (u.rooms ?? []).every((r) => !(r.type === 'WOHNKUECHE' || r.type === 'WOHNEN' || /^Wohn/.test(r.label ?? '')) || polyAreaM(r.polygon) <= max),
+      ),
+    );
+    if (!kept.length) {
+      const d0 = dto as unknown as Record<string, unknown>;
+      const big = pairs.map(({ after }) => Math.max(0, ...((after.units as { rooms?: { type?: string; label?: string; polygon: P[] }[] }[] | undefined) ?? []).flatMap((u) => (u.rooms ?? []).filter((r) => r.type === 'WOHNKUECHE' || r.type === 'WOHNEN' || /^Wohn/.test(r.label ?? '')).map((r) => polyAreaM(r.polygon)))));
+      return { ...d0, variants: [], notice_de: `Wohnung der Windmühle: Wohnküche ${Math.round(Math.min(...big))} m² über ${max} m² – nächster Versuch` } as T;
+    }
+    return checked(withVariants(dto, kept.map((x) => x.after)), kept, check, 'Wohnung der Windmühle');
+  }
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
 }
 
@@ -2258,7 +2292,13 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
     // Kreuzteilung: mehrere Türlagen (arm.entries), je mit großer und kleiner Platte, danach ein Typ kleiner; zuletzt mit HWR
     const doors = arm.corner && arm.entries?.length ? arm.entries : [null];
     const typesTry = [u.unitType, ...(k > 0 ? [TYPES[k - 1]!] : [])];
+    // Ring (Nutzer 24.11.2026): zuerst ein Zimmer mehr mit der Wohnküche höchstens RING_LIVING_MAX (das zusätzliche Zimmer darf
+    // von der Wohnküche aus betreten werden), danach die Kette ohne Grenze
+    const ringTries: Partial<FanArmSpec>[] = arm.ring && k >= 0 && k + 1 < TYPES.length
+      ? PLATE_AREA_F.map((f) => ({ unitType: TYPES[k + 1]!, plateAreaF: f, livingMaxM2: RING_LIVING_MAX }))
+      : [];
     const tries: Partial<FanArmSpec>[] = [
+      ...ringTries,
       // Kreuzteilung: zuerst die Eck-Platte (Wohnraum über der Polygonecke), dann die große Platte; sonst große, dann kleine Platte
       ...typesTry.flatMap((t) => doors.flatMap((d) => (arm.corner ? [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }] : PLATE_AREA_F.map((f) => ({ plateAreaF: f }))).map((pl) => ({ unitType: t, ...pl, ...(d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {}) })))),
       { unitType: k > 0 ? TYPES[k - 1]! : u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },

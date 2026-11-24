@@ -777,6 +777,8 @@ function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: numbe
       dayAdj.set(e.b, [...(dayAdj.get(e.b) ?? []), e.a]);
       continue;
     }
+    // Zimmer an der Wohnküche (Variante 'arbeitszimmer', Nutzer 24.11.2026): Tür vom Tagraum in einen Schlafraum
+    if (e.kind === 'door' && ((A.day && B.night) || (A.night && B.day))) continue;
     return null;
   }
   // day chain: path through the open edges, living room at one end (preferably last)
@@ -2149,13 +2151,15 @@ function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; 
 const BE_FRONT = [4000, 4500, 5000, 5500, 6000] as const;
 const BE_CORR = 1375;
 const BE_CORR_FL = [1375, 1625, 1875] as const;
-const BE_STUB = [1375, 1500] as const;
+const BE_STUB = [1375, 1500, 1625, 1750] as const;
 const BE_BATH_D = [2250, 2500] as const;
 const BE_BATH_W = [1875, 2250] as const;
 /** WC neben dem Bad (Achsmaß: lichte Breite 1,20 m + Wände), mm */
 const BE_WC_W = [1375, 1500] as const;
 /** Reichweite der hinteren Räume ab der Wohnungstür bzw. dem Plattenende an der Tür (Tür 0,3 + Stich 1,375 + Bad 1,875 + WC 1,375), mm */
 const BE_REACH = 5000;
+/** Breiten des Zimmers an der Wohnküche (jenseits der Wohnküche an der Plattenkante), mm */
+const BE_SEP_W = [2625, 2875, 3125, 3375, 3625] as const;
 
 function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
@@ -2167,7 +2171,11 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const living = it.dayChain[it.dayChain.length - 1];
   // 4/5 Zi mit Flur (Dok. 69 §23): der Flur ist das Querband vor den Zimmern, die Diele der Stich zur Tür
   const fTag = it.hasFl ? it.rooms.find((r) => r.type === 'FLUR')?.tag : undefined;
-  if (!dTag || !bTag || !living || (it.hasFl && !fTag) || it.dayChain.length !== 1 || it.night.length < 1 || it.night.length > 3 || extra.length > 1) return [];
+  // Zimmer an der Wohnküche (Variante 'arbeitszimmer', Nutzer 24.11.2026): es liegt jenseits der Wohnküche an der Plattenkante und
+  // wird von ihr aus betreten; der Block am Flur behält höchstens drei Schlafräume
+  const sepTag = it.night.find((t) => it.intents.some((i) => i.kind !== 'open' && ((i.a === t && i.b === living) || (i.b === t && i.a === living))));
+  const block = sepTag ? it.night.filter((t) => t !== sepTag) : it.night;
+  if (!dTag || !bTag || !living || (it.hasFl && !fTag) || it.dayChain.length !== 1 || block.length < 1 || block.length > 3 || extra.length > 1) return [];
   const { W, D } = wf;
   const sx = (v: number) => snapTo(v, wf.px);
   const sy = (v: number) => snapTo(v, wf.py);
@@ -2175,20 +2183,22 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const seen = new Set<string>();
   // Breiten der Schlafräume: kartesisch über ECK_NIGHT_A (höchstens 3 Räume)
   let widths: number[][] = [[]];
-  for (let i = 0; i < it.night.length; i++) widths = widths.flatMap((ws) => ECK_NIGHT_A.map((w) => [...ws, w]));
+  for (let i = 0; i < block.length; i++) widths = widths.flatMap((ws) => ECK_NIGHT_A.map((w) => [...ws, w]));
   // mit Flur: das Querband braucht an der Wohnküche Platz für die Tür Flur → Wohnküche
   for (const yN0 of BE_FRONT) for (const corr of fTag ? BE_CORR_FL : [BE_CORR]) {
     const yN = sy(yN0);
     const yC = sy(yN + corr);
     if (D - yC < 2000) continue;
     for (const ws of widths) {
-      for (const livingLeft of [false, true]) {
-        // Schlafräume als Block: rechts bzw. links der Wohnküche
+      for (const sepW0 of sepTag ? BE_SEP_W : [0]) for (const livingLeft of [false, true]) {
+        // Schlafräume als Block: rechts bzw. links der Wohnküche; das Zimmer an der Wohnküche an der anderen Plattenkante
         const xL = sx(ws.reduce((t, w) => t + w, 0));
-        if (W - xL < 3000) continue;
+        const sepW = sx(sepW0);
+        if (W - xL - sepW < 3000) continue;
         const nx0 = livingLeft ? W - xL : 0;
         const nx1 = livingLeft ? W : xL;
-        const lx: [number, number] = livingLeft ? [0, nx0] : [nx1, W];
+        const sepX: [number, number] | null = sepTag ? (livingLeft ? [0, sepW] : [W - sepW, W]) : null;
+        const lx: [number, number] = livingLeft ? [sepX ? sepX[1] : 0, nx0] : [nx1, sepX ? sepX[0] : W];
         // Stich zur Tür: muss die Tür decken und im Bereich der Schlafräume liegen
         const e = wf.entry;
         for (const stub of BE_STUB) {
@@ -2229,13 +2239,17 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
               const els: { tag: string; x: [number, number]; y: [number, number] }[] = [];
               let x = nx0;
               const order = livingLeft ? [...ws].reverse() : ws;
-              const tags = livingLeft ? [...it.night].reverse() : it.night;
+              const tags = livingLeft ? [...block].reverse() : block;
               for (let i = 0; i < order.length; i++) {
                 const x1 = i === order.length - 1 ? nx1 : sx(x + order[i]!);
                 els.push({ tag: tags[i]!, x: [x, x1], y: [0, yN] });
                 x = x1;
               }
               els.push({ tag: living, x: lx, y: [0, D] });
+              if (sepX && sepTag) {
+                els.push({ tag: sepTag, x: sepX, y: [0, yN] });
+                els.push({ tag: living, x: sepX, y: [yN, D] });
+              }
               els.push({ tag: fTag ?? dTag, x: [nx0, nx1], y: [yN, yC] });
               els.push({ tag: dTag, x: [xs0, xs1], y: [yC, D] });
               // Bad an der Diele; dahinter (wenn tiefer als das Bad) der Abstellraum bzw. die Diele

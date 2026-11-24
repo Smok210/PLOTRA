@@ -53,12 +53,17 @@ describe('rules.json template variants (RFC 013)', () => {
     }
   });
 
-  it("'aus' (and absent) leaves the instances unchanged", () => {
+  it("'aus' (and absent) adds only 'Zimmer an der Wohnküche' (always allowed, Nutzer 24.11.2026); base instances stay a prefix", () => {
     for (const t of UNIT_TYPE_KEYS) {
       const tpl = templateFor(rules, t);
-      const ref = JSON.stringify(expandTemplate(tpl, opts(t), P));
-      expect(JSON.stringify(expandWithVariants(tpl, opts(t), P))).toBe(ref);
-      expect(JSON.stringify(expandWithVariants(tpl, opts(t, { templateVariants: 'aus' }), P))).toBe(ref);
+      const base = expandTemplate(tpl, opts(t), P);
+      for (const o of [opts(t), opts(t, { templateVariants: 'aus' })]) {
+        const all = expandWithVariants(tpl, o, P);
+        expect(JSON.stringify(all.slice(0, base.length))).toBe(JSON.stringify(base));
+        const extra = all.slice(base.length);
+        expect(extra.every((g) => g.variant?.id === ARBEITSZIMMER_ID), t).toBe(true);
+        expect(extra.length > 0, t).toBe(arbeitszimmerVariant(tpl) !== null);
+      }
     }
     const a = certifyInstances(rules, P, (t) => opts(t, { areaSurplus: 0 }));
     const b = certifyInstances(rules, P, (t) => opts(t, { areaSurplus: 0, templateVariants: 'aus' }));
@@ -189,7 +194,7 @@ describe('rules.json template variants (RFC 013)', () => {
     expect(on.instancesByType['3Zi'].length).toBeGreaterThan(off.instancesByType['3Zi'].length);
     // RFC 014: 4 Zi has 'vorlage' variants (kueche-an-diele, wohnflur), never a Sonderlösung under 'vorlagen'
     expect(on.instancesByType['4Zi'].some((i) => i.variant?.status === 'sonderloesung')).toBe(false);
-    expect(off.instancesByType['3Zi'].some((i) => i.variant)).toBe(false);
+    expect(off.instancesByType['3Zi'].some((i) => i.variant && i.variant.id !== ARBEITSZIMMER_ID)).toBe(false);
   });
 });
 
