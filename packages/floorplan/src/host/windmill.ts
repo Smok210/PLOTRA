@@ -52,7 +52,7 @@ export interface FanArmSpec {
   /** Ring (Dok. 69 §23): rechte Seite ohne Fenster; Kanten ohne Fassade (Weltkoordinaten); Aufzug als Aussparung [0, w] × [0, d] */
   partyRight?: true;
   innerEdges?: [PtM, PtM][];
-  liftNotch?: { w: number; d: number };
+  liftNotch?: { w: number; d: number; x?: number };
   /** Ring: Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten) – Ring-Abbildung statt Randabbildung */
   ring?: { inner: PtM[]; facade: PtM[] };
   /** Treppenhaus des Rings (nur am ersten Arm): Kante, Luftraum, Treppenlauf mit Stufen, Aufzug */
@@ -387,7 +387,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
   // Ring: Tür am linken Ende der Treppenhauskante (hinter der Aufzugsaussparung); so plante der Generator am ehesten (Messung 23.11.2026)
   // in der unverzerrten Zone am Türende (ringZone) im Maßstab 1
   const zsx = rsc ? (ringZone(a, X) > 0 ? 1 : rsc.sx) : 1;
-  const ringLo = rsc ? (a.liftNotch ? fl(a.liftNotch.w * zsx) : 0) + 0.3 : 0;
+  const ringLo = rsc ? (a.liftNotch && a.liftNotch.x === undefined ? fl(a.liftNotch.w * zsx) : 0) + 0.3 : 0;
   const [e0, e1] = rsc ? [ringLo, ringLo + RING_ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
   const clampT = (t: number, hi: number) => Math.max(0, Math.min(hi, t));
   const fixedCore: FixedCore = a.corner
@@ -466,6 +466,29 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
           // Ring (Dok. 69 §23): Aufzug als Aussparung am linken Türende – L-Feld wie die Kerbe der Kreuzteilung
           const w = fl(a.liftNotch.w * zsx);
           const d = fl(a.liftNotch.d * (rsc?.sy ?? 1));
+          if (a.liftNotch.x !== undefined && rsc) {
+            // Aufzug am Ende der geraden Treppenhauskante (hinter der Zone am Türende): Aussparung auf der Platte über die abgebildete Länge
+            const { innerLen } = ringLens(a);
+            const xa = ringZone(a, X);
+            const inv = (sv: number): number => (xa <= 0 ? (sv / innerLen) * X : sv <= xa ? sv : xa + (sv - xa) * ((X - xa) / Math.max(1e-6, innerLen - xa)));
+            const n0 = fl(inv(a.liftNotch.x));
+            const n1 = Math.min(X, Math.ceil(inv(a.liftNotch.x + a.liftNotch.w) / G - 1e-9) * G);
+            const atEnd = n1 >= X - 0.5;
+            return {
+              fields: [{
+                rect: planPolygon(atEnd
+                  ? [{ x: 0, y: 0 }, { x: n0, y: 0 }, { x: n0, y: d }, { x: X, y: d }, { x: X, y: Y }, { x: 0, y: Y }]
+                  : [{ x: 0, y: 0 }, { x: n0, y: 0 }, { x: n0, y: d }, { x: n1, y: d }, { x: n1, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }],
+                  atEnd ? [null, null, null, null, null, null] : [null, null, null, null, null, null, null, null], toPlan).outline,
+                rects: atEnd
+                  ? [rect({ x: 0, y: 0 }, { x: n0, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })]
+                  : [rect({ x: 0, y: 0 }, { x: n0, y: d }), rect({ x: n1, y: 0 }, { x: X, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })],
+                unitType: zi,
+                backEntry: ringReach(a, X),
+              }],
+              tolMm: 625,
+            };
+          }
           return {
             fields: [{
               rect: planPolygon([{ x: w, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: d }, { x: w, y: d }], [null, null, null, null, null, null], toPlan).outline,
@@ -558,7 +581,9 @@ function ringZone(a: FanArmSpec, X: number): number {
     const turn = (Math.acos(Math.max(-1, Math.min(1, (u.x * w.x + u.y * w.y) / ((Math.hypot(u.x, u.y) * Math.hypot(w.x, w.y)) || 1)))) * 180) / Math.PI;
     if (turn >= RING_FLAT_KNOT_DEG) break;
   }
-  return Math.max(0, fl(Math.min(c.innerLen - 0.5, straight, (a.liftNotch?.w ?? 0) + RING_ZONE)));
+  // Aufzug am Ende der geraden Kante: die Zone endet davor
+  const liftAt = a.liftNotch?.x;
+  return Math.max(0, fl(Math.min(c.innerLen - 0.5, straight, liftAt ?? Infinity, (liftAt === undefined ? a.liftNotch?.w ?? 0 : 0) + RING_ZONE)));
 }
 /** Reichweite der hinteren Räume für den Generator (AnchoredField.backEntry, m): die unverzerrte Zone, sonst Eingang hinten ohne Grenze */
 function ringReach(a: FanArmSpec, X: number): number | true {
@@ -920,6 +945,10 @@ function clipToArm(out: Record<string, unknown>, a: FanArmSpec): void {
     const dy = q.y - p.y;
     const l = Math.hypot(dx, dy);
     if (l < 1e-6) continue;
+    // Aussparung des Aufzugs am Ende der Treppenhauskante (Ring): nicht konvex – ihre Kanten schneiden nicht (dort plant die Platte nichts)
+    const ln = a.liftNotch;
+    const inNotch = (r: P) => ln?.x !== undefined && r.x >= ln.x - 1e-3 && r.x <= ln.x + ln.w + 1e-3 && r.y >= -1e-3 && r.y <= ln.d + 1e-3;
+    if (inNotch(p) && inNotch(q) && !(Math.abs(p.y) < 1e-3 && Math.abs(q.y) < 1e-3)) continue;
     // äußere Normale
     const n = ccw ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
     const party = innerEdge(a, p, q);

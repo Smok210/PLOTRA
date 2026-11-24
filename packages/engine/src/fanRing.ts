@@ -312,25 +312,28 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   const arm = ua.arm!;
   if (arm.coreLen >= need(ua)) {
     const at = (x: number, y: number): V => add(add(arm.origin, mul(arm.ex, x)), mul(arm.ey, y));
-    hall.lift = [at(0, 0), at(LIFT.w, 0), at(LIFT.w, LIFT.d), at(0, LIFT.d)];
-    // Aussparung im Umriss der Wohnung: die Ecke am Ursprung durch die drei Punkte der Aussparung ersetzen
+    // am Ende der geraden Treppenhauskante (Nutzer: im Ring): das Türende bleibt für Tür, Diele und Bad frei, neben dem Aufzug liegt das
+    // schmale Ende der Wohnküche (Sechseck 906: Aufzug am Türende ließ der Wohnung keinen Grundriss, 24.11.2026)
+    const xl = arm.coreLen - LIFT.w;
+    hall.lift = [at(xl, 0), at(arm.coreLen, 0), at(arm.coreLen, LIFT.d), at(xl, LIFT.d)];
     const ps = ua.polygon;
+    const n2 = ps.length;
     const j = ps.findIndex((q) => dist(q, arm.origin) < 1e-6);
-    if (j >= 0) {
-      const prev = ps[(j - 1 + ps.length) % ps.length]!;
-      const towardY = Math.abs((prev.x - arm.origin.x) * arm.ey.x + (prev.y - arm.origin.y) * arm.ey.y) > Math.abs((prev.x - arm.origin.x) * arm.ex.x + (prev.y - arm.origin.y) * arm.ex.y);
-      const seq = towardY ? [at(0, LIFT.d), at(LIFT.w, LIFT.d), at(LIFT.w, 0)] : [at(LIFT.w, 0), at(LIFT.w, LIFT.d), at(0, LIFT.d)];
-      const polygon = [...ps.slice(0, j), ...seq, ...ps.slice(j + 1)];
+    const k = ps.findIndex((q) => dist(q, at(arm.coreLen, 0)) < 1e-3);
+    const seq = [at(xl, 0), at(xl, LIFT.d), at(arm.coreLen, LIFT.d)];
+    let polygon: V[] | null = null;
+    if (j >= 0 && k >= 0 && (j + 1) % n2 === k) polygon = [...ps.slice(0, j + 1), ...seq, ...ps.slice(j + 1)];
+    else if (j >= 0 && k >= 0 && (k + 1) % n2 === j) polygon = [...ps.slice(0, k + 1), ...[...seq].reverse(), ...ps.slice(k + 1)];
+    if (polygon) {
       const gross = polygonArea(polygon);
-      const door = Math.min(1.5, arm.coreLen - LIFT.w - 0.6);
-      const mid = (LIFT.w + arm.coreLen) / 2;
+      const door = Math.min(1.5, xl - 0.6);
       // Wohnung mit Aufzug ab 4 Zi einen Typ kleiner: der Aufzug kostet Fläche und gerade Treppenhauskante (Messung Sechseck 906, 24.11.2026)
       const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
       const oi = ORDER.indexOf(ua.unitType);
       const unitType = oi >= 3 ? ORDER[oi - 1]! : ua.unitType;
       best.units[host] = {
         ...ua, unitType, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
-        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d }, entry: [Math.round((mid - door / 2) * 1000) / 1000, Math.round((mid + door / 2) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(0, LIFT.d), at(LIFT.w, LIFT.d)], [at(LIFT.w, 0), at(LIFT.w, LIFT.d)]] },
+        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d, x: Math.round(xl * 1000) / 1000 }, entry: [0.3, Math.round((0.3 + door) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(xl, 0), at(xl, LIFT.d)], [at(xl, LIFT.d), at(arm.coreLen, LIFT.d)]] },
       };
     }
   }

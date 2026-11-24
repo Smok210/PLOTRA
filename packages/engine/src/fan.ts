@@ -52,7 +52,8 @@ export interface FanUnit {
     partyRight?: true;
     innerEdges?: [V, V][];
     /** Aufzug im Ring (Dok. 69 §23, Nutzer 23.11.2026): Aussparung [0, w] × [0, d] im Armrahmen am linken Türende */
-    liftNotch?: { w: number; d: number };
+    /** Aussparung des Aufzugs: Breite, Tiefe, Lage längs der Kante (x; ohne: am Ursprung) */
+    liftNotch?: { w: number; d: number; x?: number };
     /** Ring (Dok. 69 §23): Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten), für die Ring-Abbildung */
     ring?: { inner: V[]; facade: V[] };
   };
