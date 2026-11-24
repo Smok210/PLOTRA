@@ -276,10 +276,9 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
       w = Math.min(w, Math.max(innerLen, straight));
     }
     // Tiefe mit dem Plattenanteil der Kette (0,95 / 0,85): flachere Platten plant der Generator mit einer Fassade leichter
-    // Aufzugsaussparung (Dok. 69 §23): die Platte verliert sie zusätzlich zur Wohnungsfläche – bei der Aussparung bis zum Plattenende
-    // (kaum Treppenhauskante hinter dem Aufzug) den ganzen Streifen ab dem Aufzug; sonst fehlten dem Grundriss bis zu 13 m² (Fünfeck 800)
+    // Aufzugsaussparung (Dok. 69 §23): die Platte verliert sie zusätzlich zur Wohnungsfläche (der Streifen dahinter gehört zur Halle)
     const ln = a.liftNotch;
-    const lost = ln?.x !== undefined ? (innerLen - (ln.x + ln.w) < RING_LIFT_TAIL ? Math.max(0, w - ln.x) : ln.w) * ln.d : 0;
+    const lost = ln?.x !== undefined ? ln.w * ln.d : 0;
     return { X: fl(w), Y: fl((polyAreaM(local) * f0 + lost) / w), x0: 0, y0: 0 };
   }
   const { R, T, maxX, maxY } = edges(local);
@@ -996,7 +995,11 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   // Knicke beider Ketten als Plattenspalten (Treppenhauskante über die Umkehrung der Zonenabbildung), dazu das Ende der Zone
   const sInv = (sv: number): number => (xa <= 0 ? (sv / (c.innerLen || 1)) * X : sv <= xa ? sv : xa + (sv - xa) * ((X - xa) / (c.innerLen - xa)));
   const cols = [...knotsOf(c.inner).map((t) => sInv(t * c.innerLen)), ...knotsOf(c.facade).map((t) => sF.inv(t * c.facadeLen)), ...(xa > 0 ? [xa] : []), ...zoneCols];
-  f.split = { rows: [], cols: [...new Set(cols.map((x) => Math.round(x * 1000) / 1000))] };
+  // Zeilen alle 0,5 m (Nutzer 24.11.2026: keine Löcher): hinter dem Zimmerstreifen knicken die Spalten zum Treppenhaus; ungeteilte lange
+  // Raumkanten schnitten sonst quer durch und falteten den Raum (abgefastes Rechteck: 2,4 m² Loch in der Wohnküche)
+  const rows: number[] = [];
+  for (let y = 0.5; y < Y - 0.05; y += 0.5) rows.push(Math.round(y * 1000) / 1000);
+  f.split = { rows, cols: [...new Set(cols.map((x) => Math.round(x * 1000) / 1000))] };
   return f;
 }
 
