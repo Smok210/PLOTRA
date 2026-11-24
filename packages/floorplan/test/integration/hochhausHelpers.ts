@@ -15,10 +15,10 @@ export function renderHH(name: string, v: any): void {
   writeFileSync(`${dir}${name}.svg`, toSvgString(buildDrawModel(v, { frame: 'plan', includeFurniture: true, includeGraphs: false, includeAxisGrid: false, labels: true } as any), { pxPerM: 40 }));
 }
 
-export const hhBuilding = (len: number, depth: number, floors: number) => {
+export const hhBuilding = (len: number, depth: number, floors: number, mittelgang = true) => {
   const b: any = {
     id: 'hh', type: 'building',
-    footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: depth, alignment: 'center', mittelgang: [true] },
+    footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: depth, alignment: 'center', ...(mittelgang ? { mittelgang: [true] } : {}) },
     detailing: { type: 'basic', floors: Array.from({ length: floors }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
     transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
     targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: {},

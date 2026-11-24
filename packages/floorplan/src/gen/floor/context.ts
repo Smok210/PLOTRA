@@ -155,8 +155,11 @@ function coreNeighbours(c: CorePlacement): Neighbour[] {
   const lift = c.baustein.lift ? applyD4Rect(c.transform, c.baustein.lift) : null;
   const out: Neighbour[] = [{ rect: stair, kind: 'CORE_STAIR', acousticWeight: 1.5 }];
   if (lift) out.push({ rect: lift, kind: 'CORE_LIFT', acousticWeight: 2.0 });
+  // Dok. 81 Phase D: zweiter Aufzug des Hochhauskerns ebenfalls als Aufzug (Schlafraum nicht an einen Aufzugsschacht)
+  const lift2 = c.baustein.hochhaus ? applyD4Rect(c.transform, c.baustein.hochhaus.lift2) : null;
+  if (lift2) out.push({ rect: lift2, kind: 'CORE_LIFT', acousticWeight: 2.0 });
   // remaining core walls (core minus landing, stair, lift) count as stair core
-  for (const r of subtractRects(c.rect, [c.landing, ...(c.landingExt ? [c.landingExt] : []), stair, ...(lift ? [lift] : [])])) out.push({ rect: r, kind: 'CORE_STAIR', acousticWeight: 1.5 });
+  for (const r of subtractRects(c.rect, [c.landing, ...(c.landingExt ? [c.landingExt] : []), stair, ...(lift ? [lift] : []), ...(lift2 ? [lift2] : [])])) out.push({ rect: r, kind: 'CORE_STAIR', acousticWeight: 1.5 });
   return out;
 }
 

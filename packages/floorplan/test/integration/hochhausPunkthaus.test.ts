@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { generateOnParcel } from '@plotra/engine';
 import { blockToGenInputs, blocksOfBuilding, generate, newCaches, resetDeriveMemo, resultToDTO } from '@/host';
-import { renderHH } from './hochhausHelpers';
+import { hhBuilding, renderHH } from './hochhausHelpers';
 
 const zone = (h: number) => ({
   id: 'zone-hh', type: 'zone',
@@ -49,4 +49,18 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       for (const id of ['HH-VORRAUM', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG']) expect(all.filter((f) => f.ruleId === id).every((f) => f.status === 'pass'), id).toBe(true);
     }, 900_000);
   }
+
+  // Dok. 81 Phase C: gezeichneter Rechteckturm (ohne „Generieren“) – ein Abschnitt, Punkthaus mit Hochhauskern, zehn Wohnungen
+  it('gezeichneter Turm 32 × 22 m, 12 Geschosse: Punkthaus-Hochhaus, alle Felder planbar', () => {
+    const blocks = hhBuilding(32, 22, 12, false);
+    expect(blocks.length).toBe(1);
+    const bl = blocks[0]!;
+    expect(bl.teilung?.access).toBe('flur');
+    const g: any = blockToGenInputs({ centerline: bl.centerline, width: 22, numberOfFloors: 12, firstFloorHeight: 3, floorHeight: 3, teilung: bl.teilung, partyEnds: { start: false, end: false } } as never, { state: 'SN' as any, effort: 'normal' });
+    resetDeriveMemo();
+    const r = generate({ ...g.parts[0].input, pipeline: 'v2' }, { caches: newCaches() });
+    const conform = r.variants.filter((v) => v.report.hard.length === 0);
+    expect(conform.length, r.rejections.filter((x) => /^(FIELD|ANCHOR)/.test(x.ruleId)).map((x) => x.message_de).join(' ; ')).toBeGreaterThan(0);
+    expect(conform[0]!.floor.units.length).toBe(bl.teilung.fields.length);
+  }, 900_000);
 });

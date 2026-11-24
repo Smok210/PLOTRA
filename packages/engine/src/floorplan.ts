@@ -1950,8 +1950,14 @@ function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: num
  * Seitenstreifen verbindet.
  */
 /** Punkthaus-Hochhaus: Zielbreite einer Wohnung in den Bändern vor und hinter dem U (m) und Mindestlänge ihres Eingangs am U (m) */
-const HH_POINT_UNIT_W_M = 8;
+/** Zielfläche einer Bandwohnung (Feld, m²) und Größe, ab der ein Endfeld zwei Wohnungen trägt (m²) */
+const HH_POINT_UNIT_M2 = 58;
+const HH_POINT_END_SPLIT_M2 = 75;
 const HH_POINT_ENTRY_M = 1.5;
+/** Mindesttiefe der Endfelder neben dem Ring bzw. der Bänder vor und hinter ihm, Mindestbreite einer Bandwohnung (m) */
+const HH_POINT_MIN_DEPTH_M = 4.9;
+const HH_POINT_MIN_BAND_M = 5.5;
+const HH_POINT_MIN_UNIT_W_M = 5;
 
 function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
   // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
@@ -1970,25 +1976,41 @@ function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, f
   // Bänder vor und hinter dem Ring über die ganze Breite, je n Wohnungen (rund 8 m breit); jede berührt den Ring auf mindestens
   // HH_POINT_ENTRY_M; links und rechts des Rings je eine Wohnung
   const L = xb - xa;
-  let n = Math.max(2, Math.round(L / HH_POINT_UNIT_W_M));
-  const reach = (k: number): boolean => {
-    for (let i = 0; i < k; i++) {
-      const a = xa + (L * i) / k;
-      const b = xa + (L * (i + 1)) / k;
-      if (Math.min(b, u.x1) - Math.max(a, u.x0) < HH_POINT_ENTRY_M) return false;
-    }
-    return true;
+  // Mindestmaße (Dok. 81 Phase C, Turm-Matrix 24.11.2026): Endfelder neben dem Ring und Bänder vor/hinter ihm mindestens
+  // HH_POINT_MIN_DEPTH_M tief – flachere Felder tragen keine Wohnung (22 × 22 m: 4,4 m, 30 × 20 m: 5,0 m ohne Grundriss)
+  if (u.x0 - xa < HH_POINT_MIN_DEPTH_M - 1e-6 || xb - u.x1 < HH_POINT_MIN_DEPTH_M - 1e-6) return null;
+  if (u.y0 - y0 < HH_POINT_MIN_BAND_M - 1e-6 || y1 - u.y1 < HH_POINT_MIN_BAND_M - 1e-6) return null;
+  // Grenzen der Bandwohnungen: gleich breit, die äußeren rücken so weit nach innen, dass sie den Ring auf HH_POINT_ENTRY_M berühren
+  const cuts = (k: number): number[] | null => {
+    const b = Array.from({ length: k + 1 }, (_, i) => xa + (L * i) / k);
+    b[1] = Math.max(b[1]!, u.x0 + HH_POINT_ENTRY_M);
+    b[k - 1] = Math.min(b[k - 1]!, u.x1 - HH_POINT_ENTRY_M);
+    for (let i = 0; i < k; i++) if (b[i + 1]! - b[i]! < HH_POINT_MIN_UNIT_W_M - 1e-6) return null;
+    return b;
   };
-  while (n > 2 && !reach(n)) n--;
-  if (!reach(n)) return null;
+  // Zahl der Bandwohnungen nach Zielfläche (rund HH_POINT_UNIT_M2 je Wohnung, tiefere Bänder → mehr Wohnungen)
+  const bandD = Math.min(u.y0 - y0, y1 - u.y1);
+  let n = Math.max(2, Math.round((L * bandD) / HH_POINT_UNIT_M2));
+  while (n > 2 && !cuts(n)) n--;
+  const bs = cuts(n);
+  if (!bs) return null;
   const P = (ax: number, bx: number, ay: number, by: number): Piece[] => [{ strip: s, x0: ax, x1: bx, y0: ay, y1: by }];
   const tiles: Piece[][] = [];
-  for (let i = 0; i < n; i++) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, y0, u.y0));
+  for (let i = 0; i < n; i++) tiles.push(P(bs[i]!, bs[i + 1]!, y0, u.y0));
+  // Endfelder über HH_POINT_END_SPLIT_M2 in zwei Wohnungen teilen (beide am Seitenstreifen des Rings)
+  const endSplit = (xb - u.x1) * (u.y1 - u.y0) > HH_POINT_END_SPLIT_M2;
+  const um = (u.y0 + u.y1) / 2;
   const endTiles = [tiles.length];
-  tiles.push(P(u.x1, xb, u.y0, u.y1));
-  for (let i = n - 1; i >= 0; i--) tiles.push(P(xa + (L * i) / n, xa + (L * (i + 1)) / n, u.y1, y1));
+  if (endSplit) {
+    tiles.push(P(u.x1, xb, u.y0, um), P(u.x1, xb, um, u.y1));
+    endTiles.push(endTiles[0]! + 1);
+  } else tiles.push(P(u.x1, xb, u.y0, u.y1));
+  for (let i = n - 1; i >= 0; i--) tiles.push(P(bs[i]!, bs[i + 1]!, u.y1, y1));
   endTiles.push(tiles.length);
-  tiles.push(P(xa, u.x0, u.y0, u.y1));
+  if (endSplit) {
+    tiles.push(P(xa, u.x0, um, u.y1), P(xa, u.x0, u.y0, um));
+    endTiles.push(tiles.length - 1);
+  } else tiles.push(P(xa, u.x0, u.y0, u.y1));
   return {
     cores: [core],
     tiles,
@@ -2134,13 +2156,31 @@ function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
   return { ...r, meshDatas, lineDatas };
 }
 
+/** Typen der Felder eines gezeichneten Hochhaus-Punkthauses vor der Stufung nach Fläche (Mix der Familie AO4_a: 1 und 2 Schlafzimmer) */
+const HH_POINT_GENERIC_UNITS: UnitType[] = ['1-bed', '2-bed', '1-bed', '1-bed'];
+
+function hhGenericPoint(input: PlanBlockInput): PlanBlockInput | null {
+  if (input.typologyId !== GENERIC_ID && input.units.length) return null;
+  const floors = Math.max(0, Math.round(input.numberOfFloors));
+  const top = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
+  if (!(floors > 1 && top > HOCHHAUS_ABOVE_M + 1e-9) || input.centerline.length !== 2) return null;
+  const [a, b] = input.centerline as [V, V];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const w = input.widths?.[0] ?? input.width;
+  if (!isPointBlock(1, len, w, !!input.startGable, !!input.endGable)) return null;
+  return { ...input, typologyId: 'AO4_a', units: [...HH_POINT_GENERIC_UNITS] };
+}
+
 /** Dok. 78 G3: Mindestbreite der Nordwohnung am Giebel neben dem Hochhauskern im Mittelgang (m, Messung 24.11.2026) */
 const HH_MG_NORTH_GABLE_MIN_M = 8.8;
 
 /** Wandachse → Innenkante der Außenwand (m), wie coreDepth.ts AXIS_TO_INNER */
 const AXIS_TO_INNER_M = 0.15;
 
-function planBlockRect(input: PlanBlockInput): PlanBlockResult {
+function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
+  // Dok. 81 Phase C: ein gezeichneter Turm über 18,5 m Tiefe hat keine Familie (Generic, keine Teilung). Im Hochhaus wird er, wenn er
+  // ein Punkthaus ist, als Punkthaus mit Hochhauskern und Flurring geteilt (Wohnungstypen nach Fläche, Familie AO4_a)
+  const input = hhGenericPoint(input0) ?? input0;
   const { cfg } = input;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
   const zOff = input.zOffset ?? 0;
@@ -2260,7 +2300,18 @@ function planBlockRect(input: PlanBlockInput): PlanBlockResult {
   let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
   // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)
   // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026)
-  if (hhPoint) for (const i of hhPoint.endTiles) if (unitTypes[i]) unitTypes[i] = 'Studio';
+  if (hhPoint) {
+    // Typ nach Fläche (wie Mittelgang und Eckteilung): größere Felder bekommen größere Typen, Toleranz 7 %
+    const shr = shrinkTiles(hhPoint.tiles, cfg.unitSeparatingWallThickness, hhPoint.cores, cfg.shaftWallThickness);
+    unitTypes = upgradeByArea(unitTypes, shr, 0.95);
+    // flache Endfelder (unter 50 m²) bleiben 1 Zi; größere stuft die Fläche
+    const areaOf = (i: number): number => (shr[i] ?? []).reduce((a, q) => a + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    for (const i of hhPoint.endTiles) if (unitTypes[i] && areaOf(i) < 50) unitTypes[i] = 'Studio';
+    // Obergrenzen (Turm-Matrix 24.11.2026): Endfelder mit einer Fassade höchstens 2 Zi, Bandfelder höchstens 3 Zi – größere Typen
+    // fanden dort keinen Grundriss (3 Zi 7,4 × 9,4 m, 4 Zi 11,9 × 7,0 m)
+    const capT = (t: UnitType, max: UnitType): UnitType => (UNIT_SIZES[t].nominal > UNIT_SIZES[max].nominal ? max : t);
+    unitTypes = unitTypes.map((t, i) => capT(t, hhPoint.endTiles.includes(i) ? '1-bed' : '2-bed'));
+  }
   const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
