@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Dörravstånd vid öppen loftgång",
  "Width of the open gallery": "Bredd på öppen loftgång",
  "Apartments as fire cells": "Lägenheter som brandceller",
- "Parapet or projecting slab per storey": "Bröstning eller utkragande bjälklag per våning"
+ "Parapet or projecting slab per storey": "Bröstning eller utkragande bjälklag per våning",
+ "Non-combustible facade": "Obrännbar fasad",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Höghus: ytterväggar måste vara obrännbara – träfasader erbjuds inte.",
+ "not permitted on a high-rise": "inte tillåtet i ett höghus",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Höghus utan sprinkler: {n} av {total} öppningar har mindre än 1 m vägg till öppningen ovanför ({min} m) och ingen balkong över (brandceller, nr 8.1)."
 }

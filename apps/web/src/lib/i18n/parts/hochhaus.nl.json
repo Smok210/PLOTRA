@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Deurafstand aan de open galerij",
  "Width of the open gallery": "Breedte van de open galerij",
  "Apartments as fire cells": "Woningen als brandcompartimenten",
- "Parapet or projecting slab per storey": "Borstwering of uitkragende vloer per verdieping"
+ "Parapet or projecting slab per storey": "Borstwering of uitkragende vloer per verdieping",
+ "Non-combustible facade": "Onbrandbare gevel",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Hoogbouw: buitenwanden moeten onbrandbaar zijn – houten gevels worden niet aangeboden.",
+ "not permitted on a high-rise": "niet toegestaan bij hoogbouw",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Hoogbouw zonder sprinkler: {n} van {total} openingen hebben minder dan 1 m wand tot de opening erboven ({min} m) en geen balkon erboven (brandcellen, nr. 8.1)."
 }

@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Odległość drzwi przy otwartej galerii",
  "Width of the open gallery": "Szerokość otwartej galerii",
  "Apartments as fire cells": "Mieszkania jako strefy pożarowe",
- "Parapet or projecting slab per storey": "Balustrada pełna lub wysunięta płyta na kondygnacji"
+ "Parapet or projecting slab per storey": "Balustrada pełna lub wysunięta płyta na kondygnacji",
+ "Non-combustible facade": "Elewacja niepalna",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Budynek wysoki: ściany zewnętrzne muszą być niepalne – elewacje drewniane nie są dostępne.",
+ "not permitted on a high-rise": "niedozwolone w budynku wysokim",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Budynek wysoki bez tryskaczy: {n} z {total} otworów ma mniej niż 1 m ściany do otworu powyżej ({min} m) i brak balkonu nad nimi (strefy pożarowe, nr 8.1)."
 }

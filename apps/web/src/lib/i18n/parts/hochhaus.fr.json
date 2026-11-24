@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Distance des portes sur la coursive ouverte",
  "Width of the open gallery": "Largeur de la coursive ouverte",
  "Apartments as fire cells": "Logements en cellules coupe-feu",
- "Parapet or projecting slab per storey": "Allège ou dalle en saillie à chaque niveau"
+ "Parapet or projecting slab per storey": "Allège ou dalle en saillie à chaque niveau",
+ "Non-combustible facade": "Façade incombustible",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Immeuble de grande hauteur : les murs extérieurs doivent être incombustibles – les façades en bois ne sont pas proposées.",
+ "not permitted on a high-rise": "non autorisé pour un immeuble de grande hauteur",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Immeuble de grande hauteur sans sprinkler : {n} ouvertures sur {total} ont moins de 1 m de mur jusqu’à l’ouverture au-dessus ({min} m) et aucun balcon au-dessus (cellules coupe-feu, n° 8.1)."
 }

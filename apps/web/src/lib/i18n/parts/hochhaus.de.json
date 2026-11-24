@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Türabstand am offenen Gang",
  "Width of the open gallery": "Breite des offenen Gangs",
  "Apartments as fire cells": "Wohnungen als Brandzellen",
- "Parapet or projecting slab per storey": "Brüstung oder Kragplatte je Geschoss"
+ "Parapet or projecting slab per storey": "Brüstung oder Kragplatte je Geschoss",
+ "Non-combustible facade": "Nichtbrennbare Fassade",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Hochhaus: Außenwände müssen nichtbrennbar sein – Holzfassaden werden nicht angeboten.",
+ "not permitted on a high-rise": "im Hochhaus nicht zulässig",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Hochhaus ohne Sprinkler: {n} von {total} Öffnungen haben weniger als 1 m Wand bis zur Öffnung darüber ({min} m) und keinen Balkon darüber (Brandzellen, Nr. 8.1)."
 }

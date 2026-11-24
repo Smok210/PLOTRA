@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Distancia entre puertas en la galería abierta",
  "Width of the open gallery": "Anchura de la galería abierta",
  "Apartments as fire cells": "Viviendas como sectores de incendio",
- "Parapet or projecting slab per storey": "Antepecho o losa en voladizo por planta"
+ "Parapet or projecting slab per storey": "Antepecho o losa en voladizo por planta",
+ "Non-combustible facade": "Fachada no combustible",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Edificio de gran altura: los muros exteriores deben ser no combustibles; no se ofrecen fachadas de madera.",
+ "not permitted on a high-rise": "no permitido en un edificio de gran altura",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Edificio de gran altura sin rociadores: {n} de {total} huecos tienen menos de 1 m de muro hasta el hueco superior ({min} m) y ningún balcón encima (sectores de incendio, n.º 8.1)."
 }

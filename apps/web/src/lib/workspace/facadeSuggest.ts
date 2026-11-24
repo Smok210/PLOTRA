@@ -54,10 +54,12 @@ export function characterOf(f: SiteFacts): SiteCharacter {
   return 'mixed';
 }
 
+const TIMBER: ReadonlySet<string> = new Set(['timber', 'timber_grey']);
+
 export interface StyleSuggestion { id: string; score: number }
 
-/** drei Stile mit verschiedenen Wandmaterialien, bester zuerst */
-export function suggestStyles(f: SiteFacts): StyleSuggestion[] {
+/** drei Stile mit verschiedenen Wandmaterialien, bester zuerst; `highRise`: ohne Holzfassaden (Außenwände nichtbrennbar, Dok. 81) */
+export function suggestStyles(f: SiteFacts, highRise = false): StyleSuggestion[] {
   const sc: Record<string, number> = Object.fromEntries(FACADE_STYLES.map((s, i) => [s.id, -i * 0.01]));
   const add = (v: Record<string, number>) => { for (const [k, x] of Object.entries(v)) sc[k] = (sc[k] ?? 0) + x; };
   const l = f.land;
@@ -76,7 +78,7 @@ export function suggestStyles(f: SiteFacts): StyleSuggestion[] {
   const walls = new Set<string>();
   for (const [id, score] of Object.entries(sc).sort((a, b) => b[1] - a[1])) {
     const w = styleOf(id).wall;
-    if (walls.has(w)) continue;
+    if (walls.has(w) || (highRise && TIMBER.has(w))) continue;
     walls.add(w);
     out.push({ id, score });
     if (out.length === 3) break;

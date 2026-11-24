@@ -28,6 +28,8 @@
   import { objectLabel } from '../lib/workspace/factory';
   import { facadeStyleApi, type FacadeStyleEntry, type FacadeStyleLibrary } from '../lib/api/endpoints';
   import { tServer } from '../lib/i18n/index.svelte';
+  import { highRiseBuilding, highRiseLawOf } from '../lib/workspace/highRiseLaw';
+  import { TIMBER_STYLES, TIMBER_WALLS, parapetCheck } from '../lib/workspace/highRiseFacade';
 
   const ws = getWorkspace();
 
@@ -81,7 +83,17 @@
     const ring = transformPoints(fpPoly(building.footprint), building.transformation);
     return siteFacts(ring.length ? centroid(ring) : building.transformation.position, ws.contextSolids(), land);
   });
-  const suggestions = $derived(facts ? suggestStyles(facts) : []);
+  /** Hochhaus (Dok. 81 Phase E): keine Holzfassade; ohne Sprinkler (Weg A) Brüstung 1 m je Geschoss */
+  const highRise = $derived.by(() => {
+    if (!building) return null;
+    const ov = detailedPlans.overrides.state;
+    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : land);
+    const hr = highRiseBuilding(building, law);
+    if (!hr) return null;
+    const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
+    return { law, routeA: plans.some((p) => p.variant.hochhaus?.route === 'A') };
+  });
+  const suggestions = $derived(facts ? suggestStyles(facts, !!highRise) : []);
   const note = $derived.by(() => {
     if (!facts) return '';
     const n = siteNote(facts);
@@ -102,7 +114,8 @@
     const sw = fr.stats.sides.filter((x) => x.compass === 'S' || x.compass === 'SW' || x.compass === 'W');
     const fa = sw.reduce((a, x) => a + x.facade, 0), wa = sw.reduce((a, x) => a + x.windows, 0);
     const shops = fr.rec.openings.filter((o) => o.kind === 'shop').length;
-    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans, shops };
+    const parapet = highRise?.routeA ? parapetCheck(fr.rec, highRise.law.cellParapet) : null;
+    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans, shops, parapet };
   });
   const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
   const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);
@@ -592,7 +605,7 @@
         </select>
       {/if}
     {/if}
-    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
+    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} highRise={!!highRise} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
       marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
       onStreetView={() => (ws.streetViewOf = building!.id)}
       onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }} />
@@ -633,7 +646,7 @@
     <section class="row">
       <label><span>{t('Style')}</span>
         <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => pickStyle(e.currentTarget.value)}>
-          {#each FACADE_STYLES as s (s.id)}<option value={s.id}>{t(s.label)}</option>{/each}
+          {#each FACADE_STYLES as s (s.id)}<option value={s.id} disabled={!!highRise && TIMBER_STYLES.has(s.id) && design.style !== s.id}>{t(s.label)}</option>{/each}
           {#if lib.own.length}
             <optgroup label={t('My styles')}>
               {#each lib.own as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
@@ -655,7 +668,7 @@
         <span class="swsel"><i style:background={matOf(wallHere).color}></i>
           <select class="in" value={scope ? (design.scopes[scope]?.wall ?? '') : design.wall} disabled={ws.readOnly} onchange={(e) => setWall(e.currentTarget.value)}>
             {#if scope}<option value="">{t('Like the building')}</option>{/if}
-            {#each WALL_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
+            {#each WALL_MATS as m (m)}<option value={m} disabled={!!highRise && TIMBER_WALLS.has(m) && wallHere !== m}>{t(matOf(m).label)}</option>{/each}
           </select></span>
       </label>
       <label><span>{t('Roof')}</span>

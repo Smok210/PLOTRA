@@ -43,5 +43,9 @@
  "Door distance on the open gallery": "Distanza tra le porte sul ballatoio aperto",
  "Width of the open gallery": "Larghezza del ballatoio aperto",
  "Apartments as fire cells": "Alloggi come compartimenti antincendio",
- "Parapet or projecting slab per storey": "Parapetto o soletta a sbalzo a ogni piano"
+ "Parapet or projecting slab per storey": "Parapetto o soletta a sbalzo a ogni piano",
+ "Non-combustible facade": "Facciata incombustibile",
+ "High-rise: outer walls must be non-combustible – timber facades are not offered.": "Edificio alto: le pareti esterne devono essere incombustibili – le facciate in legno non sono proposte.",
+ "not permitted on a high-rise": "non ammesso in un edificio alto",
+ "High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).": "Edificio alto senza sprinkler: {n} aperture su {total} hanno meno di 1 m di parete fino all’apertura sovrastante ({min} m) e nessun balcone sopra (compartimenti, n. 8.1)."
 }

@@ -58,7 +58,8 @@
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
   import { highRiseBuilding, highRiseHeadline, highRiseLawOf, strictestTier, type HighRiseBuilding } from '../lib/workspace/highRiseLaw';
-  import { highRisePlanSummary } from '../lib/workspace/highRiseChecks';
+  import { highRisePlanSummary, withFacadeRows } from '../lib/workspace/highRiseChecks';
+  import { highRiseFacadeCheck } from '../lib/workspace/highRiseFacade';
   import BplanReportExtra from './BplanReportExtra.svelte';
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
@@ -210,7 +211,10 @@
     // Höhenvergleich: nur das höchste Gebäude (dessen Regelgeschoss und Geschosszahl stehen auf dem Blatt)
     const topId = highRiseList[0]!.id;
     const all = ws.objects.filter((o) => o.type === 'building' && ids.has(o.id)).flatMap((o) => detailedPlans.selected(o as BuildingObject).map((s) => ({ id: o.id, v: s.variant })));
-    return highRisePlanSummary(all.map((x) => x.v.hochhaus), all.filter((x) => x.id === topId).map((x) => x.v));
+    const sum = highRisePlanSummary(all.map((x) => x.v.hochhaus), all.filter((x) => x.id === topId).map((x) => x.v));
+    // Dok. 81 Phase E: Brüstung und nichtbrennbare Außenwand aus der gestalteten Fassade der Hochhäuser
+    const checks = facadeList.filter((fr) => ids.has(fr.building.id) && fr.withPlans).map((fr) => highRiseFacadeCheck(fr.rec, fr.design, highRiseLaw.cellParapet));
+    return sum ? withFacadeRows(sum, checks, highRiseLaw.cellParapet) : null;
   });
   const highRiseHead = $derived.by(() => {
     const tier = strictestTier(highRiseList.map((x) => x.hr.tier));

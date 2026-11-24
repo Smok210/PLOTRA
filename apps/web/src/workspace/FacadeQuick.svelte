@@ -7,6 +7,7 @@
     type FacadeDesign, type FacadeStyle, type Railing, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import { t } from '../lib/i18n/index.svelte';
+  import { TIMBER_STYLES, TIMBER_WALLS } from '../lib/workspace/highRiseFacade';
 
   let {
     design,
@@ -20,6 +21,7 @@
     noPlans = false,
     note = '',
     insight = null,
+    highRise = false,
     marks = false,
     onMarks,
     onStreetView,
@@ -42,7 +44,9 @@
     /** was der Vorschlag über den Ort weiß */
     note?: string;
     /** was die Fassade über den Entwurf sagt: Räume unter dem Mindestwert, Fensteranteil nach Süden und Westen */
-    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean; shops: number } | null;
+    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean; shops: number; parapet?: { short: number; pairs: number; min: number | null } | null } | null;
+    /** Hochhaus (Dok. 81 Phase E): Außenwände nichtbrennbar – Holzstile und Holzwände werden nicht angeboten */
+    highRise?: boolean;
     marks?: boolean;
     onMarks?: (v: boolean) => void;
     onStreetView?: () => void;
@@ -72,7 +76,7 @@
   }
   // Stile als Bilder (Dok. 76 §23): die Vorschläge zum Ort vorn, dann die Hauptstile; die übrigen auf Wunsch
   let more = $state(false);
-  const ordered = $derived([...suggested.map((id) => styleOf(id)), ...FACADE_STYLES.filter((x) => !suggested.includes(x.id))]);
+  const ordered = $derived([...suggested.map((id) => styleOf(id)), ...FACADE_STYLES.filter((x) => !suggested.includes(x.id))].filter((x) => !highRise || !TIMBER_STYLES.has(x.id) || x.id === design.style));
   const base = $derived(ordered.filter((x) => suggested.includes(x.id) || FACADE_STYLES.indexOf(x) < MAIN_STYLES));
   const inMore = $derived(!base.some((x) => x.id === design.style));
   const shown = $derived(more || inMore ? ordered : base);
@@ -94,7 +98,7 @@
   function contrastWall(sc: Scope, wall: string): string {
     const lum = (m: string) => { const c = matOf(m).color; const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return (0.3 * v[0]! + 0.59 * v[1]! + 0.11 * v[2]!) / 255; };
     const light = lum(wall) > 0.6;
-    const pick = sc === 'base' ? (light ? ['brick_dark', 'concrete'] : ['plaster_white', 'stone']) : sc === 'top' ? (light ? ['metal_dark', 'timber_grey'] : ['metal_light', 'plaster_white']) : (light ? ['brick_red', 'brick_light'] : ['plaster_warm', 'stone']);
+    const pick = (sc === 'base' ? (light ? ['brick_dark', 'concrete'] : ['plaster_white', 'stone']) : sc === 'top' ? (light ? ['metal_dark', 'timber_grey'] : ['metal_light', 'plaster_white']) : (light ? ['brick_red', 'brick_light'] : ['plaster_warm', 'stone'])).filter((m) => !highRise || !TIMBER_WALLS.has(m));
     return pick.find((m) => m !== wall) ?? pick[0]!;
   }
   function setApart(sc: Scope, wall: string) {
@@ -160,6 +164,7 @@
   <section>
     <h3>{t('Style')}</h3>
     {#if suggested.length && note}<p class="hint">{note}</p>{/if}
+    {#if highRise}<p class="hint">{t('High-rise: outer walls must be non-combustible – timber facades are not offered.')}</p>{/if}
     <div class="cards">
       {#each shown as st (st.id)}
         {@const img = thumbOf?.(st.id) ?? ''}
@@ -190,7 +195,7 @@
     <h3>{t('Wall')}</h3>
     <div class="swatches">
       {#each WALL_MATS as m (m)}
-        <button type="button" class="sw" class:on={design.wall === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.wall === m} onclick={() => patch({ wall: m })}></button>
+        <button type="button" class="sw" class:on={design.wall === m} style:background={matOf(m).color} disabled={readOnly || (highRise && TIMBER_WALLS.has(m) && design.wall !== m)} title={highRise && TIMBER_WALLS.has(m) ? `${t(matOf(m).label)} – ${t('not permitted on a high-rise')}` : t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.wall === m} onclick={() => patch({ wall: m })}></button>
       {/each}
     </div>
     <p class="name">{t(matOf(design.wall).label)}</p>
@@ -208,7 +213,7 @@
           <span>{t(label)}</span>
           <span class="swsel"><i style:background={matOf(cur).color}></i>
             <select class="in" value={cur} disabled={readOnly} onchange={(e) => setApart(sc, e.currentTarget.value)}>
-              {#each WALL_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
+              {#each WALL_MATS as m (m)}<option value={m} disabled={highRise && TIMBER_WALLS.has(m) && cur !== m}>{t(matOf(m).label)}</option>{/each}
             </select></span>
         </label>
       {/each}
@@ -281,9 +286,12 @@
     </div>
   </section>
 
-  {#if insight && (insight.dim > 0 || insight.swShare > 0.35)}
+  {#if insight && (insight.dim > 0 || insight.swShare > 0.35 || !!insight.parapet?.short)}
     <section class="notes">
       <h3>{t('What the facade says')}</h3>
+      {#if insight.parapet?.short}
+        <p class="warn">{t('High-rise without sprinkler: {n} of {total} openings have less than 1 m of wall below the opening above ({min} m) and no balcony over them (fire cells, no. 8.1).', { n: insight.parapet.short, total: insight.parapet.pairs, min: (insight.parapet.min ?? 0).toFixed(2) })}</p>
+      {/if}
       {#if insight.dim > 0}
         <p class="warn">{t('{n} of {total} habitable rooms get too little daylight.', { n: insight.dim, total: insight.rooms })}</p>
         <label class="tick"><input type="checkbox" checked={marks} onchange={(e) => onMarks?.(e.currentTarget.checked)} /> {t('Mark their windows in 3D')}</label>

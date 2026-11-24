@@ -1,4 +1,5 @@
 import type { FpHochhaus, FpHochhausCheck, FpVariant } from '@plotra/planedit/floorPlanDto';
+import type { HighRiseFacadeCheck } from './highRiseFacade';
 
 /**
  * Dok. 81 Phase B: Hochhausregeln aus den gewählten Grundrissen eines Gebäudes für das Berichtsblatt „Hochhaus“. Je Regel ein Eintrag
@@ -66,6 +67,7 @@ const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
   { id: 'HH-HYDRANT', label: 'Wall hydrant in the lobby', ref: '6.3.2.1' },
   { id: 'HH-ZELLE-NE', label: 'Apartments as fire cells', ref: '8.1', max: true },
   { id: 'HH-ZELLE-BRUESTUNG', label: 'Parapet or projecting slab per storey', ref: '8.1' },
+  { id: 'HH-FASSADE-NB', label: 'Non-combustible facade', ref: '3.1, 3.4' },
 ];
 
 const num = (c: FpHochhausCheck): number | null => (typeof c.measured === 'number' && Number.isFinite(c.measured) ? c.measured : null);
@@ -102,4 +104,40 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
     ? { units: variants.reduce((a, v) => a + v.metrics.wohnungen, 0), wf: variants.reduce((a, v) => a + v.metrics.wohnflaecheM2, 0), bgf: variants.reduce((a, v) => a + v.metrics.bgfM2, 0), coreFlur }
     : null;
   return { tier: first.tier, route: first.route, core: first.core, rows, assumptions, perFloor };
+}
+
+const fm = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Dok. 81 Phase E (Rest): Zeilen aus der gestalteten Fassade der Hochhäuser. Die Brüstung (Nr. 8.1 Nr. 3) gilt nur für Weg A
+ * (Zellenbauweise ohne Sprinkler) und ersetzt dort die Zeile „in der Fassade festlegen“ des Generators; nichtbrennbare Außenwände
+ * (Nr. 3.1, 3.4) gelten für jedes Hochhaus. Ohne Fassade (`checks` leer) bleibt die Zusammenfassung, wie sie ist.
+ */
+export function withFacadeRows(s: HighRisePlanSummary, checks: readonly HighRiseFacadeCheck[], need = 1): HighRisePlanSummary {
+  if (!checks.length) return s;
+  const rows = s.rows.filter((r) => r.id !== 'HH-ZELLE-BRUESTUNG' && r.id !== 'HH-FASSADE-NB');
+  if (s.route === 'A') {
+    const p = checks.map((c) => c.parapet);
+    const pairs = p.reduce((a, x) => a + x.pairs, 0), short = p.reduce((a, x) => a + x.short, 0), bySlab = p.reduce((a, x) => a + x.bySlab, 0);
+    const mins = p.flatMap((x) => (x.min === null ? [] : [x.min]));
+    const anys = p.flatMap((x) => (x.minAny === null ? [] : [x.minAny]));
+    const message = !pairs
+      ? 'Keine Öffnungen übereinander an der Fassade gefunden.'
+      : short
+        ? `${short} von ${pairs} Öffnungen mit Wandstreifen ab ${fm(Math.min(...mins))} m unter der Öffnung darüber, ohne Platte (gefordert ${fm(need)} m oder ${fm(need)} m auskragende Platte): Fenstertüren nur unter einem Balkon über die ganze Breite, sonst Brüstung erhöhen.`
+        : `kleinster Wandstreifen zwischen Öffnungen übereinander ${fm(Math.min(...anys))} m${bySlab ? `, ${bySlab} Öffnungen unter Balkon oder Laubengang` : ''} (gefordert ${fm(need)} m).`;
+    rows.push({ id: 'HH-ZELLE-BRUESTUNG', label: 'Parapet or projecting slab per storey', ref: '8.1', status: !pairs ? 'open' : short ? 'fail' : 'pass', message });
+  } else {
+    const old = s.rows.find((r) => r.id === 'HH-ZELLE-BRUESTUNG');
+    if (old) rows.push(old);
+  }
+  const timber = [...new Set(checks.flatMap((c) => c.timber))];
+  rows.push({
+    id: 'HH-FASSADE-NB', label: 'Non-combustible facade', ref: '3.1, 3.4',
+    status: timber.length ? 'fail' : 'pass',
+    message: timber.length ? 'Holzbekleidung an der Außenwand: im Hochhaus müssen Außenwände und Bekleidungen nichtbrennbar sein – anderen Stil oder andere Wand wählen.' : 'Wandmaterial der Fassade nichtbrennbar.',
+  });
+  const order = new Map(KEY.map((k, i) => [k.id, i]));
+  rows.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
+  return { ...s, rows };
 }
