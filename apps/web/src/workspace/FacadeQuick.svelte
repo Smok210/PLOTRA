@@ -15,7 +15,9 @@
     hasStreets = false,
     hasNoise = false,
     write,
-    variants = [],
+    thumbOf,
+    suggested = [],
+    noPlans = false,
     note = '',
     insight = null,
     marks = false,
@@ -31,8 +33,12 @@
     /** für das Gebäude liegen Lärmdaten vor */
     hasNoise?: boolean;
     write: (next: FacadeDesign) => void;
-    /** drei Stile passend zum Ort, als kleine Ansicht des Gebäudes (Dok. 76 §21) */
-    variants?: { id: string; svg: string }[];
+    /** das Gebäude im jeweiligen Stil als kleines Bild (Dok. 76 §23); leer, solange es keine Ansicht gibt */
+    thumbOf?: (id: string) => string;
+    /** drei Stile passend zum Ort (Dok. 76 §21), stehen vorn und tragen ein Zeichen */
+    suggested?: string[];
+    /** noch keine Grundrisse: Fenster und Balkone fehlen im 3D */
+    noPlans?: boolean;
     /** was der Vorschlag über den Ort weiß */
     note?: string;
     /** was die Fassade über den Entwurf sagt: Räume unter dem Mindestwert, Fensteranteil nach Süden und Westen */
@@ -64,13 +70,12 @@
     const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
     write({ style: st.id, ...(st.preset ? structuredClone(st.preset) : {}), ...keep });
   }
-  // mit Vorschlägen zum Ort stehen die drei Gebäudebilder oben; alle Stile erst auf Wunsch (Dok. 76 §22)
-  let all = $state(false);
-  const allOpen = $derived(all || !variants.length);
-  // weitere Stile: ausgeklappt, wenn der gewählte Stil dort liegt
+  // Stile als Bilder (Dok. 76 §23): die Vorschläge zum Ort vorn, dann die Hauptstile; die übrigen auf Wunsch
   let more = $state(false);
-  const inMore = $derived(FACADE_STYLES.findIndex((x) => x.id === design.style) >= MAIN_STYLES);
-  const shown = $derived(more || inMore ? FACADE_STYLES : FACADE_STYLES.slice(0, MAIN_STYLES));
+  const ordered = $derived([...suggested.map((id) => styleOf(id)), ...FACADE_STYLES.filter((x) => !suggested.includes(x.id))]);
+  const base = $derived(ordered.filter((x) => suggested.includes(x.id) || FACADE_STYLES.indexOf(x) < MAIN_STYLES));
+  const inMore = $derived(!base.some((x) => x.id === design.style));
+  const shown = $derived(more || inMore ? ordered : base);
 
   // kleines Bild je Stil: ein Fenster des Stils auf seiner Wand
   const PX = 15;
@@ -151,27 +156,15 @@
 </script>
 
 <div class="fq">
+  {#if noPlans}<p class="info">{t('No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.')}</p>{/if}
   <section>
-  {#if variants.length}
-      <h3>{t('Suggested for this location')}</h3>
-      <div class="vars">
-        {#each variants as v (v.id)}
-          <button type="button" class="var" class:on={design.style === v.id} disabled={readOnly} onclick={() => pickStyle(v.id)} title={t(styleOf(v.id).label)}>
-            <span class="vimg">{@html v.svg}</span>
-            <span>{t(styleOf(v.id).label)}</span>
-          </button>
-        {/each}
-      </div>
-      {#if note}<p class="hint">{note}</p>{/if}
-      {#if !variants.some((v) => v.id === design.style) && !allOpen}<p class="name">{t('Current style')}: {t(styleOf(design.style).label)}</p>{/if}
-      <button type="button" class="more" aria-expanded={allOpen} onclick={() => (all = !all)}>{allOpen ? t('Hide styles') : t('All styles')} <span aria-hidden="true">{allOpen ? '▴' : '▾'}</span></button>
-  {:else}
     <h3>{t('Style')}</h3>
-  {/if}
-  {#if !variants.length || allOpen}
+    {#if suggested.length && note}<p class="hint">{note}</p>{/if}
     <div class="cards">
       {#each shown as st (st.id)}
+        {@const img = thumbOf?.(st.id) ?? ''}
         <button type="button" class="card" class:on={design.style === st.id} disabled={readOnly} onclick={() => pickStyle(st.id)} title={t(st.label)}>
+          {#if img}<span class="vimg">{@html img}</span>{:else}
           <svg viewBox="0 0 64 44" aria-hidden="true">
             <rect width="64" height="44" fill={matOf(st.wall).color} />
             {#if st.preset?.scopes?.top?.wall}<rect width="64" height="9" fill={matOf(st.preset.scopes.top.wall).color} />{/if}
@@ -182,15 +175,15 @@
             <rect x={32 - (1.26 * PX) / 2} y={36 - 1.38 * PX} width={1.26 * PX} height={1.38 * PX} fill="#4d5654" />
             {#each thumb(st) as r, i (i)}<rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />{/each}
             {#if st.preset?.arched}<path d={`M${32 - (1.26 * PX) / 2 - 0.5} ${36 - 1.38 * PX - 0.5}h${1.26 * PX + 1}v${0.63 * PX}a${0.63 * PX + 0.5} ${0.63 * PX} 0 0 0 ${-(1.26 * PX + 1)} 0z`} fill={matOf(st.wall).color} />{/if}
-          </svg>
+          </svg>{/if}
           <span>{t(st.label)}</span>
+          {#if suggested.includes(st.id)}<span class="badge">{t('Suits the location')}</span>{/if}
         </button>
       {/each}
     </div>
     {#if !inMore}
       <button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>{more ? t('Fewer styles') : t('More styles')} <span aria-hidden="true">{more ? '▴' : '▾'}</span></button>
     {/if}
-  {/if}
   </section>
 
   <section>
@@ -312,11 +305,10 @@
 </div>
 
 <style>
-  .vars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .var { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 10.5px; line-height: 1.25; text-align: left; cursor: pointer; }
-  .var.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }
-  .var:disabled { cursor: default; opacity: 0.6; }
-  .vimg { display: block; aspect-ratio: 132 / 72; background: #f4f6f4; border-radius: 5px; overflow: hidden; }
+  .vimg { display: block; aspect-ratio: 150 / 96; background: #eef3f6; border-radius: 5px; overflow: hidden; }
+  .card { position: relative; }
+  .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 7px; border-radius: 999px; background: var(--green-100, #e4f0eb); color: var(--green-900, #16332d); font-size: 10px; font-weight: 600; }
+  .info { margin: 0; padding: 7px 9px; border-radius: 7px; background: var(--grey-100, #f1f4f2); font-size: 12px; color: var(--grey-600, #2f4a43); }
   .vimg :global(svg) { display: block; }
   .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: 7px; background: var(--blue-100, #f0e9ff); font-size: 12px; }
   .reset span { flex: 1; }
@@ -331,8 +323,8 @@
   .fq { display: flex; flex-direction: column; gap: 14px; }
   section { display: flex; flex-direction: column; gap: 7px; }
   h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, #4e645e); }
-  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 10.5px; line-height: 1.25; text-align: left; cursor: pointer; }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
   .card svg { display: block; width: 100%; border-radius: 5px; }
   .card span { padding: 0 2px; }
   .card.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }

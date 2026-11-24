@@ -4285,12 +4285,12 @@ const dict: Record<string, string> = {
   "Low surroundings, about {h} m high": "Lage omgeving, ca. {h} m hoog",
   "Tall surroundings, about {h} m high": "Hoge omgeving, ca. {h} m hoog",
   "Mixed surroundings, about {h} m high": "Gemengde omgeving, ca. {h} m hoog",
-  "All styles": "Alle stijlen",
-  "Hide styles": "Stijlen verbergen",
-  "Current style": "Gekozen stijl",
   "Set apart": "Afzetten",
   "Changed from the style": "Gewijzigd ten opzichte van de stijl",
   "Back to the style": "Terug naar de stijl",
   "Add blinds to the east, south and west": "Screens op oost, zuid en west toevoegen",
+  "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Nog geen plattegronden: ramen en balkons verschijnen na de stap ‘Plattegronden’. Stijl en materialen gelden al.",
+  "Suits the location": "Past bij de plek",
+  "Style, materials, windows and roof of the buildings": "Stijl, materialen, ramen en dak van de gebouwen",
 };
 export default dict;

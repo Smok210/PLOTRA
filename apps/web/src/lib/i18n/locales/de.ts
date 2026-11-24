@@ -4285,12 +4285,12 @@ const dict: Record<string, string> = {
   "Low surroundings, about {h} m high": "Niedrige Umgebung, rund {h} m hoch",
   "Tall surroundings, about {h} m high": "Hohe Umgebung, rund {h} m hoch",
   "Mixed surroundings, about {h} m high": "Gemischte Umgebung, rund {h} m hoch",
-  "All styles": "Alle Stile",
-  "Hide styles": "Stile ausblenden",
-  "Current style": "Gewählter Stil",
   "Set apart": "Absetzen",
   "Changed from the style": "Gegenüber dem Stil geändert",
   "Back to the style": "Zurück zum Stil",
   "Add blinds to the east, south and west": "Raffstores an Ost, Süd und West ergänzen",
+  "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Noch keine Grundrisse: Fenster und Balkone erscheinen nach dem Schritt „Grundrisse“. Stil und Materialien gelten schon.",
+  "Suits the location": "Passt zum Ort",
+  "Style, materials, windows and roof of the buildings": "Stil, Materialien, Fenster und Dach der Gebäude",
 };
 export default dict;
