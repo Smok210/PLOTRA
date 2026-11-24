@@ -1959,7 +1959,14 @@ function coreDrawing(a: FanArmSpec): { s: string; k: string; p: P[] }[] {
     const h = a.hall;
     const out: { s: string; k: string; p: P[] }[] = [];
     out.push({ s: 'core', k: 'line', p: [...h.void, h.void[0]!] });
-    if (h.void.length >= 4) {
+    // Aufzug in der Halle (Ausweichfall): steht er im Luftraum, entfällt das Kreuz des Luftraums
+    const lc = h.lift.length ? { x: h.lift.reduce((s, q) => s + q.x, 0) / h.lift.length, y: h.lift.reduce((s, q) => s + q.y, 0) / h.lift.length } : null;
+    let liftInVoid = false;
+    if (lc) for (let i = 0, j = h.void.length - 1; i < h.void.length; j = i++) {
+      const a = h.void[i]!, b = h.void[j]!;
+      if (a.y > lc.y !== b.y > lc.y && lc.x < ((b.x - a.x) * (lc.y - a.y)) / (b.y - a.y) + a.x) liftInVoid = !liftInVoid;
+    }
+    if (h.void.length >= 4 && !liftInVoid) {
       const n = h.void.length;
       out.push({ s: 'core', k: 'line', p: [h.void[0]!, h.void[Math.floor(n / 2)]!] }, { s: 'core', k: 'line', p: [h.void[Math.floor(n / 4)]!, h.void[Math.floor((3 * n) / 4)]!] });
     }
@@ -1968,6 +1975,11 @@ function coreDrawing(a: FanArmSpec): { s: string; k: string; p: P[] }[] {
     if (h.lift.length) {
       out.push({ s: 'shaft', k: 'poly', p: h.lift });
       out.push({ s: 'shaft', k: 'line', p: [h.lift[0]!, h.lift[2]!] }, { s: 'shaft', k: 'line', p: [h.lift[1]!, h.lift[3]!] });
+      // Tür an der Flurseite (Punkte 0–1), 0,9 m mittig
+      const [p0, p1] = [h.lift[0]!, h.lift[1]!];
+      const L = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+      const f = (t: number) => ({ x: p0.x + ((p1.x - p0.x) * t) / L, y: p0.y + ((p1.y - p0.y) * t) / L });
+      out.push({ s: 'door', k: 'line', p: [f(L / 2 - 0.45), f(L / 2 + 0.45)] });
     }
     return out;
   }

@@ -6,9 +6,10 @@
  *  - Wohnungen: der Ring zwischen Fassade und Treppenhaus; Trennwände senkrecht zur Fassade (nur dort, wo die Senkrechte die
  *    Treppenhauskante trifft); Wohnungstür an der Treppenhauskante, dort liegen Diele und Bad. Zahl der Wohnungen nach Ringfläche und Mix.
  *  - Im Treppenhaus: umlaufender Flur RING_CORRIDOR entlang der Kante, innen der Luftraum; die Treppe ist einläufig und folgt den
- *    Wänden um den Luftraum, der Aufzug steht am Luftraum gegenüber.
+ *    Wänden um den Luftraum; der Aufzug steht im Ring (Aussparung einer Wohnung), wenn keine Wohnung genug gerade Kante hat, in der Halle
+ *    am Flur gegenüber der Treppe.
  */
-import { add, cleanPolygon, dist, ensureCCW, insetPolygon, mul, norm, perp, polygonArea, sub, type V } from './geometry.js';
+import { add, cleanPolygon, dist, ensureCCW, insetPolygon, mul, norm, perp, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
 import { FAN_NET_RATIO, typeForArea, type FanDivision, type FanUnit } from './fan.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 
@@ -85,13 +86,48 @@ export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision 
   // größte Wohnungstiefe zuerst; reicht die Treppenhauskante bei kleinen Umrissen nicht für Türkanten von MIN_DOOR_EDGE, wird die
   // Wohnungstiefe schrittweise kleiner (das Treppenhaus wächst) bis RING_DEPTH_MIN
   // zuerst nur Teilungen mit Aufzug im Ring (eine Wohnung mit genug gerader Treppenhauskante), dann ohne
-  let fallback: FanDivision | null = null;
+  // reicht die gerade Kante auch bei RING_DEPTH_MIN für keine Wohnung, steht der Aufzug in der Halle am Flur (Nutzer 24.11.2026), bei der
+  // größten Wohnungstiefe, bei der er dort neben der Treppe Platz hat
+  const tried: FanDivision[] = [];
   for (let Dm = RING_DEPTH; Dm >= RING_DEPTH_MIN - 1e-9; Dm -= 0.5) {
     const r = ringDivisionAt(poly, mix, floorHeight, Dm);
     if (r && r.units.some((u) => u.arm?.liftNotch)) return r;
-    fallback ??= r;
+    if (r) tried.push(r);
   }
-  return fallback;
+  for (const r of tried) {
+    const lift = r.hall ? hallLift(r.hall.void, r.hall.stair) : null;
+    if (lift) return { ...r, hall: { ...r.hall!, lift } };
+  }
+  return tried[0] ?? null;
+}
+
+/**
+ * Aufzug in der Halle (Ausweichfall, Nutzer 24.11.2026): im Luftraum an dessen Kante, die Tür zum Flur, möglichst weit von der Treppe;
+ * null, wenn er neben der Treppe nicht passt. Punkte 0–1 liegen an der Flurkante.
+ */
+function hallLift(K: V[], stair: V[][]): V[] | null {
+  const m = K.length;
+  let best: { r: V[]; score: number } | null = null;
+  for (let i = 0; i < m; i++) {
+    const a = K[i]!;
+    const b = K[(i + 1) % m]!;
+    const L = dist(a, b);
+    if (L < LIFT.w + 0.1) continue;
+    const d = norm(sub(b, a));
+    const nIn = mul(perp(d), LIFT.d);
+    for (let t = 0.05; t + LIFT.w <= L - 0.05 + 1e-9; t += 0.25) {
+      const p0 = add(a, mul(d, t));
+      const p1 = add(a, mul(d, t + LIFT.w));
+      const r = [p0, p1, add(p1, nIn), add(p0, nIn)];
+      if (!polygonInside(r, K, 0.02)) continue;
+      const gap = Math.min(...stair.map((st) => polygonDistance(r, st)));
+      if (gap < 0.3) continue;
+      // weit weg von der Treppe (bis 3 m zählt), dann mittig auf der Kante
+      const score = Math.min(gap, 3) - 0.05 * Math.abs(t + LIFT.w / 2 - L / 2);
+      if (!best || score > best.score) best = { r, score };
+    }
+  }
+  return best?.r ?? null;
 }
 
 function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: number): FanDivision | null {
