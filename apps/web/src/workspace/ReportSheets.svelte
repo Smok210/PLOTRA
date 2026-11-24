@@ -51,7 +51,6 @@
   import { openSpaceArea } from '@plotra/engine/siteFigures';
   import BplanReportBody from './BplanReportBody.svelte';
   import FacadeElevationBody from './FacadeElevationBody.svelte';
-  import FacadeFiguresBody from './FacadeFiguresBody.svelte';
   import HighRiseBody from './HighRiseBody.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
@@ -212,10 +211,12 @@
   const facadeList = $derived.by<FacadeReportBuilding[]>(() => {
     if (!open) return [];
     const out: FacadeReportBuilding[] = [];
+    // Nachbarn in der Abwicklung (Dok. 76 §21): Umgebungsgebäude
+    const solids = ws.contextSolids();
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.properties?.isVisible === false) continue;
       const b = o as BuildingObject;
-      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, facadeContextOf(b, ws.objects, environmentData.of(b)).context);
+      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, facadeContextOf(b, ws.objects, environmentData.of(b)).context, solids);
       if (fr) out.push(fr);
     }
     return out.sort((a, c) => Number(c.withPlans) - Number(a.withPlans)).slice(0, FACADE_MAX);
@@ -482,7 +483,6 @@
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
     ...(facadeList.length ? [] : [{ key: 'facade', icon: 'building', title: t('Facade elevations'), available: false } as SheetDef]),
-    { key: 'facade-figures', icon: 'table', title: t('Windows and daylight'), available: facadeList.length > 0, parent: 'facade' },
     { key: 'highrise', icon: 'building', title: t('High-rise'), available: highRiseList.length > 0 },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
     { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined },
@@ -1529,9 +1529,7 @@
               {:else if pg.key === 'bplan-concerns'}
                 <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
               {:else if facadeOf(pg.key)}
-                <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} />
-              {:else if pg.key === 'facade-figures'}
-                <FacadeFiguresBody list={facadeList} law={facadeLaw} />
+                <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
               {:else if pg.key === 'highrise'}
                 <HighRiseBody list={highRiseList} law={highRiseLaw} />
               {:else if pg.key === 'env' && envBuilding}

@@ -39,6 +39,8 @@ export interface ElevationView {
   /** Geschossebenen (Oberkante Rohdecke) und Dach- bzw. Attikaoberkante */
   levels: number[];
   parapetTop: number;
+  /** Nachbargebäude als Umriss (Straßenabwicklung, Dok. 76 §21): Lage längs der Ansicht und Höhe */
+  neighbours?: { x0: number; x1: number; h: number }[];
 }
 
 function mix(hex: string, k: number, to = 0): string {
@@ -185,6 +187,51 @@ export function elevationViews(rec: FacadeRecord, design: ResolvedDesign, rotati
   return pairs.flatMap((p) => [...p].sort((u, v) => south(u) - south(v)));
 }
 
+/** wie weit die Abwicklung links und rechts über das Gebäude hinaus Nachbarn zeigt (m) */
+export const NEIGHBOUR_REACH = 25;
+/** Abstand der Vorderkante eines Nachbarn von der Fassadenflucht, bis zu dem er in der Abwicklung erscheint (m) */
+const NEIGHBOUR_DEPTH = 12;
+
+/**
+ * Nachbargebäude in die Ansichten legen (Dok. 76 §21): Umrisse der Umgebungsgebäude (gebäudelokal), deren Vorderkante etwa in der
+ * Flucht der Fassade liegt (±12 m) und die überwiegend neben dem Gebäude stehen; höchstens sechs, Überdeckungen ausgedünnt. Die
+ * Zeichnung wird bis zu 25 m nach links und rechts erweitert; was darüber hinausreicht, wird abgeschnitten.
+ */
+export function addNeighbours(views: ElevationView[], rec: FacadeRecord, solids: readonly { polygon: readonly PtM[]; height: number }[]): void {
+  if (!solids.length) return;
+  const pts = rec.walls.flatMap((w) => [w.face.a, { x: w.face.a.x + w.face.u.x * w.face.L, y: w.face.a.y + w.face.u.y * w.face.L }]);
+  for (const v of views) {
+    const r: PtM = { x: -v.dir.y, y: v.dir.x };
+    const front = Math.max(...pts.map((p) => dot(p, v.dir)));
+    const lo = v.x0 - NEIGHBOUR_REACH, hi = v.x1 + NEIGHBOUR_REACH;
+    const cand: { x0: number; x1: number; h: number; d: number }[] = [];
+    for (const s of solids) {
+      if (s.polygon.length < 3 || s.height < 1) continue;
+      const xs = s.polygon.map((p) => dot(p, r)), dd = s.polygon.map((p) => dot(p, v.dir));
+      // Vorderkante des Nachbarn etwa in der Flucht der Fassade
+      const df = Math.max(...dd);
+      if (Math.abs(df - front) > NEIGHBOUR_DEPTH) continue;
+      const a = Math.max(lo, Math.min(...xs)), b = Math.min(hi, Math.max(...xs));
+      if (b - a < 2) continue;
+      // überwiegend neben dem Gebäude (sonst steht er davor oder dahinter)
+      const over = Math.max(0, Math.min(b, v.x1) - Math.max(a, v.x0));
+      if (over > 0.3 * (b - a)) continue;
+      cand.push({ x0: a, x1: b, h: s.height, d: Math.abs(df - front) });
+    }
+    // nächstgelegene zuerst; was sich mit einem schon gezeichneten Nachbarn zur Hälfte deckt, entfällt
+    const out: { x0: number; x1: number; h: number }[] = [];
+    for (const c of cand.sort((p, q) => p.d - q.d)) {
+      if (out.some((o) => Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) > 0.5 * (c.x1 - c.x0))) continue;
+      out.push({ x0: c.x0, x1: c.x1, h: c.h });
+      if (out.length >= 6) break;
+    }
+    if (!out.length) continue;
+    v.neighbours = out.sort((p, q) => p.x0 - q.x0);
+    v.x0 = Math.min(v.x0, ...out.map((n) => n.x0));
+    v.x1 = Math.max(v.x1, ...out.map((n) => n.x1));
+  }
+}
+
 /** Maßstab, der eine Ausdehnung von `m` Metern auf `mm` Millimeter Papier bringt: nächster üblicher Wert darüber */
 export function niceScale(m: number, mm: number): number {
   const need = (m * 1000) / Math.max(1e-6, mm);
@@ -220,6 +267,8 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
   const gx0 = px(v.x0) - 18, gx1 = px(v.x1) + 18;
   // Geschosslinien (dünn, gestrichelt) hinter der Zeichnung
   for (const z of v.levels) if (z > 0.01) out.push(`<line x1="${(m - 6).toFixed(1)}" y1="${pz(z).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${pz(z).toFixed(1)}" stroke="#9aa39d" stroke-width="0.6" stroke-dasharray="6 3 1 3"/>`);
+  // Nachbarn als Umriss hinter der Zeichnung (Straßenabwicklung)
+  for (const nb of v.neighbours ?? []) out.push(`<rect x="${px(nb.x0).toFixed(1)}" y="${pz(nb.h).toFixed(1)}" width="${((nb.x1 - nb.x0) * k).toFixed(1)}" height="${(nb.h * k).toFixed(1)}" fill="#eef1ee" stroke="#8d958f" stroke-width="0.8" stroke-dasharray="4 2"/>`);
   for (const p of v.prims) {
     const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(2)},${pz(z).toFixed(2)}`).join('L') + 'Z').join('');
     const sw = p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * k).toFixed(2) : '';
@@ -239,5 +288,21 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
     out.push(`<text x="${m - 16}" y="${(y - 1.5).toFixed(1)}" font-size="9.5" text-anchor="end" fill="${LINE}">${esc(f2(z))}</text>`);
   }
   out.push('</svg>');
+  return out.join('');
+}
+
+/** kleines Bild einer Ansicht ohne Koten und Maßstab (Varianten in der einfachen Ansicht, Dok. 76 §21), eingepasst in w × h */
+export function elevationThumb(v: ElevationView, w: number, h: number): string {
+  const k = Math.min((w - 6) / Math.max(1, v.x1 - v.x0), (h - 6) / Math.max(1, v.parapetTop));
+  const ground = h - 3;
+  const mid = (v.x0 + v.x1) / 2;
+  const px = (x: number) => w / 2 + (x - mid) * k;
+  const pz = (z: number) => ground - z * k;
+  const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" aria-hidden="true">`];
+  for (const p of v.prims) {
+    const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(1)},${pz(z).toFixed(1)}`).join('L') + 'Z').join('');
+    out.push(`<path d="${d}" fill="${p.fill}" fill-rule="evenodd"${p.opacity ? ` fill-opacity="${p.opacity}"` : ''}${p.stroke ? ` stroke="${p.stroke}" stroke-width="0.4"` : ''}/>`);
+  }
+  out.push(`<line x1="0" y1="${ground}" x2="${w}" y2="${ground}" stroke="${LINE}" stroke-width="1"/>`, '</svg>');
   return out.join('');
 }

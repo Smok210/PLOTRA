@@ -24,7 +24,7 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_LINES, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, FACADE_WARN, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 
@@ -910,7 +910,7 @@ export class SceneView {
   }
 
   /** stand at `at` (ground, scenario metres) at eye height, looking towards `lookAt` (else along the current view) */
-  startWalk(at: Point2, lookAt?: Point2) {
+  startWalk(at: Point2, lookAt?: Point2, pitch = 0.05) {
     if (this.viewMode !== '3d') this.setViewMode('3d');
     const cam = this.perspective;
     const saved = { pos: cam.position.clone(), target: this.controls.target.clone(), fov: cam.fov, near: cam.near };
@@ -929,7 +929,7 @@ export class SceneView {
     cam.near = 0.1;
     cam.updateProjectionMatrix();
     cam.position.copy(toV3(at.x, at.y, this.eye + this.heightAt(at)));
-    this.walk = { yaw, pitch: 0.05, keys: new Set(), last: performance.now(), saved };
+    this.walk = { yaw, pitch, keys: new Set(), last: performance.now(), saved };
     this.applyWalkView();
   }
 
@@ -3316,6 +3316,8 @@ export class SceneView {
     if (have) return have;
     // Gebäude ohne eigene Gestaltung: Wand und Dach weiß wie der Baukörper (Nutzer 23.11.2026: Gebäude bleiben weiß)
     if (k === SceneView.PLAIN) return (SceneView.facadeMats[k] = new THREE.MeshLambertMaterial({ color: COLORS.building, flatShading: true }));
+    // zu wenig Tageslicht (Dok. 76 §21): kräftiges Rot, unabhängig vom Licht
+    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: '#d93b2b' }));
     const def = matOf(k);
     const m: THREE.Material =
       def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })

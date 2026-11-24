@@ -5,10 +5,10 @@
 import { stackParts } from '@plotra/engine/stack';
 import { buildingFacade, emptyRecord, simpleFacade, type FacadeOptions, type FacadeRecord } from '../scene/facade3d';
 import { resolveDesign, type FacadeDesign, type ResolvedDesign } from '../scene/facadeDesign';
-import { elevationViews, type ElevationView } from '../scene/facadeElevation';
+import { addNeighbours, elevationViews, type ElevationView } from '../scene/facadeElevation';
 import { facadeStats, type FacadeStats } from '../scene/facadeStats';
 import type { BuildingObject } from '../types';
-import { footprintPolygon } from '../util/geo';
+import { footprintPolygon, rotatePoint, rotationToRad } from '../util/geo';
 import { roomDaylightRows, type DaylightLaw, type RoomDaylightRow } from './daylightLaw';
 import type { FpVariant } from './floorPlanDto';
 
@@ -25,7 +25,7 @@ export interface FacadeReportBuilding {
 }
 
 /** Fassade eines Gebäudes für den Bericht; null, wenn das Gebäude keine Wandfläche hat */
-export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw, context?: FacadeOptions['context']): FacadeReportBuilding | null {
+export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw, context?: FacadeOptions['context'], neighbours?: readonly { polygon: readonly { x: number; y: number }[]; height: number }[]): FacadeReportBuilding | null {
   const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
   const rec = emptyRecord(design);
   const d = o.detailing;
@@ -40,11 +40,17 @@ export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: 
     simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, record: rec, rotation: rot, context });
   }
   if (!rec.walls.length) return null;
+  const views = elevationViews(rec, design, rot);
+  // Nachbarn in der Abwicklung (Dok. 76 §21): Umgebungsgebäude in gebäudelokale Lage
+  if (neighbours?.length) {
+    const rad = rotationToRad(rot), pos = o.transformation.position;
+    addNeighbours(views, rec, neighbours.map((n) => ({ height: n.height, polygon: n.polygon.map((p) => rotatePoint({ x: p.x - pos.x, y: p.y - pos.y }, -rad)) })));
+  }
   return {
     building: o,
     design,
     rec,
-    views: elevationViews(rec, design, rot),
+    views,
     stats: facadeStats(rec, design, rot),
     daylight: plans.flatMap((p) => roomDaylightRows(p.blockIndex, p.variant, law)),
     withPlans: plans.length > 0,

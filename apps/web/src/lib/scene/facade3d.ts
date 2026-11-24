@@ -32,6 +32,8 @@ export interface FacadeOpening {
   n: PtM;
   sill: number;
   height: number;
+  /** Raum hinter der Öffnung (Belichtungsprüfung, Dok. 76 §21): `Teil:Raum` im Bauteilmodell, sonst `w<Index>` des Fensters */
+  room?: string;
 }
 /** Balkon (kragt aus) bzw. Loggia (in den Baukörper eingeschnitten): Kante an der Fassade a–b, Tiefe nach außen bzw. innen */
 export interface FacadeFreisitz {
@@ -114,7 +116,7 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
   const galleryWalls: [PtM, PtM][] = [];
 
   if (useModel) {
-    for (const md of parts!) {
+    for (const [pi, md] of parts!.entries()) {
       const B = (p: [number, number]): PtM => fpModelToBuilding(md.frame, p);
       const walls = new Map(md.walls.map((w) => [w.id, w]));
       const isFacade = (w: FpModelWall | undefined): w is FpModelWall => !!w && w.thickness > 0 && (w.kind === 'aussen' || w.facade === 'galerie');
@@ -149,7 +151,8 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         const w = walls.get(f.wallId);
         if (!isFacade(w)) continue;
         const fc = face(w, f.t, f.width);
-        if (fc) openings.push({ kind: f.frenchDoor ? 'french' : 'window', ...fc, sill: f.frenchDoor ? 0 : f.sill, height: f.height });
+        const inner = sideOf(w, f.t) === 1 ? w.roomRight : w.roomLeft;
+        if (fc) openings.push({ kind: f.frenchDoor ? 'french' : 'window', ...fc, sill: f.frenchDoor ? 0 : f.sill, height: f.height, ...(inner ? { room: `${pi}:${inner}` } : {}) });
       }
       for (const d of md.doors) {
         const w = walls.get(d.wallId);
@@ -189,10 +192,10 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
       if (!n) return null;
       return { a: add(a, n, w.th / 2), b: add(b, n, w.th / 2), n };
     };
-    for (const f of v.windows) {
+    v.windows.forEach((f, wi) => {
       const fc = face(f.a, f.b);
-      if (fc) openings.push({ kind: f.frenchDoor ? 'french' : 'window', ...fc, sill: f.frenchDoor ? 0 : f.sillM, height: f.heightM });
-    }
+      if (fc) openings.push({ kind: f.frenchDoor ? 'french' : 'window', ...fc, sill: f.frenchDoor ? 0 : f.sillM, height: f.heightM, room: `w${wi}` });
+    });
     for (const d of v.doors) {
       if (d.kind === 'interior') continue;
       const fc = face(d.a, d.b);
@@ -468,6 +471,8 @@ export interface Placed {
   z1: number;
   guard: boolean;
   sill: boolean;
+  /** Raum hinter der Öffnung (FacadeOpening.room) */
+  room?: string;
 }
 
 function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: number, guard = false, sill = false): Placed | null {
@@ -483,7 +488,7 @@ function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: num
 }
 
 /** Öffnungen eines Geschosses: Grundriss (Wohnen), Schaufenster (Gewerbe), Hauseingang und Treppenhausfenster, Loggien */
-function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }): Placed[] {
+function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }, frontAt?: FacadeContext['frontAt']): Placed[] {
   const out: (Placed | null)[] = [];
   const top = fl.z + fl.h - 0.12;
   if (fl.commercial) {
@@ -498,9 +503,16 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
           const s0 = dot(sub(c.a, e.a), u), s1 = dot(sub(c.b, e.a), u);
           return [Math.min(s0, s1) - 0.3, Math.max(s0, s1) + 0.3] as const;
         });
+      // Erdgeschoss nach Nutzung (Dok. 76 §21): Schaufenster zur Straße; zum Hof Fenster, wenn die Lage bekannt ist
+      const court = frontAt?.(mid(e.a, e.b), e.n) === 'court';
       for (let i = 0; i < k; i++) {
         const s0 = i * bay + 0.3, s1 = (i + 1) * bay - 0.3;
         if (s1 - s0 < 0.8 || busy.some(([b0, b1]) => s1 > b0 && s0 < b1)) continue;
+        if (court) {
+          const c = (s0 + s1) / 2, w = Math.min(1.51, s1 - s0);
+          out.push(place('window', add(e.a, u, c - w / 2), add(e.a, u, c + w / 2), e.n, fl.z + 0.9, Math.min(top, fl.z + 0.9 + 1.5), false, true));
+          continue;
+        }
         out.push(place('shop', add(e.a, u, s0), add(e.a, u, s1), e.n, fl.z + 0.25, Math.min(top, fl.z + 0.25 + Math.max(1.8, fl.h - 1.0)), false, true));
       }
     }
@@ -508,7 +520,9 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
     layout.openings.forEach((o, k) => {
       if (ground && pre.blockedOnGround[k]) return;
       const z0 = fl.z + Math.max(0, o.sill);
-      out.push(place(o.kind, o.a, o.b, o.n, z0, Math.min(top, z0 + Math.max(0.3, o.height)), !ground && pre.guarded[k]!, o.sill > 0.05));
+      const pl = place(o.kind, o.a, o.b, o.n, z0, Math.min(top, z0 + Math.max(0.3, o.height)), !ground && pre.guarded[k]!, o.sill > 0.05);
+      if (pl && o.room) pl.room = o.room;
+      out.push(pl);
     });
     for (const f of layout.freisitze) {
       if (f.kind !== 'loggia') continue;
@@ -777,7 +791,12 @@ export interface FacadeBlockInput {
   /** Außenkanten des Volumens im Grundriss (gebäudelokal) */
   edges: readonly [PtM, PtM][];
   flatRoof: boolean;
+  /** Räume unter dem Mindestwert der Belichtung (FacadeOpening.room): ihre Fenster bekommen im 3D einen roten Rahmen */
+  dim?: ReadonlySet<string>;
 }
+
+/** Schlüssel der Markierung „zu wenig Tageslicht“ in `FacadeMeshes` (rote Rahmen, Dok. 76 §21) */
+export const FACADE_WARN = '__warn';
 
 /** Zählung der Formate je Symbolgruppe (für den Symbol-Editor) */
 /** `depth`: Auskragung (nur Balkon) */
@@ -808,14 +827,99 @@ export interface FacadeRecord {
   /** Attika über dem Dachrand einer Fläche, z0 = Dachoberkante */
   parapets: { face: VolFace; e0: number; e1: number; z0: number; z1: number; mat: string }[];
   /** Gliederung der Wand (Sockel, Geschossband, Lisene, Gesims): Feld auf der Fläche, `out` vor der Wandschicht, `over` = Wandmaterial darunter */
-  trims: { kind: TrimKind; face: VolFace; s0: number; s1: number; z0: number; z1: number; out: number; mat: string; over: string }[];
+  trims: { kind: TrimKind | 'corner'; face: VolFace; s0: number; s1: number; z0: number; z1: number; out: number; mat: string; over: string }[];
   /** Balkonplatten und außen liegende Laubengänge: Ring, Oberkante der Platte, Geländer (Strecken) */
   slabs: { ring: PtM[]; z: number; rails: [PtM, PtM][] }[];
   /** Geschosse je Abschnitt (Höhenkoten) und Dachoberkante */
   levels: { z: number; h: number }[];
   top: number;
+  /** Dachlandschaft (Dok. 76 §21): Flachdachfläche, davon begrünt, Modulfläche Photovoltaik, Dachterrasse (m²) */
+  roofs: { area: number; green: number; pv: number; terrace: number };
+  /** Photovoltaik-Module (Grundriss der Modulfläche) und Terrassenfelder für die Ansichten */
+  roofItems: { kind: 'pv' | 'terrace'; ring: PtM[]; z0: number; z1: number }[];
 }
-export const emptyRecord = (d: ResolvedDesign): FacadeRecord => ({ reveal: d.reveal, wall: d.wall, roof: d.roof, railing: d.railing, walls: [], cuts: [], openings: [], parapets: [], trims: [], slabs: [], levels: [], top: 0 });
+export const emptyRecord = (d: ResolvedDesign): FacadeRecord => ({ reveal: d.reveal, wall: d.wall, roof: d.roof, railing: d.railing, walls: [], cuts: [], openings: [], parapets: [], trims: [], slabs: [], levels: [], top: 0, roofs: { area: 0, green: 0, pv: 0, terrace: 0 }, roofItems: [] });
+
+/** Eckbetonung nur an Flächen ab dieser Länge (m) */
+const CORNER_MIN = 4;
+/** stößt an das Ende der Fläche eine Fläche desselben Volumens mit mindestens CORNER_MIN Länge, um mindestens 45° gedreht? */
+function longNeighbour(vol: Vol, f: VolFace, atStart: boolean): boolean {
+  const p = atStart ? f.a : add(f.a, f.u, f.L);
+  return vol.faces.some((g) => g !== f && g.L >= CORNER_MIN && Math.abs(dot(g.u, f.u)) < 0.7 && (len(sub(g.a, p)) < 0.05 || len(sub(add(g.a, g.u, g.L), p)) < 0.05));
+}
+
+/** Leistung je m² Modulfläche (kWp), übliche monokristalline Module */
+export const PV_KWP_PER_M2 = 0.21;
+/** Anteil der Dachfläche, den eine Dachterrasse einnimmt (der sonnigste Teil) */
+const TERRACE_SHARE = 0.35;
+
+/**
+ * Photovoltaik und Dachterrasse auf einem Flachdach-Ring (Dok. 76 §21). Raster längs der längsten Kante; Abstand zum Dachrand
+ * (Attika, Absturz) 1,0 m. Die Terrasse nimmt den südlichen Teil des Dachs (35 %), die Module in Reihen den Rest, nach Süden
+ * geneigt. `blocked` = Stelle unter einem höheren Abschnitt (Staffelgeschoss).
+ */
+function roofLandscape(m: FacadeMeshes, ring: readonly PtM[], z: number, design: ResolvedDesign, rotation: number, blocked: (q: PtM) => boolean, rec?: FacadeRecord) {
+  let best = 0, u: PtM = { x: 1, y: 0 };
+  ring.forEach((p, i) => {
+    const d = sub(ring[(i + 1) % ring.length]!, p), l = len(d);
+    if (l > best) { best = l; u = unit(d); }
+  });
+  let v: PtM = { x: -u.y, y: u.x };
+  const r = (rotation * Math.PI) / 180;
+  const south: PtM = { x: -Math.sin(r), y: -Math.cos(r) };
+  // v zeigt nach Norden (Module steigen nach Norden an)
+  if (dot(v, south) > 0) v = { x: -v.x, y: -v.y };
+  const ss = ring.map((p) => dot(p, u)), ts = ring.map((p) => dot(p, v));
+  const s0 = Math.min(...ss), s1 = Math.max(...ss), t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const at = (s: number, t: number): PtM => add({ x: u.x * s, y: u.y * s }, v, t);
+  const MARGIN = 1.0;
+  const ok = (q: PtM) => inRing(q, ring) && ringDist(q, ring) >= MARGIN - 1e-6 && !blocked(q);
+  const okRect = (sa: number, sb: number, ta: number, tb: number) => [at(sa, ta), at(sb, ta), at(sb, tb), at(sa, tb), at((sa + sb) / 2, (ta + tb) / 2)].every(ok);
+  // Terrasse: 1-m-Felder, die südlichsten 35 % der möglichen Felder (Schwelle in t, kleiner = südlicher)
+  let tCut = -Infinity;
+  if (design.terrace) {
+    const cells: { s: number; t: number }[] = [];
+    for (let s = s0 + MARGIN; s + 1 <= s1 - MARGIN + 1e-6; s += 1) for (let t = t0 + MARGIN; t + 1 <= t1 - MARGIN + 1e-6; t += 1) if (okRect(s, s + 1, t, t + 1)) cells.push({ s, t });
+    if (cells.length) {
+      const sorted = cells.map((c) => c.t).sort((a, b) => a - b);
+      tCut = sorted[Math.max(0, Math.ceil(sorted.length * (design.pv ? TERRACE_SHARE : 0.5)) - 1)]! + 1;
+      const deck = bucket(m, 'deck');
+      // Felder einer Reihe zu Streifen zusammenfassen
+      const rows = new Map<number, number[]>();
+      for (const c of cells) if (c.t + 1 <= tCut + 1e-6) (rows.get(c.t) ?? rows.set(c.t, []).get(c.t)!).push(c.s);
+      for (const [t, list] of rows) {
+        list.sort((a, b) => a - b);
+        let a = list[0]!, e = a + 1;
+        const flush = () => {
+          fbox(deck, at(0, 0), u, v, a, e, t, t + 1, z, z + 0.12);
+          rec?.roofItems.push({ kind: 'terrace', ring: [at(a, t), at(e, t), at(e, t + 1), at(a, t + 1)], z0: z, z1: z + 0.12 });
+          if (rec) rec.roofs.terrace += e - a;
+        };
+        for (const sv of list.slice(1)) {
+          if (Math.abs(sv - e) < 1e-6) e = sv + 1;
+          else { flush(); a = sv; e = sv + 1; }
+        }
+        flush();
+      }
+    }
+  }
+  if (design.pv) {
+    // Module 1,7 × 1,0 m quer zur Reihe, Reihenabstand 1,7 m (Verschattung), 15° nach Süden geneigt
+    const PW = 1.7, PD = 1.0, PITCH = 1.7, lo = 0.25, hi = 0.25 + PD * Math.tan((15 * Math.PI) / 180);
+    const pv = bucket(m, 'pv');
+    const tStart = design.terrace && tCut > -Infinity ? tCut + 0.6 : t0 + MARGIN;
+    for (let t = tStart; t + PD <= t1 - MARGIN + 1e-6; t += PITCH) {
+      for (let s = s0 + MARGIN; s + PW <= s1 - MARGIN + 1e-6; s += PW + 0.02) {
+        if (!okRect(s, s + PW, t, t + PD)) continue;
+        const p0 = at(s, t), p1 = at(s + PW, t), p2 = at(s + PW, t + PD), p3 = at(s, t + PD);
+        // Süden (t klein) unten, Norden oben
+        solid(pv, [v3(p0, z + lo), v3(p1, z + lo), v3(p2, z + hi), v3(p3, z + hi)], [v3(p0, z + lo + 0.04), v3(p1, z + lo + 0.04), v3(p2, z + hi + 0.04), v3(p3, z + hi + 0.04)]);
+        rec?.roofItems.push({ kind: 'pv', ring: [p0, p1, p2, p3], z0: z + lo, z1: z + hi + 0.04 });
+        if (rec) rec.roofs.pv += PW * PD;
+      }
+    }
+  }
+}
 
 /**
  * Lage des Gebäudes für die Fassadenordnung (Dok. 76 §13–14): Drehung (Himmelsrichtung), Lage einer Fassadenstelle zur Straße
@@ -874,7 +978,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     return v;
   };
   /** waagerechtes Bauteil der Gliederung auf einer Fläche von sA bis sB, um die Öffnungen herum */
-  const strip = (kind: TrimKind, f: VolFace, sA: number, sB: number, z0: number, z1: number, out: number, mat: string, over: string) => {
+  const strip = (kind: TrimKind | 'corner', f: VolFace, sA: number, sB: number, z0: number, z1: number, out: number, mat: string, over: string) => {
     if (z1 - z0 < 0.01 || sB - sA < 0.01) return;
     const hs = (holes.get(f) ?? []).filter((h) => h.z1 > z0 + 1e-3 && h.z0 < z1 - 1e-3 && h.s1 > sA && h.s0 < sB).sort((x, y) => x.s0 - y.s0);
     const emit = (a: number, b: number) => {
@@ -898,7 +1002,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     for (let i = 0; i < n; i++) {
       const fl = b.floors[i]!;
       const ground = i === 0;
-      const placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre) : [];
+      const placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre, ctx.frontAt) : [];
       const zm = fl.z + fl.h / 2;
       for (const p of placed) {
         const hit = snapToFace(p, vol.faces) ?? snapToFace(p, allFaces);
@@ -928,6 +1032,14 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         const zone = zoneOf(bi, i), side = hit ? sideOfFace(hit.face) : sideOf(nrm, rotation);
         const pc = add(a, u, L / 2);
         const front = ctx.frontAt?.(pc, nrm) ?? null, noise = ctx.noiseAt?.(pc, nrm) ?? null;
+        // zu wenig Tageslicht (Dok. 76 §21): roter Rahmen vor der Öffnung
+        if (p.room && b.dim?.has(p.room)) {
+          const wr = bucket(m, FACADE_WARN), o0 = T + 0.04, o1 = T + 0.09, q = 0.12;
+          fbox(wr, a, u, nrm, -q, 0, o0, o1, p.z0 - q, p.z1 + q);
+          fbox(wr, a, u, nrm, L, L + q, o0, o1, p.z0 - q, p.z1 + q);
+          fbox(wr, a, u, nrm, 0, L, o0, o1, p.z1, p.z1 + q);
+          fbox(wr, a, u, nrm, 0, L, o0, o1, p.z0 - q, p.z0);
+        }
         rec?.openings.push({ face: hit?.face ?? null, kind: p.kind, group: p.kind === 'loggia' ? null : groupKey(p.kind, L), a, u, n: nrm, L, z0: p.z0, z1: p.z1, guard: p.guard, sill: p.sill, depth, floorZ: fl.z, zone, side, front, noise });
         if (p.kind === 'loggia') {
           if (cutOutline) {
@@ -1071,8 +1183,19 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         }
       }
       const roof = bucket(m, design.roof);
-      for (const ring of chainRings(b.edges)) {
+      const rings = chainRings(b.edges);
+      for (const ring of rings) {
         for (const [p, q, r] of earclip(ring)) prism(roof, [p, q, r], top, top + 0.06);
+      }
+      // Dachlandschaft (Dok. 76 §21): Begrünung zählt als Fläche, Photovoltaik und Dachterrasse liegen auf dem Dach
+      const above = vols.filter((o) => o !== vol && o.edges.length && Math.abs(o.z0 - top) < 0.05);
+      for (const ring of rings) {
+        const free = Math.abs(area2(ring)) / 2;
+        if (rec) {
+          rec.roofs.area += free;
+          if (design.roof === 'roof_green') rec.roofs.green += free;
+        }
+        if (design.pv || design.terrace) roofLandscape(m, ring, top + 0.06, design, rotation, (q) => above.some((o) => inEdges(q, o.edges)), rec);
       }
     }
   });
@@ -1155,6 +1278,13 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
                 const g0 = axes[k]!.s1, g1 = axes[k + 1]!.s0;
                 if (g1 - g0 >= w + 0.1) put((g0 + g1 - w) / 2, (g0 + g1 + w) / 2);
               }
+            }
+            // Eckbetonung (Dok. 76 §21): an freien Ecken ein Feld über die ganze Geschosshöhe im abgesetzten Material
+            // nur an Gebäudeecken: beide anstoßenden Flächen mindestens 4 m lang (keine Fassadensprünge der Plastizität)
+            if (design.corner && skin && f.L >= CORNER_MIN) {
+              const W = Math.min(2.4, f.L / 3);
+              if (cornerA && sa < 1e-3 && longNeighbour(vol, f, true)) strip('corner', f, ea - 0.02, Math.min(sb, sa + W), fl.z, fl.z + fl.h, 0.02, design.corner, wm);
+              if (cornerB && sb > f.L - 1e-3 && longNeighbour(vol, f, false)) strip('corner', f, Math.max(sa, sb - W), eb + 0.02, fl.z, fl.z + fl.h, 0.02, design.corner, wm);
             }
           }
         }
@@ -1244,6 +1374,8 @@ export interface FacadeOptions {
   rotation?: number;
   /** Lage zur Straße und Lärmklasse je Fassadenstelle (Dok. 76 §14) */
   context?: Pick<FacadeContext, 'frontAt' | 'noiseAt'>;
+  /** Räume unter dem Mindestwert der Belichtung je Abschnitt (Dok. 76 §21) */
+  dimRooms?: (blockIndex: number) => ReadonlySet<string> | undefined;
 }
 
 const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i + 1) % r.length]!] as [PtM, PtM]);
@@ -1281,7 +1413,8 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     const lim = opt.floorsOf?.(bi);
     const cut = lim !== undefined && lim < all.length;
     // unter einem veränderten Geschoss endet der Abschnitt mit einer Dachfläche (Terrasse), darüber folgen die Stapelteile
-    inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: cut || !roof || roof.type === 'flat' });
+    const dim = opt.dimRooms?.(bi);
+    inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: cut || !roof || roof.type === 'flat', ...(dim?.size ? { dim } : {}) });
     if (cut) for (const part of opt.parts ?? []) if (part.blockIndex === bi && part.modified && part.polygon.length >= 3) inputs.push(partInput(part, true));
   });
   const skin = opt.skin !== false;

@@ -2,16 +2,28 @@
   // Berichtsblatt „Fassadenansichten“ (Dok. 76 §12): links die Ansichten eines Gebäudes in einem gemeinsamen, druckgenauen Maßstab
   // (die beiden Längsseiten untereinander, darunter die Stirnseiten), rechts Fensterflächenanteil je Himmelsrichtung und
   // Ansichtsfläche je Material. Seite 1400 × 990 px = A3 bzw. A4 quer.
+  // Seit Dok. 76 §21 ein Blatt statt zwei: Belichtung der Aufenthaltsräume, Fenster an lauten Fassaden und die Dachlandschaft
+  // stehen als Zeilen in der rechten Spalte; die Fenstertabelle nach Formaten ist entfallen.
   import Icon from '../components/ui/Icon.svelte';
   import { elevationSvg, niceScale, type ElevationView } from '../lib/scene/facadeElevation';
   import { matOf } from '../lib/scene/facadeDesign';
+  import { PV_KWP_PER_M2 } from '../lib/scene/facade3d';
   import type { Compass } from '../lib/scene/facadeStats';
   import type { FacadeReportBuilding } from '../lib/workspace/facadeReport';
+  import type { DaylightLaw } from '../lib/workspace/daylightLaw';
   import { objectLabel } from '../lib/workspace/factory';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
-  let { fr, format, idPrefix }: { fr: FacadeReportBuilding; format: 'a3' | 'a4'; idPrefix: string } = $props();
+  let { fr, format, idPrefix, law }: { fr: FacadeReportBuilding; format: 'a3' | 'a4'; idPrefix: string; law: DaylightLaw } = $props();
+
+  const ROOM: Record<string, string> = { WOHNEN: 'Living room', WOHNKUECHE: 'Kitchen-living room', ESSEN: 'Dining', SCHLAFEN: 'Bedroom', ZIMMER: 'Room' };
+  const below = $derived(fr.daylight.filter((r) => !r.ok).sort((a, b) => a.ratio - b.ratio));
+  const multi = $derived(new Set(fr.daylight.map((x) => x.blockIndex)).size > 1);
+  const share = $derived(Math.abs(law.ratio - 0.1) < 1e-9 ? t('one tenth') : t('one eighth'));
+  const roomName = (r: { type: string; unit: number | null; blockIndex: number }) =>
+    [multi ? t('Section {n}', { n: r.blockIndex + 1 }) : '', r.unit ? t('Unit {n}', { n: r.unit }) : '', t(ROOM[r.type] ?? 'Room')].filter(Boolean).join(' · ');
+  const loudTotal = $derived(fr.stats.formats.filter((f) => !f.group.startsWith('door')).reduce((k, f) => k + f.count, 0));
 
   const ELEVATION: Record<Compass, () => string> = {
     N: () => t('North elevation'),
@@ -36,7 +48,7 @@
   const long = $derived(fr.views.slice(0, 2));
   const short = $derived(fr.views.slice(2, 4));
   const width = (v: ElevationView) => v.x1 - v.x0 + 2;
-  const hM = $derived(Math.max(...fr.views.map((v) => v.parapetTop)) + 1.5);
+  const hM = $derived(Math.max(...fr.views.map((v) => Math.max(v.parapetTop, ...(v.neighbours ?? []).map((n) => n.h)))) + 1.5);
   const rows = $derived((long.length ? long.length : 0) + (short.length ? 1 : 0));
   /** Maßstab: gemeinsam für alle Ansichten, nächster üblicher Wert, auf dem Papier genau */
   const scale = $derived.by(() => {
@@ -75,7 +87,7 @@
         {/each}
       </div>
     {/if}
-    <p class="hint small">{t('Heights in m above ground level (±0.00); ground assumed level. Openings in structural dimensions.')}</p>
+    <p class="hint small">{t('Heights in m above ground level (±0.00); ground assumed level. Openings in structural dimensions.')}{#if fr.views.some((v) => v.neighbours?.length)}{' '}{t('Neighbouring buildings dashed (outline and height from the surroundings).')}{/if}</p>
   </section>
   <aside class="fe-side">
     <div class="hero">
@@ -102,11 +114,59 @@
         {/each}
       </ul>
     </section>
+    <section class="blk">
+      <h3>{t('Daylight')}<span class="aside">{law.law}</span></h3>
+      {#if fr.daylight.length}
+        <p class="line" class:bad={below.length > 0}>{below.length ? t('{n} of {total} habitable rooms below {share} of the floor area', { n: below.length, total: fr.daylight.length, share }) : t('All {n} habitable rooms reach {share} of the floor area.', { n: fr.daylight.length, share })}</p>
+        {#if below.length}
+          <ul class="rooms">
+            {#each below.slice(0, 4) as r, i (i)}<li><span>{roomName(r)}</span><b class="num bad">{formatNumber(r.ratio * 100, 1)} %</b></li>{/each}
+          </ul>
+          {#if below.length > 4}<p class="hint small">{t('{n} more rooms below the minimum.', { n: below.length - 4 })}</p>{/if}
+        {/if}
+        {#if !law.exact}<p class="hint small">{t('No value for this state on file: model building code used as an approximation.')}</p>{/if}
+      {:else}
+        <p class="hint small">{fr.withPlans ? t('No habitable rooms on the facade.') : t('Calculate floor plans to check the daylight of the rooms.')}</p>
+      {/if}
+      {#if fr.stats.loud.known}<p class="line">{t('Windows on loud facades: {n} of {total}', { n: fr.stats.loud.count, total: loudTotal })}</p>{/if}
+    </section>
+    {#if fr.rec.roofs.area > 1}
+      {@const R = fr.rec.roofs}
+      <section class="blk">
+        <h3>{t('Roof')}<span class="aside">m²</span></h3>
+        <ul class="rooms">
+          <li><span>{t('Flat roof')}</span><b class="num">{n0(R.area)}</b></li>
+          {#if R.green > 0}<li><span>{t('Green roof')}</span><b class="num">{n0(R.green)}</b></li>{/if}
+          {#if R.pv > 0}<li><span>{t('Photovoltaics, about {kwp} kWp', { kwp: n0(R.pv * PV_KWP_PER_M2) })}</span><b class="num">{n0(R.pv)}</b></li>{/if}
+          {#if R.terrace > 0}<li><span>{t('Roof terrace')}</span><b class="num">{n0(R.terrace)}</b></li>{/if}
+        </ul>
+      </section>
+    {/if}
     {#if !fr.withPlans}<p class="hint small">{t('No floor plans yet: wall layer and roof without openings.')}</p>{/if}
   </aside>
 </div>
 
 <style>
+  .line {
+    margin: 0;
+    font-size: 13px;
+  }
+  .line.bad,
+  .bad {
+    color: var(--ui-danger, #b3261e);
+  }
+  .rooms {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+  }
+  .rooms li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0;
+  }
   .fe {
     flex: 1;
     min-height: 0;

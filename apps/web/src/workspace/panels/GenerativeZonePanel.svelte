@@ -31,6 +31,7 @@
   import { modePreset } from '../../lib/modes/presets';
   import { DENSITY_IDS, DENSITY_SCENARIOS, MIX_PROPOSAL_IDS, applyDensity, applyMixProposal, matchingDensity, matchingMixProposal, type DensityId, type MixProposalId } from '../../lib/modes/generatorPresets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { FACADE_STYLES, MAIN_STYLES } from '../../lib/scene/facadeDesign';
   import { bplan } from '../../lib/workspace/bplan.svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import { qk } from '../../lib/query';
@@ -575,6 +576,17 @@
     {#if hasBuildings}
       <p class="note">{t('Replaces the planned buildings in this zone; existing buildings that are shown stay.')}</p>
     {/if}
+    {#if !locked && !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)}
+      <!-- Erscheinungsbild beim ersten Generieren (Dok. 76 §21); danach übernehmen neue Gebäude die vorhandene Gestaltung -->
+      <label class="facade-first">
+        <span>{t('Facade')}</span>
+        <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
+          <option value="none">{t('White model')}</option>
+          <option value="site">{t('Suited to the location')}</option>
+          {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
     {#if variants.length >= 2 && !locked}
       <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
@@ -771,6 +783,24 @@
   }
   .text-link.review {
     margin-left: auto;
+  }
+  .facade-first {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+  }
+  .facade-first select {
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    border: 0.5px solid var(--grey-300, #c3d0cb);
+    border-radius: 6px;
+    background: var(--white, #fff);
+    color: var(--tinte, inherit);
+    font: inherit;
   }
   .note {
     font-size: var(--ui-fs-1);

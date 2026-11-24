@@ -16,6 +16,7 @@
   import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
+  import { streetViewpoint } from '../lib/workspace/streetView';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
   import { loadDem, overlayTerrain } from '../lib/scene/terrain';
@@ -35,6 +36,8 @@
   import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
   import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { daylightLawOf, dimRoomKeys } from '../lib/workspace/daylightLaw';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
@@ -414,7 +417,10 @@
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
       const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
       // (Schallschutz gilt ohne eigene Angabe selbsttätig – die Lage wird also fast immer gebraucht)
-      const tail = '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
+      // zu wenig Tageslicht (Dok. 76 §21): nur auf Wunsch aus der einfachen Ansicht des Fassaden-Editors
+      const dim = ws.facadeDaylightMarks && plans.length ? dimRoomKeys(plans, daylightLawOf(detailedPlans.law?.land ?? null)) : null;
+      const dimKey = dim && dim.size ? '!' + [...dim].map(([bi, set]) => bi + ':' + [...set].sort().join(',')).join(';') : '';
+      const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
       let key: string;
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
@@ -428,7 +434,7 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
@@ -1521,6 +1527,25 @@
   function onDblClick() {
     draw?.dblclick();
   }
+
+  // Straßenansicht (Dok. 76 §21): Standpunkt auf Augenhöhe in der Straße vor dem Gebäude, Blick auf das Gebäude
+  $effect(() => {
+    const id = ws.streetViewOf;
+    if (!id || !view) return;
+    untrack(() => {
+      ws.streetViewOf = null;
+      const o = ws.objects.find((x) => x.id === id);
+      if (!o || o.type !== 'building') return;
+      const ring = transformPoints(footprintPolygon(o.footprint), o.transformation);
+      if (ring.length < 3) return;
+      const d = o.detailing;
+      const height = d.type === 'detailed' ? Math.max(0, ...d.blocks.map((bl) => (bl.zOffset ?? 0) + bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight)) : d.type === 'basic' ? d.floors.reduce((a, f) => a + f.height, 0) : d.height;
+      const { at, look, pitch } = streetViewpoint(ring, streetEdgesOf(ws.objects), height);
+      view!.hideHover();
+      view!.startWalk(at, look, pitch);
+      ws.walkMode = 'on';
+    });
+  });
 </script>
 
 <div
