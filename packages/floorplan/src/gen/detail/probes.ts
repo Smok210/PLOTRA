@@ -327,6 +327,26 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       const shaftDist = (o: WallObj) => (ownShafts.length ? Math.min(...ownShafts.map((s) => gap(o.obj, s))) : 0);
       let pos = place(len, runDepth, strip, shaftDist);
       let run: Rect[] = pos.length ? [pos[0]!.obj] : [];
+      // Nutzer 24.11.2026 („Küche als Kochnische zwischen Bad und Fassade, da diese Fläche sonst schwer nutzbar ist“): hat die
+      // Wohnküche eine Nische (kleines Teilrechteck, z. B. der Fortsatz am Ende des Flurbands einer Eckwohnung), steht die Küche dort
+      // als Winkel – der übrige Raum bleibt für Essen und Wohnen
+      if (room.type === 'WOHNKUECHE' && ns.length > 1) {
+        // Nische = Teil eines kleineren Maximalrechtecks außerhalb des größten (die Maximalrechtecke überlappen sich)
+        const main = ns[0]!;
+        const niches = ns.slice(1).flatMap((n) => minusRect(n, main));
+        for (const n of niches.sort((a, b) => (a.x1 - a.x0) * (a.y1 - a.y0) - (b.x1 - b.x0) * (b.y1 - b.y0))) {
+          const W = n.x1 - n.x0;
+          const H = n.y1 - n.y0;
+          if (W < runDepth + strip || H < runDepth + strip || Math.max(W, H) > NICHE_MAX) continue;
+          // Winkel an der Ecke der Nische, die am weitesten von der Öffnung zum Hauptraum liegt (Schenkel an zwei Wänden)
+          const opts = nicheCorners(n, runDepth, len);
+          const hit = opts.find((o) => !blocked.some((q) => overlaps(q, o.zone[0]) || overlaps(q, o.zone[1])) && o.legs.every((leg) => backOnWall(room, leg, n)));
+          if (!hit) continue;
+          run = hit.legs;
+          pos = [{ obj: hit.legs[0], zone: hit.zone[0] }, { obj: hit.legs[1], zone: hit.zone[1] }] as typeof pos;
+          break;
+        }
+      }
       if (!run.length) {
         // L-shaped run: two legs at a corner (each leg with the work strip in front)
         for (const n of ns) {
@@ -462,4 +482,65 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
     }
   }
   return out;
+}
+
+
+/** größte Kantenlänge einer Nische der Wohnküche, in der die Küche als Winkel steht (mm) */
+const NICHE_MAX = 3600;
+
+/**
+ * Winkelküche in einer Nische (W × H): Schenkel A über die ganze Breite an einer Längswand, Schenkel B an einer Querwand bis zur
+ * Zeilenlänge, je Ecke und Ausrichtung eine Lage; davor je 1,20 m Arbeitsfläche
+ */
+function nicheCorners(n: Rect, d: Mm, len: Mm): { legs: [Rect, Rect]; zone: [Rect, Rect] }[] {
+  const strip = 1200;
+  const out: { legs: [Rect, Rect]; zone: [Rect, Rect] }[] = [];
+  for (const flip of [false, true]) {
+    // im gedrehten Fall: A längs y, B längs x
+    const W = flip ? n.y1 - n.y0 : n.x1 - n.x0;
+    const H = flip ? n.x1 - n.x0 : n.y1 - n.y0;
+    const LA = W;
+    const LB = Math.min(H - d, Math.max(600, len - LA));
+    if (LB < 600 || H < d + 600 || W < d + strip) continue;
+    for (const sx of [0, 1]) for (const sy of [0, 1]) {
+      // lokale Koordinaten u (längs A), v (quer)
+      const a = { u0: 0, u1: LA, v0: sy ? H - d : 0, v1: sy ? H : d };
+      const b = { u0: sx ? W - d : 0, u1: sx ? W : d, v0: sy ? H - d - LB : d, v1: sy ? H - d : d + LB };
+      const za = { u0: sx ? 0 : d, u1: sx ? W - d : W, v0: sy ? a.v0 - strip : a.v1, v1: sy ? a.v0 : a.v1 + strip };
+      const zb = { u0: sx ? b.u0 - strip : b.u1, u1: sx ? b.u0 : b.u1 + strip, v0: b.v0, v1: b.v1 };
+      const toR = (q: { u0: number; u1: number; v0: number; v1: number }): Rect => flip
+        ? { x0: n.x0 + q.v0, x1: n.x0 + q.v1, y0: n.y0 + q.u0, y1: n.y0 + q.u1 }
+        : { x0: n.x0 + q.u0, x1: n.x0 + q.u1, y0: n.y0 + q.v0, y1: n.y0 + q.v1 };
+      out.push({ legs: [toR(a), toR(b)], zone: [toR(za), toR(zb)] });
+    }
+  }
+  return out;
+}
+
+/** Teil von `a` außerhalb von `b` (achsparallel, höchstens vier Stücke) */
+function minusRect(a: Rect, b: Rect): Rect[] {
+  if (!overlaps(a, b)) return [a];
+  const out: Rect[] = [];
+  if (a.y0 < b.y0) out.push({ ...a, y1: b.y0 });
+  if (a.y1 > b.y1) out.push({ ...a, y0: b.y1 });
+  const y0 = Math.max(a.y0, b.y0);
+  const y1 = Math.min(a.y1, b.y1);
+  if (a.x0 < b.x0) out.push({ x0: a.x0, x1: b.x0, y0, y1 });
+  if (a.x1 > b.x1) out.push({ x0: b.x1, x1: a.x1, y0, y1 });
+  return out.filter((r) => r.x1 - r.x0 > 0 && r.y1 - r.y0 > 0);
+}
+
+/** Schenkel steht mit dem Rücken an einer Wand: eine Kante auf dem Rand der Nische, dahinter liegt nicht mehr der Raum */
+function backOnWall(room: Room, leg: Rect, n: Rect): boolean {
+  const E = 80;
+  const cx = (leg.x0 + leg.x1) / 2;
+  const cy = (leg.y0 + leg.y1) / 2;
+  const tests: Vec2[] = [];
+  if (leg.y0 === n.y0) tests.push({ x: cx, y: leg.y0 - E });
+  if (leg.y1 === n.y1) tests.push({ x: cx, y: leg.y1 + E });
+  if (leg.x0 === n.x0) tests.push({ x: leg.x0 - E, y: cy });
+  if (leg.x1 === n.x1) tests.push({ x: leg.x1 + E, y: cy });
+  const long = Math.abs(leg.x1 - leg.x0) >= Math.abs(leg.y1 - leg.y0);
+  // Rücken = eine Längskante des Schenkels
+  return tests.some((p) => (long ? p.x === cx : p.y === cy) && !pointInPolygon(p, room.polygonNet));
 }

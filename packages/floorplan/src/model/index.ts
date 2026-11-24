@@ -2635,7 +2635,9 @@ export type DxfLayer = (typeof DXF_LAYERS)[keyof typeof DXF_LAYERS];
 export type DrawStyle =
   | 'room' | 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'door' | 'doorSwing' | 'window'
   | 'core' | 'shaft' | 'freisitz' | 'furniture' | 'axisGrid' | 'graphAccess' | 'graphAdjacency'
-  | 'graphNode' | 'label' | 'dimension' | 'outline' | 'residual';
+  | 'graphNode' | 'label' | 'dimension' | 'outline' | 'residual'
+  /** Dok. 81 Phase B: Rettungsweg im Hochhauskern (Sicherheitstreppenraum, Vorräume) und Türöffnung in einer Kernwand */
+  | 'escape' | 'gap';
 
 export interface DrawPrimitive {
   id: Id;

@@ -21,11 +21,13 @@ export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'fre
 export interface FpWindow extends FpOpening { sillM: number; heightM: number; frenchDoor: boolean }
 export interface FpFinding { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
-export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
+export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'shaft' | 'label';
 /** Zeichnung aus dem Zeichenmodell des Generators (Wände mit Aussparungen, Türaufschläge, Treppe, Aufzug, Möbel) */
 export interface FpDraw {
   s: FpDrawStyle;
-  k: 'poly' | 'line';
+  /** 'text': Kernbeschriftung (Dok. 81), Text in `t`, ein Punkt in `p` */
+  k: 'poly' | 'line' | 'text';
+  t?: string;
   p: PtM[];
   /** Bauteil des Modells (Wand, Tür, Fenster, Möbel, Vorsatzschale), ab Dok. 53 E2 */
   e?: string;
@@ -53,6 +55,27 @@ export interface FpVariant {
   conform: boolean;
   /** Bauteilmodell (Dok. 53 E2), je Teilstück ein Eintrag; ältere Ergebnisse ohne. Gelesen über parseFpModel */
   model?: unknown;
+  /** Dok. 81 Phase B: Hochhausregeln mit Ergebnis und Messwert (ab DTO-Revision 48; unter der Hochhausgrenze und älter ohne) */
+  hochhaus?: FpHochhaus;
+}
+
+export interface FpHochhausCheck {
+  id: string;
+  title: string;
+  status: 'pass' | 'fail' | 'notCheckable';
+  severity: string;
+  message: string;
+  measured?: number | string;
+  required?: number | string;
+  unit?: string;
+}
+export interface FpHochhaus {
+  tier: string;
+  route: string | null;
+  built: boolean;
+  topFloorM: number;
+  core: string | null;
+  checks: FpHochhausCheck[];
 }
 
 export interface FpPlan {

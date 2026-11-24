@@ -52,10 +52,13 @@ export interface FloorPlanWindowDTO extends FloorPlanOpeningDTO { sillM: number;
  * Fenster, Türen mit Aufschlag zur richtigen Seite, Treppe mit Stufen und Podest, Aufzug, Möblierung. Bögen sind in
  * Linienzüge aufgelöst. Schächte werden nicht gezeichnet (Lagehinweis, Nutzer 11.11.2026).
  */
-export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
+/** 'escape' (Rettungsweg im Hochhauskern), 'gap' (Türöffnung in einer Kernwand), 'shaft' und 'label' (Kernbeschriftung): Dok. 81 Phase B */
+export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'shaft' | 'label';
 export interface FloorPlanDrawDTO {
   s: FloorPlanDrawStyle;
-  k: 'poly' | 'line';
+  /** 'text': Beschriftung im Kern (`t`, ein Punkt in `p`) */
+  k: 'poly' | 'line' | 'text';
+  t?: string;
   p: PtM[];
   /** Bauteil des Modells (Dok. 53 E2: Wand – nur Füllflächen –, Tür, Fenster, Möbel), falls das Element zu einem gehört */
   e?: string;
@@ -96,6 +99,34 @@ export interface FloorPlanVariantDTO {
    * (Cache) ohne.
    */
   model?: FloorPlanModelDTO[];
+  /**
+   * Dok. 81 Phase B: Hochhausregeln dieses Grundrisses mit Ergebnis und Messwert (alle Befunde HH-* und LBO-HOCHHAUS, auch die
+   * bestandenen), für das Berichtsblatt „Hochhaus“. Fehlt unter der Hochhausgrenze.
+   */
+  hochhaus?: FloorPlanHochhausDTO;
+}
+
+export interface FloorPlanHochhausCheckDTO {
+  id: string;
+  title: string;
+  status: 'pass' | 'fail' | 'notCheckable';
+  /** 'hard' | 'warning' | 'info' (Katalog) */
+  severity: string;
+  message: string;
+  measured?: number | string;
+  required?: number | string;
+  unit?: string;
+}
+export interface FloorPlanHochhausDTO {
+  /** Höhenstufe ('bis30' | 'bis60' | 'ueber60'), gewählter Brandschutzweg, gebaut im Generator */
+  tier: string;
+  route: string | null;
+  built: boolean;
+  /** Fußboden des obersten Geschosses über Gelände, m */
+  topFloorM: number;
+  /** Kernart des Hochhauskerns (z. B. K2-F2) */
+  core: string | null;
+  checks: FloorPlanHochhausCheckDTO[];
 }
 
 export interface FloorPlanDTO {
@@ -139,7 +170,7 @@ function finding(f: Finding, severity: 'hard' | 'warning'): FloorPlanFindingDTO 
   return { severity, category: f.category, title: f.title_de, message: f.message_de, refs: [...f.refs] };
 }
 
-const DRAW_STYLES = new Set<string>(['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'window', 'door', 'doorSwing', 'core', 'furniture']);
+const DRAW_STYLES = new Set<string>(['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'window', 'door', 'doorSwing', 'core', 'furniture', 'escape', 'gap', 'shaft', 'label']);
 
 /** Bogen (mm, Grad gegen den Uhrzeigersinn) → Punkte, ≈ 10° je Segment */
 function arcPoints(c: Vec2, r: number, a0: number, a1: number): Vec2[] {
@@ -164,6 +195,7 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   const freisitzDoors = new Set<string>();
   for (const u of v.floor.units) for (const d of u.doors) if (d.kind === 'freisitz') freisitzDoors.add(d.id);
   const out: FloorPlanDrawDTO[] = [];
+  const coreIds = new Set(v.floor.cores.filter((c) => !!c.hochhaus).map((c) => c.id));
   for (const p of dm.primitives) {
     if (!DRAW_STYLES.has(p.style)) continue;
     const s = p.style as FloorPlanDrawStyle;
@@ -174,6 +206,12 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
       return e ? { e } : {};
     };
     if ((s === 'door' || s === 'doorSwing') && p.elementId && freisitzDoors.has(p.elementId)) continue;
+    // Schächte und Beschriftung nur aus dem Hochhauskern (Wohnungsschächte und Raumnamen zeichnet die App selbst)
+    if ((s === 'shaft' || s === 'label') && !(p.elementId && coreIds.has(p.elementId.split(':').slice(0, 2).join(':')))) continue;
+    if (p.kind === 'text') {
+      if (p.text && p.pts[0]) out.push({ s, k: 'text', p: [tf(p.pts[0])], t: p.text });
+      continue;
+    }
     if (p.kind === 'arc' && p.arc) out.push({ s, k: 'line', p: arcPoints(p.arc.center, p.arc.r, p.arc.startDeg, p.arc.endDeg).map(tf), ...el(p.elementId) });
     else if (p.kind === 'circle' && p.arc) out.push({ s, k: 'poly', p: arcPoints(p.arc.center, p.arc.r, 0, 360).slice(0, -1).map(tf), ...el(p.elementId) });
     else if (p.kind === 'polygon') out.push({ s, k: 'poly', p: p.pts.map(tf), ...el(p.elementId) });
@@ -226,7 +264,7 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   return out;
 }
 
-export function variantToDTO(v0: Variant, frame: BlockFrame): FloorPlanVariantDTO {
+export function variantToDTO(v0: Variant, frame: BlockFrame, hh?: GenResult['precheck']['hochhaus']): FloorPlanVariantDTO {
   // Türen der Sanitärräume normgerecht (VDI 6000-1 9.2, export/furnish normDoors): Türliste, Zeichnung und Bauteilmodell gleich
   const v = withNormDoors(v0);
   const tf = mapper(v, frame);
@@ -291,20 +329,49 @@ export function variantToDTO(v0: Variant, frame: BlockFrame): FloorPlanVariantDT
     findings: [...v.report.hard.map((f) => finding(f, 'hard')), ...v.report.warnings.map((f) => finding(f, 'warning'))],
     conform: v.report.hard.length === 0,
     model: [built.model],
+    ...(hh ? { hochhaus: hochhausOf(v, hh) } : {}),
+  };
+}
+
+/** Hochhausregeln eines Grundrisses (bestandene und nicht bestandene), je Regel in der Reihenfolge des Berichts */
+function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus']>): FloorPlanHochhausDTO {
+  const all = [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.passed, ...v.report.notCheckable]
+    .filter((f) => f.ruleId.startsWith('HH-') || f.ruleId === 'LBO-HOCHHAUS');
+  const core = v.floor.cores.map((c) => c.placement.baustein.hochhaus?.variant).find((x) => !!x) ?? null;
+  return {
+    tier: hh.tier,
+    route: hh.route,
+    built: hh.built,
+    topFloorM: Math.round(hh.topFFL / 10) / 100,
+    core,
+    checks: all.map((f) => ({
+      id: f.ruleId,
+      title: f.title_de || f.ruleId,
+      status: f.status === 'pass' ? 'pass' : f.status === 'notCheckable' ? 'notCheckable' : 'fail',
+      severity: f.severity,
+      message: f.message_de,
+      ...(f.measured !== undefined ? { measured: f.measured } : {}),
+      ...(f.required !== undefined ? { required: f.required } : {}),
+      ...(f.unit ? { unit: f.unit } : {}),
+    })),
   };
 }
 
 export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorPlanDTO {
-  const variants = r.variants.filter((v) => !v.flags.exploration).slice(0, ctx.maxVariants ?? 5).map((v) => variantToDTO(v, frame));
+  const variants = r.variants.filter((v) => !v.flags.exploration).slice(0, ctx.maxVariants ?? 5).map((v) => variantToDTO(v, frame, r.precheck.hochhaus));
   // Dok. 41: ohne Variante zuerst die Wohnungen nennen, für die kein Grundriss gefunden wurde (statt freier Suche)
   const noPlan = [...new Set(r.rejections.filter((x) => x.ruleId === 'FIELD-NO-PLAN').map((x) => x.message_de))].sort();
   const ruleMsg = (id: string) => [...new Set(r.rejections.filter((x) => x.ruleId === id).map((x) => x.message_de))].sort().join('; ');
   const noCore = ruleMsg('ANCHOR-NO-CORE');
   const incompatible = ruleMsg('ANCHOR-INCOMPATIBLE');
   const skewMsg = ruleMsg('SKEW-UNSAFE');
+  // Dok. 81 Phase A: Hochhaus ohne Skelett mit Hochhauskern – die Teilung ist keine Hochhausform (Mittelgang, Punkthaus mit Flurring)
+  const hhNoCore = r.precheck.hochhaus?.built && !variants.length && r.rejections.some((x) => x.ruleId === 'HH-VORRAUM')
+    ? 'Hochhaus: Diese Teilung trägt keinen Hochhauskern. Im Hochhaus plant PLOTRA einen Mittelgang (Abschnitt 28–34 m lang, 15–18,5 m tief) oder ein Punkthaus 24 × 24 m mit Flurring; Spänner und Laubengang sind gesperrt (Sicherheitstreppenraum mit Vorraum und Feuerwehraufzug nötig).'
+    : '';
   const notice = variants.length
     ? null
-    : (r.precheck.fatal.map((f) => f.message_de).join(' ') || (noPlan.length ? `${noPlan.join('; ')}. Die Teilung an dieser Stelle anpassen (Wohnungstyp oder Feldbreite).` : noCore || incompatible || (skewMsg ? `${SKEW_UNSAFE}: Der Grundriss der leicht schiefen Ecke kann nicht regelsicher zurückgedreht werden. ${skewMsg} Die Ecke an dieser Stelle anpassen (Winkel oder Wohnungstyp).` : '') || 'Für diesen Baukörper wurde kein Grundriss gefunden.'));
+    : (r.precheck.fatal.map((f) => f.message_de).join(' ') || hhNoCore || (noPlan.length ? `${noPlan.join('; ')}. Die Teilung an dieser Stelle anpassen (Wohnungstyp oder Feldbreite).` : noCore || incompatible || (skewMsg ? `${SKEW_UNSAFE}: Der Grundriss der leicht schiefen Ecke kann nicht regelsicher zurückgedreht werden. ${skewMsg} Die Ecke an dieser Stelle anpassen (Winkel oder Wohnungstyp).` : '') || 'Für diesen Baukörper wurde kein Grundriss gefunden.'));
   return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
 }
 
@@ -377,6 +444,7 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       conform: vs.every((v) => v.conform) && vs.length === plans.length,
       ...(vs.some((v) => v.skewStage) ? { skewStage: vs.map((v) => v.skewStage ?? 1).reduce((a, b) => (SKEW_STAGE_ORDER.indexOf(b) > SKEW_STAGE_ORDER.indexOf(a) ? b : a), 1 as SkewStage) } : {}),
       ...(vs.some((v) => v.model) ? { model } : {}),
+      ...(vs.find((v) => v.hochhaus) ? { hochhaus: { ...vs.find((v) => v.hochhaus)!.hochhaus!, checks: vs.flatMap((v) => v.hochhaus?.checks ?? []) } } : {}),
     });
   }
   const missing = plans.filter((p) => !p.variants.length).length;

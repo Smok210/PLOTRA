@@ -51,7 +51,7 @@
   const sel = $derived(section !== null ? blocks[section] : blocks[0]);
 
   const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
-  /** gewählter Abschnitt (ohne Auswahl: der höchste) über der Hochhausgrenze – dafür gibt es keine Grundrisse */
+  /** gewählter Abschnitt (ohne Auswahl: der höchste) über der Hochhausgrenze – geplant mit Hochhauskern (Dok. 78 G3) */
   const highRise = $derived(highRiseBlocks(building).filter((h) => section === null || h.blockIndex === section).sort((a, b) => b.level - a.level)[0] ?? null);
   /** was die Höhenstufe verlangt (Dok. 77, Stufe 1): Richtlinie des Landes, sonst die Muster-Richtlinie */
   const highRiseNeeds = $derived.by(() => {
@@ -529,7 +529,7 @@
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
   {#if highRise}
-    <Callout level="warning">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA does not calculate floor plans for high-rises yet; with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with sprinkler and a high-rise core (safety stairwell, fire-fighting lift, second lift); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
   {/if}
 
   {#if lineLength !== null}

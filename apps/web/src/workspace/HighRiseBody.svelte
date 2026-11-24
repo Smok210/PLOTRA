@@ -4,9 +4,12 @@
   import Icon from '../components/ui/Icon.svelte';
   import { highRiseRequirements, strictestTier, tierLabel, type HighRiseBuilding, type HighRiseLaw, type LawText } from '../lib/workspace/highRiseLaw';
   import { formatNumber } from '../lib/util/math';
+  import { heightComparison, type HighRisePlanSummary } from '../lib/workspace/highRiseChecks';
   import { t } from '../lib/i18n/index.svelte';
 
-  let { list, law }: { list: { id: string; label: string; hr: HighRiseBuilding }[]; law: HighRiseLaw } = $props();
+  let { list, law, plan = null }: { list: { id: string; label: string; hr: HighRiseBuilding }[]; law: HighRiseLaw; plan?: HighRisePlanSummary | null } = $props();
+  const STATUS: Record<string, string> = { pass: 'met', warn: 'note', fail: 'not met', open: 'not checkable' };
+  const ROUTE: Record<string, string> = { A: 'without sprinkler', B: 'with sprinkler', C: 'two stairwells', D: 'above 60 m' };
 
   const tier = $derived(strictestTier(list.map((x) => x.hr.tier)));
   const rows = $derived(tier ? highRiseRequirements(law, tier) : []);
@@ -16,10 +19,29 @@
   const BUILDING_ROWS = 8;
   /** Fundstelle ohne den Namen der Richtlinie (steht im Spaltenkopf) */
   const nums = (ref: string) => ref.replace(`${law.short} Nr. `, '');
+  /** Höhenvergleich des höchsten Gebäudes: gewählte Geschosse gegen die höchste Zahl unter der Grenze (Schätzung aus dem Regelgeschoss) */
+  const cmp = $derived(plan?.perFloor && top && top.hr.floors > top.hr.marks.below ? heightComparison(plan.perFloor, top.hr.floors, top.hr.marks.below, top.hr.sectionsAbove) : null);
 </script>
 
 <div class="hh" data-testid="report-high-rise">
   <section class="hh-main">
+    {#if plan && plan.rows.length}
+      <h3>{t('Checked in the floor plan')}<span class="aside">{t('core {core}, {route}', { core: plan.core ?? '–', route: t(ROUTE[plan.route ?? ''] ?? '–') })}</span></h3>
+      <table class="tbl" data-testid="report-high-rise-checks">
+        <thead><tr><th></th><th>{t('Result')}</th><th>{t('Measured in the plan')}</th><th>{t('Source')} · {law.short} Nr.</th></tr></thead>
+        <tbody>
+          {#each plan.rows as r (r.id)}
+            <tr>
+              <td class="k">{t(r.label)}</td>
+              <td><span class="st st-{r.status}">{t(STATUS[r.status] ?? '')}</span></td>
+              <td class="msg">{r.message.replace(/^Kern core:\d+: /, '')}</td>
+              <td class="law">{r.ref}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if plan.assumptions.length}<p class="hint">{t('Assumptions to be confirmed by the fire safety engineer:')} {plan.assumptions.join(' ')}</p>{/if}
+    {:else}
     <h3>{t('What applies')}{#if tier}<span class="aside">{tx(tierLabel(tier, law))}</span>{/if}</h3>
     <table class="tbl">
       <thead>
@@ -46,6 +68,7 @@
         {/each}
       </tbody>
     </table>
+    {/if}
     {#if !law.exact}<p class="hint">{t('No high-rise directive of this state on file: the model directive (MHHR 2008) is used as an approximation.')}</p>{/if}
   </section>
   <aside class="hh-side">
@@ -66,6 +89,20 @@
         </table>
         {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
       </section>
+      {#if cmp}
+        <section class="blk" data-testid="report-high-rise-compare">
+          <h3>{t('Is the height worth it?')}<span class="aside">{t('estimate from the typical floor')}</span></h3>
+          <table class="tbl">
+            <thead><tr><th></th><th class="r">{t('Floors')}</th><th class="r">{t('Apartments')}</th><th class="r">{t('Living area')}</th></tr></thead>
+            <tbody>
+              <tr><td>{t('Below the limit')}</td><td class="r">{cmp.below.floors}</td><td class="r">{cmp.below.units}</td><td class="r">{formatNumber(cmp.below.wf, 0)} m²</td></tr>
+              <tr><td>{t('As planned')}</td><td class="r">{cmp.chosen.floors}</td><td class="r">{cmp.chosen.units}</td><td class="r">{formatNumber(cmp.chosen.wf, 0)} m²</td></tr>
+              <tr><td class="k">{t('Difference')}</td><td class="r">+{cmp.chosen.floors - cmp.below.floors}</td><td class="r">{cmp.chosen.units - cmp.below.units >= 0 ? '+' : ''}{cmp.chosen.units - cmp.below.units}</td><td class="r">{cmp.chosen.wf - cmp.below.wf >= 0 ? '+' : ''}{formatNumber(cmp.chosen.wf - cmp.below.wf, 0)} m²</td></tr>
+            </tbody>
+          </table>
+          <p class="hint">{t('The high-rise core and corridor take about {m} m² more over all floors than an ordinary core; below the limit three quarters of it would become living area (assumption).', { m: formatNumber(cmp.extraCoreM2, 0) })}</p>
+        </section>
+      {/if}
       <section class="blk">
         <h3>{t('Where the bands change')}<span class="aside">{t('at these storey heights')}</span></h3>
         <ul class="marks">
@@ -75,7 +112,7 @@
         </ul>
       </section>
       <section class="blk">
-        <p class="hint">{t('PLOTRA does not calculate floor plans for high-rises yet. This sheet lists what the design has to provide.')}</p>
+        <p class="hint">{plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
       </section>
     {/if}
   </aside>
@@ -196,6 +233,31 @@
     display: inline-block;
     min-width: 2.2em;
     font-variant-numeric: tabular-nums;
+  }
+  .tbl td.msg {
+    font-weight: 400;
+    color: var(--ui-text-2);
+  }
+  .st {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .st-pass {
+    color: var(--ui-success, #1f7a4d);
+  }
+  .st-warn {
+    color: var(--ui-warning, #9a6400);
+  }
+  .st-fail {
+    color: var(--ui-danger, #b42318);
+  }
+  .st-open {
+    color: var(--ui-text-2);
   }
   .hint {
     margin: 0;

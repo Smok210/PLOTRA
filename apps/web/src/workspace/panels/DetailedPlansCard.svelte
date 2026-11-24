@@ -210,13 +210,17 @@
    * im Bereich Baukörper (Callout „warning“, Nutzer 17.11.2026), nicht als neutrale Zeile. null = Abschnitt hat einen Plan oder
    * wartet/rechnet noch.
    */
-  /** Abschnitte über der Hochhausgrenze: Hinweis schon vor der Berechnung und statt der Meldung des Generators */
+  /**
+   * Abschnitte über der Hochhausgrenze (Dok. 81 Phase B): vor der Berechnung ein Hinweis, dass PLOTRA sie mit Hochhauskern plant; ohne
+   * Grundriss der Grund des Generators, ergänzt um die Formen, die ein Hochhaus trägt
+   */
   const highRise = $derived(highRiseBlocks(building));
-  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m) – no floor plan is calculated for it yet. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors });
+  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with sprinkler and a high-rise core. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors });
+  const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, top floor level {h} m): no floor plan with high-rise core fits this section. A high-rise needs a central corridor section 28–34 m long and 15–18.5 m deep, or a point house 24 × 24 m.', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
   function unplanned(b: JobBlock): string | null {
     if (b.plan?.variants.length) return null;
     const hr = highRise.find((h) => h.blockIndex === b.blockIndex);
-    if (hr && b.status !== 'pending' && b.status !== 'running') return highRiseText(hr);
+    if (hr && b.status !== 'pending' && b.status !== 'running') return highRiseMiss(hr, b.plan?.notice_de ?? b.reason ?? null);
     if (b.plan) return b.plan.notice_de ?? t('no floor plan found');
     if (b.status === 'unsupported') return b.reason ?? t('not supported');
     if (b.status === 'failed') return b.reason ?? t('no floor plan found');
@@ -363,7 +367,7 @@
 
   {#if !running && !(job && current)}
     {#each highRise as h (h.blockIndex)}
-      <Callout level="warning"><strong>{blockName(h.blockIndex)}:</strong> {highRiseText(h)}</Callout>
+      <Callout level="info"><strong>{blockName(h.blockIndex)}:</strong> {highRiseText(h)}</Callout>
     {/each}
   {/if}
   {#if stale}

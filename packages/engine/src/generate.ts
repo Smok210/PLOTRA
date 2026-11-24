@@ -4,6 +4,7 @@
  */
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
+import { isPointBlock } from './floorplan.js';
 import { fanDivision } from './fan.js';
 import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
@@ -2208,6 +2209,12 @@ function resegment(
   const fh = tpl?.floorHeight ?? DEFAULT_INPUTS.floorHeight ?? 3;
   const ffh = tpl?.firstFloorHeight ?? DEFAULT_INPUTS.firstFloorHeight ?? 3.5;
   const hochhaus = floors > 1 && ffh + (floors - 2) * fh > HOCHHAUS_ABOVE_M + 1e-9;
+  // Dok. 81 Phase C: ein gezeichneter Turm in Punkthausform (frei stehend, Länge höchstens 1,8 × Tiefe) wird im Hochhaus ein einziger
+  // Abschnitt mit dem Punkthaus-Hochhaus (Hochhauskern im Flurring) – sonst teilte ihn die Engine über 18,5 m Tiefe in Generic-Stücke
+  if (!closed && ring.length === 2 && hochhaus && gables.start && gables.end && isPointBlock(1, dist(ring[0]!, ring[1]!), wOf(0), true, true) && !mittelgangFor(wOf(0), mgSides?.[0])) {
+    const seg: SegBlock = { centerline: [ring[0]!, ring[1]!], widths: [wOf(0)], corner: false, startGable: true, endGable: true, typologyId: 'AO4_a', length: dist(ring[0]!, ring[1]!) };
+    return segBlocksToSpecs([seg], floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+  }
   if (!closed && ring.length === 2 && (mittelgangFor(wOf(0), mgSides?.[0]) || (hochhaus && mgSides?.[0] !== false && mittelgangFor(wOf(0), true)))) {
     const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables, hochhaus);
     if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));

@@ -7,7 +7,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
-  import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { CORE_STYLES, drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
   import { isEditableWall } from '../lib/workspace/planWall';
   import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
   import { wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -78,9 +78,11 @@
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
+  /** Füllung der Kernflächen: Rettungsweg lavendel (wie die Treppe im Kernkatalog), Schächte grau, Öffnungen weiß */
+  const CORE_FILL: Record<string, string> = { core: '#ffffff', escape: '#efe8fd', gap: '#ffffff', shaft: '#eceeed' };
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
-    core: dr.filter((x) => x.s === 'core'),
+    core: dr.filter((x) => CORE_STYLES.has(x.s)),
     furniture: dr.filter((x) => x.s === 'furniture'),
     // Ausbauwände zuerst, tragende Wände (Außen-, Trenn-, Kernwände) obenauf
     walls: [...dr.filter((x) => x.k === 'poly' && x.s === 'wallInner'), ...dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall') && x.s !== 'wallInner')],
@@ -165,6 +167,17 @@
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
 </script>
 
+<!-- Kern: Treppe, Aufzug, Rettungsweg im Hochhauskern (Dok. 81: Sicherheitstreppenraum und Vorräume abgesetzt), Türöffnungen, Schächte, Beschriftung -->
+{#snippet coreShape(x: FpDraw)}
+  {#if x.k === 'text'}
+    {#if labels && x.t}{@const q = P(x.p[0])}<text x={q[0]} y={q[1]} font-size={fs * 0.42} text-anchor="middle" fill="#16332d" pointer-events="none">{x.t.split('\n')[0]}</text>{/if}
+  {:else if x.k === 'poly'}
+    <path d={d(x.p)} fill={CORE_FILL[x.s] ?? '#ffffff'} stroke={x.s === 'gap' ? 'none' : '#16332d'} stroke-width="0.6" vector-effect="non-scaling-stroke" />
+  {:else}
+    <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+  {/if}
+{/snippet}
+
 {#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
   {@const M = models[itemIndex]}
   <g class="detailed" data-fp-lock={editing && rectified[itemIndex] ? 'stage3' : undefined}>
@@ -193,13 +206,7 @@
 
     {#if M}
       <!-- aus dem Bauteilmodell (Dok. 53 E4): Treppe und Aufzug weiter aus der Zeichnung -->
-      {#each M.core as x, i (i)}
-        {#if x.k === 'poly'}
-          <path d={d(x.p)} fill="#ffffff" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
-        {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
-        {/if}
-      {/each}
+      {#each M.core as x, i (i)}{@render coreShape(x)}{/each}
       {#if furniture}
         {#each M.symbols as sy (sy.id)}
           <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
@@ -257,13 +264,7 @@
     {:else if v.drawing?.length}
       {@const L = layersOf(v.drawing)}
       <!-- Treppe (Läufe, Stufen, Podeste) und Aufzug (Kreuz) -->
-      {#each L.core as x, i (i)}
-        {#if x.k === 'poly'}
-          <path d={d(x.p)} fill="#ffffff" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
-        {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
-        {/if}
-      {/each}
+      {#each L.core as x, i (i)}{@render coreShape(x)}{/each}
       {#if furniture}
         {#each L.furniture as x, i (i)}
           <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a3" stroke-width="0.4" vector-effect="non-scaling-stroke" />

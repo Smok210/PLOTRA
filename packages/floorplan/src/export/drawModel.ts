@@ -512,9 +512,11 @@ function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
 function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>): void {
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   const label = (r: Rect, text: string) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((r.x0 + r.x1) / 2), y: Math.round((r.y0 + r.y1) / 2) }], text: `${text}\n${fmtM2(areaMm2(r) / 1e6)}`, textHeight: ROOM_TEXT_HEIGHT, elementId: core.id });
-  rectPrim(c, core.stairRect, base);
+  // Rettungsweg (Sicherheitstreppenraum, Vorräume) farblich abgesetzt (Dok. 81 Phase B)
+  const esc = { ...base, style: 'escape' as const };
+  rectPrim(c, core.stairRect, esc);
   hhStairSteps(c, core, hh.stairEntryLow, base);
-  for (const l of hh.lobbies) rectPrim(c, l, base);
+  for (const l of hh.lobbies) rectPrim(c, l, esc);
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
     crossLines(c, core.liftRect, base);
@@ -533,7 +535,7 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
     const ax = horiz ? d.seg.a.y : d.seg.a.x;
     const gap: Rect = horiz ? { x0: lo, y0: ax - WALL / 2 - 10, x1: hi, y1: ax + WALL / 2 + 10 } : { x0: ax - WALL / 2 - 10, y0: lo, x1: ax + WALL / 2 + 10, y1: hi };
-    push(c, { layer: DXF_LAYERS.wallCore, style: 'wallCore', kind: 'polygon', pts: rectToPolygon(gap).outer, closed: true, elementId: core.id });
+    push(c, { layer: DXF_LAYERS.wallCore, style: 'gap', kind: 'polygon', pts: rectToPolygon(gap).outer, closed: true, elementId: core.id });
     const db = { layer: DXF_LAYERS.door, elementId: `${core.id}:${d.id}` } as const;
     if (d.kind === 'treppe') {
       // Blatt in den Treppenraum: Seite der Wand, auf der der Treppenraum liegt

@@ -58,6 +58,7 @@
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
   import { highRiseBuilding, highRiseHeadline, highRiseLawOf, strictestTier, type HighRiseBuilding } from '../lib/workspace/highRiseLaw';
+  import { highRisePlanSummary } from '../lib/workspace/highRiseChecks';
   import BplanReportExtra from './BplanReportExtra.svelte';
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
@@ -201,6 +202,15 @@
       if (hr) out.push({ id: o.id, label: objectLabel(o as BuildingObject), hr });
     }
     return out.sort((a, c) => c.hr.level - a.hr.level);
+  });
+  /** Dok. 81 Phase B: Hochhausregeln aus den gewählten Grundrissen der Gebäude über der Grenze (null: noch kein Grundriss) */
+  const highRisePlan = $derived.by(() => {
+    if (!open || !highRiseList.length) return null;
+    const ids = new Set(highRiseList.map((x) => x.id));
+    // Höhenvergleich: nur das höchste Gebäude (dessen Regelgeschoss und Geschosszahl stehen auf dem Blatt)
+    const topId = highRiseList[0]!.id;
+    const all = ws.objects.filter((o) => o.type === 'building' && ids.has(o.id)).flatMap((o) => detailedPlans.selected(o as BuildingObject).map((s) => ({ id: o.id, v: s.variant })));
+    return highRisePlanSummary(all.map((x) => x.v.hochhaus), all.filter((x) => x.id === topId).map((x) => x.v));
   });
   const highRiseHead = $derived.by(() => {
     const tier = strictestTier(highRiseList.map((x) => x.hr.tier));
@@ -1531,7 +1541,7 @@
               {:else if facadeOf(pg.key)}
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
               {:else if pg.key === 'highrise'}
-                <HighRiseBody list={highRiseList} law={highRiseLaw} />
+                <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
                 <div class="p-body env" data-testid="report-environment">
                   <section class="env-main">

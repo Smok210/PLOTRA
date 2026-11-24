@@ -42,6 +42,21 @@ describe.skipIf(!RUN)('Hochhaus-Matrix', () => {
       }
     }, 1_800_000);
   }
+  // Dok. 81 Phase C: gezeichnete Türme (ohne Mittelgang-Schalter), Länge × Tiefe × Geschosse
+  const TW = (process.env.HH_TW ?? '22x22x10,26x26x12,30x20x12,28x24x14,32x22x12').split(',').filter(Boolean);
+  for (const c of TW) {
+    it(`Turm ${c}`, () => {
+      const [len, depth, floors] = c.split('x').map(Number) as [number, number, number];
+      const blocks = hhBuilding(len, depth, floors, false);
+      for (const [k, bl] of blocks.entries()) {
+        if (bl.teilung?.access !== 'flur') { log(`Turm ${c} A${k + 1}\tkein Punkthaus-Hochhaus (${bl.typologyId}, ${bl.teilung?.access})`); continue; }
+        const g: any = blockToGenInputs({ centerline: bl.centerline, width: depth, numberOfFloors: floors, firstFloorHeight: 3, floorHeight: 3, teilung: bl.teilung, partyEnds: { start: false, end: false } } as never, { state: 'SN' as any, effort: 'normal' });
+        resetDeriveMemo();
+        const r: any = generate({ ...g.parts[0].input, pipeline: 'v2' }, { caches: newCaches() });
+        summarize(`Turm ${c} A${k + 1}`, r);
+      }
+    }, 1_800_000);
+  }
   const PT = (process.env.HH_PT ?? '10,14,18').split(',').filter(Boolean).map(Number);
   for (const floors of PT) {
     it(`PT ${floors}`, () => {
