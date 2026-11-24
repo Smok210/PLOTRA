@@ -102,6 +102,8 @@
       {ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
     <IconButton shape="square" icon="walk" label={ws.walkMode === 'off' ? t('Pedestrian view') : t('End pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => { menu = null; ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off'; }} />
+    <!-- eigenes Werkzeug „Fassade“ (Dok. 76 §23): öffnet den Editor direkt, schaltet 3D und die Fassade aus dem Grundriss ein -->
+    {#if ws.step !== 'location'}<IconButton shape="square" icon="facade" label={t('Facade')} description={t('Style, materials, windows and roof of the buildings')} placement="top" selected={ws.facadeEditorOpen} onclick={() => { menu = null; if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; } ws.viewMode = '3d'; if (!ws.showFacade) ws.setShowFacade(true); ws.facadeEditorOpen = true; }} />{/if}
     <span class="sep" aria-hidden="true"></span>
     {#each tools as tool (tool.id)}
       <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />

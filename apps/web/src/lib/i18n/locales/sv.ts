@@ -4320,12 +4320,12 @@ const dict: Record<string, string> = {
   "Low surroundings, about {h} m high": "Låg omgivning, cirka {h} m hög",
   "Tall surroundings, about {h} m high": "Hög omgivning, cirka {h} m hög",
   "Mixed surroundings, about {h} m high": "Blandad omgivning, cirka {h} m hög",
-  "All styles": "Alla stilar",
-  "Hide styles": "Dölj stilar",
-  "Current style": "Vald stil",
   "Set apart": "Framhäv",
   "Changed from the style": "Ändrad jämfört med stilen",
   "Back to the style": "Tillbaka till stilen",
   "Add blinds to the east, south and west": "Lägg till persienner mot öst, syd och väst",
+  "No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.": "Inga planlösningar än: fönster och balkonger visas efter steget ”Planlösningar”. Stil och material gäller redan.",
+  "Suits the location": "Passar platsen",
+  "Style, materials, windows and roof of the buildings": "Stil, material, fönster och tak på byggnaderna",
 };
 export default dict;

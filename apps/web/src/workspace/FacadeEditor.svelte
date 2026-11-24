@@ -15,7 +15,7 @@
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { facadeReportOf } from '../lib/workspace/facadeReport';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
-  import { elevationThumb } from '../lib/scene/facadeElevation';
+  import { sampleThumb } from '../lib/scene/styleSample';
   import { designOfStyle, siteFacts, siteNote, suggestStyles } from '../lib/workspace/facadeSuggest';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { centroid, footprintPolygon as fpPoly, transformPoints } from '../lib/util/geo';
@@ -88,18 +88,10 @@
     const ln = detailedPlans.law?.landName;
     return t(n.key, n.params) + (ln ? ` · ${ln}` : '');
   });
-  /** dasselbe Gebäude in den drei vorgeschlagenen Stilen (Straßenansicht bzw. längste Ansicht) */
-  const variants = $derived.by(() => {
-    if (!building || mode !== 'simple') return [];
-    const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
-    const law = daylightLawOf(null);
-    return suggestions.map((sg) => {
-      const d = designOfStyle(sg.id, raw);
-      const fr = facadeReportOf({ ...building, properties: { ...building.properties, facadeDesign: d } } as BuildingObject, plans, law, fctx?.context);
-      const v = fr?.views[0];
-      return { id: sg.id, svg: v ? elevationThumb(v, 132, 72) : '' };
-    });
-  });
+  /** Stilbilder (Dok. 76 §23): Musterhaus im jeweiligen Stil, mit den Schaltern des Gebäudes (Ecken, Eingänge, Sonnenschutz) */
+  const keepFlags = $derived(Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : []))) as FacadeDesign);
+  const thumbOf = (id: string) => sampleThumb(designOfStyle(id, keepFlags));
+  const suggested = $derived(suggestions.map((s) => s.id));
   /** Fassade des gewählten Gebäudes mit der Belichtungsprüfung des Landes */
   const insight = $derived.by(() => {
     if (!building || mode !== 'simple') return null;
@@ -600,7 +592,7 @@
         </select>
       {/if}
     {/if}
-    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {variants} {note} {insight}
+    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
       marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
       onStreetView={() => (ws.streetViewOf = building!.id)}
       onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }} />

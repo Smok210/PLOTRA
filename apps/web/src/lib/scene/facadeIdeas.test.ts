@@ -155,3 +155,15 @@ describe('Straßenansicht (Dok. 76 §21)', () => {
     expect(Math.abs(v.at.y - 6)).toBeCloseTo(31, 5);
   });
 });
+
+describe('Stilbilder (Dok. 76 §23)', async () => {
+  const { sampleThumb } = await import('./styleSample');
+  it('Musterhaus zeigt Fenster, Glas und die Wand des Stils', () => {
+    const a = sampleThumb({ style: 'brick' });
+    const b = sampleThumb({ style: 'render' });
+    expect(a).toContain('<svg');
+    expect(a).not.toBe(b);
+    expect(a).toContain(resolveDesign({ style: 'brick' }).wall === 'brick_red' ? '#a4573f' : '');
+    expect((a.match(/<path/g) ?? []).length).toBeGreaterThan(40);
+  });
+});
