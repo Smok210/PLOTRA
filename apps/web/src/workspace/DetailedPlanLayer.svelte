@@ -8,6 +8,7 @@
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { axisWalls, onAxisWall, wallNodes } from '../lib/workspace/wallNodes';
   import { isEditableWall } from '../lib/workspace/planWall';
   import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
   import { wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -89,6 +90,11 @@
   });
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
+  /** Wandknoten je Plan (Dok. 82): Wände enden exakt am Knoten und verschneiden sich auf Gehrung */
+  const heavyOf = (v: FpVariant) => [...v.walls.filter((w) => !(v.shells?.length && w.kind === 'outer')), ...(v.shells ?? [])];
+  const nodes = $derived(items.map(({ variant: v }) => (v.skin?.length ? wallNodes(heavyOf(v), [...v.windows, ...v.doors]) : [])));
+  /** tragende Wände aus den Achsen (Dok. 82): exakt auf der Achse, an Knoten auf Gehrung; ersetzt die übernommenen Stücke */
+  const axes = $derived(items.map(({ variant: v }, i) => (v.skin?.length ? axisWalls(heavyOf(v), [...v.windows, ...v.doors], nodes[i] ?? []) : null)));
   const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
   /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
   const wallHits = $derived(
@@ -219,12 +225,22 @@
       <!-- Wände: Ausbauwände zuerst, tragende obenauf; Stücke je Bauteil mit Kennung -->
       {#each [false, true] as dark (dark)}
         {#each M.walls as w, i (i)}
-          {#if w.dark === dark}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+          {#if w.dark === dark && !(dark && axes[itemIndex] && onAxisWall(w.ring, axes[itemIndex].walls))}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
         {#each M.extraWalls as x, i (i)}
-          {#if DARK.has(x.s) === dark}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+          {#if DARK.has(x.s) === dark && !(dark && axes[itemIndex] && onAxisWall(x.p, axes[itemIndex].walls))}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
       {/each}
+      <!-- tragende Wände aus den Achsen und Wandknoten (Dok. 82): exakt auf der Achse, an Knoten auf Gehrung verschnitten -->
+      {#each axes[itemIndex]?.rings ?? [] as r, k (k)}<path d={d(r)} fill="#16332d" stroke="#16332d" stroke-width="0.3" vector-effect="non-scaling-stroke" />{/each}
+      {#each nodes[itemIndex] ?? [] as nd, k (k)}
+        {#each nd.fills.slice(0, 1) as r, j (j)}<path d={d(r)} fill="#16332d" stroke="#16332d" stroke-width="0.3" vector-effect="non-scaling-stroke" />{/each}
+      {/each}
+      <!-- Dämm- und Fassadenebene (Dok. 82): helles Band vor der tragenden Schale, Außenkante = Umriss -->
+      {#each v.skin ?? [] as r, i (i)}
+        <path d={d(r)} fill="#e4ebe7" stroke="none" />
+      {/each}
+      {#if v.skin?.length}<path d={d(v.outline)} fill="none" stroke="#16332d" stroke-width="0.5" vector-effect="non-scaling-stroke" />{/if}
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}
@@ -271,8 +287,20 @@
       {/if}
       <!-- Wände mit Aussparungen für Türen und Fenster -->
       {#each L.walls as x, i (i)}
-        <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
+        {#if !(DARK.has(x.s) && axes[itemIndex] && onAxisWall(x.p, axes[itemIndex].walls))}
+          <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
+        {/if}
       {/each}
+      <!-- tragende Wände aus den Achsen und Wandknoten (Dok. 82): exakt auf der Achse, an Knoten auf Gehrung verschnitten -->
+      {#each axes[itemIndex]?.rings ?? [] as r, k (k)}<path d={d(r)} fill="#16332d" stroke="#16332d" stroke-width="0.3" vector-effect="non-scaling-stroke" />{/each}
+      {#each nodes[itemIndex] ?? [] as nd, k (k)}
+        {#each nd.fills.slice(0, 1) as r, j (j)}<path d={d(r)} fill="#16332d" stroke="#16332d" stroke-width="0.3" vector-effect="non-scaling-stroke" />{/each}
+      {/each}
+      <!-- Dämm- und Fassadenebene (Dok. 82): helles Band vor der tragenden Schale, Außenkante = Umriss -->
+      {#each v.skin ?? [] as r, i (i)}
+        <path d={d(r)} fill="#e4ebe7" stroke="none" />
+      {/each}
+      {#if v.skin?.length}<path d={d(v.outline)} fill="none" stroke="#16332d" stroke-width="0.5" vector-effect="non-scaling-stroke" />{/if}
       {#each L.windows as x, i (i)}
         {#if x.k === 'poly'}
           <path d={d(x.p)} fill="#ffffff" stroke="none" />

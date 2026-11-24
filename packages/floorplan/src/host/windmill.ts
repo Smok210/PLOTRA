@@ -7,6 +7,7 @@
  * der Kernseite –, danach werden nur die Fassadenränder der Platte auf das Vieleck gesetzt (Randabbildung wie das Knotenmodul,
  * Dok. 70 §11): Innenwände bleiben gerade, die Räume an der Fassade nehmen die Schräge auf. Jede Variante wird danach geprüft.
  */
+import { OUTER_WALL_M } from '@/rules/wallLayers';
 import type { FixedCore, GenInput, Polygon } from '@/model';
 import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
@@ -60,16 +61,16 @@ export type FanArmFrame = BlockFrame & { fanArm: FanArmSpec; profile: KnotProfil
 
 const G = 0.125;
 const fl = (v: number): number => Math.floor(v / G + 1e-9) * G;
-/** Verlängerung an Trennwänden und am Kern (wie keil.ts EXT): Raumkante 0,10 m vor der Linie */
-const EXT = 0.25;
-/** Außenwand des Generators */
-const WALL = 0.35;
+/** Verlängerung an Trennwänden und am Kern (wie keil.ts EXT): Raumkante 0,125 m vor der Linie (Dok. 82, Außenwand 0,50) */
+const EXT = 0.375;
+/** Außenwand des Generators (Dok. 82: 25 tragend + 15 Dämmung) */
+const WALL = OUTER_WALL_M;
 /** Plattenflächen (Anteil der echten Wohnung) der Kette: zuerst groß, dann kleiner (weniger Stauchung an der Schräge) */
 const PLATE_AREA_F = [0.95, 0.85] as const;
 /** Wohnungstrennwand der Kreuzteilung gesamt (m): je Wohnung die Hälfte (Nutzer 22.11.2026: keine zwei versetzten Wände) */
 const PARTY_WALL = 0.25;
 /** Treppenhauswand an der Kerbe (m): bis an die Raumkante der Wohnung (Plattenwand EXT + 0,10) */
-const CORE_WALL_T = 0.35;
+const CORE_WALL_T = WALL;
 /** Wohnungstypen der Engine von klein nach groß (Kette: ein Typ kleiner, wenn der eigene nicht plant) */
 const TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const;
 /** Eingang: Stück in der Mitte der Kernseite (m) */

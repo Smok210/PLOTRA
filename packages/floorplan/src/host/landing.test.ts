@@ -219,8 +219,9 @@ describe('ausgelieferter Plan (placeDTO): Eckkern mit Stichflur', () => {
         // gezeichnete Podestflächen: je Kern genau eine (in den Stufen 1–3 steht in der Erschließung zusätzlich die Kernhülle)
         const landings = v.circulation.filter((c) => c.kind === 'LANDING' && v.drawing!.some((d) => d.s === 'core' && d.k === 'poly' && d.p === c.polygon));
         expect(landings).toHaveLength(v.cores.length);
-        // zurückgedreht nimmt der Kern den Keil der Ecke auf (hier rund 2 m²); rechtwinklig ist die Fläche exakt die Summe
-        expect(Math.abs(area(landings[0]!.polygon) - sum)).toBeLessThan(v.skewStage ? 3 : 0.01);
+        // zurückgedreht nimmt der Kern den Keil der Ecke auf (hier rund 2 m²)
+        // rechtwinklig: Kerninneres rückt auf den Knoten der Außenschalen, der Kern wird tiefer (Dok. 82 §9 Punkt 8) – bis rund 1 m²
+        expect(Math.abs(area(landings[0]!.polygon) - sum)).toBeLessThan(v.skewStage ? 3 : 1.2);
         // in der Zeichnung genau eine Fläche mit diesem Umriss
         expect(v.drawing!.filter((d) => d.s === 'core' && d.k === 'poly' && d.p === landings[0]!.polygon)).toHaveLength(1);
       }

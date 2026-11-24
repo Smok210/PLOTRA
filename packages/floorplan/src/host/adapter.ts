@@ -204,10 +204,10 @@ export interface BlockFrame {
 
 /**
  * Verlängerung (m) eines Abschnitts an einem Ende zum Nachbarabschnitt. Der Generator setzt überall die Außenwand
- * (design.walls outer 0,35) ab und rechnet im 125-mm-Raster: 0,25 m Verlängerung legen die Raumkante 0,10 m vor die
- * Grenze – zusammen mit dem Nachbarn eine Trennwand von 0,20 m (statt zweier Außenwände, 0,70 m).
+ * (design.walls outer, Dok. 82: 0,50) ab und rechnet im 125-mm-Raster: 0,375 m Verlängerung legen die Raumkante 0,125 m vor die
+ * Grenze – zusammen mit dem Nachbarn eine Trennwand von 0,25 m wie jede tragende Wand (bei 0,35: 0,25 → 0,10, zusammen 0,20).
  */
-export const PARTY_EXTEND_M = 0.25;
+export const PARTY_EXTEND_M = 0.375;
 
 export type AdapterResult =
   | { ok: true; input: GenInput; frame: BlockFrame; outlineM: PtM[]; /** schiefe Knicke, vom Generator angenähert */ approximated: boolean }

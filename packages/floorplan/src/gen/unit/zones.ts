@@ -24,6 +24,7 @@
  * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
  * enumeration; L-shaped rooms other than the Diele.
  */
+import { OUTER_WALL_M } from '@/rules/wallLayers';
 import { mapSkew, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, skewJointTerms, type SkewFrame } from './skewJoint';
 import { NOISE_QUIET_TERM, hasNightData, l10UnitCost, loudestOf, nightSleepNoiseCost, quietestOf, sleepClassOf, sleepNoiseCost } from './noise';
 import {
@@ -50,7 +51,8 @@ const G = GRID_MM;
 const WALL_EST = 250;
 const HALF_INNER = 50;
 const HALF_PARTY = 125;
-const HALF_GALLERY = 175;
+/** halbe Außenwand an der Galerie (Dok. 82: Außenwand 0,40) */
+const HALF_GALLERY = Math.round((OUTER_WALL_M * 1000) / 2);
 /** evaluation cap per context (bounded search) */
 const EVAL_CAP = 6000;
 /** strict pass (room caps): smaller enumeration – it either finds a layout early or the relaxed pass takes over */
@@ -966,7 +968,7 @@ function zoneFacade(ps: readonly Rect[], wf: WF): number {
 }
 
 /** Dicke der Außenwand beim Setzen auf den echten Umriss (host/windmill WALL), mm */
-const SET_WALL = 350;
+const SET_WALL = Math.round(OUTER_WALL_M * 1000);
 /** Rand der Platte, ab dem ein Raumstück als an der Fassade liegend gilt (Außenwand + Toleranz), mm */
 const SET_EDGE = 600;
 

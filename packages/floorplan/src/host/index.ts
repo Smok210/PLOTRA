@@ -17,8 +17,10 @@ import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } f
 import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
-import { clipModelAtParty, clipWallAtParty, markModelSkew, type FloorPlanModelDTO } from './model';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, modelRoomFaces, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
+import { fillCoreGaps, forceNodes, shellWalls, skinRings, widenCoreCorridors } from './shell';
+import { SHELL_M } from '@/rules/wallLayers';
 import { skewModelVariant } from './skewModel';
 import { knotDTOAll } from './knot';
 import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
@@ -238,7 +240,16 @@ const PACKAGE_VERSION = '0.1.0';
 /* 47 (Zweig wt/hochhaus, Dok. 78 G2/G3) = Hochhaus mit Weg B: Hochhauskern K2-F2 (Vorräume, Feuerwehraufzug, zweiter Aufzug,
  *    Schächte) im Mittelgang und im Punkthaus mit Flurring; Flurregeln HH-* gemessen.
  */
-const DTO_REVISION = 47;
+/* 48 (Dok. 82) = Außenwand 40 cm = 25 tragende Schale + 15 Dämm- und Fassadenebene: Innenfläche 0,40 hinter dem Umriss, im DTO
+ *    die Schale auf ihrer Achse (0,275) mit 0,25 und Trenn-/Kernwände bis auf diese Achse; Dämmband als `skin`.
+ */
+/* 49 (Dok. 82) = Außenwand über einem Schacht nur überbrückt, wenn sie jenseits weiterläuft (Innenecke: keine 2 m Außenwand im
+ *    Treppenhaus); Schachtwand setzt die Wand fort, die genau auf ihrer Linie liegt.
+ */
+/* 50 (Dok. 82) = Außenwand 0,50 = 0,25 Schale + 0,25 Dämmung (0,40 lag zwischen zwei Rasterstufen); Haustrennwand-Verlängerung
+ *    0,375; Schalen als eigenes Feld `shells`, `walls` mit der vollen Außenwand wie das Bauteilmodell.
+ */
+const DTO_REVISION = 50;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -276,9 +287,65 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
 function withMergedLandings<T>(dto: T): T {
   const d = dto as unknown as { variants?: FloorPlanVariantDTO[] };
   if (!Array.isArray(d.variants)) return dto;
-  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)) } as T;
+  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? withSkin(fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v)))) : v)) } as T;
 }
 
+/** Dämm- und Fassadenebene aus dem fertigen Umriss (Dok. 82, shell.ts) */
+function withSkin(v: FloorPlanVariantDTO): FloorPlanVariantDTO {
+  if (!Array.isArray(v.outline) || !Array.isArray(v.walls)) return v;
+  // Schalen (Achse 0,375, Stärke 0,25) für Knoten und Fugen; `walls` behält die volle Außenwand wie das Bauteilmodell
+  // Trenn- und Kernwände bleiben an der Innenfläche (wie im Bauteilmodell); nur die Außenwände werden zu Schalen
+  const sh = shellWalls(v.walls, v.outline).map((x, i) => (x.kind === 'outer' ? x : v.walls[i]!));
+  const w = afterPost(v, fillCoreGaps(widenCoreCorridors(forceNodes({ ...v, walls: sh } as FloorPlanVariantDTO))));
+  const isShell = (x: { kind: string; thicknessM: number }) => x.kind === 'outer' && Math.abs(x.thicknessM - SHELL_M) < 0.005;
+  const shells = w.walls.filter(isShell);
+  const walls = w.walls.map((x, i) => (isShell(x) ? v.walls[i]! : x));
+  const skin = skinRings(w.outline, shells, [...(w.windows ?? []), ...(w.doors ?? [])]);
+  return { ...w, walls, ...(shells.length ? { shells } : {}), ...(skin.length ? { skin } : {}) };
+}
+
+
+/**
+ * Nach Knoten, Kernlücken und Flurbreite (Dok. 82 §9): Kennzahlen, Modellräume und Bericht wie nach jeder Planänderung nachführen –
+ * Wohnfläche des Plans = Summe der Wohnungen, Modellraumfläche = Fläche zwischen den Modellwänden (Änderung der Fläche, Vorsatzschalen
+ * bleiben), trapezförmig gewordene Diele/Flur mit Befund.
+ */
+function afterPost(v: FloorPlanVariantDTO, w: FloorPlanVariantDTO): FloorPlanVariantDTO {
+  if (w === v) return w;
+  let out = w;
+  const wf = (x: FloorPlanVariantDTO) => x.units.reduce((t, u) => t + (u.woflvM2 ?? 0), 0);
+  const dWf = wf(w) - wf(v);
+  if (Math.abs(dWf) > 1e-4 && out.metrics) {
+    const wohnflaecheM2 = Math.round((out.metrics.wohnflaecheM2 + dWf) * 100) / 100;
+    out = { ...out, metrics: { ...out.metrics, wohnflaecheM2, effizienz: out.metrics.bgfM2 ? Math.round((wohnflaecheM2 / out.metrics.bgfM2) * 100) / 100 : out.metrics.effizienz } };
+  }
+  if (v.model && out.model && v.model.length === out.model.length) {
+    const model = out.model.map((md, i) => {
+      const m0 = v.model![i]!;
+      if (md === m0 || !md.rooms || !m0.rooms) return md;
+      try {
+        const f0 = modelRoomFaces(m0), f1 = modelRoomFaces(md);
+        const a0 = new Map(m0.rooms.map((r) => [r.id, r.areaM2]));
+        return { ...md, rooms: md.rooms.map((r) => {
+          const x0 = f0.get(r.id), x1 = f1.get(r.id), old = a0.get(r.id);
+          return x0 && x1 && typeof old === 'number' ? { ...r, areaM2: old + (x1.areaM2 - x0.areaM2) } : r;
+        }) };
+      } catch {
+        return md;
+      }
+    });
+    out = { ...out, model };
+  }
+  if (out.units !== v.units && !(out.findings ?? []).some((f) => f.message.includes('trapezförmige Diele'))) {
+    const tr = checkPlanDTO(out).filter((x) => x.rule === 'TRAPEZ' && (x.code === 'DIELE' || x.code === 'FLUR'));
+    if (tr.length) out = { ...out, findings: [...(out.findings ?? []), {
+      severity: 'warning', category: 'Schiefe Ecke', title: 'Diele am Kern angepasst',
+      message: `Wandknoten, Kern und Flurbreite wurden nachgeführt (Außenwand zweischalig, Dok. 82); dabei trapezförmige Diele bzw. Flur (${tr.map((x) => x.detail).join('; ')}).`,
+      refs: [],
+    }] };
+  }
+  return out;
+}
 
 /** Aufenthaltsräume mit Fensterpflicht (wie HABITABLE_FALLBACK der Regelprüfung) */
 const HABITABLE_TYPES: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);

@@ -79,6 +79,10 @@ export interface FloorPlanVariantDTO {
   shafts: PtM[][];
   circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
   drawing: FloorPlanDrawDTO[];
+  /** Dämm- und Fassadenebene (Dok. 82): Band zwischen Umriss und Außenfläche der tragenden Schale, Öffnungen ausgespart */
+  skin?: PtM[][];
+  /** tragende Schalen der Außenwände (Dok. 82): Achse 0,275 hinter dem Umriss, Stärke 0,25, Ecken im Knoten; `walls` führt die volle Außenwand wie das Bauteilmodell */
+  shells?: { a: PtM; b: PtM; thicknessM: number; kind: string }[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<UnitTypeKey, number>> };
   /** grobe Qualitätsstufe (ohne Zahl und ohne Aufschlüsselung) */
   grade: FloorPlanGrade;

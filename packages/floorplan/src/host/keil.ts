@@ -11,6 +11,7 @@
  * Jede Variante wird danach geprüft (Mindestfläche und -breite je Raum, Fensteranteil der Aufenthaltsräume); was die Regeln nicht
  * hält, wird nicht ausgeliefert. Das Bauteilmodell bleibt im rechtwinkligen Rahmen (`skew.rectified`).
  */
+import { OUTER_WALL_M } from '@/rules/wallLayers';
 import type { FacadeTagInput, FixedCore, GenInput, Polygon, Vec2 } from '@/model';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
 import type { SkewRules } from './skew';
@@ -98,10 +99,10 @@ const L_DOOR_LEN = 1.625;
 /** Eckwohnung unter dieser Fläche (Achsmaß): ohne Abstellraum geplant, D-11 aus */
 const KEIL_E_SMALL = 62.5;
 const fl = (v: number): number => Math.floor(v / G + 1e-9) * G;
-/** Verlängerung an Trennwänden (wie PARTY_EXTEND_M): Raumkante 0,10 m vor der Linie */
-const EXT = 0.25;
-/** Außenwand des Generators (design.walls outer) */
-const WALL = 0.35;
+/** Verlängerung an Trennwänden (wie PARTY_EXTEND_M): Raumkante 0,125 m vor der Linie (Dok. 82, Außenwand 0,50) */
+const EXT = 0.375;
+/** Außenwand des Generators (design.walls outer; Dok. 82: 25 tragend + 15 Dämmung) */
+const WALL = OUTER_WALL_M;
 /** Eingang der Eckwohnung: Stück des Podests an der Seite von Flügel A (wie Skizze; über die ganze Podestbreite lief die Diele zu lang) */
 const KEIL_ENTRY = 2.0;
 /** kleinste Breite der Platte der Eckwohnung (Messung 21.11.2026: 2 Zi über Eck plant ab 8,0 m, mit 7,1 m nicht) */

@@ -47,6 +47,10 @@ export interface FpVariant {
   circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
   /** ab DTO-Revision 3; ältere Ergebnisse ohne */
   drawing?: FpDraw[];
+  /** Dämm- und Fassadenebene (Dok. 82, ab DTO-Revision 48) */
+  skin?: PtM[][];
+  /** tragende Schalen der Außenwände (Dok. 82, ab DTO-Revision 49) – für Wandknoten statt der vollen Außenwand aus `walls` */
+  shells?: { a: PtM; b: PtM; thicknessM: number; kind: string }[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<FpUnitType, number>> };
   grade: 'A' | 'B' | 'C';
   findings: FpFinding[];

@@ -1467,11 +1467,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     for (const ob of obs) {
       if (ob.sOld <= sOldC) {
         const c0 = sOldC - h - (ob.sOld + ob.half);
-        const need = Math.max(0, Math.min(c0, 0.02));
+        const need = Math.max(-0.01, Math.min(c0, 0.02)); // eine schon im Rechteckplan knappe Laibung (bis 1 cm) bleibt so knapp
         if (c0 > -0.01) lo = Math.max(lo, ob.sNew + ob.half + need + h);
       } else {
         const c0 = ob.sOld - ob.half - (sOldC + h);
-        const need = Math.max(0, Math.min(c0, 0.02));
+        const need = Math.max(-0.01, Math.min(c0, 0.02)); // eine schon im Rechteckplan knappe Laibung (bis 1 cm) bleibt so knapp
         if (c0 > -0.01) hi = Math.min(hi, ob.sNew - ob.half - need - h);
       }
     }

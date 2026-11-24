@@ -3,6 +3,7 @@
  * typology by depth (A-14), furnishability (B-05/06/07), storage (B-09), bedroom acoustics (D-05), area balance
  * (D-11), soft graph rules C-S1…C-S9 (score only). Never reported as "Rechtsverstoß".
  */
+import { OUTER_WALL_M } from '../wallLayers';
 import { isGalleryRecess, ASPECT_DEVIATION_PREFIX, fmtNum, hwrApplianceM2, mm, resolveProjectOptions, roomAreaCapM2, roomTargetInputOf, roomTargetM2, storageBalance, storageNicheRoomIds, roomHardCap, hardCapApplies, roomHardPctDe } from '@/core';
 import { areaMm2, maxRectDecomposition } from '@/geom';
 import type { DetailedUnit, Door, ProfileView, Rect, ResolvedRoomPrior, Room, RoomType, RuleInput, UnitNodeType, Wall } from '@/model';
@@ -196,7 +197,7 @@ const maxRoomAreaHard: CheckFn = (ri, P) => {
 };
 
 /** Außenwand beim Setzen auf den echten Umriss (host/windmill), mm */
-const OUTLINE_WALL = 350;
+const OUTLINE_WALL = Math.round(OUTER_WALL_M * 1000);
 
 /**
  * Fläche eines Raums (LOCAL, mm) innerhalb des echten Umrisses (Dok. 69 §22): geschnitten mit den schrägen Fassadenkanten, je um die

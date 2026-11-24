@@ -11,6 +11,7 @@
  *    'rules.<path>' (rules.json); '{funding}' is replaced by the funding id. `fundings` restricts the source.
  *  - constant sources carry `value` (and `ref`); they are own assumptions ('ANNAHME BKG-H') unless `ref` says otherwise.
  */
+import { OUTER_WALL_M, SKIN_M } from './wallLayers';
 import type { FundingCaps, FundingId, Mode, ParamCategory, ParamKey, StateId } from '@/model';
 import type { FundingCapsExt } from '@/core';
 
@@ -267,7 +268,7 @@ const DEFS: Record<ParamKey, Def> = {
   'design.windowHeight': design([k(1.385)], { expect: 'number' }),
   'design.windowPier': design([k(0.36)], { expect: 'number' }),
   'design.clearHeightQuality': design([r('dimensions.clearHeightQuality')], { expect: 'number' }),
-  'design.walls': design([k({ outer: 0.35, party: 0.25, core: 0.25, inner: 0.1, shaft: 0.1 })], { expect: 'object' }),
+  'design.walls': design([k({ outer: OUTER_WALL_M, skin: SKIN_M, party: 0.25, core: 0.25, inner: 0.1, shaft: 0.1 })], { expect: 'object' }),
   'design.window': design([k({ sill: 0.9, head: 2.285, cornerMin: 0.49, roughWidths: [0.885, 1.01, 1.135, 1.26, 1.51, 1.76, 2.01], frenchDoorMin: 0.885 })], { expect: 'object' }),
   'design.diele': design([r('roomTypes.DIELE.freeRectAtEntrance', 'Regelwerk roomTypes.DIELE / ANNAHME BKG-H (Garderobe)')], {
     expect: 'object',

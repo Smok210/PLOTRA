@@ -208,10 +208,15 @@ const at = (f: WallFrame, t: number, off: number): Vec2 => rp(f.a.x + f.dir.x * 
 /** Tolerance for a shaft wall that continues another wall: offset from its line and gap between the pieces (mm). */
 const CONTINUE_TOL_MM = 60;
 
-/** The non-shaft wall whose line a shaft wall continues (collinear, pieces touching), thickest first. */
+/**
+ * The non-shaft wall whose line a shaft wall continues (collinear, pieces touching): the one closest to the shaft wall's line, then
+ * the thickest (Dok. 82: at the inner corner the core wall lies exactly on the line, the 0,40 outer wall 5 cm beside it – the core
+ * wall is the one continued, otherwise the shaft wall was drawn 0,40 thick).
+ */
 function continuedWall(w: Wall, others: readonly Wall[]): Wall | undefined {
   const f = wallFrame(w);
   let best: Wall | undefined;
+  let bestOff = Infinity;
   for (const o of others) {
     const g = wallFrame(o);
     if (Math.abs(f.dir.x * g.dir.x + f.dir.y * g.dir.y) < 0.999) continue;
@@ -222,7 +227,11 @@ function continuedWall(w: Wall, others: readonly Wall[]): Wall | undefined {
     const lo = Math.min(ta, tb);
     const hi = Math.max(ta, tb);
     if (hi < -CONTINUE_TOL_MM || lo > f.len + CONTINUE_TOL_MM) continue;
-    if (!best || o.thickness > best.thickness) best = o;
+    const d = (off(o.a) + off(o.b)) / 2;
+    if (!best || d < bestOff - 5 || (d <= bestOff + 5 && o.thickness > best.thickness)) {
+      best = o;
+      bestOff = d;
+    }
   }
   return best;
 }
@@ -247,6 +256,21 @@ function bridgeShaftGaps(walls: readonly Wall[], shaftRects: readonly Rect[]): W
       const onRect = (p: Vec2) => p.x >= r.x0 - CONTINUE_TOL_MM && p.x <= r.x1 + CONTINUE_TOL_MM && p.y >= r.y0 - CONTINUE_TOL_MM && p.y <= r.y1 + CONTINUE_TOL_MM;
       if (!onRect(w.a) && !onRect(w.b)) continue;
       const ts = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }].map((q) => along(f, q));
+      // Außenwand nur überbrücken, wenn sie jenseits des Schachts auf derselben Linie weiterläuft (Dok. 82: die Außenschale an der
+      // Innenecke endet im Knoten am Schacht neben dem Aufzug – über den Schacht verlängert lag sie 2 m im Treppenhaus)
+      if (w.kind === 'outer') {
+        const mid = (Math.min(...ts) + Math.max(...ts)) / 2;
+        const side = f.len / 2 - mid;
+        const continues = walls.some((o) => {
+          if (o === w || o.kind !== 'outer') return false;
+          const g = wallFrame(o);
+          if (Math.abs(g.dir.x * f.n.x + g.dir.y * f.n.y) > 0.02) return false;
+          if (Math.abs((o.a.x - f.a.x) * f.n.x + (o.a.y - f.a.y) * f.n.y) > CONTINUE_TOL_MM) return false;
+          if (!onRect(o.a) && !onRect(o.b)) return false;
+          return ((along(f, o.a) + along(f, o.b)) / 2 - mid) * side < 0;
+        });
+        if (!continues) continue;
+      }
       out.push(quadOf(w, w.kind, Math.min(...ts), Math.max(...ts), w.thickness / 2));
     }
   }

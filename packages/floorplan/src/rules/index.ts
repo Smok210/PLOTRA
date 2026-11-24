@@ -5,6 +5,7 @@ export {
 } from './loader';
 export { resolvePriors, priorsProvenanceLabel, priorsWoflvTarget } from './priors';
 export { SHIPPABLE_LICENCES } from './schemas';
+export { OUTER_WALL_M, SKIN_M, SHELL_M, SHELL_AXIS_M } from './wallLayers';
 export { PARAM_MAP, PARAM_KEYS, type ParamSourceSpec, type ParamMapping, normaliseFundingCaps } from './paramMap';
 export { resolveProfile, resolveProfileForInput, profileView, type ResolveOptions } from './profile';
 export { effectiveSeverity, isRuleEnabled, levelToSeverity, minSeverity, type SeverityDecision } from './severity';

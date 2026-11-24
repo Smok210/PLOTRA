@@ -61,9 +61,10 @@ describe.each(STATES)('Entwurfsregeln (%s)', (state) => {
 
   it('A-14: typology from depth (info)', () => {
     const ri = makeRuleInput(state);
-    expect(run('A-14', ri)[0]?.message_de).toMatch(/13,00 m: Zweispaenner/);
+    // Bautiefe = Arm-Tiefe der Fixture (Innenflächen) + 2 × Außenwand 0,50 (Dok. 82)
+    expect(run('A-14', ri)[0]?.message_de).toMatch(/13,30 m: Zweispaenner/);
     ri.plate.arms[0]!.depth = 18300;
-    expect(fails(run('A-14', ri))[0]).toMatchObject({ severity: 'info', measured: 19 });
+    expect(fails(run('A-14', ri))[0]).toMatchObject({ severity: 'info', measured: 19.3 });
     ri.plate.arms[0]!.depth = 15000;
     expect(fails(run('A-14', ri))[0]?.message_de).toMatch(/Mittelzone/);
   });
