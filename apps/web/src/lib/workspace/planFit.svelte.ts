@@ -12,6 +12,7 @@ import { formatNumber } from '../util/math';
 import type { Point2 } from '../types';
 import type { WorkspaceStore } from './store.svelte';
 
+import { PAL } from '../palette.gen';
 /** längste Seite des Planbilds für die Suche (Bildpunkte) */
 const MAX_SIDE = 1000;
 
@@ -27,7 +28,7 @@ async function loadPixels(url: string): Promise<{ rgba: Uint8ClampedArray; w: nu
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = PAL.white;
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
   return { rgba: ctx.getImageData(0, 0, w, h).data, w, h };

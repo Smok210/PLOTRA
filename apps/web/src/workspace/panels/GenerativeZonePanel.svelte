@@ -718,7 +718,7 @@
     padding: 0 8px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font: 500 var(--fs-wert) var(--font-family-mono);
     text-align: right;
@@ -813,9 +813,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
-    border: 0.5px solid var(--grey-300, #c8c8c8);
+    border: 0.5px solid var(--grey-300, var(--fog-75));
     border-radius: 3px;
-    background: var(--white, #fff);
+    background: var(--white, var(--white));
     color: var(--tinte, inherit);
     font: inherit;
   }
@@ -845,7 +845,7 @@
     transform: translateX(3px);
   }
   .text-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -902,7 +902,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
     padding: 0 8px;
-    background: #fff;
+    background: var(--white);
     font: 500 var(--fs-wert) var(--font-family-mono);
     color: var(--tinte);
     text-align: right;
@@ -928,7 +928,7 @@
     position: sticky;
     bottom: -18px;
     z-index: 1;
-    background: #fff;
+    background: var(--white);
     padding: 14px 18px 18px;
     margin: 0 -18px -18px;
     border-top: 1px solid var(--fog);
@@ -1013,7 +1013,7 @@
     color: var(--v-500);
   }
   .variants button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .v-nr,

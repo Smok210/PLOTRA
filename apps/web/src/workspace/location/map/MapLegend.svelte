@@ -208,7 +208,7 @@
     opacity: 0.4;
   }
   .fchip:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .fpic {
@@ -217,9 +217,9 @@
     border-radius: 3px;
     display: grid;
     place-items: center;
-    background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
+    background: var(--white);
     box-shadow: inset 0 0 0 1.25px var(--c, var(--tinte-2));
-    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #191919);
+    color: var(--graphite-100);
   }
   .fpic svg {
     width: 12px;
@@ -266,7 +266,7 @@
     height: 10px;
   }
   .lg-head:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline: var(--fokus) solid var(--fokus);
     outline-offset: 2px;
     border-radius: 3px;
   }

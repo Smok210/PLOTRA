@@ -11,6 +11,7 @@ import type { PoiGroup } from './siteAnalysis.svelte';
 import type { MapView } from './siteMap.svelte';
 import type { Flat, SiteMap, Sketch, TravelMode } from './siteMapTypes';
 
+import { PAL } from '../palette.gen';
 export const SHEET_W = 420;
 export const SHEET_H = 297;
 /** ein Plan-Pixel auf dem Blatt (mm): 12 px Planschrift ≈ 3,6 mm ≈ 10 pt */
@@ -189,19 +190,19 @@ export interface Palette {
 }
 /** Werte der Tokens (ui.css / tokens.css) – Ersatz, wenn beim Export nichts aufgelöst werden kann (Tests, Server) */
 export const DEFAULT_PALETTE: Palette = {
-  paper: '#ffffff',
-  ground: '#f4f4f4',
-  ink: '#191919',
-  ink2: '#606060',
-  ink3: '#8f8f8f',
-  accent: '#191919',
-  accentSoft: '#eeeeee',
-  line: '#dedede',
-  bldg: '#ffffff',
-  bldgLine: '#bdbdbd',
-  green: '#606060',
-  greenCase: '#383838',
-  groups: { education: '#8f8f8f', supply: '#383838', mobility: '#191919', leisure: '#b8b8b8', green: '#606060' }
+  paper: PAL.white,
+  ground: PAL.fog10,
+  ink: PAL.graphite100,
+  ink2: PAL.graphite75,
+  ink3: PAL.graphite50,
+  accent: PAL.graphite100,
+  accentSoft: PAL.frost50,
+  line: PAL.fog50,
+  bldg: PAL.white,
+  bldgLine: PAL.fog75,
+  green: PAL.graphite75,
+  greenCase: PAL.graphite100,
+  groups: { education: PAL.graphite50, supply: PAL.graphite100, mobility: PAL.graphite100, leisure: PAL.fog100, green: PAL.graphite75 }
 };
 
 /* ------------------------------------------------------------------ */

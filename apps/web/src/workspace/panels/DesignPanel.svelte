@@ -83,13 +83,13 @@
     color: var(--tinte);
   }
   .zones button.on {
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-weight: 600;
     box-shadow: 0 0 0 1px var(--v-500);
   }
   .zones button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* Titelzeile mit Wert: Name 13,5/600 Geist, Fläche Geist Mono Variable rechts */

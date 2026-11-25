@@ -832,8 +832,8 @@
     --m-area: var(--map-area);
     --m-water: var(--map-water);
     --m-water-edge: var(--map-water-edge);
-    --m-tree: color-mix(in srgb, var(--green-300) 70%, var(--green-200));
-    --m-plot: var(--v-500);
+    --m-tree: var(--fog-100);
+    --m-plot: var(--grundstueck);
     --m-halo: var(--m-ground);
     --m-ink: var(--tinte);
     --m-ink2: var(--tinte-2);
@@ -845,7 +845,7 @@
     --pin-ink: var(--white);
     /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
        A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
-    --c-edu: var(--grp-edu, #8f8f8f); /* fünf getrennte Graustufen (Redesign 25.11.), dazu je Thema ein eigenes Zeichen */
+    --c-edu: var(--grp-edu, var(--graphite-50)); /* fünf getrennte Graustufen (Redesign 25.11.), dazu je Thema ein eigenes Zeichen */
     --c-sup: var(--grp-sup, var(--slate));
     --c-mob: var(--grp-mob, var(--tinte));
     --c-lei: var(--grp-lei, var(--fog));
@@ -893,10 +893,10 @@
     --m-street-edge: var(--g-900);
     --m-bldg: var(--g-700);
     --m-bldg-line: var(--g-600);
-    --m-green: color-mix(in srgb, var(--g-700) 60%, var(--green-500));
-    --m-water: color-mix(in srgb, var(--g-700) 70%, var(--grey-500));
-    --m-tree: color-mix(in srgb, var(--g-600) 60%, var(--green-400));
-    --m-plot: var(--v-300);
+    --m-green: var(--graphite-75);
+    --m-water: var(--graphite-50);
+    --m-tree: var(--graphite-50);
+    --m-plot: var(--grundstueck);
     --m-ink: var(--g-text);
     --m-ink2: var(--g-text-2);
     --m-accent: var(--v-300);
@@ -907,7 +907,7 @@
     --c-mob: var(--g-text);
     --m-green-line: var(--green-300);
     --m-green-case: var(--green-400);
-    --m-accent-minor: color-mix(in srgb, var(--v-300) 45%, var(--g-800));
+    --m-accent-minor: var(--graphite-75);
   }
   svg {
     position: absolute;
@@ -979,8 +979,8 @@
   .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
-  .lm :global(.iso) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
-  .lm :global(.iso-f) { fill: var(--m-accent); opacity: 0.05; stroke: none; }
+  .lm :global(.iso) { fill: none; stroke: var(--steel); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
+  .lm :global(.iso-f) { fill: var(--french-gray-100); opacity: 0.18; stroke: none; }
   .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
   .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.1; stroke-dasharray: 2 4; opacity: 0.8; }

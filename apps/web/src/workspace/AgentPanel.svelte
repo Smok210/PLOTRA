@@ -332,7 +332,7 @@
 <style>
   /* Chat-Spalte links (Lovable-Mockup `.project-assistant`): weiße Spalte mit Nebel-Kante, Kopf 50 px wie das Schrittpanel. */
   .dock {
-    --panel: #fff;
+    --panel: var(--white);
     position: relative;
     border-right: 1px solid var(--fog);
     display: flex;
@@ -435,7 +435,7 @@
     background: var(--salbei-2);
   }
   .example:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .message.user {
@@ -629,7 +629,7 @@
     background: var(--hover);
   }
   .mode-pill:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .dot {
@@ -694,6 +694,6 @@
   }
   .dock :global(.ib:focus-visible),
   .dock :global(.btn:focus-visible) {
-    outline-color: var(--ink);
+    outline-color: var(--fokus);
   }
 </style>

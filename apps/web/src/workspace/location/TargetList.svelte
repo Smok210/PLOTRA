@@ -98,7 +98,7 @@
     background: var(--v-50);
   }
   .row:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .pic {
@@ -109,9 +109,9 @@
     display: grid;
     place-items: center;
     /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */
-    background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
+    background: var(--white);
     box-shadow: inset 0 0 0 1.5px var(--c, var(--tinte-2));
-    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #191919);
+    color: var(--graphite-100);
   }
   .pic svg {
     width: 14px;

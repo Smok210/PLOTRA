@@ -41,7 +41,7 @@
     vector-effect: non-scaling-stroke;
   }
   .snap .mark {
-    fill: #ffffff;
+    fill: var(--white);
     fill-opacity: 0.85;
     stroke: var(--ui-select);
     stroke-width: 1.6;
@@ -52,7 +52,7 @@
     fill: var(--ui-select);
     font-weight: 600;
     paint-order: stroke;
-    stroke: #ffffff;
+    stroke: var(--white);
     stroke-width: 3px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;

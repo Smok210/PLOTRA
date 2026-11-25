@@ -207,7 +207,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #fff;
+    background: var(--white);
     border-right: 1px solid var(--fog);
     color: var(--tinte);
   }
@@ -292,7 +292,7 @@
     transform: scaleX(1);
   }
   .sub:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
@@ -343,7 +343,7 @@
   /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in Geist, nur die Werte in Geist Mono Variable */
   .check-state :global(.street-note) {
     display: block;
-    color: #a86b12;
+    color: var(--graphite-100);
     font-size: 11.5px;
     line-height: 1.4;
   }
@@ -364,7 +364,7 @@
     gap: 8px;
     padding: 14px 15px;
     border-top: 1px solid var(--fog);
-    background: #fff;
+    background: var(--white);
     flex: none;
   }
   /* passen beide Handlungen nicht in eine Zeile, steht jede in voller Breite */

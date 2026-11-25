@@ -70,7 +70,7 @@
     bottom: 0;
     width: 272px;
     z-index: 21;
-    background: #fff;
+    background: var(--white);
     border-left: 1px solid var(--fog);
     box-shadow: none !important;
     border-radius: 0 !important;

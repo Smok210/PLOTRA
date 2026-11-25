@@ -230,7 +230,7 @@
     background: var(--salbei-2);
   }
   button.expand:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .count {
@@ -269,7 +269,7 @@
     color: var(--tinte);
   }
   .items li button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
 </style>

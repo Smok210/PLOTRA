@@ -339,7 +339,7 @@
     background: var(--salbei-2);
   }
   .houses button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .house-name {
@@ -387,7 +387,7 @@
     padding: 0 4px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-knopf);
-    background: #fff;
+    background: var(--white);
     color: var(--slate);
     font: 400 11px var(--font-family-mono);
     white-space: nowrap;
@@ -395,10 +395,10 @@
   }
   .floors button:hover { background: var(--frost); color: var(--ink); }
   .floors button.on,
-  .floors button.on:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .floors button.on:hover { background: var(--ink); border-color: var(--ink); color: var(--white); }
   .chips button:focus-visible,
   .floors button:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .floor-head,
@@ -411,7 +411,7 @@
   .floor-head {
     margin-bottom: 8px;
   }
-  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C8C8C8), „3D“ ist ein Kürzel */
+  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie var(--fog-75)), „3D“ ist ein Kürzel */
   .sheet-toggle {
     display: inline-flex;
     align-items: center;
@@ -423,7 +423,7 @@
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
     border: 1px solid var(--fog);
-    background: #fff;
+    background: var(--white);
     font-weight: 500;
     transition: background-color 160ms var(--kurve);
   }
@@ -431,7 +431,7 @@
     background: var(--frost);
   }
   .sheet-toggle:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .group {

@@ -369,7 +369,7 @@
   .plan-width input {
     width: 5.5rem;
     padding: 0.3rem 0.5rem;
-    border: 1px solid var(--hk-line, #d9d6d0);
+    border: 1px solid var(--hk-line, var(--fog-50));
     border-radius: 3px;
     font: inherit;
     text-align: right;

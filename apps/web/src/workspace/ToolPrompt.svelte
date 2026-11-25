@@ -128,7 +128,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-size: 13px;
     line-height: 1.45;
@@ -164,7 +164,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     padding: 4px;
@@ -225,7 +225,7 @@
   .tool-readout {
     position: fixed;
     z-index: 10000;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-kasten);
     box-shadow: var(--ui-float-shadow);
     padding: 6px 8px;
@@ -263,7 +263,7 @@
     padding: 2px 7px;
     border-radius: var(--r-marke);
     background: var(--v-500);
-    color: #fff;
+    color: var(--white);
     font: 500 11.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }

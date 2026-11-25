@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   import { flushSync, untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
@@ -22,7 +23,8 @@
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBands, originLabel } from '../lib/workspace/environment';
-  import { unitTypeColor } from '../lib/scene/SceneView';
+  import { unitTypeColor, unitTypeInk } from '../lib/scene/SceneView';
+  import { roomFill } from '../lib/workspace/roomColors';
   import { formatNumber } from '../lib/util/math';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import type { BuildingObject } from '../lib/types';
@@ -1931,7 +1933,7 @@
           <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
         {/each}
         {#if hasNoFit}
-          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#c4320a" fill-opacity="0.12" stroke="#c4320a" stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
+          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill={PAL.sunrise100} fill-opacity="0.12" stroke={PAL.sunrise100} stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
         {/if}
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
@@ -1971,8 +1973,8 @@
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill="#e2e2e2" />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8f8f8f" stroke-width="0.12" />
+            <rect width="0.6" height="0.6" fill={PAL.fog50} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
           </pattern>
         </defs>
         {#if overview}
@@ -1981,18 +1983,18 @@
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
-                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="#ffffff" fill-rule="evenodd" stroke="#191919" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
-                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#191919" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if u.fit && !u.fit.ok}
-                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill="#c4320a" fill-opacity="0.12" stroke="#c4320a" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.sunrise100} fill-opacity="0.12" stroke={PAL.sunrise100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
                 {/each}
                 {#if h.det.length}
                   <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                 {:else}
                   {#each hfp.cores as r, i (i)}
-                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke="#191919" stroke-width="1" vector-effect="non-scaling-stroke" />
+                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
                   {/each}
                 {/if}
                 <path class="house-hit" d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="transparent" stroke="transparent" stroke-width="2" vector-effect="non-scaling-stroke" />
@@ -2003,8 +2005,8 @@
             {#if h.fp?.outline[0]}
               {@const c = h.tf(...labelPoint(h.fp.outline[0]))}
               <g class="house-label" pointer-events="none">
-                <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill="#191919" fill-opacity="0.86" />
-                <text x={c[0]} y={c[1] + fs * 0.12} font-size={fs * 0.85} text-anchor="middle" fill="#ffffff" font-weight="600">{objectLabel(h.b)}</text>
+                <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill={PAL.graphite100} fill-opacity="0.86" />
+                <text x={c[0]} y={c[1] + fs * 0.12} font-size={fs * 0.85} text-anchor="middle" fill={PAL.white} font-weight="600">{objectLabel(h.b)}</text>
               </g>
             {/if}
           {/each}
@@ -2015,18 +2017,18 @@
           {@const [x1, y1] = rot(eb.b.x, eb.b.y)}
           <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="0.9" stroke-linecap="round"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
         {/each}
-        <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#191919" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+        <path d={rp(fp.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
-            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
-            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
+            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.white} stroke="none" />
+            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke="none" />
             {#if u.fit && !u.fit.ok}
-              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#c4320a" fill-opacity="0.12" stroke="none" pointer-events="none" />
-              <path d={rp(u.rings)} fill="none" stroke="#c4320a" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.sunrise100} fill-opacity="0.12" stroke="none" pointer-events="none" />
+              <path d={rp(u.rings)} fill="none" stroke={PAL.sunrise100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
-                <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#eeeeee' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#6a6a6a" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                <path d={d(rm.ring)} fill={roomFill(rm.kind)} stroke={rm.ok ? PAL.graphite75 : PAL.sunrise100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
@@ -2034,17 +2036,17 @@
                   {#if lay}
                     {@const y = roomLabelBaselines(lay)}
                     {#each lay.lines as ln, j (j)}
-                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#191919">{ln}</text>
+                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill={PAL.graphite100}>{ln}</text>
                     {/each}
-                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#6a6a6a">{area}</text>
+                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
                   {/if}
                 {/if}
               {/each}
             {:else}
               <!-- auch neben fertigen Grundrissen: Abschnitte ohne Grundriss zeigen weiter Typ und Fläche (Nutzer 23.11.2026) -->
               {@const c = rot(...labelPoint(u.ring))}
-              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#191919" font-weight="600">{t(u.type)}</text>
-              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#6a6a6a">{formatNumber(u.nia, 0)} m²</text>
+              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill={unitTypeInk(u.type, order)} font-weight="600">{t(u.type)}</text>
+              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill={unitTypeInk(u.type, order)}>{formatNumber(u.nia, 0)} m²</text>
             {/if}
             {#if trials.get(u.key)}
               {@const cid = `${clipId}-${u.key.replace(/[^0-9a-z]/gi, '-')}`}
@@ -2055,7 +2057,7 @@
                 {/each}
               </g>
             {/if}
-            <path d={rp(u.rings)} fill="none" stroke="#191919" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
+            <path d={rp(u.rings)} fill="none" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
             <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="transparent" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}
@@ -2072,15 +2074,15 @@
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
             {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
-              <path d={d(r)} fill="url(#core-hatch)" stroke="#191919" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+              <path d={d(r)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
-            <path d={d(r)} fill="#f4f4f4" stroke="#191919" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {/each}
           {#each fp.cores as r, i (i)}
-            <path d={d(r)} fill="url(#core-hatch)" stroke="#191919" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
         <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
@@ -2092,10 +2094,10 @@
         {/if}
         {#if scaleBar}
           <g transform="translate({scaleBar.x} {scaleBar.y})">
-            <rect width="5" height="0.35" fill="#191919" />
-            <rect x="5" width="5" height="0.35" fill="none" stroke="#191919" stroke-width="0.08" />
-            <text x="0" y="1.4" font-size={fs0 * 0.65} fill="#6a6a6a">0</text>
-            <text x="10" y="1.4" font-size={fs0 * 0.65} fill="#6a6a6a" text-anchor="middle">10 m</text>
+            <rect width="5" height="0.35" fill={PAL.graphite100} />
+            <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
+            <text x="0" y="1.4" font-size={fs0 * 0.65} fill={PAL.graphite75}>0</text>
+            <text x="10" y="1.4" font-size={fs0 * 0.65} fill={PAL.graphite75} text-anchor="middle">10 m</text>
           </g>
         {/if}
       </svg>
@@ -2357,7 +2359,7 @@
     padding: 0 10px 0 6px;
     border-radius: var(--r-knopf-s);
     border: 1px solid var(--linie-knopf);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-wert);
     font-weight: 600;
@@ -2368,7 +2370,7 @@
     border-color: var(--tinte);
   }
   .back:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .house {
@@ -2379,7 +2381,7 @@
   .house:focus-visible .house-hit {
     stroke: var(--v-500);
     stroke-width: 2;
-    fill: rgba(25, 25, 25, 0.05);
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
   /* Darstellungsart als schlichter Text; nur der Zwischenstand trägt die Zustandsfarbe */
   .mode-interim {
@@ -2428,7 +2430,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -2456,7 +2458,7 @@
     white-space: nowrap;
     padding: 0 8px 0 16px;
     border-bottom: 1px solid var(--fog);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte-2);
     min-height: 44px;
     flex: none;
@@ -2529,7 +2531,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     cursor: default;
@@ -2550,7 +2552,7 @@
     background: var(--hover);
   }
   .pct:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .sep {
@@ -2573,7 +2575,7 @@
   .unit:focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
-    fill: rgba(25, 25, 25, 0.05);
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
   .attr {
     display: block;
@@ -2595,7 +2597,7 @@
     text-decoration: underline;
   }
   .note-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: 2px;
   }
@@ -2605,7 +2607,7 @@
     color: var(--tinte-2);
     padding: 10px 16px;
     border-top: 1px solid var(--linie);
-    background: #fff;
+    background: var(--white);
     flex: none;
   }
   @keyframes sheet-in {
@@ -2642,12 +2644,12 @@
     max-width: 280px;
     padding: 6px 9px;
     border-radius: 3px;
-    background: var(--ui-tooltip-bg, #191919);
-    color: var(--ui-tooltip-text, #ffffff);
+    background: var(--ui-tooltip-bg, var(--graphite-100));
+    color: var(--ui-tooltip-text, var(--white));
     font-size: 12px;
     line-height: 1.35;
     pointer-events: none;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .edit-locked {
     display: inline-flex;
@@ -2661,7 +2663,7 @@
   }
   /* E3: abgelehnter Abschnitt bzw. Knoten – Grund in Rot */
   .edit-bar .hint.bad {
-    color: #c4320a;
+    color: var(--graphite-100);
   }
   .edit-stack {
     position: absolute;
@@ -2687,7 +2689,7 @@
     min-height: 40px;
     padding: 4px 8px;
     border-radius: var(--r-panel);
-    background: #fff;
+    background: var(--white);
     box-shadow: var(--ui-float-shadow);
     font-size: var(--ui-fs-1);
     z-index: 3;
@@ -2743,7 +2745,7 @@
     padding: 0 8px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     font: inherit;
     color: inherit;
     min-width: 0;

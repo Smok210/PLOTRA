@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   // Projekt-Info: Region, Location, Users, Scenarios, Building functions (Farbe, Umbenennen, Löschen, + Add function).
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import Modal from '../../components/ui/Modal.svelte';
@@ -34,7 +35,7 @@
   async function add() {
     const used = new Set(ws.buildingFunctions.map((f) => f.color));
     const free = FUNCTION_SWATCHES.filter((c) => !used.has(c));
-    const color = free[Math.floor(Math.random() * free.length)] ?? '#e5c7f5';
+    const color = free[Math.floor(Math.random() * free.length)] ?? PAL.sunrise25;
     try {
       applyFunctions(await projectApi.addFunction(ws.projectId, 'New function', color));
     } catch (e) {
@@ -217,13 +218,13 @@
     width: 16px;
     height: 16px;
     border-radius: var(--r-marke);
-    box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.15);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
     display: block;
   }
   .swatch:focus-visible,
   .custom:focus-visible,
   .name:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .color-picker {
@@ -231,7 +232,7 @@
     top: 22px;
     left: 0;
     z-index: 5;
-    background: #fff;
+    background: var(--white);
     box-shadow: var(--ui-float-shadow);
     border-radius: var(--r-panel);
     padding: 8px;
@@ -243,7 +244,7 @@
     width: 20px;
     height: 20px;
     border-radius: var(--r-marke);
-    box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.15);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .custom[aria-selected='true'] {
     outline: 2px solid var(--v-500);

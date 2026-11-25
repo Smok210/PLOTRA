@@ -663,7 +663,7 @@
     justify-content: center;
     gap: 6px;
     padding: 0 7px;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     color: var(--slate);
@@ -672,7 +672,7 @@
     transition: background-color 160ms var(--kurve);
   }
   .scene-btn:hover { background: var(--frost); }
-  .scene-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .scene-btn.on { background: var(--ink); border-color: var(--ink); color: var(--white); }
   .scene-btn.wide { padding: 0 10px 0 8px; }
   .pfad { white-space: nowrap; }
   .panel-reopen {
@@ -733,7 +733,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 0 15px;
-    background: #fff;
+    background: var(--white);
     border-top: 1px solid var(--fog);
     color: var(--ink-60);
     font: 10px var(--font-family-mono);
@@ -759,7 +759,7 @@
     left: calc(50% + var(--ws-left) / 2);
     transform: translateX(-50%);
     z-index: 30;
-    background: #fff;
+    background: var(--white);
     padding: 8px 14px;
     border: 1px solid var(--fog);
     display: flex;

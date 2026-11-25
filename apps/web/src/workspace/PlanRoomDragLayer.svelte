@@ -58,7 +58,7 @@
     fill: var(--ui-select);
     font-weight: 500;
     paint-order: stroke;
-    stroke: #fff;
+    stroke: var(--white);
     stroke-width: 3px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;

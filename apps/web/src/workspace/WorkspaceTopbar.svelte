@@ -348,7 +348,7 @@
     padding: 3px 6px;
     border-radius: var(--r-reiter);
     border: 1px solid var(--v-300);
-    background: #fff;
+    background: var(--white);
     color: var(--ink);
     box-shadow: 0 0 0 3px var(--frost);
     outline: none;
@@ -390,10 +390,10 @@
   }
   .mode select option {
     color: var(--tinte);
-    background: #fff;
+    background: var(--white);
   }
   .mode:has(select:focus-visible) {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .nur-ansehen {

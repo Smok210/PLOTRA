@@ -100,7 +100,7 @@
     border-bottom-color: var(--ink);
   }
   .loc-tab:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* vier Ansichten als 2 × 2 Kacheln gleicher Höhe (Lovable `.project-view-tiles`): Symbol über dem Namen,
@@ -124,7 +124,7 @@
     justify-content: center;
     gap: 6px;
     padding: 6px 4px;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     text-align: center;
@@ -149,10 +149,10 @@
   .view.on:hover {
     background: var(--ink);
     border-color: var(--ink);
-    color: #fff;
+    color: var(--white);
   }
   .view:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   /* Themenchip: Farbe nur als Punkt (Themenfarbe als feine Marke, wie die Streifen der Ziele im Plan) */

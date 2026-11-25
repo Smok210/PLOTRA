@@ -42,7 +42,7 @@
     fill: var(--ui-select);
     font-weight: 600;
     paint-order: stroke;
-    stroke: #ffffff;
+    stroke: var(--white);
     stroke-width: 3px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;

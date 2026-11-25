@@ -7,6 +7,7 @@ import { http } from '../api/http';
 import { localToLonLat, lonLatToLocal, polygonArea } from '../util/geo';
 import { adjoining, toLocalParcels, unionOutline, type LocalParcel } from './parcels.svelte';
 
+import { PAL } from '../palette.gen';
 interface ParcelFeature {
   type: 'Feature';
   id: string;
@@ -66,7 +67,7 @@ export class ParcelMapLayer {
       source: SRC,
       paint: {
         // UI palette: hover green-300, selection green-400
-        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#191919', '#b8b8b8'],
+        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.sunrise100, PAL.fog100],
         'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.28, ['boolean', ['feature-state', 'hover'], false], 0.25, 0.01]
       }
     });
@@ -75,7 +76,7 @@ export class ParcelMapLayer {
       type: 'line',
       source: SRC,
       paint: {
-        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#191919', '#6a6a6a'],
+        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.sunrise100, PAL.graphite75],
         'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 2.5, 0.9],
         'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0.5]
       }

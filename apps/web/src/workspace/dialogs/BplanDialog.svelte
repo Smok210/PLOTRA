@@ -693,7 +693,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: var(--white);
     color: var(--tinte-2);
   }
   .thumb img {
@@ -756,7 +756,7 @@
   .sketch svg {
     flex-shrink: 0;
     max-width: 100%;
-    background: #fff;
+    background: var(--white);
   }
   .sk-zone {
     fill: none;
@@ -765,12 +765,12 @@
     stroke-dasharray: 4 3;
   }
   .sk-win {
-    fill: rgba(0, 110, 255, 0.12);
-    stroke: #1a6cff;
+    fill: color-mix(in srgb, var(--steel) 12%, transparent);
+    stroke: var(--steel);
     stroke-width: 1.5;
   }
   .sk-bld {
-    fill: rgba(184, 184, 184, 0.75);
+    fill: color-mix(in srgb, var(--fog-100) 75%, transparent);
     stroke: var(--tinte);
     stroke-width: 1;
   }
@@ -798,11 +798,11 @@
     margin-left: 0;
   }
   .k-win {
-    background: rgba(0, 110, 255, 0.12);
-    border: 1.5px solid #1a6cff;
+    background: color-mix(in srgb, var(--steel) 12%, transparent);
+    border: 1.5px solid var(--steel);
   }
   .k-bld {
-    background: rgba(184, 184, 184, 0.75);
+    background: color-mix(in srgb, var(--fog-100) 75%, transparent);
     border: 1px solid var(--tinte);
   }
   .k-zone {
@@ -897,7 +897,7 @@
     padding: 0 11px;
     border: 1px solid var(--linie-knopf);
     border-radius: 3px;
-    background: #fff;
+    background: var(--white);
     font-size: 12.5px;
     color: var(--tinte);
     cursor: pointer;
@@ -909,10 +909,10 @@
   .chip.on {
     background: var(--tinte);
     border-color: var(--tinte);
-    color: #fff;
+    color: var(--white);
   }
   .chip.err {
-    border-color: var(--ui-danger, #c0392b);
+    border-color: var(--ui-danger, var(--sunrise-100));
   }
   .chip.add {
     border-style: dashed;

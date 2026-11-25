@@ -447,7 +447,7 @@
     padding: 0 9px;
     border-radius: var(--r-knopf-s);
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
-    background: #fff;
+    background: var(--white);
     font-size: var(--ui-fs-1);
     font-weight: 500;
     color: var(--tinte-2);
@@ -463,7 +463,7 @@
     box-shadow: inset 0 0 0 1px var(--v-500);
   }
   .tab:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .mix {
@@ -570,7 +570,7 @@
     text-align: right;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: inherit;
     font: inherit;
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);

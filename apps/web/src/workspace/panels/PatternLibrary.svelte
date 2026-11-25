@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   // Grundrissbibliothek (Prinzip wie die Typenbibliotheken anderer Planungswerkzeuge, Inhalt ausschließlich unsere
   // eigenen Muster aus @plotra/floorplan): durchsuchbar, gefiltert nach Wohnungstyp und Feldart, je Muster
   // Beschreibung, Anwendungsbereich und – soweit vorhanden – ein vom Generator abgeleiteter Beispielgrundriss.
@@ -67,12 +68,12 @@
   const barM = $derived(scaleBarMetres(frame.w));
 
   const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: '#eeeeee',
-    kitchen: '#f6f6f6',
-    sleep: '#f4f4f4',
-    wet: '#eeeeee',
-    circ: '#e2e2e2',
-    store: '#c8c8c8'
+    live: PAL.frost50,
+    kitchen: PAL.frost25,
+    sleep: PAL.fog10,
+    wet: PAL.frost50,
+    circ: PAL.fog50,
+    store: PAL.fog75
   };
   const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
     ['live', 'Living rooms'],
@@ -93,18 +94,18 @@
       <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
     {/each}
     {#each pv.voids as v, i (i)}
-      <path d={rectPath([v])} fill="#dedede" />
+      <path d={rectPath([v])} fill={PAL.fog50} />
     {/each}
     {#each pv.shafts as s, i (i)}
-      <path d={rectPath([s])} fill="#2a2a2a" opacity="0.8" />
+      <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
     {/each}
     {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill="none" stroke="#2a2a2a" stroke-width="0.11" stroke-linejoin="miter" />
+      <path d={rectPath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linejoin="miter" />
     {/each}
-    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke="#2a2a2a" stroke-width="0.3" />
+    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke={PAL.graphite100} stroke-width="0.3" />
     <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
-      <rect width={barM} height={vb.h * 0.02} fill="#2a2a2a" />
-      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill="#6a6a6a">{barM} m</text>
+      <rect width={barM} height={vb.h * 0.02} fill={PAL.graphite100} />
+      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill={PAL.graphite75}>{barM} m</text>
     </g>
   </svg>
 {/snippet}
@@ -208,13 +209,13 @@
     gap: 4px;
     margin-bottom: 6px;
   }
-  /* Filter: Zweitknopf klein (Haarlinie #C8C8C8), gewählt = Fliederhauch mit violetter Kante */
+  /* Filter: Zweitknopf klein (Haarlinie var(--fog-75)), gewählt = Fliederhauch mit violetter Kante */
   .chips button {
     height: 28px;
     padding: 0 10px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     font: inherit;
     font-size: var(--fs-wert);
     font-weight: 500;
@@ -232,7 +233,7 @@
     font-weight: 600;
   }
   .chips button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .chips button:disabled {
@@ -269,7 +270,7 @@
     width: 9px;
     height: 9px;
     border-radius: var(--r-balken);
-    box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.15);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .count {
     font-size: var(--ui-fs-1);
@@ -290,7 +291,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
     overflow: hidden;
-    background: #fff;
+    background: var(--white);
   }
   .fig {
     background: var(--flaeche-plan);

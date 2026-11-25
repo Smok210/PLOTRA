@@ -4,6 +4,7 @@ import { scenarioTrees } from './vegetation';
 import type { ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
 import { centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
 
+import { PAL } from '../palette.gen';
 export type PlanLayer = 'context' | 'road' | 'park' | 'parking' | 'zone' | 'building' | 'site';
 
 export interface PlanShape {
@@ -147,19 +148,22 @@ export function roman(n: number): string {
 }
 
 export const PLAN_COLORS = {
-  paper: '#ffffff',
-  context: '#eeeeee',
-  road: '#dde0de',
-  park: '#d6d6d6',
-  parking: '#eeeeee',
-  parkingLine: '#191919',
-  zone: '#191919',
-  building: '#b8b8b8',
-  buildingLine: '#191919',
-  site: '#191919',
-  tree: '#383838',
-  ink: '#191919',
-  ink2: '#6a6a6a'
+  // Stufe 4 (Markenpalette): Land Frost 25 %, Umgebung Fog 25 %, Straßen weiß, Grün Fog 50 %, Bäume Fog,
+  // geplante Gebäude weiß mit Graphite-Kontur, Grundstück Sunrise
+  paper: PAL.frost25,
+  context: PAL.white,
+  contextLine: PAL.fog75,
+  road: PAL.white,
+  park: PAL.fog50,
+  parking: PAL.fog25,
+  parkingLine: PAL.graphite75,
+  zone: PAL.graphite75,
+  building: PAL.white,
+  buildingLine: PAL.graphite100,
+  site: PAL.sunrise100,
+  tree: PAL.fog100,
+  ink: PAL.graphite100,
+  ink2: PAL.graphite75
 } as const;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -226,7 +230,7 @@ export interface SitePlanSvgOptions {
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: '#191919', existing: '#8f8f8f', conflict: '#c4320a', street: '#a86b12' } as const;
+export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, conflict: PAL.sunrise100, street: PAL.sunrise100 } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
@@ -255,7 +259,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     for (const s of list) out.push(`<path d="${d(s.pts)}"${extra ? extra(s) : ''}/>`);
     out.push('</g>');
   };
-  group('context', `fill="${C.context}" stroke="none"`);
+  group('context', `fill="${C.context}" stroke="${C.contextLine}" stroke-width="0.6"`);
   group('road', `fill="${C.road}" stroke="none"`);
   group('park', `fill="${C.park}" stroke="none"`);
   group('parking', `fill="${C.parking}" stroke="${C.parkingLine}" stroke-width="${n2(u * 0.14)}"`);
@@ -303,7 +307,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     out.push('</g>');
   }
   if (o.labels !== false) {
-    out.push(`<g id="labels" fill="#191919" font-weight="600" text-anchor="middle">`);
+    out.push(`<g id="labels" fill="${PAL.graphite100}" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
       if (s.layer !== 'building' || !s.floors) continue;
       const b = boundsOf([s.pts]);

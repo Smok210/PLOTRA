@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COLORS, SETBACK_STYLE, unitTypeColor } from '../scene/SceneView';
 import { NOISE_COLORS, SUN_COLORS, facadeBands, sunColor, type SiteEnvironment } from './environment';
 import { bandLegend, colourLegend, layerLegendModel, noiseLegend, setbackLegend, sunLegend, unitTypeEntries, type ServerLegend } from './legends';
+import { PAL } from '../palette.gen';
 import type { BuildingObject } from '../types';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -45,7 +46,7 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
     expect(g.entries).toHaveLength(3);
     expect(g.entries[0]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setback), outline: hex(COLORS.setbackLine), opacity: SETBACK_STYLE.free.hatch });
-    expect(g.entries[0]!.color).toBe('#191919');
+    expect(g.entries[0]!.color).toBe(PAL.graphite50.toLowerCase());
     expect(g.entries[1]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setbackExisting), opacity: SETBACK_STYLE.existing.hatch });
     expect(g.entries[2]).toMatchObject({ color: hex(SETBACK_STYLE.conflict.fill), outline: hex(SETBACK_STYLE.conflict.line), opacity: SETBACK_STYLE.conflict.fillOpacity });
     expect(g.entries[2]!.shape).toBeUndefined();

@@ -195,7 +195,7 @@
     padding: 14px;
     background: var(--white);
     border-radius: 3px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(25, 25, 25, 0.16));
+    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--graphite-100) 16%, transparent));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
@@ -249,7 +249,7 @@
     cursor: pointer;
   }
   .open:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: 3px;
   }
@@ -326,7 +326,7 @@
     justify-content: center;
     gap: 10px;
     padding: 14px;
-    background: rgba(255, 255, 255, 0.96);
+    background: color-mix(in srgb, var(--white) 96%, transparent);
     border-radius: 3px;
     color: var(--tinte);
   }

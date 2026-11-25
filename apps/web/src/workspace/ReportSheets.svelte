@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   // Layout-Blätter für die Präsentation (Lauf 2, 2026-11-10): fertige Seiten im Querformat aus dem aktuellen Szenario –
   // Grundstückspotenzial (Lageplan + Kennzahlen), Flächen & Wohnungen, Visualisierung, Grundriss, Standort, Eignung, Umwelt, Dichte.
   // Berichtsvorlage je Modus (Dok. 61 §5.4, lib/modes/reportTemplates.ts): Auswahl und Reihenfolge ohne gespeicherte Wahl des Projekts.
@@ -717,7 +718,7 @@
     const style = document.createElement('style');
     style.textContent =
       `@page{size:${$format === 'a3' ? 'A3' : 'A4'} landscape;margin:0}` +
-      `html.hk-printing,html.hk-printing body{background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important}` +
+      `html.hk-printing,html.hk-printing body{background:${PAL.white}!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important}` +
       `html.hk-printing body>*:not(#hk-print-root){display:none!important}` +
       `#hk-print-root{display:block}` +
       `#hk-print-root .page{margin:0!important;box-shadow:none!important;border-radius:0!important;break-after:page;page-break-after:always;break-inside:avoid}` +
@@ -944,7 +945,7 @@
                           <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
                             {#if k === 'site'}<rect x="1.5" y="1.5" width="23" height="13" fill="none" stroke={PLAN_COLORS.site} stroke-width="2" stroke-dasharray="8 3 2 3" />
                             {:else if k === 'zone'}<rect x="1.5" y="1.5" width="23" height="13" fill={PLAN_COLORS.zone} fill-opacity="0.07" stroke={PLAN_COLORS.zone} stroke-width="1.4" stroke-dasharray="4 3" />
-                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" font-family="Geist Variable, Geist, sans-serif">IV</text>
+                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill={PAL.white} text-anchor="middle" font-family="Geist Variable, Geist, sans-serif">IV</text>
                             {:else if k === 'parking'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.parking} stroke={PLAN_COLORS.parkingLine} stroke-width="1" />
                             {:else}<rect x="0" y="0" width="26" height="16" fill={PLAN_COLORS[k]} />{/if}
                           </svg>{l}
@@ -1167,7 +1168,7 @@
                           <svg viewBox="0 0 {siteSpark.W} {siteSpark.H}" width="100%" height={siteSpark.H} role="img" aria-label={t('Land value history')}>
                             <path d={siteSpark.path} fill="none" stroke="var(--v-500)" stroke-width="2" />
                             {#each siteSpark.pts as p (p.year)}
-                              <circle cx={p.x} cy={p.y} r="3.5" fill="#fff" stroke="var(--v-500)" stroke-width="2" />
+                              <circle cx={p.x} cy={p.y} r="3.5" fill={PAL.white} stroke="var(--v-500)" stroke-width="2" />
                               <text x={p.x} y={p.y - 8} text-anchor="middle" font-size="11" fill="var(--tinte-2)">{formatNumber(p.value, 0)}</text>
                               <text x={p.x} y={siteSpark.H - 1} text-anchor="middle" font-size="10" fill="var(--ui-text-3)">{p.year}</text>
                             {/each}
@@ -1660,7 +1661,7 @@
     cursor: pointer;
   }
   .tpl-reset:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .p-tpl {
@@ -1701,7 +1702,7 @@
     cursor: not-allowed;
   }
   .pick:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* Planblätter des Standort-Tools: nur Symbol (Name im Tooltip), damit die Leiste nicht überläuft */
@@ -1772,11 +1773,11 @@
     padding: 40px 48px 30px;
     display: flex;
     flex-direction: column;
-    background: #fff;
+    background: var(--white);
     color: var(--ui-text);
     font-size: 15px;
     line-height: 1.4;
-    box-shadow: 0 0 0 1px rgba(25, 25, 25, 0.1);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
     overflow: hidden;
   }
   .p-head {
@@ -1943,7 +1944,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: var(--white);
   }
   .plan-frame :global(svg) {
     display: block;
@@ -2335,7 +2336,7 @@
     top: 0;
     bottom: 0;
     background: var(--grey-300);
-    border-right: 2px solid var(--ui-surface, #fff);
+    border-right: 2px solid var(--ui-surface, var(--white));
   }
   .dn-band.on {
     background: var(--tinte-2);
@@ -2355,7 +2356,7 @@
     margin: -11px 0 0 -11px;
     border-radius: 50%;
     background: var(--tinte);
-    border: 3px solid var(--ui-surface, #fff);
+    border: 3px solid var(--ui-surface, var(--white));
     box-shadow: 0 0 0 1px var(--tinte);
   }
   .dn-mark.over {
@@ -2660,7 +2661,7 @@
     height: 10px;
     border-radius: 50%;
     border: 2.5px solid var(--c);
-    background: #fff;
+    background: var(--white);
     box-sizing: border-box;
   }
   .s2-legend .s2-scale {
@@ -3027,12 +3028,12 @@
     border-left: 2px solid var(--ui-line);
   }
   .env-list li.high {
-    border-left-color: var(--ui-danger, #a33a3a);
+    border-left-color: var(--ui-danger, var(--sunrise-100));
   }
   .env-list li.medium,
   .env-list li.failed,
   .env-list li.bad {
-    border-left-color: var(--ui-warn, #8a6d1f);
+    border-left-color: var(--ui-warn, var(--sunrise-100));
   }
   .env-list li.st {
     color: var(--ui-text-2);
@@ -3043,7 +3044,7 @@
 
   /* Abstandsflächen */
   .hero.sb-bad .hero-v {
-    color: #c4320a;
+    color: var(--graphite-100);
   }
   .sb-kv {
     margin: 0;

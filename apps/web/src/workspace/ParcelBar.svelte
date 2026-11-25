@@ -64,7 +64,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px 10px;
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
     padding: 10px 14px;
@@ -90,7 +90,7 @@
     width: 14px;
     height: 14px;
     border-radius: var(--r-marke);
-    background: rgba(25, 25, 25, 0.1);
+    background: color-mix(in srgb, var(--graphite-100) 10%, transparent);
     border: 1.5px solid var(--v-500);
   }
   .area {
@@ -116,7 +116,7 @@
   .primary:focus-visible,
   .icon:focus-visible,
   .link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .icon {

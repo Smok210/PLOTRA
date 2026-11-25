@@ -9,6 +9,7 @@ import { rotationToRad } from '../util/geo';
 import type { BuildingObject, Point2 } from '../types';
 import type { StreetNoise } from '../api/endpoints';
 
+import { PAL } from '../palette.gen';
 export type FacadeSide = 'right' | 'left' | 'start' | 'end';
 export const FACADE_SIDES: readonly FacadeSide[] = ['left', 'right', 'start', 'end'];
 export type NoiseClass = StreetNoise;
@@ -114,7 +115,7 @@ export function noiseClassOf(v: SideNoise | null | undefined): NoiseClass | null
 export const NOISE_CLASS_RANGE: Readonly<Record<NoiseClass, string>> = { quiet: '≤ 60 dB(A)', moderate: '> 60–65 dB(A)', loud: '> 65–70 dB(A)', very_loud: '> 70 dB(A)' };
 
 /** Farbsaum je Lärmklasse (grün ruhig → rot sehr laut) */
-export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: '#3f9b6a', moderate: '#d9b23b', loud: '#e07b35', very_loud: '#c0392b' };
+export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: PAL.sunrise25, moderate: PAL.sunrise50, loud: PAL.sunrise75, very_loud: PAL.sunrise100 };
 
 export function noiseClassLabel(c: NoiseClass): string {
   return c === 'quiet' ? t('quiet') : c === 'moderate' ? t('moderate') : c === 'loud' ? t('loud') : t('very loud');
@@ -149,7 +150,7 @@ export function sunBandOf(h: number): SunBand {
   return 'high';
 }
 /** Designsystem D: Stufen der Licht-Abstufung (wenig Sonne dunkel); hoch bleibt kräftig genug für den Saum an weißen Fassaden */
-export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: '#191919', low: '#383838', medium: '#b8b8b8', high: '#d6d6d6' };
+export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: PAL.graphite100, low: PAL.graphite75, medium: PAL.fog100, high: PAL.fog50 };
 export const sunColor = (h: number) => SUN_COLORS[sunBandOf(h)];
 
 export function sunText(v: SideSun | null | undefined): string {

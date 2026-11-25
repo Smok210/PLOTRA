@@ -148,7 +148,7 @@
       background-color 200ms var(--kurve, ease-out);
   }
   .step:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .step:hover:not(.active) {
@@ -157,7 +157,7 @@
   }
   .step.active {
     background: var(--ink);
-    color: #fff;
+    color: var(--white);
   }
   .step.ahead:not(.active):not(:hover) {
     color: var(--ink-60);
@@ -194,14 +194,14 @@
     background: var(--frost);
   }
   .more-btn:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
   }
   .menu {
     position: fixed;
     z-index: 60;
     min-width: 200px;
     padding: 4px;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
     box-shadow: var(--schatten-feld);
   }

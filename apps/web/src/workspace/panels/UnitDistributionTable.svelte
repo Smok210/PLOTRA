@@ -185,7 +185,7 @@
     background: var(--tinte);
   }
   .bar input:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -215,7 +215,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
     padding: 0 6px;
-    background: #fff;
+    background: var(--white);
     color: inherit;
     font-size: var(--fs-wert);
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
@@ -274,7 +274,7 @@
     color: var(--tinte);
   }
   .reset:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
 </style>

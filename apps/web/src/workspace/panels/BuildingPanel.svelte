@@ -779,7 +779,7 @@
     text-decoration-color: currentColor;
   }
   .text-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -865,7 +865,7 @@
     box-shadow: inset 0 0 0 1.5px var(--v-500);
   }
   .variant-card:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .variant-card:disabled {
@@ -877,7 +877,7 @@
     height: auto;
     aspect-ratio: 16 / 10;
     border-radius: var(--r-knopf-s);
-    background: #f8f8f8;
+    background: var(--frost-10);
     display: block;
     transition: box-shadow 160ms var(--kurve);
     overflow: hidden;
@@ -939,7 +939,7 @@
     gap: 6px;
     position: sticky;
     bottom: -16px;
-    background: #fff;
+    background: var(--white);
     padding: 12px 0 4px;
   }
   .grow {

@@ -42,31 +42,31 @@
     vector-effect: non-scaling-stroke;
   }
   .clr .zone.own {
-    fill: #191919;
+    fill: var(--graphite-100);
     fill-opacity: 0.08;
-    stroke: #b8b8b8;
+    stroke: var(--fog-100);
   }
   .clr .zone.other {
-    fill: #b8b8b8;
+    fill: var(--fog-100);
     fill-opacity: 0.06;
-    stroke: #dedede;
+    stroke: var(--fog-50);
     stroke-dasharray: 4 3;
   }
   .clr .zone.hint {
-    fill: #191919;
+    fill: var(--graphite-100);
     fill-opacity: 0.06;
-    stroke: var(--ui-warn, #b76e00);
+    stroke: var(--ui-warn, var(--sunrise-100));
     stroke-dasharray: 5 3;
   }
   .clr .zone.error {
-    fill: #c4320a;
+    fill: var(--sunrise-100);
     fill-opacity: 0.12;
-    stroke: #c4320a;
+    stroke: var(--sunrise-100);
     stroke-width: 1.6;
   }
   .clr .rec {
     fill: none;
-    stroke: #b8b8b8;
+    stroke: var(--fog-100);
     stroke-width: 1;
     stroke-dasharray: 3 3;
     vector-effect: non-scaling-stroke;
@@ -74,16 +74,16 @@
   .clr text {
     font-weight: 600;
     paint-order: stroke;
-    stroke: #ffffff;
+    stroke: var(--white);
     stroke-width: 3px;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
-    fill: #191919;
+    fill: var(--graphite-100);
   }
   .clr text.error {
-    fill: #c4320a;
+    fill: var(--sunrise-100);
   }
   .clr text.hint {
-    fill: var(--ui-warn, #b76e00);
+    fill: var(--ui-warn, var(--sunrise-100));
   }
 </style>

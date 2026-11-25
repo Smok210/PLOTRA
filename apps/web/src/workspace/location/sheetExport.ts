@@ -22,6 +22,7 @@ import { formatNumber } from '../../lib/util/math';
 import { t } from '../../lib/i18n/index.svelte';
 import { siteMapContext, TERRAIN_CREDIT } from '../../lib/workspace/siteMapContext.svelte';
 
+import { PAL } from '../../lib/palette.gen';
 export interface RenderedPlan {
   svg: string;
   plan: SheetPlanView;
@@ -44,7 +45,7 @@ function hex(value: string, fallback: string): string {
     probe ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
     if (!probe) return fallback;
     probe.clearRect(0, 0, 1, 1);
-    probe.fillStyle = '#000';
+    probe.fillStyle = PAL.graphite100;
     probe.fillStyle = v;
     probe.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
@@ -81,11 +82,11 @@ function paletteOf(el: Element): { palette: Palette; uses: Record<BuildingUse, s
       }
     },
     uses: {
-      residential: v('--u-residential', '#dedede'),
-      mixed: v('--u-mixed', '#d6d6d6'),
-      commercial: v('--u-commercial', '#8f8f8f'),
-      public: v('--u-public', '#dedede'),
-      other: v('--u-other', '#eeeeee')
+      residential: v('--u-residential', PAL.fog50),
+      mixed: v('--u-mixed', PAL.fog50),
+      commercial: v('--u-commercial', PAL.graphite50),
+      public: v('--u-public', PAL.fog50),
+      other: v('--u-other', PAL.frost50)
     }
   };
 }

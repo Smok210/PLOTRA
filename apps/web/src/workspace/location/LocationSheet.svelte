@@ -217,7 +217,7 @@
     overflow: hidden;
     container-type: inline-size;
     container-name: loc-sheet;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
   }
   /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen – das Blatt beginnt darunter */
@@ -245,7 +245,7 @@
     min-height: 64px;
     padding: 10px 10px 10px 18px;
     border-bottom: 1px solid var(--fog);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte-2);
     white-space: nowrap;
     flex: none;

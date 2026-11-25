@@ -1696,7 +1696,7 @@
     align-items: center;
     gap: 0.25rem 0.75rem;
     max-width: min(46rem, calc(100% - 26rem));
-    background: rgba(255, 255, 255, 0.9);
+    background: color-mix(in srgb, var(--white) 90%, transparent);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
@@ -1763,7 +1763,7 @@
     max-width: 60%;
     font-size: 10px;
     color: var(--grey-700);
-    background: rgba(255, 255, 255, 0.75);
+    background: color-mix(in srgb, var(--white) 75%, transparent);
     padding: 1px 6px;
     border-radius: var(--radius-sm);
     pointer-events: none;

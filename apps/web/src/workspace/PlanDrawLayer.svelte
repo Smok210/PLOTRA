@@ -98,9 +98,9 @@
     fill-opacity: 0.55;
   }
   .piece.bad {
-    fill: #c4320a;
+    fill: var(--sunrise-100);
     fill-opacity: 0.3;
-    stroke: #c4320a;
+    stroke: var(--sunrise-100);
   }
   .line {
     stroke: var(--ui-select);
@@ -112,20 +112,20 @@
     stroke-opacity: 0.7;
   }
   .measure line {
-    stroke: #191919;
+    stroke: var(--graphite-100);
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
   }
   .measure circle {
-    fill: #fff;
-    stroke: #191919;
+    fill: var(--white);
+    stroke: var(--graphite-100);
     stroke-width: 1.2;
     vector-effect: non-scaling-stroke;
   }
   .measure text {
-    fill: #191919;
+    fill: var(--graphite-100);
     paint-order: stroke;
-    stroke: #fff;
+    stroke: var(--white);
     font-weight: 600;
   }
   .axis {
@@ -135,17 +135,17 @@
     vector-effect: non-scaling-stroke;
   }
   .axis-end {
-    fill: #fff;
+    fill: var(--white);
     stroke: var(--ui-select);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
   .axis.bad,
   .axis-end.bad {
-    stroke: #c4320a;
+    stroke: var(--sunrise-100);
   }
   .grip {
-    fill: #fff;
+    fill: var(--white);
     stroke: var(--ui-select);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;

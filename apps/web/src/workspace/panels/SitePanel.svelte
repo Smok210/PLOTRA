@@ -324,7 +324,7 @@
     text-underline-offset: 2px;
   }
   .reach-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: 2px;
   }

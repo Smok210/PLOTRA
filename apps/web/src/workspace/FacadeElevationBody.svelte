@@ -153,7 +153,7 @@
   }
   .line.bad,
   .bad {
-    color: var(--ui-danger, #b3261e);
+    color: var(--ui-danger, var(--graphite-100));
   }
   .rooms {
     margin: 6px 0 0;
@@ -320,7 +320,7 @@
     width: 18px;
     height: 12px;
     border-radius: 2px;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 18%, transparent);
     flex-shrink: 0;
   }
   .mats span {

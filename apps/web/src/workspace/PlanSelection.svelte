@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL, palA } from '../lib/palette.gen';
   // Auswahlrahmen im Grundrissblatt wie auf plotra.ai (`.gr-wahl`, `.s-griff`, Website-Sprache 18.11.2026):
   // violette Kante 1,5 px, 10 % Violett innen, weiße Ringgriffe mit violettem Ring an den Ecken und eine Wertmarke
   // (Violett, weiße Schrift, Radius 4) an der Oberkante links. Name in Geist, Zahl in Geist Mono Variable.
@@ -41,14 +42,14 @@
 </script>
 
 <g class="plan-sel" pointer-events="none">
-  <path d={path} fill="rgba(25, 25, 25, 0.10)" fill-rule="evenodd" stroke="#191919" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+  <path d={path} fill={palA('graphite100', 0.1)} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.5" vector-effect="non-scaling-stroke" />
   {#each corners as [x, y], i (i)}
-    <circle class="griff" cx={x} cy={y} r={5 * px} fill="#ffffff" stroke="#191919" stroke-width="2" vector-effect="non-scaling-stroke" />
+    <circle class="griff" cx={x} cy={y} r={5 * px} fill={PAL.white} stroke={PAL.graphite100} stroke-width="2" vector-effect="non-scaling-stroke" />
   {/each}
   {#if name || value}
     <g class="marke">
-      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill="#191919" />
-      <text x={box.x0 - px + 7 * px} y={box.y0 - 7 * px - labelH / 2} dominant-baseline="central" font-size={fsz} fill="#ffffff">
+      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill={PAL.graphite100} />
+      <text x={box.x0 - px + 7 * px} y={box.y0 - 7 * px - labelH / 2} dominant-baseline="central" font-size={fsz} fill={PAL.white}>
         {#if name}<tspan font-family="Geist Variable, Geist, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="Geist Variable, Geist, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="Geist Mono Variable, ui-monospace, monospace" font-weight="500" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
       </text>
     </g>

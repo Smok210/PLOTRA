@@ -657,7 +657,7 @@
     text-underline-offset: 3px;
   }
   .link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -695,7 +695,7 @@
     color: var(--tinte);
   }
   .noise-findings summary:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .noise-findings summary > :global(svg:first-child) {
@@ -809,7 +809,7 @@
   .sec-row:focus-visible,
   .sec-warn:focus-visible,
   .type-card:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .types {
@@ -840,7 +840,7 @@
     padding: 4px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    background: #fff;
+    background: var(--white);
     font: inherit;
     text-align: left;
     cursor: pointer;

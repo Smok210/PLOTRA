@@ -42,7 +42,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     cursor: default;
@@ -71,7 +71,7 @@
     color: var(--tinte);
   }
   button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .master {

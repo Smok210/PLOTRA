@@ -7,13 +7,14 @@ import { footprintPolygon, polygonArea } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { mixCompliance, type Areas, type MixCompliance, type Quantities, type Ratios, type ScenarioStatistics, type StatNorm } from './statistics';
 
+import { PAL } from '../palette.gen';
 /** Flächennutzung des Grundstücks: geprüfte Palette (dataviz-Validator, hell), offene Fläche = neutrale Spur */
 export const SITE_USE_COLORS = {
-  built: '#191919',
-  parking: '#dedede',
-  road: '#c8c8c8',
-  park: '#d6d6d6',
-  open: '#e2e2e2'
+  built: PAL.graphite100,
+  parking: PAL.fog50,
+  road: PAL.fog75,
+  park: PAL.fog50,
+  open: PAL.fog50
 } as const;
 export type SiteUseKey = keyof typeof SITE_USE_COLORS;
 
