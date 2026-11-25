@@ -14,7 +14,7 @@ const EBENEN = [
 ] as const;
 /* Legende der Lärmkarte wie in der App (Lärmpegelklassen Lden); Farben aus der Aufnahme
    plotra_website/staging_aufnahmen_2026-11-17/02b-kartenebenen-strassenlaerm-lden-legende.jpg abgegriffen. */
-const KLASSEN: [string, string][] = [['55–59', '#E2F3BC'], ['60–64', '#F9C579'], ['65–69', '#C04D38'], ['70–74', '#780A61'], ['> 75', '#4A094D']];
+const KLASSEN: [string, string][] = [['55–59', '#ececec'], ['60–64', '#cecece'], ['65–69', '#727272'], ['70–74', '#404040'], ['> 75', '#292929']];
 
 export function Ebenen() {
   const [an, setAn] = useState<string | null>(null);

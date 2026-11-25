@@ -4,17 +4,14 @@ import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
 import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
-import '../globals.css';
-import '../stil/hulle.css';
-import '../stil/start.css';
-import '../stil/seiten.css';
+import '../stil/neu.css';
 
 /* Wurzel-Layout der englischen Seiten (/en/blog, /en/glossary). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
   title: { default: 'PLOTRA – From plot to potential.', template: '%s – PLOTRA' },
   description: 'PLOTRA is a browser-based tool for early-stage massing and feasibility studies, starting with German building regulations.',
-  icons: { icon: '/brand/plotra_favicon.svg' },
+  icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 

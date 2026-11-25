@@ -1,0 +1,408 @@
+/*
+ * PLOTRA – Website, Neugestaltung 25.11.2026 (Lovable-Entwurf „farblos“): Geist, Graphit auf Papier, feine Linien.
+ * Reihenfolge der Ebenen: Tailwind-Grundlagen, dann die bisherigen Seitenstile („alt“, Farben auf Grau umgestellt),
+ * dann Bausteine und Utilities. So überschreiben die Utilities der neuen Bausteine die alten Elementregeln.
+ */
+@layer theme, base, alt, components, utilities;
+@import "tailwindcss" source(none);
+@source "../../komponenten";
+@source "../";
+
+@import "../globals.css" layer(alt);
+@import "./hulle.css" layer(alt);
+@import "./start.css" layer(alt);
+@import "./seiten.css" layer(alt);
+
+@theme inline {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-paper: var(--paper);
+  --color-frost: var(--frost);
+  --color-frost-soft: var(--frost-soft);
+  --color-fog: var(--fog);
+  --color-ink: var(--ink);
+  --color-ink-60: var(--ink-60);
+  --color-slate: var(--slate);
+  --color-accent-soft: var(--accent-soft);
+  --color-terracotta: var(--terracotta);
+  --color-clay: var(--clay);
+  --color-terracotta-deep: var(--terracotta-deep);
+  --color-action-hover: var(--action-hover);
+  --color-disabled-text: var(--disabled-text);
+  --color-white: var(--white);
+  --color-canvas: var(--canvas);
+  --color-hairline: var(--hairline);
+  --color-hairline-light: var(--hairline-light);
+  --color-surface-dark: var(--surface-dark);
+  --color-surface-dark-quiet: var(--surface-dark-quiet);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-t3: var(--t3);
+  --color-t4: var(--t4);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-dwelling-one: var(--dwelling-one);
+  --color-dwelling-two: var(--dwelling-two);
+  --color-dwelling-three: var(--dwelling-three);
+  --color-dwelling-four: var(--dwelling-four);
+  --color-dwelling-five: var(--dwelling-five);
+
+  --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+}
+
+/* Shared monochrome palette for website, workspace, drawings and dialogs. */
+:root, .site {
+  --paper: #fcfcfc;
+  --canvas: #f8f8f8;
+  --frost: #eeeeee;
+  --fog: #b8b8b8;
+  --ink: #191919;
+  --ink-60: #606060;
+  --slate: #383838;
+  --white: oklch(1 0 0);
+  --frost-light: var(--paper);
+  --frost-soft: #d6d6d6;
+  --hairline: #dedede;
+  --card-line: var(--hairline);
+  --terracotta: var(--ink);
+  --terracotta-deep: var(--action-hover);
+  --clay: var(--frost);
+  --accent-strong: var(--ink);
+  --glow: var(--fog);
+  --site-grid: color-mix(in oklab, var(--fog) 20%, transparent);
+  --grid-dark-minor: color-mix(in oklab, var(--paper) 4%, transparent);
+}
+
+:root {
+  --action-hover: #000000;
+  --disabled-text: #606060;
+  --map-settlement: #eeeeee;
+  --map-water: #d5d5d5;
+  --map-wood: #dedede;
+  --accent: var(--frost);
+  --accent-soft: var(--clay);
+  --dwelling-one: oklch(0.957 0 0);
+  --dwelling-two: oklch(0.908 0 0);
+  --dwelling-three: oklch(0.777 0 0);
+  --dwelling-four: oklch(0.574 0 0);
+  --dwelling-five: oklch(0.301 0 0);
+  --hairline-light: rgba(255, 255, 255, 0.16);
+  --t1: var(--dwelling-one);
+  --t2: var(--dwelling-two);
+  --t3: var(--dwelling-three);
+  --t4: var(--dwelling-four);
+  --success: var(--slate);
+  --success-soft: var(--frost);
+  --workspace-shadow: 0 8px 24px oklch(0.2 0 0 / 0.06);
+  --workspace-overlay: oklch(0.12 0 0 / 0.55);
+
+  --radius: 6px;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--white);
+  --card-foreground: var(--ink);
+  --popover: var(--white);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--white);
+  --secondary: var(--white);
+  --secondary-foreground: var(--slate);
+  --muted: var(--frost);
+  --muted-foreground: var(--ink-60);
+  --accent-foreground: var(--ink);
+  --destructive: var(--slate);
+  --destructive-foreground: var(--white);
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--accent-strong);
+
+  --sky-blue: var(--map-water);
+  --surface-dark: color-mix(in oklab, #ffffff 6%, var(--ink));
+  --surface-dark-quiet: color-mix(in oklab, #ffffff 2.5%, var(--ink));
+  --glow-bg: var(--ink);
+  --grid-dark-major: oklch(0.9 0 0 / 0.09);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer base {
+  * { border-color: var(--hairline); }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--accent-soft); color: var(--ink); }
+}
+
+
+@utility h-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: 0;
+}
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+@utility tnum { font-variant-numeric: tabular-nums; }
+@utility grid-paper {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--hairline) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+}
+@utility grid-fine {
+  background-image: linear-gradient(var(--hairline) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@utility px-page {
+  padding-left: 24px;
+  padding-right: 24px;
+  @media (min-width: 1024px) {
+    padding-left: 64px;
+    padding-right: 64px;
+  }
+}
+
+.hover-accent { transition: color 0.2s ease; }
+.hover-accent:hover { color: var(--slate); text-decoration: underline; }
+.row-accent { transition: background-color 0.2s ease; }
+.row-accent:hover { background-color: var(--frost); }
+
+html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has-dot-cursor input {
+  cursor: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Startseite: fünf Schriftstufen und zwei Flächen (Morgen hell, Abend dunkel) */
+@utility site-container {
+  width: calc(100% - 48px);
+  max-width: 1200px;
+  margin-inline: auto;
+  @media (min-width: 1024px) { width: calc(100% - 128px); }
+}
+@utility site-container-wide { max-width: 1680px; }
+@utility site-container-visual { max-width: 1480px; }
+@utility site-container-reading { max-width: 1040px; }
+
+.aerial-study { margin-top: 64px; }
+.aerial-study-scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--canvas); }
+.aerial-study-scene > img, .aerial-study-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.aerial-parcel-line { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.aerial-handle { fill: var(--white); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.aerial-study-zoom { position: absolute; inset: 0; will-change: transform; }
+.aerial-study-zoom > img, .aerial-study-zoom > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.aerial-track { height: 240vh; margin-top: 64px; }
+.aerial-sticky { position: sticky; top: 72px; }
+.aerial-track .aerial-study { margin-top: 0; }
+.aerial-app { position: absolute; inset: 0; pointer-events: none; }
+.aerial-app-rail { position: absolute; left: 20px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--white); border: 1px solid var(--hairline); border-radius: 10px; }
+.aerial-app-rail span { width: 28px; height: 28px; border-radius: 6px; background: var(--canvas); }
+.aerial-app-rail span.is-active { background: var(--frost); }
+.aerial-app-panel { position: absolute; right: 20px; top: 76px; width: 240px; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--white); border: 1px solid var(--hairline); border-radius: 10px; color: var(--ink); }
+.aerial-app-panel .t-legend { color: var(--ink-60); }
+.aerial-app-panel strong { font-weight: 500; font-size: 15px; }
+.aerial-app-panel dl { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 13px; }
+.aerial-app-panel dl div { display: flex; justify-content: space-between; }
+.aerial-app-panel dt { color: var(--ink-60); }
+.aerial-building { fill: var(--white); stroke: var(--ink); stroke-width: 1; }
+.aerial-building-line { fill: none; stroke: var(--ink); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.aerial-floor-lines { fill: none; stroke: var(--ink-60); stroke-width: 1; }
+.aerial-setbacks { fill: none; stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 7 6; }
+.aerial-study-caption { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding-block: 24px; border-bottom: 1px solid var(--hairline); }
+.aerial-study-caption > div { display: flex; flex-direction: column; gap: 8px; }
+.aerial-study-metrics { display: flex; gap: 48px; }
+.aerial-study-metrics dt { font-size: 11px; color: var(--ink-60); margin-bottom: 6px; }
+.aerial-study-metrics dd { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; min-width: 110px; }
+@media (max-width: 639px) {
+  .aerial-study { margin-top: 40px; }
+  .aerial-study-caption { align-items: flex-start; flex-direction: column; gap: 20px; }
+  .aerial-study-metrics { width: 100%; justify-content: space-between; gap: 12px; }
+  .aerial-study-metrics dd { font-size: 20px; min-width: 0; }
+}
+@utility t-hero { font-family: var(--font-display); font-weight: 500; font-size: 44px; line-height: 1.02; letter-spacing: 0; @media (min-width: 768px) { font-size: 64px; } @media (min-width: 1280px) { font-size: 80px; } }
+@utility t-say { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.12; letter-spacing: 0; @media (min-width: 1024px) { font-size: 40px; } }
+@utility t-chapter { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.15; }
+@utility t-body { font-size: 15px; line-height: 1.55; }
+@utility t-legend { font-family: var(--font-mono); font-size: 10px; line-height: 1.3; text-transform: uppercase; letter-spacing: 0; }
+@utility sky {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--site-grid) 1px, transparent 1px), linear-gradient(90deg, var(--site-grid) 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+}
+@utility sky-first {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--white) 25%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--white) 25%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, color-mix(in oklab, var(--sky-blue) 42%, var(--paper)) 0%, color-mix(in oklab, var(--sky-blue) 18%, var(--paper)) 7%, var(--paper) 16%);
+  background-blend-mode: normal;
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  background-position: -1px -1px, -1px -1px, 0 0;
+}
+@utility night {
+  background-color: var(--ink); color: #ffffff;
+  background-image: linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+}
+@utility night-glow {
+  background-image:
+    radial-gradient(120% 45% at 50% -10%, color-mix(in oklab, var(--glow) 22%, transparent) 0%, transparent 70%),
+    linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+@utility dusk {
+  background-color: var(--ink); color: #ffffff;
+  background-image:
+    radial-gradient(70% 60% at 90% 110%, color-mix(in oklab, var(--glow) 32%, transparent) 0%, color-mix(in oklab, var(--glow) 12%, transparent) 35%, transparent 70%),
+    linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-position: 0 0, -1px -1px, -1px -1px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+
+
+
+.site .website-sale, .website-sale { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
+.site .website-sale:hover, .website-sale:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+
+/* Zeichnungen der Beispielstudie (Schichten, Grundriss) */
+/* Kartenstil Briefing §11 · fast monochrom, nur das Grundstück orange */
+.site-plan, .layers-iso, .city-map, .plan-detailed {
+  --m-land: var(--paper); --m-settle: var(--map-settlement); --m-green: var(--frost); --m-wood: var(--map-wood); --m-water: var(--map-water); --m-fog: var(--fog); --m-stone: var(--dwelling-four); --m-slate: var(--slate); --m-ink: var(--ink); --m-terracotta: var(--terracotta); --m-clay: var(--clay); --m-label: var(--ink-60); --m-accent-strong: var(--accent-strong);
+  display: block; width: 100%; height: 100%;
+}
+.map-land { fill: var(--m-land); }
+.map-building { fill: var(--white); stroke: var(--m-fog); stroke-width: .5; }
+.map-road-case { fill: none; stroke: var(--m-green); stroke-width: 9; }
+.map-road-fill { fill: none; stroke: var(--white); stroke-width: 7; }
+.map-plot { fill: none; stroke: var(--m-accent-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-plot-strong { fill-opacity: 1; }
+.map-planned { fill: var(--white); stroke: var(--m-slate); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.map-setback { fill: none; stroke: var(--m-slate); stroke-width: .8; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-north path { fill: var(--m-slate); } .map-north text { font: 8px var(--font-mono, monospace); fill: var(--m-slate); text-anchor: middle; }
+.map-frame { fill: none; stroke: var(--m-fog); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.map-hatch { stroke: var(--m-fog); stroke-width: .8; }
+.map-bplan { stroke: var(--m-slate); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-34 { fill: none; stroke: var(--m-stone); stroke-width: .8; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.map-use-0 { fill: var(--m-green); } .map-use-1 { fill: var(--m-fog); } .map-use-2 { fill: var(--m-slate); }
+.map-tram { fill: none; stroke: var(--m-slate); stroke-opacity: .5; stroke-width: 1.5; }
+.map-tram-ticks { fill: none; stroke: var(--m-slate); stroke-opacity: .5; stroke-width: 4; stroke-dasharray: .8 5; }
+.map-stop { fill: var(--white); stroke: var(--m-slate); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-park { fill: var(--m-green); } .map-wood { fill: var(--m-wood); }
+.map-tree { fill: var(--m-fog); fill-opacity: .7; }
+.map-contour { fill: none; stroke: var(--m-fog); stroke-width: .5; vector-effect: non-scaling-stroke; } .map-contour-strong { stroke-width: 1; }
+.map-water { fill: var(--m-water); stroke: var(--m-fog); stroke-width: .5; vector-effect: non-scaling-stroke; }
+.map-column { stroke: var(--m-slate); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.map-leader { stroke: var(--m-slate); stroke-width: .6; }
+.layers-iso .map-layer-title { font-size: 12px; fill: var(--m-ink); font-weight: 500; }
+.layers-iso .map-sub, .city-map .map-sub { font-size: 9.5px; fill: var(--m-label); font-family: var(--font-mono, monospace); }
+.map-iso { stroke: var(--m-slate); stroke-dasharray: 5 4; stroke-width: 1; fill: var(--m-green); fill-opacity: .3; }
+.map-iso-0 { stroke-opacity: .35; } .map-iso-1 { stroke-opacity: .6; } .map-iso-2 { stroke-opacity: 1; }
+.map-pin { cursor: pointer; } .map-pin circle { fill: var(--white); stroke: var(--m-slate); stroke-width: 1; }
+.map-pin path { fill: none; stroke: var(--m-slate); stroke-width: 1.5; } .map-pin.is-active circle { fill: var(--m-slate); } .map-pin.is-active path { stroke: var(--white); }
+.project-layer { animation: layer-fan 520ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes layer-fan { from { transform: translateY(var(--from, 0)); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .project-layer { animation: none; } }
+/* Grundriss */
+.plan-apt-fill.plan-apt-1 { fill: var(--dwelling-one); } .plan-apt-fill.plan-apt-2 { fill: var(--dwelling-two); } .plan-apt-fill.plan-apt-3 { fill: var(--dwelling-three); } .plan-apt-fill.plan-apt-4 { fill: var(--dwelling-four); }
+.plan-detailed .plan-apt-fill { stroke: none; }
+.plan-common { fill: var(--white); } .plan-store { stroke: none; }
+.plan-wall-ext { fill: none; stroke: var(--m-ink); stroke-width: 8; stroke-linejoin: miter; }
+.plan-wall-party { fill: none; stroke: var(--m-ink); stroke-width: 4; stroke-linecap: square; }
+.plan-wall-in { fill: none; stroke: var(--m-ink); stroke-width: 2; stroke-linecap: square; }
+.plan-door { fill: none; stroke: var(--m-slate); stroke-width: .6; }
+.plan-window { fill: var(--white); stroke: none; } .plan-window-line { stroke: var(--m-slate); stroke-width: .6; }
+.plan-furn { fill: none; stroke: var(--m-slate); stroke-width: .5; }
+.plan-detailed .plan-label { font-size: 8.5px; font-family: var(--font-mono, monospace); fill: var(--m-ink); paint-order: stroke; stroke: var(--white); stroke-width: 2.5px; stroke-opacity: .8; }
+.plan-detailed .plan-label-muted { fill: var(--m-stone); }
+.plan-room-hit { fill: transparent; cursor: pointer; } .plan-room-hit:hover { fill: var(--white); fill-opacity: .25; }
+.plan-room-hit.is-selected { fill: var(--white); fill-opacity: .35; stroke: var(--m-accent-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.map-parcel-point { fill: var(--white); stroke: var(--m-accent-strong); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.map-column { stroke: var(--m-accent-strong); stroke-width: 1.2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-leader-dot { fill: var(--m-slate); }
+.map-halo { paint-order: stroke; stroke: var(--white); stroke-width: 3px; stroke-linejoin: round; }
+.plan-tag rect { fill: var(--white); stroke: none; }
+.plan-detailed .plan-tag .plan-label { stroke: none; }
+/* Hollow walls: white core inside a fine ink outline; furniture in light grey */
+.plan-wall-ext-core { fill: none; stroke: var(--white); stroke-width: 6.6; stroke-linejoin: miter; }
+.plan-wall-party-core { fill: none; stroke: var(--white); stroke-width: 2.8; stroke-linecap: square; }
+.plan-wall-in-core { fill: none; stroke: var(--white); stroke-width: 1; stroke-linecap: square; }
+.plan-furn { stroke: #a8a8a8; stroke-width: .6; }
+
+/* ---------- Ergänzungen für die Website ---------- */
+:root {
+  --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+  --dwelling-one: #f4f4f4;
+}
+html { scroll-padding-top: 72px; }
+body { background: var(--paper); color: var(--ink); }
+
+/* Knöpfe: Graphit = Handlung (eine je Bildschirm), Weiß mit Linie = zweitrangig */
+@layer components {
+  .knopf-neu { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; font-weight: 500; white-space: nowrap; text-decoration: none; transition: background-color .2s, border-color .2s, color .2s; cursor: pointer; }
+  .knopf-neu--haupt { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
+  .knopf-neu--haupt:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+  .knopf-neu--zweit { background: var(--white); border: 1px solid var(--hairline); color: var(--ink); }
+  .knopf-neu--zweit:hover { background: var(--canvas); color: var(--ink); }
+}
+
+/* Die bisherigen Seiten (Produkt, Lösungen, Preise, Blog, Glossar, Recht) im neuen System */
+main { --tinte: var(--ink); }
+main img[src$=".jpg"], main img[src$=".png"], main picture img { filter: grayscale(1); }
+main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px); }
+.fuss-neu a { text-decoration: none; }
+.fuss-neu .sprache { background: none; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid rgba(255, 255, 255, .15); border-radius: 6px; }
+.fuss-neu .sprache a { padding: 2px 8px; border-radius: 4px; color: var(--fog); font: 10px/1.6 var(--font-mono); text-decoration: none; }
+.fuss-neu .sprache a[aria-current] { background: rgba(255, 255, 255, .12); color: var(--white); }
+
+/* Die dunklen Bühnen der alten Seiten werden hell: Papier statt Graphit (Leitidee „Papier, Modell, Licht“) */
+:root {
+  --g-flaeche: var(--paper);
+  --g-linie: rgba(25, 25, 25, .10); --g-linie-stark: rgba(25, 25, 25, .22);
+  --g-text: var(--ink); --g-text-2: var(--ink-60);
+  --aktion: var(--ink); --aktion-hover: #000; --aktion-gedrueckt: #000; --auf-aktion: #fff;
+  --v-700: var(--ink); --v-500: var(--ink); --v-400: var(--slate); --v-300: var(--frost-soft); --v-100: var(--frost);
+}

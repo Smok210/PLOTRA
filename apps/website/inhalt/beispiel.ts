@@ -13,10 +13,10 @@ export const SZENEN: Szenenschritt[] = [
 
 /* Wohnungsmix der Variante 1 nach Blatt 02: Zimmer, Anzahl, Anteil in Prozent, Farbe. */
 export const WOHNUNGSMIX: [string, number, number, string][] = [
-  ['1 Zimmer', 24, 22, '#F0E9FF'],
-  ['2 Zimmer', 44, 41, '#E0D3FC'],
-  ['3 Zimmer', 36, 33, '#C8AEFA'],
-  ['4 Zimmer', 4, 4, '#744DBE'],
+  ['1 Zimmer', 24, 22, '#ececec'],
+  ['2 Zimmer', 44, 41, '#d9d9d9'],
+  ['3 Zimmer', 36, 33, '#bbbbbb'],
+  ['4 Zimmer', 4, 4, '#646464'],
 ];
 
 /* Kennwert, Variante 1, Balkenlänge in Prozent, Variante 2, Balkenlänge. Die Längen stehen im Verhältnis der Werte. */

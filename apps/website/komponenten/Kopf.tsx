@@ -1,23 +1,33 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ANMELDEN_URL, APP_URL } from '@/inhalt/seiten';
+import { Mark, Menue, Schliessen } from './neu/Marke';
 
 /*
- * Kopf (Nutzerentscheidung 18.11.2026): schwebende, abgerundete Leiste mit Abstand zum Rand.
- * Wenige Einträge: Produkt (öffnet ein Panel mit den fünf Schritten und einer kleinen App-Vorschau), Preise, Blog.
- * Beim Scrollen wird die Leiste schmaler. Auf schmalen Fenstern öffnet ein Knopf dasselbe Panel als Vollfläche.
+ * Kopf der Neugestaltung (25.11.2026, Lovable-Entwurf): eine Zeile, Zeichen links, wenige Einträge in der Mitte,
+ * rechts Anmelden und „Kostenlos testen“. Auf der Startseite liegt er zunächst frei über dem Himmel und wird
+ * beim Scrollen hell hinterlegt; auf allen anderen Seiten ist er von Anfang an hinterlegt.
  */
-type Schritt = { name: string; href: string; bild: string; zeile: string };
-const PRODUKT: Schritt[] = [
-  { name: 'Grundstück', href: '/produkt/grundstueck/', bild: '/img/ui/grundstueck-800.jpg', zeile: 'Adresse, Flurstücke, 3D-Umgebung, 13 Karten am Ort' },
-  { name: 'Baukörper', href: '/produkt/baukoerper/', bild: '/img/ui/baukoerper-800.jpg', zeile: 'Generator mit Ziel-GFZ, Bauformen, Varianten' },
-  { name: 'Grundrisse', href: '/produkt/grundrisse/', bild: '/img/ui/grundrisse-800.jpg', zeile: 'Wohnungen mit Wänden, Türen und Möbeln' },
-  { name: 'Auswerten', href: '/produkt/auswerten/', bild: '/img/ui/auswerten-800.jpg', zeile: 'Kennzahlen, Abstandsflächen, Sonne' },
-  { name: 'Export', href: '/produkt/export/', bild: '/img/ui/blaetter-800.jpg', zeile: 'Vier Blätter je Variante, DXF, 3DM, XLSX' },
+type Punkt = { name: string; href: string; hrefLang?: string };
+const DE: Punkt[] = [
+  { name: 'Produkt', href: '/#produkt' },
+  { name: 'Mappe', href: '/#mappe' },
+  { name: 'Preise', href: '/preise/' },
+  { name: 'Blog', href: '/de/blog/' },
 ];
-const EN_NAV = [
+const DE_MOBIL: Punkt[] = [
+  { name: 'Grundstück', href: '/produkt/grundstueck/' },
+  { name: 'Baukörper', href: '/produkt/baukoerper/' },
+  { name: 'Grundrisse', href: '/produkt/grundrisse/' },
+  { name: 'Auswerten', href: '/produkt/auswerten/' },
+  { name: 'Export', href: '/produkt/export/' },
+  { name: 'Preise', href: '/preise/' },
+  { name: 'Blog', href: '/de/blog/' },
+  { name: 'Kontakt', href: '/unternehmen/kontakt/' },
+];
+const EN: Punkt[] = [
   { name: 'Blog', href: '/en/blog/' },
   { name: 'Glossary', href: '/en/glossary/' },
   { name: 'Product (German)', href: '/', hrefLang: 'de' },
@@ -25,88 +35,61 @@ const EN_NAV = [
 
 export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const en = lang === 'en';
-  const pfad = usePathname();
+  const pfad = usePathname() ?? '/';
+  const start = pfad === '/';
+  const [hinterlegt, setHinterlegt] = useState(!start);
   const [offen, setOffen] = useState(false);
-  const [vorschau, setVorschau] = useState(0);
-  const [schmal, setSchmal] = useState(false);
-  const kopf = useRef<HTMLElement>(null);
-
   const [letzterPfad, setLetzterPfad] = useState(pfad);
   if (letzterPfad !== pfad) { setLetzterPfad(pfad); setOffen(false); }
 
   useEffect(() => {
-    const pruefen = () => setSchmal(window.scrollY > 24);
+    if (!start) return;
+    const pruefen = () => setHinterlegt(window.scrollY > window.innerHeight * 0.6);
     pruefen();
     window.addEventListener('scroll', pruefen, { passive: true });
     return () => window.removeEventListener('scroll', pruefen);
-  }, []);
+  }, [start]);
   useEffect(() => {
     if (!offen) return;
     const taste = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setOffen(false); };
-    const klick = (ev: MouseEvent) => { if (kopf.current && !kopf.current.contains(ev.target as Node)) setOffen(false); };
     document.addEventListener('keydown', taste);
-    document.addEventListener('click', klick);
-    return () => { document.removeEventListener('keydown', taste); document.removeEventListener('click', klick); };
+    return () => document.removeEventListener('keydown', taste);
   }, [offen]);
 
-  const imProdukt = pfad.startsWith('/produkt/');
-  const aktiv = (href: string) => (pfad === href || pfad + '/' === href ? ('page' as const) : undefined);
-  const s = PRODUKT[vorschau];
+  const punkte = en ? EN : DE;
+  const aktiv = (href: string) => (href.startsWith('/#') ? undefined : pfad.startsWith(href) && href !== '/' ? ('page' as const) : undefined);
+  const solid = (start ? hinterlegt : true) || offen;
 
   return (
-    <header ref={kopf} className={`hk${schmal ? ' hk--schmal' : ''}${offen ? ' hk--offen' : ''}`}>
-      <div className="hk-leiste">
-        <a className="hk-logo" href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'}>
-          <img src="/brand/plotra_logo_weiss.svg" alt="" width={116} height={25} />
+    <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid ? 'bg-paper/95 backdrop-blur-sm' : ''} ${solid && !start ? 'border-b border-hairline' : ''}`}>
+      <div className="site-container site-container-wide grid h-14 grid-cols-[1fr_auto] items-center md:grid-cols-[1fr_auto_1fr]">
+        <a href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'} className="flex items-center gap-2.5 justify-self-start">
+          <Mark className="size-6" />
+          <span className="text-[15px] font-medium tracking-[0.08em]">PLOTRA</span>
         </a>
-        <nav className="hk-nav" aria-label={en ? 'Main navigation' : 'Hauptnavigation'}>
-          {en ? EN_NAV.map((e) => (
-            <a key={e.href} href={e.href} hrefLang={e.hrefLang} aria-current={e.href !== '/' && pfad.startsWith(e.href) ? 'page' : undefined}>{e.name}</a>
-          )) : (
-            <>
-              <button type="button" className="hk-produkt" aria-expanded={offen} aria-controls="hk-panel" data-hier={imProdukt ? '' : undefined} onClick={() => setOffen(!offen)}>
-                Produkt
-                <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-              </button>
-              <a href="/preise/" aria-current={aktiv('/preise/')}>Preise</a>
-              <a href="/de/blog/" aria-current={pfad.startsWith('/de/') ? 'page' : undefined}>Blog</a>
-            </>
-          )}
+        <nav aria-label={en ? 'Main navigation' : 'Hauptnavigation'} className="hidden items-center gap-8 md:flex">
+          {punkte.map((p) => (
+            <a key={p.href} href={p.href} hrefLang={p.hrefLang} aria-current={aktiv(p.href)}
+              className="text-[13px] opacity-70 transition-opacity hover:opacity-100 aria-[current=page]:opacity-100">
+              {p.name}
+            </a>
+          ))}
         </nav>
-        <div className="hk-rechts">
-          <a className="hk-anmelden" href={ANMELDEN_URL}>{en ? 'Sign in' : 'Anmelden'}</a>
-          <a className="hk-testen" href={APP_URL}>{en ? 'Try for free' : 'Kostenlos testen'}</a>
-          {en ? null : (
-            <button className="hk-menueknopf" type="button" aria-expanded={offen} aria-controls="hk-panel" aria-label={offen ? 'Menü schließen' : 'Menü öffnen'} onClick={() => setOffen(!offen)}>
-              <span></span><span></span>
-            </button>
-          )}
+        <div className="flex items-center gap-5 justify-self-end">
+          <a href={ANMELDEN_URL} className="hidden text-[13px] opacity-70 hover:opacity-100 sm:inline">{en ? 'Sign in' : 'Anmelden'}</a>
+          <a href={APP_URL} className="knopf-neu knopf-neu--haupt h-8 px-3.5 text-[13px]">{en ? 'Try for free' : 'Kostenlos testen'}</a>
+          <button type="button" className="-mr-2 grid size-9 place-items-center md:hidden" aria-label={offen ? (en ? 'Close menu' : 'Menü schließen') : (en ? 'Open menu' : 'Menü öffnen')}
+            aria-expanded={offen} aria-controls="kopf-mobil" onClick={() => setOffen(!offen)}>
+            {offen ? <Schliessen className="size-5" /> : <Menue className="size-5" />}
+          </button>
         </div>
       </div>
-
-      {en ? null : (
-        <div className="hk-panel" id="hk-panel" hidden={!offen}>
-          <ul className="hk-panel__liste">
-            {PRODUKT.map((p, i) => (
-              <li key={p.href}>
-                <a href={p.href} aria-current={aktiv(p.href)} onMouseEnter={() => setVorschau(i)} onFocus={() => setVorschau(i)} data-gezeigt={i === vorschau ? '' : undefined}>
-                  <span className="hk-panel__name">{p.name}</span>
-                  <span className="hk-panel__zeile">{p.zeile}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div className="hk-panel__vorschau" aria-hidden="true">
-            {PRODUKT.map((p, i) => <img key={p.href} src={p.bild} alt="" loading="lazy" data-da={i === vorschau ? '' : undefined} />)}
-            <span className="hk-panel__marke">{s.name}</span>
-          </div>
-          <ul className="hk-panel__mobil">
-            <li><a href="/preise/">Preise</a></li>
-            <li><a href="/de/blog/">Blog</a></li>
-            <li><a href="/unternehmen/kontakt/">Kontakt</a></li>
-            <li><a href={ANMELDEN_URL}>Anmelden</a></li>
-          </ul>
-        </div>
+      {offen && (
+        <nav id="kopf-mobil" aria-label={en ? 'Mobile navigation' : 'Mobile Navigation'} className="site-container border-t border-hairline bg-paper pb-6 text-ink md:hidden">
+          {[...(en ? EN : DE_MOBIL), { name: en ? 'Sign in' : 'Anmelden', href: ANMELDEN_URL }].map((p) => (
+            <a key={p.href + p.name} href={p.href} onClick={() => setOffen(false)} className="block border-b border-hairline py-4 text-[17px]">{p.name}</a>
+          ))}
+        </nav>
       )}
     </header>
   );

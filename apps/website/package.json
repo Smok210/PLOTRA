@@ -24,12 +24,14 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
     "@types/mdx": "^2.0.14",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
+    "tailwindcss": "^4.1.18",
     "typescript": "^5",
     "yaml": "^2.9.1"
   }

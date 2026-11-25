@@ -4,17 +4,14 @@ import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
 import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
-import '../globals.css';
-import '../stil/hulle.css';
-import '../stil/start.css';
-import '../stil/seiten.css';
+import '../stil/neu.css';
 
 /* Wurzel-Layout der deutschen Seiten (alle bisherigen Seiten sowie /de/blog und /de/glossar). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
-  title: { default: 'PLOTRA – Sehen, was ein Grundstück kann.', template: '%s – PLOTRA' },
-  description: 'PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie: von der Adresse zur geprüften Bebauungsstudie.',
-  icons: { icon: '/brand/plotra_favicon.svg' },
+  title: { default: 'PLOTRA – Machbarkeitsstudien für Wohnungsbau aus einer Adresse', template: '%s – PLOTRA' },
+  description: 'Adresse rein, Studie raus: Baukörper, möblierte Grundrisse, Kennzahlen und Prüfung nach Landesbauordnung für Architekturbüros.',
+  icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 

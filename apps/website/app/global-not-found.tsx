@@ -3,7 +3,7 @@ import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
 import { schriftKlassen } from '@/komponenten/schriften';
-import './globals.css';
+import './stil/neu.css';
 
 /* Gemeinsame 404-Seite für beide Wurzel-Layouts (Deutsch und Englisch). */
 export const metadata: Metadata = { title: 'Seite nicht gefunden – PLOTRA', robots: { index: false, follow: true } };
