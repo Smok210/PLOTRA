@@ -68,7 +68,8 @@ const NO_LIFT_COST = 2;
 const NET_MAX = 115;
 /**
  * Deckel des Treppenhauses (Nutzer 25.11.2026: „Treppenräume viel zu groß“, „Treppenhaus deckeln“): größte lichte Weite (doppelter
- * Innenkreis) und größte Fläche. Größere Umrisse bekommen keinen Ring, sie werden anders geteilt (Fächer, Zerlegung).
+ * Innenkreis) und größte Fläche. Darüber wird die Halle ein offener Innenhof mit umlaufendem Laubengang, Treppe und Aufzug am Hof
+ * (Nutzer 25.11.2026: „Ring wie jetzt, Halle offen“); der Hof zählt nicht zur Geschossfläche.
  */
 export const RING_HALL_MAX_W = 11;
 export const RING_HALL_MAX_A = 110;
@@ -164,7 +165,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   }
   if (!inset || !voidIn) return null;
   const I = inset.polygon;
-  if (polygonArea(I) > RING_HALL_MAX_A || insetPolygon(I, RING_HALL_MAX_W / 2)) return null;
+  const court = polygonArea(I) > RING_HALL_MAX_A || !!insetPolygon(I, RING_HALL_MAX_W / 2);
   const src = inset.edgeSource;
   const K = voidIn.polygon;
   const ringArea = polygonArea(P) - polygonArea(I);
@@ -394,6 +395,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   }
   if (!best) return null;
   const hall = hallOf(I, K, floorHeight);
+  if (court) hall.court = true;
   // Aufzug im Ring (Nutzer 23.11.2026: „in den Ring außen integrieren, nicht in den Luftraum“): am linken Türende der Wohnung mit der
   // längsten geraden Türkante, als Aussparung der Wohnung; die Tür rückt daneben
   // Wirt: neben dem Aufzug muss die gerade Kante noch Tür, Stich, Bad (und WC) unverzerrt tragen (firstDoorMin + 0,75 für die Wohnküche);
@@ -451,7 +453,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
       const unitType = oi >= 3 ? ORDER[oi - 1]! : ua.unitType;
       best.units[host] = {
         ...ua, unitType, polygon, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(gross * FAN_NET_RATIO * 10) / 10,
-        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d, x: Math.round(xl * 1000) / 1000 }, entry: [0.3, Math.round((0.3 + door) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(xl, 0), at(xl, LIFT.d)], [at(xl, LIFT.d), cross]] },
+        arm: { ...arm, liftNotch: { w: LIFT.w, d: LIFT.d, x: Math.round(xl * 1000) / 1000, area: Math.round((ua.grossArea - gross) * 10) / 10 }, entry: [0.3, Math.round((0.3 + door) * 1000) / 1000], innerEdges: [...(arm.innerEdges ?? []), [at(xl, 0), at(xl, LIFT.d)], [at(xl, LIFT.d), cross]] },
       };
     }
   }

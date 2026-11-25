@@ -385,10 +385,15 @@ function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
 }
 
 /** Polygon (lokal) → extrudierte Geometrie (three-Koordinaten), Basis base, Höhe h. */
-export function extrude(poly: Point2[], h: number, base = 0): THREE.BufferGeometry | null {
+export function extrude(poly: Point2[], h: number, base = 0, hole?: Point2[]): THREE.BufferGeometry | null {
   if (poly.length < 3 || h <= 0) return null;
   const pts = isClockwise(poly) ? [...poly].reverse() : poly;
   const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y)));
+  // offener Innenhof (Ring, Dok. 69 §23): Loch im Geschoss
+  if (hole && hole.length >= 3) {
+    const hp = isClockwise(hole) ? hole : [...hole].reverse();
+    shape.holes.push(new THREE.Path(hp.map((p) => new THREE.Vector2(p.x, p.y))));
+  }
   const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
   g.rotateX(-Math.PI / 2);
   if (base) g.translate(0, base, 0);
@@ -2723,7 +2728,9 @@ export class SceneView {
       if (fan?.units.length && d.type === 'basic') {
         // Vieleck-Punkthaus (Dok. 68 §5.3): Kern durch alle Geschosse; im Farbmodus die Fächer je Wohngeschoss (bei reiner Drehung gedreht)
         const H = d.floors.reduce((s2, f) => s2 + f.height, 0);
-        const cg = extrude(fan.core, H + 0.02, 0);
+        // Ring mit offenem Innenhof: kein Kernkörper, die Geschosse bekommen den Hof als Loch
+        const court = (fan as { hall?: { court?: true } }).hall?.court ? fan.core : undefined;
+        const cg = court ? null : extrude(fan.core, H + 0.02, 0);
         if (cg) {
           const cm = addMesh(cg, SceneView.coreMaterial(), 'building-core', false);
           cm.receiveShadow = false;
@@ -2744,7 +2751,7 @@ export class SceneView {
           };
           const slab = part ? part.polygon : base;
           if (colorBy !== 'none' && f.functionId === 'apartments' && !modified) {
-            const edgeG = extrude(slab, f.height, z);
+            const edgeG = extrude(slab, f.height, z, part ? undefined : court);
             if (edgeG) SceneView.edgeSegments(edgeG.index ? edgeG.toNonIndexed() : edgeG, edgeSegs);
             for (const u of fan.units) {
               const g = extrude(u.polygon.map(rot), f.height, z);
@@ -2752,7 +2759,7 @@ export class SceneView {
               const color = colorBy === 'unit' ? unitTypeColor(u.unitType, unitOrder) : fnColorOf(f.functionId);
               addMesh(g, SceneView.lambert(color), 'building-unit', true);
             }
-          } else add(extrude(slab, f.height, z), f.functionId);
+          } else add(extrude(slab, f.height, z, part ? undefined : court), f.functionId);
           z += f.height;
         });
       } else if (st) {

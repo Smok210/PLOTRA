@@ -61,6 +61,13 @@ function footprintArea(b: Building): { area: number; perimeter: number } {
       const c = fp.polygon[(i + 1) % fp.polygon.length];
       per += Math.hypot(c.x - a.x, c.y - a.y);
     }
+    // Ring mit offenem Innenhof (Dok. 69 §23): Hof und Laubengang zählen nicht, die Hoffassade schon
+    const fan = b.detailing.type === 'basic' ? b.detailing.fan : undefined;
+    if (fan?.layout === 'ring' && fan.hall?.court && fanMatches(fan, fp.polygon)) {
+      let cper = 0;
+      for (let i = 0; i < fan.core.length; i++) cper += Math.hypot(fan.core[(i + 1) % fan.core.length]!.x - fan.core[i]!.x, fan.core[(i + 1) % fan.core.length]!.y - fan.core[i]!.y);
+      return { area: polygonArea(fp.polygon) - polygonArea(fan.core), perimeter: per + cper };
+    }
     return { area: polygonArea(fp.polygon), perimeter: per };
   }
   const L = polylineLength(fp.points);

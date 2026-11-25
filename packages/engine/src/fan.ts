@@ -53,7 +53,7 @@ export interface FanUnit {
     innerEdges?: [V, V][];
     /** Aufzug im Ring (Dok. 69 §23, Nutzer 23.11.2026): Aussparung [0, w] × [0, d] im Armrahmen am linken Türende */
     /** Aussparung des Aufzugs: Breite, Tiefe, Lage längs der Kante (x; ohne: am Ursprung) */
-    liftNotch?: { w: number; d: number; x?: number };
+    liftNotch?: { w: number; d: number; x?: number; area?: number };
     /** Ring (Dok. 69 §23): Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten), für die Ring-Abbildung */
     ring?: { inner: V[]; facade: V[] };
   };
@@ -71,9 +71,10 @@ export interface FanDivision {
   layout?: 'pinwheel' | 'cross' | 'ring';
   /**
    * Ring (Dok. 69 §23): Treppenhaus = `core` (Umriss um RING_DEPTH versetzt), darin der Luftraum `void` (Flurring dazwischen), die
-   * einläufige Treppe als Laufstücke `stair` mit Stufenlinien `treads` und der Aufzug `lift`
+   * einläufige Treppe als Laufstücke `stair` mit Stufenlinien `treads` und der Aufzug `lift`; `court`: offener Innenhof mit Laubengang
+   * statt überdachter Halle (Treppenhaus über RING_HALL_MAX_W / RING_HALL_MAX_A)
    */
-  hall?: { void: V[]; stair: V[][]; treads: [V, V][]; lift: V[] };
+  hall?: { void: V[]; stair: V[][]; treads: [V, V][]; lift: V[]; court?: true };
   /**
    * Windmühlen-Kern (Dok. 69 §14, pinwheelCore.ts): Bauart A (Treppe und Aufzug in Ecken) oder D (Aufzug im Treppenauge), Treppe,
    * Aufzugsschacht, Aufzugstür und Stufenlinien in lokalen Koordinaten
@@ -508,9 +509,10 @@ function cut(P: V[], c: V, core: V[], types: UnitType[]): FanUnit[] | null {
 }
 
 /** passt die gespeicherte Teilung noch zum Umriss (Fächer + Kern decken die Umrissfläche auf 1 %)? Sonst nach Umrissänderung veraltet */
-export function fanMatches(fan: { core: V[]; units: { grossArea: number }[] } | undefined, poly: V[]): boolean {
+export function fanMatches(fan: { core: V[]; units: { grossArea: number; arm?: object }[] } | undefined, poly: V[]): boolean {
   if (!fan?.units.length || poly.length < 3) return false;
   const A = polygonArea(poly);
-  const covered = fan.units.reduce((s, u) => s + u.grossArea, 0) + polygonArea(fan.core);
+  // Ring: die Aussparung für den Aufzug (Schacht und Zwickel bis zur Trennwand) gehört zur Halle, nicht zur Wohnung
+  const covered = fan.units.reduce((s, u) => s + u.grossArea + ((u.arm as { liftNotch?: { area?: number } } | undefined)?.liftNotch?.area ?? 0), 0) + polygonArea(fan.core);
   return Math.abs(covered - A) <= 0.01 * A + 0.5;
 }

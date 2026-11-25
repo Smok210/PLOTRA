@@ -117,13 +117,22 @@ describe('Kreuzteilung (Dok. 69 §15)', () => {
     expect(f!.units.length).toBeGreaterThanOrEqual(5);
     expect(f!.hall?.stair.length).toBe(1);
   });
-  it('Treppenhaus gedeckelt (Nutzer 25.11.2026): größere Achtecke und Sechsecke bekommen keinen Ring', () => {
+  it('Treppenhaus gedeckelt (Nutzer 25.11.2026): darüber offener Innenhof mit Laubengang, ohne Hof in der Geschossfläche', () => {
     const hex = (A: number) => { const a = Math.sqrt(A / (3 * Math.sqrt(3) / 2)); return Array.from({ length: 6 }, (_, i) => ({ x: a * Math.cos((Math.PI / 3) * i), y: a * Math.sin((Math.PI / 3) * i) })); };
-    for (const P of [oct(15), hex(906), hex(1300)]) expect(fanDivision(P, mix)?.layout).not.toBe('ring');
+    for (const P of [oct(15), hex(906), hex(1300)]) {
+      const f = fanDivision(P, mix);
+      expect(f?.layout).toBe('ring');
+      expect(f!.hall?.court).toBe(true);
+    }
     for (const P of [hex(560), hex(600)]) {
       const f = fanDivision(P, mix);
       expect(f?.layout).toBe('ring');
+      expect(f!.hall?.court).toBeUndefined();
       expect(polygonArea(f!.core)).toBeLessThanOrEqual(110);
     }
+    const P = hex(906);
+    const b = (regenerateBuilding({ building: { id: 'h', type: 'building', footprint: { type: 'polygon', polygon: P }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(MIX0) }, properties: { isLocked: false, isVisible: true } } as never, blockPlanGenerationParamsList: [], options: { changedParameter: 'unit_mix' } } as never).plotraObjects[0]) as never as { detailing: { fan: { core: { x: number; y: number }[] } } };
+    const gfa = buildingTotals(b as never).gfa;
+    expect(gfa).toBeCloseTo(5 * (906 - polygonArea(b.detailing.fan.core)), 0);
   });
 });
