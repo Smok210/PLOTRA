@@ -283,7 +283,7 @@
 </Modal>
 
 <style>
-  /* Website-Sprache (18.11.2026): Gruppen zwischen Haarlinien, Gruppentitel 13/600, Zähler DM Mono (aktiv violett),
+  /* Website-Sprache (18.11.2026): Gruppen zwischen Haarlinien, Gruppentitel 13/600, Zähler Geist Mono Variable (aktiv violett),
      Textlink violett. */
   .loading {
     display: flex;

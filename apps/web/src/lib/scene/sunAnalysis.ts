@@ -11,7 +11,7 @@ export type { AnalysisResult, Sample, SunHoursParams };
 export type Prism = SunPrism & { scenario: boolean };
 
 // Designsystem D: eine Abstufung von Dunkelgrün über Grünblau zu Salbei für beide Analysen (wenig Licht dunkel, viel Licht hell)
-export const SUN_PALETTE = ['#16332d', '#2d7b68', '#90c4b0', '#e4f0eb'];
+export const SUN_PALETTE = ['#191919', '#383838', '#b8b8b8', '#eeeeee'];
 export const VSC_PALETTE = SUN_PALETTE;
 
 export function runAnalysis(

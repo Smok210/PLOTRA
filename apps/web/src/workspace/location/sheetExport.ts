@@ -81,11 +81,11 @@ function paletteOf(el: Element): { palette: Palette; uses: Record<BuildingUse, s
       }
     },
     uses: {
-      residential: v('--u-residential', '#dee3df'),
-      mixed: v('--u-mixed', '#c0ddd0'),
-      commercial: v('--u-commercial', '#8a9a94'),
-      public: v('--u-public', '#e0d3fc'),
-      other: v('--u-other', '#ebefec')
+      residential: v('--u-residential', '#dedede'),
+      mixed: v('--u-mixed', '#d6d6d6'),
+      commercial: v('--u-commercial', '#8f8f8f'),
+      public: v('--u-public', '#dedede'),
+      other: v('--u-other', '#eeeeee')
     }
   };
 }

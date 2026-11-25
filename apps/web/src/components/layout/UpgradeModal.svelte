@@ -37,7 +37,7 @@
   const copy = $derived(COPY[$upgradeModal.trigger] ?? COPY.direct);
   const open = $derived($upgradeModal.open);
   const sel = $derived(TIERS[tier]);
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const creditsLine = $derived(t('{n} credits every month', { n: MARK }).split(MARK));
   // Grundrisse und aufgebrauchte Credits in Pro führen zu Studio, sonst zu Pro
@@ -146,7 +146,7 @@
     align-items: center;
     gap: 8px;
   }
-  /* Preis wie auf der Tarifseite: DM Sans mit Tabellenziffern */
+  /* Preis wie auf der Tarifseite: Geist mit Tabellenziffern */
   .price {
     display: flex;
     align-items: baseline;

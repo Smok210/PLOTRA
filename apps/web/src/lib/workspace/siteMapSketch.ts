@@ -77,7 +77,7 @@ export function pickSketch(sketches: Sketch[], p: P, tol: number, k = 1): Sketch
   return null;
 }
 
-/** Breite des Skizzentexts in px (DM Sans 12,5 px halbfett, grob) */
+/** Breite des Skizzentexts in px (Geist 12,5 px halbfett, grob) */
 export function textBoxWidth(text: string): number {
   return Math.max(8, text.length * 7.1);
 }

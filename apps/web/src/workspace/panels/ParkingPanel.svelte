@@ -181,7 +181,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (DM Mono), keine Kästen. */
+  /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (Geist Mono Variable), keine Kästen. */
   .parking {
     display: flex;
     flex-direction: column;

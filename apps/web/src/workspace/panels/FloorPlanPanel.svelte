@@ -282,8 +282,8 @@
 <PatternLibrary bind:open={libraryOpen} />
 
 <style>
-  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EBEFEC, gewählt weiß mit violettem
-     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in DM Mono, Abschnitte mit Haarlinie. */
+  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EEEEEE, gewählt weiß mit violettem
+     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in Geist Mono Variable, Abschnitte mit Haarlinie. */
   .empty {
     display: flex;
     flex-direction: column;
@@ -413,7 +413,7 @@
   .floor-head {
     margin-bottom: 8px;
   }
-  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C3D0CB), „3D“ ist ein Kürzel */
+  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C8C8C8), „3D“ ist ein Kürzel */
   .sheet-toggle {
     display: inline-flex;
     align-items: center;

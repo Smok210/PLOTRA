@@ -125,7 +125,7 @@
     gap: 5px;
     flex: none;
   }
-  /* Wert und Einheit in DM Mono */
+  /* Wert und Einheit in Geist Mono Variable */
   .unit {
     min-width: 1.4em;
     font: 400 11.5px/1 var(--font-family-mono);
@@ -159,7 +159,7 @@
     background: transparent;
     cursor: pointer;
   }
-  /* Website-Sprache: Schiene 4 px #EBEFEC, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
+  /* Website-Sprache: Schiene 4 px #EEEEEE, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;

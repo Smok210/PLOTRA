@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   interface Props {
-    /** value = Wertmarke (Violett, DM Mono, nur an Auswahl) · code = Kürzel/Norm/Format (Salbei, DM Mono)
+    /** value = Wertmarke (Violett, Geist Mono Variable, nur an Auswahl) · code = Kürzel/Norm/Format (Salbei, Geist Mono Variable)
      *  blue = Tarifmarke („Pro“) · grey = ruhig · green = Status auf Salbei · dark = veraltet, wie blue */
     tone?: 'green' | 'grey' | 'dark' | 'blue' | 'value' | 'code';
     children: Snippet;

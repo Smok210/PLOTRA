@@ -66,7 +66,7 @@ export class ParcelMapLayer {
       source: SRC,
       paint: {
         // UI palette: hover green-300, selection green-400
-        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#744dbe', '#c8aefa'],
+        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#191919', '#b8b8b8'],
         'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.28, ['boolean', ['feature-state', 'hover'], false], 0.25, 0.01]
       }
     });
@@ -75,7 +75,7 @@ export class ParcelMapLayer {
       type: 'line',
       source: SRC,
       paint: {
-        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#744dbe', '#5c706a'],
+        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#191919', '#6a6a6a'],
         'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 2.5, 0.9],
         'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0.5]
       }

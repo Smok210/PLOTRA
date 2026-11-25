@@ -183,7 +183,7 @@
     position: absolute;
     inset: 0 auto 0 0;
     border-radius: 5px;
-    background: var(--v-300, #c8aefa);
+    background: var(--v-300, #b8b8b8);
   }
   tr.over .fill,
   tr.under .fill {
@@ -223,7 +223,7 @@
     width: 18px;
     height: 8px;
     border-radius: 4px;
-    background: var(--v-300, #c8aefa);
+    background: var(--v-300, #b8b8b8);
   }
   .k-mark {
     width: 2px;

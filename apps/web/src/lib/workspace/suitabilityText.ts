@@ -1,5 +1,5 @@
 // Eignungsprofil (Dok. 60): Beschriftungen und Werte für den Reiter „Eignung“. Der Server liefert Kennungen und Zahlen, die Texte
-// stehen hier (übersetzbar). Zahlen in DM Mono setzt die Oberfläche (hk-num), hier nur die Zeichenfolge.
+// stehen hier (übersetzbar). Zahlen in Geist Mono Variable setzt die Oberfläche (hk-num), hier nur die Zeichenfolge.
 import { t } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { categoryLabel, formatDistance } from './siteAnalysis.svelte';

@@ -594,7 +594,7 @@
   .design-note {
     margin: 0;
     font-size: 12px;
-    color: var(--grey-500, #4e645e);
+    color: var(--grey-500, #606060);
   }
   .env-note {
     margin: 0;

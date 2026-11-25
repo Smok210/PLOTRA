@@ -94,7 +94,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Mixbalken wie `.wb-mix` (10 px, Segmente Radius 2, Fliederstufen aus
-     unitTypeColor), Zeilenschienen 6 px #EBEFEC mit hartem Stopp, Werte DM Mono. */
+     unitTypeColor), Zeilenschienen 6 px #EEEEEE mit hartem Stopp, Werte Geist Mono Variable. */
   .mix {
     display: flex;
     flex-direction: column;

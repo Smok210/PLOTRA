@@ -291,7 +291,7 @@
     <div class="map-controls">
       <IconButton shape="square" variant="secondary" icon="plus" label={t('Zoom in')} onclick={() => map?.zoomIn()} />
       <IconButton shape="square" variant="secondary" icon="minus" label={t('Zoom out')} onclick={() => map?.zoomOut()} />
-      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(rgba(22, 51, 45, 0.38), rgba(22, 51, 45, 0.38)), url("${satThumb}")` : undefined}>
+      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(rgba(25, 25, 25, 0.38), rgba(25, 25, 25, 0.38)), url("${satThumb}")` : undefined}>
         <Icon name={satellite ? 'globe' : 'satellite'} size={18} />
         <span>{satellite ? t('Map') : t('Satellite')}</span>
       </button>

@@ -1,59 +1,74 @@
-/* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Website-Sprache von plotra.ai (18.11.2026):
-   vier Farbfamilien – Bühnengrün, Weiß, Salbei, Violett mit Fliedertönen. Violett heißt „gewählt“ oder „hier handeln“
-   (Hauptknopf, Link, Fokus, Auswahl, Grundstücksgrenze). App-Ausnahme: Gelborange = Verstoß, Rot = Fehler.
-   DM Mono nur für Werte (Zahlen mit Einheit, Kennungen, Normen, Kürzel). Haarlinie vor Schatten.
+/* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Redesign 25.11.2026 (Lovable „plotraredesign“, Fassung „farblos“):
+   Weiß, Grau und Graphit. Keine Farbflächen für Knöpfe, Reiter, Regler oder Hervorhebungen – Graphit heißt „hier handeln“
+   (Hauptknopf mit weißer Schrift, höchstens einer je Ansicht), gewählte Optionen sind Graphit-Kante auf Papier.
+   Das Grundstück ist das einzige Motiv mit eigener Rolle (--grundstueck, heute Graphit wie im Redesign).
+   App-Ausnahme: Gelborange = Verstoß, Rot = Fehler. Geist Mono nur für Werte. Haarlinie vor Schatten.
+   Alte Rollennamen (--g-*, --v-*, --aktion …) bleiben als Aliase, damit die Bauteile unverändert lesen.
    Form-Entscheidungen und Schrift: plotra.css. */
 :root {
-  /* ---- Website-Sprache 18.11. (Namen wie in plotra-website DESIGN.md) ---- */
-  /* Bühnengrün */
-  --g-900: #0e241f; /* Tiefgrün: Reiterschiene, Marke, Tooltip */
-  --g-800: #16332d; /* Bühne: Kopfleiste, Haupttext */
-  --g-700: #1f433b; /* Avatar auf Grün */
-  --g-600: #2e5a4f; /* Statusring „erfüllt“ */
-  --g-linie: rgba(228, 240, 235, 0.14); /* Haarlinie auf Grün */
-  --g-linie-stark: rgba(228, 240, 235, 0.26); /* Rahmen von Bedienelementen auf Grün */
-  --g-text: #e4f0eb;
-  --g-text-2: #9db8ad; /* gedämpft, inaktive Reiter */
-  --g-hover: rgba(228, 240, 235, 0.07);
+  /* ---- Palette Redesign (Namen wie im Lovable-Stand) ---- */
+  --paper: #fcfcfc;
+  --canvas: #f8f8f8;
+  --frost: #eeeeee;
+  --fog: #b8b8b8;
+  --hairline: #dedede;
+  --ink: #191919;
+  --ink-60: #606060;
+  --slate: #383838;
 
-  /* Violett (Linie) und Lavendel (Licht, Aktion) – Feinabstimmung 22.11.2026:
-     Lavendel ist hell genug für Abstand zum Grün (6,9 : 1), Lavendel etwas wärmer (h300), Grün eine Spur wärmer (h178, Mittelweg).
-     Lavendel 300 = Fläche des Hauptknopfs mit grüner Schrift, auf hellem wie auf grünem Grund.
-     Violett 500 = Linie, Link, Fokus, Regler, Auswahlkante auf hellem Grund; nie große Fläche.
-     Violett 700 = Text auf Lavendel 50/100. */
-  --v-700: #552e95;
-  --v-500: #744dbe;
-  --v-400: #8a62d6; /* Hover kleiner violetter Flächen (Symbolknopf, Maßmarke) */
-  --v-300: #c8aefa; /* Lavendel: Marke, Hauptknopf, Signal auf Grün */
-  --v-200: #e0d3fc;
-  --v-100: #f0e9ff;
-  --v-50: #f8f5ff; /* Grund des Gewählten */
+  /* dunkle Flächen (früher Bühnengrün): Tooltip, Marke, dunkle Blätter */
+  --g-900: var(--ink);
+  --g-800: var(--ink);
+  --g-700: var(--slate);
+  --g-600: var(--slate); /* Statusring „erfüllt“ */
+  --g-linie: rgba(238, 238, 238, 0.14);
+  --g-linie-stark: rgba(238, 238, 238, 0.26);
+  --g-text: var(--frost);
+  --g-text-2: #a8a8a8;
+  --g-hover: rgba(238, 238, 238, 0.07);
 
-  /* Hauptknopf: Lavendel mit grüner Schrift (Hover dunkler, gedrückt noch dunkler, Schrift bleibt grün) */
-  --aktion: var(--v-300);
-  --aktion-hover: #bb9af4;
-  --aktion-gedrueckt: #ab88eb;
-  --auf-aktion: var(--g-800);
+  /* gewählt / Linie (früher Violett und Lavendel): Graphit-Abstufungen */
+  --v-700: #000000;
+  --v-500: var(--ink); /* Link, Fokus, Regler, Auswahlkante */
+  --v-400: var(--slate); /* Hover kleiner dunkler Flächen */
+  --v-300: var(--fog); /* Marke auf Dunkel, Zielmarken */
+  --v-200: var(--hairline);
+  --v-100: var(--frost);
+  --v-50: #f4f4f4; /* Grund des Gewählten */
+
+  /* Hauptknopf: Graphit mit weißer Schrift */
+  --aktion: var(--ink);
+  --aktion-hover: #000000;
+  --aktion-gedrueckt: #000000;
+  --auf-aktion: #ffffff;
+
+  /* Grundstück: Grenze und blasse Fläche */
+  --grundstueck: var(--ink);
+  --grundstueck-flaeche: var(--frost);
+  --frost-soft: #d6d6d6;
+  --map-settlement: #eeeeee;
+  --map-water: #d5d5d5;
+  --map-wood: #dedede;
 
   /* Salbei, Tinte, Linien, Flächen */
-  --salbei: #e4f0eb; /* Prüfhinweis, Kürzel */
-  --salbei-2: #eff3f0; /* Kasten „Erkannt“, Hover in Listen */
-  --tinte: #16332d;
-  --tinte-2: #4e645e; /* Feldnamen, Sätze, Einheiten */
-  --linie: #dee3df;
-  --linie-2: #e6ece8; /* Wertzeilen, Tabellenzeilen */
-  --linie-knopf: #c3d0cb; /* Kante Zweitknopf, Feld-Hover */
-  --panel: #fbfcfc;
-  --flaeche: #f3f5f4; /* Arbeitsfläche */
-  --flaeche-plan: #f8faf9;
-  --segment: #ebefec; /* Segmentschiene, deaktiviert */
-  --kipp-aus: #cfd6d1;
-  --hover: #f1f5f2;
+  --salbei: #eeeeee; /* Prüfhinweis, Kürzel */
+  --salbei-2: #f4f4f4; /* Kasten „Erkannt“, Hover in Listen */
+  --tinte: #191919;
+  --tinte-2: #606060; /* Feldnamen, Sätze, Einheiten */
+  --linie: #dedede;
+  --linie-2: #e8e8e8; /* Wertzeilen, Tabellenzeilen */
+  --linie-knopf: #c8c8c8; /* Kante Zweitknopf, Feld-Hover */
+  --panel: var(--paper);
+  --flaeche: #f5f5f5; /* Arbeitsfläche */
+  --flaeche-plan: #f8f8f8;
+  --segment: #eeeeee; /* Segmentschiene, deaktiviert */
+  --kipp-aus: #d4d4d4;
+  --hover: #f2f2f2;
 
   /* Bewegung, Tiefe */
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
-  --schatten-schwebe: 0 22px 44px -30px rgba(14, 36, 31, 0.42);
-  --schatten-feld: 0 28px 56px -40px rgba(14, 36, 31, 0.45);
+  --schatten-schwebe: 0 22px 44px -30px rgba(0, 0, 0, 0.42);
+  --schatten-feld: 0 28px 56px -40px rgba(0, 0, 0, 0.45);
 
   /* Radien wachsen mit der Größe */
   --r-balken: 2px;
@@ -82,12 +97,12 @@
   /* Text: drei Stufen */
   --ui-text: var(--tinte);
   --ui-text-2: var(--tinte-2);
-  --ui-text-3: #6f827c; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
+  --ui-text-3: #767676; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
 
   /* gewählt / handeln: Violett */
   --ui-accent: var(--v-500);
   --ui-accent-strong: var(--v-500);
-  --ui-accent-ink: var(--v-500); /* Link-/Akzenttext; #552E95 nur noch für Hover von Textlinks */
+  --ui-accent-ink: var(--v-500); /* Link-/Akzenttext; #000000 nur noch für Hover von Textlinks */
   --ui-accent-soft: var(--v-50);
   --ui-accent-line: var(--v-300);
 
@@ -107,7 +122,7 @@
   --ui-r: 7px;
   --ui-r-lg: 10px;
   /* Haarlinie als Ring (kein Layoutsprung) + Schwebeschatten */
-  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 45, 0.12), 0 22px 44px -30px rgba(14, 36, 31, 0.42);
+  --ui-float-shadow: 0 0 0 1px rgba(25, 25, 25, 0.12), 0 22px 44px -30px rgba(0, 0, 0, 0.42);
   --ui-ease: var(--kurve);
   --ui-fast: 160ms;
 
@@ -138,7 +153,7 @@
   letter-spacing: -0.005em;
 }
 
-/* Werte: DM Mono 500 mit Tabellenziffern (Schrift in plotra.css) */
+/* Werte: Geist Mono Variable 500 mit Tabellenziffern (Schrift in plotra.css) */
 .hk-num {
   font-variant-numeric: tabular-nums;
   color: var(--ui-text);

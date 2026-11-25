@@ -476,7 +476,7 @@ export function isoBounds(ring: Flat, sheets: number, s: number, gap: number, f 
 /* Beschriftung                                                        */
 /* ------------------------------------------------------------------ */
 
-/** grobe Textbreite (px): DM Mono 0,6 em je Zeichen, DM Sans ≈ 0,55 em */
+/** grobe Textbreite (px): Geist Mono Variable 0,6 em je Zeichen, Geist ≈ 0,55 em */
 export function textWidth(text: string, fontPx: number, mono = false): number {
   return text.length * fontPx * (mono ? 0.6 : 0.55);
 }
@@ -1153,7 +1153,7 @@ export function airCounts(pois: MapPoi[], groups: PoiGroup[], rings = AIR_RINGS)
   return out;
 }
 
-/** Schriftgröße der Ringbeschriftung (px, DM Mono) */
+/** Schriftgröße der Ringbeschriftung (px, Geist Mono Variable) */
 export const RING_FONT_PX = 11;
 /**
  * Beschriftung eines Luftlinien-Rings im Nordosten (45°) außen am Ring, Koordinaten der Bildschirmebene (x·k, −y·k):
@@ -1207,7 +1207,7 @@ export function cleanIsochrones(reach: Reach): Reach['isochrones'] {
 const ISO_PREF = [52, 64, 40, 76, 30, 100, 120, 140, 20, -20, 160, 200];
 const ISO_ANGLES = [...ISO_PREF, ...Array.from({ length: 36 }, (_, i) => i * 10 - 170).filter((a) => !ISO_PREF.includes(a) && !ISO_PREF.includes(a + 360))];
 const ISO_OUT = 14;
-/** Schriftgröße der Minutenbeschriftung (DM Mono, .t-lab in LocationMap) */
+/** Schriftgröße der Minutenbeschriftung (Geist Mono Variable, .t-lab in LocationMap) */
 export const ISO_FONT_PX = 12;
 export function isoLabelItems(isos: Reach['isochrones'], k: number): LabelItem[] {
   return isos.map((iso, i) => {
@@ -1217,7 +1217,7 @@ export function isoLabelItems(isos: Reach['isochrones'], k: number): LabelItem[]
       id: String(iso.minutes),
       x: 0,
       y: 0,
-      // gesetzt in DM Mono 12 px (.t-lab), Breite daher mit Mono-Maß
+      // gesetzt in Geist Mono Variable 12 px (.t-lab), Breite daher mit Mono-Maß
       w: textWidth(text, ISO_FONT_PX, true),
       h: 13,
       prio: i,

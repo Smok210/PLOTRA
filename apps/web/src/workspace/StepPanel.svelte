@@ -302,7 +302,7 @@
   .check-state {
     font-size: var(--ui-fs-1);
   }
-  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in DM Sans, nur die Werte in DM Mono */
+  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in Geist, nur die Werte in Geist Mono Variable */
   .check-state :global(.street-note) {
     display: block;
     color: #a86b12;

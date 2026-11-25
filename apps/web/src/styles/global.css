@@ -63,10 +63,10 @@ img {
   display: block;
 }
 
-/* Titel eng wie auf plotra.ai, nie 700 */
-h1 { font-size: var(--fs-3xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -0.035em; color: var(--grey-700); }
-h2 { font-size: var(--fs-2xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -0.03em; color: var(--grey-700); }
-h3 { font-size: var(--fs-xl); font-weight: 600; line-height: var(--lh-snug); letter-spacing: -0.02em; color: var(--grey-700); }
+/* Titel (Redesign 25.11.2026): Geist 500, eng gesetzt, nie fett */
+h1 { font-size: var(--fs-3xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.035em; color: var(--grey-700); }
+h2 { font-size: var(--fs-2xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.03em; color: var(--grey-700); }
+h3 { font-size: var(--fs-xl); font-weight: 500; line-height: var(--lh-snug); letter-spacing: -0.02em; color: var(--grey-700); }
 h4 { font-size: var(--fs-lg); font-weight: 500; line-height: var(--lh-tight); color: var(--grey-700); }
 h5 { font-size: var(--fs-md); font-weight: 500; line-height: var(--lh-snug); color: var(--grey-700); }
 h6 { font-size: var(--fs-h6); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }
@@ -75,7 +75,7 @@ small { font-size: 12px; line-height: 1rem; }
 
 /* Fokus: nur Tastaturfokus sichtbar */
 *:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, #744dbe);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, var(--ink));
   outline-offset: var(--focus-ring-offset, 2px);
 }
 *:focus:not(:focus-visible) {
@@ -135,9 +135,9 @@ small { font-size: 12px; line-height: 1rem; }
 .row { display: flex; align-items: center; gap: 0.5rem; }
 .spacer { flex: 1; }
 .tabular { font-variant-numeric: tabular-nums; }
-/* Wert: DM Mono 500 mit Tabellenziffern (Zahlen mit Einheit, Kennungen, Normen, Kürzel) */
+/* Wert: Geist Mono Variable 500 mit Tabellenziffern (Zahlen mit Einheit, Kennungen, Normen, Kürzel) */
 .wert { font-family: var(--font-family-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
-/* Datum mit Monatswort („8. Nov. 2026“) ist kein Messwert: DM Sans, Tabellenziffern, gleiche Stärke wie Werte */
+/* Datum mit Monatswort („8. Nov. 2026“) ist kein Messwert: Geist, Tabellenziffern, gleiche Stärke wie Werte */
 .datum { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .skeleton-box {
@@ -172,7 +172,7 @@ small { font-size: 12px; line-height: 1rem; }
   pointer-events: none;
 }
 .hk-tooltip-title { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-/* Tastenkürzel im Tooltip: echte Taste in DM Mono, rechts in der Titelzeile */
+/* Tastenkürzel im Tooltip: echte Taste in Geist Mono Variable, rechts in der Titelzeile */
 .hk-tooltip-key {
   flex: none;
   font: 500 11px/16px var(--font-family-mono);

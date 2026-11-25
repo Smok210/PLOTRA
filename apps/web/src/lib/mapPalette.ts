@@ -4,30 +4,30 @@
  * trägt) und der 2D-Plan des Standort-Tools (LocationMap setzt die Werte als --map-* am Plan, A3-Blatt und Schichten lesen
  * sie von dort).
  *
- * Bild wie Mapbox: kühler, leicht salbeigrüner Grund, weiße Straßen, Grün aus den Grün-Blau-Stufen, nichts Warmes.
- * Wasser blau (Nutzerentscheid 19.11.), klar vom Grün getrennt – im Plan ist Wasser eine Barriere, kein Park.
+ * Redesign 25.11.2026 (Lovable, farblos): Graustufen – Siedlung/Wiese Frost #EEEEEE, Grün und Wald #DEDEDE, Wasser #D5D5D5
+ * (dunkler als das Grün, damit es als Barriere lesbar bleibt), weiße Straßen und Gebäude. Farbe trägt nur das Grundstück.
  */
 export const MAP_PALETTE = {
-  /** Grund (grey-100 mit Salbei) */
-  ground: '#f2f6f3',
+  /** Grund */
+  ground: '#f4f4f4',
   /** Straßen und Wege */
   road: '#ffffff',
   path: '#ffffff',
   /** feine Kante unter den weißen Straßen im 2D-Plan (Mapbox braucht sie nicht: dort liegen keine Gebäude daneben) */
-  roadEdge: '#d5dfda',
-  /** Parks, Wald (green-150) */
-  green: '#d2e7de',
-  /** Wiese, Sportplatz, Landwirtschaft (green-100) */
-  greenLight: '#e4f0eb',
-  /** sonstige Flächen: Bahn, Sand, Schule, Krankenhaus (grey-150 mit Salbei) */
-  area: '#eaf1ec',
-  rail: '#eaf1ec',
-  sand: '#eaf1ec',
-  /** Wasser: helles, kühles Blau */
-  water: '#c9dded',
+  roadEdge: '#dedede',
+  /** Parks, Wald */
+  green: '#dedede',
+  /** Wiese, Sportplatz, Landwirtschaft */
+  greenLight: '#eeeeee',
+  /** sonstige Flächen: Bahn, Sand, Schule, Krankenhaus */
+  area: '#f0f0f0',
+  rail: '#f0f0f0',
+  sand: '#f0f0f0',
+  /** Wasser: mittleres Grau, dunkler als Grün */
+  water: '#d5d5d5',
   /** Uferlinie im 2D-Plan, Flüsse als Linie */
-  waterEdge: '#93b6d3',
+  waterEdge: '#b8b8b8',
   /** Gebäude im 2D-Plan: weiß wie die Umgebungsgebäude der 3D-Szene, mit Haarlinie (Nutzerentscheid 19.11.) */
   building: '#ffffff',
-  buildingLine: '#b4c3bc'
+  buildingLine: '#bdbdbd'
 } as const;

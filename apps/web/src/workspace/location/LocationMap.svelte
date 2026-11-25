@@ -949,7 +949,7 @@
   .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: 11.5px; font-weight: 500; fill: var(--m-ink2); }
   .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: 600; font-size: 12.5px; }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
-  /* Minuten der Isochronen: Zahl in DM Mono 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
+  /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
   .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; }
 
   /* ---------- Pins ---------- */

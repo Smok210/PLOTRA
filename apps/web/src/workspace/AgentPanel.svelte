@@ -333,7 +333,7 @@
   /* Der Assistent ist das eine dunkle Panel der App (Nutzerentscheidung 19.11.2026), wie das Chatfenster der Website:
      Tiefgrün, Frage auf hellerem Grün, Antwort als Text, Eingabe als Feld auf Bühnengrün (Fokus Flieder).
      Die Farbnamen der hellen Oberfläche werden hier nur für dieses Panel umgedeutet, damit Knöpfe, Marken und
-     Symbole darin mitgehen; Violett #744DBE bleibt die Füllung des Hauptknopfs, Flieder ist Violett auf Grün. */
+     Symbole darin mitgehen; Violett #191919 bleibt die Füllung des Hauptknopfs, Flieder ist Violett auf Grün. */
   .dock {
     --panel: var(--g-900);
     --tinte: var(--g-text);
@@ -341,7 +341,7 @@
     --ui-text-3: var(--g-text-2);
     --linie: var(--g-linie-stark);
     --linie-2: var(--g-linie);
-    --linie-knopf: rgba(228, 240, 235, 0.4);
+    --linie-knopf: rgba(238, 238, 238, 0.4);
     --salbei: var(--g-700);
     --salbei-2: var(--g-hover);
     --segment: var(--g-800);

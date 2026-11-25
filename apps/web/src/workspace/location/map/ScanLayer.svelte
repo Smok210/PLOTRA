@@ -1,6 +1,6 @@
 <script lang="ts">
   // Standort-Tool (Dok. 59): Luftlinien-Ringe 250 / 500 / 1000 m um den Grundstücksschwerpunkt (Ursprung des Plans),
-  // gestrichelt, beschriftet in DM Mono im Nordosten. Zwei Einsätze (Nutzerentscheidung 19.11.2026, der frühere
+  // gestrichelt, beschriftet in Geist Mono Variable im Nordosten. Zwei Einsätze (Nutzerentscheidung 19.11.2026, der frühere
   // „Umgebungs-Scan“ ist keine eigene Ansicht mehr):
   //   – Zuschaltung „Luftlinien-Ringe“ der Erreichbarkeit: nur Ringe, über den Isochronen (Umwege werden sichtbar);
   //   – Ladeanzeige, solange der Plan geladen bzw. gerechnet wird (`sweep`): dazu ein Radarstrahl, der endlos umläuft.

@@ -3,7 +3,7 @@
   // Standort-Tool (Dok. 59): rechte Spalte – Reiter „Ansicht“ (Kennzahlen der gewählten Ansicht, gewähltes Ziel) und
   // „Steckbrief“ (bisheriges Standort-Panel: Bodenrichtwert, Bevölkerung, Planungsgrundlagen, Quellen) und „Eignung“
   // (Eignungsprofil, Dok. 60: Teilnoten je Nutzungsprofil, SuitabilityPanel).
-  // Werte wie im Plan: Minuten und Meter in DM Mono („6 min · 480 m“), Umweg „1,3×“. Themenfarbe nur als kleiner Punkt.
+  // Werte wie im Plan: Minuten und Meter in Geist Mono Variable („6 min · 480 m“), Umweg „1,3×“. Themenfarbe nur als kleiner Punkt.
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';

@@ -724,7 +724,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Feldnamen DM Sans gedämpft, Werte DM Mono, Varianten gewählt mit Fliederhauch und
+  /* Website-Sprache (18.11.2026): Feldnamen Geist gedämpft, Werte Geist Mono Variable, Varianten gewählt mit Fliederhauch und
      violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
   /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
   .side-row {
@@ -877,7 +877,7 @@
     height: auto;
     aspect-ratio: 16 / 10;
     border-radius: var(--r-knopf-s);
-    background: #f8faf9;
+    background: #f8f8f8;
     display: block;
     transition: box-shadow 160ms var(--kurve);
     overflow: hidden;

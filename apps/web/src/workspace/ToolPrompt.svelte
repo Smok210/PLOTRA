@@ -120,7 +120,7 @@
 
 <style>
   /* Website-Sprache: Hinweis als Schwebepanel (weiß, Radius 10, Haarlinie + Schwebeschatten), Tasten als Kürzel-Marke
-     (Salbei, DM Mono), Maße in DM Mono; der tippbare Wert trägt eine violette Kante. */
+     (Salbei, Geist Mono Variable), Maße in Geist Mono Variable; der tippbare Wert trägt eine violette Kante. */
   .readout-row.editable .readout-value {
     box-shadow: inset 0 0 0 1px var(--v-300);
   }

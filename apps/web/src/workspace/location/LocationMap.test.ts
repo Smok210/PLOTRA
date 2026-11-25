@@ -134,7 +134,7 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(html).toContain('class="conn"');
     expect(html).toContain('Planning law');
   });
-  it('Erreichbarkeit: Luftlinien-Ringe nur zugeschaltet, beschriftet in DM Mono, über den Isochronen', () => {
+  it('Erreichbarkeit: Luftlinien-Ringe nur zugeschaltet, beschriftet in Geist Mono Variable, über den Isochronen', () => {
     expect(draw('reach')).not.toContain('class="ring"');
     const prev = siteMap.airRings;
     siteMap.airRings = true;

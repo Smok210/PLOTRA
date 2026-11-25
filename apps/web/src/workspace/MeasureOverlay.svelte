@@ -135,7 +135,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Messlinie violett (Handlung), Endpunkte als Ringgriffe (weiß, violetter Ring),
-     Länge als Wertmarke (Violett, weiße DM Mono 11,5, Radius 4), Hinweis als Schwebepanel. */
+     Länge als Wertmarke (Violett, weiße Geist Mono Variable 11,5, Radius 4), Hinweis als Schwebepanel. */
   .measure {
     position: absolute;
     inset: 0;

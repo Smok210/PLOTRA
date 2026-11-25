@@ -32,7 +32,7 @@
     return { PRO: pick('PRO'), STUDIO: pick('STUDIO') };
   });
   const fmt = (n: number) => n.toLocaleString();
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const creditsLine = $derived(t('{n} credits / month', { n: MARK }).split(MARK));
 
@@ -243,7 +243,7 @@
     color: var(--tinte-2);
   }
 
-  /* Preis wie auf der Website in DM Sans 44 px mit Tabellenziffern */
+  /* Preis wie auf der Website in Geist 44 px mit Tabellenziffern */
   .preis {
     display: flex;
     align-items: baseline;

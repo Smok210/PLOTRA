@@ -52,7 +52,7 @@
 
 <style>
   /* Schwebepanel (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, auf der freien
-     Arbeitsfläche mittig (--ws-left), Hauptknopf violett, Fläche in DM Mono. */
+     Arbeitsfläche mittig (--ws-left), Hauptknopf violett, Fläche in Geist Mono Variable. */
   .parcel-bar {
     position: absolute;
     left: calc(50% + var(--ws-left, 0px) / 2);
@@ -90,7 +90,7 @@
     width: 14px;
     height: 14px;
     border-radius: var(--r-marke);
-    background: rgba(116, 77, 190, 0.1);
+    background: rgba(25, 25, 25, 0.1);
     border: 1.5px solid var(--v-500);
   }
   .area {

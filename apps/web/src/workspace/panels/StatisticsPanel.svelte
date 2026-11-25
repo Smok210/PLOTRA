@@ -112,7 +112,7 @@
       <p class="note">{t('Generate or draw buildings in the step "Massing" to see the figures here.')}</p>
     </div>
   {:else}
-    <!-- Kennzahlen als Wertzeilen wie im Panel auf plotra.ai: Name gedämpft links, Wert rechts in DM Mono;
+    <!-- Kennzahlen als Wertzeilen wie im Panel auf plotra.ai: Name gedämpft links, Wert rechts in Geist Mono Variable;
          die Nebenangabe als leise Zeile darunter (17.11.: statt 2×2-Großzahlen). -->
     <dl class="kennzahlen">
       {#each [
@@ -277,7 +277,7 @@
 
 
 <style>
-  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Werte in DM Mono, Tabellen wie `.gr-mix__tabelle`,
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Werte in Geist Mono Variable, Tabellen wie `.gr-mix__tabelle`,
      Balken Radius 2 in Fliedertönen; Verstoß gelborange. */
   .controls {
     display: flex;
@@ -355,7 +355,7 @@
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
-  /* reiner Wert (Grundstücksfläche) in DM Mono */
+  /* reiner Wert (Grundstücksfläche) in Geist Mono Variable */
   .num-aside {
     font: 500 var(--fs-wert) var(--font-family-mono);
     color: var(--tinte);

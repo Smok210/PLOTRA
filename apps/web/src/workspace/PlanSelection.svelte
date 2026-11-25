@@ -1,7 +1,7 @@
 <script lang="ts">
   // Auswahlrahmen im Grundrissblatt wie auf plotra.ai (`.gr-wahl`, `.s-griff`, Website-Sprache 18.11.2026):
   // violette Kante 1,5 px, 10 % Violett innen, weiße Ringgriffe mit violettem Ring an den Ecken und eine Wertmarke
-  // (Violett, weiße Schrift, Radius 4) an der Oberkante links. Name in DM Sans, Zahl in DM Mono.
+  // (Violett, weiße Schrift, Radius 4) an der Oberkante links. Name in Geist, Zahl in Geist Mono Variable.
   // Koordinaten in Blatt-Einheiten; `px` = Blatt-Einheiten je Bildschirmpixel, damit Griffe und Marke gleich groß bleiben.
   interface Props {
     /** Umriss(e) im Blatt, erster Ring = Außenkante */
@@ -41,15 +41,15 @@
 </script>
 
 <g class="plan-sel" pointer-events="none">
-  <path d={path} fill="rgba(116, 77, 190, 0.10)" fill-rule="evenodd" stroke="#744dbe" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+  <path d={path} fill="rgba(25, 25, 25, 0.10)" fill-rule="evenodd" stroke="#191919" stroke-width="1.5" vector-effect="non-scaling-stroke" />
   {#each corners as [x, y], i (i)}
-    <circle class="griff" cx={x} cy={y} r={5 * px} fill="#ffffff" stroke="#744dbe" stroke-width="2" vector-effect="non-scaling-stroke" />
+    <circle class="griff" cx={x} cy={y} r={5 * px} fill="#ffffff" stroke="#191919" stroke-width="2" vector-effect="non-scaling-stroke" />
   {/each}
   {#if name || value}
     <g class="marke">
-      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill="#744dbe" />
+      <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill="#191919" />
       <text x={box.x0 - px + 7 * px} y={box.y0 - 7 * px - labelH / 2} dominant-baseline="central" font-size={fsz} fill="#ffffff">
-        {#if name}<tspan font-family="DM Sans Variable, DM Sans, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="DM Sans Variable, DM Sans, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="DM Mono, ui-monospace, monospace" font-weight="500" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
+        {#if name}<tspan font-family="Geist Variable, Geist, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="Geist Variable, Geist, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="Geist Mono Variable, ui-monospace, monospace" font-weight="500" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
       </text>
     </g>
   {/if}

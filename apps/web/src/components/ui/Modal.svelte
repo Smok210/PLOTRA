@@ -132,11 +132,11 @@
   .backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(14, 36, 31, 0.65);
+    background: rgba(0, 0, 0, 0.65);
     cursor: pointer;
   }
   .lightbox .backdrop {
-    background: rgba(14, 36, 31, 0.9);
+    background: rgba(0, 0, 0, 0.9);
   }
   /* Dialog: Haarlinie, Radius 12, Feldschatten */
   .content {
@@ -148,7 +148,7 @@
     max-height: 92vh;
     overflow: auto;
     box-shadow:
-      0 28px 56px -40px rgba(14, 36, 31, 0.45),
+      0 28px 56px -40px rgba(0, 0, 0, 0.45),
       0 50px 90px -50px rgba(4, 16, 14, 0.5);
     outline: none;
     scrollbar-width: thin;

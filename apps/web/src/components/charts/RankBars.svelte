@@ -47,8 +47,8 @@
 </ul>
 
 <style>
-  /* Website-Sprache (18.11.2026): Balken Radius 2 in Flieder (#C8AEFA), gewählter Eintrag Violett;
-     Werte DM Mono (--font-family-num). Wachsen einmal beim ersten Erscheinen. */
+  /* Website-Sprache (18.11.2026): Balken Radius 2 in Flieder (#B8B8B8), gewählter Eintrag Violett;
+     Werte Geist Mono Variable (--font-family-num). Wachsen einmal beim ersten Erscheinen. */
   .rank {
     list-style: none;
     margin: 0;

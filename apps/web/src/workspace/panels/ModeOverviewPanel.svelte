@@ -186,7 +186,7 @@
 </div>
 
 <style>
-  /* gleiche Sprache wie Kennzahlen (StatisticsPanel): Abschnitte zwischen Haarlinien, Werte rechts in DM Mono */
+  /* gleiche Sprache wie Kennzahlen (StatisticsPanel): Abschnitte zwischen Haarlinien, Werte rechts in Geist Mono Variable */
   .ov {
     display: flex;
     flex-direction: column;

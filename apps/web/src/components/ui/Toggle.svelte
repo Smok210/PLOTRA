@@ -24,7 +24,7 @@
 </label>
 
 <style>
-  /* Kippschalter wie im App-Fenster der Website: 28×16, aus #CFD6D1, an Violett, Knopf gleitet 220 ms */
+  /* Kippschalter wie im App-Fenster der Website: 28×16, aus #D4D4D4, an Violett, Knopf gleitet 220 ms */
   .toggle {
     display: inline-flex;
     align-items: center;

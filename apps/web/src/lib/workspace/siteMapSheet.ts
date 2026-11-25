@@ -190,18 +190,18 @@ export interface Palette {
 /** Werte der Tokens (ui.css / tokens.css) – Ersatz, wenn beim Export nichts aufgelöst werden kann (Tests, Server) */
 export const DEFAULT_PALETTE: Palette = {
   paper: '#ffffff',
-  ground: '#f2f6f3',
-  ink: '#16332d',
-  ink2: '#4e645e',
-  ink3: '#8a9a94',
-  accent: '#744dbe',
-  accentSoft: '#f0e9ff',
-  line: '#dee3df',
+  ground: '#f4f4f4',
+  ink: '#191919',
+  ink2: '#606060',
+  ink3: '#8f8f8f',
+  accent: '#191919',
+  accentSoft: '#eeeeee',
+  line: '#dedede',
   bldg: '#ffffff',
-  bldgLine: '#b4c3bc',
-  green: '#40957f',
-  greenCase: '#2d7b68',
-  groups: { education: '#4e645e', supply: '#2d7b68', mobility: '#16332d', leisure: '#c8aefa', green: '#40957f' }
+  bldgLine: '#bdbdbd',
+  green: '#606060',
+  greenCase: '#383838',
+  groups: { education: '#606060', supply: '#383838', mobility: '#191919', leisure: '#b8b8b8', green: '#606060' }
 };
 
 /* ------------------------------------------------------------------ */
@@ -211,7 +211,7 @@ export const DEFAULT_PALETTE: Palette = {
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-/** grobe Textbreite (mm) für DM Sans bei Schriftgröße f (mm) */
+/** grobe Textbreite (mm) für Geist bei Schriftgröße f (mm) */
 export function textWidthMm(s: string, f: number, mono = false): number {
   return s.length * f * (mono ? 0.6 : 0.52);
 }
@@ -329,8 +329,8 @@ export interface SheetInput {
   idPrefix?: string;
 }
 
-const SANS = "'DM Sans','DM Sans Variable',Arial,Helvetica,sans-serif";
-const MONO = "'DM Mono',Menlo,Consolas,monospace";
+const SANS = "'Geist','Geist Variable',Arial,Helvetica,sans-serif";
+const MONO = "'Geist Mono Variable',Menlo,Consolas,monospace";
 
 function legendSymbol(it: LegendItem, x: number, y: number, P: Palette): string {
   const c = it.color ?? P.ink;

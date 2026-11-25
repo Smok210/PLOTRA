@@ -178,10 +178,10 @@
     width: 100%;
     min-height: 2px;
     border-radius: 4px 4px 0 0;
-    background: var(--grey-300, #cfd6d1);
+    background: var(--grey-300, #d4d4d4);
   }
   .col.design .bar {
-    background: var(--v-300, #c8aefa);
+    background: var(--v-300, #b8b8b8);
     min-height: 6px;
   }
   .tag {
@@ -230,7 +230,7 @@
     flex-direction: column;
     gap: 6px;
     padding-left: 18px;
-    border-left: 3px solid var(--grey-300, #cfd6d1);
+    border-left: 3px solid var(--grey-300, #d4d4d4);
   }
   .fig.flag {
     border-left-color: var(--ui-warn);

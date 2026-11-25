@@ -11,7 +11,7 @@
   // nächstes Ziel je Kategorie der aktiven Themen, nach Weglänge; dieselben Zeilen und dieselbe Reihenfolge in beiden Ansichten.
   // „Wege“ zeigt zusätzlich den Umweg gegenüber der Luftlinie („1,3×“, ab 1,5× hervorgehoben). Ein Klick wählt das Ziel: in der
   // Erreichbarkeit hebt der Plan den Pin hervor, in „Wege“ den Weg (die übrigen treten zurück). Themenfarbe nur als Punkt
-  // und Balken; Werte in DM Mono.
+  // und Balken; Werte in Geist Mono Variable.
   import { categoryLabel, formatDistance } from '../../lib/workspace/siteAnalysis.svelte';
   import { CATEGORY_ICON, MAP_GROUP_COLOR } from '../../lib/workspace/siteMapDraw';
   import { PICTOGRAMS } from './map/PoiSymbols.svelte';
@@ -111,7 +111,7 @@
     /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */
     background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);
     box-shadow: inset 0 0 0 1.5px var(--c, var(--tinte-2));
-    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #16332d);
+    color: color-mix(in srgb, var(--c, var(--tinte-2)) 65%, #191919);
   }
   .pic svg {
     width: 14px;

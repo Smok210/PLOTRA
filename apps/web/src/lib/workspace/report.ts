@@ -9,11 +9,11 @@ import { mixCompliance, type Areas, type MixCompliance, type Quantities, type Ra
 
 /** Flächennutzung des Grundstücks: geprüfte Palette (dataviz-Validator, hell), offene Fläche = neutrale Spur */
 export const SITE_USE_COLORS = {
-  built: '#744dbe',
-  parking: '#ddcbff',
-  road: '#c4d2cb',
-  park: '#c0ddd0',
-  open: '#dee5e0'
+  built: '#191919',
+  parking: '#dedede',
+  road: '#c8c8c8',
+  park: '#d6d6d6',
+  open: '#e2e2e2'
 } as const;
 export type SiteUseKey = keyof typeof SITE_USE_COLORS;
 

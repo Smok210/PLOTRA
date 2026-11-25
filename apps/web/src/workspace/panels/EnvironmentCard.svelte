@@ -386,7 +386,7 @@
     width: 14px;
     height: 5px;
     border-radius: var(--r-balken);
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.12);
   }
   .chip i.own {
     outline: 1px solid var(--tinte);

@@ -514,7 +514,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
-     Werte DM Mono, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
+     Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

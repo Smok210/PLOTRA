@@ -21,11 +21,9 @@ describe('MAP_PALETTE', () => {
     for (const l of style.layers.filter((x) => x.id.startsWith('road-'))) expect(l.paint?.['line-color']).toBe(MAP_PALETTE.road);
   });
 
-  it('Wasser ist blau und klar vom Grün getrennt', () => {
-    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-    const [r, g, b] = rgb(MAP_PALETTE.water);
-    expect(b).toBeGreaterThan(g);
-    expect(b).toBeGreaterThan(r);
+  it('Wasser ist dunkler als Grün und klar davon getrennt (Redesign 25.11.: Graustufen)', () => {
+    const l = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).reduce((a, b) => a + b, 0);
+    expect(l(MAP_PALETTE.water)).toBeLessThan(l(MAP_PALETTE.green));
     expect(MAP_PALETTE.water).not.toBe(MAP_PALETTE.green);
   });
 });

@@ -148,18 +148,18 @@ export function roman(n: number): string {
 
 export const PLAN_COLORS = {
   paper: '#ffffff',
-  context: '#eceeed',
+  context: '#eeeeee',
   road: '#dde0de',
-  park: '#c0ddd0',
-  parking: '#f0e9ff',
-  parkingLine: '#744dbe',
-  zone: '#744dbe',
-  building: '#c8aefa',
-  buildingLine: '#744dbe',
-  site: '#16332d',
-  tree: '#2d7b68',
-  ink: '#16332d',
-  ink2: '#5c706a'
+  park: '#d6d6d6',
+  parking: '#eeeeee',
+  parkingLine: '#191919',
+  zone: '#191919',
+  building: '#b8b8b8',
+  buildingLine: '#191919',
+  site: '#191919',
+  tree: '#383838',
+  ink: '#191919',
+  ink2: '#6a6a6a'
 } as const;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -226,7 +226,7 @@ export interface SitePlanSvgOptions {
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: '#16332d', existing: '#8a9a94', conflict: '#c4320a', street: '#a86b12' } as const;
+export const SETBACK_COLORS = { free: '#191919', existing: '#8f8f8f', conflict: '#c4320a', street: '#a86b12' } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
@@ -244,7 +244,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   const out: string[] = [];
   const size = o.standalone ? ` width="${n2(Math.min(400, win.w))}mm" height="${n2((Math.min(400, win.w) * win.h) / win.w)}mm"` : '';
   out.push(
-    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
+    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="Geist Variable, Geist, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
   );
   if (o.title) out.push(`<title>${esc(o.title)}</title>`);
   out.push(`<rect x="${n2(win.x)}" y="${n2(Y(win.y + win.h))}" width="${n2(win.w)}" height="${n2(win.h)}" fill="${C.paper}"/>`);
@@ -303,7 +303,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     out.push('</g>');
   }
   if (o.labels !== false) {
-    out.push(`<g id="labels" fill="#16332d" font-weight="600" text-anchor="middle">`);
+    out.push(`<g id="labels" fill="#191919" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
       if (s.layer !== 'building' || !s.floors) continue;
       const b = boundsOf([s.pts]);

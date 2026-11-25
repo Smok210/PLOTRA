@@ -40,7 +40,7 @@
     return v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y];
   };
   const gd = (r: P[]) => r.map((p, i) => { const [X, Y] = gp(p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
-  const GFILL: Record<string, string> = { foyer: '#fde7c8', bmz: '#f7c9c1', muell: '#efe9dc', fahrrad: '#e1efe7', neben: '#f3f1ec', ausgang: '#e4dafc' };
+  const GFILL: Record<string, string> = { foyer: '#fde7c8', bmz: '#f7c9c1', muell: '#efe9dc', fahrrad: '#eeeeee', neben: '#f3f1ec', ausgang: '#e2e2e2' };
   const GLABEL: Record<string, string> = { foyer: 'Foyer', bmz: 'Fire alarm control room', muell: 'Waste room', fahrrad: 'Bicycle room', neben: 'Ancillary room', ausgang: 'Stairwell exit' };
   const gKinds = $derived(ground ? [...new Set(ground.rooms.map((r) => r.kind))] : []);
 </script>
@@ -118,12 +118,12 @@
             {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="#ffffff" stroke="none" />{/each}
             {#each ground.circulation as c, i (i)}<path d={gd(c)} fill="#eef1ef" stroke="none" />{/each}
             {#each ground.units as u, i (i)}{#if u.kept}<path d={gd(u.polygon)} fill="#ffffff" stroke="#9aa8a2" stroke-width="0.6" vector-effect="non-scaling-stroke" />{/if}{/each}
-            {#each ground.cores as c, i (i)}<path d={gd(c)} fill="#d9dedb" stroke="#5c706a" stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
-            {#each ground.rooms as r, i (i)}<path d={gd(r.polygon)} fill={GFILL[r.kind]} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
-            {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="none" stroke="#2b3a35" stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.cores as c, i (i)}<path d={gd(c)} fill="#d9dedb" stroke="#6a6a6a" stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.rooms as r, i (i)}<path d={gd(r.polygon)} fill={GFILL[r.kind]} stroke="#6a6a6a" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="none" stroke="#2a2a2a" stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
             {#each ground.doors as dr, i (i)}
               {@const a = gp(dr.a)}{@const b = gp(dr.b)}
-              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={dr.kind === 'feuerwehr' ? '#b42318' : dr.kind === 'treppe' ? '#5b3fc4' : '#ffffff'} stroke-width={dr.kind === 'feuerwehr' || dr.kind === 'treppe' ? 3 : 2.4} vector-effect="non-scaling-stroke" />
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={dr.kind === 'feuerwehr' ? '#b42318' : dr.kind === 'treppe' ? '#191919' : '#ffffff'} stroke-width={dr.kind === 'feuerwehr' || dr.kind === 'treppe' ? 3 : 2.4} vector-effect="non-scaling-stroke" />
             {/each}
           </svg>
           <div class="glg">
@@ -292,7 +292,7 @@
     white-space: nowrap;
   }
   .st-pass {
-    color: var(--ui-success, #1f7a4d);
+    color: var(--ui-success, #383838);
   }
   .st-warn {
     color: var(--ui-warning, #9a6400);
@@ -322,7 +322,7 @@
   .glg i {
     width: 12px;
     height: 10px;
-    border: 1px solid #5c706a;
+    border: 1px solid #6a6a6a;
   }
   .glg i.door {
     height: 0;
@@ -333,7 +333,7 @@
     border-top-color: #b42318;
   }
   .glg i.tr {
-    border-top-color: #5b3fc4;
+    border-top-color: #191919;
   }
   .hint {
     margin: 0;

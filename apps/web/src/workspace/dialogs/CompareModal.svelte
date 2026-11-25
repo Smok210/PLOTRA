@@ -145,7 +145,7 @@
 <style>
   /* Variantenvergleich wie `.s-vv` auf plotra.ai (Website-Sprache 18.11.2026): Kopf mit Variantenname 15/600,
      Referenz als violette Marke und Auswahlrahmen am Vorschaubild (violette Kante, vier Ringgriffe), Kopfzeile mit
-     Unterkante in Tinte, Zeilen 11/18 px zwischen leisen Haarlinien, Werte DM Mono 500 rechts, deutliche Abweichung
+     Unterkante in Tinte, Zeilen 11/18 px zwischen leisen Haarlinien, Werte Geist Mono Variable 500 rechts, deutliche Abweichung
      als Fliederzelle mit violetter Abweichung. */
   .compare-modal {
     display: flex;

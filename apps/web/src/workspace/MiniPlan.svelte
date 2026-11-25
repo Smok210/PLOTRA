@@ -72,7 +72,7 @@
   }
   .generative-zone {
     stroke: var(--v-300);
-    fill: rgba(116, 77, 190, 0.06);
+    fill: rgba(25, 25, 25, 0.06);
   }
   .statistics-zone {
     stroke: var(--tinte-2);

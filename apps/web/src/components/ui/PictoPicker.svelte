@@ -113,7 +113,7 @@
     color: var(--v-500);
     box-shadow: inset 0 0 0 1px var(--v-500);
   }
-  /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EBEFEC, 2 px innen,
+  /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EEEEEE, 2 px innen,
      gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
   .picto-picker.rail {
     display: inline-grid;

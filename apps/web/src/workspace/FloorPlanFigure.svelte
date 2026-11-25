@@ -77,53 +77,53 @@
 </script>
 
 {#if fp}
-  <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif">
+  <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="Geist Variable, Geist, Helvetica, Arial, sans-serif">
     <defs>
       <pattern id="hatch-{uid}" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="0.6" height="0.6" fill="#dee5e0" />
-        <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a94" stroke-width="0.12" />
+        <rect width="0.6" height="0.6" fill="#e2e2e2" />
+        <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8f8f8f" stroke-width="0.12" />
       </pattern>
     </defs>
-    <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332d" stroke-width="0.12" stroke-linejoin="round" />
+    <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#191919" stroke-width="0.12" stroke-linejoin="round" />
     {#each zoned as { u, s } (u.key)}
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
-      <path d={rp(u.rings)} fill="none" stroke="#16332d" stroke-width="0.07" stroke-linejoin="round" />
+      <path d={rp(u.rings)} fill="none" stroke="#191919" stroke-width="0.07" stroke-linejoin="round" />
       {#if s}
         {#each s.rooms as rm, k (k)}
           {@const c = centroid(rm.ring)}
           {@const area = `${formatNumber(rm.area, 1)} m²`}
-          <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#f0e9ff' : 'none'} fill-opacity="0.9" stroke="#5c706a" stroke-width="0.08" />
+          <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#eeeeee' : 'none'} fill-opacity="0.9" stroke="#6a6a6a" stroke-width="0.08" />
           {@const lay = roomLabelLayout(t(rm.label), undefined, area, (text, size, lines) => fits(text, size, rm.ring, lines), { name: fs * 0.72, area: fs * 0.62 })}
           {#if lay}
             {@const y = roomLabelBaselines(lay)}
             {#each lay.lines as ln, j (j)}
-              <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332d">{ln}</text>
+              <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#191919">{ln}</text>
             {/each}
-            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706a">{area}</text>
+            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#6a6a6a">{area}</text>
           {/if}
         {/each}
       {:else}
         {@const c = rot(...labelPoint(u.ring))}
-        <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332d" font-weight="600">{t(u.type)}</text>
-        <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706a">{formatNumber(u.nia, 0)} m²</text>
+        <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#191919" font-weight="600">{t(u.type)}</text>
+        <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#6a6a6a">{formatNumber(u.nia, 0)} m²</text>
       {/if}
     {/each}
     {#each fp.galleries ?? [] as r, i (i)}
-      <path d={d(r)} fill="#f3efe2" stroke="#16332d" stroke-width="0.08" />
+      <path d={d(r)} fill="#f3efe2" stroke="#191919" stroke-width="0.08" />
     {/each}
     {#each fp.cores as r, i (i)}
-      <path d={d(r)} fill="url(#hatch-{uid})" stroke="#16332d" stroke-width="0.16" />
+      <path d={d(r)} fill="url(#hatch-{uid})" stroke="#191919" stroke-width="0.16" />
     {/each}
     <g transform="translate({box.minX} {box.maxY + 1.8})">
-      <rect width="5" height="0.35" fill="#16332d" />
-      <rect x="5" width="5" height="0.35" fill="#ffffff" stroke="#16332d" stroke-width="0.08" />
-      <text x="0" y="1.5" font-size={fs * 0.7} fill="#5c706a">0</text>
-      <text x="10" y="1.5" font-size={fs * 0.7} fill="#5c706a" text-anchor="middle">10 m</text>
+      <rect width="5" height="0.35" fill="#191919" />
+      <rect x="5" width="5" height="0.35" fill="#ffffff" stroke="#191919" stroke-width="0.08" />
+      <text x="0" y="1.5" font-size={fs * 0.7} fill="#6a6a6a">0</text>
+      <text x="10" y="1.5" font-size={fs * 0.7} fill="#6a6a6a" text-anchor="middle">10 m</text>
     </g>
-    <g transform="translate({box.maxX - 1.2} {box.maxY + 2.6}) rotate({north}) scale(0.11)" stroke="#16332d" stroke-width="1.4" stroke-linejoin="round">
+    <g transform="translate({box.maxX - 1.2} {box.maxY + 2.6}) rotate({north}) scale(0.11)" stroke="#191919" stroke-width="1.4" stroke-linejoin="round">
       <path d="M0 -9 5.5 7 0 3.6 -5.5 7Z" fill="#ffffff" />
-      <path d="M0 -9 0 3.6 -5.5 7Z" fill="#16332d" />
+      <path d="M0 -9 0 3.6 -5.5 7Z" fill="#191919" />
     </g>
   </svg>
 {/if}

@@ -67,12 +67,12 @@
   const barM = $derived(scaleBarMetres(frame.w));
 
   const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: '#e4f0eb',
-    kitchen: '#f6f2fe',
-    sleep: '#f2f6f3',
-    wet: '#f0e9ff',
-    circ: '#dee5e0',
-    store: '#c4d2cb'
+    live: '#eeeeee',
+    kitchen: '#f6f6f6',
+    sleep: '#f4f4f4',
+    wet: '#eeeeee',
+    circ: '#e2e2e2',
+    store: '#c8c8c8'
   };
   const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
     ['live', 'Living rooms'],
@@ -96,15 +96,15 @@
       <path d={rectPath([v])} fill="#dadedb" />
     {/each}
     {#each pv.shafts as s, i (i)}
-      <path d={rectPath([s])} fill="#1d3b33" opacity="0.8" />
+      <path d={rectPath([s])} fill="#2a2a2a" opacity="0.8" />
     {/each}
     {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill="none" stroke="#1d3b33" stroke-width="0.11" stroke-linejoin="miter" />
+      <path d={rectPath(r.rects)} fill="none" stroke="#2a2a2a" stroke-width="0.11" stroke-linejoin="miter" />
     {/each}
-    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke="#1d3b33" stroke-width="0.3" />
+    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke="#2a2a2a" stroke-width="0.3" />
     <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
-      <rect width={barM} height={vb.h * 0.02} fill="#1d3b33" />
-      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill="#5c706a">{barM} m</text>
+      <rect width={barM} height={vb.h * 0.02} fill="#2a2a2a" />
+      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill="#6a6a6a">{barM} m</text>
     </g>
   </svg>
 {/snippet}
@@ -208,7 +208,7 @@
     gap: 4px;
     margin-bottom: 6px;
   }
-  /* Filter: Zweitknopf klein (Haarlinie #C3D0CB), gewählt = Fliederhauch mit violetter Kante */
+  /* Filter: Zweitknopf klein (Haarlinie #C8C8C8), gewählt = Fliederhauch mit violetter Kante */
   .chips button {
     height: 28px;
     padding: 0 10px;
@@ -269,7 +269,7 @@
     width: 9px;
     height: 9px;
     border-radius: var(--r-balken);
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.15);
+    box-shadow: inset 0 0 0 1px rgba(25, 25, 25, 0.15);
   }
   .count {
     font-size: var(--ui-fs-1);

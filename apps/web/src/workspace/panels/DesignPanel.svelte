@@ -92,7 +92,7 @@
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
-  /* Titelzeile mit Wert: Name 13,5/600 DM Sans, Fläche DM Mono rechts */
+  /* Titelzeile mit Wert: Name 13,5/600 Geist, Fläche Geist Mono Variable rechts */
   .zone-head {
     display: flex;
     align-items: center;

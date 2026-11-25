@@ -60,7 +60,7 @@
     font-size: var(--ui-fs-2, 13px);
   }
   .kv strong {
-    font-family: var(--font-mono, 'DM Mono', monospace);
+    font-family: var(--font-mono, 'Geist Mono Variable', monospace);
     font-weight: 500;
   }
 </style>

@@ -185,7 +185,7 @@
 
 <style>
   /* Website-Sprache: Fenster mit Schwebeschatten, Karten mit Haarlinie, geöffnete Variante mit violettem Ring,
-     Kennzahlen in DM Mono, Abweichungen als leise Marken (Grün mehr, Gelborange weniger). */
+     Kennzahlen in Geist Mono Variable, Abweichungen als leise Marken (Grün mehr, Gelborange weniger). */
   .overview {
     width: min(780px, calc(100vw - 32px));
     max-height: min(78vh, 720px);
@@ -195,7 +195,7 @@
     padding: 14px;
     background: var(--white);
     border-radius: 10px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(22, 51, 45, 0.16));
+    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(25, 25, 25, 0.16));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }

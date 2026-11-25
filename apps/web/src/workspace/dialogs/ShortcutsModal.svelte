@@ -14,7 +14,7 @@
     [t('Location analysis plan'), [[t('Drag · Scroll'), t('Pan · Zoom')], ['← ↑ → ↓', t('Pan')], ['+ / − · 0', t('Zoom · Fit plan')], [t('Enter / Double-click'), t('Finish line or area')], ['⌫', t('Remove last point')], ['Shift', t('Snap direction to 15°')], ['Esc', t('End tool · Deselect')], [t('Del / ⌫'), t('Remove selected sketch or suggestion')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')]]],
     [t('Floor plan editor'), [[t('Drag'), t('Move furniture, door or interior wall')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')], ['R', t('Rotate furniture 90°')], [MOD + ' + D', t('Duplicate furniture')], [t('Del / ⌫'), t('Delete selection')], ['← ↑ → ↓ · Shift', t('Move wall by 62.5 mm · by 0.25 m')], ['← ↑ → ↓ · Shift', t('Move furniture, door or window by 5 cm · by 25 cm')], ['Esc', t('Deselect')]]]
   ]);
-  // Nur echte Tasten stehen als Taste (DM Mono, Haarlinie); Mausgesten und Wörter bleiben Text in DM Sans.
+  // Nur echte Tasten stehen als Taste (Geist Mono Variable, Haarlinie); Mausgesten und Wörter bleiben Text in Geist.
   const SEP = /^\s[+/·]\s$/;
   const NAMED = /^(Shift|Enter|Esc|Ctrl|Strg|Alt|Tab|Del|Entf|Supr|Suppr|Canc|Space)$/i;
   const isKey = (p: string) => NAMED.test(p) || ([...p].length === 1 && !/\p{Ll}/u.test(p)) || /^\d–\d$/.test(p);
@@ -40,7 +40,7 @@
 </Modal>
 
 <style>
-  /* Tasten als Kürzel-Marke (Salbei, DM Mono, Radius 4), Beschreibung DM Sans; Zeilen zwischen leisen Haarlinien */
+  /* Tasten als Kürzel-Marke (Salbei, Geist Mono Variable, Radius 4), Beschreibung Geist; Zeilen zwischen leisen Haarlinien */
   h6 {
     margin: 20px 0 4px;
     font-size: var(--fs-ui);

@@ -1,22 +1,20 @@
-/* PLOTRA – Website-Sprache von plotra.ai (18.11.2026; vorher Designsystem D vom 17.11.).
-   Vier Farbfamilien: Bühnengrün, Weiß, Salbei, Violett mit Fliedertönen. Violett = Hauptknopf, Link, Fokus, Auswahl,
-   Grundstücksgrenze. App-Ausnahme: Gelborange nur für Verstöße, Rot nur für Fehler. Bühnengrün für die Kopfleiste
-   und die Anmeldebühne (dort mit Punktraster).
-   Die Paletten stehen in tokens.json (→ tokens.css), die Website-Tokens und Rollen in ui.css.
+/* PLOTRA – Redesign 25.11.2026 (Lovable „plotraredesign“, farblos): Weiß, Grau, Graphit; Geist und Geist Mono.
+   Graphit = Hauptknopf, Link, Fokus, Auswahl. App-Ausnahme: Gelborange nur für Verstöße, Rot nur für Fehler.
+   Die Paletten stehen in tokens.json (→ tokens.css), Palette und Rollen in ui.css.
    Diese Datei setzt Fokus, Schrift und Griffe. Lädt nach tokens.css und ui.css. */
 :root {
   --text-color: var(--tinte-2);
   --tooltip-bg: var(--g-900);
 
-  /* Fokus: 2 px Violett mit 2 px Abstand; auf Grün Flieder (in den Bauteilen) */
-  --focus-ring-color: #744dbe;
-  --focus-ring-halo: 0 0 0 3px #f0e9ff;
-  --shadow-focus-halo: 0 0 0 3px #f0e9ff;
+  /* Fokus: 2 px Graphit mit 2 px Abstand */
+  --focus-ring-color: #191919;
+  --focus-ring-halo: 0 0 0 3px #eeeeee;
+  --shadow-focus-halo: 0 0 0 3px #eeeeee;
 
   /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
-  --shadow-tint: rgb(14, 36, 31);
+  --shadow-tint: rgb(0, 0, 0);
 
-  /* Ringgriff (Reglergriffe, Grenzpunkte): weiß mit violettem Ring */
+  /* Ringgriff (Reglergriffe, Grenzpunkte): weiß mit Graphit-Ring */
   --punkt: 14px;
   --punkt-rand: 2px;
   /* veraltet (Punkt-Schrittleiste); nur noch von CompareModal/AuthLayout gelesen, bis Paket B/C sie ersetzen */
@@ -37,15 +35,15 @@
   /* eine Dauer, eine Kurve */
   --transition-control: 160ms var(--kurve);
 
-  /* Schrift (18.11.2026, wie die Website): DM Sans für alles außer Werten; DM Mono für Werte – Zahlen mit Einheit,
+  /* Schrift (18.11.2026, wie die Website): Geist für alles außer Werten; Geist Mono Variable für Werte – Zahlen mit Einheit,
      Kennzahlen, Kennungen, Normen, Kürzel, Tastenkürzel. Nie für Titel, Beschriftungen, Fließtext oder Dachzeilen. */
-  --font-family-mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-family-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-family-num: var(--font-family-mono);
 }
 
-/* Präsentationsblätter (ReportSheets) behalten ihre eigene Typografie: Zahlen dort in DM Sans */
+/* Präsentationsblätter (ReportSheets) behalten ihre eigene Typografie: Zahlen dort in Geist */
 .report { --font-family-num: var(--font-family-sans); }
 
 .hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-html { caret-color: #744dbe; accent-color: #744dbe; scrollbar-color: var(--linie-knopf) transparent; }
+html { caret-color: #191919; accent-color: #191919; scrollbar-color: var(--linie-knopf) transparent; }

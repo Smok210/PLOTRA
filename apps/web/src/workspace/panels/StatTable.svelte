@@ -40,7 +40,7 @@
 </section>
 
 <style>
-  /* Wertzeilen wie `.wb-werte`: Name links gedämpft (DM Sans), Wert rechts in DM Mono, Haarlinie leise dazwischen */
+  /* Wertzeilen wie `.wb-werte`: Name links gedämpft (Geist), Wert rechts in Geist Mono Variable, Haarlinie leise dazwischen */
   .stat-section + :global(.stat-section) {
     margin-top: 14px;
     padding-top: 14px;

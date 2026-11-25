@@ -399,7 +399,7 @@
   const suitMkGrid = $derived(suitData?.market ? marketGrid(suitData.market.figures) : []);
   const suitMkDistrictRows = $derived(suitData?.market ? marketDistrict(suitData.market.figures) : []);
   const suitMkArea = $derived(suitMkGrid.some((f) => f.compare.some((c) => c.level === 'district')) ? 'district' : 'region');
-  const suitPct = (v: number) => `${formatNumber(v * 100, 0)}\u202F%`; // schmales Leerzeichen: in DM Mono wirkte das normale wie ein doppeltes
+  const suitPct = (v: number) => `${formatNumber(v * 100, 0)}\u202F%`; // schmales Leerzeichen: in Geist Mono Variable wirkte das normale wie ein doppeltes
   const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
   const suitPts = (c: SuitabilityCriterion) => (c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–');
   const suitDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }) : '');
@@ -944,7 +944,7 @@
                           <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
                             {#if k === 'site'}<rect x="1.5" y="1.5" width="23" height="13" fill="none" stroke={PLAN_COLORS.site} stroke-width="2" stroke-dasharray="8 3 2 3" />
                             {:else if k === 'zone'}<rect x="1.5" y="1.5" width="23" height="13" fill={PLAN_COLORS.zone} fill-opacity="0.07" stroke={PLAN_COLORS.zone} stroke-width="1.4" stroke-dasharray="4 3" />
-                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" font-family="DM Sans Variable, DM Sans, sans-serif">IV</text>
+                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" font-family="Geist Variable, Geist, sans-serif">IV</text>
                             {:else if k === 'parking'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.parking} stroke={PLAN_COLORS.parkingLine} stroke-width="1" />
                             {:else}<rect x="0" y="0" width="26" height="16" fill={PLAN_COLORS[k]} />{/if}
                           </svg>{l}
@@ -1776,7 +1776,7 @@
     color: var(--ui-text);
     font-size: 15px;
     line-height: 1.4;
-    box-shadow: 0 0 0 1px rgba(22, 51, 45, 0.1);
+    box-shadow: 0 0 0 1px rgba(25, 25, 25, 0.1);
     overflow: hidden;
   }
   .p-head {
@@ -2180,7 +2180,7 @@
   }
 
   /* Eignungsprofil (Konzept 61 §6): drei Blätter + Anhang in Designsystem D – eine Aussage als Überschrift, viel Weißraum, Zahlen in
-     DM Mono, Balken in Tinte auf Segmentgrau (keine Ampel), Rot nur für Ausschlussgründe und Probleme der Prüfliste */
+     Geist Mono Variable, Balken in Tinte auf Segmentgrau (keine Ampel), Rot nur für Ausschlussgründe und Probleme der Prüfliste */
   .s-head {
     align-items: flex-end;
   }

@@ -154,7 +154,7 @@
     display: contents;
   }
   /* Website-Sprache (18.11.2026): Ebenenliste wie `.s-fp-ebenen` – Zeilen 8/6 px, Radius 6, Hover Salbei hell,
-     Zähler in DM Mono; gewählter Eintrag mit Fliederhauch und violettem Innenring. */
+     Zähler in Geist Mono Variable; gewählter Eintrag mit Fliederhauch und violettem Innenring. */
   .cb-row {
     display: flex;
     align-items: center;

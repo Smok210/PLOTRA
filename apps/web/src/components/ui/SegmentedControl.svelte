@@ -51,7 +51,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (.br-segment / .wb-segment): Schiene #EBEFEC, 2 px innen; aktives Segment weiß, 600,
+  /* Website-Sprache (.br-segment / .wb-segment): Schiene #EEEEEE, 2 px innen; aktives Segment weiß, 600,
      mit 1 px violettem Ring statt Füllung. „pills“ unterscheidet sich nur durch gestapelte Inhalte. */
   .seg {
     display: inline-flex;

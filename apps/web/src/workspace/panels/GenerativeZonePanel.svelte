@@ -633,8 +633,8 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen DM Sans gedämpft,
-     Zahlenfelder und Werte in DM Mono, gewählte Chips mit Fliederhauch und violettem Innenring. */
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,
+     Zahlenfelder und Werte in Geist Mono Variable, gewählte Chips mit Fliederhauch und violettem Innenring. */
   .rule-chip {
     display: flex;
     align-items: center;
@@ -694,7 +694,7 @@
     font-weight: 500;
     color: var(--tinte-2);
   }
-  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in DM Mono rechts */
+  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in Geist Mono Variable rechts */
   .far-num {
     box-sizing: border-box;
     height: 32px;
@@ -796,7 +796,7 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
-    border: 0.5px solid var(--grey-300, #c3d0cb);
+    border: 0.5px solid var(--grey-300, #c8c8c8);
     border-radius: 6px;
     background: var(--white, #fff);
     color: var(--tinte, inherit);
@@ -867,7 +867,7 @@
     color: var(--tinte-2);
     gap: 4px;
   }
-  /* Feld mit Einheit als Suffix (DM Mono, gedämpft) */
+  /* Feld mit Einheit als Suffix (Geist Mono Variable, gedämpft) */
   .fld {
     display: flex;
     align-items: center;

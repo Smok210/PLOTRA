@@ -25,7 +25,7 @@ function walk(node, path) {
 }
 walk(tokens, []);
 
-// Schriften kommen aus tokens.json (DM Sans Variable / DM Mono, selbst ausgeliefert über @fontsource)
+// Schriften kommen aus tokens.json (Geist Variable / Geist Mono Variable, selbst ausgeliefert über @fontsource)
 const FONT_OVERRIDE = {};
 
 function resolve(value, depth = 0) {

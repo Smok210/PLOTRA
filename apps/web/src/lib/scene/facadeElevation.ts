@@ -262,13 +262,13 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
   const px = (x: number) => cx + (x - mid) * k;
   const pz = (z: number) => ground - z * k;
   const out: string[] = [];
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${o.width} ${o.height}" width="100%" height="100%" font-family="DM Sans Variable, DM Sans, sans-serif">`);
-  out.push(`<defs><pattern id="${o.idPrefix}-gr" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#8d958f" stroke-width="1"/></pattern></defs>`);
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${o.width} ${o.height}" width="100%" height="100%" font-family="Geist Variable, Geist, sans-serif">`);
+  out.push(`<defs><pattern id="${o.idPrefix}-gr" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#8f8f8f" stroke-width="1"/></pattern></defs>`);
   const gx0 = px(v.x0) - 18, gx1 = px(v.x1) + 18;
   // Geschosslinien (dünn, gestrichelt) hinter der Zeichnung
   for (const z of v.levels) if (z > 0.01) out.push(`<line x1="${(m - 6).toFixed(1)}" y1="${pz(z).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${pz(z).toFixed(1)}" stroke="#9aa39d" stroke-width="0.6" stroke-dasharray="6 3 1 3"/>`);
   // Nachbarn als Umriss hinter der Zeichnung (Straßenabwicklung)
-  for (const nb of v.neighbours ?? []) out.push(`<rect x="${px(nb.x0).toFixed(1)}" y="${pz(nb.h).toFixed(1)}" width="${((nb.x1 - nb.x0) * k).toFixed(1)}" height="${(nb.h * k).toFixed(1)}" fill="#eef1ee" stroke="#8d958f" stroke-width="0.8" stroke-dasharray="4 2"/>`);
+  for (const nb of v.neighbours ?? []) out.push(`<rect x="${px(nb.x0).toFixed(1)}" y="${pz(nb.h).toFixed(1)}" width="${((nb.x1 - nb.x0) * k).toFixed(1)}" height="${(nb.h * k).toFixed(1)}" fill="#eef1ee" stroke="#8f8f8f" stroke-width="0.8" stroke-dasharray="4 2"/>`);
   for (const p of v.prims) {
     const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(2)},${pz(z).toFixed(2)}`).join('L') + 'Z').join('');
     const sw = p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * k).toFixed(2) : '';

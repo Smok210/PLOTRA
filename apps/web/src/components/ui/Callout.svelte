@@ -80,6 +80,6 @@
     border-radius: var(--r-marke);
   }
   .dismiss:hover {
-    background: rgba(22, 51, 45, 0.06);
+    background: rgba(25, 25, 25, 0.06);
   }
 </style>
