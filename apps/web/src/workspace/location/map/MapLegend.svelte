@@ -214,7 +214,7 @@
   .fpic {
     width: 18px;
     height: 18px;
-    border-radius: 4px;
+    border-radius: 3px;
     display: grid;
     place-items: center;
     background: color-mix(in srgb, var(--c, var(--tinte-2)) 16%, #fff);

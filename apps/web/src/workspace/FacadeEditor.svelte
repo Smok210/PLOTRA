@@ -972,7 +972,7 @@
     padding: 14px 16px;
     background: var(--white, #fff);
     border: 0.5px solid var(--grey-200, #dedede);
-    border-radius: 12px;
+    border-radius: 3px;
     box-shadow: 0 8px 28px rgb(22 51 45 / 0.14);
     color: var(--grey-700, #191919);
     font-size: 13px;
@@ -983,7 +983,7 @@
   /* einfache Ansicht: schmale Spalte, die Szene bleibt groß */
   .fe.simple { width: 372px; min-width: 340px; gap: 12px; }
   .fe.simple > .in { flex: none; }
-  .modes, .who { flex: none; display: flex; border: 0.5px solid var(--grey-300, #c8c8c8); border-radius: 7px; overflow: hidden; }
+  .modes, .who { flex: none; display: flex; border: 0.5px solid var(--grey-300, #c8c8c8); border-radius: 3px; overflow: hidden; }
   .modes button, .who button { padding: 4px 9px; border: 0; border-left: 0.5px solid var(--grey-300, #c8c8c8); background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .modes button:first-child, .who button:first-child { border-left: 0; }
   .modes button.on, .who button.on { background: var(--blue-100, #eeeeee); font-weight: 600; }
@@ -1000,10 +1000,10 @@
   .tools .in { width: 180px; }
   .tools .in.for { width: 150px; }
   .chip.shared { border-color: var(--blue-300, #b8b8b8); }
-  .proposal { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 0.5px solid var(--blue-300, #b8b8b8); border-radius: 8px; background: var(--blue-100, #eeeeee); font-size: 12px; }
+  .proposal { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 0.5px solid var(--blue-300, #b8b8b8); border-radius: 3px; background: var(--blue-100, #eeeeee); font-size: 12px; }
   .proposal p { margin: 0; flex: 1 1 260px; line-height: 1.4; }
   .link.quiet { color: var(--grey-500, #606060); font-weight: 400; }
-  .chip { display: inline-flex; align-items: center; padding: 1px 2px 1px 8px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 999px; font-size: 11px; }
+  .chip { display: inline-flex; align-items: center; padding: 1px 2px 1px 8px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 2px; font-size: 11px; }
   .row label > span:first-child { font-size: 11px; color: var(--grey-500, #606060); }
   .in {
     height: 28px;
@@ -1011,7 +1011,7 @@
     width: 100%;
     padding: 0 6px;
     border: 0.5px solid var(--grey-300, #c8c8c8);
-    border-radius: 6px;
+    border-radius: 3px;
     background: var(--white, #fff);
     color: inherit;
     font: inherit;
@@ -1030,7 +1030,7 @@
     gap: 1px;
     padding: 6px 10px;
     border: 0.5px solid var(--grey-200, #dedede);
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--grey-50, #f8f8f8);
     color: inherit;
     font: inherit;
@@ -1040,11 +1040,11 @@
   .types b { font-weight: 600; font-size: 12px; }
   .types small, .formats small { font-size: 10.5px; color: var(--grey-500, #606060); }
   .formats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-500, #606060); }
-  .formats button { padding: 2px 7px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #191919); cursor: pointer; }
+  .formats button { padding: 2px 7px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 2px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #191919); cursor: pointer; }
   .formats button.on { background: var(--green-100, #eeeeee); border-color: var(--green-300, #b8b8b8); }
   .scopes, .order, .row, .tools, header, .formats { flex: none; }
   .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-500, #606060); }
-  .scopes button:not(.link) { padding: 2px 8px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 999px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #191919); cursor: pointer; }
+  .scopes button:not(.link) { padding: 2px 8px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 2px; background: none; font: inherit; font-size: 11px; color: var(--grey-700, #191919); cursor: pointer; }
   .scopes button.has { border-color: var(--blue-300, #b8b8b8); }
   .scopes button.has::after { content: ' •'; color: var(--blue-400, #191919); }
   .scopes button.on { background: var(--blue-100, #eeeeee); border-color: var(--blue-300, #b8b8b8); }
@@ -1058,7 +1058,7 @@
   .in.add { width: 170px; }
   .scopes button:disabled { opacity: 0.45; cursor: default; }
   .note { color: var(--grey-500, #606060); }
-  .canvas { flex: 3 1 300px; min-height: 240px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 8px; background: var(--grey-50, #f8f8f8); overflow: hidden; }
+  .canvas { flex: 3 1 300px; min-height: 240px; border: 0.5px solid var(--grey-200, #dedede); border-radius: 3px; background: var(--grey-50, #f8f8f8); overflow: hidden; }
   svg { display: block; touch-action: none; user-select: none; }
   .vl { font-size: 10.5px; fill: var(--grey-400, #8f8f8f); }
   .dim { font-size: 10px; fill: var(--grey-400, #8f8f8f); }
@@ -1083,7 +1083,7 @@
   .phead .link { white-space: nowrap; }
   .link { border: 0; background: none; color: var(--blue-400, #191919); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
   ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-  li { display: flex; align-items: center; border-radius: 6px; }
+  li { display: flex; align-items: center; border-radius: 3px; }
   li.on { background: var(--blue-100, #eeeeee); }
   .pick { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mini { border: 0; background: none; color: var(--grey-400, #8f8f8f); cursor: pointer; font-size: 13px; padding: 2px 5px; }

@@ -177,7 +177,7 @@
   .bar {
     width: 100%;
     min-height: 2px;
-    border-radius: 4px 4px 0 0;
+    border-radius: 3px 4px 0 0;
     background: var(--grey-300, #d4d4d4);
   }
   .col.design .bar {

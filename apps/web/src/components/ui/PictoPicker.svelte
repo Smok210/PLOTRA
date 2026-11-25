@@ -84,11 +84,12 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    min-height: 58px;
+    min-height: 56px;
     padding: 8px 2px 6px;
+    border: 1px solid var(--hairline);
     border-radius: var(--r-knopf-s);
-    background: transparent;
-    color: var(--tinte-2);
+    background: #fff;
+    color: var(--slate);
     transition:
       background-color 160ms var(--kurve),
       color 160ms var(--kurve),
@@ -107,11 +108,13 @@
     background: var(--hover);
     color: var(--tinte);
   }
+  /* gewählt wie im Mockup (.system-image-choice[aria-pressed]): Weiß mit doppelter Graphit-Kante */
   .tile.on,
   .tile.on:hover:not(:disabled) {
-    background: var(--v-50);
-    color: var(--v-500);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    background: #fff;
+    color: var(--ink);
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
   /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EEEEEE, 2 px innen,
      gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
@@ -128,7 +131,9 @@
   .rail .tile {
     min-height: 32px;
     padding: 6px 2px;
-    border-radius: var(--r-reiter);
+    border: 0;
+    background: transparent;
+    border-radius: var(--r-knopf-s);
   }
   .rail .tile:hover:not(:disabled) {
     background: transparent;
@@ -136,12 +141,12 @@
   }
   .rail .tile.on,
   .rail .tile.on:hover:not(:disabled) {
-    background: #fff;
-    color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--v-500);
+    background: var(--ink);
+    color: #fff;
+    box-shadow: none;
   }
   .tile:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   .tile:disabled {
@@ -150,9 +155,9 @@
   }
   /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
   .tl {
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.2;
-    font-weight: 500;
+    font-weight: 400;
     max-width: 100%;
     overflow: hidden;
     text-align: center;

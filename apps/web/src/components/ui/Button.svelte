@@ -66,7 +66,7 @@
     --btn-bg: #fff;
     --btn-fg: var(--tinte);
     --btn-border: var(--linie-knopf);
-    --btn-bg-hover: #fff;
+    --btn-bg-hover: var(--frost);
     --btn-border-hover: var(--fog);
     --btn-bg-active: var(--hover);
     display: inline-flex;
@@ -79,7 +79,7 @@
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font: 500 13.5px/1 var(--font-family-sans);
+    font: 500 13px/1 var(--font-family-sans);
     letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
@@ -138,7 +138,7 @@
     --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--g-800));
   }
   .small {
-    font-size: 12.5px;
+    font-size: 12px;
     padding: 0 12px;
     min-height: 32px;
     border-radius: var(--r-pill);

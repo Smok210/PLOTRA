@@ -164,7 +164,7 @@
     gap: 6px;
     width: 100%;
     padding: 4px;
-    border-radius: 6px;
+    border-radius: 3px;
     text-align: left;
     color: var(--ui-text);
   }

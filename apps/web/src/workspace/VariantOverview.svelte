@@ -194,7 +194,7 @@
     gap: 12px;
     padding: 14px;
     background: var(--white);
-    border-radius: 10px;
+    border-radius: 3px;
     box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(25, 25, 25, 0.16));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
@@ -229,7 +229,7 @@
   .card {
     position: relative;
     border: 1px solid var(--linie);
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--white);
   }
   .card.active {
@@ -251,7 +251,7 @@
   .open:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
-    border-radius: 8px;
+    border-radius: 3px;
   }
   .pic {
     display: block;
@@ -327,7 +327,7 @@
     gap: 10px;
     padding: 14px;
     background: rgba(255, 255, 255, 0.96);
-    border-radius: 8px;
+    border-radius: 3px;
     color: var(--tinte);
   }
   .confirm p {

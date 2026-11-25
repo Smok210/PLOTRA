@@ -944,7 +944,7 @@
     display: inline-block;
     padding: 0 6px;
     margin-left: 6px;
-    border-radius: 999px;
+    border-radius: 2px;
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-size: var(--ui-fs-1);

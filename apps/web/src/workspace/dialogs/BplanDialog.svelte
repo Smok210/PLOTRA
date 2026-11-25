@@ -896,7 +896,7 @@
     height: 28px;
     padding: 0 11px;
     border: 1px solid var(--linie-knopf);
-    border-radius: 14px;
+    border-radius: 3px;
     background: #fff;
     font-size: 12.5px;
     color: var(--tinte);

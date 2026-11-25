@@ -105,7 +105,7 @@
     flex: none;
     width: 22px;
     height: 22px;
-    border-radius: 5px;
+    border-radius: 3px;
     display: grid;
     place-items: center;
     /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */

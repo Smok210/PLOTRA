@@ -59,7 +59,7 @@
     align-items: center;
     justify-content: center;
     color: var(--tinte-2);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-knopf);
     transition:
       background-color 160ms var(--kurve),
       border-color 160ms var(--kurve),
@@ -76,16 +76,16 @@
     height: 28px;
   }
   .square {
-    width: 40px;
-    height: 40px;
-  }
-  .square.small {
     width: 32px;
     height: 32px;
   }
+  .square.small {
+    width: 28px;
+    height: 28px;
+  }
   .square.large {
-    width: 48px;
-    height: 48px;
+    width: 40px;
+    height: 40px;
   }
   .ib:hover:not(:disabled) {
     background: var(--hover);
@@ -93,7 +93,7 @@
   }
   .secondary {
     background: #fff;
-    border: 1px solid var(--linie-knopf);
+    border: 1px solid var(--fog);
   }
   .secondary:hover:not(:disabled) {
     background: #fff;
@@ -113,9 +113,8 @@
   }
   .ib.selected,
   .ib.selected:hover:not(:disabled) {
-    background: var(--v-50);
-    color: var(--v-500);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    background: var(--ink);
+    color: #fff;
   }
   .ib:focus-visible {
     outline: 2px solid var(--v-500);

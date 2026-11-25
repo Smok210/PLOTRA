@@ -244,7 +244,7 @@
     margin-left: 6px;
     padding: 1px 6px;
     border: 1px solid var(--linie, currentColor);
-    border-radius: 999px;
+    border-radius: 2px;
     font-size: 11px;
     color: var(--tinte-2);
     white-space: nowrap;

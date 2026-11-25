@@ -43,7 +43,7 @@
   .track {
     width: 28px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--kipp-aus);
     position: relative;
     transition: background-color 200ms var(--kurve);
@@ -55,14 +55,14 @@
     left: 2px;
     width: 12px;
     height: 12px;
-    border-radius: 50%;
+    border-radius: 1px;
     background: #fff;
     transition: transform 220ms var(--kurve);
   }
   .lg .track {
     width: 34px;
     height: 20px;
-    border-radius: 10px;
+    border-radius: 3px;
   }
   .lg .knob {
     width: 16px;

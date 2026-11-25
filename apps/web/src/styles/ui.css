@@ -1,4 +1,7 @@
-/* Weiche Fassung 25.11.2026 abends: warmes Off-White, Radien 10/14/16, Knöpfe als Pill, sehr weicher Schatten (Vorlage: Lovable-Editor).
+/* Formsprache Stufe 3 (25.11.2026, nach Live-Mockup plotraredesign.lovable.app): eckig und architektonisch.
+   Flächen (Panels, Karten, Leisten, Kacheln, Fenster) Radius 0; Bedienelemente (Knöpfe, Felder, Segmente, Chips) 3 px;
+   rund nur, wo die Form Bedeutung hat (Avatar, Reglergriff, Grenzpunkt). Struktur in Nebel #b8b8b8, Zeilen in #e6e6e6.
+   Keine Schatten außer echten Overlays. Kühles Grau/Weiß, schwarz-weiß.
    Semantische UI-Ebene über den Primär-Tokens (tokens.css). Redesign 25.11.2026 (Lovable „plotraredesign“, Fassung „farblos“):
    Weiß, Grau und Graphit. Keine Farbflächen für Knöpfe, Reiter, Regler oder Hervorhebungen – Graphit heißt „hier handeln“
    (Hauptknopf mit weißer Schrift, höchstens einer je Ansicht), gewählte Optionen sind Graphit-Kante auf Papier.
@@ -8,14 +11,14 @@
    Form-Entscheidungen und Schrift: plotra.css. */
 :root {
   /* ---- Palette Redesign (Namen wie im Lovable-Stand) ---- */
-  --paper: #fcfbf8;
-  --canvas: #f7f6f3;
-  --frost: #efeeea;
-  --fog: #b9b6b0;
-  --hairline: #e6e4df;
-  --ink: #1c1c1c;
-  --ink-60: #6b6a66;
-  --slate: #3a3936;
+  --paper: #fcfcfc;
+  --canvas: #f8f8f8;
+  --frost: #eeeeee;
+  --fog: #b8b8b8;
+  --hairline: #dedede;
+  --ink: #191919;
+  --ink-60: #606060;
+  --slate: #383838;
 
   /* dunkle Flächen (früher Bühnengrün): Tooltip, Marke, dunkle Blätter */
   --g-900: var(--ink);
@@ -35,7 +38,7 @@
   --v-300: var(--fog); /* Marke auf Dunkel, Zielmarken */
   --v-200: var(--hairline);
   --v-100: var(--frost);
-  --v-50: #f4f3ef; /* Grund des Gewählten */
+  --v-50: #f4f4f4; /* Grund des Gewählten */
 
   /* Hauptknopf: Graphit mit weißer Schrift */
   --aktion: var(--ink);
@@ -52,34 +55,34 @@
   --map-wood: #dedede;
 
   /* Salbei, Tinte, Linien, Flächen */
-  --salbei: #efeeea; /* Prüfhinweis, Kürzel */
-  --salbei-2: #f4f3ef; /* Kasten „Erkannt“, Hover in Listen */
-  --tinte: #1c1c1c;
-  --tinte-2: #6b6a66; /* Feldnamen, Sätze, Einheiten */
-  --linie: #e7e5e0;
-  --linie-2: #eeece8; /* Wertzeilen, Tabellenzeilen */
-  --linie-knopf: #d6d3cd; /* Kante Zweitknopf, Feld-Hover */
+  --salbei: #eeeeee; /* Prüfhinweis, Kürzel */
+  --salbei-2: #f4f4f4; /* Kasten „Erkannt“, Hover in Listen */
+  --tinte: #191919;
+  --tinte-2: #606060; /* Feldnamen, Sätze, Einheiten */
+  --linie: #d6d6d6;
+  --linie-2: #e6e6e6; /* Wertzeilen, Tabellenzeilen */
+  --linie-knopf: #b8b8b8; /* Kante Zweitknopf, Feld-Hover */
   --panel: var(--paper);
-  --flaeche: #f7f6f3; /* Arbeitsfläche */
-  --flaeche-plan: #f9f8f5;
-  --segment: #efeeea; /* Segmentschiene, deaktiviert */
-  --kipp-aus: #d6d3cd;
-  --hover: #f1efeb;
+  --flaeche: #f8f8f8; /* Arbeitsfläche */
+  --flaeche-plan: #fcfcfc;
+  --segment: #eeeeee; /* Segmentschiene, deaktiviert */
+  --kipp-aus: #d6d6d6;
+  --hover: #eeeeee;
 
   /* Bewegung, Tiefe */
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
-  --schatten-schwebe: 0 8px 24px -12px rgba(28, 28, 28, 0.14);
-  --schatten-feld: 0 12px 32px -16px rgba(28, 28, 28, 0.16);
+  --schatten-schwebe: none;
+  --schatten-feld: 0 12px 32px -18px rgba(0, 0, 0, 0.18); /* nur echte Overlays (Menüs, Dialoge) */
 
   /* Radien wachsen mit der Größe */
   --r-balken: 2px;
-  --r-marke: 6px;
-  --r-reiter: 999px;
-  --r-knopf-s: 10px;
-  --r-knopf: 10px;
-  --r-kasten: 12px;
-  --r-panel: 14px;
-  --r-fenster: 16px;
+  --r-marke: 3px;
+  --r-reiter: 0;
+  --r-knopf-s: 3px;
+  --r-knopf: 3px;
+  --r-kasten: 0;
+  --r-panel: 0;
+  --r-fenster: 0;
 
   /* Typo-Stufen der App-Oberfläche */
   --fs-wert: 12.5px;
@@ -98,7 +101,7 @@
   /* Text: drei Stufen */
   --ui-text: var(--tinte);
   --ui-text-2: var(--tinte-2);
-  --ui-text-3: #75736e; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
+  --ui-text-3: #707070; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
 
   /* gewählt / handeln: Violett */
   --ui-accent: var(--v-500);
@@ -119,13 +122,13 @@
   --ui-ok: var(--g-600);
 
   /* Form */
-  --ui-r-sm: 10px;
-  --ui-r: 10px;
-  --ui-r-lg: 14px;
+  --ui-r-sm: 3px;
+  --ui-r: 3px;
+  --ui-r-lg: 0;
   /* Haarlinie als Ring (kein Layoutsprung) + Schwebeschatten */
-  --ui-float-shadow: 0 0 0 1px rgba(28, 28, 28, 0.07), 0 8px 24px -12px rgba(28, 28, 28, 0.14);
-  /* Knöpfe und Chips: voll gerundet (Lovable-Editor-Duktus, 25.11.2026) */
-  --r-pill: 999px;
+  --ui-float-shadow: 0 0 0 1px var(--fog);
+  /* früher Pill – jetzt Radius der Bedienelemente */
+  --r-pill: 3px;
   --ui-ease: var(--kurve);
   --ui-fast: 160ms;
 
@@ -139,23 +142,23 @@
   /* Arbeitsbereich */
   --ws-gap: 12px;
   /* Abstand der Szenenkarte zum Fensterrand */
-  --ws-inset: 8px;
-  --ws-panel-w: 300px;
+  --ws-inset: 0px;
+  --ws-panel-w: 288px;
 }
 
-/* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, Radius 10, Haarlinie + Schwebeschatten */
+/* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, eckig, Nebel-Kante */
 .hk-float {
   background: var(--ui-surface);
   border-radius: var(--r-panel);
   box-shadow: var(--ui-float-shadow);
 }
 
-/* Überschrift einer Gruppe in Panels: 13px 600 Tinte, nie klein-grau-versal */
+/* Überschrift einer Gruppe in Panels (Lovable `.project-small-label`): klein, Grau, nie versal – die Werte tragen */
 .hk-group-title {
-  font-size: var(--ui-fs-2);
-  font-weight: 600;
-  color: var(--ui-text);
-  letter-spacing: -0.005em;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-60);
+  letter-spacing: 0;
 }
 
 /* Werte: Geist Mono Variable 500 mit Tabellenziffern (Schrift in plotra.css) */

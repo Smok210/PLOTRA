@@ -73,9 +73,9 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    font: 500 12.5px/1.25 var(--font-family-sans);
+    font: 400 12px/1.25 var(--font-family-sans);
     color: var(--tinte-2);
-    border-radius: 8px;
+    border-radius: 2px;
     padding: 5px 8px;
     white-space: nowrap;
     transition:
@@ -92,13 +92,13 @@
   }
   .seg .active,
   .seg .active:hover {
-    background: #fff;
-    color: var(--tinte);
-    font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
+    background: var(--ink);
+    color: #fff;
+    font-weight: 500;
+    box-shadow: none;
   }
   .segment:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   .pills .segment {

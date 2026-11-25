@@ -2223,7 +2223,7 @@
     display: inline-block;
     padding: 2px 10px;
     border: 1px solid var(--grey-300);
-    border-radius: 999px;
+    border-radius: 2px;
     font-size: 13px;
     font-weight: 500;
     color: var(--tinte-2);
@@ -2232,7 +2232,7 @@
   }
   .s-bar {
     height: 10px;
-    border-radius: 5px;
+    border-radius: 3px;
     background: var(--segment);
     overflow: hidden;
   }
@@ -2240,7 +2240,7 @@
     display: block;
     height: 100%;
     background: var(--tinte);
-    border-radius: 5px;
+    border-radius: 3px;
   }
   .num {
     font-family: var(--font-family-mono);
@@ -2327,7 +2327,7 @@
   .dn-track {
     position: relative;
     height: 14px;
-    border-radius: 7px;
+    border-radius: 3px;
     background: var(--segment);
   }
   .dn-band {
@@ -2505,7 +2505,7 @@
   .s1-area .s-bar {
     grid-column: 1 / -1;
     height: 12px;
-    border-radius: 6px;
+    border-radius: 3px;
   }
   .s1-area.prov .s1-an,
   .s1-area.prov .s1-as {
@@ -2569,7 +2569,7 @@
   .s1-excl {
     padding: 20px 24px;
     border: 1px solid var(--grey-300);
-    border-radius: 10px;
+    border-radius: 3px;
   }
   .s1-excl.has {
     border-color: var(--ui-danger);
@@ -2617,7 +2617,7 @@
     align-items: center;
     justify-content: center;
     border: 1px solid var(--linie);
-    border-radius: 8px;
+    border-radius: 3px;
     overflow: hidden;
     background: var(--grey-50);
   }

@@ -481,7 +481,7 @@
   .t-custom {
     padding: 1px 7px;
     border: 1px solid var(--linie-knopf);
-    border-radius: 999px;
+    border-radius: 2px;
     font-size: 11px;
     color: var(--tinte-2);
   }
@@ -742,7 +742,7 @@
     flex: none;
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: 999px;
+    border-radius: 2px;
     overflow: hidden;
     background: #fff;
   }

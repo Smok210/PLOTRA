@@ -67,7 +67,7 @@
   }
   .title {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: -0.005em;
     white-space: nowrap;
     transition: color 160ms var(--kurve);
