@@ -87,3 +87,35 @@ for (const [path, token] of flat) {
 const header = '/* AUTOGENERIERT aus tokens.json – nicht von Hand bearbeiten (npm run gen:tokens) */\n';
 writeFileSync(out, `${header}:root {\n${lines.join('\n')}\n}\n`);
 console.log(`tokens.css: ${lines.length} Custom Properties`);
+
+// Markenpalette zusätzlich als TypeScript für Szene (three.js), Karte (Mapbox) und SVG-Export: eine Quelle, zwei Ausgaben.
+const brand = tokens.color?.brand ?? {};
+const keys = Object.keys(brand).filter((k) => !k.startsWith('$'));
+const tsOut = join(here, '../src/lib/palette.gen.ts');
+const ts = [
+  '// AUTOGENERIERT aus src/styles/tokens.json (color.brand) – nicht von Hand bearbeiten (npm run gen:tokens)',
+  '// Die einzigen Farbwerte der App. CSS nutzt die gleichnamigen Custom Properties (z. B. --frost-50).',
+  'const HEX = {',
+  ...keys.map((k) => `  ${k}: '${brand[k].$value}',`),
+  '} as const;',
+  'export type PalKey = keyof typeof HEX;',
+  'export const PAL: Readonly<Record<PalKey, string>> = HEX;',
+  '/** Zahlenform für three.js */',
+  'export const PALN: Readonly<Record<PalKey, number>> = {',
+  ...keys.map((k) => `  ${k}: 0x${brand[k].$value.slice(1).toLowerCase()},`),
+  '};',
+  '/** Palettenfarbe mit Deckkraft als rgba()-Zeichenkette (Canvas, Mapbox, SVG) */',
+  'export function palA(key: PalKey, alpha: number): string {',
+  '  const h = PAL[key];',
+  '  const n = parseInt(h.slice(1), 16);',
+  '  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;',
+  '}',
+  '/** Palettenfarbe als [r, g, b] (0–255) */',
+  'export function palRgb(key: PalKey): [number, number, number] {',
+  '  const n = parseInt(PAL[key].slice(1), 16);',
+  '  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];',
+  '}',
+  ''
+].join('\n');
+writeFileSync(tsOut, ts);
+console.log(`palette.gen.ts: ${keys.length} Farben`);
