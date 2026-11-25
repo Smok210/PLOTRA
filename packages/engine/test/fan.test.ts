@@ -111,10 +111,19 @@ describe('Kreuzteilung (Dok. 69 §15)', () => {
     const g = f.units.map((u) => u.grossArea);
     expect((Math.max(...g) - Math.min(...g)) / (g.reduce((s, x) => s + x, 0) / 4)).toBeLessThan(0.1);
   });
-  it('große Achtecke (Ø 30 m): Ring um ein Treppenhaus (Dok. 69 §23), vier Wohnungen wären über 115 m² groß', () => {
-    const f = fanDivision(oct(15), mix);
+  it('große Achtecke (Ø 28,6 m): Ring um ein Treppenhaus (Dok. 69 §23), vier Wohnungen wären über 115 m² groß', () => {
+    const f = fanDivision(oct(14.3), mix);
     expect(f?.layout).toBe('ring');
     expect(f!.units.length).toBeGreaterThanOrEqual(5);
     expect(f!.hall?.stair.length).toBe(1);
+  });
+  it('Treppenhaus gedeckelt (Nutzer 25.11.2026): größere Achtecke und Sechsecke bekommen keinen Ring', () => {
+    const hex = (A: number) => { const a = Math.sqrt(A / (3 * Math.sqrt(3) / 2)); return Array.from({ length: 6 }, (_, i) => ({ x: a * Math.cos((Math.PI / 3) * i), y: a * Math.sin((Math.PI / 3) * i) })); };
+    for (const P of [oct(15), hex(906), hex(1300)]) expect(fanDivision(P, mix)?.layout).not.toBe('ring');
+    for (const P of [hex(560), hex(600)]) {
+      const f = fanDivision(P, mix);
+      expect(f?.layout).toBe('ring');
+      expect(polygonArea(f!.core)).toBeLessThanOrEqual(110);
+    }
   });
 });

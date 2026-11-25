@@ -66,6 +66,12 @@ const RING_SPREAD_W = 1;
 /** Wertung: Teilung ohne Wohnung, die den Aufzug aufnehmen kann */
 const NO_LIFT_COST = 2;
 const NET_MAX = 115;
+/**
+ * Deckel des Treppenhauses (Nutzer 25.11.2026: „Treppenräume viel zu groß“, „Treppenhaus deckeln“): größte lichte Weite (doppelter
+ * Innenkreis) und größte Fläche. Größere Umrisse bekommen keinen Ring, sie werden anders geteilt (Fächer, Zerlegung).
+ */
+export const RING_HALL_MAX_W = 11;
+export const RING_HALL_MAX_A = 110;
 
 type Mix = { name: string; percentage: number }[];
 
@@ -158,6 +164,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   }
   if (!inset || !voidIn) return null;
   const I = inset.polygon;
+  if (polygonArea(I) > RING_HALL_MAX_A || insetPolygon(I, RING_HALL_MAX_W / 2)) return null;
   const src = inset.edgeSource;
   const K = voidIn.polygon;
   const ringArea = polygonArea(P) - polygonArea(I);
