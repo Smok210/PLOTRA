@@ -447,7 +447,7 @@
     transition: border-color 0.2s;
   }
   .context-box.far {
-    border-color: color-mix(in srgb, var(--sunrise-100) 70%, transparent);
+    border-color: color-mix(in srgb, var(--graphite-100) 70%, transparent);
   }
   .dimension-label {
     position: absolute;
@@ -552,8 +552,8 @@
     width: 1rem;
     height: 1rem;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--sunrise-100) 25%, transparent);
-    border: 1.5px solid var(--green-400);
+    background: var(--parcel-10);
+    border: 1.5px solid var(--parcel-100);
   }
   .site-bar .muted {
     color: var(--grey-500);

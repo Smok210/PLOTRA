@@ -20,7 +20,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#F5F8F8"
+        "background-color": "#F1F5F2"
       }
     },
     {
@@ -59,8 +59,8 @@
             "pitch",
             "agriculture"
           ],
-          "#D5DEDB",
-          "#BFCDC9"
+          "#E4EBE6",
+          "#C8D7CC"
         ]
       }
     },
@@ -82,7 +82,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#F3F6F5"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -103,7 +103,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#EAEEED"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -128,7 +128,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#F3F6F5"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -137,7 +137,7 @@
       "source": "composite",
       "source-layer": "landuse_overlay",
       "paint": {
-        "fill-color": "#D5DEDB",
+        "fill-color": "#C8D7CC",
         "fill-opacity": 0.5
       }
     },

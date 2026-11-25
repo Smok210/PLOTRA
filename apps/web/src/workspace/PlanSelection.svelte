@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PAL, palA } from '../lib/palette.gen';
+  import { PAL } from '../lib/palette.gen';
   // Auswahlrahmen im Grundrissblatt wie auf plotra.ai (`.gr-wahl`, `.s-griff`, Website-Sprache 18.11.2026):
   // violette Kante 1,5 px, 10 % Violett innen, weiße Ringgriffe mit violettem Ring an den Ecken und eine Wertmarke
   // (Violett, weiße Schrift, Radius 4) an der Oberkante links. Name in Geist, Zahl in Geist Mono Variable.
@@ -42,7 +42,9 @@
 </script>
 
 <g class="plan-sel" pointer-events="none">
-  <path d={path} fill={palA('graphite100', 0.1)} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.5" vector-effect="non-scaling-stroke" />
+  <!-- Auswahl: Graphite-Kontur mit 2 px weißem Halo (Stufe 5) -->
+  <path d={path} fill="none" stroke={PAL.white} stroke-width="4.5" vector-effect="non-scaling-stroke" />
+  <path d={path} fill={PAL.graphite10} fill-opacity="0.55" fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="2" vector-effect="non-scaling-stroke" />
   {#each corners as [x, y], i (i)}
     <circle class="griff" cx={x} cy={y} r={5 * px} fill={PAL.white} stroke={PAL.graphite100} stroke-width="2" vector-effect="non-scaling-stroke" />
   {/each}

@@ -28,7 +28,7 @@ export function staticPlotUrl(
   const round = (r: number[][]) => r.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
   const feature = {
     type: 'Feature',
-    properties: { stroke: PAL.sunrise100, 'stroke-width': 1.5, 'stroke-opacity': 1, fill: PAL.sunrise100, 'fill-opacity': 0.1 },
+    properties: { stroke: PAL.parcel100, 'stroke-width': 1.5, 'stroke-opacity': 1, fill: PAL.parcel100, 'fill-opacity': 0.1 },
     geometry: { type: 'MultiPolygon', coordinates: rings.map((r) => [round(r)]) }
   };
   const overlay = `geojson(${encodeURIComponent(JSON.stringify(feature))})`;

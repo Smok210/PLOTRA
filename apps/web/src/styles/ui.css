@@ -45,18 +45,20 @@
   --auf-aktion: var(--white);
 
   /* Grundstück: Grenze und blasse Fläche */
-  --grundstueck: var(--sunrise-100);
-  --grundstueck-flaeche: var(--sunrise-10);
+  --grundstueck: var(--parcel-100);
+  --grundstueck-flaeche: var(--parcel-10);
   --frost-soft: var(--fog-50);
-  --map-settlement: var(--frost-25);
+  /* Karte (Stufe 5): eine grünliche Abstufung + Blau für Wasser */
+  --map-settlement: var(--map-green-25);
   --map-water: var(--french-gray-100);
-  --map-wood: var(--fog-75);
+  --map-wood: var(--map-green);
 
-  /* Sunrise-Rollen (nur Grundstück, Auswahl, Fokus, Hinweis) */
-  --auswahl: var(--sunrise-100);
-  --fokus: var(--sunrise-100);
+  /* Stufe 5 (Nutzer 25.11.): Grundstück Lavendel, Wohnungen Orange; Auswahl und Fokus Graphite */
+  --auswahl: var(--graphite-100);
+  --auswahl-flaeche: var(--graphite-10);
+  --fokus: var(--graphite-100);
   --hinweis-flaeche: var(--sunrise-10);
-  --hinweis-kante: var(--sunrise-100);
+  --hinweis-kante: var(--graphite-100);
   /* Verläufe – nur Login, Laden, große Leerzustände */
   --horizon: radial-gradient(120% 70% at 50% 120%, var(--sunrise-100) 0%, var(--sunrise-25) 38%, transparent 72%), var(--frost-10);
   --glow: radial-gradient(90% 75% at 100% 110%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 45%, var(--graphite-100)) 32%, var(--graphite-100) 70%), var(--graphite-100);
@@ -118,13 +120,14 @@
   --ui-accent-line: var(--v-300);
 
   /* Auswahl in der Szene */
-  --ui-select: var(--sunrise-100);
+  --ui-select: var(--graphite-100);
+  --ui-select-soft: var(--graphite-10);
 
   /* Signale: Sunrise für Symbol und Fläche, Text Graphite */
-  --ui-warn: var(--sunrise-100);
+  --ui-warn: var(--graphite-100); /* Symbol Graphite auf Sunrise-10-%-Fläche */
   --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Sunrise nur für Symbol, Balken, Ring */
   --ui-warn-soft: var(--sunrise-10);
-  --ui-danger: var(--sunrise-100);
+  --ui-danger: var(--graphite-100);
   --ui-danger-soft: var(--sunrise-10);
   --ui-ok: var(--g-600);
 

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { unitTypeColor } from '../../lib/scene/SceneView';
   import { persisted as persistedStore } from '../../lib/stores/ui';
   /** Grafik oder Tabelle – geteilt mit StepPanel, das danach den Hauptknopf der Ansicht wählt. */
   export const statisticsView = persistedStore<'charts' | 'table'>('statisticsView', 'charts');
@@ -70,7 +71,8 @@
   const chain = $derived(chainBars(report));
   const houses = $derived(buildingBars(report, 8));
   // eine Farbe für „Ist“: die Abstufung nach Wohnungsgröße trägt hier keine Information
-  const mixRowsChart = $derived(mixBars(report, () => 'var(--ui-accent)'));
+  // Stufe 5: Wohnungsmix in den Wohnungsfarben (Lavendel), wie Plan und Legende
+  const mixRowsChart = $derived(mixBars(report, (ty) => unitTypeColor(ty, ws.unitAreaSpans.map((a) => a.name))));
   const parking = $derived(parkingDemand(report));
   const farMax = $derived(niceMax(Math.max(R.floorAreaRatio ?? 0, report.targets?.far ?? 0, 0.1) * 1.1));
   const scrMax = $derived(Math.min(1, niceMax(Math.max(R.siteCoverageRatio ?? 0, report.targets?.scrMax ?? 0, 0.1) * 1.1)));

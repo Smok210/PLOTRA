@@ -1933,7 +1933,7 @@
           <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
         {/each}
         {#if hasNoFit}
-          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill={PAL.sunrise100} fill-opacity="0.12" stroke={PAL.sunrise100} stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
+          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
         {/if}
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
@@ -1987,7 +1987,7 @@
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if u.fit && !u.fit.ok}
-                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.sunrise100} fill-opacity="0.12" stroke={PAL.sunrise100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
                 {/each}
                 {#if h.det.length}
@@ -2015,7 +2015,9 @@
         {#each envBands as eb, i (i)}
           {@const [x0, y0] = rot(eb.a.x, eb.a.y)}
           {@const [x1, y1] = rot(eb.b.x, eb.b.y)}
-          <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="0.9" stroke-linecap="round"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
+          <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
+          <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={PAL.graphite100} stroke-width="1.5" stroke-linecap="butt" pointer-events="none" />
+          <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="1" stroke-linecap="butt"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
         {/each}
         <path d={rp(fp.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
@@ -2023,12 +2025,12 @@
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.white} stroke="none" />
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke="none" />
             {#if u.fit && !u.fit.ok}
-              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.sunrise100} fill-opacity="0.12" stroke="none" pointer-events="none" />
-              <path d={rp(u.rings)} fill="none" stroke={PAL.sunrise100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.graphite100} fill-opacity="0.08" stroke="none" pointer-events="none" />
+              <path d={rp(u.rings)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
-                <path d={d(rm.ring)} fill={roomFill(rm.kind)} stroke={rm.ok ? PAL.graphite75 : PAL.sunrise100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
+                <path d={d(rm.ring)} fill={roomFill(rm.kind)} stroke={rm.ok ? PAL.graphite75 : PAL.graphite100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}

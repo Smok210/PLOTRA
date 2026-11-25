@@ -41,7 +41,7 @@
     return v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y];
   };
   const gd = (r: P[]) => r.map((p, i) => { const [X, Y] = gp(p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
-  const GFILL: Record<string, string> = { foyer: PAL.sunrise25, bmz: PAL.sunrise50, muell: PAL.fog25, fahrrad: PAL.frost50, neben: PAL.frost50, ausgang: PAL.fog50 };
+  const GFILL: Record<string, string> = { foyer: PAL.frenchgray50, bmz: PAL.frenchgray75, muell: PAL.fog25, fahrrad: PAL.frost50, neben: PAL.frost50, ausgang: PAL.fog50 };
   const GLABEL: Record<string, string> = { foyer: 'Foyer', bmz: 'Fire alarm control room', muell: 'Waste room', fahrrad: 'Bicycle room', neben: 'Ancillary room', ausgang: 'Stairwell exit' };
   const gKinds = $derived(ground ? [...new Set(ground.rooms.map((r) => r.kind))] : []);
 </script>
@@ -124,7 +124,7 @@
             {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
             {#each ground.doors as dr, i (i)}
               {@const a = gp(dr.a)}{@const b = gp(dr.b)}
-              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={dr.kind === 'feuerwehr' ? PAL.sunrise100 : dr.kind === 'treppe' ? PAL.graphite100 : PAL.white} stroke-width={dr.kind === 'feuerwehr' || dr.kind === 'treppe' ? 3 : 2.4} vector-effect="non-scaling-stroke" />
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={dr.kind === 'feuerwehr' ? PAL.graphite100 : dr.kind === 'treppe' ? PAL.graphite100 : PAL.white} stroke-width={dr.kind === 'feuerwehr' || dr.kind === 'treppe' ? 3 : 2.4} vector-effect="non-scaling-stroke" />
             {/each}
           </svg>
           <div class="glg">
@@ -331,7 +331,7 @@
     border-top: 3px solid;
   }
   .glg i.fw {
-    border-top-color: var(--sunrise-100);
+    border-top-color: var(--graphite-100);
   }
   .glg i.tr {
     border-top-color: var(--graphite-100);

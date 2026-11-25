@@ -7,9 +7,9 @@
   --tooltip-bg: var(--g-900);
 
   /* Fokus: 2 px Graphit mit 2 px Abstand */
-  --focus-ring-color: var(--sunrise-100);
-  --focus-ring-halo: 0 0 0 3px var(--sunrise-25);
-  --shadow-focus-halo: 0 0 0 3px var(--sunrise-25);
+  --focus-ring-color: var(--graphite-100);
+  --focus-ring-halo: 0 0 0 3px var(--graphite-25);
+  --shadow-focus-halo: 0 0 0 3px var(--graphite-25);
 
   /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
   --shadow-tint: var(--graphite-100);

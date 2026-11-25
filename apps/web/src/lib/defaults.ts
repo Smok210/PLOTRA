@@ -71,15 +71,44 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
   }
 ];
 
-/** Farben für Gebäudefunktionen: Stufen von Frost, Fog, French Gray und Graphite (Markenpalette, Stufe 4). */
-export const FUNCTION_SWATCHES = [
-  PAL.white, PAL.frost25, PAL.frost50, PAL.frost75, PAL.frost100, PAL.fog10, PAL.fog25, PAL.fog50, PAL.fog75, PAL.fog100, PAL.mist, PAL.frenchgray10,
-  PAL.frenchgray25, PAL.frenchgray50, PAL.frenchgray75, PAL.frenchgray100, PAL.steel, PAL.graphite10, PAL.graphite25, PAL.graphite50, PAL.frost10, PAL.fog25, PAL.white
-];
+/** Nutzungsarten (Stufe 5): Wohnen Lavendel (= 3-Zi.), Büro Indigo, Handel Kupfer, Gemeinbedarf Grün, Sonderbau Moon Mist, Garage Ash. */
+export const USE_COLORS = {
+  residential: PAL.useResidential,
+  office: PAL.useOffice,
+  retail: PAL.useRetail,
+  civic: PAL.useCivic,
+  special: PAL.useSpecial,
+  technical: PAL.useTechnical
+} as const;
+
+/** Auswahl im Projektdialog: die sechs Nutzungsfarben */
+export const FUNCTION_SWATCHES = Object.values(USE_COLORS);
 
 export const DEFAULT_BUILDING_FUNCTIONS = [
-  // Designsystem D: Gebäude neutral – Wohnen weiß, Gewerbe Flieder-hell, Sonstiges hellgrau
-  { id: 'apartments', name: 'Apartments', color: PAL.white },
-  { id: 'commercial', name: 'Commercial', color: PAL.frenchgray50 },
-  { id: 'other', name: 'Other', color: PAL.fog25 }
+  { id: 'apartments', name: 'Apartments', color: USE_COLORS.residential },
+  { id: 'commercial', name: 'Commercial', color: USE_COLORS.retail },
+  { id: 'other', name: 'Other', color: USE_COLORS.technical }
 ];
+
+const USE_SET = new Set<string>(FUNCTION_SWATCHES.map((c) => c.toUpperCase()));
+const USE_BY_HINT: [RegExp, string][] = [
+  [/apart|wohn|resid|living/i, USE_COLORS.residential],
+  [/office|büro|buero|dienst|service/i, USE_COLORS.office],
+  [/commerc|retail|gewerbe|handel|shop|laden|gastro/i, USE_COLORS.retail],
+  [/civic|social|sozial|kita|schule|school|gemein|public|öffentl/i, USE_COLORS.civic],
+  [/hotel|sonder|special|kultur|culture/i, USE_COLORS.special],
+  [/garage|park|technik|tech|other|sonstig|neben/i, USE_COLORS.technical]
+];
+
+/**
+ * Gespeicherte Nutzungsfarben aus älteren Farbständen (Weiß, Frost, French Gray …) auf die Nutzungsfarben abbilden.
+ * Bereits gewählte Nutzungsfarben bleiben; sonst nach Kennung/Name, zuletzt der Reihe nach.
+ */
+export function normalizeFunctionColors<T extends { id: string; name: string; color: string }>(list: T[]): T[] {
+  const pool = FUNCTION_SWATCHES;
+  return list.map((f, i) => {
+    if (f.color && USE_SET.has(f.color.toUpperCase())) return f;
+    const hint = USE_BY_HINT.find(([re]) => re.test(f.id) || re.test(f.name));
+    return { ...f, color: hint ? hint[1] : pool[i % pool.length] };
+  });
+}

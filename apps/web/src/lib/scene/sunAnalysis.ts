@@ -11,8 +11,8 @@ import { PAL, PALN } from '../palette.gen';
 export type { AnalysisResult, Sample, SunHoursParams };
 export type Prism = SunPrism & { scenario: boolean };
 
-// Designsystem D: eine Abstufung von Dunkelgrün über Grünblau zu Salbei für beide Analysen (wenig Licht dunkel, viel Licht hell)
-export const SUN_PALETTE = [PAL.graphite100, PAL.graphite75, PAL.fog100, PAL.frost50];
+// Stufe 5, Sonnenlicht (Vase): Taupe für wenig, Licht-Gelb für viel Sonne – für Sonnenstunden und Himmelsanteil
+export const SUN_PALETTE = [PAL.sun1, PAL.sun2, PAL.sun3, PAL.sun4, PAL.sun5];
 export const VSC_PALETTE = SUN_PALETTE;
 
 export function runAnalysis(

@@ -55,13 +55,13 @@
   .clr .zone.hint {
     fill: var(--graphite-100);
     fill-opacity: 0.06;
-    stroke: var(--ui-warn, var(--sunrise-100));
+    stroke: var(--ui-warn, var(--graphite-100));
     stroke-dasharray: 5 3;
   }
   .clr .zone.error {
-    fill: var(--sunrise-100);
+    fill: var(--graphite-100);
     fill-opacity: 0.12;
-    stroke: var(--sunrise-100);
+    stroke: var(--graphite-100);
     stroke-width: 1.6;
   }
   .clr .rec {
@@ -81,9 +81,9 @@
     fill: var(--graphite-100);
   }
   .clr text.error {
-    fill: var(--sunrise-100);
+    fill: var(--graphite-100);
   }
   .clr text.hint {
-    fill: var(--ui-warn, var(--sunrise-100));
+    fill: var(--ui-warn, var(--graphite-100));
   }
 </style>

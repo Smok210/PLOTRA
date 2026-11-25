@@ -148,20 +148,20 @@ export function roman(n: number): string {
 }
 
 export const PLAN_COLORS = {
-  // Stufe 4 (Markenpalette): Land Frost 25 %, Umgebung Fog 25 %, Straßen weiß, Grün Fog 50 %, Bäume Fog,
-  // geplante Gebäude weiß mit Graphite-Kontur, Grundstück Sunrise
-  paper: PAL.frost25,
+  // Stufe 5: Land Weave-Grün 25 %, Straßen weiß, Grün Weave-Grün, Bäume Weave-Grün mit Fog-Kontur,
+  // alle Gebäude weiß (geplant Graphite-Kontur), Grundstück Sunrise
+  paper: PAL.mapGreen25,
   context: PAL.white,
   contextLine: PAL.fog75,
   road: PAL.white,
-  park: PAL.fog50,
-  parking: PAL.fog25,
+  park: PAL.mapGreen50,
+  parking: PAL.mapGreen50,
   parkingLine: PAL.graphite75,
-  zone: PAL.graphite75,
+  zone: PAL.parcel100,
   building: PAL.white,
   buildingLine: PAL.graphite100,
-  site: PAL.sunrise100,
-  tree: PAL.fog100,
+  site: PAL.parcel100,
+  tree: PAL.mapGreen,
   ink: PAL.graphite100,
   ink2: PAL.graphite75
 } as const;
@@ -230,7 +230,7 @@ export interface SitePlanSvgOptions {
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, conflict: PAL.sunrise100, street: PAL.sunrise100 } as const;
+export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, conflict: PAL.graphite100, street: PAL.graphite75 } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,

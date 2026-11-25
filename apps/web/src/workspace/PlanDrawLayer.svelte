@@ -98,9 +98,9 @@
     fill-opacity: 0.55;
   }
   .piece.bad {
-    fill: var(--sunrise-100);
+    fill: var(--graphite-100);
     fill-opacity: 0.3;
-    stroke: var(--sunrise-100);
+    stroke: var(--graphite-100);
   }
   .line {
     stroke: var(--ui-select);
@@ -142,7 +142,7 @@
   }
   .axis.bad,
   .axis-end.bad {
-    stroke: var(--sunrise-100);
+    stroke: var(--graphite-100);
   }
   .grip {
     fill: var(--white);

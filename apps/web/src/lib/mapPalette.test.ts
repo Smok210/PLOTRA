@@ -16,12 +16,12 @@ describe('MAP_PALETTE', () => {
     expect(paint('landuse-area', 'fill-color')).toBe(MAP_PALETTE.area);
     expect(paint('landuse-rail', 'fill-color')).toBe(MAP_PALETTE.rail);
     expect(paint('landuse-sand', 'fill-color')).toBe(MAP_PALETTE.sand);
-    expect(paint('national-park', 'fill-color')).toBe(MAP_PALETTE.greenLight);
+    expect(paint('national-park', 'fill-color')).toBe(MAP_PALETTE.green);
     expect(paint('landuse-green', 'fill-color')).toEqual(['match', ['get', 'class'], ['grass', 'pitch', 'agriculture'], MAP_PALETTE.greenLight, MAP_PALETTE.green]);
     for (const l of style.layers.filter((x) => x.id.startsWith('road-'))) expect(l.paint?.['line-color']).toBe(MAP_PALETTE.road);
   });
 
-  it('Wasser ist klar vom Grün getrennt (Markenpalette 25.11.: Wasser French Gray = blau, Grün Fog = grünlich)', () => {
+  it('Wasser ist klar vom Grün getrennt (Weave-Verlauf: Wasser French Gray = blau, Grün #C8D7CC = grünlich)', () => {
     const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
     const [, wg, wb] = rgb(MAP_PALETTE.water);
     const [, gg, gb] = rgb(MAP_PALETTE.green);

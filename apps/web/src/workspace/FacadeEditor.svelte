@@ -973,7 +973,7 @@
     background: var(--white, var(--white));
     border: 0.5px solid var(--grey-200, var(--fog-50));
     border-radius: 3px;
-    box-shadow: 0 8px 28px color-mix(in srgb, var(--sunrise-100) 14%, transparent);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--graphite-100) 14%, transparent);
     color: var(--grey-700, var(--graphite-100));
     font-size: 13px;
     overflow-x: hidden;
@@ -1066,7 +1066,7 @@
   .wallfill { fill-opacity: 0.55; stroke: none; }
   .hole { fill: var(--white); stroke: var(--grey-400, var(--graphite-50)); stroke-width: 0.6; stroke-dasharray: 3 2; }
   .struct { fill: var(--grey-200, var(--fog-50)); }
-  .part { stroke: color-mix(in srgb, var(--sunrise-100) 55%, transparent); stroke-width: 0.6; cursor: move; }
+  .part { stroke: color-mix(in srgb, var(--graphite-100) 55%, transparent); stroke-width: 0.6; cursor: move; }
   .part.sel { stroke: var(--blue-400, var(--graphite-100)); stroke-width: 1.6; }
   .part.hov { stroke: var(--blue-400, var(--graphite-100)); stroke-width: 1.1; stroke-dasharray: 3 2; }
   li.hov { background: var(--grey-100, var(--fog-10)); }

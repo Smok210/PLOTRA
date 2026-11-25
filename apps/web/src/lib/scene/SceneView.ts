@@ -30,10 +30,10 @@ import { MASK_COLOURS, maskLegend } from './renderMask';
 
 import { PAL, PALN, palA } from '../palette.gen';
 export const COLORS = {
-  // Stufe 4 (25.11.2026): Szene-Hintergrund Frost 10 %, Gelände Frost 25 %, Umgebung Fog 25 %, Auswahl Sunrise
-  background: PALN.frost10,
-  terrain: PALN.frost25,
-  terrainSide: PALN.fog50, // Sockelseiten Fog 50 % (Arbeitsmodell)
+  // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
+  background: PALN.mapGreen25,
+  terrain: PALN.mapGreen25,
+  terrainSide: PALN.mapGreen50, // Sockelseiten Weave-Grün 50 % (Arbeitsmodell)
   building: PALN.white,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
   context: PALN.white,
@@ -41,7 +41,7 @@ export const COLORS = {
   selected: PALN.white,
   hovered: PALN.frost25,
   selectedHovered: PALN.frost25,
-  invalid: PALN.sunrise100, // --ui-danger: eine Fehlerfarbe
+  invalid: PALN.graphite100, // Fehler: Graphite (Orange gehört den Wohnungen)
   edge: PALN.graphite75,
   /**
    * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
@@ -51,14 +51,14 @@ export const COLORS = {
   // Nutzer 11.11.2026: Konturen der Umgebung dunkler (Referenz) – vorher #c9cecb
   contextEdge: PALN.fog75, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
   /** selected context building: blue contour only, the volume keeps its colour */
-  contextSelectedEdge: PALN.sunrise100,
+  contextSelectedEdge: PALN.graphite100, // Auswahl Graphite (Stufe 5)
   /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #eeeeee war zu hell) */
-  contextHoverEdge: PALN.sunrise50,
-  generative: PALN.graphite100,
+  contextHoverEdge: PALN.graphite50,
+  generative: PALN.parcel100, // Stufe 5: Zone/Grundstück Lavendel (Nutzer 25.11.)
   /** generative zone fill: #b8b8b8 at 20 % opacity over the ground */
-  generativeFill: PALN.fog100,
+  generativeFill: PALN.parcel25,
   statistics: PALN.graphite75,
-  siteBoundary: PALN.sunrise100,
+  siteBoundary: PALN.parcel100,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
@@ -85,7 +85,7 @@ export const COLORS = {
    * Bäume (Designsystem D, 17.11.2026): Salbei-hell statt des kräftigeren Mint – Bäume sind Bestand und Landschaft, sie
    * sollen hinter dem Geplanten zurücktreten; Stamm im kühlen Grau statt Braun (kein dritter Farbton)
    */
-  tree: PALN.fog100,
+  tree: PALN.mapGreen, // Baumkronen Weave-Grün; Schattenseite über das Licht
   trunk: PALN.graphite50
 };
 
@@ -109,8 +109,8 @@ const CONTEXT_EDGE_INK = PALN.fog75;
 const CONTEXT_EDGE_OPACITY = 1;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = PALN.graphite50;
-const PARCEL_HOVER = PALN.sunrise50;
-const PARCEL_SELECTED = PALN.sunrise100;
+const PARCEL_HOVER = PALN.parcel25;
+const PARCEL_SELECTED = PALN.parcel100;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
 export const STAIRCASE_COLOR = PAL.graphite25;
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
@@ -118,12 +118,12 @@ export const GALLERY_COLOR = PAL.fog25;
 /* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
 const PLAN_WALL = PAL.white;
 /* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
-const SEL_WALL = PAL.white; // Auswahl: Volumen bleibt weiß, Kontur Sunrise (Stufe 4)
+const SEL_WALL = PAL.white; // Auswahl: Volumen bleibt weiß, Kontur Graphite (Stufe 5)
 const SEL_ROOF = PAL.frost10;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
-const LINE_SEL = PALN.sunrise100;
-const LINE_HOV = PALN.sunrise50;
-const LINE_SEL_HOV = PALN.sunrise100;
+const LINE_SEL = PALN.graphite100; // Auswahl Graphite-Umriss (Stufe 5)
+const LINE_HOV = PALN.graphite50;
+const LINE_SEL_HOV = PALN.graphite100;
 const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
 
@@ -163,9 +163,9 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 export const SETBACK_STYLE = {
   free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: true },
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
-  conflict: { fill: PALN.sunrise100, line: PALN.sunrise100, fillOpacity: 0.38, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
+  conflict: { fill: PALN.graphite100, line: PALN.graphite100, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
-  street: { fill: PALN.sunrise100, line: PALN.sunrise100, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
+  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
 } as const;
 
 /** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
@@ -204,12 +204,14 @@ function hatchTexture(color: number, lineAlpha: number, fillAlpha: number): THRE
   return t;
 }
 
-export const UNIT_TYPE_COLORS = [PAL.frost50, PAL.frost100, PAL.fog75, PAL.fog100, PAL.graphite75]; // Stufe 4: 1-Zi. Frost 50 · 2-Zi. Frost · 3-Zi. Fog 75 · 4-Zi. Fog · 5-Zi. Graphite 75
+export const UNIT_TYPE_COLORS = [PAL.apt1, PAL.apt2, PAL.apt3, PAL.apt4, PAL.apt5]; // Stufe 5: Orange (Sunrise 10 … 100 %), hell → kräftig (1-Zi. … 5-Zi.), Nutzer 25.11.
 export const UNIT_TYPE_GENERIC = PAL.fog25;
 /** colour by index in the project's area-span list (cyclic), unknown / "Generic" grey */
-/** Schriftfarbe auf der Wohnungsfarbe: weiß auf 5-Zi. (Graphite 75 %), sonst Graphite */
+/** Schriftfarbe auf der Wohnungsfarbe: immer Graphite (Orange-Folge, Nutzer 25.11.) */
 export function unitTypeInk(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
-  return unitTypeColor(name, order) === PAL.graphite75 ? PAL.white : PAL.graphite100;
+  void name;
+  void order;
+  return PAL.graphite100; // Stufe 5: Wohnungen in Orange, Schrift überall Graphite
 }
 export function unitTypeColor(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
   if (!name || name === 'Generic') return UNIT_TYPE_GENERIC;
@@ -527,8 +529,34 @@ export class SceneView {
         /* keep default */
       }
     }
-    this.scene.background = c;
+    this.scene.background = SceneView.skyTexture('#' + c.getHexString(THREE.SRGBColorSpace));
     this.dirty = true;
+  }
+
+  private static skyCache = new Map<string, THREE.Texture>();
+  /**
+   * Himmel (Stufe 5, ruhig): oben Weiß, zum Horizont die Bodenfarbe (Weave-Grün 25 %) – der Boden läuft jenseits der Karte
+   * ohne Kante in den Himmel über. Bildschirmfester Hintergrund (CanvasTexture).
+   */
+  static skyTexture(ground: string): THREE.Texture | THREE.Color {
+    const have = SceneView.skyCache.get(ground);
+    if (have) return have;
+    if (typeof document === 'undefined') return new THREE.Color(ground);
+    const cv = document.createElement('canvas');
+    cv.width = 4;
+    cv.height = 256;
+    const g = cv.getContext('2d');
+    if (!g) return new THREE.Color(ground);
+    const lg = g.createLinearGradient(0, 0, 0, 256);
+    lg.addColorStop(0, PAL.white);
+    lg.addColorStop(0.6, ground);
+    lg.addColorStop(1, ground);
+    g.fillStyle = lg;
+    g.fillRect(0, 0, 4, 256);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    SceneView.skyCache.set(ground, t);
+    return t;
   }
   extent = { w: 600, h: 600 };
   extentCenter: Point2 = { x: 0, y: 0 };
@@ -555,7 +583,7 @@ export class SceneView {
     this.renderer.domElement.className = 'scene-canvas';
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(COLORS.background);
+    this.scene.background = SceneView.skyTexture(PAL.mapGreen25);
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
     this.perspective = new THREE.PerspectiveCamera(35, w / h, 1, 20000);
@@ -2430,11 +2458,18 @@ export class SceneView {
       if (!style) return;
       const m = (o as LineSegments2).material as LineMaterial;
       const st = LINE_STYLES[style];
-      if (sel || hov) {
-        const unit = style === 'unitDivision';
+      // Stufe 5: Auswahl nur am Umriss (Kantenstil „edge“); Detail-, Abschnitts- und Wohnungslinien bleiben ruhig
+      if ((sel || hov) && style === 'edge') {
+        // Auswahl Graphite-Umriss; auf eingefärbten Baukörpern (Wohnungsgrößen/Nutzung) etwas kräftiger
+        const tinted = !!this.lastObjects && this.lastObjects.opts.colorBy !== 'none' && this.lastObjects.opts.colorBy !== 'heights';
         m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV);
-        m.linewidth = unit ? 1.5 : 2.5;
-        m.opacity = unit ? 0.6 : 1;
+        m.linewidth = tinted && sel ? 3.5 : sel ? 3 : 2.5;
+        m.opacity = 1;
+        o.visible = true;
+      } else if (sel || hov) {
+        m.color.setHex(PALN.graphite100);
+        m.linewidth = st.width;
+        m.opacity = Math.max(st.opacity, 0.3);
         o.visible = true;
       } else {
         m.color.setHex(PALN.graphite100);
@@ -2526,7 +2561,7 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
-    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.frost50 : fid === 'apartments' ? PAL.white : PAL.frost50);
+    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow;
@@ -2907,8 +2942,8 @@ export class SceneView {
         fillColor = line = COLORS.statistics;
         fillOpacity = 0.08;
       } else if (t === 'site-boundary') {
-        // Grundstück (Stufe 4): Linie Sunrise, Fläche Sunrise 25 % mit Transparenz
-        fillColor = PALN.sunrise25;
+        // Grundstück (Stufe 5): Linie Lavendel, Fläche Lavendel 25 % mit Transparenz
+        fillColor = PALN.parcel25;
         line = COLORS.siteBoundary;
         fillOpacity = 0.55;
         dashed = false;
@@ -3329,7 +3364,7 @@ export class SceneView {
     // Gebäude ohne eigene Gestaltung: Wand und Dach weiß wie der Baukörper (Nutzer 23.11.2026: Gebäude bleiben weiß)
     if (k === SceneView.PLAIN) return (SceneView.facadeMats[k] = new THREE.MeshLambertMaterial({ color: COLORS.building, flatShading: true }));
     // zu wenig Tageslicht (Dok. 76 §21): kräftiges Rot, unabhängig vom Licht
-    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: PAL.sunrise100 }));
+    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: PAL.graphite100 }));
     const def = matOf(k);
     const m: THREE.Material =
       def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color(PAL.fog50), shininess: 60, flatShading: true })

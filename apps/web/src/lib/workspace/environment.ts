@@ -114,8 +114,8 @@ export function noiseClassOf(v: SideNoise | null | undefined): NoiseClass | null
  */
 export const NOISE_CLASS_RANGE: Readonly<Record<NoiseClass, string>> = { quiet: '≤ 60 dB(A)', moderate: '> 60–65 dB(A)', loud: '> 65–70 dB(A)', very_loud: '> 70 dB(A)' };
 
-/** Farbsaum je Lärmklasse (grün ruhig → rot sehr laut) */
-export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: PAL.sunrise25, moderate: PAL.sunrise50, loud: PAL.sunrise75, very_loud: PAL.sunrise100 };
+/** Farbsaum je Lärmklasse (Stufe 5, Schimmer: Mint ruhig → Graublau → Blau → Violett sehr laut) */
+export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: PAL.noise1, moderate: PAL.noise3, loud: PAL.noise5, very_loud: PAL.noise4 };
 
 export function noiseClassLabel(c: NoiseClass): string {
   return c === 'quiet' ? t('quiet') : c === 'moderate' ? t('moderate') : c === 'loud' ? t('loud') : t('very loud');
@@ -149,8 +149,8 @@ export function sunBandOf(h: number): SunBand {
   if (h < SUN_BAND_LIMITS[2]) return 'medium';
   return 'high';
 }
-/** Designsystem D: Stufen der Licht-Abstufung (wenig Sonne dunkel); hoch bleibt kräftig genug für den Saum an weißen Fassaden */
-export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: PAL.graphite100, low: PAL.graphite75, medium: PAL.fog100, high: PAL.fog50 };
+/** Stufe 5, Sonnenlicht (Vase): Taupe für wenig, Licht-Gelb für viel Sonne; hoch bleibt kräftig genug für den Saum an weißen Fassaden */
+export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: PAL.sun1, low: PAL.sun2, medium: PAL.sun3, high: PAL.sun4 };
 export const sunColor = (h: number) => SUN_COLORS[sunBandOf(h)];
 
 export function sunText(v: SideSun | null | undefined): string {

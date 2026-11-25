@@ -46,7 +46,7 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     // frei: dunkelgrüne Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B)
     expect(sb).toMatch(new RegExp(`--o:\\s*${PAL.graphite50.toLowerCase()}`));
     expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*${PAL.graphite50.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
-    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.sunrise100.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
+    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.graphite100.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
   it('ohne Legende: nur der Hinweis', () => {

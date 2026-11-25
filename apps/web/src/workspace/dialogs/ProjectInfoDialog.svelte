@@ -35,7 +35,7 @@
   async function add() {
     const used = new Set(ws.buildingFunctions.map((f) => f.color));
     const free = FUNCTION_SWATCHES.filter((c) => !used.has(c));
-    const color = free[Math.floor(Math.random() * free.length)] ?? PAL.sunrise25;
+    const color = free[0] ?? FUNCTION_SWATCHES[ws.buildingFunctions.length % FUNCTION_SWATCHES.length];
     try {
       applyFunctions(await projectApi.addFunction(ws.projectId, 'New function', color));
     } catch (e) {

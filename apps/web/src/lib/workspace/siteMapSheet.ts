@@ -191,7 +191,7 @@ export interface Palette {
 /** Werte der Tokens (ui.css / tokens.css) – Ersatz, wenn beim Export nichts aufgelöst werden kann (Tests, Server) */
 export const DEFAULT_PALETTE: Palette = {
   paper: PAL.white,
-  ground: PAL.fog10,
+  ground: PAL.mapGreen25,
   ink: PAL.graphite100,
   ink2: PAL.graphite75,
   ink3: PAL.graphite50,
