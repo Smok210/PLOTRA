@@ -201,7 +201,7 @@ export const DEFAULT_PALETTE: Palette = {
   bldgLine: '#bdbdbd',
   green: '#606060',
   greenCase: '#383838',
-  groups: { education: '#606060', supply: '#383838', mobility: '#191919', leisure: '#b8b8b8', green: '#606060' }
+  groups: { education: '#8f8f8f', supply: '#383838', mobility: '#191919', leisure: '#b8b8b8', green: '#606060' }
 };
 
 /* ------------------------------------------------------------------ */

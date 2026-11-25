@@ -45,12 +45,12 @@ export const GROUP_CLASS: Record<PoiGroup, string> = {
 // 3D-Überlagerung und Bericht. Violett bleibt dem Grundstück (und den Hauptachsen) vorbehalten: Bildung ist deshalb das
 // Blaugrau der Grünblau-Familie (grey-500), klar getrennt von Tinte (Mobilität), den beiden Grüns und Flieder (Freizeit).
 export const MAP_GROUP_COLOR: Record<PoiGroup, string> = {
-  education: 'var(--grey-500)',
-  supply: 'var(--green-500)',
-  mobility: 'var(--tinte)',
-  leisure: 'var(--v-300)',
-  // heller als Nahversorgung (green-500), sonst sind die beiden Grüntöne in Streifen, Punkten und Chips nicht zu unterscheiden
-  green: 'var(--green-300)'
+  // Redesign 25.11.2026 (farblos): fünf getrennte Graustufen, jedes Thema hat zusätzlich sein eigenes Zeichen
+  education: 'var(--grey-400)',
+  supply: 'var(--slate)',
+  mobility: 'var(--ink)',
+  leisure: 'var(--fog)',
+  green: 'var(--ink-60)'
 };
 
 /** Piktogramm (Symbol-Id in PoiSymbols) je Kategorie */

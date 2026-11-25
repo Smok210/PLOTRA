@@ -845,11 +845,11 @@
     --pin-ink: var(--white);
     /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
        A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
-    --c-edu: var(--grp-edu, var(--grey-500));
-    --c-sup: var(--grp-sup, var(--green-500));
+    --c-edu: var(--grp-edu, #8f8f8f); /* fünf getrennte Graustufen (Redesign 25.11.), dazu je Thema ein eigenes Zeichen */
+    --c-sup: var(--grp-sup, var(--slate));
     --c-mob: var(--grp-mob, var(--tinte));
-    --c-lei: var(--grp-lei, var(--v-300));
-    --c-grn: var(--grp-grn, var(--green-300));
+    --c-lei: var(--grp-lei, var(--fog));
+    --c-grn: var(--grp-grn, var(--ink-60));
     /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
     --m-green-line: var(--green-400);
     /* Einfassung des Wegs zum Grün */
