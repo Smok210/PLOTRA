@@ -20,7 +20,8 @@
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { convexOverlap, garageLayout, garageRest, mainAngle, rampZones, type GarageLayout } from './garage.js';
-import type { Building, MeshData, Parking, Point2 } from './types.js';
+import type { Block, Building, MeshData, Parking, Point2 } from './types.js';
+import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 
 export type P = [number, number];
 export type Ring = P[];
@@ -230,7 +231,69 @@ export const BIKE_M2 = 1.5;
 export const UTILITY_M2 = 6;
 export const technicalM2 = (units: number) => Math.max(10, Math.round(0.3 * units));
 
-export type BasementRoomKind = 'cellar' | 'cellarRoom' | 'corridor' | 'utility' | 'technical' | 'bike' | 'waste' | 'storage' | 'installation';
+export type BasementRoomKind = 'cellar' | 'cellarRoom' | 'corridor' | 'utility' | 'technical' | 'bike' | 'waste' | 'storage' | 'installation' | HighRiseRoomKind;
+
+// ---------------- Hochhaus im Untergeschoss (Dok. 81 Phase F) ----------------
+// SächsHHBauR 2019 / HHR BY / MHHR, Wortlaut gelesen 25.11.2026:
+// - Nr. 4.2.8/4.2.9: Öffnungen von Vorräumen und Treppenräumen „zu Sicherheitsschleusen, die für Garagen erforderlich sind“ – der
+//   Treppenraum erreicht die Tiefgarage nur über eine Sicherheitsschleuse (Garagenverordnung), je Hochhauskern eine.
+// - Nr. 4.2.4: Treppenräume von Kellergeschossen dürfen mit denen der oberirdischen Geschosse nicht in Verbindung stehen; nur
+//   innenliegende Sicherheitstreppenräume dürfen durchgehen. Weg A (außenliegender Sicherheitstreppenraum am offenen Gang) braucht
+//   für das UG eine eigene Treppe – Hinweis, nicht geplant.
+// - Nr. 6.3.1: automatische Feuerlöschanlage (Sprinkler) – nur Weg B (Weg A = Erleichterung Nr. 8.1): Sprinklerzentrale mit
+//   Wasservorrat.
+// - Nr. 6.3.2.2: nasse Steigleitung mit 0,45–0,80 MPa an drei Entnahmestellen – Druckerhöhungsanlage für das Löschwasser.
+// - Nr. 6.6.1: Sicherheitsstromversorgung für Sicherheitsbeleuchtung, Löschanlagen, Druckbelüftung, Feuerwehraufzug …
+// - Nr. 6.2: Druckbelüftung von Sicherheitstreppenraum und Vorräumen – nur Weg B (K1 hat keine).
+// Flächen sind Annahmen des Vorentwurfs (keine Norm nennt sie); die Anzeige- und Bedieneinrichtungen der Feuerwehr (Nr. 2.3,
+// 6.4.4) gehören an den Feuerwehreingang im Erdgeschoss.
+export type HighRiseRoomKind = 'airlock' | 'sprinkler' | 'fireWater' | 'emergencyPower' | 'pressurisation';
+/** Sicherheitsschleuse je Hochhauskern (ANNAHME: 2,0 × 2,5 m, zwei Türen in Gegenrichtung) */
+export const AIRLOCK_M2 = 5;
+export const AIRLOCK_W = 2;
+/** Flächen der Technikräume (ANNAHME) */
+export const HIGH_RISE_ROOM_M2: Readonly<Record<Exclude<HighRiseRoomKind, 'airlock'>, number>> = { sprinkler: 30, fireWater: 10, emergencyPower: 15, pressurisation: 10 };
+export const HIGH_RISE_ROOM_LABEL: Readonly<Record<HighRiseRoomKind, string>> = {
+  airlock: 'Safety airlock',
+  sprinkler: 'Sprinkler control room',
+  fireWater: 'Fire water booster',
+  emergencyPower: 'Emergency power supply',
+  pressurisation: 'Pressurisation plant',
+};
+
+export interface HighRiseBasement {
+  /** Brandschutzweg: A ohne Sprinkler (Kern K1 am offenen Gang), B mit Sprinkler */
+  route: 'A' | 'B';
+  /** Technikräume des Hochhauses: Soll und ob er im 1. UG liegt */
+  rooms: { kind: Exclude<HighRiseRoomKind, 'airlock'>; area: number; placed: boolean }[];
+  /** Sicherheitsschleusen zur Tiefgarage (je Hochhauskern) */
+  airlocks: { needed: number; placed: number };
+  /** Weg A: der außenliegende Sicherheitstreppenraum darf nicht ins UG führen – eigene Kellertreppe nötig (Nr. 4.2.4) */
+  separateStair: boolean;
+}
+
+/**
+ * Hochhaus und Brandschutzweg eines Gebäudes aus seinen Abschnitten (wie der Grundrissgenerator: Laubengang und Mittelgang mit
+ * Kern K1-M = Weg A, sonst B); null unter der Hochhausgrenze.
+ */
+export function highRiseOf(b: { detailing: { type: string; blocks?: readonly Block[] } }): { route: 'A' | 'B' } | null {
+  if (b.detailing.type !== 'detailed') return null;
+  const hh = (b.detailing.blocks ?? []).filter((bl) => bl.numberOfFloors > 1 && bl.firstFloorHeight + (bl.numberOfFloors - 2) * bl.floorHeight > HOCHHAUS_ABOVE_M + 1e-9);
+  if (!hh.length) return null;
+  const a = hh.every((bl) => bl.teilung?.access === 'laubengang' || (bl.teilung?.access === 'mittelgang' && bl.teilung.hochhausRoute === 'A'));
+  return { route: a ? 'A' : 'B' };
+}
+
+const hhKinds = (route: 'A' | 'B'): Exclude<HighRiseRoomKind, 'airlock'>[] => (route === 'B' ? ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'] : ['fireWater', 'emergencyPower']);
+
+function highRiseSummary(route: 'A' | 'B', rooms: readonly BasementRoom[], cores: number): HighRiseBasement {
+  return {
+    route,
+    rooms: hhKinds(route).map((kind) => ({ kind, area: HIGH_RISE_ROOM_M2[kind], placed: rooms.some((r) => r.kind === kind) })),
+    airlocks: { needed: cores, placed: Math.min(cores, rooms.filter((r) => r.kind === 'airlock').length) },
+    separateStair: route === 'A',
+  };
+}
 export interface BasementRoom {
   kind: BasementRoomKind;
   ring: Ring;
@@ -246,6 +309,8 @@ export interface CellarZone {
   cellars: { needed: number; placed: number };
   bikes: { spaces: number; placed: number };
   technical: boolean;
+  /** Dok. 81 Phase F: Hochhaus – Schleusen und Technikräume im 1. UG */
+  highRise?: HighRiseBasement;
 }
 
 const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r);
@@ -298,7 +363,7 @@ interface CoreFrame {
   u1: number;
   cursors: Cursor[];
 }
-type Item = { kind: 'utility' | 'technical' | 'bike'; area: number; label: string } | { kind: 'cellars'; n: number };
+type Item = { kind: 'utility' | 'technical' | 'bike' | HighRiseRoomKind; area: number; label: string } | { kind: 'cellars'; n: number };
 
 /** Rahmen eines Kerns: U entlang der Gebäudeachse (längere Ausdehnung durch den Kern), Seiten links/rechts des Kellergangs */
 function coreFrame(core: Ring, outline: Ring[]): CoreFrame | null {
@@ -432,7 +497,7 @@ function corridors(f: CoreFrame): BasementRoom[] {
  * zuletzt der Fahrradraum (kann auch ebenerdig liegen).
  * @param blocked Flächen, die frei bleiben (Kerne, Kerne anderer Gebäude, Rampe mit ihren Zonen)
  */
-export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units): CellarZone {
+export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units, highRise: { route: 'A' | 'B' } | null = null): CellarZone {
   const frames = cores.map((c) => coreFrame(c, outline)).filter((f): f is CoreFrame => !!f);
   const rooms: BasementRoom[] = [];
   const needed = cellarUnits;
@@ -449,7 +514,13 @@ export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocke
     for (let k = 0; k < order.length && rest.length; k++) rest = placeAt(order[(from + k) % order.length]!, rest, outline, blocked, rooms, no);
     return rest;
   };
-  let rest = placeAll([{ kind: 'utility', area: UTILITY_M2, label: 'Utility connection room' }, { kind: 'technical', area: technicalM2(units), label: 'Plant room' }]);
+  // Hochhaus: die Sicherheitsschleuse liegt am Kern (erster Raum am Kellergang jedes Kerns), die Technik des Hochhauses folgt auf
+  // Hausanschluss und Technik
+  if (highRise) for (const f of frames) placeAt(f, [{ kind: 'airlock', area: AIRLOCK_M2, label: HIGH_RISE_ROOM_LABEL.airlock }], outline, blocked, rooms, no);
+  let rest = placeAll([
+    { kind: 'utility', area: UTILITY_M2, label: 'Utility connection room' }, { kind: 'technical', area: technicalM2(units), label: 'Plant room' },
+    ...(highRise ? hhKinds(highRise.route).map((k): Item => ({ kind: k, area: HIGH_RISE_ROOM_M2[k], label: HIGH_RISE_ROOM_LABEL[k] })) : []),
+  ]);
   if (start) rest.push({ kind: 'cellars', n: needed });
   else
     frames.forEach((f, i) => {
@@ -463,6 +534,7 @@ export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocke
     cellars: { needed, placed: no.n },
     bikes: { spaces: bikes, placed: rooms.some((r) => r.kind === 'bike') ? bikes : 0 },
     technical: rooms.some((r) => r.kind === 'technical'),
+    ...(highRise ? { highRise: highRiseSummary(highRise.route, rooms, frames.length) } : {}),
   };
 }
 
@@ -589,10 +661,11 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
     const gr = garageRooms(planned.o, objects, meshesOf);
     const mine = gr.byBuilding.get(b.id);
     const inv = (q: V) => loc(q);
+    const hr = highRiseOf(b);
     zone = mine
-      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical }
-      : { rooms: [], cellars: { needed: cellarUnitsOf(b, base.units), placed: 0 }, bikes: { spaces: base.units * BIKES_PER_UNIT, placed: 0 }, technical: false };
-  } else zone = cellarZone(base.outline, base.cores, base.units, [...base.cores, ...otherCores, ...rampBlock], undefined, cellarUnitsOf(b, base.units));
+      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical, ...(mine.highRise ? { highRise: mine.highRise } : {}) }
+      : { rooms: [], cellars: { needed: cellarUnitsOf(b, base.units), placed: 0 }, bikes: { spaces: base.units * BIKES_PER_UNIT, placed: 0 }, technical: false, ...(hr ? { highRise: highRiseSummary(hr.route, [], base.cores.length) } : {}) };
+  } else zone = cellarZone(base.outline, base.cores, base.units, [...base.cores, ...otherCores, ...rampBlock], undefined, cellarUnitsOf(b, base.units), highRiseOf(b));
   return { ...base, garages, otherCores, rampBlock, zone };
 }
 
@@ -618,6 +691,10 @@ export function cellarUnitsOf(b: { properties?: unknown }, units: number): numbe
 
 /** Müllraum (ANNAHME): 0,3 m² je Wohnung, mindestens 6 m² – Standplätze für 1.100-l-Behälter mit Bewegungsfläche */
 export const wasteM2 = (units: number) => Math.max(6, Math.round(0.3 * units));
+/** Sicherheitsschleuse: Restfläche höchstens so weit vom Kernumriss (m, nächste Ecke der Fläche) – sie grenzt an den Kern */
+const AIRLOCK_REACH = 0.6;
+/** Stellplatz, der einer Schleuse weicht: höchstens so weit (m) vom Mittelpunkt des Kerns (nächste Ecke) */
+const AIRLOCK_SPOT_REACH = 7;
 /** kleinste Restfläche, die ein Raum wird */
 const ROOM_MIN_M2 = 3;
 
@@ -632,7 +709,7 @@ export interface GarageRooms {
   rooms: GarageRoom[];
   obstacles: V[][];
   displaced: number;
-  byBuilding: Map<string, { rooms: GarageRoom[]; cellars: { needed: number; placed: number }; bikes: { spaces: number; placed: number }; technical: boolean }>;
+  byBuilding: Map<string, { rooms: GarageRoom[]; cellars: { needed: number; placed: number }; bikes: { spaces: number; placed: number }; technical: boolean; highRise?: HighRiseBasement }>;
 }
 
 const roomsMemo = new WeakMap<object, { key: string; value: GarageRooms }>();
@@ -655,13 +732,13 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
-  const houses: { id: string; units: number; cellars: number; cores: P[] }[] = [];
+  const houses: { id: string; units: number; cellars: number; cores: P[]; hr: { route: 'A' | 'B' } | null }[] = [];
   for (const b of objects as Building[]) {
     if (b.type !== 'building' || b.detailing.type !== 'detailed' || houses.some((h) => h.id === b.id)) continue; // der Generator reicht Gebäude doppelt herein
     const base = basementBase(meshesOf(b));
     if (!base || !garagesUnder(b, base.outline, objects).some((g) => g.o.id === p.id)) continue;
     const w = worldOf(b);
-    houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }) });
+    houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }), hr: highRiseOf(b) });
   }
   const key = JSON.stringify([outline, cores, ramp, props, houses]);
   const memo = roomsMemo.get(p);
@@ -722,10 +799,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     return [clip('intersection', pc.ring, band), clip('difference', pc.ring, band)];
   };
   /** einen Raum von `m2` am Ende nächst `toward` abtrennen; die ganze Fläche, wenn sonst ein zu kleiner Rest bliebe */
-  const carve = (pc: Piece, m2: number, toward: V): { room: V[]; left: Piece[] } => {
+  const carve = (pc: Piece, m2: number, toward: V, minLen = 0): { room: V[]; left: Piece[] } => {
     const f = frameOf(pc.ring);
     const area = areaOf(pc.ring);
-    const len = Math.ceil((m2 / Math.max(0.5, area / Math.max(f.L, 0.5))) * 2) / 2;
+    const len = Math.max(minLen, Math.ceil((m2 / Math.max(0.5, area / Math.max(f.L, 0.5))) * 2) / 2);
     if (area - m2 < ROOM_MIN_M2 || len >= f.L - 1) return { room: pc.ring, left: [] };
     const fromStart = Math.hypot(f.at(0, f.D / 2).x - toward.x, f.at(0, f.D / 2).y - toward.y) <= Math.hypot(f.at(f.L, f.D / 2).x - toward.x, f.at(f.L, f.D / 2).y - toward.y);
     const [cut, left] = fromStart ? slice(pc, -1, len) : slice(pc, f.L - len, f.L + 1);
@@ -746,13 +823,13 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const closed: Piece[] = rests.filter((r) => !r.access && !narrow(r.ring)).map((r) => ({ ring: r.ring, access: false }));
   const rooms: GarageRoom[] = [];
   let no = 0;
-  const label: Record<string, string> = { utility: 'Utility connection room', technical: 'Plant room', waste: 'Waste room', cellar: 'Cellar', cellarRoom: 'Cellar compartments', bike: 'Bicycle room', storage: 'Storage room', installation: 'Installation space' };
+  const label: Record<string, string> = { utility: 'Utility connection room', technical: 'Plant room', waste: 'Waste room', cellar: 'Cellar', cellarRoom: 'Cellar compartments', bike: 'Bicycle room', storage: 'Storage room', installation: 'Installation space', ...HIGH_RISE_ROOM_LABEL };
   const emit = (kind: BasementRoomKind, q: V[], house: string, extra: Partial<BasementRoom> = {}) => {
     const ring = q.map((v) => [v.x, v.y] as P);
     rooms.push({ kind, ring, area: Math.round(Math.abs(ringArea(ring)) * 10) / 10, label: label[kind]!, building: house, ...extra });
   };
   /** einen Raum aus der Restfläche nächst `toward` (die passende zuerst, sonst die größte); false, wenn keine da ist */
-  const place = (kind: BasementRoomKind, m2: number, toward: (q: V[]) => number): boolean => {
+  const place = (kind: BasementRoomKind, m2: number, toward: (q: V[]) => number, house?: string): boolean => {
     const fit = pool.filter((pc) => areaOf(pc.ring) >= m2 * 0.9);
     const list = (fit.length ? fit : []).sort((a, b) => toward(a.ring) - toward(b.ring));
     const pc = list[0];
@@ -760,7 +837,33 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     const target = pc.ring.reduce((best, v) => (toward([v]) < toward([best]) ? v : best), pc.ring[0]);
     const { room, left } = carve(pc, m2, target);
     pool = [...pool.filter((x) => x !== pc), ...left];
-    emit(kind, room, near(mid(room)).house);
+    emit(kind, room, house ?? near(mid(room)).house);
+    return true;
+  };
+  /**
+   * Sicherheitsschleuse (Dok. 81 Phase F): ein Rechteck AIRLOCK_W × AIRLOCK_M2/AIRLOCK_W in einer Ecke einer Restfläche, das an den
+   * Kern grenzt (`toward` ≤ maxDist); geprüft werden die vier Ecken jeder nahen Restfläche in beiden Lagen
+   */
+  const placeAirlock = (toward: (q: V[]) => number, house: string, maxDist: number): boolean => {
+    const w = AIRLOCK_W, d = AIRLOCK_M2 / AIRLOCK_W;
+    let best: { pc: Piece; room: V[]; v: number } | null = null;
+    for (const pc of pool.filter((x) => toward(x.ring) <= maxDist && areaOf(x.ring) >= AIRLOCK_M2 * 0.9)) {
+      const f = frameOf(pc.ring);
+      for (const [a, b] of [[w, d], [d, w]] as const) {
+        if (a > f.L + 0.01 || b > f.D + 0.01) continue;
+        for (const s0 of [0, f.L - a]) for (const t0 of [0, f.D - b]) {
+          const q = [f.at(s0, t0), f.at(s0 + a, t0), f.at(s0 + a, t0 + b), f.at(s0, t0 + b)];
+          if (!polygonInsideRing(q, pc.ring)) continue;
+          const v = toward(q);
+          if (v <= maxDist && (!best || v < best.v - 1e-6)) best = { pc, room: q, v };
+        }
+      }
+    }
+    if (!best) return false;
+    const left = clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) >= ROOM_MIN_M2).map((q) => ({ ring: q, access: best!.pc.access }));
+    scraps.push(...clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) < ROOM_MIN_M2));
+    pool = [...pool.filter((x) => x !== best!.pc), ...left];
+    emit('airlock', best.room, house);
     return true;
   };
   const toCore = (q: V[]) => Math.min(...q.map((v) => near(v).d));
@@ -769,6 +872,25 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   let utility = place('utility', UTILITY_M2, toCore) ? 0 : Math.ceil(UTILITY_M2 / CELLAR_M2);
   let technical = place('technical', technicalM2(units), toCore) ? 0 : Math.ceil(technicalM2(units) / CELLAR_M2);
   place('waste', wasteM2(units), toRamp);
+  // Dok. 81 Phase F: Hochhaus – je Kern eine Sicherheitsschleuse zur Garage (Restfläche, die an den Kern grenzt), dann die
+  // Technikräume nächst den Kernen; was keinen Platz findet, bekommt Stellplätze (wie Hausanschluss und Technik, 4-m²-Felder)
+  const hhNeed: { kind: HighRiseRoomKind; house: string; cells: number; at?: P }[] = [];
+  // zuerst alle Schleusen (sie müssen an ihrem Kern liegen), dann die Technikräume
+  for (const h of houses) {
+    if (!h.hr) continue;
+    for (const c of h.cores) {
+      // Umriss des Kerns in der Garage (nächster Garagenkern); Abstand einer Fläche = kürzester Abstand ihrer Ecken zum Kernumriss
+      const ring = cores.map((k) => ({ k, d: Math.hypot(mid(k).x - c[0], mid(k).y - c[1]) })).sort((x, y) => x.d - y.d)[0]?.k;
+      const toThis = (q: V[]) => (ring ? Math.min(...q.map((v) => Math.min(...ring.map((_, i) => segDist(v, ring[i]!, ring[(i + 1) % ring.length]!))))) : Math.min(...q.map((v) => Math.hypot(v.x - c[0], v.y - c[1]))));
+      // ein Stellplatzfeld (Stellplatzbreite × 2,0 m) genügt als Schleuse
+      if (!placeAirlock(toThis, h.id, ring ? AIRLOCK_REACH : 3)) hhNeed.push({ kind: 'airlock', house: h.id, cells: 1, at: c });
+    }
+  }
+  for (const h of houses) {
+    if (!h.hr) continue;
+    const toHouse = (q: V[]) => Math.min(...h.cores.flatMap((c) => q.map((v) => Math.hypot(v.x - c[0], v.y - c[1]))));
+    for (const k of hhKinds(h.hr.route)) if (!place(k, HIGH_RISE_ROOM_M2[k], toHouse, h.id)) hhNeed.push({ kind: k, house: h.id, cells: Math.ceil(HIGH_RISE_ROOM_M2[k] / CELLAR_M2) });
+  }
 
   // Kellerabteile in den Restflächen nächst den Kernen: Reihen 2,0 × 2,0 m längs der Fläche, ab 5 m Tiefe zwei Reihen mit
   // 1 m Gang dazwischen, ab 3 m eine Reihe mit Gang davor, darunter eine Reihe in voller Tiefe (Zugang von der Fahrgasse)
@@ -815,8 +937,30 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   }
 
   // Rest des Bedarfs: die Stellplätze nächst den Kernen weichen (je Stellplatz zwei Abteile hintereinander, schräge einer)
-  const need = () => utility + technical + cellarsLeft;
+  const hhCells = () => hhNeed.reduce((s0, x) => s0 + x.cells, 0);
+  const need = () => utility + technical + hhCells() + cellarsLeft;
   const removed = new Set<number>();
+  // Schleusen ohne Restfläche am Kern: der Stellplatz nächst ihrem Kern weicht (das hintere Feld des Stellplatzes)
+  for (const a of hhNeed.filter((x) => x.kind === 'airlock' && x.at)) {
+    let best = -1, bd = Infinity;
+    rest.spots.forEach((sp, i) => {
+      if (removed.has(i)) return;
+      const d = Math.min(...sp.map((v) => Math.hypot(v.x - a.at![0], v.y - a.at![1])));
+      if (d < bd) { bd = d; best = i; }
+    });
+    const sp = rest.spots[best];
+    // nur ein Stellplatz unmittelbar am Kern (sonst bleibt die Schleuse offen und wird gemeldet)
+    if (!sp || bd > AIRLOCK_SPOT_REACH) continue;
+    const back = { x: sp[3].x - sp[0].x, y: sp[3].y - sp[0].y };
+    const u = { x: sp[1].x - sp[0].x, y: sp[1].y - sp[0].y };
+    const wl = Math.hypot(u.x, u.y);
+    const dl = wl ? Math.abs((u.x * back.y - u.y * back.x) / wl) : 0;
+    if (dl < CELLAR_W) continue;
+    const f0 = (dl - CELLAR_W) / dl;
+    removed.add(best);
+    a.cells = 0;
+    emit('airlock', [{ x: sp[0].x + back.x * f0, y: sp[0].y + back.y * f0 }, { x: sp[1].x + back.x * f0, y: sp[1].y + back.y * f0 }, sp[2], sp[3]], a.house);
+  }
   if (need() > 0) {
     const order = rest.spots.map((sp, i) => ({ i, sp, n: near({ x: (sp[0].x + sp[2].x) / 2, y: (sp[0].y + sp[2].y) / 2 }) })).sort((x, y) => x.n.d - y.n.d);
     for (const o of order) {
@@ -838,8 +982,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       if (!cells.length) continue;
       removed.add(o.i);
       for (const q of cells) {
+        const hn = hhNeed.find((x) => x.cells > 0);
         if (utility > 0) { utility--; emit('utility', q, o.n.house); }
         else if (technical > 0) { technical--; emit('technical', q, o.n.house); }
+        else if (hn) { hn.cells--; emit(hn.kind, q, hn.house); }
         else if (cellarsLeft > 0) emit('cellar', q, cellarHouse(q), { no: ++no });
       }
     }
@@ -896,6 +1042,22 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     }
   for (const q of scraps) if (areaOf(q) >= 1) emit('installation', q, near(mid(q)).house);
 
+  // Felder eines Raums, der Stellplätze bekommen hat, zu einem Raum zusammenfassen (je Gebäude und Art)
+  for (const h of houses) for (const k of ['airlock', ...hhKinds(h.hr?.route ?? 'A')] as HighRiseRoomKind[]) {
+    const parts = rooms.filter((r) => r.building === h.id && r.kind === k);
+    if (parts.length < 2 || k === 'airlock') continue;
+    try {
+      const u = polygonClipping.union(...(parts.map((r) => [r.ring]) as [Polygon, ...Polygon[]])) as MultiPolygon;
+      if (u.length !== 1) continue;
+      const ring = u[0]![0]!.slice(0, -1) as P[];
+      const keep = parts[0]!;
+      keep.ring = ring;
+      keep.area = Math.round(Math.abs(ringArea(ring)) * 10) / 10;
+      for (const r of parts.slice(1)) rooms.splice(rooms.indexOf(r), 1);
+    } catch {
+      /* Felder bleiben einzeln */
+    }
+  }
   for (const r of rooms) {
     const e = byBuilding.get(r.building);
     if (!e) continue;
@@ -903,6 +1065,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     if (r.kind === 'cellar') e.cellars.placed++;
     if (r.kind === 'technical') e.technical = true;
     if (r.kind === 'bike') e.bikes.placed = Math.min(e.bikes.spaces, e.bikes.placed + Math.floor(r.area / BIKE_M2));
+  }
+  for (const h of houses) {
+    const e = byBuilding.get(h.id);
+    if (e && h.hr) e.highRise = highRiseSummary(h.hr.route, e.rooms, h.cores.length);
   }
   const first: GarageLayout = removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest;
   return done({ rest, first, rooms, obstacles: rooms.map((r) => r.ring.map(toV)), displaced: removed.size, byBuilding });

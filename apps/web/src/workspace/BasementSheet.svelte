@@ -86,7 +86,9 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
 
-  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e4e9e5', utility: '#f0e9ff', technical: '#f0e9ff', bike: '#e1efe7', waste: '#efe9dc', storage: '#f3f1ec', installation: '#e9ecea' };
+  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e4e9e5', utility: '#f0e9ff', technical: '#f0e9ff', bike: '#e1efe7', waste: '#efe9dc', storage: '#f3f1ec', installation: '#e9ecea', airlock: '#e4dafc', sprinkler: '#f0e9ff', fireWater: '#f0e9ff', emergencyPower: '#f0e9ff', pressurisation: '#f0e9ff' };
+  /** Dok. 81 Phase F: Technik des Hochhauses im UG */
+  const HH_TECH: readonly BasementRoom['kind'][] = ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'];
   const named = $derived((lv?.rooms ?? []).filter((r) => r.kind !== 'cellar' && r.kind !== 'cellarRoom' && r.kind !== 'corridor'));
   const has = (k: BasementRoom['kind']) => (lv?.rooms ?? []).some((r) => r.kind === k);
   const cellars = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'cellar'));
@@ -129,7 +131,8 @@
       <span class="spacer"></span>
       <span class="legend">
         {#if cellars.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.cellar} stroke="#5c706a" /></svg>{t('Cellar')}</span>{/if}
-        {#if has('utility') || has('technical')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke="#5c706a" /></svg>{t('Plant room')}</span>{/if}
+        {#if has('airlock')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.airlock} stroke="#5c706a" /></svg>{t('Safety airlock')}</span>{/if}
+        {#if has('utility') || has('technical') || HH_TECH.some(has)}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke="#5c706a" /></svg>{t('Plant room')}</span>{/if}
         {#if has('bike')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke="#5c706a" /></svg>{t('Bicycle room')}</span>{/if}
         {#if has('waste') || has('storage') || has('installation')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.storage} stroke="#5c706a" /></svg>{t('Ancillary room')}</span>{/if}
         {#if lv.garages.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill="#fff" stroke="#8a9a94" /></svg>{t('Parking space')}</span>{/if}

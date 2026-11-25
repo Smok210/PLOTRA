@@ -17,6 +17,8 @@
   const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
   const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
+  /** Dok. 81 Phase F: Technikräume des Hochhauses (Quelltexte wie in der Engine) */
+  const HH_LABEL: Record<string, string> = { sprinkler: 'Sprinkler control room', fireWater: 'Fire water booster', emergencyPower: 'Emergency power supply', pressurisation: 'Pressurisation plant' };
   const area = (kind: string) => (lv?.rooms ?? []).filter((r) => r.kind === kind).reduce((s, r) => s + r.area, 0);
 </script>
 
@@ -36,6 +38,16 @@
       {#if area('waste')}<div class="kv"><span>{t('Waste room')}</span><b>{formatNumber(area('waste'), 1)} m²</b></div>{/if}
       {#if area('storage')}<div class="kv"><span>{t('Storage rooms')}</span><b>{formatNumber(area('storage'), 1)} m²</b></div>{/if}
       {#if area('installation')}<div class="kv"><span>{t('Installation space')}</span><b>{formatNumber(area('installation'), 1)} m²</b></div>{/if}
+    {/if}
+    {#if level === 1 && bp.highRise}
+      {@const hr = bp.highRise}
+      <div class="kv" class:short={hr.airlocks.placed < hr.airlocks.needed}><span>{t('Safety airlocks to the garage')}</span><b>{hr.airlocks.placed} / {hr.airlocks.needed}</b></div>
+      {#each hr.rooms as x (x.kind)}
+        <div class="kv" class:short={!x.placed}><span>{t(HH_LABEL[x.kind] ?? x.kind)}</span><b>{x.placed ? `${formatNumber(area(x.kind), 1)} m²` : t('no room')}</b></div>
+      {/each}
+      <p class="hint">{hr.route === 'A' ? t('High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.') : t('High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.')}</p>
+      {#if hr.separateStair}<p class="hint warn">{t('The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.')}</p>{/if}
+      {#if hr.airlocks.placed < hr.airlocks.needed || hr.rooms.some((x) => !x.placed)}<p class="hint warn">{t('Not every high-rise room found space next to the cores – check the basement plan.')}</p>{/if}
     {/if}
     {#if lv.garages.length}
       <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots}</b></div>

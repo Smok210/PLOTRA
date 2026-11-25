@@ -1,0 +1,71 @@
+/**
+ * Dok. 81 Phase F: Hochhaus im 1. UG – je Hochhauskern eine Sicherheitsschleuse zur Tiefgarage, Technik des Hochhauses
+ * (Weg B: Sprinkler, Druckerhöhung, Sicherheitsstrom, Druckbelüftung; Weg A: Druckerhöhung, Sicherheitsstrom). Gebäude unter der
+ * Hochhausgrenze bleiben unverändert.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildingBasement, garageLevels, highRiseOf, HIGH_RISE_ROOM_M2 } from '../src/basement.js';
+import type { Building, Parking, PlotraObject } from '../src/types.js';
+import { rect, run } from './helpers.js';
+
+const garageOf = (objs: PlotraObject[]) => objs.find((o): o is Parking => o.type === 'parking' && !!(o as Parking).properties.garage)!;
+
+/** dieselbe Szene, die Gebäude auf `floors` Geschosse gesetzt, Teilung mit Zugang/Weg */
+function tall(objs: PlotraObject[], floors: number, access?: 'laubengang' | 'mittelgang', route?: 'A' | 'B'): PlotraObject[] {
+  return objs.map((o) => {
+    if (o.type !== 'building' || o.detailing.type !== 'detailed') return o;
+    const blocks = o.detailing.blocks.map((bl) => ({ ...bl, numberOfFloors: floors, firstFloorHeight: 3, floorHeight: 3, teilung: bl.teilung ? { ...bl.teilung, ...(access ? { access } : {}), ...(route ? { hochhausRoute: route } : {}) } : bl.teilung }));
+    return { ...o, id: `${o.id}-${floors}${access ?? ''}${route ?? ''}`, detailing: { ...o.detailing, blocks } } as PlotraObject;
+  });
+}
+
+describe('Dok. 81 Phase F: Hochhaus im Untergeschoss', () => {
+  const r = run(rect(80, 60), { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } } as never);
+  const base = r.result.plotraObjects;
+
+  it('unter der Hochhausgrenze: keine Hochhausräume', () => {
+    const objs = tall(base, 8);
+    const b = objs.find((o): o is Building => o.type === 'building')!;
+    expect(highRiseOf(b)).toBeNull();
+    const bb = buildingBasement(b, objs)!;
+    expect(bb.zone.highRise).toBeUndefined();
+    expect(bb.zone.rooms.some((x) => x.kind === 'airlock' || x.kind === 'sprinkler')).toBe(false);
+  });
+
+  it('Weg B (12 Geschosse): Schleuse je Kern, Sprinkler, Druckerhöhung, Sicherheitsstrom, Druckbelüftung', () => {
+    const objs = tall(base, 12, 'mittelgang', 'B');
+    const p = garageOf(objs);
+    for (const b of objs.filter((o): o is Building => o.type === 'building')) {
+      expect(highRiseOf(b)).toEqual({ route: 'B' });
+      const bb = buildingBasement(b, objs)!;
+      const hr = bb.zone.highRise!;
+      expect(hr.route).toBe('B');
+      expect(hr.separateStair).toBe(false);
+      expect(hr.rooms.map((x) => x.kind).sort()).toEqual(['emergencyPower', 'fireWater', 'pressurisation', 'sprinkler']);
+      expect(hr.rooms.every((x) => x.placed), JSON.stringify(hr)).toBe(true);
+      expect(hr.airlocks.needed).toBe(bb.cores.length);
+      expect(hr.airlocks.placed).toBe(hr.airlocks.needed);
+      // jede Schleuse grenzt an einen Kern (höchstens 1 m Abstand: Wand bzw. Stellplatz am Kern)
+      const seg = (p: [number, number], a: [number, number], b: [number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); };
+      for (const al of bb.zone.rooms.filter((x) => x.kind === 'airlock')) {
+        const d = Math.min(...bb.cores.map((k) => Math.min(...al.ring.map((v) => Math.min(...k.map((_, i) => seg(v, k[i]!, k[(i + 1) % k.length]!)))))));
+        expect(d).toBeLessThanOrEqual(1);
+        expect(al.area).toBeGreaterThanOrEqual(4.9);
+      }
+      const spr = bb.zone.rooms.find((x) => x.kind === 'sprinkler')!;
+      expect(spr.area).toBeGreaterThanOrEqual(HIGH_RISE_ROOM_M2.sprinkler * 0.9);
+    }
+    // Stellplätze: die Räume belegen das 1. UG wie die übrigen Nebenräume (Statistik = Plan)
+    const gl = garageLevels(p, objs)!;
+    expect(gl.spots).toBe(gl.first.spots.length + gl.rest.spots.length * (gl.levels - 1));
+  });
+
+  it('Weg A (Laubengang): ohne Sprinkler und Druckbelüftung, Kellertreppe getrennt (Nr. 4.2.4)', () => {
+    const objs = tall(base, 12, 'laubengang');
+    const b = objs.find((o): o is Building => o.type === 'building')!;
+    const hr = buildingBasement(b, objs)!.zone.highRise!;
+    expect(hr.route).toBe('A');
+    expect(hr.rooms.map((x) => x.kind).sort()).toEqual(['emergencyPower', 'fireWater']);
+    expect(hr.separateStair).toBe(true);
+  });
+});

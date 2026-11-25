@@ -18,7 +18,7 @@ import { pointInRing, ringArea, type P, type Ring } from './floorPlan';
 import { plannedGarageLevels } from './parkingLayout';
 import type { FpVariant } from './floorPlanDto';
 
-export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind } from '@plotra/engine/basement';
+export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
 
 export interface BasementGarage {
@@ -64,6 +64,8 @@ export interface BasementPlan {
   cellars: { needed: number; placed: number; areaEach: number };
   bikes: { spaces: number; placed: number };
   technical: boolean;
+  /** Dok. 81 Phase F: Hochhaus – Sicherheitsschleusen und Technikräume im 1. UG */
+  highRise?: import('@plotra/engine/basement').HighRiseBasement;
 }
 
 type V = { x: number; y: number };
@@ -198,7 +200,7 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
       bounds: boundsOf([...outline, ...bb.outline])
     });
   }
-  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical };
+  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical, ...(bb.zone.highRise ? { highRise: bb.zone.highRise } : {}) };
 }
 
 /**
