@@ -52,6 +52,11 @@ export interface FanArmSpec {
   /** Ring, Eckzimmer (Nutzer 25.11.2026): die Platte rechnet je Fassadenecke eine Zimmerbreite ein, ein Schlafraum an der Fassade nimmt die
    * ganze Eckzone auf (zwei Fassaden) statt der Wohnküche */
   cornerRoom?: true;
+  /**
+   * Ring: Wohnungstür frei längs der Treppenhauskante (Nutzer 25.11.2026: Eingang am Anfang des Flurs an der Wohnküche statt am Ende,
+   * der frühere Eingangsbereich wird Nutzfläche); der Generator legt den Dielenstich an die Wohnküche
+   */
+  entryFree?: true;
   /** Ring (Nutzer 24.11.2026): größte Wohnküche nach dem Setzen, m² – größer gilt der Grundriss in diesem Versuch als nicht passend */
   livingMaxM2?: number;
   /** Ring (Dok. 69 §23): rechte Seite ohne Fenster; Kanten ohne Fassade (Weltkoordinaten); Aufzug als Aussparung [0, w] × [0, d] */
@@ -411,7 +416,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
   // in der unverzerrten Zone am Türende (ringZone) im Maßstab 1
   const zsx = rsc ? (ringZone(a, X) > 0 ? 1 : rsc.sx) : 1;
   const ringLo = rsc ? (a.liftNotch && a.liftNotch.x === undefined ? fl(a.liftNotch.w * zsx) : 0) + 0.3 : 0;
-  const [e0, e1] = rsc ? [ringLo, ringLo + RING_ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
+  const [e0, e1] = rsc ? [ringLo, a.entryFree ? fl(X - 0.3) : ringLo + RING_ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
   const clampT = (t: number, hi: number) => Math.max(0, Math.min(hi, t));
   const fixedCore: FixedCore = a.corner
     ? {
@@ -2359,7 +2364,7 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       : [];
     // Ring, Eckzimmer (Nutzer 25.11.2026): je Typ zuerst mit Eckzimmer, dann ohne (kleine Wohnungen planen die breitere Platte schlechter)
     const ringCorner: Partial<FanArmSpec>[] = arm.ring ? PLATE_AREA_F.map((f) => ({ unitType: u.unitType, plateAreaF: f, cornerRoom: true as const })) : [];
-    const tries: Partial<FanArmSpec>[] = [
+    const tries0: Partial<FanArmSpec>[] = [
       ...ringTries.map((t) => ({ ...t, cornerRoom: true as const })),
       ...ringTries,
       ...ringCorner,
@@ -2367,6 +2372,10 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       ...typesTry.flatMap((t) => doors.flatMap((d) => (arm.corner ? [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }] : PLATE_AREA_F.map((f) => ({ plateAreaF: f }))).map((pl) => ({ unitType: t, ...pl, ...(d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {}) })))),
       { unitType: k > 0 ? TYPES[k - 1]! : u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
     ];
+    // Ring (Nutzer 25.11.2026): je Versuch zuerst mit freier Tür am Anfang des Flurs an der Wohnküche, dann wie bisher mit der Tür am
+    // Ende (verschränkt, damit die Kette des Servers – FAN_MAX_ALT – beide erreicht); der letzte Versuch (mit HWR) nur wie bisher
+    // (nicht in der Wohnung mit Aufzugsaussparung: dort blieb neben der Aussparung ein Loch, Sechseck 906 W1)
+    const tries = arm.ring && !arm.liftNotch ? tries0.flatMap((t, i) => (i < tries0.length - 1 ? [{ ...t, entryFree: true as const }, t] : [t])) : tries0;
     const spec = tries.reduceRight<FanArmSpec | undefined>((next, t) => ({ ...base, ...t, ...(next ? { alt: next } : {}) }), undefined)!;
     const end = { x: arm.origin.x + arm.ex.x * arm.coreLen, y: arm.origin.y + arm.ex.y * arm.coreLen };
     return {

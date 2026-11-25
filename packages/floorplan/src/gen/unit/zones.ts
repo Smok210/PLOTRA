@@ -2160,6 +2160,8 @@ const BE_WC_W = [1375, 1500] as const;
 const BE_REACH = 5000;
 /** Breiten des Zimmers an der Wohnküche (jenseits der Wohnküche an der Plattenkante), mm */
 const BE_SEP_W = [2625, 2875, 3125, 3375, 3625] as const;
+/** freie Tür: Kürzung des Flurs am fernen Ende (das Stück bekommt das Zimmer dort), mm */
+const BE_FREE_TRIM = [375, 625, 875, 1125, 1375] as const;
 
 function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
@@ -2201,13 +2203,20 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
         const lx: [number, number] = livingLeft ? [sepX ? sepX[1] : 0, nx0] : [nx1, sepX ? sepX[0] : W];
         // Stich zur Tür: muss die Tür decken und im Bereich der Schlafräume liegen
         const e = wf.entry;
-        for (const stub of BE_STUB) {
-          let xs0 = sx(Math.max(nx0, Math.min(e.lo - 125, nx1 - stub)));
-          let xs1 = Math.min(nx1, Math.max(sx(xs0 + stub), sx(e.hi + 125)));
+        // freie Tür (Ring, Nutzer 25.11.2026): der Stich liegt an der Wohnküche, am Anfang des Flurs; Bad und WC rücken an das andere
+        // Ende (dort lag bisher der Eingang)
+        const free = e.hi - e.lo > 3000;
+        // freie Tür: Stich an der Wohnküche oder gleich hinter Bad und WC am fernen Ende (der Rest bis zur Wohnküche wird ihr Küchenteil)
+        const offs = free ? [0, ...new Set(BE_BATH_W.flatMap((bw) => [0, ...BE_WC_W].map((w) => bw + w)))] : [-1];
+        for (const stub of BE_STUB) for (const off of offs) {
+          let xs0 = free ? (livingLeft ? (off ? sx(nx1 - off - stub) : nx0) : off ? sx(nx0 + off) : sx(nx1 - stub)) : sx(Math.max(nx0, Math.min(e.lo - 125, nx1 - stub)));
+          let xs1 = free ? sx(xs0 + stub) : Math.min(nx1, Math.max(sx(xs0 + stub), sx(e.hi + 125)));
+          if (free && (xs0 < nx0 - 1 || xs1 > nx1 + 1)) continue;
+          if (free && (xs0 < e.lo - 1 || xs1 > e.hi + 1)) continue;
           // keine schmalen Reststreifen neben dem Stich: bündig an die Kante des Schlafblocks
           if (xs0 - nx0 < 1000) xs0 = nx0;
           if (nx1 - xs1 < 1000) xs1 = nx1;
-          if (xs1 - xs0 < stub - 1 || e.lo < xs0 - 1 || e.hi > xs1 + 1) continue;
+          if (xs1 - xs0 < stub - 1 || (!free && (e.lo < xs0 - 1 || e.hi > xs1 + 1))) continue;
           const pieces: [number, number][] = [];
           if (xs0 - nx0 >= 1) pieces.push([nx0, xs0]);
           if (nx1 - xs1 >= 1) pieces.push([xs1, nx1]);
@@ -2218,16 +2227,17 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
             if (D - (yC + bd) >= 1 && !extra[0]) continue;
             // WC neben dem Bad an der Treppenhauskante (wcW > 0, über die ganze Tiefe hinter dem Querband) oder hinter dem Bad (0)
             const wcWs = extra[0] && typeOf(extra[0]) === 'WC' ? [0, ...BE_WC_W] : [0];
-            for (const bi of pieces.map((_, i) => i)) for (const bw of BE_BATH_W) for (const wcW of wcWs) {
+            for (const bi of pieces.map((_, i) => i)) for (const bw of BE_BATH_W) for (const wcW of wcWs) for (const far of free ? [true, false] : [false]) for (const trim0 of free ? BE_FREE_TRIM : [0]) {
               const [p0, p1] = pieces[bi]!;
               if (p1 - p0 < bw + wcW - 1 || bw * bd > 5.5e6) continue;
-              // Bad am Stich: links vom Stich an dessen linker Kante, rechts an dessen rechter
+              // Bad am Stich: links vom Stich an dessen linker Kante, rechts an dessen rechter; freie Tür: auch am fernen Ende
               const leftOfStub = p1 <= xs0 + 1;
-              const b0 = leftOfStub ? sx(p1 - bw) : p0;
-              const b1 = leftOfStub ? p1 : sx(p0 + bw);
-              const wc: [number, number] | null = wcW > 0 ? (leftOfStub ? [sx(b0 - wcW), b0] : [b1, sx(b1 + wcW)]) : null;
-              const r0 = wc ? (leftOfStub ? wc[0] : wc[1]) : leftOfStub ? b0 : b1;
-              const rest: [number, number] | null = leftOfStub ? (r0 - p0 >= 1 ? [p0, r0] : null) : (p1 - r0 >= 1 ? [r0, p1] : null);
+              const atR = leftOfStub !== far;
+              const b0 = atR ? sx(p1 - bw) : p0;
+              const b1 = atR ? p1 : sx(p0 + bw);
+              const wc: [number, number] | null = wcW > 0 ? (atR ? [sx(b0 - wcW), b0] : [b1, sx(b1 + wcW)]) : null;
+              const r0 = wc ? (atR ? wc[0] : wc[1]) : atR ? b0 : b1;
+              const rest: [number, number] | null = atR ? (r0 - p0 >= 1 ? [p0, r0] : null) : (p1 - r0 >= 1 ? [r0, p1] : null);
               if (rest && rest[1] - rest[0] < 1000) continue;
               const others = pieces.filter((_, k) => k !== bi);
               // Reste hinten: an der Wohnküche zur Wohnküche (Küche hinten), sonst Diele
@@ -2250,7 +2260,16 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
                 els.push({ tag: sepTag, x: sepX, y: [0, yN] });
                 els.push({ tag: living, x: sepX, y: [yN, D] });
               }
-              els.push({ tag: fTag ?? dTag, x: [nx0, nx1], y: [yN, yC] });
+              // freie Tür: der Flur endet vor dem fernen Ende (sonst läuft er über die letzte Tür hinaus, EV-FLUR-STICH); das Stück
+              // bekommt das Zimmer dort
+              // Flurende auf dem Raster (die Kürzung selbst wird nicht gerastert: sx(0) ist nicht 0)
+              const cx = trim0 > 0 ? (livingLeft ? sx(nx1 - trim0) : sx(nx0 + trim0)) : null;
+              if (cx !== null) {
+                const endRoom = els.find((el) => el.y[0] === 0 && el.tag !== living && el.tag !== sepTag && (livingLeft ? el.x[1] === nx1 : el.x[0] === nx0));
+                if (!endRoom || (livingLeft ? cx - endRoom.x[0] : endRoom.x[1] - cx) < 1000) continue;
+                els.push({ tag: endRoom.tag, x: livingLeft ? [cx, nx1] : [nx0, cx], y: [yN, yC] });
+              }
+              els.push({ tag: fTag ?? dTag, x: cx === null ? [nx0, nx1] : livingLeft ? [nx0, cx] : [cx, nx1], y: [yN, yC] });
               els.push({ tag: dTag, x: [xs0, xs1], y: [yC, D] });
               // Bad an der Diele; dahinter (wenn tiefer als das Bad) der Abstellraum bzw. die Diele
               els.push({ tag: bTag, x: [b0, b1], y: [yC, yC + bd] });
@@ -2268,7 +2287,7 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
               const reach = typeof wf.backEntry === 'number' ? wf.backEntry : BE_REACH;
               const ra = e.lo < 1000 ? 0 : W - e.hi < 1000 ? W - reach : e.hi - reach;
               const rb = e.lo < 1000 ? reach : W - e.hi < 1000 ? W : e.lo + reach;
-              if (els.some((el) => el.y[0] >= yC - 1 && el.tag !== living && (el.x[0] < ra - 1 || el.x[1] > rb + 1))) continue;
+              if (els.some((el) => el.y[0] >= yC - 1 && el.tag !== living && !(free && el.tag === dTag) && (el.x[0] < ra - 1 || el.x[1] > rb + 1))) continue;
               for (const el of els) for (const r of carve({ x0: el.x[0], y0: el.y[0], x1: el.x[1], y1: el.y[1] }, wf.voids)) placed.push({ tag: el.tag, rect: r });
               if (extra[0] && !placed.some((p) => p.tag === extra[0])) continue;
               if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
