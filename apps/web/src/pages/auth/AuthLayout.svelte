@@ -76,14 +76,14 @@
     background: var(--paper);
     display: flex;
     flex-direction: column;
-    padding: 20px clamp(20px, 3vw, 32px) 20px;
+    padding: 24px clamp(24px, 3vw, 40px);
     min-width: 0;
   }
   .steps {
     display: flex;
     gap: 2px;
     width: 100%;
-    max-width: 22rem;
+    max-width: 340px;
     margin: 0 auto;
     padding-top: 12vh;
   }
@@ -102,10 +102,10 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    max-width: 22rem;
+    max-width: 340px;
     width: 100%;
     margin: 0 auto;
-    padding: 32px 0 10vh;
+    padding: 64px 0;
   }
   .steps + .inner {
     justify-content: flex-start;
@@ -127,7 +127,7 @@
     line-height: 1.5;
   }
   .body {
-    margin-top: 28px;
+    margin-top: 32px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -154,7 +154,7 @@
   .legal {
     display: flex;
     justify-content: flex-start;
-    max-width: 22rem;
+    max-width: 340px;
     width: 100%;
     margin: 0 auto;
     gap: 4px 20px;
@@ -172,14 +172,17 @@
     color: var(--tinte);
     text-decoration: underline;
   }
+  /* Grauverlauf unten rechts wie im Mockup (früher Farbverlauf „Sonnenstand“) */
   .buehne {
+    background-color: var(--ink);
+    background-image: radial-gradient(70% 60% at 90% 110%, color-mix(in oklab, var(--fog) 32%, transparent) 0%, color-mix(in oklab, var(--fog) 12%, transparent) 35%, transparent 70%);
     position: relative;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     gap: 24px;
-    padding: clamp(32px, 4vw, 56px);
+    padding: 56px;
     overflow: hidden;
   }
   .buehne ::selection {
@@ -213,7 +216,7 @@
     max-width: 12em;
     color: var(--white);
     position: relative;
-    font-size: clamp(2rem, 3.4vw, 2.75rem);
+    font-size: 44px;
     line-height: 1.02;
     font-weight: 500;
     letter-spacing: -0.04em;
