@@ -2373,10 +2373,9 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       { unitType: k > 0 ? TYPES[k - 1]! : u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
     ];
     // Ring (Nutzer 25.11.2026): je Versuch zuerst mit freier Tür am Anfang des Flurs an der Wohnküche, dann wie bisher mit der Tür am
-    // Ende (verschränkt, damit die Kette des Servers – FAN_MAX_ALT – beide erreicht); der letzte Versuch (mit HWR) nur wie bisher;
-    // mit freier Tür die Wohnküche höchstens RING_LIVING_MAX (die gesparte Flurfläche soll den Zimmern zugutekommen, nicht der Wohnküche)
+    // Ende (verschränkt, damit die Kette des Servers – FAN_MAX_ALT – beide erreicht); der letzte Versuch (mit HWR) nur wie bisher
     // (nicht in der Wohnung mit Aufzugsaussparung: dort blieb neben der Aussparung ein Loch, Sechseck 906 W1)
-    const tries = arm.ring && !arm.liftNotch ? tries0.flatMap((t, i) => (i < tries0.length - 1 ? [{ ...t, entryFree: true as const, livingMaxM2: RING_LIVING_MAX }, t] : [t])) : tries0;
+    const tries = arm.ring && !arm.liftNotch ? tries0.flatMap((t, i) => (i < tries0.length - 1 ? [{ ...t, entryFree: true as const }, t] : [t])) : tries0;
     const spec = tries.reduceRight<FanArmSpec | undefined>((next, t) => ({ ...base, ...t, ...(next ? { alt: next } : {}) }), undefined)!;
     const end = { x: arm.origin.x + arm.ex.x * arm.coreLen, y: arm.origin.y + arm.ex.y * arm.coreLen };
     return {
