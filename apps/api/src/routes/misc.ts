@@ -18,6 +18,7 @@ import { layerLegends } from '../lib/layerLegends.js';
 import { fetchLayerImage, writeLayerFile } from '../lib/layerImages.js';
 import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
 import { requireProject } from '../lib/permissions.js';
+import { pdfPlanInfo } from '../lib/planInfo.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
 import { parse } from '../lib/validate.js';
 
@@ -364,6 +365,29 @@ export function miscRouter(ctx: Ctx): Router {
         row.id,
       );
     res.json(refJson(ctx.db.prepare('SELECT * FROM project_references WHERE id = ?').get(row.id) as RefRow));
+  });
+
+  /** Planangaben für Einpassen und Einmessen (PDF: Blattgröße, Maßstab aus dem Text, Fangpunkte); je Seite zwischengespeichert */
+  r.get('/reference/:referenceId/plan-info', auth, async (req, res) => {
+    const row = loadRef(req, req.params.referenceId as string);
+    const f = ctx.db.prepare('SELECT rel_path, mime_type FROM files WHERE id = ?').get(row.file_id) as { rel_path: string; mime_type: string } | undefined;
+    if (!f || f.mime_type !== 'application/pdf') return res.json({ sheet: null, scale: null, snap: [] });
+    const page = Math.max(1, row.page_number);
+    const cache = path.join(ctx.cfg.filesDir, path.posix.dirname(f.rel_path), `page-${page}.info.json`);
+    if (fs.existsSync(cache)) return res.type('application/json').send(fs.readFileSync(cache));
+    let info;
+    try {
+      info = await pdfPlanInfo(fs.readFileSync(path.join(ctx.cfg.filesDir, f.rel_path)), page);
+    } catch {
+      info = null;
+    }
+    const body = JSON.stringify(info ?? { sheet: null, scale: null, snap: [] });
+    try {
+      fs.writeFileSync(cache, body);
+    } catch {
+      // ohne Zwischenspeicher weiter
+    }
+    res.type('application/json').send(body);
   });
 
   r.delete('/reference/:referenceId', auth, (req, res) => {

@@ -130,3 +130,60 @@ export class ReferenceSync {
 }
 
 const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+/* ---------------- Skalieren und Einpassen (hochgeladene Pläne) ---------------- */
+
+/** Ecken NW, NE, SE, SW in lokalen Metern der Szene */
+export function overlayCorners(o: ImageOverlayObject): Point2[] {
+  const rad = rotationToRad(o.transformation.rotation);
+  return o.footprint.polygon.slice(0, 4).map((p) => {
+    const r = rotatePoint(p, rad);
+    return { x: r.x + o.transformation.position.x, y: r.y + o.transformation.position.y };
+  });
+}
+
+/** Breite und Höhe des Blatts im Gelände (m) */
+export function overlaySize(o: ImageOverlayObject): { width: number; height: number } {
+  const [nw, ne, , sw] = o.footprint.polygon;
+  return { width: Math.hypot(ne.x - nw.x, ne.y - nw.y), height: Math.hypot(sw.x - nw.x, sw.y - nw.y) };
+}
+
+/** Blatt um den Punkt `anchor` (lokale Meter) mit dem Faktor `f` skalieren; Seitenverhältnis und Drehung bleiben */
+export function scaleOverlay(o: ImageOverlayObject, f: number, anchor?: Point2): Pick<ImageOverlayObject, 'footprint' | 'transformation'> {
+  const pos = o.transformation.position;
+  const a = anchor ?? pos;
+  return {
+    footprint: { type: 'polygon', polygon: o.footprint.polygon.map((p) => ({ x: p.x * f, y: p.y * f })) },
+    transformation: { ...o.transformation, position: { x: a.x + (pos.x - a.x) * f, y: a.y + (pos.y - a.y) * f } }
+  };
+}
+
+/** Faktor, wenn Ecke `i` nach `p` gezogen wird und die gegenüberliegende Ecke stehen bleibt (Projektion auf die Diagonale) */
+export function cornerScale(o: ImageOverlayObject, i: number, p: Point2): { f: number; anchor: Point2 } {
+  const c = overlayCorners(o);
+  const anchor = c[(i + 2) % 4];
+  const d = { x: c[i].x - anchor.x, y: c[i].y - anchor.y };
+  const l2 = d.x * d.x + d.y * d.y || 1;
+  const f = Math.max(0.02, ((p.x - anchor.x) * d.x + (p.y - anchor.y) * d.y) / l2);
+  return { f, anchor };
+}
+
+/**
+ * Lage aus der Einpassung (planFit.ts, Abbildung Gelände → Bild mit `w`×`h` Bildpunkten um den Bezugspunkt `origin`) als Lage
+ * des Blatts: Mitte, Drehung, Ecken um die Mitte.
+ */
+export function overlayFromFit(fit: { rot: number; k: number; ox: number; oy: number }, origin: Point2, w: number, h: number): Pick<ImageOverlayObject, 'footprint' | 'transformation'> {
+  const a = (fit.rot * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const x = (w / 2 - fit.ox) / fit.k;
+  const y = (h / 2 - fit.oy) / fit.k;
+  const center = { x: origin.x + c * x + s * y, y: origin.y + s * x - c * y };
+  const hw = w / fit.k / 2;
+  const hh = h / fit.k / 2;
+  const nw = { x: -hw, y: hh };
+  return {
+    footprint: { type: 'polygon', polygon: [nw, { x: hw, y: hh }, { x: hw, y: -hh }, { x: -hw, y: -hh }, { ...nw }] },
+    transformation: { position: center, rotation: Math.round(fit.rot * 1000) / 1000 }
+  };
+}
