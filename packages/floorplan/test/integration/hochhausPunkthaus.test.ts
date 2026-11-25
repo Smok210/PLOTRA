@@ -50,7 +50,11 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       expect(hhd.groundFloor?.units.length).toBe(1);
       expect(hhd.groundFloor?.rooms.some((x) => x.kind === 'foyer')).toBe(true);
       expect(hhd.groundFloor?.doors.some((x) => x.kind === 'feuerwehr')).toBe(true);
-      expect(hhd.checks.filter((c) => c.id.startsWith('HH-EG-')).map((c) => `${c.id} ${c.status}: ${c.message}`).filter((x) => !/ pass:/.test(x))).toEqual([]);
+      // Dok. 81 Phase F, Stufe 3: Dach mit Aufbauten über dem Kern (Weg B: zwei Druckbelüftungen)
+      expect(hhd.roof?.items.filter((x) => x.kind === 'aufzug').length).toBe(2);
+      expect(hhd.roof!.topM).toBeGreaterThan(hhd.roof!.roofTopM);
+      expect(hhd.checks.some((c) => c.id === 'HH-DACH-DRUCK')).toBe(true);
+      expect(hhd.checks.filter((c) => c.id.startsWith('HH-EG-') || c.id.startsWith('HH-DACH-')).map((c) => `${c.id} ${c.status}: ${c.message}`).filter((x) => !/ pass:/.test(x))).toEqual([]);
       for (const id of ['HH-VORRAUM', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG']) expect(all.filter((f) => f.ruleId === id).every((f) => f.status === 'pass'), id).toBe(true);
     }, 900_000);
   }

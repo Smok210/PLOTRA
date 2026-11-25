@@ -25,21 +25,28 @@
   // Dok. 81 Phase F: Skizze des Erdgeschosses (gebäudelokale Meter; längere Seite waagrecht)
   type P = { x: number; y: number };
   const ground = $derived(plan?.ground ?? null);
-  const gView = $derived.by(() => {
-    if (!ground) return null;
-    const pts = ground.outlines.flat();
+  /** Ansicht einer Skizze: Rahmen der Umrisse, längere Seite waagrecht */
+  const viewOf = (outlines: P[][]) => {
+    const pts = outlines.flat();
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
     const turn = y1 - y0 > x1 - x0;
     const w = turn ? y1 - y0 : x1 - x0, h = turn ? x1 - x0 : y1 - y0;
     const m = 1.5;
     return { turn, x0, y0, x1, y1, vb: `${-m} ${-m} ${w + 2 * m} ${h + 2 * m}` };
-  });
-  const gp = (p: P): [number, number] => {
-    const v = gView!;
-    return v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y];
   };
-  const gd = (r: P[]) => r.map((p, i) => { const [X, Y] = gp(p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  type View = ReturnType<typeof viewOf>;
+  const gView = $derived(ground ? viewOf(ground.outlines) : null);
+  const vp = (v: View, p: P): [number, number] => (v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y]);
+  const vd = (v: View, r: P[]) => r.map((p, i) => { const [X, Y] = vp(v, p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const gp = (p: P) => vp(gView!, p);
+  const gd = (r: P[]) => vd(gView!, r);
+  // Dok. 81 Phase F: Dachaufsicht mit den Aufbauten über den Hochhauskernen
+  const roof = $derived(plan?.roof ?? null);
+  const rView = $derived(roof ? viewOf(roof.outlines) : null);
+  const RFILL: Record<string, string> = { treppe: '#e4dafc', aufzug: '#d3e3f1', schacht: '#efe9dc' };
+  const RLABEL: Record<string, string> = { treppe: 'Stairwell head', aufzug: 'Lift shaft head', schacht: 'Installation shaft' };
+  const rKinds = $derived(roof ? [...new Set(roof.items.map((x) => x.kind))] : []);
   const GFILL: Record<string, string> = { foyer: '#fde7c8', bmz: '#f7c9c1', muell: '#efe9dc', fahrrad: '#e1efe7', neben: '#f3f1ec', ausgang: '#e4dafc' };
   const GLABEL: Record<string, string> = { foyer: 'Foyer', bmz: 'Fire alarm control room', muell: 'Waste room', fahrrad: 'Bicycle room', neben: 'Ancillary room', ausgang: 'Stairwell exit' };
   const gKinds = $derived(ground ? [...new Set(ground.rooms.map((r) => r.kind))] : []);
@@ -130,6 +137,19 @@
             {#each gKinds as k (k)}<span><i style:background={GFILL[k]}></i>{t(GLABEL[k] ?? k)}</span>{/each}
             <span><i class="door fw"></i>{t('Fire brigade entrance')}</span>
             {#if ground.doors.some((x) => x.kind === 'treppe')}<span><i class="door tr"></i>{t('Stairwell exit')}</span>{/if}
+          </div>
+        </section>
+      {/if}
+      {#if roof && rView}
+        {@const rv = rView}
+        <section class="blk" data-testid="report-high-rise-roof">
+          <h3>{t('Roof')}<span class="aside">{t('roof {a} m, structures up to {b} m above ground', { a: formatNumber(roof.roofTopM, 1), b: formatNumber(roof.topM, 1) })}</span></h3>
+          <svg class="gsk" viewBox={rv.vb} role="img" aria-label={t('Roof')}>
+            {#each roof.outlines as o, i (i)}<path d={vd(rv, o)} fill="#f6f7f6" stroke="#2b3a35" stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
+            {#each roof.items as r, i (i)}<path d={vd(rv, r.polygon)} fill={RFILL[r.kind]} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
+          </svg>
+          <div class="glg">
+            {#each rKinds as k (k)}<span><i style:background={RFILL[k]}></i>{t(RLABEL[k] ?? k)}</span>{/each}
           </div>
         </section>
       {/if}

@@ -78,6 +78,15 @@ export interface FpHochhaus {
   checks: FpHochhausCheck[];
   /** Dok. 81 Phase F: Erdgeschoss aus dem Regelgeschoss (ab DTO-Revision 52) */
   groundFloor?: FpGroundFloor;
+  /** Dok. 81 Phase F: Dach über den Hochhauskernen (ab DTO-Revision 53) */
+  roof?: FpRoof;
+}
+
+/** Dach des Hochhauses: Aufbauten mit Höhe über Dach und Öffnung zur Rauchableitung; Höhen über Gelände in m */
+export interface FpRoof {
+  items: { kind: 'treppe' | 'aufzug' | 'schacht'; label: string; areaM2: number; heightM: number; ventM2: number; polygon: PtM[] }[];
+  roofTopM: number;
+  topM: number;
 }
 
 export type FpGroundRoomKind = 'foyer' | 'bmz' | 'muell' | 'fahrrad' | 'neben' | 'ausgang';

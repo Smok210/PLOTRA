@@ -160,6 +160,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
   const formsA = galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA) : null;
+  if (hoch) hoch.storeyHeight = input.building.storeyHeight;
   if (gk === 'Hochhaus') {
     const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);
     (blocking ? fatal : hoch?.built ? info : warnings).push(

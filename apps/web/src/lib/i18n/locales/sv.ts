@@ -4383,5 +4383,14 @@ const dict: Record<string, string> = {
   "Fire brigade entrance with foyer": "Räddningstjänstens entré med entréhall",
   "Fire brigade indicator and control panels": "Räddningstjänstens indikerings- och manöverpaneler",
   "Waste and bicycle room": "Soprum och cykelrum",
+  "roof {a} m, structures up to {b} m above ground": "tak {a} m, takuppbyggnader upp till {b} m över mark",
+  "Stairwell head": "Trapphustopp",
+  "Lift shaft head": "Hisschaktstopp",
+  "Installation shaft": "Installationsschakt",
+  "Smoke vent of the stairwell": "Brandgasventilation i trapphuset",
+  "Smoke vents of the lift shafts": "Brandgasventilation i hisschakten",
+  "Smoke venting of installation shafts": "Brandgasventilation i installationsschakt",
+  "Two separate pressurisation systems": "Övertrycksventilation: två separata anläggningar",
+  "Highest point of the roof structures": "Högsta punkt för takuppbyggnaderna",
 };
 export default dict;

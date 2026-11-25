@@ -1124,6 +1124,8 @@ export interface HochhausAssessment {
   tier: HochhausTier;
   /** Fußboden des obersten Aufenthaltsgeschosses über Gelände, mm */
   topFFL: Mm;
+  /** Geschosshöhe (Dok. 81 Phase F: Oberkante Dach = topFFL + storeyHeight) */
+  storeyHeight?: Mm;
   /** gewünschter Weg (Option); 'auto' = Generator wählt */
   requested: FireRoute;
   /** gewählter Weg: der gewünschte, wenn zulässig, sonst die Voreinstellung (Dok. 78 § 7.4); null = keiner zulässig */

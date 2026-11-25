@@ -4383,5 +4383,14 @@ const dict: Record<string, string> = {
   "Fire brigade entrance with foyer": "Acceso de bomberos con vestíbulo",
   "Fire brigade indicator and control panels": "Paneles de indicación y mando de bomberos",
   "Waste and bicycle room": "Cuarto de basuras y de bicicletas",
+  "roof {a} m, structures up to {b} m above ground": "cubierta {a} m, construcciones hasta {b} m sobre el terreno",
+  "Stairwell head": "Remate de la escalera",
+  "Lift shaft head": "Remate del hueco del ascensor",
+  "Installation shaft": "Patinillo de instalaciones",
+  "Smoke vent of the stairwell": "Evacuación de humos de la escalera",
+  "Smoke vents of the lift shafts": "Evacuación de humos de los huecos de ascensor",
+  "Smoke venting of installation shafts": "Evacuación de humos de los patinillos",
+  "Two separate pressurisation systems": "Presurización: dos sistemas separados",
+  "Highest point of the roof structures": "Punto más alto de las construcciones en cubierta",
 };
 export default dict;
