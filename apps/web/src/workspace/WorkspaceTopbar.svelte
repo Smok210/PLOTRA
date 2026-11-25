@@ -85,7 +85,7 @@
 <AppTopbar quietPro kompakt {onShortcuts}>
   {#snippet left()}
     <div class="doc">
-      <button class="project" onclick={onInfo} use:tooltip={{ text: t('Project info'), placement: 'bottom' }}>{ws.project?.name ?? ''}</button>
+      <button class="project" aria-haspopup="dialog" onclick={onInfo} use:tooltip={{ text: t('Project info'), placement: 'bottom' }}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
       <i class="sep" aria-hidden="true">·</i>
       {#if editing}
         <input
@@ -203,6 +203,18 @@
     color: var(--g-text-2);
     flex-shrink: 1;
     max-width: 14rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  /* Briefing 83 §3.1: „Projektname ▾“ – Name kürzt, der Pfeil bleibt sichtbar */
+  .project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .project :global(svg) {
+    flex: none;
   }
   .scenario {
     color: var(--g-text);

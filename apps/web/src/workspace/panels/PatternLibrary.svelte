@@ -93,7 +93,7 @@
       <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
     {/each}
     {#each pv.voids as v, i (i)}
-      <path d={rectPath([v])} fill="#dadedb" />
+      <path d={rectPath([v])} fill="#dedede" />
     {/each}
     {#each pv.shafts as s, i (i)}
       <path d={rectPath([s])} fill="#2a2a2a" opacity="0.8" />

@@ -75,11 +75,11 @@
     if (points) {
       const d = (v - r) * 100;
       if (Math.abs(d) < 0.5) return { text: '±0', tone: 'eq' };
-      return { text: `${d > 0 ? '+' : '−'}${formatNumber(Math.abs(d), 0)} ${t('pts')}`, tone: Math.abs(d) < 2 ? 'eq' : d > 0 ? 'up' : 'dn' };
+      return { text: `${d > 0 ? '▲' : '▼'} ${formatNumber(Math.abs(d), 0)} ${t('pts')}`, tone: Math.abs(d) < 2 ? 'eq' : d > 0 ? 'up' : 'dn' };
     }
     const p = (v - r) / r;
     if (Math.abs(p) < 0.005) return { text: '±0 %', tone: 'eq' };
-    return { text: `${p > 0 ? '+' : '−'}${formatNumber(Math.abs(p) * 100, 0)} %`, tone: Math.abs(p) < 0.02 ? 'eq' : p > 0 ? 'up' : 'dn' };
+    return { text: `${p > 0 ? '▲' : '▼'} ${formatNumber(Math.abs(p) * 100, 0)} %`, tone: Math.abs(p) < 0.02 ? 'eq' : p > 0 ? 'up' : 'dn' };
   }
 
   async function createVariant() {
@@ -233,8 +233,8 @@
     background: var(--white);
   }
   .card.active {
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 1px var(--v-500);
+    border-color: var(--ink);
+    box-shadow: 0 0 0 1px var(--ink);
   }
   .open {
     display: grid;
@@ -298,15 +298,13 @@
   }
   .dv.ref,
   .dv.eq {
-    color: var(--ui-text-3);
+    color: var(--fog);
   }
-  .dv.up {
-    color: var(--g-600);
-    background: var(--salbei);
-  }
+  /* Briefing 83 §3.1: Abweichung als ▲/▼ in Schiefer, unter 2 % in Nebel – keine Ampelfarben */
+  .dv.up,
   .dv.dn {
-    color: var(--ui-warn-text);
-    background: var(--ui-warn-soft);
+    color: var(--slate);
+    background: transparent;
   }
   .del {
     position: absolute;

@@ -346,8 +346,8 @@
     --salbei-2: var(--g-hover);
     --segment: var(--g-800);
     --hover: var(--g-700);
-    --v-50: rgba(200, 174, 250, 0.18);
-    --v-100: rgba(200, 174, 250, 0.28);
+    --v-50: rgba(255, 255, 255, 0.08);
+    --v-100: rgba(255, 255, 255, 0.14);
     --ui-danger: #ffa38c;
     --ui-danger-soft: rgba(196, 50, 10, 0.22);
     --ui-float-shadow: 0 0 0 1px var(--g-linie-stark), 0 22px 44px -30px rgba(4, 16, 14, 0.75);

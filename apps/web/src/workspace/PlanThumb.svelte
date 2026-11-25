@@ -29,7 +29,7 @@
 <svg class="plan-thumb" viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label={label ?? t('Floor plan')}>
   <defs>
     <pattern id="th-hatch-{uid}" width="0.5" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="0.5" height="0.5" fill="#e4e8e5" />
+      <rect width="0.5" height="0.5" fill="#e6e6e6" />
       <line x1="0" y1="0" x2="0" y2="0.5" stroke="#8f8f8f" stroke-width="0.1" />
     </pattern>
   </defs>

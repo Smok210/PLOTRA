@@ -770,7 +770,7 @@
     stroke-width: 1.5;
   }
   .sk-bld {
-    fill: rgba(200, 174, 250, 0.75);
+    fill: rgba(184, 184, 184, 0.75);
     stroke: var(--tinte);
     stroke-width: 1;
   }
@@ -802,7 +802,7 @@
     border: 1.5px solid #1a6cff;
   }
   .k-bld {
-    background: rgba(200, 174, 250, 0.75);
+    background: rgba(184, 184, 184, 0.75);
     border: 1px solid var(--tinte);
   }
   .k-zone {

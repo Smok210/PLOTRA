@@ -83,9 +83,9 @@
     stroke-width: 1.5;
   }
   .park {
-    fill: rgba(192, 221, 208, 0.7);
+    fill: rgba(25, 25, 25, 0.1);
   }
   .parking {
-    fill: rgba(224, 211, 252, 0.45);
+    fill: rgba(25, 25, 25, 0.16);
   }
 </style>

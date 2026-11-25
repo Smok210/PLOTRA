@@ -78,7 +78,7 @@
     transform: translateX(14px);
   }
   .toggle:hover input:not(:checked):not(:disabled) + .track {
-    background: #b9c6c1;
+    background: #c4c4c4;
   }
   input:focus-visible + .track {
     outline: 2px solid var(--v-500);
