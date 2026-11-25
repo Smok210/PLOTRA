@@ -361,12 +361,13 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
+    border-radius: var(--r-pill);
   }
   /* „3D“/„2D“ ist ein Kürzel: Geist Mono Variable */
   .text-btn {
     width: 40px;
     height: 40px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-pill);
     font: 500 12px/1 var(--font-family-mono);
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);

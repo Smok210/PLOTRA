@@ -1,6 +1,6 @@
 <script lang="ts" module>
   // Eigene, neutrale Strich-Icons (24×24). Redesign 25.11.2026: Schritte, Werkzeuge und Ebenen aus dem Lovable-Set
-  // „ArchitectureIcon“ (20er-Raster, um 2 verschoben), gerade Enden und spitze Ecken, Strich 1,5.
+  // „ArchitectureIcon“ (20er-Raster, um 2 verschoben), seit dem Abend im Lucide-Duktus: runde Enden und Ecken, Strich 1,75.
   export const ICONS: Record<string, string> = {
     plus: '<path d="M12 5v14M5 12h14"/>',
     grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
@@ -206,8 +206,11 @@
     class?: string;
     title?: string;
   }
-  let { name, size = 18, strokeWidth = 1.5, class: cls = '', title }: Props = $props();
-  const svg = $derived(ICONS[name] ?? ICONS.info);
+  let { name, size = 18, strokeWidth = 1.75, class: cls = '', title }: Props = $props();
+  // Lucide-Duktus (25.11.2026 abends): runde Enden und Ecken; Rechtecke ohne eigenen Radius bekommen leicht runde Ecken
+  // (gefüllte Marken wie die Anbieter-Logos bleiben, wie sie sind)
+  const soften = (markup: string) => markup.replace(/<rect(?![^>]*\brx=)(?![^>]*stroke="none")/g, '<rect rx="1.5"');
+  const svg = $derived(soften(ICONS[name] ?? ICONS.info));
 </script>
 
 <svg
@@ -218,8 +221,8 @@
   fill="none"
   stroke="currentColor"
   stroke-width={strokeWidth}
-  stroke-linecap="square"
-  stroke-linejoin="miter"
+  stroke-linecap="round"
+  stroke-linejoin="round"
   aria-hidden={title ? undefined : 'true'}
   role={title ? 'img' : undefined}
 >

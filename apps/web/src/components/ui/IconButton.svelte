@@ -59,7 +59,7 @@
     align-items: center;
     justify-content: center;
     color: var(--tinte-2);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-pill);
     transition:
       background-color 160ms var(--kurve),
       border-color 160ms var(--kurve),

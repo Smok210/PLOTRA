@@ -105,5 +105,12 @@
  "single-aspect unit": "mieszkanie jednostronne",
  "single-aspect unit at the gable": "mieszkanie jednostronne w szczycie",
  "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Dla tych mieszkań generator rzutów nie znajduje układu. Zmień typ mieszkania lub podział przed obliczeniem rzutów.",
- "Corner section: no rule-compliant corner division (leg too long for one core)": "Odcinek narożny: brak zgodnego z przepisami podziału narożnika (skrzydło za długie dla jednego trzonu)"
+ "Corner section: no rule-compliant corner division (leg too long for one core)": "Odcinek narożny: brak zgodnego z przepisami podziału narożnika (skrzydło za długie dla jednego trzonu)",
+ "Latest project": "Najnowszy projekt",
+ "No design yet": "Brak projektu",
+ "Parking spaces": "Miejsca parkingowe",
+ "Average unit size": "Średnia wielkość mieszkania",
+ "Violations": "Odstępstwa",
+ "No selection": "Brak zaznaczenia",
+ "{lat}° N · {lon}° E": "{lat}° N · {lon}° E"
 }

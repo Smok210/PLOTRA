@@ -122,32 +122,47 @@
 </nav>
 
 <style>
+  /* Schritte als Pill-Leiste (Lovable-Editor-Duktus, 25.11.2026 abends): Schiene im Frost, aktiver Schritt schwarze Pill */
   .steps {
     display: flex;
-    align-items: stretch;
-    height: var(--topbar-height, 48px);
+    align-items: center;
+    align-self: center;
+    gap: 2px;
+    height: 36px;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--segment);
   }
   .step {
     position: relative;
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px 0 6px;
+    border-radius: var(--r-pill);
     color: var(--ink-60);
     font-size: 12.5px;
     font-weight: 500;
     line-height: 14px;
     white-space: nowrap;
-    transition: color var(--ui-fast) var(--kurve, ease-out);
+    transition:
+      color var(--ui-fast) var(--kurve, ease-out),
+      background-color 240ms var(--kurve, ease-out);
   }
   .step:focus-visible {
     outline: 2px solid var(--ink);
-    outline-offset: -4px;
-    border-radius: var(--r-reiter, 5px);
+    outline-offset: 1px;
   }
-  .step:hover,
+  .step:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.7);
+  }
   .step.active {
+    background: var(--ink);
+    color: #fff;
+  }
+  .step:hover:not(.active) {
     color: var(--ink);
   }
   .step.ahead:not(.active):not(:hover) {
@@ -177,12 +192,13 @@
     border-color: var(--ink-60);
   }
   .step.active .nr {
-    background: var(--ink);
-    border-color: var(--ink);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: transparent;
     color: #fff;
   }
   /* aktiver Schritt: 2-px-Strich am unteren Rand der Leiste, fährt beim Wechsel ein */
   .step::after {
+    display: none;
     content: '';
     position: absolute;
     left: 12px;
@@ -198,6 +214,7 @@
   }
   /* kurze Haarlinie zwischen zwei Schritten; erreicht bis zum nächsten erreichten Schritt = Grau */
   .kante {
+    display: none;
     align-self: center;
     flex: none;
     width: 14px;

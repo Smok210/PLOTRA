@@ -121,11 +121,13 @@
     gap: 8px;
     z-index: 25;
   }
+  /* schwebende Pill-Leiste über der Szene (Lovable-Editor-Duktus) */
   .group {
     display: flex;
     align-items: center;
     gap: 2px;
     padding: 4px;
+    border-radius: var(--r-pill);
   }
   .sep {
     width: 1px;

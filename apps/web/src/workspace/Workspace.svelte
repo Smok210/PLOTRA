@@ -12,6 +12,9 @@
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
   import SceneLegend from './SceneLegend.svelte';
+  import SceneFigures from './SceneFigures.svelte';
+  import { objectLabel } from '../lib/workspace/factory';
+  import { formatNumber } from '../lib/util/math';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
@@ -407,6 +410,14 @@
   // Dok. 74 Stufe 2: am Desktop immer angedockt (kein Abdocken, kein Seitenwechsel mehr); schwebend nur auf dem Telefon
   const docked = $derived($chatLayout.open && !phone);
   const floatingOpen = $derived(phone && phoneAgent);
+
+  // Statuszeile unter der Szene (Lovable-Entwurf `.project-status`): Koordinaten in Mono, Auswahl, Variante und Modus
+  const coords = $derived.by(() => {
+    const [lon, lat] = ws.referencePoint;
+    if (!lon && !lat) return '';
+    return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
+  });
+  const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
@@ -485,6 +496,7 @@
           <FacadeEditor />
         {/if}
         {#if ws.step !== 'location'}
+          <SceneFigures shifted={!ws.panelOpen} />
           <ViewToolbar />
           <SceneLegend />
         {/if}
@@ -512,6 +524,11 @@
         {/if}
       </main>
     </div>
+    <footer class="status-line" aria-label={t('Status')}>
+      <span class="mono">{coords}</span>
+      <span>{ws.tool === 'measure' ? t('Measure') : selectionText}</span>
+      <span>{variantName(ws.evaluation?.name)}</span>
+    </footer>
   {/if}
 </div>
 
@@ -562,11 +579,15 @@
     align-items: stretch;
     padding: 0;
   }
+  /* Lovable-Editor-Rahmen (25.11.2026 abends): Chat-Spalte links auf dem Seitengrund, die Szene rechts daneben als
+     gerundete Karte mit kleinem Abstand zum Fensterrand */
   .body {
     flex: 1;
     display: flex;
+    gap: var(--ws-inset);
     min-height: 0;
     position: relative;
+    padding: 0 var(--ws-inset) 0;
   }
   .body.dock-right {
     flex-direction: row-reverse;
@@ -579,6 +600,20 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-fenster);
+    background: var(--white);
+    /* Safari: Inhalt (Karte, WebGL) an den runden Ecken abschneiden */
+    isolation: isolate;
+  }
+  @media (max-width: 640px) {
+    .body {
+      padding: 0;
+    }
+    .viewport {
+      border: 0;
+      border-radius: 0;
+    }
   }
   .viewport.panel-open {
     --ws-left: var(--ws-panel-w);
@@ -603,7 +638,7 @@
     align-items: center;
     gap: 6px;
     padding: 0 8px 0 12px;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-pill);
     font-size: 12.5px;
     font-weight: 600;
     color: var(--tinte);
@@ -629,7 +664,7 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-pill);
     color: var(--tinte-2);
     transition:
       background-color 160ms var(--kurve),
@@ -642,6 +677,34 @@
     background: var(--hover);
   }
 
+  /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Haarlinie, Mono-Kleintext */
+  .status-line {
+    flex: none;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 15px;
+    background: transparent;
+    color: var(--ink-60);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .status-line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .status-line .mono {
+    font-family: var(--font-family-mono);
+    font-size: 10px;
+  }
+  @media (max-width: 640px) {
+    .status-line {
+      display: none;
+    }
+  }
   .computing {
     position: absolute;
     top: var(--ws-gap);

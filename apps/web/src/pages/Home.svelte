@@ -281,7 +281,7 @@
                   {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
                   <span class="created-at-text"><span class="datum">{formatDate(p.createdAt)}</span> · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
                   <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
-                  {#if cardColumns.every((col) => col.cell(p.figures, colCtx).muted)}
+                  {#if cardColumns.every((col) => { const c = col.cell(p.figures, colCtx); return c.muted || !c.text || c.text === '–'; })}
                     <!-- noch keine Werte: der nächste Schritt statt drei Striche (Briefing 83 §4) -->
                     <span class="next-step">{t('No design yet')}<Icon name="chevron-right" size={12} /></span>
                   {:else}

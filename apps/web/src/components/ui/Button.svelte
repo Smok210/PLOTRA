@@ -75,7 +75,7 @@
     gap: 8px;
     padding: 0 16px;
     min-height: 40px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-pill);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
@@ -141,7 +141,7 @@
     font-size: 12.5px;
     padding: 0 12px;
     min-height: 32px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-pill);
   }
   .large {
     font-size: 14.5px;

@@ -111,7 +111,7 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-pill);
     color: var(--tinte-2);
     transition:
       background-color 160ms var(--kurve),
