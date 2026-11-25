@@ -40,7 +40,7 @@
       {#each MAP_VIEWS as v (v)}
         <li>
           <button type="button" class="view" class:on={siteMap.view === v} aria-pressed={siteMap.view === v} onclick={() => siteMap.setView(v)}>
-            <Icon name={VIEW_ICON[v]} size={18} strokeWidth={1.7} />
+            <Icon name={VIEW_ICON[v]} size={18} strokeWidth={1.5} />
             <span>{viewLabel(v)}</span>
           </button>
         </li>
@@ -81,69 +81,78 @@
   /* Reiter „Karte“ | „Bewertung“ wie die Unterreiter des Schrittpanels */
   .loc-tabs {
     display: flex;
-    gap: 16px;
-    margin: -6px 0 2px;
-    border-bottom: 1px solid var(--linie);
+    gap: 18px;
+    margin: -18px -18px 4px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--fog);
   }
   .loc-tab {
-    padding: 6px 0 8px;
-    font-size: var(--fs-ui);
-    font-weight: 500;
-    color: var(--tinte-2);
-    border-bottom: 2px solid transparent;
+    height: 40px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-60);
+    border-bottom: 1px solid transparent;
     margin-bottom: -1px;
   }
   .loc-tab.on {
-    color: var(--tinte);
-    border-bottom-color: var(--v-500);
+    color: var(--ink);
+    font-weight: 500;
+    border-bottom-color: var(--ink);
   }
   .loc-tab:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
-  /* vier Ansichten als 2 × 2 Kacheln mit Piktogramm */
+  /* vier Ansichten als 2 × 2 Kacheln gleicher Höhe (Lovable `.project-view-tiles`): Symbol über dem Namen,
+     Nebel-Kante, gewählt schwarz gefüllt – nichts springt, auch wenn ein Name zwei Zeilen braucht */
   .views {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 4px;
+    grid-auto-rows: 68px;
+    gap: 6px;
   }
+  .views li { display: flex; }
   .view {
     width: 100%;
+    height: 100%;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 8px;
-    background: var(--hover, #f2f4f2);
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 4px;
+    background: #fff;
+    border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
-    text-align: left;
-    font-size: var(--fs-ui);
-    font-weight: 500;
-    color: var(--tinte-2);
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--slate);
     transition:
       background-color 160ms var(--kurve),
       color 160ms var(--kurve);
   }
+  .view span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .view :global(svg) {
-    color: var(--ui-text-3);
-    transition: color 160ms var(--kurve);
+    color: currentColor;
+    flex: none;
   }
   .view:hover {
-    background: var(--hover);
-    color: var(--tinte);
+    background: var(--frost);
+    color: var(--ink);
   }
-  .view.on {
-    background: var(--v-50);
-    color: var(--v-500);
-    font-weight: 600;
-  }
-  .view.on :global(svg) {
-    color: var(--v-500);
+  .view.on,
+  .view.on:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
   }
   .view:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--ink);
     outline-offset: 1px;
   }
   /* Themenchip: Farbe nur als Punkt (Themenfarbe als feine Marke, wie die Streifen der Ziele im Plan) */

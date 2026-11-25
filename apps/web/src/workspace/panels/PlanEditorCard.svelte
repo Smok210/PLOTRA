@@ -118,9 +118,10 @@
 
 <style>
   .card {
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    padding: 12px;
+    border: 0;
+    border-top: 1px solid var(--fog);
+    margin: 0 -18px;
+    padding: 18px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -132,13 +133,13 @@
     gap: 6px;
   }
   .title {
-    font-weight: 600;
+    font-weight: 500;
     flex: 1;
   }
   .tag {
     font-size: 11px;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: 2px;
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
@@ -190,7 +191,7 @@
     border: 0;
     background: none;
     padding: 2px;
-    border-radius: 4px;
+    border-radius: 3px;
     color: var(--ui-text-2);
     cursor: pointer;
     display: inline-flex;

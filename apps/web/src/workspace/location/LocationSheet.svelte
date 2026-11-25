@@ -93,8 +93,8 @@
 
 <section class="loc-sheet" class:with-panel={ws.panelOpen} aria-label={t('Location analysis')} data-testid="location-sheet">
   <header class="bar">
-    <span class="title">{viewLabel(siteMap.view)}</span>
-    <span class="caption">{viewCaption(siteMap.view, siteMap.mode)}</span>
+    <span class="titles"><span class="title">{viewLabel(siteMap.view)}</span>
+    <span class="caption">{viewCaption(siteMap.view, siteMap.mode)}</span></span>
     <span class="spacer"></span>
     {#if updating}
       <span class="state" role="status"><Spinner size={12} /> {t('Updating…')}</span>
@@ -207,28 +207,25 @@
      (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
   .loc-sheet {
     position: absolute;
-    top: var(--ws-gap);
-    right: var(--ws-gap);
-    bottom: var(--ws-gap);
-    left: var(--ws-gap);
+    top: 14px;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
     z-index: 19;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     container-type: inline-size;
     container-name: loc-sheet;
-    border-radius: var(--r-fenster);
-    background: var(--flaeche-plan);
-    box-shadow:
-      0 0 0 1px var(--linie),
-      var(--schatten-schwebe);
+    background: #fff;
+    border: 1px solid var(--fog);
   }
   /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen – das Blatt beginnt darunter */
   .loc-sheet:not(.with-panel) {
     top: calc(var(--ws-gap) * 2 + 36px);
   }
   .loc-sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + var(--ws-gap));
+    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
   }
   @media (prefers-reduced-motion: no-preference) {
     .loc-sheet {
@@ -245,18 +242,19 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    padding: 0 8px 0 16px;
-    border-bottom: 1px solid var(--linie);
+    min-height: 64px;
+    padding: 10px 10px 10px 18px;
+    border-bottom: 1px solid var(--fog);
     background: #fff;
     color: var(--tinte-2);
     white-space: nowrap;
     flex: none;
   }
+  .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .title {
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    color: var(--tinte);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
   }
   .caption {
     min-width: 0;

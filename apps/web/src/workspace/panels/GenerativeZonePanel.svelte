@@ -317,7 +317,7 @@
     <span class="hk-group-title">{t('Building shapes')}</span>
     <PictoPicker
       label={t('Typologies')}
-      compact
+      columns={3}
       values={TYPES.filter(([k]) => !!inputs[k]).map(([k]) => k as string)}
       bind:shown={shapeName}
       options={TYPES.map(([k, l, ic]) => ({ value: k as string, icon: ic, label: t(l) }))}
@@ -678,17 +678,19 @@
   .gz {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 18px;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
+  /* Abschnitte zwischen vollbreiten Nebel-Linien (Lovable `.project-panel-section`) */
   .group + .group,
   .rules {
-    padding-top: 14px;
-    border-top: 1px solid var(--linie-2);
+    margin: 0 -18px;
+    padding: 18px 18px 0;
+    border-top: 1px solid var(--fog);
   }
   .box-head {
     display: flex;
@@ -812,7 +814,7 @@
     height: 28px;
     padding: 0 6px;
     border: 0.5px solid var(--grey-300, #c8c8c8);
-    border-radius: 6px;
+    border-radius: 3px;
     background: var(--white, #fff);
     color: var(--tinte, inherit);
     font: inherit;

@@ -122,8 +122,8 @@
         { label: t('Parking spots'), title: undefined, value: formatNumber(Q.numberOfParkingSpots, 0), unit: undefined, sub: R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) }) }
       ] as k (k.label)}
         <div class="kz">
-          <dt title={k.title}>{k.label}</dt>
-          <dd class="wert">{k.value}{#if k.unit}<span class="u">{k.unit}</span>{/if}</dd>
+          <dd class="wert">{k.value}</dd>
+          <dt title={k.title}>{k.unit ? `${k.unit} ${k.label}` : k.label}</dt>
           {#if k.sub}<dd class="kz-sub">{k.sub}</dd>{/if}
         </div>
       {/each}
@@ -289,61 +289,56 @@
   .spacer {
     flex: 1;
   }
+  /* Kennzahlen als 2 × 2 große Zahlen (Lovable-Mockup Auswerten): Zahl groß in Geist, Einheit und Name klein darunter */
   .kennzahlen {
     margin: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 14px;
   }
   .kz {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    column-gap: 12px;
-    padding: 7px 0;
-  }
-  .kz + .kz {
-    border-top: 1px solid var(--linie-2);
-  }
-  .kz dt {
-    font-size: var(--fs-ui);
-    color: var(--tinte-2);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
   }
   .kz .wert {
+    order: -1;
     margin: 0;
-    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    color: var(--tinte);
-    text-align: right;
+    color: var(--ink);
     white-space: nowrap;
   }
-  .kz .wert .u {
-    margin-left: 3px;
-    font-weight: 400;
-    font-size: 11.5px;
-    color: var(--tinte-2);
+  .kz dt {
+    font-size: 11px;
+    color: var(--ink-60);
   }
   .kz-sub {
-    grid-column: 1 / -1;
-    margin: 1px 0 0;
-    font-size: 11.5px;
-    line-height: 1.35;
-    color: var(--tinte-2);
+    margin: 0;
+    font: 10px/1.35 var(--font-family-mono);
+    color: var(--ink-60);
   }
   .block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--linie-2);
+    gap: 10px;
+    margin: 18px -18px 0;
+    padding: 18px 18px 0;
+    border-top: 1px solid var(--fog);
   }
   h4 {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 2px;
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    color: var(--tinte);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--ink-60);
   }
   .aside {
     margin-left: auto;
