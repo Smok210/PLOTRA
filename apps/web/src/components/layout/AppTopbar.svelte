@@ -81,8 +81,12 @@
     z-index: var(--z-topbar);
   }
   .topbar.kompakt {
-    padding: 0 12px 0 14px;
+    padding: 0 10px;
+    border-bottom-color: var(--fog);
+    gap: 10px;
   }
+  .topbar.kompakt .left { gap: 4px; }
+  .topbar.kompakt .right { gap: 4px; }
   .topbar ::selection {
     background: var(--hairline);
     color: var(--ink);

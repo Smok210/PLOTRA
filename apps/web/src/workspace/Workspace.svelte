@@ -449,7 +449,7 @@
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
         />
       {/if}
-      <main class="viewport" class:panel-open={ws.panelOpen} aria-label={t('Scenario viewport')}>
+      <main class="viewport" class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -459,8 +459,21 @@
             onExport={() => (exportOpen = true)}
             onReport={() => (reportOpen = true)}
           />
-        {:else}
-          <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
+        {/if}
+        {#if ws.step !== 'location'}
+          <!-- Kopfzeile der Szene wie im Lovable-Mockup: Assistent, eingeklapptes Panel, Pfad „Variante / Schritt“ -->
+          <div class="scene-top">
+            {#if !phone}
+              <button class="scene-btn" class:on={$chatLayout.open} aria-pressed={$chatLayout.open} aria-label={t('AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'bottom' }} onclick={toggleAgent}><Icon name="chat" size={16} /></button>
+            {/if}
+            {#if !ws.panelOpen}
+              <button class="scene-btn wide" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'bottom' }} onclick={() => ws.setPanelOpen(true)}>
+                <Icon name="panel" size={16} /><span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
+              </button>
+            {/if}
+            <span class="pfad">{variantName(ws.evaluation?.name)} / {stepLabel(ws.step)}</span>
+          </div>
+        {:else if !ws.panelOpen}
           <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
             <span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
             <Icon name="chevron-right" size={16} />
@@ -585,10 +598,9 @@
   .body {
     flex: 1;
     display: flex;
-    gap: var(--ws-inset);
+    gap: 0;
     min-height: 0;
     position: relative;
-    padding: 0 var(--ws-inset) 0;
   }
   .body.dock-right {
     flex-direction: row-reverse;
@@ -601,10 +613,7 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-fenster);
-    background: var(--white);
-    /* Safari: Inhalt (Karte, WebGL) an den runden Ecken abschneiden */
+    background: var(--paper);
     isolation: isolate;
   }
   @media (max-width: 640px) {
@@ -619,6 +628,10 @@
   .viewport.panel-open {
     --ws-left: var(--ws-panel-w);
   }
+  /* Inspector rechts als eigene Spalte: die Ansichtsleiste rückt daneben */
+  .viewport.insp-open {
+    --ws-right: 272px;
+  }
   @media (max-width: 640px) {
     .viewport.panel-open {
       --ws-left: 0px;
@@ -629,19 +642,52 @@
     --topbar-height: 48px;
     background: var(--flaeche);
   }
+  .scene-top {
+    position: absolute;
+    top: 12px;
+    left: calc(var(--ws-left) + 14px);
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ink-60);
+    pointer-events: none;
+  }
+  .scene-top > * { pointer-events: auto; }
+  .scene-btn {
+    height: 30px;
+    min-width: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 7px;
+    background: #fff;
+    border: 1px solid var(--fog);
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color 160ms var(--kurve);
+  }
+  .scene-btn:hover { background: var(--frost); }
+  .scene-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .scene-btn.wide { padding: 0 10px 0 8px; }
+  .pfad { white-space: nowrap; }
   .panel-reopen {
     position: absolute;
     top: var(--ws-gap);
     left: var(--ws-gap);
     z-index: 20;
-    height: 36px;
+    height: 32px;
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 0 8px 0 12px;
-    border-radius: var(--r-pill);
-    font-size: 12.5px;
-    font-weight: 600;
+    border-radius: var(--r-knopf);
+    font-size: 12px;
+    font-weight: 500;
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
@@ -678,7 +724,7 @@
     background: var(--hover);
   }
 
-  /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Haarlinie, Mono-Kleintext */
+  /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
   .status-line {
     flex: none;
     height: 28px;
@@ -687,9 +733,10 @@
     justify-content: space-between;
     gap: 10px;
     padding: 0 15px;
-    background: transparent;
+    background: #fff;
+    border-top: 1px solid var(--fog);
     color: var(--ink-60);
-    font-size: 10.5px;
+    font: 10px var(--font-family-mono);
     white-space: nowrap;
   }
   .status-line > span {
@@ -714,8 +761,7 @@
     z-index: 30;
     background: #fff;
     padding: 8px 14px;
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
+    border: 1px solid var(--fog);
     display: flex;
     gap: 8px;
     align-items: center;

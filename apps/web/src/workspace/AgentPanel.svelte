@@ -330,11 +330,11 @@
 </aside>
 
 <style>
-  /* Chat-Spalte links wie im Lovable-Editor (25.11.2026 abends): hell auf dem warmen Grund der Seite, ohne eigene Fläche;
-     Fragen als ruhige Blase, Antworten als Text, Eingabe unten als gerundetes Feld mit Pill-Senden-Knopf. */
+  /* Chat-Spalte links (Lovable-Mockup `.project-assistant`): weiße Spalte mit Nebel-Kante, Kopf 50 px wie das Schrittpanel. */
   .dock {
-    --panel: var(--flaeche);
+    --panel: #fff;
     position: relative;
+    border-right: 1px solid var(--fog);
     display: flex;
     flex-direction: column;
     background: var(--panel);
@@ -379,9 +379,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
-    padding: 0 8px 0 16px;
-    border-bottom: 1px solid var(--linie);
+    min-height: 50px;
+    padding: 0 8px 0 14px;
+    border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
   }
   h2 {

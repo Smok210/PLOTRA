@@ -272,7 +272,7 @@
     margin: 2px 0 4px 26px;
     padding: 4px 10px;
     border: 0.5px solid var(--blue-300, #b8b8b8);
-    border-radius: 6px;
+    border-radius: 3px;
     background: var(--blue-100, #eeeeee);
     color: var(--grey-700, #191919);
     font: inherit;
@@ -354,27 +354,28 @@
   }
   .view-toolbar {
     position: absolute;
-    right: var(--ws-gap);
-    bottom: var(--ws-gap);
+    right: calc(var(--ws-right, 0px) + 14px);
+    bottom: 16px;
     z-index: 25;
     display: flex;
     gap: 0.5rem;
     align-items: center;
   }
   /* gleicher Leistenbaustein wie unten in der Mitte: 4 px Polster, 40-px-Knöpfe, 48 px hoch */
+  /* eckige Leiste über der Szene (Lovable `.system-toolbar`): Weiß, Nebel-Kante, 3 px Polster */
   .group {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 4px;
-    border-radius: var(--r-pill);
+    gap: 1px;
+    padding: 3px;
+    border-radius: var(--r-knopf);
   }
   /* „3D“/„2D“ ist ein Kürzel: Geist Mono Variable */
   .text-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--r-pill);
-    font: 500 12px/1 var(--font-family-mono);
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-knopf);
+    font: 500 11px/1 var(--font-family-mono);
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
@@ -383,9 +384,9 @@
   }
   /* Zifferblatt: der einzige Kreis der Leiste, auf Leistenhöhe */
   .compass {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--r-knopf);
     background: var(--ui-surface);
     box-shadow: var(--ui-float-shadow);
     display: flex;
@@ -421,7 +422,7 @@
   }
   .map-popover {
     position: absolute;
-    right: 3.5rem;
+    right: 0;
     bottom: calc(100% + 8px);
     max-height: calc(100vh - 9rem);
     overflow-y: auto;

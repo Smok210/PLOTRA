@@ -80,7 +80,7 @@
       use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom' }}
       onclick={() => pick(s.key)}
     >
-      <span class="nr" aria-hidden="true">{#if reached[s.key] && !on}<Icon name="check" size={11} />{:else}{i + 1}{/if}</span>
+      <span class="nr" aria-hidden="true">{#if reached[s.key] && !on}<Icon name="check" size={13} />{:else}{i + 1}{/if}</span>
       <span class="name">{s.label}</span>
     </button>
     {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
@@ -122,108 +122,55 @@
 </nav>
 
 <style>
-  /* Schritte als Pill-Leiste (Lovable-Editor-Duktus, 25.11.2026 abends): Schiene im Frost, aktiver Schritt schwarze Pill */
+  /* Schritte wie im Lovable-Mockup (Stufe 3): Text mit Mono-Nummer, erledigt = Häkchen, aktiver Schritt als schwarzes Rechteck */
   .steps {
     display: flex;
     align-items: center;
     align-self: center;
-    gap: 2px;
-    height: 36px;
-    padding: 3px;
-    border-radius: var(--r-pill);
-    background: var(--segment);
+    gap: 3px;
   }
   .step {
     position: relative;
     flex: none;
     display: flex;
     align-items: center;
-    gap: 7px;
-    height: 30px;
-    padding: 0 12px 0 6px;
-    border-radius: var(--r-pill);
-    color: var(--ink-60);
-    font-size: 12.5px;
-    font-weight: 500;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 400;
     line-height: 14px;
     white-space: nowrap;
     transition:
       color var(--ui-fast) var(--kurve, ease-out),
-      background-color 240ms var(--kurve, ease-out);
+      background-color 200ms var(--kurve, ease-out);
   }
   .step:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 1px;
   }
   .step:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--frost);
+    color: var(--ink);
   }
   .step.active {
     background: var(--ink);
     color: #fff;
   }
-  .step:hover:not(.active) {
-    color: var(--ink);
-  }
   .step.ahead:not(.active):not(:hover) {
-    color: #767676;
+    color: var(--ink-60);
   }
-  /* Nummer im Kreis: Haarlinie, Ziffer in Mono; erreicht = Häkchen mit Graphit-Kante; aktiv = gefüllt */
   .nr {
     flex: none;
-    display: grid;
+    display: inline-grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    border: 1px solid var(--hairline);
-    border-radius: 50%;
-    background: #fff;
-    font: 500 10px/1 var(--font-family-mono);
+    min-width: 10px;
+    font: 400 11px/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    transition:
-      background-color var(--ui-fast) var(--kurve, ease-out),
-      border-color var(--ui-fast) var(--kurve, ease-out),
-      color var(--ui-fast) var(--kurve, ease-out);
   }
-  .step:not(.ahead) .nr {
-    border-color: var(--fog);
-  }
-  .step:hover .nr {
-    border-color: var(--ink-60);
-  }
-  .step.active .nr {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: transparent;
-    color: #fff;
-  }
-  /* aktiver Schritt: 2-px-Strich am unteren Rand der Leiste, fährt beim Wechsel ein */
-  .step::after {
-    display: none;
-    content: '';
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: -1px;
-    height: 2px;
-    background: var(--ink);
-    transform: scaleX(0);
-    transition: transform 240ms var(--kurve, cubic-bezier(0.16, 1, 0.3, 1));
-  }
-  .step.active::after {
-    transform: scaleX(1);
-  }
-  /* kurze Haarlinie zwischen zwei Schritten; erreicht bis zum nächsten erreichten Schritt = Grau */
-  .kante {
-    display: none;
-    align-self: center;
-    flex: none;
-    width: 14px;
-    height: 1px;
-    background: var(--hairline);
-  }
-  .kante.done {
-    background: var(--fog);
-  }
+  .kante { display: none; }
   /* Menü „Weitere Schritte“ (Städtebau): leiser Knopf am Ende der Leiste, Liste wie die Auswahlmenüs */
   .more {
     position: relative;
@@ -254,10 +201,9 @@
     z-index: 60;
     min-width: 200px;
     padding: 4px;
-    border-radius: var(--r-panel, 10px);
-    background: var(--panel, #fff);
-    border: 1px solid var(--linie, #e0e6e2);
-    box-shadow: var(--ui-float-shadow);
+    background: #fff;
+    border: 1px solid var(--fog);
+    box-shadow: var(--schatten-feld);
   }
   .item {
     width: 100%;
@@ -284,9 +230,7 @@
     color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {
-    .nr,
-    .step,
-    .step::after {
+    .step {
       transition: none;
     }
   }
@@ -297,9 +241,6 @@
     }
     .step:not(.active) .name {
       display: none;
-    }
-    .kante {
-      width: 8px;
     }
   }
   @media (max-width: 760px) {

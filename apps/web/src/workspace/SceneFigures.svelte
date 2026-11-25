@@ -73,22 +73,20 @@
   /* Lovable `.project-mode-tiles`: weiße Kacheln mit Nebel-Fugen, große Zahl in Geist, Beschriftung leise */
   .scene-figures {
     position: absolute;
-    top: var(--ws-gap);
-    left: calc(var(--ws-left, 0px) + var(--ws-gap));
+    top: 52px;
+    left: calc(var(--ws-left, 0px) + 14px);
     z-index: 18;
     display: flex;
     gap: 1px;
-    background: var(--linie);
-    border: 1px solid var(--linie);
-    border-radius: var(--r-panel);
+    background: var(--fog);
+    border: 1px solid var(--fog);
     overflow: hidden;
-    box-shadow: var(--ui-float-shadow);
     pointer-events: none;
     animation: figures-in 240ms var(--kurve) both;
   }
   /* eingeklapptes Panel: die Leiste zum Öffnen steht oben links, die Kacheln darunter */
   .scene-figures.shifted {
-    top: calc(var(--ws-gap) + 44px);
+    top: 52px;
   }
   .tile {
     display: flex;

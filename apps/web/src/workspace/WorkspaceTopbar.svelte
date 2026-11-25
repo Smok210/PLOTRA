@@ -27,6 +27,7 @@
   let { onShare, onInfo, onShortcuts, onCompare, onAssistant, assistantOpen = false }: Props = $props();
   /** Projektmenü: Projektinfo, Arbeitsmodus, Tastenkürzel – vorher drei getrennte Bedienelemente in der Leiste */
   let projectOpen = $state(false);
+  let modeOpen = $state(false);
   // Variantenübersicht am Namen (Dok. 74 §3.1): Klick öffnet sie, Doppelklick benennt um
   let variantsOpen = $state(false);
   let variantBtn: HTMLButtonElement | undefined = $state();
@@ -90,29 +91,17 @@
 <AppTopbar quietPro hidePro kompakt {onShortcuts}>
   {#snippet left()}
     <div class="doc">
-{#if onAssistant}
-        <IconButton class="assistant-toggle" shape="square" size="small" icon="chat" label={t('AI assistant')} description={t('Ask, explain, change the scenario')} selected={assistantOpen} placement="bottom" onclick={onAssistant} />
-      {/if}
+
       <span class="project-menu" use:clickOutside={() => (projectOpen = false)}>
         <button class="project" aria-haspopup="menu" aria-expanded={projectOpen} onclick={() => (projectOpen = !projectOpen)} onkeydown={(e) => e.key === 'Escape' && (projectOpen = false)}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
         {#if projectOpen}
           <div class="project-pop" role="menu" aria-label={t('Project')}>
             <button role="menuitem" class="pm-item" onclick={() => { projectOpen = false; onInfo(); }}><Icon name="info" size={16} />{t('Project info')}</button>
-            {#if ws.project}
-              <span class="pm-head">{t('Work mode')}</span>
-              {#each WORK_MODES as m (m)}
-                {@const pm = MODE_PRESETS[m]}
-                <button role="menuitemradio" aria-checked={mode.id === m} class="pm-item pm-mode" class:on={mode.id === m} disabled={!canSetMode && mode.id !== m} onclick={() => { projectOpen = false; void setMode(m); }}>
-                  <Icon name={pm.icon} size={16} /><span class="pm-text"><span>{pm.label()}</span><small>{pm.subtitle()}</small></span>{#if mode.id === m}<Icon name="check" size={14} />{/if}
-                </button>
-              {/each}
-            {/if}
             <span class="pm-sep"></span>
             <a role="menuitem" class="pm-item" href="/"><Icon name="arrow-left" size={16} />{t('All projects')}</a>
           </div>
         {/if}
       </span>
-      <i class="sep" aria-hidden="true">·</i>
       {#if editing}
         <input
           bind:this={input}
@@ -150,7 +139,23 @@
           {/if}
         </span>
       {/if}
-      <!-- Arbeitsmodus: im Projektmenü (eine Ebene tiefer), nicht mehr als eigenes Feld in der Leiste -->
+      <!-- Arbeitsmodus als eigenes Menü in der Kopfleiste (Lovable-Mockup: Projekt ▾ · Variante ▾ · Modus ▾) -->
+      {#if ws.project}
+        <span class="project-menu" use:clickOutside={() => (modeOpen = false)}>
+          <button class="project mode-trigger" aria-haspopup="menu" aria-expanded={modeOpen} onclick={() => (modeOpen = !modeOpen)} onkeydown={(e) => e.key === 'Escape' && (modeOpen = false)}><span class="project-name">{mode.label()}</span><Icon name="chevron-down" size={12} /></button>
+          {#if modeOpen}
+            <div class="project-pop" role="menu" aria-label={t('Work mode')}>
+              <span class="pm-head">{t('Work mode')}</span>
+              {#each WORK_MODES as m (m)}
+                {@const pm = MODE_PRESETS[m]}
+                <button role="menuitemradio" aria-checked={mode.id === m} class="pm-item pm-mode" class:on={mode.id === m} disabled={!canSetMode && mode.id !== m} onclick={() => { modeOpen = false; void setMode(m); }}>
+                  <Icon name={pm.icon} size={16} /><span class="pm-text"><span>{pm.label()}</span><small>{pm.subtitle()}</small></span>{#if mode.id === m}<Icon name="check" size={14} />{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </span>
+      {/if}
       {#if ws.readOnly}<span class="nur-ansehen">{t('View only')}</span>{:else if sync.tone !== 'ok'}
         <button
           class="sync {sync.tone}"
@@ -189,7 +194,7 @@
   .doc {
     display: flex;
     align-items: center;
-    gap: 0;
+    gap: 3px;
     min-width: 0;
     font-size: 12.5px;
     line-height: 1.2;
@@ -206,17 +211,19 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 4px 6px;
-    border-radius: var(--r-reiter);
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-knopf);
+    font-size: 12px;
     min-width: 2.5rem;
     transition:
       background-color 160ms var(--kurve),
       color 160ms var(--kurve);
   }
   .project {
-    color: var(--g-text-2);
+    color: var(--g-text);
     flex-shrink: 1;
-    max-width: 14rem;
+    max-width: 13rem;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -228,7 +235,7 @@
   }
   .project-pop {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + 6px);
     left: 0;
     z-index: 60;
     width: 280px;
@@ -237,8 +244,8 @@
     flex-direction: column;
     gap: 1px;
     background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
+    border: 1px solid var(--fog);
+    box-shadow: var(--schatten-feld);
     color: var(--tinte);
     animation: pm-in 180ms var(--kurve) both;
   }
@@ -312,7 +319,7 @@
   }
   .scenario {
     color: var(--g-text);
-    font-weight: 500;
+    font-weight: 400;
     max-width: 12rem;
     flex-shrink: 0;
     display: inline-flex;
@@ -426,6 +433,7 @@
     align-items: center;
     gap: 2px;
   }
+  .project[aria-expanded='true'] { background: var(--frost); }
   @media (max-width: 1024px) {
     .mode,
     .project,

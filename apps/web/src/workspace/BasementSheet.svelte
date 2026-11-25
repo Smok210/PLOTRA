@@ -239,26 +239,22 @@
 <style>
   .sheet {
     position: absolute;
-    top: var(--ws-gap);
-    right: var(--ws-gap);
-    bottom: calc(var(--ws-gap) + 64px);
-    left: var(--ws-gap);
+    top: 52px;
+    right: 14px;
+    bottom: 64px;
+    left: 14px;
     z-index: 19;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: var(--r-fenster);
-    background: var(--flaeche-plan);
-    box-shadow: 0 0 0 1px var(--linie), var(--schatten-schwebe);
-  }
-  .sheet:not(.with-panel) {
-    top: calc(var(--ws-gap) * 2 + 36px);
+    background: #fff;
+    border: 1px solid var(--fog);
   }
   .sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + var(--ws-gap));
+    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
   }
   .sheet.with-inspector {
-    right: calc(var(--ws-gap) * 2 + 300px);
+    right: calc(272px + 14px);
   }
   .bar {
     display: flex;
@@ -267,7 +263,7 @@
     container-type: inline-size;
     white-space: nowrap;
     padding: 0 8px 0 16px;
-    border-bottom: 1px solid var(--linie);
+    border-bottom: 1px solid var(--fog);
     background: #fff;
     color: var(--tinte-2);
     min-height: 44px;
