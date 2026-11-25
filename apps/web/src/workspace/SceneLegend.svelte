@@ -101,8 +101,8 @@
 <style>
   .scene-legend {
     position: absolute;
-    /* rechts neben dem Assistenten-Knopf (48 px), rechts vom angedockten Panel (--ws-left aus Workspace) */
-    left: calc(var(--ws-left, 0px) + var(--ws-gap) + 56px);
+    /* unten links auf der freien Arbeitsfläche (der Assistent hat seinen Knopf seit 25.11.2026 in der Kopfleiste) */
+    left: calc(var(--ws-left, 0px) + var(--ws-gap));
     bottom: var(--ws-gap);
     z-index: 24;
   }

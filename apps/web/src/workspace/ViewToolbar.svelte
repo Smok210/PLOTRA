@@ -28,7 +28,10 @@
   // die Augenhöhe steht in der Fußgänger-Leiste der Szene, die 2-Fluchtpunkt-Perspektive in der Darstellung,
   // Startansicht per Doppelklick auf den Kompass (oder H). Blickwinkel-Regler und Steuerungstasten-Hilfe entfallen.
   let menu = $state<'display' | 'layers' | 'map' | null>(null);
-  const toggle = (m: 'display' | 'layers' | 'map') => (menu = menu === m ? null : m);
+  /** zuletzt gewählter Reiter des Ansichtsmenüs (Darstellung · Ebenen · Karte liegen seit 25.11.2026 unter einem Knopf) */
+  let lastTab = $state<'display' | 'layers' | 'map'>('display');
+  const openTab = (m: 'display' | 'layers' | 'map') => ((menu = m), (lastTab = m));
+  const toggleView = () => (menu = menu ? null : lastTab);
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
@@ -92,6 +95,10 @@
   }
 </script>
 
+{#snippet viewTabs()}
+  <SegmentedControl stretch label={t('View')} value={menu ?? lastTab} options={[{ value: 'display', label: t('Display') }, { value: 'layers', label: t('Layers') }, { value: 'map', label: t('Map') }]} onchange={(v) => openTab(v)} />
+{/snippet}
+
 <div class="view-toolbar" use:clickOutside={() => (menu = null)}>
   <div class="group hk-float">
     <button
@@ -105,9 +112,8 @@
     <!-- eigenes Werkzeug „Fassade“ (Dok. 76 §23): öffnet den Editor direkt, schaltet 3D und die Fassade aus dem Grundriss ein -->
     {#if ws.step !== 'location'}<IconButton shape="square" icon="facade" label={t('Facade')} description={t('Style, materials, windows and roof of the buildings')} placement="top" selected={ws.facadeEditorOpen} onclick={() => { menu = null; if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; } ws.viewMode = '3d'; if (!ws.showFacade) ws.setShowFacade(true); ws.facadeEditorOpen = true; }} />{/if}
     <span class="sep" aria-hidden="true"></span>
-    {#each tools as tool (tool.id)}
-      <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />
-    {/each}
+    <!-- ein Knopf „Ansicht“ statt drei (Darstellung, Ebenen, Karte): die Reiter stehen oben im Menü -->
+    <IconButton shape="square" icon="sliders" label={t('View')} description={tools.filter((x) => x.id !== 'display' || ws.colorBy !== 'none').filter((x) => x.on && x.id !== menu).map((x) => x.label).join(' · ') || undefined} placement="top" hasMenu selected={!!menu} onclick={toggleView} />
     {#if onShortcuts}
       <span class="sep" aria-hidden="true"></span>
       <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
@@ -122,7 +128,7 @@
 
   {#if menu === 'display'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Display')}>
-      <h6 class="menu-head">{t('Display')}</h6>
+      {@render viewTabs()}
       {#each options as o (o.mode)}
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -166,7 +172,7 @@
     </div>
   {:else if menu === 'map'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
-      <h6 class="menu-head">{t('Map')}</h6>
+      {@render viewTabs()}
       {#each basemaps as o (o.value)}
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -224,7 +230,7 @@
     </div>
   {:else if menu === 'layers'}
     <div class="map-popover" role="dialog" aria-label={t('Layers')}>
-      <h6>{t('Layers')}</h6>
+      {@render viewTabs()}
       <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
       <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
       {#if ws.showSetbacks}

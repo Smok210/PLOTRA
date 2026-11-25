@@ -26,8 +26,10 @@
     kompakt?: boolean;
     /** Arbeitsbereich: Eintrag „Tastenkürzel“ im Profilmenü */
     onShortcuts?: () => void;
+    /** Arbeitsbereich: kein „Pro“-Knopf in der Leiste (Tarife stehen im Profilmenü, Briefing 83 §3.1) */
+    hidePro?: boolean;
   }
-  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts }: Props = $props();
+  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts, hidePro = false }: Props = $props();
 </script>
 
 <header class="topbar" class:kompakt>
@@ -47,7 +49,7 @@
     {@render right?.()}
     {#if $authStatus === 'authenticated'}
       {#if showCredits}<span class="credits"><CreditMeter /></span>{/if}
-      {#if $planType === 'FREE'}
+      {#if $planType === 'FREE' && !hidePro}
         <a class="pro" class:quiet={quietPro} href="/plans">{#if quietPro}Pro{:else}{t('Get Pro')}<Icon name="arrow-up-right" size={14} />{/if}</a>
       {/if}
       <ProfileMenu {onShortcuts} />

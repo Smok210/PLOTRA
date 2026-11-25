@@ -20,8 +20,13 @@
     onInfo: () => void;
     onShortcuts?: () => void;
     onCompare?: (ids: string[]) => void;
+    /** KI-Assistent ein-/ausblenden (Chat-Spalte links, wie im Lovable-Editor oben links umschaltbar) */
+    onAssistant?: () => void;
+    assistantOpen?: boolean;
   }
-  let { onShare, onInfo, onShortcuts, onCompare }: Props = $props();
+  let { onShare, onInfo, onShortcuts, onCompare, onAssistant, assistantOpen = false }: Props = $props();
+  /** Projektmenü: Projektinfo, Arbeitsmodus, Tastenkürzel – vorher drei getrennte Bedienelemente in der Leiste */
+  let projectOpen = $state(false);
   // Variantenübersicht am Namen (Dok. 74 §3.1): Klick öffnet sie, Doppelklick benennt um
   let variantsOpen = $state(false);
   let variantBtn: HTMLButtonElement | undefined = $state();
@@ -82,10 +87,31 @@
   });
 </script>
 
-<AppTopbar quietPro kompakt {onShortcuts}>
+<AppTopbar quietPro hidePro kompakt {onShortcuts}>
   {#snippet left()}
     <div class="doc">
-      <button class="project" aria-haspopup="dialog" onclick={onInfo} use:tooltip={{ text: t('Project info'), placement: 'bottom' }}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
+{#if onAssistant}
+        <IconButton class="assistant-toggle" shape="square" size="small" icon="chat" label={t('AI assistant')} description={t('Ask, explain, change the scenario')} selected={assistantOpen} placement="bottom" onclick={onAssistant} />
+      {/if}
+      <span class="project-menu" use:clickOutside={() => (projectOpen = false)}>
+        <button class="project" aria-haspopup="menu" aria-expanded={projectOpen} onclick={() => (projectOpen = !projectOpen)} onkeydown={(e) => e.key === 'Escape' && (projectOpen = false)}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
+        {#if projectOpen}
+          <div class="project-pop" role="menu" aria-label={t('Project')}>
+            <button role="menuitem" class="pm-item" onclick={() => { projectOpen = false; onInfo(); }}><Icon name="info" size={16} />{t('Project info')}</button>
+            {#if ws.project}
+              <span class="pm-head">{t('Work mode')}</span>
+              {#each WORK_MODES as m (m)}
+                {@const pm = MODE_PRESETS[m]}
+                <button role="menuitemradio" aria-checked={mode.id === m} class="pm-item pm-mode" class:on={mode.id === m} disabled={!canSetMode && mode.id !== m} onclick={() => { projectOpen = false; void setMode(m); }}>
+                  <Icon name={pm.icon} size={16} /><span class="pm-text"><span>{pm.label()}</span><small>{pm.subtitle()}</small></span>{#if mode.id === m}<Icon name="check" size={14} />{/if}
+                </button>
+              {/each}
+            {/if}
+            <span class="pm-sep"></span>
+            <a role="menuitem" class="pm-item" href="/"><Icon name="arrow-left" size={16} />{t('All projects')}</a>
+          </div>
+        {/if}
+      </span>
       <i class="sep" aria-hidden="true">·</i>
       {#if editing}
         <input
@@ -124,19 +150,7 @@
           {/if}
         </span>
       {/if}
-      {#if ws.project}
-        <label class="mode" use:tooltip={{ text: t('Work mode of this project'), description: mode.subtitle(), placement: 'bottom' }}>
-          <Icon name={mode.icon} size={14} />
-          {#if canSetMode}
-            <select aria-label={t('Work mode of this project')} value={mode.id} onchange={(e) => setMode((e.currentTarget as HTMLSelectElement).value as WorkMode)}>
-              {#each WORK_MODES as m (m)}<option value={m}>{MODE_PRESETS[m].label()}</option>{/each}
-            </select>
-            <Icon name="chevron-down" size={12} />
-          {:else}
-            <span>{mode.label()}</span>
-          {/if}
-        </label>
-      {/if}
+      <!-- Arbeitsmodus: im Projektmenü (eine Ebene tiefer), nicht mehr als eigenes Feld in der Leiste -->
       {#if ws.readOnly}<span class="nur-ansehen">{t('View only')}</span>{:else if sync.tone !== 'ok'}
         <button
           class="sync {sync.tone}"
@@ -206,6 +220,86 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+  }
+  .project-menu {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+  }
+  .project-pop {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 60;
+    width: 280px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    color: var(--tinte);
+    animation: pm-in 180ms var(--kurve) both;
+  }
+  @keyframes pm-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .project-pop {
+      animation: none;
+    }
+  }
+  .pm-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--r-knopf);
+    font-size: 13px;
+    text-align: left;
+    color: var(--tinte);
+    text-decoration: none;
+  }
+  .pm-item:hover:not(:disabled),
+  .pm-item:focus-visible {
+    background: var(--hover);
+    outline: none;
+  }
+  .pm-item:disabled {
+    opacity: 0.45;
+  }
+  .pm-item :global(svg) {
+    flex: none;
+    color: var(--tinte-2);
+  }
+  .pm-mode.on :global(svg) {
+    color: var(--tinte);
+  }
+  .pm-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .pm-text small {
+    color: var(--tinte-2);
+    font-size: 11.5px;
+  }
+  .pm-head {
+    padding: 10px 10px 4px;
+    color: var(--tinte-2);
+    font-size: 11.5px;
+  }
+  .pm-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--linie-2);
   }
   /* Briefing 83 §3.1: „Projektname ▾“ – Name kürzt, der Pfeil bleibt sichtbar */
   .project-name {

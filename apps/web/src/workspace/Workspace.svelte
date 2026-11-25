@@ -423,7 +423,7 @@
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
-  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} />
+  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
   {#if narrow && !phone}
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
@@ -512,7 +512,8 @@
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
           />
         {/if}
-        {#if !docked && !floatingOpen}
+        <!-- Assistent: am Desktop über den Knopf links in der Kopfleiste; nur auf dem Telefon als schwebender Knopf -->
+        {#if phone && !floatingOpen}
           <button class="agent-fab hk-float" class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
             <Icon name="chat" size={20} />
           </button>
