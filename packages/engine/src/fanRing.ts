@@ -13,8 +13,8 @@ import { add, cleanPolygon, dist, ensureCCW, insetPolygon, mul, norm, perp, poly
 import { FAN_NET_RATIO, typeForArea, type FanDivision, type FanUnit } from './fan.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 
-/** größte Wohnungstiefe von der Fassade zum Treppenhaus (Nutzer 23.11.2026: 11 m), m */
-export const RING_DEPTH = 11;
+/** größte Wohnungstiefe von der Fassade zum Treppenhaus (Nutzer 23.11.2026: 11 m; 25.11.2026: 9 m – bei 11 m blieben zwischen Zimmern und Bad-Spange breite unbelichtete Wohnflure), m */
+export const RING_DEPTH = 9;
 /** kleinste Wohnungstiefe, auf die bei kleineren Umrissen ausgewichen wird, m */
 export const RING_DEPTH_MIN = 8.5;
 /** umlaufender Flur im Treppenhaus, m */
@@ -26,8 +26,8 @@ const TREAD = 0.28;
 const RISER = 0.175;
 /** Aufzug (Schacht außen) längs der Flurkante × Tiefe, m */
 const LIFT = { w: 2.1, d: 2.3 } as const;
-/** kleinste Fassade bzw. Türkante einer Wohnung, m */
-const MIN_FACADE = 4.5;
+/** kleinste Fassade einer Wohnung, m (25.11.2026: 8 m – schmalere Ring-Wohnungen fanden mit „Eingang hinten“ bei 9 m Tiefe keinen Grundriss) */
+const MIN_FACADE = 8;
 const MIN_DOOR_EDGE = 3.5;
 /** gerade Türkante am linken Ende (Tür, Diele), m */
 const FIRST_DOOR_MIN = 3.25;
