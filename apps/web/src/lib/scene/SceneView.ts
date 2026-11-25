@@ -2117,8 +2117,8 @@ export class SceneView {
 
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
-    // Darstellung „Wohnungsgrößen“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick von oben in die Wohnungen des obersten Geschosses
-    this.facades.visible = opts.colorBy !== 'unit';
+    // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
+    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function';
     disposeObject(this.objects);
     this.objects.clear();
     this.objectGroups.clear();
@@ -2416,6 +2416,16 @@ export class SceneView {
     return m;
   }
   /** invisible but shadow-casting block volume */
+  /** ungeschattete Fläche im exakten Farbwert (Einfärbungen), leicht nach hinten versetzt wie lambert() */
+  private static flat(color: number) {
+    const key = `f:${color}`;
+    let m = SceneView.buildingMats.get(key);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+      SceneView.buildingMats.set(key, m);
+    }
+    return m;
+  }
   private static shadowCaster() {
     let m = SceneView.buildingMats.get('shadow');
     if (!m) {
@@ -2471,6 +2481,7 @@ export class SceneView {
 
   /** resting / hovered / selected look: lines change; the volume turns violet only when selected */
   private applyBuildingLineState(grp: THREE.Object3D, sel: boolean, hov: boolean) {
+    grp.userData.lineActive = sel || hov;
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
     const wall = SceneView.lambert(PLAN_WALL);
@@ -2507,7 +2518,7 @@ export class SceneView {
         m.color.setHex(PALN.graphite100);
         m.linewidth = st.width;
         m.opacity = st.opacity;
-        o.visible = !o.userData.shared;
+        o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
       }
     });
     this.applySectionFocus(grp, sel);
@@ -2594,7 +2605,11 @@ export class SceneView {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
+    // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
+    const tinted = colorBy === 'unit' || colorBy === 'function';
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
+      if (tinted && (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial && category !== 'building-roof')
+        mat = SceneView.flat((mat as THREE.MeshLambertMaterial).color.getHex());
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
@@ -2776,9 +2791,22 @@ export class SceneView {
           for (const v of dropSeamSegments(segs, rings)) target.push(v);
         } else for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
       }
+      // Dachrand der Baukörperlinien getrennt halten: steht die Wandschicht mit Attika, zeichnet sie den Dachrand selbst
+      const de = byStyle.detailEdge.normal;
+      let topY = -Infinity;
+      for (let i = 1; i < de.length; i += 3) topY = Math.max(topY, de[i]!);
+      const roofRim: number[] = [];
+      const rest: number[] = [];
+      for (let i = 0; i + 5 < de.length; i += 6) (de[i + 1]! > topY - 0.05 && de[i + 4]! > topY - 0.05 ? roofRim : rest).push(...de.slice(i, i + 6));
+      byStyle.detailEdge.normal = rest;
       for (const key of Object.keys(byStyle) as LineStyleKey[]) {
         if (byStyle[key].normal.length) grp.add(this.lineSegments(byStyle[key].normal, key));
         if (byStyle[key].shared.length) grp.add(this.lineSegments(byStyle[key].shared, key, true));
+      }
+      if (roofRim.length) {
+        const rim = this.lineSegments(roofRim, 'detailEdge');
+        rim.userData.roofRim = true;
+        grp.add(rim);
       }
       if (shaftSegs.length) {
         const shaftLine = this.lineSegments(shaftSegs, 'unitDivision');
@@ -2868,8 +2896,8 @@ export class SceneView {
     const roofEdges: number[] = [];
     const roofColor = PLAN_ROOF;
     const fp = b.footprint;
-    // Wohnungsgrößen: Dächer ausblenden (Blick in das oberste Geschoss)
-    if (fp.type === 'polyline' && colorBy !== 'unit') {
+    // Einfärbungen (Wohnungsgrößen, Nutzung): Dächer ausblenden (Blick in das oberste Geschoss)
+    if (fp.type === 'polyline' && !tinted) {
       if (d.type === 'detailed') {
         const tops = d.blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
         // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)
@@ -3411,6 +3439,32 @@ export class SceneView {
    * Fassade aus dem Grundriss je Gebäude (Dreiecke je Material, gebäudelokal). Unveränderte Gebäude (gleicher `key`) behalten ihre
    * Meshes, nur Lage und Drehung werden nachgeführt. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
    */
+  /** Gebäude mit sichtbarer Wandschicht: deren Umrisskanten zeichnet die Wandschicht selbst (facade-line) */
+  /** Linien, die eine sichtbare Wandschicht verdecken bzw. selbst zeichnet: Umriss, Dachrand und Wohnungsteilung auf dem Dach */
+  private static coveredByFacade(o: THREE.Object3D) {
+    const st = o.userData.lineStyle as LineStyleKey | undefined;
+    return st === 'edge' || st === 'unitDivision' || !!o.userData.roofRim;
+  }
+  private hasVisibleFacade(grp: THREE.Object3D) {
+    const id = grp.userData.objectId as string | undefined;
+    return !!id && this.facades.visible && this.facades.children.some((c) => c.userData.solidOf === id);
+  }
+  /**
+   * Doppelte Kanten vermeiden (Nutzer 25.11.: doppelte senkrechte Linien, dunkle Linie innen an der Attika): Die Umrisskanten
+   * des Baukörpers liegen bis zu 50 cm hinter der Wandschicht; wo eine Wandschicht steht, zeichnet nur sie die Kanten.
+   * Auswahl und Hover zeigen den Umriss weiterhin.
+   */
+  private syncFacadeEdges() {
+    for (const grp of this.objectGroups.values()) {
+      if (!grp.userData.isBuilding || grp.userData.lineActive) continue;
+      const hide = this.hasVisibleFacade(grp);
+      grp.traverse((o) => {
+        if (o.userData.category === 'building-line' && !o.userData.shaftWallLine && SceneView.coveredByFacade(o)) o.visible = !o.userData.shared && !hide;
+      });
+    }
+    this.dirty = true;
+  }
+
   setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean }[]) {
     const keep = new Set<string>();
     for (const it of items) {
@@ -3471,6 +3525,7 @@ export class SceneView {
       disposeObject(c);
       this.facadeKeys.delete(String(c.userData.solidOf));
     }
+    this.syncFacadeEdges();
     this.dirty = true;
   }
 
