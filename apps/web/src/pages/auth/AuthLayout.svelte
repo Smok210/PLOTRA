@@ -11,13 +11,15 @@
     footer?: Snippet;
   }
   let { title, subtitle, step, children, footer }: Props = $props();
+  // Bühne (Redesign 25.11.2026, Lovable-Anmeldung): das Zeichen auf seinem Konstruktionsraster, Grau auf Graphit
+  const TICKS = [0, 18, 28, 40];
 </script>
 
 <div class="welcome">
   <main class="content">
     <div class="top"><Wordmark href="/login" /><LanguageSelect compact /></div>
     {#if step}
-      <!-- Fortschritt als Balken wie der Mixbalken der Website: erledigt/aktuell violett, offen Segmentgrund -->
+      <!-- Fortschritt als Balken: erledigt/aktuell Graphit, offen Frost -->
       <div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax={step.total} aria-valuenow={step.index} aria-label={t('Sign-up progress')}>
         {#each Array.from({ length: step.total }) as _, i (i)}
           <span class="stufe" class:voll={i < step.index}></span>
@@ -35,9 +37,23 @@
       {/if}
     </div>
   </main>
-  <!-- Designsystem D: dunkelgrüne Bühne mit Punktraster, darauf das Zeichen in Weiß und der Leitsatz (wie der Fuß von plotra.ai) -->
+  <!-- Redesign 25.11.2026: Graphit-Bühne, darauf das Zeichen auf seinem Konstruktionsraster und der Leitsatz -->
   <aside class="buehne" aria-hidden="true">
-    <img class="zeichen" src="/plotra_symbol_weiss.svg" alt="" />
+    <svg class="konstruktion" viewBox="-30 -24 110 100">
+      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke="#fcfcfc" stroke-opacity=".05" stroke-width=".15" /></pattern></defs>
+      <rect x="-30" y="-24" width="110" height="100" fill="url(#auth-raster)" />
+      {#each TICKS as k (k)}
+        <g stroke="var(--fog)" stroke-width=".2" stroke-opacity=".7">
+          <line x1={k} y1="-10" x2={k} y2="50" /><line x1="-12" y1={k === 18 ? 12 : k} x2="52" y2={k === 18 ? 12 : k} />
+        </g>
+        <text x={k} y="-12" class="mass" text-anchor="middle">{k}</text>
+      {/each}
+      <g stroke="var(--fog)" stroke-width=".2" stroke-dasharray="1 1" stroke-opacity=".7">
+        <line x1="-10" y1="-4" x2="36" y2="42" /><line x1="-10" y1="0" x2="34" y2="44" /><line x1="24" y1="-4" x2="52" y2="24" /><line x1="-10" y1="20" x2="18" y2="48" />
+      </g>
+      <path class="zeichen" d="M0 0H28L40 12V28H22L0 6ZM0 10L18 28V40H10L0 30Z" />
+      <text x="46" y="7" class="mass">45°</text>
+    </svg>
     <p class="leitsatz">{t('See what a plot can do.')}</p>
   </aside>
 </div>
@@ -49,18 +65,15 @@
     justify-content: space-between;
     gap: 12px;
   }
-  /* Weiße Hälfte bündig an der Bühne: keine Karte auf Hintergrund.
-     Das Punktraster ist ein Raster, kein Verlauf (harte Punkte auf Bühnengrün). */
+  /* Papierhälfte bündig an der Graphit-Bühne: keine Karte auf Hintergrund */
   .welcome {
     min-height: 100vh;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    background-color: var(--g-800);
-    background-image: radial-gradient(#2e4f46 1.3px, transparent 1.5px);
-    background-size: 22px 22px;
+    background-color: var(--ink);
   }
   .content {
-    background: var(--white);
+    background: var(--paper);
     display: flex;
     flex-direction: column;
     padding: 20px clamp(20px, 3vw, 32px) 20px;
@@ -82,7 +95,7 @@
     transition: background-color 240ms var(--kurve);
   }
   .stufe.voll {
-    background: var(--v-500);
+    background: var(--ink);
   }
   .inner {
     flex: 1;
@@ -100,7 +113,7 @@
   }
   h2 {
     font-size: 28px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.1;
     letter-spacing: -0.035em;
     color: var(--tinte);
@@ -125,11 +138,11 @@
   .body :global(.trigger.medium) {
     min-height: 44px;
   }
-  /* Links: Violett 600 ohne Unterstreichung, Unterstreichung erst bei Hover */
+  /* Links: Graphit ohne Unterstreichung, Unterstreichung erst bei Hover */
   .body :global(a),
   .body :global(button.link) {
-    color: var(--v-500);
-    font-weight: 600;
+    color: var(--ink);
+    font-weight: 500;
     text-decoration: none;
     text-underline-offset: 3px;
   }
@@ -160,28 +173,49 @@
     text-decoration: underline;
   }
   .buehne {
+    position: relative;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     gap: 24px;
     padding: clamp(32px, 4vw, 56px);
+    overflow: hidden;
   }
   .buehne ::selection {
-    background: var(--v-300);
-    color: var(--g-800);
+    background: var(--slate);
+    color: #fff;
   }
-  .zeichen {
-    width: 5.5rem;
+  .konstruktion {
+    position: absolute;
+    top: 8%;
+    left: 11%;
+    width: 78%;
     height: auto;
+    animation: konstruktion-in 700ms var(--kurve) both;
+  }
+  .konstruktion .zeichen {
+    fill: var(--paper);
+  }
+  .konstruktion .mass {
+    fill: var(--paper);
+    fill-opacity: 0.55;
+    font: 2.4px var(--font-family-mono);
+  }
+  @keyframes konstruktion-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
   }
   .leitsatz {
     margin: 0;
     max-width: 12em;
     color: var(--white);
-    font-size: clamp(2rem, 3.4vw, 3.25rem);
-    line-height: 1.04;
-    font-weight: 600;
+    position: relative;
+    font-size: clamp(2rem, 3.4vw, 2.75rem);
+    line-height: 1.02;
+    font-weight: 500;
     letter-spacing: -0.04em;
     text-wrap: balance;
   }
@@ -189,6 +223,9 @@
     .stufe,
     .legal a {
       transition: none;
+    }
+    .konstruktion {
+      animation: none;
     }
   }
   @media (max-width: 900px) {

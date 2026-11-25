@@ -46,8 +46,8 @@
     height: 100%;
     min-height: 240px;
     padding: 24px 16px;
-    background: var(--g-800);
-    color: var(--g-text);
+    background: var(--canvas);
+    color: var(--ink);
   }
   .loader.fixed {
     position: fixed;
@@ -69,7 +69,7 @@
     font-weight: 500;
     line-height: 1.4;
     text-align: center;
-    color: var(--g-text);
+    color: var(--ink);
   }
   @keyframes zeigen {
     from {

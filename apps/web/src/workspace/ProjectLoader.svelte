@@ -50,8 +50,8 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background: var(--g-800);
-    color: var(--g-text);
+    background: var(--canvas);
+    color: var(--ink);
     overflow: auto;
   }
   .inner {
@@ -67,11 +67,11 @@
     font-size: 13px;
     line-height: 1.4;
     text-align: center;
-    color: var(--g-text-2);
+    color: var(--ink-60);
   }
   .name {
     font-weight: 500;
-    color: var(--g-text);
+    color: var(--ink);
   }
   .sr-only {
     position: absolute;
