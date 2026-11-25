@@ -59,7 +59,8 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     expect(units.map((u) => u.label)).toEqual(['Studio', '2-bed', 'Generic']);
     expect(units.map((u) => u.color)).toEqual([unitTypeColor('Studio', ['Studio', '1-bed', '2-bed']), unitTypeColor('2-bed', ['Studio', '1-bed', '2-bed']), unitTypeColor('Generic', ['Studio', '1-bed', '2-bed'])]);
     const g = colourLegend('unit', [], units)!;
-    expect(g.entries[0]).toMatchObject({ color: units[0]!.color, detail: '25–40 m²' });
+    expect(g.entries[0]).toMatchObject({ color: units[0]!.color });
+    expect(g.entries[0]!.detail).toBeUndefined(); // Stufe 5: keine Flächenspannen in der Legende
     expect(colourLegend('function', [{ name: 'Residential', color: '#123456' }], [])!.entries[0]!.color).toBe('#123456');
     expect(colourLegend('none', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();
     expect(colourLegend('heights', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();

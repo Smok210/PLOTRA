@@ -1036,8 +1036,8 @@
                         {#if !report.mix.total}
                           <p class="hint small">{t('No apartments yet.')}</p>
                         {:else}
-                          <RankBars rows={mixRows} label={t('Unit mix: actual share and target')} labelWidth="7rem" barHeight={16}>
-                            {#snippet lead(r)}<Glyph kind="unit" value={unitRooms(r.key)} color={r.color} size={26} />{/snippet}
+                          <RankBars rows={mixRows} label={t('Unit mix: actual share and target')} labelWidth="7rem" barHeight={24}>
+                            {#snippet lead(r)}<span class="u-sw" style:background={r.color} aria-hidden="true"></span>{/snippet}
                           </RankBars>
                           <div class="key" aria-hidden="true">
                             <span><i class="k-bar"></i>{t('Actual')}</span>
@@ -1104,7 +1104,7 @@
                         <tbody>
                           {#each fpTypes as r (r.type)}
                             <tr>
-                              <td><span class="ty"><Glyph kind="unit" value={unitRooms(r.type)} color={unitTypeColor(r.type, order)} size={24} />{t(r.type)}</span></td>
+                              <td><span class="ty"><span class="u-sw" style:background={unitTypeColor(r.type, order)} aria-hidden="true"></span>{t(r.type)}</span></td>
                               <td class="r">{r.n}</td>
                               <td class="r">{formatNumber(r.avg, 1)}</td>
                               <td class="r">{n0(r.sum)}</td>
@@ -3153,5 +3153,12 @@
     .stage {
       padding: 12px;
     }
+  }
+  .u-sw {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
+    flex-shrink: 0;
   }
 </style>

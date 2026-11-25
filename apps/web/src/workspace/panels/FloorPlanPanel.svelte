@@ -4,7 +4,6 @@
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
@@ -203,10 +202,9 @@
     <ul class="mix">
       {#each mix as [type, e] (type)}
         <li>
-          <Glyph kind="unit" value={unitRooms(type)} color={unitTypeColor(type, order)} size={22} />
+          <span class="mix-sw" style:background={unitTypeColor(type, order)} aria-hidden="true"></span>
           <span class="mix-name">{t(type)}</span>
           <span class="mix-n hk-num">{e.n}×</span>
-          <span class="mix-a"><span class="hk-num">Ø {formatNumber(e.nia / e.n, 0)}</span> <span class="hk-unit">m²</span></span>
         </li>
       {/each}
     </ul>
@@ -469,7 +467,7 @@
   }
   .mix li {
     display: grid;
-    grid-template-columns: 22px 1fr auto 5.5rem;
+    grid-template-columns: 14px 1fr auto;
     align-items: center;
     gap: 8px;
     font-size: var(--fs-wert);
@@ -483,8 +481,10 @@
   .mix-n {
     color: var(--tinte-2);
   }
-  .mix-a {
-    text-align: right;
+  .mix-sw {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .dot {
     width: 9px;

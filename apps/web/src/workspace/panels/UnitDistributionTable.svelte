@@ -1,17 +1,16 @@
 <script lang="ts">
-  // Wohnungsmix: je Typ Grundriss-Piktogramm (Zimmerzahl, Typfarbe), Flächenspanne, Soll-Anteil als Balken mit Ist-Marke.
-  // Oben ein gestapelter Balken über alle Typen; Summe muss 100 ergeben.
+  // Wohnungsmix (Stufe 5, Nutzer 25.11.): je Typ nur Farbfeld + Name, Soll-Anteil als Balken mit Ist-Marke.
+  // Oben ein hoher gestapelter Balken über alle Typen mit Prozentwerten; Summe muss 100 ergeben.
   import { validateUnitDistribution, DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import type { UnitDistributionEntry } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { unitTypeColor } from '../../lib/scene/SceneView';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import Icon from '../../components/ui/Icon.svelte';
 
   interface Props {
     target: UnitDistributionEntry[];
     current?: Record<string, number> | null;
-    /** area span per type (m²) – shown under the name */
+    /** Typen in der Reihenfolge der Flächenspannen (bestimmt die Farbe) */
     spans?: { name: string; areaSpan?: { t0: number; t1: number } }[];
     onchange: (t: UnitDistributionEntry[]) => void;
   }
@@ -28,14 +27,13 @@
     const v = Math.max(0, Math.min(100, Math.round(n || 0)));
     onchange(target.map((e, k) => (k === i ? { ...e, percentage: v } : e)));
   }
-  const span = (name: string) => spans.find((s) => s.name === name)?.areaSpan;
 </script>
 
 <div class="mix">
   <div class="stack" class:bad={!!error} role="img" aria-label={t('Target mix: {list}', { list: target.filter((e) => e.percentage > 0).map((e) => `${t(e.name)} ${e.percentage} %`).join(', ') })}>
     {#each target as e (e.name)}
       {#if e.percentage > 0}
-        <span class="seg" style:flex-grow={e.percentage} style:background={unitTypeColor(e.name, order)} title="{t(e.name)} · {e.percentage} %"></span>
+        <span class="seg" style:flex-grow={e.percentage} style:background={unitTypeColor(e.name, order)} title="{t(e.name)} · {e.percentage} %">{#if e.percentage >= 10}<span class="seg-pct hk-num">{e.percentage} %</span>{/if}</span>
       {/if}
     {/each}
     {#if total < 100}<span class="seg rest" style:flex-grow={100 - total}></span>{/if}
@@ -43,12 +41,10 @@
 
   {#each target as e, i (e.name)}
     {@const cur = current && curTotal ? Math.round(((current[e.name] ?? 0) / curTotal) * 100) : null}
-    {@const sp = span(e.name)}
     <div class="row" class:off={e.percentage === 0}>
-      <Glyph kind="unit" value={unitRooms(e.name)} color={unitTypeColor(e.name, order)} size={26} />
+      <span class="swatch" style:background={unitTypeColor(e.name, order)} aria-hidden="true"></span>
       <div class="name">
         <span class="n">{t(e.name)}</span>
-        {#if sp}<span class="sp hk-num">{sp.t0}–{sp.t1} <span class="hk-unit">m²</span></span>{/if}
       </div>
       <div class="bar" title={cur === null ? undefined : t('Current {cur} %, target {target} %', { cur, target: e.percentage })}>
         <input
@@ -104,12 +100,27 @@
   .stack {
     display: flex;
     gap: 2px;
-    height: 10px;
-    margin-bottom: 6px;
+    height: 28px;
+    margin-bottom: 8px;
   }
   .seg {
     min-width: 2px;
     border-radius: var(--r-balken);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .seg-pct {
+    color: var(--graphite-100);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .seg.rest {
     background: var(--segment);
@@ -118,7 +129,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 26px 4.6rem 1fr 3.4rem;
+    grid-template-columns: 14px 4.6rem 1fr 3.4rem;
     align-items: center;
     gap: 8px;
     color: var(--tinte);
@@ -126,7 +137,7 @@
   .row.off {
     color: var(--ui-text-3);
   }
-  .row.off :global(.glyph) {
+  .row.off .swatch {
     opacity: 0.55;
   }
   .name {
@@ -139,47 +150,42 @@
     font-size: var(--fs-wert);
     font-weight: 500;
   }
-  .sp {
-    color: var(--tinte-2);
-    font-size: 11px;
-    white-space: nowrap;
-  }
   .bar {
     position: relative;
     display: flex;
     align-items: center;
-    height: 20px;
+    height: 24px;
   }
   .bar input {
     appearance: none;
     width: 100%;
-    height: 20px;
+    height: 24px;
     margin: 0;
     background: transparent;
     cursor: pointer;
   }
   /* harter Stopp = Füllung der Schiene, kein Verlauf */
   .bar input::-webkit-slider-runnable-track {
-    height: 6px;
+    height: 12px;
     border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-moz-range-track {
-    height: 6px;
+    height: 12px;
     border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-webkit-slider-thumb {
     appearance: none;
     width: 3px;
-    height: 14px;
-    margin-top: -4px;
+    height: 18px;
+    margin-top: -3px;
     border-radius: 1px;
     background: var(--tinte);
   }
   .bar input::-moz-range-thumb {
     width: 3px;
-    height: 14px;
+    height: 18px;
     border: none;
     border-radius: 1px;
     background: var(--tinte);

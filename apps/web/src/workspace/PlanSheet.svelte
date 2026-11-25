@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unitRooms } from '../components/ui/Glyph.svelte';
   import { PAL } from '../lib/palette.gen';
   import { flushSync, untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
@@ -6,7 +7,6 @@
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
   // Zeichnet das gewählte Geschoss aus der Wohnungsteilung der Engine; Raumzonierung Stufe 1 (lib/workspace/floorPlan).
   import Icon from '../components/ui/Icon.svelte';
-  import Glyph, { unitRooms } from '../components/ui/Glyph.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import Modal from '../components/ui/Modal.svelte';
@@ -1930,7 +1930,7 @@
       <span class="spacer"></span>
       <span class="legend">
         {#each legendTypes as ty (ty)}
-          <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
+          <span class="lg"><span class="lg-sw" style:background={unitTypeColor(ty, order)} aria-hidden="true"></span>{t(ty)}</span>
         {/each}
         {#if hasNoFit}
           <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
@@ -2814,5 +2814,11 @@
   }
   .edit-bar .done:active {
     background: var(--aktion-gedrueckt);
+  }
+  .lg-sw {
+    width: 12px;
+    height: 12px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
+    flex-shrink: 0;
   }
 </style>

@@ -126,6 +126,8 @@ const LINE_HOV = PALN.graphite50;
 const LINE_SEL_HOV = PALN.graphite100;
 const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
+/** Linien der Baukörper und Fassaden: Abstand zur Kamera hin, damit die Wandschicht (bis 50 cm) sie nicht verdeckt */
+const LINE_DEPTH_BIAS_M = 0.6;
 
 /** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
 type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
@@ -139,10 +141,12 @@ const HEIGHT_LABEL_STYLES: Record<HeightLabelVariant, { bg: string; border: stri
 /** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
 type LineStyleKey = 'edge' | 'detailEdge' | 'blockDivision' | 'unitDivision';
 const LINE_STYLES: Record<LineStyleKey, { width: number; opacity: number }> = {
-  edge: { width: 1.5, opacity: 0.12 },
-  detailEdge: { width: 1.5, opacity: 0.12 },
-  blockDivision: { width: 1.5, opacity: 0.3 },
-  unitDivision: { width: 1, opacity: 0.18 }
+  // Stufe 5 (Nutzer 25.11.): Geschosslinien verschwanden beim Hineinzoomen (Ursache: Verdeckung durch die Wandschicht, siehe
+  // towardCamera); Deckkraft leicht angehoben, Bildschirmbreite bleibt konstant.
+  edge: { width: 1.5, opacity: 0.35 },
+  detailEdge: { width: 1.25, opacity: 0.2 },
+  blockDivision: { width: 1.5, opacity: 0.32 },
+  unitDivision: { width: 1, opacity: 0.2 }
 };
 interface LineDataLike {
   properties?: { type?: string; blockIndex?: number };
@@ -2113,6 +2117,8 @@ export class SceneView {
 
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
+    // Darstellung „Wohnungsgrößen“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick von oben in die Wohnungen des obersten Geschosses
+    this.facades.visible = opts.colorBy !== 'unit';
     disposeObject(this.objects);
     this.objects.clear();
     this.objectGroups.clear();
@@ -2392,7 +2398,9 @@ export class SceneView {
     const key = `l:${color}`;
     let m = SceneView.buildingMats.get(key);
     if (!m) {
-      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide });
+      // Flächen leicht nach hinten versetzen: die Linien (LineMaterial, bildschirmbreite Quads) liegen auf der Fassade und
+      // wurden bei naher, streifender Ansicht teilweise von der eigenen Wand verdeckt
+      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
       SceneView.buildingMats.set(key, m);
     }
     return m;
@@ -2417,6 +2425,29 @@ export class SceneView {
     return m;
   }
 
+  /**
+   * Linien um `meters` zur Kamera ziehen (im Blickraum, vor der Projektion). Grund (Nutzer 25.11.): Die Geschosslinien liegen auf
+   * dem Baukörper, die Wandschicht „Fassade aus dem Grundriss“ steht aber außen davor (Außenwand bis 50 cm). Aus der Ferne
+   * schimmerten die Linien durch (geringe Tiefenauflösung), beim Hineinzoomen verdeckte die Wandschicht sie vollständig.
+   * polygonOffset hilft bei den bildschirmbreiten Linien-Quads nicht über diese Distanz.
+   */
+  private static towardCamera(m: LineMaterial, meters: number) {
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        'vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
+        `vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );
+        if ( isPerspectiveMatrix( projectionMatrix ) ) {
+          start.xyz -= normalize( start.xyz ) * min( ${meters.toFixed(2)}, 0.5 * length( start.xyz ) );
+          end.xyz -= normalize( end.xyz ) * min( ${meters.toFixed(2)}, 0.5 * length( end.xyz ) );
+        } else {
+          start.z += ${meters.toFixed(2)};
+          end.z += ${meters.toFixed(2)};
+        }`
+      );
+    };
+    m.customProgramCacheKey = () => `toward-camera-${meters}`;
+  }
+
   private lineSegments(segments: number[], style: LineStyleKey, shared = false) {
     const g = new LineSegmentsGeometry();
     g.setPositions(segments);
@@ -2427,6 +2458,7 @@ export class SceneView {
     m.polygonOffset = true;
     m.polygonOffsetFactor = -2;
     m.polygonOffsetUnits = -2;
+    SceneView.towardCamera(m, LINE_DEPTH_BIAS_M);
     this.fatLineMaterials.add(m);
     m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
     const l = new LineSegments2(g, m);
@@ -2836,7 +2868,8 @@ export class SceneView {
     const roofEdges: number[] = [];
     const roofColor = PLAN_ROOF;
     const fp = b.footprint;
-    if (fp.type === 'polyline') {
+    // Wohnungsgrößen: Dächer ausblenden (Blick in das oberste Geschoss)
+    if (fp.type === 'polyline' && colorBy !== 'unit') {
       if (d.type === 'detailed') {
         const tops = d.blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
         // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)

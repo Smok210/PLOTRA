@@ -180,7 +180,7 @@
       {#if !mix.total}
         <p class="note">{t('No apartments yet.')}</p>
       {:else}
-        <RankBars rows={mixRowsChart} label={t('Unit mix: actual share and target')} labelWidth="5.4rem" />
+        <RankBars rows={mixRowsChart} label={t('Unit mix: actual share and target')} labelWidth="5.4rem" barHeight={24} />
         <div class="key" aria-hidden="true">
           <span><i class="k-bar"></i>{t('Actual')}</span>
           <span><i class="k-mark"></i>{t('Target')}</span>
