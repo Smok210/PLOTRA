@@ -109,7 +109,7 @@ function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>)
       const tm = t ? applyD4Point(c.transform, { x: (t.seg.a.x + t.seg.b.x) / 2, y: (t.seg.a.y + t.seg.b.y) / 2 }) : null;
       layout.hochhaus = {
         lobbies: hh.lobbies.map((l) => tf(l.rect)),
-        lift2: tf(hh.lift2),
+        ...(hh.lift2 ? { lift2: tf(hh.lift2) } : {}),
         technik: hh.technik.map(tf),
         doors: hh.doors.map((d) => ({ id: d.id, kind: d.kind, seg: { a: applyD4Point(c.transform, d.seg.a), b: applyD4Point(c.transform, d.seg.b) } })),
         stairEntryLow: !tm || (alongY ? tm.y < (stair.y0 + stair.y1) / 2 : tm.x < (stair.x0 + stair.x1) / 2),

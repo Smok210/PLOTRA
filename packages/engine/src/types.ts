@@ -305,6 +305,13 @@ export interface BlockPlanConfig {
   shaftWallThickness: number;
   unitSeparatingWallThickness: number;
   landingDepth: number;
+  /**
+   * Dok. 81 Phase G, Weg C: das Land kennt zwei notwendige Treppenräume statt eines Sicherheitstreppenraums bis 30 m (Nr. 4.2.3 Satz 2
+   * SächsHHBauR / HHR Bayern; Generator law.hochhaus.twoStairwellsUpTo30m). Dann teilt die Engine Hochhaus-Mittelgänge bis 30 m in
+   * lange Abschnitte (MG_BLOCK_HH_C) mit zwei Treppenräumen je Abschnitt (Teilung.hochhausRoute 'C'). Die App setzt es aus dem Land
+   * des Projekts; ohne Angabe nicht.
+   */
+  hochhausWegC?: boolean;
   areaSpansStraight?: AreaSpan[];
   areaSpansCorner?: AreaSpan[];
 }

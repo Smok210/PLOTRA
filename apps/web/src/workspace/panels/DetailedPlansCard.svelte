@@ -11,6 +11,7 @@
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Callout from '../../components/ui/Callout.svelte';
   import { highRiseBlocks, HIGH_RISE_LIMIT, type HighRiseBlock } from '../../lib/workspace/highRise';
+  import { highRiseLawOf, highRiseTier } from '../../lib/workspace/highRiseLaw';
   import Badge from '../../components/ui/Badge.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
@@ -215,7 +216,12 @@
    * Grundriss der Grund des Generators, ergänzt um die Formen, die ein Hochhaus trägt
    */
   const highRise = $derived(highRiseBlocks(building));
-  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors });
+  /** Weg C (Dok. 81 Phase G): das Land kennt zwei Treppenräume bis 30 m und der Abschnitt liegt darunter */
+  const wegCFor = (h: HighRiseBlock): boolean => {
+    const ov = detailedPlans.overrides.state;
+    return highRiseTier(h.level, highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null))) === 'twoStairs';
+  };
+  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors }) + (wegCFor(h) ? ` ${t('Up to 30 m, central corridors 38–60 m long get two stairwells without sprinkler instead (state high-rise guideline).')}` : '');
   const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, top floor level {h} m): no floor plan with high-rise core fits this section. A high-rise needs a gallery access 9.5–12 m deep, a central corridor section 28–34 m long and 15–18.5 m deep, or a point house 24 × 24 m.', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
   function unplanned(b: JobBlock): string | null {
     if (b.plan?.variants.length) return null;

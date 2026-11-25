@@ -159,7 +159,9 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   // reserviert sie K2-F2 = 'B'; ältere Teilungen ohne Angabe und die freie Suche bleiben bei Weg B)
   const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
   const formsA = galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
-  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA) : null;
+  // Weg C (Dok. 81 Phase G): die Teilung der Engine reserviert zwei Treppenräume im Mittelgang (hochhausRoute 'C', zwei feste Kerne)
+  const formsC = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'C' && (input.fixedCores?.length ?? 0) === 2;
+  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA, formsC) : null;
   if (hoch) hoch.storeyHeight = input.building.storeyHeight;
   if (gk === 'Hochhaus') {
     const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);

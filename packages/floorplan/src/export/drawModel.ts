@@ -13,6 +13,7 @@ import {
   type Zone,
 } from '@/model';
 import { fmtM2 } from '@/core';
+import { smokeDoorAt } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
 import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
@@ -485,6 +486,17 @@ const RAUCHABSCHNITT_MM = 30000;
  * selbstschließend) in der Mitte des Flurstreifens gegenüber dem Kern; beide Rauchabschnitte führen zu den Vorräumen.
  */
 function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
+  // Weg C (Dok. 81 Phase G): Mittelgang zwischen zwei Treppenräumen über 30 m – Rauchschutztür in der Mitte zwischen den Kernen
+  for (const sp of floor.circulation.filter((x) => x.kind === 'CORRIDOR')) {
+    const len = Math.max(sp.rect.x1 - sp.rect.x0, sp.rect.y1 - sp.rect.y0);
+    const m = len > RAUCHABSCHNITT_MM ? smokeDoorAt(sp, floor.cores) : null;
+    if (m === null) continue;
+    const r = sp.rect;
+    const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+    const a = horiz ? r.y0 : r.x0;
+    const b = horiz ? r.y1 : r.x1;
+    smokeDoorPrims(c, `${sp.id}:rs`, horiz, m, a, b);
+  }
   for (const core of floor.cores) {
     if (!core.hochhaus) continue;
     const strips = floor.circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);
@@ -498,16 +510,21 @@ function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
     const m = horiz ? Math.round((far.x0 + far.x1) / 2) : Math.round((far.y0 + far.y1) / 2);
     const a = horiz ? far.y0 : far.x0;
     const b = horiz ? far.y1 : far.x1;
-    const half = (b - a) / 2;
-    const base = { layer: DXF_LAYERS.door, elementId: `${core.id}:rs` } as const;
-    const P = (t: number, q: number): Vec2 => (horiz ? { x: Math.round(t), y: Math.round(q) } : { x: Math.round(q), y: Math.round(t) });
-    // Blätter von beiden Wandseiten bis zur Mitte, je ein Viertelkreis
-    push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, a), P(m + half, a)] });
-    push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, b), P(m + half, b)] });
-    push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, a)], arc: { center: P(m, a), r: half, startDeg: horiz ? 0 : 0, endDeg: horiz ? 90 : 90 } });
-    push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, b)], arc: { center: P(m, b), r: half, startDeg: horiz ? 270 : 180, endDeg: horiz ? 360 : 270 } });
-    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [P(m - 450, (a + b) / 2)], text: 'RS', textHeight: 180, elementId: `${core.id}:rs` });
+    smokeDoorPrims(c, `${core.id}:rs`, horiz, m, a, b);
   }
+}
+
+/** zweiflügelige Rauchschutztür quer im Flur an der Stelle `m` (Flurwände bei a und b) */
+function smokeDoorPrims(c: Ctx, id: string, horiz: boolean, m: number, a: number, b: number): void {
+  const half = (b - a) / 2;
+  const base = { layer: DXF_LAYERS.door, elementId: id } as const;
+  const P = (t: number, q: number): Vec2 => (horiz ? { x: Math.round(t), y: Math.round(q) } : { x: Math.round(q), y: Math.round(t) });
+  // Blätter von beiden Wandseiten bis zur Mitte, je ein Viertelkreis
+  push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, a), P(m + half, a)] });
+  push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, b), P(m + half, b)] });
+  push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, a)], arc: { center: P(m, a), r: half, startDeg: horiz ? 0 : 0, endDeg: horiz ? 90 : 90 } });
+  push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, b)], arc: { center: P(m, b), r: half, startDeg: horiz ? 270 : 180, endDeg: horiz ? 360 : 270 } });
+  push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [P(m - 450, (a + b) / 2)], text: 'RS', textHeight: 180, elementId: id });
 }
 
 function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>): void {
@@ -529,8 +546,10 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     rectPrim(c, core.liftRect, base);
     crossLines(c, core.liftRect, base);
   }
-  rectPrim(c, hh.lift2, base);
-  crossLines(c, hh.lift2, base);
+  if (hh.lift2) {
+    rectPrim(c, hh.lift2, base);
+    crossLines(c, hh.lift2, base);
+  }
   for (const t of hh.technik) rectPrim(c, t, base);
   const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };
   for (const sh of core.shafts) rectPrim(c, sh, sb);
@@ -614,13 +633,15 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(free.n).outer, closed: true, elementId: core.id });
     push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [free.t], text: 'WH', textHeight: 150, elementId: core.id });
   }
-  label(core.stairRect, 'Sicherheitstreppenraum');
+  // Weg C (K3-F, K3-T): notwendiger Treppenraum mit Vorraum, kein Sicherheitstreppenraum
+  const variant = core.placement.baustein.hochhaus?.variant;
+  label(core.stairRect, variant === 'K3-F' || variant === 'K3-T' ? 'Treppenraum' : 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => {
     if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
     label(l, lobMeta[i]?.passage ? 'Flur' : gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
   });
   if (core.liftRect) label(core.liftRect, 'FwA');
-  label(hh.lift2, 'Aufzug');
+  if (hh.lift2) label(hh.lift2, 'Aufzug');
   for (const t of hh.technik) label(t, 'Technik');
   // Schächte: Kurzzeichen (Druckbelüftung, Elektro, Sprinkler) ohne Fläche – zu klein für die Raumbeschriftung
   const SH: Record<string, string> = { druck: 'DBA', elektro: 'E', sprinkler: 'SPR', steigleitung: 'SL' };

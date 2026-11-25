@@ -32,7 +32,7 @@ describe('Kern-Vertrag Engine ↔ Generator', () => {
   for (const h of [2800, 2900, 3000, 3100, 3200, 3300, 3400]) {
     it(`Hochhauskerne, Geschosshöhe ${h / 1000} m`, () => {
       const b: any = { storeys: 12, storeyHeight: h, slabThickness: 250 };
-      for (const [kind, ek] of [['stairHH-flach', 'flach'], ['stairHH-tief', 'tief'], ['stairHH-A', 'gang'], ['stairHH-AM', 'mittel']] as const) {
+      for (const [kind, ek] of [['stairHH-flach', 'flach'], ['stairHH-tief', 'tief'], ['stairHH-A', 'gang'], ['stairHH-AM', 'mittel'], ['stairHH-C', 'flach'], ['stairHH-CT', 'treppe']] as const) {
         const cb = buildCoreBaustein(kind as any, P, b, 'standard' as any);
         const e = hochhausCore(ek, h / 1000);
         expect(e.w).toBeCloseTo(cb.w / 1000, 6);

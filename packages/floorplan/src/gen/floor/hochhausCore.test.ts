@@ -42,7 +42,7 @@ describe('Dok. 78 G2 – Hochhauskerne K2-F2 / K2-T1', () => {
         for (const r of ['HH-VORRAUM', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-KABINE', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-AUFZUG-TR', 'HH-VORRAUM-GEMEINSAM']) expect(rules.has(r)).toBe(true);
         // Räume überlappen nicht und liegen im Kern
         const hh = cb.hochhaus!;
-        const rooms = [cb.stair, cb.lift!, hh.lift2, cb.landing, ...cb.shafts, ...hh.technik, ...hh.lobbies.map((l) => l.rect)];
+        const rooms = [cb.stair, cb.lift!, hh.lift2!, cb.landing, ...cb.shafts, ...hh.technik, ...hh.lobbies.map((l) => l.rect)];
         for (const r of rooms) {
           expect(r.x0).toBeGreaterThanOrEqual(0);
           expect(r.y0).toBeGreaterThanOrEqual(0);

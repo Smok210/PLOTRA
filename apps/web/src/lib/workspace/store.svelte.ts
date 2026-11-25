@@ -3,6 +3,7 @@
 import { schemeDesign, withSchemeDesign } from './facadeScheme';
 import { designOfStyle, siteFacts, suggestStyles } from './facadeSuggest';
 import { detailedPlans } from './detailedPlans.svelte';
+import { highRiseLawOf } from './highRiseLaw';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
@@ -299,7 +300,13 @@ export class WorkspaceStore {
   private pendingAfterSave = false;
 
   globalInputs = $derived<GlobalInputs>({
-    blockPlanConfig: { ...DEFAULT_GLOBAL_INPUTS.blockPlanConfig, ...(this.evaluation?.config?.blockPlanConfig ?? {}) },
+    blockPlanConfig: {
+      ...DEFAULT_GLOBAL_INPUTS.blockPlanConfig,
+      ...(this.evaluation?.config?.blockPlanConfig ?? {}),
+      // Dok. 81 Phase G: Weg C (zwei Treppenräume bis 30 m) nur in Ländern, deren Hochhausrichtlinie ihn kennt – die Engine teilt dann
+      // Hochhaus-Mittelgänge in lange Abschnitte mit zwei Treppenräumen
+      ...(highRiseLawOf(detailedPlans.overrides.state === 'SN' || detailedPlans.overrides.state === 'BY' ? detailedPlans.overrides.state : detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.law?.land ?? null)).twoStairsUpTo !== null ? { hochhausWegC: true } : {})
+    },
     parkingConfig: { ...DEFAULT_GLOBAL_INPUTS.parkingConfig, ...(this.evaluation?.config?.parkingConfig ?? {}) }
   });
   stats = $derived<ScenarioStatistics>(computeScenarioStatistics(this.objects, Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)));

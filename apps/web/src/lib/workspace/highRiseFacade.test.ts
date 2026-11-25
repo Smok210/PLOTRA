@@ -46,5 +46,8 @@ describe('Hochhaus-Fassade (Dok. 81 Phase E)', () => {
     const b = withFacadeRows({ ...s, route: 'B' }, [{ timber: [], parapet: { pairs: 4, short: 1, min: 0.7, minAny: 0.7, bySlab: 0 } }]);
     expect(b.rows.find((r) => r.id === 'HH-ZELLE-BRUESTUNG')?.status).toBe('open');
     expect(b.rows.find((r) => r.id === 'HH-FASSADE-NB')?.status).toBe('pass');
+    // Weg C (Dok. 81 Phase G): ebenfalls Brandzellen ohne Sprinkler – die Brüstung wird an der Fassade gemessen
+    const c = withFacadeRows({ ...s, route: 'C' }, [{ timber: [], parapet: { pairs: 4, short: 1, min: 0.7, minAny: 0.7, bySlab: 0 } }]);
+    expect(c.rows.find((r) => r.id === 'HH-ZELLE-BRUESTUNG')?.status).toBe('fail');
   });
 });

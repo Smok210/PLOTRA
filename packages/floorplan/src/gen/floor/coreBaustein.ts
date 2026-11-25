@@ -9,12 +9,12 @@
  */
 import {
   GRID_MM,
-  type BuildingParams, type CoreBaustein, type CoreKind, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
+  type BuildingParams, type CoreBaustein, type CoreKind, type HochhausCoreParts, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
 } from '@/model';
 import { ceilTo, makeId, mm } from '@/core';
 import { rect } from '@/geom';
 import { entryMin, galleryWidth } from './util';
-import { k1Gang, k1Mittel, k2Flach, k2Tief } from './hochhausCore';
+import { k1Gang, k1Mittel, k2Flach, k2Tief, k3Treppe } from './hochhausCore';
 
 const up = (x: Mm): Mm => ceilTo(x, GRID_MM);
 
@@ -144,7 +144,7 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 /** S3: parametric core building block. `liftPlanned` (precheck) decides the lift of Laubengang/Punkthaus cores. */
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
-  if (kind === 'stairHH-flach' || kind === 'stairHH-tief' || kind === 'stairHH-A' || kind === 'stairHH-AM') return buildHochhausCore(kind, P, st, mode);
+  if (kind === 'stairHH-flach' || kind === 'stairHH-tief' || kind === 'stairHH-A' || kind === 'stairHH-AM' || kind === 'stairHH-C' || kind === 'stairHH-CT') return buildHochhausCore(kind, P, st, mode);
   const fw = st.flightWidth;
   const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || kind === 'stairLaubengang+lift' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
@@ -363,13 +363,15 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
  * Dok. 78 G2: Hochhauskerne K2-F2 / K2-T1 (hochhausCore.ts). Laufbreite mindestens law.hochhaus.escapeRouteWidth, Podest =
  * Anfang des notwendigen Flurs (Breite wie das Geschosspodest der übrigen Kerne), Feuerwehraufzug mit Krankentragen-Kabine.
  */
-function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM', P: ProfileView, st: StairDims, mode: Mode): CoreBaustein {
+function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM' | 'stairHH-C' | 'stairHH-CT', P: ProfileView, st: StairDims, mode: Mode): CoreBaustein {
   const law = P.get('law.hochhaus');
   const fwQ = Math.max(st.flightWidth, mm(law.escapeRouteWidth), CORE_QUER.flightWidth);
   const hs = { run: st.run, flightWidth: fwQ, eye: st.eye, wall: st.coreWall };
   const flur = up(Math.max(landingDepth(P, mode, fwQ, true), mm(law.escapeRouteWidth)));
   // Weg A (K1-G): Podest = Galeriestreifen (offener Gang); K1-M: Podest = Nische des offenen Gangs an der Fassade
-  const g = kind === 'stairHH-A' ? k1Gang(hs, galleryWidth(P)) : kind === 'stairHH-AM' ? k1Mittel(hs, galleryWidth(P)) : kind === 'stairHH-flach' ? k2Flach(hs, law, flur) : k2Tief(hs, law, flur);
+  // Weg C (Dok. 78 § 4.4): K3-F = K2-F2 ohne Druckbelüftung und Sprinkler, K3-T = zweiter Treppenraum mit Vorraum, ohne Aufzüge
+  const g = kind === 'stairHH-A' ? k1Gang(hs, galleryWidth(P)) : kind === 'stairHH-AM' ? k1Mittel(hs, galleryWidth(P)) : kind === 'stairHH-flach' ? k2Flach(hs, law, flur)
+    : kind === 'stairHH-C' ? k2Flach(hs, law, flur, true) : kind === 'stairHH-CT' ? k3Treppe(hs, law, flur) : k2Tief(hs, law, flur);
   const car = P.get('law.elevator.car');
   const fireCar = law.fireLiftCar.map((v) => mm(v)) as [Mm, Mm];
   const refs = ['A-16', 'A-17', ...P.refs(['law.stair.minFlightWidth', 'law.stair.geometry', 'law.elevator.car', 'law.hochhaus']).map((r) => r.ref)];
@@ -381,11 +383,10 @@ function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' 
     stair: g.stair,
     flightWidth: fwQ,
     risers: st.risers,
-    lift: g.lift,
-    liftCar: fireCar,
+    ...(g.lift ? { lift: g.lift, liftCar: fireCar } : {}),
     landing: g.landing,
     shafts: g.shafts,
-    hochhaus: { ...g.parts, lift2Car: [mm(car.wheelchair[0]), mm(car.wheelchair[1])] },
+    hochhaus: { ...g.parts, ...(g.parts.lift2 ? { lift2Car: [mm(car.wheelchair[0]), mm(car.wheelchair[1])] as [Mm, Mm] } : {}) } as HochhausCoreParts,
     // innenliegender Sicherheitstreppenraum: Druckbelüftung statt Fenster und Rauchabzug; K1-G: Treppenraum am offenen Gang
     // (feste Verglasung zum Gang, Nr. 4.2.7) – kein Fenster an einer Wohnfassade nötig
     needsFacade: false,
@@ -402,6 +403,8 @@ export function coreKindsFor(pre: PrecheckResult, typology: Typology): CoreKind[
   // Dok. 81 Phase E: Weg A ohne Sprinkler – Laubengang mit Kern K1-G (Galerie = offener Gang), Mittelgang mit Kern K1-M (offener
   // Gang als Nische an der Nordfassade, Dok. 81 §11)
   if (pre.hochhaus?.built && pre.hochhaus.route === 'A') return typology === 'Laubengang' ? ['stairHH-A'] : typology === 'Mittelgang' ? ['stairHH-AM'] : [];
+  // Dok. 81 Phase G: Weg C – Mittelgang mit Treppenpaar; K3-F hier, der zweite Treppenraum K3-T kommt im Gerüst an den Kern 'stair'
+  if (pre.hochhaus?.built && pre.hochhaus.route === 'C') return typology === 'Mittelgang' ? ['stairHH-C'] : [];
   switch (typology) {
     case 'Punkthaus':
       return ['stairPunkthaus'];

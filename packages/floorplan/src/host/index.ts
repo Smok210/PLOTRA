@@ -253,7 +253,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 53 (Dok. 81 Phase F, Zweig wt/hochhaus) = Dach des Hochhauses im Ergebnis (hochhaus.roof: Aufbauten über den Kernen mit
  *    Rauchableitung, Höhe über Gelände) und die Befunde HH-DACH-*.
  */
-const DTO_REVISION = 53;
+/* 54 (Dok. 81 Phase G, Zweig wt/hochhaus) = Weg C: Mittelgang mit zwei Treppenräumen (Kerne K3-F und K3-T, Teilung hochhausRoute 'C'),
+ *    Stich und Rauchabschnitt mit zwei Fluchtrichtungen, Rauchschutztür zwischen den Treppenräumen, HH-RW-UNABHAENGIG.
+ */
+const DTO_REVISION = 54;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

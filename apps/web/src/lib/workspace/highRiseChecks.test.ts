@@ -20,6 +20,18 @@ describe('Berichtsblatt Hochhaus: Regeln aus dem Grundriss', () => {
     expect(s.assumptions).toEqual(['Ring (Annahme)']);
   });
 
+  it('Weg C (Dok. 81 Phase G): Zeilen des Treppenpaars nur bei Weg C', () => {
+    const checks = [
+      { id: 'HH-TR-FENSTER', title: '', status: 'pass', severity: 'hard', message: 'Zwei notwendige Treppenräume ohne Fenster, jeder mit Vorraum' },
+      { id: 'HH-RW-UNABHAENGIG', title: '', status: 'pass', severity: 'hard', message: 'entgegengesetzt', measured: 20 },
+    ];
+    const c = highRisePlanSummary([{ ...hh(checks), route: 'C', core: 'K3-F' }] as any)!;
+    expect(c.rows.map((r) => r.id)).toEqual(['HH-TR-FENSTER', 'HH-RW-UNABHAENGIG']);
+    expect(c.rows[0]!.label).toBe('Two stairwells, each with a lobby');
+    const b = highRisePlanSummary([hh(checks)] as any)!;
+    expect(b.rows.map((r) => r.id)).toEqual([]);
+  });
+
   it('Höhenvergleich: Mehrfläche des Hochhauskerns zu drei Vierteln Wohnfläche unter der Grenze', () => {
     const c = heightComparison({ units: 8, wf: 420, bgf: 576, coreFlur: 110 }, 12, 8, 1);
     expect(c.below).toEqual({ floors: 8, units: 64, wf: Math.round((420 + 80 * 0.75) * 8) });

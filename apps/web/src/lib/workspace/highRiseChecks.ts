@@ -105,9 +105,12 @@ export function heightComparison(perFloor: NonNullable<HighRisePlanSummary['perF
 }
 
 /** Regeln des Blatts in dieser Reihenfolge; `max` = Höchstmaß (größter Messwert ist der knappste) */
-const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
+const KEY: { id: string; label: string; ref: string; max?: boolean; routes?: string[] }[] = [
   { id: 'HH-STR-LAGE', label: 'Safety stairwell at the open gallery', ref: '4.2.1, 4.2.7' },
   { id: 'HH-VORRAUM', label: 'Lobby in front of the safety stairwell', ref: '4.2.8' },
+  // Weg C (Dok. 81 Phase G): Treppenpaar am Mittelgang
+  { id: 'HH-TR-FENSTER', label: 'Two stairwells, each with a lobby', ref: '4.2.3, 4.2.9', routes: ['C'] },
+  { id: 'HH-RW-UNABHAENGIG', label: 'Two stairwells in opposite directions', ref: '4.1.1, 4.3.3', routes: ['C'] },
   { id: 'HH-TUERABSTAND', label: 'Door distance in the lobby', ref: '4.2.8' },
   { id: 'HH-TUERABSTAND-GANG', label: 'Door distance on the open gallery', ref: '4.2.7' },
   { id: 'HH-OFFENER-GANG-BREITE', label: 'Width of the open gallery', ref: '4.2.7', max: true },
@@ -143,6 +146,7 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
   const all = hs.flatMap((h) => h.checks);
   const rows: HighRiseCheckRow[] = [];
   for (const k of KEY) {
+    if (k.routes && !k.routes.includes(hs[0]!.route ?? '')) continue;
     const cs = all.filter((c) => c.id === k.id);
     if (!cs.length) continue;
     const fails = cs.filter((c) => c.status === 'fail');
@@ -174,14 +178,14 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
 const fm = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * Dok. 81 Phase E (Rest): Zeilen aus der gestalteten Fassade der Hochhäuser. Die Brüstung (Nr. 8.1 Nr. 3) gilt nur für Weg A
+ * Dok. 81 Phase E (Rest): Zeilen aus der gestalteten Fassade der Hochhäuser. Die Brüstung (Nr. 8.1 Nr. 3) gilt nur für die Wege ohne Sprinkler A und C
  * (Zellenbauweise ohne Sprinkler) und ersetzt dort die Zeile „in der Fassade festlegen“ des Generators; nichtbrennbare Außenwände
  * (Nr. 3.1, 3.4) gelten für jedes Hochhaus. Ohne Fassade (`checks` leer) bleibt die Zusammenfassung, wie sie ist.
  */
 export function withFacadeRows(s: HighRisePlanSummary, checks: readonly HighRiseFacadeCheck[], need = 1): HighRisePlanSummary {
   if (!checks.length) return s;
   const rows = s.rows.filter((r) => r.id !== 'HH-ZELLE-BRUESTUNG' && r.id !== 'HH-FASSADE-NB');
-  if (s.route === 'A') {
+  if (s.route === 'A' || s.route === 'C') {
     const p = checks.map((c) => c.parapet);
     const pairs = p.reduce((a, x) => a + x.pairs, 0), short = p.reduce((a, x) => a + x.short, 0), bySlab = p.reduce((a, x) => a + x.bySlab, 0);
     const mins = p.flatMap((x) => (x.min === null ? [] : [x.min]));

@@ -316,6 +316,10 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
       }
       for (const kind of kinds) {
         const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+        // Dok. 81 Phase G, Weg C: zwei feste Kerne – der Kern 'stair' der Teilung ist der Treppenraum ohne Aufzüge (K3-T), der andere K3-F
+        const cbT = kind === 'stairHH-C' ? buildCoreBaustein('stairHH-CT', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired) : null;
+        const fixedKinds = fixedHere.map((c) => ({ u0: rectInArm(f, c.rect).u0, kind: c.kind })).sort((x, y) => x.u0 - y.u0).map((x) => x.kind);
+        const cbAt = (i: number): CoreBaustein => (cbT && fixedKinds[i] === 'stair' ? cbT : cb);
         // Dok. 78 G3: der Flurstreifen des Hochhauskerns (Podest) ist der Mittelgang – im Nordband steht nur der Kern ohne Flur
         const cbN = mgCoreDepth(cb);
         const rest = D - cb.d;
@@ -369,8 +373,8 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           const starts = fixedHere.length
             ? fixedHere.map((c) => rectInArm(f, c.rect).u0).sort(cmpNum)
             : corePositions(f, n, cb.w);
-          if (starts.some((a) => a < f.u0 + MIN_PIECE_MM || a + cb.w > f.u1 - MIN_PIECE_MM)) continue;
-          const ends = starts.map((a) => a + cb.w);
+          if (starts.some((a, i) => a < f.u0 + MIN_PIECE_MM || a + cbAt(i).w > f.u1 - MIN_PIECE_MM)) continue;
+          const ends = starts.map((a, i) => a + cbAt(i).w);
           const key0 = `${arm.id}|${t}|${n}`;
           // escape route (optimistic): arm end → nearest core edge + depth (A-15)
           const deadLo = (starts[0] as Mm) - f.u0;
@@ -419,9 +423,12 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           const mid0 = Math.max(0, Math.round(L / wT) - 2);
           const mids = t === 'Mittelgang' ? (mgAnchor ? [mgAnchor.m] : [mid0, mid0 + 1].filter((m) => L / (m + 2) >= minW)) : [-1];
           for (const nMid of mids) {
-          const per = t === 'Zweispaenner' ? 2 : t === 'Dreispaenner' ? 3 : t === 'Vierspaenner' ? 4 : t === 'Mittelgang' ? 4 + nMid : 0;
+          const nNorth = t === 'Mittelgang' ? mgAnchor?.north ?? 0 : 0;
+          const per = t === 'Zweispaenner' ? 2 : t === 'Dreispaenner' ? 3 : t === 'Vierspaenner' ? 4 : t === 'Mittelgang' ? 4 + nMid + nNorth : 0;
           const lgUnits = t === 'Laubengang' ? Math.max(1, Math.round((L - n * cb.w) / Math.max(minW, (meanTarget / PRECHECK_KNET.Laubengang) * 1e6 / Math.max(1, D - gw)))) : 0;
-          const unitsPerCore = per ? Array(n).fill(per) : Array.from({ length: n }, (_, k) => Math.floor(lgUnits / n) + (k < lgUnits % n ? 1 : 0));
+          // Weg C: die Wohnungen des Mittelgangs verteilen sich auf beide Treppenräume
+          const unitsPerCore = t === 'Mittelgang' && n > 1 ? Array.from({ length: n }, (_, k) => Math.floor(per / n) + (k < per % n ? 1 : 0))
+            : per ? Array(n).fill(per) : Array.from({ length: n }, (_, k) => Math.floor(lgUnits / n) + (k < lgUnits % n ? 1 : 0));
           const mean = estimateMean(arm, t, n, cb.w * cb.d, gw, per || lgUnits / n);
           const meanMax = VORBEMESSUNG_MAX_UNIT_M2 * (1 + VORBEMESSUNG_TOL);
           const largest = estimateLargest(arm, t, n, cb.w, cb.d, D, mean, nMid);
@@ -457,16 +464,16 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           for (const gEnd of gEnds)
           for (const behind of behinds) {
             const s = score + (behind === 'splitBoth' || behind === 'middleUnit' ? 0.01 : 0);
-            const cores: CoreDraft[] = starts.map((a) => ({ baustein: cb, side, a, position, fixed: fixedHere.length > 0 }));
+            const cores: CoreDraft[] = starts.map((a, i) => ({ baustein: cbAt(i), side, a, position, fixed: fixedHere.length > 0 }));
             const tok = posToken(position, boxSide);
-            const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${Array(n).fill(kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}` : ''}`;
+            const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${starts.map((_, i) => cbAt(i).kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}${nNorth ? `n${nNorth}` : ''}` : ''}`;
             let corridor: [Mm, Mm, Mm, Mm][] | undefined;
             if (t === 'Mittelgang') {
               const dN = Math.max(cbN, MG_NORTH_MIN_MM);
               const v0 = side === 'hi' ? f.v1 - dN - MG_CORRIDOR_MM : f.v0 + dN;
               corridor = [[f.u0 + gEnd, f.u1 - gEnd, v0, v0 + MG_CORRIDOR_MM]];
               // connector between a shallower core and the corridor (part of the notwendiger Flur)
-              if (dN > cbN) corridor.push(side === 'hi' ? [a0, a0 + cb.w, f.v1 - dN, f.v1 - cbN] : [a0, a0 + cb.w, f.v0 + cbN, f.v0 + dN]);
+              if (dN > cbN) for (const [i, a] of starts.entries()) corridor.push(side === 'hi' ? [a, a + cbAt(i).w, f.v1 - dN, f.v1 - cbN] : [a, a + cbAt(i).w, f.v0 + cbN, f.v0 + dN]);
             }
             const opt: ArmOption = {
               armId: arm.id, typology: t, cores, behind, side, gallery: t === 'Laubengang', score: s, unitsPerCore, keyPart, ...(corridor ? { corridor } : {}),
@@ -647,8 +654,10 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
       let t = coreTransform(cb, target, c.outward ? boxSideOf(f, c.side === 'hi' ? 'lo' : 'hi') : boxSideOf(f, c.side));
       // Dok. 81 §11: K1-M gespiegelt, wenn sein Durchgang dann näher an der Flurmitte liegt (die Engine rückt den Kern dafür um den
       // Versatz des Durchgangs, der Stichflur bis zum offenen Gang bleibt so kurz)
-      const passR = cb.hochhaus?.lobbies.find((l) => l.passage)?.rect;
-      if (cb.kind === 'stairHH-AM' && passR && o.corridor?.[0]) {
+      // Dok. 81 Phase G: K3-F (Weg C) gespiegelt, wenn der Vorraum des Feuerwehraufzugs dann näher an der Flurmitte liegt – die
+      // Lauflinie zum Feuerwehraufzug (höchstens 50 m) zählt vom fernsten Flurende
+      const passR = cb.kind === 'stairHH-C' ? cb.hochhaus?.lobbies.find((l) => l.fireLift)?.rect : cb.hochhaus?.lobbies.find((l) => l.passage)?.rect;
+      if ((cb.kind === 'stairHH-AM' || cb.kind === 'stairHH-C') && passR && o.corridor?.[0]) {
         const side = boxSideOf(f, c.side);
         const k = ([4, 5, 6, 7] as const).find((x) => applyD4Side(x, 'S') === side);
         if (k !== undefined) {
@@ -1146,7 +1155,7 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
 
 /** Tiefe des Kerns im Nordband des Mittelgangs: beim Hochhauskern ohne seinen Flurstreifen (der Flurstreifen ist der Gang). */
 function mgCoreDepth(cb: CoreBaustein): Mm {
-  return cb.kind === 'stairHH-flach' ? cb.landing.y0 : cb.d;
+  return cb.kind === 'stairHH-flach' || cb.kind === 'stairHH-C' || cb.kind === 'stairHH-CT' ? cb.landing.y0 : cb.d;
 }
 
 /** Mindestabstand eines festen Innenkerns zu jeder Fassade (Achsmaß): darunter ist es ein Kern an der Fassade. */
@@ -1719,7 +1728,7 @@ function enumerateSkeletonsAll(plate: PlateContext, pre: PrecheckResult, P: Prof
  * Kern, zwei an den Enden) und die Flurenden an den Trennwänden der beiden Endwohnungen (Feldgrenzen entlang des Arms, nächste zu
  * jedem Ende). Der Flur des Gerüsts endet so dort, wo die Teilung ihn enden lässt (sonst trügen die Felder das Gerüst nicht).
  */
-function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: PlateContext, f: ArmFrame): { m: number; gEnds: Mm[] } | null {
+function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: PlateContext, f: ArmFrame): { m: number; north: number; gEnds: Mm[] } | null {
   // Felder neben dem Kern und an den Enden: je Ende zwei (Nord- und Endwohnung) oder eine durchgesteckte Eckwohnung aus zwei Kacheln
   const merged = div.fields.filter((fd) => (fd.rects?.length ?? 1) === 2).length;
   const m = div.fields.length + merged - 4;
@@ -1733,5 +1742,13 @@ function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: P
   const hi = f.u1 - Math.max(...inner);
   const g = Math.round(Math.min(lo, hi) / GRID_MM) * GRID_MM;
   const g2 = Math.round(Math.max(lo, hi) / GRID_MM) * GRID_MM;
-  return { m, gEnds: [...new Set([g, g2])].filter((x) => x > 0 && x < L / 2) };
+  // Weg C (Dok. 81 Phase G): einseitige Wohnungen im Nordband zwischen den beiden Kernen – Felder neben den Kernen (gleiches Tiefenband)
+  let north = 0;
+  const fc = plate.fixedCoresLocal.map((c) => rectInArm(f, c.rect)).sort((x, y) => x.u0 - y.u0);
+  if (fc.length === 2) {
+    const [c1, c2] = fc as [ReturnType<typeof rectInArm>, ReturnType<typeof rectInArm>];
+    north = div.fields.filter((fd) => !(fd.rects?.length && fd.rects.length > 1)).map((fd) => rectInArm(f, polygonBBox(toLocal(fd.rects?.[0] ?? fd.rect, plate.frameRotationDeg, plate.frameOrigin))))
+      .filter((b) => b.v0 < c1.v1 - 1000 && b.v1 > c1.v0 + 1000 && b.u0 >= c1.u1 - 500 && b.u1 <= c2.u0 + 500).length;
+  }
+  return { m: m - north, north, gEnds: [...new Set([g, g2])].filter((x) => x > 0 && x < L / 2) };
 }
