@@ -15,6 +15,7 @@ import { TilesRenderer } from '3d-tiles-renderer';
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins';
 import type { Point2 } from '../types';
 
+import { PAL, PALN } from '../palette.gen';
 const DEG = Math.PI / 180;
 /** fade time of a tile plus a margin: the scene keeps rendering this long after the last load/visibility change */
 const FADE_MS = 350;
@@ -190,7 +191,7 @@ export class GoogleTiles {
             if (buffer > 0) ctx.stroke();
           }
         };
-        draw(next.cut, '#fff', CLIP_BUFFER);
+        draw(next.cut, '#fff', CLIP_BUFFER); // Maske (Funktionswert, keine Gestaltungsfarbe)
         draw(next.keep, '#000', KEEP_BUFFER);
         draw(next.over, '#fff', CLIP_BUFFER);
         const tex = new THREE.CanvasTexture(canvas);
@@ -204,7 +205,7 @@ export class GoogleTiles {
       }
       // ebener Boden in den Bereichen: unter einem weggeschnittenen Dach hat das Mesh keinen Boden. Stehen bleibender
       // Bestand bekommt ein Loch, sonst läge die Fläche über seinem Sockel.
-      const mat = new THREE.MeshLambertMaterial({ color: 0xd3cfc6 });
+      const mat = new THREE.MeshLambertMaterial({ color: PALN.fog75 });
       const shape = (poly: Point2[], holes: Point2[][]) => {
         const sh = new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, p.y)));
         for (const h of holes) sh.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, p.y))));

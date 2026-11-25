@@ -1,33 +1,35 @@
+import { PAL } from './palette.gen';
+
 /**
- * Eine Farbquelle für alle Kartengrundlagen (19.11.2026): die Mapbox-Grundkarte der 3D-Szene (vectorBasemap.ts, eingebauter
- * Stil), die Mapbox-Studio-Vorlage mapbox/plotra-terrain.style.json (Repo-Wurzel; ein Test prüft, dass sie dieselben Werte
- * trägt) und der 2D-Plan des Standort-Tools (LocationMap setzt die Werte als --map-* am Plan, A3-Blatt und Schichten lesen
- * sie von dort).
+ * Eine Farbquelle für alle Kartengrundlagen: die Mapbox-Grundkarte der 3D-Szene (vectorBasemap.ts, eingebauter Stil), die
+ * Mapbox-Studio-Vorlage mapbox/plotra-terrain.style.json (Repo-Wurzel; ein Test prüft, dass sie dieselben Werte trägt) und
+ * der 2D-Plan des Standort-Tools (LocationMap setzt die Werte als --map-* am Plan, A3-Blatt und Schichten lesen sie von dort).
  *
- * Redesign 25.11.2026 (Lovable, farblos): Graustufen – Siedlung/Wiese Frost #EEEEEE, Grün und Wald #DEDEDE, Wasser #D5D5D5
- * (dunkler als das Grün, damit es als Barriere lesbar bleibt), weiße Straßen und Gebäude. Farbe trägt nur das Grundstück.
+ * Farbe Stufe 4 (25.11.2026, Markenpalette): Land Frost 25 %, Wiese/Sport Fog 50 %, Parks/Wald Fog 75 %, Wasser French Gray
+ * mit Steel als Uferlinie, Straßen und Gebäude weiß. Sunrise trägt nur das Grundstück. Gleiche Werte wie der gehostete
+ * Studio-Stil (veröffentlicht 25.11.2026).
  */
 export const MAP_PALETTE = {
   /** Grund */
-  ground: '#f4f4f4',
+  ground: PAL.frost25,
   /** Straßen und Wege */
-  road: '#ffffff',
-  path: '#ffffff',
+  road: PAL.white,
+  path: PAL.white,
   /** feine Kante unter den weißen Straßen im 2D-Plan (Mapbox braucht sie nicht: dort liegen keine Gebäude daneben) */
-  roadEdge: '#dedede',
+  roadEdge: PAL.fog50,
   /** Parks, Wald */
-  green: '#dedede',
+  green: PAL.fog75,
   /** Wiese, Sportplatz, Landwirtschaft */
-  greenLight: '#eeeeee',
+  greenLight: PAL.fog50,
   /** sonstige Flächen: Bahn, Sand, Schule, Krankenhaus */
-  area: '#f0f0f0',
-  rail: '#f0f0f0',
-  sand: '#f0f0f0',
-  /** Wasser: mittleres Grau, dunkler als Grün */
-  water: '#d5d5d5',
+  area: PAL.fog10,
+  rail: PAL.fog25,
+  sand: PAL.fog10,
+  /** Wasser: French Gray, dunkler als Grün */
+  water: PAL.frenchgray100,
   /** Uferlinie im 2D-Plan, Flüsse als Linie */
-  waterEdge: '#b8b8b8',
+  waterEdge: PAL.steel,
   /** Gebäude im 2D-Plan: weiß wie die Umgebungsgebäude der 3D-Szene, mit Haarlinie (Nutzerentscheid 19.11.) */
-  building: '#ffffff',
-  buildingLine: '#bdbdbd'
+  building: PAL.white,
+  buildingLine: PAL.fog75
 } as const;

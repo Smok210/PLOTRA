@@ -20,7 +20,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#f4f4f4"
+        "background-color": "#F5F8F8"
       }
     },
     {
@@ -59,8 +59,8 @@
             "pitch",
             "agriculture"
           ],
-          "#eeeeee",
-          "#dedede"
+          "#D5DEDB",
+          "#BFCDC9"
         ]
       }
     },
@@ -82,7 +82,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#f0f0f0"
+        "fill-color": "#F3F6F5"
       }
     },
     {
@@ -103,7 +103,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#f0f0f0"
+        "fill-color": "#EAEEED"
       }
     },
     {
@@ -128,7 +128,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#f0f0f0"
+        "fill-color": "#F3F6F5"
       }
     },
     {
@@ -137,7 +137,7 @@
       "source": "composite",
       "source-layer": "landuse_overlay",
       "paint": {
-        "fill-color": "#dedede",
+        "fill-color": "#D5DEDB",
         "fill-opacity": 0.5
       }
     },
@@ -147,7 +147,7 @@
       "source": "composite",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#d5d5d5"
+        "fill-color": "#C1CDD5"
       }
     },
     {
@@ -156,7 +156,7 @@
       "source": "composite",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#d5d5d5",
+        "line-color": "#ADB7BC",
         "line-width": [
           "interpolate",
           [
@@ -220,7 +220,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -284,7 +284,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -349,7 +349,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -419,7 +419,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -483,7 +483,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -547,7 +547,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -611,7 +611,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -676,7 +676,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [

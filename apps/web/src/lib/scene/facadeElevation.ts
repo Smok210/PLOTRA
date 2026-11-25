@@ -13,6 +13,7 @@ import type { FacadeRecord } from './facade3d';
 import { isLoud, isOutlineShape, matOf, partMat, partOutline, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
 import { bearingOf, compassOf, distinctOpenings, type Compass } from './facadeStats';
 
+import { PAL } from '../palette.gen';
 const dot = (p: PtM, q: PtM) => p.x * q.x + p.y * q.y;
 const add = (p: PtM, q: PtM, s = 1): PtM => ({ x: p.x + q.x * s, y: p.y + q.y * s });
 
@@ -48,8 +49,8 @@ function mix(hex: string, k: number, to = 0): string {
   const ch = (s: number) => Math.round(((n >> s) & 255) * (1 - k) + to * k);
   return `#${[16, 8, 0].map((s) => ch(s).toString(16).padStart(2, '0')).join('')}`;
 }
-const LINE = '#2b3135';
-const REVEAL = '#4d5654';
+const LINE = PAL.graphite100;
+const REVEAL = PAL.graphite75;
 
 /** Hauptrichtung der Wände (Winkel der Normale in rad, modulo 90°), nach Fläche gewichtet */
 export function mainAxis(rec: FacadeRecord): number {
@@ -263,12 +264,12 @@ export function elevationSvg(v: ElevationView, o: ElevationSvgOptions): string {
   const pz = (z: number) => ground - z * k;
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${o.width} ${o.height}" width="100%" height="100%" font-family="Geist Variable, Geist, sans-serif">`);
-  out.push(`<defs><pattern id="${o.idPrefix}-gr" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#8f8f8f" stroke-width="1"/></pattern></defs>`);
+  out.push(`<defs><pattern id="${o.idPrefix}-gr" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${PAL.graphite50}" stroke-width="1"/></pattern></defs>`);
   const gx0 = px(v.x0) - 18, gx1 = px(v.x1) + 18;
   // Geschosslinien (dünn, gestrichelt) hinter der Zeichnung
-  for (const z of v.levels) if (z > 0.01) out.push(`<line x1="${(m - 6).toFixed(1)}" y1="${pz(z).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${pz(z).toFixed(1)}" stroke="#9aa39d" stroke-width="0.6" stroke-dasharray="6 3 1 3"/>`);
+  for (const z of v.levels) if (z > 0.01) out.push(`<line x1="${(m - 6).toFixed(1)}" y1="${pz(z).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${pz(z).toFixed(1)}" stroke="${PAL.graphite50}" stroke-width="0.6" stroke-dasharray="6 3 1 3"/>`);
   // Nachbarn als Umriss hinter der Zeichnung (Straßenabwicklung)
-  for (const nb of v.neighbours ?? []) out.push(`<rect x="${px(nb.x0).toFixed(1)}" y="${pz(nb.h).toFixed(1)}" width="${((nb.x1 - nb.x0) * k).toFixed(1)}" height="${(nb.h * k).toFixed(1)}" fill="#eef1ee" stroke="#8f8f8f" stroke-width="0.8" stroke-dasharray="4 2"/>`);
+  for (const nb of v.neighbours ?? []) out.push(`<rect x="${px(nb.x0).toFixed(1)}" y="${pz(nb.h).toFixed(1)}" width="${((nb.x1 - nb.x0) * k).toFixed(1)}" height="${(nb.h * k).toFixed(1)}" fill="${PAL.frost50}" stroke="${PAL.graphite50}" stroke-width="0.8" stroke-dasharray="4 2"/>`);
   for (const p of v.prims) {
     const d = p.rings.map((r) => 'M' + r.map(([x, z]) => `${px(x).toFixed(2)},${pz(z).toFixed(2)}`).join('L') + 'Z').join('');
     const sw = p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * k).toFixed(2) : '';

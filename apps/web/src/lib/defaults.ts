@@ -1,5 +1,6 @@
 import type { GlobalInputs } from './types';
 
+import { PAL } from './palette.gen';
 /** Standard-Projektparameter. */
 export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
   blockPlanConfig: {
@@ -70,15 +71,15 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
   }
 ];
 
-/** Farben für Gebäudefunktionen: Flieder-, Grünblau- und Neutralstufen der PLOTRA-Palette. */
+/** Farben für Gebäudefunktionen: Stufen von Frost, Fog, French Gray und Graphite (Markenpalette, Stufe 4). */
 export const FUNCTION_SWATCHES = [
-  '#f6f6f6', '#eeeeee', '#e2e2e2', '#dedede', '#c8c8c8', '#b8b8b8', '#606060', '#191919', '#000000', '#f4f4f4', '#eeeeee', '#e2e2e2',
-  '#d6d6d6', '#b8b8b8', '#606060', '#383838', '#2f2f2f', '#f8f8f8', '#e2e2e2', '#c8c8c8', '#8f8f8f', '#6a6a6a', '#ffffff'
+  PAL.white, PAL.frost25, PAL.frost50, PAL.frost75, PAL.frost100, PAL.fog10, PAL.fog25, PAL.fog50, PAL.fog75, PAL.fog100, PAL.mist, PAL.frenchgray10,
+  PAL.frenchgray25, PAL.frenchgray50, PAL.frenchgray75, PAL.frenchgray100, PAL.steel, PAL.graphite10, PAL.graphite25, PAL.graphite50, PAL.frost10, PAL.fog25, PAL.white
 ];
 
 export const DEFAULT_BUILDING_FUNCTIONS = [
   // Designsystem D: Gebäude neutral – Wohnen weiß, Gewerbe Flieder-hell, Sonstiges hellgrau
-  { id: 'apartments', name: 'Apartments', color: '#ffffff' },
-  { id: 'commercial', name: 'Commercial', color: '#eeeeee' },
-  { id: 'other', name: 'Other', color: '#eeeeee' }
+  { id: 'apartments', name: 'Apartments', color: PAL.white },
+  { id: 'commercial', name: 'Commercial', color: PAL.frenchgray50 },
+  { id: 'other', name: 'Other', color: PAL.fog25 }
 ];

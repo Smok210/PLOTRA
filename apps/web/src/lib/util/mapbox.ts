@@ -2,6 +2,7 @@ import { MAPBOX_TOKEN } from '../config';
 import { locale } from '../i18n/index.svelte';
 import { regionOfFeatures, type SiteRegion } from '../workspace/siteDefaults';
 
+import { PAL } from '../palette.gen';
 /** Statisches Kartenbild für Bounds (Projekt-Thumbnails, Fallback wenn kein Server-Thumbnail). */
 export function staticMapUrl(bounds: [number, number, number, number] | undefined, w = 320, h = 200, style = 'mapbox/light-v11'): string | null {
   if (!bounds || !MAPBOX_TOKEN) return null;
@@ -27,7 +28,7 @@ export function staticPlotUrl(
   const round = (r: number[][]) => r.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
   const feature = {
     type: 'Feature',
-    properties: { stroke: '#191919', 'stroke-width': 1.5, 'stroke-opacity': 1, fill: '#191919', 'fill-opacity': 0.08 },
+    properties: { stroke: PAL.sunrise100, 'stroke-width': 1.5, 'stroke-opacity': 1, fill: PAL.sunrise100, 'fill-opacity': 0.1 },
     geometry: { type: 'MultiPolygon', coordinates: rings.map((r) => [round(r)]) }
   };
   const overlay = `geojson(${encodeURIComponent(JSON.stringify(feature))})`;

@@ -71,9 +71,9 @@ function style(zoom: number, lat: number): mapboxgl.StyleSpecification {
         filter: ['match', ['get', 'class'], ['parking', 'school', 'hospital', 'industrial', 'commercial_area'], true, false],
         paint: { 'fill-color': BASEMAP_COLORS.area }
       },
-      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': BASEMAP_COLORS.green, 'fill-opacity': 0.5 } },
+      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': BASEMAP_COLORS.greenLight, 'fill-opacity': 0.5 } },
       { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': BASEMAP_COLORS.water } },
-      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': BASEMAP_COLORS.water, 'line-width': px(4) } },
+      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': BASEMAP_COLORS.waterEdge, 'line-width': px(4) } },
       ...roadLayers
     ]
   };

@@ -7,6 +7,7 @@
 import { latToY, lonToX } from './mapTiles';
 import type { Point2 } from '../types';
 
+import { palRgb } from '../palette.gen';
 export type TerrainMode = 'none' | 'elevation' | 'slope';
 
 export interface Dem {
@@ -107,20 +108,20 @@ export function slopeAt(d: Dem, i: number, j: number): number {
 
 /** slope classes (%) with colours, flat → steep */
 export const SLOPE_CLASSES: { max: number; color: [number, number, number]; label: string }[] = [
-  { max: 2, color: [214, 234, 205], label: '0–2 %' },
-  { max: 5, color: [168, 214, 150], label: '2–5 %' },
-  { max: 10, color: [244, 211, 94], label: '5–10 %' },
-  { max: 15, color: [240, 150, 60], label: '10–15 %' },
-  { max: Infinity, color: [200, 60, 50], label: '> 15 %' },
+  { max: 2, color: palRgb('frost50'), label: '0–2 %' },
+  { max: 5, color: palRgb('frost100'), label: '2–5 %' },
+  { max: 10, color: palRgb('fog100'), label: '5–10 %' },
+  { max: 15, color: palRgb('graphite50'), label: '10–15 %' },
+  { max: Infinity, color: palRgb('graphite75'), label: '> 15 %' },
 ];
 
 /** elevation ramp (Designsystem D): low (sage) → high (dark green) */
 const RAMP: [number, number, number][] = [
-  [228, 240, 236],
-  [191, 221, 211],
-  [143, 196, 181],
-  [44, 122, 110],
-  [22, 51, 47],
+  palRgb('frost50'),
+  palRgb('frost100'),
+  palRgb('fog100'),
+  palRgb('graphite50'),
+  palRgb('graphite75'),
 ];
 export const elevationColor = (t: number): [number, number, number] => {
   const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);
