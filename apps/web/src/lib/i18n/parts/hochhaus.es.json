@@ -60,5 +60,14 @@
  "High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Edificio de gran altura sin rociadores: grupo de presión para la columna húmeda y suministro eléctrico de seguridad en el sótano; la escalera llega al garaje por una esclusa de seguridad. Las superficies son supuestos.",
  "High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Edificio de gran altura con rociadores: central de rociadores con reserva de agua, grupo de presión, suministro eléctrico de seguridad e instalación de sobrepresión en el sótano; cada escalera llega al garaje por una esclusa de seguridad. Las superficies son supuestos.",
  "The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.": "La escalera protegida exterior no debe llegar al sótano (n.º 4.2.4): prever una escalera propia para el sótano.",
- "Not every high-rise room found space next to the cores – check the basement plan.": "No todos los locales del edificio de gran altura encontraron sitio junto a los núcleos: revisar el plano del sótano."
+ "Not every high-rise room found space next to the cores – check the basement plan.": "No todos los locales del edificio de gran altura encontraron sitio junto a los núcleos: revisar el plano del sótano.",
+ "{n} of {m} apartments, entrance zone at the core": "{n} de {m} viviendas, zona de entrada junto al núcleo",
+ "Foyer": "Vestíbulo",
+ "Fire alarm control room": "Central de detección de incendios",
+ "Stairwell exit": "Salida de la escalera",
+ "Fire brigade entrance": "Acceso de bomberos",
+ "Stairwell exit to the open air": "Salida de la escalera al exterior",
+ "Fire brigade entrance with foyer": "Acceso de bomberos con vestíbulo",
+ "Fire brigade indicator and control panels": "Paneles de indicación y mando de bomberos",
+ "Waste and bicycle room": "Cuarto de basuras y de bicicletas"
 }

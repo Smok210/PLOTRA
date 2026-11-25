@@ -76,6 +76,17 @@ export interface FpHochhaus {
   topFloorM: number;
   core: string | null;
   checks: FpHochhausCheck[];
+  /** Dok. 81 Phase F: Erdgeschoss aus dem Regelgeschoss (ab DTO-Revision 52) */
+  groundFloor?: FpGroundFloor;
+}
+
+export type FpGroundRoomKind = 'foyer' | 'bmz' | 'muell' | 'fahrrad' | 'neben' | 'ausgang';
+/** Erdgeschoss des Hochhauses: Wohnungen (Index wie `units[].index`), die der Eingangszone weichen, deren Räume und Türen */
+export interface FpGroundFloor {
+  units: number[];
+  rooms: { kind: FpGroundRoomKind; label: string; areaM2: number; polygon: PtM[] }[];
+  doors: { kind: 'feuerwehr' | 'kern' | 'aussen' | 'innen' | 'treppe'; a: PtM; b: PtM }[];
+  stairExits: ('fassade' | 'gang' | 'ausgang' | 'keiner')[];
 }
 
 export interface FpPlan {

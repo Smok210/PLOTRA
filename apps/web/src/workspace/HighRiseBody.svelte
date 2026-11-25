@@ -21,6 +21,28 @@
   const nums = (ref: string) => ref.replace(`${law.short} Nr. `, '');
   /** Höhenvergleich des höchsten Gebäudes: gewählte Geschosse gegen die höchste Zahl unter der Grenze (Schätzung aus dem Regelgeschoss) */
   const cmp = $derived(plan?.perFloor && top && top.hr.floors > top.hr.marks.below ? heightComparison(plan.perFloor, top.hr.floors, top.hr.marks.below, top.hr.sectionsAbove) : null);
+
+  // Dok. 81 Phase F: Skizze des Erdgeschosses (gebäudelokale Meter; längere Seite waagrecht)
+  type P = { x: number; y: number };
+  const ground = $derived(plan?.ground ?? null);
+  const gView = $derived.by(() => {
+    if (!ground) return null;
+    const pts = ground.outlines.flat();
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const turn = y1 - y0 > x1 - x0;
+    const w = turn ? y1 - y0 : x1 - x0, h = turn ? x1 - x0 : y1 - y0;
+    const m = 1.5;
+    return { turn, x0, y0, x1, y1, vb: `${-m} ${-m} ${w + 2 * m} ${h + 2 * m}` };
+  });
+  const gp = (p: P): [number, number] => {
+    const v = gView!;
+    return v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y];
+  };
+  const gd = (r: P[]) => r.map((p, i) => { const [X, Y] = gp(p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const GFILL: Record<string, string> = { foyer: '#fde7c8', bmz: '#f7c9c1', muell: '#efe9dc', fahrrad: '#e1efe7', neben: '#f3f1ec', ausgang: '#e4dafc' };
+  const GLABEL: Record<string, string> = { foyer: 'Foyer', bmz: 'Fire alarm control room', muell: 'Waste room', fahrrad: 'Bicycle room', neben: 'Ancillary room', ausgang: 'Stairwell exit' };
+  const gKinds = $derived(ground ? [...new Set(ground.rooms.map((r) => r.kind))] : []);
 </script>
 
 <div class="hh" data-testid="report-high-rise">
@@ -89,6 +111,28 @@
         </table>
         {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
       </section>
+      {#if ground && gView}
+        <section class="blk" data-testid="report-high-rise-ground">
+          <h3>{t('Ground floor')}<span class="aside">{t('{n} of {m} apartments, entrance zone at the core', { n: ground.unitsGround, m: ground.unitsTypical })}</span></h3>
+          <svg class="gsk" viewBox={gView.vb} role="img" aria-label={t('Ground floor')}>
+            {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="#ffffff" stroke="none" />{/each}
+            {#each ground.circulation as c, i (i)}<path d={gd(c)} fill="#eef1ef" stroke="none" />{/each}
+            {#each ground.units as u, i (i)}{#if u.kept}<path d={gd(u.polygon)} fill="#ffffff" stroke="#9aa8a2" stroke-width="0.6" vector-effect="non-scaling-stroke" />{/if}{/each}
+            {#each ground.cores as c, i (i)}<path d={gd(c)} fill="#d9dedb" stroke="#5c706a" stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.rooms as r, i (i)}<path d={gd(r.polygon)} fill={GFILL[r.kind]} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.outlines as o, i (i)}<path d={gd(o)} fill="none" stroke="#2b3a35" stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
+            {#each ground.doors as dr, i (i)}
+              {@const a = gp(dr.a)}{@const b = gp(dr.b)}
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={dr.kind === 'feuerwehr' ? '#b42318' : dr.kind === 'treppe' ? '#5b3fc4' : '#ffffff'} stroke-width={dr.kind === 'feuerwehr' || dr.kind === 'treppe' ? 3 : 2.4} vector-effect="non-scaling-stroke" />
+            {/each}
+          </svg>
+          <div class="glg">
+            {#each gKinds as k (k)}<span><i style:background={GFILL[k]}></i>{t(GLABEL[k] ?? k)}</span>{/each}
+            <span><i class="door fw"></i>{t('Fire brigade entrance')}</span>
+            {#if ground.doors.some((x) => x.kind === 'treppe')}<span><i class="door tr"></i>{t('Stairwell exit')}</span>{/if}
+          </div>
+        </section>
+      {/if}
       {#if cmp}
         <section class="blk" data-testid="report-high-rise-compare">
           <h3>{t('Is the height worth it?')}<span class="aside">{t('estimate from the typical floor')}</span></h3>
@@ -258,6 +302,38 @@
   }
   .st-open {
     color: var(--ui-text-2);
+  }
+  .gsk {
+    width: 100%;
+    max-height: 190px;
+  }
+  .glg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--ui-text-2);
+  }
+  .glg span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .glg i {
+    width: 12px;
+    height: 10px;
+    border: 1px solid #5c706a;
+  }
+  .glg i.door {
+    height: 0;
+    border: 0;
+    border-top: 3px solid;
+  }
+  .glg i.fw {
+    border-top-color: #b42318;
+  }
+  .glg i.tr {
+    border-top-color: #5b3fc4;
   }
   .hint {
     margin: 0;

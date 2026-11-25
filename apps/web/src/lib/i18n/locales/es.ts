@@ -4374,5 +4374,14 @@ const dict: Record<string, string> = {
   "Scale 1:{m}": "Escala 1:{m}",
   "Deviation {p} %": "Desviación {p} %",
   "Apply scale": "Aplicar escala",
+  "{n} of {m} apartments, entrance zone at the core": "{n} de {m} viviendas, zona de entrada junto al núcleo",
+  "Foyer": "Vestíbulo",
+  "Fire alarm control room": "Central de detección de incendios",
+  "Stairwell exit": "Salida de la escalera",
+  "Fire brigade entrance": "Acceso de bomberos",
+  "Stairwell exit to the open air": "Salida de la escalera al exterior",
+  "Fire brigade entrance with foyer": "Acceso de bomberos con vestíbulo",
+  "Fire brigade indicator and control panels": "Paneles de indicación y mando de bomberos",
+  "Waste and bicycle room": "Cuarto de basuras y de bicicletas",
 };
 export default dict;

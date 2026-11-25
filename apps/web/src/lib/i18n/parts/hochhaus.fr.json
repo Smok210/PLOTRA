@@ -60,5 +60,14 @@
  "High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.": "IGH sans sprinkler : surpresseur pour la colonne en charge et alimentation de sécurité au sous-sol ; l’escalier accède au parking par un sas de sécurité. Les surfaces sont des hypothèses.",
  "High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.": "IGH avec sprinkler : local sprinkler avec réserve d’eau, surpresseur, alimentation de sécurité et installation de surpression au sous-sol ; chaque escalier accède au parking par un sas de sécurité. Les surfaces sont des hypothèses.",
  "The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.": "L’escalier protégé extérieur ne doit pas desservir le sous-sol (n° 4.2.4) : prévoir un escalier de sous-sol distinct.",
- "Not every high-rise room found space next to the cores – check the basement plan.": "Tous les locaux IGH n’ont pas trouvé de place près des noyaux – vérifier le plan du sous-sol."
+ "Not every high-rise room found space next to the cores – check the basement plan.": "Tous les locaux IGH n’ont pas trouvé de place près des noyaux – vérifier le plan du sous-sol.",
+ "{n} of {m} apartments, entrance zone at the core": "{n} logements sur {m}, zone d’entrée au noyau",
+ "Foyer": "Hall d’entrée",
+ "Fire alarm control room": "Local du SSI",
+ "Stairwell exit": "Sortie de l’escalier",
+ "Fire brigade entrance": "Accès pompiers",
+ "Stairwell exit to the open air": "Sortie de l’escalier vers l’extérieur",
+ "Fire brigade entrance with foyer": "Accès pompiers avec hall",
+ "Fire brigade indicator and control panels": "Tableaux de signalisation et de commande pompiers",
+ "Waste and bicycle room": "Local poubelles et local vélos"
 }

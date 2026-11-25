@@ -60,5 +60,14 @@
  "High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Höghus utan sprinkler: tryckstegring för den våta stigarledningen och reservkraft i källaren; trapphuset når garaget via en säkerhetssluss. Ytorna är antaganden.",
  "High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Höghus med sprinkler: sprinklercentral med vattenförråd, tryckstegring släckvatten, reservkraft och övertrycksanläggning i källaren; varje trapphus når garaget via en säkerhetssluss. Ytorna är antaganden.",
  "The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.": "Det utvändiga säkerhetstrapphuset får inte leda ner i källaren (nr 4.2.4): planera en egen källartrappa.",
- "Not every high-rise room found space next to the cores – check the basement plan.": "Inte alla höghusrum fick plats vid kärnorna – kontrollera källarplanen."
+ "Not every high-rise room found space next to the cores – check the basement plan.": "Inte alla höghusrum fick plats vid kärnorna – kontrollera källarplanen.",
+ "{n} of {m} apartments, entrance zone at the core": "{n} av {m} lägenheter, entrézon vid kärnan",
+ "Foyer": "Entréhall",
+ "Fire alarm control room": "Brandlarmscentral",
+ "Stairwell exit": "Utgång trapphus",
+ "Fire brigade entrance": "Räddningstjänstens entré",
+ "Stairwell exit to the open air": "Trapphusets utgång till det fria",
+ "Fire brigade entrance with foyer": "Räddningstjänstens entré med entréhall",
+ "Fire brigade indicator and control panels": "Räddningstjänstens indikerings- och manöverpaneler",
+ "Waste and bicycle room": "Soprum och cykelrum"
 }

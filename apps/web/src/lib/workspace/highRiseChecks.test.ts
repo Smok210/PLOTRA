@@ -27,3 +27,24 @@ describe('Berichtsblatt Hochhaus: Regeln aus dem Grundriss', () => {
     expect(c.extraCoreM2).toBe(960);
   });
 });
+
+describe('Dok. 81 Phase F: Erdgeschoss-Skizze', () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const v = (ground: boolean) => ({
+    outline: sq(0, 0, 20, 12), units: [{ index: 1, polygon: sq(0, 0, 8, 12) }, { index: 2, polygon: sq(12, 0, 20, 12) }],
+    cores: [{ stair: sq(8, 6, 12, 12), landing: sq(8, 0, 12, 6) }], circulation: [{ kind: 'LANDING', polygon: sq(8, 0, 12, 6) }],
+    metrics: { bgfM2: 240, wohnflaecheM2: 150, effizienz: 0.6, wohnungen: 2, mix: {} },
+    hochhaus: { tier: 'bis30', route: 'B', built: true, topFloorM: 27, core: 'K2-F2', checks: [], ...(ground ? { groundFloor: { units: [2], rooms: [{ kind: 'foyer', label: 'Foyer', areaM2: 48, polygon: sq(12, 0, 16, 12) }], doors: [{ kind: 'feuerwehr', a: { x: 13, y: 0 }, b: { x: 14.5, y: 0 } }], stairExits: ['fassade'] } } : {}) },
+  }) as never;
+  it('ohne Erdgeschoss im Ergebnis keine Skizze', () => {
+    expect(highRisePlanSummary([(v(false) as any).hochhaus], [v(false)])!.ground).toBeNull();
+  });
+  it('weichende Wohnung, Räume und Türen der Eingangszone', () => {
+    const g = highRisePlanSummary([(v(true) as any).hochhaus], [v(true)])!.ground!;
+    expect(g.unitsTypical).toBe(2);
+    expect(g.unitsGround).toBe(1);
+    expect(g.units.map((u) => u.kept)).toEqual([true, false]);
+    expect(g.rooms.map((r) => r.kind)).toEqual(['foyer']);
+    expect(g.doors[0]!.kind).toBe('feuerwehr');
+  });
+});

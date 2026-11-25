@@ -247,7 +247,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 51 (Dok. 81 §10/§11, Zweig wt/hochhaus) = Hochhaus-Mittelgang mit Weg A (Kern K1-M, offener Gang als Nische an der Nordfassade), wo
  *    die Teilung ihn reserviert; Türabstände am offenen Gang im Ergebnis HH-TUERABSTAND-GANG; Schiebetüren im Kern.
  */
-const DTO_REVISION = 51;
+/* 52 (Dok. 81 Phase F, Zweig wt/hochhaus) = Erdgeschoss des Hochhauses im Ergebnis (hochhaus.groundFloor: Foyer mit Feuerwehreingang,
+ *    Brandmeldezentrale, Müll- und Fahrradraum am Kern; Ausgang des Treppenraums ins Freie) und die Befunde HH-EG-*.
+ */
+const DTO_REVISION = 52;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

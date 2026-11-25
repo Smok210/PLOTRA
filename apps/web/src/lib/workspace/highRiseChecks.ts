@@ -1,4 +1,4 @@
-import type { FpHochhaus, FpHochhausCheck, FpVariant } from '@plotra/planedit/floorPlanDto';
+import type { FpGroundFloor, FpHochhaus, FpHochhausCheck, FpVariant } from '@plotra/planedit/floorPlanDto';
 import type { HighRiseFacadeCheck } from './highRiseFacade';
 
 /**
@@ -26,6 +26,40 @@ export interface HighRisePlanSummary {
   assumptions: string[];
   /** Regelgeschoss (Summe der Abschnitte der gewählten Grundrisse): Wohnungen, Wohnfläche m², Brutto-Grundfläche m², Kern + Flur m² */
   perFloor: { units: number; wf: number; bgf: number; coreFlur: number | null } | null;
+  /** Dok. 81 Phase F: Erdgeschoss des höchsten Gebäudes (alle Abschnitte, Gebäudemeter); null ohne Erdgeschoss im Ergebnis */
+  ground: GroundSketch | null;
+}
+
+type Pt = { x: number; y: number };
+/** Skizze des Erdgeschosses: Umriss je Abschnitt, Wohnungen (bleibend oder weichend), Kerne, Flure, Räume und Türen der Eingangszone */
+export interface GroundSketch {
+  outlines: Pt[][];
+  units: { polygon: Pt[]; kept: boolean }[];
+  cores: Pt[][];
+  circulation: Pt[][];
+  rooms: FpGroundFloor['rooms'];
+  doors: FpGroundFloor['doors'];
+  /** Wohnungen je Regelgeschoss und im Erdgeschoss */
+  unitsTypical: number;
+  unitsGround: number;
+}
+
+/** Erdgeschoss-Skizze aus den gewählten Grundrissen eines Gebäudes (null, solange kein Abschnitt ein Erdgeschoss trägt) */
+export function groundSketch(variants: readonly FpVariant[]): GroundSketch | null {
+  if (!variants.some((v) => v.hochhaus?.groundFloor)) return null;
+  const g: GroundSketch = { outlines: [], units: [], cores: [], circulation: [], rooms: [], doors: [], unitsTypical: 0, unitsGround: 0 };
+  for (const v of variants) {
+    const eg = v.hochhaus?.groundFloor;
+    const gone = new Set(eg?.units ?? []);
+    g.outlines.push(v.outline);
+    for (const u of v.units) g.units.push({ polygon: u.polygon, kept: !gone.has(u.index) });
+    for (const c of v.cores) g.cores.push(c.stair, ...(c.lift ? [c.lift] : []));
+    for (const c of v.circulation) g.circulation.push(c.polygon);
+    if (eg) { g.rooms.push(...eg.rooms); g.doors.push(...eg.doors); }
+    g.unitsTypical += v.units.length;
+    g.unitsGround += v.units.length - gone.size;
+  }
+  return g;
 }
 
 /** Kern + Flur eines gewöhnlichen Kerns unter der Hochhausgrenze je Abschnitt (Querkern mit Podest, rund 5,1 × 5,5 m) – Annahme des Vergleichs */
@@ -68,6 +102,10 @@ const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
   { id: 'HH-ZELLE-NE', label: 'Apartments as fire cells', ref: '8.1', max: true },
   { id: 'HH-ZELLE-BRUESTUNG', label: 'Parapet or projecting slab per storey', ref: '8.1' },
   { id: 'HH-FASSADE-NB', label: 'Non-combustible facade', ref: '3.1, 3.4' },
+  { id: 'HH-EG-AUSGANG', label: 'Stairwell exit to the open air', ref: '4.2.5' },
+  { id: 'HH-EG-FW-EINGANG', label: 'Fire brigade entrance with foyer', ref: '2.2' },
+  { id: 'HH-EG-BMZ', label: 'Fire brigade indicator and control panels', ref: '2.3, 6.4.4' },
+  { id: 'HH-EG-NEBEN', label: 'Waste and bicycle room', ref: '7.2.4' },
 ];
 
 const num = (c: FpHochhausCheck): number | null => (typeof c.measured === 'number' && Number.isFinite(c.measured) ? c.measured : null);
@@ -103,7 +141,7 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
   const perFloor = variants.length
     ? { units: variants.reduce((a, v) => a + v.metrics.wohnungen, 0), wf: variants.reduce((a, v) => a + v.metrics.wohnflaecheM2, 0), bgf: variants.reduce((a, v) => a + v.metrics.bgfM2, 0), coreFlur }
     : null;
-  return { tier: first.tier, route: first.route, core: first.core, rows, assumptions, perFloor };
+  return { tier: first.tier, route: first.route, core: first.core, rows, assumptions, perFloor, ground: groundSketch(variants) };
 }
 
 const fm = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

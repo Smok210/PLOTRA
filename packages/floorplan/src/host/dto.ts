@@ -10,6 +10,7 @@ import { buildDrawModel, roomLabel, withNormDoors } from '@/export';
 import { clipUnion, toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 import { buildModel, prefixModel, type FloorPlanModelDTO } from './model';
+import { hochhausGroundFloor, type GroundDoorKind, type GroundRoomKind } from '@/gen/floor/hochhausEG';
 
 export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
 
@@ -127,6 +128,16 @@ export interface FloorPlanHochhausDTO {
   /** Kernart des Hochhauskerns (z. B. K2-F2) */
   core: string | null;
   checks: FloorPlanHochhausCheckDTO[];
+  /** Dok. 81 Phase F: Erdgeschoss aus dem Regelgeschoss (Eingangszone am Hochhauskern); fehlt ohne gebauten Hochhauskern */
+  groundFloor?: FloorPlanGroundFloorDTO;
+}
+
+/** Erdgeschoss des Hochhauses: Wohnungen (Index wie `units[].index`), die der Eingangszone weichen, deren Räume und Türen */
+export interface FloorPlanGroundFloorDTO {
+  units: number[];
+  rooms: { kind: GroundRoomKind; label: string; areaM2: number; polygon: PtM[] }[];
+  doors: { kind: GroundDoorKind; a: PtM; b: PtM }[];
+  stairExits: ('fassade' | 'gang' | 'ausgang' | 'keiner')[];
 }
 
 export interface FloorPlanDTO {
@@ -329,22 +340,23 @@ export function variantToDTO(v0: Variant, frame: BlockFrame, hh?: GenResult['pre
     findings: [...v.report.hard.map((f) => finding(f, 'hard')), ...v.report.warnings.map((f) => finding(f, 'warning'))],
     conform: v.report.hard.length === 0,
     model: [built.model],
-    ...(hh ? { hochhaus: hochhausOf(v, hh) } : {}),
+    ...(hh ? { hochhaus: hochhausOf(v, hh, tf) } : {}),
   };
 }
 
 /** Hochhausregeln eines Grundrisses (bestandene und nicht bestandene), je Regel in der Reihenfolge des Berichts */
-function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus']>): FloorPlanHochhausDTO {
+function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus']>, tf: (p: Vec2) => PtM): FloorPlanHochhausDTO {
   const all = [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.passed, ...v.report.notCheckable]
     .filter((f) => f.ruleId.startsWith('HH-') || f.ruleId === 'LBO-HOCHHAUS');
   const core = v.floor.cores.map((c) => c.placement.baustein.hochhaus?.variant).find((x) => !!x) ?? null;
+  const eg = hh.built ? hochhausGroundFloor(v.floor) : null;
   return {
     tier: hh.tier,
     route: hh.route,
     built: hh.built,
     topFloorM: Math.round(hh.topFFL / 10) / 100,
     core,
-    checks: all.map((f) => ({
+    checks: [...all.map((f): FloorPlanHochhausCheckDTO => ({
       id: f.ruleId,
       title: f.title_de || f.ruleId,
       status: f.status === 'pass' ? 'pass' : f.status === 'notCheckable' ? 'notCheckable' : 'fail',
@@ -354,8 +366,20 @@ function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus'
       ...(f.required !== undefined ? { required: f.required } : {}),
       ...(f.unit ? { unit: f.unit } : {}),
     })),
+      ...(eg ? eg.checks.map((c): FloorPlanHochhausCheckDTO => ({ id: c.id, title: c.title_de, status: c.status, severity: c.severity, message: c.message_de, ...(c.measured !== undefined ? { measured: c.measured } : {}), ...(c.unit ? { unit: c.unit } : {}) })) : []),
+    ],
+    ...(eg ? {
+      groundFloor: {
+        units: eg.unitIds.map((id) => v.floor.units.findIndex((u) => u.id === id) + 1).filter((i) => i > 0),
+        rooms: eg.rooms.map((r) => ({ kind: r.kind, label: GROUND_LABEL[r.kind], areaM2: r2(r.area), polygon: r.outline.map(tf) })),
+        doors: eg.doors.map((d) => ({ kind: d.kind, a: tf(d.seg.a), b: tf(d.seg.b) })),
+        stairExits: eg.stairExits,
+      },
+    } : {}),
   };
 }
+
+const GROUND_LABEL: Record<GroundRoomKind, string> = { foyer: 'Foyer', bmz: 'Brandmeldezentrale', muell: 'Müllraum', fahrrad: 'Fahrradraum', neben: 'Nebenraum', ausgang: 'Ausgang Treppenraum' };
 
 export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorPlanDTO {
   const variants = r.variants.filter((v) => !v.flags.exploration).slice(0, ctx.maxVariants ?? 5).map((v) => variantToDTO(v, frame, r.precheck.hochhaus));

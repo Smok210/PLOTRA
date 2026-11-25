@@ -60,5 +60,14 @@
  "High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Budynek wysoki bez tryskaczy: hydrofor dla pionu nawodnionego i zasilanie awaryjne w podziemiu; klatka schodowa łączy się z garażem przez śluzę bezpieczeństwa. Powierzchnie są założeniami.",
  "High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Budynek wysoki z tryskaczami: centrala tryskaczowa z zapasem wody, hydrofor wody gaśniczej, zasilanie awaryjne i instalacja nadciśnieniowa w podziemiu; każda klatka schodowa łączy się z garażem przez śluzę bezpieczeństwa. Powierzchnie są założeniami.",
  "The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.": "Zewnętrzna klatka bezpieczeństwa nie może prowadzić do podziemia (nr 4.2.4): zaplanować osobne schody do piwnicy.",
- "Not every high-rise room found space next to the cores – check the basement plan.": "Nie każde pomieszczenie budynku wysokiego znalazło miejsce przy trzonach – sprawdzić plan podziemia."
+ "Not every high-rise room found space next to the cores – check the basement plan.": "Nie każde pomieszczenie budynku wysokiego znalazło miejsce przy trzonach – sprawdzić plan podziemia.",
+ "{n} of {m} apartments, entrance zone at the core": "{n} z {m} mieszkań, strefa wejściowa przy trzonie",
+ "Foyer": "Hol wejściowy",
+ "Fire alarm control room": "Centrala sygnalizacji pożaru",
+ "Stairwell exit": "Wyjście z klatki schodowej",
+ "Fire brigade entrance": "Wejście dla straży pożarnej",
+ "Stairwell exit to the open air": "Wyjście z klatki schodowej na zewnątrz",
+ "Fire brigade entrance with foyer": "Wejście dla straży pożarnej z holem",
+ "Fire brigade indicator and control panels": "Panele sygnalizacji i sterowania dla straży",
+ "Waste and bicycle room": "Pomieszczenie na odpady i rowery"
 }

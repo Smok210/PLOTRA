@@ -60,5 +60,14 @@
  "High-rise without sprinkler: fire water booster for the wet riser and emergency power supply in the basement; the stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Hoogbouw zonder sprinkler: drukverhoging voor de natte stijgleiding en noodstroomvoorziening in de kelder; het trappenhuis bereikt de garage via een veiligheidssluis. Oppervlakten zijn aannames.",
  "High-rise with sprinkler: sprinkler control room with water supply, fire water booster, emergency power supply and pressurisation plant in the basement; each stairwell reaches the garage through a safety airlock. Areas are assumptions.": "Hoogbouw met sprinkler: sprinklercentrale met watervoorraad, drukverhoging bluswater, noodstroomvoorziening en overdrukinstallatie in de kelder; elk trappenhuis bereikt de garage via een veiligheidssluis. Oppervlakten zijn aannames.",
  "The external safety stairwell must not lead into the basement (no. 4.2.4): plan a separate basement stair.": "Het buitenliggende veiligheidstrappenhuis mag niet naar de kelder leiden (nr. 4.2.4): een aparte keldertrap voorzien.",
- "Not every high-rise room found space next to the cores – check the basement plan.": "Niet elke hoogbouwruimte vond plaats bij de kernen – kelderplan controleren."
+ "Not every high-rise room found space next to the cores – check the basement plan.": "Niet elke hoogbouwruimte vond plaats bij de kernen – kelderplan controleren.",
+ "{n} of {m} apartments, entrance zone at the core": "{n} van {m} woningen, entreezone bij de kern",
+ "Foyer": "Entreehal",
+ "Fire alarm control room": "Brandmeldcentrale",
+ "Stairwell exit": "Uitgang trappenhuis",
+ "Fire brigade entrance": "Brandweeringang",
+ "Stairwell exit to the open air": "Uitgang trappenhuis naar buiten",
+ "Fire brigade entrance with foyer": "Brandweeringang met entreehal",
+ "Fire brigade indicator and control panels": "Brandweerpanelen voor melding en bediening",
+ "Waste and bicycle room": "Afval- en fietsenberging"
 }
