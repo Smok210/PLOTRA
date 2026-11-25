@@ -4392,5 +4392,11 @@ const dict: Record<string, string> = {
   "Smoke venting of installation shafts": "Evacuación de humos de los patinillos",
   "Two separate pressurisation systems": "Presurización: dos sistemas separados",
   "Highest point of the roof structures": "Punto más alto de las construcciones en cubierta",
+  "Fire walls to lower sections": "Muros cortafuegos hacia tramos más bajos",
+  "the lower part stays a building below the limit": "la parte baja sigue siendo un edificio por debajo del límite",
+  "up to": "hasta",
+  "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Muro cortafuegos sin huecos, resistente al fuego e incombustible ({law} n.º 3.2.4), hasta la cubierta del tramo bajo; por encima, fachada del edificio en altura. La planta tipo proyecta ese muro sin ventanas en todas las plantas.",
+  "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Cubierta del tramo bajo hasta 5 m del muro del edificio en altura con la resistencia al fuego de sus forjados, si ese muro tiene huecos ahí (normativa de edificación).",
+  "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Encuentro en esquina interior: una fachada sin huecos y resistente al fuego en 5 m junto al muro cortafuegos (normativa de edificación).",
 };
 export default dict;

@@ -78,5 +78,11 @@
  "Smoke vents of the lift shafts": "Brandgasventilation i hisschakten",
  "Smoke venting of installation shafts": "Brandgasventilation i installationsschakt",
  "Two separate pressurisation systems": "Övertrycksventilation: två separata anläggningar",
- "Highest point of the roof structures": "Högsta punkt för takuppbyggnaderna"
+ "Highest point of the roof structures": "Högsta punkt för takuppbyggnaderna",
+ "Fire walls to lower sections": "Brandväggar mot lägre delar",
+ "the lower part stays a building below the limit": "den lägre delen förblir en byggnad under gränsen",
+ "up to": "upp till",
+ "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Brandvägg utan öppningar, brandbeständig och obrännbar ({law} nr 3.2.4), upp till taket på den lägre delen; ovanför höghusets yttervägg. Typplanet planerar väggen utan fönster på alla våningar.",
+ "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Taket på den lägre delen inom 5 m från höghusets vägg med samma brandmotstånd som höghusets bjälklag, om väggen där har öppningar (byggregler).",
+ "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Anslutning i inre hörn: en yttervägg 5 m från brandväggen utan öppningar och brandbeständig (byggregler)."
 }

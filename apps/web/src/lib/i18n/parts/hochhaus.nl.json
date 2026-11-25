@@ -78,5 +78,11 @@
  "Smoke vents of the lift shafts": "Rookafvoer van de liftschachten",
  "Smoke venting of installation shafts": "Rookafvoer van de installatieschachten",
  "Two separate pressurisation systems": "Overdrukventilatie: twee gescheiden installaties",
- "Highest point of the roof structures": "Hoogste punt van de dakopbouwen"
+ "Highest point of the roof structures": "Hoogste punt van de dakopbouwen",
+ "Fire walls to lower sections": "Brandwanden naar lagere delen",
+ "the lower part stays a building below the limit": "het lagere deel blijft een gebouw onder de grens",
+ "up to": "tot",
+ "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Brandwand zonder openingen, brandwerend en onbrandbaar ({law} nr. 3.2.4), tot onder het dak van het lagere deel; daarboven buitenwand van het hoogbouwdeel. De standaardverdieping plant die wand op alle verdiepingen zonder ramen.",
+ "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Dak van het lagere deel tot 5 m van de wand van het hoogbouwdeel met de brandwerendheid van diens vloeren, als die wand daar openingen heeft (bouwregelgeving).",
+ "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Aansluiting in een binnenhoek: één buitenwand over 5 m naast de brandwand zonder openingen en brandwerend (bouwregelgeving)."
 }

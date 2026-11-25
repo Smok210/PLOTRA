@@ -78,5 +78,11 @@
  "Smoke vents of the lift shafts": "Rauchableitung der Fahrschächte",
  "Smoke venting of installation shafts": "Entrauchung der Installationsschächte",
  "Two separate pressurisation systems": "Druckbelüftung: zwei getrennte Anlagen",
- "Highest point of the roof structures": "Höchster Punkt der Dachaufbauten"
+ "Highest point of the roof structures": "Höchster Punkt der Dachaufbauten",
+ "Fire walls to lower sections": "Brandwände zu niedrigen Abschnitten",
+ "the lower part stays a building below the limit": "der niedrige Teil bleibt ein Gebäude unter der Grenze",
+ "up to": "bis",
+ "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Brandwand ohne Öffnungen, feuerbeständig und nichtbrennbar ({law} Nr. 3.2.4), bis unter das Dach des niedrigen Abschnitts; darüber Außenwand des Hochhauses. Das Regelgeschoss plant die Wand des Hochhauses in allen Geschossen ohne Fenster.",
+ "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Dach des niedrigen Abschnitts bis 5 m vor der Wand des Hochhauses mit der Feuerwiderstandsfähigkeit der Decken des Hochhauses, sofern die Wand dort Öffnungen hat (Bauordnung).",
+ "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Stoß über Eck: eine Außenwand auf 5 m neben der Brandwand ohne Öffnungen und feuerbeständig (Bauordnung)."
 }

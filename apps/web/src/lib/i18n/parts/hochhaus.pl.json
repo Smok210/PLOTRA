@@ -78,5 +78,11 @@
  "Smoke vents of the lift shafts": "Oddymianie szybów windowych",
  "Smoke venting of installation shafts": "Oddymianie szachtów instalacyjnych",
  "Two separate pressurisation systems": "Napowietrzanie: dwa oddzielne systemy",
- "Highest point of the roof structures": "Najwyższy punkt nadbudówek dachowych"
+ "Highest point of the roof structures": "Najwyższy punkt nadbudówek dachowych",
+ "Fire walls to lower sections": "Ściany oddzielenia przeciwpożarowego do niższych części",
+ "the lower part stays a building below the limit": "niższa część pozostaje budynkiem poniżej granicy",
+ "up to": "do",
+ "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Ściana oddzielenia bez otworów, ognioodporna i niepalna ({law} nr 3.2.4), do dachu niższej części; powyżej ściana zewnętrzna wysokościowca. Kondygnacja typowa planuje tę ścianę bez okien na wszystkich kondygnacjach.",
+ "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Dach niższej części do 5 m od ściany wysokościowca o odporności ogniowej jego stropów, jeśli ściana ma tam otwory (przepisy budowlane).",
+ "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Styk w narożniku wewnętrznym: jedna ściana zewnętrzna na 5 m obok ściany oddzielenia bez otworów i ognioodporna (przepisy budowlane)."
 }

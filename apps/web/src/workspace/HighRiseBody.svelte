@@ -17,6 +17,8 @@
   const top = $derived([...list].sort((a, b) => b.hr.level - a.hr.level)[0]);
   const tx = (x: LawText) => t(x.text, x.params);
   const BUILDING_ROWS = 8;
+  /** Dok. 81 Phase F: Brandwände am Stoß an niedrige Abschnitte (Dok. 77 §7 Nr. 8) */
+  const walls = $derived(list.flatMap((x) => x.hr.fireWalls.map((j) => ({ label: x.label, j }))));
   /** Fundstelle ohne den Namen der Richtlinie (steht im Spaltenkopf) */
   const nums = (ref: string) => ref.replace(`${law.short} Nr. `, '');
   /** Höhenvergleich des höchsten Gebäudes: gewählte Geschosse gegen die höchste Zahl unter der Grenze (Schätzung aus dem Regelgeschoss) */
@@ -116,8 +118,24 @@
             {/each}
           </tbody>
         </table>
-        {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
+        {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections && !x.hr.fireWalls.length)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
       </section>
+      {#if walls.length}
+        <section class="blk" data-testid="report-high-rise-firewalls">
+          <h3>{t('Fire walls to lower sections')}<span class="aside">{t('the lower part stays a building below the limit')}</span></h3>
+          <table class="tbl">
+            <thead><tr><th>{t('Building')}</th><th class="r">{t('Floors')}</th><th class="r">{t('Length')}</th><th class="r">{t('up to')}</th></tr></thead>
+            <tbody>
+              {#each walls.slice(0, BUILDING_ROWS) as w, i (i)}
+                <tr><td>{w.label}</td><td class="r">{w.j.floorsHigh} | {w.j.floorsLow}</td><td class="r">{formatNumber(w.j.lengthM, 1)} m</td><td class="r">{formatNumber(w.j.lowRoofM, 1)} m</td></tr>
+              {/each}
+            </tbody>
+          </table>
+          <p class="hint">{t('Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.', { law: law.short })}</p>
+          <p class="hint">{t('Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).')}</p>
+          {#if walls.some((w) => w.j.innerCorner)}<p class="hint">{t('Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).')}</p>{/if}
+        </section>
+      {/if}
       {#if ground && gView}
         <section class="blk" data-testid="report-high-rise-ground">
           <h3>{t('Ground floor')}<span class="aside">{t('{n} of {m} apartments, entrance zone at the core', { n: ground.unitsGround, m: ground.unitsTypical })}</span></h3>

@@ -78,5 +78,11 @@
  "Smoke vents of the lift shafts": "Désenfumage des gaines d'ascenseur",
  "Smoke venting of installation shafts": "Désenfumage des gaines techniques",
  "Two separate pressurisation systems": "Surpression : deux installations séparées",
- "Highest point of the roof structures": "Point le plus haut des superstructures"
+ "Highest point of the roof structures": "Point le plus haut des superstructures",
+ "Fire walls to lower sections": "Murs coupe-feu vers les parties plus basses",
+ "the lower part stays a building below the limit": "la partie basse reste un bâtiment sous la limite",
+ "up to": "jusqu'à",
+ "Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.": "Mur coupe-feu sans ouvertures, résistant au feu et incombustible ({law} n° 3.2.4), jusqu'à la toiture de la partie basse ; au-dessus, façade de la tour. L'étage courant prévoit ce mur sans fenêtres à tous les niveaux.",
+ "Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).": "Toiture de la partie basse jusqu'à 5 m du mur de la tour avec la résistance au feu des planchers de la tour, si ce mur y a des ouvertures (code de la construction).",
+ "Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).": "Jonction en angle rentrant : une façade sans ouvertures et résistante au feu sur 5 m à côté du mur coupe-feu (code de la construction)."
 }
