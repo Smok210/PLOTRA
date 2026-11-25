@@ -4390,5 +4390,11 @@ const dict: Record<string, string> = {
   "Waste and bicycle room": "Müll- und Fahrradraum",
   "Latest project": "Neuestes Projekt",
   "No design yet": "Noch kein Entwurf",
+  "Recently opened": "Zuletzt geöffnet",
+  "Personal workspace": "Persönlicher Arbeitsbereich",
+  "To website": "Zur Website",
+  "{n} plots": "{n} Grundstücke",
+  "The next plot": "Das nächste Grundstück",
+  "No projects found.": "Keine Projekte gefunden.",
 };
 export default dict;
