@@ -4383,5 +4383,7 @@ const dict: Record<string, string> = {
   "Fire brigade entrance with foyer": "Ingresso vigili del fuoco con atrio",
   "Fire brigade indicator and control panels": "Pannelli di segnalazione e comando VVF",
   "Waste and bicycle room": "Locale rifiuti e deposito bici",
+  "Latest project": "Progetto più recente",
+  "No design yet": "Nessun progetto ancora",
 };
 export default dict;

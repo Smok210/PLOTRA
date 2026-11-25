@@ -126,7 +126,7 @@
     return l;
   });
 
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const totalParts = $derived(t('Total: {n} projects', { n: MARK }).split(MARK));
 
@@ -134,13 +134,20 @@
   const colCtx = $derived({ refProfile: referenceProfile(list.map((p) => p.figures)) });
   const modeLabel = (m: unknown) => modePreset(m).label();
 
+  // Redesign 25.11.2026 (Briefing 83 §4): großer Block für das neueste Projekt über der Liste, mit drei Kennwerten des Modus
+  const latest = $derived.by(() => {
+    const all: Project[] = Array.isArray($projects.data) ? $projects.data : [];
+    return all.reduce<Project | null>((a, p) => (!a || new Date(p.createdAt ?? 0) > new Date(a.createdAt ?? 0) ? p : a), null);
+  });
+  const showLatest = $derived(!!latest && filter === 'all' && modeFilter === 'all' && !search.trim() && $view === 'grid' && list.length > 1);
+
   const heading = $derived(filter === 'all' ? t('All projects') : filter === 'mine' ? t('Created by me') : t('Shared with me'));
 
   function newProject() {
     if (window.innerWidth < 768) mobileNotice = true;
     else navigate('/project/new');
   }
-  // Vorschau: Server-Thumbnail, sonst Karte mit violetter Grundstücksgrenze (Baukörper kennt die Liste nicht)
+  // Vorschau: Server-Thumbnail, sonst Karte mit Grundstücksgrenze in Graphit (Baukörper kennt die Liste nicht)
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
   const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticPlotUrl(plotGeometry(p), p.contextBounds, 320, 200);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
@@ -220,7 +227,7 @@
           />
         </div>
         <p class="total">{totalParts[0]}<span class="wert">{list.length}</span>{totalParts[1]}</p>
-        <!-- Ansicht als Segmentschiene: Schiene #EBEFEC, aktives Segment weiß mit violettem Ring -->
+        <!-- Ansicht als Segmentschiene: Schiene Frost, aktives Segment Graphit -->
         <div class="view-toggle" role="group" aria-label={t('View')}>
           <button class="seg" class:active={$view === 'grid'} aria-pressed={$view === 'grid'} aria-label={t('Display as grid')} use:tooltip={t('Display as grid')} onclick={() => view.set('grid')}><Icon name="grid" size={16} /></button>
           <button class="seg" class:active={$view === 'table'} aria-pressed={$view === 'table'} aria-label={t('Display as table')} use:tooltip={t('Display as table')} onclick={() => view.set('table')}><Icon name="table" size={16} /></button>
@@ -242,6 +249,25 @@
           <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
         </div>
       {:else if $view === 'grid'}
+        {#if showLatest && latest}
+          <section class="latest" aria-label={t('Latest project')}>
+            <div class="latest-copy">
+              <span class="latest-label"><span class="latest-dot" aria-hidden="true"></span>{t('Latest project')}</span>
+              <h2>{latest.name}</h2>
+              {#if latest.city || latest.district}<p>{[latest.city, latest.district].filter(Boolean).join(' · ')}</p>{/if}
+              <dl class="latest-figures">
+                {#each cardColumns as col (col.id)}
+                  {@const c = col.cell(latest.figures, colCtx)}
+                  <div title={c.title}><dd class:muted={c.muted}>{c.text}</dd><dt>{col.label()}</dt></div>
+                {/each}
+              </dl>
+              <Button href="/project/{latest._id}" iconRight="arrow-right">{t('Continue working')}</Button>
+            </div>
+            <a class="latest-thumb" href="/project/{latest._id}" aria-label={t('Open project {name}', { name: latest.name ?? '' })}>
+              {#if thumb(latest)}<img src={thumb(latest)} alt="" />{/if}
+            </a>
+          </section>
+        {/if}
         <div class="grid">
           {#each list as p (p._id)}
             <div class="card project">
@@ -255,12 +281,17 @@
                   {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
                   <span class="created-at-text"><span class="datum">{formatDate(p.createdAt)}</span> · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
                   <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
-                  <dl class="figures">
-                    {#each cardColumns as col (col.id)}
-                      {@const c = col.cell(p.figures, colCtx)}
-                      <div title={c.title}><dt>{col.label()}</dt><dd class:muted={c.muted}>{c.text}</dd></div>
-                    {/each}
-                  </dl>
+                  {#if cardColumns.every((col) => col.cell(p.figures, colCtx).muted)}
+                    <!-- noch keine Werte: der nächste Schritt statt drei Striche (Briefing 83 §4) -->
+                    <span class="next-step">{t('No design yet')}<Icon name="chevron-right" size={12} /></span>
+                  {:else}
+                    <dl class="figures">
+                      {#each cardColumns as col (col.id)}
+                        {@const c = col.cell(p.figures, colCtx)}
+                        <div title={c.title}><dt>{col.label()}</dt><dd class:muted={c.muted}>{c.text}</dd></div>
+                      {/each}
+                    </dl>
+                  {/if}
                 </div>
               </a>
               {#if canRename(p) || canDelete(p)}
@@ -422,11 +453,10 @@
     background: var(--hover);
     color: var(--tinte);
   }
-  /* aktiver Ort: Fliederhauch, Text in Tinte 600 */
+  /* aktiver Ort: Frost, Text Graphit */
   .home-menu-button.selected {
-    background: var(--v-50);
-    color: var(--tinte);
-    font-weight: 600;
+    background: var(--frost);
+    color: var(--ink);
   }
   .spacer {
     flex: 1;
@@ -444,15 +474,15 @@
     line-height: 1.45;
     margin: 0;
   }
-  /* Textlink wie auf plotra.ai: Violett 600, Unterstreichung erst bei Hover, Pfeil rückt 3 px */
+  /* Textlink: Graphit, Unterstreichung erst bei Hover, Pfeil rückt 2 px */
   .textlink {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     padding: 4px 10px;
     font-size: 13px;
-    font-weight: 600;
-    color: var(--v-500);
+    font-weight: 500;
+    color: var(--ink);
     text-underline-offset: 3px;
   }
   .textlink:hover {
@@ -479,10 +509,10 @@
   h1 {
     flex: 1;
     min-width: 0;
-    font-size: 32px;
-    font-weight: 600;
+    font-size: 40px;
+    font-weight: 500;
     line-height: 1.06;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.03em;
     color: var(--tinte);
     margin: 0;
   }
@@ -534,9 +564,8 @@
     color: var(--tinte);
   }
   .seg.active {
-    background: #fff;
-    color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--v-500);
+    background: var(--ink);
+    color: #fff;
   }
   .mobile-filter {
     display: none;
@@ -548,11 +577,13 @@
   }
   .card {
     position: relative;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-kasten);
     border: 1px solid var(--linie);
     background: #fff;
     overflow: hidden;
-    transition: border-color 160ms var(--kurve);
+    transition:
+      border-color 200ms var(--kurve),
+      transform 240ms var(--kurve);
   }
   .card-sk {
     aspect-ratio: 14 / 12;
@@ -560,7 +591,123 @@
   }
   .card.project:hover,
   .card.project:focus-within {
-    border-color: var(--linie-knopf);
+    border-color: var(--fog);
+  }
+  .card.project:hover {
+    transform: translateY(-2px);
+  }
+  .thumb img {
+    transition: transform 400ms var(--kurve);
+  }
+  .card.project:hover .thumb img {
+    transform: scale(1.02);
+  }
+  /* neuestes Projekt: Text links, Lageplan rechts, eine Haarlinie */
+  .latest {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+    min-height: 260px;
+    margin: 8px 0 32px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: #fff;
+    overflow: hidden;
+    animation: latest-in 320ms var(--kurve);
+  }
+  .latest-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 28px 32px;
+  }
+  .latest-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-60);
+  }
+  .latest-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .latest h2 {
+    margin-top: 10px;
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .latest-copy > p {
+    font-size: 13px;
+    color: var(--ink-60);
+  }
+  .latest-figures {
+    display: flex;
+    gap: 40px;
+    margin: 22px 0 24px;
+  }
+  .latest-figures div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .latest-figures dd {
+    margin: 0;
+    font: 400 22px/1.1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .latest-figures dd.muted {
+    color: var(--fog);
+  }
+  .latest-figures dt {
+    font-size: 12px;
+    color: var(--ink-60);
+  }
+  .latest-thumb {
+    display: block;
+    border-left: 1px solid var(--linie);
+    background: var(--canvas);
+    overflow: hidden;
+  }
+  .latest-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 500ms var(--kurve);
+  }
+  .latest-thumb:hover img {
+    transform: scale(1.03);
+  }
+  @keyframes latest-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @media (max-width: 760px) {
+    .latest {
+      grid-template-columns: 1fr;
+    }
+    .latest-thumb {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .latest,
+    .card,
+    .thumb img,
+    .latest-thumb img {
+      animation: none;
+      transition: none;
+    }
+    .card.project:hover {
+      transform: none;
+    }
   }
   .card-link {
     display: flex;
@@ -573,7 +720,7 @@
     outline: none;
   }
   .card:has(.card-link:focus-visible) {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   .thumb {
@@ -627,10 +774,23 @@
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
-  /* Datum mit Monatswort ist kein Messwert: DM Sans mit Tabellenziffern, damit die Metazeile eine Schrift hat */
+  /* Datum mit Monatswort ist kein Messwert: Geist mit Tabellenziffern, damit die Metazeile eine Schrift hat */
   .datum {
     font-weight: 400;
     font-variant-numeric: tabular-nums;
+  }
+  .next-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
+    font-size: 12.5px;
+    color: var(--ink-60);
+  }
+  .card.project:hover .next-step {
+    color: var(--ink);
   }
   .deleteButtonWrapper {
     position: absolute;
