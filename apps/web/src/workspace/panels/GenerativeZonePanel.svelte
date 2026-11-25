@@ -928,9 +928,10 @@
     position: sticky;
     bottom: -18px;
     z-index: 1;
-    background: var(--panel);
-    padding: 12px 0 6px;
-    margin-top: -6px;
+    background: #fff;
+    padding: 14px 18px 18px;
+    margin: 0 -18px -18px;
+    border-top: 1px solid var(--fog);
   }
   .gen-row {
     display: flex;

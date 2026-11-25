@@ -62,7 +62,7 @@
   --linie: #d6d6d6;
   --linie-2: #e6e6e6; /* Wertzeilen, Tabellenzeilen */
   --linie-knopf: #b8b8b8; /* Kante Zweitknopf, Feld-Hover */
-  --panel: var(--paper);
+  --panel: #ffffff;
   --flaeche: #f8f8f8; /* Arbeitsfläche */
   --flaeche-plan: #fcfcfc;
   --segment: #eeeeee; /* Segmentschiene, deaktiviert */

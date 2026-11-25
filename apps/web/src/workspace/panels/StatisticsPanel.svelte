@@ -305,6 +305,7 @@
   .kz .wert {
     order: -1;
     margin: 0;
+    font-family: var(--font-family-sans);
     font-size: 26px;
     font-weight: 500;
     line-height: 1.05;
