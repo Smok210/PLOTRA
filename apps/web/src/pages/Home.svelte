@@ -487,7 +487,7 @@
     display: grid;
     place-items: center;
     border: 1px solid var(--hairline);
-    background: #fff;
+    background: var(--white);
     border-radius: 3px;
     font-weight: 500;
   }
@@ -509,7 +509,7 @@
     width: 100%;
   }
   .rail-link:hover { background: var(--paper); color: var(--ink); }
-  .rail-link.is-active { background: #fff; color: var(--ink); font-weight: 500; }
+  .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: 500; }
   .rail-count { margin-left: auto; font: 11px var(--font-family-mono); }
   .rail-projects { margin-top: 30px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: 12px; color: var(--ink-60); }
@@ -537,7 +537,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 0 24px;
-    background: #fff;
+    background: var(--white);
     border-bottom: 1px solid var(--hairline);
   }
   .list-topbar > div:first-child { display: flex; align-items: baseline; gap: 12px; }
@@ -551,7 +551,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 47%;
     min-height: 236px;
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--hairline);
     margin-bottom: 32px;
     animation: latest-in 320ms var(--kurve) both;
@@ -596,19 +596,19 @@
   .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
   .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
   .seg:hover { background: var(--frost); color: var(--ink); }
-  .seg.active { background: var(--ink); color: #fff; }
+  .seg.active { background: var(--ink); color: var(--white); }
 
   /* Kacheln */
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .card { position: relative; background: #fff; border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color 200ms var(--kurve); }
+  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color 200ms var(--kurve); }
   .card.project:hover { border-color: var(--fog); }
   .card-sk { height: 320px; }
   .card-link { display: block; color: inherit; text-decoration: none; flex: 1; }
   .card-link:focus-visible { outline: none; }
-  .card:has(.card-link:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .card:has(.card-link:focus-visible) { outline: 2px solid var(--fokus); outline-offset: 2px; }
   .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, 0.8); font-size: 12px; color: var(--ink-60); }
+  .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: 12px; color: var(--ink-60); }
   .meta { padding: 16px 16px 12px; display: flex; flex-direction: column; min-width: 0; }
   .title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .project-name { font-size: 13px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -618,7 +618,7 @@
   .card-footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-top: 1px solid var(--hairline); font-size: 10px; color: var(--ink-60); min-height: 40px; }
   .card-footer .datum { margin-left: auto; }
   .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; border-style: dashed; border-color: var(--fog); background: transparent; color: var(--ink); }
-  .empty-card:hover { background: #fff; }
+  .empty-card:hover { background: var(--white); }
   .empty-card strong { font-size: 13px; font-weight: 500; }
   .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
   .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: 3px; }

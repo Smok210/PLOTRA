@@ -66,7 +66,7 @@
     -webkit-print-color-adjust: exact;
   }
   .seg:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: no-preference) {

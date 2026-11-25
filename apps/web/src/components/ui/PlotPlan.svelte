@@ -64,7 +64,7 @@
   .karte { opacity: 0.7; filter: grayscale(1); }
   .raster { stroke: var(--hairline); stroke-width: 0.6; }
   .grenze { fill: var(--grundstueck-flaeche); fill-opacity: 0.6; stroke: var(--grundstueck); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
-  .punkt { fill: #fff; stroke: var(--ink); stroke-width: 1.2; }
+  .punkt { fill: var(--white); stroke: var(--grundstueck); stroke-width: 1.2; }
   .nord path { fill: var(--ink); }
   .nord text { font: 500 8px var(--font-family-mono); fill: var(--ink-60); }
 </style>

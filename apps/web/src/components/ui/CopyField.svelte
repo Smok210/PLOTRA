@@ -47,7 +47,7 @@
     outline: none;
   }
   .copy {
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--linie-knopf);
     color: var(--tinte);
     font-size: 12.5px;

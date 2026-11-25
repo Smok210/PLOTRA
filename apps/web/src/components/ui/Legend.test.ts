@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import Legend from './Legend.svelte';
 import { layerLegendModel, noiseLegend, setbackLegend, sunLegend, type LegendModel, type ServerLegend } from '../../lib/workspace/legends';
 import { NOISE_COLORS } from '../../lib/workspace/environment';
+import { PAL } from '../../lib/palette.gen';
 import { SETBACK_STYLE } from '../../lib/scene/SceneView';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -43,9 +44,9 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     expect(noise).toContain('> 70 dB(A)');
     const sb = html(setbackLegend());
     // frei: dunkelgrüne Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B)
-    expect(sb).toMatch(/--o:\s*#191919/);
-    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*#191919;\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
-    expect(sb).toMatch(new RegExp(`background:\\s*#c4320a;\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
+    expect(sb).toMatch(new RegExp(`--o:\\s*${PAL.graphite50.toLowerCase()}`));
+    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*${PAL.graphite50.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
+    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.sunrise100.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
   it('ohne Legende: nur der Hinweis', () => {

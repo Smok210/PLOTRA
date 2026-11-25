@@ -45,12 +45,12 @@
   .warning {
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
-    border-bottom-color: #f5d9a0;
+    border-bottom-color: var(--sunrise-50);
   }
   .error {
     background: var(--ui-danger-soft);
     color: var(--ui-danger);
-    border-bottom-color: #f6c9b9;
+    border-bottom-color: var(--sunrise-50);
   }
   .close-button {
     position: absolute;
@@ -64,6 +64,6 @@
     transition: background-color 160ms var(--kurve);
   }
   .close-button:hover {
-    background: rgb(22 51 47 / 0.07);
+    background: color-mix(in srgb, var(--steel) 7%, transparent);
   }
 </style>

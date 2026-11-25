@@ -75,7 +75,7 @@ small { font-size: 12px; line-height: 1rem; }
 
 /* Fokus: nur Tastaturfokus sichtbar */
 *:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, var(--ink));
+  outline: var(--focus-ring-width, 2px) solid var(--fokus);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 *:focus:not(:focus-visible) {
@@ -100,7 +100,7 @@ small { font-size: 12px; line-height: 1rem; }
   padding: var(--control-padding-y) var(--control-padding-x);
   font-size: var(--control-font-size);
   color: var(--control-fg-color, var(--grey-700));
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--linie);
   border-radius: var(--r-knopf);
   width: 100%;
@@ -108,7 +108,7 @@ small { font-size: 12px; line-height: 1rem; }
 }
 .control::placeholder { color: var(--ui-text-3); }
 .control:hover { border-color: var(--linie-knopf); }
-.control:focus { outline: none; border-color: var(--v-500); box-shadow: 0 0 0 3px var(--v-100); background: #fff; }
+.control:focus { outline: none; border-color: var(--v-500); box-shadow: 0 0 0 3px var(--v-100); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
 .control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }

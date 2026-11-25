@@ -53,6 +53,8 @@
     position: fixed;
     inset: 0;
     z-index: 890;
+    /* ganzseitiges Laden: Verlauf „Horizon“ (Frost 10 % oben, Sunrise-Glühen vom unteren Rand) */
+    background: var(--horizon);
   }
   .loader.delay {
     animation: zeigen 160ms ease-out 140ms both;

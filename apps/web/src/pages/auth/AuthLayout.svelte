@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   import LanguageSelect from '../../lib/i18n/LanguageSelect.svelte';
   import type { Snippet } from 'svelte';
   import Wordmark from '../../components/ui/Wordmark.svelte';
@@ -40,7 +41,7 @@
   <!-- Redesign 25.11.2026: Graphit-Bühne, darauf das Zeichen auf seinem Konstruktionsraster und der Leitsatz -->
   <aside class="buehne" aria-hidden="true">
     <svg class="konstruktion" viewBox="-30 -24 110 100">
-      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke="#fcfcfc" stroke-opacity=".05" stroke-width=".15" /></pattern></defs>
+      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".05" stroke-width=".15" /></pattern></defs>
       <rect x="-30" y="-24" width="110" height="100" fill="url(#auth-raster)" />
       {#each TICKS as k (k)}
         <g stroke="var(--fog)" stroke-width=".2" stroke-opacity=".7">
@@ -175,7 +176,8 @@
   /* Grauverlauf unten rechts wie im Mockup (früher Farbverlauf „Sonnenstand“) */
   .buehne {
     background-color: var(--ink);
-    background-image: radial-gradient(70% 60% at 90% 110%, color-mix(in oklab, var(--fog) 32%, transparent) 0%, color-mix(in oklab, var(--fog) 12%, transparent) 35%, transparent 70%);
+    /* Verlauf „Glow“ der Markenpalette: Graphite → Sunrise-Glühen unten rechts */
+    background-image: radial-gradient(75% 65% at 92% 112%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 55%, transparent) 26%, color-mix(in srgb, var(--sunrise-100) 16%, transparent) 50%, transparent 74%);
     position: relative;
     min-height: 100vh;
     display: flex;
@@ -187,7 +189,7 @@
   }
   .buehne ::selection {
     background: var(--slate);
-    color: #fff;
+    color: var(--white);
   }
   .konstruktion {
     position: absolute;

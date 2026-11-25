@@ -140,7 +140,7 @@
     -webkit-print-color-adjust: exact;
   }
   .track:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 3px;
   }
   .fill,
@@ -171,7 +171,7 @@
     width: 1.5px;
     margin-left: -0.75px;
     background: var(--tinte);
-    box-shadow: 0 0 0 1.5px #fff;
+    box-shadow: 0 0 0 1.5px var(--white);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

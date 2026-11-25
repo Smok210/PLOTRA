@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { palA } from '../../lib/palette.gen';
   // Legende (Nutzer 17.11.2026): ein Baustein für alle Legenden – Kartenebenen (Bild des Dienstes, Symbol-Zeilen des Dienstes,
   // im Katalog hinterlegte Klassen) und eigene Farbdarstellungen (Fassadenfarben, Abstandsflächen, Gebäudefarben).
   // Modell: lib/workspace/legends.ts. Zurückhaltend: Text in Textfarbe, Farbe nur im Farbfeld; kein eigener Rahmen.
@@ -34,7 +35,7 @@
             <!-- schraffierte Fläche als Vektormuster (Dok. 56 §2): Streifen in der Farbe des Dienstes, Rand wie gezeichnet -->
             <span class="swatch" style:--o={e.outline ?? e.color} aria-hidden="true"><span class="hatch" style:--c={e.color} style:opacity={e.opacity ?? 1}></span></span>
           {:else}
-            <span class="swatch" style:--o={e.outline ?? 'rgba(27, 24, 24, 0.18)'} aria-hidden="true"><span style:background={e.color} style:opacity={e.opacity ?? 1}></span></span>
+            <span class="swatch" style:--o={e.outline ?? palA('graphite100', 0.18)} aria-hidden="true"><span style:background={e.color} style:opacity={e.opacity ?? 1}></span></span>
           {/if}
           <span class="entry">{e.label}</span>
           {#if e.detail}<span class="detail hk-num">{e.detail}</span>{/if}
@@ -90,7 +91,7 @@
     border-radius: var(--r-balken);
     border: 1px solid var(--o);
     overflow: hidden;
-    background: var(--white, #fff);
+    background: var(--white, var(--white));
   }
   .swatch > span {
     display: block;
@@ -127,7 +128,7 @@
     width: 16px;
     height: 16px;
     object-fit: contain;
-    background: var(--white, #fff);
+    background: var(--white, var(--white));
     border-radius: 2px;
   }
   .entry {
@@ -146,7 +147,7 @@
     max-width: 100%;
     overflow-x: auto;
     align-self: flex-start;
-    background: var(--white, #fff);
+    background: var(--white, var(--white));
     border: 1px solid var(--ui-line);
     border-radius: var(--r-knopf-s);
   }

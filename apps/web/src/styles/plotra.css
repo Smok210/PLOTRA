@@ -7,12 +7,12 @@
   --tooltip-bg: var(--g-900);
 
   /* Fokus: 2 px Graphit mit 2 px Abstand */
-  --focus-ring-color: #191919;
-  --focus-ring-halo: 0 0 0 3px #eeeeee;
-  --shadow-focus-halo: 0 0 0 3px #eeeeee;
+  --focus-ring-color: var(--sunrise-100);
+  --focus-ring-halo: 0 0 0 3px var(--sunrise-25);
+  --shadow-focus-halo: 0 0 0 3px var(--sunrise-25);
 
   /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
-  --shadow-tint: rgb(0, 0, 0);
+  --shadow-tint: var(--graphite-100);
 
   /* Ringgriff (Reglergriffe, Grenzpunkte): weiß mit Graphit-Ring */
   --punkt: 14px;
@@ -23,7 +23,7 @@
 
   /* Felder: 1 px Haarlinie auf Weiß, Fokus violett */
   --control-border-width: 1px;
-  --control-surface-color: #fff;
+  --control-surface-color: var(--white);
 
   /* Eine Schriftstufe für Panels, Knöpfe und Felder */
   --fs-2xs: 11px;
@@ -46,4 +46,4 @@
 
 .hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-html { caret-color: #191919; accent-color: #191919; scrollbar-color: var(--linie-knopf) transparent; }
+html { caret-color: var(--graphite-100); accent-color: var(--graphite-100); scrollbar-color: var(--linie-knopf) transparent; }

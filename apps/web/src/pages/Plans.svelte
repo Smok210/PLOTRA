@@ -179,7 +179,7 @@
     grid-template-rows: repeat(4, auto) 1fr;
     border: 1px solid var(--linie);
     border-radius: var(--r-fenster);
-    background: #fff;
+    background: var(--white);
   }
   .spalte {
     position: relative;
@@ -207,7 +207,7 @@
     height: 10px;
     border: 2px solid var(--v-500);
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
   }
   .griff:nth-of-type(1) { top: -5px; left: -5px; }
   .griff:nth-of-type(2) { top: -5px; right: -5px; }

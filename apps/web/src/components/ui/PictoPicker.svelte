@@ -88,7 +88,7 @@
     padding: 8px 2px 6px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: var(--slate);
     transition:
       background-color 160ms var(--kurve),
@@ -111,7 +111,7 @@
   /* gewählt wie im Mockup (.system-image-choice[aria-pressed]): Weiß mit doppelter Graphit-Kante */
   .tile.on,
   .tile.on:hover:not(:disabled) {
-    background: #fff;
+    background: var(--white);
     color: var(--ink);
     border-color: var(--ink);
     box-shadow: inset 0 0 0 1px var(--ink);
@@ -142,11 +142,11 @@
   .rail .tile.on,
   .rail .tile.on:hover:not(:disabled) {
     background: var(--ink);
-    color: #fff;
+    color: var(--white);
     box-shadow: none;
   }
   .tile:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .tile:disabled {

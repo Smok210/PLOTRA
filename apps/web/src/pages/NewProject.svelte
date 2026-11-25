@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { palA } from '../lib/palette.gen';
   // /project/new – Mapbox-Karte, Adresssuche, quadratischer Kontextbereich (500–1200 m), Create project.
   import { onMount, onDestroy } from 'svelte';
   import mapboxgl from 'mapbox-gl';
@@ -291,7 +292,7 @@
     <div class="map-controls">
       <IconButton shape="square" variant="secondary" icon="plus" label={t('Zoom in')} onclick={() => map?.zoomIn()} />
       <IconButton shape="square" variant="secondary" icon="minus" label={t('Zoom out')} onclick={() => map?.zoomOut()} />
-      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(rgba(25, 25, 25, 0.38), rgba(25, 25, 25, 0.38)), url("${satThumb}")` : undefined}>
+      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(${palA('graphite100', 0.38)}, ${palA('graphite100', 0.38)}), url("${satThumb}")` : undefined}>
         <Icon name={satellite ? 'globe' : 'satellite'} size={18} />
         <span>{satellite ? t('Map') : t('Satellite')}</span>
       </button>
@@ -439,21 +440,21 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    border: 1.5px dashed rgba(0, 0, 0, 0.55);
-    box-shadow: 0 0 0 200vmax rgba(40, 36, 32, 0.28);
+    border: 1.5px dashed color-mix(in srgb, var(--graphite-100) 55%, transparent);
+    box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--graphite-100) 28%, transparent);
     pointer-events: none;
     z-index: 2;
     transition: border-color 0.2s;
   }
   .context-box.far {
-    border-color: rgba(204, 20, 66, 0.7);
+    border-color: color-mix(in srgb, var(--sunrise-100) 70%, transparent);
   }
   .dimension-label {
     position: absolute;
     top: 0.5rem;
     left: 50%;
     transform: translateX(-50%);
-    background: #000000b3;
+    background: color-mix(in srgb, var(--graphite-100) 70%, transparent);
     color: var(--white);
     font-size: var(--fs-2xs);
     line-height: 1.3;
@@ -478,7 +479,7 @@
     left: 50%;
     transform: translate(-50%, -50%);
     z-index: 3;
-    background: #00000099;
+    background: color-mix(in srgb, var(--graphite-100) 60%, transparent);
     color: var(--white);
     font-weight: 500;
     padding: 0.6rem 1.2rem;
@@ -551,7 +552,7 @@
     width: 1rem;
     height: 1rem;
     border-radius: 3px;
-    background: #23966d40;
+    background: color-mix(in srgb, var(--sunrise-100) 25%, transparent);
     border: 1.5px solid var(--green-400);
   }
   .site-bar .muted {
@@ -583,7 +584,7 @@
     color: var(--grey-700);
   }
   .site-bar .row.hover.empty {
-    color: var(--grey-400, #aaa);
+    color: var(--grey-400, var(--fog-100));
   }
   .site-bar .row.attribution {
     font-size: 10px;
@@ -605,7 +606,7 @@
   .waiting {
     position: absolute;
     inset: 0;
-    background: #ffffffeb;
+    background: color-mix(in srgb, var(--white) 92%, transparent);
     z-index: 10;
     display: flex;
     align-items: center;

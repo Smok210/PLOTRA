@@ -77,7 +77,7 @@
     padding: 0 32px 0 12px;
     font-size: 13px;
     color: var(--tinte);
-    background-color: #fff;
+    background-color: var(--white);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234e6460' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
@@ -98,7 +98,7 @@
   .trigger:focus {
     outline: none;
     border-color: var(--v-500);
-    background-color: #fff;
+    background-color: var(--white);
   }
   .trigger:focus-visible {
     outline: none;
@@ -129,7 +129,7 @@
   }
   .quiet:focus-visible {
     box-shadow: none;
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .small {

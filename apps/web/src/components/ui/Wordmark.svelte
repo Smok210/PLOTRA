@@ -40,7 +40,7 @@
     height: 18px;
   }
   .marke:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* Höhe des Logos = 0,8 × Schriftgröße; Seitenverhältnis 5424 : 650 (Zeichen + Wortmarke, Redesign 25.11.2026) */

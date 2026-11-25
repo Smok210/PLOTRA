@@ -26,7 +26,7 @@
   .cardContainer {
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
-    background: #fff;
+    background: var(--white);
     min-width: 0;
     transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }

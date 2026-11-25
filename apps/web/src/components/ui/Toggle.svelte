@@ -24,7 +24,7 @@
 </label>
 
 <style>
-  /* Kippschalter wie im App-Fenster der Website: 28×16, aus #D4D4D4, an Violett, Knopf gleitet 220 ms */
+  /* Kippschalter wie im App-Fenster der Website: 28×16, aus var(--fog-50), an Violett, Knopf gleitet 220 ms */
   .toggle {
     display: inline-flex;
     align-items: center;
@@ -56,7 +56,7 @@
     width: 12px;
     height: 12px;
     border-radius: 1px;
-    background: #fff;
+    background: var(--white);
     transition: transform 220ms var(--kurve);
   }
   .lg .track {
@@ -78,10 +78,10 @@
     transform: translateX(14px);
   }
   .toggle:hover input:not(:checked):not(:disabled) + .track {
-    background: #c4c4c4;
+    background: var(--fog-75);
   }
   input:focus-visible + .track {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .disabled {

@@ -40,7 +40,7 @@
   /* Wertmarke: sitzt an Auswahlrahmen, Maß/Fläche des Gewählten */
   .value {
     background: var(--v-500);
-    color: #fff;
+    color: var(--white);
     font: 500 11.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 3px 7px;

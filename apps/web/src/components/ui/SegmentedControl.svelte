@@ -93,12 +93,12 @@
   .seg .active,
   .seg .active:hover {
     background: var(--ink);
-    color: #fff;
+    color: var(--white);
     font-weight: 500;
     box-shadow: none;
   }
   .segment:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .pills .segment {

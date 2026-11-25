@@ -92,11 +92,11 @@
     color: var(--tinte);
   }
   .secondary {
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--fog);
   }
   .secondary:hover:not(:disabled) {
-    background: #fff;
+    background: var(--white);
     border-color: var(--tinte);
   }
   /* Hauptaktion wie der Hauptknopf: Lavendel, Symbol in Bühnengrün (auf Weiß und auf Grün gleich) */
@@ -114,10 +114,10 @@
   .ib.selected,
   .ib.selected:hover:not(:disabled) {
     background: var(--ink);
-    color: #fff;
+    color: var(--white);
   }
   .ib:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .ib:disabled {

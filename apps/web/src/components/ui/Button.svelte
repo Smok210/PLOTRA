@@ -63,7 +63,7 @@
   .btn {
     /* Redesign 25.11.2026: Zweitknopf weiß mit Haarlinie, Hover Kante Grau; Hauptknopf Graphit mit weißer Schrift,
        Hover Schwarz – genau einer je Ansicht. Tertiär: Textlink (ghost). */
-    --btn-bg: #fff;
+    --btn-bg: var(--white);
     --btn-fg: var(--tinte);
     --btn-border: var(--linie-knopf);
     --btn-bg-hover: var(--frost);
@@ -112,7 +112,7 @@
     border-color: var(--ink);
   }
   .btn:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .primary {
@@ -129,13 +129,14 @@
     --btn-border-hover: transparent;
     --btn-bg-hover: var(--hover);
   }
+  /* Stufe 4: kein Sunrise auf Knöpfen – auch destruktive Aktionen sind Graphite */
   .danger {
-    --btn-bg: var(--ui-danger);
-    --btn-fg: #fff;
+    --btn-bg: var(--graphite-100);
+    --btn-fg: var(--white);
     --btn-border: transparent;
-    --btn-bg-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--g-800));
+    --btn-bg-hover: var(--graphite-75);
     --btn-border-hover: transparent;
-    --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--g-800));
+    --btn-bg-active: var(--graphite-75);
   }
   .small {
     font-size: 12px;

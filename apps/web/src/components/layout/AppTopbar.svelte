@@ -66,16 +66,16 @@
     gap: 14px;
     padding: 0 20px 0 24px;
     /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
-    --g-800: #ffffff;
+    --g-800: var(--white);
     --g-700: var(--frost);
     --g-text: var(--ink);
     --g-text-2: var(--ink-60);
-    --g-hover: rgba(25, 25, 25, 0.05);
+    --g-hover: color-mix(in srgb, var(--graphite-100) 5%, transparent);
     --g-linie: var(--hairline);
     --g-linie-stark: var(--hairline);
     --v-300: var(--ink);
     border-bottom: 1px solid var(--hairline);
-    background: #ffffff;
+    background: var(--white);
     color: var(--ink);
     position: relative;
     z-index: var(--z-topbar);
@@ -92,7 +92,7 @@
     color: var(--ink);
   }
   .topbar :global(:focus-visible) {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .left,

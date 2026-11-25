@@ -100,7 +100,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
     cursor: pointer;
     transition: box-shadow 160ms var(--kurve);
@@ -118,7 +118,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
     cursor: pointer;
   }

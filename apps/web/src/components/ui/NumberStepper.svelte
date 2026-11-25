@@ -80,7 +80,7 @@
     padding: 0 6px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
-    background: #fff;
+    background: var(--white);
     height: 40px;
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
