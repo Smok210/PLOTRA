@@ -49,6 +49,9 @@ export interface FanArmSpec {
   storage?: boolean;
   /** Plattenfläche als Anteil der echten Wohnung (Standard PLATE_AREA_F[0]) */
   plateAreaF?: number;
+  /** Ring, Eckzimmer (Nutzer 25.11.2026): die Platte rechnet je Fassadenecke eine Zimmerbreite ein, ein Schlafraum an der Fassade nimmt die
+   * ganze Eckzone auf (zwei Fassaden) statt der Wohnküche */
+  cornerRoom?: true;
   /** Ring (Nutzer 24.11.2026): größte Wohnküche nach dem Setzen, m² – größer gilt der Grundriss in diesem Versuch als nicht passend */
   livingMaxM2?: number;
   /** Ring (Dok. 69 §23): rechte Seite ohne Fenster; Kanten ohne Fassade (Weltkoordinaten); Aufzug als Aussparung [0, w] × [0, d] */
@@ -274,7 +277,10 @@ export function fanArmPlate(a: FanArmSpec): { X: number; Y: number; x0: number; 
     // Eckzonen (plus deren schmale Plattenstücke); nicht breiter als oben
     {
       const zs = ringFacadeZones(ringChains(a), RING_ZONE_DEPTH);
-      const straight = facadeLen - zs.reduce((t, z) => t + z.b - z.a, 0) + zs.reduce((t, z) => t + z.w, 0);
+      // Eckzimmer (Nutzer 25.11.2026): jede Ecke trägt ein ganzes Zimmer – die Platte rechnet dafür eine Zimmerbreite statt der schmalen
+      // Zone ein (die Enden an schrägen Trennwänden bleiben)
+      const zw = (z: { a: number; b: number; w: number }) => (a.cornerRoom && z.a > 1e-6 && z.b < facadeLen - 1e-6 ? Math.max(z.w, RING_CORNER_ROOM_W) : z.w);
+      const straight = facadeLen - zs.reduce((t, z) => t + z.b - z.a, 0) + zs.reduce((t, z) => t + zw(z), 0);
       w = Math.min(w, Math.max(innerLen, straight));
     }
     // Tiefe mit dem Plattenanteil der Kette (0,95 / 0,85): flachere Platten plant der Generator mit einer Fassade leichter
@@ -666,6 +672,20 @@ function ringWallCols(v0: Record<string, unknown>, toA: (q: P) => P, Y: number):
   }
   return out;
 }
+/** Schlafräume an der Fassade (Ring, Plattenmaß): Spalten [x0, x1] */
+function ringNightCols(v0: Record<string, unknown>, toA: (q: P) => P, Y: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const u of (v0.units as { rooms?: { type?: string; polygon: P[] }[] }[] | undefined) ?? [])
+    for (const r of u.rooms ?? []) {
+      if (r.type !== 'SCHLAFEN' && r.type !== 'ZIMMER') continue;
+      const q = r.polygon.map(toA);
+      if (!q.length || Math.max(...q.map((p) => p.y)) < Y - 0.6) continue;
+      out.push([Math.min(...q.map((p) => p.x)), Math.max(...q.map((p) => p.x))]);
+    }
+  return out;
+}
+/** Plattenbreite eines Eckzimmers, m */
+const RING_CORNER_ROOM_W = 3;
 /** Eckzone im Raum: Abstand zu dessen Wänden, m; größte Verschiebung gegenüber der gleichmäßigen Teilung, m */
 const RING_ZONE_ROOM_MARGIN = 0.4;
 const RING_ZONE_SHIFT = 3.5;
@@ -805,7 +825,7 @@ function ringFacadeS(c: { inner: P[]; facade: P[]; innerLen: number; facadeLen: 
  * Spalte x verbindet den Punkt der Treppenhauskante beim Anteil x / X ihrer Länge mit dem Punkt der Fassade beim selben Anteil. So füllt
  * die Wohnung den Keil von der schmalen Seite am Treppenhaus bis zur breiten Fassade; die Trennwände (x = 0, x = X) sind die Ränder.
  */
-function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BAND, wallCols?: number[]): EdgeWarp {
+function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BAND, wallCols?: number[], nightCols?: [number, number][]): EdgeWarp {
   const c = ringChains(a);
   const xa = ringZone(a, X);
   const at = (chain: P[], L: number, u: number): P => {
@@ -828,6 +848,8 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   let sF = ringFacadeS(c, 0, X);
   // Stützstellen der Fassadenteilung (Ränder der Eckzonen): dort knickt die Abbildung, Raumkanten werden dort geteilt
   let zoneCols: number[] = [];
+  // Eckzonen um konvexe Fassadenecken (Fassadenlänge a…b, Ecke sc)
+  let cornerZones: { a: number; b: number; sc: number }[] = [];
   // hinteres Band (Diele, Bad, WC): starr senkrecht zur Treppenhauskante (Bad und WC bleiben Rechtecke, Nutzer 23.11.2026); darüber
   // linear zur Fassade
   const yb = xa > 0 ? Math.min(RING_BACK_BAND, 0.45 * Y) : 0;
@@ -901,6 +923,17 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
           const score = d - 1.5 * w;
           if (d <= RING_ZONE_SHIFT && (!best || score < best.score)) best = { x, d, w, score };
         }
+        // Eckzimmer: ein Schlafraum ganz in der Zone (seine Wände sind die Zonenränder, senkrecht auf den Schenkeln)
+        if (a.cornerRoom && nightCols?.length) {
+          let nb: { x: number; w: number; d: number } | null = null;
+          for (const [r0, r1] of nightCols) {
+            const w = r1 - r0;
+            if (r0 < lo - 1e-6 || r1 > X - restW(zi) - 0.3 + 1e-6) continue;
+            const d = Math.abs(r0 + w / 2 - (x0 + z.w / 2));
+            if (d <= RING_ZONE_SHIFT && (!nb || d < nb.d)) nb = { x: r0, w, d };
+          }
+          if (nb) best = { x: nb.x, d: nb.d, w: nb.w, score: -1e9 };
+        }
         if (best) {
           x0 = best.x;
           z.w = best.w;
@@ -921,6 +954,7 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     };
     sF = { s: (x) => (x <= 0 || x >= X ? (x / X) * F : sx(x)), inv };
     zoneCols = xs.slice(1, -1);
+    cornerZones = zs.filter((z) => z.a > 1e-6 && z.b < F - 1e-6).map((z) => ({ a: z.a, b: z.b, sc: (z.a + z.b) / 2 }));
   }
   const facadeDir = (x: number): P => {
     const sv = sF.s(x);
@@ -1004,7 +1038,32 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
     }
     if (wf > 0) {
       const nf = facadeDir(p.x);
-      const rigF = { x: o.x + nf.x * d, y: o.y + nf.y * d };
+      let rigF = { x: o.x + nf.x * d, y: o.y + nf.y * d };
+      // Eckzone (Eckzimmer, Nutzer 25.11.2026): die Senkrechten beider Schenkel kreuzen sich innen – in der Zone läuft die Tiefe d parallel
+      // zu beiden Schenkeln bis zum Gehrungspunkt; die Zonenränder bleiben senkrecht auf ihrem Schenkel
+      {
+        const sv = sF.s(p.x);
+        const cz = cornerZones.find((z) => sv > z.a && sv < z.b);
+        if (cz) {
+          const F = c.facadeLen || 1;
+          const cp = at(c.facade, F, cz.sc / F);
+          const m = (cz.b - cz.a) / 2;
+          const pA = at(c.facade, F, (cz.sc - m) / F);
+          const pB = at(c.facade, F, (cz.sc + m) / F);
+          const uA = unit({ x: pA.x - cp.x, y: pA.y - cp.y });
+          const uB = unit({ x: pB.x - cp.x, y: pB.y - cp.y });
+          const inward = (u: P): P => { const n = { x: -u.y, y: u.x }; return n.x * (innerMid.x - cp.x) + n.y * (innerMid.y - cp.y) < 0 ? { x: -n.x, y: -n.y } : n; };
+          const alpha = Math.acos(Math.max(-1, Math.min(1, uA.x * uB.x + uA.y * uB.y)));
+          const tH = Math.tan((Math.PI - alpha) / 2);
+          const onA = sv < cz.sc;
+          const u = onA ? uA : uB;
+          const n = inward(u);
+          const r = Math.abs(sv - cz.sc);
+          const dT = Math.min(d * tH, 0.999 * m);
+          const t = dT + (r / Math.max(1e-9, m)) * (m - dT);
+          rigF = { x: cp.x + u.x * t + n.x * d, y: cp.y + u.y * t + n.y * d };
+        }
+      }
       out = { x: out.x + k * wf * (rigF.x - lin.x), y: out.y + k * wf * (rigF.y - lin.y) };
     }
     return out;
@@ -1127,7 +1186,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
   const pairs = d.variants.map((v0) => {
     // Ring: starres vorderes Band so tief wie die Zimmer an der Fassade (ihre Wände stehen ganz senkrecht zur Außenwand, Nutzer 24.11.2026)
     const fbD = a.ring ? ringFrontDepth(v0, toA, frame.plate.Y) : 0;
-    const wD = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y, fbD, ringWallCols(v0, toA, frame.plate.Y)) : warp;
+    const wD = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y, fbD, ringWallCols(v0, toA, frame.plate.Y), ringNightCols(v0, toA, frame.plate.Y)) : warp;
     const out = placeWarped(v0, toA, fromA, wD, [], false);
     // Faltung an der Vielecksecke (Platte ragt über die Ecke) aus den Raumumrissen schneiden
     for (const u of (out.units as { rooms?: { polygon: P[] }[] }[] | undefined) ?? []) for (const r of u.rooms ?? []) r.polygon = untangleRing(r.polygon);
@@ -2297,8 +2356,12 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
     const ringTries: Partial<FanArmSpec>[] = arm.ring && k >= 0 && k + 1 < TYPES.length
       ? PLATE_AREA_F.map((f) => ({ unitType: TYPES[k + 1]!, plateAreaF: f, livingMaxM2: RING_LIVING_MAX }))
       : [];
+    // Ring, Eckzimmer (Nutzer 25.11.2026): je Typ zuerst mit Eckzimmer, dann ohne (kleine Wohnungen planen die breitere Platte schlechter)
+    const ringCorner: Partial<FanArmSpec>[] = arm.ring ? PLATE_AREA_F.map((f) => ({ unitType: u.unitType, plateAreaF: f, cornerRoom: true as const })) : [];
     const tries: Partial<FanArmSpec>[] = [
+      ...ringTries.map((t) => ({ ...t, cornerRoom: true as const })),
       ...ringTries,
+      ...ringCorner,
       // Kreuzteilung: zuerst die Eck-Platte (Wohnraum über der Polygonecke), dann die große Platte; sonst große, dann kleine Platte
       ...typesTry.flatMap((t) => doors.flatMap((d) => (arm.corner ? [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }] : PLATE_AREA_F.map((f) => ({ plateAreaF: f }))).map((pl) => ({ unitType: t, ...pl, ...(d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {}) })))),
       { unitType: k > 0 ? TYPES[k - 1]! : u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
