@@ -131,8 +131,8 @@
   }
   .card {
     position: absolute;
-    /* über dem Streifen der Werkzeugleisten, bündig mit dem Assistenten-Knopf */
-    left: -56px;
+    /* über dem Streifen der Werkzeugleisten, bündig mit dem eigenen Knopf */
+    left: 0;
     bottom: calc(100% + 12px);
     width: 248px;
     max-width: calc(100vw - var(--ws-gap) * 2);

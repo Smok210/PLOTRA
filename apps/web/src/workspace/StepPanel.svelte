@@ -139,7 +139,9 @@
     </div>
   {/if}
 
-  <div class="body hk-scroll">
+  <!-- Schritt- oder Reiterwechsel: der Inhalt gleitet weich herein (Briefing 83 §2.6) -->
+  {#key `${ws.step}:${sub}`}
+  <div class="body hk-scroll step-in">
     {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
     {#if sub === 'overview'}
     {:else if sub === 'objects'}<SiteObjectsPanel />
@@ -151,6 +153,7 @@
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
     {:else}<RenderPanel />{/if}
   </div>
+  {/key}
 
   {#if ws.step === 'review'}
     <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
@@ -164,6 +167,17 @@
 </aside>
 
 <style>
+  @media (prefers-reduced-motion: no-preference) {
+    .step-in {
+      animation: step-in 260ms var(--kurve) both;
+    }
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+  }
   /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
      oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {

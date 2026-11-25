@@ -1,6 +1,6 @@
 <script lang="ts">
   // Kennwerte des Arbeitsmodus oben links in der Szene (Lovable-Entwurf 25.11.2026, „ModeTiles“): vier Zahlen je Modus,
-  // nur in Baukörper und Auswerten und nur mit Gebäuden. Die Zahlen zählen beim Ändern auf den neuen Wert hoch
+  // nur in Baukörper und nur mit Gebäuden. Die Zahlen zählen beim Ändern auf den neuen Wert hoch
   // (Briefing 83 §2.6); bei reduzierter Bewegung springen sie direkt.
   import CountUp from '../components/ui/CountUp.svelte';
   import { getWorkspace } from '../lib/workspace/context';
@@ -54,7 +54,8 @@
         ];
     }
   });
-  const visible = $derived((ws.step === 'design' || ws.step === 'review') && ws.stats.quantities.numberOfBuildings > 0);
+  // nur in Baukörper: dort steht im Panel der Generator; in Auswerten stehen dieselben Zahlen im Panel (eine Funktion, ein Ort)
+  const visible = $derived(ws.step === 'design' && ws.stats.quantities.numberOfBuildings > 0);
 </script>
 
 {#if visible}
