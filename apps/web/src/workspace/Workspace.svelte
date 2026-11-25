@@ -588,9 +588,9 @@
       --ws-left: 0px;
     }
   }
-  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F3F5F4 */
+  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F5F5F5 */
   .scene-page {
-    --topbar-height: 44px;
+    --topbar-height: 48px;
     background: var(--flaeche);
   }
   .panel-reopen {

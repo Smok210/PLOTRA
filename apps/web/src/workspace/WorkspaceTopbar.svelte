@@ -163,8 +163,8 @@
 </AppTopbar>
 
 <style>
-  /* Website-Sprache (18.11.): Projekt · Variante wie .wb-projekt im App-Fenster – auf Bühnengrün, Projekt gedämpft,
-     Variante hell 600, Trenner ein halbtransparenter Mittelpunkt. */
+  /* Redesign 25.11.2026: Projekt · Variante auf weißer Leiste – Projekt Grau, Variante Graphit 500,
+     Trenner ein halbtransparenter Mittelpunkt. Farben über die Rollen --g-*, die AppTopbar hell setzt. */
   .vr {
     width: 1px;
     height: 18px;
@@ -206,7 +206,7 @@
   }
   .scenario {
     color: var(--g-text);
-    font-weight: 600;
+    font-weight: 500;
     max-width: 12rem;
     flex-shrink: 0;
     display: inline-flex;
@@ -214,7 +214,7 @@
     gap: 4px;
   }
   .scenario[aria-expanded='true'] {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--frost);
   }
   .variants {
     display: contents;
@@ -227,7 +227,7 @@
   .project:hover,
   .scenario:hover {
     background: var(--g-hover);
-    color: #fff;
+    color: var(--g-text);
   }
   .rename {
     font-size: 12.5px;
@@ -235,9 +235,9 @@
     padding: 3px 6px;
     border-radius: var(--r-reiter);
     border: 1px solid var(--v-300);
-    background: rgba(14, 36, 31, 0.6);
-    color: #fff;
-    box-shadow: 0 0 0 3px rgba(200, 174, 250, 0.28);
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 0 0 3px var(--frost);
     outline: none;
     width: 11rem;
   }
@@ -263,7 +263,7 @@
   .mode:hover,
   .mode:focus-within {
     background: var(--g-hover);
-    color: #fff;
+    color: var(--g-text);
   }
   .mode select {
     appearance: none;
@@ -294,7 +294,7 @@
     font-weight: 500;
     white-space: nowrap;
   }
-  /* Speicherstatus: „alles gespeichert“ zeigt nichts. Speichern/ungespeichert: Wolke gedämpft, Fehler: helles Rot auf Grün. */
+  /* Speicherstatus: „alles gespeichert“ zeigt nichts. Speichern/ungespeichert: Wolke gedämpft, Fehler: Rot. */
   .sync {
     width: 24px;
     height: 24px;
@@ -309,11 +309,11 @@
       color 160ms var(--kurve);
   }
   .sync.bad {
-    color: #fc9b82;
+    color: var(--ui-danger);
   }
   .sync:hover {
     background: var(--g-hover);
-    color: #fff;
+    color: var(--g-text);
   }
   .actions {
     display: flex;
