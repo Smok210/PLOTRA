@@ -854,6 +854,11 @@ export class SceneView {
   /** Farben des aktuellen sceneTheme auf die bestehende Szene anwenden */
   private refreshTheme() {
     this.scene.background = SceneView.skyTexture(sceneTheme.horizon);
+    // neutrale Wandschichten folgen der Modellart (die Fassaden-Meshes werden nicht neu aufgebaut)
+    this.facades.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.userData.plainFacade) m.material = SceneView.plainFacadeMaterial(String(m.userData.facadeMat ?? ''));
+    });
     this.hemi.intensity = HEMI_INTENSITY * sceneTheme.hemiScale;
     this.updateGroundExposure();
     for (const m of this.plinthMats) (m as THREE.MeshLambertMaterial).color.setHex(COLORS.terrainSide);
@@ -3410,7 +3415,10 @@ export class SceneView {
     const roofColor = colorBy === 'none' ? planRoof() : PAL.frost10; // Farbmodi: Dach wie bisher
     const fp = b.footprint;
     // Einfärbungen (Wohnungsgrößen, Nutzung): Dächer ausblenden (Blick in das oberste Geschoss)
-    if (fp.type === 'polyline' && !tinted) {
+    // Konzeptmodell (Nutzer 26.11.): Dachformen bleiben sichtbar – in der Nutzungsfarbe des obersten Geschosses, wie ein
+    // Schaummodell; in den übrigen Farbmodi weiter ohne Dach (Blick ins oberste Geschoss)
+    const conceptRoofs = tinted && colorBy === 'function' && modelState.style === 'concept';
+    if (fp.type === 'polyline' && (!tinted || conceptRoofs)) {
       if (d.type === 'detailed') {
         const tops = d.blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
         // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)
@@ -3420,7 +3428,8 @@ export class SceneView {
           const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
           splitEave(g, tops[bi]!);
-          const rm = addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+          const rc = conceptRoofs ? fnColorOf(bl.floorFunctionIds?.[bl.numberOfFloors - 1]) : roofColor;
+          const rm = addMesh(g, SceneView.lambert(rc), 'building-roof');
           rm.userData.blockIndex = bi;
           rm.userData.roofTop = tops[bi]!;
         });
@@ -3433,7 +3442,7 @@ export class SceneView {
         const g = roofGeometry(c, ds, buildingHeight(b) || 3, d.roof);
         if (g) {
           splitEave(g, buildingHeight(b) || 3);
-          addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+          addMesh(g, SceneView.lambert(conceptRoofs ? fnColorOf('apartments') : roofColor), 'building-roof');
         }
       }
     }
@@ -3949,6 +3958,10 @@ export class SceneView {
   /** Materialien der Fassade aus der Materialliste (facadeDesign): Glas mit Glanzlicht, Brüstungsglas durchscheinend, sonst matt */
   /** Schlüssel des weißen Materials für Wand und Dach nicht gestalteter Gebäude */
   private static readonly PLAIN = '__plain';
+  /** neutrale Wandschicht/Dachfläche: Material des Baukörpers der aktuellen Modellart (Karte: Ahorn mit Maserung, sonst Weiß) */
+  private static plainFacadeMaterial(k: string): THREE.Material {
+    return SceneView.lambert(k.startsWith('roof_') ? sceneTheme.planRoof : sceneTheme.planWall);
+  }
   private static facadeMaterial(k: string): THREE.Material {
     const have = SceneView.facadeMats[k];
     if (have) return have;
@@ -4132,7 +4145,11 @@ export class SceneView {
           const isWall = it.walls ? it.walls.includes(k) : k === it.wall;
           // ohne eigene Gestaltung bleibt das Gebäude weiß: Wandschicht, Attika und Dachfläche im Weiß des Baukörpers
           const plain = !it.designed && (isWall || k.startsWith('roof_'));
-          const mesh = new THREE.Mesh(g, SceneView.facadeMaterial(plain ? SceneView.PLAIN : k));
+          // neutrale Wandschicht in Farbe und Material des Baukörpers der Modellart (Nutzer 26.11.: auf der Karte überdeckte sie den
+          // Ahorn-Neubau weiß); Maserung braucht die Faserrichtung je Ecke – Wände senkrecht (Shader), Dächer längs x
+          if (plain) g.setAttribute('grainAxis', new THREE.Float32BufferAttribute(new Float32Array((tri.length / 3) * 2).map((_, i) => (i % 2 === 0 ? 1 : 0)), 2));
+          const mesh = new THREE.Mesh(g, plain ? SceneView.plainFacadeMaterial(k) : SceneView.facadeMaterial(k));
+          mesh.userData.plainFacade = plain;
           mesh.castShadow = look === 'opaque' && k !== 'recess';
           mesh.receiveShadow = look !== 'clear';
           mesh.userData.category = 'facade';
