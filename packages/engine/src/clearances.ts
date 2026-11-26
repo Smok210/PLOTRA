@@ -512,6 +512,9 @@ function measure(prep: Prepared, f: CFurniture, fr: FurnitureFrame, z: ZoneSpec,
   const g = groupOf(f);
   for (const b of prep.bodies.values()) {
     if (b.f.id === f.id || b.group === g) continue;
+    // Stühle am Esstisch stehen in dessen Bewegungsfläche: Bewegungsflächen dürfen sich überlagern, solange die größere ganz frei
+    // bleibt (Nutzerfestlegung 26.11.2026) – gemessen wird bis zur Tischkante, die Stuhlzone prüft der Esstisch selbst
+    if (b.def?.family === 'chair' && b.group !== b.f.id && prep.bodies.get(b.group)?.def?.family === 'dining') continue;
     const s = depth(b.ring);
     // Möbel hinter der nächsten Wand (Nachbarraum) verkürzen die Fläche nicht: sie endet ohnehin an der Wand
     if (s < res.obj && s < res.wall - CLEARANCE_EPS) { res.obj = s; res.objId = b.f.id; }
@@ -700,8 +703,9 @@ export function checkClearances(part: CPart, opts: ClearanceOptions = {}): Clear
         push(`E|${b.f.id}|${z.id}`, { code: 'MOEBEL-BEWEGUNG-EMPF', severity: 'hint', id: b.f.id, ...(z.blocker ? { other: z.blocker } : {}), zone: z.id, need, have, missing: z.missing, src: z.src, message_de: `${where} bleiben ${deM(have)} m, empfohlen ${deM(need)} m.`, text: 'Clearance zone below the recommended {need} cm ({src}).', params: { need: cm(need), src: z.src } });
       }
     }
-    // 5. Türaufschlag über der Bewegungsfläche (Bad/WC: höchstens zur Hälfte der Breite oder Tiefe – VDI 6000-1 9.2)
-    if (own) {
+    // 5. Türaufschlag über der Bewegungsfläche (Bad/WC: höchstens zur Hälfte der Breite oder Tiefe – VDI 6000-1 9.2). Vor dem
+    // Waschtisch darf die Tür aufschlagen (Nutzerfestlegung 26.11.2026: man steht dort nicht, während die Tür aufgeht)
+    if (own && b.def.family !== 'basin') {
       for (const z of zones) {
         for (const s of prep.swings) {
           const m = zoneMap(b.fr, z.edge, 0);
