@@ -151,6 +151,8 @@ const SCENE_LIGHT = {
   planRoof: MAPLE_LIT as string,
   /** Faktor auf die Deckkraft der ruhenden Linien der geplanten Baukörper (LINE_STYLES) */
   planEdgeScale: 1,
+  /** Kantenfarbe der geplanten Baukörper (Karte: Neubau Ahorn → dunkles Holz statt Graphit, Nutzer 26.11.) */
+  planLine: 0x6b5232 as number,
   /** Deckkraft der ruhenden Kontur der Umgebungsgebäude (0: keine Kanten, die Form kommt aus dem Licht) */
   contextEdgeOpacity: 1,
   /** Faktor auf das Himmelslicht (Studiolicht der Modelle) */
@@ -189,6 +191,8 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
   planWall: MAPLE_LIT,
   planRoof: MAPLE_LIT,
   planEdgeScale: 1,
+  /** Kantenfarbe der geplanten Baukörper (Karte: Neubau Ahorn → dunkles Holz statt Graphit, Nutzer 26.11.) */
+  planLine: 0x6b5232 as number,
   contextEdgeOpacity: 1,
   hemiScale: 1
 };
@@ -224,6 +228,7 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     planWall: '#FFFFFF',
     planRoof: '#FFFFFF',
     planEdgeScale: 0.5,
+    planLine: PALN.graphite100,
     ...TREE_NATURAL
   },
   wood: {
@@ -242,6 +247,7 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     planWall: '#FFFFFF',
     planRoof: '#FFFFFF',
     planEdgeScale: 0.7,
+    planLine: PALN.graphite100,
     ...TREE_NATURAL
   },
   concept: {
@@ -260,6 +266,7 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     planWall: '#FFFFFF',
     planRoof: '#FFFFFF',
     planEdgeScale: 0.8,
+    planLine: PALN.graphite100,
     tree: 0x4f6b5a,
     trunk: 0x5f6669
   }
@@ -274,8 +281,14 @@ const modelState: { style: ModelStyle; trees: ModelTrees } = { style: 'map', tre
 
 /** Szenenfarben aus Farbmodus × Modellart */
 function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): SceneTheme {
-  if (style === 'map') return { ...(dark ? SCENE_DARK : SCENE_LIGHT), ...(dark ? {} : MAP_LIGHT) };
-  return { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : {}), ...(dark ? MODEL_DARK_SKY : {}) };
+  const t: SceneTheme =
+    style === 'map'
+      ? { ...(dark ? SCENE_DARK : SCENE_LIGHT), ...(dark ? {} : MAP_LIGHT) }
+      : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : {}), ...(dark ? MODEL_DARK_SKY : {}) };
+  // Auswahl ohne eigene Farbe (Nutzer 26.11.: Petrol passt nicht zu jedem Material): Kantenfarbe des Baukörpers, kräftigerer Strich
+  t.lineSel = t.lineSelHov = t.lineHov = t.planLine;
+  t.contextSelectedEdge = dark && style === 'map' ? 0xc8cbcc : PALN.graphite100;
+  return t;
 }
 
 /** wirksame Szenenfarben (veränderlich: setTheme, setModelStyle) */
@@ -356,10 +369,11 @@ type LineStyleKey = 'edge' | 'detailEdge' | 'blockDivision' | 'unitDivision';
 const LINE_STYLES: Record<LineStyleKey, { width: number; opacity: number }> = {
   // Stufe 5 (Nutzer 25.11.): Geschosslinien verschwanden beim Hineinzoomen (Ursache: Verdeckung durch die Wandschicht, siehe
   // towardCamera); Deckkraft leicht angehoben, Bildschirmbreite bleibt konstant.
-  edge: { width: 1.5, opacity: 0.35 },
-  detailEdge: { width: 1.25, opacity: 0.2 },
-  blockDivision: { width: 1.5, opacity: 0.32 },
-  unitDivision: { width: 1, opacity: 0.2 }
+  // 26.11.: feiner (von weitem wirkten die Kanten sehr dick); beim Herauszoomen zusätzlich dünner (LINE_ZOOM)
+  edge: { width: 1, opacity: 0.55 },
+  detailEdge: { width: 0.8, opacity: 0.3 },
+  blockDivision: { width: 1, opacity: 0.45 },
+  unitDivision: { width: 0.75, opacity: 0.25 }
 };
 interface LineDataLike {
   properties?: { type?: string; blockIndex?: number };
@@ -912,6 +926,9 @@ export class SceneView {
       if (changed || this.dirty) this.layoutCornerPoints();
       if (this.dirty || changed) {
         this.dirty = false;
+        // volle Linienbreite bis 120 m Abstand, darüber bis 700 m auf die Hälfte
+        const dist = this.camera.position.distanceTo(this.controls.target);
+        SceneView.LINE_ZOOM.value = Math.min(1, Math.max(0.5, 1 - ((dist - 120) / 580) * 0.5));
         this.renderer.render(this.scene, this.camera);
       }
     };
@@ -951,6 +968,8 @@ export class SceneView {
     const g = new LineGeometry();
     g.setPositions(pts);
     const m = new LineMaterial({ color, linewidth: widthPx, dashed, dashSize: 2, gapSize: 1.5, worldUnits: false });
+    m.onBeforeCompile = (shader) => SceneView.zoomScaled(shader);
+    m.customProgramCacheKey = () => 'zoom';
     m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
     this.fatLineMaterials.add(m);
     m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
@@ -2741,6 +2760,7 @@ export class SceneView {
    */
   private static towardCamera(m: LineMaterial, meters: number) {
     m.onBeforeCompile = (shader) => {
+      SceneView.zoomScaled(shader);
       shader.vertexShader = shader.vertexShader.replace(
         'vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
         `vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );
@@ -2753,14 +2773,24 @@ export class SceneView {
         }`
       );
     };
-    m.customProgramCacheKey = () => `toward-camera-${meters}`;
+    m.customProgramCacheKey = () => `toward-camera-${meters}-zoom`;
+  }
+
+  /**
+   * Linienbreite mit dem Abstand (Nutzer 26.11.: von weit weg wirkten die Kanten sehr dick): gemeinsamer Faktor LINE_ZOOM, je
+   * Bild aus dem Kameraabstand gesetzt (render-Schleife). Wirkt auf alle Fettlinien der Baukörper, Wandschicht und Zonen.
+   */
+  static readonly LINE_ZOOM = { value: 1 };
+  private static zoomScaled(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string }) {
+    shader.uniforms.lineZoom = SceneView.LINE_ZOOM;
+    shader.vertexShader = 'uniform float lineZoom;\n' + shader.vertexShader.replace('offset *= linewidth;', 'offset *= linewidth * lineZoom;');
   }
 
   private lineSegments(segments: number[], style: LineStyleKey, shared = false, bias = LINE_DEPTH_BIAS_M) {
     const g = new LineSegmentsGeometry();
     g.setPositions(segments);
     const st = LINE_STYLES[style];
-    const m = new LineMaterial({ color: PALN.graphite100, linewidth: st.width, transparent: true, opacity: st.opacity * sceneTheme.planEdgeScale, depthWrite: false });
+    const m = new LineMaterial({ color: sceneTheme.planLine, linewidth: st.width, transparent: true, opacity: st.opacity * sceneTheme.planEdgeScale, depthWrite: false });
     m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
     // small camera-space depth bias so lines win against their faces
     m.polygonOffset = true;
@@ -2812,12 +2842,12 @@ export class SceneView {
         m.opacity = 1;
         o.visible = true;
       } else if (sel || hov) {
-        m.color.setHex(PALN.graphite100);
+        m.color.setHex(sceneTheme.planLine);
         m.linewidth = st.width;
         m.opacity = Math.max(st.opacity, 0.3) * sceneTheme.planEdgeScale;
         o.visible = true;
       } else {
-        m.color.setHex(PALN.graphite100);
+        m.color.setHex(sceneTheme.planLine);
         m.linewidth = st.width;
         m.opacity = st.opacity * sceneTheme.planEdgeScale;
         o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
@@ -2831,7 +2861,8 @@ export class SceneView {
   /** Breite des Auswahlumrisses (Nutzer 26.11.: etwas dünner); auf eingefärbten Baukörpern eine Spur kräftiger */
   private selLineWidth(sel: boolean) {
     const tinted = !!this.lastObjects && this.lastObjects.opts.colorBy !== 'none' && this.lastObjects.opts.colorBy !== 'heights';
-    return tinted && sel ? 2.5 : sel ? 2.25 : 1.75;
+    // Auswahl über die Strichstärke (gleiche Farbe wie die Kanten), Überfahren eine Stufe darunter
+    return tinted && sel ? 2.25 : sel ? 2 : 1.5;
   }
 
   /** Umrisskanten der Wandschicht im Zustand des Gebäudes (ruhend, Hover, Auswahl) */
@@ -2845,7 +2876,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : PALN.graphite100);
+        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : sceneTheme.planLine);
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
@@ -3105,7 +3136,10 @@ export class SceneView {
           for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, shaftSegs);
           continue;
         }
-        const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'block-outline' || t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
+        // Abschnittsumriss der Engine weglassen: den Umriss zeichnen die Volumenkanten (edge), die auch Vor- und Rücksprünge der
+        // Plastizität kennen – sonst doppelte, versetzte Linien (Nutzer 26.11.)
+        if (t === 'block-outline') continue;
+        const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
         const target = ld.shared ? byStyle[style].shared : byStyle[style].normal;
         const ldBlock = ld.properties?.blockIndex ?? 0;
         if (fmOf(ldBlock) !== undefined) {
@@ -3423,9 +3457,9 @@ export class SceneView {
     const hlLine = sel ? (zoneLike ? COLORS.siteSelected : COLORS.contextSelectedEdge) : COLORS.contextHoverEdge;
     const l =
       o.type === 'zone'
-        ? this.fatLoop(poly, y + 0.05, hl ? hlLine : line, sel ? 2.5 : 2, dashed && !sel)
+        ? this.fatLoop(poly, y + 0.05, hl ? hlLine : line, sel ? 2 : 1.25, dashed && !sel) // 26.11.: feiner
         : keepFill && hl
-          ? this.fatLoop(poly, y + 0.05, hlLine, 2, false)
+          ? this.fatLoop(poly, y + 0.05, hlLine, 1.5, false)
           : lineLoop(poly, y + 0.05, hl ? hlLine : line, dashed);
     l.userData.category = category;
     l.renderOrder = 2;
