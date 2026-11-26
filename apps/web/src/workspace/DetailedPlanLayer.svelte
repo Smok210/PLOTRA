@@ -24,6 +24,8 @@
     furniture?: boolean;
     /** Räume nach Raumart einfärben; aus = alle Räume weiß */
     roomColors?: boolean;
+    /** Räume in der Farbe ihrer Wohnung (Wohnungsgröße), z. B. im Bericht; geht vor roomColors */
+    unitFill?: boolean;
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
@@ -40,7 +42,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, roomColors = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -215,7 +217,7 @@
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          <path d={d(r.polygon)} fill={unitFill ? unitTypeColor(ZI_TO_UNIT[u.unitType], order) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
           <path d={d(f.polygon)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />

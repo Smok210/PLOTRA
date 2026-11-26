@@ -22,25 +22,8 @@ export interface CoverPlanOptions {
   referencePoint?: [number, number] | null;
   /** Umgebungsgebäude des Szenarios (Szenario-Koordinaten), wenn keine Grundkarte da ist – ohne Reichweitengrenze */
   context?: { polygon: Point2[]; hidden?: boolean }[];
-  /**
-   * Grundrisse des Entwurfs (Nutzer 26.11.2026): je Gebäude mit Wohnungsteilung ein Regelgeschoss, Szenario-Koordinaten –
-   * Wohnungen in ihrer Farbe, Treppenkerne hell, Wände weiß.
-   */
-  plans?: CoverFloorPlan[];
-  /** Farbe der Treppenkerne */
-  coreColor?: string;
 }
 
-type XY = [number, number];
-export interface CoverFloorPlan {
-  outline: XY[][];
-  cores: XY[][];
-  units: { rings: XY[][]; color: string }[];
-}
-
-/** Wandstärken (m): Außenwand, Innen- und Wohnungstrennwand */
-const WALL_OUT = 0.4;
-const WALL_IN = 0.25;
 
 /** deckende Mischfarbe aus zwei #RRGGBB-Werten (Anteil t von b) */
 function mix(a: string, b: string, t: number): string {
@@ -177,19 +160,6 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
   if (design.length) {
     const dd = design.map(ptsD).join('');
     out.push(`<path d="${dd}" stroke-width="3.2"/><path d="${dd}" fill="${mix(o.ground, o.ink, 0.18)}" stroke="none" class="cover-design"/>`);
-  }
-  // Grundrisse darüber: Geschossfläche weiß (Wände), Wohnungen und Kerne farbig, um die halbe Wandstärke eingerückt
-  // (weißer Strich über dem Rand der Fläche); außen die Außenwand als weißer Rand
-  const ringsD = (rs: XY[][]) => rs.map((r) => ptsD(r.map(([x, y]) => conv({ x, y })))).join('');
-  for (const pl of o.plans ?? []) {
-    const od = ringsD(pl.outline);
-    if (od) out.push(`<path d="${od}" fill="${o.ink}" stroke-width="${r1(Math.max(1.2, WALL_OUT * 2 * k))}" fill-rule="evenodd" class="cover-floor"/>`);
-    const byColor = new Map<string, string>();
-    for (const u of pl.units) byColor.set(u.color, (byColor.get(u.color) ?? '') + ringsD(u.rings));
-    const wall = r1(Math.max(0.8, WALL_IN * k));
-    for (const [c, d] of byColor) out.push(`<path d="${d}" fill="${c}" stroke="${o.ink}" stroke-width="${wall}" fill-rule="evenodd"/>`);
-    const cd = ringsD(pl.cores);
-    if (cd) out.push(`<path d="${cd}" fill="${o.coreColor ?? o.ink}" stroke="${o.ink}" stroke-width="${wall}"/>`);
   }
   out.push('</g>');
   return out.join('');

@@ -15,6 +15,7 @@
   import SegmentBar from '../components/charts/SegmentBar.svelte';
   import RankBars from '../components/charts/RankBars.svelte';
   import FloorPlanFigure from './FloorPlanFigure.svelte';
+  import DetailedPlanFigure from './DetailedPlanFigure.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../lib/workspace/report';
   import { PLAN_COLORS, SETBACK_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
@@ -210,14 +211,8 @@
     return fpBuilding.id === plan.buildingId && fl.includes(plan.floor) ? plan.floor : (fl.find((f) => f >= 1) ?? fl[0]);
   });
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
-  /** Deckblatt: Regelgeschoss (erstes Obergeschoss, sonst das unterste) jedes Gebäudes mit Wohnungsteilung */
-  const coverPlans = $derived(
-    detailed.flatMap((b) => {
-      const fl = unitFloors(b);
-      const f = extractFloor(b, fl.find((x) => x >= 1) ?? fl[0]);
-      return f ? [{ outline: f.outline, cores: f.cores, units: f.units.map((u) => ({ rings: u.rings, color: unitTypeColor(u.type, order) })) }] : [];
-    })
-  );
+  /** generierter Grundriss (Möbel, Wände, Räume) des Gebäudes, mit gespeicherten Bearbeitungen – sonst die Wohnungsteilung */
+  const fpDetailed = $derived(fpBuilding && fp?.units.length ? effectivePlans(fpBuilding).map((x) => ({ blockIndex: x.blockIndex, variant: x.variant })) : []);
   const coverSvg = $derived(
     coverPlanSVG(model, {
       w: 1400,
@@ -226,9 +221,7 @@
       ink: PAL.white,
       base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
       referencePoint: ws.referencePoint,
-      context: contextBuildings,
-      plans: coverPlans,
-      coreColor: PAL.fog50
+      context: contextBuildings
     })
   );
   const fpTypes = $derived.by(() => {
@@ -1210,7 +1203,11 @@
               {:else if pg.key === 'plans' && fpBuilding && fp}
                 <div class="p-body plans">
                   <div class="fp-frame">
-                    <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {#if fpDetailed.length}
+                      <DetailedPlanFigure building={fpBuilding} items={fpDetailed} ring={fp.outline[0]} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {:else}
+                      <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {/if}
                   </div>
                   <div class="side">
                     <div class="hero">
