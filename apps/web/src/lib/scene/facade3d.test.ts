@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from '../workspace/floorPlanDto';
-import { FACADE_LINES, FACADE_OUTLINE, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, blockFloors, cleanOutline, facesOf, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
 import { resolveDesign } from './facadeDesign';
 import type { Block } from '../types';
 
@@ -343,5 +343,17 @@ describe('Geschossstapel und einfache Volumen', () => {
     const m = buildingFacade([bl], [], meshDatas, { design, floorsOf: () => 2, parts: [{ blockIndex: 0, z0: 6, polygon: top, modified: true, floorHeights: [3] }] })!;
     expect(maxY(m[design.wall]!)).toBeCloseTo(9 + 0.4, 5);
     expect(volume(m[design.roof]!)).toBeCloseTo((240 + 200) * 0.06, 4);
+  });
+});
+
+describe('Umriss aus dem Volumen-Mesh', () => {
+  it('Eckabschnitt aus zwei Quadern (T-Stoß): L-förmiger Umriss mit sechs Flächen, gerade Außenwand als eine Fläche', () => {
+    // Demo Dresden, Haus 1, Abschnitt 0: 18,49 × 13 m und daran 13 × 4,85 m; die gemeinsame Kante ist im ersten Quader länger
+    const raw = [[15.263, -13.2, 33.753, -13.2], [33.753, -13.2, 33.753, -26.2], [33.753, -26.2, 15.263, -26.2], [15.263, -26.2, 15.263, -13.2], [20.753, -13.2, 20.753, -8.35], [20.753, -8.35, 33.753, -8.35], [33.753, -8.35, 33.753, -13.2], [33.753, -13.2, 20.753, -13.2]];
+    const edges = raw.map(([a, b, c, d]) => [{ x: a!, y: b! }, { x: c!, y: d! }] as [PtM, PtM]);
+    const faces = facesOf(cleanOutline(edges));
+    expect(faces.length).toBe(6);
+    // die Außenfläche bei x = 33,753 läuft durch (keine zwei Eckkanten an der Fuge der Quader)
+    expect(faces.some((f) => Math.abs(f.a.x - 33.753) < 1e-3 && Math.abs(f.b.x - 33.753) < 1e-3 && Math.abs(f.L - 17.85) < 1e-3)).toBe(true);
   });
 });
