@@ -18,6 +18,8 @@ export interface ProjectRow {
   creator_id: string;
   thumbnail: string | null;
   zoomed_thumbnail: string | null;
+  /** Isometrie der geplanten Gebäude (Pfad unter filesDir), vom Arbeitsbereich erzeugt */
+  iso_image?: string | null;
   image_overlays: string;
   context_buildings: string;
   context_trees: string;

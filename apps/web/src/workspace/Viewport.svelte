@@ -57,6 +57,8 @@
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
   import { formatNumber } from '../lib/util/math';
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
+  import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
+  import { queryClient, qk } from '../lib/query';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -161,6 +163,23 @@
     draw?.dispose();
     view?.dispose();
     ws.view = null;
+  });
+
+  // ---- Isometrie für die Projektübersicht: nach dem Öffnen und nach dem Speichern (gedrosselt, im Leerlauf) ----
+  const canStoreIso = () => !ws.readOnly && !ws.shareToken && !!ws.project?.userPermissions?.includes('UPDATE:PROJECT');
+  const iso = new IsoSnapshot({
+    capture: () => view?.captureIso() ?? null,
+    upload: async (image) => {
+      await projectApi.saveIsoImage(ws.projectId, image);
+      void queryClient.invalidateQueries({ queryKey: qk.projects });
+    },
+    ready: () => !!view && canStoreIso() && !projectLoad.open && ws.saveState === 'saved' && !view.walking && document.visibilityState === 'visible'
+  });
+  onDestroy(() => iso.dispose());
+  $effect(() => {
+    // gespeicherter Stand (auch direkt nach dem Laden) bzw. geänderte Objekte → Aufnahme nach der Ruhezeit
+    void ws.objects;
+    if (ws.saveState === 'saved' && !projectLoad.open && ws.project) untrack(() => canStoreIso() && iso.schedule());
   });
 
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----

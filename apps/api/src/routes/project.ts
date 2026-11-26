@@ -1,7 +1,9 @@
 import { mails, sendMail } from '../lib/mail.js';
 import { preloadProjectLayers } from '../lib/layerPreload.js';
 import { startSiteAnalysis } from '../lib/site/index.js';
+import fs from 'node:fs';
 import path from 'node:path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { computeContextBuildings, type ContextBuilding } from '../lib/contextBuilder.js';
 import { osmGapBuildings } from '../lib/osmBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
@@ -25,7 +27,7 @@ import {
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
-import { nowIso, objectId, uuid } from '../lib/ids.js';
+import { nowIso, objectId, randomToken, uuid } from '../lib/ids.js';
 import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
 import { userModeOf, WORK_MODES } from '../lib/modes.js';
 import { favouritesByProject, projectFiguresFor } from '../lib/projectFigures.js';
@@ -594,6 +596,39 @@ export function projectRouter(ctx: Ctx): Router {
     ctx.db.prepare('UPDATE projects SET image_overlays = ?, updated_at = ? WHERE id = ?').run(toJson(body.imageOverlays), nowIso(), access.project.id);
     ctx.rt.toProject(access.project.id, 'projectUpdated', { projectId: access.project.id });
     res.json(body.imageOverlays);
+  });
+
+  /* ---------------- Isometrie für die Projektübersicht ---------------- */
+
+  // Der Arbeitsbereich schickt nach dem Öffnen und nach dem Speichern (gedrosselt) eine Isometrie der geplanten Gebäude.
+  // Das Bild wird dekodiert und als JPEG neu kodiert (keine fremden Bytes ablegen), unter einem nicht erratbaren Pfad
+  // gespeichert (Abruf über /api/files ohne Anmeldung, wie die Renderings) und ersetzt das vorige. updated_at bleibt:
+  // die Isometrie ist keine Änderung am Projekt.
+  r.put('/project/:projectId/iso-image', async (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ image: z.string().min(32).max(8_000_000) }), req.body);
+    const m = /^data:image\/(png|jpeg);base64,/i.exec(body.image);
+    if (!m) throw new HttpError(400, 'Expected a PNG or JPEG data URL');
+    let jpeg: Buffer;
+    try {
+      const img = await loadImage(Buffer.from(body.image.slice(m[0].length), 'base64'));
+      if (img.width < 16 || img.height < 16 || img.width > 2400 || img.height > 2400) throw new Error('size');
+      const c = createCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      jpeg = await c.encode('jpeg', 85);
+    } catch {
+      throw new HttpError(400, 'Invalid image');
+    }
+    const id = access.project.id;
+    const rel = path.posix.join(id, 'iso', `iso-${randomToken(18)}.jpg`);
+    const abs = path.join(ctx.cfg.filesDir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, jpeg);
+    const prev = (ctx.db.prepare('SELECT iso_image FROM projects WHERE id = ?').get(id) as { iso_image: string | null } | undefined)?.iso_image;
+    ctx.db.prepare('UPDATE projects SET iso_image = ? WHERE id = ?').run(rel, id);
+    if (prev && prev !== rel) fs.rm(path.join(ctx.cfg.filesDir, prev), { force: true }, () => {});
+    res.json({ isoImage: `/api/files/${rel}` });
   });
 
   return r;

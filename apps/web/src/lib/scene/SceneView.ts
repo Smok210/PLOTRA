@@ -4296,6 +4296,101 @@ export class SceneView {
     }
   }
 
+  /**
+   * Isometrie für die Projektübersicht: eigene Parallelkamera schräg aus Südosten (Azimut 45°, Neigung 35°), gerahmt auf die
+   * geplanten Gebäude. Szene wie im Arbeitsbereich (weiße Baukörper mit Graphitkanten, Umgebung im hellen Kartenstil), aber ohne
+   * Werkzeuge, Zonen, Analysen, Auswahl und Google-3D; Hintergrund Frost. Die Arbeitskamera bleibt unberührt.
+   * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
+   */
+  captureIso(width = 1200, height = 900): string | null {
+    const box = new THREE.Box3();
+    this.objects.traverse((o) => {
+      if (o.userData.category === 'building' && (o as THREE.Mesh).isMesh && o.visible) box.expandByObject(o);
+    });
+    if (box.isEmpty()) return null;
+    // Kamera: Blickrichtung aus Südosten (+x = Osten, +z = Süden), Abstand groß genug für jedes Gelände
+    const el = (35 * Math.PI) / 180;
+    const dir = new THREE.Vector3(1, Math.tan(el) * Math.SQRT2, 1).normalize();
+    const center = box.getCenter(new THREE.Vector3());
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+    cam.position.copy(center).addScaledVector(dir, 5000);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(center);
+    cam.updateMatrixWorld();
+    // Rahmen: Ecken der Gebäudebox in Kamerakoordinaten, mit Rand und Mindestausschnitt, im Seitenverhältnis des Bildes
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const cx of [box.min.x, box.max.x])
+      for (const cy of [box.min.y, box.max.y])
+        for (const cz of [box.min.z, box.max.z]) {
+          const v = new THREE.Vector3(cx, cy, cz).applyMatrix4(cam.matrixWorldInverse);
+          x0 = Math.min(x0, v.x);
+          x1 = Math.max(x1, v.x);
+          y0 = Math.min(y0, v.y);
+          y1 = Math.max(y1, v.y);
+        }
+    const aspect = width / height;
+    let halfW = Math.max(40, ((x1 - x0) / 2) * 1.35);
+    let halfH = Math.max(30, ((y1 - y0) / 2) * 1.35);
+    if (halfW / halfH > aspect) halfH = halfW / aspect;
+    else halfW = halfH * aspect;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    cam.left = mx - halfW;
+    cam.right = mx + halfW;
+    cam.top = my + halfH;
+    cam.bottom = my - halfH;
+    cam.updateProjectionMatrix();
+
+    // Ausblenden: Werkzeuge, Zonen, Analysen, Hover; Auswahl der Gebäude auf Ruhezustand
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    for (const g of [this.overlay, this.hoverGroup, this.analysis, this.envBands, this.setbackGroup, this.parcelGroup, this.heightLabels, ...this.drapedRoots]) hide(g);
+    if (this.google) {
+      hide(this.google.root);
+      hide(this.google.fill);
+    }
+    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline']);
+    const lineRes: [LineMaterial, number, number][] = [];
+    this.scene.traverse((o) => {
+      const cat = o.userData.category as string | undefined;
+      if (cat && (hideCats.has(cat) || cat.startsWith('analysis'))) return hide(o);
+      // dicke Linien: Breite in Pixeln der Auflösung → auf das Bild beziehen (etwas kräftiger, das Bild wird verkleinert gezeigt)
+      const m = (o as THREE.Mesh).material as LineMaterial | undefined;
+      if (m && !Array.isArray(m) && m.isLineMaterial) {
+        lineRes.push([m, m.resolution.x, m.resolution.y]);
+        m.resolution.set(width / 1.5, height / 1.5);
+      }
+    });
+    const active: [THREE.Object3D, boolean, boolean][] = [];
+    for (const g of this.objectGroups.values()) {
+      if (!g.userData.isBuilding || !g.userData.lineActive) continue;
+      active.push([g, !!g.userData.lineSel, !!g.userData.lineHov]);
+      this.applyBuildingLineState(g, false, false);
+    }
+    const bg = this.scene.background;
+    this.scene.background = new THREE.Color(PAL.frost10);
+    const ratio = this.renderer.getPixelRatio();
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.renderer.render(this.scene, cam);
+      return this.renderer.domElement.toDataURL('image/jpeg', 0.88);
+    } finally {
+      this.scene.background = bg;
+      for (const [m, x, y] of lineRes) m.resolution.set(x, y);
+      for (const [g, sel, hov] of active) this.applyBuildingLineState(g, sel, hov);
+      hidden.forEach((o) => (o.visible = true));
+      this.renderer.setPixelRatio(ratio);
+      this.resize();
+      // sofort wieder die Arbeitsansicht zeichnen, damit das Canvas nie das Iso-Bild zeigt
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   cameraParams() {
     const t = this.controls.target;
     const off = this.camera.position.clone().sub(t);

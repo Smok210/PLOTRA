@@ -155,7 +155,7 @@
     if (window.innerWidth < 768) mobileNotice = true;
     else navigate('/project/new');
   }
-  // Vorschau: Server-Thumbnail, sonst Karte mit Grundstücksgrenze in Graphit (Baukörper kennt die Liste nicht)
+  // Vorschau: Isometrie der geplanten Gebäude (vom Arbeitsbereich abgelegt), sonst Server-Thumbnail, sonst Karte mit Grundstücksgrenze in Graphit (Baukörper kennt die Liste nicht)
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
   const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticPlotUrl(plotGeometry(p), p.contextBounds, 320, 200);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
@@ -253,7 +253,7 @@
               <Button href="/project/{latest._id}" size="small" iconRight="arrow-right">{t('Continue working')}</Button>
             </div>
             <a class="latest-thumb" href="/project/{latest._id}" aria-label={t('Open project {name}', { name: latest.name ?? '' })}>
-              {#if latest.thumbnail}<img src={latest.thumbnail} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} map={staticMapUrl(latest.contextBounds, 640, 400)} />{/if}
+              {#if latest.isoImage || latest.thumbnail}<img src={latest.isoImage || latest.thumbnail} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} map={staticMapUrl(latest.contextBounds, 640, 400)} />{/if}
               <span class="latest-caption mono">{[latest.city, latest.district].filter(Boolean).join(' · ')}<Icon name="arrow-up-right" size={14} /></span>
             </a>
           </section>
@@ -310,7 +310,7 @@
               <article class="card project">
                 <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: p.name ?? '' })}>
                   <div class="thumb">
-                    {#if p.thumbnail}<img src={p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} map={staticMapUrl(p.contextBounds, 560, 420)} />{/if}
+                    {#if p.isoImage || p.thumbnail}<img src={p.isoImage || p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} map={staticMapUrl(p.contextBounds, 560, 420)} />{/if}
                     {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                   </div>
                   <div class="meta">
@@ -367,7 +367,7 @@
               <tbody>
                 {#each list as p (p._id)}
                   <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
-                    <td class="t-thumb">{#if p.thumbnail}<img src={p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} />{/if}</td>
+                    <td class="t-thumb">{#if p.isoImage || p.thumbnail}<img src={p.isoImage || p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} />{/if}</td>
                     <td class="t-name">
                       <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>
                       <br /><span class="muted">{[p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>
