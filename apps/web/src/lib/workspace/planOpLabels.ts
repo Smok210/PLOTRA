@@ -89,6 +89,7 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       if (op.label !== undefined) return from && from !== op.label ? { key: 'Renamed {from} to {to}', values: { from, to: op.label } } : { key: 'Renamed room to {to}', values: { to: op.label } };
       return from ? { key: 'Changed room type of {from}', values: { from } } : { key: 'Changed room type' };
     }
+    case 'core.move': return { key: 'Moved stairwell' };
     case 'wall.move': {
       const w = wall(op.id);
       const place = w ? betweenText(w.roomLeft, w.roomRight) : null;

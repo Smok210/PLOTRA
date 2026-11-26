@@ -21,6 +21,8 @@ export type PlanOpBody =
    * gestreckt bzw. gekürzt – planWall.ts wallChain); ohne nur die Kette wie bisher
    */
   | { op: 'wall.move'; id: string; delta: number; line?: boolean }
+  /** Treppenhaus als Ganzes verschieben (Nutzer 27.11.2026): Kern der Kernwand `id` um `delta` längs ihrer Normalen (links positiv) */
+  | { op: 'core.move'; id: string; delta: number }
   /**
    * Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b). Auch ein Wandrest (derselbe Raum auf
    * beiden Seiten). `clean`: Wandreste, die danach nichts mehr trennen und nichts tragen, gleich mit entfernen (nach der letzten
