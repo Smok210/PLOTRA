@@ -38,6 +38,14 @@ describe('Deckblatt: Lageplan in Linien', () => {
     const m = /M([\d.]+) [\d.]+L([\d.]+) [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+Z" stroke-width="1.6" stroke-dasharray/.exec(svg)!;
     expect((+m[1] + +m[2]) / 2).toBeCloseTo(896, 0);
   });
+  it('Grundrisse: Wände weiß, Wohnungen und Kerne farbig', () => {
+    const plans = [{ outline: [[[-10, -5], [10, -5], [10, 5], [-10, 5]]], cores: [[[-1, -5], [1, -5], [1, 5], [-1, 5]]], units: [{ rings: [[[-10, -5], [-1, -5], [-1, 5], [-10, 5]]], color: '#B0C9EB' }] }] as never;
+    const svg = coverPlanSVG(model, { w: 1400, h: 990, ground: '#3E7C80', ink: '#FFFFFF', plans, coreColor: '#D5DEDB' });
+    expect(svg).toContain('class="cover-floor"');
+    expect(svg).toContain('fill="#B0C9EB" stroke="#FFFFFF"');
+    expect(svg).toContain('fill="#D5DEDB" stroke="#FFFFFF"');
+    expect(svg).not.toContain('NaN');
+  });
   it('ohne Grundkarte nur das Szenario', () => {
     const svg = coverPlanSVG(model, { w: 1400, h: 990, ground: '#3E7C80', ink: '#FFFFFF' });
     expect(svg).toContain('stroke-dasharray="12 5 2 5"');

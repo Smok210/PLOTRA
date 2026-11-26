@@ -180,17 +180,6 @@
     img.onerror = () => URL.revokeObjectURL(url);
     img.src = url;
   }
-  const coverSvg = $derived(
-    coverPlanSVG(model, {
-      w: 1400,
-      h: 990,
-      ground: PAL.petrol100,
-      ink: PAL.white,
-      base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
-      referencePoint: ws.referencePoint,
-      context: contextBuildings
-    })
-  );
   // Abstandsflächen (Vorlage Entwurf): Prüfung der App (ws.setbacks, mit Nachbargebäuden), Lageplan mit den Flächen
   const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
   const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
@@ -221,6 +210,27 @@
     return fpBuilding.id === plan.buildingId && fl.includes(plan.floor) ? plan.floor : (fl.find((f) => f >= 1) ?? fl[0]);
   });
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
+  /** Deckblatt: Regelgeschoss (erstes Obergeschoss, sonst das unterste) jedes Gebäudes mit Wohnungsteilung */
+  const coverPlans = $derived(
+    detailed.flatMap((b) => {
+      const fl = unitFloors(b);
+      const f = extractFloor(b, fl.find((x) => x >= 1) ?? fl[0]);
+      return f ? [{ outline: f.outline, cores: f.cores, units: f.units.map((u) => ({ rings: u.rings, color: unitTypeColor(u.type, order) })) }] : [];
+    })
+  );
+  const coverSvg = $derived(
+    coverPlanSVG(model, {
+      w: 1400,
+      h: 990,
+      ground: PAL.petrol100,
+      ink: PAL.white,
+      base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
+      referencePoint: ws.referencePoint,
+      context: contextBuildings,
+      plans: coverPlans,
+      coreColor: PAL.fog50
+    })
+  );
   const fpTypes = $derived.by(() => {
     const m = new Map<string, { n: number; nia: number }>();
     for (const u of fp?.units ?? []) {
