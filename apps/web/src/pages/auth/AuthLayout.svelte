@@ -180,8 +180,9 @@
    */
   .buehne {
     --buehne: #16191a;
-    /* Zeichen und Leitsatz in Frost 10 aus der Markenpalette (fest, nicht vom Farbmodus umgekehrt) */
-    --buehne-zeichen: #f9fbfb;
+    /* fest, nicht vom Farbmodus umgekehrt (Nutzer 26.11.): Zeichen Fog 75, Leitsatz Frost 10 */
+    --buehne-zeichen: #bfcdc9;
+    --buehne-schrift: #f9fbfb;
     background-color: var(--buehne);
     background-image: radial-gradient(75% 65% at 92% 112%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 55%, transparent) 26%, color-mix(in srgb, var(--sunrise-100) 16%, transparent) 50%, transparent 74%);
     position: relative;
@@ -248,7 +249,7 @@
   .leitsatz {
     margin: 0;
     max-width: 12em;
-    color: var(--buehne-zeichen);
+    color: var(--buehne-schrift);
     position: relative;
     z-index: 2;
     font-size: 44px;
