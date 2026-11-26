@@ -9,7 +9,7 @@ import { HOCHHAUS_RULES, type HochhausRuleDef } from '../catalog';
 import { checkHochhausCore, HH_CORE, segDist } from '@/gen/floor/hochhausCore';
 import { checkFlurBreite, checkFlurPflicht, checkFlurStich, checkFlurZiel, checkFwa50, checkFwaNaehe, checkKernanteil, checkRauchabschnitt, checkReserve, checkRw35, checkTuerWohnung, checkWeJeKern, hochhausFlur, pairStub } from './hochhausFlur';
 import type { CheckFn, RuleOutcome } from './types';
-import { fm, sortedUnits, topFFL, unitWoflv } from './util';
+import { fm, isHabitable, sortedUnits, topFFL, unitWoflv } from './util';
 
 const ROUTE_DE: Record<string, string> = { A: 'baulich, ohne Sprinkler', B: 'mit Sprinkler', C: 'zwei Treppenräume', D: 'über 60 m' };
 const TIER_DE: Record<string, string> = { bis30: 'über 22 bis 30 m', bis60: 'über 30 bis 60 m', ueber60: 'über 60 m' };
@@ -61,6 +61,7 @@ const SPECIFIC: Record<string, CheckFn> = {
       ? [fail(`Offener Gang bis ${fm(h / 1000)} Höhe: Wind und Regen am Zugang zur Treppe beachten.`)]
       : [pass('Offener Gang unter 30 m.')];
   },
+  'HH-W-C-NORD': (ri, P) => checkWegCNord(ri, P),
   'HH-W-BRANDSCHUTZBEAUFTRAGTER': (ri) => {
     const h = ri.precheck.hochhaus!;
     const frei = h.tier === 'bis30' && h.route !== 'B';
@@ -221,6 +222,36 @@ function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
 /** Weg C: zwei Hochhauskerne mit eigenem Treppenraum am Flur (K3-F + K3-T) */
 function pairOf(ri: RuleInput): boolean {
   return ri.precheck.hochhaus?.route === 'C' && hhCores(ri).length === 2;
+}
+
+/**
+ * HH-W-C-NORD (Dok. 81 §16, Entscheidung des Nutzers 25.11.2026): Weg C plant zwischen den beiden Treppenräumen einseitige
+ * Wohnungen zur Kernseite. Zeigt die Kernseite nach Norden, ist das eine bewusste Abweichung von D-04 (einseitig nur, wo es nicht
+ * nach Norden geht); die Warnung nennt die betroffenen Wohnungen. Nord = alle Fenster der Aufenthaltsräume im Nordsektor (wie UMW-B3).
+ */
+function checkWegCNord(ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOutcome[] {
+  if (!pairOf(ri)) return [];
+  const [c1, c2] = hhCores(ri).map((c) => c.placement.rect);
+  const cx = (r: { x0: number; x1: number }) => (r.x0 + r.x1) / 2;
+  const cy = (r: { y0: number; y1: number }) => (r.y0 + r.y1) / 2;
+  const alongX = Math.abs(cx(c1!) - cx(c2!)) >= Math.abs(cy(c1!) - cy(c2!));
+  const lo = alongX ? Math.min(c1!.x1, c2!.x1) : Math.min(c1!.y1, c2!.y1);
+  const hi = alongX ? Math.max(c1!.x0, c2!.x0) : Math.max(c1!.y0, c2!.y0);
+  const sector = ((P.tryGet('design.orientation')?.northSector ?? [315, 45]) as [number, number]);
+  const inN = (az: number) => { const a = ((az % 360) + 360) % 360; return sector[0] <= sector[1] ? a >= sector[0] && a <= sector[1] : a >= sector[0] || a <= sector[1]; };
+  const between = sortedUnits(ri).filter((u) => {
+    const ps = u.polygon.outer;
+    const m = ps.reduce((s, p) => s + (alongX ? p.x : p.y), 0) / Math.max(1, ps.length);
+    return m > lo && m < hi;
+  });
+  const north = between.filter((u) => {
+    const hab = new Set(u.rooms.filter((r) => isHabitable(u, r)).map((r) => r.id));
+    const ws = u.windows.filter((w) => hab.has(w.roomId) && !w.onGallery);
+    return ws.length > 0 && ws.every((w) => inN(w.azimuth));
+  });
+  if (!north.length) return [pass(between.length ? 'Die einseitigen Wohnungen zwischen den Treppenräumen zeigen nicht nach Norden.' : 'Keine Wohnungen zwischen den Treppenräumen.', { measured: 0, unit: 'count' })];
+  const types = [...new Set(north.map((u) => u.unitType.replace('Zi', ' Zi')))].join(', ');
+  return [fail(`${north.length} einseitige Wohnung${north.length > 1 ? 'en' : ''} (${types}) zwischen den Treppenräumen nur nach Norden: bewusste Abweichung von D-04 für Weg C (zwei Treppenräume statt Sprinkler). Wenn das nicht gewollt ist: Weg B (ein Sicherheitstreppenraum mit Sprinkler) wählen.`, { elementIds: north.map((u) => u.id), measured: north.length, required: 0, unit: 'count' })];
 }
 
 function hhCores(ri: RuleInput) {

@@ -26,6 +26,13 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
         for (const id of ids) expect(f.some((x: any) => x.ruleId === id), id).toBe(true);
         expect(f.find((x: any) => x.ruleId === 'HH-W-RAUCHABSCHNITT').message_de).toMatch(/Rauchschutztür zwischen den Treppenräumen/);
         expect(v.report.hard.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
+        // Dok. 81 §16: einseitige Wohnungen zwischen den Treppenräumen – Warnung, wenn sie nur nach Norden zeigen (Abweichung D-04)
+        const nord = f.filter((x: any) => x.ruleId === 'HH-W-C-NORD');
+        expect(nord.length).toBe(1);
+        // die Engine legt die Kernseite hier nach Norden: Hinweis (nicht hart; HH-Warnungen stuft das Profil als Info ein) mit den 1-Zi-Wohnungen zwischen den Kernen
+        expect(nord[0].status).toBe('fail');
+        expect(v.report.hard.some((x: any) => x.ruleId === 'HH-W-C-NORD')).toBe(false);
+        expect(nord[0].message_de).toMatch(/einseitige Wohnungen? \(1 Zi\) zwischen den Treppenräumen nur nach Norden/);
       }
     }, 900_000);
   }
