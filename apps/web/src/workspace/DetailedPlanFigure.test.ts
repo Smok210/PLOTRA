@@ -9,7 +9,8 @@ import { ZI_TO_UNIT, type FpVariant } from '../lib/workspace/floorPlanDto';
 import type { BuildingObject } from '../lib/types';
 
 const v = JSON.parse(readFileSync(new URL('../lib/workspace/__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant;
-const variant: FpVariant = { rank: 0, aborted: false, walls: [], doors: [], windows: [], cores: [], shafts: [], circulation: [], metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} }, grade: 'A', findings: [], conform: true, ...v };
+const defaults = { rank: 0, aborted: false, walls: [], doors: [], windows: [], cores: [], shafts: [], circulation: [], metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} }, grade: 'A', findings: [], conform: true };
+const variant = { ...defaults, ...v } as FpVariant;
 const building = { id: 'b', transformation: { position: { x: 0, y: 0 }, rotation: 0 } } as unknown as BuildingObject;
 
 describe('DetailedPlanFigure: Grundriss im Bericht', () => {
