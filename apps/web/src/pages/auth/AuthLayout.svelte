@@ -180,7 +180,8 @@
    */
   .buehne {
     --buehne: #16191a;
-    --buehne-zeichen: #eef1f1;
+    /* Zeichen und Leitsatz in Frost 10 aus der Markenpalette (fest, nicht vom Farbmodus umgekehrt) */
+    --buehne-zeichen: #f9fbfb;
     background-color: var(--buehne);
     background-image: radial-gradient(75% 65% at 92% 112%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 55%, transparent) 26%, color-mix(in srgb, var(--sunrise-100) 16%, transparent) 50%, transparent 74%);
     position: relative;
@@ -223,17 +224,19 @@
   .konstruktion .zeichen {
     fill: var(--buehne-zeichen);
   }
+  /* Maßstriche zart (Nutzer 26.11.: deutlich blasser und dünner) */
   .konstruktion .mass-linie {
     stroke: var(--sunrise-100);
-    stroke-width: 0.2;
-    stroke-opacity: 0.85;
+    stroke-width: 0.1;
+    stroke-opacity: 0.3;
   }
   .konstruktion .mass-linie.hilfs {
     stroke-dasharray: 1 1;
-    stroke-opacity: 0.6;
+    stroke-opacity: 0.2;
   }
   .konstruktion .mass {
     fill: var(--sunrise-100);
+    fill-opacity: 0.5;
     font: 2.4px var(--font-family-mono);
   }
   @keyframes konstruktion-in {
