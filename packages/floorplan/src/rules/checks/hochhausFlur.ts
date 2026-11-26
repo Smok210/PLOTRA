@@ -133,6 +133,11 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     const parts = c.placement.baustein.hochhaus!;
     c.hochhaus.doors.forEach((d, k) => {
       const lob = parts.lobbies[parts.doors[k]?.lobby ?? -1];
+      // K3-S (Dok. 81 §22): Treppenraumtüren unmittelbar am notwendigen Flur
+      if (d.kind === 'treppe' && parts.doors[k]?.lobby === -1) {
+        stairDoors.push(mid(d.seg));
+        return;
+      }
       if (lob?.passage && parts.doors[k]?.onGang) gangEntries.push(mid(d.seg));
       if (lob?.open) {
         if (d.kind === 'treppe') stairDoors.push(mid(d.seg));
@@ -156,7 +161,9 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
   });
   // Weg C: je Kern die Flurtür seines Treppen-Vorraums bzw. am Laubengang (Dok. 81 §18) die Treppenraumtür am offenen Gang; zwei Kerne
   // mit eigenem Treppenraum = Treppenpaar
-  const perCore = cores.map((c) => {
+  // K3-S: beide Treppenraumtüren eines Kerns bilden das Treppenpaar
+  const direct = cores.flatMap((c) => c.hochhaus.doors.filter((d, i) => d.kind === 'treppe' && c.placement.baustein.hochhaus!.doors[i]?.lobby === -1).map((d) => mid(d.seg)));
+  const perCore = direct.length === 2 ? direct : cores.map((c) => {
     const parts = c.placement.baustein.hochhaus!;
     const lobOf = (i: number) => parts.lobbies[parts.doors[i]?.lobby ?? -1];
     let k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'flur' && !!lobOf(i)?.stair && !lobOf(i)?.open);

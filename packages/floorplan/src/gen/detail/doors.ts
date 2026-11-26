@@ -520,5 +520,20 @@ function resolveSwing(
   for (const t of positions) tries.push(at(t, base.hinge, base.swingInto), at(t, flip(base.hinge), base.swingInto));
   if (otherRoom) for (const t of [c0, ...positions]) tries.push(at(t, base.hinge, otherRoom), at(t, flip(base.hinge), otherRoom));
   for (const d of tries) if (!clashes(d)) return d;
-  return { ...base, swing: 'sliding' };
+  return slidingDoor(base, wallById.get(base.wallId));
+}
+
+/**
+ * Schiebetür aus einer Tür: das Blatt läuft zu dem Wandende, an dem es in der Wand bleibt (Nutzer 26.11.2026: an der Badtür neben der
+ * Außenwand lief es sonst durch die Außenwand in den Flur). Die Zeichnung legt das geöffnete Blatt um eine Türbreite zur Seite des
+ * Anschlags (hinge 'a' → Wandende a).
+ */
+export function slidingDoor(d: Door, w: Wall | undefined): Door {
+  if (!w) return { ...d, swing: 'sliding' };
+  const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const t = len > 0 ? ((d.center.x - w.a.x) * (w.b.x - w.a.x) + (d.center.y - w.a.y) * (w.b.y - w.a.y)) / len : 0;
+  // Überstand des geparkten Blatts über das Wandende; passt keine Seite ganz, die mit dem kleineren Überstand
+  const over = (h: Door['hinge']): number => Math.max(0, h === 'a' ? 1.5 * d.clearWidth - t : t + 1.5 * d.clearWidth - len);
+  const other: Door['hinge'] = d.hinge === 'a' ? 'b' : 'a';
+  return { ...d, swing: 'sliding', hinge: over(other) + 1 < over(d.hinge) ? other : d.hinge };
 }

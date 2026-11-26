@@ -62,6 +62,10 @@ const SPECIFIC: Record<string, CheckFn> = {
       : [pass('Offener Gang unter 30 m.')];
   },
   'HH-W-C-NORD': (ri, P) => checkWegCNord(ri, P),
+  // Dok. 81 §22: das Scherentreppenhaus als zwei voneinander unabhängige Rettungswege regelt die Richtlinie nicht – Hinweis
+  'HH-W-SCHERE': (ri) => (scissorOf(ri)
+    ? [{ status: 'fail', message_de: 'Scherentreppenhaus: zwei notwendige Treppenräume in einem Schacht, getrennt durch eine feuerbeständige Wand, Zugänge an gegenüberliegenden Kernseiten. Ob sie zwei voneinander unabhängige Rettungswege bilden (Nr. 4.1.1), regelt die Hochhausrichtlinie nicht – mit Prüfingenieur bzw. Bauaufsicht klären (ggf. Abweichung). Jeder Treppenraum braucht seinen eigenen Ausgang ins Freie.' }]
+    : []),
   'HH-W-BRANDSCHUTZBEAUFTRAGTER': (ri) => {
     const h = ri.precheck.hochhaus!;
     const frei = h.tier === 'bis30' && h.route !== 'B';
@@ -116,6 +120,7 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
   'HH-TR-FENSTER': (ri) => {
     const cs = hhCores(ri);
     if (!cs.length) return null;
+    if (scissorOf(ri)) return [{ status: 'pass', message_de: 'Zwei notwendige Treppenräume ohne Fenster als Scherentreppenhaus, Türen unmittelbar am notwendigen Flur – Nr. 4.2.9 verlangt Vorräume nur vor innenliegenden Sicherheitstreppenräumen (Annahme, mit dem Prüfer zu klären); Rauchabzug an oberster Stelle.' }];
     if (pairOf(ri)) {
       // Dok. 81 §18: am Laubengang liegen beide Treppenräume am offenen Gang (Tür und Fenster ins Freie) – kein Vorraum nötig
       if (gangOf(ri)) {
@@ -127,7 +132,7 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
     }
     return [{ status: 'pass', message_de: gangOf(ri) ? 'Sicherheitstreppenraum am offenen Gang, feste Verglasung zum Gang (Nr. 4.2.7).' : 'Treppenraum ohne Fenster als Sicherheitstreppenraum mit Vorraum (Nr. 4.2.3, 4.2.8).' }];
   },
-  'HH-2RW-BAULICH': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: pairOf(ri) ? 'Zwei notwendige Treppenräume am selben Flur bilden die beiden baulichen Rettungswege (Nr. 4.1.1, 4.2.3 Satz 2).' : gangOf(ri) ? 'Ein außenliegender Sicherheitstreppenraum am offenen Gang ersetzt den zweiten Rettungsweg (Nr. 4.2.1, 4.2.7).' : 'Ein Sicherheitstreppenraum (innenliegend, mit druckbelüftetem Vorraum) ersetzt den zweiten Rettungsweg (Nr. 4.2.1).' }] : null),
+  'HH-2RW-BAULICH': (ri) => (hhCores(ri).length ? [{ status: 'pass', message_de: scissorOf(ri) ? 'Zwei notwendige Treppenräume als Scherentreppenhaus im Kern, Zugänge an gegenüberliegenden Seiten des Flurrings (Nr. 4.2.3 Satz 2); zur Unabhängigkeit siehe HH-W-SCHERE.' : pairOf(ri) ? 'Zwei notwendige Treppenräume am selben Flur bilden die beiden baulichen Rettungswege (Nr. 4.1.1, 4.2.3 Satz 2).' : gangOf(ri) ? 'Ein außenliegender Sicherheitstreppenraum am offenen Gang ersetzt den zweiten Rettungsweg (Nr. 4.2.1, 4.2.7).' : 'Ein Sicherheitstreppenraum (innenliegend, mit druckbelüftetem Vorraum) ersetzt den zweiten Rettungsweg (Nr. 4.2.1).' }] : null),
   // Weg C: jede Wohnungstür zwischen den Treppenräumen erreicht beide in entgegengesetzter Richtung; hinter ihnen nur Stichflure
   'HH-RW-UNABHAENGIG': (ri, P) => {
     const f = hochhausFlur(ri);
@@ -226,7 +231,12 @@ function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
 
 /** Weg C: zwei Hochhauskerne mit eigenem Treppenraum am Flur (K3-F + K3-T) */
 function pairOf(ri: RuleInput): boolean {
-  return ri.precheck.hochhaus?.route === 'C' && hhCores(ri).length === 2;
+  return ri.precheck.hochhaus?.route === 'C' && (hhCores(ri).length === 2 || scissorOf(ri));
+}
+
+/** Dok. 81 §22: Kern K3-S mit Scherentreppenhaus (zwei notwendige Treppenräume in einem Schacht) */
+function scissorOf(ri: RuleInput): boolean {
+  return hhCores(ri).some((c) => c.placement.baustein.hochhaus?.variant === 'K3-S');
 }
 
 /**
@@ -236,6 +246,8 @@ function pairOf(ri: RuleInput): boolean {
  */
 function checkWegCNord(ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOutcome[] {
   if (!pairOf(ri)) return [];
+  // Dok. 81 §22: beim Scherentreppenhaus liegen beide Treppenräume im selben Kern – keine Wohnungen zwischen ihnen
+  if (scissorOf(ri)) return [{ status: 'pass', message_de: 'Scherentreppenhaus im Kern: keine einseitigen Wohnungen zwischen den Treppenräumen.' }];
   const [c1, c2] = hhCores(ri).map((c) => c.placement.rect);
   const cx = (r: { x0: number; x1: number }) => (r.x0 + r.x1) / 2;
   const cy = (r: { y0: number; y1: number }) => (r.y0 + r.y1) / 2;

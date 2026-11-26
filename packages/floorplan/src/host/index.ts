@@ -259,8 +259,9 @@ const PACKAGE_VERSION = '0.1.0';
 /* 55 (Dok. 81 §17–18) = Weg C-Nordhinweis HH-W-C-NORD; Weg C am Laubengang: Kern K1-G und Treppenraum K3-GT an der Galerie
  *    (stairHH-CG), Treppenpaar am offenen Gang, Teilung hochhausRoute 'C' auch am Laubengang.
  */
-/* 56 (Dok. 81 §21) = Weg C im Punkthaus-Hochhaus: K3-F im Flurring, Treppenraum K3-T (stairHH-CP) quer im Endfeld mit Technikraum,
- *    zwei Rauchschutztüren im Ring; Flurraster mit Rand (versetzte Flurstücke); Ersatzteilung Weg B.
+/* 56 (Dok. 81 §21–22) = Weg C im Punkthaus-Hochhaus: Kern K3-S mit Scherentreppenhaus (stairHH-CS, zwei Treppenräume in einem Schacht,
+ *    Türen unmittelbar am Flurring), zwei Rauchschutztüren im Ring, zwei Ausgänge im Erdgeschoss, Hinweis HH-W-SCHERE; Flurraster mit
+ *    Rand; Ersatzteilung Weg B.
  */
 const DTO_REVISION = 56;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;

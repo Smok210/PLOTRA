@@ -101,7 +101,7 @@ const STAIR_EYE = 200;
  * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
  * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
  */
-export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe' | 'gangTreppe' | 'treppePunkt', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
+export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe' | 'gangTreppe' | 'schere', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
   const W = CORE_WALL;
   const DIST = 3000;
   /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
@@ -142,14 +142,16 @@ export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'trepp
     const passageOff = Math.abs(xs1 + W + pw / 2 - w / 2);
     return { w: w / 1000, d: up(yIn + W) / 1000, flur: GALLERY / 1000, passageOff: passageOff / 1000 };
   }
-  if (kind === 'treppePunkt') {
-    // Dok. 81 §21: K3-T im Punkthaus (Generator k3Treppe punkt) – Vorraum 2,0 m mit versetzten Türen (lichter Abstand 3 m), Block nur so
-    // tief wie der Treppenraum
-    const lp = 2000;
-    const tv = up(INS + DOOR + dx(lp) + DOOR + INS);
-    const stairX1 = W + Math.max(sl, tv + W + 1000);
-    const dCore = W + sw + W + lp + W;
-    return { w: (stairX1 + W) / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
+  if (kind === 'schere') {
+    // Dok. 81 §22: K3-S mit Scherentreppenhaus (Generator k3Schere) – einläufige Läufe über das Geschoss, Podeste an beiden Enden,
+    // Trennwand 0,20 m; Aufzugsreihe (FwA, zweiter Aufzug, zwei Schächte je 1,0 m) und Vorraum 2,0 m davor
+    const { risers } = stairRun(floorHeight);
+    const tread = run / Math.max(1, Math.ceil(risers / 2) - 1);
+    const ls = LANDING + (risers - 1) * tread + LANDING;
+    const rowMin = W + fire[0] + W + small[0] + W + 1000 + 100 + 1000 + W;
+    const w = up(Math.max(W + ls + W, rowMin));
+    const dCore = up(W + 2 * FLIGHT_WIDTH + 200 + W + Math.max(fire[1], small[1]) + W + 2000 + W);
+    return { w: w / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
   }
   if (kind === 'treppe') {
     // Dok. 78 § 4.4 K3-T, Weg C: zweiter Treppenraum ohne Aufzüge (Generator hochhausCore.ts k3Treppe) – der Treppenteil von K2-F2,

@@ -8,7 +8,7 @@ import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
 import { Z2_4ZI_TIEF_SCHMAL_A } from './vierzimmerTiefSchmal';
 import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
 import { kitchenVariants } from './kitchenVariants';
-import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
+import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_BAND_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
 import { PHASE_D_PATTERNS } from './vierzimmer';
 import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
@@ -51,6 +51,7 @@ const BASE: readonly UnitPattern[] = [
   ...LG_TIEF_PATTERNS,
   VS_2ZI_KOMPAKT_A,
   PH_3ZI_ECK_A,
+  PH_3ZI_BAND_A,
   EK_3ZI_SPALTE_A,
   EK_3ZI_MITTE_A,
   EK_3ZI_MITTE_B,

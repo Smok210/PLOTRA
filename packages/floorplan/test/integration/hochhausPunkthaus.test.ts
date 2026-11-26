@@ -16,6 +16,8 @@ const zone = (h: number) => ({
 });
 const inputs = (floors: number) => ({ slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: true, averageNumberOfFloorsMin: floors, averageNumberOfFloorsMax: floors, maxHeight: 80 });
 
+const input0Fields = (g: any): number => g.parts[0].input.anchoredDivision.fields.length;
+
 describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
   for (const floors of [10, 14]) {
     it(`${floors} Geschosse: Hochhauskern K2-F2, Wohnungen am U-Flur am Flur`, () => {
@@ -59,9 +61,9 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
     }, 900_000);
   }
 
-  // Dok. 81 §21: Weg C im Punkthaus (bis 30 m, Land kennt ihn) – K3-F im Flurring, K3-T quer im Endfeld, zwei Rauchschutztüren im Ring
+  // Dok. 81 §22: Weg C im Punkthaus (bis 30 m, Land kennt ihn) – Kern K3-S mit Scherentreppenhaus im Flurring, zwei Rauchschutztüren
   for (const [floors, state] of [[10, 'SN'], [9, 'BY']] as const) {
-    it(`Dok. 81 §21: ${floors} Geschosse ${state} mit Weg C – K3-F im Ring, Treppenraum K3-T im Endfeld, kein Sprinkler`, () => {
+    it(`Dok. 81 §22: ${floors} Geschosse ${state} mit Weg C – Scherentreppenhaus K3-S im Ring, kein Sprinkler`, () => {
       const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(floors) as never, plotraObjects: [], seed: 1, globalInputs: { blockPlanConfig: { hochhausWegC: true } } } as never);
       const blocks = blocksOfBuilding(result.plotraObjects.find((o: { type: string }) => o.type === 'building') as never);
       expect((blocks[0] as any).teilung?.hochhausRoute).toBe('C');
@@ -75,18 +77,41 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       expect(conform.length, r.rejections.slice(0, 12).map((x) => `${x.ruleId}: ${x.message_de}`).join(' ; ')).toBeGreaterThan(0);
       const v = conform[0]!;
       renderHH(`PTC-24-${floors}G-${state}`, v);
-      expect(v.floor.cores.map((c) => c.placement.baustein.kind).sort()).toEqual(['stairHH-C', 'stairHH-CP']);
+      expect(v.floor.cores.map((c) => c.placement.baustein.kind)).toEqual(['stairHH-CS']);
       expect(v.floor.cores.flatMap((c) => c.placement.baustein.hochhaus!.shaftUses)).not.toContain('sprinkler');
       expect(v.floor.cores.flatMap((c) => c.placement.baustein.hochhaus!.shaftUses)).not.toContain('druck');
-      expect(v.floor.units.length).toBe(7);
+      expect(v.floor.units.length).toBe(input0Fields(g));
       const all = [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.passed];
-      const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-W-RAUCHABSCHNITT', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN'];
+      const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-FWA-NAEHE', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-W-RAUCHABSCHNITT', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN', 'LBO-TREPPE-STEIGUNG'];
       expect(all.filter((f) => ids.includes(f.ruleId) && f.status !== 'pass').map((f) => `${f.ruleId}: ${f.message_de}`)).toEqual([]);
       for (const id of ids) expect(all.some((f) => f.ruleId === id), id).toBe(true);
       expect(all.find((f) => f.ruleId === 'HH-W-RAUCHABSCHNITT')!.message_de).toMatch(/zwei Rauchschutztüren/);
+      // Hinweis: Scherentreppenhaus als zwei unabhängige Rettungswege mit dem Prüfer klären (nie hart)
+      expect(all.find((f) => f.ruleId === 'HH-W-SCHERE')?.status).toBe('fail');
+      expect(v.report.hard.some((f) => f.ruleId === 'HH-W-SCHERE')).toBe(false);
+      // Nutzer 26.11.2026: Eckwohnungen mit großer Wohnküche über die ganze Tiefe, rechteckigem Schlafen, kurzer Diele
+      if (floors === 10) {
+        const eck = v.floor.units.filter((u) => u.unitType === '3Zi');
+        expect(eck.length).toBeGreaterThan(0);
+        for (const u of eck) {
+          expect(u.patternId).toBe('PH-3Zi-BAND-a');
+          const area = (t: string) => u.rooms.filter((x) => x.type === t).reduce((a, x) => a + x.areaNet, 0);
+          expect(area('WOHNKUECHE')).toBeGreaterThan(25);
+          expect(area('DIELE')).toBeLessThan(8);
+          expect(u.rooms.find((x) => x.type === 'SCHLAFEN')!.polygonNet.outer.length).toBe(4);
+        }
+      }
+      // Erdgeschoss: je Treppenraum ein eigener Ausgang ins Freie (Nr. 4.2.5)
+      const dto = resultToDTO(r, g.parts[0]!.frame as never, { buildingId: 'hh', blockIndex: 0, attribution: null });
+      const hhd = dto.variants[0]!.hochhaus!;
+      expect(hhd.route).toBe('C');
+      expect(hhd.core).toBe('K3-S');
+      expect(hhd.groundFloor?.stairExits).toEqual(['ausgang', 'ausgang']);
+      expect(hhd.groundFloor?.rooms.filter((x) => x.kind === 'ausgang').length).toBe(2);
+      expect(hhd.checks.find((c) => c.id === 'HH-EG-AUSGANG')?.status).toBe('pass');
     }, 900_000);
   }
-  it('Dok. 81 §21: 12 Geschosse (über 30 m) bleibt Weg B mit K2-F2', () => {
+  it('Dok. 81 §22: 12 Geschosse (über 30 m) bleibt Weg B mit K2-F2', () => {
     const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(12) as never, plotraObjects: [], seed: 1, globalInputs: { blockPlanConfig: { hochhausWegC: true } } } as never);
     const blocks = blocksOfBuilding(result.plotraObjects.find((o: { type: string }) => o.type === 'building') as never);
     expect((blocks[0] as any).teilung?.hochhausRoute).toBeUndefined();

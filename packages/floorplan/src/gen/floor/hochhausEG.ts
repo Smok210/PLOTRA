@@ -157,12 +157,12 @@ function stairExit(c: CoreLayout, outline: Polygon): { kind: StairExit; seg?: Se
 }
 
 /** Eigener Ausgang (Nr. 4.2.5): Streifen von einer Treppenraumwand gerade zur Fassade durch Flur und genau ein Wohnungsfeld */
-function exitThrough(c: CoreLayout, f: FloorLike, taken: Set<Id>): { exit: Rect; side: Side; unitId: Id; piece: Rect; parts: Rect[]; corridor: boolean } | null {
+function exitThrough(c: CoreLayout, f: FloorLike, taken: Set<Id>, sides: readonly Side[] = SIDES): { exit: Rect; side: Side; unitId: Id; piece: Rect; parts: Rect[]; corridor: boolean } | null {
   const s = c.stairRect, k = c.placement.rect;
   const xs = f.outline.outer.map((p) => p.x), ys = f.outline.outer.map((p) => p.y);
   const ob = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   const h = HH_EG.exit / 2;
-  for (const side of SIDES) {
+  for (const side of sides) {
     // nur aus der Treppenraumwand, die zugleich Kernaußenwand ist (sonst läge der Weg durch Vorraum oder Schacht)
     const wall = side === 'S' ? s.y0 - k.y0 : side === 'N' ? k.y1 - s.y1 : side === 'W' ? s.x0 - k.x0 : k.x1 - s.x1;
     if (wall > HH_EG.tol) continue;
@@ -327,7 +327,53 @@ export function hochhausGroundFloor(f: FloorLike): HochhausGroundFloor | null {
   const exits: { kind: StairExit; seg?: Segment }[] = [];
   const fields: ReturnType<typeof layoutField>[] = [];
   let missing = 0, corridorCut = false, exitLen = 0;
+  // eigener Ausgang (Nr. 4.2.5): Raum ohne Öffnungen von der Treppenraumwand zur Fassade; das Feld trägt daneben das Foyer (erster
+  // Ausgang des Kerns) bzw. Nebenräume (zweiter Ausgang beim Scherentreppenhaus)
+  const ownExit = (c: CoreLayout, x: NonNullable<ReturnType<typeof exitThrough>>, foyer: boolean): Pick | null => {
+    corridorCut ||= x.corridor;
+    exitLen = Math.max(exitLen, (x.side === 'S' || x.side === 'N' ? x.exit.y1 - x.exit.y0 : x.exit.x1 - x.exit.x0) / 1000);
+    out.rooms.push({ kind: 'ausgang', outline: [{ x: x.exit.x0, y: x.exit.y0 }, { x: x.exit.x1, y: x.exit.y0 }, { x: x.exit.x1, y: x.exit.y1 }, { x: x.exit.x0, y: x.exit.y1 }], area: area(x.exit) });
+    const fr = frameOf(x.exit, OPP[x.side], true);
+    const w = HH_EG.stairDoor, mid = fr.L / 2;
+    out.doors.push({ kind: 'treppe', seg: fr.segT(mid - w / 2, mid + w / 2, 0) }, { kind: 'treppe', seg: fr.segT(mid - w / 2, mid + w / 2, fr.D) });
+    taken.add(x.unitId);
+    if (!foyer) {
+      for (const o of x.parts) out.rooms.push({ kind: 'neben', outline: [{ x: o.x0, y: o.y0 }, { x: o.x1, y: o.y0 }, { x: o.x1, y: o.y1 }, { x: o.x0, y: o.y1 }], area: area(o) });
+      out.unitIds.push(x.unitId);
+      return null;
+    }
+    // Eingangszone im größeren Teil des Feldes neben dem Ausgang, Zugang über den Flur gegenüber der Fassade
+    const [a, b] = x.parts.length === 2 ? x.parts : [x.parts[0]!, null];
+    const big = !b || area(a!) >= area(b) ? a! : b;
+    const small = big === a ? b : a;
+    const acc = circOf(f, c).some((q) => contact(big, OPP[x.side], q) >= HH_EG.kern);
+    const horiz = x.side === 'S' || x.side === 'N';
+    const foyerLow = horiz ? big.x0 >= x.exit.x1 - 1 : big.y0 >= x.exit.y1 - 1;
+    return { unitId: x.unitId, piece: big, F: x.side, foyerLow, accessOnF: false, accessSide: acc ? OPP[x.side] : (horiz ? (foyerLow ? 'W' : 'E') : (foyerLow ? 'S' : 'N')), others: small ? [small] : [], score: 0 };
+  };
+  let stairs = 0;
   for (const c of cores) {
+    // Dok. 81 §22: Scherentreppenhaus K3-S – zwei Treppenräume, je ein eigener Ausgang von einer Stirnseite des Schachts zur Fassade
+    if (c.placement.baustein.hochhaus?.variant === 'K3-S') {
+      const st = c.stairRect;
+      const ends: Side[] = st.x1 - st.x0 >= st.y1 - st.y0 ? ['W', 'E'] : ['S', 'N'];
+      let p: Pick | null = null;
+      for (const sd of ends) {
+        stairs++;
+        const x = exitThrough(c, f, taken, [sd]);
+        exits.push({ kind: x ? 'ausgang' : 'keiner' });
+        out.stairExits.push(x ? 'ausgang' : 'keiner');
+        if (x) p = ownExit(c, x, !p) ?? p;
+      }
+      if (!p) { missing++; continue; }
+      const l = layoutField(p, f.outline);
+      fields.push(l);
+      out.unitIds.push(p.unitId);
+      out.rooms.push(...l.rooms);
+      out.doors.push(...l.doors);
+      continue;
+    }
+    stairs++;
     const ex = stairExit(c, f.outline);
     exits.push(ex);
     out.stairExits.push(ex.kind);
@@ -338,21 +384,7 @@ export function hochhausGroundFloor(f: FloorLike): HochhausGroundFloor | null {
       if (x) {
         out.stairExits[out.stairExits.length - 1] = 'ausgang';
         exits[exits.length - 1] = { kind: 'ausgang' };
-        corridorCut ||= x.corridor;
-        exitLen = Math.max(exitLen, (x.side === 'S' || x.side === 'N' ? x.exit.y1 - x.exit.y0 : x.exit.x1 - x.exit.x0) / 1000);
-        out.rooms.push({ kind: 'ausgang', outline: [{ x: x.exit.x0, y: x.exit.y0 }, { x: x.exit.x1, y: x.exit.y0 }, { x: x.exit.x1, y: x.exit.y1 }, { x: x.exit.x0, y: x.exit.y1 }], area: area(x.exit) });
-        const fr = frameOf(x.exit, OPP[x.side], true);
-        const w = HH_EG.stairDoor, mid = fr.L / 2;
-        out.doors.push({ kind: 'treppe', seg: fr.segT(mid - w / 2, mid + w / 2, 0) }, { kind: 'treppe', seg: fr.segT(mid - w / 2, mid + w / 2, fr.D) });
-        // Eingangszone im größeren Teil des Feldes neben dem Ausgang, Zugang über den Flur gegenüber der Fassade
-        const [a, b] = x.parts.length === 2 ? x.parts : [x.parts[0]!, null];
-        const big = !b || area(a!) >= area(b) ? a! : b;
-        const small = big === a ? b : a;
-        const acc = circOf(f, c).some((q) => contact(big, OPP[x.side], q) >= HH_EG.kern);
-        const horiz = x.side === 'S' || x.side === 'N';
-        const foyerLow = horiz ? big.x0 >= x.exit.x1 - 1 : big.y0 >= x.exit.y1 - 1;
-        taken.add(x.unitId);
-        p = { unitId: x.unitId, piece: big, F: x.side, foyerLow, accessOnF: false, accessSide: acc ? OPP[x.side] : (horiz ? (foyerLow ? 'W' : 'E') : (foyerLow ? 'S' : 'N')), others: small ? [small] : [], score: 0 };
+        p = ownExit(c, x, true);
       }
     }
     if (!p) { missing++; continue; }
@@ -363,7 +395,7 @@ export function hochhausGroundFloor(f: FloorLike): HochhausGroundFloor | null {
     out.rooms.push(...l.rooms);
     out.doors.push(...l.doors);
   }
-  const n = cores.length;
+  const n = stairs;
   const fass = exits.filter((e) => e.kind === 'fassade').length, gang = exits.filter((e) => e.kind === 'gang').length;
   const own = exits.filter((e) => e.kind === 'ausgang').length;
   const none = n - fass - gang - own;
@@ -373,7 +405,7 @@ export function hochhausGroundFloor(f: FloorLike): HochhausGroundFloor | null {
     message_de: none
       ? `${none} von ${n} Treppenräumen ohne unmittelbaren Ausgang ins Freie: im Erdgeschoss einen Raum ohne Öffnungen zu anderen Räumen bis zum Ausgang vorsehen, Wände wie die des Treppenraums.`
       : own
-        ? `Der Treppenraum liegt innen: im Erdgeschoss eigener Ausgang ${fm(exitLen, 2)} m lang und ${fm(HH_EG.exit / 1000 - 0.3, 2)} m breit von der Treppenraumwand zur Fassade, ohne Öffnungen zu anderen Räumen, Wände wie die des Treppenraums${corridorCut ? '; der Flur endet im Erdgeschoss beidseits am Ausgang' : ''}.`
+        ? `${own > 1 ? `${own} Treppenräume liegen innen: im Erdgeschoss je ein` : 'Der Treppenraum liegt innen: im Erdgeschoss'} eigener Ausgang ${fm(exitLen, 2)} m lang und ${fm(HH_EG.exit / 1000 - 0.3, 2)} m breit von der Treppenraumwand zur Fassade, ohne Öffnungen zu anderen Räumen, Wände wie die des Treppenraums${corridorCut ? '; der Flur endet im Erdgeschoss beidseits am Ausgang' : ''}.`
         : gang && !fass
         ? 'Der Treppenraum führt auf den offenen Gang, der im Erdgeschoss im Freien liegt: Ausgang unmittelbar ins Freie.'
         : fass && !gang
@@ -385,7 +417,7 @@ export function hochhausGroundFloor(f: FloorLike): HochhausGroundFloor | null {
     id: 'HH-EG-FW-EINGANG', title_de: 'Feuerwehreingang mit Foyer am Kern', severity: 'warning',
     status: missing ? 'fail' : 'pass',
     message_de: missing
-      ? `Für ${missing} von ${n} Hochhauskernen fand sich im Erdgeschoss kein Wohnungsfeld mit Fassade am Kern: Feuerwehreingang und Foyer von Hand planen.`
+      ? `Für ${missing} von ${cores.length} Hochhauskernen fand sich im Erdgeschoss kein Wohnungsfeld mit Fassade am Kern: Feuerwehreingang und Foyer von Hand planen.`
       : `Im Erdgeschoss weicht ${fields.length === 1 ? 'eine Wohnung' : `je Kern eine Wohnung (${fields.length})`} am Kern dem Foyer (${fm(fyArea)} m²) mit Feuerwehreingang an der Fassade und Zugang zu Treppenraum und Feuerwehraufzug.`,
     ...(fields.length ? { measured: Math.round(fyArea * 10) / 10, unit: 'm²' } : {}),
   });

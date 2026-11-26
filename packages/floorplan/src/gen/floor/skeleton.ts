@@ -1092,13 +1092,9 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
 function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   const { plate, pre, P, input, rejections } = env;
   if (input.pipeline !== 'v2' || !input.anchoredDivision?.fields.length) return [];
-  // Dok. 81 §21: Punkthaus-Hochhaus mit Weg C – zwei feste Kerne: K3-F im Flurring, K3-T ('stair') im Endfeld
-  const ptC = !!pre.hochhaus?.built && pre.hochhaus.route === 'C' && input.anchoredDivision.access === 'Flur' && plate.fixedCoresLocal.length === 2;
-  if (plate.shapeClass !== 'bar' || plate.arms.length !== 1 || plate.joints.length !== 0 || (plate.fixedCoresLocal.length !== 1 && !ptC)) return [];
+  if (plate.shapeClass !== 'bar' || plate.arms.length !== 1 || plate.joints.length !== 0 || plate.fixedCoresLocal.length !== 1) return [];
   const arm = plate.arms[0] as Arm;
-  const RT = ptC ? plate.fixedCoresLocal.find((c) => c.kind === 'stair')?.rect ?? null : null;
-  if (ptC && !RT) return [];
-  const R = ((ptC ? plate.fixedCoresLocal.find((c) => c.kind !== 'stair') : plate.fixedCoresLocal[0]) as { rect: Rect }).rect;
+  const R = (plate.fixedCoresLocal[0] as { rect: Rect }).rect;
   const A = arm.rect;
   // Kern innen: zu jeder Fassade bleibt mindestens ein Raum (sonst ist es ein Kern an der Fassade – Regelmodul des Arms)
   if (Math.min(R.x0 - A.x0, A.x1 - R.x1, R.y0 - A.y0, A.y1 - R.y1) < INNER_CORE_MIN_MARGIN_MM) return [];
@@ -1106,32 +1102,14 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   const rh = R.y1 - R.y0;
   // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
   const hhFlur = !!pre.hochhaus?.built && input.anchoredDivision?.access === 'Flur';
-  const kind: CoreKind = hhFlur ? (ptC ? 'stairHH-C' : 'stairHH-flach') : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  // Dok. 81 §22: Weg C mit einem Kern im Ring = K3-S (Scherentreppenhaus, zwei Treppenräume)
+  const scissor = !!pre.hochhaus?.built && pre.hochhaus.route === 'C' && hhFlur && plate.fixedCoresLocal.length === 1;
+  const kind: CoreKind = hhFlur ? (scissor ? 'stairHH-CS' : 'stairHH-flach') : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
   const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
   const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
   const devX = Math.max(Math.abs(cb0.d - rw), Math.abs(cb0.w - rh));
   const facing: 'x' | 'y' = devY <= devX ? 'y' : 'x';
   const dev = Math.min(devY, devX);
-  // Dok. 81 §21: K3-T quer im Endfeld – Rückseite (Treppe) zur Fassade, Flurstreifen (Podest) zum Ring
-  const tPlacements: { placement: Omit<CorePlacement, 'id'> }[] = [];
-  if (ptC && RT) {
-    const dx = (R.x0 + R.x1) / 2 - (RT.x0 + RT.x1) / 2;
-    const dy = (R.y0 + R.y1) / 2 - (RT.y0 + RT.y1) / 2;
-    const horiz = Math.abs(dx) >= Math.abs(dy);
-    const back: 'N' | 'S' | 'E' | 'W' = horiz ? (dx > 0 ? 'W' : 'E') : dy > 0 ? 'S' : 'N';
-    const tw = horiz ? RT.y1 - RT.y0 : RT.x1 - RT.x0;
-    const td = horiz ? RT.x1 - RT.x0 : RT.y1 - RT.y0;
-    // K3-T füllt das Endfeld (Breite tw): über das Mindestmaß hinaus ein Technikraum im Kern
-    const cbT0 = buildCoreBaustein('stairHH-CP', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired, tw);
-    const devT = Math.max(Math.abs(cbT0.w - tw), Math.abs(cbT0.d - td));
-    if (devT > FIXED_CORE_ADAPT_MM) {
-      rejections.push(rejection('skeleton', 'fixedInner|stairHH-CP', 'A-16', `Treppenraum K3-T ${fmtM(RT.x1 - RT.x0)} × ${fmtM(RT.y1 - RT.y0)} passt nicht zum Baustein (${fmtM(cbT0.w)} × ${fmtM(cbT0.d)}) – nicht übernommen`, { measured: toM(devT), required: toM(FIXED_CORE_ADAPT_MM) }));
-      return [];
-    }
-    const cbT: CoreBaustein = tw === cbT0.w && td === cbT0.d ? cbT0 : { ...cbT0, id: makeId('cb', 'stairHH-CP', tw, td), w: tw, d: td, landing: rect(cbT0.landing.x0, cbT0.landing.y0, tw, td) };
-    const t = coreTransform(cbT, RT, back);
-    tPlacements.push({ placement: { armId: null, baustein: cbT, transform: t, rect: applyD4Rect(t, rect(0, 0, cbT.w, cbT.d)), landing: applyD4Rect(t, cbT.landing), position: 'fixed', fixed: true } });
-  }
   if (dev > FIXED_CORE_ADAPT_MM) {
     rejections.push(rejection('skeleton', `fixedInner|${kind}`, 'A-16', `Fester Innenkern ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cb0.w)} × ${fmtM(cb0.d)}) – nicht übernommen`, { measured: toM(dev), required: toM(FIXED_CORE_ADAPT_MM) }));
     return [];
@@ -1165,8 +1143,7 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
       const draft: CornerCoreDraft = {
         placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), ...(cb.landingExt ? { landingExt: applyD4Rect(t, cb.landingExt) } : {}), position: 'fixed', fixed: true },
         units,
-        keyPart: `fixedInner:${kind}@${side}${mirrored ? '~m' : ''}${tPlacements.length ? '+K3-T' : ''}`,
-        ...(tPlacements.length ? { extra: tPlacements } : {}),
+        keyPart: `fixedInner:${kind}@${side}${mirrored ? '~m' : ''}`,
         trace: [trace('skeleton', 'CORE_POSITION', `Fester Innenkern ${kind} (${fmtM(rw)} × ${fmtM(rh)}) der Teilung unverändert übernommen, Treppe zur ${side}-Seite; ${units} Wohnungen der Teilung am Podest${cb.landingExt ? ' und Stichflur' : ''} (${typology})`, ['A-16', 'A-06'], { side })],
       };
       const sk = buildSkeleton(plate, P, [option], [], draft);
@@ -1175,18 +1152,16 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
         // Flurstreifen der Teilung (Plan → LOCAL); nur ein Skelett, dessen Kernflur (Podest) beide Streifen verbindet
         const strips = (input.anchoredDivision?.corridors ?? []).map((pg) => polygonBBox(toLocal(pg, plate.frameRotationDeg, plate.frameOrigin)));
         const land = sk.cores[0]!.landing;
-        // Weg C (Dok. 81 §21): der Flurstreifen von K3-T ist der Ringstreifen an seiner Seite
-        const ringParts = [...strips, ...tPlacements.map((x) => x.placement.landing)];
         const touches = (q: Rect) => Math.min(q.y1, land.y1) - Math.max(q.y0, land.y0) >= 1000 && (Math.abs(q.x1 - land.x0) <= 150 || Math.abs(q.x0 - land.x1) <= 150)
           || Math.min(q.x1, land.x1) - Math.max(q.x0, land.x0) >= 1000 && (Math.abs(q.y1 - land.y0) <= 150 || Math.abs(q.y0 - land.y1) <= 150);
         // Ring (Dok. 78 G3): zwei Seitenstreifen am Kernflur, ein Streifen an der Gegenseite
-        if (ringParts.length < 2 || ringParts.filter(touches).length < 2) continue;
+        if (strips.length < 2 || strips.filter(touches).length < 2) continue;
         out.push({
           ...sk,
           key: `${sk.key}|HH-Flur`,
           circulation: [...sk.circulation, ...strips.map((q, i): CirculationSpace => ({ id: makeId('circ', 'corridor', 'hh', i), kind: 'CORRIDOR', rect: q, coreId: sk.cores[0]!.id }))],
-          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', ptC
-            ? 'Punkthaus-Hochhaus mit Weg C: Kern K3-F im Flurring, sein Flurstreifen verbindet die Flurstreifen der Teilung; Treppenraum K3-T im Endfeld mit Vorraumtür zum Ring (Dok. 81 §21)'
+          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', scissor
+            ? 'Punkthaus-Hochhaus mit Weg C: Kern K3-S (Scherentreppenhaus) im Flurring, Treppenraumtüren an den Stirnseiten zu den Seitenstreifen (Dok. 81 §22)'
             : 'Punkthaus-Hochhaus: Hochhauskern K2-F2, sein Flurstreifen verbindet die beiden Flurstreifen der Teilung (U-förmiger notwendiger Flur, Dok. 78 G3)', ['A-16'], {})],
         });
         continue;
