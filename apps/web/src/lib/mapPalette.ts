@@ -115,3 +115,40 @@ export const MAP_PALETTE_CONCEPT: MapPalette = {
 /** Kartengrundlage zu Modellart und Farbmodus: „Karte“ folgt dem Farbmodus, die Modelle behalten ihre Platte */
 export const mapPaletteFor = (style: ModelStyle, dark: boolean): MapPalette =>
   style === 'white' ? MAP_PALETTE_WHITE : style === 'wood' ? MAP_PALETTE_WOOD : style === 'concept' ? MAP_PALETTE_CONCEPT : mapPalette(dark);
+
+/**
+ * Grundkarte des Standort-Plans (Variante C, Nutzer 26.11.2026): zurückgenommen und fast neutral, damit Erreichbarkeit
+ * (Petrol-Bänder), Wege und Ziele (Themenfarben) klar davor stehen. Nur der 2D-Plan; die 3D-Szene behält ihre Karte.
+ */
+export const MAP_PALETTE_SITE: MapPalette = {
+  ground: '#F6F6F4',
+  road: '#FFFFFF',
+  path: '#FFFFFF',
+  roadEdge: '#E4E4E0',
+  green: '#E4EAE5',
+  greenLight: '#ECEFEB',
+  area: '#F6F6F4',
+  rail: '#F6F6F4',
+  sand: '#F6F6F4',
+  water: '#DCE3E7',
+  waterEdge: '#B9C3C8',
+  building: '#EDEDEA',
+  buildingLine: '#DADAD5'
+};
+export const MAP_PALETTE_SITE_DARK: MapPalette = {
+  ground: '#141718',
+  road: '#202527',
+  path: '#202527',
+  roadEdge: '#262B2D',
+  green: '#1A221F',
+  greenLight: '#171D1C',
+  area: '#141718',
+  rail: '#141718',
+  sand: '#141718',
+  water: '#141E24',
+  waterEdge: '#24333C',
+  building: '#1E2325',
+  buildingLine: '#2B3134'
+};
+/** Standort-Plan zum Farbmodus */
+export const siteMapPalette = (dark: boolean): MapPalette => (dark ? MAP_PALETTE_SITE_DARK : MAP_PALETTE_SITE);

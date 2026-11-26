@@ -45,12 +45,12 @@ export const GROUP_CLASS: Record<PoiGroup, string> = {
 // 3D-Überlagerung und Bericht. Violett bleibt dem Grundstück (und den Hauptachsen) vorbehalten: Bildung ist deshalb das
 // Blaugrau der Grünblau-Familie (grey-500), klar getrennt von Tinte (Mobilität), den beiden Grüns und Flieder (Freizeit).
 export const MAP_GROUP_COLOR: Record<PoiGroup, string> = {
-  // Stufe 4 (25.11.2026, Markenpalette): fünf getrennte Stufen aus Graphite, Fog und der Blau-Familie (Mobilität), dazu je Thema ein eigenes Zeichen
-  education: 'var(--graphite-50)',
-  supply: 'var(--graphite-100)',
-  mobility: 'var(--steel)',
-  leisure: 'var(--graphite-75)',
-  green: 'var(--fog-100)'
+  // Variante C (26.11.2026): fünf kräftige Themenfarben gegen die zurückgenommene Karte, dazu je Thema ein eigenes Zeichen
+  education: 'var(--theme-edu)',
+  supply: 'var(--theme-sup)',
+  mobility: 'var(--theme-mob)',
+  leisure: 'var(--theme-lei)',
+  green: 'var(--theme-grn)'
 };
 
 /** Piktogramm (Symbol-Id in PoiSymbols) je Kategorie */

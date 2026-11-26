@@ -24,7 +24,7 @@
 </script>
 
 <script lang="ts">
-  import { mapPalette } from '../../lib/mapPalette';
+  import { siteMapPalette } from '../../lib/mapPalette';
   import { theme } from '../../lib/stores/theme.svelte';
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
   // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
@@ -314,7 +314,7 @@
   let dragDist = 0;
   let pinch: { d: number; mx: number; my: number } | null = null;
   // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
-  const mapPal = $derived(mapPalette(theme.dark && !still));
+  const mapPal = $derived(siteMapPalette(theme.dark && !still));
   const pannable = $derived(!still && view !== 'layers' && !!m);
 
   function local(e: PointerEvent | WheelEvent | MouseEvent) {
@@ -848,15 +848,18 @@
     --pin-ink: var(--white);
     /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
        A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
-    --c-edu: var(--grp-edu, var(--graphite-50)); /* fünf getrennte Graustufen (Redesign 25.11.), dazu je Thema ein eigenes Zeichen */
-    --c-sup: var(--grp-sup, var(--slate));
-    --c-mob: var(--grp-mob, var(--tinte));
-    --c-lei: var(--grp-lei, var(--fog));
-    --c-grn: var(--grp-grn, var(--ink-60));
-    /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
-    --m-green-line: var(--green-400);
+    --c-edu: var(--grp-edu, var(--theme-edu)); /* Variante C (26.11.): kräftige Themenfarben, dazu je Thema ein eigenes Zeichen */
+    --c-sup: var(--grp-sup, var(--theme-sup));
+    --c-mob: var(--grp-mob, var(--theme-mob));
+    --c-lei: var(--grp-lei, var(--theme-lei));
+    --c-grn: var(--grp-grn, var(--theme-grn));
+    /* Linien in Grün (Grünzug, Weg zum Grün) in der Themenfarbe Grün */
+    --m-green-line: var(--theme-grn);
     /* Einfassung des Wegs zum Grün */
-    --m-green-case: var(--green-500);
+    --m-green-case: var(--theme-grn);
+    /* Erreichbarkeit: Petrol-Bänder, die sich nach innen verdichten, mit durchgezogener Kante */
+    --m-reach-line: var(--reach-line);
+    --m-reach-fill: var(--reach-fill);
     /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
     --m-accent-minor: var(--v-200);
     --u-residential: var(--linie);
@@ -907,9 +910,6 @@
     --m-surface: var(--g-900);
     --pin: var(--g-text);
     --pin-ink: var(--g-900);
-    --c-mob: var(--g-text);
-    --m-green-line: var(--green-300);
-    --m-green-case: var(--green-400);
     --m-accent-minor: var(--graphite-75);
   }
   svg {
@@ -953,7 +953,7 @@
   .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: 600; font-size: 12.5px; }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
   /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
-  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; }
+  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; fill: var(--m-reach-line); }
 
   /* ---------- Pins ---------- */
   .lm :global(.g-edu) { --c: var(--c-edu); }
@@ -982,11 +982,12 @@
   .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
-  .lm :global(.iso) { fill: none; stroke: var(--steel); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
-  .lm :global(.iso-f) { fill: var(--french-gray-100); opacity: 0.18; stroke: none; }
+  .lm :global(.iso) { fill: none; stroke: var(--m-reach-line); stroke-width: 1.4; stroke-linejoin: round; }
+  /* gestapelt: jede Stufe 10 %, innen also dichter (10 / 19 / 27 %) */
+  .lm :global(.iso-f) { fill: var(--m-reach-fill); fill-opacity: 0.1; stroke: none; }
   .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
-  .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.1; stroke-dasharray: 2 4; opacity: 0.8; }
+  .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: 0.9; }
   .lm :global(.routes.has-sel .route:not(.sel)),
   .lm :global(.routes.has-sel .air:not(.sel)) { opacity: 0.22; }
   .lm :global(.routes.has-sel .route-c:not(.sel)) { opacity: 0.4; }
