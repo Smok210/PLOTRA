@@ -2691,6 +2691,18 @@ export class SceneView {
     }
     return m;
   }
+  /** Mittelpunkt eines meshData im Grundriss (Mittel der Eckpunkte) */
+  private static meshCentroid(md: MeshData): { x: number; y: number } {
+    const p = md.mesh?.positions ?? [];
+    let x = 0, y = 0, n = 0;
+    for (let i = 0; i + 2 < p.length; i += 3) {
+      x += p[i]!;
+      y += p[i + 1]!;
+      n++;
+    }
+    return n ? { x: x / n, y: y / n } : { x: 0, y: 0 };
+  }
+
   /** staircase core in the regular view: light grey (selected: lavender), pulled in front of the coplanar roof */
   private static coreMaterial(selected = false) {
     const key = selected ? 'core-sel' : 'core';
@@ -3007,19 +3019,8 @@ export class SceneView {
             });
         }
       }
-      if (colorBy === 'none') {
-        // staircase cores light grey in the regular view (user request; otherwise only a roof outline):
-        // the core top is flush with the roof, so it is drawn with a small depth offset in front of the volume
-        for (const md of d.meshDatas) {
-          if (md.properties?.type !== 'staircase') continue;
-          const g = meshDataGeometry(md);
-          if (g) {
-            const cm = addMesh(g, SceneView.coreMaterial(), 'building-core', false);
-            cm.receiveShadow = false; // no shadow acne on the offset face
-            cm.userData.blockIndex = md.properties?.blockIndex;
-          }
-        }
-      }
+      // Treppenhaus (Nutzer 26.11.2026): unterscheidet sich in Farbe und Höhe nicht mehr vom Baukörper – im Standard kein
+      // eigener grauer Kern auf dem Dach (vorher hellgrau, mit Tiefenversatz vor die Dachfläche gezogen)
       if (colorBy !== 'none') {
         // function / unit-size mode: unit volumes become visible (layers BuildingFunction / UnitType)
         for (const md of d.meshDatas) {
@@ -3061,12 +3062,30 @@ export class SceneView {
           // L-Wohnungen (mehrere Teilrechtecke) als ein Prisma: keine Fugen zwischen den Teilrechtecken
           const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);
           if (!g) continue;
-          // commercial rgb(240); cores in a very light grey (user request)
-          let color = t === 'staircase' ? STAIRCASE_COLOR : PAL.white;
-          if (colorBy === 'function' && t !== 'staircase') {
+          // Treppenhaus wie die Wohnungen des Geschosses (Nutzer 26.11.2026): bei Nutzung in der Nutzungsfarbe, sonst neutral weiß
+          let color: string = PAL.white;
+          if (colorBy === 'function') {
             const bl = d.blocks[md.properties.blockIndex ?? 0];
             color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
           } else if (colorBy === 'unit' && t === 'apartment') color = unitTypeColor(md.properties.unitTypeName, unitOrder);
+          else if (colorBy === 'unit' && t === 'staircase') {
+            // Treppenhaus in der Farbe der nächstgelegenen Wohnung (kein heller Fleck zwischen den Wohnungen). Der Kern ist ein Körper
+            // über alle Geschosse; sichtbar ist seine Oberseite → Wohnungen des obersten Geschosses im selben Abschnitt
+            const c0 = SceneView.meshCentroid(md);
+            const bi0 = md.properties?.blockIndex ?? 0;
+            let topFloor = -1;
+            for (const o2 of d.meshDatas) if (o2.properties?.type === 'apartment' && (o2.properties.blockIndex ?? 0) === bi0) topFloor = Math.max(topFloor, o2.properties.floorIndex ?? -1);
+            const sameFloor = md.properties?.floorIndex;
+            let best: { d: number; name?: string } | null = null;
+            for (const o2 of d.meshDatas) {
+              if (o2.properties?.type !== 'apartment' || (o2.properties.blockIndex ?? 0) !== bi0) continue;
+              if ((o2.properties.floorIndex ?? -1) !== (sameFloor ?? topFloor)) continue;
+              const c1 = SceneView.meshCentroid(o2);
+              const dd = (c1.x - c0.x) ** 2 + (c1.y - c0.y) ** 2;
+              if (!best || dd < best.d) best = { d: dd, name: o2.properties.unitTypeName };
+            }
+            if (best) color = unitTypeColor(best.name, unitOrder);
+          }
           addMesh(g, SceneView.lambert(color), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
         }
       }
@@ -3143,11 +3162,9 @@ export class SceneView {
       if (fan?.units.length && d.type === 'basic') {
         // Vieleck-Punkthaus (Dok. 68 §5.3): Kern durch alle Geschosse; im Farbmodus die Fächer je Wohngeschoss (bei reiner Drehung gedreht)
         const H = d.floors.reduce((s2, f) => s2 + f.height, 0);
-        const cg = extrude(fan.core, H + 0.02, 0);
-        if (cg) {
-          const cm = addMesh(cg, SceneView.coreMaterial(), 'building-core', false);
-          cm.receiveShadow = false;
-        }
+        // Kern nur in den Farbmodi als Füllung zwischen den Fächern: gleiche Höhe und Farbe wie der Baukörper (Nutzer 26.11.)
+        const cg = colorBy !== 'none' ? extrude(fan.core, H, 0) : null;
+        if (cg) addMesh(cg, SceneView.lambert(colorBy === 'function' ? fnColorOf('apartments') : PAL.white), 'building-unit', true);
         const base = footprintPolygon(b.footprint);
         let z = 0;
         d.floors.forEach((f, k) => {
