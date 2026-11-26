@@ -13,7 +13,7 @@ import {
   type Zone,
 } from '@/model';
 import { fmtM2 } from '@/core';
-import { smokeDoorAt } from '@/gen/floor/hochhausCore';
+import { ringSmokeDoors, smokeDoorAt } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
 import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
@@ -497,6 +497,8 @@ function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
     const b = horiz ? r.y1 : r.x1;
     smokeDoorPrims(c, `${sp.id}:rs`, horiz, m, a, b);
   }
+  // Dok. 81 §21: Flurring mit zwei Treppenräumen (Punkthaus Weg C) – zwei Rauchschutztüren, je Rauchabschnitt ein Treppenraum
+  ringSmokeDoors(floor.circulation, floor.cores).forEach((d, i) => smokeDoorPrims(c, `ring:rs:${i}`, d.horiz, d.m, d.horiz ? d.rect.y0 : d.rect.x0, d.horiz ? d.rect.y1 : d.rect.x1));
   for (const core of floor.cores) {
     if (!core.hochhaus) continue;
     const strips = floor.circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);

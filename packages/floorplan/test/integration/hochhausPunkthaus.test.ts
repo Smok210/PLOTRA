@@ -59,6 +59,40 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
     }, 900_000);
   }
 
+  // Dok. 81 §21: Weg C im Punkthaus (bis 30 m, Land kennt ihn) – K3-F im Flurring, K3-T quer im Endfeld, zwei Rauchschutztüren im Ring
+  for (const [floors, state] of [[10, 'SN'], [9, 'BY']] as const) {
+    it(`Dok. 81 §21: ${floors} Geschosse ${state} mit Weg C – K3-F im Ring, Treppenraum K3-T im Endfeld, kein Sprinkler`, () => {
+      const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(floors) as never, plotraObjects: [], seed: 1, globalInputs: { blockPlanConfig: { hochhausWegC: true } } } as never);
+      const blocks = blocksOfBuilding(result.plotraObjects.find((o: { type: string }) => o.type === 'building') as never);
+      expect((blocks[0] as any).teilung?.hochhausRoute).toBe('C');
+      const g = blockToGenInputs(blocks[0]!, { state: state as any, effort: 'normal' });
+      expect(g.ok).toBe(true);
+      if (!g.ok) return;
+      resetDeriveMemo();
+      const r = generate({ ...g.parts[0]!.input, pipeline: 'v2' }, { caches: newCaches() });
+      expect(r.precheck.hochhaus?.route).toBe('C');
+      const conform = r.variants.filter((v) => v.report.hard.length === 0);
+      expect(conform.length, r.rejections.slice(0, 12).map((x) => `${x.ruleId}: ${x.message_de}`).join(' ; ')).toBeGreaterThan(0);
+      const v = conform[0]!;
+      renderHH(`PTC-24-${floors}G-${state}`, v);
+      expect(v.floor.cores.map((c) => c.placement.baustein.kind).sort()).toEqual(['stairHH-C', 'stairHH-CP']);
+      expect(v.floor.cores.flatMap((c) => c.placement.baustein.hochhaus!.shaftUses)).not.toContain('sprinkler');
+      expect(v.floor.cores.flatMap((c) => c.placement.baustein.hochhaus!.shaftUses)).not.toContain('druck');
+      expect(v.floor.units.length).toBe(7);
+      const all = [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.passed];
+      const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-W-RAUCHABSCHNITT', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN'];
+      expect(all.filter((f) => ids.includes(f.ruleId) && f.status !== 'pass').map((f) => `${f.ruleId}: ${f.message_de}`)).toEqual([]);
+      for (const id of ids) expect(all.some((f) => f.ruleId === id), id).toBe(true);
+      expect(all.find((f) => f.ruleId === 'HH-W-RAUCHABSCHNITT')!.message_de).toMatch(/zwei Rauchschutztüren/);
+    }, 900_000);
+  }
+  it('Dok. 81 §21: 12 Geschosse (über 30 m) bleibt Weg B mit K2-F2', () => {
+    const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(12) as never, plotraObjects: [], seed: 1, globalInputs: { blockPlanConfig: { hochhausWegC: true } } } as never);
+    const blocks = blocksOfBuilding(result.plotraObjects.find((o: { type: string }) => o.type === 'building') as never);
+    expect((blocks[0] as any).teilung?.hochhausRoute).toBeUndefined();
+    expect((blocks[0] as any).teilung?.cores.length).toBe(1);
+  });
+
   // Dok. 81 Phase C: gezeichneter Rechteckturm (ohne „Generieren“) – ein Abschnitt, Punkthaus mit Hochhauskern, zehn Wohnungen
   it('gezeichneter Turm 32 × 22 m, 12 Geschosse: Punkthaus-Hochhaus, alle Felder planbar', () => {
     const blocks = hhBuilding(32, 22, 12, false);

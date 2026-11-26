@@ -160,7 +160,8 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
   // Weg C (Dok. 81 Phase G, §18): die Teilung der Engine reserviert zwei Treppenräume im Mittelgang bzw. an der Galerie des Laubengangs
   // (hochhausRoute 'C', zwei feste Kerne) – dann nicht Weg A, auch wenn die Galerie ihn trüge
-  const formsC = (input.anchoredDivision?.access === 'Mittelgang' || (!input.anchoredDivision?.access && galleryTagged)) && input.anchoredDivision?.hochhausRoute === 'C' && (input.fixedCores?.length ?? 0) === 2;
+  // Dok. 81 §21: auch das Punkthaus (Flurring, access 'Flur') mit K3-F im Ring und K3-T im Endfeld
+  const formsC = (input.anchoredDivision?.access === 'Mittelgang' || input.anchoredDivision?.access === 'Flur' || (!input.anchoredDivision?.access && galleryTagged)) && input.anchoredDivision?.hochhausRoute === 'C' && (input.fixedCores?.length ?? 0) === 2;
   const formsA = !formsC && (galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t))));
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA, formsC) : null;
   if (hoch) hoch.storeyHeight = input.building.storeyHeight;

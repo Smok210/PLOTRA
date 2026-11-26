@@ -10,6 +10,7 @@ import type { CoreLayout, Rect, RuleInput, Vec2 } from '@/model';
 import type { RuleOutcome } from './types';
 import { fm } from './util';
 import { smokeSections } from './law';
+import { ringSmokeDoors } from '@/gen/floor/hochhausCore';
 
 export const FLUR_CELL_MM = 250;
 
@@ -34,7 +35,9 @@ function gridOf(rects: readonly Rect[]): Grid | null {
     for (let i = 0; i < nx; i++) {
       const cx = x0 + (i + 0.5) * FLUR_CELL_MM;
       const cy = y0 + (j + 0.5) * FLUR_CELL_MM;
-      if (rects.some((r) => cx > r.x0 && cx < r.x1 && cy > r.y0 && cy < r.y1)) walk[j * nx + i] = 1;
+      // Rand eingeschlossen (Dok. 81 §21): liegt ein Flurstück um ein halbes Raster versetzt (Ring neben K3-T im Punkthaus), fiele der
+      // Mittelpunkt auf die Stoßkante zweier Stücke und die Zellreihe wäre nicht begehbar – der Flur zerfiele
+      if (rects.some((r) => cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1)) walk[j * nx + i] = 1;
     }
   }
   return { x0, y0, nx, ny, walk };
@@ -345,6 +348,47 @@ export function checkRauchabschnitt(ri: RuleInput, maxM: number): RuleOutcome[] 
   // Länge = halber Umfang der Flurflächen (Streifen: Länge + Breite), Summe über die Streifen
   const len = f.flurRects.reduce((a, r) => a + Math.max(r.x1 - r.x0, r.y1 - r.y0), 0) / 1000;
   // Weg C: Rauchschutztür im Flur zwischen den Treppenräumen (Zeichnung rauchschutzPrims) – zwei Rauchabschnitte mit je einem Treppenraum
+  // Dok. 81 §21: Flurring mit zwei Treppenräumen – zwei Rauchschutztüren; Länge je Abschnitt aus den Rasterzellen (Fläche / Flurbreite)
+  const rd = ringSmokeDoors(ri.floor.circulation, ri.floor.cores);
+  if (rd.length === 2) {
+    const g = f.grid;
+    const walk = Uint8Array.from(g.walk);
+    for (const d of rd) {
+      for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
+        const cx = g.x0 + (i + 0.5) * FLUR_CELL_MM;
+        const cy = g.y0 + (j + 0.5) * FLUR_CELL_MM;
+        const along = d.horiz ? cx : cy;
+        const across = d.horiz ? cy : cx;
+        const [a0, a1] = d.horiz ? [d.rect.y0, d.rect.y1] : [d.rect.x0, d.rect.x1];
+        if (Math.abs(along - d.m) <= FLUR_CELL_MM / 2 && across >= a0 && across <= a1) walk[j * g.nx + i] = 0;
+      }
+    }
+    const width = Math.min(...rd.map((d) => (d.horiz ? d.rect.y1 - d.rect.y0 : d.rect.x1 - d.rect.x0)));
+    const seen = new Uint8Array(walk.length);
+    const secs: number[] = [];
+    for (let k = 0; k < walk.length; k++) {
+      if (!walk[k] || seen[k]) continue;
+      let n = 0;
+      const q = [k];
+      seen[k] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h]!;
+        n++;
+        const i = c % g.nx;
+        const j = (c - i) / g.nx;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const a = i + di;
+          const b = j + dj;
+          if (a < 0 || b < 0 || a >= g.nx || b >= g.ny) continue;
+          const m = b * g.nx + a;
+          if (walk[m] && !seen[m]) { seen[m] = 1; q.push(m); }
+        }
+      }
+      secs.push((n * FLUR_CELL_MM * FLUR_CELL_MM) / width / 1000);
+    }
+    const worst = Math.max(...secs);
+    return [(secs.length === 2 && worst <= maxM ? pass : fail)(`Notwendiger Flur als Ring rund ${fm(len)} lang, zwei Rauchschutztüren: ${secs.length} Rauchabschnitte von rund ${secs.map((x) => fm(x)).join(' und ')}, je einer mit einem Treppenraum (Soll höchstens ${fm(maxM)}).`, { measured: Math.round(worst * 100) / 100, required: maxM, unit: 'm' })];
+  }
   const sec = smokeSections(ri);
   if (sec) {
     const worst = Math.max(...sec) / 1000;

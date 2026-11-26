@@ -32,6 +32,9 @@ export const HH_CORE = {
   lobbyDepthFlach: 3000,
   /** lichte Tiefe des gemeinsamen Vorraums K2-T1 (Krankentrage vor dem Fahrkorb, Annahme 2,0 m) */
   lobbyDepthTief: 2000,
+  /** Dok. 81 §21: lichte Tiefe des Vorraums von K3-T im Punkthaus (Weg C) – Treppen- und Flurtür versetzt an den Längswänden, lichter
+   *  Türabstand trotzdem 3,00 m; ohne Aufzug keine Krankentrage, Annahme 2,0 m */
+  lobbyDepthPunkt: 2000,
   /** lichte Tür: Treppenraum / Vorraum–Flur 1,20 m (Nr. 4.1.2: jeder Teil des Rettungswegs 1,20 m licht), Fahrschacht
    *  Feuerwehraufzug 1,10 m, zweiter Aufzug 0,90 m */
   door: { treppe: 1200, flur: 1200, fwa: 1100, aufzug: 900 },
@@ -378,7 +381,7 @@ export function k1Mittel(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
  * nasse Steigleitung für den Wandhydranten am Treppenraum (Nr. 6.3.2.1). Gleiche Tiefe wie K3-F, damit beide Kerne im Nordband
  * an derselben Flurkante enden. Engine-Gegenstück: coreDepth.ts hochhausCore('treppe').
  */
-export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): HochhausCoreGeometry {
+export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm, punkt = false, wMin: Mm = 0): HochhausCoreGeometry {
   const W = st.wall;
   const dist = mm(law.stairDoorDistance);
   const { len: sl, wid: sw } = hochhausStairRoom(st);
@@ -386,9 +389,10 @@ export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Ho
   const [, ad] = HH_CORE.liftInner;
   const D = HH_CORE.door;
   const ins = HH_CORE.doorInset;
-  const ld = HH_CORE.lobbyDepthFlach;
-  // Kernblock so tief wie bei K3-F (dort bestimmt der Feuerwehraufzug die Tiefe)
-  const blockD = Math.max(sw, fd, ad);
+  // Dok. 81 §21: im Punkthaus (punkt) steht K3-T quer im Endfeld neben dem Ring – Vorraum 2,0 m mit versetzten Türen, Kernblock nur so
+  // tief wie der Treppenraum; im Mittelgang so tief wie K3-F (dort bestimmt der Feuerwehraufzug die Tiefe)
+  const ld = punkt ? HH_CORE.lobbyDepthPunkt : HH_CORE.lobbyDepthFlach;
+  const blockD = punkt ? sw : Math.max(sw, fd, ad);
   const yB0 = W;
   const yL0 = W + blockD + W;
   const yL1 = yL0 + ld;
@@ -399,7 +403,10 @@ export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Ho
   const tvX0 = W;
   const tvX1 = W + tvLen;
   const stairX1 = W + Math.max(sl, tvLen + W + HH_CORE.shaftMin);
-  const w = stairX1 + W;
+  // Dok. 81 §21: füllt K3-T im Punkthaus das ganze Endfeld (wMin), nimmt ein Technikraum hinter dem Schacht den Rest (ab 1,0 m licht)
+  const w = Math.max(stairX1 + W, wMin);
+  // Technikraum über beide Reihen (hinter Treppenraum und Schacht), der Schacht bleibt so groß wie ohne Rest
+  const tech = w - W - (stairX1 + W) >= 1000 ? [rect(stairX1 + W, yB0, w - W, yL1)] : [];
   const lobbies: HochhausCoreLobby[] = [{ rect: rect(tvX0, yL0, tvX1, yL1), stair: true, fireLift: false }];
   const doors: HochhausCoreDoor[] = [
     { id: 'T', kind: 'treppe', seg: hseg(yInner, tvX0 + ins, tvX0 + ins + D.treppe), lobby: 0 },
@@ -411,7 +418,7 @@ export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Ho
     stair: rect(W, yB0, stairX1, yB0 + sw),
     landing: rect(0, dCore, w, dCore + flurDepth),
     shafts: [rect(tvX1 + W, yL0, stairX1, yL1)],
-    parts: { variant: 'K3-T', lobbies, technik: [], doors, shaftUses: ['steigleitung'] },
+    parts: { variant: 'K3-T', lobbies, technik: tech, doors, shaftUses: ['steigleitung'] },
   };
 }
 
@@ -457,6 +464,50 @@ export function smokeDoorAt(space: CirculationSpace, cores: readonly CoreLayout[
   const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
   const iv = pair.map((c) => (horiz ? [c.placement.rect.x0, c.placement.rect.x1] : [c.placement.rect.y0, c.placement.rect.y1]) as [number, number]).sort((a, b) => a[0] - b[0]);
   return Math.round((iv[0]![1] + iv[1]![0]) / 2);
+}
+
+/** Rauchschutztür quer in einem Flurstück: Stück, Lage des Stücks (waagrecht = Lauf in x) und Stelle `m` entlang des Laufs */
+export interface RingSmokeDoor {
+  rect: Rect;
+  horiz: boolean;
+  m: number;
+}
+
+/**
+ * Dok. 81 §21, Weg C im Punkthaus: Flurring mit zwei Treppenräumen (K3-F im Ring, K3-T mit seinem Flurstreifen als Ringseite). Zwei
+ * Rauchschutztüren teilen den Ring in zwei Rauchabschnitte mit je einem Treppenraum: eine im Flurstreifen von K3-T zwischen seiner
+ * Vorraumtür und dem Kernflur von K3-F, eine in der Mitte des Flurstücks, das am weitesten vom Kernflur von K3-F entfernt ist. Leer
+ * ohne diesen Ring.
+ */
+export function ringSmokeDoors(circulation: readonly CirculationSpace[], cores: readonly CoreLayout[]): RingSmokeDoor[] {
+  const hh = cores.filter((c) => !!c.hochhaus);
+  const t = hh.find((c) => c.placement.baustein.kind === 'stairHH-CP');
+  const f = hh.find((c) => c.placement.baustein.kind === 'stairHH-C');
+  if (hh.length !== 2 || !t || !f) return [];
+  const tl = circulation.find((x) => x.kind === 'LANDING' && x.coreId === t.id)?.rect;
+  const fl = circulation.find((x) => x.kind === 'LANDING' && x.coreId === f.id)?.rect;
+  const strips = circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);
+  const td = t.hochhaus!.doors.find((d) => d.kind === 'flur');
+  if (!tl || !fl || !td || !strips.length) return [];
+  const out: RingSmokeDoor[] = [];
+  // 1: im Flurstreifen von K3-T zwischen Vorraumtür und dem Ende am Kernflur von K3-F
+  const tH = tl.x1 - tl.x0 >= tl.y1 - tl.y0;
+  const dLo = Math.min(tH ? td.seg.a.x : td.seg.a.y, tH ? td.seg.b.x : td.seg.b.y);
+  const dHi = Math.max(tH ? td.seg.a.x : td.seg.a.y, tH ? td.seg.b.x : td.seg.b.y);
+  const fMid = tH ? (fl.x0 + fl.x1) / 2 : (fl.y0 + fl.y1) / 2;
+  const [lo, hi] = tH ? [tl.x0, tl.x1] : [tl.y0, tl.y1];
+  // Ende des Streifens auf der Seite des Kernflurs von K3-F; dort beginnt der Kernflur (Breite des Kernflurs abziehen)
+  const toLo = Math.abs(fMid - lo) <= Math.abs(fMid - hi);
+  const fw = tH ? fl.x1 - fl.x0 : fl.y1 - fl.y0;
+  const edge = toLo ? lo + Math.min(fw, hi - lo) : hi - Math.min(fw, hi - lo);
+  const m1 = toLo ? (edge + dLo) / 2 : (dHi + edge) / 2;
+  if (toLo ? dLo - edge >= 600 : edge - dHi >= 600) out.push({ rect: tl, horiz: tH, m: Math.round(m1) });
+  // 2: Mitte des Flurstücks, das am weitesten vom Kernflur von K3-F entfernt liegt
+  const lc = { x: (fl.x0 + fl.x1) / 2, y: (fl.y0 + fl.y1) / 2 };
+  const far = [...strips].sort((a, b) => Math.hypot((b.x0 + b.x1) / 2 - lc.x, (b.y0 + b.y1) / 2 - lc.y) - Math.hypot((a.x0 + a.x1) / 2 - lc.x, (a.y0 + a.y1) / 2 - lc.y))[0]!;
+  const fH = far.x1 - far.x0 >= far.y1 - far.y0;
+  out.push({ rect: far, horiz: fH, m: Math.round(fH ? (far.x0 + far.x1) / 2 : (far.y0 + far.y1) / 2) });
+  return out;
 }
 
 export interface HochhausCoreFinding {

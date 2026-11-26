@@ -259,7 +259,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 55 (Dok. 81 §17–18) = Weg C-Nordhinweis HH-W-C-NORD; Weg C am Laubengang: Kern K1-G und Treppenraum K3-GT an der Galerie
  *    (stairHH-CG), Treppenpaar am offenen Gang, Teilung hochhausRoute 'C' auch am Laubengang.
  */
-const DTO_REVISION = 55;
+/* 56 (Dok. 81 §21) = Weg C im Punkthaus-Hochhaus: K3-F im Flurring, Treppenraum K3-T (stairHH-CP) quer im Endfeld mit Technikraum,
+ *    zwei Rauchschutztüren im Ring; Flurraster mit Rand (versetzte Flurstücke); Ersatzteilung Weg B.
+ */
+const DTO_REVISION = 56;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

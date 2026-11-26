@@ -108,6 +108,37 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
     for (const bl of lgBlocks(44, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
   });
 
+  it('Dok. 81 §21: Punkthaus 24 × 24 m und 26 × 26 m – K3-F im Ring, K3-T im Endfeld, Ersatzteilung Weg B; breitere Türme bleiben Weg B', () => {
+    const tower = (L: number, D: number, floors: number, wegC: boolean): any => {
+      const b: any = {
+        id: 'pt', type: 'building',
+        footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: L, y: 0 }], width: D, alignment: 'center' },
+        detailing: { type: 'basic', floors: Array.from({ length: floors }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
+        transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
+        targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: {},
+      };
+      const r: any = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, ...(wegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as any);
+      expect(r.success).toBe(true);
+      return r.plotraObjects[0].detailing.blocks[0].teilung;
+    };
+    expect(hochhausCore('treppePunkt', 3).d).toBeLessThan(hochhausCore('treppe', 3).d);
+    for (const [L, D] of [[24, 24], [26, 26]] as const) {
+      const t = tower(L, D, 10, true);
+      expect(t.access).toBe('flur');
+      expect(t.hochhausRoute).toBe('C');
+      expect(t.cores.map((c: any) => c.kind).sort()).toEqual(['stair', 'stair+lift']);
+      expect(t.fields.length).toBe(7);
+      expect(t.alt?.hochhausRoute).toBeUndefined();
+      expect(t.alt?.cores.length).toBe(1);
+      expect(t.alt?.fields.length).toBe(8);
+    }
+    // ohne Schalter, über 30 m und mit breitem rechtem Endfeld: Weg B
+    expect(tower(24, 24, 10, false).hochhausRoute).toBeUndefined();
+    expect(tower(24, 24, 12, true).hochhausRoute).toBeUndefined();
+    expect(tower(32, 22, 10, true).hochhausRoute).toBeUndefined();
+    expect(TEILUNG_REVISION).toBeGreaterThanOrEqual(24);
+  });
+
   it('ohne Schalter des Landes und über 30 m: kein Weg C', () => {
     for (const bl of blocksOf(48, 16, 9, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
     for (const bl of blocksOf(56, 16, 12, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');

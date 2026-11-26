@@ -101,7 +101,7 @@ const STAIR_EYE = 200;
  * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
  * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
  */
-export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe' | 'gangTreppe', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
+export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe' | 'gangTreppe' | 'treppePunkt', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
   const W = CORE_WALL;
   const DIST = 3000;
   /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
@@ -141,6 +141,15 @@ export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'trepp
     // Mitte des Durchgangs neben der Kernmitte (für die Stichflurlänge, Engine floorplan.ts hhMgStich)
     const passageOff = Math.abs(xs1 + W + pw / 2 - w / 2);
     return { w: w / 1000, d: up(yIn + W) / 1000, flur: GALLERY / 1000, passageOff: passageOff / 1000 };
+  }
+  if (kind === 'treppePunkt') {
+    // Dok. 81 §21: K3-T im Punkthaus (Generator k3Treppe punkt) – Vorraum 2,0 m mit versetzten Türen (lichter Abstand 3 m), Block nur so
+    // tief wie der Treppenraum
+    const lp = 2000;
+    const tv = up(INS + DOOR + dx(lp) + DOOR + INS);
+    const stairX1 = W + Math.max(sl, tv + W + 1000);
+    const dCore = W + sw + W + lp + W;
+    return { w: (stairX1 + W) / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
   }
   if (kind === 'treppe') {
     // Dok. 78 § 4.4 K3-T, Weg C: zweiter Treppenraum ohne Aufzüge (Generator hochhausCore.ts k3Treppe) – der Treppenteil von K2-F2,
