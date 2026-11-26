@@ -1235,7 +1235,11 @@
                         </tfoot>
                       </table>
                     </section>
-                    <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
+                    {#if fpDetailed.length}
+                      <p class="hint small">{t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}</p>
+                    {:else}
+                      <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
+                    {/if}
                   </div>
                 </div>
               {:else if pg.key === 'location' && site}
