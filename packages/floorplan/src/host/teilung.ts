@@ -49,8 +49,9 @@ export interface Teilung {
   variantId: string;
   /** Erschließungsform; fehlt = Spänner; 'mittelgang' (Dok. 63): Giebelspänner mit Flur in der Tiefenmitte */
   access?: 'laubengang' | 'mittelgang' | 'flur';
-  /** Dok. 81 §11: Hochhaus-Mittelgang – Brandschutzweg, für den die Engine den Kern reserviert hat (A = K1-M, B = K2-F2) */
-  hochhausRoute?: 'A' | 'B';
+  /** Dok. 81 §11: Hochhaus-Mittelgang – Brandschutzweg, für den die Engine den Kern reserviert hat (A = K1-M, B = K2-F2,
+   *  C = zwei Treppenräume K3-F und K3-T) */
+  hochhausRoute?: 'A' | 'B' | 'C';
   /** Mittelgang: Flur(e) der Teilung (nur Darstellung; den Flur legt das Giebelspänner-Gerüst des Generators selbst an) */
   corridors?: TeilungGallery[];
   /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */

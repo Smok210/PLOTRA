@@ -3,7 +3,7 @@
  * createDetailedBuilding, createStreetNetwork.
  */
 import { polygonToLine } from './polygonLine.js';
-import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
+import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision } from './fan.js';
 import { decomposePolygon } from './decompose.js';
@@ -1941,7 +1941,10 @@ function solitaireZone(c: {
       properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}) },
     } as unknown as Building;
     try {
-      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, globalInputs: c.global } as RegenerateBuildingRequest);
+      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, globalInputs: c.global,
+        // Weg C (Dok. 81 Phase G): regenerateBuilding liest userProjectDefaults – nur den Schalter des Landes weitergeben (die übrigen Maße
+        // bleiben wie bisher die Voreinstellung)
+        ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
       return r.success && bs.length && bs.every((b) => b.detailing.type === 'detailed') ? bs : null;
     } catch {
@@ -2216,7 +2219,9 @@ function resegment(
     return segBlocksToSpecs([seg], floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
   }
   if (!closed && ring.length === 2 && (mittelgangFor(wOf(0), mgSides?.[0]) || (hochhaus && mgSides?.[0] !== false && mittelgangFor(wOf(0), true)))) {
-    const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables, hochhaus);
+    // Weg C nur bis 30 m (oberster Fußboden) und wo das Land ihn kennt
+    const wegC = hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9;
+    const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables, hochhaus, wegC);
     if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
     // keine Mittelgang-Teilung für diese Länge: wie ohne Mittelgang teilen (regenerateBuilding meldet es)
   }
@@ -2236,6 +2241,13 @@ export const MG_BLOCK = { min: 23, preferred: 25, max: 28 } as const;
  * Abschnitt; Stichflur vom Vorraum bis zum Flurende unter 15 m, Nr. 4.3.3)
  */
 export const MG_BLOCK_HH = { min: 26, preferred: 30, max: 34 } as const;
+/**
+ * Dok. 78 § 4.4 / Dok. 81 Phase G: Mittelgang im Hochhaus mit Weg C (MG-2, zwei Treppenräume je Abschnitt, bis 30 m, nur wo das Land ihn
+ * kennt: BlockPlanConfig.hochhausWegC). Untergrenze: zwei Giebelwohnungen im Nordband (je 8,80 m), K3-F (9,40 m), K3-T (5,50 m) und
+ * mindestens eine einseitige Wohnung zwischen den Kernen; Obergrenze: Feuerwehraufzug am Kern K3-F an einem Ende höchstens 50 m Lauflinie
+ * (Messung 25.11.2026, K3-F gespiegelt: 60 × 17 m 51,65 m, 48 × 16 m 38,65 m).
+ */
+export const MG_BLOCK_HH_C = { min: 38, preferred: 48, max: 56 } as const;
 /** zwei Mittelgang-Abschnitte nur bis zu dieser Tiefe (tiefer werden die durchgesteckten Eckwohnungen an der Haustrennwand 4–5-Zi-Felder
  *  ohne Grundriss, Messreihe 20.11.2026) */
 export const MG_TWO_MAX_W = 16;
@@ -2243,17 +2255,22 @@ export const MG_TWO_MAX_W = 16;
 export const MG_ONE_MIN_L = 24;
 
 /** Gerade Linie in gleich lange Mittelgang-Abschnitte teilen; null, wenn kein Abschnitt in MG_BLOCK passt */
-function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, hochhaus = false): SegBlock[] | null {
+function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, hochhaus = false, wegC = false): SegBlock[] | null {
+  // Weg C zuerst (lange Abschnitte mit zwei Treppenräumen, ohne Sprinkler); passt keine Zahl, die Abschnitte mit einem Kern
+  if (wegC) return segmentMittelgangBy(pts, width, cfg, gables, MG_BLOCK_HH_C) ?? segmentMittelgang(pts, width, cfg, gables, hochhaus, false);
+  return segmentMittelgangBy(pts, width, cfg, gables, hochhaus ? MG_BLOCK_HH : MG_BLOCK, hochhaus);
+}
+
+function segmentMittelgangBy(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, B: { min: number; preferred: number; max: number }, hochhaus = true): SegBlock[] | null {
   const [a, b] = pts;
   const L = dist(a, b);
-  const B = hochhaus ? MG_BLOCK_HH : MG_BLOCK;
   // Abschnittszahl mit der Länge nächst dem bevorzugten Maß (alle zulässigen Zahlen geprüft)
   let cnt: number | undefined;
   for (let c = Math.max(1, Math.ceil(L / B.max - 1e-9)); c <= Math.floor(L / B.min + 1e-9); c++)
     if (cnt === undefined || Math.abs(L / c - B.preferred) < Math.abs(L / cnt - B.preferred)) cnt = c;
   // höchstens zwei Abschnitte: jeder hat dann einen Giebel; Mittelstücke ohne Giebel trägt der Giebelspänner des Generators nicht
   // verlässlich (Messreihe 20.11.2026) – längere Gebäude teilen wie ohne Mittelgang (resegment)
-  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6 && !hochhaus) || (cnt === 1 && L < (hochhaus ? MG_BLOCK_HH.min : MG_ONE_MIN_L) - 1e-6)) return null;
+  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6 && !hochhaus) || (cnt === 1 && L < (hochhaus ? B.min : MG_ONE_MIN_L) - 1e-6)) return null;
   const out: SegBlock[] = [];
   for (let i = 0; i < cnt; i++) {
     const p0 = add(a, mul(sub(b, a), i / cnt));
@@ -2610,6 +2627,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && jt?.start === undefined && (p0?.isStartGable ?? true), end: !closed && jt?.end === undefined && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
+      // Höhen für die Einstufung als Hochhaus und die 30-m-Grenze des Wegs C (vorher die Voreinstellung 3,5/3 m)
+      ...({ firstFloorHeight: heights.first, floorHeight: heights.floor } as Partial<BlockSpec>),
     }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };

@@ -63,6 +63,13 @@
     const h = tierHint(tier, law);
     return t(h.text, h.params);
   });
+  /** Weg C (Dok. 81 Phase G): das Land kennt zwei Treppenräume bis 30 m und der Abschnitt liegt darunter */
+  const highRiseWegC = $derived.by(() => {
+    if (!highRise) return false;
+    const ov = detailedPlans.overrides.state;
+    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null));
+    return highRiseTier(highRise.level, law) === 'twoStairs';
+  });
   const floorHeight = $derived(
     sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3) : 3
   );
@@ -529,7 +536,7 @@
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
   {#if highRise}
-    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseWegC}{' '}{t('Up to 30 m, central corridors 38–56 m long get two stairwells without sprinkler instead (state high-rise guideline).')}{/if}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
   {/if}
 
   {#if lineLength !== null}

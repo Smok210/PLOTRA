@@ -88,6 +88,8 @@ export const ECK_STICH = 1.625;
 
 /** Hochhausgrenze: Fußboden eines Geschosses mit Aufenthaltsräumen über 22 m (Generator law.hochhausAbove, § 2 Abs. 4 Nr. 1 MBO) */
 export const HOCHHAUS_ABOVE_M = 22;
+/** Weg C (zwei notwendige Treppenräume) nur bis zu dieser Fußbodenhöhe des obersten Geschosses (Nr. 4.2.3 Satz 2, Stufe bis 30 m) */
+export const HOCHHAUS_C_MAX_M = 30;
 
 /** Treppenauge (Generator design.core.stairEye) */
 const STAIR_EYE = 200;
@@ -99,7 +101,7 @@ const STAIR_EYE = 200;
  * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
  * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
  */
-export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
+export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
   const W = CORE_WALL;
   const DIST = 3000;
   /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
@@ -132,6 +134,14 @@ export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel', floorHe
     // Mitte des Durchgangs neben der Kernmitte (für die Stichflurlänge, Engine floorplan.ts hhMgStich)
     const passageOff = Math.abs(xs1 + W + pw / 2 - w / 2);
     return { w: w / 1000, d: up(yIn + W) / 1000, flur: GALLERY / 1000, passageOff: passageOff / 1000 };
+  }
+  if (kind === 'treppe') {
+    // Dok. 78 § 4.4 K3-T, Weg C: zweiter Treppenraum ohne Aufzüge (Generator hochhausCore.ts k3Treppe) – der Treppenteil von K2-F2,
+    // gleich tief (der Kern mit Aufzugsgruppe K3-F ist 'flach')
+    const tv = up(INS + DOOR + dx(3000) + DOOR + INS);
+    const stairX1 = W + Math.max(sl, tv + W + 1000);
+    const dCore = W + Math.max(sw, fire[1], small[1]) + W + 3000 + W;
+    return { w: (stairX1 + W) / 1000, d: (dCore + flur) / 1000, flur: flur / 1000 };
   }
   if (kind === 'flach') {
     // Vorräume 3,00 m licht tief: der lichte Abstand der Türzargen an gegenüberliegenden Wänden ist die Vorraumtiefe

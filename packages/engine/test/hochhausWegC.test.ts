@@ -1,0 +1,60 @@
+/**
+ * Dok. 81 Phase G, Weg C: Hochhaus-Mittelgang bis 30 m in Ländern mit zwei notwendigen Treppenräumen (BlockPlanConfig.hochhausWegC) –
+ * lange Abschnitte (38–56 m, MG_BLOCK_HH_C) mit zwei Kernen im Nordband: K3-F mit Aufzugsgruppe ('stair+lift') und K3-T ('stair'),
+ * dazwischen einseitige Wohnungen zur Kernseite. Ohne den Schalter oder über 30 m bleibt es bei den Abschnitten mit einem Kern.
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_UNIT_DISTRIBUTION, hochhausCore, regenerateBuilding, TEILUNG_REVISION } from '../src/index.js';
+
+function blocksOf(len: number, depth: number, floors: number, wegC: boolean): any[] {
+  const b: any = {
+    id: 'hh', type: 'building',
+    footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: depth, alignment: 'center', mittelgang: [true] },
+    detailing: { type: 'basic', floors: Array.from({ length: floors }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
+    transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
+    targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: {},
+  };
+  const r: any = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, ...(wegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as any);
+  expect(r.success).toBe(true);
+  return r.plotraObjects[0].detailing.blocks;
+}
+const span = (pts: { x: number }[]) => Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+
+describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
+  it('Kerne K3-F und K3-T: Maße wie im Generator (coreParity), gleich tief', () => {
+    const f = hochhausCore('flach', 3);
+    const t = hochhausCore('treppe', 3);
+    expect(f.w).toBeCloseTo(9.4, 6);
+    expect(t.w).toBeCloseTo(5.5, 6);
+    expect(t.d).toBeCloseTo(f.d, 6);
+    expect(TEILUNG_REVISION).toBeGreaterThanOrEqual(21);
+  });
+
+  for (const [len, floors, sections] of [[40, 9, 1], [48, 9, 1], [56, 9, 1], [90, 9, 2], [50, 11, 1]] as const) {
+    it(`${len} m, ${floors} Geschosse: ${sections} Abschnitt(e) mit Weg C, zwei Kerne, einseitige Wohnungen dazwischen`, () => {
+      const blocks = blocksOf(len, 16, floors, true);
+      expect(blocks.length).toBe(sections);
+      for (const bl of blocks) {
+        const t = bl.teilung;
+        expect(t.access).toBe('mittelgang');
+        expect(t.hochhausRoute).toBe('C');
+        expect(t.cores.map((c: any) => c.kind).sort()).toEqual(['stair', 'stair+lift']);
+        const lift = t.cores.find((c: any) => c.kind === 'stair+lift');
+        const stair = t.cores.find((c: any) => c.kind === 'stair');
+        expect(span(lift.rect)).toBeCloseTo(9.4, 1);
+        expect(span(stair.rect)).toBeCloseTo(5.5, 1);
+        // einseitige Wohnungen im Nordband zwischen den Kernen: Felder, die zwischen den Kernen liegen und deren Tiefe teilen
+        const xs = [lift, stair].map((c: any) => [Math.min(...c.rect.map((p: any) => p.x)), Math.max(...c.rect.map((p: any) => p.x))]).sort((a, b) => a[0] - b[0]);
+        const yCore = [Math.min(...lift.rect.map((p: any) => p.y)), Math.max(...lift.rect.map((p: any) => p.y))];
+        const north = t.fields.filter((f: any) => f.rects.length === 1 && f.rects[0].every((p: any) => p.x >= xs[0][1] - 0.01 && p.x <= xs[1][0] + 0.01 && p.y >= yCore[0] - 0.01 && p.y <= yCore[1] + 0.3));
+        expect(north.length).toBeGreaterThanOrEqual(1);
+      }
+    });
+  }
+
+  it('ohne Schalter des Landes, über 30 m und bei 60 m (Feuerwehraufzug über 50 m): kein Weg C', () => {
+    for (const bl of blocksOf(60, 17, 9, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+    for (const bl of blocksOf(48, 16, 9, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+    for (const bl of blocksOf(56, 16, 12, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+  });
+});

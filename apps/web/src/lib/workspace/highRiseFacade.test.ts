@@ -39,12 +39,15 @@ describe('Hochhaus-Fassade (Dok. 81 Phase E)', () => {
     expect(suggestStyles(facts).some((s) => TIMBER_STYLES.has(s.id))).toBe(true);
     expect(suggestStyles(facts, true).some((s) => TIMBER_STYLES.has(s.id))).toBe(false);
     expect(timberWallsOf({ wall: 'plaster_white', scopes: { top: { wall: 'timber', groups: {} } } })).toEqual(['timber']);
-    const s: HighRisePlanSummary = { tier: 'bis30', route: 'A', core: 'stairHH-A', rows: [{ id: 'HH-ZELLE-BRUESTUNG', label: 'x', ref: '8.1', status: 'open', message: 'in der Fassade festlegen' }], assumptions: [], perFloor: null, ground: null };
+    const s: HighRisePlanSummary = { tier: 'bis30', route: 'A', core: 'stairHH-A', rows: [{ id: 'HH-ZELLE-BRUESTUNG', label: 'x', ref: '8.1', status: 'open', message: 'in der Fassade festlegen' }], assumptions: [], perFloor: null, ground: null, roof: null };
     const out = withFacadeRows(s, [{ timber: ['timber'], parapet: { pairs: 4, short: 1, min: 0.7, minAny: 0.7, bySlab: 0 } }]);
     expect(out.rows.map((r) => [r.id, r.status])).toEqual([['HH-ZELLE-BRUESTUNG', 'fail'], ['HH-FASSADE-NB', 'fail']]);
     // Weg B: Brüstung bleibt die Zeile des Generators
     const b = withFacadeRows({ ...s, route: 'B' }, [{ timber: [], parapet: { pairs: 4, short: 1, min: 0.7, minAny: 0.7, bySlab: 0 } }]);
     expect(b.rows.find((r) => r.id === 'HH-ZELLE-BRUESTUNG')?.status).toBe('open');
     expect(b.rows.find((r) => r.id === 'HH-FASSADE-NB')?.status).toBe('pass');
+    // Weg C (Dok. 81 Phase G): ebenfalls Brandzellen ohne Sprinkler – die Brüstung wird an der Fassade gemessen
+    const c = withFacadeRows({ ...s, route: 'C' }, [{ timber: [], parapet: { pairs: 4, short: 1, min: 0.7, minAny: 0.7, bySlab: 0 } }]);
+    expect(c.rows.find((r) => r.id === 'HH-ZELLE-BRUESTUNG')?.status).toBe('fail');
   });
 });

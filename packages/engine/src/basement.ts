@@ -263,35 +263,38 @@ export const HIGH_RISE_ROOM_LABEL: Readonly<Record<HighRiseRoomKind, string>> = 
 
 export interface HighRiseBasement {
   /** Brandschutzweg: A ohne Sprinkler (Kern K1 am offenen Gang), B mit Sprinkler */
-  route: 'A' | 'B';
+  route: 'A' | 'B' | 'C';
   /** Technikräume des Hochhauses: Soll und ob er im 1. UG liegt */
   rooms: { kind: Exclude<HighRiseRoomKind, 'airlock'>; area: number; placed: boolean }[];
   /** Sicherheitsschleusen zur Tiefgarage (je Hochhauskern) */
   airlocks: { needed: number; placed: number };
-  /** Weg A: der außenliegende Sicherheitstreppenraum darf nicht ins UG führen – eigene Kellertreppe nötig (Nr. 4.2.4) */
+  /** Weg A und C: der Sicherheitstreppenraum am offenen Gang bzw. die beiden notwendigen Treppenräume dürfen nicht ins UG führen – eigene
+   *  Kellertreppe nötig (Nr. 4.2.4) */
   separateStair: boolean;
 }
 
 /**
  * Hochhaus und Brandschutzweg eines Gebäudes aus seinen Abschnitten (wie der Grundrissgenerator: Laubengang und Mittelgang mit
- * Kern K1-M = Weg A, sonst B); null unter der Hochhausgrenze.
+ * Kern K1-M = Weg A, Mittelgang mit Treppenpaar = Weg C, sonst B); null unter der Hochhausgrenze. Gemischt ohne Sprinkler (A und C):
+ * C, sobald ein Abschnitt zwei Treppenräume hat.
  */
-export function highRiseOf(b: { detailing: { type: string; blocks?: readonly Block[] } }): { route: 'A' | 'B' } | null {
+export function highRiseOf(b: { detailing: { type: string; blocks?: readonly Block[] } }): { route: 'A' | 'B' | 'C' } | null {
   if (b.detailing.type !== 'detailed') return null;
   const hh = (b.detailing.blocks ?? []).filter((bl) => bl.numberOfFloors > 1 && bl.firstFloorHeight + (bl.numberOfFloors - 2) * bl.floorHeight > HOCHHAUS_ABOVE_M + 1e-9);
   if (!hh.length) return null;
-  const a = hh.every((bl) => bl.teilung?.access === 'laubengang' || (bl.teilung?.access === 'mittelgang' && bl.teilung.hochhausRoute === 'A'));
-  return { route: a ? 'A' : 'B' };
+  const isC = (bl: Block): boolean => bl.teilung?.access === 'mittelgang' && bl.teilung.hochhausRoute === 'C';
+  const noSprinkler = hh.every((bl) => bl.teilung?.access === 'laubengang' || (bl.teilung?.access === 'mittelgang' && bl.teilung.hochhausRoute === 'A') || isC(bl));
+  return { route: !noSprinkler ? 'B' : hh.some(isC) ? 'C' : 'A' };
 }
 
-const hhKinds = (route: 'A' | 'B'): Exclude<HighRiseRoomKind, 'airlock'>[] => (route === 'B' ? ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'] : ['fireWater', 'emergencyPower']);
+const hhKinds = (route: 'A' | 'B' | 'C'): Exclude<HighRiseRoomKind, 'airlock'>[] => (route === 'B' ? ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'] : ['fireWater', 'emergencyPower']);
 
-function highRiseSummary(route: 'A' | 'B', rooms: readonly BasementRoom[], cores: number): HighRiseBasement {
+function highRiseSummary(route: 'A' | 'B' | 'C', rooms: readonly BasementRoom[], cores: number): HighRiseBasement {
   return {
     route,
     rooms: hhKinds(route).map((kind) => ({ kind, area: HIGH_RISE_ROOM_M2[kind], placed: rooms.some((r) => r.kind === kind) })),
     airlocks: { needed: cores, placed: Math.min(cores, rooms.filter((r) => r.kind === 'airlock').length) },
-    separateStair: route === 'A',
+    separateStair: route !== 'B',
   };
 }
 export interface BasementRoom {
@@ -497,7 +500,7 @@ function corridors(f: CoreFrame): BasementRoom[] {
  * zuletzt der Fahrradraum (kann auch ebenerdig liegen).
  * @param blocked Flächen, die frei bleiben (Kerne, Kerne anderer Gebäude, Rampe mit ihren Zonen)
  */
-export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units, highRise: { route: 'A' | 'B' } | null = null): CellarZone {
+export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units, highRise: { route: 'A' | 'B' | 'C' } | null = null): CellarZone {
   const frames = cores.map((c) => coreFrame(c, outline)).filter((f): f is CoreFrame => !!f);
   const rooms: BasementRoom[] = [];
   const needed = cellarUnits;
@@ -732,7 +735,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
-  const houses: { id: string; units: number; cellars: number; cores: P[]; hr: { route: 'A' | 'B' } | null }[] = [];
+  const houses: { id: string; units: number; cellars: number; cores: P[]; hr: { route: 'A' | 'B' | 'C' } | null }[] = [];
   for (const b of objects as Building[]) {
     if (b.type !== 'building' || b.detailing.type !== 'detailed' || houses.some((h) => h.id === b.id)) continue; // der Generator reicht Gebäude doppelt herein
     const base = basementBase(meshesOf(b));

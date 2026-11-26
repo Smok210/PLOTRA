@@ -11,7 +11,7 @@ import { rect, run } from './helpers.js';
 const garageOf = (objs: PlotraObject[]) => objs.find((o): o is Parking => o.type === 'parking' && !!(o as Parking).properties.garage)!;
 
 /** dieselbe Szene, die Gebäude auf `floors` Geschosse gesetzt, Teilung mit Zugang/Weg */
-function tall(objs: PlotraObject[], floors: number, access?: 'laubengang' | 'mittelgang', route?: 'A' | 'B'): PlotraObject[] {
+function tall(objs: PlotraObject[], floors: number, access?: 'laubengang' | 'mittelgang', route?: 'A' | 'B' | 'C'): PlotraObject[] {
   return objs.map((o) => {
     if (o.type !== 'building' || o.detailing.type !== 'detailed') return o;
     const blocks = o.detailing.blocks.map((bl) => ({ ...bl, numberOfFloors: floors, firstFloorHeight: 3, floorHeight: 3, teilung: bl.teilung ? { ...bl.teilung, ...(access ? { access } : {}), ...(route ? { hochhausRoute: route } : {}) } : bl.teilung }));
@@ -65,6 +65,16 @@ describe('Dok. 81 Phase F: Hochhaus im Untergeschoss', () => {
     const b = objs.find((o): o is Building => o.type === 'building')!;
     const hr = buildingBasement(b, objs)!.zone.highRise!;
     expect(hr.route).toBe('A');
+    expect(hr.rooms.map((x) => x.kind).sort()).toEqual(['emergencyPower', 'fireWater']);
+    expect(hr.separateStair).toBe(true);
+  });
+
+  it('Weg C (Mittelgang mit zwei Treppenräumen, Dok. 81 Phase G): ohne Sprinkler und Druckbelüftung, Kellertreppe getrennt', () => {
+    const objs = tall(base, 9, 'mittelgang', 'C');
+    const b = objs.find((o): o is Building => o.type === 'building')!;
+    expect(highRiseOf(b)).toEqual({ route: 'C' });
+    const hr = buildingBasement(b, objs)!.zone.highRise!;
+    expect(hr.route).toBe('C');
     expect(hr.rooms.map((x) => x.kind).sort()).toEqual(['emergencyPower', 'fireWater']);
     expect(hr.separateStair).toBe(true);
   });

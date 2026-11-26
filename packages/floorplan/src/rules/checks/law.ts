@@ -6,6 +6,7 @@ import { barrierFreeCount, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisL
 import { pointInPolygon } from '@/geom';
 import type { CirculationSpace, CoreLayout, ProfileView, RuleInput } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
+import { smokeDoorAt } from '@/gen/floor/hochhausCore';
 import {
   CIRCULATION, KITCHEN, SLEEPING, fm, fm2, gkApplies, gkNumber, gkOf, isHabitable, liftPresent,
   r4, rectGap, roomHasType, roomTypes, sortedRooms, sortedUnits, storeyFFL, toMeter, topFFL,
@@ -541,6 +542,19 @@ export function linearDeadEnd(space: CirculationSpace, cores: CoreLayout[]): { l
   return { length: hi - lo, deadEnd: Math.max(0, minLo - lo, hi - maxHi) };
 }
 
+/** Weg C: Längen der beiden Rauchabschnitte des Mittelgangs (mm), getrennt durch die Rauchschutztür; null ohne Treppenpaar */
+export function smokeSections(ri: RuleInput): [number, number] | null {
+  const sp = ri.floor.circulation.filter((x) => x.kind === 'CORRIDOR').sort((a, b) => (b.rect.x1 - b.rect.x0 + b.rect.y1 - b.rect.y0) - (a.rect.x1 - a.rect.x0 + a.rect.y1 - a.rect.y0))[0];
+  if (!sp) return null;
+  const door = smokeDoorAt(sp, ri.floor.cores);
+  if (door === null) return null;
+  const r = sp.rect;
+  const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+  const lo = horiz ? r.x0 : r.y0;
+  const hi = horiz ? r.x1 : r.y1;
+  return [door - lo, hi - door];
+}
+
 const notwFlur: CheckFn = (ri, P) => {
   const c = P.get('law.corridor');
   const corridors = ri.floor.circulation.filter((x) => x.kind === 'CORRIDOR').sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -553,13 +567,18 @@ const notwFlur: CheckFn = (ri, P) => {
     const safety = attachedCores(sp, stairCores(ri)).some(isSafetyStairwell);
     const probs: string[] = [];
     if (safety && deadEnd > mm(c.deadEndToSafetyStairMax)) probs.push(`Stichflur zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} > ${fm(c.deadEndToSafetyStairMax)}`);
-    if (length > mm(c.smokeCompartmentMax)) probs.push(`Rauchabschnitt ${fm(length / 1000)} > ${fm(c.smokeCompartmentMax)} (Rauchschutztür erforderlich)`);
+    // Weg C: die Rauchschutztür zwischen den Treppenräumen teilt den Flur
+    const door = smokeDoorAt(sp, ri.floor.cores);
+    const r = sp.rect;
+    const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+    const section = door === null ? length : Math.max(door - (horiz ? r.x0 : r.y0), (horiz ? r.x1 : r.y1) - door);
+    if (section > mm(c.smokeCompartmentMax)) probs.push(`Rauchabschnitt ${fm(section / 1000)} > ${fm(c.smokeCompartmentMax)} (Rauchschutztür erforderlich)`);
     const stich = safety
       ? `Stich zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} ≤ ${fm(c.deadEndToSafetyStairMax)}`
       : `Stich ${fm(deadEnd / 1000)} – die 15-m-Grenze gilt nur für Flure zu einem Sicherheitstreppenraum (${ref}), maßgebend ist die Rettungsweglänge`;
     return probs.length
       ? fail(`Flur ${sp.id}: ${probs.join('; ')}.`, { elementIds: [sp.id], measured: toMeter(safety ? deadEnd : length), required: safety ? c.deadEndToSafetyStairMax : c.smokeCompartmentMax, unit: 'm', idSuffix: sp.id })
-      : pass(`Flur ${sp.id}: ${stich}; Länge ${fm(length / 1000)} ≤ ${fm(c.smokeCompartmentMax)}.`, { elementIds: [sp.id], measured: toMeter(deadEnd), unit: 'm', idSuffix: sp.id });
+      : pass(`Flur ${sp.id}: ${stich}; ${door === null ? 'Länge' : `Länge ${fm(length / 1000)}, Rauchschutztür zwischen den Treppenräumen, Rauchabschnitt höchstens`} ${fm(section / 1000)} ≤ ${fm(c.smokeCompartmentMax)}.`, { elementIds: [sp.id], measured: toMeter(deadEnd), unit: 'm', idSuffix: sp.id });
   });
 };
 

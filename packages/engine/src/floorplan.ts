@@ -11,7 +11,7 @@ import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
-import { ECK_STICH, HOCHHAUS_ABOVE_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
+import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
@@ -106,9 +106,10 @@ export interface Teilung {
   access?: 'laubengang' | 'mittelgang' | 'flur';
   /**
    * Dok. 81 §11: Brandschutzweg des Hochhaus-Mittelgangs, für den die Teilung den Kern reserviert – 'A' Kern K1-M (offener Gang als
-   * Nische an der Nordfassade, ohne Sprinkler), 'B' Kern K2-F2 (Vorräume, mit Sprinkler). Fehlt = kein Hochhaus-Mittelgang.
+   * Nische an der Nordfassade, ohne Sprinkler), 'B' Kern K2-F2 (Vorräume, mit Sprinkler), 'C' zwei Treppenräume K3-F und K3-T (bis 30 m,
+   * ohne Sprinkler, Dok. 81 Phase G). Fehlt = kein Hochhaus-Mittelgang.
    */
-  hochhausRoute?: 'A' | 'B';
+  hochhausRoute?: 'A' | 'B' | 'C';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
   /** Mittelgang: Flur(e) in der Tiefenmitte (ohne den Anschluss vom Kern, den legt der Generator selbst an); 'flur' (Dok. 78 G3,
@@ -190,8 +191,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   Arms; der Kern wird um dieses Maß tiefer, das Feld im zweiten Arm beginnt später (layoutCorner `lift`).
  * 20 (24.11.2026, Zweig wt/hochhaus, Dok. 81 §11): Hochhaus-Mittelgang reserviert den Kern K1-M (Weg A, offener Gang als Nische an
  *   der Nordfassade), wo der Stichflur durch seinen Durchgang höchstens 15 m bleibt, sonst K2-F2 (Weg B); Teilung.hochhausRoute.
+ * 21 (25.11.2026, Zweig wt/hochhaus, Dok. 81 Phase G): Weg C – Hochhaus-Mittelgang bis 30 m in Ländern mit zwei notwendigen
+ *   Treppenräumen (BlockPlanConfig.hochhausWegC): lange Abschnitte (38–56 m) mit zwei Kernen im Nordband, K3-F mit Aufzugsgruppe
+ *   ('stair+lift') und K3-T ('stair'), einseitige Wohnungen zur Kernseite zwischen ihnen; Teilung.hochhausRoute 'C'.
  */
-export const TEILUNG_REVISION = 20;
+export const TEILUNG_REVISION = 21;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -534,6 +538,85 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
     types.push('2-bed');
   }
   return { cores: [{ strip: st, x0: cxA, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+}
+
+/**
+ * Dok. 78 § 4.4 MG-2 / Dok. 81 Phase G, Weg C: Mittelgang im Hochhaus mit zwei notwendigen Treppenräumen je Abschnitt. Im Nordband von
+ * jedem Ende: Giebelwohnung (bzw. Nordteil der Wohnung um das Flurende an einer Haustrennwand), Kern, dann einseitige Wohnungen zur
+ * Kernseite zwischen den Kernen (Nutzer 25.11.2026: benannte Abweichung von D-04, wo die Kernseite nach Norden zeigt). Am Anfang der
+ * Kern mit Aufzugsgruppe K3-F (`w1`), am Ende der Treppenraum K3-T (`w2`); beide enden an der Flurkante, der Flur hat zwischen ihnen
+ * zwei Fluchtrichtungen. Südband und Enden wie {@link layoutMittelgang}.
+ */
+function layoutMittelgangC(st: Strip, y0: number, y1: number, w1: number, w2: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
+  const mg = sharedMittelgang();
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const L = xb - xa;
+  const nE = y0 + Math.max(coreD, mg.northMin);
+  const cE = nE + mg.corridor;
+  const SB = y1 - cE;
+  const ED = y1 - nE;
+  const ND = nE - y0;
+  if (SB < mg.southMin - 1e-6) return null;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const wS = clamp((UNIT_SIZES.Studio.nominal / SB) * scale, MG_END_MIN_W, 6.5);
+  const gs = startGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  const ge = endGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  // Nordteil an jedem Ende: mindestens der Flur neben dem Kern (entryBeyondCore) über die Endwohnung hinaus, am Giebel minNorthGable
+  const nS = Math.max(gs + mg.entryBeyondCore + 0.05, startGable ? minNorthGable : 0);
+  const nEnd = Math.max(ge + mg.entryBeyondCore + 0.05, endGable ? minNorthGable : 0);
+  const c1x0 = xa + nS;
+  const c1x1 = c1x0 + w1;
+  const c2x1 = xb - nEnd;
+  const c2x0 = c2x1 - w2;
+  const mid = c2x0 - c1x1;
+  // einseitige Wohnungen zur Kernseite: Breite nach der 1-Zi-Fläche (Nordband ND tief), mindestens eine
+  const wN = clamp((UNIT_SIZES.Studio.nominal / ND) * scale, MG_END_MIN_W, 7);
+  if (mid < MG_END_MIN_W - 1e-6) return null;
+  let k = Math.max(1, Math.round(mid / wN));
+  if (k > 1 && mid / k < MG_END_MIN_W - 1e-6) k--;
+  let m = Math.max(1, Math.round((L - gs - ge) / wS));
+  if (m > 1 && (L - gs - ge) / m < MG_END_MIN_W - 1e-6) m--;
+  const wMid = (L - gs - ge) / m;
+  const piece = (x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
+  const tiles: Piece[][] = [];
+  const types: UnitType[] = [];
+  if (startGable) {
+    tiles.push([piece(xa, c1x0, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(xa, c1x0, y0, nE), piece(xa, xa + gs, nE, y1)]);
+    types.push('2-bed');
+  }
+  for (let i = 0; i < k; i++) {
+    tiles.push([piece(c1x1 + (i * mid) / k, i === k - 1 ? c2x0 : c1x1 + ((i + 1) * mid) / k, y0, nE)]);
+    types.push('Studio');
+  }
+  for (let i = 0; i < m; i++) {
+    tiles.push([piece(xa + gs + i * wMid, i === m - 1 ? xb - ge : xa + gs + (i + 1) * wMid, cE, y1)]);
+    types.push('Studio');
+  }
+  if (endGable) {
+    tiles.push([piece(xb - ge, xb, nE, y1)], [piece(c2x1, xb, y0, nE)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(c2x1, xb, y0, nE), piece(xb - ge, xb, nE, y1)]);
+    types.push('2-bed');
+  }
+  const cores = [{ strip: st, x0: c1x0, x1: c1x1, y0, y1: y0 + coreD }, { strip: st, x0: c2x0, x1: c2x1, y0, y1: y0 + coreD }];
+  return { cores, tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+}
+
+/** Weg C: der kleinere der beiden Kerne ist der Treppenraum ohne Aufzüge (K3-T), der breitere der Kern mit Aufzugsgruppe (K3-F) */
+function markWegCCores(t: Teilung): void {
+  if (t.cores.length !== 2) return;
+  const width = (c: TeilungCore): number => {
+    const xs = c.rect.map((p) => p.x);
+    const ys = c.rect.map((p) => p.y);
+    return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  };
+  const [a, b] = t.cores as [TeilungCore, TeilungCore];
+  (width(a) < width(b) ? a : b).kind = 'stair';
 }
 
 /**
@@ -2241,6 +2324,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const hochhaus = floors > 1 && topFloorFFL > HOCHHAUS_ABOVE_M + 1e-9;
   const hhCore = hochhausCore('flach', input.floorHeight);
   const hhMg = hochhausCore('mittel', input.floorHeight);
+  const hhTreppe = hochhausCore('treppe', input.floorHeight);
+  // Weg C nur bis 30 m und wo das Land ihn kennt (BlockPlanConfig.hochhausWegC); die Abschnitte dafür bildet generate.ts (MG_BLOCK_HH_C)
+  const wegC = hochhaus && !!input.cfg.hochhausWegC && topFloorFFL <= HOCHHAUS_C_MAX_M + 1e-9;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
   // Kerntiefe aus Geschosshöhe und Aufzugsart wie im Grundrissgenerator (coreDepth.ts)
   const coreD = Math.min(Math.max(0, innerDepth - 1), sharedCoreDepth('quer', input.floorHeight, stretcher));
@@ -2358,16 +2444,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     });
   let straight: BlockLayout | null = null;
   let mgCorridor: Piece | null = null;
-  let mgRoute: 'A' | 'B' | undefined;
+  let mgRoute: 'A' | 'B' | 'C' | undefined;
   // Mittelgang: Teilung je Endbreite (1 = gleich breite Wohnungen am Südband); Typ je Feld nach Fläche (wie Punkthaus und Eckteilung):
   // die größeren Typen der Variante in die größeren Felder; Wohnungen am Giebel (zwei Fassaden) mindestens 2 Zimmer (Nutzer 13.11.2026)
-  const mgLayout = (scale: number): { l: BlockLayout & { corridor: Piece }; types: UnitType[]; route?: 'A' | 'B' } | null => {
+  const mgLayout = (scale: number): { l: BlockLayout & { corridor: Piece }; types: UnitType[]; route?: 'A' | 'B' | 'C' } | null => {
     // Dok. 81 §11: Weg A ohne Sprinkler ist im Hochhaus-Mittelgang die Voreinstellung – Kern K1-M (offener Gang als Nische an der
     // Nordfassade, Durchgang zum Mittelgang); er endet am Mittelgang, das Nordband ist seine volle Tiefe. Sein Durchgang zählt zum
     // Stichflur (Nr. 4.3.3, höchstens 15 m bis zum offenen Gang) und liegt nicht in Kernmitte – reicht der Stich nicht (längere
     // Abschnitte), reserviert die Teilung wie bisher (Dok. 78 G3) den Kern K2-F2 für Weg B: getrennte Vorräume, Feuerwehraufzug +
     // zweiter Aufzug im Nordband, sein Flurstreifen ist der Mittelgang (Generator hochhausCore.ts k2Flach)
-    let route: 'A' | 'B' | undefined;
+    let route: 'A' | 'B' | 'C' | undefined;
     let l: ReturnType<typeof layoutMittelgang>;
     if (hochhaus) {
       // der Durchgang liegt neben der Kernmitte: Kern zuerst um diesen Versatz gerückt (Durchgang in der Flurmitte), dann ungerückt
@@ -2378,6 +2464,12 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         if (t && hhMgStich(t, hhMg) <= HH_MG_STICH_MAX_M) { l = t; break; }
       }
       route = 'A';
+      // Dok. 81 Phase G: Weg C (zwei Treppenräume, ohne Sprinkler) für die langen Abschnitte, wo das Land ihn kennt und der oberste
+      // Fußboden höchstens 30 m hoch liegt – Kern K3-F (wie K2-F2) am Anfang, Treppenraum K3-T am Ende des Nordbands
+      if (!l && wegC) {
+        l = layoutMittelgangC(s0!, y0, y1, hhCore.w, hhTreppe.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M);
+        route = 'C';
+      }
       if (!l) {
         l = layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M);
         route = 'B';
@@ -2505,6 +2597,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   if (teilung && mgCorridor) {
     teilung.access = 'mittelgang';
     if (mgRoute) teilung.hochhausRoute = mgRoute;
+    if (mgRoute === 'C') markWegCCores(teilung);
     const fc = fl(mgCorridor);
     teilung.corridors = [{ id: 'k0', rect: rectToBuilding(fc.strip, fc.x0, fc.x1, fc.y0, fc.y1) }];
     const shr = shrinkTiles(raw.tiles, cfg.unitSeparatingWallThickness, raw.cores, cfg.shaftWallThickness);
@@ -2534,6 +2627,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const c2 = fl(r.l.corridor);
       t2.access = 'mittelgang';
       if (r.route) t2.hochhausRoute = r.route;
+      if (r.route === 'C') markWegCCores(t2);
       t2.corridors = [{ id: 'k0', rect: rectToBuilding(c2.strip, c2.x0, c2.x1, c2.y0, c2.y1) }];
       tail.alt = t2;
       tail = t2;

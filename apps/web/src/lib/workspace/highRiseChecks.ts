@@ -1,4 +1,4 @@
-import type { FpGroundFloor, FpHochhaus, FpHochhausCheck, FpVariant } from '@plotra/planedit/floorPlanDto';
+import type { FpGroundFloor, FpHochhaus, FpRoof, FpHochhausCheck, FpVariant } from '@plotra/planedit/floorPlanDto';
 import type { HighRiseFacadeCheck } from './highRiseFacade';
 
 /**
@@ -28,6 +28,28 @@ export interface HighRisePlanSummary {
   perFloor: { units: number; wf: number; bgf: number; coreFlur: number | null } | null;
   /** Dok. 81 Phase F: Erdgeschoss des höchsten Gebäudes (alle Abschnitte, Gebäudemeter); null ohne Erdgeschoss im Ergebnis */
   ground: GroundSketch | null;
+  /** Dok. 81 Phase F: Dachaufsicht des Gebäudes (Umrisse, Aufbauten); null ohne Dach im Ergebnis */
+  roof: RoofSketch | null;
+}
+
+/** Dachaufsicht: Umriss je Abschnitt, Aufbauten über den Hochhauskernen, Oberkante Dach und höchster Punkt (m über Gelände) */
+export interface RoofSketch {
+  outlines: Pt[][];
+  items: FpRoof['items'];
+  roofTopM: number;
+  topM: number;
+}
+
+/** Dachaufsicht aus den gewählten Grundrissen eines Gebäudes (null, solange kein Abschnitt ein Dach trägt) */
+export function roofSketch(variants: readonly FpVariant[]): RoofSketch | null {
+  const roofs = variants.map((v) => v.hochhaus?.roof).filter((r): r is FpRoof => !!r);
+  if (!roofs.length) return null;
+  return {
+    outlines: variants.map((v) => v.outline),
+    items: roofs.flatMap((r) => r.items),
+    roofTopM: Math.max(...roofs.map((r) => r.roofTopM)),
+    topM: Math.max(...roofs.map((r) => r.topM)),
+  };
 }
 
 type Pt = { x: number; y: number };
@@ -83,9 +105,13 @@ export function heightComparison(perFloor: NonNullable<HighRisePlanSummary['perF
 }
 
 /** Regeln des Blatts in dieser Reihenfolge; `max` = Höchstmaß (größter Messwert ist der knappste) */
-const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
+const KEY: { id: string; label: string; ref: string; max?: boolean; routes?: string[] }[] = [
   { id: 'HH-STR-LAGE', label: 'Safety stairwell at the open gallery', ref: '4.2.1, 4.2.7' },
   { id: 'HH-VORRAUM', label: 'Lobby in front of the safety stairwell', ref: '4.2.8' },
+  // Weg C (Dok. 81 Phase G): Treppenpaar am Mittelgang
+  { id: 'HH-TR-FENSTER', label: 'Two stairwells, each with a lobby', ref: '4.2.3, 4.2.9', routes: ['C'] },
+  { id: 'HH-RW-UNABHAENGIG', label: 'Two stairwells in opposite directions', ref: '4.1.1, 4.3.3', routes: ['C'] },
+  { id: 'HH-W-C-NORD', label: 'North-facing apartments between the stairwells', ref: 'D-04', max: true, routes: ['C'] },
   { id: 'HH-TUERABSTAND', label: 'Door distance in the lobby', ref: '4.2.8' },
   { id: 'HH-TUERABSTAND-GANG', label: 'Door distance on the open gallery', ref: '4.2.7' },
   { id: 'HH-OFFENER-GANG-BREITE', label: 'Width of the open gallery', ref: '4.2.7', max: true },
@@ -106,6 +132,11 @@ const KEY: { id: string; label: string; ref: string; max?: boolean }[] = [
   { id: 'HH-EG-FW-EINGANG', label: 'Fire brigade entrance with foyer', ref: '2.2' },
   { id: 'HH-EG-BMZ', label: 'Fire brigade indicator and control panels', ref: '2.3, 6.4.4' },
   { id: 'HH-EG-NEBEN', label: 'Waste and bicycle room', ref: '7.2.4' },
+  { id: 'HH-DACH-TREPPE', label: 'Smoke vent of the stairwell', ref: 'LBO' },
+  { id: 'HH-DACH-AUFZUG', label: 'Smoke vents of the lift shafts', ref: 'LBO' },
+  { id: 'HH-DACH-SCHAECHTE', label: 'Smoke venting of installation shafts', ref: '7.2.2, 7.2.3' },
+  { id: 'HH-DACH-DRUCK', label: 'Two separate pressurisation systems', ref: '6.2.1' },
+  { id: 'HH-DACH-HOEHE', label: 'Highest point of the roof structures', ref: 'LBO', max: true },
 ];
 
 const num = (c: FpHochhausCheck): number | null => (typeof c.measured === 'number' && Number.isFinite(c.measured) ? c.measured : null);
@@ -116,6 +147,7 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
   const all = hs.flatMap((h) => h.checks);
   const rows: HighRiseCheckRow[] = [];
   for (const k of KEY) {
+    if (k.routes && !k.routes.includes(hs[0]!.route ?? '')) continue;
     const cs = all.filter((c) => c.id === k.id);
     if (!cs.length) continue;
     const fails = cs.filter((c) => c.status === 'fail');
@@ -141,20 +173,20 @@ export function highRisePlanSummary(plans: readonly (FpHochhaus | undefined)[], 
   const perFloor = variants.length
     ? { units: variants.reduce((a, v) => a + v.metrics.wohnungen, 0), wf: variants.reduce((a, v) => a + v.metrics.wohnflaecheM2, 0), bgf: variants.reduce((a, v) => a + v.metrics.bgfM2, 0), coreFlur }
     : null;
-  return { tier: first.tier, route: first.route, core: first.core, rows, assumptions, perFloor, ground: groundSketch(variants) };
+  return { tier: first.tier, route: first.route, core: first.core, rows, assumptions, perFloor, ground: groundSketch(variants), roof: roofSketch(variants) };
 }
 
 const fm = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * Dok. 81 Phase E (Rest): Zeilen aus der gestalteten Fassade der Hochhäuser. Die Brüstung (Nr. 8.1 Nr. 3) gilt nur für Weg A
+ * Dok. 81 Phase E (Rest): Zeilen aus der gestalteten Fassade der Hochhäuser. Die Brüstung (Nr. 8.1 Nr. 3) gilt nur für die Wege ohne Sprinkler A und C
  * (Zellenbauweise ohne Sprinkler) und ersetzt dort die Zeile „in der Fassade festlegen“ des Generators; nichtbrennbare Außenwände
  * (Nr. 3.1, 3.4) gelten für jedes Hochhaus. Ohne Fassade (`checks` leer) bleibt die Zusammenfassung, wie sie ist.
  */
 export function withFacadeRows(s: HighRisePlanSummary, checks: readonly HighRiseFacadeCheck[], need = 1): HighRisePlanSummary {
   if (!checks.length) return s;
   const rows = s.rows.filter((r) => r.id !== 'HH-ZELLE-BRUESTUNG' && r.id !== 'HH-FASSADE-NB');
-  if (s.route === 'A') {
+  if (s.route === 'A' || s.route === 'C') {
     const p = checks.map((c) => c.parapet);
     const pairs = p.reduce((a, x) => a + x.pairs, 0), short = p.reduce((a, x) => a + x.short, 0), bySlab = p.reduce((a, x) => a + x.bySlab, 0);
     const mins = p.flatMap((x) => (x.min === null ? [] : [x.min]));

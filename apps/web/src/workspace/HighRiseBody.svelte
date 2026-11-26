@@ -18,6 +18,8 @@
   const top = $derived([...list].sort((a, b) => b.hr.level - a.hr.level)[0]);
   const tx = (x: LawText) => t(x.text, x.params);
   const BUILDING_ROWS = 8;
+  /** Dok. 81 Phase F: Brandwände am Stoß an niedrige Abschnitte (Dok. 77 §7 Nr. 8) */
+  const walls = $derived(list.flatMap((x) => x.hr.fireWalls.map((j) => ({ label: x.label, j }))));
   /** Fundstelle ohne den Namen der Richtlinie (steht im Spaltenkopf) */
   const nums = (ref: string) => ref.replace(`${law.short} Nr. `, '');
   /** Höhenvergleich des höchsten Gebäudes: gewählte Geschosse gegen die höchste Zahl unter der Grenze (Schätzung aus dem Regelgeschoss) */
@@ -26,21 +28,28 @@
   // Dok. 81 Phase F: Skizze des Erdgeschosses (gebäudelokale Meter; längere Seite waagrecht)
   type P = { x: number; y: number };
   const ground = $derived(plan?.ground ?? null);
-  const gView = $derived.by(() => {
-    if (!ground) return null;
-    const pts = ground.outlines.flat();
+  /** Ansicht einer Skizze: Rahmen der Umrisse, längere Seite waagrecht */
+  const viewOf = (outlines: P[][]) => {
+    const pts = outlines.flat();
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
     const turn = y1 - y0 > x1 - x0;
     const w = turn ? y1 - y0 : x1 - x0, h = turn ? x1 - x0 : y1 - y0;
     const m = 1.5;
     return { turn, x0, y0, x1, y1, vb: `${-m} ${-m} ${w + 2 * m} ${h + 2 * m}` };
-  });
-  const gp = (p: P): [number, number] => {
-    const v = gView!;
-    return v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y];
   };
-  const gd = (r: P[]) => r.map((p, i) => { const [X, Y] = gp(p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  type View = ReturnType<typeof viewOf>;
+  const gView = $derived(ground ? viewOf(ground.outlines) : null);
+  const vp = (v: View, p: P): [number, number] => (v.turn ? [p.y - v.y0, p.x - v.x0] : [p.x - v.x0, v.y1 - p.y]);
+  const vd = (v: View, r: P[]) => r.map((p, i) => { const [X, Y] = vp(v, p); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const gp = (p: P) => vp(gView!, p);
+  const gd = (r: P[]) => vd(gView!, r);
+  // Dok. 81 Phase F: Dachaufsicht mit den Aufbauten über den Hochhauskernen
+  const roof = $derived(plan?.roof ?? null);
+  const rView = $derived(roof ? viewOf(roof.outlines) : null);
+  const RFILL: Record<string, string> = { treppe: PAL.frost50, aufzug: PAL.frenchgray50, schacht: PAL.fog25 };
+  const RLABEL: Record<string, string> = { treppe: 'Stairwell head', aufzug: 'Lift shaft head', schacht: 'Installation shaft' };
+  const rKinds = $derived(roof ? [...new Set(roof.items.map((x) => x.kind))] : []);
   const GFILL: Record<string, string> = { foyer: PAL.frenchgray50, bmz: PAL.frenchgray75, muell: PAL.fog25, fahrrad: PAL.frost50, neben: PAL.frost50, ausgang: PAL.fog50 };
   const GLABEL: Record<string, string> = { foyer: 'Foyer', bmz: 'Fire alarm control room', muell: 'Waste room', fahrrad: 'Bicycle room', neben: 'Ancillary room', ausgang: 'Stairwell exit' };
   const gKinds = $derived(ground ? [...new Set(ground.rooms.map((r) => r.kind))] : []);
@@ -110,8 +119,24 @@
             {/each}
           </tbody>
         </table>
-        {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
+        {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections && !x.hr.fireWalls.length)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
       </section>
+      {#if walls.length}
+        <section class="blk" data-testid="report-high-rise-firewalls">
+          <h3>{t('Fire walls to lower sections')}<span class="aside">{t('the lower part stays a building below the limit')}</span></h3>
+          <table class="tbl">
+            <thead><tr><th>{t('Building')}</th><th class="r">{t('Floors')}</th><th class="r">{t('Length')}</th><th class="r">{t('up to')}</th></tr></thead>
+            <tbody>
+              {#each walls.slice(0, BUILDING_ROWS) as w, i (i)}
+                <tr><td>{w.label}</td><td class="r">{w.j.floorsHigh} | {w.j.floorsLow}</td><td class="r">{formatNumber(w.j.lengthM, 1)} m</td><td class="r">{formatNumber(w.j.lowRoofM, 1)} m</td></tr>
+              {/each}
+            </tbody>
+          </table>
+          <p class="hint">{t('Fire wall without openings, fire-resistant and non-combustible ({law} Nr. 3.2.4), up to the roof of the lower section; above it the outer wall of the high-rise. The typical floor plans the high-rise wall without windows on all storeys.', { law: law.short })}</p>
+          <p class="hint">{t('Roof of the lower section within 5 m of the high-rise wall with the fire resistance of the high-rise floors, unless that wall has no openings there (building code).')}</p>
+          {#if walls.some((w) => w.j.innerCorner)}<p class="hint">{t('Joint at an inner corner: one outer wall 5 m along from the fire wall without openings and fire-resistant (building code).')}</p>{/if}
+        </section>
+      {/if}
       {#if ground && gView}
         <section class="blk" data-testid="report-high-rise-ground">
           <h3>{t('Ground floor')}<span class="aside">{t('{n} of {m} apartments, entrance zone at the core', { n: ground.unitsGround, m: ground.unitsTypical })}</span></h3>
@@ -131,6 +156,19 @@
             {#each gKinds as k (k)}<span><i style:background={GFILL[k]}></i>{t(GLABEL[k] ?? k)}</span>{/each}
             <span><i class="door fw"></i>{t('Fire brigade entrance')}</span>
             {#if ground.doors.some((x) => x.kind === 'treppe')}<span><i class="door tr"></i>{t('Stairwell exit')}</span>{/if}
+          </div>
+        </section>
+      {/if}
+      {#if roof && rView}
+        {@const rv = rView}
+        <section class="blk" data-testid="report-high-rise-roof">
+          <h3>{t('Roof')}<span class="aside">{t('roof {a} m, structures up to {b} m above ground', { a: formatNumber(roof.roofTopM, 1), b: formatNumber(roof.topM, 1) })}</span></h3>
+          <svg class="gsk" viewBox={rv.vb} role="img" aria-label={t('Roof')}>
+            {#each roof.outlines as o, i (i)}<path d={vd(rv, o)} fill="#f6f7f6" stroke="#2b3a35" stroke-width="1.4" vector-effect="non-scaling-stroke" />{/each}
+            {#each roof.items as r, i (i)}<path d={vd(rv, r.polygon)} fill={RFILL[r.kind]} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
+          </svg>
+          <div class="glg">
+            {#each rKinds as k (k)}<span><i style:background={RFILL[k]}></i>{t(RLABEL[k] ?? k)}</span>{/each}
           </div>
         </section>
       {/if}
@@ -157,7 +195,7 @@
         </ul>
       </section>
       <section class="blk">
-        <p class="hint">{plan?.route === 'A' ? t('PLOTRA plans this high-rise without sprinkler: safety stairwell and fire-fighting lift at the open gallery, second lift with lobby, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
+        <p class="hint">{plan?.route === 'C' ? t('PLOTRA plans this high-rise without sprinkler with two stairwells: two necessary stairwells, each with a lobby, at the ends of the central corridor (up to 30 m); fire-fighting lift and second lift with lobby at one of them, smoke door in the corridor between them, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan?.route === 'A' ? t('PLOTRA plans this high-rise without sprinkler: safety stairwell and fire-fighting lift at the open gallery, second lift with lobby, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
       </section>
     {/if}
   </aside>

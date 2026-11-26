@@ -9,6 +9,7 @@
 import type { CoreLayout, Rect, RuleInput, Vec2 } from '@/model';
 import type { RuleOutcome } from './types';
 import { fm } from './util';
+import { smokeSections } from './law';
 
 export const FLUR_CELL_MM = 250;
 
@@ -98,6 +99,8 @@ export interface HochhausFlurContext {
   gang: boolean;
   /** K1-M (Dok. 81 §11): Mittelgang mit Stichfluren zum offenen Gang – Ziel des Stichs ist die Tür des Durchgangs zum Gang */
   gangEntries: Vec2[];
+  /** Weg C (Dok. 81 Phase G): Flurtür des Treppen-Vorraums je Treppenraum, wenn zwei Kerne mit eigenem Treppenraum am Flur liegen */
+  stairPair: [Vec2, Vec2] | null;
 }
 
 /** Flur der Ebene mit Hochhauskern; null ohne Hochhauskern */
@@ -148,7 +151,36 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     const m = 400;
     return probe({ x: (r.x0 + r.x1) / 2, y: r.y0 - m }) && probe({ x: (r.x0 + r.x1) / 2, y: r.y1 + m }) && probe({ x: r.x0 - m, y: (r.y0 + r.y1) / 2 }) && probe({ x: r.x1 + m, y: (r.y0 + r.y1) / 2 });
   });
-  return { grid, stairDoors, fireDoors, flurRects, ring, gang, gangEntries };
+  // Weg C: je Kern die Flurtür seines Treppen-Vorraums; zwei Kerne mit eigenem Treppenraum = Treppenpaar
+  const perCore = cores.map((c) => {
+    const parts = c.placement.baustein.hochhaus!;
+    const k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'flur' && !!parts.lobbies[parts.doors[i]?.lobby ?? -1]?.stair && !parts.lobbies[parts.doors[i]?.lobby ?? -1]?.open);
+    return k >= 0 ? mid(c.hochhaus.doors[k]!.seg) : null;
+  }).filter((p): p is Vec2 => !!p);
+  const stairPair: [Vec2, Vec2] | null = perCore.length === 2 ? [perCore[0]!, perCore[1]!] : null;
+  return { grid, stairDoors, fireDoors, flurRects, ring, gang, gangEntries, stairPair };
+}
+
+/**
+ * Weg C: Flurstücke mit nur einer Fluchtrichtung. Ein Flurpunkt liegt zwischen den Treppenräumen, wenn sein Weg zu beiden Vorraumtüren
+ * zusammen so lang ist wie der Weg zwischen ihnen; sonst ist er (d1 + d2 − D) / 2 vom Weg zwischen den Treppen entfernt – das ist die
+ * Länge seines Stichs. Liefert den längsten Stich (mm) und die Lauflinie zwischen den Vorraumtüren (mm); null ohne Treppenpaar.
+ */
+export function pairStub(f: HochhausFlurContext): { stub: number; between: number } | null {
+  if (!f.stairPair) return null;
+  const a = cellOf(f.grid, f.stairPair[0]);
+  const b = cellOf(f.grid, f.stairPair[1]);
+  if (a === null || b === null) return null;
+  const d1 = bfs(f.grid, [a]);
+  const d2 = bfs(f.grid, [b]);
+  const D = d1[b] as number;
+  if (!Number.isFinite(D)) return null;
+  let stub = 0;
+  for (let k = 0; k < d1.length; k++) {
+    if (!f.grid.walk[k] || !Number.isFinite(d1[k] as number) || !Number.isFinite(d2[k] as number)) continue;
+    stub = Math.max(stub, ((d1[k] as number) + (d2[k] as number) - D) / 2);
+  }
+  return { stub, between: D };
 }
 
 const pass = (message_de: string, o: Partial<RuleOutcome> = {}): RuleOutcome => ({ status: 'pass', message_de, ...o });
@@ -187,6 +219,12 @@ export function checkFlurStich(ri: RuleInput, maxM: number): RuleOutcome[] | nul
     return [(dg && vg <= maxM ? pass : fail)(dg ? `Längster Stichflur bis zur Tür des Durchgangs am offenen Gang ${fm(vg)} (höchstens ${fm(maxM)}, Nr. 4.3.3).` : 'Durchgang zum offenen Gang liegt nicht am Flur.', { measured: vg, required: maxM, unit: 'm' })];
   }
   if (f.gang) return [pass(`Offener Gang statt Stichflur (Nr. 4.3.3 Satz 2, Annahme: Länge nicht begrenzt, maßgebend 35 m bis zum Sicherheitstreppenraum); fernster Gangpunkt ${fm(v)} bis zur Treppenraumtür.`, { measured: v, required: maxM, unit: 'm' })];
+  // Weg C: Flur zwischen zwei Treppenräumen – zwei Fluchtrichtungen; Stich nur hinter den Treppenräumen (Nr. 4.3.3)
+  const pair = pairStub(f);
+  if (pair) {
+    const vs = pair.stub / 1000;
+    return [(vs <= maxM ? pass : fail)(`Flur zwischen zwei Treppenräumen (${fm(pair.between / 1000)} Lauflinie zwischen den Vorraumtüren): zwei Fluchtrichtungen; längster Stich hinter einem Treppenraum ${fm(vs)} (höchstens ${fm(maxM)}, Nr. 4.3.3).`, { measured: vs, required: maxM, unit: 'm' })];
+  }
   if (f.ring) return [pass(`Notwendiger Flur als Ring um den Kern: zwei Fluchtrichtungen zum Vorraum (Annahme, mit dem Prüfer zu klären); fernster Flurpunkt ${fm(v)} bis zur Tür des Vorraums.`, { measured: v, required: maxM, unit: 'm' })];
   return [(v <= maxM ? pass : fail)(`Längster Stich${f.gang ? ' am offenen Gang bis zur Tür des Sicherheitstreppenraums' : 'flur bis zur Tür des Vorraums'} ${fm(v)} (höchstens ${fm(maxM)}).`, { measured: v, required: maxM, unit: 'm' })];
 }
@@ -303,6 +341,12 @@ export function checkRauchabschnitt(ri: RuleInput, maxM: number): RuleOutcome[] 
   if (!f) return null;
   // Länge = halber Umfang der Flurflächen (Streifen: Länge + Breite), Summe über die Streifen
   const len = f.flurRects.reduce((a, r) => a + Math.max(r.x1 - r.x0, r.y1 - r.y0), 0) / 1000;
+  // Weg C: Rauchschutztür im Flur zwischen den Treppenräumen (Zeichnung rauchschutzPrims) – zwei Rauchabschnitte mit je einem Treppenraum
+  const sec = smokeSections(ri);
+  if (sec) {
+    const worst = Math.max(...sec) / 1000;
+    return [(worst <= maxM ? pass : fail)(`Notwendiger Flur rund ${fm(len)} lang, Rauchschutztür zwischen den Treppenräumen: Rauchabschnitte ${sec.map((x) => fm(x / 1000)).join(' und ')} (Soll höchstens ${fm(maxM)}).`, { measured: Math.round(worst * 100) / 100, required: maxM, unit: 'm' })];
+  }
   if (f.gang) return [pass(`Offener Gang rund ${fm(len)} lang: im Freien, kein Rauchabschnitt nötig.`, { measured: Math.round(len * 100) / 100, required: maxM, unit: 'm' })];
   return [(len <= maxM ? pass : fail)(`Notwendiger Flur rund ${fm(len)} lang${len <= maxM ? '' : ' – Rauchschutztür vorsehen (Rauchabschnitt)'} (Soll höchstens ${fm(maxM)}).`, { measured: Math.round(len * 100) / 100, required: maxM, unit: 'm' })];
 }

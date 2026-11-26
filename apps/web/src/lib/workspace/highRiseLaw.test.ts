@@ -93,3 +93,23 @@ describe('Hochhaus: Anforderungen je Stufe', () => {
     expect(rows.find((r) => r.id === 'HH-FWA-VORRAUM')!.sprinkler!.text).toContain('separate');
   });
 });
+
+describe('Dok. 81 Phase F: Brandwand am Stoß an niedrige Abschnitte (Dok. 77 §7 Nr. 8)', () => {
+  const sn = highRiseLawOf('SN');
+  const b = (blocks: { cl: [number, number][]; n: number; w?: number }[]): BuildingObject =>
+    ({ footprint: { width: 12 }, detailing: { type: 'detailed', blocks: blocks.map((x) => ({ centerline: x.cl.map(([px, py]) => ({ x: px, y: py })), ...(x.w ? { widths: [x.w] } : {}), numberOfFloors: x.n, firstFloorHeight: 3, floorHeight: 3 })) } }) as unknown as BuildingObject;
+  it('gerader Stoß gleicher Tiefe: Brandwand 12 m bis Dach des niedrigen Teils, ohne innere Ecke', () => {
+    const hr = highRiseBuilding(b([{ cl: [[0, 0], [30, 0]], n: 10 }, { cl: [[30, 0], [50, 0]], n: 6 }]), sn)!;
+    expect(hr.fireWalls).toHaveLength(1);
+    expect(hr.fireWalls[0]).toMatchObject({ high: 0, low: 1, lengthM: 12, lowRoofM: 18, floorsHigh: 10, floorsLow: 6, innerCorner: false });
+  });
+  it('tieferer Turm: die Wand läuft am niedrigen Teil vorbei – innere Ecke', () => {
+    const hr = highRiseBuilding(b([{ cl: [[0, 0], [30, 0]], n: 10, w: 18 }, { cl: [[30, 0], [50, 0]], n: 6 }]), sn)!;
+    expect(hr.fireWalls[0]).toMatchObject({ lengthM: 12, innerCorner: true });
+  });
+  it('niedriger Flügel stößt an die Längsseite (Winkel): innere Ecke; zwei hohe oder zwei niedrige Abschnitte: keine Brandwand', () => {
+    expect(highRiseBuilding(b([{ cl: [[0, 0], [30, 0]], n: 10 }, { cl: [[10, 6], [10, 30]], n: 5 }]), sn)!.fireWalls[0]).toMatchObject({ lengthM: 12, lowRoofM: 15, innerCorner: true });
+    expect(highRiseBuilding(b([{ cl: [[0, 0], [30, 0]], n: 10 }, { cl: [[30, 0], [50, 0]], n: 12 }]), sn)!.fireWalls).toEqual([]);
+    expect(highRiseBuilding(b([{ cl: [[0, 0], [30, 0]], n: 10 }, { cl: [[40, 0], [50, 0]], n: 6 }]), sn)!.fireWalls).toEqual([]);
+  });
+});

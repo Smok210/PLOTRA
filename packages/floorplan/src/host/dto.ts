@@ -11,6 +11,7 @@ import { clipUnion, toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 import { buildModel, prefixModel, type FloorPlanModelDTO } from './model';
 import { hochhausGroundFloor, type GroundDoorKind, type GroundRoomKind } from '@/gen/floor/hochhausEG';
+import { hochhausRoof, type RoofItemKind } from '@/gen/floor/hochhausDach';
 
 export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
 
@@ -130,6 +131,15 @@ export interface FloorPlanHochhausDTO {
   checks: FloorPlanHochhausCheckDTO[];
   /** Dok. 81 Phase F: Erdgeschoss aus dem Regelgeschoss (Eingangszone am Hochhauskern); fehlt ohne gebauten Hochhauskern */
   groundFloor?: FloorPlanGroundFloorDTO;
+  /** Dok. 81 Phase F: Dach über den Hochhauskernen (Aufbauten mit Rauchableitung); fehlt ohne gebauten Hochhauskern */
+  roof?: FloorPlanRoofDTO;
+}
+
+/** Dach des Hochhauses: Aufbauten (Treppenraum, Fahrschächte, Installationsschächte), Höhen über Gelände in m */
+export interface FloorPlanRoofDTO {
+  items: { kind: RoofItemKind; label: string; areaM2: number; heightM: number; ventM2: number; polygon: PtM[] }[];
+  roofTopM: number;
+  topM: number;
 }
 
 /** Erdgeschoss des Hochhauses: Wohnungen (Index wie `units[].index`), die der Eingangszone weichen, deren Räume und Türen */
@@ -350,6 +360,8 @@ function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus'
     .filter((f) => f.ruleId.startsWith('HH-') || f.ruleId === 'LBO-HOCHHAUS');
   const core = v.floor.cores.map((c) => c.placement.baustein.hochhaus?.variant).find((x) => !!x) ?? null;
   const eg = hh.built ? hochhausGroundFloor(v.floor) : null;
+  const roof = hh.built ? hochhausRoof(v.floor, { route: hh.route, topFFL: hh.topFFL, storeyHeight: hh.storeyHeight ?? 3000 }) : null;
+  const extra = [...(eg?.checks ?? []), ...(roof?.checks ?? [])];
   return {
     tier: hh.tier,
     route: hh.route,
@@ -366,7 +378,7 @@ function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus'
       ...(f.required !== undefined ? { required: f.required } : {}),
       ...(f.unit ? { unit: f.unit } : {}),
     })),
-      ...(eg ? eg.checks.map((c): FloorPlanHochhausCheckDTO => ({ id: c.id, title: c.title_de, status: c.status, severity: c.severity, message: c.message_de, ...(c.measured !== undefined ? { measured: c.measured } : {}), ...(c.unit ? { unit: c.unit } : {}) })) : []),
+      ...extra.map((c): FloorPlanHochhausCheckDTO => ({ id: c.id, title: c.title_de, status: c.status, severity: c.severity, message: c.message_de, ...(c.measured !== undefined ? { measured: c.measured } : {}), ...(c.unit ? { unit: c.unit } : {}) })),
     ],
     ...(eg ? {
       groundFloor: {
@@ -374,6 +386,13 @@ function hochhausOf(v: Variant, hh: NonNullable<GenResult['precheck']['hochhaus'
         rooms: eg.rooms.map((r) => ({ kind: r.kind, label: GROUND_LABEL[r.kind], areaM2: r2(r.area), polygon: r.outline.map(tf) })),
         doors: eg.doors.map((d) => ({ kind: d.kind, a: tf(d.seg.a), b: tf(d.seg.b) })),
         stairExits: eg.stairExits,
+      },
+    } : {}),
+    ...(roof ? {
+      roof: {
+        items: roof.items.map((x) => ({ kind: x.kind, label: x.label_de, areaM2: x.area, heightM: r2(x.height / 1000), ventM2: x.vent, polygon: x.outline.map(tf) })),
+        roofTopM: r2(roof.roofTop / 1000),
+        topM: r2(roof.top / 1000),
       },
     } : {}),
   };

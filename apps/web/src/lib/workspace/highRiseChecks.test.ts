@@ -20,6 +20,18 @@ describe('Berichtsblatt Hochhaus: Regeln aus dem Grundriss', () => {
     expect(s.assumptions).toEqual(['Ring (Annahme)']);
   });
 
+  it('Weg C (Dok. 81 Phase G): Zeilen des Treppenpaars nur bei Weg C', () => {
+    const checks = [
+      { id: 'HH-TR-FENSTER', title: '', status: 'pass', severity: 'hard', message: 'Zwei notwendige Treppenräume ohne Fenster, jeder mit Vorraum' },
+      { id: 'HH-RW-UNABHAENGIG', title: '', status: 'pass', severity: 'hard', message: 'entgegengesetzt', measured: 20 },
+    ];
+    const c = highRisePlanSummary([{ ...hh(checks), route: 'C', core: 'K3-F' }] as any)!;
+    expect(c.rows.map((r) => r.id)).toEqual(['HH-TR-FENSTER', 'HH-RW-UNABHAENGIG']);
+    expect(c.rows[0]!.label).toBe('Two stairwells, each with a lobby');
+    const b = highRisePlanSummary([hh(checks)] as any)!;
+    expect(b.rows.map((r) => r.id)).toEqual([]);
+  });
+
   it('Höhenvergleich: Mehrfläche des Hochhauskerns zu drei Vierteln Wohnfläche unter der Grenze', () => {
     const c = heightComparison({ units: 8, wf: 420, bgf: 576, coreFlur: 110 }, 12, 8, 1);
     expect(c.below).toEqual({ floors: 8, units: 64, wf: Math.round((420 + 80 * 0.75) * 8) });
@@ -46,5 +58,20 @@ describe('Dok. 81 Phase F: Erdgeschoss-Skizze', () => {
     expect(g.units.map((u) => u.kept)).toEqual([true, false]);
     expect(g.rooms.map((r) => r.kind)).toEqual(['foyer']);
     expect(g.doors[0]!.kind).toBe('feuerwehr');
+  });
+});
+
+describe('Dok. 81 Phase F: Dachaufsicht', () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const v = (roofTopM: number, topM: number) => ({
+    outline: sq(0, 0, 28, 18), units: [], cores: [], circulation: [], metrics: { wohnungen: 0, wohnflaecheM2: 0, bgfM2: 0 },
+    hochhaus: { tier: 'bis30', route: 'B', built: true, topFloorM: 27, core: 'K2-F2', checks: [{ id: 'HH-DACH-HOEHE', title: 'x', status: 'pass', severity: 'info', message: `bis ${topM} m`, measured: topM, unit: 'm' }], roof: { items: [{ kind: 'treppe', label: 'Treppenraum', areaM2: 15, heightM: 3, ventM2: 1, polygon: sq(10, 6, 13, 11) }], roofTopM, topM } },
+  });
+  it('Aufbauten aller Abschnitte, höchster Punkt und knappste Zeile (größter Wert)', () => {
+    const a = v(30, 33), b = v(36, 39);
+    const s = highRisePlanSummary([(a as any).hochhaus, (b as any).hochhaus], [a, b] as any)!;
+    expect(s.roof!.items.length).toBe(2);
+    expect(s.roof!.topM).toBe(39);
+    expect(s.rows.find((r) => r.id === 'HH-DACH-HOEHE')!.message).toBe('bis 39 m');
   });
 });

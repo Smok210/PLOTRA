@@ -91,7 +91,8 @@
     const hr = highRiseBuilding(building, law);
     if (!hr) return null;
     const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
-    return { law, routeA: plans.some((p) => p.variant.hochhaus?.route === 'A') };
+    // Brüstung der Brandzellen (Nr. 8.1 Nr. 3) gilt für beide Wege ohne Sprinkler: A und C
+    return { law, routeA: plans.some((p) => p.variant.hochhaus?.route === 'A' || p.variant.hochhaus?.route === 'C') };
   });
   const suggestions = $derived(facts ? suggestStyles(facts, !!highRise) : []);
   const note = $derived.by(() => {

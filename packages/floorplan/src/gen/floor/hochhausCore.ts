@@ -11,7 +11,7 @@
  */
 import {
   GRID_MM,
-  type CoreBaustein, type HochhausCoreDoor, type HochhausCoreLobby, type HochhausCoreParts, type HochhausLaw, type Mm, type ProfileView, type Rect, type Segment,
+  type CirculationSpace, type CoreBaustein, type CoreLayout, type HochhausCoreDoor, type HochhausCoreLobby, type HochhausCoreParts, type HochhausLaw, type Mm, type ProfileView, type Rect, type Segment,
 } from '@/model';
 import { ceilTo, mm } from '@/core';
 import { rect } from '@/geom';
@@ -92,8 +92,7 @@ const SHAFT_USES = ['druck', 'elektro', 'sprinkler', 'sprinkler'] as const;
 /** Weg A ohne Sprinkler: Elektro (Nr. 7.2.1) und nasse Steigleitung für den Wandhydranten am offenen Gang (Nr. 6.3.2.1) */
 const SHAFT_USES_A = ['elektro', 'steigleitung'] as const;
 const SHAFT_SEP = 100;
-function splitShafts(z: Rect): Rect[] {
-  const n = SHAFT_USES.length;
+function splitShafts(z: Rect, n: number = SHAFT_USES.length): Rect[] {
   const alongX = z.x1 - z.x0 >= z.y1 - z.y0;
   const L = alongX ? z.x1 - z.x0 : z.y1 - z.y0;
   const each = Math.floor((L - (n - 1) * SHAFT_SEP) / n);
@@ -108,7 +107,8 @@ export interface HochhausCoreGeometry {
   w: Mm;
   d: Mm;
   stair: Rect;
-  lift: Rect;
+  /** Feuerwehraufzug; fehlt beim Treppenraum ohne Aufzüge (K3-T, Weg C) */
+  lift?: Rect;
   landing: Rect;
   shafts: Rect[];
   parts: Omit<HochhausCoreParts, 'lift2Car'>;
@@ -118,7 +118,7 @@ export interface HochhausCoreGeometry {
  * K2-F2 im Kernrahmen (Plan Dok. 79, an der Waagrechten gespiegelt: Kernblock an der Fassade S, Vorräume, Flur N).
  * x: Treppenraum (liegend) über Treppen-Vorraum + Schachtspalte | Feuerwehraufzug + zweiter Aufzug über dem Aufzugs-Vorraum.
  */
-export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): HochhausCoreGeometry {
+export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm, wegC = false): HochhausCoreGeometry {
   const W = st.wall;
   const dist = mm(law.stairDoorDistance);
   const distF = mm(law.fireLiftDoorToCorridorDoor);
@@ -166,7 +166,8 @@ export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoc
     { id: 'A', kind: 'aufzug', seg: hseg(yInner, Math.round((aX0 + aX1 - D.aufzug) / 2), Math.round((aX0 + aX1 + D.aufzug) / 2)), lobby: 1 },
     { id: 'C2', kind: 'flur', seg: hseg(yOuter, vX1 - ins - D.flur, vX1 - ins), lobby: 1 },
   ];
-  const shafts = splitShafts(rect(tvX1 + W, yL0, fX0 - W, yL1));
+  // Weg C (K3-F): ohne Druckbelüftung und Sprinkler nur Elektro und nasse Steigleitung in der Schachtspalte
+  const shafts = splitShafts(rect(tvX1 + W, yL0, fX0 - W, yL1), wegC ? SHAFT_USES_A.length : SHAFT_USES.length);
   return {
     w,
     d: dCore + flurDepth,
@@ -174,7 +175,7 @@ export function k2Flach(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Hoc
     lift: rect(fX0, yB1 - fd, fX1, yB1),
     landing: rect(0, dCore, w, dCore + flurDepth),
     shafts,
-    parts: { variant: 'K2-F2', lobbies, lift2: rect(aX0, yB1 - ad, aX1, yB1), technik: [], doors, shaftUses: [...SHAFT_USES] },
+    parts: { variant: wegC ? 'K3-F' : 'K2-F2', lobbies, lift2: rect(aX0, yB1 - ad, aX1, yB1), technik: [], doors, shaftUses: wegC ? [...SHAFT_USES_A] : [...SHAFT_USES] },
   };
 }
 
@@ -371,6 +372,63 @@ export function k1Mittel(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
   };
 }
 
+/**
+ * Dok. 78 § 4.4 K3, Weg C (zwei notwendige Treppenräume bis 30 m, Nr. 4.2.3 Satz 2): der zweite Treppenraum ohne Aufzüge –
+ * der linke Teil von K2-F2. Treppenraum ohne Fenster (innen im Nordband) mit Vorraum, Türabstand 3 m (Nr. 4.2.9), daneben die
+ * nasse Steigleitung für den Wandhydranten am Treppenraum (Nr. 6.3.2.1). Gleiche Tiefe wie K3-F, damit beide Kerne im Nordband
+ * an derselben Flurkante enden. Engine-Gegenstück: coreDepth.ts hochhausCore('treppe').
+ */
+export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const dist = mm(law.stairDoorDistance);
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const [, fd] = HH_CORE.fireLiftInner;
+  const [, ad] = HH_CORE.liftInner;
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const ld = HH_CORE.lobbyDepthFlach;
+  // Kernblock so tief wie bei K3-F (dort bestimmt der Feuerwehraufzug die Tiefe)
+  const blockD = Math.max(sw, fd, ad);
+  const yB0 = W;
+  const yL0 = W + blockD + W;
+  const yL1 = yL0 + ld;
+  const dCore = yL1 + W;
+  const yInner = W + blockD + W / 2;
+  const yOuter = yL1 + W / 2;
+  const tvLen = up(ins + D.treppe + dxFor(dist, ld) + D.flur + ins);
+  const tvX0 = W;
+  const tvX1 = W + tvLen;
+  const stairX1 = W + Math.max(sl, tvLen + W + HH_CORE.shaftMin);
+  const w = stairX1 + W;
+  const lobbies: HochhausCoreLobby[] = [{ rect: rect(tvX0, yL0, tvX1, yL1), stair: true, fireLift: false }];
+  const doors: HochhausCoreDoor[] = [
+    { id: 'T', kind: 'treppe', seg: hseg(yInner, tvX0 + ins, tvX0 + ins + D.treppe), lobby: 0 },
+    { id: 'C1', kind: 'flur', seg: hseg(yOuter, tvX1 - ins - D.flur, tvX1 - ins), lobby: 0 },
+  ];
+  return {
+    w,
+    d: dCore + flurDepth,
+    stair: rect(W, yB0, stairX1, yB0 + sw),
+    landing: rect(0, dCore, w, dCore + flurDepth),
+    shafts: [rect(tvX1 + W, yL0, stairX1, yL1)],
+    parts: { variant: 'K3-T', lobbies, technik: [], doors, shaftUses: ['steigleitung'] },
+  };
+}
+
+/**
+ * Weg C (Dok. 81 Phase G): Rauchschutztür im Flur zwischen zwei Hochhauskernen mit eigenem Treppenraum – in der Mitte zwischen den
+ * Kernen (Zeichnung drawModel.ts rauchschutzPrims). Lage längs des Flurs (mm) oder null.
+ */
+export function smokeDoorAt(space: CirculationSpace, cores: readonly CoreLayout[]): number | null {
+  const gap = (a: Rect, b: Rect): number => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+  const pair = cores.filter((c) => !!c.hochhaus && !c.placement.baustein.hochhaus?.lobbies.some((l) => l.open) && gap(c.placement.rect, space.rect) <= 400);
+  if (pair.length !== 2) return null;
+  const r = space.rect;
+  const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+  const iv = pair.map((c) => (horiz ? [c.placement.rect.x0, c.placement.rect.x1] : [c.placement.rect.y0, c.placement.rect.y1]) as [number, number]).sort((a, b) => a[0] - b[0]);
+  return Math.round((iv[0]![1] + iv[1]![0]) / 2);
+}
+
 export interface HochhausCoreFinding {
   rule: string;
   ok: boolean;
@@ -406,7 +464,7 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   out.push({
     rule: 'HH-VORRAUM',
     ok: stairLobby >= 0,
-    message_de: gang ? 'Sicherheitstreppenraum am offenen Gang (Nr. 4.2.7), ohne Vorraum und Druckbelüftung.' : stairLobby >= 0 ? 'Vorraum vor dem Sicherheitstreppenraum vorhanden.' : 'Kein Vorraum vor dem Treppenraum.',
+    message_de: gang ? 'Sicherheitstreppenraum am offenen Gang (Nr. 4.2.7), ohne Vorraum und Druckbelüftung.' : stairLobby >= 0 ? (hh.variant === 'K3-F' || hh.variant === 'K3-T' ? 'Vorraum vor dem notwendigen Treppenraum ohne Fenster vorhanden (Nr. 4.2.9).' : 'Vorraum vor dem Sicherheitstreppenraum vorhanden.') : 'Kein Vorraum vor dem Treppenraum.',
   });
   // Öffnungen des Treppenraums nur zum Vorraum bzw. offenen Gang: jede Treppenraumtür liegt an einem solchen
   const tDoors = hh.doors.filter((d) => d.kind === 'treppe');
@@ -427,6 +485,13 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
     const gw = hh.lobbies[stairLobby]!.rect;
     const width = Math.min(gw.x1 - gw.x0, gw.y1 - gw.y0);
     out.push({ rule: 'HH-OFFENER-GANG-BREITE', ok: width <= HH_CORE.gangMaxWidth + 1, message_de: `Offener Gang ${fmM(width)} m breit (höchstens ${fmM(HH_CORE.gangMaxWidth)} m).` });
+  }
+  // Weg C, K3-T: der zweite Treppenraum hat keine Aufzüge – Feuerwehraufzug und zweiter Aufzug liegen am Kern K3-F (dort geprüft)
+  if (hh.variant === 'K3-T') {
+    const wOk = cb.flightWidth >= mm(law.escapeRouteWidth);
+    out.push({ rule: 'HH-AUFZUG-TR', ok: true, message_de: 'Treppenraum ohne Aufzüge; Feuerwehraufzug und zweiter Aufzug am anderen Treppenraum (K3-F).' });
+    out.push({ rule: 'HH-RW-BREITE', ok: wOk, message_de: `Laufbreite ${fmM(cb.flightWidth)} m (mindestens ${fmM(mm(law.escapeRouteWidth))} m).` });
+    return out;
   }
   // Feuerwehraufzug: eigener Schacht mit Krankentragen-Kabine, Vorraum ≥ 6 m², Fahrschachttür zur Flurtür ≥ 3 m
   const fDoors = hh.doors.filter((d) => d.kind === 'fwa');

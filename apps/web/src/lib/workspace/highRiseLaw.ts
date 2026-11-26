@@ -11,7 +11,8 @@
 // Die Texte sind englische Schlüssel für t() mit Platzhaltern; übersetzt wird in der Oberfläche.
 
 import { HIGH_RISE_LEVEL, topFloorLevel } from '@plotra/engine';
-import type { BuildingObject } from '../types';
+import type { BuildingObject, Point2 } from '../types';
+import { blockPolygon } from '../util/geo';
 
 export interface HighRiseLaw {
   id: 'SN' | 'BY' | 'MBO';
@@ -111,11 +112,84 @@ export interface HighRiseBuilding {
   sectionsAbove: number;
   sections: number;
   marks: ReturnType<typeof storeyMarks>;
+  /** Dok. 81 Phase F: Brandwände am Stoß eines Abschnitts über der Grenze an einen darunter (Dok. 77 §7 Nr. 8) */
+  fireWalls: FireWallJoint[];
+}
+
+/**
+ * Stoß eines Hochhausabschnitts an einen niedrigen Abschnitt desselben Gebäudes. PLOTRA trennt hier durch eine Brandwand (Entscheidung
+ * 25.11.2026): der niedrige Teil bleibt ein eigenes Gebäude unter der Hochhausgrenze. Die Wand ist feuerbeständig (HHR Nr. 3.2.4) und
+ * reicht bis unter das Dach des niedrigen Teils; darüber ist sie Außenwand des Hochhauses.
+ */
+export interface FireWallJoint {
+  high: number;
+  low: number;
+  /** Länge der Brandwand (m), Endpunkte in Gebäudekoordinaten */
+  lengthM: number;
+  a: Point2;
+  b: Point2;
+  /** Oberkante Dach des niedrigen Abschnitts über Gelände (m) */
+  lowRoofM: number;
+  floorsHigh: number;
+  floorsLow: number;
+  /** Stoß über Eck (ein Abschnitt läuft an der Wand vorbei): innere Ecke an der Brandwand */
+  innerCorner: boolean;
+}
+
+const JOINT_TOL = 0.3;
+
+/** Gemeinsame Kante zweier Umrisse (parallel, auf einer Linie, Überlappung ≥ 1 m) und ob eine Kante über sie hinausläuft */
+function sharedEdge(P: Point2[], Q: Point2[]): { a: Point2; b: Point2; len: number; corner: boolean } | null {
+  let best: { a: Point2; b: Point2; len: number; corner: boolean } | null = null;
+  for (let i = 0; i < P.length; i++) {
+    const p0 = P[i]!, p1 = P[(i + 1) % P.length]!;
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy);
+    if (L < 1e-6) continue;
+    const ux = dx / L, uy = dy / L;
+    const off = (q: Point2) => Math.abs((q.x - p0.x) * uy - (q.y - p0.y) * ux);
+    const at = (q: Point2) => (q.x - p0.x) * ux + (q.y - p0.y) * uy;
+    for (let j = 0; j < Q.length; j++) {
+      const q0 = Q[j]!, q1 = Q[(j + 1) % Q.length]!;
+      if (off(q0) > JOINT_TOL || off(q1) > JOINT_TOL) continue;
+      const t0 = Math.min(at(q0), at(q1)), t1 = Math.max(at(q0), at(q1));
+      const lo = Math.max(0, t0), hi = Math.min(L, t1);
+      if (hi - lo < 1) continue;
+      const corner = lo > JOINT_TOL + 0.5 || hi < L - JOINT_TOL - 0.5 || t0 < lo - JOINT_TOL - 0.5 || t1 > hi + JOINT_TOL + 0.5;
+      if (!best || hi - lo > best.len) best = { a: { x: p0.x + ux * lo, y: p0.y + uy * lo }, b: { x: p0.x + ux * hi, y: p0.y + uy * hi }, len: hi - lo, corner };
+    }
+  }
+  return best;
+}
+
+/** Brandwände zwischen Abschnitten über und unter der Hochhausgrenze (Abschnitte ohne Mittellinie bleiben außen vor) */
+export function fireWallJoints(b: BuildingObject): FireWallJoint[] {
+  if (b.detailing.type !== 'detailed') return [];
+  const blocks = b.detailing.blocks ?? [];
+  const width = (b as { footprint?: { width?: number } }).footprint?.width ?? 12;
+  const polys = blocks.map((bl) => ((bl as { centerline?: Point2[] }).centerline?.length ?? 0) >= 2 ? blockPolygon(bl as never, width) : null);
+  const above = blocks.map((bl) => topFloorLevel(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) > HIGH_RISE_LEVEL + 1e-6);
+  const out: FireWallJoint[] = [];
+  blocks.forEach((hi, i) => {
+    if (!above[i] || !polys[i]) return;
+    blocks.forEach((lo, j) => {
+      if (above[j] || !polys[j]) return;
+      const e = sharedEdge(polys[i]!, polys[j]!);
+      if (!e) return;
+      const r1 = (x: number) => Math.round(x * 10) / 10;
+      out.push({
+        high: i, low: j, lengthM: r1(e.len), a: e.a, b: e.b,
+        lowRoofM: r1(lo.firstFloorHeight + Math.max(0, lo.numberOfFloors - 1) * lo.floorHeight),
+        floorsHigh: hi.numberOfFloors, floorsLow: lo.numberOfFloors, innerCorner: e.corner,
+      });
+    });
+  });
+  return out;
 }
 
 /**
  * Einstufung eines detaillierten Gebäudes nach seinem höchsten Abschnitt. Die Hochhausgrenze gilt für das Gebäude: ein niedriger
- * Abschnitt, der ohne Brandwand an einem hohen hängt, gehört mit dazu (Dok. 77 §3.2) – `sectionsAbove` < `sections` zeigt den Fall.
+ * Abschnitt, der ohne Brandwand an einem hohen hängt, gehört mit dazu (Dok. 77 §3.2). PLOTRA trennt am Stoß durch eine Brandwand
+ * (`fireWalls`, Dok. 81 Phase F); `sectionsAbove` < `sections` zeigt den Fall.
  */
 export function highRiseBuilding(b: BuildingObject, law: HighRiseLaw): HighRiseBuilding | null {
   if (b.detailing.type !== 'detailed') return null;
@@ -131,7 +205,7 @@ export function highRiseBuilding(b: BuildingObject, law: HighRiseLaw): HighRiseB
   if (!top) return null;
   const tier = highRiseTier(top.level, law);
   if (!tier) return null;
-  return { blockIndex: top.blockIndex, floors: top.floors, level: top.level, tier, sectionsAbove: above, sections: blocks.length, marks: storeyMarks(top.first, top.fh, law) };
+  return { blockIndex: top.blockIndex, floors: top.floors, level: top.level, tier, sectionsAbove: above, sections: blocks.length, marks: storeyMarks(top.first, top.fh, law), fireWalls: fireWallJoints(b) };
 }
 
 /** Text mit Platzhaltern für t() */

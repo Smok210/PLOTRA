@@ -76,6 +76,7 @@ export const HOCHHAUS_RULES: readonly HochhausRuleDef[] = Object.freeze([
   hh('HH-W-WE-JE-KERN', 'Wenige Wohnungen je Hochhauskern', 'eigene Annahme', 'posthoc', ALL, 'G2', 'floor', 'warning'),
   hh('HH-W-AUFZUG-ZAHL', 'Zwei Aufzüge können knapp sein', 'eigene Annahme', 'posthoc', ALL, 'G1', 'building', 'warning'),
   hh('HH-W-GANG-WIND', 'Offener Gang in großer Höhe', 'eigene Annahme', 'posthoc', ['A'], 'G1', 'building', 'warning'),
+  hh('HH-W-C-NORD', 'Weg C: einseitige Wohnungen zwischen den Treppenräumen nach Norden', 'D-04; Dok. 81 §16', 'posthoc', ['C'], 'G5', 'floor', 'warning'),
   hh('HH-W-TURM-ABSTAND', 'Treppenturm vor der Fassade: Abstandsflächen', 'Bauordnung', 'posthoc', ['A'], 'G4', 'building', 'warning'),
   hh('HH-W-GESTAFFELT', 'Niedriger Abschnitt hängt am Hochhaus', 'Hochhausbegriff der Landesbauordnung', 'posthoc', ALL, 'Server', 'building', 'warning'),
   hh('HH-W-TECHNIK-FLAECHE', 'Technikflächen im Sockel', 'Nr. 6.4.4, 6.6.1', 'posthoc', ALL, 'G6', 'building', 'warning'),
