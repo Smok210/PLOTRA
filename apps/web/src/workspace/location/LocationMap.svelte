@@ -69,6 +69,7 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import Slider from '../../components/ui/Slider.svelte';
   import PoiSymbols, { PIN_PATH } from './map/PoiSymbols.svelte';
   import MapBase from './map/MapBase.svelte';
   import Pins, { type PinItem } from './map/Pins.svelte';
@@ -233,6 +234,26 @@
 
   const kMin = $derived(kMinFor(m, W, H));
   const legendShown = $derived(legendOpen ?? false);
+  // Schichten: Auffächerung per Regler (Nutzer 26.11.2026), je Browser gemerkt; das Blatt (still) nimmt den Standard
+  const SPREAD_KEY = 'plotra-layers-spread';
+  function readSpread(): number {
+    try {
+      const v = Number(localStorage.getItem(SPREAD_KEY));
+      if (Number.isFinite(v) && v >= 0 && v <= 100 && localStorage.getItem(SPREAD_KEY) !== null) return v;
+    } catch {
+      /* Speicher gesperrt */
+    }
+    return 55;
+  }
+  let spread = $state(readSpread());
+  function setSpread(v: number) {
+    spread = v;
+    try {
+      localStorage.setItem(SPREAD_KEY, String(v));
+    } catch {
+      /* nur für diese Sitzung */
+    }
+  }
   /** Legende der Schichten-Ansicht (unten rechts, s. MapLegend .right: right 12 px, bottom 32 px) – der Stapel hält sie frei */
   let legendW = $state(0);
   let legendH = $state(0);
@@ -667,7 +688,8 @@
             map={layerMap ?? m}
             planning={planningRasters}
             terrainCredit={terrainExtra?.contours.length ? TERRAIN_CREDIT : undefined}
-            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
+            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox}
+            spread={still ? 0.55 : spread / 100} />
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
             <MapBase {paths} {k} faded={view === 'network'} />
@@ -789,6 +811,12 @@
     </div>
   {/if}
 
+  {#if controls && !still && m && view === 'layers'}
+    <div class="lm-spread hk-float">
+      <Slider value={spread} min={0} max={100} step={1} label={t('Spread layers')} showInput={false} oninput={setSpread} onchange={setSpread} />
+    </div>
+  {/if}
+
   {#if controls && m && !busy}
     <MapLegend {view} {mode} {uid} targets={groups.length > 0} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
       planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34') && !planningRasters.length}
@@ -860,8 +888,11 @@
     /* Erreichbarkeit: Petrol-Bänder, die sich nach innen verdichten, mit durchgezogener Kante */
     --m-reach-line: var(--reach-line);
     --m-reach-fill: var(--reach-fill);
+    /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
+    --m-net: var(--network);
+    --m-net-soft: var(--network-soft);
     /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
-    --m-accent-minor: var(--v-200);
+    --m-accent-minor: var(--network-minor);
     --u-residential: var(--linie);
     --u-mixed: var(--green-200);
     --u-commercial: var(--grey-400);
@@ -892,25 +923,9 @@
   .lm.sketching svg {
     cursor: crosshair;
   }
-  /* dunkles Thema (die App hat derzeit keins; vorbereitet, Werte aus den Bühnengrün-Tokens) */
+  /* Dunkelmodus: die Grundkarte kommt aus siteMapPalette (--map-*), Schrift und Flächen aus den Tokens, die selbst umschalten */
   :global(:root[data-theme='dark']) .lm {
-    --m-ground: var(--g-800);
-    --m-street: var(--g-900);
-    --m-street-edge: var(--g-900);
-    --m-bldg: var(--g-700);
-    --m-bldg-line: var(--g-600);
-    --m-green: var(--graphite-75);
-    --m-water: var(--graphite-50);
-    --m-tree: var(--graphite-50);
-    --m-plot: var(--grundstueck);
-    --m-ink: var(--g-text);
-    --m-ink2: var(--g-text-2);
-    --m-accent: var(--v-300);
-    --m-accent-soft: var(--blue-600);
-    --m-surface: var(--g-900);
-    --pin: var(--g-text);
-    --pin-ink: var(--g-900);
-    --m-accent-minor: var(--graphite-75);
+    --m-tree: var(--fog-75);
   }
   svg {
     position: absolute;
@@ -1001,10 +1016,10 @@
   .lm :global(.air.g-grn) { stroke: var(--m-green-line); }
 
   /* ---------- Netz & Struktur ---------- */
-  .lm :global(.axis) { fill: none; stroke: var(--m-accent); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.axis) { fill: none; stroke: var(--m-net); stroke-linecap: round; stroke-linejoin: round; }
   /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
   .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
-  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-accent); stroke-width: 2.5; }
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; }
   .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
   /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
   .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
@@ -1016,10 +1031,10 @@
   .lm :global(.corr) { fill: none; stroke: var(--m-green-line); stroke-width: 4; stroke-dasharray: 0.1 9; stroke-linecap: round; }
   .lm :global(.barrier) { fill: none; stroke: var(--m-ink3); stroke-width: 10; stroke-dasharray: 1.5 3.5; opacity: 0.35; }
   .lm :global(.bridge path) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-linecap: round; }
-  .lm :global(.sel-halo) { fill: none; stroke: var(--m-accent-soft); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+  .lm :global(.sel-halo) { fill: none; stroke: var(--m-net-soft); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
   .lm :global(.hit) { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; cursor: pointer; pointer-events: stroke; outline: none; }
   .lm :global(.hit:focus-visible) { stroke: var(--m-accent-soft); }
-  .lm :global(.mk-accent) { fill: var(--m-accent); }
+  .lm :global(.mk-accent) { fill: var(--m-net); }
   .lm :global(.mk-green) { fill: var(--m-green-line); }
   .lm :global(.mk-ink) { fill: var(--m-ink); }
   .lm :global(.hatch-l) { stroke: var(--m-accent); stroke-width: 1.1; }
@@ -1102,6 +1117,14 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     line-height: 1.4;
+  }
+  .lm-spread {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    width: 220px;
+    padding: 8px 12px 10px;
+    z-index: 2;
   }
   .lm-zoom {
     position: absolute;

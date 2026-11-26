@@ -43,6 +43,9 @@ const HEX = {
   themeGrn: '#2F7D4F',
   reachLine: '#2F6B6F',
   reachFill: '#3E7C80',
+  network: '#3346A0',
+  networkSoft: '#E6E9F6',
+  networkMinor: '#A9B2DC',
   parcel100: '#3E7C80',
   parcel25: '#C9DEDF',
   parcel10: '#E3EFEF',
@@ -131,6 +134,9 @@ export const PALN: Readonly<Record<PalKey, number>> = {
   themeGrn: 0x2f7d4f,
   reachLine: 0x2f6b6f,
   reachFill: 0x3e7c80,
+  network: 0x3346a0,
+  networkSoft: 0xe6e9f6,
+  networkMinor: 0xa9b2dc,
   parcel100: 0x3e7c80,
   parcel25: 0xc9dedf,
   parcel10: 0xe3efef,
@@ -206,6 +212,9 @@ export const PAL_DARK: Readonly<Record<PalKey, string>> = {
   themeGrn: '#5FB07F',
   reachLine: '#7FB8BA',
   reachFill: '#5FA3A6',
+  network: '#8F9EE0',
+  networkSoft: '#262C4A',
+  networkMinor: '#3C4570',
 };
 /** Palettenfarbe mit Deckkraft als rgba()-Zeichenkette (Canvas, Mapbox, SVG) */
 export function palA(key: PalKey, alpha: number): string {

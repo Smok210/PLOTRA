@@ -85,6 +85,12 @@
   --reach-line: #2F6B6F;
   --color-brand-reachFill: #3E7C80;
   --reach-fill: #3E7C80;
+  --color-brand-network: #3346A0;
+  --network: #3346A0;
+  --color-brand-networkSoft: #E6E9F6;
+  --network-soft: #E6E9F6;
+  --color-brand-networkMinor: #A9B2DC;
+  --network-minor: #A9B2DC;
   --color-brand-parcel100: #3E7C80;
   --parcel-100: #3E7C80;
   --color-brand-parcel25: #C9DEDF;
@@ -689,6 +695,12 @@
   --reach-line: #7FB8BA;
   --color-brand-reachFill: #5FA3A6;
   --reach-fill: #5FA3A6;
+  --color-brand-network: #8F9EE0;
+  --network: #8F9EE0;
+  --color-brand-networkSoft: #262C4A;
+  --network-soft: #262C4A;
+  --color-brand-networkMinor: #3C4570;
+  --network-minor: #3C4570;
   --color-brand-parcel100: #7FB8BA;
   --parcel-100: #7FB8BA;
   --color-brand-parcel25: #2A4346;

@@ -1356,6 +1356,7 @@ const dict: Record<string, string> = {
   "First name": "Nombre",
   "Fit plan to sheet": "Ajustar el plano",
   "Fit to view": "Ajustar a la vista",
+  "Spread layers": "Separar capas",
   "Five topics stacked within the 10-minute area. The lines carry the site through all levels.": "Cinco temas superpuestos en el área de 10 minutos. Las líneas llevan la parcela a través de todos los niveles.",
   "Flat": "Cubierta plana",
   "Flip door": "Puerta invertida",
