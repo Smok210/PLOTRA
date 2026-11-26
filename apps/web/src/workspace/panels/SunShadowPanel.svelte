@@ -187,7 +187,7 @@
     background: var(--white);
     color: var(--tinte);
     font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .pill:focus-visible {
     outline: 2px solid var(--fokus);

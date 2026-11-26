@@ -710,6 +710,7 @@
     const k = PAPER[$format] / PAGE_W;
     const root = document.createElement('div');
     root.id = 'hk-print-root';
+    root.dataset.theme = 'light'; // Druck immer hell, auch im dunklen Modus
     for (const p of pagesEl.querySelectorAll<HTMLElement>('.page')) {
       const c = p.cloneNode(true) as HTMLElement;
       c.style.zoom = String(k);
@@ -926,11 +927,12 @@
             {#if pg.map && isMapKey(pg.key)}
               <!-- Planblatt des Standort-Tools: dasselbe SVG wie „SVG herunterladen“, mit Seitenzahl -->
               {@const sheetSvg = mapSheetSvg(pg.map, pg.key)}
-              <article class="page sheet-page" aria-label={pg.title} data-testid="report-site-map">
+              <article class="page sheet-page" data-theme="light" aria-label={pg.title} data-testid="report-site-map">
                 {#if sheetSvg}{@html sheetSvg}{:else}<p class="hint sheet-wait">{t('Drawing the plan…')}</p>{/if}
               </article>
             {:else}
-            <article class="page" aria-label={pg.title}>
+            <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
+            <article class="page" data-theme="light" aria-label={pg.title}>
               {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}

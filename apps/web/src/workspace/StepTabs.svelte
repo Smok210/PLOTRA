@@ -156,8 +156,8 @@
     color: var(--ink);
   }
   .step.active {
-    background: var(--ink);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .step.ahead:not(.active):not(:hover) {
     color: var(--ink-60);

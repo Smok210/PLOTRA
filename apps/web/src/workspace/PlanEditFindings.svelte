@@ -170,7 +170,7 @@
   }
   .item:hover,
   .item.sel {
-    background: var(--ui-hover, color-mix(in srgb, var(--graphite-100) 5%, transparent));
+    background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
   }
   .dot {
     flex: none;

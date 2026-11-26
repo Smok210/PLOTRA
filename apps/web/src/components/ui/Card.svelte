@@ -34,7 +34,7 @@
     padding: 18px;
   }
   .selected {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background: var(--v-50);
   }
   .card-head {

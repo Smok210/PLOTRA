@@ -356,7 +356,7 @@
     flex-direction: column;
     gap: 4px;
     padding: 8px 10px;
-    background: var(--v-50);
+    background: var(--frost-50);
     border-radius: var(--r-knopf-s, 6px);
   }
   .hint-p {

@@ -100,7 +100,7 @@
   button[aria-pressed='true']:hover {
     background: var(--v-50);
     color: var(--v-500);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   /* Hauptschalter aus: die Arten bleiben gewählt, wirken aber nicht */
   .kind.off[aria-pressed='true'] {

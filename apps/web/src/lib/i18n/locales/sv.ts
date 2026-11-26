@@ -4397,5 +4397,10 @@ const dict: Record<string, string> = {
   "{n} plots": "{n} tomter",
   "The next plot": "Nästa tomt",
   "No projects found.": "Inga projekt hittades.",
+  "Appearance": "Utseende",
+  "Light mode": "Ljust",
+  "Dark mode": "Mörkt",
+  "Match system": "System",
+  "Light, dark or as set in your operating system. Plan sheets, reports and printouts always stay light.": "Ljust, mörkt eller enligt operativsystemets inställning. Planblad, rapporter och utskrifter är alltid ljusa.",
 };
 export default dict;

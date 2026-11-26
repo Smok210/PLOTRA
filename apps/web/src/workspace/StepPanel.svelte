@@ -276,8 +276,8 @@
     left: 0;
     right: 0;
     bottom: -1px;
-    height: 1px;
-    background: var(--ink);
+    height: 2px;
+    background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
     transform: scaleX(0);
     transition: transform 160ms var(--kurve);
   }

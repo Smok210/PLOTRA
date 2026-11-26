@@ -69,7 +69,7 @@
     height: 16px;
   }
   input:checked + .track {
-    background: var(--v-500);
+    background: var(--zustand);
   }
   input:checked + .track .knob {
     transform: translateX(12px);

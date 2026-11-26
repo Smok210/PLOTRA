@@ -97,7 +97,7 @@
   }
   .trigger:focus {
     outline: none;
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background-color: var(--white);
   }
   .trigger:focus-visible {

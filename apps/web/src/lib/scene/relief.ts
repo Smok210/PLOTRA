@@ -212,6 +212,11 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
     if (fat?.isInterleavedBufferAttribute && !g.getAttribute('instanceColorStart') && 'setPositions' in g) {
       // als Segmentpaare setzen (LineGeometry.setPositions erwartet sonst eine Polylinie)
       LineSegmentsGeometry.prototype.setPositions.call(g as LineSegmentsGeometry, densifySegments(fat.data.array as Float32Array));
+      // three.js merkt sich die Anzahl der Teilstücke beim ersten Zeichnen (_maxInstanceCount). Wurde die Linie schon einmal
+      // gezeichnet (z. B. von der Isometrie-Aufnahme im Dunkelmodus), zeichnete sie danach nur die ersten Stücke (Nutzer 26.11.:
+      // Grundstückslinie fast unsichtbar) – Zähler zurücksetzen und den Puffer neu anlegen lassen.
+      (g as unknown as { _maxInstanceCount?: number })._maxInstanceCount = undefined;
+      g.dispose();
     } else if ((o as THREE.Mesh).isMesh && !fat && g.getAttribute('position') && !g.userData.noSubdivide) {
       if (!g.boundingBox) g.computeBoundingBox();
       if (g.boundingBox && g.boundingBox.max.y - g.boundingBox.min.y < 0.6) {

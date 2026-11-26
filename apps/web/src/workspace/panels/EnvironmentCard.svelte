@@ -366,7 +366,7 @@
   }
   .sec-row.on {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .sec-row:focus-visible {
     outline: 2px solid var(--fokus);

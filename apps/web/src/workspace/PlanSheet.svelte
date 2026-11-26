@@ -1950,8 +1950,10 @@
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <!-- Planfläche bleibt Papier: auch im dunklen Modus hell (Farbkonzept B) -->
     <div
       class="canvas"
+      data-theme="light"
       bind:this={canvasEl}
       bind:clientWidth={canvasW}
       bind:clientHeight={canvasH}
@@ -2520,7 +2522,7 @@
     cursor: grabbing;
   }
   .canvas:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--v-500);
+    box-shadow: inset 0 0 0 2px var(--zustand);
   }
   .north {
     position: absolute;
@@ -2659,7 +2661,7 @@
     font-size: 12px;
     line-height: 1.35;
     pointer-events: none;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--graphite-100) 18%, transparent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
   }
   .edit-locked {
     display: inline-flex;
@@ -2763,7 +2765,7 @@
   .edit-bar .room-name:focus,
   .edit-bar .room-type:focus {
     outline: none;
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .edit-bar .room-name {

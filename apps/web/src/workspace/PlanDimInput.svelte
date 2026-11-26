@@ -149,8 +149,8 @@
   }
   input:focus {
     outline: none;
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 1px var(--v-500);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   input.bad {
     border-color: var(--ui-warn-text);

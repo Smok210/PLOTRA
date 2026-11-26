@@ -96,7 +96,7 @@
     transition: background-color 240ms var(--kurve);
   }
   .stufe.voll {
-    background: var(--ink);
+    background: var(--zustand); /* Fortschritt: Petrol (Zustand) */
   }
   .inner {
     flex: 1;
@@ -186,6 +186,17 @@
     gap: 24px;
     padding: 56px;
     overflow: hidden;
+  }
+  /* dunkler Modus: die Bühne bleibt eine dunkle Fläche (sonst kippte Graphit zu Hell), Zeichen und Leitsatz hell */
+  :global(:root[data-theme='dark']) .buehne {
+    background-color: var(--frost-50);
+  }
+  :global(:root[data-theme='dark']) .konstruktion .zeichen,
+  :global(:root[data-theme='dark']) .konstruktion .mass {
+    fill: var(--ink);
+  }
+  :global(:root[data-theme='dark']) .leitsatz {
+    color: var(--ink);
   }
   .buehne ::selection {
     background: var(--slate);

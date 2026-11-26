@@ -24,7 +24,8 @@
 </script>
 
 <script lang="ts">
-  import { MAP_PALETTE } from '../../lib/mapPalette';
+  import { mapPalette } from '../../lib/mapPalette';
+  import { theme } from '../../lib/stores/theme.svelte';
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
   // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
   //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
@@ -312,6 +313,8 @@
   const pointers = new Map<number, { x: number; y: number }>();
   let dragDist = 0;
   let pinch: { d: number; mx: number; my: number } | null = null;
+  // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
+  const mapPal = $derived(mapPalette(theme.dark && !still));
   const pannable = $derived(!still && view !== 'layers' && !!m);
 
   function local(e: PointerEvent | WheelEvent | MouseEvent) {
@@ -619,15 +622,15 @@
   bind:clientHeight={ch}
   style:width={width ? `${width}px` : undefined}
   style:height={height ? `${height}px` : undefined}
-  style:--map-ground={MAP_PALETTE.ground}
-  style:--map-road={MAP_PALETTE.road}
-  style:--map-road-edge={MAP_PALETTE.roadEdge}
-  style:--map-green={MAP_PALETTE.green}
-  style:--map-area={MAP_PALETTE.area}
-  style:--map-water={MAP_PALETTE.water}
-  style:--map-water-edge={MAP_PALETTE.waterEdge}
-  style:--map-building={MAP_PALETTE.building}
-  style:--map-building-line={MAP_PALETTE.buildingLine}
+  style:--map-ground={mapPal.ground}
+  style:--map-road={mapPal.road}
+  style:--map-road-edge={mapPal.roadEdge}
+  style:--map-green={mapPal.green}
+  style:--map-area={mapPal.area}
+  style:--map-water={mapPal.water}
+  style:--map-water-edge={mapPal.waterEdge}
+  style:--map-building={mapPal.building}
+  style:--map-building-line={mapPal.buildingLine}
   style:--grp-edu={MAP_GROUP_COLOR.education}
   style:--grp-sup={MAP_GROUP_COLOR.supply}
   style:--grp-mob={MAP_GROUP_COLOR.mobility}

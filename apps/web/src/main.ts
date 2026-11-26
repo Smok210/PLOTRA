@@ -5,7 +5,10 @@ import './styles/global.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { initLocale } from './lib/i18n/index.svelte';
+import { theme } from './lib/stores/theme.svelte';
 
+// Farbmodus vor dem ersten Rendern setzen (hell, dunkel oder System)
+theme.apply();
 await initLocale();
 const app = mount(App, { target: document.getElementById('app')! });
 

@@ -34,3 +34,31 @@ export const MAP_PALETTE = {
   building: PAL.white,
   buildingLine: PAL.fog75
 } as const;
+/** Farbwerte einer Kartengrundlage (hell oder dunkel) */
+export type MapPalette = { readonly [K in keyof typeof MAP_PALETTE]: string };
+
+/**
+ * Dunkle Grundkarte (Farbkonzept B „Ganz neutral, Petrol nur Zustand“, 26.11.2026): neutral, leicht kühl – wie die helle
+ * Karte nur eine grünliche Stufe und Blau für Wasser. Grund, Siedlung, Bahn und Sand #161A1B, Wiese #1C2320, Parks/Wald
+ * #22302A, Wasser #15212A mit Uferlinie #2B3D4A, Straßen und Wege #262C2E, Gebäude im 2D-Plan #2A3033 mit Haarlinie
+ * #3A4245. Der gehostete Studio-Stil ist hell; im Dunkelmodus nutzt die 3D-Szene immer den eingebauten Stil mit diesen
+ * Werten (Vorlage: mapbox/plotra-terrain-dark.style.json, ein Test hält sie gleich).
+ */
+export const MAP_PALETTE_DARK: MapPalette = {
+  ground: '#161A1B',
+  road: '#262C2E',
+  path: '#262C2E',
+  roadEdge: '#2C3335',
+  green: '#22302A',
+  greenLight: '#1C2320',
+  area: '#161A1B',
+  rail: '#161A1B',
+  sand: '#161A1B',
+  water: '#15212A',
+  waterEdge: '#2B3D4A',
+  building: '#2A3033',
+  buildingLine: '#3A4245'
+};
+
+/** Kartengrundlage zum Farbmodus */
+export const mapPalette = (dark: boolean): MapPalette => (dark ? MAP_PALETTE_DARK : MAP_PALETTE);

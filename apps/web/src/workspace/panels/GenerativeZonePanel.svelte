@@ -730,7 +730,7 @@
   }
   .far-num:focus {
     outline: none;
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .far-num:disabled {
@@ -914,7 +914,7 @@
   }
   .mini input:focus {
     outline: none;
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .rules {
@@ -1009,7 +1009,7 @@
   }
   .variants button.on {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
     color: var(--v-500);
   }
   .variants button:focus-visible {

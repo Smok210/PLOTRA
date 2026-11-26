@@ -813,7 +813,7 @@
     background: var(--white);
   }
   .cl-note-in:focus {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--zustand);
     outline-offset: 0;
   }
   /* Markt: Kennzahlen ohne Note, Zahlen ohne Einheit (Einheit am Namen), damit vier Spalten in die Spalte passen */

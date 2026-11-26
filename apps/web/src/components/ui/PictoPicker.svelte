@@ -113,8 +113,8 @@
   .tile.on:hover:not(:disabled) {
     background: var(--white);
     color: var(--ink);
-    border-color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--ink);
+    border-color: var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EEEEEE, 2 px innen,
      gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
@@ -141,8 +141,8 @@
   }
   .rail .tile.on,
   .rail .tile.on:hover:not(:disabled) {
-    background: var(--ink);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
     box-shadow: none;
   }
   .tile:focus-visible {

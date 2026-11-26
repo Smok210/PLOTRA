@@ -132,11 +132,11 @@
   .backdrop {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--graphite-100) 65%, transparent);
+    background: color-mix(in srgb, var(--shadow-ink) 65%, transparent);
     cursor: pointer;
   }
   .lightbox .backdrop {
-    background: color-mix(in srgb, var(--graphite-100) 90%, transparent);
+    background: color-mix(in srgb, var(--shadow-ink) 90%, transparent);
   }
   /* Dialog: Haarlinie, Radius 12, Feldschatten */
   .content {
@@ -148,8 +148,8 @@
     max-height: 92vh;
     overflow: auto;
     box-shadow:
-      0 28px 56px -40px color-mix(in srgb, var(--graphite-100) 45%, transparent),
-      0 50px 90px -50px color-mix(in srgb, var(--graphite-100) 50%, transparent);
+      0 28px 56px -40px color-mix(in srgb, var(--shadow-ink) 45%, transparent),
+      0 50px 90px -50px color-mix(in srgb, var(--shadow-ink) 50%, transparent);
     outline: none;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;

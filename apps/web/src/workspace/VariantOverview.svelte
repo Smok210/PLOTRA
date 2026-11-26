@@ -195,7 +195,7 @@
     padding: 14px;
     background: var(--white);
     border-radius: 3px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--graphite-100) 16%, transparent));
+    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--shadow-ink) 16%, transparent));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
@@ -233,8 +233,8 @@
     background: var(--white);
   }
   .card.active {
-    border-color: var(--ink);
-    box-shadow: 0 0 0 1px var(--ink);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .open {
     display: grid;

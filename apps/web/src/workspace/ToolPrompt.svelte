@@ -195,7 +195,7 @@
   .draw-align button.checked {
     background: var(--v-50);
     color: var(--v-500);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .prompt-key {
     font: 500 11.5px/1.4 var(--font-family-mono);

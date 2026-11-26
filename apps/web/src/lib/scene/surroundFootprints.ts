@@ -8,7 +8,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import { MAPBOX_TOKEN } from '../config';
-import { MAP_PALETTE } from '../mapPalette';
+import { MAP_PALETTE, type MapPalette } from '../mapPalette';
 import { lonToX, latToY } from './mapTiles';
 
 type Bounds = [number, number, number, number];
@@ -74,7 +74,8 @@ function loadTile(z: number, tx: number, ty: number): Promise<TilePaths> {
  * und gibt sie zurück. Weiß mit Haarlinie wie die Gebäude im 2D-Plan des Standort-Tools. Ohne Token oder bei
  * Ladefehlern bleibt die Karte, wie sie ist.
  */
-export async function drawSurroundFootprints(canvas: HTMLCanvasElement, bounds: Bounds): Promise<HTMLCanvasElement> {
+/** pal: Kartenfarben des Farbmodus (dunkel: MAP_PALETTE_DARK) */
+export async function drawSurroundFootprints(canvas: HTMLCanvasElement, bounds: Bounds, pal: MapPalette = MAP_PALETTE): Promise<HTMLCanvasElement> {
   const z = MAPBOX_TOKEN ? footprintTileZoom(bounds) : null;
   const ctx = z === null ? null : canvas.getContext('2d');
   if (z === null || !ctx) return canvas;
@@ -104,10 +105,10 @@ export async function drawSurroundFootprints(canvas: HTMLCanvasElement, bounds: 
   // Die Fläche deckt auch die innere Hälfte der eigenen Linie → Linie in doppelter Breite.
   ctx.save();
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = MAP_PALETTE.buildingLine;
+  ctx.strokeStyle = pal.buildingLine;
   ctx.lineWidth = 3;
   for (const path of paths) ctx.stroke(path);
-  ctx.fillStyle = MAP_PALETTE.building;
+  ctx.fillStyle = pal.building;
   for (const path of paths) ctx.fill(path, 'evenodd');
   ctx.restore();
   return canvas;

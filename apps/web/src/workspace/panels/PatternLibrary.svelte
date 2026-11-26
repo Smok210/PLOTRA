@@ -227,7 +227,7 @@
     border-color: var(--tinte);
   }
   .chips button.on {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background: var(--v-50);
     color: var(--tinte);
     font-weight: 600;

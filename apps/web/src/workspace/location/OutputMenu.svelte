@@ -224,7 +224,7 @@
     outline: none;
   }
   .item:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--v-500);
+    box-shadow: inset 0 0 0 2px var(--zustand);
   }
   .item:disabled {
     opacity: 0.5;

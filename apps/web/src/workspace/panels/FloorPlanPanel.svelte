@@ -373,7 +373,7 @@
     transition: color 160ms var(--kurve), border-color 160ms var(--kurve);
   }
   .chips button:hover { color: var(--ink); }
-  .chips button.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
+  .chips button.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--zustand); }
   .floors {
     display: grid;
     grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
@@ -393,7 +393,7 @@
   }
   .floors button:hover { background: var(--frost); color: var(--ink); }
   .floors button.on,
-  .floors button.on:hover { background: var(--ink); border-color: var(--ink); color: var(--white); }
+  .floors button.on:hover { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
   .chips button:focus-visible,
   .floors button:focus-visible {
     outline: 2px solid var(--fokus);

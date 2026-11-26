@@ -225,7 +225,7 @@
   .chips button.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .chips button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -341,7 +341,7 @@
   .opt.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .opt:disabled {
     opacity: 0.45;

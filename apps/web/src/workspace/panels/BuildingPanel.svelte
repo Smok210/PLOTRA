@@ -862,7 +862,7 @@
   }
   .variant-card.checked {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1.5px var(--v-500);
+    box-shadow: inset 0 0 0 1.5px var(--zustand);
   }
   .variant-card:focus-visible {
     outline: 2px solid var(--fokus);

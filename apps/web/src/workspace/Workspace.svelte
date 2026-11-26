@@ -672,7 +672,7 @@
     transition: background-color 160ms var(--kurve);
   }
   .scene-btn:hover { background: var(--frost); }
-  .scene-btn.on { background: var(--ink); border-color: var(--ink); color: var(--white); }
+  .scene-btn.on { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
   .scene-btn.wide { padding: 0 10px 0 8px; }
   .pfad { white-space: nowrap; }
   .panel-reopen {

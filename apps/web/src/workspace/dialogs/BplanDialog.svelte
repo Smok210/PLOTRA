@@ -907,9 +907,9 @@
     border-color: var(--tinte-2);
   }
   .chip.on {
-    background: var(--tinte);
-    border-color: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    border-color: var(--zustand);
+    color: var(--auf-zustand);
   }
   .chip.err {
     border-color: var(--ui-danger, var(--sunrise-100));

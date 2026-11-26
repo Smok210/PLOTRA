@@ -126,7 +126,7 @@
     color: var(--v-500);
     background: var(--v-50);
     box-shadow:
-      inset 0 0 0 1px var(--v-500),
+      inset 0 0 0 1px var(--zustand),
       var(--schatten-schwebe);
   }
   .card {

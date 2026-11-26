@@ -336,14 +336,14 @@
   .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, var(--fog-50)); border-radius: 3px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
   .card svg { display: block; width: 100%; border-radius: 3px; }
   .card span { padding: 0 2px; }
-  .card.on { border-color: var(--blue-400, var(--graphite-100)); box-shadow: 0 0 0 1.5px var(--blue-300, var(--fog-100)); }
+  .card.on { border-color: var(--zustand); box-shadow: 0 0 0 1.5px var(--blue-300, var(--fog-100)); }
   .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
   .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .swatches.small { display: flex; gap: 6px; }
   .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: 3px; cursor: pointer; padding: 0; }
   .swatches.small .sw { width: 30px; height: 22px; aspect-ratio: auto; }
-  .sw.on { outline: 2px solid var(--blue-400, var(--graphite-100)); outline-offset: 1.5px; }
+  .sw.on { outline: 2px solid var(--zustand); outline-offset: 1.5px; }
   .name, .hint { margin: 0; font-size: 11px; color: var(--grey-500, var(--graphite-75)); }
   .apart { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; }
   .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }

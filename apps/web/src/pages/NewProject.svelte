@@ -441,7 +441,7 @@
     top: 50%;
     transform: translate(-50%, -50%);
     border: 1.5px dashed color-mix(in srgb, var(--graphite-100) 55%, transparent);
-    box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--graphite-100) 28%, transparent);
+    box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--shadow-ink) 28%, transparent);
     pointer-events: none;
     z-index: 2;
     transition: border-color 0.2s;

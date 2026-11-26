@@ -177,7 +177,7 @@
     width: 12px;
     height: 12px;
     border: 2px solid var(--linie-knopf);
-    border-top-color: var(--v-500);
+    border-top-color: var(--zustand);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }

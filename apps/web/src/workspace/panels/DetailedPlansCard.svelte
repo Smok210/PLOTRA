@@ -634,7 +634,7 @@
     display: block;
     height: 100%;
     border-radius: var(--r-balken);
-    background: var(--v-500);
+    background: var(--zustand);
     transition: width 400ms var(--kurve);
   }
   .progress .row {
@@ -804,7 +804,7 @@
   }
   .sec-row.on {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .sec-row:focus-visible,
   .sec-warn:focus-visible,
@@ -850,9 +850,9 @@
     border-color: var(--linie-knopf);
   }
   .type-card.on {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 0.5px var(--v-500);
+    box-shadow: inset 0 0 0 0.5px var(--zustand);
   }
   .type-meta {
     display: flex;

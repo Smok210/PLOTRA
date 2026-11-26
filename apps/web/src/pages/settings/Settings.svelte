@@ -179,11 +179,12 @@
     background: var(--hover);
     color: var(--tinte);
   }
-  /* aktiver Ort: Fliederhauch, Text in Tinte 600, Symbol violett */
+  /* aktiver Ort: Petrol-10-Grund mit Petrol-Marke links, Text und Symbol Graphit */
   .navItem.active {
     background: var(--v-50);
     color: var(--tinte);
     font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--zustand);
   }
   .navItem.active :global(.nav-icon) {
     color: var(--v-500);
@@ -231,7 +232,7 @@
       display: block;
       position: fixed;
       inset: 0;
-      background: color-mix(in srgb, var(--graphite-100) 65%, transparent);
+      background: color-mix(in srgb, var(--shadow-ink) 65%, transparent);
       z-index: var(--z-modal-backdrop);
     }
     .content {

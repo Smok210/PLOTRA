@@ -64,7 +64,7 @@
   }
   .codeInput:focus {
     outline: none;
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .filled {

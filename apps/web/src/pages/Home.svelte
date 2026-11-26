@@ -197,7 +197,7 @@
       <button class="rail-small" onclick={() => (inviteOpen = true)}><Icon name="user-plus" size={15} />{t('Invite to PLOTRA')}</button>
       <a class="rail-small" href="https://plotra.ai" target="_blank" rel="noopener"><Icon name="arrow-up-right" size={15} />{t('To website')}</a>
       <div class="rail-profile">
-        <ProfileMenu />
+        <ProfileMenu oben />
         <span class="rail-copy"><strong>{[$user?.firstName, $user?.lastName].filter(Boolean).join(' ') || $user?.email}</strong><small><CreditMeter /></small></span>
       </div>
     </div>
@@ -572,6 +572,8 @@
   .latest-thumb { background: var(--white); }
   /* Isometrie läuft zu den Rändern ins Weiß der Karte aus (Nutzer 26.11.: sonst wirkte die Kartenfläche rechts offen) */
   .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); }
+  /* im Dunkelmodus kein Auslauf: das helle Bild würde in einen grauen Hof auslaufen */
+  :global([data-theme='dark']) .latest-thumb img { -webkit-mask-image: none; mask-image: none; }
   .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
   .latest-caption { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; justify-content: flex-end; align-items: center; font-size: 10px; color: var(--ink-60); }
   @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
@@ -590,7 +592,7 @@
   .filters { display: flex; gap: 20px; }
   .filters button { height: 32px; padding: 0; border-bottom: 1px solid transparent; color: var(--ink-60); font-size: 13px; display: flex; align-items: center; gap: 6px; }
   .filters button:hover { color: var(--ink); }
-  .filters button.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
+  .filters button.active { color: var(--ink); border-bottom-color: var(--zustand); font-weight: 500; }
   .filters .mono { font-size: 11px; font-weight: 400; }
   .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .search-wrap { width: 200px; }
@@ -599,7 +601,7 @@
   .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
   .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
   .seg:hover { background: var(--frost); color: var(--ink); }
-  .seg.active { background: var(--ink); color: var(--white); }
+  .seg.active { background: var(--zustand); color: var(--auf-zustand); }
 
   /* Kacheln */
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
@@ -788,7 +790,7 @@
     width: 44px;
     height: 44px;
     border-radius: var(--r-knopf);
-    background: var(--v-50);
+    background: var(--frost-50);
     color: var(--v-500);
   }
   .empty h2 {

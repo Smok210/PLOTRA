@@ -2,12 +2,12 @@
 @import './ui.css';
 @import './plotra.css';
 
-:root {
+:root,
+[data-theme] {
   --font: var(--font-family-brand);
   --text-color: var(--tinte-2);
   --tooltip-bg: var(--g-900);
   --header-h: var(--topbar-height, 52px);
-  color-scheme: light;
 }
 
 *,
@@ -108,7 +108,7 @@ small { font-size: 12px; line-height: 1rem; }
 }
 .control::placeholder { color: var(--ui-text-3); }
 .control:hover { border-color: var(--linie-knopf); }
-.control:focus { outline: none; border-color: var(--v-500); box-shadow: 0 0 0 3px var(--v-100); background: var(--white); }
+.control:focus { outline: none; border-color: var(--zustand); box-shadow: 0 0 0 3px var(--zustand-flaeche); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
 .control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }
@@ -188,7 +188,7 @@ small { font-size: 12px; line-height: 1rem; }
   cursor: pointer;
 }
 .hk-expandable:focus-visible {
-  outline: 2px solid var(--v-500, currentColor);
+  outline: 2px solid var(--fokus, currentColor);
   outline-offset: 2px;
   border-radius: 2px;
 }

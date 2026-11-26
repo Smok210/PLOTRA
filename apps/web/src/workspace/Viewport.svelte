@@ -58,6 +58,8 @@
   import { formatNumber } from '../lib/util/math';
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
   import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
+  import { theme } from '../lib/stores/theme.svelte';
+  import { mapPalette } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
 
   interface Props {
@@ -73,6 +75,9 @@
   let draw: DrawTool | null = null;
   let contextBuildings: ContextBuildingNormalized[] = [];
   let boundsKey = '';
+  /** Boden-Signatur ohne Farbmodus (nur der Modus geändert → altes Kartenbild bis zum neuen stehen lassen) und Lauf-Nummer */
+  let groundSig = '';
+  let groundSeq = 0;
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
@@ -113,6 +118,7 @@
   onMount(() => {
     if (!host) return;
     view = new SceneView(host);
+    view.setTheme(theme.dark);
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
     projectLoad.done('scene');
@@ -182,8 +188,15 @@
     if (ws.saveState === 'saved' && !projectLoad.open && ws.project) untrack(() => canStoreIso() && iso.schedule());
   });
 
+  // Farbmodus der Szene (Farbkonzept B): Himmel, Gelände, Umgebung, Auswahlumriss; das Kartenbild baut der Boden-Effekt neu
+  $effect(() => {
+    const dark = theme.dark;
+    untrack(() => view?.setTheme(dark));
+  });
+
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
   $effect(() => {
+    const dark = theme.dark;
     const p = ws.project;
     const ref = ws.referencePoint;
     const style = ws.basemap;
@@ -203,7 +216,11 @@
     const key = b.join(',') + ref.join(',');
     const first = key !== boundsKey;
     boundsKey = key;
-    view.setGround(w, h, null, center);
+    const sig = `${key}|${style}|${terrainMode}|${relief3d}`;
+    const themeOnly = sig === groundSig;
+    groundSig = sig;
+    const seq = ++groundSeq;
+    if (!themeOnly) view.setGround(w, h, null, center);
     if (first) view.resetView();
     untrack(() => {
       if (!view) return;
@@ -230,7 +247,7 @@
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
-          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm));
+          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark);
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
     if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
     const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
@@ -242,7 +259,7 @@
       void dem.then((d) => console.info(`[Ladebild] Höhenmodell nach ${Date.now() - t0} ms`, !!d));
     }
     void Promise.all([tex, dem]).then(([canvas, d]) => {
-      if (!view || boundsKey !== key) return;
+      if (!view || boundsKey !== key || seq !== groundSeq) return;
       ws.terrainLoading = false;
       if (d) ws.terrainDem = d;
       // 3D terrain: heights relative to the reference point (the scenario origin stays at 0)
@@ -260,6 +277,12 @@
         view.setRelief(null);
       }
       if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
+      // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
+      view.setIsoGround(null);
+      if (dark && style !== 'satellite' && style !== 'streets')
+        void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
+          if (view && seq === groundSeq) view.setIsoGround(c);
+        });
     });
     // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): großer Karten-
     // Ausschnitt (je Seite +4·Breite → 9× Breite) als eigene, halbdurchsichtige Ebene um das Pad, damit beim
@@ -278,9 +301,9 @@
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
-          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm))).then((c) => (c ? drawSurroundFootprints(c, sb) : c));
+          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)), dark).then((c) => (c ? drawSurroundFootprints(c, sb, mapPalette(dark)) : c));
     void Promise.resolve(stex).then((c) => {
-      if (view && boundsKey === key && c) view.setSurround(sw, sh, c, center);
+      if (view && boundsKey === key && seq === groundSeq && c) view.setSurround(sw, sh, c, center);
     });
     if (first) {
       untrack(() => projectLoad.start('context'));

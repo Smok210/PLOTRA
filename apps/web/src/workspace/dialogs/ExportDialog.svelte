@@ -252,7 +252,7 @@
   .card.selected,
   .card.selected:hover {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
     border-radius: var(--r-knopf-s);
   }
   .card:disabled {

@@ -152,7 +152,7 @@
     cursor: move;
   }
   .grip:hover {
-    fill: var(--v-50);
+    fill: var(--frost-50);
   }
   .grip.t {
     rx: 0;

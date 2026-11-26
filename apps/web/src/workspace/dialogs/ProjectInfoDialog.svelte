@@ -247,7 +247,7 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .custom[aria-selected='true'] {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--zustand);
     outline-offset: 1px;
   }
   .name {

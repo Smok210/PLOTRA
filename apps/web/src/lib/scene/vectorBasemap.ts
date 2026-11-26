@@ -3,7 +3,7 @@
 // used as terrain texture (2048 px … 4 px/m, zoom 13–18).
 import mapboxgl from 'mapbox-gl';
 import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
-import { MAP_PALETTE } from '../mapPalette';
+import { MAP_PALETTE, mapPalette, type MapPalette } from '../mapPalette';
 
 /**
  * PLOTRA palette of the base map: one source for the 3D base map, the Mapbox Studio template
@@ -30,7 +30,7 @@ function metersPerPixel(lat: number, zoom: number) {
   return (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
 }
 
-function style(zoom: number, lat: number): mapboxgl.StyleSpecification {
+function style(zoom: number, lat: number, pal: MapPalette = BASEMAP_COLORS): mapboxgl.StyleSpecification {
   const mpp = metersPerPixel(lat, zoom);
   const px = (m: number) => Math.max(0.5, m / mpp);
   const roadLayers: mapboxgl.LayerSpecification[] = ROAD_WIDTH_M.map(([classes, m], i) => ({
@@ -45,35 +45,35 @@ function style(zoom: number, lat: number): mapboxgl.StyleSpecification {
       ['match', ['get', 'type'], ['sidewalk', 'crossing', 'steps'], false, true]
     ],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': m <= 2.5 ? BASEMAP_COLORS.path : BASEMAP_COLORS.road, 'line-width': px(m) }
+    paint: { 'line-color': m <= 2.5 ? pal.path : pal.road, 'line-width': px(m) }
   }));
   roadLayers.reverse(); // small roads first, main roads on top
   return {
     version: 8,
     sources: { streets: { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' } },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': BASEMAP_COLORS.ground } },
+      { id: 'background', type: 'background', paint: { 'background-color': pal.ground } },
       {
         id: 'landuse-green',
         type: 'fill',
         source: 'streets',
         'source-layer': 'landuse',
         filter: ['match', ['get', 'class'], ['park', 'grass', 'wood', 'scrub', 'cemetery', 'pitch', 'agriculture', 'garden'], true, false],
-        paint: { 'fill-color': ['match', ['get', 'class'], ['grass', 'pitch', 'agriculture'], BASEMAP_COLORS.greenLight, BASEMAP_COLORS.green], 'fill-antialias': true }
+        paint: { 'fill-color': ['match', ['get', 'class'], ['grass', 'pitch', 'agriculture'], pal.greenLight, pal.green], 'fill-antialias': true }
       },
-      { id: 'landuse-sand', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['sand'], true, false], paint: { 'fill-color': BASEMAP_COLORS.sand } },
-      { id: 'landuse-rail', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['railway'], true, false], paint: { 'fill-color': BASEMAP_COLORS.rail } },
+      { id: 'landuse-sand', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['sand'], true, false], paint: { 'fill-color': pal.sand } },
+      { id: 'landuse-rail', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['railway'], true, false], paint: { 'fill-color': pal.rail } },
       {
         id: 'landuse-area',
         type: 'fill',
         source: 'streets',
         'source-layer': 'landuse',
         filter: ['match', ['get', 'class'], ['parking', 'school', 'hospital', 'industrial', 'commercial_area'], true, false],
-        paint: { 'fill-color': BASEMAP_COLORS.area }
+        paint: { 'fill-color': pal.area }
       },
-      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': BASEMAP_COLORS.greenLight, 'fill-opacity': 0.5 } },
-      { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': BASEMAP_COLORS.water } },
-      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': BASEMAP_COLORS.waterEdge, 'line-width': px(4) } },
+      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': pal.greenLight, 'fill-opacity': 0.5 } },
+      { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': pal.water } },
+      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': pal.waterEdge, 'line-width': px(4) } },
       ...roadLayers
     ]
   };
@@ -92,7 +92,11 @@ export function basemapPixelsPerMeter(widthM: number, heightM: number) {
 /** background colour of the last rendered style (Mapbox Studio `background` layer) – the scene uses it around the map */
 export let lastBasemapBackground: string | null = null;
 
-export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number): Promise<HTMLCanvasElement | null> {
+/**
+ * dark: dunkle Grundkarte (Farbkonzept B). Der gehostete Studio-Stil ist hell – im Dunkelmodus gilt immer der eingebaute
+ * Stil mit MAP_PALETTE_DARK (Vorlage mapbox/plotra-terrain-dark.style.json).
+ */
+export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark = false): Promise<HTMLCanvasElement | null> {
   if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
@@ -113,7 +117,7 @@ export async function renderVectorBasemap(bounds: [number, number, number, numbe
       // and ignores unknown query parameters, so a cache key does not help: `fresh=true` is its documented switch
       // for the current published version (no-cache). One style request per ground texture, so the lower rate
       // limit of fresh requests does not matter here.
-      style: MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
+      style: dark ? style(zoom, lat, mapPalette(true)) : MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
       bounds: [
         [bounds[0], bounds[1]],
         [bounds[2], bounds[3]]

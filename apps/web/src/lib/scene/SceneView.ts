@@ -89,6 +89,103 @@ export const COLORS = {
   trunk: PALN.graphite50
 };
 
+/**
+ * Farbmodus der Szene (Farbkonzept B „Ganz neutral, Petrol nur Zustand“, 26.11.2026). Geplante Baukörper bleiben in beiden
+ * Modi weiß mit Graphitkanten; Petrol trägt nur den Zustand (Auswahlumriss). Im Dunkelmodus: Himmel und Gelände im
+ * Grundton der dunklen Karte (MAP_PALETTE_DARK.ground #161A1B), Umgebungsgebäude hellgrau statt weiß – so bleibt das Geplante
+ * das Hellste im Bild –, Konturen dunkler als ihre Flächen, Bäume ein gedämpftes Grün, Schatten schwarz und kräftiger
+ * (auf dunklem Grund trägt ein 16-%-Graphitschatten nicht). setTheme() schreibt diese Werte in COLORS / sceneTheme und baut
+ * die betroffenen Objekte neu.
+ */
+const PETROL = 0x3e7c80;
+const SCENE_LIGHT = {
+  dark: false,
+  /** Himmel oben (Verlauf zum Horizont in der Bodenfarbe) */
+  skyTop: PAL.white,
+  /** Horizont / Grund jenseits der Karte */
+  horizon: PAL.mapGreen25,
+  background: PALN.mapGreen25,
+  terrain: PALN.mapGreen25,
+  terrainSide: PALN.mapGreen50,
+  context: PALN.white,
+  contextEdge: PALN.fog75,
+  contextSelectedEdge: PETROL,
+  contextHoverEdge: PALN.graphite50,
+  tree: PALN.mapGreen,
+  trunk: PALN.graphite50,
+  /** Außenanlagen und Freiflächen auf der Karte: Wege wie die Straßen der Karte, Grün wie ihre Parks */
+  outdoorPaved: PALN.white,
+  outdoorGreen: PALN.fog50,
+  park: PALN.fog50,
+  parkLine: PALN.fog75,
+  asphalt: PALN.graphite25,
+  /** Grundstück und generative Zone (Lavendel) */
+  siteBoundary: PALN.parcel100,
+  generative: PALN.parcel100,
+  /** Auswahlumriss der Baukörper: Petrol (Zustand), Überfahren Graphite 50 */
+  lineSel: PETROL,
+  lineSelHov: PETROL,
+  lineHov: PALN.graphite50,
+  /** Schlagschatten auf der Karte, Kontaktschatten, weicher Schatten unter dem Geländeblock */
+  shadowColor: PALN.graphite100,
+  shadowOpacity: 0.16,
+  contactShadowOpacity: 0.12,
+  slabShadowOpacity: 0.13
+};
+const SCENE_DARK: typeof SCENE_LIGHT = {
+  dark: true,
+  skyTop: '#252C2E',
+  horizon: '#161A1B',
+  background: 0x161a1b,
+  terrain: 0x161a1b,
+  terrainSide: 0x2a3033,
+  context: 0x868d90,
+  contextEdge: 0x5f6669,
+  contextSelectedEdge: PETROL, // auch im Dunkeln das kräftige Petrol: die Konturen liegen auf weißen bzw. grauen Fassaden
+  contextHoverEdge: 0xc8cbcc,
+  tree: 0x5e7a68,
+  trunk: 0x5f6669,
+  outdoorPaved: 0x2c3335,
+  outdoorGreen: 0x2a3a31,
+  park: 0x2a3a31,
+  parkLine: 0x3e5046,
+  asphalt: 0x3a4245,
+  // Lavendel eine Stufe heller: #6A52E0 verschwand auf dem dunklen Grund
+  siteBoundary: 0x9c8af0,
+  generative: 0x9c8af0,
+  lineSel: PETROL, // auch im Dunkeln das kräftige Petrol: die Konturen liegen auf weißen bzw. grauen Fassaden
+  lineSelHov: PETROL, // auch im Dunkeln das kräftige Petrol: die Konturen liegen auf weißen bzw. grauen Fassaden
+  lineHov: PALN.graphite50,
+  shadowColor: 0x000000,
+  shadowOpacity: 0.34,
+  contactShadowOpacity: 0.3,
+  slabShadowOpacity: 0.4
+};
+/** wirksame Szenenfarben (veränderlich: setTheme) */
+export const sceneTheme = { ...SCENE_LIGHT };
+/** Farbmodus in sceneTheme und die betroffenen COLORS-Einträge schreiben */
+function applySceneTheme(dark: boolean) {
+  const t = dark ? SCENE_DARK : SCENE_LIGHT;
+  Object.assign(sceneTheme, t);
+  COLORS.background = t.background;
+  COLORS.terrain = t.terrain;
+  COLORS.terrainSide = t.terrainSide;
+  COLORS.context = t.context;
+  COLORS.contextEdge = t.contextEdge;
+  COLORS.contextSelectedEdge = t.contextSelectedEdge;
+  COLORS.contextHoverEdge = t.contextHoverEdge;
+  COLORS.tree = t.tree;
+  COLORS.trunk = t.trunk;
+  COLORS.outdoorPaved = t.outdoorPaved;
+  COLORS.outdoorGreen = t.outdoorGreen;
+  COLORS.park = t.park;
+  COLORS.parkLine = t.parkLine;
+  COLORS.asphalt = t.asphalt;
+  COLORS.siteBoundary = t.siteBoundary;
+  COLORS.generative = t.generative;
+}
+applySceneTheme(false);
+
 export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
 export type ViewMode = '3d' | '2d';
 
@@ -102,10 +199,7 @@ const AMBIENT_INTENSITY = 0.16 * Math.PI;
 const HEMI_INTENSITY = 0.7 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
-/** Deckkraft des weichen Schlagschattens unter dem Geländeblock (Hektar: 0,13) */
-const SLAB_SHADOW_OPACITY = 0.13;
-/** Kontur der Umgebungsgebäude in Ruhe: Tiefgrün mit geringer Deckkraft (Hektar: Schwarz 12 %, 1,5 px) */
-const CONTEXT_EDGE_INK = PALN.fog75;
+/** Kontur der Umgebungsgebäude in Ruhe (Farbe: COLORS.contextEdge, je Farbmodus) */
 const CONTEXT_EDGE_OPACITY = 1;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = PALN.graphite50;
@@ -121,9 +215,7 @@ const PLAN_WALL = PAL.white;
 const SEL_WALL = PAL.white; // Auswahl: Volumen bleibt weiß, Kontur Graphite (Stufe 5)
 const SEL_ROOF = PAL.frost10;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
-const LINE_SEL = PALN.graphite100; // Auswahl Graphite-Umriss (Stufe 5)
-const LINE_HOV = PALN.graphite50;
-const LINE_SEL_HOV = PALN.graphite100;
+/* Auswahlumriss: sceneTheme.lineSel (Petrol, Farbkonzept B) */
 const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
 /**
@@ -392,7 +484,7 @@ function shadeRelief(g: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
 
 function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
   // Hektar-Material: schwarz, 12 % Deckkraft, polygonOffset – eine feine, weiche AO statt eines schweren Flecks
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: PALN.graphite100, opacity: 0.12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: sceneTheme.shadowColor, opacity: sceneTheme.contactShadowOpacity, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   m.userData.category = 'contact-shadow';
   m.raycast = () => {}; // never picked
   m.renderOrder = 1;
@@ -543,13 +635,59 @@ export class SceneView {
     this.dirty = true;
   }
 
+  // ---------------- Farbmodus (hell/dunkel) ----------------
+  private themeDark = false;
+  /** helles Kartenbild des Projektbodens für die Isometrie, wenn der Boden gerade dunkel gezeichnet ist (null: Boden wie er ist) */
+  private isoGround: HTMLCanvasElement | null = null;
+
+  /**
+   * Farbmodus der Szene (Farbkonzept B). Himmel, Gelände, Sockel und Schatten werden umgefärbt, Umgebung und Szenario-Objekte
+   * (Bäume, Auswahlumriss) mit den letzten Daten neu aufgebaut. Das Kartenbild selbst liefert der Aufrufer neu (setGround mit
+   * renderVectorBasemap(…, dark)).
+   */
+  setTheme(dark: boolean) {
+    if (dark === this.themeDark) return;
+    this.themeDark = dark;
+    applySceneTheme(dark);
+    this.refreshTheme();
+  }
+
+  get dark() {
+    return this.themeDark;
+  }
+
+  /** helles Kartenbild für captureIso im Dunkelmodus (siehe isoGround) */
+  setIsoGround(canvas: HTMLCanvasElement | null) {
+    this.isoGround = canvas;
+  }
+
+  /** Farben des aktuellen sceneTheme auf die bestehende Szene anwenden */
+  private refreshTheme() {
+    this.scene.background = SceneView.skyTexture(sceneTheme.horizon);
+    this.updateGroundExposure();
+    for (const m of this.plinthMats) (m as THREE.MeshLambertMaterial).color.setHex(COLORS.terrainSide);
+    this.ground.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m instanceof THREE.ShadowMaterial) {
+        m.color.setHex(sceneTheme.shadowColor);
+        m.opacity = sceneTheme.shadowOpacity;
+      }
+    });
+    if (this.slabShadow) (this.slabShadow.mesh.material as THREE.MeshBasicMaterial).opacity = -1; // erzwingt den Abgleich in updateSurroundFade
+    if (this.lastContext) this.setContext(...this.lastContext);
+    if (this.lastObjects) this.setObjects(this.lastObjects.objects, this.lastObjects.opts);
+    this.updateSurroundFade();
+    this.dirty = true;
+  }
+
   private static skyCache = new Map<string, THREE.Texture>();
   /**
    * Himmel (Stufe 5, ruhig): oben Weiß, zum Horizont die Bodenfarbe (Weave-Grün 25 %) – der Boden läuft jenseits der Karte
    * ohne Kante in den Himmel über. Bildschirmfester Hintergrund (CanvasTexture).
    */
   static skyTexture(ground: string): THREE.Texture | THREE.Color {
-    const have = SceneView.skyCache.get(ground);
+    const top = sceneTheme.skyTop;
+    const have = SceneView.skyCache.get(top + ground);
     if (have) return have;
     if (typeof document === 'undefined') return new THREE.Color(ground);
     const cv = document.createElement('canvas');
@@ -558,14 +696,14 @@ export class SceneView {
     const g = cv.getContext('2d');
     if (!g) return new THREE.Color(ground);
     const lg = g.createLinearGradient(0, 0, 0, 256);
-    lg.addColorStop(0, PAL.white);
+    lg.addColorStop(0, top);
     lg.addColorStop(0.6, ground);
     lg.addColorStop(1, ground);
     g.fillStyle = lg;
     g.fillRect(0, 0, 4, 256);
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
-    SceneView.skyCache.set(ground, t);
+    SceneView.skyCache.set(top + ground, t);
     return t;
   }
   extent = { w: 600, h: 600 };
@@ -593,7 +731,7 @@ export class SceneView {
     this.renderer.domElement.className = 'scene-canvas';
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = SceneView.skyTexture(PAL.mapGreen25);
+    this.scene.background = SceneView.skyTexture(sceneTheme.horizon);
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
     this.perspective = new THREE.PerspectiveCamera(35, w / h, 1, 20000);
@@ -1540,7 +1678,7 @@ export class SceneView {
       // cast shadows on the ground: ≈ ground × 0.78 in the shadow (rgb 197 on 253)
       // polygonOffset: die Schattenebene gewinnt immer gegen das Kartenbild – sonst fehlt der Schatten auf dem
       // verschobenen 3D-Gelände (Nutzer 11.11.2026: „Sobald 3D Gelände an ist, fehlt der Schatten komplett“)
-      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: PALN.graphite100, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
+      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: sceneTheme.shadowColor, opacity: sceneTheme.shadowOpacity, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = relief ? 0.05 : 0.01;
       shadow.receiveShadow = true;
@@ -1728,7 +1866,7 @@ export class SceneView {
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: SLAB_SHADOW_OPACITY, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: sceneTheme.slabShadowOpacity, depthWrite: false });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w * (1 + 2 * MARGIN), h * (1 + 2 * MARGIN)), mat);
     m.rotation.x = -Math.PI / 2;
     m.position.y = bottom - 0.5;
@@ -1770,7 +1908,7 @@ export class SceneView {
     if (ss) {
       // blendet mit dem Sockel aus, sobald die Außenkarte erscheint (auf ihr überlagerten sich die Ebenen und flimmerten)
       const m = ss.mesh.material as THREE.MeshBasicMaterial;
-      const op = SLAB_SHADOW_OPACITY * pop;
+      const op = sceneTheme.slabShadowOpacity * pop;
       if (Math.abs(op - m.opacity) > 0.002) {
         m.opacity = op;
         ss.mesh.visible = op > 0.004;
@@ -1876,7 +2014,7 @@ export class SceneView {
         if (seg.length) {
           const cg = new LineSegmentsGeometry();
           cg.setPositions(seg);
-          const cm = new LineMaterial({ color: CONTEXT_EDGE_INK, linewidth: this.contextEdgeWidth(), transparent: true, opacity: this.edgeLook.op, clippingPlanes: this.cutPlanes });
+          const cm = new LineMaterial({ color: COLORS.contextEdge, linewidth: this.contextEdgeWidth(), transparent: true, opacity: this.edgeLook.op, clippingPlanes: this.cutPlanes });
           cm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
           this.fatLineMaterials.add(cm);
           cm.addEventListener('dispose', () => this.fatLineMaterials.delete(cm));
@@ -1900,7 +2038,7 @@ export class SceneView {
       lg.setPositions(eg.getAttribute('position').array as Float32Array);
       eg.dispose();
       // Nutzer 11.11.2026: Kontur der Bestandsgebäude dünner (Hektar als Vorlage, dort feine Linien); Breite siehe contextEdgeWidth
-      const lm = new LineMaterial({ color: CONTEXT_EDGE_INK, linewidth: this.contextEdgeWidth(), transparent: true, opacity: ghost ? this.edgeLook.op / 2 : this.edgeLook.op });
+      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: this.contextEdgeWidth(), transparent: true, opacity: ghost ? this.edgeLook.op / 2 : this.edgeLook.op });
       lm.userData.ghost = ghost;
       lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       lm.polygonOffset = true;
@@ -1981,7 +2119,7 @@ export class SceneView {
         if (o.userData.category === 'context-edge') {
           // selection / hover only as a blue contour, the volume stays white
           const m = (o as LineSegments2).material as LineMaterial;
-          m.color.setHex(sel && hov ? COLORS.contextSelectedEdge : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : CONTEXT_EDGE_INK);
+          m.color.setHex(sel && hov ? COLORS.contextSelectedEdge : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : COLORS.contextEdge);
           m.opacity = sel || hov ? 1 : this.edgeLook.op;
           m.linewidth = sel ? 2.4 : hov ? 2 : this.contextEdgeWidth();
           o.renderOrder = sel || hov ? 4 : 0;
@@ -2515,7 +2653,7 @@ export class SceneView {
         // Wandschicht sichtbar: sie zeichnet alle Kanten selbst (auch den Auswahlumriss, styleFacadeOutline)
         o.visible = false;
       } else if ((sel || hov) && style === 'edge') {
-        m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV);
+        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
         o.visible = true;
@@ -2553,7 +2691,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : hov ? LINE_HOV : PALN.graphite100);
+        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : PALN.graphite100);
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity;
       }
@@ -2613,7 +2751,7 @@ export class SceneView {
     if (edges.length) {
       const l = this.lineSegments(edges, 'edge');
       const m = (l as LineSegments2).material as LineMaterial;
-      m.color.setHex(LINE_SEL);
+      m.color.setHex(sceneTheme.lineSel);
       m.linewidth = this.selLineWidth(true);
       m.opacity = 1;
       l.userData.lineStyle = undefined;
@@ -3230,7 +3368,7 @@ export class SceneView {
     mesh.renderOrder = 1 + (this.drapeOrder.get(o.id) ?? 0);
     grp.add(mesh);
     if (sel || hov) {
-      const l = lineLoop(corners, y + 0.05, sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV, false);
+      const l = lineLoop(corners, y + 0.05, sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov, false);
       l.userData.category = 'image-overlay-outline';
       l.renderOrder = 50;
       grp.add(l);
@@ -4427,6 +4565,45 @@ export class SceneView {
    * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
    */
   captureIso(width = 1200, height = 900): string | null {
+    if (!this.themeDark) return this.captureIsoScene(width, height);
+    // Übersichtsbilder immer hell (einheitlich in der Projektübersicht): Szene vorübergehend im hellen Farbmodus, Boden mit dem
+    // hellen Kartenbild (isoGround; fehlt es, das helle Ersatzgelände), blasse Außenkarte aus
+    applySceneTheme(false);
+    this.refreshTheme();
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    const mat = plane?.material as THREE.MeshBasicMaterial | undefined;
+    const prevMap = mat?.map ?? null;
+    let isoTex: THREE.CanvasTexture | null = null;
+    if (mat) {
+      if (this.isoGround) {
+        isoTex = new THREE.CanvasTexture(this.isoGround);
+        isoTex.colorSpace = THREE.SRGBColorSpace;
+        mat.map = isoTex;
+      } else {
+        mat.map = null;
+        mat.color.setHex(COLORS.terrain);
+      }
+      mat.needsUpdate = true;
+    }
+    const surroundVisible = this.surround.visible;
+    this.surround.visible = false;
+    try {
+      return this.captureIsoScene(width, height);
+    } finally {
+      this.surround.visible = surroundVisible;
+      if (mat) {
+        mat.map = prevMap;
+        mat.color.setHex(0xffffff);
+        mat.needsUpdate = true;
+      }
+      isoTex?.dispose();
+      applySceneTheme(true);
+      this.refreshTheme();
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private captureIsoScene(width: number, height: number): string | null {
     const box = new THREE.Box3();
     this.objects.traverse((o) => {
       if (o.userData.category === 'building' && (o as THREE.Mesh).isMesh && o.visible) box.expandByObject(o);

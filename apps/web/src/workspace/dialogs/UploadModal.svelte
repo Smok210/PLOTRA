@@ -254,7 +254,7 @@
     outline-offset: 2px;
   }
   .drop-zone.dragging {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     border-style: solid;
     background-color: var(--v-50);
   }
@@ -468,8 +468,8 @@
     border-color: var(--linie-knopf);
   }
   .image-item.selected .thumbnail {
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 1px var(--v-500);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .image-item.selected .page-number {
     color: var(--v-500);

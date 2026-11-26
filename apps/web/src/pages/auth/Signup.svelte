@@ -346,9 +346,9 @@
     font-size: 12.5px;
   }
   .option-box.selected {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 0.5px var(--v-500);
+    box-shadow: inset 0 0 0 0.5px var(--zustand);
   }
   .hint {
     margin: -4px 0 0;

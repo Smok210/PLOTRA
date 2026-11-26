@@ -72,9 +72,9 @@
     border-color: var(--linie-knopf);
   }
   .card.selected {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 0.5px var(--v-500);
+    box-shadow: inset 0 0 0 0.5px var(--zustand);
   }
   .icon {
     display: grid;

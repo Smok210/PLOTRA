@@ -68,8 +68,8 @@
   }
   input:checked + .mark,
   input:indeterminate + .mark {
-    background: var(--v-500);
-    border-color: var(--v-500);
+    background: var(--zustand);
+    border-color: var(--zustand);
   }
   input:checked + .mark svg,
   input:indeterminate + .mark svg {

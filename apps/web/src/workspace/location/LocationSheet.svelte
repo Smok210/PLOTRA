@@ -296,7 +296,7 @@
     gap: 10px;
     padding: 8px 12px 8px 16px;
     border-bottom: 1px solid var(--linie);
-    background: var(--v-50);
+    background: var(--frost-50);
     color: var(--tinte);
     font-size: var(--ui-fs-1);
     line-height: 1.4;

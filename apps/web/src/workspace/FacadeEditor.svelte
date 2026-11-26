@@ -973,7 +973,7 @@
     background: var(--white, var(--white));
     border: 0.5px solid var(--grey-200, var(--fog-50));
     border-radius: 3px;
-    box-shadow: 0 8px 28px color-mix(in srgb, var(--graphite-100) 14%, transparent);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
     color: var(--grey-700, var(--graphite-100));
     font-size: 13px;
     overflow-x: hidden;

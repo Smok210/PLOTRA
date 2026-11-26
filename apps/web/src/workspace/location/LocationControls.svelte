@@ -97,7 +97,7 @@
   .loc-tab.on {
     color: var(--ink);
     font-weight: 500;
-    border-bottom-color: var(--ink);
+    border-bottom-color: var(--zustand);
   }
   .loc-tab:focus-visible {
     outline: 2px solid var(--fokus);
@@ -147,9 +147,9 @@
   }
   .view.on,
   .view.on:hover {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--white);
+    background: var(--zustand);
+    border-color: var(--zustand);
+    color: var(--auf-zustand);
   }
   .view:focus-visible {
     outline: 2px solid var(--fokus);

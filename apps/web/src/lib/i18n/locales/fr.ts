@@ -4397,5 +4397,10 @@ const dict: Record<string, string> = {
   "{n} plots": "{n} parcelles",
   "The next plot": "La prochaine parcelle",
   "No projects found.": "Aucun projet trouvé.",
+  "Appearance": "Apparence",
+  "Light mode": "Clair",
+  "Dark mode": "Sombre",
+  "Match system": "Système",
+  "Light, dark or as set in your operating system. Plan sheets, reports and printouts always stay light.": "Clair, sombre ou selon le réglage du système d’exploitation. Les planches, rapports et impressions restent toujours clairs.",
 };
 export default dict;

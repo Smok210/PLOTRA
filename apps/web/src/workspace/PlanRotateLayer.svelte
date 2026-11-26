@@ -75,7 +75,7 @@
   }
   .end-handles .grip:hover,
   .rot-handle .grip:hover {
-    fill: var(--v-50);
+    fill: var(--frost-50);
   }
   .rot-handle .arrow,
   .rot .pivot-x {

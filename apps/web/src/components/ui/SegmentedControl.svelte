@@ -92,8 +92,8 @@
   }
   .seg .active,
   .seg .active:hover {
-    background: var(--ink);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
     font-weight: 500;
     box-shadow: none;
   }

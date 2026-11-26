@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
+  import { theme } from '../../lib/stores/theme.svelte';
   // PLOTRA: Logo D (P als Flurstück mit Grenzpunkten) mit dem angepassten DM-Sans-Schriftzug, wie auf plotra.ai.
   // hell = weiße Fassung für dunkelgrünen Grund (Anmeldeseiten, Kopfleiste).
   // zeichen = nur das Zeichen in Graphit (Redesign 25.11.2026), 28-px-Fläche mit Hover in Frost.
@@ -11,7 +12,9 @@
     zeichen?: boolean;
   }
   let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
-  const src = $derived(zeichen ? '/plotra_symbol.svg' : hell ? '/plotra_logo_weiss.svg' : '/plotra_logo.svg');
+  // dunkler Modus (Farbkonzept B): immer die weiße Fassung
+  const weiss = $derived(hell || theme.dark);
+  const src = $derived(zeichen ? (theme.dark ? '/plotra_symbol_weiss.svg' : '/plotra_symbol.svg') : weiss ? '/plotra_logo_weiss.svg' : '/plotra_logo.svg');
 </script>
 
 {#if zeichen}
