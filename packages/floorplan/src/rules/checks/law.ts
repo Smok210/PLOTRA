@@ -6,6 +6,7 @@ import { barrierFreeCount, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisL
 import { pointInPolygon } from '@/geom';
 import type { CirculationSpace, CoreLayout, ProfileView, RuleInput } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
+import { LIFT_DOOR_MM, LIFT_TURN_MM, liftDoorOf } from '../../gen/detail/liftDoor';
 import {
   CIRCULATION, KITCHEN, SLEEPING, fm, fm2, gkApplies, gkNumber, gkOf, isHabitable, liftPresent,
   r4, rectGap, roomHasType, roomTypes, sortedRooms, sortedUnits, storeyFFL, toMeter, topFFL,
@@ -467,14 +468,28 @@ const aufzug: CheckFn = (ri, P) => {
   const required = h > mm(above);
   // the lift tower without stair (liftOutside, RFC 024) is no Treppenraum but it is a lift (07.11.2026: it was missing here)
   const lifts = [...ri.floor.cores].filter((c) => c.liftRect !== undefined).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // Aufzugstür 0,90 m und Bewegungsfläche Ø 1,50 m davor (Nutzer 26.11.2026, DIN 18040-2 4.3.3)
+  // ohne Podest am Schacht (Aufzugsturm außerhalb, RFC 024): keine Aussage
+  const front = lifts.flatMap((c): RuleOutcome[] => {
+    const ld = liftDoorOf(c);
+    if (!ld) return [];
+    const free = Math.min(ld.depth, ld.width);
+    const ok = free >= LIFT_TURN_MM;
+    return [{
+      status: ok ? 'pass' : 'fail',
+      message_de: `Aufzug ${c.id}: Tür ${fm(LIFT_DOOR_MM / 1000)} m, vor der Tür ${fm(ld.depth / 1000)} × ${fm(ld.width / 1000)} m frei ${ok ? '≥' : '<'} Bewegungsfläche Ø ${fm(LIFT_TURN_MM / 1000)} m.`,
+      elementIds: [c.id], measured: toMeter(free), required: LIFT_TURN_MM / 1000, unit: 'm', idSuffix: `${c.id}:tuer`,
+      ...(required ? {} : { severityCap: 'info' as const }),
+    }];
+  });
   if (!required) {
-    return [pass(`FFB oberstes Geschoss ${fm(h / 1000)} ≤ ${fm(above)}: kein Aufzug erforderlich${lifts.length ? ' (Aufzug vorhanden)' : ''}.`, { measured: toMeter(h), required: above, unit: 'm' })];
+    return [pass(`FFB oberstes Geschoss ${fm(h / 1000)} ≤ ${fm(above)}: kein Aufzug erforderlich${lifts.length ? ' (Aufzug vorhanden)' : ''}.`, { measured: toMeter(h), required: above, unit: 'm' }), ...front];
   }
   if (!lifts.length) {
     return [fail(`FFB oberstes Geschoss ${fm(h / 1000)} > ${fm(above)}: Aufzug erforderlich, keiner geplant.`, { measured: toMeter(h), required: above, unit: 'm' })];
   }
   const [sw, sl] = [...car.stretcher].sort((a, b) => a - b) as [number, number];
-  return lifts.map((c) => {
+  return [...lifts.map((c): RuleOutcome => {
     const lc = c.placement.baustein.liftCar;
     if (!lc) return { status: 'notCheckable', message_de: `Aufzug ${c.id}: Fahrkorbmaß unbekannt.`, elementIds: [c.id], idSuffix: c.id } satisfies RuleOutcome;
     const [w, l] = [...lc].sort((a, b) => a - b) as [number, number];
@@ -484,7 +499,7 @@ const aufzug: CheckFn = (ri, P) => {
       message_de: `Aufzug ${c.id}: Fahrkorb ${fm(w / 1000)} × ${fm(l / 1000)} ${ok ? '≥' : '<'} Krankentragenmaß ${fm(sw)} × ${fm(sl)}.`,
       elementIds: [c.id], measured: `${fm(w / 1000)} × ${fm(l / 1000)}`, required: `${fm(sw)} × ${fm(sl)}`, idSuffix: c.id,
     } satisfies RuleOutcome;
-  });
+  }), ...front];
 };
 
 const wohnungstuer: CheckFn = (ri, P) => {
