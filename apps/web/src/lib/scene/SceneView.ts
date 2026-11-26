@@ -28,6 +28,7 @@ import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, cleanOutline, facesOf, volum
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
+import { ballTreeDims, ballTreeGeometry, ensureGrainAxis, spongeCrownGeometry, treeShapeFor, withWoodGrain, type TreeShape } from './modelMaterial';
 
 import { PAL, PALN, palA } from '../palette.gen';
 export const COLORS = {
@@ -283,7 +284,7 @@ const MODEL_DARK_SKY: Partial<SceneTheme> = { dark: true, skyTop: '#16191A', hor
 const MAP_LIGHT: Partial<SceneTheme> = { tree: 0x6f8c84, trunk: 0x5f6669 };
 
 /** gewählte Modellart (modulweit wie sceneTheme; setModelStyle) */
-const modelState: { style: ModelStyle; trees: ModelTrees } = { style: 'map', trees: 'natural' };
+const modelState: { style: ModelStyle; trees: ModelTrees; detail: boolean } = { style: 'map', trees: 'natural', detail: false };
 
 /** Szenenfarben aus Farbmodus × Modellart */
 function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): SceneTheme {
@@ -801,17 +802,30 @@ export class SceneView {
    * Farbmodus (composeTheme) und baut wie setTheme die betroffenen Objekte neu. Das Kartenbild mit der Platte der Modellart
    * liefert der Aufrufer (renderVectorBasemap(…, dark, style)).
    */
-  setModelStyle(style: ModelStyle, opts: { trees?: ModelTrees } = {}) {
+  setModelStyle(style: ModelStyle, opts: { trees?: ModelTrees; detail?: boolean } = {}) {
     const trees = opts.trees ?? modelState.trees;
-    if (style === modelState.style && trees === modelState.trees && sceneTheme.dark === this.themeDark) return;
+    const detail = opts.detail ?? modelState.detail;
+    if (style === modelState.style && trees === modelState.trees && detail === modelState.detail && sceneTheme.dark === this.themeDark) return;
+    const detailOnly = detail !== modelState.detail && style === modelState.style && trees === modelState.trees && sceneTheme.dark === this.themeDark;
     modelState.style = style;
     modelState.trees = trees;
+    modelState.detail = detail;
     applySceneTheme(this.themeDark);
     this.refreshTheme();
+    // Nur die Materialstruktur umgeschaltet: Boden wie beim Wechsel von Modellart/Farbmodus nach den Objekten neu anlegen. Die
+    // Außenanlagen (renderOrder 0, depthWrite aus) werden sonst je nach Materialreihenfolge über oder unter dem Kartenbild
+    // gezeichnet – ohne das sähe „aus“ nach dem Umschalten nicht genau wie vorher aus. Das Kartenbild liefert der Aufrufer
+    // ggf. neu (replaceGroundTexture).
+    if (detailOnly && this.lastGround) this.setGround(this.lastGround.w, this.lastGround.h, this.lastGround.texture, this.lastGround.center);
   }
 
   get modelStyle(): ModelStyle {
     return modelState.style;
+  }
+
+  /** Materialstruktur (Stufe 3): Holzmaserung, Modellbäume – aus = Bild wie vor Stufe 3 */
+  get modelDetail(): boolean {
+    return modelState.detail;
   }
 
   /**
@@ -2212,6 +2226,11 @@ export class SceneView {
         : new THREE.MeshLambertMaterial({ color: COLORS.context });
       // context roofs should render ~#fefefe in top view; our lights give ~96 % → brighten the base colour
       mat.color.multiplyScalar(1.05);
+      // Materialstruktur (Stufe 3): Bestand aus Ahorn im Holzmodell mit Holzmaserung
+      if (!ghost && modelState.detail && modelState.style === 'wood') {
+        withWoodGrain(mat);
+        ensureGrainAxis(merged);
+      }
       if (!ghost) {
         const cs = contactShadowGeometry(parts.filter((p) => p.base <= 0.5 && p.polygon.length >= 3).map((p) => p.polygon));
         if (cs) {
@@ -2380,6 +2399,17 @@ export class SceneView {
     SceneView.treeModel = { crown, trunk };
     return SceneView.treeModel;
   }
+  /** Baumgeometrien der Materialstruktur (Stufe 3): Kugel auf Stab, Schwammkrone (Stamm wie der Laubbaum) – einmal erzeugt */
+  private static shapeModels = new Map<TreeShape, { crown: THREE.BufferGeometry; trunk: THREE.BufferGeometry }>();
+  private static getShapeModel(shape: TreeShape) {
+    if (shape === 'leafy') return SceneView.getTreeModel();
+    let m = SceneView.shapeModels.get(shape);
+    if (!m) {
+      m = shape === 'ball' ? ballTreeGeometry() : { crown: spongeCrownGeometry(), trunk: SceneView.getTreeModel().trunk };
+      SceneView.shapeModels.set(shape, m);
+    }
+    return m;
+  }
 
   private static hashAngle(id: string) {
     let h = 2166136261;
@@ -2389,10 +2419,15 @@ export class SceneView {
 
   private treeInstances(list: { pos: Point2; h: number; crown?: number; id?: string; ghost?: boolean }[], category: string, hl?: { selectedId?: string | null; hoverId?: string | null; seed?: (i: number) => string }): THREE.Group {
     const g = new THREE.Group();
-    const { crown, trunk } = SceneView.getTreeModel();
-    const ci = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: PALN.white }), list.length);
+    // Materialstruktur (Stufe 3): Baumform der Modellart (Karte und Schalter aus: Laubbaum wie bisher)
+    const shape = treeShapeFor(modelState.style, modelState.detail);
+    const { crown, trunk } = SceneView.getShapeModel(shape);
+    // Holzkugel: glatt, mit leichtem Glanz (nur Schattierung)
+    const crownMat = shape === 'ball' ? new THREE.MeshPhongMaterial({ color: PALN.white, shininess: 28, specular: 0x262626 }) : new THREE.MeshLambertMaterial({ color: PALN.white });
+    const ci = new THREE.InstancedMesh(crown, crownMat, list.length);
     const ti = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: COLORS.trunk }), list.length);
     const m = new THREE.Matrix4();
+    const mt = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const base = new THREE.Color(COLORS.tree);
@@ -2405,9 +2440,17 @@ export class SceneView {
       const d = Math.max(1.5, t.crown ?? h * 0.6);
       // Drehung je Standort (mehrere Bäume eines Parks teilen die id)
       q.setFromAxisAngle(up, SceneView.hashAngle(hl?.seed ? hl.seed(i) : (t.id ?? `${t.pos.x},${t.pos.y}`)));
-      m.compose(toV3(t.pos.x, t.pos.y, 0), q, new THREE.Vector3(d, h, d));
+      if (shape === 'ball') {
+        // Kugel bleibt rund (gleichmäßig skaliert), der Stab trägt sie bis in die Mitte
+        const b = ballTreeDims(h, d);
+        m.compose(toV3(t.pos.x, t.pos.y, b.crownY), q, new THREE.Vector3(b.D, b.D, b.D));
+        mt.compose(toV3(t.pos.x, t.pos.y, 0), q, new THREE.Vector3(b.stickR * 2, b.stickH, b.stickR * 2));
+      } else {
+        m.compose(toV3(t.pos.x, t.pos.y, 0), q, new THREE.Vector3(d, h, d));
+        mt.copy(m);
+      }
       ci.setMatrixAt(i, m);
-      ti.setMatrixAt(i, m);
+      ti.setMatrixAt(i, mt);
       ci.setColorAt(i, t.ghost ? ghost : hl && t.id && t.id === hl.selectedId ? selC : hl && t.id && t.id === hl.hoverId ? hovC : base);
     });
     ci.instanceMatrix.needsUpdate = true;
@@ -2517,6 +2560,12 @@ export class SceneView {
     const trees = this.treeCache.trees;
     this.addOutdoor(objects);
     if (trees.length) this.objects.add(this.treeInstances(trees, 'tree', { selectedId: opts.selectedId, hoverId: opts.hoverId, seed: (i) => `${trees[i].id}:${Math.round(trees[i].pos.x * 10)},${Math.round(trees[i].pos.y * 10)}` }));
+    // Holzmaserung: Längsachse je Dach-/Wandgeometrie (Faserrichtung auf den Dächern)
+    if (modelState.detail)
+      this.objects.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && !Array.isArray(mesh.material) && mesh.material?.userData.woodGrain) ensureGrainAxis(mesh.geometry);
+      });
     if (this.undergroundOn) {
       this.buildGarages(objects);
       this.applyGhost();
@@ -2760,12 +2809,16 @@ export class SceneView {
   /** shared Lambert materials, flat shading */
   private static buildingMats = new Map<string, THREE.Material>();
   private static lambert(color: string | number) {
-    const key = `l:${color}`;
+    // Materialstruktur (Stufe 3): Ahorn der geplanten Baukörper (Modellart Karte) mit Holzmaserung – eigenes Material, damit
+    // der Schalter das alte Material unverändert zurückgibt
+    const grain = modelState.detail && modelState.style === 'map' && color === MAPLE_LIT;
+    const key = `${grain ? 'lw' : 'l'}:${color}`;
     let m = SceneView.buildingMats.get(key);
     if (!m) {
       // Flächen leicht nach hinten versetzen: die Linien (LineMaterial, bildschirmbreite Quads) liegen auf der Fassade und
       // wurden bei naher, streifender Ansicht teilweise von der eigenen Wand verdeckt
-      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+      const lm = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+      m = grain ? withWoodGrain(lm) : lm;
       SceneView.buildingMats.set(key, m);
     }
     return m;

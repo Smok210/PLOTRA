@@ -180,6 +180,10 @@
             />
           </div>
         {/if}
+        <!-- Stufe 3: Holzmaserung, Plattenstruktur, Modellbäume – abschaltbar (aus = glatte Flächen wie vorher) -->
+        <div class="lrow model-detail" use:tooltip={{ text: t('Material texture'), description: t('Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.'), placement: 'left' }}>
+          <Toggle checked={ws.modelDetail} label={t('Material texture')} onchange={(v) => ws.setModelDetail(v)} />
+        </div>
       </div>
       <div class="menu-sep"></div>
       <!-- Fassadenfarben aus den Umweltdaten (Lärm, Sonne je Fassade) – vorher in der Karte „Umwelt“ der Grundrisse -->
@@ -339,6 +343,9 @@
   }
   .lrow :global(.toggle) {
     flex: 1;
+  }
+  .model-detail {
+    margin-top: 4px;
   }
   .terrain-head {
     margin-top: 0.6rem;

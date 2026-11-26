@@ -4406,5 +4406,7 @@ const dict: Record<string, string> = {
   "Concept": "Concept",
   "Natural wood": "Naturel",
   "Model style": "Type de maquette",
+  "Material texture": "Texture des matériaux",
+  "Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.": "Veinage du bois, texture du socle et arbres de maquette (boules de bois, houppiers en mousse). Désactivé : surfaces lisses.",
 };
 export default dict;

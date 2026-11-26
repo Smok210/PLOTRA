@@ -22,7 +22,7 @@
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { demSampler } from '../lib/scene/relief';
   import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
-  import { drawContours, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
+  import { drawContours, drawPaperGrain, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
   import type { Dem } from '../lib/scene/terrain';
   import { SceneLayers } from '../lib/scene/layers/sceneLayers.svelte';
   import { ReferenceSync, cornerScale, isImageOverlay, overlayCorners, overlaySize, scaleOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
@@ -84,7 +84,7 @@
    * Modellplatte (Modellarten Stufe 2): unbearbeitetes Kartenbild, Straßenmaske und Höhenmodell der zuletzt gezeichneten
    * Platte – bei einem Sonnenwechsel wird nur die Gravur neu gerechnet (Schatten der Straßenkanten folgt der Sonne).
    */
-  let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string } | null = null;
+  let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string; detail: boolean } | null = null;
   let plateTimer: ReturnType<typeof setTimeout> | undefined;
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
@@ -127,7 +127,7 @@
     if (!host) return;
     view = new SceneView(host);
     view.setTheme(theme.dark);
-    view.setModelStyle(ws.modelStyle, { trees: ws.modelTrees });
+    view.setModelStyle(ws.modelStyle, { trees: ws.modelTrees, detail: ws.modelDetail });
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
     projectLoad.done('scene');
@@ -207,7 +207,16 @@
   $effect(() => {
     const model = ws.modelStyle;
     const trees = ws.modelTrees;
-    untrack(() => view?.setModelStyle(model, { trees }));
+    const detail = ws.modelDetail;
+    untrack(() => {
+      view?.setModelStyle(model, { trees, detail });
+      // Materialstruktur umgeschaltet: nur die Platte neu zusammensetzen (Kartenbild und Höhenmodell bleiben)
+      const src = plateSrc;
+      if (view && src && src.detail !== detail && src.seq === groundSeq) {
+        src.detail = detail;
+        view.replaceGroundTexture(composePlate(src, sunENU()));
+      }
+    });
   });
 
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
@@ -303,7 +312,7 @@
       plateSrc = null;
       if (canvas && plate) {
         const sun = untrack(sunENU);
-        plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun) };
+        plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun), detail: untrack(() => ws.modelDetail) };
         ground = composePlate(plateSrc, sun);
       } else if (canvas && d && terrainMode !== 'none') ground = overlayTerrain(canvas, d, terrainMode);
       if (ground) view.setGround(w, h, ground, center);
@@ -620,6 +629,8 @@
     const t0 = performance.now();
     const info = src.dem ? drawContours(c, src.dem, src.model) : null;
     if (src.mask) engraveRoads(c, src.mask, engravingParams(src.ppm, lightTravel(sun), src.model));
+    // Materialstruktur (Stufe 3): Finnpappe/Birke bzw. Papierkorn über Platte und Straßengrund
+    if (src.detail) drawPaperGrain(c, src.model);
     if (import.meta.env.DEV) {
       console.info(`[Modellplatte] ${src.model} ${c.width}×${c.height} px, ${src.ppm.toFixed(2)} px/m, ${Math.round(performance.now() - t0)} ms`, info ?? 'ohne Höhenschichten', src.mask ? 'Straßen vertieft' : 'ohne Straßenmaske');
       Object.assign(window, { __plotraPlate: { ...info, ppm: src.ppm, model: src.model, width: c.width, height: c.height, mask: !!src.mask, ms: performance.now() - t0 } });

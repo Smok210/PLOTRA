@@ -185,6 +185,15 @@ export class WorkspaceStore {
     this.modelTrees = v;
     storage.set('modelTrees', v);
   }
+  /**
+   * Materialstruktur der Modelle (Stufe 3, 26.11.2026): Holzmaserung auf Ahorn, Finnpappe-/Papierstruktur der Platte, Modellbäume
+   * (Holzkugeln, Schwammkronen). Aus = Bild wie vor Stufe 3. Pro Browser gemerkt, Standard an.
+   */
+  modelDetail = $state<boolean>(storage.get<boolean>('modelDetail', true));
+  setModelDetail(v: boolean) {
+    this.modelDetail = v;
+    storage.set('modelDetail', v);
+  }
   /** Färbung, die die Szene zeigt: das Konzeptmodell färbt Neubauten ohne eigene Wahl nach Nutzung (ws.colorBy bleibt unberührt) */
   get sceneColorBy(): ColorBy {
     return this.modelStyle === 'concept' && this.colorBy === 'none' ? 'function' : this.colorBy;

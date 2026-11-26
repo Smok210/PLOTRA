@@ -310,3 +310,110 @@ export function drawContours(ground: HTMLCanvasElement, dem: Dem, model: ModelSt
   }
   return { range, min, max, interval, segments: n };
 }
+
+// ---------------- Papier- und Fasertextur der Platte (Stufe 3, Schalter „Materialstruktur“) ----------------
+
+/**
+ * Stärke der Plattenstruktur je Modellart: Holz = Finnpappe/Birke (warme Fasern, gut sichtbar, aber zart), Weiß und Konzept
+ * nur ein Hauch Papierkorn. `amp`: größte Helligkeitsabweichung (Anteil), `streak`: Anteil gerichteter Fasern (0…1),
+ * `tint`: Farbe der dunklen Fasern (rgb), Karte: keine Struktur.
+ */
+export function paperGrainParams(model: ModelStyle): { amp: number; streak: number; tint: [number, number, number] } | null {
+  switch (model) {
+    case 'wood':
+      return { amp: 0.07, streak: 0.65, tint: [120, 92, 52] };
+    case 'white':
+      return { amp: 0.03, streak: 0.3, tint: [90, 96, 96] };
+    case 'concept':
+      return { amp: 0.03, streak: 0.25, tint: [80, 86, 86] };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Faserfeld einer Papierkachel (n × n, nahtlos kachelbar), Werte −1…1 mit Mittel ≈ 0: feines Korn plus kurze, leicht in
+ * x-Richtung laufende Fasern (Finnpappe ist gepresste Holzfaser, Laufrichtung der Bahn). `streak` mischt die Fasern zu.
+ */
+export function paperFibreField(n = 256, streak = 0.5, seed = 11): Float32Array {
+  let a = seed >>> 0;
+  const r = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const grain = new Float32Array(n * n);
+  for (let i = 0; i < grain.length; i++) grain[i] = r() - 0.5;
+  // Korn leicht weichzeichnen (3er-Kasten, nahtlos), damit es nicht als Pixelrauschen flimmert
+  const soft = new Float32Array(n * n);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += grain[((y + dy + n) % n) * n + ((x + dx + n) % n)];
+      soft[y * n + x] = s / 9;
+    }
+  const fib = new Float32Array(n * n);
+  const count = Math.round(n * n * 0.012);
+  for (let f = 0; f < count; f++) {
+    const len = 4 + r() * 14;
+    const ang = (r() - 0.5) * 0.5; // überwiegend in Laufrichtung
+    const dark = r() < 0.6 ? -1 : 0.7;
+    const s = (0.4 + 0.6 * r()) * dark;
+    let x = r() * n, y = r() * n;
+    const cx = Math.cos(ang), cy = Math.sin(ang);
+    for (let k = 0; k < len; k++) {
+      const xi = ((Math.round(x) % n) + n) % n;
+      const yi = ((Math.round(y) % n) + n) % n;
+      fib[yi * n + xi] += s;
+      x += cx;
+      y += cy;
+    }
+  }
+  const out = new Float32Array(n * n);
+  let mean = 0;
+  for (let i = 0; i < out.length; i++) mean += out[i] = soft[i] * 3 * (1 - streak) + fib[i] * streak;
+  mean /= out.length;
+  let max = 1e-6;
+  for (let i = 0; i < out.length; i++) max = Math.max(max, Math.abs((out[i] -= mean)));
+  for (let i = 0; i < out.length; i++) out[i] /= max;
+  return out;
+}
+
+/**
+ * Papier-/Faserstruktur über das Kartenbild legen (in place): eine Kachel (256 px) aus paperFibreField, dunkle Fasern in der
+ * Tönung der Modellart, helle in Weiß, mit der Deckkraft `amp` – Mittel unverändert, nur Textur. Kachelgröße folgt nicht dem
+ * Maßstab (Texturpixel ≈ 0,15–0,3 m: die Faser bleibt die feinste sichtbare Struktur).
+ */
+export function drawPaperGrain(ground: HTMLCanvasElement, model: ModelStyle): boolean {
+  const p = paperGrainParams(model);
+  const g = ground.getContext('2d');
+  if (!p || !g || typeof document === 'undefined') return false;
+  const n = 256;
+  const f = paperFibreField(n, p.streak);
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = n;
+  const tg = tile.getContext('2d');
+  if (!tg) return false;
+  const img = tg.createImageData(n, n);
+  const [tr, tgc, tb] = p.tint;
+  for (let i = 0; i < f.length; i++) {
+    const v = f[i];
+    const o = i * 4;
+    if (v < 0) {
+      img.data[o] = tr;
+      img.data[o + 1] = tgc;
+      img.data[o + 2] = tb;
+    } else img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
+    img.data[o + 3] = Math.round(Math.min(1, Math.abs(v)) * 255);
+  }
+  tg.putImageData(img, 0, 0);
+  const pat = g.createPattern(tile, 'repeat');
+  if (!pat) return false;
+  g.save();
+  g.globalAlpha = p.amp * 2.2; // Deckkraft × Mittel der |v| (≈ 0,45) ≈ amp
+  g.fillStyle = pat;
+  g.fillRect(0, 0, ground.width, ground.height);
+  g.restore();
+  return true;
+}
