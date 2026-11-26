@@ -60,7 +60,7 @@
             "agriculture"
           ],
           "#E4EBE6",
-          "#C8D7CC"
+          "#BFD0C4"
         ]
       }
     },
@@ -137,7 +137,7 @@
       "source": "composite",
       "source-layer": "landuse_overlay",
       "paint": {
-        "fill-color": "#C8D7CC",
+        "fill-color": "#BFD0C4",
         "fill-opacity": 0.5
       }
     },

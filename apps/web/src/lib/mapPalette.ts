@@ -18,8 +18,8 @@ export const MAP_PALETTE = {
   path: PAL.white,
   /** feine Kante unter den weißen Straßen im 2D-Plan (Mapbox braucht sie nicht: dort liegen keine Gebäude daneben) */
   roadEdge: PAL.mapGreen50,
-  /** Parks, Wald */
-  green: PAL.mapGreen,
+  /** Parks, Wald – Modellart „Karte“ (26.11.2026): eine halbe Stufe dunkler als Weave-Grün #C8D7CC */
+  green: '#BFD0C4',
   /** Wiese, Sportplatz, Landwirtschaft */
   greenLight: PAL.mapGreen50,
   /** sonstige Flächen: Bahn, Sand, Siedlung – wie der Grund */
@@ -62,3 +62,56 @@ export const MAP_PALETTE_DARK: MapPalette = {
 
 /** Kartengrundlage zum Farbmodus */
 export const mapPalette = (dark: boolean): MapPalette => (dark ? MAP_PALETTE_DARK : MAP_PALETTE);
+
+/**
+ * Modellarten der 3D-Szene (Stufe 1, 26.11.2026): die Grundkarte als Modellplatte wie bei physischen Architekturmodellen.
+ * Die Platte behält ihre Farben auch im Dunkelmodus (nur Himmel und Außenkarte werden dunkel). Straßen sind vorerst nur
+ * ein Ton (Stufe 2: vertieft).
+ */
+export type ModelStyle = 'map' | 'white' | 'wood' | 'concept';
+
+/** Weißmodell: warmweiße Platte, Straßen eine Spur dunkler als Band, Grün und Wasser kaum abgesetzt */
+export const MAP_PALETTE_WHITE: MapPalette = {
+  ground: '#F7F7F5',
+  road: '#ECECE8',
+  path: '#ECECE8',
+  roadEdge: '#E2E2DD',
+  green: '#F0F0EC',
+  greenLight: '#F0F0EC',
+  area: '#F7F7F5',
+  rail: '#F7F7F5',
+  sand: '#F7F7F5',
+  water: '#E6E8E6',
+  waterEdge: '#D9DBD8',
+  building: '#FFFFFF',
+  buildingLine: '#E2E2DD'
+};
+
+/** Holzmodell: Platte aus Finnpappe, Straßen heller, Grün und Wasser als dunklere Pappe */
+export const MAP_PALETTE_WOOD: MapPalette = {
+  ground: '#E2D0AE',
+  road: '#EADCC0',
+  path: '#EADCC0',
+  roadEdge: '#D6C29C',
+  green: '#D9C59F',
+  greenLight: '#D9C59F',
+  area: '#E2D0AE',
+  rail: '#E2D0AE',
+  sand: '#E2D0AE',
+  water: '#D2C6AE',
+  waterEdge: '#C9B48D',
+  building: '#E2C597',
+  buildingLine: '#C9B48D'
+};
+
+/** Konzeptmodell: weiße Platte wie das Weißmodell, Straßen aus grauer Pappe (dunkler als der Grund) */
+export const MAP_PALETTE_CONCEPT: MapPalette = {
+  ...MAP_PALETTE_WHITE,
+  road: '#B9BCB8',
+  path: '#B9BCB8',
+  roadEdge: '#A9ACA8'
+};
+
+/** Kartengrundlage zu Modellart und Farbmodus: „Karte“ folgt dem Farbmodus, die Modelle behalten ihre Platte */
+export const mapPaletteFor = (style: ModelStyle, dark: boolean): MapPalette =>
+  style === 'white' ? MAP_PALETTE_WHITE : style === 'wood' ? MAP_PALETTE_WOOD : style === 'concept' ? MAP_PALETTE_CONCEPT : mapPalette(dark);

@@ -151,6 +151,37 @@
         </span>
       {/if}
       <div class="menu-sep"></div>
+      <!-- Modellart der 3D-Szene (Stufe 1, 26.11.2026): Karte · Weiß- · Holz- · Konzeptmodell; Farbmodi oben färben darüber -->
+      <div class="facade-colours">
+        <span class="note">{t('Model')}</span>
+        <SegmentedControl
+          value={ws.modelStyle}
+          label={t('Model style')}
+          stretch
+          options={[
+            { value: 'map', label: t('Map') },
+            { value: 'white', label: t('White') },
+            { value: 'wood', label: t('Wood') },
+            { value: 'concept', label: t('Concept') }
+          ]}
+          onchange={(v) => ws.setModelStyle(v)}
+        />
+        {#if ws.modelStyle === 'white'}
+          <div class="model-trees">
+            <span class="note">{t('Trees')}</span>
+            <SegmentedControl
+              value={ws.modelTrees}
+              label={t('Trees')}
+              options={[
+                { value: 'natural', label: t('Natural wood') },
+                { value: 'white', label: t('White') }
+              ]}
+              onchange={(v) => ws.setModelTrees(v)}
+            />
+          </div>
+        {/if}
+      </div>
+      <div class="menu-sep"></div>
       <!-- Fassadenfarben aus den Umweltdaten (Lärm, Sonne je Fassade) – vorher in der Karte „Umwelt“ der Grundrisse -->
       <div class="facade-colours">
         <span class="note">{t('Facade colours')}</span>
@@ -290,6 +321,14 @@
     display: grid;
     gap: 4px;
     margin-bottom: 6px;
+  }
+  /* Bäume im Weißmodell: kleine Wahl unter der Modellart */
+  .model-trees {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
   }
   /* Zeile mit Piktogramm vor dem Schalter (Ebenen, Darstellung) */
   .lrow {

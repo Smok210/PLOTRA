@@ -59,7 +59,7 @@
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
   import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
   import { theme } from '../lib/stores/theme.svelte';
-  import { mapPalette } from '../lib/mapPalette';
+  import { mapPaletteFor } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
 
   interface Props {
@@ -119,6 +119,7 @@
     if (!host) return;
     view = new SceneView(host);
     view.setTheme(theme.dark);
+    view.setModelStyle(ws.modelStyle, { trees: ws.modelTrees });
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
     projectLoad.done('scene');
@@ -193,10 +194,17 @@
     const dark = theme.dark;
     untrack(() => view?.setTheme(dark));
   });
+  // Modellart (Karte, Weiß-, Holz-, Konzeptmodell): Farben, Licht, Bäume; die Platte zeichnet der Boden-Effekt neu
+  $effect(() => {
+    const model = ws.modelStyle;
+    const trees = ws.modelTrees;
+    untrack(() => view?.setModelStyle(model, { trees }));
+  });
 
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
   $effect(() => {
     const dark = theme.dark;
+    const model = ws.modelStyle;
     const p = ws.project;
     const ref = ws.referencePoint;
     const style = ws.basemap;
@@ -247,7 +255,7 @@
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
-          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark);
+          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark, model);
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
     if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
     const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
@@ -279,7 +287,9 @@
       if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
       // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
       view.setIsoGround(null);
-      if (dark && style !== 'satellite' && style !== 'streets')
+      // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
+      if (dark && model !== 'map' && canvas && style !== 'satellite' && style !== 'streets') view.setIsoGround(canvas);
+      else if (dark && style !== 'satellite' && style !== 'streets')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
         });
@@ -301,7 +311,10 @@
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
-          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)), dark).then((c) => (c ? drawSurroundFootprints(c, sb, mapPalette(dark)) : c));
+          : // Außenkarte: hell in der Farbe der Modellart, dunkel immer die dunkle Karte (das Modell steht im Dunkeln)
+            renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)), dark, dark ? 'map' : model).then((c) =>
+              c ? drawSurroundFootprints(c, sb, mapPaletteFor(dark ? 'map' : model, dark)) : c
+            );
     void Promise.resolve(stex).then((c) => {
       if (view && boundsKey === key && seq === groundSeq && c) view.setSurround(sw, sh, c, center);
     });
@@ -415,7 +428,7 @@
       selectedId: ws.selectedId,
       selectedIds: ws.selectedComplex.length ? new Set(ws.selectedComplex.map((p) => p.id)) : undefined,
       hoverId: null,
-      colorBy: ws.colorBy,
+      colorBy: ws.sceneColorBy,
       unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
       functions: ws.buildingFunctions,
       hiddenTypes: new Set(ws.hiddenTypes)
@@ -462,7 +475,7 @@
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
-      const skin = ws.colorBy === 'none';
+      const skin = ws.sceneColorBy === 'none';
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
       const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
       // (Schallschutz gilt ohne eigene Angabe selbsttätig – die Lage wird also fast immer gebraucht)

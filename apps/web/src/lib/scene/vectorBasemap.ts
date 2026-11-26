@@ -3,7 +3,7 @@
 // used as terrain texture (2048 px … 4 px/m, zoom 13–18).
 import mapboxgl from 'mapbox-gl';
 import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
-import { MAP_PALETTE, mapPalette, type MapPalette } from '../mapPalette';
+import { MAP_PALETTE, mapPaletteFor, type MapPalette, type ModelStyle } from '../mapPalette';
 
 /**
  * PLOTRA palette of the base map: one source for the 3D base map, the Mapbox Studio template
@@ -95,8 +95,10 @@ export let lastBasemapBackground: string | null = null;
 /**
  * dark: dunkle Grundkarte (Farbkonzept B). Der gehostete Studio-Stil ist hell – im Dunkelmodus gilt immer der eingebaute
  * Stil mit MAP_PALETTE_DARK (Vorlage mapbox/plotra-terrain-dark.style.json).
+ * model: Modellart (Weiß-, Holz-, Konzeptmodell) – immer der eingebaute Stil mit der Platte der Modellart (mapPaletteFor),
+ * hell wie dunkel; nur „Karte“ nutzt im Hellmodus den gehosteten Studio-Stil.
  */
-export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark = false): Promise<HTMLCanvasElement | null> {
+export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark = false, model: ModelStyle = 'map'): Promise<HTMLCanvasElement | null> {
   if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
@@ -117,7 +119,7 @@ export async function renderVectorBasemap(bounds: [number, number, number, numbe
       // and ignores unknown query parameters, so a cache key does not help: `fresh=true` is its documented switch
       // for the current published version (no-cache). One style request per ground texture, so the lower rate
       // limit of fresh requests does not matter here.
-      style: dark ? style(zoom, lat, mapPalette(true)) : MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
+      style: dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
       bounds: [
         [bounds[0], bounds[1]],
         [bounds[2], bounds[3]]

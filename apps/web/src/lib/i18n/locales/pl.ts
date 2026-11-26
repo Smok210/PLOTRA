@@ -4402,5 +4402,9 @@ const dict: Record<string, string> = {
   "Dark mode": "Ciemny",
   "Match system": "Systemowy",
   "Light, dark or as set in your operating system. Plan sheets, reports and printouts always stay light.": "Jasny, ciemny lub zgodnie z ustawieniem systemu. Arkusze planów, raporty i wydruki zawsze pozostają jasne.",
+  "Wood": "Drewno",
+  "Concept": "Koncepcja",
+  "Natural wood": "Naturalne",
+  "Model style": "Rodzaj makiety",
 };
 export default dict;

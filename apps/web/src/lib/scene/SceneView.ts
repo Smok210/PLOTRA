@@ -101,6 +101,13 @@ export const COLORS = {
  * die betroffenen Objekte neu.
  */
 const PETROL = 0x3e7c80;
+/**
+ * Ahorn #E2C597 als Lambert-Grundfarbe: Himmel und Sonne heben eine Dachfläche ≈ 1,35× (linear) – mit #E2C597 selbst lag die
+ * Draufsicht bei #FFE1AD (zu gelb). #C5AB84 zeigt oben ≈ #E2C597, Sonnen- und Schattenseite dunkler (gemessen 26.11.2026).
+ * Umgebung: zusätzlich ÷1,05 (contextMaterial hebt seine Farbe um 5 %).
+ */
+const MAPLE_LIT = '#C5AB84';
+const MAPLE_LIT_CONTEXT = 0xc1a781;
 const SCENE_LIGHT = {
   dark: false,
   /** Himmel oben (Verlauf zum Horizont in der Bodenfarbe) */
@@ -135,7 +142,19 @@ const SCENE_LIGHT = {
   shadowColor: PALN.graphite100,
   shadowOpacity: 0.16,
   contactShadowOpacity: 0.12,
-  slabShadowOpacity: 0.13
+  slabShadowOpacity: 0.13,
+  /**
+   * Geplante Baukörper (Modellart „Karte“, 26.11.2026): Ahorn statt Weiß – Wand und Dach derselbe Holzton, die Seiten werden
+   * allein durch das Licht dunkler (Lambert wie die übrigen Baukörper). Auswahl behält das Volumen, Zustand trägt der Umriss.
+   */
+  planWall: MAPLE_LIT as string,
+  planRoof: MAPLE_LIT as string,
+  /** Faktor auf die Deckkraft der ruhenden Linien der geplanten Baukörper (LINE_STYLES) */
+  planEdgeScale: 1,
+  /** Deckkraft der ruhenden Kontur der Umgebungsgebäude (0: keine Kanten, die Form kommt aus dem Licht) */
+  contextEdgeOpacity: 1,
+  /** Faktor auf das Himmelslicht (Studiolicht der Modelle) */
+  hemiScale: 1
 };
 const SCENE_DARK: typeof SCENE_LIGHT = {
   dark: true,
@@ -166,13 +185,104 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
   shadowColor: 0x000000,
   shadowOpacity: 0.34,
   contactShadowOpacity: 0.3,
-  slabShadowOpacity: 0.4
+  slabShadowOpacity: 0.4,
+  planWall: MAPLE_LIT,
+  planRoof: MAPLE_LIT,
+  planEdgeScale: 1,
+  contextEdgeOpacity: 1,
+  hemiScale: 1
 };
-/** wirksame Szenenfarben (veränderlich: setTheme) */
+
+/**
+ * Modellart der Szene (Stufe 1, 26.11.2026): Farben, Platte und Licht wie bei physischen Architekturmodellen. „Karte“ ist das
+ * heutige Bild (hell/dunkel), die Modelle legen ihre Werte über den hellen Stand – die Platte samt Gebäuden bleibt auch im
+ * Dunkelmodus ein helles Modell, nur Himmel und Umgebung werden dunkel (wie Fotos weißer Modelle auf Schwarz).
+ * Farbmodi (Nutzung, Wohnungsgrößen, Höhen) färben die geplanten Baukörper weiterhin darüber.
+ */
+export type ModelStyle = 'map' | 'white' | 'wood' | 'concept';
+export type ModelTrees = 'natural' | 'white';
+type SceneTheme = typeof SCENE_LIGHT;
+/** Studiolicht der Modelle: etwas mehr Himmelslicht, weichere Schatten */
+const STUDIO: Partial<SceneTheme> = { hemiScale: 1.15, shadowOpacity: 0.11, contactShadowOpacity: 0.09, slabShadowOpacity: 0.1, shadowColor: PALN.graphite100 };
+/** Naturholz der Bäume (Weiß- und Holzmodell) und weiße Bäume (Weißmodell, Option „Bäume: Weiß“) */
+const TREE_NATURAL = { tree: 0xe4d2a6, trunk: 0xcdb78a };
+const TREE_WHITE = { tree: 0xf2f2ee, trunk: 0xe2e2dd };
+const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
+  white: {
+    ...STUDIO,
+    skyTop: '#EFEFEC',
+    horizon: '#F7F7F5',
+    background: 0xf7f7f5,
+    terrain: 0xf7f7f5,
+    terrainSide: 0xf2f2ee,
+    context: 0xffffff,
+    contextEdgeOpacity: 0,
+    outdoorPaved: 0xecece8,
+    outdoorGreen: 0xf0f0ec,
+    park: 0xf0f0ec,
+    parkLine: 0xe2e2dd,
+    planWall: '#FFFFFF',
+    planRoof: '#FFFFFF',
+    planEdgeScale: 0.5,
+    ...TREE_NATURAL
+  },
+  wood: {
+    ...STUDIO,
+    skyTop: '#F8F6F1',
+    horizon: '#F4F1EB',
+    background: 0xf4f1eb,
+    terrain: 0xe2d0ae,
+    terrainSide: 0xd8c4a0,
+    context: MAPLE_LIT_CONTEXT,
+    contextEdgeOpacity: 0,
+    outdoorPaved: 0xeadcc0,
+    outdoorGreen: 0xd9c59f,
+    park: 0xd9c59f,
+    parkLine: 0xc9b48d,
+    planWall: '#FFFFFF',
+    planRoof: '#FFFFFF',
+    planEdgeScale: 0.7,
+    ...TREE_NATURAL
+  },
+  concept: {
+    ...STUDIO,
+    skyTop: '#EFEFEC',
+    horizon: '#F7F7F5',
+    background: 0xf7f7f5,
+    terrain: 0xf7f7f5,
+    terrainSide: 0xf2f2ee,
+    context: 0xffffff,
+    contextEdgeOpacity: 0,
+    outdoorPaved: 0xb9bcb8,
+    outdoorGreen: 0xf0f0ec,
+    park: 0xf0f0ec,
+    parkLine: 0xe2e2dd,
+    planWall: '#FFFFFF',
+    planRoof: '#FFFFFF',
+    planEdgeScale: 0.8,
+    tree: 0x4f6b5a,
+    trunk: 0x5f6669
+  }
+};
+/** Modelle im Dunkelmodus: nur Himmel und Grund jenseits der Platte dunkel */
+const MODEL_DARK_SKY: Partial<SceneTheme> = { dark: true, skyTop: '#16191A', horizon: '#111314', background: 0x111314 };
+/** Karte (hell): Bäume gedämpftes Blaugrün statt Weave-Grün (26.11.2026) */
+const MAP_LIGHT: Partial<SceneTheme> = { tree: 0x6f8c84, trunk: 0x5f6669 };
+
+/** gewählte Modellart (modulweit wie sceneTheme; setModelStyle) */
+const modelState: { style: ModelStyle; trees: ModelTrees } = { style: 'map', trees: 'natural' };
+
+/** Szenenfarben aus Farbmodus × Modellart */
+function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): SceneTheme {
+  if (style === 'map') return { ...(dark ? SCENE_DARK : SCENE_LIGHT), ...(dark ? {} : MAP_LIGHT) };
+  return { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : {}), ...(dark ? MODEL_DARK_SKY : {}) };
+}
+
+/** wirksame Szenenfarben (veränderlich: setTheme, setModelStyle) */
 export const sceneTheme = { ...SCENE_LIGHT };
-/** Farbmodus in sceneTheme und die betroffenen COLORS-Einträge schreiben */
+/** Farbmodus (mit der gewählten Modellart) in sceneTheme und die betroffenen COLORS-Einträge schreiben */
 function applySceneTheme(dark: boolean) {
-  const t = dark ? SCENE_DARK : SCENE_LIGHT;
+  const t = composeTheme(dark, modelState.style, modelState.trees);
   Object.assign(sceneTheme, t);
   COLORS.background = t.background;
   COLORS.terrain = t.terrain;
@@ -209,8 +319,6 @@ const AMBIENT_INTENSITY = 0.16 * Math.PI;
 const HEMI_INTENSITY = 0.7 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
-/** Kontur der Umgebungsgebäude in Ruhe (Farbe: COLORS.contextEdge, je Farbmodus) */
-const CONTEXT_EDGE_OPACITY = 1;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = PALN.graphite50;
 const PARCEL_HOVER = PALN.parcel25;
@@ -219,14 +327,13 @@ const PARCEL_SELECTED = PALN.siteSelect;
 export const STAIRCASE_COLOR = PAL.graphite25;
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
 export const GALLERY_COLOR = PAL.fog25;
-/* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
-const PLAN_WALL = PAL.white;
-/* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
-const SEL_WALL = PAL.white; // Auswahl: Volumen bleibt weiß, Kontur Graphite (Stufe 5)
-const SEL_ROOF = PAL.frost10;
+/*
+ * Farbe der geplanten Baukörper je Modellart (sceneTheme.planWall/planRoof: Karte Ahorn, Modelle weiß). Die Auswahl behält das
+ * Volumen; den Zustand trägt der Umriss (sceneTheme.lineSel, Petrol).
+ */
+const planWall = () => sceneTheme.planWall;
+const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
-/* Auswahlumriss: sceneTheme.lineSel (Petrol, Farbkonzept B) */
-const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
 /**
  * Linien der Baukörper und Fassaden: kleiner Abstand zur Kamera hin gegen Z-Flimmern. Seit die Wandschicht ihre Kanten
@@ -669,6 +776,24 @@ export class SceneView {
     return this.themeDark;
   }
 
+  /**
+   * Modellart der Szene (Karte, Weiß-, Holz-, Konzeptmodell) und Bäume im Weißmodell. Legt die Werte der Modellart über den
+   * Farbmodus (composeTheme) und baut wie setTheme die betroffenen Objekte neu. Das Kartenbild mit der Platte der Modellart
+   * liefert der Aufrufer (renderVectorBasemap(…, dark, style)).
+   */
+  setModelStyle(style: ModelStyle, opts: { trees?: ModelTrees } = {}) {
+    const trees = opts.trees ?? modelState.trees;
+    if (style === modelState.style && trees === modelState.trees && sceneTheme.dark === this.themeDark) return;
+    modelState.style = style;
+    modelState.trees = trees;
+    applySceneTheme(this.themeDark);
+    this.refreshTheme();
+  }
+
+  get modelStyle(): ModelStyle {
+    return modelState.style;
+  }
+
   /** helles Kartenbild für captureIso im Dunkelmodus (siehe isoGround) */
   setIsoGround(canvas: HTMLCanvasElement | null) {
     this.isoGround = canvas;
@@ -677,6 +802,7 @@ export class SceneView {
   /** Farben des aktuellen sceneTheme auf die bestehende Szene anwenden */
   private refreshTheme() {
     this.scene.background = SceneView.skyTexture(sceneTheme.horizon);
+    this.hemi.intensity = HEMI_INTENSITY * sceneTheme.hemiScale;
     this.updateGroundExposure();
     for (const m of this.plinthMats) (m as THREE.MeshLambertMaterial).color.setHex(COLORS.terrainSide);
     this.ground.traverse((o) => {
@@ -754,7 +880,7 @@ export class SceneView {
 
     // Stufe 4 (25.11.2026): Weiß bleibt weiß – Himmel weiß, Boden Frost 25 %; Dach ≈ #FFFFFF, Sonnenwand ≈ #F2F4F3, Schattenwand ≈ #DDE2E0
     this.ambient = new THREE.AmbientLight(PALN.frost50, AMBIENT_INTENSITY);
-    this.hemi = new THREE.HemisphereLight(PALN.white, PALN.frost100, HEMI_INTENSITY);
+    this.hemi = new THREE.HemisphereLight(PALN.white, PALN.frost100, HEMI_INTENSITY * sceneTheme.hemiScale);
     this.scene.add(this.ambient, this.hemi);
     this.sun = new THREE.DirectionalLight(PALN.white, SUN_INTENSITY);
     this.sun.position.set(-300, 500, 200);
@@ -2096,12 +2222,12 @@ export class SceneView {
     return this.edgeLook.w;
   }
   /** Breite/Deckkraft der Umgebungskonturen in Ruhe, abhängig vom Kameraabstand (updateSurroundFade) */
-  private edgeLook = { w: 1.2, op: CONTEXT_EDGE_OPACITY };
+  private edgeLook = { w: 1.2, op: sceneTheme.contextEdgeOpacity };
   private updateEdgeLook(dist: number, span: number) {
     // nah (≤ 0,3 · Ausschnitt) 1,2 px, weit (≥ 1,6 · Ausschnitt) 0,5 px – rausgezoomt sonst ein dichtes Liniennetz
     const t = Math.min(1, Math.max(0, (dist - span * 0.3) / (span * 1.3)));
     const w = 1.2 - 0.7 * t;
-    const op = CONTEXT_EDGE_OPACITY; // Deckkraft bleibt (Nutzer 22.11.2026), nur die Breite nimmt ab
+    const op = sceneTheme.contextEdgeOpacity; // Deckkraft bleibt (Modellart: ohne Kanten 0) (Nutzer 22.11.2026), nur die Breite nimmt ab
     if (Math.abs(w - this.edgeLook.w) < 0.03 && Math.abs(op - this.edgeLook.op) < 0.003) return;
     this.edgeLook = { w, op };
     const { selectedId, hoverId } = this.contextState;
@@ -2112,6 +2238,8 @@ export class SceneView {
         const m = (o as LineSegments2).material as LineMaterial;
         m.linewidth = w;
         m.opacity = m.userData.ghost ? op / 2 : op;
+        // Modellart ohne Kanten: unsichtbare Linien nicht zeichnen (LineMaterial schreibt sonst Tiefe)
+        if (o.userData.category === 'context-edge') o.visible = op > 0;
       });
     }
     this.dirty = true;
@@ -2134,6 +2262,7 @@ export class SceneView {
           const m = (o as LineSegments2).material as LineMaterial;
           m.color.setHex(sel && hov ? COLORS.contextSelectedEdge : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : COLORS.contextEdge);
           m.opacity = sel || hov ? 1 : this.edgeLook.op;
+          o.visible = sel || hov || this.edgeLook.op > 0;
           m.linewidth = sel ? 2.4 : hov ? 2 : this.contextEdgeWidth();
           o.renderOrder = sel || hov ? 4 : 0;
         }
@@ -2619,7 +2748,7 @@ export class SceneView {
     const g = new LineSegmentsGeometry();
     g.setPositions(segments);
     const st = LINE_STYLES[style];
-    const m = new LineMaterial({ color: PALN.graphite100, linewidth: st.width, transparent: true, opacity: st.opacity, depthWrite: false });
+    const m = new LineMaterial({ color: PALN.graphite100, linewidth: st.width, transparent: true, opacity: st.opacity * sceneTheme.planEdgeScale, depthWrite: false });
     m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
     // small camera-space depth bias so lines win against their faces
     m.polygonOffset = true;
@@ -2644,8 +2773,8 @@ export class SceneView {
     const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
-    const wall = SceneView.lambert(PLAN_WALL);
-    const roof = SceneView.lambert(PLAN_ROOF);
+    const wall = SceneView.lambert(planWall());
+    const roof = SceneView.lambert(planRoof());
     const core = SceneView.coreMaterial();
     grp.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -2654,7 +2783,7 @@ export class SceneView {
       if (base !== wall && base !== roof && base !== core) return;
       mesh.userData.baseMat = base;
       // Treppenhaus färbt sich mit (22.11.2026): eine Stufe kräftiger als die Fassade, damit der Kern lesbar bleibt
-      mesh.material = sel ? (base === core ? SceneView.coreMaterial(true) : SceneView.lambert(base === wall ? SEL_WALL : SEL_ROOF)) : base;
+      mesh.material = sel ? (base === core ? SceneView.coreMaterial(true) : (base === wall ? wall : roof)) : base;
     });
     grp.traverse((o) => {
       const style = o.userData.lineStyle as LineStyleKey | undefined;
@@ -2673,12 +2802,12 @@ export class SceneView {
       } else if (sel || hov) {
         m.color.setHex(PALN.graphite100);
         m.linewidth = st.width;
-        m.opacity = Math.max(st.opacity, 0.3);
+        m.opacity = Math.max(st.opacity, 0.3) * sceneTheme.planEdgeScale;
         o.visible = true;
       } else {
         m.color.setHex(PALN.graphite100);
         m.linewidth = st.width;
-        m.opacity = st.opacity;
+        m.opacity = st.opacity * sceneTheme.planEdgeScale;
         o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
       }
     });
@@ -2706,7 +2835,7 @@ export class SceneView {
         const m = (o as LineSegments2).material as LineMaterial;
         m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : PALN.graphite100);
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
-        m.opacity = sel || hov ? 1 : st.opacity;
+        m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
     }
   }
@@ -2861,7 +2990,7 @@ export class SceneView {
         if (!g) continue;
         if (prism) outlineOf.set(md.properties?.blockIndex ?? 0, prism.rings);
         SceneView.edgeSegments(g, edgeSegs);
-        addMesh(g, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = md.properties?.blockIndex;
+        addMesh(g, colorBy === 'none' ? SceneView.lambert(planWall()) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = md.properties?.blockIndex;
       }
       if (st?.firstModified.size) {
         // gestapelte Abschnitte: unveränderte Geschosse am Abschnittsumriss, veränderte mit ihrem Umriss (ohne Wohnungen)
@@ -2870,11 +2999,11 @@ export class SceneView {
             if (!g) return;
             const geo = g.index ? g.toNonIndexed() : g;
             SceneView.edgeSegments(geo, edgeSegs);
-            addMesh(geo, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = bi;
+            addMesh(geo, colorBy === 'none' ? SceneView.lambert(planWall()) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = bi;
           });
           if (colorBy !== 'none' && !st.rotation)
             stackFloors(bi, true, (g) => {
-              if (g) addMesh(g, SceneView.lambert(PLAN_WALL), 'building-unit', true).userData.blockIndex = bi;
+              if (g) addMesh(g, SceneView.lambert(PAL.white), 'building-unit', true).userData.blockIndex = bi;
             });
         }
       }
@@ -2915,7 +3044,7 @@ export class SceneView {
             const rmd = { ...md, mesh: { ...md.mesh!, positions: rp } } as MeshData;
             const g2 = (t !== 'gallery' ? outlinePrism(rmd)?.geometry : null) ?? meshDataGeometry(rmd);
             if (!g2) continue;
-            let c2 = t === 'gallery' ? GALLERY_COLOR : PLAN_WALL;
+            let c2 = t === 'gallery' ? GALLERY_COLOR : PAL.white; // Farbmodi: Neutrales weiß wie bisher (über jeder Modellart)
             if (colorBy === 'function') {
               const bl = d.blocks[md.properties.blockIndex ?? 0];
               c2 = fnColorOf(bl?.floorFunctionIds?.[fl] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
@@ -2933,7 +3062,7 @@ export class SceneView {
           const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);
           if (!g) continue;
           // commercial rgb(240); cores in a very light grey (user request)
-          let color = t === 'staircase' ? STAIRCASE_COLOR : PLAN_WALL;
+          let color = t === 'staircase' ? STAIRCASE_COLOR : PAL.white;
           if (colorBy === 'function' && t !== 'staircase') {
             const bl = d.blocks[md.properties.blockIndex ?? 0];
             color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
@@ -3002,7 +3131,7 @@ export class SceneView {
       }
     } else {
       // basic / volume / detailed-without-meshes: per-floor (basic) or single volume, white unless coloured by function
-      const color = (fid?: string) => (colorBy === 'function' ? fnColorOf(fid) : PLAN_WALL);
+      const color = (fid?: string) => (colorBy === 'function' ? fnColorOf(fid) : colorBy === 'none' ? planWall() : PAL.white);
       let curBlock: number | undefined;
       const add = (g: THREE.BufferGeometry | null, fid?: string) => {
         if (!g) return;
@@ -3090,7 +3219,7 @@ export class SceneView {
       for (let i = 0; i + 5 < segs.length; i += 6)
         (Math.abs(segs[i + 1]! - top) < 0.05 && Math.abs(segs[i + 4]! - top) < 0.05 ? eaveEdges : roofEdges).push(...segs.slice(i, i + 6));
     };
-    const roofColor = PLAN_ROOF;
+    const roofColor = colorBy === 'none' ? planRoof() : PAL.frost10; // Farbmodi: Dach wie bisher
     const fp = b.footprint;
     // Einfärbungen (Wohnungsgrößen, Nutzung): Dächer ausblenden (Blick in das oberste Geschoss)
     if (fp.type === 'polyline' && !tinted) {

@@ -43,7 +43,7 @@ import { notify, openUpgrade, storage, toast } from '../stores/ui';
 import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
-import type { ColorBy, SceneView } from '../scene/SceneView';
+import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
 import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
@@ -170,6 +170,25 @@ export class WorkspaceStore {
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
   colorBy = $state<ColorBy>('none');
+  /**
+   * Modellart der 3D-Szene (Stufe 1, 26.11.2026): 'map' = Karte (heutiges Bild, Neubau in Ahorn), 'white' = Weißmodell,
+   * 'wood' = Holzmodell (Finnpappe, Bestand Ahorn, Neubau weiß), 'concept' = Konzeptmodell (Neubau nach Nutzung). Pro Browser gemerkt.
+   */
+  modelStyle = $state<ModelStyle>(storage.get<ModelStyle>('modelStyle', 'map'));
+  /** Bäume im Weißmodell: Naturholz oder weiß */
+  modelTrees = $state<ModelTrees>(storage.get<ModelTrees>('modelTrees', 'natural'));
+  setModelStyle(v: ModelStyle) {
+    this.modelStyle = v;
+    storage.set('modelStyle', v);
+  }
+  setModelTrees(v: ModelTrees) {
+    this.modelTrees = v;
+    storage.set('modelTrees', v);
+  }
+  /** Färbung, die die Szene zeigt: das Konzeptmodell färbt Neubauten ohne eigene Wahl nach Nutzung (ws.colorBy bleibt unberührt) */
+  get sceneColorBy(): ColorBy {
+    return this.modelStyle === 'concept' && this.colorBy === 'none' ? 'function' : this.colorBy;
+  }
   /**
    * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
    * Fenster, Türen und Balkone. Standard aus (Nutzer 26.11.2026: Gebäude standardmäßig weiß ohne Fassade; vorher an). Neuer
