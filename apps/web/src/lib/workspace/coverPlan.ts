@@ -20,6 +20,23 @@ export interface CoverPlanOptions {
   /** Grundkarte des Standort-Plans; Szenario-Koordinaten werden über `referencePoint` in deren Planmeter umgerechnet */
   base?: SiteMapBase | null;
   referencePoint?: [number, number] | null;
+  /** Umgebungsgebäude des Szenarios (Szenario-Koordinaten), wenn keine Grundkarte da ist – ohne Reichweitengrenze */
+  context?: { polygon: Point2[]; hidden?: boolean }[];
+}
+
+/** deckende Mischfarbe aus zwei #RRGGBB-Werten (Anteil t von b) */
+function mix(a: string, b: string, t: number): string {
+  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) * (1 - t) + p(b, i) * t).toString(16).padStart(2, '0')).join('');
+}
+function inside(x: number, y: number, pts: Point2[]): boolean {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
 }
 
 /** Straßenbreite in Metern je Klasse (Doppellinie); Wege einfach */
@@ -50,8 +67,8 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const size = Math.max(40, x1 - x0, y1 - y0);
-  // Maßstab: das Grundstück nimmt gut ein Drittel der Blatthöhe ein, Planausschnitt also etwa 1 : 1000 bis 1 : 3000
-  const k = Math.max(0.9, Math.min(7, (o.h * 0.42) / size));
+  // Maßstab: das Grundstück nimmt gut ein Drittel der Blatthöhe ein, höchstens 4,5 px/m – genug Umgebung mit Straßen ringsum
+  const k = Math.max(0.9, Math.min(4.5, (o.h * 0.36) / size));
   const px = o.w * 0.64; // Grundstück rechts der Mitte
   const py = o.h * 0.5;
   const X = (x: number) => px + (x - cx) * k;
@@ -87,15 +104,22 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
       else if (PATHS.includes(s.cls)) paths += flatD(s.pts, false);
     }
     const ws = [...byW].sort((a, b) => b[0] - a[0]);
-    for (const [w, d] of ws) out.push(`<path d="${d}" stroke-width="${r1(w * k + 1.8)}" stroke-opacity="0.75"/>`);
+    for (const [w, d] of ws) out.push(`<path d="${d}" stroke-width="${r1(w * k + 2.4)}"/>`);
     for (const [w, d] of ws) out.push(`<path d="${d}" stroke="${o.ground}" stroke-width="${r1(w * k)}"/>`);
     if (paths) out.push(`<path d="${paths}" stroke-width="0.6" stroke-dasharray="3 3" stroke-opacity="0.6"/>`);
     // Bahn: feine Doppellinie mit Schwellen
     const rail = base.rail.filter((r) => r.kind !== 'subway' && inView(r.pts)).map((r) => flatD(r.pts, false)).join('');
     if (rail) out.push(`<path d="${rail}" stroke-width="${lw(3)}" stroke-dasharray="1 4" stroke-opacity="0.55"/>`);
     // Gebäude der Umgebung (ohne die unter dem Entwurf)
-    const bl = base.buildings.filter((b) => inView(b.ring)).map((b) => flatD(b.ring, true)).join('');
-    if (bl) out.push(`<path d="${bl}" stroke-width="0.8" stroke-opacity="0.85"/>`);
+    // Gebäude verschnitten: erst alle Umrisse doppelt so breit, dann alle Flächen deckend darüber – Fugen zwischen
+    // aneinandergebauten Häusern verschwinden, außen bleibt eine Linie. Gebäude unter dem Entwurf entfallen.
+    const under = (f: Flat) => {
+      let sx = 0, sy = 0, n = 0;
+      for (let i = 0; i + 1 < f.length; i += 2) { sx += f[i]; sy += f[i + 1]; n++; }
+      return n > 0 && design.some((d) => inside(sx / n, sy / n, d));
+    };
+    const bl = base.buildings.filter((b) => inView(b.ring) && !under(b.ring)).map((b) => flatD(b.ring, true)).join('');
+    if (bl) out.push(`<path d="${bl}" stroke-width="2"/><path d="${bl}" fill="${o.ground}" stroke="none"/>`);
     // Bäume: Kreis mit innerem, gestricheltem Kreis (wie eine gezeichnete Krone)
     const tr = base.trees;
     let t1 = '';
@@ -111,8 +135,17 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
     }
     if (t1) out.push(`<path d="${t1}" stroke-width="0.7" stroke-opacity="0.8"/><path d="${t2}" stroke-width="0.5" stroke-dasharray="1.5 2" stroke-opacity="0.6"/>`);
   } else {
-    const ctx = model.shapes.filter((s) => s.layer === 'context' || s.layer === 'road' || s.layer === 'park').map((s) => ptsD(s.pts)).join('');
-    if (ctx) out.push(`<path d="${ctx}" stroke-width="0.8" stroke-opacity="0.85"/>`);
+    const rings = o.context ? o.context.filter((c) => !c.hidden && c.polygon.length >= 3).map((c) => c.polygon) : model.shapes.filter((s) => s.layer === 'context').map((s) => s.pts);
+    const ctx = rings
+      .filter((r) => {
+        const m = r.reduce((a, p) => ({ x: a.x + p.x / r.length, y: a.y + p.y / r.length }), { x: 0, y: 0 });
+        return Math.abs(m.x - cx) < halfW && Math.abs(m.y - cy) < halfW && !design.some((d) => inside(m.x, m.y, d));
+      })
+      .map(ptsD)
+      .join('');
+    const area = model.shapes.filter((s) => s.layer === 'road' || s.layer === 'park').map((s) => ptsD(s.pts)).join('');
+    if (area) out.push(`<path d="${area}" stroke-width="1"/>`);
+    if (ctx) out.push(`<path d="${ctx}" stroke-width="2"/><path d="${ctx}" fill="${o.ground}" stroke="none"/>`);
   }
   // Bäume des Entwurfs
   if (model.trees.length) {
@@ -122,7 +155,11 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
   }
   // Grundstück strichpunktiert, Entwurf kräftig mit leicht aufgehellter Füllung
   if (site.length) out.push(`<path d="${site.map(ptsD).join('')}" stroke-width="1.6" stroke-dasharray="12 5 2 5"/>`);
-  if (design.length) out.push(`<path d="${design.map(ptsD).join('')}" fill="${o.ink}" fill-opacity="0.16" stroke-width="1.6"/>`);
+  // Entwurf verschnitten (Bauteile, Treppenhäuser, Anbauten ohne innere Linien): breiter Umriss, deckende Fläche darüber
+  if (design.length) {
+    const dd = design.map(ptsD).join('');
+    out.push(`<path d="${dd}" stroke-width="3.2"/><path d="${dd}" fill="${mix(o.ground, o.ink, 0.18)}" stroke="none" class="cover-design"/>`);
+  }
   out.push('</g>');
   return out.join('');
 }

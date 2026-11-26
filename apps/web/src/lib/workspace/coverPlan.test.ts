@@ -32,7 +32,8 @@ describe('Deckblatt: Lageplan in Linien', () => {
     expect(svg).not.toContain('NaN');
     expect(svg).toContain('stroke="#3E7C80"'); // Innenseite der Straße
     expect(svg).toContain('stroke-dasharray="12 5 2 5"'); // Grundstück
-    expect(svg).toContain('fill-opacity="0.16"'); // Entwurf
+    expect(svg).toContain('class="cover-design"'); // Entwurf, deckend verschnitten
+    expect(svg).toMatch(/fill="#3E7C80" stroke="none"/); // Umgebungsgebäude verschnitten
     // Grundstück rechts der Mitte (Mittelpunkt bei 64 % der Breite)
     const m = /M([\d.]+) [\d.]+L([\d.]+) [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+Z" stroke-width="1.6" stroke-dasharray/.exec(svg)!;
     expect((+m[1] + +m[2]) / 2).toBeCloseTo(896, 0);

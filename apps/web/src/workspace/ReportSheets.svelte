@@ -187,7 +187,8 @@
       ground: PAL.petrol100,
       ink: PAL.white,
       base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
-      referencePoint: ws.referencePoint
+      referencePoint: ws.referencePoint,
+      context: contextBuildings
     })
   );
   // Abstandsflächen (Vorlage Entwurf): Prüfung der App (ws.setbacks, mit Nachbargebäuden), Lageplan mit den Flächen
