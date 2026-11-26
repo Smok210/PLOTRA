@@ -37,6 +37,9 @@
     type Pt
   } from '../../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../../lib/util/math';
+  import { onMount } from 'svelte';
+  import { Tween } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
 
   let {
     map,
@@ -51,7 +54,7 @@
     avoid = undefined,
     planning = [],
     terrainCredit = undefined,
-    spread = 0.5
+    animate = false
   }: {
     map: SiteMap;
     sheets: LayerSheet[];
@@ -69,8 +72,8 @@
     planning?: PlanningRaster[];
     /** Quelle der Höhenlinien, wenn sie nicht aus dem Plan stammen */
     terrainCredit?: string;
-    /** Auffächerung 0–1 (Regler): 0 = dicht gestapelt, 1 = weit auseinander und diagonal versetzt */
-    spread?: number;
+    /** beim Öffnen aus einem dichten Stapel gerade nach oben auffächern (nicht im Blatt, nicht bei reduzierter Bewegung) */
+    animate?: boolean;
   } = $props();
 
   const clip = $derived(layerClipRings(map.reach));
@@ -78,9 +81,9 @@
   const outer = $derived(largestRing(clip));
 
   /**
-   * Aufteilung: links Spalte für Titel, rechts der Stapel. Aufgefächert (Nutzer 26.11.2026): je Ebene nach unten um gapF der
-   * Ebenenhöhe und nach links um fanF der Ebenenbreite versetzt – die oberste Ebene liegt rechts oben, der Stapel nutzt die
-   * Breite des Plans. Beides wächst mit `spread` (Regler). Oben 24 px Luft, damit die oberste Ebene nie anstößt.
+   * Aufteilung: links Spalte für Titel, rechts der Stapel. Die Ebenen liegen gerade übereinander (Nutzer 26.11.2026), je Ebene
+   * um gapF der Ebenenhöhe versetzt (weiter als früher, damit jede Ebene lesbar bleibt; Vergrößern per Zoom im Plan). Oben
+   * 24 px Luft, damit die oberste Ebene nie anstößt.
    */
   const layout = $derived.by(() => {
     const n = Math.max(1, sheets.length);
@@ -88,9 +91,8 @@
     // Stapel beginnt frühestens 16 px (plus Führungslinie) nach der breitesten Zeile der Titelspalte
     const labelW = Math.max(150, Math.min(w * 0.45, labelCol.right + LEAD - pad));
     const topPad = top + 24;
-    const sp = Math.max(0, Math.min(1, spread));
-    const gapF = 0.4 + 0.75 * sp;
-    const fanF = n > 1 ? 0.06 + 0.3 * sp : 0;
+    const gapF = 0.78;
+    const fanF = 0;
     const availW = Math.max(80, w - labelW - pad * 2);
     const availH = Math.max(80, h - topPad - pad - 20);
     const spanW = 1 + fanF * (n - 1);
@@ -129,6 +131,23 @@
       if (shrink === 0.64) best = { s: ss, gap, fx, at: cands[3] };
     }
     return { ...best!, ...base };
+  });
+
+  /**
+   * Aufklappen beim Öffnen: alle Ebenen liegen zuerst auf der untersten und steigen gerade nach oben in ihre Lage (die unterste
+   * bleibt stehen). `open` 0 → 1; gezeichnet wird mit `L` (Abstand und Lage je nach Fortschritt).
+   */
+  const open = new Tween(animate ? 0 : 1, { duration: 900, easing: cubicOut });
+  onMount(() => {
+    if (!animate) return;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) void open.set(1, { duration: 0 });
+    else void open.set(1, { delay: 80 });
+  });
+  const L = $derived.by(() => {
+    const o = open.current;
+    const n = Math.max(1, sheets.length);
+    return { ...layout, gap: layout.gap * o, at: [layout.at[0], layout.at[1] + (n - 1) * layout.gap * (1 - o)] as Pt };
   });
 
   /** trifft eine der Ebenen (projizierter Umriss) die Fläche b? Umrisspunkte in b oder Ecken von b im Umriss */
@@ -290,7 +309,7 @@
       const m = missing[s];
       if (!m) return;
       if (avail >= NOTE_MIN) {
-        const c = isoProject([0, 0], layout.s, i, layout.gap, layout.at, layout.f, layout.fx);
+        const c = isoProject([0, 0], L.s, i, L.gap, L.at, L.f, L.fx);
         const x = x0 + i * layout.fx;
         out[s] = { onSheet: true, x, y: c[1] + 5, lines: wrapText(m, Math.min(NOTE_MAX, avail), NOTE_PX, 2) };
       } else out[s] = { onSheet: false, x: 0, y: 0, lines: wrapText(m, SUB_MAX, NOTE_PX, 2) };
@@ -333,7 +352,7 @@
     </pattern>
   </defs>
   {#each order as { s, i } (s)}
-    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f, layout.fx)} data-sheet={s}>
+    <g transform={isoTransform(L.s, i, L.gap, L.at, L.f, L.fx)} data-sheet={s}>
       <path d={clipD} class="sheet-bg" />
       <g clip-path="url(#{uid}-clip)">
         {#if s === 'planning'}
@@ -396,21 +415,23 @@
   <!-- Verbindungen durch die Grundstücksecken -->
   {#each corners as c, ci (ci)}
     {#each sheets.slice(0, -1) as _s, i (i)}
-      {@const a = isoProject(c, layout.s, i, layout.gap, layout.at, layout.f, layout.fx)}
-      {@const b = isoProject(c, layout.s, i + 1, layout.gap, layout.at, layout.f, layout.fx)}
+      {@const a = isoProject(c, L.s, i, L.gap, L.at, L.f, L.fx)}
+      {@const b = isoProject(c, L.s, i + 1, L.gap, L.at, L.f, L.fx)}
       <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} class="conn" />
     {/each}
   {/each}
 
-  <!-- Titel links mit Führungslinie -->
+  <!-- Titel links mit Führungslinie (an der Endlage; blenden gegen Ende des Aufklappens ein) -->
+  <g opacity={Math.max(0, Math.min(1, (open.current - 0.55) / 0.45))}>
   {#each rows as row, i (row.s)}
-    {@const L = isoProject(leftPoint, layout.s, i, layout.gap, layout.at, layout.f, layout.fx)}
-    {@const y = Math.max(layout.topPad + 4, L[1])}
+    {@const LP = isoProject(leftPoint, layout.s, i, layout.gap, layout.at, layout.f, layout.fx)}
+    {@const y = Math.max(layout.topPad + 4, LP[1])}
     {@const x = labelCol.x}
-    <line x1={layout.labelRight + 6} y1={y} x2={L[0] - 6} y2={L[1]} class="lay-ln" />
+    <line x1={layout.labelRight + 6} y1={y} x2={LP[0] - 6} y2={LP[1]} class="lay-ln" />
     <text {x} y={y - 3} class="lay-t">{sheetLabel(row.s)}</text>
     {#each row.subL as ln, li (li)}<text {x} y={y + 13 + li * 14} class="lay-s">{ln}</text>{/each}
     {#each row.noteL as ln, li (li)}<text {x} y={y + 13 + row.subL.length * 14 + li * 13} class="note-t lay-note off">{ln}</text>{/each}
     {#each row.creditL as ln, li (li)}<text {x} y={y + 12 + row.subL.length * 14 + row.noteL.length * 13 + li * 12} class="lay-c">{ln}</text>{/each}
   {/each}
+  </g>
 </g>

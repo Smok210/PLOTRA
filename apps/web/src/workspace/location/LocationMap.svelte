@@ -69,7 +69,6 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
-  import Slider from '../../components/ui/Slider.svelte';
   import PoiSymbols, { PIN_PATH } from './map/PoiSymbols.svelte';
   import MapBase from './map/MapBase.svelte';
   import Pins, { type PinItem } from './map/Pins.svelte';
@@ -234,26 +233,6 @@
 
   const kMin = $derived(kMinFor(m, W, H));
   const legendShown = $derived(legendOpen ?? false);
-  // Schichten: Auffächerung per Regler (Nutzer 26.11.2026), je Browser gemerkt; das Blatt (still) nimmt den Standard
-  const SPREAD_KEY = 'plotra-layers-spread';
-  function readSpread(): number {
-    try {
-      const v = Number(localStorage.getItem(SPREAD_KEY));
-      if (Number.isFinite(v) && v >= 0 && v <= 100 && localStorage.getItem(SPREAD_KEY) !== null) return v;
-    } catch {
-      /* Speicher gesperrt */
-    }
-    return 55;
-  }
-  let spread = $state(readSpread());
-  function setSpread(v: number) {
-    spread = v;
-    try {
-      localStorage.setItem(SPREAD_KEY, String(v));
-    } catch {
-      /* nur für diese Sitzung */
-    }
-  }
   /** Legende der Schichten-Ansicht (unten rechts, s. MapLegend .right: right 12 px, bottom 32 px) – der Stapel hält sie frei */
   let legendW = $state(0);
   let legendH = $state(0);
@@ -287,6 +266,31 @@
         fittedMode = md;
         fit();
       } else if (md !== fittedMode) fittedMode = md;
+    });
+  });
+
+  // Schichten (Nutzer 26.11.2026): Zoomen und Verschieben wie im Plan. Der Stapel ist in Bildpunkten des eingepassten
+  // Ausschnitts gezeichnet; der Ausschnitt (k, tx, ty) wirkt relativ zum Einpassen. Beim Wechsel zu „Schichten“ wird
+  // eingepasst, beim Zurückwechseln der vorige Ausschnitt des Plans wiederhergestellt.
+  const layersFit = $derived(fitFor(m, W, H));
+  const layersTransform = $derived.by(() => {
+    const z = k / layersFit.k;
+    return `translate(${tx - z * layersFit.tx} ${ty - z * layersFit.ty}) scale(${z})`;
+  });
+  let planView: { k: number; tx: number; ty: number } | null = null;
+  let lastView = untrack(() => view);
+  $effect(() => {
+    const v = view;
+    untrack(() => {
+      if (v === lastView) return;
+      if (v === 'layers') {
+        planView = { k, tx, ty };
+        fit();
+      } else if (lastView === 'layers' && planView) {
+        ({ k, tx, ty } = planView);
+        planView = null;
+      }
+      lastView = v;
     });
   });
 
@@ -336,7 +340,7 @@
   let pinch: { d: number; mx: number; my: number } | null = null;
   // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
   const mapPal = $derived(siteMapPalette(theme.dark && !still));
-  const pannable = $derived(!still && view !== 'layers' && !!m);
+  const pannable = $derived(!still && !!m);
 
   function local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = svgEl!.getBoundingClientRect();
@@ -684,12 +688,13 @@
 
       {#if m && paths}
         {#if view === 'layers'}
+          <g transform={layersTransform}>
           <LayersStack
             map={layerMap ?? m}
             planning={planningRasters}
             terrainCredit={terrainExtra?.contours.length ? TERRAIN_CREDIT : undefined}
-            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox}
-            spread={still ? 0.55 : spread / 100} />
+            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} animate={!still} />
+          </g>
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
             <MapBase {paths} {k} faded={view === 'network'} />
@@ -803,17 +808,11 @@
     </div>
   {/if}
 
-  {#if controls && !still && m && view !== 'layers'}
+  {#if controls && !still && m}
     <div class="lm-zoom hk-float">
       <IconButton icon="plus" label={t('Zoom in')} size="small" placement="left" onclick={() => zoomButton(1.4)} disabled={k >= K_MAX} />
       <IconButton icon="minus" label={t('Zoom out')} size="small" placement="left" onclick={() => zoomButton(1 / 1.4)} disabled={k <= kMin} />
       <IconButton icon="fit" label={t('Fit to view')} size="small" placement="left" onclick={fit} />
-    </div>
-  {/if}
-
-  {#if controls && !still && m && view === 'layers'}
-    <div class="lm-spread hk-float">
-      <Slider value={spread} min={0} max={100} step={1} label={t('Spread layers')} showInput={false} oninput={setSpread} onchange={setSpread} />
     </div>
   {/if}
 
@@ -1117,14 +1116,6 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     line-height: 1.4;
-  }
-  .lm-spread {
-    position: absolute;
-    right: 12px;
-    top: 12px;
-    width: 220px;
-    padding: 8px 12px 10px;
-    z-index: 2;
   }
   .lm-zoom {
     position: absolute;
