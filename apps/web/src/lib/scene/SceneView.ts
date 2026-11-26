@@ -656,7 +656,10 @@ export class SceneView {
    * renderVectorBasemap(…, dark)).
    */
   setTheme(dark: boolean) {
-    if (dark === this.themeDark) return;
+    // sceneTheme/COLORS sind modulweit: eine neue Szene (Seitenwechsel in der App) kann noch die Farben des vorigen Modus
+    // vorfinden (Nutzer 26.11.: nach Wechsel dunkel → hell blieben Himmel, Umgebung und Außenkarte dunkel) – deshalb auch
+    // gegen den wirksamen Stand prüfen, nicht nur gegen den eigenen
+    if (dark === this.themeDark && sceneTheme.dark === dark) return;
     this.themeDark = dark;
     applySceneTheme(dark);
     this.refreshTheme();
