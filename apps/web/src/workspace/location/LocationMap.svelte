@@ -1062,7 +1062,7 @@
   .lm :global(.u-public) { fill: var(--u-public); }
   .lm :global(.u-other) { fill: var(--u-other); }
   .lm :global(.u-ghost) { fill: none; stroke: var(--m-bldg-line); stroke-width: 0.5; }
-  .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 1; stroke-dasharray: 3 3; }
+  .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 0.5; stroke-dasharray: 2 3; } /* Grundstückssäule zart (Nutzer 26.11.) */
   .lm :global(.lay-t) { font-family: var(--font-family-sans); font-size: 15px; font-weight: 600; fill: var(--m-ink); }
   .lm :global(.lay-s) { font-family: var(--font-family-sans); font-size: 12px; fill: var(--m-ink2); }
   .lm :global(.lay-ln) { stroke: var(--m-ink3); stroke-width: 0.8; }
