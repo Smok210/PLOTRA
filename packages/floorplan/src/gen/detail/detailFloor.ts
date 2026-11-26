@@ -319,7 +319,8 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     const hh = c.baustein.hochhaus;
     if (!hh) continue;
     // Weg A (K1-G): auch Treppenraum- und Fahrschachttür am offenen Gang stehen in der Wand Kern | Galerie
-    for (const d of hh.doors.filter((x) => x.kind === 'flur' || hh.lobbies[x.lobby]?.open)) {
+    // K3-S (Dok. 81 §22): Treppenraumtüren unmittelbar am notwendigen Flur (lobby −1) in der Kernaußenwand
+    for (const d of hh.doors.filter((x) => x.kind === 'flur' || hh.lobbies[x.lobby]?.open || (x.kind === 'treppe' && x.lobby === -1))) {
       const a = applyD4Point(c.transform, d.seg.a);
       const b = applyD4Point(c.transform, d.seg.b);
       const m = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
@@ -342,10 +343,13 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       // K1-M (Dok. 81 §11): Durchgang vom Mittelgang zum offenen Gang – die Tür am Mittelgang schlägt in den Durchgang, die am Gang
       // auf den Gang (Fluchtrichtung); Türen am Mittelgang schlagen in den Mittelgang (das Podest ist hier der Gang)
       const nische = hh.lobbies.some((l) => l.recessed);
-      const into = lob?.passage
+      const direct = d.kind === 'treppe' && d.lobby === -1;
+      // K3-S (Nutzer 26.11.2026): die Flurtür des Aufzugs-Vorraums schlägt in den Vorraum (er liegt nicht am Fluchtweg)
+      const intoLobby = hh.variant === 'K3-S' && d.kind === 'flur' && !!lob?.fireLift;
+      const into = direct ? `${c.id}:treppe` : intoLobby ? `${c.id}:vorraum${d.lobby}` : lob?.passage
         ? (d.onGang ? corrId : `${c.id}:vorraum${d.lobby}`)
         : gangDoor ? (d.kind === 'treppe' ? `${c.id}:treppe` : (landingCirc?.id ?? corrId)) : lob?.stair ? `${c.id}:vorraum${d.lobby}` : nische ? corrId : (landingCirc?.id ?? corrId);
-      const swing: Door['swing'] = lob?.passage ? (d.onGang ? 'out' : 'in') : gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
+      const swing: Door['swing'] = direct || intoLobby ? 'in' : lob?.passage ? (d.onGang ? 'out' : 'in') : gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
       // Schiebetür: das Blatt läuft zu der Seite, auf der es vor der Kernwand bleibt (im gespiegelten Kern sonst ins Nachbarzimmer)
       let hinge: Door['hinge'] = 'a';
       if (swing === 'sliding') {

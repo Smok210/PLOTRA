@@ -20,7 +20,7 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
         expect(v.floor.cores.flatMap((c: any) => c.placement.baustein.hochhaus.shaftUses)).not.toContain('sprinkler');
         expect(v.floor.cores.flatMap((c: any) => c.placement.baustein.hochhaus.shaftUses)).not.toContain('druck');
         const f = all(v);
-        const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO', 'HH-W-RAUCHABSCHNITT', 'LBO-NOTW-FLUR'];
+        const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-TUERABSTAND', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-AUFZUG-VORRAUM', 'HH-FLUR-STICH', 'HH-FLUR-ZIEL', 'HH-FLUR-PFLICHT', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO', 'HH-W-RAUCHABSCHNITT', 'LBO-NOTW-FLUR', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN'];
         const bad = f.filter((x: any) => ids.includes(x.ruleId) && x.status !== 'pass');
         expect(bad.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
         for (const id of ids) expect(f.some((x: any) => x.ruleId === id), id).toBe(true);
@@ -51,7 +51,7 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
         if (r.precheck.hochhaus?.route !== 'C') continue;
         expect(v.floor.cores.map((c: any) => c.placement.baustein.kind).sort()).toEqual(['stairHH-A', 'stairHH-CG']);
         const f = all(v);
-        const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO'];
+        const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN'];
         const bad = f.filter((x: any) => ids.includes(x.ruleId) && x.status !== 'pass');
         expect(bad.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
         for (const id of ids) expect(f.some((x: any) => x.ruleId === id), id).toBe(true);

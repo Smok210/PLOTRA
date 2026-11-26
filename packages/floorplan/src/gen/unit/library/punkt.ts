@@ -1,5 +1,5 @@
 import type { UnitPattern } from '@/model';
-import { C3_WK, C3_WK_FL, C3_WK_FL_DB, C4_WK } from './contracts';
+import { C3_WK, C3_WK_FL, C3_WK_FL_DB, C3_WK_NOA, C4_WK } from './contracts';
 import { S, room, split } from './dsl';
 
 /**
@@ -39,6 +39,40 @@ export const PH_3ZI_ECK_A: UnitPattern = {
   prior: 0,
   refs: ['C-S9', 'C-H1', 'C-H3'],
   source_de: 'BKG-H Entwurfsmuster (eigene Ableitung aus dem Regelwerk)',
+};
+
+/**
+ * Dok. 81 §22 (Nutzer 26.11.2026 zum Punkthaus 24 × 24 m: „Wohnküchen größer, Schlafen rechteckig, Flur kürzen in den Eckwohnungen“):
+ * 3 Zi im Band vor dem Flurring, Ecke mit zwei Fassaden. Wohnküche rechteckig über die ganze Tiefe in der Ecke, Zimmer und Schlafen
+ * rechteckig an der Tagfassade, dahinter kurze Diele am Eingang (Ring) und Bad.
+ */
+export const PH_3ZI_BAND_A: UnitPattern = {
+  id: 'PH-3Zi-BAND-a',
+  label_de: '3 Zi im Band am Flurring: Wohnküche über Eck und ganze Tiefe, Zimmer und Schlafen rechteckig, kurze Diele mit Bad am Eingang',
+  family: 'PUNKT_ECK',
+  unitTypes: ['3Zi'],
+  // nur der Ring um den festen Innenkern (Punkthaus-Hochhaus, Skelett-Typologie Vierspänner) – nicht Laubengang- und Spänner-Ecken
+  typologies: ['Vierspaenner'],
+  slotKinds: KINDS,
+  modes: MODES,
+  requires: 'ctx.facades >= 2 && ctx.width >= 10',
+  axiom: 'U',
+  rules: [
+    split('U', 'along', 'mirrorable', [['WK', { min: 4.4, pref: 5.0, max: 6.4 }], ['MID', { min: 2.5, pref: 2.9, max: 3.4 }], ['END', S.rest(3.4)]], 'Spalten: Wohnküche in der Ecke über die ganze Tiefe, Zimmer, Schlafen', ['C-S9', 'C-H6']),
+    split('MID', 'across', 'fixed', [['Z1', { min: 3.6, pref: 4.2, max: 4.8 }], ['DI1', S.rest(1.3)]], 'Zimmer an der Tagfassade, Diele dahinter', ['C-H1']),
+    split('END', 'across', 'fixed', [['SL', { min: 3.6, pref: 4.2, max: 4.8 }], ['BK', S.rest(1.3)]], 'Schlafen an der Tagfassade, Diele und Bad dahinter', ['C-H8']),
+    split('BK', 'along', 'mirrorable', [['DI2', { min: 0.9, pref: 1.1, max: 1.6 }], ['BA', S.rest(1.875)]], 'Diele bis vor das Schlafen, Bad am Ende', ['C-H8']),
+    room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche über Eck und ganze Tiefe', ['C-S9']),
+    room('Z1', 'ZIMMER', 'z1', 'Zimmer'),
+    room('SL', 'SCHLAFEN', 's', 'Schlafen'),
+    room('DI1', 'DIELE', 'd', 'Diele am Eingang', ['C-H1']),
+    room('DI2', 'DIELE', 'd', 'Diele vor dem Schlafen', ['C-H1']),
+    room('BA', 'BAD', 'b', 'Bad (C-H8)', ['C-H8']),
+  ],
+  contract: C3_WK_NOA,
+  prior: 0,
+  refs: ['C-S9', 'C-H1'],
+  source_de: 'Nutzerhinweis 26.11.2026 (Dok. 81 §22), eigene Ableitung',
 };
 
 export const PH_4ZI_ECK_A: UnitPattern = {

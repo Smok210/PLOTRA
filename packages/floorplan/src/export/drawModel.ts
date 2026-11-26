@@ -13,7 +13,7 @@ import {
   type Zone,
 } from '@/model';
 import { fmtM2 } from '@/core';
-import { smokeDoorAt } from '@/gen/floor/hochhausCore';
+import { ringSmokeDoors, smokeDoorAt } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
 import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
@@ -357,9 +357,21 @@ function doorPrims(c: Ctx, d: Door, w: Wall | undefined, regions: Map<Id, Rect[]
   const face = (side * w.thickness) / 2;
   // threshold / jamb line on the swing-side face
   if (d.swing === 'sliding') {
-    const off = face + side * 60;
-    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, t - half, off), at(f, t + half, off)] });
-    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, t - half + s * d.clearWidth, off + side * 40), at(f, t + half + s * d.clearWidth, off + side * 40)] });
+    // Schiebetür (Nutzer 26.11.2026: „keine Tür und ein komischer Strich“): Blatt geschlossen vor der Öffnung, an beiden Seiten 5 cm
+    // über die Leibung, als Doppellinie (Blattdicke 4 cm); Pfeil in Laufrichtung zur Seite des Anschlags
+    const off = face + side * 50;
+    const lo = t - half - 50;
+    const hi = t + half + 50;
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off), at(f, hi, off)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off + side * 40), at(f, hi, off + side * 40)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off), at(f, lo, off + side * 40)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, hi, off), at(f, hi, off + side * 40)] });
+    const ay = off + side * 220;
+    const a0 = t - s * 200;
+    const a1 = t + s * 200;
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a0, ay), at(f, a1, ay)] });
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a1, ay), at(f, a1 - s * 90, ay + 70)] });
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a1, ay), at(f, a1 - s * 90, ay - 70)] });
     return;
   }
   const hinge = at(f, t + s * half, face);
@@ -451,6 +463,41 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
  * Treppenraum des Hochhauskerns (Prüfbericht Dok. 80): das Geschosspodest (1,50 m) liegt IM Treppenraum an der Türseite, dahinter
  * die beiden Läufe, am anderen Ende das Zwischenpodest. Stufenlinien je Auftritt, Treppenauge zwischen den Läufen.
  */
+/**
+ * Dok. 81 §22: Scherentreppenhaus (K3-S) – Geschosspodeste an beiden Schachtenden, dazwischen zwei einläufige Läufe nebeneinander,
+ * getrennt durch die feuerbeständige Wand; jeder Lauf gehört abwechselnd zum einen und zum anderen Treppenraum.
+ */
+function scissorSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
+  const s = core.stairRect;
+  const fw = core.flightWidth;
+  const alongY = s.y1 - s.y0 > s.x1 - s.x0;
+  const p0 = alongY ? s.y0 : s.x0;
+  const p1 = alongY ? s.y1 : s.x1;
+  const q0 = alongY ? s.x0 : s.y0;
+  const q1 = alongY ? s.x1 : s.y1;
+  const LAND = 1500;
+  if (p1 - p0 < 2 * LAND + 1000) return;
+  const a = p0 + LAND;
+  const b = p1 - LAND;
+  const seg = (t: number, u0: number, u1: number) => (alongY ? [{ x: Math.round(u0), y: Math.round(t) }, { x: Math.round(u1), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(u0) }, { x: Math.round(t), y: Math.round(u1) }]);
+  const run = (u: number, t0: number, t1: number) => (alongY ? [{ x: Math.round(u), y: Math.round(t0) }, { x: Math.round(u), y: Math.round(t1) }] : [{ x: Math.round(t0), y: Math.round(u) }, { x: Math.round(t1), y: Math.round(u) }]);
+  // Podestkanten über die ganze Schachtbreite
+  push(c, { ...base, kind: 'line', pts: seg(a, q0, q1) });
+  push(c, { ...base, kind: 'line', pts: seg(b, q0, q1) });
+  // Trennwand zwischen den Läufen (beide Wandseiten)
+  const w0 = q0 + fw;
+  const w1 = q1 - fw;
+  push(c, { ...base, kind: 'line', pts: run(w0, a, b) });
+  push(c, { ...base, kind: 'line', pts: run(w1, a, b) });
+  // Stufen beider Läufe
+  const n = Math.max(1, (core.placement.baustein.risers ?? 18) - 1);
+  for (let k = 1; k < n; k++) {
+    const t = a + ((b - a) * k) / n;
+    push(c, { ...base, kind: 'line', pts: seg(t, q0, w0) });
+    push(c, { ...base, kind: 'line', pts: seg(t, w1, q1) });
+  }
+}
+
 function hhStairSteps(c: Ctx, core: CoreLayout, entryLow: boolean, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
   const s = core.stairRect;
   const fw = core.flightWidth;
@@ -497,6 +544,8 @@ function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
     const b = horiz ? r.y1 : r.x1;
     smokeDoorPrims(c, `${sp.id}:rs`, horiz, m, a, b);
   }
+  // Dok. 81 §21: Flurring mit zwei Treppenräumen (Punkthaus Weg C) – zwei Rauchschutztüren, je Rauchabschnitt ein Treppenraum
+  ringSmokeDoors(floor.circulation, floor.cores).forEach((d, i) => smokeDoorPrims(c, `ring:rs:${i}`, d.horiz, d.m, d.horiz ? d.rect.y0 : d.rect.x0, d.horiz ? d.rect.y1 : d.rect.x1));
   for (const core of floor.cores) {
     if (!core.hochhaus) continue;
     const strips = floor.circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);
@@ -533,7 +582,8 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   // Rettungsweg (Sicherheitstreppenraum, Vorräume) farblich abgesetzt (Dok. 81 Phase B)
   const esc = { ...base, style: 'escape' as const };
   rectPrim(c, core.stairRect, esc);
-  hhStairSteps(c, core, hh.stairEntryLow, base);
+  if (core.placement.baustein.hochhaus?.variant === 'K3-S') scissorSteps(c, core, base);
+  else hhStairSteps(c, core, hh.stairEntryLow, base);
   // Weg A (K1-G): der offene Gang ist die Galerie (eigene Zeichnung); der Vorraum des zweiten Aufzugs ist kein Rettungsweg
   const lobMeta = core.placement.baustein.hochhaus?.lobbies ?? [];
   const gang = lobMeta.some((l) => l.open);
@@ -559,6 +609,8 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     if (d.kind === 'flur') continue;
     // Türen am offenen Gang (K1-G) zeichnet die Wand Kern | Galerie (detailFloor)
     if (lobMeta[core.placement.baustein.hochhaus?.doors[k]?.lobby ?? -1]?.open) continue;
+    // K3-S: Treppenraumtüren in der Kernaußenwand zeichnet die Wand Kern | Flur (detailFloor)
+    if (d.kind === 'treppe' && core.placement.baustein.hochhaus?.doors[k]?.lobby === -1) continue;
     const horiz = d.seg.a.y === d.seg.b.y;
     const lo = horiz ? Math.min(d.seg.a.x, d.seg.b.x) : Math.min(d.seg.a.y, d.seg.b.y);
     const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
@@ -635,7 +687,7 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   }
   // Weg C (K3-F, K3-T; am Laubengang K1-G neben K3-GT, Dok. 81 §18): notwendiger Treppenraum, kein Sicherheitstreppenraum
   const variant = core.placement.baustein.hochhaus?.variant;
-  label(core.stairRect, pair || variant === 'K3-F' || variant === 'K3-T' || variant === 'K3-GT' ? 'Treppenraum' : 'Sicherheitstreppenraum');
+  label(core.stairRect, variant === 'K3-S' ? 'Scherentreppenhaus (2 Treppenräume)' : pair || variant === 'K3-F' || variant === 'K3-T' || variant === 'K3-GT' ? 'Treppenraum' : 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => {
     if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
     label(l, lobMeta[i]?.passage ? 'Flur' : gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
@@ -747,7 +799,10 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
   // 4. circulation (landing / gallery / corridor) and cores
   // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil), dort gezeichnet – hier weder Kern noch Podest
   const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
-  for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
+  // Hochhaus (Nutzer 26.11.2026): die Stücke des notwendigen Flurs (Kernflur, Seitenstreifen) ohne Umrisslinie – sonst erscheinen ihre
+  // Stoßkanten als Linien im Flur; die Wände begrenzen den Flur
+  const hhCoreIds = new Set(floor.cores.filter((x) => !!x.hochhaus).map((x) => x.id));
+  for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, hhCoreIds.has(cs.coreId) && (cs.kind === 'CORRIDOR' || cs.kind === 'LANDING') ? { layer: DXF_LAYERS.core, style: 'room', elementId: cs.id, zone: 'core' } : { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
   // Weg C: zwei Hochhauskerne mit eigenem Treppenraum im Geschoss (Treppenpaar)
   const hhPair = floor.cores.filter((x) => !!x.hochhaus).length === 2 && floor.cores.some((x) => ['K3-T', 'K3-GT'].includes(x.placement.baustein.hochhaus?.variant ?? ''));
   for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true, hhPair);

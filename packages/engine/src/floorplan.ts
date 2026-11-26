@@ -11,7 +11,7 @@ import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
-import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
+import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
@@ -198,8 +198,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   zwischen ihnen); 58–76 m ein Abschnitt mit Weg C und einer bis 27 m mit Weg A.
  * 23 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §18): Weg C am Laubengang – Familien LGC6_a/LGC7_a (40–44 m), Kern K1-G ('stair+lift')
  *   und Treppenraum K3-GT ('stair') an der Galerie, Teilung.hochhausRoute 'C'; 70–80 m mit einem Abschnitt Weg A, 80–88 m zwei.
+ * 24 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §21–22): Weg C im Punkthaus-Hochhaus – ein Kern K3-S mit Scherentreppenhaus im Flurring
+ *   (Maße hochhausCore('schere')), Teilung.hochhausRoute 'C', Ersatzteilung Weg B (alt).
  */
-export const TEILUNG_REVISION = 23;
+export const TEILUNG_REVISION = 24;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -2093,6 +2095,8 @@ const HH_POINT_ENTRY_M = 1.5;
 const HH_POINT_MIN_DEPTH_M = 4.9;
 const HH_POINT_MIN_BAND_M = 5.5;
 const HH_POINT_MIN_UNIT_W_M = 5;
+/** Dok. 81 §22: Weg C im Punkthaus (Scherentreppenhaus K3-S) nur mit einläufigen Läufen bis 18 Stufen (DIN 18065, ohne Zwischenpodest) */
+const HH_POINT_C_MAX_RISERS = 18;
 
 function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
   // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
@@ -2367,6 +2371,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const hhCore = hochhausCore('flach', input.floorHeight);
   const hhMg = hochhausCore('mittel', input.floorHeight);
   const hhTreppe = hochhausCore('treppe', input.floorHeight);
+  const hhSchere = hochhausCore('schere', input.floorHeight);
   // Weg C nur bis 30 m und wo das Land ihn kennt (BlockPlanConfig.hochhausWegC); die Abschnitte dafür bildet generate.ts (MG_BLOCK_HH_C)
   const wegC = hochhaus && !!input.cfg.hochhausWegC && topFloorFFL <= HOCHHAUS_C_MAX_M + 1e-9;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
@@ -2445,8 +2450,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // die Teilung"); der Stichflur neben der Treppe führt vom Podest bis an die Gegenseite. Nur wo der breitere Kern nicht passt, der Querkern.
   // Dok. 78 G3: Punkthaus im Hochhaus – Hochhauskern K2-F2 mit U-förmigem notwendigem Flur (eigener Flurstreifen + zwei Seitenstreifen),
   // die Wohnungen in Bändern um das U; jede berührt einen Flurstreifen (Eingang)
-  const hhPoint = hochhaus && !generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable)
-    ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  // Dok. 81 §22: Weg C (bis 30 m, Land kennt ihn) – Kern K3-S mit Scherentreppenhaus im Flurring statt K2-F2 (zwei Treppenräume in einem
+  // Schacht, Türen an den Stirnseiten zu gegenüberliegenden Ringseiten); passt er nicht, Weg B wie bisher
+  const ptOk = hochhaus && !generic && !lg && !mgBlock && !corner && !!s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable);
+  const hhPointC = ptOk && s0 && wegC && stairRun(input.floorHeight).risers <= HH_POINT_C_MAX_RISERS ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur) : null;
+  const hhPoint = ptOk && s0 ? hhPointC ?? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
   const point = hhPoint ?? (!generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null);
   // Punkthaus: Typ je Feld nach Fläche (wie Regel B der Eckteilung) – die größeren Typen der Variante in die größeren Felder. Mit dem
   // Eckkern sind die Felder an den Kern-Längsseiten breiter (z. B. 12,4 × 5,9 m) als die an den Schmalseiten (5,6 × 11,1 m); ein
@@ -2460,21 +2468,24 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     order.forEach((tile, k) => { out[tile] = bySize[k]; });
     return out;
   };
-  let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
   // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)
   // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026)
-  if (hhPoint) {
+  const hhPointTypes = (l: NonNullable<typeof hhPoint>, base?: UnitType[]): UnitType[] => {
     // Typ nach Fläche (wie Mittelgang und Eckteilung): größere Felder bekommen größere Typen, Toleranz 7 %
-    const shr = shrinkTiles(hhPoint.tiles, cfg.unitSeparatingWallThickness, hhPoint.cores, cfg.shaftWallThickness);
-    unitTypes = upgradeByArea(unitTypes, shr, 0.95);
+    const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);
+    let ts = upgradeByArea(base ?? pointTypes(l), shr, 0.95);
     // flache Endfelder (unter 50 m²) bleiben 1 Zi; größere stuft die Fläche
     const areaOf = (i: number): number => (shr[i] ?? []).reduce((a, q) => a + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
-    for (const i of hhPoint.endTiles) if (unitTypes[i] && areaOf(i) < 50) unitTypes[i] = 'Studio';
+    for (const i of l.endTiles) if (ts[i] && areaOf(i) < 50) ts[i] = 'Studio';
     // Obergrenzen (Turm-Matrix 24.11.2026): Endfelder mit einer Fassade höchstens 2 Zi, Bandfelder höchstens 3 Zi – größere Typen
     // fanden dort keinen Grundriss (3 Zi 7,4 × 9,4 m, 4 Zi 11,9 × 7,0 m)
     const capT = (t: UnitType, max: UnitType): UnitType => (UNIT_SIZES[t].nominal > UNIT_SIZES[max].nominal ? max : t);
-    unitTypes = unitTypes.map((t, i) => capT(t, hhPoint.endTiles.includes(i) ? '1-bed' : '2-bed'));
-  }
+    ts = ts.map((t, i) => capT(t, l.endTiles.includes(i) ? '1-bed' : '2-bed'));
+    return ts;
+  };
+  let unitTypes: UnitType[] = hhPoint ? hhPointTypes(hhPoint) : point ? pointTypes(point) : corner ? corner.types : input.units;
+  // Dok. 81 §21: Ersatz zur Teilung mit Weg C – die Teilung mit Weg B (K2-F2 im Ring), falls der Generator Weg C nicht plant
+  const hhPointB = hhPointC && s0 ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
@@ -2642,6 +2653,17 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   }
   if (teilung && hhPoint) {
     teilung.access = 'flur';
+    if (hhPointC) {
+      teilung.hochhausRoute = 'C';
+      // Ersatzteilung (Kette alt): Weg B wie bisher, wenn der Generator die Teilung mit Weg C nicht plant
+      // Typen ab 2 Zi nach Fläche gestuft (die Typen der Variante sind für die Teilung mit Weg C gewählt)
+      const tb = hhPointB ? buildTeilung(hhPointB, hhPointTypes(hhPointB, hhPointB.tiles.map(() => '1-bed' as UnitType)), input.typologyId, input.variantId ?? '1') : null;
+      if (tb && hhPointB) {
+        tb.access = 'flur';
+        tb.corridors = hhPointB.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
+        teilung.alt = tb;
+      }
+    }
     teilung.corridors = hhPoint.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
   }
   // Mittelgang: Flur als Erschließung der Teilung, Ampel je Feld nach dem Flächenband des Typs (keine Messung wie beim Spänner)

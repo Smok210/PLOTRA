@@ -1102,7 +1102,9 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   const rh = R.y1 - R.y0;
   // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
   const hhFlur = !!pre.hochhaus?.built && input.anchoredDivision?.access === 'Flur';
-  const kind: CoreKind = hhFlur ? 'stairHH-flach' : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  // Dok. 81 §22: Weg C mit einem Kern im Ring = K3-S (Scherentreppenhaus, zwei Treppenräume)
+  const scissor = !!pre.hochhaus?.built && pre.hochhaus.route === 'C' && hhFlur && plate.fixedCoresLocal.length === 1;
+  const kind: CoreKind = hhFlur ? (scissor ? 'stairHH-CS' : 'stairHH-flach') : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
   const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
   const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
   const devX = Math.max(Math.abs(cb0.d - rw), Math.abs(cb0.w - rh));
@@ -1158,7 +1160,9 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
           ...sk,
           key: `${sk.key}|HH-Flur`,
           circulation: [...sk.circulation, ...strips.map((q, i): CirculationSpace => ({ id: makeId('circ', 'corridor', 'hh', i), kind: 'CORRIDOR', rect: q, coreId: sk.cores[0]!.id }))],
-          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', 'Punkthaus-Hochhaus: Hochhauskern K2-F2, sein Flurstreifen verbindet die beiden Flurstreifen der Teilung (U-förmiger notwendiger Flur, Dok. 78 G3)', ['A-16'], {})],
+          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', scissor
+            ? 'Punkthaus-Hochhaus mit Weg C: Kern K3-S (Scherentreppenhaus) im Flurring, Treppenraumtüren an den Stirnseiten zu den Seitenstreifen (Dok. 81 §22)'
+            : 'Punkthaus-Hochhaus: Hochhauskern K2-F2, sein Flurstreifen verbindet die beiden Flurstreifen der Teilung (U-förmiger notwendiger Flur, Dok. 78 G3)', ['A-16'], {})],
         });
         continue;
       }

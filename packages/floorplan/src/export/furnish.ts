@@ -18,8 +18,9 @@
  * Bewegungsfläche (VDI 6000-1 9.2). Reicht ein Raum nicht, wird ein kleineres Möbel gewählt oder es entfällt.
  */
 import { CLEARANCES, STELLMASSE, type ZoneRule } from '@plotra/engine/clearances';
-import { DXF_LAYERS, type Door, type DrawPrimitive, type FloorPlan, type FurnitureProbe, type Id, type Mm, type Rect, type Room, type Unit, type Variant, type Vec2 } from '@/model';
+import { DXF_LAYERS, type Door, type DrawPrimitive, type FloorPlan, type FurnitureProbe, type Id, type Mm, type Rect, type Room, type Unit, type Variant, type Vec2, type Wall } from '@/model';
 import { maxRectDecomposition, pointInPolygon, swingSector, swingsCollide, type SwingSector } from '@/geom';
+import { slidingDoor } from '@/gen/detail/doors';
 
 export type FurnPrim = Omit<DrawPrimitive, 'id'>;
 
@@ -912,25 +913,40 @@ export function normDoors(u: Unit, floor: FloorPlan): Door[] | null {
     };
     const now = solve(doors);
     const best = solve(doors, true);
-    if (now <= best) continue;
+    // Nutzer 26.11.2026 („Badtür kann auch nach innen aufgehen“): die Tür bleibt nach innen, solange dieselben Objekte Platz haben – auch
+    // nur mit der Mindesttiefe der Bewegungsflächen oder mit der kleineren Dusche; nur wenn ein Objekt entfiele (Waschtisch → Handwaschbecken,
+    // Dusche weg), schlägt sie nach außen bzw. wird zur Schiebetür
+    if (now <= best || (Number.isFinite(now) && now < sanitaryCount(room, u, floor) && sanitaryGroup(room, now) === sanitaryGroup(room, best))) continue;
     for (const d0 of inward) {
       const i = doors.indexOf(d0);
       const other = d0.between.find((x) => x !== room.id) ?? null;
       const flip: Door['hinge'] = d0.hinge === 'a' ? 'b' : 'a';
       const alts: Door[] = [{ ...d0, hinge: flip }];
       if (other && rectsOf.has(other)) alts.push({ ...d0, swingInto: other }, { ...d0, swingInto: other, hinge: flip });
-      alts.push({ ...d0, swing: 'sliding' });
-      const others = doors.filter((x) => x !== d0).map(sectorOf).filter((x): x is SwingSector => !!x);
+      alts.push(slidingDoor(d0, wallOf(d0.wallId)));
+      const ent = doors.find((x) => x.id === u.entranceDoorId) ?? null;
       for (const alt of alts) {
         const sec = alt.swing === 'sliding' ? null : sectorOf(alt);
-        if (sec && others.some((q) => swingsCollide(sec, q))) continue;
+        let ds0 = doors;
+        if (sec) {
+          const hit = doors.filter((x) => x !== d0 && (() => { const q = sectorOf(x); return !!q && swingsCollide(sec, q); })());
+          // Nutzer 26.11.2026: keine Schiebetür, wo eine normale Tür Platz hätte – stößt sie nur an die Wohnungstür, rückt diese
+          // entlang ihrer Wand (innerhalb der Diele), bis beide frei schlagen
+          if (hit.length && !(hit.length === 1 && ent && hit[0] === ent)) continue;
+          if (hit.length) {
+            const moved = shiftEntrance(ent!, sec, doors.filter((x) => x !== d0 && x !== ent), u, wallOf, sectorOf);
+            if (!moved) continue;
+            ds0 = doors.map((x) => (x === ent ? moved : x));
+          }
+        }
         // nach außen: nicht über Stellflächen der Möbelproben des Nachbarraums (Einbauschrank, Waschmaschine …)
         if (sec && alt.swingInto !== room.id) {
           const r = sec.r;
           const box: Rect = R(sec.hinge.x, sec.hinge.y, sec.hinge.x + (sec.n.x + sec.o.x) * r, sec.hinge.y + (sec.n.y + sec.o.y) * r);
-          if (u.probes.some((p) => p.roomId === alt.swingInto && p.pass && p.placements.some((q) => overlaps(q, box)))) continue;
+          // die freie Bewegungsfläche der Diele (dieleFree) ist keine Stellfläche – über sie darf eine Tür schlagen (Nutzer 26.11.2026)
+          if (u.probes.some((p) => p.roomId === alt.swingInto && p.pass && p.kind !== 'dieleFree' && p.placements.some((q) => overlaps(q, box)))) continue;
         }
-        const ds = doors.slice();
+        const ds = ds0.slice();
         ds[i] = alt;
         if (solve(ds) <= best) {
           doors = ds;
@@ -946,6 +962,66 @@ export function normDoors(u: Unit, floor: FloorPlan): Door[] | null {
 
 const NORM_DOORS = new WeakMap<Variant, Variant>();
 const NORM_DONE = new WeakSet<Variant>();
+/**
+ * Gruppe gleicher Objekte zum Index aus sanitarySets (je Ausstattung empfohlen, dann Mindesttiefe): Bad 0 Wanne, 1 Dusche oder kleine
+ * Dusche mit Waschtisch, 2 dieselben mit Handwaschbecken, 3 WC und Waschtisch, 4 nur Waschtisch; WC-Raum je Ausstattung eine Gruppe.
+ */
+function sanitaryGroup(room: Room, index: number): number {
+  const a = Math.floor(index / 2);
+  if (room.type === 'WC') return a;
+  return [0, 1, 1, 2, 2, 3, 4][a] ?? 5;
+}
+
+/** Anzahl der Ausstattungen (Index für „keine“) eines Sanitärraums */
+function sanitaryCount(room: Room, u: Unit, floor: FloorPlan): number {
+  const rc = roomCtxs(u, floor).get(room.id);
+  return rc ? sanitarySets(rc, u).length : 0;
+}
+
+/**
+ * Wohnungstür entlang ihrer Wand verschieben (Raster 125 mm, höchstens 2 m, nächste Lage zuerst), solange sie in der Diele bleibt (Leibung
+ * 10 cm) und ihr Aufschlag weder `avoid` noch die übrigen Türen trifft. null, wenn keine Lage passt.
+ */
+function shiftEntrance(
+  ent: Door, avoid: SwingSector, rest: readonly Door[], u: Unit, wallOf: (id: Id) => Wall | undefined, sectorOf: (d: Door) => SwingSector | null,
+): Door | null {
+  const w = wallOf(ent.wallId);
+  const room = u.rooms.find((r) => ent.between.includes(r.id));
+  if (!w || !room) return null;
+  const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  if (len <= 0) return null;
+  const dx = (w.b.x - w.a.x) / len;
+  const dy = (w.b.y - w.a.y) / len;
+  const proj = (p: { x: number; y: number }): number => (p.x - w.a.x) * dx + (p.y - w.a.y) * dy;
+  const t0 = proj(ent.center);
+  // Ausdehnung der Diele entlang der Wand (nur Rechtecke, die an der Wand liegen)
+  const off = (p: { x: number; y: number }): number => Math.abs((p.x - w.a.x) * -dy + (p.y - w.a.y) * dx);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const r of room.axisRects) {
+    const cs = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }];
+    if (Math.min(...cs.map(off)) > 200) continue;
+    const ts = cs.map(proj);
+    lo = Math.min(lo, ...ts);
+    hi = Math.max(hi, ...ts);
+  }
+  lo = Math.max(lo, 0);
+  hi = Math.min(hi, len);
+  const half = ent.roughWidth / 2 + 100;
+  const others = rest.map(sectorOf).filter((x): x is SwingSector => !!x);
+  for (let k = 1; k <= 16; k++) {
+    for (const sgn of [1, -1]) {
+      const t = t0 + sgn * k * 125;
+      if (t - half < lo - 1 || t + half > hi + 1) continue;
+      const cand: Door = { ...ent, center: { x: Math.round(w.a.x + dx * t), y: Math.round(w.a.y + dy * t) } };
+      const sec = sectorOf(cand);
+      if (sec && (swingsCollide(sec, avoid) || others.some((q) => swingsCollide(sec, q)))) continue;
+      return cand;
+    }
+  }
+  return null;
+}
+
 /** Variante mit normgerechten Türen der Sanitärräume (normDoors); Zeichnung, Bauteilmodell und Türliste lesen dieselbe Fassung */
 export function withNormDoors(v: Variant): Variant {
   if (NORM_DONE.has(v)) return v;

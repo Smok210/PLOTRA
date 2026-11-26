@@ -250,6 +250,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z2-4Zi-TIEF_SCHMAL-a (13.11.2026) gilt nur für 4-Zi-Felder von 6,85–7,6 m Breite und 12,5–13,6 m Tiefe (Blockrand mit 14 m
     // Gebäudetiefe); die Referenzkontexte hier haben andere Maße. Ableitbarkeit belegt library/vierzimmerTiefSchmal.test.ts.
     for (const id of ['Z2-4Zi-TIEF_SCHMAL-a', 'Z2-4Zi-TIEF_SCHMAL-a-kg', 'Z2-4Zi-TIEF_SCHMAL-a-kn']) phaseD.add(id);
+    // PH-3Zi-BAND-a (26.11.2026, Dok. 81 §22): 3 Zi im Band vor dem Flurring des Punkthaus-Hochhauses, 11,65 × 6,0 m mit Eingang am Ring
+    // – kein Referenzkontext dieser Form; abgeleitet in test/integration/hochhausPunkthaus.test.ts (alle vier Eckwohnungen)
+    for (const k of ['', '-kg', '-kn']) phaseD.add('PH-3Zi-BAND-a' + k);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {
