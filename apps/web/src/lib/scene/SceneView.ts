@@ -24,7 +24,7 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, cleanOutline, facesOf, volumeFaces, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 
@@ -516,6 +516,8 @@ export class SceneView {
   /** Fassade aus dem Grundriss (Darstellungsoption „Fassade“): Fenster, Türen, Balkone je Gebäude (facade3d.ts) */
   facades = new THREE.Group();
   private facadeKeys = new Map<string, string>();
+  /** Stärke der Wandschicht je Gebäude (für geneigte Dächer, die bis an ihre Außenseite reichen) */
+  private facadeReveal = new Map<string, number>();
   /** NN height labels ("Höhen" display mode): roof, terrain and neighbour heights above sea level */
   private heightLabels = new THREE.Group();
 
@@ -2950,7 +2952,9 @@ export class SceneView {
           const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
           splitEave(g, tops[bi]!);
-          addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
+          const rm = addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+          rm.userData.blockIndex = bi;
+          rm.userData.roofTop = tops[bi]!;
         });
       } else if (d.roof && d.roof.type !== 'flat' && !topModified(null)) {
         // Tiefe je Schenkel: jede Seite rückt um ihre halbe Tiefe, das Dach hat je Seite deren Tiefe
@@ -2974,8 +2978,11 @@ export class SceneView {
     if (eaveEdges.length) {
       const el = this.lineSegments(eaveEdges, 'edge');
       el.userData.roofRim = true;
+      el.userData.roofEave = true;
       grp.add(el);
     }
+    grp.userData.roofGrown = 0;
+    this.growRoofs(grp);
     this.applyBuildingLineState(grp, sel, hov);
   }
 
@@ -3508,9 +3515,103 @@ export class SceneView {
    * des Baukörpers liegen bis zu 50 cm hinter der Wandschicht; wo eine Wandschicht steht, zeichnet nur sie die Kanten.
    * Auswahl und Hover zeigen den Umriss weiterhin.
    */
+  /**
+   * Geneigte Dächer der Abschnitte bis an die Außenseite der Wandschicht (Nutzer 26.11.: „Dächer treffen nicht die äußerste
+   * Schicht“). Punkte des Dachs auf dem freien Umriss des Abschnitts (Traufe, Giebel) rücken waagrecht um die Stärke der
+   * Wandschicht nach außen (an Ecken auf Gehrung); First und Grate im Inneren bleiben. Kanten zu einem gleich hohen oder höheren
+   * Abschnitt bleiben stehen. Die Dachlinien werden aus der neuen Form gebildet.
+   */
+  private growRoofs(grp: THREE.Object3D) {
+    const id = grp.userData.objectId as string | undefined;
+    if (!id || !grp.userData.isBuilding) return;
+    const T = this.hasVisibleFacade(grp) ? (this.facadeReveal.get(id) ?? 0) : 0;
+    if ((grp.userData.roofGrown ?? 0) === T) return;
+    const roofs: THREE.Mesh[] = [];
+    grp.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.category === 'building-roof' && typeof o.userData.roofTop === 'number') roofs.push(o as THREE.Mesh);
+    });
+    if (!roofs.length) return;
+    const obj = this.lastObjects?.objects.find((o) => o.id === id) as BuildingObject | undefined;
+    const d = obj?.detailing;
+    if (!d || d.type !== 'detailed') return;
+    grp.userData.roofGrown = T;
+    // Umrisse und Traufhöhen der Abschnitte (gebäudelokal, Grundriss x/y; three: x, Höhe, −y)
+    const blocks = d.blocks.map((bl, bi) => {
+      const edges = cleanOutline(volumeFaces(d.meshDatas, bi));
+      const top = (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0);
+      return { edges, faces: facesOf(edges), top };
+    });
+    const inside = (q: { x: number; y: number }, edges: readonly [{ x: number; y: number }, { x: number; y: number }][]) => {
+      let c = false;
+      for (const [a, b] of edges) if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      return c;
+    };
+    const segs: number[] = [], eave: number[] = [];
+    for (const mesh of roofs) {
+      const bi = mesh.userData.blockIndex as number;
+      const blk = blocks[bi];
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const base = (mesh.userData.roofBase as Float32Array | undefined) ?? (mesh.userData.roofBase = Float32Array.from(pos.array as ArrayLike<number>));
+      const arr = pos.array as Float32Array;
+      arr.set(base);
+      if (blk && T > 0) {
+        // freie Flächen: keine gleich hohe oder höhere Nachbarschaft dahinter
+        const free = blk.faces.filter((f) => {
+          const m = { x: (f.a.x + f.b.x) / 2 + f.n.x * 0.05, y: (f.a.y + f.b.y) / 2 + f.n.y * 0.05 };
+          return !blocks.some((o, oi) => oi !== bi && o.top >= blk.top - 0.05 && inside(m, o.edges));
+        });
+        for (let k = 0; k < pos.count; k++) {
+          const p = { x: base[k * 3]!, y: -base[k * 3 + 2]! };
+          const on = free.filter((f) => {
+            const rx = p.x - f.a.x, ry = p.y - f.a.y;
+            const t = rx * f.u.x + ry * f.u.y;
+            return t > -1e-3 && t < f.L + 1e-3 && Math.abs(rx * f.n.x + ry * f.n.y) < 1e-3;
+          });
+          if (!on.length) continue;
+          let mx = on[0]!.n.x * T, my = on[0]!.n.y * T;
+          if (on.length >= 2) {
+            const n1 = on[0]!.n, n2 = on[1]!.n, c = 1 + n1.x * n2.x + n1.y * n2.y;
+            if (c > 1e-3) {
+              mx = ((n1.x + n2.x) * T) / c;
+              my = ((n1.y + n2.y) * T) / c;
+            }
+          }
+          arr[k * 3] = p.x + mx;
+          arr[k * 3 + 2] = -(p.y + my);
+        }
+      }
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+      const e: number[] = [];
+      SceneView.edgeSegments(mesh.geometry, e);
+      const top = mesh.userData.roofTop as number;
+      for (let i = 0; i + 5 < e.length; i += 6) (Math.abs(e[i + 1]! - top) < 0.05 && Math.abs(e[i + 4]! - top) < 0.05 ? eave : segs).push(...e.slice(i, i + 6));
+    }
+    for (const old of grp.children.filter((c) => c.userData.pitchedRoof || c.userData.roofEave)) {
+      grp.remove(old);
+      disposeObject(old);
+    }
+    if (segs.length) {
+      const rl = this.lineSegments(segs, 'edge', false, 0.03);
+      rl.userData.pitchedRoof = true;
+      grp.add(rl);
+    }
+    if (eave.length) {
+      const el = this.lineSegments(eave, 'edge');
+      el.userData.roofRim = true;
+      el.userData.roofEave = true;
+      grp.add(el);
+    }
+    if (grp.userData.reliefDone !== undefined) grp.userData.reliefDone = false;
+    this.dirty = true;
+  }
+
   private syncFacadeEdges() {
     for (const grp of this.objectGroups.values()) {
       if (!grp.userData.isBuilding) continue;
+      this.growRoofs(grp);
       if (grp.userData.lineActive) {
         this.applyBuildingLineState(grp, !!grp.userData.lineSel, !!grp.userData.lineHov);
         continue;
@@ -3523,9 +3624,11 @@ export class SceneView {
     this.dirty = true;
   }
 
-  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean }[]) {
+  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean; reveal?: number }[]) {
     const keep = new Set<string>();
+    this.facadeReveal.clear();
     for (const it of items) {
+      if (it.meshes && it.reveal) this.facadeReveal.set(it.id, it.reveal);
       if (!it.meshes) continue;
       keep.add(it.id);
       let grp = this.facades.children.find((c) => c.userData.solidOf === it.id) as THREE.Group | undefined;
