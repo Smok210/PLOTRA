@@ -27,6 +27,7 @@ import { pointInRing, type Ring } from '../workspace/floorPlan';
 import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, cleanOutline, facesOf, volumeFaces, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
+import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
 
 import { PAL, PALN, palA } from '../palette.gen';
 export const COLORS = {
@@ -808,6 +809,24 @@ export class SceneView {
     return modelState.style;
   }
 
+  /**
+   * Kartenbild des Projektbodens austauschen, ohne das Gelände neu zu bauen (Modellplatte: Straßengravur folgt der Sonne).
+   * Ohne Kartenbild im Boden geschieht nichts.
+   */
+  replaceGroundTexture(texture: HTMLCanvasElement) {
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    const mat = plane?.material as THREE.MeshBasicMaterial | undefined;
+    if (!mat?.map || !this.lastGround) return;
+    const tex = new THREE.CanvasTexture(texture);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    mat.map.dispose();
+    mat.map = tex;
+    if (this.isoGround === this.lastGround.texture) this.isoGround = texture;
+    this.lastGround.texture = texture;
+    this.dirty = true;
+  }
+
   /** helles Kartenbild für captureIso im Dunkelmodus (siehe isoGround) */
   setIsoGround(canvas: HTMLCanvasElement | null) {
     this.isoGround = canvas;
@@ -904,6 +923,7 @@ export class SceneView {
     this.sun.shadow.radius = 6;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
+    this.surround.userData.noAO = true; // Außenkarte: liegt unter der Platte, verdeckt nichts
     this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.facades, this.parcelGroup, this.setbackGroup);
     this.heightLabels.visible = false;
     this.scene.add(this.heightLabels);
@@ -929,7 +949,11 @@ export class SceneView {
         // volle Linienbreite bis 120 m Abstand, darüber bis 700 m auf die Hälfte
         const dist = this.camera.position.distanceTo(this.controls.target);
         SceneView.LINE_ZOOM.value = Math.min(1, Math.max(0.5, 1 - ((dist - 120) / 580) * 0.5));
-        this.renderer.render(this.scene, this.camera);
+        if (changed) this.lastMotion = performance.now();
+        this.renderFrame(this.camera, changed);
+      } else if (this.aoPending && performance.now() - this.lastMotion > SceneView.AO_IDLE_MS) {
+        // Kamera steht wieder: einmal mit Eckverschattung nachzeichnen
+        this.renderFrame(this.camera, false);
       }
     };
     loop();
@@ -956,6 +980,37 @@ export class SceneView {
 
   invalidate() {
     this.dirty = true;
+  }
+
+  // ---------------- Eckverschattung (Umgebungsverdeckung, sceneAO.ts) ----------------
+  private ao: SceneAO | null = null;
+  /** Eckverschattung an/aus (Entwicklung/Leistung: __plotraView.aoEnabled = false) */
+  aoEnabled = true;
+  /** auch während Kamerafahrten rechnen (sonst erst, wenn die Kamera steht – AO_IDLE_MS danach) */
+  aoWhileMoving = true;
+  private aoPending = false;
+  private lastMotion = 0;
+  static AO_IDLE_MS = 120;
+  /** Dauer der letzten Bilder in ms (CPU-Seite: render + AO), für Messungen im Entwicklungsmodus */
+  frameTimes: number[] = [];
+
+  /** Bild zeichnen: Szene, dann (je nach Modellart) die Eckverschattung darüber */
+  private renderFrame(cam: THREE.Camera, moving = false) {
+    const t0 = performance.now();
+    this.renderer.render(this.scene, cam);
+    const k = this.aoEnabled ? aoIntensity(modelState.style, sceneTheme.dark) : 0;
+    if (k > 0 && (this.aoWhileMoving || !moving)) {
+      this.ao ??= new SceneAO(this.scene, cam);
+      const o = cam as THREE.OrthographicCamera;
+      // Parallelkamera: Bildbreite als Abstandsmaß
+      const dist = o.isOrthographicCamera ? ((o.right - o.left) / o.zoom) * 0.8 : cam.position.distanceTo(this.controls.target);
+      this.ao.apply(this.renderer, this.scene, cam, { intensity: k, radius: aoRadius(dist), clip: this.cutPlanes });
+      this.aoPending = false;
+    } else this.aoPending = k > 0;
+    if (import.meta.env.DEV) {
+      this.frameTimes.push(performance.now() - t0);
+      if (this.frameTimes.length > 240) this.frameTimes.shift();
+    }
   }
 
   /** fat-line materials (zone outlines) need the canvas resolution */
@@ -4484,13 +4539,13 @@ export class SceneView {
         this.perspective.aspect = width / height;
         this.perspective.updateProjectionMatrix();
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame(this.camera);
       const url = this.renderer.domElement.toDataURL('image/png');
       this.renderer.setSize(prev.x, prev.y, false);
       this.resize();
       return url;
     }
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame(this.camera);
     return this.renderer.domElement.toDataURL('image/png');
   }
 
@@ -4794,7 +4849,7 @@ export class SceneView {
       isoTex?.dispose();
       applySceneTheme(true);
       this.refreshTheme();
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame(this.camera);
     }
   }
 
@@ -4873,7 +4928,8 @@ export class SceneView {
     try {
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
-      this.renderer.render(this.scene, cam);
+      // mit Eckverschattung wie im Arbeitsbereich
+      this.renderFrame(cam);
       return this.renderer.domElement.toDataURL('image/jpeg', 0.88);
     } finally {
       this.scene.background = bg;
@@ -4883,7 +4939,7 @@ export class SceneView {
       this.renderer.setPixelRatio(ratio);
       this.resize();
       // sofort wieder die Arbeitsansicht zeichnen, damit das Canvas nie das Iso-Bild zeigt
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame(this.camera);
     }
   }
 
@@ -4900,6 +4956,7 @@ export class SceneView {
     this.ro.disconnect();
     this.controls.dispose();
     for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.facades]) disposeObject(g);
+    this.ao?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

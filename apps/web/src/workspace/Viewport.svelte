@@ -19,9 +19,11 @@
   import { streetViewpoint } from '../lib/workspace/streetView';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
-  import { loadDem, overlayTerrain } from '../lib/scene/terrain';
+  import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { demSampler } from '../lib/scene/relief';
-  import { basemapPixelsPerMeter, renderVectorBasemap } from '../lib/scene/vectorBasemap';
+  import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
+  import { drawContours, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
+  import type { Dem } from '../lib/scene/terrain';
   import { SceneLayers } from '../lib/scene/layers/sceneLayers.svelte';
   import { ReferenceSync, cornerScale, isImageOverlay, overlayCorners, overlaySize, scaleOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
   import { notify } from '../lib/stores/ui';
@@ -59,7 +61,7 @@
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
   import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
   import { theme } from '../lib/stores/theme.svelte';
-  import { mapPaletteFor } from '../lib/mapPalette';
+  import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
 
   interface Props {
@@ -78,6 +80,12 @@
   /** Boden-Signatur ohne Farbmodus (nur der Modus geändert → altes Kartenbild bis zum neuen stehen lassen) und Lauf-Nummer */
   let groundSig = '';
   let groundSeq = 0;
+  /**
+   * Modellplatte (Modellarten Stufe 2): unbearbeitetes Kartenbild, Straßenmaske und Höhenmodell der zuletzt gezeichneten
+   * Platte – bei einem Sonnenwechsel wird nur die Gravur neu gerechnet (Schatten der Straßenkanten folgt der Sonne).
+   */
+  let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string } | null = null;
+  let plateTimer: ReturnType<typeof setTimeout> | undefined;
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
@@ -161,6 +169,7 @@
     if (m === 'off' && view?.walking) untrack(() => view?.stopWalk());
   });
   onDestroy(() => {
+    clearTimeout(plateTimer);
     void ws.contextBuildings.flush();
     void ws.contextTrees.flush();
     void ws.referenceSync?.flush();
@@ -250,15 +259,21 @@
     });
     // base map: vector-rendered terrain texture; satellite / street map as raster tiles
     const ppm = basemapPixelsPerMeter(w, h);
+    // Modellarten (Stufe 2): Kartenbild mit Straßenmaske für die vertieften Straßen; Höhenschichten im Holz- und Weißmodell
+    const plate = model !== 'map' && style !== 'satellite' && style !== 'streets';
+    let mask: HTMLCanvasElement | null = null;
     const tex =
       style === 'satellite'
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
-          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark, model);
+          : plate
+            ? renderModelBasemap(b, Math.round(w * ppm), Math.round(h * ppm), model).then((r) => ((mask = r?.mask ?? null), r?.canvas ?? null))
+            : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark, model);
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
-    if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
-    const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
+    const wantDem = terrainMode !== 'none' || relief3d;
+    if (wantDem) untrack(() => (ws.terrainLoading = true));
+    const dem = wantDem || (plate && (model === 'wood' || model === 'white')) ? loadDem(b) : Promise.resolve(null);
     untrack(() => projectLoad.start('ground'));
     void Promise.allSettled([tex, dem]).then(() => projectLoad.done('ground'));
     if (import.meta.env.DEV) {
@@ -269,7 +284,7 @@
     void Promise.all([tex, dem]).then(([canvas, d]) => {
       if (!view || boundsKey !== key || seq !== groundSeq) return;
       ws.terrainLoading = false;
-      if (d) ws.terrainDem = d;
+      if (d && wantDem) ws.terrainDem = d;
       // 3D terrain: heights relative to the reference point (the scenario origin stays at 0)
       if (relief3d && d) {
         const sample = demSampler(d);
@@ -284,11 +299,18 @@
         view.setReliefDatum(null);
         view.setRelief(null);
       }
-      if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
+      let ground = canvas;
+      plateSrc = null;
+      if (canvas && plate) {
+        const sun = untrack(sunENU);
+        plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun) };
+        ground = composePlate(plateSrc, sun);
+      } else if (canvas && d && terrainMode !== 'none') ground = overlayTerrain(canvas, d, terrainMode);
+      if (ground) view.setGround(w, h, ground, center);
       // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
       view.setIsoGround(null);
       // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
-      if (dark && model !== 'map' && canvas && style !== 'satellite' && style !== 'streets') view.setIsoGround(canvas);
+      if (dark && plate && ground) view.setIsoGround(ground);
       else if (dark && style !== 'satellite' && style !== 'streets')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
@@ -575,18 +597,52 @@
   });
 
   // ---- Sonne / Schatten ----
-  $effect(() => {
-    if (!view) return;
+  /** Sonnenrichtung der Szene (ENU): shadows always on; without the sun panel the sun stands at 15 June 15:00 local time (southern hemisphere 15 December) */
+  function sunENU() {
     const s = ws.sun;
     const [lon, lat] = ws.referencePoint;
     const year = new Date().getFullYear();
-    // shadows always on; without the sun panel the sun stands at 15 June 15:00 local time (southern hemisphere 15 December)
     const custom = s.active && s.mode === 'shadows';
     const month = custom ? s.month : lat < 0 ? 11 : 5;
     const day = custom ? s.day : 15;
     const minutes = custom ? s.minutes : 15 * 60;
     const pos = sunPosition(localTimeToUTC(year, month, day, minutes, lon), lat, lon);
-    view.setSun(sunDirectionENU(pos), true);
+    return sunDirectionENU(pos);
+  }
+  /** Sonnenrichtung in der Ebene, auf 5° gerundet: ändert sie sich, wird die Straßengravur der Platte neu gerechnet */
+  const plateSunKey = (s: { x: number; y: number }) => String(Math.round((Math.atan2(s.x, s.y) * 180) / Math.PI / 5) * 5);
+  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  function composePlate(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = src.base.width;
+    c.height = src.base.height;
+    c.getContext('2d')!.drawImage(src.base, 0, 0);
+    const t0 = performance.now();
+    const info = src.dem ? drawContours(c, src.dem, src.model) : null;
+    if (src.mask) engraveRoads(c, src.mask, engravingParams(src.ppm, lightTravel(sun), src.model));
+    if (import.meta.env.DEV) {
+      console.info(`[Modellplatte] ${src.model} ${c.width}×${c.height} px, ${src.ppm.toFixed(2)} px/m, ${Math.round(performance.now() - t0)} ms`, info ?? 'ohne Höhenschichten', src.mask ? 'Straßen vertieft' : 'ohne Straßenmaske');
+      Object.assign(window, { __plotraPlate: { ...info, ppm: src.ppm, model: src.model, width: c.width, height: c.height, mask: !!src.mask, ms: performance.now() - t0 } });
+    }
+    return src.dem && src.terrainMode !== 'none' ? overlayTerrain(c, src.dem, src.terrainMode) : c;
+  }
+
+  $effect(() => {
+    if (!view) return;
+    const sun = sunENU();
+    view.setSun(sun, true);
+    // Straßengravur der Modellplatte folgt der Sonne (gedrosselt: der Schieberegler der Sonnenstudie feuert laufend)
+    const src = untrack(() => plateSrc);
+    if (src && src.sunKey !== plateSunKey(sun)) {
+      clearTimeout(plateTimer);
+      plateTimer = setTimeout(() => {
+        if (!view || plateSrc !== src || src.seq !== groundSeq) return;
+        const now = untrack(sunENU);
+        src.sunKey = plateSunKey(now);
+        const c = composePlate(src, now);
+        view.replaceGroundTexture(c);
+      }, 350);
+    }
   });
 
   // ---- Analyse-Overlay ----

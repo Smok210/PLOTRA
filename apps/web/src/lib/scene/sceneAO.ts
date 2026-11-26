@@ -1,0 +1,126 @@
+// Weiche Eckverschattung (Modellarten Stufe 2, 26.11.2026): Bildschirm-Umgebungsverdeckung (GTAO aus three/examples) wie auf
+// Studiofotos von Architekturmodellen – Ecken, Gebäudefüße, Innenhöfe werden sanft dunkler.
+//
+// Aufbau: die Szene wird wie bisher direkt ins Canvas gezeichnet (MSAA, Farbraum, dicke Linien, durchsichtige Ebenen bleiben
+// unverändert). Danach rechnet GTAOPass aus einem eigenen Normalen-/Tiefenbild (halbe Auflösung) die Verdeckung, entrauscht sie
+// und das Ergebnis wird multiplikativ über das fertige Bild gelegt. Linien, Sprites, durchsichtige Flächen, Schattenebenen und
+// die Außenkarte kommen nicht ins Normalenbild (sie würfen sonst falsche Verdeckung); Schattenkarten werden dafür nicht neu
+// gezeichnet.
+import * as THREE from 'three';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { ModelStyle } from '../mapPalette';
+
+/** Stärke der Verdeckung je Modellart (0 = aus); dunkle Karte schwächer (auf dunklem Grund wirkt sie sonst schmutzig) */
+export function aoIntensity(style: ModelStyle, dark: boolean): number {
+  if (style === 'map') return dark ? 0.4 : 0.6;
+  return style === 'concept' ? 0.95 : 1;
+}
+
+/**
+ * Wirkradius in Metern aus dem Kameraabstand (≈ 3 % davon): nah 2,5 m (Ecken, Sockel), bei 160 m Abstand ≈ 5 m, weit weg
+ * bis 14 m (sonst verschwindet die Verdeckung im Pixelraster). Dicke = Radius.
+ */
+export function aoRadius(cameraDistance: number): number {
+  return Math.min(14, Math.max(2.5, cameraDistance * 0.032));
+}
+
+/** Auflösung des Verdeckungsbilds: halbe Zeichenfläche (gerundet, mind. 1 px) */
+export function aoSize(drawW: number, drawH: number, scale = 0.5): [number, number] {
+  return [Math.max(1, Math.round(drawW * scale)), Math.max(1, Math.round(drawH * scale))];
+}
+
+type Mat = THREE.Material & { isLineMaterial?: boolean; isShadowMaterial?: boolean };
+
+/** gehört das Objekt ins Normalenbild? */
+function occludes(o: THREE.Object3D): boolean {
+  if (o.userData.noAO || o.userData.category === 'contact-shadow') return false;
+  if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) return false;
+  const mesh = o as THREE.Mesh;
+  if (!mesh.isMesh) return true; // Gruppen: Kinder entscheiden
+  const ms = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Mat[];
+  // dicke Linien (LineSegments2 sind Meshes mit Linienmaterial), Schattenebenen, durchsichtige Flächen
+  return !ms.some((m) => !m || m.isLineMaterial || m.isShadowMaterial || (m.transparent && m.opacity < 0.98) || m.colorWrite === false || !m.depthWrite);
+}
+
+export class SceneAO {
+  readonly pass: GTAOPass;
+  private quad: FullScreenQuad;
+  private hidden: THREE.Object3D[] = [];
+  private perspective = true;
+
+  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+    this.pass = new GTAOPass(scene, camera, 2, 2);
+    this.pass.output = GTAOPass.OUTPUT.Off; // nur rechnen; überlagert wird hier selbst (multiplikativ auf das Canvas)
+    // Rückseiten (doppelseitige Sockel, offene Dächer) gehören ins Normalenbild
+    this.pass.normalMaterial.side = THREE.DoubleSide;
+    // Flächennormalen: die Baukörper sind flach schattiert (gemeinsame Eckpunkte hätten gemittelte Normalen → dunkle Schlieren
+    // an den Wänden)
+    this.pass.normalMaterial.flatShading = true;
+    this.pass.updateGtaoMaterial({ radius: 2, thickness: 2, distanceExponent: 1.4, distanceFallOff: 1, scale: 1.15, samples: 16 });
+    this.pass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    this.quad = new FullScreenQuad(this.pass.blendMaterial);
+    this.perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+  }
+
+  private setCamera(cam: THREE.Camera) {
+    if (this.pass.camera === cam) return;
+    this.pass.camera = cam;
+    const persp = (cam as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+    if (persp !== this.perspective) {
+      this.perspective = persp;
+      const v = persp ? 1 : 0;
+      this.pass.gtaoMaterial.defines.PERSPECTIVE_CAMERA = v;
+      this.pass.gtaoMaterial.needsUpdate = true;
+      this.pass.depthRenderMaterial.defines.PERSPECTIVE_CAMERA = v;
+      this.pass.depthRenderMaterial.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Verdeckung über das gerade gezeichnete Bild legen (Zeichenziel: Canvas). `clip`: Schnittebenen der Platte – Umgebungs-
+   * gebäude jenseits davon sind unsichtbar und dürfen nicht verdecken.
+   */
+  apply(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, opts: { intensity: number; radius: number; clip: THREE.Plane[] | null; scale?: number }) {
+    if (opts.intensity <= 0) return;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const [w, h] = aoSize(size.x, size.y, opts.scale ?? 0.5);
+    if (this.pass.width !== w || this.pass.height !== h) this.pass.setSize(w, h);
+    this.setCamera(cam);
+    this.pass.updateGtaoMaterial({ radius: opts.radius, thickness: opts.radius });
+    this.pass.normalMaterial.clippingPlanes = opts.clip;
+    this.pass.blendIntensity = opts.intensity;
+    // Normalenbild: nur deckende Flächen, ohne Himmel, ohne neue Schattenkarten
+    scene.traverse((o) => {
+      if (o.visible && !occludes(o)) {
+        o.visible = false;
+        this.hidden.push(o);
+      }
+    });
+    const bg = scene.background;
+    const shadowAuto = renderer.shadowMap.autoUpdate;
+    const autoClear = renderer.autoClear;
+    scene.background = null;
+    renderer.shadowMap.autoUpdate = false;
+    try {
+      this.pass.render(renderer, null as unknown as THREE.WebGLRenderTarget, null as unknown as THREE.WebGLRenderTarget, 0, false);
+    } finally {
+      for (const o of this.hidden) o.visible = true;
+      this.hidden.length = 0;
+      scene.background = bg;
+      renderer.shadowMap.autoUpdate = shadowAuto;
+    }
+    // multiplikativ aufs Canvas (blendMaterial: DstColor × AO)
+    this.pass.blendMaterial.uniforms.intensity.value = opts.intensity;
+    this.pass.blendMaterial.uniforms.tDiffuse.value = this.pass.pdRenderTarget.texture;
+    renderer.setRenderTarget(null);
+    renderer.autoClear = false;
+    this.quad.render(renderer);
+    renderer.autoClear = autoClear;
+  }
+
+  dispose() {
+    this.pass.dispose();
+    this.quad.dispose();
+  }
+}

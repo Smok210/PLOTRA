@@ -26,6 +26,9 @@ const ROAD_WIDTH_M: [string[], number][] = [
   [['path'], 1.2]
 ];
 
+/** Ebenen, die vertieft in die Platte geschnitten werden: Fahrbahnen und Wirtschaftswege, keine Fußwege (zu schmal für die Kante) */
+const ROAD_ENGRAVED = new Set(ROAD_WIDTH_M.map(([, m], i) => (m > 2.5 ? `road-${i}` : '')).filter(Boolean));
+
 function metersPerPixel(lat: number, zoom: number) {
   return (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
 }
@@ -99,6 +102,19 @@ export let lastBasemapBackground: string | null = null;
  * hell wie dunkel; nur „Karte“ nutzt im Hellmodus den gehosteten Studio-Stil.
  */
 export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark = false, model: ModelStyle = 'map'): Promise<HTMLCanvasElement | null> {
+  return (await renderBasemap(bounds, widthPx, heightPx, dark, model, false))?.canvas ?? null;
+}
+
+/**
+ * Kartenbild einer Modellart samt Straßenmaske (Modellarten Stufe 2: vertiefte Straßen, modelPlate.engraveRoads). Die Maske
+ * zeichnet dieselbe Karte ein zweites Mal – nur die Straßen (ohne Fußwege), deckend weiß auf transparentem Grund, gleiche
+ * Größe und gleicher Ausschnitt. Kein zweites Kartenladen: die Kacheln sind schon da, es wird nur umgefärbt.
+ */
+export async function renderModelBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, model: ModelStyle): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
+  return renderBasemap(bounds, widthPx, heightPx, false, model, model !== 'map');
+}
+
+async function renderBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark: boolean, model: ModelStyle, withMask: boolean): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
   if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
@@ -152,7 +168,32 @@ export async function renderVectorBasemap(bounds: [number, number, number, numbe
     out.width = widthPx;
     out.height = heightPx;
     out.getContext('2d')!.drawImage(src, 0, 0, widthPx, heightPx);
-    return out;
+    let mask: HTMLCanvasElement | null = null;
+    if (withMask) {
+      try {
+        // Straßenmaske: alles außer den Fahrbahnen aus, Grund durchsichtig, Fahrbahnen deckend weiß
+        for (const l of m.getStyle()?.layers ?? []) {
+          if (l.id === 'background') m.setPaintProperty('background', 'background-opacity', 0);
+          else if (l.id.startsWith('road-') && ROAD_ENGRAVED.has(l.id)) m.setPaintProperty(l.id, 'line-color', '#ffffff');
+          else m.setLayoutProperty(l.id, 'visibility', 'none');
+        }
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 5000);
+          m.once('idle', () => {
+            clearTimeout(t);
+            resolve();
+          });
+          m.triggerRepaint();
+        });
+        mask = document.createElement('canvas');
+        mask.width = widthPx;
+        mask.height = heightPx;
+        mask.getContext('2d')!.drawImage(m.getCanvas(), 0, 0, widthPx, heightPx);
+      } catch {
+        mask = null;
+      }
+    }
+    return { canvas: out, mask };
   } catch {
     return null;
   } finally {

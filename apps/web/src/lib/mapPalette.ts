@@ -65,8 +65,8 @@ export const mapPalette = (dark: boolean): MapPalette => (dark ? MAP_PALETTE_DAR
 
 /**
  * Modellarten der 3D-Szene (Stufe 1, 26.11.2026): die Grundkarte als Modellplatte wie bei physischen Architekturmodellen.
- * Die Platte behält ihre Farben auch im Dunkelmodus (nur Himmel und Außenkarte werden dunkel). Straßen sind vorerst nur
- * ein Ton (Stufe 2: vertieft).
+ * Die Platte behält ihre Farben auch im Dunkelmodus (nur Himmel und Außenkarte werden dunkel). Stufe 2: Straßen vertieft
+ * und Höhenschichten (scene/modelPlate.ts), weiche Eckverschattung (scene/sceneAO.ts).
  */
 export type ModelStyle = 'map' | 'white' | 'wood' | 'concept';
 
