@@ -12,7 +12,7 @@
     footer?: Snippet;
   }
   let { title, subtitle, step, children, footer }: Props = $props();
-  // Bühne (Redesign 25.11.2026, Lovable-Anmeldung): das Zeichen auf seinem Konstruktionsraster, Grau auf Graphit
+  // Bühne (Redesign 25.11.2026, überarbeitet 26.11.): das Zeichen hell auf seinem Konstruktionsraster, Maßstriche Sunrise
   const TICKS = [0, 18, 28, 40];
 </script>
 
@@ -40,16 +40,17 @@
   </main>
   <!-- Redesign 25.11.2026: Graphit-Bühne, darauf das Zeichen auf seinem Konstruktionsraster und der Leitsatz -->
   <aside class="buehne" aria-hidden="true">
-    <svg class="konstruktion" viewBox="-30 -24 110 100">
-      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".05" stroke-width=".15" /></pattern></defs>
-      <rect x="-30" y="-24" width="110" height="100" fill="url(#auth-raster)" />
+    <svg class="konstruktion" viewBox="-14 -24 94 76">
+      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".045" stroke-width=".15" /></pattern></defs>
+      <rect x="-14" y="-24" width="94" height="76" fill="url(#auth-raster)" />
+      <!-- Maßstriche und Maßzahlen in Sunrise (Nutzer 26.11.), Zeichen hell -->
       {#each TICKS as k (k)}
-        <g stroke="var(--fog)" stroke-width=".2" stroke-opacity=".7">
+        <g class="mass-linie">
           <line x1={k} y1="-10" x2={k} y2="50" /><line x1="-12" y1={k === 18 ? 12 : k} x2="52" y2={k === 18 ? 12 : k} />
         </g>
         <text x={k} y="-12" class="mass" text-anchor="middle">{k}</text>
       {/each}
-      <g stroke="var(--fog)" stroke-width=".2" stroke-dasharray="1 1" stroke-opacity=".7">
+      <g class="mass-linie hilfs">
         <line x1="-10" y1="-4" x2="36" y2="42" /><line x1="-10" y1="0" x2="34" y2="44" /><line x1="24" y1="-4" x2="52" y2="24" /><line x1="-10" y1="20" x2="18" y2="48" />
       </g>
       <path class="zeichen" d="M0 0H28L40 12V28H22L0 6ZM0 10L18 28V40H10L0 30Z" />
@@ -173,12 +174,17 @@
     color: var(--tinte);
     text-decoration: underline;
   }
-  /* Grauverlauf unten rechts wie im Mockup (früher Farbverlauf „Sonnenstand“) */
+  /*
+   * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe): in beiden Farbmodi eine fast schwarze Graphitfläche mit Körnung und dem
+   * Sunrise-Glühen unten rechts; Zeichen hell, Maßstriche Sunrise. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt.
+   */
   .buehne {
-    background-color: var(--ink);
-    /* Verlauf „Glow“ der Markenpalette: Graphite → Sunrise-Glühen unten rechts */
+    --buehne: #16191a;
+    --buehne-zeichen: #eef1f1;
+    background-color: var(--buehne);
     background-image: radial-gradient(75% 65% at 92% 112%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 55%, transparent) 26%, color-mix(in srgb, var(--sunrise-100) 16%, transparent) 50%, transparent 74%);
     position: relative;
+    isolation: isolate;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
@@ -187,35 +193,47 @@
     padding: 56px;
     overflow: hidden;
   }
-  /* dunkler Modus: die Bühne bleibt eine dunkle Fläche (sonst kippte Graphit zu Hell), Zeichen und Leitsatz hell */
-  :global(:root[data-theme='dark']) .buehne {
-    background-color: var(--frost-50);
-  }
-  :global(:root[data-theme='dark']) .konstruktion .zeichen,
-  :global(:root[data-theme='dark']) .konstruktion .mass {
-    fill: var(--ink);
-  }
-  :global(:root[data-theme='dark']) .leitsatz {
-    color: var(--ink);
+  /* Körnung wie Karton: feines Rauschen über Fläche und Glühen */
+  .buehne::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='k'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23k)'/></svg>");
+    background-size: 240px 240px;
+    mix-blend-mode: overlay;
+    opacity: 0.45;
   }
   .buehne ::selection {
     background: var(--slate);
     color: var(--white);
   }
+  /* Zeichen links bündig mit dem Leitsatz (Zeichen beginnt 14/94 der Breite im Bild) */
   .konstruktion {
+    --w: min(70%, 560px);
     position: absolute;
-    top: 8%;
-    left: 11%;
-    width: 78%;
+    z-index: 0;
+    top: 9%;
+    left: calc(56px - var(--w) * 0.149);
+    width: var(--w);
     height: auto;
     animation: konstruktion-in 700ms var(--kurve) both;
   }
   .konstruktion .zeichen {
-    fill: var(--paper);
+    fill: var(--buehne-zeichen);
+  }
+  .konstruktion .mass-linie {
+    stroke: var(--sunrise-100);
+    stroke-width: 0.2;
+    stroke-opacity: 0.85;
+  }
+  .konstruktion .mass-linie.hilfs {
+    stroke-dasharray: 1 1;
+    stroke-opacity: 0.6;
   }
   .konstruktion .mass {
-    fill: var(--paper);
-    fill-opacity: 0.55;
+    fill: var(--sunrise-100);
     font: 2.4px var(--font-family-mono);
   }
   @keyframes konstruktion-in {
@@ -227,8 +245,9 @@
   .leitsatz {
     margin: 0;
     max-width: 12em;
-    color: var(--white);
+    color: var(--buehne-zeichen);
     position: relative;
+    z-index: 2;
     font-size: 44px;
     line-height: 1.02;
     font-weight: 500;
