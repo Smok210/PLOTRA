@@ -5,6 +5,7 @@ import { render } from 'svelte/server';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import DetailedPlanFigure from './DetailedPlanFigure.svelte';
 import { unitTypeColor } from '../lib/scene/SceneView';
+import { formatNumber } from '../lib/util/math';
 import { ZI_TO_UNIT, type FpVariant } from '../lib/workspace/floorPlanDto';
 import type { BuildingObject } from '../lib/types';
 
@@ -14,9 +15,10 @@ const variant = { ...defaults, ...v } as FpVariant;
 const building = { id: 'b', transformation: { position: { x: 0, y: 0 }, rotation: 0 } } as unknown as BuildingObject;
 
 describe('DetailedPlanFigure: Grundriss im Bericht', () => {
-  it('Möbel, weiße Wände, Räume in Wohnungsfarbe', () => {
+  it('vereinfacht: ohne Möbel, Räume in Wohnungsfarbe, je Wohnung Zimmerzahl und Fläche', () => {
     const body = render(DetailedPlanFigure, { props: { building, items: [{ blockIndex: 0, variant }], order: [] } }).body;
-    expect(body).toContain('class="fp-symbol'); // Möbel
+    expect(body).not.toContain('class="fp-symbol'); // keine Möbel
+    for (const u of variant.units) expect(body).toContain(`${formatNumber(u.woflvM2, 1)} m²`);
     expect(body).not.toContain('NaN');
     const colors = new Set(variant.units.map((u) => unitTypeColor(ZI_TO_UNIT[u.unitType], [])));
     for (const c of colors) expect(body).toContain(`fill="${c}"`);

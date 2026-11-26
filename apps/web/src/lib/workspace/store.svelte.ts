@@ -1316,6 +1316,19 @@ export class WorkspaceStore {
     this.setbackCtrl = ctrl;
     this.setbacksLoading = true;
     try {
+      // Straßenkanten jedes Grundstücks bzw. Baufelds bestimmen (Kataster + Straßenachsen; zwischengespeichert): eine Fläche
+      // darf bis zur Straßenmitte reichen (Nutzer 26.11.2026: bisher nur beim Generieren ermittelt, sonst galt die Straße
+      // als Nachbargrundstück)
+      for (const z of this.objects) {
+        if (ctrl.signal.aborted) return;
+        if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
+        try {
+          await this.ensureStreetEdges(z as ZoneObject);
+        } catch {
+          /* ohne Kataster/Straßen: Kanten wie gespeichert */
+        }
+      }
+      if (ctrl.signal.aborted) return;
       const objects = this.objects.filter((o) => o.type === 'building' || o.type === 'zone');
       const res = await computeApi.setbackCheck(
         $state.snapshot(objects) as PlotraObject[],

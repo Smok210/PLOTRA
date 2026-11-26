@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Grundrissblatt im Bericht (Nutzer 26.11.2026): der generierte Grundriss wie im Schritt „Grundrisse“ – Möbel, Türen und
-  // Fenster, Wände weiß mit Kontur, Räume in der Farbe ihrer Wohnung (Wohnungsgrößen, Blau-Skala), Raumnamen und Flächen.
+  // Grundrissblatt im Bericht (Nutzer 26.11.2026): der generierte Grundriss vereinfacht – Wände weiß mit Kontur, Türen und
+  // Fenster, Räume in der Farbe ihrer Wohnung (Blau-Skala), ohne Möbel und Raumnamen; je Wohnung Zimmerzahl und Wohnfläche
+  // im größten Raum, in den übrigen Räumen die Fläche, wo sie hineinpasst.
   // Gebäudelokale Meter, nach Norden ausgerichtet wie FloorPlanFigure (planOrientation.ts); eingepasst ohne Beschnitt.
   import { PAL } from '../lib/palette.gen';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
@@ -57,7 +58,7 @@
       <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
     </pattern>
   </defs>
-  <DetailedPlanLayer {items} tf={rot} {fs} labels furniture unitFill {order} selectedKey={null} onselect={() => {}} />
+  <DetailedPlanLayer {items} tf={rot} {fs} labels furniture={false} unitFill unitLabels {order} selectedKey={null} onselect={() => {}} />
   <!-- Nordpfeil und Maßstab unten links -->
   <g transform="translate({box.minX} {box.maxY + pad + 1.6})">
     <g transform="translate(1 0) rotate({north})">

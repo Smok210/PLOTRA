@@ -26,6 +26,11 @@
     roomColors?: boolean;
     /** Räume in der Farbe ihrer Wohnung (Wohnungsgröße), z. B. im Bericht; geht vor roomColors */
     unitFill?: boolean;
+    /**
+     * Beschriftung je Wohnung statt je Raum (Bericht, Nutzer 26.11.2026): im größten Raum Zimmerzahl und Wohnfläche, in den
+     * übrigen Räumen nur die Fläche, wo sie hineinpasst; keine Raumnamen
+     */
+    unitLabels?: boolean;
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
@@ -42,7 +47,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -337,6 +342,23 @@
     {#if labels}
       <!-- Schilder fangen keine Klicks: ein Möbel unter einem Schild muss sich greifen lassen (Editor), sonst zählt die Wohnung darunter -->
       <g pointer-events="none">
+      {#if unitLabels}
+        {#each v.units as u (u.index)}
+          {@const main = u.rooms.reduce((a, b) => (b.areaM2 > a.areaM2 ? b : a), u.rooms[0])}
+          {#each u.rooms as r, k (k)}
+            {#if r !== main}
+              {@const c = centroid(r.polygon)}
+              {@const txt = formatNumber(r.areaM2, 1)}
+              {#if fits(txt, fs * 0.44, r.polygon)}<text x={c[0]} y={c[1] + fs * 0.16} font-size={fs * 0.44} text-anchor="middle" fill={PAL.graphite75}>{txt}</text>{/if}
+            {/if}
+          {/each}
+          {#if main}
+            {@const c = centroid(main.polygon)}
+            <text x={c[0]} y={c[1] - fs * 0.08} font-size={fs * 0.78} font-weight="600" text-anchor="middle" fill={PAL.graphite100}>{t(ZI_TO_UNIT[u.unitType])}</text>
+            <text x={c[0]} y={c[1] + fs * 0.78} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{formatNumber(u.woflvM2, 1)} m²</text>
+          {/if}
+        {/each}
+      {:else}
       {#each v.units as u (u.index)}
         {#each u.rooms as r, k (k)}
           {@const c = centroid(r.polygon)}
@@ -352,6 +374,7 @@
           {/if}
         {/each}
       {/each}
+      {/if}
       </g>
     {/if}
     {#each roomMarks[itemIndex] ?? [] as m (m.id)}

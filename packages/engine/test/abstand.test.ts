@@ -536,3 +536,25 @@ describe('Grenzbebauung (geschlossene Bauweise, Zonen-Schalter boundaryBuilding)
     expect(gap(true)).toBeLessThan(0.5);
   });
 });
+
+describe('Plastizität: Sprungwände (Nutzer 26.11.2026)', () => {
+  it('Loggia-Rücksprung: gegenüberliegende Leibungen sind kein Verstoß', () => {
+    // 30 × 12 m, an der Südseite ein Rücksprung 3 m breit, 1,5 m tief (ein Teil mit Sprüngen wie blockOutline)
+    const quad = [
+      { x: 0, y: 0 }, { x: 13.5, y: 0 }, { x: 13.5, y: 1.5 }, { x: 16.5, y: 1.5 }, { x: 16.5, y: 0 }, { x: 30, y: 0 },
+      { x: 30, y: 12 }, { x: 0, y: 12 }
+    ];
+    const plot = [{ x: -30, y: -30 }, { x: 60, y: -30 }, { x: 60, y: 45 }, { x: -30, y: 45 }];
+    const res = checkSetbacks([{ id: 'b', parts: [{ quad, height: 15 }] }], plot, { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 });
+    expect(res.violations).toBe(0);
+  });
+  it('lange gegenüberliegende Wände (Hof) bleiben ein Verstoß', () => {
+    // U-Form mit 4 m breitem Hof: die Hofwände sind 10 m lang und stehen sich gegenüber
+    const quad = [
+      { x: 0, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 22 }, { x: 14, y: 22 }, { x: 14, y: 12 }, { x: 10, y: 12 }, { x: 10, y: 22 }, { x: 0, y: 22 }
+    ];
+    const plot = [{ x: -30, y: -30 }, { x: 60, y: -30 }, { x: 60, y: 60 }, { x: -30, y: 60 }];
+    const res = checkSetbacks([{ id: 'b', parts: [{ quad, height: 15 }] }], plot, { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 });
+    expect(res.violations).toBeGreaterThan(0);
+  });
+});

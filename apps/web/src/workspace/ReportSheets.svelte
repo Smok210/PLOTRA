@@ -729,10 +729,18 @@
   // ---- Bild der Szene: einmal beim Öffnen, in Blattproportion ------------------
   let shot = $state('');
   function capture() {
+    // Visualisierung ohne Schnitt (Nutzer 26.11.2026): ein offener Schnitt im 3D (Schnittregler) wird nur für die Aufnahme
+    // geschlossen und danach wieder gesetzt
+    const view = ws.view as (typeof ws.view & { setSectionCut?: (h: number | null) => void }) | null;
+    const st = ws as typeof ws & { sectionOpen?: boolean; sectionHeight?: number };
+    const cut = st.sectionOpen && typeof view?.setSectionCut === 'function' ? (st.sectionHeight ?? null) : null;
     try {
-      shot = ws.view?.capturePNG(2560, 1360) ?? '';
+      if (cut !== null) view!.setSectionCut!(null);
+      shot = view?.capturePNG(2560, 1360) ?? '';
     } catch {
       shot = '';
+    } finally {
+      if (cut !== null) view!.setSectionCut!(cut);
     }
   }
   $effect(() => {
