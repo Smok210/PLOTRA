@@ -151,10 +151,13 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     const m = 400;
     return probe({ x: (r.x0 + r.x1) / 2, y: r.y0 - m }) && probe({ x: (r.x0 + r.x1) / 2, y: r.y1 + m }) && probe({ x: r.x0 - m, y: (r.y0 + r.y1) / 2 }) && probe({ x: r.x1 + m, y: (r.y0 + r.y1) / 2 });
   });
-  // Weg C: je Kern die Flurtür seines Treppen-Vorraums; zwei Kerne mit eigenem Treppenraum = Treppenpaar
+  // Weg C: je Kern die Flurtür seines Treppen-Vorraums bzw. am Laubengang (Dok. 81 §18) die Treppenraumtür am offenen Gang; zwei Kerne
+  // mit eigenem Treppenraum = Treppenpaar
   const perCore = cores.map((c) => {
     const parts = c.placement.baustein.hochhaus!;
-    const k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'flur' && !!parts.lobbies[parts.doors[i]?.lobby ?? -1]?.stair && !parts.lobbies[parts.doors[i]?.lobby ?? -1]?.open);
+    const lobOf = (i: number) => parts.lobbies[parts.doors[i]?.lobby ?? -1];
+    let k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'flur' && !!lobOf(i)?.stair && !lobOf(i)?.open);
+    if (k < 0) k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'treppe' && !!lobOf(i)?.open && !lobOf(i)?.recessed);
     return k >= 0 ? mid(c.hochhaus.doors[k]!.seg) : null;
   }).filter((p): p is Vec2 => !!p);
   const stairPair: [Vec2, Vec2] | null = perCore.length === 2 ? [perCore[0]!, perCore[1]!] : null;

@@ -10,7 +10,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
 import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
@@ -196,8 +196,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   ('stair+lift') und K3-T ('stair'), einseitige Wohnungen zur Kernseite zwischen ihnen; Teilung.hochhausRoute 'C'.
  * 22 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §17): Weg C auch in kurzen Abschnitten ab 34 m (beide Kerne nebeneinander, ohne Wohnung
  *   zwischen ihnen); 58–76 m ein Abschnitt mit Weg C und einer bis 27 m mit Weg A.
+ * 23 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §18): Weg C am Laubengang – Familien LGC6_a/LGC7_a (40–44 m), Kern K1-G ('stair+lift')
+ *   und Treppenraum K3-GT ('stair') an der Galerie, Teilung.hochhausRoute 'C'; 70–80 m mit einem Abschnitt Weg A, 80–88 m zwei.
  */
-export const TEILUNG_REVISION = 22;
+export const TEILUNG_REVISION = 23;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -687,8 +689,9 @@ const LG_MIN_BAND = 3.5;
  * Felder in der gemessenen Spanne (laubengang.ts), Rettungsweg ≤ 35 m, Kern nahe der Mitte, am liebsten eine 2-Zi-Wohnung
  * mit dem Kernstück. Breiten nach den Flächenanteilen, auf die Mindestbreiten angehoben (fitWidths).
  */
-function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number): BlockLayout & { score: number } {
-  const xa = st.startFace;
+function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number, xStart?: number, reach?: { start?: number; end?: number }): BlockLayout & { score: number } {
+  // xStart: Anfang der Galerie in der zweiten Hälfte eines Abschnitts mit zwei Kernen (Weg C, layoutGalleryC)
+  const xa = xStart ?? st.startFace;
   // xEnd: Ende der Galerie vor der Eckwohnung der Laubengang-Ecke (sonst das Strip-Ende)
   const xb = xEnd ?? st.len - st.endFace;
   const L = xb - xa;
@@ -741,7 +744,13 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
       }
       const dead = Math.max(cx0 - xa, xb - cx0 - coreW);
       const cc = cx0 + coreW / 2;
-      const score = Math.abs(cc - (xa + xb) / 2) / Math.max(L, 1) + 10 * short + 20 * missing + (dead > deadMax ? 50 + dead - deadMax : 0) + (types[owner] === '1-bed' ? 0 : 0.1);
+      // Weg C (layoutGalleryC): Kernanfang höchstens reach.start vom Anfang bzw. höchstens reach.end vor dem Ende der Galerie (Stich ≤ 15 m)
+      const over = Math.max(0, reach?.start !== undefined ? cx0 - xa - reach.start : 0, reach?.end !== undefined ? xb - cx0 - reach.end : 0);
+      // Weg C: der Kern mit Feuerwehraufzug so weit zur Abschnittsmitte, wie der Stich es zulässt (Lauflinie ≤ 50 m); die Endwohnung am
+      // Giebel greift nicht um den Treppenraum am anderen Ende (ihr Weg zum Feuerwehraufzug würde um das Kernstück länger)
+      const lean = reach?.start !== undefined ? Math.abs(cx0 - xa - reach.start) / Math.max(L, 1) : Math.abs(cc - (xa + xb) / 2) / Math.max(L, 1);
+      const endWrap = reach?.end !== undefined && owner === k - 1 && endGable ? 1 : 0;
+      const score = lean + 10 * short + 20 * missing + (dead > deadMax ? 50 + dead - deadMax : 0) + (over > 0 ? 50 + over : 0) + endWrap + (types[owner] === '1-bed' ? 0 : 0.1);
       if (!best || score < best.score - 1e-9) best = { m, owner, widths, score };
     }
   }
@@ -774,6 +783,34 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
     }
   }
   return { cores, tiles, score: best.score };
+}
+
+/** Dok. 81 §18: Stich auf der Galerie hinter einem Treppenraum höchstens 15 m (Nr. 4.3.3) – Lage der Kerne mit Reserve: Anfang K1-G
+ *  höchstens 11,9 m vom Galerieanfang (gemessener Stich = Kernanfang + 2,95 m), Anfang K3-GT höchstens 14 m vor dem Galerieende (Tür rund
+ *  1,4 m weiter) */
+const LG_C_REACH_START = 11.9;
+const LG_C_REACH_END = 14;
+
+/**
+ * Dok. 81 §18, Weg C am Laubengang: zwei Hälften der Galerie mit je einem Kern – vorn der Kern mit Aufzugsgruppe (K1-G, `w1`, bis
+ * `end1`), hinten der Treppenraum K3-GT (`w2`, bis `end2`). Die Wohnungen werden nach Fläche auf die Hälften verteilt; jede Hälfte
+ * teilt {@link layoutGallery} (Kern nahe ihrer Mitte), so stehen die Treppen bei rund einem Viertel und drei Vierteln der Länge.
+ */
+function layoutGalleryC(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, w1: number, w2: number, gEnd: number, end1: number, end2: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout & { score: number } {
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const k = shares.length;
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  let best: (BlockLayout & { score: number }) | null = null;
+  for (let sp = 1; sp < k; sp++) {
+    const sl = shares.slice(0, sp).reduce((a, b) => a + b, 0);
+    const xm = xa + w1 + ((xb - xa - w1 - w2) * sl) / sum;
+    const left = layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w1, gEnd, end1, depth, startGable, false, xm, undefined, { start: LG_C_REACH_START });
+    const right = layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w2, gEnd, end2, depth, false, endGable, undefined, xm, { end: LG_C_REACH_END });
+    const score = left.score + right.score + Math.abs(sl / sum - 0.5);
+    if (!best || score < best.score - 1e-9) best = { cores: [...left.cores, ...right.cores], tiles: [...left.tiles, ...right.tiles], score };
+  }
+  return best ?? { cores: [], tiles: shares.map(() => []), score: Infinity };
 }
 
 /**
@@ -2501,6 +2538,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Dok. 81 Phase E: im Hochhaus Weg A mit Kern K1-G (Generator 'stairHH-A'): Treppenraum, Vorraum mit zweitem Aufzug und
   // Feuerwehraufzug nebeneinander an der Galerie (offener Gang), breiter und tiefer als der Laubengangkern
   const hhGang = hochhaus && lg && !lgCorner ? hochhausCore('gang', input.floorHeight) : null;
+  // Dok. 81 §18: Weg C am Laubengang (Familie LGC*): K1-G mit Aufzugsgruppe und der Treppenraum K3-GT an der Galerie
+  const lgC = !!hhGang && wegC && isLaubengangCId(input.typologyId);
+  const hhGangT = lgC ? hochhausCore('gangTreppe', input.floorHeight) : null;
   if (straight) {
     // Mittelgang: Teilung steht
   } else if (lg) {
@@ -2509,7 +2549,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const layGallery = (): BlockLayout =>
       lgCorner
         ? layoutGalleryCorner(strips, shares, unitTypes, lgGeo, coreW, !!input.startGable, !!input.endGable, lgCutB)
-        : layoutGallery(s0, shares, unitTypes, y0, y1, lgW, gEnd, lgEnd, w, !!input.startGable, !!input.endGable);
+        : hhGangT
+          ? layoutGalleryC(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable)
+          : layoutGallery(s0, shares, unitTypes, y0, y1, lgW, gEnd, lgEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
     // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
@@ -2572,6 +2614,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const galleryRects: Piece[] = lg ? strips.map((st) => fl({ strip: st, x0: st.startFace, x1: st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
   if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
+    if (lgC && teilung.cores.length === 2) {
+      teilung.hochhausRoute = 'C';
+      markWegCCores(teilung);
+    }
     teilung.galleries = galleryRects.map((g, i) => ({ id: `g${i}`, rect: rectToBuilding(g.strip, g.x0, g.x1, g.y0, g.y1) }));
     // Ampel je Feld nach der Laubengang-Messung: Breite an der Galerie gegen die planbare Spanne der Feldart
     const r2 = (v: number): number => Math.round(v * 100) / 100;

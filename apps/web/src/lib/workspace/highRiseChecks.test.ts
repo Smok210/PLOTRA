@@ -27,7 +27,7 @@ describe('Berichtsblatt Hochhaus: Regeln aus dem Grundriss', () => {
     ];
     const c = highRisePlanSummary([{ ...hh(checks), route: 'C', core: 'K3-F' }] as any)!;
     expect(c.rows.map((r) => r.id)).toEqual(['HH-TR-FENSTER', 'HH-RW-UNABHAENGIG']);
-    expect(c.rows[0]!.label).toBe('Two stairwells, each with a lobby');
+    expect(c.rows[0]!.label).toBe('Two stairwells, with lobby or at the open gallery');
     const b = highRisePlanSummary([hh(checks)] as any)!;
     expect(b.rows.map((r) => r.id)).toEqual([]);
   });

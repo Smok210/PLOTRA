@@ -527,7 +527,7 @@ function smokeDoorPrims(c: Ctx, id: string, horiz: boolean, m: number, a: number
   push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [P(m - 450, (a + b) / 2)], text: 'RS', textHeight: 180, elementId: id });
 }
 
-function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>): void {
+function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>, pair = false): void {
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   const label = (r: Rect, text: string) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((r.x0 + r.x1) / 2), y: Math.round((r.y0 + r.y1) / 2) }], text: `${text}\n${fmtM2(areaMm2(r) / 1e6)}`, textHeight: ROOM_TEXT_HEIGHT, elementId: core.id });
   // Rettungsweg (Sicherheitstreppenraum, Vorräume) farblich abgesetzt (Dok. 81 Phase B)
@@ -633,9 +633,9 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
     push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(free.n).outer, closed: true, elementId: core.id });
     push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [free.t], text: 'WH', textHeight: 150, elementId: core.id });
   }
-  // Weg C (K3-F, K3-T): notwendiger Treppenraum mit Vorraum, kein Sicherheitstreppenraum
+  // Weg C (K3-F, K3-T; am Laubengang K1-G neben K3-GT, Dok. 81 §18): notwendiger Treppenraum, kein Sicherheitstreppenraum
   const variant = core.placement.baustein.hochhaus?.variant;
-  label(core.stairRect, variant === 'K3-F' || variant === 'K3-T' ? 'Treppenraum' : 'Sicherheitstreppenraum');
+  label(core.stairRect, pair || variant === 'K3-F' || variant === 'K3-T' || variant === 'K3-GT' ? 'Treppenraum' : 'Sicherheitstreppenraum');
   hh.lobbies.forEach((l, i) => {
     if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
     label(l, lobMeta[i]?.passage ? 'Flur' : gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
@@ -648,9 +648,9 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   core.shafts.forEach((sh, i) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((sh.x0 + sh.x1) / 2), y: Math.round((sh.y0 + sh.y1) / 2) }], text: SH[hh.shaftUses[i] ?? ''] ?? 'S', textHeight: 180, elementId: core.id }));
 }
 
-function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
+function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean, pair = false): void {
   if (core.hochhaus) {
-    corePrimsHH(c, core, core.hochhaus);
+    corePrimsHH(c, core, core.hochhaus, pair);
     return;
   }
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
@@ -748,7 +748,9 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
   // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil), dort gezeichnet – hier weder Kern noch Podest
   const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
   for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
-  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true);
+  // Weg C: zwei Hochhauskerne mit eigenem Treppenraum im Geschoss (Treppenpaar)
+  const hhPair = floor.cores.filter((x) => !!x.hochhaus).length === 2 && floor.cores.some((x) => ['K3-T', 'K3-GT'].includes(x.placement.baustein.hochhaus?.variant ?? ''));
+  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true, hhPair);
   rauchschutzPrims(c, floor);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)
   for (const sh of o.includeShafts ? floor.shafts : []) {

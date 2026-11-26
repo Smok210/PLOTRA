@@ -158,9 +158,10 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   // (nur mit Teilung der Engine, die den Kern K1-M reserviert: hochhausRoute 'A'; reicht der Stichflur durch den Durchgang nicht,
   // reserviert sie K2-F2 = 'B'; ältere Teilungen ohne Angabe und die freie Suche bleiben bei Weg B)
   const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
-  const formsA = galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t)));
-  // Weg C (Dok. 81 Phase G): die Teilung der Engine reserviert zwei Treppenräume im Mittelgang (hochhausRoute 'C', zwei feste Kerne)
-  const formsC = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'C' && (input.fixedCores?.length ?? 0) === 2;
+  // Weg C (Dok. 81 Phase G, §18): die Teilung der Engine reserviert zwei Treppenräume im Mittelgang bzw. an der Galerie des Laubengangs
+  // (hochhausRoute 'C', zwei feste Kerne) – dann nicht Weg A, auch wenn die Galerie ihn trüge
+  const formsC = (input.anchoredDivision?.access === 'Mittelgang' || (!input.anchoredDivision?.access && galleryTagged)) && input.anchoredDivision?.hochhausRoute === 'C' && (input.fixedCores?.length ?? 0) === 2;
+  const formsA = !formsC && (galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t))));
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA, formsC) : null;
   if (hoch) hoch.storeyHeight = input.building.storeyHeight;
   if (gk === 'Hochhaus') {

@@ -101,7 +101,7 @@ const STAIR_EYE = 200;
  * 'tief' = K2-T1 (gemeinsamer Vorraum, nur Länder mit gemeinsamem Vorraum bis 60 m; `w` einschließlich Flurstreifen O).
  * Türabstand 3,0 m und Feuerwehraufzug-Vorraum wie im Profil SN/BY/MBO (überall gleich).
  */
-export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
+export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'treppe' | 'gangTreppe', floorHeight: number): { w: number; d: number; flur: number; passageOff?: number } {
   const W = CORE_WALL;
   const DIST = 3000;
   /** Türen im Rettungsweg 1,20 m licht (Nr. 4.1.2), Fahrschachttür Feuerwehraufzug 1,10 m, Abstand zur Raumecke 0,15 m */
@@ -120,6 +120,13 @@ export function hochhausCore(kind: 'flach' | 'tief' | 'gang' | 'mittel' | 'trepp
     // Sicherheitstreppenraum (stehend) | Vorraum 2,25 × 1,75 m mit zweitem Aufzug | Feuerwehraufzug; `d` ab Fassade (Wandachse)
     const w = up(W + sw + W + Math.max(2250, small[0]) + W + fire[0] + W);
     const d = up(GALLERY + W + Math.max(sl, fire[1], 1750 + W + small[1]) + W);
+    return { w: w / 1000, d: d / 1000, flur: GALLERY / 1000 };
+  }
+  if (kind === 'gangTreppe') {
+    // Dok. 81 §18: K3-GT, zweiter Treppenraum am Laubengang mit Weg C (Generator hochhausCore.ts k3Gang) – Galerie = offener Gang,
+    // dahinter Treppenraum (stehend, ohne Vorraum) | Schacht der Steigleitung 1,0 m
+    const w = up(W + sw + W + 1000 + W);
+    const d = up(GALLERY + W + sl + W);
     return { w: w / 1000, d: d / 1000, flur: GALLERY / 1000 };
   }
   if (kind === 'mittel') {

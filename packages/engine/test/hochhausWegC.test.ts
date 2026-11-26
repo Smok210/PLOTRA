@@ -76,6 +76,38 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
     expect(blocksOf(57, 16, 9, true).map((bl: any) => bl.teilung.hochhausRoute)).toEqual(['B', 'B']);
   });
 
+  it('Dok. 81 §18: Laubengang ab 40 m mit zwei Treppenräumen an der Galerie (K1-G + K3-GT), Mischung mit Weg A, zwei Abschnitte', () => {
+    const lgBlocks = (len: number, wegC = true): any[] => {
+      const b: any = {
+        id: 'lg', type: 'building',
+        footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: len, y: 0 }], width: 11, alignment: 'center', laubengang: [true] },
+        detailing: { type: 'basic', floors: Array.from({ length: 9 }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
+        transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
+        targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: {},
+      };
+      const r: any = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, ...(wegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as any);
+      expect(r.success).toBe(true);
+      return r.plotraObjects[0].detailing.blocks;
+    };
+    const lg = hochhausCore('gang', 3);
+    const lgT = hochhausCore('gangTreppe', 3);
+    for (const [len, routes] of [[40, ['C']], [44, ['C']], [70, ['C', undefined]], [84, ['C', 'C']]] as const) {
+      const bls = lgBlocks(len);
+      expect(bls.map((bl: any) => bl.teilung?.hochhausRoute), `${len} m`).toEqual(routes);
+      for (const bl of bls.filter((x: any) => x.teilung?.hochhausRoute === 'C')) {
+        expect(bl.teilung.access).toBe('laubengang');
+        expect(bl.teilung.cores.map((c: any) => c.kind).sort()).toEqual(['stair', 'stair+lift']);
+        const w = (c: any) => span(c.rect);
+        expect(w(bl.teilung.cores.find((c: any) => c.kind === 'stair+lift'))).toBeCloseTo(lg.w, 1);
+        expect(w(bl.teilung.cores.find((c: any) => c.kind === 'stair'))).toBeCloseTo(lgT.w, 1);
+        expect(bl.teilung.fields.length).toBeGreaterThanOrEqual(6);
+      }
+    }
+    // 45–69 m: wie bisher Weg A (kein Weg C); ohne Schalter des Landes nie Weg C
+    for (const len of [46, 60]) for (const bl of lgBlocks(len)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+    for (const bl of lgBlocks(44, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+  });
+
   it('ohne Schalter des Landes und über 30 m: kein Weg C', () => {
     for (const bl of blocksOf(48, 16, 9, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
     for (const bl of blocksOf(56, 16, 12, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');

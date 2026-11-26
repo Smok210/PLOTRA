@@ -159,6 +159,8 @@ export interface Family {
    * einseitige Wohnungen; nur wenn der Mittelgang gewählt ist (mittelgangFor)
    */
   mittelgang?: boolean;
+  /** Dok. 81 §18: Laubengang-Abschnitt mit Weg C (zwei Treppenräume, Hochhaus bis 30 m) – nur, wenn die Abschnittsbildung ihn verlangt */
+  hochhausC?: boolean;
   /** Small preference penalty (0 = most common family). */
   prior: number;
 }
@@ -217,6 +219,9 @@ export const FAMILIES: Family[] = [
   { id: 'LG4_a', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_W, L: [22, 34] }], laubengang: true, prior: 0 },
   { id: 'LG5_a', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_W, L: [28, 40] }], laubengang: true, prior: 0 },
   { id: 'LG6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [33, 40] }], laubengang: true, prior: 0.01 },
+  // Dok. 81 §18: Weg C am Laubengang (Hochhaus bis 30 m, Sachsen/Bayern) – zwei Treppenräume an der Galerie, ein Kern mit Aufzügen
+  { id: 'LGC6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [40, 44] }], laubengang: true, hochhausC: true, prior: 0 },
+  { id: 'LGC7_a', spans: 7, units: [S, B1, B2], variantCount: 36, ranges: [{ w: LG_W, L: [42, 44] }], laubengang: true, hochhausC: true, prior: 0 },
   // Laubengang-Eckabschnitt (Regel LG-2, 15.11.2026) unter 11 m Tiefe – nur noch an schiefen und zur Straße drehenden Ecken
   // (rechtwinklige Ecken sind ein Stoß zweier gerader Abschnitte, segmentation.ts): der erste Arm läuft bis an die
   // Außenecke (Eckwohnung mit zwei Straßenfassaden), der zweite stößt an; je Arm eine Galerie an der Hofseite (um die Innenecke)
@@ -407,6 +412,8 @@ export interface BlockContext {
   laubengang?: boolean;
   /** nur die Mittelgang-Familien (true) bzw. keine (sonst) */
   mittelgang?: boolean;
+  /** nur die Familien für Weg C am Laubengang (true) bzw. keine (sonst) */
+  hochhausC?: boolean;
 }
 
 /** Geschätzte Wohnfläche eines Geschosses für eine Familie in einem Abschnitt */
@@ -424,6 +431,8 @@ export function mittelgangFor(width: number, requested?: boolean | null): boolea
 
 /** Laubengang-Familie? */
 export const isLaubengangId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.laubengang;
+/** Dok. 81 §18: Laubengang-Familie für Weg C (zwei Treppenräume) */
+export const isLaubengangCId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.hochhausC;
 
 /**
  * Laubengang für eine Gebäudetiefe: gewählt (`requested` true) bei 9,5–12 m; ohne Wahl (undefined) automatisch bei 9,5 bis
@@ -439,6 +448,7 @@ export function familyFits(f: Family, ctx: BlockContext): boolean {
   if (!!f.corner !== ctx.corner) return false;
   if (!!f.laubengang !== !!ctx.laubengang) return false;
   if (!!f.mittelgang !== !!ctx.mittelgang) return false;
+  if (!!f.hochhausC !== !!ctx.hochhausC) return false;
   const gable = ctx.startGable || ctx.endGable;
   return f.ranges.some((r) => {
     const minL = gable && f.gableMinLength !== undefined ? f.gableMinLength : r.L[0];
@@ -460,7 +470,7 @@ const familyChoiceCache = new Map<string, string>();
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
   if (usesGeneric(ctx.width) && !ctx.laubengang && !ctx.mittelgang) return GENERIC_ID;
-  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${cfg.outerWallThickness}`;
+  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${!!ctx.hochhausC}|${cfg.outerWallThickness}`;
   const hit = familyChoiceCache.get(key);
   if (hit) return hit;
   let best = GENERIC_ID;
@@ -872,7 +882,7 @@ export function sectionVariants(
   const corner = pts.length >= 3;
   const width = opts.width;
   if (length < PLAN.minBlock - 1e-6 && !corner) return [];
-  const ctx: BlockContext = { width, length, startGable: !!opts.startGable, endGable: !!opts.endGable, corner, laubengang: isLaubengangId(block.typologyId) };
+  const ctx: BlockContext = { width, length, startGable: !!opts.startGable, endGable: !!opts.endGable, corner, laubengang: isLaubengangId(block.typologyId), ...(isLaubengangCId(block.typologyId) ? { hochhausC: true } : {}) };
   const maxFit = opts.maxFit ?? 0.6;
   const out: SectionVariant[] = [];
   const seen = new Set<string>();

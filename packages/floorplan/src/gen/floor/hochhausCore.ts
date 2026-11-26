@@ -416,6 +416,36 @@ export function k3Treppe(st: HochhausStair, law: HochhausLaw, flurDepth: Mm): Ho
 }
 
 /**
+ * Dok. 81 §18, Weg C am Laubengang: der zweite Treppenraum ohne Aufzüge an der Galerie (offener Gang, y 0 … gw). Dahinter von links:
+ * notwendiger Treppenraum (stehend, Tür und Fenster zum offenen Gang – im Freien, daher ohne Vorraum, Nr. 4.2.9 gilt für Treppenräume
+ * ohne Fenster), daneben der Schacht der nassen Steigleitung (Wandhydrant am Treppenraum, Nr. 6.3.2.1). Der Kern mit Aufzugsgruppe ist
+ * K1-G (Feuerwehraufzug am offenen Gang). Engine-Gegenstück: coreDepth.ts hochhausCore('gangTreppe').
+ */
+export function k3Gang(st: HochhausStair, gw: Mm): HochhausCoreGeometry {
+  const W = st.wall;
+  const { len: sl, wid: sw } = hochhausStairRoom(st);
+  const D = HH_CORE.door;
+  const ins = HH_CORE.doorInset;
+  const y0 = gw + W;
+  const xs0 = W;
+  const xs1 = xs0 + sw;
+  const xh0 = xs1 + W;
+  const xh1 = xh0 + HH_CORE.shaftMin;
+  const w = up(xh1 + W);
+  const d = up(y0 + sl + W);
+  const lobbies: HochhausCoreLobby[] = [{ rect: rect(0, 0, w, gw), stair: true, fireLift: false, open: true }];
+  const doors: HochhausCoreDoor[] = [{ id: 'T', kind: 'treppe', seg: hseg(gw, xs1 - ins - D.treppe, xs1 - ins), lobby: 0 }];
+  return {
+    w,
+    d,
+    stair: rect(xs0, y0, xs1, y0 + sl),
+    landing: rect(0, 0, w, gw),
+    shafts: [rect(xh0, y0, xh1, d - W)],
+    parts: { variant: 'K3-GT', lobbies, technik: [], doors, shaftUses: ['steigleitung'] },
+  };
+}
+
+/**
  * Weg C (Dok. 81 Phase G): Rauchschutztür im Flur zwischen zwei Hochhauskernen mit eigenem Treppenraum – in der Mitte zwischen den
  * Kernen (Zeichnung drawModel.ts rauchschutzPrims). Lage längs des Flurs (mm) oder null.
  */
@@ -464,7 +494,7 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
   out.push({
     rule: 'HH-VORRAUM',
     ok: stairLobby >= 0,
-    message_de: gang ? 'Sicherheitstreppenraum am offenen Gang (Nr. 4.2.7), ohne Vorraum und Druckbelüftung.' : stairLobby >= 0 ? (hh.variant === 'K3-F' || hh.variant === 'K3-T' ? 'Vorraum vor dem notwendigen Treppenraum ohne Fenster vorhanden (Nr. 4.2.9).' : 'Vorraum vor dem Sicherheitstreppenraum vorhanden.') : 'Kein Vorraum vor dem Treppenraum.',
+    message_de: gang ? (hh.variant === 'K3-GT' ? 'Treppenraum mit Tür und Fenster zum offenen Gang (im Freien), ohne Vorraum (Nr. 4.2.9).' : 'Sicherheitstreppenraum am offenen Gang (Nr. 4.2.7), ohne Vorraum und Druckbelüftung.') : stairLobby >= 0 ? (hh.variant === 'K3-F' || hh.variant === 'K3-T' ? 'Vorraum vor dem notwendigen Treppenraum ohne Fenster vorhanden (Nr. 4.2.9).' : 'Vorraum vor dem Sicherheitstreppenraum vorhanden.') : 'Kein Vorraum vor dem Treppenraum.',
   });
   // Öffnungen des Treppenraums nur zum Vorraum bzw. offenen Gang: jede Treppenraumtür liegt an einem solchen
   const tDoors = hh.doors.filter((d) => d.kind === 'treppe');
@@ -487,9 +517,9 @@ export function checkHochhausCore(cb: CoreBaustein, P: ProfileView): HochhausCor
     out.push({ rule: 'HH-OFFENER-GANG-BREITE', ok: width <= HH_CORE.gangMaxWidth + 1, message_de: `Offener Gang ${fmM(width)} m breit (höchstens ${fmM(HH_CORE.gangMaxWidth)} m).` });
   }
   // Weg C, K3-T: der zweite Treppenraum hat keine Aufzüge – Feuerwehraufzug und zweiter Aufzug liegen am Kern K3-F (dort geprüft)
-  if (hh.variant === 'K3-T') {
+  if (hh.variant === 'K3-T' || hh.variant === 'K3-GT') {
     const wOk = cb.flightWidth >= mm(law.escapeRouteWidth);
-    out.push({ rule: 'HH-AUFZUG-TR', ok: true, message_de: 'Treppenraum ohne Aufzüge; Feuerwehraufzug und zweiter Aufzug am anderen Treppenraum (K3-F).' });
+    out.push({ rule: 'HH-AUFZUG-TR', ok: true, message_de: `Treppenraum ohne Aufzüge; Feuerwehraufzug und zweiter Aufzug am anderen Treppenraum (${hh.variant === 'K3-GT' ? 'K1-G' : 'K3-F'}).` });
     out.push({ rule: 'HH-RW-BREITE', ok: wOk, message_de: `Laufbreite ${fmM(cb.flightWidth)} m (mindestens ${fmM(mm(law.escapeRouteWidth))} m).` });
     return out;
   }

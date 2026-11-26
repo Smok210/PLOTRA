@@ -56,7 +56,7 @@ import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { GENERIC_ID, chooseFamily, emptyCounter, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+import { GENERIC_ID, chooseFamily, emptyCounter, isLaubengangCId, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
 import { parkingDemand } from './parkingDemand.js';
 import { parkingRuleById } from './parkingRules.js';
 import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
@@ -2229,9 +2229,55 @@ function resegment(
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   // Knotenmodul (Dok. 70): Kerntiefe des Eckkerns im Keil nach Geschosszahl (Krankentragen-Aufzug), Standard-Geschosshöhen
   const knotCoreD = keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3);
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
+  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
   if (!segs) return null;
+  // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
+  if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {
+    const c = segmentLaubengangC(ring, wOf(0), global.blockPlanConfig, gables, !!segs[0]!.courtGallery);
+    if (c) segs = c;
+  }
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+}
+
+/**
+ * Dok. 81 §18: Laubengang-Abschnitte mit Weg C (zwei Treppenräume an der Galerie, ein Kern mit Aufzügen): 40–44 m. Beide Treppen
+ * stehen höchstens rund 13 m vom Galerieende (Stich ≤ 15 m); der Feuerwehraufzug am Kern K1-G erreicht dann die fernste Wohnung am
+ * anderen Ende nur bis rund 44 m Abschnittslänge in 50 m Lauflinie (Messung 26.11.2026, 11 m tief: 44 m 49 m, 48 m Stich 15,75 m,
+ * 52 m 54,6 m; 46 m ohne Grundriss; 10,5 m tief ohne Grundriss).
+ */
+export const LG_BLOCK_HH_C = { min: 40, max: 44 } as const;
+/** Laubengang-Abschnitt mit Weg A neben einem mit Weg C (ein Kern K1-G; Messung 26.11.2026: 24 m ohne Teilung, 30 m planbar) */
+export const LG_HH_A = { min: 30, max: 36 } as const;
+
+/**
+ * Dok. 81 §18 (Nutzer 26.11.2026: „automatisch ab 40 m“): gerader Laubengang – ein Abschnitt mit Weg C (40–44 m), zwei gleiche
+ * (80–88 m), dazwischen (70–80 m) ein Abschnitt mit Weg C am Anfang und einer mit Weg A (30–36 m) am Ende. null: wie bisher (Weg A).
+ */
+function segmentLaubengangC(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, courtGallery: boolean): SegBlock[] | null {
+  const [a, b] = pts;
+  const L = dist(a, b);
+  let lengths: number[] | null = null;
+  if (L >= LG_BLOCK_HH_C.min - 1e-6 && L <= LG_BLOCK_HH_C.max + 1e-6) lengths = [L];
+  else if (L >= 2 * LG_BLOCK_HH_C.min - 1e-6 && L <= 2 * LG_BLOCK_HH_C.max + 1e-6) lengths = [L / 2, L / 2];
+  else if (L > LG_BLOCK_HH_C.max && L < 2 * LG_BLOCK_HH_C.min) {
+    const h = Math.max(LG_HH_A.min, L - LG_BLOCK_HH_C.max);
+    if (h <= LG_HH_A.max + 1e-6 && L - h >= LG_BLOCK_HH_C.min - 1e-6) lengths = [L - h, h];
+  }
+  if (!lengths) return null;
+  const out: SegBlock[] = [];
+  let s0 = 0;
+  for (let i = 0; i < lengths.length; i++) {
+    const len = lengths[i]!;
+    const p0 = add(a, mul(sub(b, a), s0 / L));
+    const p1 = i === lengths.length - 1 ? b : add(a, mul(sub(b, a), (s0 + len) / L));
+    s0 += len;
+    const wegC = len >= LG_BLOCK_HH_C.min - 1e-6;
+    const ctx = { width, length: len, startGable: i === 0 && gables.start, endGable: i === lengths.length - 1 && gables.end, corner: false, laubengang: true, ...(wegC ? { hochhausC: true } : {}) };
+    const typologyId = chooseFamily(ctx, cfg);
+    if (!isLaubengangId(typologyId) || isLaubengangCId(typologyId) !== wegC) return null;
+    out.push({ centerline: [p0, p1], widths: [width], corner: false, laubengang: true, ...(courtGallery ? { courtGallery: true } : {}), startGable: ctx.startGable, endGable: ctx.endGable, typologyId, length: len });
+  }
+  return out;
 }
 
 /** Mittelgang-Abschnitte (Dok. 63): bevorzugt 25 m, 23–28 m – ein Kern je Abschnitt (Giebelspänner) */

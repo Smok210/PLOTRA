@@ -39,6 +39,27 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
     }, 900_000);
   }
 
+  for (const [len, state, routes] of [[44, 'SN', ['C']], [42, 'BY', ['C']], [70, 'SN', ['C', 'A']]] as const) {
+    it(`Dok. 81 §18: Laubengang ${len} × 11 m ${state} – Weg C mit K1-G und Treppenraum K3-GT an der Galerie`, () => {
+      const secs = planHH(len, 11, 9, state, true, true);
+      expect(secs.map(({ r }) => r.precheck.hochhaus?.route)).toEqual(routes);
+      for (const { k, v, r, tried } of secs) {
+        expect(r.precheck.hochhaus?.built).toBe(true);
+        expect(v, `Abschnitt ${k + 1}: ${tried.join(' | ')}`).not.toBeNull();
+        renderHH(`LGC-${len}x11-9G-${state}-A${k + 1}`, v);
+        expect(v.report.hard.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
+        if (r.precheck.hochhaus?.route !== 'C') continue;
+        expect(v.floor.cores.map((c: any) => c.placement.baustein.kind).sort()).toEqual(['stairHH-A', 'stairHH-CG']);
+        const f = all(v);
+        const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO'];
+        const bad = f.filter((x: any) => ids.includes(x.ruleId) && x.status !== 'pass');
+        expect(bad.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
+        for (const id of ids) expect(f.some((x: any) => x.ruleId === id), id).toBe(true);
+        expect(f.find((x: any) => x.ruleId === 'HH-TR-FENSTER').message_de).toMatch(/am offenen Gang/);
+      }
+    }, 900_000);
+  }
+
   it('Dok. 81 §17: 64 × 16 m SN – ein Abschnitt mit Weg C, einer mit Weg A, beide ohne Sprinkler', () => {
     const secs = planHH(64, 16, 9, 'SN', false, true);
     expect(secs.map(({ r }) => r.precheck.hochhaus?.route)).toEqual(['C', 'A']);

@@ -317,7 +317,9 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
       for (const kind of kinds) {
         const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
         // Dok. 81 Phase G, Weg C: zwei feste Kerne – der Kern 'stair' der Teilung ist der Treppenraum ohne Aufzüge (K3-T), der andere K3-F
-        const cbT = kind === 'stairHH-C' ? buildCoreBaustein('stairHH-CT', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired) : null;
+        // Dok. 81 §18: am Laubengang ist der Kern mit Aufzugsgruppe K1-G, der Kern 'stair' der Treppenraum an der Galerie (K3-GT)
+        const cbT = kind === 'stairHH-C' ? buildCoreBaustein('stairHH-CT', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired)
+          : kind === 'stairHH-A' && pre.hochhaus?.route === 'C' ? buildCoreBaustein('stairHH-CG', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired) : null;
         const fixedKinds = fixedHere.map((c) => ({ u0: rectInArm(f, c.rect).u0, kind: c.kind })).sort((x, y) => x.u0 - y.u0).map((x) => x.kind);
         const cbAt = (i: number): CoreBaustein => (cbT && fixedKinds[i] === 'stair' ? cbT : cb);
         // Dok. 78 G3: der Flurstreifen des Hochhauskerns (Podest) ist der Mittelgang – im Nordband steht nur der Kern ohne Flur
@@ -666,6 +668,19 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
           const cc = (o.corridor[0][0] + o.corridor[0][1]) / 2;
           const pu = (tr: Transform2) => { const q = rectInArm(f, applyD4Rect(tr, passR)); return Math.abs((q.u0 + q.u1) / 2 - cc); };
           if (pu(tm) < pu(t) - 1) t = tm;
+        }
+      }
+      // Dok. 81 §18: Weg C am Laubengang – beide Treppenräume mit der Treppe zum nahen Galerieende (Stich dahinter ≤ 15 m); K1-G hat
+      // damit den Feuerwehraufzug zur Abschnittsmitte (Lauflinie ≤ 50 m)
+      if (o.gallery && o.cores.length === 2 && (cb.kind === 'stairHH-A' || cb.kind === 'stairHH-CG')) {
+        const side = boxSideOf(f, c.side);
+        const k = ([4, 5, 6, 7] as const).find((x) => applyD4Side(x, 'S') === side);
+        if (k !== undefined) {
+          const r0 = applyD4Rect({ d4: k, tx: 0, ty: 0 }, rect(0, 0, cb.w, cb.d));
+          const tm: Transform2 = { d4: k, tx: target.x0 - r0.x0, ty: target.y0 - r0.y0 };
+          const cu = (f.u0 + f.u1) / 2;
+          const su = (tr: Transform2) => { const q = rectInArm(f, applyD4Rect(tr, cb.stair)); return Math.abs((q.u0 + q.u1) / 2 - cu); };
+          if (su(tm) > su(t) + 1) t = tm;
         }
       }
       const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));

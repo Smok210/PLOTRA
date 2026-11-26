@@ -117,6 +117,11 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
     const cs = hhCores(ri);
     if (!cs.length) return null;
     if (pairOf(ri)) {
+      // Dok. 81 §18: am Laubengang liegen beide Treppenräume am offenen Gang (Tür und Fenster ins Freie) – kein Vorraum nötig
+      if (gangOf(ri)) {
+        const ok = cs.length === 2 && cs.every((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.stair && l.open));
+        return [{ status: ok ? 'pass' : 'fail', message_de: ok ? 'Zwei notwendige Treppenräume am offenen Gang (Laubengang), Tür und Fenster ins Freie – kein Vorraum nötig (Nr. 4.2.3 Satz 2, 4.2.9).' : 'Ein Treppenraum liegt nicht am offenen Gang und hat keinen Vorraum (Nr. 4.2.9).' }];
+      }
       const ok = cs.length === 2 && cs.every((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.stair && !l.open));
       return [{ status: ok ? 'pass' : 'fail', message_de: ok ? 'Zwei notwendige Treppenräume ohne Fenster, jeder mit Vorraum (Nr. 4.2.3 Satz 2, 4.2.9).' : 'Treppenraum ohne Fenster ohne Vorraum (Nr. 4.2.9).' }];
     }
@@ -262,9 +267,10 @@ function hhCores(ri: RuleInput) {
 function shaftCheck(ri: RuleInput, use: 'elektro' | 'sprinkler'): RuleOutcome[] | null {
   const cs = hhCores(ri);
   if (!cs.length) return null;
-  // Weg C: der Elektroschacht liegt im Kern mit Aufzugsgruppe (K3-F); der zweite Treppenraum (K3-T) hat nur die Steigleitung
+  // Weg C: der Elektroschacht liegt im Kern mit Aufzugsgruppe (K3-F, am Laubengang K1-G); der zweite Treppenraum (K3-T, K3-GT) hat nur
+  // die Steigleitung
   const pair = use === 'elektro' && pairOf(ri);
-  return cs.filter((c) => !pair || c.placement.baustein.hochhaus?.variant !== 'K3-T').map((c) => {
+  return cs.filter((c) => !pair || (c.placement.baustein.hochhaus?.variant !== 'K3-T' && c.placement.baustein.hochhaus?.variant !== 'K3-GT')).map((c) => {
     const uses = c.placement.baustein.hochhaus?.shaftUses ?? [];
     const n = uses.filter((u) => u === use).length;
     const need = use === 'sprinkler' ? 2 : 1;

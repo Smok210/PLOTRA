@@ -109,7 +109,7 @@ const KEY: { id: string; label: string; ref: string; max?: boolean; routes?: str
   { id: 'HH-STR-LAGE', label: 'Safety stairwell at the open gallery', ref: '4.2.1, 4.2.7' },
   { id: 'HH-VORRAUM', label: 'Lobby in front of the safety stairwell', ref: '4.2.8' },
   // Weg C (Dok. 81 Phase G): Treppenpaar am Mittelgang
-  { id: 'HH-TR-FENSTER', label: 'Two stairwells, each with a lobby', ref: '4.2.3, 4.2.9', routes: ['C'] },
+  { id: 'HH-TR-FENSTER', label: 'Two stairwells, with lobby or at the open gallery', ref: '4.2.3, 4.2.9', routes: ['C'] },
   { id: 'HH-RW-UNABHAENGIG', label: 'Two stairwells in opposite directions', ref: '4.1.1, 4.3.3', routes: ['C'] },
   { id: 'HH-W-C-NORD', label: 'North-facing apartments between the stairwells', ref: 'D-04', max: true, routes: ['C'] },
   { id: 'HH-TUERABSTAND', label: 'Door distance in the lobby', ref: '4.2.8' },

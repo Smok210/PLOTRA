@@ -524,7 +524,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const length = polylineLength(centerline);
         const joint =
           bs.allowFamilyChange && !bs.corner
-            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang, mittelgang: !!fam.mittelgang }, spec.cfg, floors - 1, counter, shares)
+            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang, mittelgang: !!fam.mittelgang, ...(fam.hochhausC ? { hochhausC: true } : {}) }, spec.cfg, floors - 1, counter, shares)
             : null;
         const v =
           joint ??
@@ -550,7 +550,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         // (Laubengang-Ecke: nur die Laubengang-Eckfamilien)
         const lgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: !!bs.corner, laubengang: true };
         const otherLg = fam.laubengang
-          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && f.id !== v.typologyId)
+          // Weg C am Laubengang (Dok. 81 §18): nur die Familien mit zwei Treppenräumen untereinander, sonst nur die übrigen
+          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && f.id !== v.typologyId)
               // gemessene Abschnittslänge zuerst, die übrigen erst danach
               .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
           : [];
@@ -839,7 +840,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       // laubengangCornerParts) in Sekunden mit dem Mix der Teilung – die freie Suche über Eck brauchte 96–111 s und lieferte fast nur
       // 1-Zi-Wohnungen (Prüfung 15.11.2026). Eine Ersatzteilung gibt es nur mit lauter planbaren Feldern, sie kommt vor der freien Suche.
       const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
-      if (red && !plan.teilung.alt) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
+      // Weg C (Dok. 81 §18): die Teilung reserviert die beiden Treppenräume – sie bleibt vorn, die freie Suche plante nur Weg A
+      if (red && !plan.teilung.alt && plan.teilung.hochhausRoute !== 'C') plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
       else {
         let last = plan.teilung;
         while (last.alt) last = last.alt;

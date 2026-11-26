@@ -1292,7 +1292,7 @@ export interface PrecheckResult {
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
 /** 'stairHH-flach' / 'stairHH-tief' (Dok. 78 G2, Dok. 79 K2-F2 / K2-T1): Hochhauskerne für Weg B – innenliegender
  *  Sicherheitstreppenraum, Vorraum, Feuerwehraufzug und zweiter Aufzug, Schächte; Teile in CoreBaustein.hochhaus. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM' | 'stairHH-C' | 'stairHH-CT';
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM' | 'stairHH-C' | 'stairHH-CT' | 'stairHH-CG';
 
 /** Tür im Hochhauskern (Achse der Wand, Kernrahmen). 'flur' führt auf den notwendigen Flur (= Podest des Bausteins). */
 export interface HochhausCoreDoor {
@@ -1323,7 +1323,7 @@ export interface HochhausCoreLobby {
 export interface HochhausCoreParts {
   /** K3-F / K3-T: Treppenpaar des Wegs C (Dok. 78 § 4.4) – K3-F mit Aufzugsgruppe (wie K2-F2 ohne Druckbelüftung und Sprinkler),
    *  K3-T nur Treppenraum mit Vorraum */
-  variant: 'K2-F2' | 'K2-T1' | 'K1-G' | 'K1-M' | 'K3-F' | 'K3-T';
+  variant: 'K2-F2' | 'K2-T1' | 'K1-G' | 'K1-M' | 'K3-F' | 'K3-T' | 'K3-GT';
   lobbies: HochhausCoreLobby[];
   /** zweiter Aufzug; fehlt bei K3-T */
   lift2?: Rect;
