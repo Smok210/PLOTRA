@@ -502,25 +502,62 @@ function solveSanitary(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shaft
   return solveSanitaryAt(rc, sets, shafts).pick;
 }
 
+/**
+ * Langes, schmales Bad (Nutzer 26.11.2026): alle Sanitärobjekte an einer Längswand (weniger Vorwand- und Schachtfläche), von der
+ * Tür aus Waschtisch, WC, Dusche bzw. Wanne; Dusche/Wanne darf am Ende quer stehen. null: kein schmales Bad bzw. keine Tür bekannt.
+ */
+const NARROW_BATH_RATIO = 1.6;
+const NARROW_BATH_MAX = 2300;
+function narrowBath(rc: RoomCtx): { long: 'x' | 'y'; door: Vec2 } | null {
+  if (rc.room.type !== 'BAD' || !rc.swings.length) return null;
+  const pts = rc.room.polygonNet.outer;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys);
+  const long = W >= H ? 'x' : 'y';
+  const lo = Math.max(W, H), sh = Math.min(W, H);
+  if (sh > NARROW_BATH_MAX || lo < NARROW_BATH_RATIO * sh) return null;
+  const ring = rc.swings[0] as Vec2[];
+  return { long, door: { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length } };
+}
+
 /** erste lösbare Ausstattung (Index in `sets`, sets.length = keine) */
 function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number } {
+  const nb = narrowBath(rc);
   for (const [index, set] of sets.entries()) {
     const cands = set.map((fx) => fixtureCandidates(rc, fx, shafts));
     if (cands.some((cs) => cs.length === 0)) continue;
-    const pick: FixPos[] = [];
-    let nodes = 0;
-    const rec = (i: number): boolean => {
-      if (i === cands.length) return true;
-      for (const c of cands[i] as FixPos[]) {
-        if (++nodes > 20000) return false;
-        if (!pick.every((p) => compatible(p, c))) continue;
-        pick.push(c);
-        if (rec(i + 1)) return true;
-        pick.pop();
-      }
-      return false;
+    const solve = (cs: readonly FixPos[][], ok: (pick: readonly FixPos[]) => boolean): FixPos[] | null => {
+      const pick: FixPos[] = [];
+      let nodes = 0;
+      const rec = (i: number): boolean => {
+        if (i === cs.length) return ok(pick);
+        for (const c of cs[i] as FixPos[]) {
+          if (++nodes > 20000) return false;
+          if (!pick.every((p) => compatible(p, c))) continue;
+          pick.push(c);
+          if (rec(i + 1)) return true;
+          pick.pop();
+        }
+        return false;
+      };
+      return rec(0) ? pick : null;
     };
-    if (rec(0)) return { pick, index };
+    if (nb) {
+      const along = (r: Rect) => (nb.long === 'x' ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2);
+      const dDoor = (r: Rect) => Math.abs(along(r) - (nb.long === 'x' ? nb.door.x : nb.door.y));
+      const longSides: Side[] = nb.long === 'x' ? ['S', 'N'] : ['W', 'E'];
+      const rankOf = (k: Fixture['key']) => (k === 'basin' || k === 'handbasin' ? 0 : k === 'wc' ? 1 : 2);
+      for (const side of longSides) {
+        const cs = cands.map((list) => list.filter((p) => p.side === side || ((p.fx.key === 'shower' || p.fx.key === 'tub') && !longSides.includes(p.side))));
+        if (cs.some((l) => !l.length)) continue;
+        // Reihenfolge von der Tür aus: Waschtisch, WC, Dusche/Wanne
+        const ordered = (pick: readonly FixPos[]) => [...pick].sort((a, b) => rankOf(a.fx.key) - rankOf(b.fx.key)).every((p, i, arr) => i === 0 || dDoor(arr[i - 1]!.body) < dDoor(p.body));
+        const pick = solve(cs, ordered);
+        if (pick) return { pick, index };
+      }
+    }
+    const pick = solve(cands, () => true);
+    if (pick) return { pick, index };
   }
   return { pick: [], index: sets.length };
 }
@@ -752,9 +789,11 @@ function furnishSofaFallback(c: Ctx, rc: RoomCtx): void {
 
 /**
  * Bed without a passing probe: head against a wall, 0,70 m free at the foot and at the free long side(s) (a single
- * bed may stand with one long side at a wall), not under a window, out of door swings.
+ * bed may stand with one long side at a wall), not under a window, out of door swings. Nutzer 26.11.2026: das Kopfende
+ * nie an der Fassade mit Fenster – das Bett steht wenn möglich parallel zur Fassade an einer Innenwand; Einzelbetten
+ * (Kinderzimmer) dürfen in der Ecke stehen. false: keine Lage gefunden.
  */
-function furnishBedFallback(c: Ctx, rc: RoomCtx): void {
+function furnishBedFallback(c: Ctx, rc: RoomCtx): boolean {
   const dbl = rc.room.type === 'SCHLAFEN';
   const bw = M(dbl ? STELLMASSE.bett.doppel : STELLMASSE.bett.einzel);
   const bl = BED_LEN;
@@ -775,16 +814,19 @@ function furnishBedFallback(c: Ctx, rc: RoomCtx): void {
         if (!zoneOk(rc, zone)) continue;
         if (!dbl && !atStart && !atEnd && !zoneOk(rc, fr(f, -BED_FREE_SIDE, 0, bw, bl + BED_FREE_SIDE))) continue;
         const underWindow = rc.windowZones.some((w) => overlaps(w, fr(f, 0, 0, bw, 300)));
-        const score = (underWindow ? 1000 : 0) + (dbl ? Math.abs(t + bw / 2 - L / 2) * 0.01 : t === 0 || t + bw === L ? 0 : 100);
+        // Kopfwand ist eine Fassade (irgendwo darauf ein Fenster): das Bett stünde quer zur Fassade
+        const facadeHead = rc.windowZones.some((w) => overlaps(w, onWall(n, side, 0, L, 300, 0).body));
+        const score = (underWindow ? 1000 : 0) + (facadeHead ? 500 : 0) + (dbl ? Math.abs(t + bw / 2 - L / 2) * 0.01 : t === 0 || t + bw === L ? 0 : 100);
         if (!best || score < best.score) best = { f, score };
       }
     }
   }
-  if (!best) return;
+  if (!best) return false;
   drawBed(c, best.f, `${rc.room.id}:bed`);
   obj(c, `${rc.room.id}:bed`, `${rc.room.id}:bed`, dbl ? 'bett-doppel' : 'bett-einzel', rc.room.id, best.f.r, best.f.side);
   rc.solids.push(best.f.r);
   rc.doorZones.push(fr(best.f, -BED_FREE_SIDE, 0, best.f.len + BED_FREE_SIDE, best.f.depth + BED_FREE_SIDE));
+  return true;
 }
 
 function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
@@ -812,6 +854,8 @@ function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
   }
   const body = fr(f0, u0, 0, u0 + bw, Math.min(len, BED_LEN));
   const f = frameOf(body, head);
+  // Kopfende am Fenster (Probe quer zur Fassade): lieber eine Lage an einer Innenwand (Nutzer 26.11.2026)
+  if (rc.windowZones.some((w) => overlaps(w, fr(f, 0, 0, f.len, 300))) && furnishBedFallback(c, rc)) return;
   drawBed(c, f, `${rc.room.id}:bed`);
   obj(c, `${rc.room.id}:bed`, `${rc.room.id}:bed`, dbl ? 'bett-doppel' : 'bett-einzel', rc.room.id, f.r, f.side);
   rc.solids.push(body);
