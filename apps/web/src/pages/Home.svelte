@@ -569,7 +569,9 @@
   .latest-figures dt { font-size: 11px; color: var(--ink-60); }
   .latest-copy :global(.btn) { margin-top: auto; }
   .latest-thumb { position: relative; display: block; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
-  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .latest-thumb { background: var(--white); }
+  /* Isometrie läuft zu den Rändern ins Weiß der Karte aus (Nutzer 26.11.: sonst wirkte die Kartenfläche rechts offen) */
+  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); }
   .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
   .latest-caption { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; justify-content: flex-end; align-items: center; font-size: 10px; color: var(--ink-60); }
   @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
