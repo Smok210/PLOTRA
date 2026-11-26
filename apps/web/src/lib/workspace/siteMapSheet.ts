@@ -435,11 +435,13 @@ export function buildSheetSvg(o: SheetInput): string {
 
   /* ---- rechte Spalte ---- */
   let y = S.y + 3.6;
-  for (const line of wrap(o.caption, S.w, 3.6, 5)) {
-    out.push(text(S.x, y, line, 3.6, { fill: P.ink2 }));
-    y += 4.8;
+  if (o.caption) {
+    for (const line of wrap(o.caption, S.w, 3.6, 5)) {
+      out.push(text(S.x, y, line, 3.6, { fill: P.ink2 }));
+      y += 4.8;
+    }
+    y += 4;
   }
-  y += 4;
   if (o.legend.length) {
     out.push(text(S.x, y, o.texts.legend, 3.9, { weight: 600 }));
     y += 3;
@@ -477,7 +479,7 @@ export function buildSheetSvg(o: SheetInput): string {
 
   let sy = srcTop;
   if (srcLines.length) {
-    out.push(text(S.x, sy, o.texts.sources, 3.3, { weight: 600 }));
+    if (o.texts.sources) out.push(text(S.x, sy, o.texts.sources, 3.3, { weight: 600 }));
     for (const line of srcLines) {
       sy += 3.9;
       out.push(text(S.x, sy, line, 2.9, { fill: P.ink2 }));

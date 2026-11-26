@@ -47,8 +47,8 @@
   import { buildViewSheet, renderPlan, sheetSources, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketAreaText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
-  import { annexSources, checklistCounts, keyStatements, licenceCredits, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
+  import { annexSources, checklistCounts, keyStatements, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
   import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
   import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
   import { openSpaceArea } from '@plotra/engine/siteFigures';
@@ -450,18 +450,6 @@
     }, 0);
     return () => clearTimeout(timer);
   });
-  // Fußzeilen: Pflichtangaben der Lizenzen der Daten, die das Blatt zeigt (vollständige Liste im Anhang)
-  const mkSources = (pick: (id: string) => boolean) => (suitData?.market?.sources ?? []).filter((s) => pick(s.id));
-  const suitCredits1 = $derived(licenceCredits(suitCrits.map((c) => c.source)));
-  const suitCredits2 = $derived(licenceCredits(suitTop.flatMap((x) => x.crits.map((c) => c.source)), [], { osm: !!suitReach }));
-  const suitCredits3 = $derived(
-    licenceCredits(
-      // Risikoliste und der Satz zum Planungsrecht (Grundlage, Geschossfläche)
-      suit ? suit.subAreas.flatMap((a) => a.criteria.filter((c) => a.id === 'risks' || c.id === 'planning_basis' || c.id === 'floor_area').map((c) => c.source)) : [],
-      mkSources((id) => (/zensus/i.test(id) && !!(suitRent || suitVacancy)) || (id === 'inkar' && !!suitOffer) || (/vg250/i.test(id) && !!suitRent?.bars.some((b) => b.level === 'area' && b.label !== t('Surroundings (10 km)'))))
-    )
-  );
-  const suitCreditsAnnex = $derived(licenceCredits(suitCrits.map((c) => c.source), suitData?.market?.sources ?? [], { osm: !!suitReach }));
   const suitMapSources = $derived(suitReach && siteMap.map ? sheetSources(siteMap.map, 'reach', []) : []);
   // Anhang
   /** Kriterientabelle in zwei Spalten: Lage + Umwelt | Risiken + Planungsrecht */
@@ -502,18 +490,8 @@
       'suit-annex-sources': t('Sources and licences')
     }[k];
   }
-  function suitCreditsOf(k: SuitKey): string[] {
-    if (k === 'suitability') return suitCredits1;
-    if (k === 'suit-location') return suitCredits2;
-    if (k === 'suit-risks') return suitCredits3;
-    return suitCreditsAnnex;
-  }
   // Dichte und Freiraum (Vorlage Städtebau, Dok. 61 §5.4): Kennwerte wie die Projektübersicht, Umfeld aus der Eignung (alle Profile)
   const densNoise = $derived(suitabilityValue(suitData?.profiles, 'noise_lden'));
-  // Pflichtangaben für das Blatt: Grünanteil und ÖPNV-Takt kommen aus OSM bzw. Fahrplandaten (ODbL, CC BY 4.0)
-  const densCredits = $derived(
-    licenceCredits(['green_share', 'transit_frequency', 'noise_lden'].map((id) => suitabilityValue(suitData?.profiles, id)?.source))
-  );
   const dens = $derived(
     densityFigures({
       siteArea: A.siteArea,
@@ -874,7 +852,7 @@
   <footer class="p-foot">
     <span class="p-brand">PLOTRA</span>
     <span class="p-tpl">{tpl.name()}</span>
-    <span class="p-note">{report.approximate ? t('Figures partly estimated from the massing; not a substitute for a survey.') : t('Figures calculated from the scenario geometry.')}{#if key === 'density' && densCredits.length} · {t('Data')}: {densCredits.join(' · ')}{/if}</span>
+    <span class="p-note"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
@@ -941,13 +919,10 @@
   </div>
 {/snippet}
 {#snippet suitFoot(key: SuitKey)}
-  {@const credits = suitCreditsOf(key)}
   <footer class="p-foot s-foot">
     <span class="p-brand">PLOTRA</span>
     <span class="p-tpl">{tpl.name()}</span>
-    <span class="p-note s-credits">
-      {#if credits.length}{t('Data')}: {credits.join(' · ')}{/if}{#if suitability.annex && !key.startsWith('suit-annex')}{credits.length ? ' · ' : ''}{t('all sources in the annex')}{/if}
-    </span>
+    <span class="p-note s-credits"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
@@ -1235,11 +1210,6 @@
                         </tfoot>
                       </table>
                     </section>
-                    {#if fpDetailed.length}
-                      <p class="hint small">{t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}</p>
-                    {:else}
-                      <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
-                    {/if}
                   </div>
                 </div>
               {:else if pg.key === 'location' && site}
@@ -1327,7 +1297,6 @@
                         </ul>
                       </section>
                     {/if}
-                    <p class="hint small">{t('Indicative values from public data – they replace neither an expert opinion nor information from the planning authority.')} {site.sources.map((s) => s.attribution).join(' · ')}</p>
                   </div>
                   </div>
                 </div>
@@ -1417,7 +1386,6 @@
                         </ul>
                       </div>
                     {/each}
-                    <p class="hint small">{t('The three criteria with the highest weight in the profile; all criteria in the annex.')}</p>
                   </section>
                 </div>
               {:else if pg.key === 'suit-risks' && suit && suitData}
@@ -1443,7 +1411,6 @@
                     <div class="s3-block">
                       <h3>{subAreaLabel('planning')}</h3>
                       <p class="s3-sentence">{suitPlanning || t('No planning law information yet.')}</p>
-                      <p class="hint small">{t('hint from the site analysis, not an official statement')}</p>
                     </div>
                     <div class="s3-block" data-testid="report-suitability-market">
                       <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
@@ -1517,7 +1484,6 @@
                         {/each}
                       </tbody>
                     </table>
-                    <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
                     {#if suitFound.length}
                       <h3 class="sa-h">{t('Exclusion reasons')}</h3>
                       <ul class="sa-list">
@@ -1567,8 +1533,6 @@
                         </tbody>
                       </table>
                     {/if}
-                    {#if suitData.market}<p class="hint small">{marketAreaText(suitData.market)}</p>{/if}
-                    <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
                   </section>
                 </div>
               {:else if pg.key === 'suit-annex-sources' && suit}
@@ -1620,9 +1584,7 @@
                     <section class="blk">
                       <h3>{t('Rule')}</h3>
                       <p class="sb-rule"><b>{formatNumber(sbSum?.factor ?? 0.4, 1)} H</b>, {t('at least')} <b>{formatNumber(sbSum?.minDepth ?? 3, 0)} m</b></p>
-                      <p class="hint small">{t('Depth of the setback area in front of each wall: share of the wall height H, at least the minimum depth (§ 6 MBO; Saxony and most states 0.4 H, min. 3 m). Areas must lie on the plot (half the public road may be used) and must not overlap; walls at more than 75° to each other are exempt.')} {t('An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.')}</p>
                     </section>
-                    <p class="hint small">{t('Check of the massing for orientation – not a substitute for the proof of setback areas in the building application.')}</p>
                   </div>
                 </div>
               {:else if pg.key === 'density'}
@@ -1655,9 +1617,6 @@
                       {:else if densFit}{t('Within the guide values for {area} (§ 17 BauNVO).', { area: densFit })}
                       {:else}{t('Above the guide values for core areas (MK, § 17 BauNVO).')}{/if}
                     </p>
-                    <p class="hint small dn-ref">
-                      {t('Guide values only, not a test of permissibility: upper limits for GRZ/GFZ by § 17 BauNVO (2021) for general residential (WA), mixed (MI), urban (MU) and core areas (MK); units per hectare of net building land: typical ranges in urban design. Residents estimated from the apartment types.')}
-                    </p>
                   </section>
                 </div>
               {:else if pg.key === 'bplan'}
@@ -1689,12 +1648,6 @@
                         {/each}
                       </tbody>
                     </table>
-                    {#if envRows.length > ENV_ROWS_MAX}
-                      <p class="hint small">{t('{n} more facades – see the panel “Environment” in the app.', { n: envRows.length - ENV_ROWS_MAX })}</p>
-                    {/if}
-                    {#if !envData}
-                      <p class="hint small">{t('Environmental data not loaded – only your own corrections and the standard assumptions are shown.')}</p>
-                    {/if}
                   </section>
                   <div class="side">
                     <section class="blk">
@@ -1716,7 +1669,6 @@
                         </ul>
                       </section>
                     {/if}
-                    <p class="hint small">{t('Derived values for orientation only – they do not replace a noise, daylight or flood expert report.')}</p>
                   </div>
                 </div>
               {/if}
