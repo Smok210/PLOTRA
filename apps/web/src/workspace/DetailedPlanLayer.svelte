@@ -95,6 +95,25 @@
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
   const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  /**
+   * Wandflächen an der Gebäudefuge: jeder Abschnitt zeichnet seine halbe Wand mit Kontur, der nächste Abschnitt legt seine Kontur
+   * über die Fläche des vorigen – die Brandwand erschiene zerschnitten. Diese Flächen kommen nach allen Abschnitten noch einmal weiß
+   * darüber (Nutzer 26.11.2026: eine Wand, keine Linie in der Fuge).
+   */
+  const jointRings = $derived.by(() => {
+    const per = models.map((M) => (M ? [...M.walls.map((w) => w.ring), ...M.extraWalls.filter((x) => x.p.length >= 3).map((x) => x.p)] : []));
+    if (per.filter((r) => r.length).length < 2) return [] as PtM[][];
+    const box = (r: readonly PtM[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of r) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); } return [x0, y0, x1, y1] as const; };
+    const boxes = per.map((rs) => rs.map(box));
+    const TOL = 0.03;
+    const near = (a: readonly number[], b: readonly number[]) => a[0]! <= b[2]! + TOL && b[0]! <= a[2]! + TOL && a[1]! <= b[3]! + TOL && b[1]! <= a[3]! + TOL;
+    const out: PtM[][] = [];
+    per.forEach((rs, i) => rs.forEach((r, k) => {
+      const a = boxes[i]![k]!;
+      if (boxes.some((bs, j) => j !== i && bs.some((b) => near(a, b)))) out.push(r as PtM[]);
+    }));
+    return out;
+  });
   /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
   const wallHits = $derived(
     !editing
@@ -338,6 +357,10 @@
     {/each}
   </g>
 {/each}
+<!-- Brandwand an der Gebäudefuge: Flächen beider Abschnitte zuletzt weiß, ohne Kontur in der Fuge -->
+{#if jointRings.length}
+  <g pointer-events="none">{#each jointRings as r, i (i)}<path d={d(r)} fill={PAL.white} stroke="none" />{/each}</g>
+{/if}
 <!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
 {#each items as { blockIndex, variant: v } (blockIndex)}
   {#each v.units as u (u.index)}
