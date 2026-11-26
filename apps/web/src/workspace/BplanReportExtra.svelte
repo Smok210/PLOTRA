@@ -177,11 +177,11 @@
   .bar {
     width: 100%;
     min-height: 2px;
-    border-radius: 4px 4px 0 0;
-    background: var(--grey-300, #cfd6d1);
+    border-radius: 3px 4px 0 0;
+    background: var(--grey-300, var(--fog-50));
   }
   .col.design .bar {
-    background: var(--v-300, #c8aefa);
+    background: var(--v-300, var(--fog-100));
     min-height: 6px;
   }
   .tag {
@@ -230,7 +230,7 @@
     flex-direction: column;
     gap: 6px;
     padding-left: 18px;
-    border-left: 3px solid var(--grey-300, #cfd6d1);
+    border-left: 3px solid var(--grey-300, var(--fog-50));
   }
   .fig.flag {
     border-left-color: var(--ui-warn);
@@ -251,7 +251,7 @@
     color: var(--ui-text-2);
   }
   .fig.missing .v {
-    color: var(--grey-400, #a9b3ae);
+    color: var(--grey-400, var(--fog-100));
   }
   .s {
     font-size: 13px;

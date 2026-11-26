@@ -7,11 +7,12 @@ import * as THREE from 'three';
 import { runSunAnalysis, type AnalysisResult, type Sample, type SunHoursParams, type SunPrism } from '@plotra/engine/sun';
 import { toV3 } from './SceneView';
 
+import { PAL, PALN } from '../palette.gen';
 export type { AnalysisResult, Sample, SunHoursParams };
 export type Prism = SunPrism & { scenario: boolean };
 
-// Designsystem D: eine Abstufung von Dunkelgrün über Grünblau zu Salbei für beide Analysen (wenig Licht dunkel, viel Licht hell)
-export const SUN_PALETTE = ['#16332d', '#2d7b68', '#90c4b0', '#e4f0eb'];
+// Stufe 5, Sonnenlicht (Vase): Taupe für wenig, Licht-Gelb für viel Sonne – für Sonnenstunden und Himmelsanteil
+export const SUN_PALETTE = [PAL.sun1, PAL.sun2, PAL.sun3, PAL.sun4, PAL.sun5];
 export const VSC_PALETTE = SUN_PALETTE;
 
 export function runAnalysis(
@@ -74,7 +75,7 @@ export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, numbe
       m.compose(toV3(f.p.x, f.p.y, f.z), q, new THREE.Vector3(1, 1, 1));
       inst.setMatrixAt(i, m);
       const t = f.value / res.max;
-      inst.setColorAt(i, t < filter[0] || t > filter[1] ? new THREE.Color(0xf0f0f0) : paletteColor(palette, t));
+      inst.setColorAt(i, t < filter[0] || t > filter[1] ? new THREE.Color(PALN.fog10) : paletteColor(palette, t));
     });
     inst.userData.category = 'analysis';
     g.add(inst);

@@ -2733,13 +2733,18 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const x0 = si > 0 && p.x0 < 0 ? 0 : p.x0;
     // Nutzer 14.11.2026 („komische Wände/Rücksprünge an den Enden der Verschneidungen/Ecken“): auch an der Außenwand der Ecke (Ende
     // des ersten Strips im Eckquadrat) und an Abschnittsfugen (halbe Trennwand) bis an die Kante – sonst bleibt ein Wandstreifen ohne
-    // Fläche, und zwei Abschnitte zeigen eine Doppellinie
+    // Fläche, und zwei Abschnitte zeigen eine Doppellinie.
+    // Längsseiten: jede Kachelkante in der Wandzone (zwischen Innenfläche der Außenwand und Außenkante) geht bis an die Kante, nicht
+    // nur die an der Innenfläche. Eckkern mit Stichflur (layoutCorner, CORE_FLUSH_INSET): das Feld neben dem Kern im Eckquadrat endet
+    // an der Kernlinie w/2 − 0,125 m, das Feld des zweiten Arms beginnt in der Darstellung erst bei w/2 (x0 oben) – dazwischen blieb
+    // ein 0,125 m breiter Streifen ohne Wohnung (Plan: Spalt zwischen Wohnungsumrissen; 3D: zwei Linien dicht nebeneinander an der Ecke)
+    const [yi0, yi1] = yIn(p.strip);
     return {
       ...p,
       x0: Math.abs(x0 - p.strip.startFace) < 1e-3 && (si > 0 || input.startGable || p.strip.startFace > 0) ? 0 : x0,
       x1: Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
-      y0: Math.abs(p.y0 - yIn(p.strip)[0]) < 1e-3 ? -p.strip.w / 2 : p.y0,
-      y1: Math.abs(p.y1 - yIn(p.strip)[1]) < 1e-3 ? p.strip.w / 2 : p.y1,
+      y0: p.y0 < yi0 + 1e-3 ? Math.min(p.y0, -p.strip.w / 2) : p.y0,
+      y1: p.y1 > yi1 - 1e-3 ? Math.max(p.y1, p.strip.w / 2) : p.y1,
     };
   };
   for (let f = 0; f < floors; f++) {

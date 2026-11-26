@@ -87,7 +87,7 @@
     background: var(--g-600);
   }
   .clickable:focus-visible {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
   }
   /* Menü als Schwebepanel: Radius 10, Haarlinie als Ring plus Schwebeschatten */
   .dropdownMenu {

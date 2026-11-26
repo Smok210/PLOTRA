@@ -74,8 +74,8 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Schiene 6 px, Radius 2, #EBEFEC; Ist in Flieder, Zielspanne Flieder hell,
-     Zielstrich 1,5 px Tinte. Überschritten: Gelborange (App-Ausnahme). Wert DM Mono (--font-family-num). */
+  /* Website-Sprache (18.11.2026): Schiene 6 px, Radius 2, #EEEEEE; Ist in Flieder, Zielspanne Flieder hell,
+     Zielstrich 1,5 px Tinte. Überschritten: Gelborange (App-Ausnahme). Wert Geist Mono Variable (--font-family-num). */
   .meter {
     display: flex;
     flex-direction: column;
@@ -140,7 +140,7 @@
     -webkit-print-color-adjust: exact;
   }
   .track:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 3px;
   }
   .fill,
@@ -171,7 +171,7 @@
     width: 1.5px;
     margin-left: -0.75px;
     background: var(--tinte);
-    box-shadow: 0 0 0 1.5px #fff;
+    box-shadow: 0 0 0 1.5px var(--white);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

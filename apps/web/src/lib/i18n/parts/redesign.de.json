@@ -138,5 +138,12 @@
  "Support": "Support",
  "priority": "bevorzugt",
  "Licences": "Lizenzen",
- "by volume": "nach Volumen"
+ "by volume": "nach Volumen",
+ "Latest project": "Neuestes Projekt",
+ "No design yet": "Noch kein Entwurf",
+ "Parking spaces": "Stellplätze",
+ "Average unit size": "Ø WE-Größe",
+ "Violations": "Abweichungen",
+ "No selection": "Keine Auswahl",
+ "{lat}° N · {lon}° E": "{lat}° N · {lon}° O"
 }

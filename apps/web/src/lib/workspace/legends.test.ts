@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COLORS, SETBACK_STYLE, unitTypeColor } from '../scene/SceneView';
 import { NOISE_COLORS, SUN_COLORS, facadeBands, sunColor, type SiteEnvironment } from './environment';
 import { bandLegend, colourLegend, layerLegendModel, noiseLegend, setbackLegend, sunLegend, unitTypeEntries, type ServerLegend } from './legends';
+import { PAL } from '../palette.gen';
 import type { BuildingObject } from '../types';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -45,7 +46,7 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
     expect(g.entries).toHaveLength(3);
     expect(g.entries[0]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setback), outline: hex(COLORS.setbackLine), opacity: SETBACK_STYLE.free.hatch });
-    expect(g.entries[0]!.color).toBe('#16332d');
+    expect(g.entries[0]!.color).toBe(PAL.graphite50.toLowerCase());
     expect(g.entries[1]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setbackExisting), opacity: SETBACK_STYLE.existing.hatch });
     expect(g.entries[2]).toMatchObject({ color: hex(SETBACK_STYLE.conflict.fill), outline: hex(SETBACK_STYLE.conflict.line), opacity: SETBACK_STYLE.conflict.fillOpacity });
     expect(g.entries[2]!.shape).toBeUndefined();
@@ -58,7 +59,8 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     expect(units.map((u) => u.label)).toEqual(['Studio', '2-bed', 'Generic']);
     expect(units.map((u) => u.color)).toEqual([unitTypeColor('Studio', ['Studio', '1-bed', '2-bed']), unitTypeColor('2-bed', ['Studio', '1-bed', '2-bed']), unitTypeColor('Generic', ['Studio', '1-bed', '2-bed'])]);
     const g = colourLegend('unit', [], units)!;
-    expect(g.entries[0]).toMatchObject({ color: units[0]!.color, detail: '25–40 m²' });
+    expect(g.entries[0]).toMatchObject({ color: units[0]!.color });
+    expect(g.entries[0]!.detail).toBeUndefined(); // Stufe 5: keine Flächenspannen in der Legende
     expect(colourLegend('function', [{ name: 'Residential', color: '#123456' }], [])!.entries[0]!.color).toBe('#123456');
     expect(colourLegend('none', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();
     expect(colourLegend('heights', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();

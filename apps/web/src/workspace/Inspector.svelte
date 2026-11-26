@@ -58,17 +58,22 @@
   }
   .obj-head .title {
     margin: 0;
-    font-size: 13.5px;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
   }
   /* Schwebepanel rechts (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, 16/18 innen */
   .inspector {
     position: absolute;
-    top: var(--ws-gap);
-    right: var(--ws-gap);
-    width: 300px;
-    max-height: calc(100% - var(--ws-gap) * 2 - 64px);
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 272px;
     z-index: 21;
+    background: var(--white);
+    border-left: 1px solid var(--fog);
+    box-shadow: none !important;
+    border-radius: 0 !important;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -83,7 +88,9 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 8px 10px 0 14px;
+    min-height: 50px;
+    padding: 0 10px 0 10px;
+    border-bottom: 1px solid var(--fog);
     flex: none;
   }
   .grow {
@@ -92,7 +99,7 @@
   .body {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 16px 18px;
+    padding: 18px;
   }
   @keyframes insp-in {
     from {

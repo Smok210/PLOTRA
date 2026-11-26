@@ -1,9 +1,10 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Kopfleiste (Website-Sprache 18.11.2026, wie der Kopf und die Fensterleiste von plotra.ai): Bühnengrün mit Haarlinie,
+  // Kopfleiste (Redesign 25.11.2026): Weiß mit Haarlinie, Text Graphit, Nebentext Grau – wie der Editor-Kopf im Lovable-Stand.
   // links Marke (+ optionale Gruppe), Mitte Titel oder Schritt-Reiter, rechts Credits · Pro · Avatar.
-  // 52 px auf den Seiten, 44 px im Arbeitsbereich (--topbar-height setzt Workspace). Kein violetter Knopf in der Leiste:
-  // „Pro“ ist ein ruhiger Rahmenknopf auf Grün, der eine Hauptknopf der Ansicht liegt im Inhalt.
+  // 52 px auf den Seiten, 48 px im Arbeitsbereich (--topbar-height setzt Workspace). Kein Hauptknopf in der Leiste:
+  // „Pro“ ist ein ruhiger Rahmenknopf, der eine Hauptknopf der Ansicht liegt im Inhalt.
+  // Die Bauteile in der Leiste lesen die Rollen --g-* (früher „auf Bühnengrün“); .topbar setzt sie auf die helle Fassung.
   // Responsiv ohne Überlauf: Mitte schrumpft mit Ellipsis, Credits werden < 1024 px ausgeblendet.
   import type { Snippet } from 'svelte';
   import Wordmark from '../ui/Wordmark.svelte';
@@ -25,14 +26,16 @@
     kompakt?: boolean;
     /** Arbeitsbereich: Eintrag „Tastenkürzel“ im Profilmenü */
     onShortcuts?: () => void;
+    /** Arbeitsbereich: kein „Pro“-Knopf in der Leiste (Tarife stehen im Profilmenü, Briefing 83 §3.1) */
+    hidePro?: boolean;
   }
-  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts }: Props = $props();
+  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts, hidePro = false }: Props = $props();
 </script>
 
 <header class="topbar" class:kompakt>
   <div class="left">
     {@render leading?.()}
-    <span class="logo">{#if kompakt}<Wordmark zeichen />{:else}<Wordmark hell size="sm" />{/if}</span>
+    <span class="logo">{#if kompakt}<Wordmark zeichen />{:else}<Wordmark size="sm" />{/if}</span>
     {@render left?.()}
   </div>
   <div class="center">
@@ -45,8 +48,8 @@
   <div class="right">
     {@render right?.()}
     {#if $authStatus === 'authenticated'}
-      {#if showCredits}<span class="credits"><CreditMeter gruen /></span>{/if}
-      {#if $planType === 'FREE'}
+      {#if showCredits}<span class="credits"><CreditMeter /></span>{/if}
+      {#if $planType === 'FREE' && !hidePro}
         <a class="pro" class:quiet={quietPro} href="/plans">{#if quietPro}Pro{:else}{t('Get Pro')}<Icon name="arrow-up-right" size={14} />{/if}</a>
       {/if}
       <ProfileMenu {onShortcuts} />
@@ -62,22 +65,34 @@
     align-items: center;
     gap: 14px;
     padding: 0 20px 0 24px;
-    border-bottom: 1px solid var(--g-linie);
-    background: var(--g-800);
-    color: var(--g-text);
+    /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
+    --g-800: var(--white);
+    --g-700: var(--frost);
+    --g-text: var(--ink);
+    --g-text-2: var(--ink-60);
+    --g-hover: color-mix(in srgb, var(--graphite-100) 5%, transparent);
+    --g-linie: var(--hairline);
+    --g-linie-stark: var(--hairline);
+    --v-300: var(--ink);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--white);
+    color: var(--ink);
     position: relative;
     z-index: var(--z-topbar);
   }
   .topbar.kompakt {
-    padding: 0 12px 0 14px;
+    padding: 0 10px;
+    border-bottom-color: var(--fog);
+    gap: 10px;
   }
+  .topbar.kompakt .left { gap: 4px; }
+  .topbar.kompakt .right { gap: 4px; }
   .topbar ::selection {
-    background: var(--v-300);
-    color: var(--g-800);
+    background: var(--hairline);
+    color: var(--ink);
   }
-  /* Fokus auf Grün: Flieder */
   .topbar :global(:focus-visible) {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .left,
@@ -106,13 +121,13 @@
     font-size: 13.5px;
     font-weight: 600;
     line-height: 1.2;
-    color: #fff;
+    color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     letter-spacing: -0.01em;
   }
-  /* Werkzeugknöpfe in der Leiste: gedämpft auf Grün, Hover heller Hauch */
+  /* Werkzeugknöpfe in der Leiste: Grau, Hover Frost */
   .topbar :global(.ib) {
     width: 32px;
     height: 32px;
@@ -121,12 +136,12 @@
   }
   .topbar :global(.ib:hover:not(:disabled)) {
     background: var(--g-hover);
-    color: #fff;
+    color: var(--ink);
   }
   .topbar :global(.ib:disabled) {
     opacity: 0.35;
   }
-  /* „Pro“ / „Pro holen“: ruhiger Rahmenknopf auf Grün */
+  /* „Pro“ / „Pro holen“: ruhiger Rahmenknopf mit Haarlinie */
   .pro {
     display: inline-flex;
     align-items: center;
@@ -146,7 +161,7 @@
   }
   .pro:hover {
     background: var(--g-hover);
-    color: #fff;
+    border-color: var(--fog);
   }
   .credits {
     display: flex;

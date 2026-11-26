@@ -332,7 +332,7 @@
     gap: 2px;
     font-size: 14px;
     color: var(--tinte);
-    background: #fff;
+    background: var(--white);
     transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .option-box strong {

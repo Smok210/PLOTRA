@@ -133,7 +133,7 @@
     color: var(--g-text);
   }
   .bar :global(.trigger:focus-visible) {
-    outline-color: var(--v-300);
+    outline-color: var(--fokus);
   }
   .bar ::selection {
     background: var(--v-300);

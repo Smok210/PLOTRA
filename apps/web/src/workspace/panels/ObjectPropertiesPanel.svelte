@@ -274,7 +274,7 @@
 {/if}
 
 <style>
-  /* Website-Sprache (18.11.2026): Kopf mit Objektname 13,5/600, Wertzeilen (Name gedämpft, Wert DM Mono),
+  /* Website-Sprache (18.11.2026): Kopf mit Objektname 13,5/600, Wertzeilen (Name gedämpft, Wert Geist Mono Variable),
      Erläuterungen als leise Sätze ohne Kasten. */
   .tag {
     font-size: var(--ui-fs-1);
@@ -331,7 +331,7 @@
     flex-direction: column;
     gap: 14px;
   }
-  /* Wertzeile: Name links gedämpft, Wert rechts in DM Mono */
+  /* Wertzeile: Name links gedämpft, Wert rechts in Geist Mono Variable */
   .kv {
     display: flex;
     justify-content: space-between;
@@ -369,8 +369,8 @@
   .plan-width input {
     width: 5.5rem;
     padding: 0.3rem 0.5rem;
-    border: 1px solid var(--hk-line, #d9d6d0);
-    border-radius: 6px;
+    border: 1px solid var(--hk-line, var(--fog-50));
+    border-radius: 3px;
     font: inherit;
     text-align: right;
     background: transparent;

@@ -1,33 +1,36 @@
+import { PAL } from './palette.gen';
+
 /**
- * Eine Farbquelle für alle Kartengrundlagen (19.11.2026): die Mapbox-Grundkarte der 3D-Szene (vectorBasemap.ts, eingebauter
- * Stil), die Mapbox-Studio-Vorlage mapbox/plotra-terrain.style.json (Repo-Wurzel; ein Test prüft, dass sie dieselben Werte
- * trägt) und der 2D-Plan des Standort-Tools (LocationMap setzt die Werte als --map-* am Plan, A3-Blatt und Schichten lesen
- * sie von dort).
+ * Eine Farbquelle für alle Kartengrundlagen: die Mapbox-Grundkarte der 3D-Szene (vectorBasemap.ts, eingebauter Stil), die
+ * Mapbox-Studio-Vorlage mapbox/plotra-terrain.style.json (Repo-Wurzel; ein Test prüft, dass sie dieselben Werte trägt) und
+ * der 2D-Plan des Standort-Tools (LocationMap setzt die Werte als --map-* am Plan, A3-Blatt und Schichten lesen sie von dort).
  *
- * Bild wie Mapbox: kühler, leicht salbeigrüner Grund, weiße Straßen, Grün aus den Grün-Blau-Stufen, nichts Warmes.
- * Wasser blau (Nutzerentscheid 19.11.), klar vom Grün getrennt – im Plan ist Wasser eine Barriere, kein Park.
+ * Farbe Stufe 5 (25.11.2026, Nutzer: „nicht bunt – nur eine Farbabstufung (grünlich) + Blau für Wasser“): Land, Siedlung,
+ * Bahn und Sand Weave-Grün 25 % #F1F5F2, Wiese/Sport/Landwirtschaft 50 % #E4EBE6, Parks/Wald 100 % #C8D7CC, Wasser French Gray
+ * mit Steel als Uferlinie, Straßen und Gebäude weiß. Sunrise trägt nur das Grundstück. Gleiche Werte wie der gehostete
+ * Studio-Stil (veröffentlicht 25.11.2026).
  */
 export const MAP_PALETTE = {
-  /** Grund (grey-100 mit Salbei) */
-  ground: '#f2f6f3',
+  /** Grund */
+  ground: PAL.mapGreen25,
   /** Straßen und Wege */
-  road: '#ffffff',
-  path: '#ffffff',
+  road: PAL.white,
+  path: PAL.white,
   /** feine Kante unter den weißen Straßen im 2D-Plan (Mapbox braucht sie nicht: dort liegen keine Gebäude daneben) */
-  roadEdge: '#d5dfda',
-  /** Parks, Wald (green-150) */
-  green: '#d2e7de',
-  /** Wiese, Sportplatz, Landwirtschaft (green-100) */
-  greenLight: '#e4f0eb',
-  /** sonstige Flächen: Bahn, Sand, Schule, Krankenhaus (grey-150 mit Salbei) */
-  area: '#eaf1ec',
-  rail: '#eaf1ec',
-  sand: '#eaf1ec',
-  /** Wasser: helles, kühles Blau */
-  water: '#c9dded',
+  roadEdge: PAL.mapGreen50,
+  /** Parks, Wald */
+  green: PAL.mapGreen,
+  /** Wiese, Sportplatz, Landwirtschaft */
+  greenLight: PAL.mapGreen50,
+  /** sonstige Flächen: Bahn, Sand, Siedlung – wie der Grund */
+  area: PAL.mapGreen25,
+  rail: PAL.mapGreen25,
+  sand: PAL.mapGreen25,
+  /** Wasser: French Gray */
+  water: PAL.frenchgray100,
   /** Uferlinie im 2D-Plan, Flüsse als Linie */
-  waterEdge: '#93b6d3',
+  waterEdge: PAL.steel,
   /** Gebäude im 2D-Plan: weiß wie die Umgebungsgebäude der 3D-Szene, mit Haarlinie (Nutzerentscheid 19.11.) */
-  building: '#ffffff',
-  buildingLine: '#b4c3bc'
+  building: PAL.white,
+  buildingLine: PAL.fog75
 } as const;

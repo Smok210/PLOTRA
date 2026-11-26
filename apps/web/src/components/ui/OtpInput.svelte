@@ -55,7 +55,7 @@
     font-variant-numeric: tabular-nums;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }

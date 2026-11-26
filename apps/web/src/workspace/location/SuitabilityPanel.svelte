@@ -430,7 +430,7 @@
   }
   .a-head:focus-visible,
   .fold-head:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   /* Ausschlussgründe: einzige rote Stelle */
@@ -471,7 +471,7 @@
     padding: 10px 12px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    background: #fff;
+    background: var(--white);
   }
   .t-score {
     font: 500 22px/1 var(--font-family-mono);
@@ -481,7 +481,7 @@
   .t-custom {
     padding: 1px 7px;
     border: 1px solid var(--linie-knopf);
-    border-radius: 999px;
+    border-radius: 2px;
     font-size: 11px;
     color: var(--tinte-2);
   }
@@ -735,16 +735,16 @@
     border-color: var(--ui-warn);
   }
   .cl-status:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .cl-seg {
     flex: none;
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: 999px;
+    border-radius: 2px;
     overflow: hidden;
-    background: #fff;
+    background: var(--white);
   }
   .seg {
     padding: 2px 8px;
@@ -763,7 +763,7 @@
     background: var(--hover);
   }
   .seg:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: -2px;
   }
   /* Violett nur für die Wahl; „Problem“ als einzige rote Wahl */
@@ -798,7 +798,7 @@
     color: var(--tinte);
   }
   .cl-edit:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .cl-note-in {
@@ -810,7 +810,7 @@
     font: inherit;
     font-size: 12px;
     color: var(--tinte);
-    background: #fff;
+    background: var(--white);
   }
   .cl-note-in:focus {
     outline: 2px solid var(--v-500);

@@ -41,7 +41,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Balken wie `.wb-mix` (Segmente Radius 2, 2 px Fuge), Legende als Tabelle wie
-     `.gr-mix__tabelle` (Zeilen 7 px zwischen Haarlinien, Farbfeld 9×9, Zahlen DM Mono rechts). Wächst einmal. */
+     `.gr-mix__tabelle` (Zeilen 7 px zwischen Haarlinien, Farbfeld 9×9, Zahlen Geist Mono Variable rechts). Wächst einmal. */
   .segbar {
     margin: 0;
     display: flex;
@@ -66,7 +66,7 @@
     -webkit-print-color-adjust: exact;
   }
   .seg:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: no-preference) {

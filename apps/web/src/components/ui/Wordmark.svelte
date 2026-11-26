@@ -2,7 +2,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   // PLOTRA: Logo D (P als Flurstück mit Grenzpunkten) mit dem angepassten DM-Sans-Schriftzug, wie auf plotra.ai.
   // hell = weiße Fassung für dunkelgrünen Grund (Anmeldeseiten, Kopfleiste).
-  // zeichen = nur das Zeichen (weiße Fassung) in einer 24×24-Kachel in Tiefgrün, wie die Marke im App-Fenster der Website.
+  // zeichen = nur das Zeichen in Graphit (Redesign 25.11.2026), 28-px-Fläche mit Hover in Frost.
   interface Props {
     href?: string;
     size?: 'sm' | 'md' | 'lg';
@@ -11,7 +11,7 @@
     zeichen?: boolean;
   }
   let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
-  const src = $derived(zeichen ? '/plotra_symbol_weiss.svg' : hell ? '/plotra_logo_weiss.svg' : '/plotra_logo.svg');
+  const src = $derived(zeichen ? '/plotra_symbol.svg' : hell ? '/plotra_logo_weiss.svg' : '/plotra_logo.svg');
 </script>
 
 {#if zeichen}
@@ -26,23 +26,26 @@
   .marke {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: var(--r-knopf-s);
-    background: var(--g-900);
     flex: none;
+    transition: background-color var(--ui-fast) var(--kurve);
+  }
+  .marke:hover {
+    background: var(--frost);
   }
   .marke img {
-    width: 11px;
-    height: 15px;
+    width: 18px;
+    height: 18px;
   }
   .marke:focus-visible {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  /* Höhe des Logos = 1,05 × Schriftgröße; Seitenverhältnis 4876 : 1050 */
+  /* Höhe des Logos = 0,8 × Schriftgröße; Seitenverhältnis 5424 : 650 (Zeichen + Wortmarke, Redesign 25.11.2026) */
   .logo {
-    height: 1.05em;
+    height: 0.8em;
     width: auto;
     display: block;
   }

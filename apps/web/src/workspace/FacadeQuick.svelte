@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   // Fassade gestalten, einfache Ansicht (Dok. 76 §18): für die frühe Planung nur Entscheidungen über das Erscheinungsbild –
   // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
   // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
@@ -177,7 +178,7 @@
             {#if st.preset?.trims?.cornice}<rect width="64" height="3" fill={matOf(st.preset.trims.cornice.mat).color} />{/if}
             {#if st.preset?.trims?.band}<rect y="8" width="64" height="2.5" fill={matOf(st.preset.trims.band.mat).color} />{/if}
             {#if st.preset?.trims?.plinth}<rect y="38" width="64" height="6" fill={matOf(st.preset.trims.plinth.mat).color} />{/if}
-            <rect x={32 - (1.26 * PX) / 2} y={36 - 1.38 * PX} width={1.26 * PX} height={1.38 * PX} fill="#4d5654" />
+            <rect x={32 - (1.26 * PX) / 2} y={36 - 1.38 * PX} width={1.26 * PX} height={1.38 * PX} fill={PAL.graphite75} />
             {#each thumb(st) as r, i (i)}<rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />{/each}
             {#if st.preset?.arched}<path d={`M${32 - (1.26 * PX) / 2 - 0.5} ${36 - 1.38 * PX - 0.5}h${1.26 * PX + 1}v${0.63 * PX}a${0.63 * PX + 0.5} ${0.63 * PX} 0 0 0 ${-(1.26 * PX + 1)} 0z`} fill={matOf(st.wall).color} />{/if}
           </svg>{/if}
@@ -313,49 +314,49 @@
 </div>
 
 <style>
-  .vimg { display: block; aspect-ratio: 150 / 96; background: #eef3f6; border-radius: 5px; overflow: hidden; }
+  .vimg { display: block; aspect-ratio: 150 / 96; background: var(--fog-10); border-radius: 3px; overflow: hidden; }
   .card { position: relative; }
-  .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 7px; border-radius: 999px; background: var(--green-100, #e4f0eb); color: var(--green-900, #16332d); font-size: 10px; font-weight: 600; }
-  .info { margin: 0; padding: 7px 9px; border-radius: 7px; background: var(--grey-100, #f1f4f2); font-size: 12px; color: var(--grey-600, #2f4a43); }
+  .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 7px; border-radius: 2px; background: var(--green-100, var(--frost-50)); color: var(--green-900, var(--graphite-100)); font-size: 10px; font-weight: 600; }
+  .info { margin: 0; padding: 7px 9px; border-radius: 3px; background: var(--grey-100, var(--fog-10)); font-size: 12px; color: var(--grey-600, var(--graphite-100)); }
   .vimg :global(svg) { display: block; }
-  .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: 7px; background: var(--blue-100, #f0e9ff); font-size: 12px; }
+  .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: 3px; background: var(--blue-100, var(--frost-50)); font-size: 12px; }
   .reset span { flex: 1; }
   .sub { margin: 2px 0 0; font-size: 12px; }
-  .notes .warn { margin: 0; font-size: 12px; color: var(--ui-danger, #b3261e); }
+  .notes .warn { margin: 0; font-size: 12px; color: var(--ui-danger, var(--graphite-100)); }
   .tick { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .go { flex-direction: row; gap: 6px; }
-  .go button { flex: 1; padding: 7px 8px; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .go .ghost { border: 0.5px solid var(--grey-300, #c3d0cb); background: var(--white, #fff); color: inherit; }
-  .go .primary { border: 0; background: var(--blue-300, #c8aefa); color: var(--green-900, #16332d); }
+  .go button { flex: 1; padding: 7px 8px; border-radius: 3px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .go .ghost { border: 0.5px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; }
+  .go .primary { border: 0; background: var(--blue-300, var(--fog-100)); color: var(--green-900, var(--graphite-100)); }
   .go .primary:disabled { opacity: 0.6; cursor: default; }
   .fq { display: flex; flex-direction: column; gap: 14px; }
   section { display: flex; flex-direction: column; gap: 7px; }
-  h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, #4e645e); }
+  h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, var(--graphite-75)); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, #dee3df); border-radius: 8px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
-  .card svg { display: block; width: 100%; border-radius: 5px; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, var(--fog-50)); border-radius: 3px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
+  .card svg { display: block; width: 100%; border-radius: 3px; }
   .card span { padding: 0 2px; }
-  .card.on { border-color: var(--blue-400, #744dbe); box-shadow: 0 0 0 1.5px var(--blue-300, #c8aefa); }
+  .card.on { border-color: var(--blue-400, var(--graphite-100)); box-shadow: 0 0 0 1.5px var(--blue-300, var(--fog-100)); }
   .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
-  .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, #744dbe); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .swatches.small { display: flex; gap: 6px; }
-  .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid rgb(0 0 0 / 0.22); border-radius: 6px; cursor: pointer; padding: 0; }
+  .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: 3px; cursor: pointer; padding: 0; }
   .swatches.small .sw { width: 30px; height: 22px; aspect-ratio: auto; }
-  .sw.on { outline: 2px solid var(--blue-400, #744dbe); outline-offset: 1.5px; }
-  .name, .hint { margin: 0; font-size: 11px; color: var(--grey-500, #4e645e); }
+  .sw.on { outline: 2px solid var(--blue-400, var(--graphite-100)); outline-offset: 1.5px; }
+  .name, .hint { margin: 0; font-size: 11px; color: var(--grey-500, var(--graphite-75)); }
   .apart { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; }
   .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }
-  .k, .apart label > span:first-child { color: var(--grey-600, #2f4a43); }
+  .k, .apart label > span:first-child { color: var(--grey-600, var(--graphite-100)); }
   .swsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .swsel i { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 0.5px solid rgb(0 0 0 / 0.25); }
-  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 6px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; }
-  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--blue-300, #c8aefa); outline-offset: 1px; }
-  .seg { display: flex; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 7px; overflow: hidden; }
-  .seg button { flex: 1; padding: 5px 6px; border: 0; border-left: 0.5px solid var(--grey-300, #c3d0cb); background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .swsel i { flex: none; width: 16px; height: 16px; border-radius: 3px; border: 0.5px solid color-mix(in srgb, var(--graphite-100) 25%, transparent); }
+  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 3px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; }
+  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 1px; }
+  .seg { display: flex; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 3px; overflow: hidden; }
+  .seg button { flex: 1; padding: 5px 6px; border: 0; border-left: 0.5px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .seg button:first-child { border-left: 0; }
-  .seg button.on { background: var(--blue-100, #f0e9ff); font-weight: 600; }
+  .seg button.on { background: var(--blue-100, var(--frost-50)); font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { padding: 4px 10px; border: 0.5px solid var(--grey-300, #c3d0cb); border-radius: 999px; background: var(--white, #fff); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
-  .chips button.on { background: var(--blue-100, #f0e9ff); border-color: var(--blue-300, #c8aefa); font-weight: 600; }
+  .chips button { padding: 4px 10px; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 2px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .chips button.on { background: var(--blue-100, var(--frost-50)); border-color: var(--blue-300, var(--fog-100)); font-weight: 600; }
 </style>

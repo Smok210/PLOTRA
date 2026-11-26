@@ -116,7 +116,7 @@
     color: var(--ui-warn);
   }
   .sum.bad {
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger, var(--graphite-100));
   }
   .sum.muted,
   .muted {
@@ -151,7 +151,7 @@
     color: var(--ui-text-2);
   }
   .g-title.err {
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger, var(--graphite-100));
   }
   ul {
     list-style: none;
@@ -164,13 +164,13 @@
     gap: 6px;
     width: 100%;
     padding: 4px;
-    border-radius: 6px;
+    border-radius: 3px;
     text-align: left;
     color: var(--ui-text);
   }
   .item:hover,
   .item.sel {
-    background: var(--ui-hover, rgba(0, 0, 0, 0.05));
+    background: var(--ui-hover, color-mix(in srgb, var(--graphite-100) 5%, transparent));
   }
   .dot {
     flex: none;
@@ -181,7 +181,7 @@
     transform: translateY(-1px);
   }
   .dot.err {
-    background: var(--ui-danger, #a33a3a);
+    background: var(--ui-danger, var(--sunrise-100));
   }
   .ref {
     margin-left: 4px;

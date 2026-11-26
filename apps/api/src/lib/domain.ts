@@ -163,6 +163,8 @@ export function projectToJson(ctx: Ctx, p: ProjectRow, userId: string | null, op
     userRole: access?.role ?? null,
     thumbnail: p.thumbnail ?? null,
     zoomedThumbnail: p.zoomed_thumbnail ?? null,
+    /** Isometrie der geplanten Gebäude (Projektübersicht); null = noch keine */
+    isoImage: p.iso_image ? `/api/files/${p.iso_image}` : null,
     imageOverlays: fromJson(p.image_overlays, [] as unknown[]),
     /** Arbeitsmodus am Projekt (Dok. 61 §4); null = Modus des Erstellers */
     mode: p.mode ?? null,

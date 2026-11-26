@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import PanelHeader from './PanelHeader.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -45,13 +44,13 @@
 </script>
 
 <div class="objects" bind:this={listEl}>
-<PanelHeader title={t('Site objects')} />
+<!-- keine eigene Überschrift: der Reiter „Objekte“ benennt den Abschnitt schon (Anordnung 25.11.2026) -->
 <h5 class="sub">{t('Scenario objects')}</h5>
 <ul class="groups">
   {#each GROUPS as [type, label, empty, icon] (type)}
     {@const items = ws.objects.filter((o) => o.type === type)}
     <li>
-      <div class="group-row">
+      <div class="group-row" class:is-hidden={ws.hiddenTypes.includes(type)}>
         <button class="expand" aria-expanded={open === type} onclick={() => (open = open === type ? null : type)}>
           <Icon name={open === type ? 'chevron-down' : 'chevron-right'} size={14} />
           <Icon name={icon} size={16} />
@@ -149,12 +148,27 @@
 </div>
 
 <style>
+  /* Auge erst beim Überfahren (Briefing 83 §5.1); ausgeblendete Gruppen zeigen ihr durchgestrichenes Auge immer */
+  .group-row > :global(.ib) {
+    opacity: 0;
+    transition: opacity 160ms var(--kurve);
+  }
+  .group-row:hover > :global(.ib),
+  .group-row:focus-within > :global(.ib),
+  .group-row.is-hidden > :global(.ib) {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .group-row > :global(.ib) {
+      opacity: 1;
+    }
+  }
   /* nur Bezug für die Listensuche, ohne eigene Box */
   .objects {
     display: contents;
   }
   /* Website-Sprache (18.11.2026): Ebenenliste wie `.s-fp-ebenen` – Zeilen 8/6 px, Radius 6, Hover Salbei hell,
-     Zähler in DM Mono; gewählter Eintrag mit Fliederhauch und violettem Innenring. */
+     Zähler in Geist Mono Variable; gewählter Eintrag mit Fliederhauch und violettem Innenring. */
   .cb-row {
     display: flex;
     align-items: center;
@@ -216,7 +230,7 @@
     background: var(--salbei-2);
   }
   button.expand:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .count {
@@ -255,7 +269,7 @@
     color: var(--tinte);
   }
   .items li button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
 </style>

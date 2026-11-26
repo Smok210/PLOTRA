@@ -53,7 +53,7 @@
     margin-top: 1px;
     border-radius: var(--r-marke);
     border: 1px solid var(--linie-knopf);
-    background: #fff;
+    background: var(--white);
     display: inline-flex;
     flex-shrink: 0;
     transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
@@ -76,7 +76,7 @@
     opacity: 1;
   }
   input:focus-visible + .mark {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .text {

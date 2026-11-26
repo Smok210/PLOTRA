@@ -231,7 +231,7 @@
       display: block;
       position: fixed;
       inset: 0;
-      background: rgb(14 36 33 / 0.65);
+      background: color-mix(in srgb, var(--graphite-100) 65%, transparent);
       z-index: var(--z-modal-backdrop);
     }
     .content {

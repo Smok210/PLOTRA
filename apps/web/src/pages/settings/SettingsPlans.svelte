@@ -7,7 +7,7 @@
   import { planType, creditInfo, loadCredits } from '../../lib/stores/session';
   import { billingApi } from '../../lib/api/endpoints';
 
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const quota = $derived(t('{n} credits / month', { n: MARK }).split(MARK));
 

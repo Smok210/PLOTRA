@@ -32,7 +32,7 @@
     return { PRO: pick('PRO'), STUDIO: pick('STUDIO') };
   });
   const fmt = (n: number) => n.toLocaleString();
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const creditsLine = $derived(t('{n} credits / month', { n: MARK }).split(MARK));
 
@@ -179,7 +179,7 @@
     grid-template-rows: repeat(4, auto) 1fr;
     border: 1px solid var(--linie);
     border-radius: var(--r-fenster);
-    background: #fff;
+    background: var(--white);
   }
   .spalte {
     position: relative;
@@ -207,7 +207,7 @@
     height: 10px;
     border: 2px solid var(--v-500);
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
   }
   .griff:nth-of-type(1) { top: -5px; left: -5px; }
   .griff:nth-of-type(2) { top: -5px; right: -5px; }
@@ -243,7 +243,7 @@
     color: var(--tinte-2);
   }
 
-  /* Preis wie auf der Website in DM Sans 44 px mit Tabellenziffern */
+  /* Preis wie auf der Website in Geist 44 px mit Tabellenziffern */
   .preis {
     display: flex;
     align-items: baseline;

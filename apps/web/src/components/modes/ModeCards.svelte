@@ -64,7 +64,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
     padding: 12px 14px;
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
@@ -87,7 +87,7 @@
     color: var(--tinte-2);
   }
   .card.selected .icon {
-    background: #fff;
+    background: var(--white);
     color: var(--v-500);
   }
   .text {

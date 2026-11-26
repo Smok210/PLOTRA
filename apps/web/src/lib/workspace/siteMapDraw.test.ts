@@ -564,7 +564,7 @@ describe('Minutenbeschriftung weicht Pins', () => {
     expect(s).toBeDefined();
     expect(boxesOverlap(pinBox(s![0], s![1]), lab, 2)).toBe(false);
   });
-  it('Minutenbeschriftung: Breite nach DM Mono 12 px', () => {
+  it('Minutenbeschriftung: Breite nach Geist Mono Variable 12 px', () => {
     const ring = [100, 0, 0, 100, -100, 0, 0, -100];
     const it = isoLabelItems([{ minutes: 10, rings: [ring] }] as never, 1)[0];
     expect(it.w).toBeCloseTo(textWidth('10 min', 12, true));

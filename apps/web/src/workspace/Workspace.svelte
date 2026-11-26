@@ -12,6 +12,9 @@
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
   import SceneLegend from './SceneLegend.svelte';
+  import SceneFigures from './SceneFigures.svelte';
+  import { objectLabel } from '../lib/workspace/factory';
+  import { formatNumber } from '../lib/util/math';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
@@ -407,12 +410,20 @@
   // Dok. 74 Stufe 2: am Desktop immer angedockt (kein Abdocken, kein Seitenwechsel mehr); schwebend nur auf dem Telefon
   const docked = $derived($chatLayout.open && !phone);
   const floatingOpen = $derived(phone && phoneAgent);
+
+  // Statuszeile unter der Szene (Lovable-Entwurf `.project-status`): Koordinaten in Mono, Auswahl, Variante und Modus
+  const coords = $derived.by(() => {
+    const [lon, lat] = ws.referencePoint;
+    if (!lon && !lat) return '';
+    return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
+  });
+  const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
-  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} />
+  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
   {#if narrow && !phone}
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
@@ -438,7 +449,7 @@
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
         />
       {/if}
-      <main class="viewport" class:panel-open={ws.panelOpen} aria-label={t('Scenario viewport')}>
+      <main class="viewport" class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -448,8 +459,21 @@
             onExport={() => (exportOpen = true)}
             onReport={() => (reportOpen = true)}
           />
-        {:else}
-          <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
+        {/if}
+        {#if ws.step !== 'location'}
+          <!-- Kopfzeile der Szene wie im Lovable-Mockup: Assistent, eingeklapptes Panel, Pfad „Variante / Schritt“ -->
+          <div class="scene-top">
+            {#if !phone}
+              <button class="scene-btn" class:on={$chatLayout.open} aria-pressed={$chatLayout.open} aria-label={t('AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'bottom' }} onclick={toggleAgent}><Icon name="chat" size={16} /></button>
+            {/if}
+            {#if !ws.panelOpen}
+              <button class="scene-btn wide" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'bottom' }} onclick={() => ws.setPanelOpen(true)}>
+                <Icon name="panel" size={16} /><span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
+              </button>
+            {/if}
+            <span class="pfad">{variantName(ws.evaluation?.name)} / {stepLabel(ws.step)}</span>
+          </div>
+        {:else if !ws.panelOpen}
           <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
             <span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
             <Icon name="chevron-right" size={16} />
@@ -485,6 +509,7 @@
           <FacadeEditor />
         {/if}
         {#if ws.step !== 'location'}
+          <SceneFigures shifted={!ws.panelOpen} />
           <ViewToolbar />
           <SceneLegend />
         {/if}
@@ -500,7 +525,8 @@
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
           />
         {/if}
-        {#if !docked && !floatingOpen}
+        <!-- Assistent: am Desktop über den Knopf links in der Kopfleiste; nur auf dem Telefon als schwebender Knopf -->
+        {#if phone && !floatingOpen}
           <button class="agent-fab hk-float" class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
             <Icon name="chat" size={20} />
           </button>
@@ -512,6 +538,11 @@
         {/if}
       </main>
     </div>
+    <footer class="status-line" aria-label={t('Status')}>
+      <span class="mono">{coords}</span>
+      <span>{ws.tool === 'measure' ? t('Measure') : selectionText}</span>
+      <span>{variantName(ws.evaluation?.name)}</span>
+    </footer>
   {/if}
 </div>
 
@@ -562,9 +593,12 @@
     align-items: stretch;
     padding: 0;
   }
+  /* Lovable-Editor-Rahmen (25.11.2026 abends): Chat-Spalte links auf dem Seitengrund, die Szene rechts daneben als
+     gerundete Karte mit kleinem Abstand zum Fensterrand */
   .body {
     flex: 1;
     display: flex;
+    gap: 0;
     min-height: 0;
     position: relative;
   }
@@ -579,33 +613,81 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    background: var(--paper);
+    isolation: isolate;
+  }
+  @media (max-width: 640px) {
+    .body {
+      padding: 0;
+    }
+    .viewport {
+      border: 0;
+      border-radius: 0;
+    }
   }
   .viewport.panel-open {
     --ws-left: var(--ws-panel-w);
+  }
+  /* Inspector rechts als eigene Spalte: die Ansichtsleiste rückt daneben */
+  .viewport.insp-open {
+    --ws-right: 272px;
   }
   @media (max-width: 640px) {
     .viewport.panel-open {
       --ws-left: 0px;
     }
   }
-  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F3F5F4 */
+  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F5F5F5 */
   .scene-page {
-    --topbar-height: 44px;
+    --topbar-height: 48px;
     background: var(--flaeche);
   }
+  .scene-top {
+    position: absolute;
+    top: 12px;
+    left: calc(var(--ws-left) + 14px);
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ink-60);
+    pointer-events: none;
+  }
+  .scene-top > * { pointer-events: auto; }
+  .scene-btn {
+    height: 30px;
+    min-width: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 7px;
+    background: var(--white);
+    border: 1px solid var(--fog);
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color 160ms var(--kurve);
+  }
+  .scene-btn:hover { background: var(--frost); }
+  .scene-btn.on { background: var(--ink); border-color: var(--ink); color: var(--white); }
+  .scene-btn.wide { padding: 0 10px 0 8px; }
+  .pfad { white-space: nowrap; }
   .panel-reopen {
     position: absolute;
     top: var(--ws-gap);
     left: var(--ws-gap);
     z-index: 20;
-    height: 36px;
+    height: 32px;
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 0 8px 0 12px;
-    border-radius: var(--r-panel);
-    font-size: 12.5px;
-    font-weight: 600;
+    border-radius: var(--r-knopf);
+    font-size: 12px;
+    font-weight: 500;
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
@@ -629,7 +711,7 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-pill);
     color: var(--tinte-2);
     transition:
       background-color 160ms var(--kurve),
@@ -642,16 +724,44 @@
     background: var(--hover);
   }
 
+  /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
+  .status-line {
+    flex: none;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 15px;
+    background: var(--white);
+    border-top: 1px solid var(--fog);
+    color: var(--ink-60);
+    font: 10px var(--font-family-mono);
+    white-space: nowrap;
+  }
+  .status-line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .status-line .mono {
+    font-family: var(--font-family-mono);
+    font-size: 10px;
+  }
+  @media (max-width: 640px) {
+    .status-line {
+      display: none;
+    }
+  }
   .computing {
     position: absolute;
     top: var(--ws-gap);
     left: calc(50% + var(--ws-left) / 2);
     transform: translateX(-50%);
     z-index: 30;
-    background: #fff;
+    background: var(--white);
     padding: 8px 14px;
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
+    border: 1px solid var(--fog);
     display: flex;
     gap: 8px;
     align-items: center;

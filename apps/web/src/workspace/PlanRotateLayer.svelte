@@ -60,14 +60,14 @@
     pointer-events: none;
   }
   .rot-handle .grip {
-    fill: #ffffff;
+    fill: var(--white);
     stroke: var(--ui-select);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
     cursor: grab;
   }
   .end-handles .grip {
-    fill: #ffffff;
+    fill: var(--white);
     stroke: var(--ui-select);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
@@ -95,7 +95,7 @@
     stroke-opacity: 0.7;
   }
   .rot .pivot {
-    fill: #ffffff;
+    fill: var(--white);
     stroke: var(--ui-select);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;

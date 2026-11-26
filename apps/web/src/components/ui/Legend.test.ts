@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import Legend from './Legend.svelte';
 import { layerLegendModel, noiseLegend, setbackLegend, sunLegend, type LegendModel, type ServerLegend } from '../../lib/workspace/legends';
 import { NOISE_COLORS } from '../../lib/workspace/environment';
+import { PAL } from '../../lib/palette.gen';
 import { SETBACK_STYLE } from '../../lib/scene/SceneView';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -43,9 +44,9 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     expect(noise).toContain('> 70 dB(A)');
     const sb = html(setbackLegend());
     // frei: dunkelgrüne Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B)
-    expect(sb).toMatch(/--o:\s*#16332d/);
-    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*#16332d;\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
-    expect(sb).toMatch(new RegExp(`background:\\s*#c4320a;\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
+    expect(sb).toMatch(new RegExp(`--o:\\s*${PAL.graphite50.toLowerCase()}`));
+    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*${PAL.graphite50.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
+    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.graphite100.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
   it('ohne Legende: nur der Hinweis', () => {
@@ -66,7 +67,7 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     if (dump && existsSync(dump)) for (const [id, g] of Object.entries(JSON.parse(readFileSync(dump, 'utf8')) as Record<string, ServerLegend>)) models.push(layerLegendModel(id, g));
     const cell = (g: LegendModel, w: number, compact: boolean) => `<div class="cell" style="width:${w}px"><div class="tag">${g.origin}</div>${html(g, { compact, heading: true })}</div>`;
     const page = `<!doctype html><meta charset="utf-8"><title>Legenden – Sichtprüfung</title><style>${css('../../styles/tokens.css')}\n${css('../../styles/ui.css')}\n${style}
-      body{margin:16px;font-family:'DM Sans',system-ui,sans-serif;background:#f5f7f5;color:#333}
+      body{margin:16px;font-family:'Geist',system-ui,sans-serif;background:#f5f7f5;color:#333}
       h1{font-size:15px;margin:18px 0 8px} .grid{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
       .cell{background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.08);box-sizing:border-box}
       .tag{font-size:10px;color:#8a857e;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}</style>

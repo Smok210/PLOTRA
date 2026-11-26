@@ -21,8 +21,8 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Bezeichnung DM Sans gedämpft, Wert DM Mono 500 (--font-family-num; die
-     Präsentationsblätter setzen sie in `.report` auf DM Sans zurück), Einheit DM Mono 400 gedämpft. */
+  /* Website-Sprache (18.11.2026): Bezeichnung Geist gedämpft, Wert Geist Mono Variable 500 (--font-family-num; die
+     Präsentationsblätter setzen sie in `.report` auf Geist zurück), Einheit Geist Mono Variable 400 gedämpft. */
   .tile {
     display: flex;
     flex-direction: column;

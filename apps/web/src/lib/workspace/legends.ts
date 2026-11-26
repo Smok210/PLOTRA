@@ -161,7 +161,8 @@ export function colourLegend(
       id: 'own:unit',
       name: t('Apartment sizes'),
       origin: 'own',
-      entries: units.map((u) => ({ label: t(u.label), color: u.color, ...(u.areaSpan ? { detail: `${u.areaSpan.t0}–${u.areaSpan.t1} m²` } : {}) })),
+      // Stufe 5 (Nutzer 25.11.): nur Farbfeld + Name, keine Flächenspannen
+      entries: units.map((u) => ({ label: t(u.label), color: u.color })),
       images: []
     };
   }

@@ -84,7 +84,9 @@ export const projectApi = {
     http.post<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { name, color }),
   updateFunction: (projectId: string, functionId: string, patch: { name?: string; color?: string }) =>
     http.patch<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { functionId, ...patch }),
-  deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId })
+  deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId }),
+  /** Isometrie der geplanten Gebäude für die Projektübersicht ablegen (JPEG-Data-URL, ersetzt die vorige) */
+  saveIsoImage: (projectId: string, image: string) => http.put<{ isoImage: string }>(`/project/${projectId}/iso-image`, { image })
 };
 
 export const evaluationApi = {

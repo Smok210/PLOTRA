@@ -208,7 +208,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Zeilen statt Kästen, Werte in DM Mono. */
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Zeilen statt Kästen, Werte in Geist Mono Variable. */
   .site {
     display: flex;
     flex-direction: column;
@@ -324,7 +324,7 @@
     text-underline-offset: 2px;
   }
   .reach-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: 2px;
   }

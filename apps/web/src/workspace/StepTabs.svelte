@@ -1,11 +1,9 @@
 <script lang="ts">
   // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Standort · Baukörper · Grundrisse · Auswerten
   // (Standort seit 18.11.2026, Dok. 59). Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–5 (siehe Workspace).
-  // Grenzpunkte auf einer Kante (Nutzer 18.11.2026: „die 4 Schritte als Punkte ikonischer“ als die Reiter), auf der
-  // bühnengrünen Kopfleiste: Ring in Bühnentext, voller Punkt = aktiver Schritt, Beschriftung darunter.
-  // Erreicht (stepReach: es gibt Inhalt dafür) = heller Ring und Kante in Flieder zum nächsten erreichten Schritt;
-  // noch nicht erreicht = gedämpfter Ring, leisere Beschriftung, der Grund steht im Tooltip.
-  // Eine Stiftbreite (Ring und Kante 2 px), feste Zellbreite, damit der aktive Schritt nichts verschiebt.
+  // Redesign 25.11.2026 (Briefing 83 §3.1, Lovable-Editor): Nummer im Kreis und Name nebeneinander, aktiver Schritt Graphit
+  // (gefüllter Kreis, weiße Ziffer, 2-px-Strich unten); erreicht (stepReach: es gibt Inhalt dafür) = Häkchen im Kreis;
+  // noch nicht erreicht = graue Ziffer, der Grund steht im Tooltip. Kurze Haarlinie zwischen den Schritten.
   // Schrittleiste je Arbeitsmodus (Dok. 61 §5.2, lib/modes/stepBar.ts): Entwicklung und Städtebau zeigen vier Schritte; Grundrisse
   // stehen dort eingeklappt unter Baukörper (Entwicklung, Unterreiter im Panel) bzw. im Menü „Weitere Schritte“ am Ende der Leiste
   // (Städtebau). Ist ein Schritt außerhalb der Leiste aktiv, leuchtet sein Elternschritt.
@@ -82,10 +80,10 @@
       use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom' }}
       onclick={() => pick(s.key)}
     >
-      {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
-      <span class="punkt" aria-hidden="true"></span>
+      <span class="nr" aria-hidden="true">{#if reached[s.key] && !on}<Icon name="check" size={13} />{:else}{i + 1}{/if}</span>
       <span class="name">{s.label}</span>
     </button>
+    {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
   {/each}
   {#if hidden.length}
     <!-- ausgeblendete Schritte des Modus (Städtebau: Grundrisse) bleiben erreichbar: Menü am Ende der Leiste -->
@@ -124,94 +122,55 @@
 </nav>
 
 <style>
+  /* Schritte wie im Lovable-Mockup (Stufe 3): Text mit Mono-Nummer, erledigt = Häkchen, aktiver Schritt als schwarzes Rechteck */
   .steps {
-    --zelle: 92px;
-    --ring: 12px;
-    --ring-farbe: var(--g-text, #e4f0eb);
     display: flex;
     align-items: center;
+    align-self: center;
+    gap: 3px;
   }
   .step {
     position: relative;
     flex: none;
-    width: var(--zelle);
-    height: 43px;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 0;
-    border-radius: var(--r-reiter, 5px);
-    color: var(--g-text-2, #9db8ad);
-    font-size: 12.5px;
-    font-weight: 500;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 400;
     line-height: 14px;
     white-space: nowrap;
-    transition: color var(--ui-fast) var(--kurve, ease-out);
+    transition:
+      color var(--ui-fast) var(--kurve, ease-out),
+      background-color 200ms var(--kurve, ease-out);
   }
   .step:focus-visible {
-    outline: 2px solid var(--v-300, #c8aefa);
-    outline-offset: 0;
+    outline: 2px solid var(--fokus);
+    outline-offset: 1px;
   }
-  .step:hover,
+  .step:hover:not(.active) {
+    background: var(--frost);
+    color: var(--ink);
+  }
   .step.active {
-    color: var(--g-text, #e4f0eb);
+    background: var(--ink);
+    color: var(--white);
   }
-  /* noch nicht erreicht: leiser, bleibt aber gut lesbar (≈ 5:1 auf Bühnengrün) */
   .step.ahead:not(.active):not(:hover) {
-    color: #8aa59b;
+    color: var(--ink-60);
   }
-  /* Grenzpunkt: Ring in Bühnentext auf Bühnengrün; aktiv voll in Lavendel */
-  .punkt {
-    position: relative;
-    z-index: 1;
-    box-sizing: border-box;
+  .nr {
     flex: none;
-    width: var(--ring);
-    height: var(--ring);
-    border: 2px solid var(--ring-farbe);
-    border-radius: 50%;
-    background: var(--g-800, #16332d);
-    transition:
-      border-color var(--ui-fast) var(--kurve, ease-out),
-      background-color 160ms var(--kurve, ease-out);
+    display: inline-grid;
+    place-items: center;
+    min-width: 10px;
+    font: 400 11px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
   }
-  .step.ahead .punkt {
-    border-color: rgba(228, 240, 235, 0.38);
-  }
-  .step:hover .punkt {
-    border-color: var(--ring-farbe);
-    background: var(--g-700, #1f433b);
-  }
-  /* aktiv: voller Lavendelpunkt (22.11.: Lavendel ist das Licht auf der Bühne) */
-  .step.active .punkt {
-    border-color: var(--v-300, #c8aefa);
-    background: var(--v-300, #c8aefa);
-  }
-  /* Kante von Ring zu Ring auf der Ringmitte: Punktoberkante = (43 − 12 − 5 − 14) / 2 = 6 px, Mitte 12 px */
-  .kante {
-    position: absolute;
-    top: 11px;
-    left: calc(50% + var(--ring) / 2);
-    width: calc(var(--zelle) - var(--ring));
-    height: 2px;
-    background: rgba(228, 240, 235, 0.2);
-    pointer-events: none;
-  }
-  /* erreicht bis zum nächsten erreichten Schritt: Flieder (Violett auf Grün), zieht sich in 180 ms nach */
-  .kante::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: var(--v-300, #c8aefa);
-    transform: scaleX(0);
-    transform-origin: left center;
-    transition: transform 180ms var(--kurve, cubic-bezier(0.16, 1, 0.3, 1));
-  }
-  .kante.done::after {
-    transform: scaleX(1);
-  }
+  .kante { display: none; }
   /* Menü „Weitere Schritte“ (Städtebau): leiser Knopf am Ende der Leiste, Liste wie die Auswahlmenüs */
   .more {
     position: relative;
@@ -226,26 +185,25 @@
     display: grid;
     place-items: center;
     border-radius: var(--r-reiter, 5px);
-    color: var(--g-text-2, #9db8ad);
+    color: var(--ink-60);
     transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
   }
   .more-btn:hover,
   .more-btn.on {
-    color: var(--g-text, #e4f0eb);
-    background: var(--g-hover, rgba(255, 255, 255, 0.08));
+    color: var(--ink);
+    background: var(--frost);
   }
   .more-btn:focus-visible {
-    outline: 2px solid var(--v-300, #c8aefa);
+    outline: 2px solid var(--fokus);
   }
   .menu {
     position: fixed;
     z-index: 60;
     min-width: 200px;
     padding: 4px;
-    border-radius: var(--r-panel, 10px);
-    background: var(--panel, #fff);
-    border: 1px solid var(--linie, #e0e6e2);
-    box-shadow: var(--ui-float-shadow);
+    background: var(--white);
+    border: 1px solid var(--fog);
+    box-shadow: var(--schatten-feld);
   }
   .item {
     width: 100%;
@@ -272,30 +230,25 @@
     color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {
-    .kante::after,
-    .punkt,
     .step {
       transition: none;
     }
   }
-  /* schmale Fenster: engere Zellen, nur das Wort des aktiven Schritts bleibt */
+  /* schmale Fenster: nur der Name des aktiven Schritts bleibt */
   @media (max-width: 1180px) {
-    .steps {
-      --zelle: 76px;
+    .step {
+      padding: 0 8px;
     }
     .step:not(.active) .name {
-      visibility: hidden;
+      display: none;
     }
   }
   @media (max-width: 760px) {
-    .steps {
-      --zelle: 36px;
-    }
     .step .name {
       display: none;
     }
-    .kante {
-      top: 20.5px;
+    .step {
+      padding: 0 6px;
     }
   }
 </style>

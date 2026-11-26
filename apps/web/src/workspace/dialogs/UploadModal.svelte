@@ -250,7 +250,7 @@
     background-color: var(--salbei-2);
   }
   .drop-zone:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .drop-zone.dragging {
@@ -292,7 +292,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
     overflow: hidden;
-    background-color: #fff;
+    background-color: var(--white);
   }
   .preview {
     position: relative;
@@ -313,7 +313,7 @@
     padding: 4px 9px;
     border: none;
     border-radius: var(--r-knopf-s);
-    background-color: #fff;
+    background-color: var(--white);
     box-shadow: var(--ui-float-shadow);
     color: var(--tinte);
     font-size: var(--ui-fs-1);
@@ -328,7 +328,7 @@
     align-items: center;
     gap: 12px;
     padding: 12px 14px;
-    background-color: #fff;
+    background-color: var(--white);
   }
   .file-icon {
     display: flex;
@@ -440,7 +440,7 @@
     cursor: pointer;
   }
   .image-item:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-knopf-s);
   }
@@ -450,7 +450,7 @@
     aspect-ratio: 1/1.3;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background-color: #fff;
+    background-color: var(--white);
     overflow: hidden;
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }

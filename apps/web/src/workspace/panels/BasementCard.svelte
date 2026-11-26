@@ -80,7 +80,7 @@
   .tag {
     font-size: 11px;
     padding: 1px 7px;
-    border-radius: 999px;
+    border-radius: 2px;
     background: var(--salbei-2);
     color: var(--tinte-2);
   }

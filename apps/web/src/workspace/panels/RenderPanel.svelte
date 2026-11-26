@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference } from '../../lib/scene/renderMask';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
@@ -166,14 +167,14 @@
 
   /** Grundfarbe der geplanten Gebäude im Capture je Fassadenmaterial (das Modell veredelt nur, die Farbe gibt die Richtung vor) */
   const FACADE_COLOR: Record<string, string> = {
-    mixed: '#ece7de',
-    redBrick: '#a5553f',
-    lightBrick: '#d9c8a5',
-    whiteRender: '#f3f1ec',
-    woodCladding: '#b58a5e',
-    glassAndSteel: '#93a8b1',
-    zinc: '#6e767b',
-    concrete: '#bebcb6'
+    mixed: PAL.fog25,
+    redBrick: PAL.sunrise100,
+    lightBrick: PAL.sunrise50,
+    whiteRender: PAL.frost50,
+    woodCladding: PAL.sunrise100,
+    glassAndSteel: PAL.graphite50,
+    zinc: PAL.graphite50,
+    concrete: PAL.fog100
   };
   /** Seitenverhältnisse des Bildmodells (wie apps/api/src/lib/renderPrompts.ts) */
   const RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
@@ -594,7 +595,7 @@
   .design-note {
     margin: 0;
     font-size: 12px;
-    color: var(--grey-500, #4e645e);
+    color: var(--grey-500, var(--graphite-75));
   }
   .env-note {
     margin: 0;
@@ -627,7 +628,7 @@
     color: var(--tinte-2);
   }
   .collapsible:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   textarea {
@@ -649,7 +650,7 @@
     box-shadow: inset 0 0 0 1px var(--linie);
   }
   .thumb:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .thumb img {

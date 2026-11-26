@@ -1,6 +1,9 @@
 <script lang="ts">
   import { createQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
-  import AppTopbar from '../components/layout/AppTopbar.svelte';
+  import ProfileMenu from '../components/layout/ProfileMenu.svelte';
+  import Wordmark from '../components/ui/Wordmark.svelte';
+  import CreditMeter from '../components/ui/CreditMeter.svelte';
+  import PlotPlan from '../components/ui/PlotPlan.svelte';
   import LegalFooter from '../components/layout/LegalFooter.svelte';
   import InviteToPlotraModal from '../components/layout/InviteToPlotraModal.svelte';
   import Button from '../components/ui/Button.svelte';
@@ -19,7 +22,7 @@
   import { OVERVIEW_COLUMNS, referenceProfile, sortByColumn, type OverviewColumnId } from '../lib/modes/overviewColumns';
   import { persisted, notify } from '../lib/stores/ui';
   import { formatDate, isSanitizedName } from '../lib/util/math';
-  import { staticPlotUrl } from '../lib/util/mapbox';
+  import { staticPlotUrl, staticMapUrl } from '../lib/util/mapbox';
   import { navigate } from '../lib/router';
   import { tooltip } from '../lib/actions/tooltip';
   import type { Project } from '../lib/types';
@@ -126,7 +129,7 @@
     return l;
   });
 
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const totalParts = $derived(t('Total: {n} projects', { n: MARK }).split(MARK));
 
@@ -134,102 +137,94 @@
   const colCtx = $derived({ refProfile: referenceProfile(list.map((p) => p.figures)) });
   const modeLabel = (m: unknown) => modePreset(m).label();
 
-  const heading = $derived(filter === 'all' ? t('All projects') : filter === 'mine' ? t('Created by me') : t('Shared with me'));
+  // Redesign 25.11.2026 (Briefing 83 §4): großer Block für das neueste Projekt über der Liste, mit drei Kennwerten des Modus
+  const latest = $derived.by(() => {
+    const all: Project[] = Array.isArray($projects.data) ? $projects.data : [];
+    return all.reduce<Project | null>((a, p) => (!a || new Date(p.createdAt ?? 0) > new Date(a.createdAt ?? 0) ? p : a), null);
+  });
+  const showLatest = $derived(!!latest && filter === 'all' && modeFilter === 'all' && !search.trim() && $view === 'grid');
+  // Seitenleiste „Zuletzt geöffnet“: die drei neuesten Projekte
+  const recent = $derived(
+    (Array.isArray($projects.data) ? [...($projects.data as Project[])] : [])
+      .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime())
+      .slice(0, 3)
+  );
+
 
   function newProject() {
     if (window.innerWidth < 768) mobileNotice = true;
     else navigate('/project/new');
   }
-  // Vorschau: Server-Thumbnail, sonst Karte mit violetter Grundstücksgrenze (Baukörper kennt die Liste nicht)
+  // Vorschau: Isometrie der geplanten Gebäude (vom Arbeitsbereich abgelegt), sonst Server-Thumbnail, sonst Karte mit Grundstücksgrenze in Graphit (Baukörper kennt die Liste nicht)
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
   const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticPlotUrl(plotGeometry(p), p.contextBounds, 320, 200);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
   const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
 
-<div class="page">
-  <AppTopbar />
-  <div class="layout">
-    <nav class="home-menu" aria-label={t('Project filters')}>
-      <ul>
-        {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label] (k)}
-          <li>
-            <button class="home-menu-button" class:selected={filter === k} aria-current={filter === k ? 'page' : undefined} onclick={() => (filter = k as Filter)}
-              >{label}</button
-            >
-          </li>
+<div class="workspace">
+  <!-- Seitenleiste des Arbeitsbereichs (Redesign Stufe 3, Lovable-Mockup): Marke, Arbeitsbereich, Orte, zuletzt geöffnet, unten Konto -->
+  <aside class="rail" aria-label={t('Workspace')}>
+    <div class="rail-brand"><Wordmark zeichen /><span>{t('Workspace')}</span></div>
+    <div class="team">
+      <span class="team-avatar" aria-hidden="true">{($user?.firstName ?? $user?.email ?? 'P').slice(0, 1).toUpperCase()}</span>
+      <span class="rail-copy"><strong>{[$user?.firstName, $user?.lastName].filter(Boolean).join(' ') || $user?.email}</strong><small>{t('Personal workspace')}</small></span>
+    </div>
+    <nav class="rail-nav" aria-label={t('Project filters')}>
+      {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label], i (k)}
+        <button class="rail-link" class:is-active={filter === k} aria-current={filter === k ? 'page' : undefined} onclick={() => (filter = k as Filter)}>
+          <Icon name={i === 0 ? 'grid' : i === 1 ? 'user' : 'users'} size={16} /><span>{label}</span>
+          {#if i === 0}<span class="rail-count">{Array.isArray($projects.data) ? $projects.data.length : ''}</span>{/if}
+        </button>
+      {/each}
+      <a class="rail-link" href="/settings"><Icon name="settings" size={16} /><span>{t('Settings')}</span></a>
+    </nav>
+    {#if recent.length}
+      <div class="rail-projects">
+        <div class="rail-label"><span>{t('Recently opened')}</span><button class="rail-plus" aria-label={t('New project')} use:tooltip={t('New project')} onclick={newProject}><Icon name="plus" size={14} /></button></div>
+        {#each recent as p (p._id)}
+          <a class="rail-project" href="/project/{p._id}"><span class="project-dot" aria-hidden="true"></span><span class="ellipsis">{p.name}</span></a>
         {/each}
-      </ul>
-      <div class="spacer"></div>
+      </div>
+    {/if}
+    <div class="rail-bottom">
       {#if $planType === 'FREE'}
         <div class="upgrade">
           <p>{t('Ready to go beyond PLOTRA Free?')}</p>
           <Button size="small" href="/plans">{t('Upgrade')}</Button>
         </div>
       {/if}
-      <button class="textlink" onclick={() => (inviteOpen = true)}>{t('Invite to PLOTRA')}<Icon name="arrow-up-right" size={14} /></button>
-    </nav>
-
-    <main class="main">
-      <div class="kopf">
-        <h1>{heading}</h1>
-        <div class="mobile-filter">
-          <Select
-            bind:value={filter}
-            size="small"
-            ariaLabel={t('Filter projects')}
-            options={[
-              { value: 'all', label: t('All projects') },
-              { value: 'mine', label: t('Created by me') },
-              { value: 'shared', label: t('Shared with me') }
-            ]}
-          />
-        </div>
-        <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
+      <button class="rail-small" onclick={() => (inviteOpen = true)}><Icon name="user-plus" size={15} />{t('Invite to PLOTRA')}</button>
+      <a class="rail-small" href="https://plotra.ai" target="_blank" rel="noopener"><Icon name="arrow-up-right" size={15} />{t('To website')}</a>
+      <div class="rail-profile">
+        <ProfileMenu />
+        <span class="rail-copy"><strong>{[$user?.firstName, $user?.lastName].filter(Boolean).join(' ') || $user?.email}</strong><small><CreditMeter /></small></span>
       </div>
-      <div class="werkzeuge">
-        <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} stretch /></div>
-        <div class="sort">
-          <Select
-            bind:value={sort}
-            variant="quiet"
-            onchange={() => (colSort = null)}
-            ariaLabel={t('Sort projects by')}
-            options={[
-              { value: 'createdDate', label: t('Created at') },
-              { value: 'az', label: 'A-Z' },
-              { value: 'numberOfEvaluations', label: t('Scenarios') }
-            ]}
-          />
-          <IconButton
-            size="small"
-            icon={ascending ? 'sort-asc' : 'sort-desc'}
-            label={ascending ? t('Sort ascending') : t('Sort descending')}
-            onclick={() => {
-              ascending = !ascending;
-              colSort = null;
-            }}
-          />
-        </div>
-        <div class="mode-filter">
-          <Select
-            bind:value={modeFilter}
-            variant="quiet"
-            ariaLabel={t('Filter by work mode')}
-            options={[{ value: 'all', label: t('All modes') }, ...WORK_MODES.map((m) => ({ value: m, label: MODE_PRESETS[m].label() }))]}
-          />
-        </div>
-        <p class="total">{totalParts[0]}<span class="wert">{list.length}</span>{totalParts[1]}</p>
-        <!-- Ansicht als Segmentschiene: Schiene #EBEFEC, aktives Segment weiß mit violettem Ring -->
-        <div class="view-toggle" role="group" aria-label={t('View')}>
-          <button class="seg" class:active={$view === 'grid'} aria-pressed={$view === 'grid'} aria-label={t('Display as grid')} use:tooltip={t('Display as grid')} onclick={() => view.set('grid')}><Icon name="grid" size={16} /></button>
-          <button class="seg" class:active={$view === 'table'} aria-pressed={$view === 'table'} aria-label={t('Display as table')} use:tooltip={t('Display as table')} onclick={() => view.set('table')}><Icon name="table" size={16} /></button>
-        </div>
-      </div>
+    </div>
+  </aside>
 
+  <main class="main">
+    <header class="list-topbar">
+      <div><h1>{t('Projects')}</h1><span class="mono">{t('{n} plots', { n: Array.isArray($projects.data) ? $projects.data.length : 0 })}</span></div>
+      <div class="mobile-filter">
+        <Select
+          bind:value={filter}
+          size="small"
+          ariaLabel={t('Filter projects')}
+          options={[
+            { value: 'all', label: t('All projects') },
+            { value: 'mine', label: t('Created by me') },
+            { value: 'shared', label: t('Shared with me') }
+          ]}
+        />
+      </div>
+      <Button variant="primary" icon="plus" size="small" onclick={newProject}>{t('New project')}</Button>
+    </header>
+
+    <div class="page-body">
       {#if $projects.isPending}
         <div class="grid">
-          {#each Array.from({ length: 4 }) as _, i (i)}<div class="skeleton-box card-sk"></div>{/each}
+          {#each Array.from({ length: 3 }) as _, i (i)}<div class="skeleton-box card-sk"></div>{/each}
         </div>
       {:else if $projects.isError}
         <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
@@ -241,111 +236,188 @@
           <p>{preset.subtitle()} · {t('Mode: {mode}', { mode: preset.label() })}</p>
           <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
         </div>
-      {:else if $view === 'grid'}
-        <div class="grid">
-          {#each list as p (p._id)}
-            <div class="card project">
-              <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: p.name ?? '' })}>
-                <div class="thumb">
-                  {#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}
-                  {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
-                </div>
-                <div class="meta">
-                  <span class="project-name">{p.name}</span>
-                  {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
-                  <span class="created-at-text"><span class="datum">{formatDate(p.createdAt)}</span> · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
-                  <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
-                  <dl class="figures">
-                    {#each cardColumns as col (col.id)}
-                      {@const c = col.cell(p.figures, colCtx)}
-                      <div title={c.title}><dt>{col.label()}</dt><dd class:muted={c.muted}>{c.text}</dd></div>
-                    {/each}
-                  </dl>
-                </div>
-              </a>
-              {#if canRename(p) || canDelete(p)}
-                <div class="deleteButtonWrapper">
-                  {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: p.name ?? '' })} size="small" variant="secondary" onclick={() => startRename(p)} />{/if}
-                  {#if canDelete(p)}<IconButton icon="trash" label={t('Delete project {name}', { name: p.name ?? '' })} size="small" variant="secondary" onclick={() => (toDelete = p)} />{/if}
-                </div>
-              {/if}
-            </div>
-          {/each}
-        </div>
       {:else}
-        <div class="table-wrap">
-          <table class="projects">
-            <thead>
-              <tr>
-                <th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th>
-                <th scope="col">{t('Name')}</th>
-                {#each columns as col (col.id)}
-                  <th scope="col" class="fig" aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
-                    {#if col.pending}
-                      <span use:tooltip={col.hint?.() ?? ''}>{col.label()}</span>
-                    {:else}
-                      <button class="th-sort" class:on={colSort === col.id} onclick={() => sortBy(col.id)} use:tooltip={col.hint?.() ?? t('Sort by {column}', { column: col.label() })}>
-                        {col.label()}{#if colSort === col.id}<Icon name={colAsc ? 'chevron-up' : 'chevron-down'} size={12} />{/if}
-                      </button>
-                    {/if}
-                  </th>
+        {#if showLatest && latest}
+          <!-- „Zuletzt geöffnet“: große Zahlen links, Lageplan rechts -->
+          <section class="latest" aria-label={t('Latest project')}>
+            <div class="latest-copy">
+              <span class="latest-label"><span class="latest-dot" aria-hidden="true"></span>{t('Latest project')}</span>
+              <h2>{latest.name}</h2>
+              {#if latest.city || latest.district}<p>{[latest.city, latest.district].filter(Boolean).join(' · ')}</p>{/if}
+              <dl class="latest-figures">
+                {#each cardColumns as col (col.id)}
+                  {@const c = col.cell(latest.figures, colCtx)}
+                  <div title={c.title}><dd class:muted={c.muted}>{c.text}</dd><dt>{col.label()}</dt></div>
                 {/each}
-                <th scope="col">{t('Members')}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each list as p (p._id)}
-                <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
-                  <td class="t-thumb">{#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}</td>
-                  <td class="t-name">
-                    <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>
-                    <br /><span class="muted">{[p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>
-                  </td>
-                  {#each columns as col (col.id)}
-                    {@const c = col.cell(p.figures, colCtx)}
-                    <td class="fig" class:muted={c.muted} class:pending={col.pending} title={c.title}>
-                      <span class="fig-v">{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
-                    </td>
-                  {/each}
-                  <td>
-                    <span class="stack">
-                      {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
-                    </span>
-                  </td>
-                  <td class="t-actions">
-                    {#if canRename(p)}
-                      <IconButton
-                        icon="pencil"
-                        label={t('Rename project {name}', { name: p.name ?? '' })}
-                        size="small"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          startRename(p);
-                        }}
-                      />
-                    {/if}
-                    {#if canDelete(p)}
-                      <IconButton
-                        icon="trash"
-                        label={t('Delete project {name}', { name: p.name ?? '' })}
-                        size="small"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          toDelete = p;
-                        }}
-                      />
-                    {/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+              </dl>
+              <Button href="/project/{latest._id}" size="small" iconRight="arrow-right">{t('Continue working')}</Button>
+            </div>
+            <a class="latest-thumb" href="/project/{latest._id}" aria-label={t('Open project {name}', { name: latest.name ?? '' })}>
+              {#if latest.isoImage || latest.thumbnail}<img src={latest.isoImage || latest.thumbnail} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} map={staticMapUrl(latest.contextBounds, 640, 400)} />{/if}
+              <!-- Ort steht schon links unter dem Projektnamen (Nutzer 26.11.): im Bild nur der Pfeil -->
+              <span class="latest-caption"><Icon name="arrow-up-right" size={14} /></span>
+            </a>
+          </section>
+        {/if}
+
+        <div class="library-toolbar">
+          <div class="filters" role="tablist" aria-label={t('Project filters')}>
+            {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label], i (k)}
+              <button role="tab" class:active={filter === k} aria-selected={filter === k} onclick={() => (filter = k as Filter)}>{label}{#if i === 0}<span class="mono">{Array.isArray($projects.data) ? $projects.data.length : ''}</span>{/if}</button>
+            {/each}
+          </div>
+          <div class="controls">
+            <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} stretch /></div>
+            <div class="sort">
+              <Select
+                bind:value={sort}
+                variant="quiet"
+                onchange={() => (colSort = null)}
+                ariaLabel={t('Sort projects by')}
+                options={[
+                  { value: 'createdDate', label: t('Created at') },
+                  { value: 'az', label: 'A-Z' },
+                  { value: 'numberOfEvaluations', label: t('Scenarios') }
+                ]}
+              />
+              <IconButton
+                size="small"
+                icon={ascending ? 'sort-asc' : 'sort-desc'}
+                label={ascending ? t('Sort ascending') : t('Sort descending')}
+                onclick={() => {
+                  ascending = !ascending;
+                  colSort = null;
+                }}
+              />
+            </div>
+            <div class="mode-filter">
+              <Select
+                bind:value={modeFilter}
+                variant="quiet"
+                ariaLabel={t('Filter by work mode')}
+                options={[{ value: 'all', label: t('All modes') }, ...WORK_MODES.map((m) => ({ value: m, label: MODE_PRESETS[m].label() }))]}
+              />
+            </div>
+            <div class="view-toggle" role="group" aria-label={t('View')}>
+              <button class="seg" class:active={$view === 'grid'} aria-pressed={$view === 'grid'} aria-label={t('Display as grid')} use:tooltip={t('Display as grid')} onclick={() => view.set('grid')}><Icon name="grid" size={16} /></button>
+              <button class="seg" class:active={$view === 'table'} aria-pressed={$view === 'table'} aria-label={t('Display as table')} use:tooltip={t('Display as table')} onclick={() => view.set('table')}><Icon name="table" size={16} /></button>
+            </div>
+          </div>
         </div>
+
+        {#if $view === 'grid'}
+          <div class="grid">
+            {#each list as p (p._id)}
+              <article class="card project">
+                <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: p.name ?? '' })}>
+                  <div class="thumb">
+                    {#if p.isoImage || p.thumbnail}<img src={p.isoImage || p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} map={staticMapUrl(p.contextBounds, 560, 420)} />{/if}
+                    {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
+                  </div>
+                  <div class="meta">
+                    <div class="title-row"><span class="project-name">{p.name}</span><Icon name="arrow-up-right" size={14} /></div>
+                    {#if p.city || p.district}<span class="project-city"><Icon name="point" size={12} />{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
+                    <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
+                    {#if cardColumns.every((col) => { const c = col.cell(p.figures, colCtx); return c.muted || !c.text || c.text === '–'; })}
+                      <span class="next-step">{t('No design yet')}<Icon name="chevron-right" size={12} /></span>
+                    {:else}
+                      <dl class="figures">
+                        {#each cardColumns as col (col.id)}
+                          {@const c = col.cell(p.figures, colCtx)}
+                          <div title={c.title}><dt>{col.label()}</dt><dd class:muted={c.muted}>{c.text}</dd></div>
+                        {/each}
+                      </dl>
+                    {/if}
+                  </div>
+                </a>
+                <div class="card-footer">
+                  <span class="mono">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
+                  <span class="mono datum">{formatDate(p.createdAt)}</span>
+                  {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: p.name ?? '' })} size="small" onclick={() => startRename(p)} />{/if}
+                  {#if canDelete(p)}<IconButton icon="trash" label={t('Delete project {name}', { name: p.name ?? '' })} size="small" onclick={() => (toDelete = p)} />{/if}
+                </div>
+              </article>
+            {/each}
+            {#if !search.trim() && filter === 'all'}
+              <button class="card empty-card" onclick={newProject}><span class="add-icon"><Icon name="plus" size={16} /></span><strong>{t('The next plot')}</strong><span>{t('New project')}</span></button>
+            {/if}
+          </div>
+          {#if !list.length}<p class="none">{t('No projects found.')}</p>{/if}
+        {:else}
+          <div class="table-wrap">
+            <table class="projects">
+              <thead>
+                <tr>
+                  <th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th>
+                  <th scope="col">{t('Name')}</th>
+                  {#each columns as col (col.id)}
+                    <th scope="col" class="fig" aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
+                      {#if col.pending}
+                        <span use:tooltip={col.hint?.() ?? ''}>{col.label()}</span>
+                      {:else}
+                        <button class="th-sort" class:on={colSort === col.id} onclick={() => sortBy(col.id)} use:tooltip={col.hint?.() ?? t('Sort by {column}', { column: col.label() })}>
+                          {col.label()}{#if colSort === col.id}<Icon name={colAsc ? 'chevron-up' : 'chevron-down'} size={12} />{/if}
+                        </button>
+                      {/if}
+                    </th>
+                  {/each}
+                  <th scope="col">{t('Members')}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each list as p (p._id)}
+                  <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
+                    <td class="t-thumb">{#if p.isoImage || p.thumbnail}<img src={p.isoImage || p.thumbnail} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} />{/if}</td>
+                    <td class="t-name">
+                      <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>
+                      <br /><span class="muted">{[p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>
+                    </td>
+                    {#each columns as col (col.id)}
+                      {@const c = col.cell(p.figures, colCtx)}
+                      <td class="fig" class:muted={c.muted} class:pending={col.pending} title={c.title}>
+                        <span class="fig-v">{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
+                      </td>
+                    {/each}
+                    <td>
+                      <span class="stack">
+                        {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
+                      </span>
+                    </td>
+                    <td class="t-actions">
+                      {#if canRename(p)}
+                        <IconButton
+                          icon="pencil"
+                          label={t('Rename project {name}', { name: p.name ?? '' })}
+                          size="small"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            startRename(p);
+                          }}
+                        />
+                      {/if}
+                      {#if canDelete(p)}
+                        <IconButton
+                          icon="trash"
+                          label={t('Delete project {name}', { name: p.name ?? '' })}
+                          size="small"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            toDelete = p;
+                          }}
+                        />
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
       {/if}
-      <LegalFooter />
-    </main>
-  </div>
+      <footer class="page-footer"><span>PLOTRA</span><span class="mono">{totalParts[0]}{list.length}{totalParts[1]}</span><LegalFooter /></footer>
+    </div>
+  </main>
 </div>
 
 <InviteToPlotraModal bind:open={inviteOpen} />
@@ -374,278 +446,189 @@
 </Modal>
 
 <style>
-  .page {
+  /* Projektübersicht nach dem Lovable-Mockup (Stufe 3): eckig, Haarlinien, große Zahlen. Seitenleiste Frost, Inhalt Canvas, Karten Weiß. */
+  .workspace {
+    display: grid;
+    grid-template-columns: 218px minmax(0, 1fr);
     min-height: 100vh;
-    display: flex;
-    flex-direction: column;
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 13px;
   }
-  .layout {
-    flex: 1;
-    display: flex;
-    min-height: 0;
-  }
-  /* Seitenleiste: keine Fläche, nur eine Haarlinie zur Liste */
-  .home-menu {
-    width: 15rem;
-    flex-shrink: 0;
-    border-right: 1px solid var(--linie);
-    padding: 32px 16px 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    min-height: calc(100vh - var(--topbar-height));
+  .mono { font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; }
+  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+  /* ---- Seitenleiste ---- */
+  .rail {
     position: sticky;
     top: 0;
-  }
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
+    height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    align-self: stretch;
+    padding: 14px 10px 14px;
+    background: var(--frost);
+    border-right: 1px solid var(--hairline);
+    overflow-y: auto;
   }
-  .home-menu-button {
-    width: 100%;
-    min-height: 34px;
-    text-align: left;
-    font-size: 14px;
-    font-weight: 500;
-    border-radius: var(--r-knopf-s);
-    padding: 0 10px;
-    color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
-  }
-  .home-menu-button:hover:not(.selected) {
-    background: var(--hover);
-    color: var(--tinte);
-  }
-  /* aktiver Ort: Fliederhauch, Text in Tinte 600 */
-  .home-menu-button.selected {
-    background: var(--v-50);
-    color: var(--tinte);
-    font-weight: 600;
-  }
-  .spacer {
-    flex: 1;
-  }
-  .upgrade {
+  .rail-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px 18px; font-size: 13px; font-weight: 500; }
+  .team {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 0 10px;
-  }
-  .upgrade p {
-    font-size: 12.5px;
-    color: var(--tinte-2);
-    line-height: 1.45;
-    margin: 0;
-  }
-  /* Textlink wie auf plotra.ai: Violett 600, Unterstreichung erst bei Hover, Pfeil rückt 3 px */
-  .textlink {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--v-500);
-    text-underline-offset: 3px;
-  }
-  .textlink:hover {
-    text-decoration: underline;
-  }
-  .textlink :global(svg) {
-    transition: transform 200ms var(--kurve);
-  }
-  .textlink:hover :global(svg) {
-    transform: translate(2px, -2px);
-  }
-  .main {
-    flex: 1;
+    gap: 8px;
+    padding: 10px 8px;
+    border: 1px solid var(--hairline);
+    background: var(--paper);
+    margin-bottom: 22px;
     min-width: 0;
-    padding: 32px clamp(20px, 3vw, 40px) 0;
-    display: flex;
-    flex-direction: column;
   }
-  .kopf {
+  .team-avatar {
+    width: 29px;
+    height: 29px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--hairline);
+    background: var(--white);
+    border-radius: 3px;
+    font-weight: 500;
+  }
+  .rail-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .rail-copy strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-copy small { font-size: 11px; color: var(--ink-60); }
+  .rail-nav { display: flex; flex-direction: column; gap: 2px; }
+  .rail-link {
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-  h1 {
-    flex: 1;
-    min-width: 0;
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
-    letter-spacing: -0.035em;
-    color: var(--tinte);
-    margin: 0;
-  }
-  .werkzeuge {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 24px 0 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--linie-2);
-  }
-  .search-wrap {
-    width: 15rem;
-    min-width: 0;
-  }
-  .search-wrap :global(.search) {
-    height: 36px;
-  }
-  .sort {
-    display: flex;
-    gap: 2px;
-    align-items: center;
-  }
-  .total {
-    margin: 0 0 0 auto;
-    padding-right: 8px;
-    font-size: 12.5px;
-    color: var(--tinte-2);
-  }
-  .total .wert {
-    color: var(--tinte);
-  }
-  .view-toggle {
-    display: flex;
-    padding: 2px;
-    border-radius: var(--r-knopf);
-    background: var(--segment);
-  }
-  .seg {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 28px;
-    border-radius: var(--r-reiter);
-    color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
-  }
-  .seg:hover {
-    color: var(--tinte);
-  }
-  .seg.active {
-    background: #fff;
-    color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--v-500);
-  }
-  .mobile-filter {
-    display: none;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    gap: 20px;
-  }
-  .card {
-    position: relative;
-    border-radius: var(--r-panel);
-    border: 1px solid var(--linie);
-    background: #fff;
-    overflow: hidden;
-    transition: border-color 160ms var(--kurve);
-  }
-  .card-sk {
-    aspect-ratio: 14 / 12;
-    border-radius: var(--r-panel);
-  }
-  .card.project:hover,
-  .card.project:focus-within {
-    border-color: var(--linie-knopf);
-  }
-  .card-link {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 3px;
+    color: var(--ink-60);
+    font-size: 13px;
     text-decoration: none;
-    color: inherit;
-  }
-  .card-link:focus-visible {
-    outline: none;
-  }
-  .card:has(.card-link:focus-visible) {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-  }
-  .thumb {
-    position: relative;
-    aspect-ratio: 16 / 10;
-    background: var(--flaeche);
-    border-bottom: 1px solid var(--linie);
-    flex-shrink: 0;
-  }
-  .thumb img {
-    display: block;
+    text-align: left;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
-  .pendingOverlay {
-    position: absolute;
-    inset: 0;
-    background: rgb(255 255 255 / 0.75);
+  .rail-link:hover { background: var(--paper); color: var(--ink); }
+  .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: 500; }
+  .rail-count { margin-left: auto; font: 11px var(--font-family-mono); }
+  .rail-projects { margin-top: 30px; }
+  .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: 12px; color: var(--ink-60); }
+  .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
+  .rail-plus:hover { background: var(--paper); color: var(--ink); }
+  .rail-project { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 10px; border-radius: 3px; color: var(--ink-60); text-decoration: none; font-size: 13px; }
+  .rail-project:hover { background: var(--paper); color: var(--ink); }
+  .project-dot { width: 7px; height: 7px; border: 1px solid var(--fog); border-radius: 50%; flex-shrink: 0; }
+  .rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 20px; }
+  .upgrade { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 10px 12px; }
+  .upgrade p { margin: 0; font-size: 12px; color: var(--ink-60); line-height: 1.4; }
+  .rail-small { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 3px; color: var(--ink-60); font-size: 12px; text-decoration: none; text-align: left; }
+  .rail-small:hover { background: var(--paper); color: var(--ink); }
+  .rail-profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); margin-top: 10px; padding: 14px 4px 0; min-width: 0; }
+
+  /* ---- Inhalt ---- */
+  .main { min-width: 0; display: flex; flex-direction: column; }
+  .list-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 48px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 12.5px;
-    color: var(--tinte-2);
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 24px;
+    background: var(--white);
+    border-bottom: 1px solid var(--hairline);
   }
-  .meta {
-    padding: 12px 14px 14px;
+  .list-topbar > div:first-child { display: flex; align-items: baseline; gap: 12px; }
+  .list-topbar h1 { font-size: 15px; font-weight: 500; line-height: 1; margin: 0; letter-spacing: 0; }
+  .list-topbar .mono { font-size: 11px; color: var(--ink-60); }
+  .mobile-filter { display: none; }
+  .page-body { padding: 20px 24px 0; max-width: 1600px; width: 100%; flex: 1; display: flex; flex-direction: column; }
+
+  /* „Zuletzt geöffnet“ */
+  .latest {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 47%;
+    min-height: 236px;
+    background: var(--white);
+    border: 1px solid var(--hairline);
+    margin-bottom: 32px;
+    animation: latest-in 320ms var(--kurve) both;
+  }
+  .latest-copy { padding: 24px 20px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .latest-label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-60); }
+  .latest-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+  .latest h2 { font-size: 22px; font-weight: 500; line-height: 1.2; margin: 16px 0 0; letter-spacing: -0.01em; }
+  .latest-copy > p { font-size: 12px; color: var(--ink-60); margin: 6px 0 0; }
+  .latest-figures { display: flex; gap: 34px; margin: 24px 0; }
+  .latest-figures div { display: flex; flex-direction: column; gap: 8px; }
+  .latest-figures dd { margin: 0; font-size: 26px; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .latest-figures dd.muted { color: var(--fog); }
+  .latest-figures dt { font-size: 11px; color: var(--ink-60); }
+  .latest-copy :global(.btn) { margin-top: auto; }
+  .latest-thumb { position: relative; display: block; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
+  .latest-thumb { background: var(--white); }
+  /* Isometrie läuft zu den Rändern ins Weiß der Karte aus (Nutzer 26.11.: sonst wirkte die Kartenfläche rechts offen) */
+  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); }
+  .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
+  .latest-caption { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; justify-content: flex-end; align-items: center; font-size: 10px; color: var(--ink-60); }
+  @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
+
+  /* Filterreiter + Werkzeuge */
+  .library-toolbar {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 14px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--hairline);
+    flex-wrap: wrap;
   }
-  .project-name {
-    font-weight: 600;
-    color: var(--tinte);
-    font-size: 14px;
-    letter-spacing: -0.01em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .project-city {
-    font-size: 12.5px;
-    color: var(--tinte-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .created-at-text {
-    font-size: 12.5px;
-    color: var(--tinte-2);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Datum mit Monatswort ist kein Messwert: DM Sans mit Tabellenziffern, damit die Metazeile eine Schrift hat */
-  .datum {
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-  }
-  .deleteButtonWrapper {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: var(--z-projectcard-delete-button);
-    display: flex;
-    gap: 6px;
-    opacity: 0;
-    transition: opacity 160ms var(--kurve);
-  }
-  .card:hover .deleteButtonWrapper,
-  .card:focus-within .deleteButtonWrapper {
-    opacity: 1;
-  }
+  .filters { display: flex; gap: 20px; }
+  .filters button { height: 32px; padding: 0; border-bottom: 1px solid transparent; color: var(--ink-60); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .filters button:hover { color: var(--ink); }
+  .filters button.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
+  .filters .mono { font-size: 11px; font-weight: 400; }
+  .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .search-wrap { width: 200px; }
+  .sort { display: flex; align-items: center; gap: 2px; }
+  .mode-filter { display: flex; }
+  .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
+  .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
+  .seg:hover { background: var(--frost); color: var(--ink); }
+  .seg.active { background: var(--ink); color: var(--white); }
+
+  /* Kacheln */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color 200ms var(--kurve); }
+  .card.project:hover { border-color: var(--fog); }
+  .card-sk { height: 320px; }
+  .card-link { display: block; color: inherit; text-decoration: none; flex: 1; }
+  .card-link:focus-visible { outline: none; }
+  .card:has(.card-link:focus-visible) { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: 12px; color: var(--ink-60); }
+  .meta { padding: 16px 16px 12px; display: flex; flex-direction: column; min-width: 0; }
+  .title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .project-name { font-size: 13px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title-row :global(svg) { flex-shrink: 0; color: var(--ink-60); }
+  .project-city { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: var(--ink-60); white-space: nowrap; overflow: hidden; }
+  .next-step { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--hairline); margin-top: 16px; padding-top: 12px; font-size: 12px; font-weight: 500; color: var(--ink); }
+  .card-footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-top: 1px solid var(--hairline); font-size: 10px; color: var(--ink-60); min-height: 40px; }
+  .card-footer .datum { margin-left: auto; }
+  .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; border-style: dashed; border-color: var(--fog); background: transparent; color: var(--ink); }
+  .empty-card:hover { background: var(--white); }
+  .empty-card strong { font-size: 13px; font-weight: 500; }
+  .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
+  .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: 3px; }
+  .none { color: var(--ink-60); font-size: 13px; padding: 24px 0; }
+  .page-footer { margin-top: auto; display: flex; align-items: center; gap: 16px; padding: 30px 0 16px; color: var(--ink-60); font-size: 11px; flex-wrap: wrap; }
+  .page-footer :global(footer), .page-footer :global(nav) { margin: 0 0 0 auto; padding: 0; }
+
   .table-wrap {
     overflow-x: auto;
   }
@@ -791,9 +774,6 @@
     color: var(--tinte-2);
     font-weight: 400;
   }
-  .mode-filter {
-    display: flex;
-  }
   .empty {
     display: flex;
     flex-direction: column;
@@ -830,61 +810,35 @@
   .stack :global(.itemCircle) {
     box-shadow: 0 0 0 1.5px var(--white);
   }
-  .main > :global(:last-child) {
-    margin-top: auto;
-  }
+
+  /* Kennwerte der Kachel: drei Spalten über einer Haarlinie, Werte in Mono */
+  .figures { display: grid; grid-template-columns: 1fr 1.15fr 0.8fr; gap: 7px; border-top: 1px solid var(--hairline); margin: 16px 0 0; padding-top: 12px; }
+  .figures div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .figures dt { font-size: 10px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .figures dd { margin: 0; font: 400 12px var(--font-family-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
+  .figures dd.muted { color: var(--fog); }
+  .t-thumb :global(.plotplan) { width: 64px; height: 44px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .home-menu-button,
-    .card,
-    .deleteButtonWrapper,
-    .projectRow td,
-    .seg,
-    .textlink :global(svg) {
-      transition: none;
-    }
+    .latest { animation: none; }
   }
-  @media (max-width: 1100px) {
-    .view-toggle {
-      display: none;
-    }
+  @media (max-width: 1200px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 992px) {
-    .home-menu {
-      width: 13rem;
-      padding: 28px 10px 16px;
-    }
-    .main {
-      padding: 28px 24px 0;
-    }
+  @media (max-width: 900px) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .rail { display: none; }
+    .mobile-filter { display: block; margin-left: auto; }
+    .latest { grid-template-columns: 1fr; }
+    .latest-thumb { display: none; }
+    .search-wrap { width: auto; flex: 1; }
+    .controls { width: 100%; }
+    .filters { display: none; }
   }
-  @media (max-width: 767px) {
-    .home-menu {
-      display: none;
-    }
-    .main {
-      padding: 24px 16px 0;
-    }
-    .kopf {
-      flex-wrap: wrap;
-    }
-    h1 {
-      flex-basis: 100%;
-      font-size: 26px;
-    }
-    .mobile-filter {
-      display: block;
-      flex: 1;
-      min-width: 0;
-    }
-    .werkzeuge {
-      flex-wrap: wrap;
-    }
-    .search-wrap {
-      width: 100%;
-    }
-    .grid {
-      grid-template-columns: 1fr;
-    }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .page-body { padding: 16px 16px 0; }
+    .list-topbar { padding: 0 16px; }
+    .mode-filter, .view-toggle { display: none; }
   }
 </style>

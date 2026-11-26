@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   import { unitTypeEntries } from '../lib/workspace/legends';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
@@ -28,13 +29,16 @@
   // die Augenhöhe steht in der Fußgänger-Leiste der Szene, die 2-Fluchtpunkt-Perspektive in der Darstellung,
   // Startansicht per Doppelklick auf den Kompass (oder H). Blickwinkel-Regler und Steuerungstasten-Hilfe entfallen.
   let menu = $state<'display' | 'layers' | 'map' | null>(null);
-  const toggle = (m: 'display' | 'layers' | 'map') => (menu = menu === m ? null : m);
+  /** zuletzt gewählter Reiter des Ansichtsmenüs (Darstellung · Ebenen · Karte liegen seit 25.11.2026 unter einem Knopf) */
+  let lastTab = $state<'display' | 'layers' | 'map'>('display');
+  const openTab = (m: 'display' | 'layers' | 'map') => ((menu = m), (lastTab = m));
+  const toggleView = () => (menu = menu ? null : lastTab);
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
-    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f2f6f3', '#ffffff', '#d2e7de'] },
-    { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: ['#4b5a3c', '#7c7a5e', '#a9a28a'] },
-    { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: ['#f6f6f4', '#dee5e0', '#cfe3da'] }
+    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: [PAL.fog10, PAL.white, PAL.fog50] },
+    { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: [PAL.graphite75, PAL.graphite50, PAL.graphite50] },
+    { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: [PAL.fog10, PAL.fog50, PAL.fog50] }
   ]);
   /** elevation / slope on the plot: site boundaries, else the generative zones */
   const site = $derived.by(() => {
@@ -70,10 +74,10 @@
   });
 
   const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
-    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #eaf1ec)', 'var(--grey-300)'] },
+    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, ' + PAL.fog10 + ')', 'var(--grey-300)'] },
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
     { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
-    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#744dbe', '#90c4b0', '#d7c4fc'] }
+    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: [PAL.graphite100, PAL.fog100, PAL.frost50] }
   ]);
 
   /** Abstandsregel der letzten Prüfung (Landesrecht bzw. Zoneneingabe), nicht fest 0,4 H / 3 m */
@@ -92,6 +96,10 @@
   }
 </script>
 
+{#snippet viewTabs()}
+  <SegmentedControl stretch label={t('View')} value={menu ?? lastTab} options={[{ value: 'display', label: t('Display') }, { value: 'layers', label: t('Layers') }, { value: 'map', label: t('Map') }]} onchange={(v) => openTab(v)} />
+{/snippet}
+
 <div class="view-toolbar" use:clickOutside={() => (menu = null)}>
   <div class="group hk-float">
     <button
@@ -105,9 +113,8 @@
     <!-- eigenes Werkzeug „Fassade“ (Dok. 76 §23): öffnet den Editor direkt, schaltet 3D und die Fassade aus dem Grundriss ein -->
     {#if ws.step !== 'location'}<IconButton shape="square" icon="facade" label={t('Facade')} description={t('Style, materials, windows and roof of the buildings')} placement="top" selected={ws.facadeEditorOpen} onclick={() => { menu = null; if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; } ws.viewMode = '3d'; if (!ws.showFacade) ws.setShowFacade(true); ws.facadeEditorOpen = true; }} />{/if}
     <span class="sep" aria-hidden="true"></span>
-    {#each tools as tool (tool.id)}
-      <IconButton shape="square" icon={tool.icon} label={tool.label} description={tool.hint} placement="top" hasMenu selected={tool.on} onclick={() => toggle(tool.id)} />
-    {/each}
+    <!-- ein Knopf „Ansicht“ statt drei (Darstellung, Ebenen, Karte): die Reiter stehen oben im Menü -->
+    <IconButton shape="square" icon="sliders" label={t('View')} description={tools.filter((x) => x.id !== 'display' || ws.colorBy !== 'none').filter((x) => x.on && x.id !== menu).map((x) => x.label).join(' · ') || undefined} placement="top" hasMenu selected={!!menu} onclick={toggleView} />
     {#if onShortcuts}
       <span class="sep" aria-hidden="true"></span>
       <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
@@ -122,7 +129,7 @@
 
   {#if menu === 'display'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Display')}>
-      <h6 class="menu-head">{t('Display')}</h6>
+      {@render viewTabs()}
       {#each options as o (o.mode)}
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -133,9 +140,9 @@
       <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
       {#if ws.colorBy === 'heights'}
         <ul class="legend">
-          <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#744dbe"></span><span class="legend-label">{t('Building roofs')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#e4f0eb" style:border-color="#c3d0cb"></span><span class="legend-label">{t('Terrain')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#f8f5ff" style:border-color="#e0d3fc"></span><span class="legend-label">{t('Context buildings')}</span></li>
+          <li><span class="color-dot marker" style:background-color="var(--white)" style:border-color="var(--graphite-100)"></span><span class="legend-label">{t('Building roofs')}</span></li>
+          <li><span class="color-dot marker" style:background-color="var(--frost-50)" style:border-color="var(--fog-75)"></span><span class="legend-label">{t('Terrain')}</span></li>
+          <li><span class="color-dot marker" style:background-color="var(--white)" style:border-color="var(--fog-75)"></span><span class="legend-label">{t('Context buildings')}</span></li>
         </ul>
         <span class="note">
           {ws.terrain3d
@@ -166,7 +173,7 @@
     </div>
   {:else if menu === 'map'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
-      <h6 class="menu-head">{t('Map')}</h6>
+      {@render viewTabs()}
       {#each basemaps as o (o.value)}
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -224,7 +231,7 @@
     </div>
   {:else if menu === 'layers'}
     <div class="map-popover" role="dialog" aria-label={t('Layers')}>
-      <h6>{t('Layers')}</h6>
+      {@render viewTabs()}
       <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
       <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
       {#if ws.showSetbacks}
@@ -265,10 +272,10 @@
     align-self: flex-start;
     margin: 2px 0 4px 26px;
     padding: 4px 10px;
-    border: 0.5px solid var(--blue-300, #c8aefa);
-    border-radius: 6px;
-    background: var(--blue-100, #f0e9ff);
-    color: var(--grey-700, #16332d);
+    border: 0.5px solid var(--blue-300, var(--fog-100));
+    border-radius: 3px;
+    background: var(--blue-100, var(--frost-50));
+    color: var(--grey-700, var(--graphite-100));
     font: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -276,7 +283,7 @@
   }
   .menu-sep {
     height: 0;
-    border-top: 0.5px solid var(--grey-200, #dee5e0);
+    border-top: 0.5px solid var(--grey-200, var(--fog-50));
     margin: 0.45rem 0;
   }
   .facade-colours {
@@ -348,26 +355,28 @@
   }
   .view-toolbar {
     position: absolute;
-    right: var(--ws-gap);
-    bottom: var(--ws-gap);
+    right: calc(var(--ws-right, 0px) + 14px);
+    bottom: 16px;
     z-index: 25;
     display: flex;
     gap: 0.5rem;
     align-items: center;
   }
   /* gleicher Leistenbaustein wie unten in der Mitte: 4 px Polster, 40-px-Knöpfe, 48 px hoch */
+  /* eckige Leiste über der Szene (Lovable `.system-toolbar`): Weiß, Nebel-Kante, 3 px Polster */
   .group {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 4px;
+    gap: 1px;
+    padding: 3px;
+    border-radius: var(--r-knopf);
   }
-  /* „3D“/„2D“ ist ein Kürzel: DM Mono */
+  /* „3D“/„2D“ ist ein Kürzel: Geist Mono Variable */
   .text-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--r-knopf-s);
-    font: 500 12px/1 var(--font-family-mono);
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-knopf);
+    font: 500 11px/1 var(--font-family-mono);
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
@@ -376,9 +385,9 @@
   }
   /* Zifferblatt: der einzige Kreis der Leiste, auf Leistenhöhe */
   .compass {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--r-knopf);
     background: var(--ui-surface);
     box-shadow: var(--ui-float-shadow);
     display: flex;
@@ -414,11 +423,11 @@
   }
   .map-popover {
     position: absolute;
-    right: 3.5rem;
+    right: 0;
     bottom: calc(100% + 8px);
     max-height: calc(100vh - 9rem);
     overflow-y: auto;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     padding: 16px;
@@ -482,7 +491,7 @@
     height: 2rem;
     border-radius: var(--r-knopf-s);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.1);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
   }
   .swatch > span {
     flex: 1;
@@ -527,7 +536,7 @@
     flex-shrink: 0;
     width: 9px;
     height: 9px;
-    border: 1px solid rgba(22, 51, 45, 0.12);
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 12%, transparent);
     border-radius: var(--r-balken);
   }
   /* Höhenmarken: Legende zeigt die Marke selbst (Fläche + Kante wie HEIGHT_LABEL_STYLES in SceneView) */
@@ -546,7 +555,7 @@
   }
   .note :global(.street-note) {
     display: block;
-    color: #a86b12;
+    color: var(--graphite-100);
   }
   .note :global(.rule) {
     display: block;

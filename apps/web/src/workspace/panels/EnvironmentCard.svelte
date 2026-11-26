@@ -369,7 +369,7 @@
     box-shadow: inset 0 0 0 1px var(--v-500);
   }
   .sec-row:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .chips {
@@ -386,7 +386,7 @@
     width: 14px;
     height: 5px;
     border-radius: var(--r-balken);
-    box-shadow: inset 0 0 0 1px rgba(22, 51, 45, 0.12);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 12%, transparent);
   }
   .chip i.own {
     outline: 1px solid var(--tinte);
@@ -537,7 +537,7 @@
     text-underline-offset: 3px;
   }
   .link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }

@@ -290,6 +290,8 @@ export interface Project {
   userPermissions?: string[];
   thumbnail?: string;
   zoomedThumbnail?: string;
+  /** Isometrie der geplanten Gebäude (Projektübersicht), vom Arbeitsbereich erzeugt; null = noch keine */
+  isoImage?: string | null;
   lastEvaluationId?: string;
   evaluations?: { _id: string; name?: string }[];
   defaultEvaluationId?: string;

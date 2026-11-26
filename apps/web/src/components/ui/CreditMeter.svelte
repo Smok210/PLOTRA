@@ -15,7 +15,7 @@
   let { bar = false, gruen = false }: Props = $props();
 
   const level = $derived(creditLevel($creditInfo.ratio));
-  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const parts = $derived((bar ? t('{n} credits left', { n: MARK }) : t('{n} credits', { n: MARK })).split(MARK));
   const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
@@ -96,11 +96,11 @@
   }
   .gruen.low .amount,
   .gruen.low .n {
-    color: #fdb022;
+    color: var(--graphite-100);
   }
   .gruen.empty .amount,
   .gruen.empty .n {
-    color: #fc9b82;
+    color: var(--graphite-100);
   }
   .bar {
     display: block;
@@ -116,7 +116,7 @@
     transition: width 200ms var(--kurve);
   }
   .low .fill {
-    background: #fdb022;
+    background: var(--sunrise-100);
   }
   .empty .fill {
     background: var(--ui-danger);

@@ -21,6 +21,9 @@
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
+  import Icon from '../components/ui/Icon.svelte';
+  import { footprintPolygon, polygonArea } from '../lib/util/geo';
+  import type { ZoneObject } from '../lib/types';
 
   interface Props {
     contextBuildings: ContextBuildingNormalized[];
@@ -96,6 +99,15 @@
     });
   });
 
+  // Grundstückszeile unter dem Kopf: Grundstückszonen (sonst generative Zonen) mit Gesamtfläche
+  const site = $derived.by(() => {
+    const zones = ws.objects.filter((o) => o.type === 'zone') as ZoneObject[];
+    const own = zones.filter((z) => z.properties.type === 'site-boundary');
+    if (!own.length) return ws.project ? { name: ws.project.name, area: null } : null;
+    const area = own.reduce((a, z) => a + polygonArea(footprintPolygon(z.footprint)), 0);
+    return { name: own.length > 1 ? `${own[0].properties.name} +${own.length - 1}` : own[0].properties.name || (ws.project?.name ?? ''), area };
+  });
+
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
     if (!(ws.step === 'review' && sub === 'sun')) ws.sun.active = false;
@@ -103,24 +115,29 @@
 </script>
 
 <aside class="step-panel" aria-label={t('Step panel')}>
+  <!-- Kopf wie im Lovable-Mockup: Schrittname und Schließen, darunter das Grundstück, dann die Unterreiter -->
   <header class="head">
-    {#if subs.length > 1}
-      <div class="subs" role="tablist" aria-label={t('Sections')}>
-        {#each subs as s (s.key)}
-          {@const on = !s.step && sub === s.key}
-          <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
-        {/each}
-      </div>
-    {:else}
-      <!-- ein Abschnitt: Überschrift statt eines Reiters, zwischen dem man nicht wählen kann -->
-      <h2 class="title">{subs[0].label}</h2>
-    {/if}
+    <h2 class="title">{stepName(ws.step, mode)}</h2>
     <span class="spacer"></span>
     {#if ws.step === 'site' && !ws.readOnly}
       <IconButton size="small" icon="image" label={t('Upload reference')} onclick={() => (ws.uploadOpen = true)} />
     {/if}
-    <IconButton size="small" icon="chevron-left" label={t('Collapse panel')} onclick={onClose} />
+    <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
+  {#if site}
+    <div class="parcel">
+      <Icon name="parcel" size={18} />
+      <div><strong>{site.name}</strong><span>{#if site.area != null}<span class="wert">{formatNumber(site.area, 0)} m²</span>{#if ws.project?.city} · {/if}{/if}{[ws.project?.city, ws.project?.district].filter(Boolean).join(' · ')}</span></div>
+    </div>
+  {/if}
+  {#if subs.length > 1}
+    <div class="subs" role="tablist" aria-label={t('Sections')}>
+      {#each subs as s (s.key)}
+        {@const on = !s.step && sub === s.key}
+        <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
+      {/each}
+    </div>
+  {/if}
 
   {#if ws.step === 'review' && sub === 'figures'}
     <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen. Die Prüfung läuft im Hintergrund (Baukörper, Auswerten);
@@ -139,7 +156,9 @@
     </div>
   {/if}
 
-  <div class="body hk-scroll">
+  <!-- Schritt- oder Reiterwechsel: der Inhalt gleitet weich herein (Briefing 83 §2.6) -->
+  {#key `${ws.step}:${sub}`}
+  <div class="body hk-scroll step-in">
     {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
     {#if sub === 'overview'}
     {:else if sub === 'objects'}<SiteObjectsPanel />
@@ -151,6 +170,7 @@
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
     {:else}<RenderPanel />{/if}
   </div>
+  {/key}
 
   {#if ws.step === 'review'}
     <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
@@ -164,6 +184,17 @@
 </aside>
 
 <style>
+  @media (prefers-reduced-motion: no-preference) {
+    .step-in {
+      animation: step-in 260ms var(--kurve) both;
+    }
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+  }
   /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
      oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {
@@ -176,59 +207,66 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--panel);
-    border-right: 1px solid var(--linie);
+    background: var(--white);
+    border-right: 1px solid var(--fog);
     color: var(--tinte);
   }
   .head {
     display: flex;
-    align-items: stretch;
-    gap: 0;
-    padding: 0 4px 0 12px;
-    border-bottom: 1px solid var(--linie);
-    min-height: 44px;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 10px 10px 14px;
+    border-bottom: 1px solid var(--fog);
+    min-height: 50px;
     flex: none;
-  }
-  .head > :global(button:not(.sub)) {
-    align-self: center;
-    flex: none;
-  }
-  .head > :global(button:not(.sub) + button) {
-    margin-left: 2px;
   }
   .spacer {
     flex: 1;
   }
-  /* drei Unterreiter passen in 300 px (12 px, gleiches Gewicht wie die Reiter der Website); längere Sprachen
-     scrollen waagerecht statt umzubrechen */
+  .title {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
+  .parcel {
+    display: flex;
+    gap: 10px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--fog);
+    flex: none;
+    color: var(--ink);
+  }
+  .parcel > :global(svg) { flex: none; margin-top: 1px; }
+  .parcel > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .parcel strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .parcel > div > span { font-size: 11px; color: var(--ink-60); }
+  .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
+  /* Unterreiter als Textreiter mit Unterstrich (Mockup: „Karte | Bewertung“) */
   .subs {
     display: flex;
-    gap: 8px;
+    gap: 18px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--fog);
     min-width: 0;
-    flex: 0 1 auto;
+    flex: none;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .subs::-webkit-scrollbar {
     display: none;
   }
-  .title {
-    align-self: center;
-    margin: 0;
-    color: var(--tinte);
-    font-size: var(--ui-fs-titel);
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
   .sub {
     position: relative;
     flex: none;
     display: flex;
     align-items: center;
-    color: var(--tinte-2);
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    letter-spacing: -0.01em;
+    height: 40px;
+    color: var(--ink-60);
+    font-size: 12px;
+    font-weight: 400;
     white-space: nowrap;
     transition: color 160ms var(--kurve);
   }
@@ -237,34 +275,34 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--v-500);
+    bottom: -1px;
+    height: 1px;
+    background: var(--ink);
     transform: scaleX(0);
     transition: transform 160ms var(--kurve);
   }
   .sub:hover {
-    color: var(--tinte);
+    color: var(--ink);
   }
   .sub.on {
-    color: var(--tinte);
+    color: var(--ink);
+    font-weight: 500;
   }
   .sub.on::after {
     transform: scaleX(1);
   }
   .sub:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: var(--r-reiter);
   }
   /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
   .check-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 16px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--linie-2);
+    margin: 0;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
     flex: none;
   }
@@ -302,10 +340,10 @@
   .check-state {
     font-size: var(--ui-fs-1);
   }
-  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in DM Sans, nur die Werte in DM Mono */
+  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in Geist, nur die Werte in Geist Mono Variable */
   .check-state :global(.street-note) {
     display: block;
-    color: #a86b12;
+    color: var(--graphite-100);
     font-size: 11.5px;
     line-height: 1.4;
   }
@@ -324,9 +362,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--linie);
-    background: var(--panel);
+    padding: 14px 15px;
+    border-top: 1px solid var(--fog);
+    background: var(--white);
     flex: none;
   }
   /* passen beide Handlungen nicht in eine Zeile, steht jede in voller Breite */
@@ -338,7 +376,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 16px 16px 18px;
+    padding: 18px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {

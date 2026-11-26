@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
   import { formatNumber } from '../lib/util/math';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import { unitTypeColor } from '../lib/scene/SceneView';
+  import { roomFill } from '../lib/workspace/roomColors';
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
@@ -20,6 +22,8 @@
     labels: boolean;
     /** Möblierung zeichnen */
     furniture?: boolean;
+    /** Räume nach Raumart einfärben; aus = alle Räume weiß */
+    roomColors?: boolean;
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
@@ -36,7 +40,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, roomColors = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -74,12 +78,11 @@
   const HEAVY = new Set(['outer', 'party', 'core', 'gallery']);
   const WET = new Set(['BAD', 'WC']);
   const CIRC = new Set(['DIELE', 'FLUR']);
-  const roomFill = (type: string) => (WET.has(type) ? '#f0e9ff' : CIRC.has(type) ? '#f2f4f3' : type === 'ABSTELL' ? '#eceeed' : type === 'FREISITZ' ? 'none' : '#ffffff');
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
-  /** Füllung der Kernflächen: Rettungsweg lavendel (wie die Treppe im Kernkatalog), Schächte grau, Öffnungen weiß */
-  const CORE_FILL: Record<string, string> = { core: '#ffffff', escape: '#efe8fd', gap: '#ffffff', shaft: '#eceeed' };
+  /** Füllung der Kernflächen: Treppenhaus/Kern Graphite 25 %, Schächte Graphite 10 %, Öffnungen weiß */
+  const CORE_FILL: Record<string, string> = { core: PAL.graphite25, escape: PAL.graphite25, gap: PAL.white, shaft: PAL.graphite10 };
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => CORE_STYLES.has(x.s)),
@@ -161,7 +164,10 @@
   /** Möbelsymbol: Linien in Metern im Rahmen des Objekts (Ursprung, Länge, Tiefe) → Blatt */
   const symbolPath = (sy: PmSymbol, p: [number, number][], closed: boolean) =>
     p.map(([x, y], i) => { const [X, Y] = tf(sy.o.x + sy.ux.x * x + sy.uy.x * y, sy.o.y + sy.ux.y * x + sy.uy.y * y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + (closed ? 'Z' : '');
-  const wallColor = (dark: boolean) => (dark ? '#16332d' : '#5c706a');
+  /** Wände weiß mit Kontur in der Wandstärke: erst alle Wandflächen mit doppelt breitem Strich, dann alle weiß gefüllt darüber –
+   *  sichtbar bleibt die äußere Hälfte des Strichs, Stöße der Stücke untereinander zeigen keine Linie */
+  const WALL_STROKE = PAL.graphite100;
+  const wallOutline = (dark: boolean) => (dark ? 1.6 : 1.1);
 
   /** Öffnung: weiße Lücke über der Wand (Breite = Wandstärke + Zugabe) */
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
@@ -170,11 +176,11 @@
 <!-- Kern: Treppe, Aufzug, Rettungsweg im Hochhauskern (Dok. 81: Sicherheitstreppenraum und Vorräume abgesetzt), Türöffnungen, Schächte, Beschriftung -->
 {#snippet coreShape(x: FpDraw)}
   {#if x.k === 'text'}
-    {#if labels && x.t}{@const q = P(x.p[0])}<text x={q[0]} y={q[1]} font-size={fs * 0.42} text-anchor="middle" fill="#16332d" pointer-events="none">{x.t.split('\n')[0]}</text>{/if}
+    {#if labels && x.t}{@const q = P(x.p[0])}<text x={q[0]} y={q[1]} font-size={fs * 0.42} text-anchor="middle" fill={PAL.graphite100} pointer-events="none">{x.t.split('\n')[0]}</text>{/if}
   {:else if x.k === 'poly'}
-    <path d={d(x.p)} fill={CORE_FILL[x.s] ?? '#ffffff'} stroke={x.s === 'gap' ? 'none' : '#16332d'} stroke-width="0.6" vector-effect="non-scaling-stroke" />
+    <path d={d(x.p)} fill={CORE_FILL[x.s] ?? PAL.white} stroke={x.s === 'gap' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
   {:else}
-    <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+    <path d={line(x.p)} fill="none" stroke={PAL.graphite100} stroke-width="0.45" vector-effect="non-scaling-stroke" />
   {/if}
 {/snippet}
 
@@ -182,18 +188,18 @@
   {@const M = models[itemIndex]}
   <g class="detailed" data-fp-lock={editing && rectified[itemIndex] ? 'stage3' : undefined}>
     <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
-    {#if v.drawing?.length}<path d={d(v.outline)} fill="#ffffff" stroke="none" />{/if}
+    {#if v.drawing?.length}<path d={d(v.outline)} fill={PAL.white} stroke="none" />{/if}
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
     {#each v.units as u (u.index)}
       {@const key = unitKey(blockIndex, u.index)}
       <g class="unit" class:sel={selectedKey === key} class:still={editing} role="button" tabindex={editing ? -1 : 0} aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
-        {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />{/if}
+        {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a94" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          <path d={d(r.polygon)} fill={roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
-          <path d={d(f.polygon)} fill="#ffffff" stroke="#16332d" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          <path d={d(f.polygon)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
         {/each}
         <path class="unit-outline" d={d(u.polygon)} fill="none" stroke="transparent" stroke-width="1" vector-effect="non-scaling-stroke" />
       </g>
@@ -201,7 +207,7 @@
 
     <!-- Erschließung -->
     {#each v.circulation as c, i (i)}
-      <path d={d(c.polygon)} fill="#f2f4f3" stroke="none" />
+      <path d={d(c.polygon)} fill={PAL.fog10} stroke="none" />
     {/each}
 
     {#if M}
@@ -213,25 +219,21 @@
             <!-- Trefferfläche nur die Fläche: mit pointer-events="all" zählte der (unsichtbare) Strich von 1 m Planbreite mit, kleine Glieder (Stühle) verdeckten das Hauptmöbel -->
             {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
             {#each sy.shapes as sh, i (i)}
-              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, '#9aa8a3')} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, PAL.graphite50)} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
           </g>
         {/each}
         {#each M.looseFurniture as x, i (i)}
-          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a3" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke={PAL.graphite50} stroke-width="0.4" vector-effect="non-scaling-stroke" />
           <!-- ohne sichere Lage im Modell (keine Bezugswand): nicht greifbar, Hinweis beim Überfahren -->
           {#if editing}<path data-fp-lock="noref" d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="stroke" />{/if}
         {/each}
       {/if}
-      <!-- Wände: Ausbauwände zuerst, tragende obenauf; Stücke je Bauteil mit Kennung -->
-      {#each [false, true] as dark (dark)}
-        {#each M.walls as w, i (i)}
-          {#if w.dark === dark}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
-        {/each}
-        {#each M.extraWalls as x, i (i)}
-          {#if DARK.has(x.s) === dark}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
-        {/each}
-      {/each}
+      <!-- Wände: weiß mit Kontur (erst Konturen aller Stücke, dann die weißen Flächen); Stücke je Bauteil mit Kennung -->
+      {#each M.walls as w, i (i)}<path d={d(w.ring)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(w.dark)} stroke-linejoin="miter" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+      {#each M.extraWalls as x, i (i)}<path d={d(x.p)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(DARK.has(x.s))} stroke-linejoin="miter" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+      {#each M.walls as w, i (i)}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={PAL.white} stroke="none" />{/each}
+      {#each M.extraWalls as x, i (i)}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={PAL.white} stroke="none" />{/each}
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}
@@ -242,10 +244,10 @@
         <!-- Fenster greifbar (verschieben längs der Außenwand); die Freisitztür nicht – das deckungsgleiche Fenster steht für sie -->
         {@const pick = editing && !w.door}
         <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-fp-lock={editing && w.door ? 'freisitz' : undefined} data-block={pick ? blockIndex : undefined}>
-          {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
+          {#if w.frame}<path d={d(w.frame)} fill={PAL.white} stroke="none" />{/if}
           {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
-            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? '#16332d' : tone(w.id, '#16332d')} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
+            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? PAL.graphite100 : tone(w.id, PAL.graphite100)} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
           {/each}
         </g>
       {/each}
@@ -253,11 +255,11 @@
         <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-fp-lock={editing && dr.kind === 'freisitz' ? 'freisitz' : undefined} data-block={blockIndex}>
           {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
-            <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-            <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706a" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {:else}
-            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, '#16332d')} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
-            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, '#5c706a')} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, PAL.graphite100)} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
+            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, PAL.graphite75)} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
           {/if}
         </g>
       {/each}
@@ -267,40 +269,46 @@
       {#each L.core as x, i (i)}{@render coreShape(x)}{/each}
       {#if furniture}
         {#each L.furniture as x, i (i)}
-          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a3" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke={PAL.graphite50} stroke-width="0.4" vector-effect="non-scaling-stroke" />
         {/each}
       {/if}
       <!-- Wände mit Aussparungen für Türen und Fenster -->
       {#each L.walls as x, i (i)}
-        <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke={DARK.has(x.s) ? '#16332d' : '#5c706a'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
+        <path d={d(x.p)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(DARK.has(x.s))} vector-effect="non-scaling-stroke" />
+      {/each}
+      {#each L.walls as x, i (i)}
+        <path d={d(x.p)} fill={PAL.white} stroke="none" />
       {/each}
       {#each L.windows as x, i (i)}
         {#if x.k === 'poly'}
-          <path d={d(x.p)} fill="#ffffff" stroke="none" />
+          <path d={d(x.p)} fill={PAL.white} stroke="none" />
         {:else}
-          <path d={line(x.p)} fill="none" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          <path d={line(x.p)} fill="none" stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
         {/if}
       {/each}
       {#each L.doors as x, i (i)}
-        <path d={line(x.p)} fill="none" stroke={x.s === 'door' ? '#16332d' : '#5c706a'} stroke-width={x.s === 'door' ? 0.8 : 0.5} vector-effect="non-scaling-stroke" />
+        <path d={line(x.p)} fill="none" stroke={x.s === 'door' ? PAL.graphite100 : PAL.graphite75} stroke-width={x.s === 'door' ? 0.8 : 0.5} vector-effect="non-scaling-stroke" />
       {/each}
     {:else}
       <!-- ältere Ergebnisse (vor DTO-Revision 3): vereinfachte Zeichnung -->
       {#each v.cores as c, i (i)}
-        <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-        {#if c.lift}<path d={d(c.lift)} fill="#dee5e0" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
+        <path d={d(c.stair)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+        {#if c.lift}<path d={d(c.lift)} fill={PAL.fog50} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
       {/each}
       {#each v.walls as w, i (i)}
-        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332d' : '#5c706a'} stroke="none" />{/if}
+        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(HEAVY.has(w.kind))} vector-effect="non-scaling-stroke" />{/if}
+      {/each}
+      {#each v.walls as w, i (i)}
+        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={PAL.white} stroke="none" />{/if}
       {/each}
       {#each v.windows as w, i (i)}
         {@const [a0, a1] = P(w.a)}
         {@const [b0, b1] = P(w.b)}
-        <path d={gap(w.a, w.b)} fill="#ffffff" stroke="none" />
-        <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332d" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+        <path d={gap(w.a, w.b)} fill={PAL.white} stroke="none" />
+        <line x1={a0} y1={a1} x2={b0} y2={b1} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
       {/each}
       {#each v.doors as dr, i (i)}
-        <path d={gap(dr.a, dr.b)} fill="#ffffff" stroke="none" />
+        <path d={gap(dr.a, dr.b)} fill={PAL.white} stroke="none" />
       {/each}
     {/if}
 
@@ -317,9 +325,9 @@
           {#if lay}
             {@const y = roomLabelBaselines(lay)}
             {#each lay.lines as ln, i (i)}
-              <text x={c[0]} y={c[1] + y.names[i]} font-size={lay.size} text-anchor="middle" fill="#16332d">{ln}</text>
+              <text x={c[0]} y={c[1] + y.names[i]} font-size={lay.size} text-anchor="middle" fill={PAL.graphite100}>{ln}</text>
             {/each}
-            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706a">{area}</text>
+            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
           {/if}
         {/each}
       {/each}
@@ -358,6 +366,6 @@
   .unit:not(.still):focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
-    fill: rgba(116, 77, 190, 0.05);
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
 </style>

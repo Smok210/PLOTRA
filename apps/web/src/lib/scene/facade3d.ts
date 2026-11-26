@@ -608,6 +608,35 @@ export function facesOf(edges: readonly [PtM, PtM][]): VolFace[] {
     if (l === r) continue;
     out.push({ a, b, u, n: l ? { x: -nl.x, y: -nl.y } : nl, L });
   }
+  return mergeCollinear(out);
+}
+
+/**
+ * Kollineare, aneinanderstoßende Flächen eines Volumens zu einer zusammenfassen. Der Umriss aus dem Volumen-Mesh kann eine
+ * gerade Außenkante in zwei Kanten teilen (Eckmodul, Nutzer 26.11.): jede Hälfte hielt ihr Ende für eine Gebäudeecke, die
+ * Wandschicht bekam dort einen Versatz und zwei senkrechte Eckkanten im Abstand der doppelten Schichtstärke.
+ */
+function mergeCollinear(faces: VolFace[]): VolFace[] {
+  const out = [...faces];
+  for (let merged = true; merged; ) {
+    merged = false;
+    outer: for (let i = 0; i < out.length; i++) {
+      const f = out[i]!;
+      for (let j = i + 1; j < out.length; j++) {
+        const g = out[j]!;
+        if (dot(f.n, g.n) < 0.999 || Math.abs(dot(sub(g.a, f.a), f.n)) > 0.01) continue;
+        const g0 = dot(sub(g.a, f.a), f.u), g1 = dot(sub(g.b, f.a), f.u);
+        const lo = Math.min(g0, g1), hi = Math.max(g0, g1);
+        if (lo > f.L + 0.01 || hi < -0.01) continue;
+        const s0 = Math.min(0, lo), s1 = Math.max(f.L, hi);
+        const a = add(f.a, f.u, s0), b = add(f.a, f.u, s1);
+        out[i] = { a, b, u: f.u, n: f.n, L: s1 - s0 };
+        out.splice(j, 1);
+        merged = true;
+        break outer;
+      }
+    }
+  }
   return out;
 }
 
@@ -711,6 +740,11 @@ function snapToFace(p: Placed, faces: readonly VolFace[]): { face: VolFace; s0: 
 
 /** Läuft die Wand am Ende der Fläche in derselben Flucht auf einem anderen Abschnitt weiter (Fuge statt Ecke)? */
 function continuesAt(f: VolFace, atStart: boolean, z: number, vols: readonly Vol[], own: Vol): boolean {
+  return !!neighbourAt(f, atStart, z, vols, own);
+}
+
+/** Abschnitt, auf dem die Wand am Ende der Fläche in derselben Flucht weiterläuft (null: Ecke) */
+function neighbourAt(f: VolFace, atStart: boolean, z: number, vols: readonly Vol[], own: Vol): Vol | null {
   const q = add(f.a, f.u, atStart ? -0.05 : f.L + 0.05);
   for (const v of vols) {
     if (v === own || v.z0 >= z || v.z1 <= z) continue;
@@ -719,10 +753,10 @@ function continuesAt(f: VolFace, atStart: boolean, z: number, vols: readonly Vol
       const rel = sub(q, g.a);
       if (Math.abs(dot(rel, g.n)) > 0.02) continue;
       const s = dot(rel, g.u);
-      if (s > -0.01 && s < g.L + 0.01) return true;
+      if (s > -0.01 && s < g.L + 0.01) return v;
     }
   }
-  return false;
+  return null;
 }
 
 // ---- Dach ----
@@ -762,9 +796,17 @@ const area2 = (r: readonly PtM[]): number => r.reduce((s, p, i) => s + p.x * r[(
 
 /** Dreiecke eines einfachen Rings (Ohren abschneiden) */
 function earclip(ring: readonly PtM[]): [PtM, PtM, PtM][] {
-  const pts = area2(ring) < 0 ? [...ring].reverse() : [...ring];
-  const out: [PtM, PtM, PtM][] = [];
   const cross = (o: PtM, a: PtM, b: PtM) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  // Punkte auf einer geraden Kante vorab entfernen (Nutzer 26.11.: Dreiecksfläche über Innenecken). Sonst fand sich kein Ohr,
+  // und der Notfall unten ließ einen beliebigen Punkt fallen – auch eine echte Ecke.
+  const pts0 = area2(ring) < 0 ? [...ring].reverse() : [...ring];
+  const pts: PtM[] = [];
+  for (let i = 0; i < pts0.length; i++) {
+    const a = pts0[(i + pts0.length - 1) % pts0.length]!, b = pts0[i]!, c = pts0[(i + 1) % pts0.length]!;
+    if (Math.abs(cross(a, b, c)) > 1e-6 * Math.max(1, len(sub(c, a)))) pts.push(b);
+  }
+  if (pts.length < 3) return [];
+  const out: [PtM, PtM, PtM][] = [];
   let guard = pts.length * pts.length + 8;
   while (pts.length > 3 && guard-- > 0) {
     let cut = false;
@@ -804,6 +846,8 @@ export type FormatStats = Map<string, Map<string, { w: number; h: number; sill: 
 
 /** Schlüssel der Kantenlinien in `FacadeMeshes` (Streckenpaare, keine Dreiecke) */
 export const FACADE_LINES = '__lines';
+/** Umrisskanten der Wandschicht (Gebäudeecken, Dachrand): bei Auswahl kräftiger gezeichnet */
+export const FACADE_OUTLINE = '__outline';
 
 /**
  * Aufzeichnung der Bauteile beim Zusammenbau (Dok. 76 §12): dieselben Lagen und Maße wie das 3D, für Fassadenansichten und
@@ -950,6 +994,8 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
   const wallOf = (mat: string): number[] => (skin ? bucket(m, mat) : off);
   const lines = bucket(m, FACADE_LINES);
   const line = (p: PtM, z0: number, q: PtM, z1: number) => lines.push(...v3(p, z0), ...v3(q, z1));
+  const outlineLines = bucket(m, FACADE_OUTLINE);
+  const outline = (p: PtM, z0: number, q: PtM, z1: number) => outlineLines.push(...v3(p, z0), ...v3(q, z1));
   const vols: Vol[] = blocks.map((b) => {
     const all = b.floors[b.floors.length - 1];
     return { edges: b.edges, faces: facesOf(b.edges), z0: b.floors[0]?.z ?? 0, z1: all ? all.z + all.h : 0 };
@@ -1162,9 +1208,16 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       const top = vol.z1, P = b.flatRoof ? design.parapet : 0;
       for (const f of vol.faces) {
         for (const [sa, sb] of roofEdgeSpans(f, top, vols, vol)) {
-          const ea = sa < 1e-3 && !continuesAt(f, true, top - 0.05, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, top - 0.05, vols, vol) ? f.L + T : sb;
           const o = P > 0.02 ? T + 0.025 : T, z = P > 0.02 ? top + P + 0.035 : top;
-          line(add(add(f.a, f.u, ea), f.n, o), z, add(add(f.a, f.u, eb), f.n, o), z);
+          // Innenecke: Dachrand endet, wo sich die Außenkanten beider Attiken treffen (sonst steht er über)
+          const inner = (at: number, dir: 1 | -1) => {
+            const q = add(add(f.a, f.u, at + dir * 0.05), f.n, 0.05);
+            return vols.some((v) => v.z0 < top - 0.05 && v.z1 > top - 0.05 && inEdges(q, v.edges));
+          };
+          const cA = sa < 1e-3 && continuesAt(f, true, top - 0.05, vols, vol), cB = sb > f.L - 1e-3 && continuesAt(f, false, top - 0.05, vols, vol);
+          const ea = cA ? sa : inner(sa, -1) ? sa + o : sa < 1e-3 ? -T : sa;
+          const eb = cB ? sb : inner(sb, 1) ? sb - o : sb > f.L - 1e-3 ? f.L + T : sb;
+          if (eb - ea > 0.02) outline(add(add(f.a, f.u, ea), f.n, o), z, add(add(f.a, f.u, eb), f.n, o), z);
         }
       }
     }
@@ -1230,9 +1283,38 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
             const wm = wallFor(design, zone, sideOfFace(f), ctx.frontAt?.(add(f.a, f.u, (sa + sb) / 2), f.n) ?? null);
             const wall = wallOf(wm);
             // an den Enden der Fläche um die Schichtstärke verlängern (Ecken schließen)
-            const ea = sa < 1e-3 && !continuesAt(f, true, zm, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, zm, vols, vol) ? f.L + T : sb;
-            if (ea < sa) line(add(add(f.a, f.u, ea), f.n, T), fl.z, add(add(f.a, f.u, ea), f.n, T), fl.z + fl.h);
-            if (eb > sb) line(add(add(f.a, f.u, eb), f.n, T), fl.z, add(add(f.a, f.u, eb), f.n, T), fl.z + fl.h);
+            const nbA = sa < 1e-3 ? neighbourAt(f, true, zm, vols, vol) : null, nbB = sb > f.L - 1e-3 ? neighbourAt(f, false, zm, vols, vol) : null;
+            const ea = sa < 1e-3 && !nbA ? -T : sa, eb = sb > f.L - 1e-3 && !nbB ? f.L + T : sb;
+            // Kanten auf der Außenseite der Wandschicht (Nutzer 26.11.: die Linien des Baukörpers liegen bis 50 cm dahinter und
+            // erschienen doppelt). Ecken im obersten Geschoss laufen bis zur Oberkante der Attika, wo der Dachrand frei liegt.
+            const vert = (at: number, z1: number, draw: typeof line) => draw(add(add(f.a, f.u, at), f.n, T), fl.z, add(add(f.a, f.u, at), f.n, T), z1);
+            const attikaTop = (at: number) => {
+              if (i !== n - 1 || !b.flatRoof || design.parapet <= 0.02) return fl.z + fl.h;
+              const probe = Math.min(f.L - 0.05, Math.max(0.05, at));
+              return roofEdgeSpans(f, vol.z1, vols, vol).some(([r0, r1]) => probe >= r0 - 1e-3 && probe <= r1 + 1e-3) ? vol.z1 + design.parapet + 0.035 : fl.z + fl.h;
+            };
+            // Innenecke (Nutzer 26.11.: fehlende senkrechte Linien): steht hinter dem Ende ein Baukörper (derselbe Abschnitt an einer
+            // einspringenden Ecke oder ein anderer), liegt die Kante dort, wo sich die Außenseiten beider Wandschichten treffen –
+            // eine Schichtstärke vor dem Ende. Die Wand selbst bleibt (verdeckt) verlängert; Linien enden an der Innenecke.
+            const blocked = (at: number, dir: 1 | -1) => {
+              const q = add(add(f.a, f.u, at + dir * 0.05), f.n, 0.05);
+              return vols.some((v) => v.z0 < zm && v.z1 > zm && inEdges(q, v.edges));
+            };
+            const innerA = !nbA && blocked(sa, -1), innerB = !nbB && blocked(sb, 1);
+            const la = innerA ? sa + T : ea, lb = innerB ? sb - T : eb;
+            if (innerA) vert(la, attikaTop(sa), outline);
+            else if (ea < sa) vert(ea, attikaTop(sa), outline);
+            if (innerB) vert(lb, attikaTop(sb), outline);
+            else if (eb > sb) vert(eb, attikaTop(sb), outline);
+            if (i > 0 && lb - la > 0.02) line(add(add(f.a, f.u, la), f.n, T), fl.z, add(add(f.a, f.u, lb), f.n, T), fl.z);
+            // Abschnittsfuge: genau eine Linie. Bei Höhensprung zeichnet sie der höhere Abschnitt in der Flucht seiner Ecke
+            // darüber (Schichtstärke vor der Fuge), damit die senkrechte Linie durchläuft; bei gleicher Höhe die Fläche am Anfang.
+            if (nbA) {
+              const d = vol.z1 - nbA.z1;
+              if (d > 0.05) vert(-T, fl.z + fl.h, line);
+              else if (d > -0.05) vert(0, fl.z + fl.h, line);
+            }
+            if (nbB && vol.z1 - nbB.z1 > 0.05) vert(f.L + T, fl.z + fl.h, line);
             let s = ea;
             // überlappende Öffnungen zu einem Feld zusammenfassen
             const fields: { s0: number; s1: number; z0: number; z1: number }[] = [];
@@ -1328,7 +1410,34 @@ export function volumeFaces(meshDatas: readonly MeshData[] | undefined, blockInd
     }
     for (const { a, b, n } of count.values()) if (n === 1) out.push([{ x: P[a * 3]!, y: P[a * 3 + 1]! }, { x: P[b * 3]!, y: P[b * 3 + 1]! }]);
   }
-  return out;
+  return cleanOutline(out);
+}
+
+/**
+ * Umriss aus Randkanten bereinigen: Eckabschnitte kommen als zwei aneinanderliegende Quader (Nutzer 26.11.: fehlende Wand und
+ * Kanten an der Ecke). Die gemeinsame Kante ist im einen Quader lang, im anderen kürzer (T-Stoß) und hob sich deshalb nicht auf; die
+ * lange Kante lag zur Hälfte innen und fiel samt ihrem äußeren Teil weg. Kanten an fremden Endpunkten teilen, Paare streichen.
+ */
+export function cleanOutline(edges: readonly [PtM, PtM][]): [PtM, PtM][] {
+  const pts = edges.flatMap(([a, b]) => [a, b]);
+  const split: [PtM, PtM][] = [];
+  for (const [a, b] of edges) {
+    const d = sub(b, a), L = len(d);
+    if (L < 1e-6) continue;
+    const u = { x: d.x / L, y: d.y / L };
+    const ts = [0, L];
+    for (const q of pts) {
+      const r = sub(q, a), t = dot(r, u);
+      if (t > 1e-3 && t < L - 1e-3 && Math.abs(r.x * u.y - r.y * u.x) < 1e-3) ts.push(t);
+    }
+    ts.sort((x, y) => x - y);
+    for (let i = 0; i + 1 < ts.length; i++) if (ts[i + 1]! - ts[i]! > 1e-3) split.push([add(a, u, ts[i]!), add(a, u, ts[i + 1]!)]);
+  }
+  const key = (p: PtM) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
+  const count = new Map<string, number>();
+  const k2 = ([a, b]: [PtM, PtM]) => { const ka = key(a), kb = key(b); return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`; };
+  for (const e of split) count.set(k2(e), (count.get(k2(e)) ?? 0) + 1);
+  return split.filter((e) => count.get(k2(e)) === 1);
 }
 
 /** Versatz längs n bis zur nächsten parallelen Volumenfläche (±0,35 m), 0 ohne passende Fläche */

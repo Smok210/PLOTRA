@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../lib/palette.gen';
   // Plan-Blatt eines Untergeschosses im Schritt „Grundrisse“ (Nutzer 20.11.2026). Nur Anzeige: vereinfachter, regelbasierter
   // UG-Plan aus lib/workspace/basementPlan.ts – Kerne aus den Obergeschossen, Tiefgarage aus der Engine, Keller/Technik/Fahrrad.
   // Gleiche Blattsprache wie PlanSheet (Umriss weiß mit dunkler Kontur, Kerne schraffiert, Nordpfeil, Maßstab), ohne Editor.
@@ -74,7 +75,7 @@
   });
   const vb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
   const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)));
-  /** passt eine Beschriftung in den Raum (DM Sans ≈ 0,54 em je Zeichen) */
+  /** passt eine Beschriftung in den Raum (Geist ≈ 0,54 em je Zeichen) */
   const fits = (text: string, size: number, r: Ring, lines = 1) => {
     const [w, h] = span(r);
     return text.length * size * 0.54 + size * 0.4 <= w && lines * size * 1.3 <= h;
@@ -86,7 +87,7 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
 
-  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: '#f6f4ec', cellar: '#fbfaf5', corridor: '#e4e9e5', utility: '#f0e9ff', technical: '#f0e9ff', bike: '#e1efe7', waste: '#efe9dc', storage: '#f3f1ec', installation: '#e9ecea', airlock: '#e4dafc', sprinkler: '#f0e9ff', fireWater: '#f0e9ff', emergencyPower: '#f0e9ff', pressurisation: '#f0e9ff' };
+  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: PAL.fog10, cellar: PAL.frost25, corridor: PAL.fog25, utility: PAL.frost50, technical: PAL.frost50, bike: PAL.frost50, waste: PAL.fog25, storage: PAL.frost50, installation: PAL.fog25, airlock: PAL.fog50, sprinkler: PAL.frost50, fireWater: PAL.frost50, emergencyPower: PAL.frost50, pressurisation: PAL.frost50 };
   /** Dok. 81 Phase F: Technik des Hochhauses im UG */
   const HH_TECH: readonly BasementRoom['kind'][] = ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'];
   const named = $derived((lv?.rooms ?? []).filter((r) => r.kind !== 'cellar' && r.kind !== 'cellarRoom' && r.kind !== 'corridor'));
@@ -130,54 +131,54 @@
       <span class="mode">{t('Simplified basement plan')}</span>
       <span class="spacer"></span>
       <span class="legend">
-        {#if cellars.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.cellar} stroke="#5c706a" /></svg>{t('Cellar')}</span>{/if}
-        {#if has('airlock')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.airlock} stroke="#5c706a" /></svg>{t('Safety airlock')}</span>{/if}
-        {#if has('utility') || has('technical') || HH_TECH.some(has)}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke="#5c706a" /></svg>{t('Plant room')}</span>{/if}
-        {#if has('bike')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke="#5c706a" /></svg>{t('Bicycle room')}</span>{/if}
-        {#if has('waste') || has('storage') || has('installation')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.storage} stroke="#5c706a" /></svg>{t('Ancillary room')}</span>{/if}
-        {#if lv.garages.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill="#fff" stroke="#8a9a94" /></svg>{t('Parking space')}</span>{/if}
-        <span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke="#16332d" stroke-width="1.2" stroke-dasharray="4 2" /></svg>{t('Building above')}</span>
+        {#if cellars.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.cellar} stroke={PAL.graphite75} /></svg>{t('Cellar')}</span>{/if}
+        {#if has('airlock')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.airlock} stroke={PAL.graphite75} /></svg>{t('Safety airlock')}</span>{/if}
+        {#if has('utility') || has('technical') || HH_TECH.some(has)}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke={PAL.graphite75} /></svg>{t('Plant room')}</span>{/if}
+        {#if has('bike')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke={PAL.graphite75} /></svg>{t('Bicycle room')}</span>{/if}
+        {#if has('waste') || has('storage') || has('installation')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.storage} stroke={PAL.graphite75} /></svg>{t('Ancillary room')}</span>{/if}
+        {#if lv.garages.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={PAL.white} stroke={PAL.graphite50} /></svg>{t('Parking space')}</span>{/if}
+        <span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke={PAL.graphite100} stroke-width="1.2" stroke-dasharray="4 2" /></svg>{t('Building above')}</span>
       </span>
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       <IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <div class="canvas">
-      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="DM Sans Variable, DM Sans, sans-serif">
+      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="ug-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill="#dee5e0" />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a94" stroke-width="0.12" />
+            <rect width="0.6" height="0.6" fill={PAL.fog50} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
           </pattern>
         </defs>
         <!-- Umriss des Untergeschosses -->
-        <path d={rp(lv.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332d" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+        <path d={rp(lv.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         <!-- Tiefgarage: Stellplätze und Rampe aus der Engine (garageLayout) -->
         {#each lv.garages as g (g.id)}
           {#each g.aisles as r, i (i)}
-            <path d={d(r)} fill="none" stroke="#cbd3cd" stroke-width="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="none" stroke={PAL.fog75} stroke-width="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
           {/each}
           {#each g.spots as s, i (i)}
-            <path d={d(s)} fill="none" stroke="#8a9a94" stroke-width="0.7" vector-effect="non-scaling-stroke" />
+            <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
           {/each}
         {/each}
         {#each ramps as r, i (i)}
           {@const ar = rampArrow(r)}
           {@const c = centroid(r)}
-          <path d={d(r)} fill="#eff1ef" stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" />
           {#if ar}
-            <line x1={ar.a[0]} y1={ar.a[1]} x2={ar.b[0]} y2={ar.b[1]} stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" marker-end="url(#ug-arrow)" />
+            <line x1={ar.a[0]} y1={ar.a[1]} x2={ar.b[0]} y2={ar.b[1]} stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" marker-end="url(#ug-arrow)" />
           {/if}
-          <text x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill="#16332d" paint-order="stroke" stroke="#eff1ef" stroke-width={fs * 0.25}>{t('Ramp')}</text>
+          <text x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.fog10} stroke-width={fs * 0.25}>{t('Ramp')}</text>
         {/each}
         <!-- Nebenräume: Kellergang, Kellerabteile, Technik, Fahrradraum -->
         {#each lv.rooms as r, i (i)}
-          <path d={d(r.ring)} fill={FILL[r.kind]} stroke={r.kind === 'corridor' ? 'none' : '#5c706a'} stroke-width={r.kind === 'cellarRoom' ? 1.2 : 0.7} vector-effect="non-scaling-stroke" />
+          <path d={d(r.ring)} fill={FILL[r.kind]} stroke={r.kind === 'corridor' ? 'none' : PAL.graphite75} stroke-width={r.kind === 'cellarRoom' ? 1.2 : 0.7} vector-effect="non-scaling-stroke" />
         {/each}
         {#each cellars as r, i (i)}
           {@const c = centroid(r.ring)}
           {#if fits(String(r.no), fs * 0.5, r.ring)}
-            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill="#5c706a">{r.no}</text>
+            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}>{r.no}</text>
           {/if}
         {/each}
         {#each named as r, i (i)}
@@ -185,40 +186,40 @@
           {@const name = t(r.label)}
           {@const area = `${formatNumber(r.area, 1)} m²`}
           {#if fits(name, fs * 0.62, r.ring, 2)}
-            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill="#16332d">{name}</text>
-            <text x={c[0]} y={c[1] + fs * 0.62} font-size={fs * 0.54} text-anchor="middle" fill="#5c706a">{area}</text>
+            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{name}</text>
+            <text x={c[0]} y={c[1] + fs * 0.62} font-size={fs * 0.54} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
           {:else if fits(area, fs * 0.5, r.ring)}
-            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill="#5c706a"><title>{name}</title>{area}</text>
+            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{name}</title>{area}</text>
           {/if}
         {/each}
         <!-- Gebäude darüber -->
-        <path d={rp(lv.above)} fill="none" stroke="#16332d" stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
+        <path d={rp(lv.above)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
         <!-- Kerne aus den Obergeschossen (gleiche Lage), Treppe/Aufzug/Schächte aus dem detaillierten Grundriss -->
         {#each lv.otherCores as r, i (i)}
-          <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke="#5c706a" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" />
         {/each}
         {#each lv.cores as r, i (i)}
-          <path d={d(r)} fill="url(#ug-core-hatch)" stroke="#16332d" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill="url(#ug-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
         {/each}
         {#each lv.stairs as r, i (i)}
-          <path d={d(r)} fill="none" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
         {/each}
         {#each lv.lifts as r, i (i)}
-          <path d={d(r)} fill="#ffffff" stroke="#16332d" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
         {/each}
         {#each lv.shafts as r, i (i)}
-          <path d={d(r)} fill="#16332d" fill-opacity="0.18" stroke="#16332d" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill={PAL.graphite100} fill-opacity="0.18" stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
         {/each}
         <defs>
           <marker id="ug-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 10 5 0 10Z" fill="#5c706a" />
+            <path d="M0 0 10 5 0 10Z" fill={PAL.graphite75} />
           </marker>
         </defs>
         <g transform="translate({box.minX} {box.maxY + 1.8})">
-          <rect width="5" height="0.35" fill="#16332d" />
-          <rect x="5" width="5" height="0.35" fill="none" stroke="#16332d" stroke-width="0.08" />
-          <text x="0" y="1.4" font-size={fs * 0.65} fill="#5c706a">0</text>
-          <text x="10" y="1.4" font-size={fs * 0.65} fill="#5c706a" text-anchor="middle">10 m</text>
+          <rect width="5" height="0.35" fill={PAL.graphite100} />
+          <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
+          <text x="0" y="1.4" font-size={fs * 0.65} fill={PAL.graphite75}>0</text>
+          <text x="10" y="1.4" font-size={fs * 0.65} fill={PAL.graphite75} text-anchor="middle">10 m</text>
         </g>
       </svg>
       <div class="north" title={t('North')} aria-label={t('North')}>
@@ -239,26 +240,22 @@
 <style>
   .sheet {
     position: absolute;
-    top: var(--ws-gap);
-    right: var(--ws-gap);
-    bottom: calc(var(--ws-gap) + 64px);
-    left: var(--ws-gap);
+    top: 52px;
+    right: 14px;
+    bottom: 64px;
+    left: 14px;
     z-index: 19;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: var(--r-fenster);
-    background: var(--flaeche-plan);
-    box-shadow: 0 0 0 1px var(--linie), var(--schatten-schwebe);
-  }
-  .sheet:not(.with-panel) {
-    top: calc(var(--ws-gap) * 2 + 36px);
+    background: var(--white);
+    border: 1px solid var(--fog);
   }
   .sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + var(--ws-gap));
+    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
   }
   .sheet.with-inspector {
-    right: calc(var(--ws-gap) * 2 + 300px);
+    right: calc(272px + 14px);
   }
   .bar {
     display: flex;
@@ -267,8 +264,8 @@
     container-type: inline-size;
     white-space: nowrap;
     padding: 0 8px 0 16px;
-    border-bottom: 1px solid var(--linie);
-    background: #fff;
+    border-bottom: 1px solid var(--fog);
+    background: var(--white);
     color: var(--tinte-2);
     min-height: 44px;
     flex: none;
@@ -333,7 +330,7 @@
     color: var(--tinte-2);
     padding: 10px 16px;
     border-top: 1px solid var(--linie);
-    background: #fff;
+    background: var(--white);
     flex: none;
   }
   .warn {

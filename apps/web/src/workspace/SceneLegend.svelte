@@ -101,9 +101,9 @@
 <style>
   .scene-legend {
     position: absolute;
-    /* rechts neben dem Assistenten-Knopf (48 px), rechts vom angedockten Panel (--ws-left aus Workspace) */
-    left: calc(var(--ws-left, 0px) + var(--ws-gap) + 56px);
-    bottom: var(--ws-gap);
+    /* unten links auf der freien Arbeitsfläche (der Assistent hat seinen Knopf seit 25.11.2026 in der Kopfleiste) */
+    left: calc(var(--ws-left, 0px) + 14px);
+    bottom: 64px;
     z-index: 24;
   }
   .toggle {
@@ -111,7 +111,7 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-panel);
+    border-radius: var(--r-pill);
     color: var(--tinte-2);
     transition:
       background-color 160ms var(--kurve),
@@ -131,8 +131,8 @@
   }
   .card {
     position: absolute;
-    /* über dem Streifen der Werkzeugleisten, bündig mit dem Assistenten-Knopf */
-    left: -56px;
+    /* über dem Streifen der Werkzeugleisten, bündig mit dem eigenen Knopf */
+    left: 0;
     bottom: calc(100% + 12px);
     width: 248px;
     max-width: calc(100vw - var(--ws-gap) * 2);

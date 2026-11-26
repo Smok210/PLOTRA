@@ -106,7 +106,7 @@
     flex-direction: column;
     gap: 2px;
     padding: 6px 8px;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     font-size: var(--ui-fs-1);
@@ -144,7 +144,7 @@
     padding: 0 6px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
   }
   input:focus {

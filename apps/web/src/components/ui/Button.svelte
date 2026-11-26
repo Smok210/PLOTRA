@@ -61,13 +61,13 @@
 
 <style>
   .btn {
-    /* Website-Sprache (18.11.): Zweitknopf weiß mit Haarlinie #C3D0CB, Hover Kante Bühnengrün;
-       Hauptknopf Violett #744DBE, Hover #8A62D6 – genau einer je Ansicht. */
-    --btn-bg: #fff;
+    /* Redesign 25.11.2026: Zweitknopf weiß mit Haarlinie, Hover Kante Grau; Hauptknopf Graphit mit weißer Schrift,
+       Hover Schwarz – genau einer je Ansicht. Tertiär: Textlink (ghost). */
+    --btn-bg: var(--white);
     --btn-fg: var(--tinte);
     --btn-border: var(--linie-knopf);
-    --btn-bg-hover: #fff;
-    --btn-border-hover: var(--tinte);
+    --btn-bg-hover: var(--frost);
+    --btn-border-hover: var(--fog);
     --btn-bg-active: var(--hover);
     display: inline-flex;
     align-items: center;
@@ -75,18 +75,19 @@
     gap: 8px;
     padding: 0 16px;
     min-height: 40px;
-    border-radius: var(--r-knopf);
+    border-radius: var(--r-pill);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font: 600 13.5px/1 var(--font-family-sans);
+    font: 500 13px/1 var(--font-family-sans);
     letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
     transition:
       background-color 160ms var(--kurve),
       border-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      color 160ms var(--kurve),
+      transform 120ms var(--kurve);
     max-width: 100%;
     cursor: pointer;
   }
@@ -104,8 +105,14 @@
   .btn.selected {
     background: var(--btn-bg-active);
   }
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .btn.selected {
+    border-color: var(--ink);
+  }
   .btn:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .primary {
@@ -122,19 +129,20 @@
     --btn-border-hover: transparent;
     --btn-bg-hover: var(--hover);
   }
+  /* Stufe 4: kein Sunrise auf Knöpfen – auch destruktive Aktionen sind Graphite */
   .danger {
-    --btn-bg: var(--ui-danger);
-    --btn-fg: #fff;
+    --btn-bg: var(--graphite-100);
+    --btn-fg: var(--white);
     --btn-border: transparent;
-    --btn-bg-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--g-800));
+    --btn-bg-hover: var(--graphite-75);
     --btn-border-hover: transparent;
-    --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--g-800));
+    --btn-bg-active: var(--graphite-75);
   }
   .small {
-    font-size: 12.5px;
+    font-size: 12px;
     padding: 0 12px;
     min-height: 32px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-pill);
   }
   .large {
     font-size: 14.5px;
@@ -144,12 +152,17 @@
   .stretch {
     width: 100%;
   }
-  /* deaktiviert: ruhige Segmentfläche ohne Kante */
+  /* deaktiviert: ruhige Frostfläche ohne Kante */
   .btn:disabled {
-    background: var(--segment);
-    color: var(--grey-400);
+    background: var(--frost);
+    color: var(--ink-60);
     border-color: transparent;
     cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn:active:not(:disabled) {
+      transform: none;
+    }
   }
   .spinner {
     width: 1em;

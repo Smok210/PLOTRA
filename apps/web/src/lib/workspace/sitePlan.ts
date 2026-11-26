@@ -4,6 +4,7 @@ import { scenarioTrees } from './vegetation';
 import type { ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
 import { centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
 
+import { PAL } from '../palette.gen';
 export type PlanLayer = 'context' | 'road' | 'park' | 'parking' | 'zone' | 'building' | 'site';
 
 export interface PlanShape {
@@ -147,19 +148,22 @@ export function roman(n: number): string {
 }
 
 export const PLAN_COLORS = {
-  paper: '#ffffff',
-  context: '#eceeed',
-  road: '#dde0de',
-  park: '#c0ddd0',
-  parking: '#f0e9ff',
-  parkingLine: '#744dbe',
-  zone: '#744dbe',
-  building: '#c8aefa',
-  buildingLine: '#744dbe',
-  site: '#16332d',
-  tree: '#2d7b68',
-  ink: '#16332d',
-  ink2: '#5c706a'
+  // Stufe 5: Land Weave-Grün 25 %, Straßen weiß, Grün Weave-Grün, Bäume Weave-Grün mit Fog-Kontur,
+  // alle Gebäude weiß (geplant Graphite-Kontur), Grundstück Sunrise
+  paper: PAL.mapGreen25,
+  context: PAL.white,
+  contextLine: PAL.fog75,
+  road: PAL.white,
+  park: PAL.mapGreen50,
+  parking: PAL.mapGreen50,
+  parkingLine: PAL.graphite75,
+  zone: PAL.parcel100,
+  building: PAL.white,
+  buildingLine: PAL.graphite100,
+  site: PAL.parcel100,
+  tree: PAL.mapGreen,
+  ink: PAL.graphite100,
+  ink2: PAL.graphite75
 } as const;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -226,7 +230,7 @@ export interface SitePlanSvgOptions {
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
-export const SETBACK_COLORS = { free: '#16332d', existing: '#8a9a94', conflict: '#c4320a', street: '#a86b12' } as const;
+export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, conflict: PAL.graphite100, street: PAL.graphite75 } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
@@ -244,7 +248,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   const out: string[] = [];
   const size = o.standalone ? ` width="${n2(Math.min(400, win.w))}mm" height="${n2((Math.min(400, win.w) * win.h) / win.w)}mm"` : '';
   out.push(
-    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
+    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="Geist Variable, Geist, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
   );
   if (o.title) out.push(`<title>${esc(o.title)}</title>`);
   out.push(`<rect x="${n2(win.x)}" y="${n2(Y(win.y + win.h))}" width="${n2(win.w)}" height="${n2(win.h)}" fill="${C.paper}"/>`);
@@ -255,7 +259,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     for (const s of list) out.push(`<path d="${d(s.pts)}"${extra ? extra(s) : ''}/>`);
     out.push('</g>');
   };
-  group('context', `fill="${C.context}" stroke="none"`);
+  group('context', `fill="${C.context}" stroke="${C.contextLine}" stroke-width="0.6"`);
   group('road', `fill="${C.road}" stroke="none"`);
   group('park', `fill="${C.park}" stroke="none"`);
   group('parking', `fill="${C.parking}" stroke="${C.parkingLine}" stroke-width="${n2(u * 0.14)}"`);
@@ -303,7 +307,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     out.push('</g>');
   }
   if (o.labels !== false) {
-    out.push(`<g id="labels" fill="#16332d" font-weight="600" text-anchor="middle">`);
+    out.push(`<g id="labels" fill="${PAL.graphite100}" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
       if (s.layer !== 'building' || !s.floors) continue;
       const b = boundsOf([s.pts]);

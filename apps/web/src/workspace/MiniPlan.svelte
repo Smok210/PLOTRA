@@ -66,13 +66,13 @@
     stroke-width: 1;
   }
   .building {
-    fill: #fff;
+    fill: var(--white);
     stroke: var(--tinte);
     stroke-width: 1.2;
   }
   .generative-zone {
     stroke: var(--v-300);
-    fill: rgba(116, 77, 190, 0.06);
+    fill: color-mix(in srgb, var(--graphite-100) 6%, transparent);
   }
   .statistics-zone {
     stroke: var(--tinte-2);
@@ -83,9 +83,9 @@
     stroke-width: 1.5;
   }
   .park {
-    fill: rgba(192, 221, 208, 0.7);
+    fill: color-mix(in srgb, var(--graphite-100) 10%, transparent);
   }
   .parking {
-    fill: rgba(224, 211, 252, 0.45);
+    fill: color-mix(in srgb, var(--graphite-100) 16%, transparent);
   }
 </style>

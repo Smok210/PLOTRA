@@ -615,7 +615,7 @@
     background: var(--hover);
   }
   .tone:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   /* die Töne im HTML: dieselben Tokens wie im Plan */

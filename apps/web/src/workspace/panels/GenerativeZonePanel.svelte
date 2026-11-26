@@ -23,7 +23,8 @@
   import { notify } from '../../lib/stores/ui';
   import { userSettings } from '../../lib/stores/session';
   import { isLawDefault, setbackLawOf } from '../../lib/workspace/setbackLaw';
-  import { tooltip } from '../../lib/actions/tooltip';
+  import { clickOutside, tooltip } from '../../lib/actions/tooltip';
+  import IconButton from '../../components/ui/IconButton.svelte';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { siteTargets } from '../../lib/workspace/report';
@@ -42,6 +43,8 @@
 
   let { zone }: { zone: ZoneObject } = $props();
   const ws = getWorkspace();
+  /** Nebenfunktionen des Generierens (Fassade beim ersten Generieren, letzte Ergebnisse, Gebäude entfernen) eine Ebene tiefer */
+  let moreOpen = $state(false);
 
   // Eingaben der Zone (Arbeitsmodi Stufe 3): gespeicherte Ziele der Variante (Server; einmal aus dem alten Browserwert übernommen),
   // sonst – neue Generierung – die Voreinstellung des Arbeitsmodus (lib/modes/generatorPresets.ts)
@@ -314,7 +317,7 @@
     <span class="hk-group-title">{t('Building shapes')}</span>
     <PictoPicker
       label={t('Typologies')}
-      compact
+      columns={3}
       values={TYPES.filter(([k]) => !!inputs[k]).map(([k]) => k as string)}
       bind:shown={shapeName}
       options={TYPES.map(([k, l, ic]) => ({ value: k as string, icon: ic, label: t(l) }))}
@@ -576,42 +579,57 @@
     {#if hasBuildings}
       <p class="note">{t('Replaces the planned buildings in this zone; existing buildings that are shown stay.')}</p>
     {/if}
-    {#if !locked && !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)}
-      <!-- Erscheinungsbild beim ersten Generieren (Dok. 76 §21); danach übernehmen neue Gebäude die vorhandene Gestaltung -->
-      <label class="facade-first">
-        <span>{t('Facade')}</span>
-        <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
-          <option value="none">{t('White model')}</option>
-          <option value="site">{t('Suited to the location')}</option>
-          {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
-        </select>
-      </label>
-    {/if}
-    <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
-    {#if variants.length >= 2 && !locked}
-      <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
-      <div class="variants">
-        <span class="hk-group-title" use:tooltip={{ text: t('Recent generations'), description: t('The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.') }}>{t('Recent generations')}</span>
-        <ul>
-          {#each variants as v, i (v.nr)}
-            <li>
-              <button
-                type="button"
-                class:on={i === currentVariant}
-                aria-pressed={i === currentVariant}
-                disabled={busy}
-                use:tooltip={{ text: t('{n} buildings · BGF {gfa} m²', { n: v.buildings, gfa: v.gfa === undefined ? '–' : formatNumber(v.gfa) }), description: t('Generated at {time} · seed {seed}', { time: variantTime(v.at), seed: v.seed }) }}
-                onclick={() => ws.restoreVariant(zone.id, i)}
-              >
-                <span class="v-nr">{v.nr}</span>
-                <span class="v-shape">{shapeSummary(v.shapes)}</span>
-                <span class="v-far">{t('FAR')} {formatFar(v.far)}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    {/if}
+    <!-- eine Hauptaktion; Nebenfunktionen im Menü daneben (Anordnung 25.11.2026, Briefing 83 §1) -->
+    <div class="gen-row">
+      <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+      {#if !locked && (hasBuildings || variants.length >= 2 || !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign))}
+      <span class="more-wrap" use:clickOutside={() => (moreOpen = false)}>
+        <IconButton icon="more" label={t('Options')} hasMenu selected={moreOpen} onclick={() => (moreOpen = !moreOpen)} />
+        {#if moreOpen}
+          <div class="more-pop" role="dialog" aria-label={t('Options')}>
+          {#if !locked && !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)}
+            <!-- Erscheinungsbild beim ersten Generieren (Dok. 76 §21); danach übernehmen neue Gebäude die vorhandene Gestaltung -->
+            <label class="facade-first">
+              <span>{t('Facade')}</span>
+              <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
+                <option value="none">{t('White model')}</option>
+                <option value="site">{t('Suited to the location')}</option>
+                {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if variants.length >= 2 && !locked}
+            <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
+            <div class="variants">
+              <span class="hk-group-title" use:tooltip={{ text: t('Recent generations'), description: t('The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.') }}>{t('Recent generations')}</span>
+              <ul>
+                {#each variants as v, i (v.nr)}
+                  <li>
+                    <button
+                      type="button"
+                      class:on={i === currentVariant}
+                      aria-pressed={i === currentVariant}
+                      disabled={busy}
+                      use:tooltip={{ text: t('{n} buildings · BGF {gfa} m²', { n: v.buildings, gfa: v.gfa === undefined ? '–' : formatNumber(v.gfa) }), description: t('Generated at {time} · seed {seed}', { time: variantTime(v.at), seed: v.seed }) }}
+                      onclick={() => ws.restoreVariant(zone.id, i)}
+                    >
+                      <span class="v-nr">{v.nr}</span>
+                      <span class="v-shape">{shapeSummary(v.shapes)}</span>
+                      <span class="v-far">{t('FAR')} {formatFar(v.far)}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+            {#if hasBuildings && !locked}
+              <button type="button" class="text-link remove" onclick={() => { moreOpen = false; clearZone(); }}>{t('Remove buildings from zone')}</button>
+            {/if}
+          </div>
+        {/if}
+      </span>
+      {/if}
+    </div>
     {#if hasBuildings}
       <!-- Ergebnis der Prüfungen (laufen im Hintergrund) direkt unter „Generieren“, mit Weg zu Auswerten -->
       <!-- je Prüfung eine Zeile; Warnfarbe nur an der Zeile, die verletzt ist -->
@@ -623,9 +641,6 @@
         {#if ws.setbacks?.notes}<span>{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
       </div>
       <div class="result-actions">
-        {#if !locked}
-          <button type="button" class="text-link remove" onclick={clearZone}>{t('Remove buildings from zone')}</button>
-        {/if}
         <button type="button" class="text-link review" onclick={() => ws.setStep('review')}>{t('Review')}<Icon name="chevron-right" size={14} /></button>
       </div>
     {/if}
@@ -633,8 +648,8 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen DM Sans gedämpft,
-     Zahlenfelder und Werte in DM Mono, gewählte Chips mit Fliederhauch und violettem Innenring. */
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,
+     Zahlenfelder und Werte in Geist Mono Variable, gewählte Chips mit Fliederhauch und violettem Innenring. */
   .rule-chip {
     display: flex;
     align-items: center;
@@ -663,17 +678,19 @@
   .gz {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 18px;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
+  /* Abschnitte zwischen vollbreiten Nebel-Linien (Lovable `.project-panel-section`) */
   .group + .group,
   .rules {
-    padding-top: 14px;
-    border-top: 1px solid var(--linie-2);
+    margin: 0 -18px;
+    padding: 18px 18px 0;
+    border-top: 1px solid var(--fog);
   }
   .box-head {
     display: flex;
@@ -694,14 +711,14 @@
     font-weight: 500;
     color: var(--tinte-2);
   }
-  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in DM Mono rechts */
+  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in Geist Mono Variable rechts */
   .far-num {
     box-sizing: border-box;
     height: 32px;
     padding: 0 8px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font: 500 var(--fs-wert) var(--font-family-mono);
     text-align: right;
@@ -796,9 +813,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
-    border: 0.5px solid var(--grey-300, #c3d0cb);
-    border-radius: 6px;
-    background: var(--white, #fff);
+    border: 0.5px solid var(--grey-300, var(--fog-75));
+    border-radius: 3px;
+    background: var(--white, var(--white));
     color: var(--tinte, inherit);
     font: inherit;
   }
@@ -828,7 +845,7 @@
     transform: translateX(3px);
   }
   .text-link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -867,7 +884,7 @@
     color: var(--tinte-2);
     gap: 4px;
   }
-  /* Feld mit Einheit als Suffix (DM Mono, gedämpft) */
+  /* Feld mit Einheit als Suffix (Geist Mono Variable, gedämpft) */
   .fld {
     display: flex;
     align-items: center;
@@ -885,7 +902,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
     padding: 0 8px;
-    background: #fff;
+    background: var(--white);
     font: 500 var(--fs-wert) var(--font-family-mono);
     color: var(--tinte);
     text-align: right;
@@ -911,9 +928,45 @@
     position: sticky;
     bottom: -18px;
     z-index: 1;
-    background: var(--panel);
-    padding: 12px 0 6px;
-    margin-top: -6px;
+    background: var(--white);
+    padding: 14px 18px 18px;
+    margin: 0 -18px -18px;
+    border-top: 1px solid var(--fog);
+  }
+  .gen-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .more-wrap {
+    position: relative;
+    flex: none;
+  }
+  .more-pop {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 5;
+    width: 264px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    animation: more-in 180ms var(--kurve) both;
+  }
+  @keyframes more-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .more-pop {
+      animation: none;
+    }
   }
   .dist {
     display: flex;
@@ -960,7 +1013,7 @@
     color: var(--v-500);
   }
   .variants button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .v-nr,

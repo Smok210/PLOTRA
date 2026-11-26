@@ -72,7 +72,7 @@
 </div>
 
 <style>
-  /* Zahlenfeld = Wert: DM Mono 500, rechtsbündig; Stepper-Knöpfe innen 24×24, Radius 5 */
+  /* Zahlenfeld = Wert: Geist Mono Variable 500, rechtsbündig; Stepper-Knöpfe innen 24×24, Radius 5 */
   .stepper {
     display: inline-flex;
     align-items: center;
@@ -80,7 +80,7 @@
     padding: 0 6px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
-    background: #fff;
+    background: var(--white);
     height: 40px;
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }

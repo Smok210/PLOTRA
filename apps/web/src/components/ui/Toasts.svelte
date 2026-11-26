@@ -47,7 +47,7 @@
     padding: 12px 14px 12px 12px;
     border-radius: var(--r-panel);
     border: 1px solid var(--linie);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     box-shadow: var(--schatten-schwebe);
   }

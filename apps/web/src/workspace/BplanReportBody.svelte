@@ -176,14 +176,14 @@
     position: relative;
     display: block;
     height: 10px;
-    border-radius: 5px;
-    background: var(--grey-200, #e9edeb);
+    border-radius: 3px;
+    background: var(--grey-200, var(--fog-25));
   }
   .fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 5px;
-    background: var(--v-300, #c8aefa);
+    border-radius: 3px;
+    background: var(--v-300, var(--fog-100));
   }
   tr.over .fill,
   tr.under .fill {
@@ -222,8 +222,8 @@
   .k-fill {
     width: 18px;
     height: 8px;
-    border-radius: 4px;
-    background: var(--v-300, #c8aefa);
+    border-radius: 3px;
+    background: var(--v-300, var(--fog-100));
   }
   .k-mark {
     width: 2px;

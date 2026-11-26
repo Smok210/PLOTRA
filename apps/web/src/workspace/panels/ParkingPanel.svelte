@@ -181,7 +181,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (DM Mono), keine Kästen. */
+  /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (Geist Mono Variable), keine Kästen. */
   .parking {
     display: flex;
     flex-direction: column;
@@ -223,12 +223,12 @@
     color: var(--tinte);
   }
   .chips button.on {
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     box-shadow: 0 0 0 1px var(--v-500);
   }
   .chips button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .info {
@@ -288,7 +288,7 @@
     text-underline-offset: 3px;
   }
   .link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -339,7 +339,7 @@
     color: var(--tinte);
   }
   .opt.on {
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     box-shadow: 0 0 0 1px var(--v-500);
   }
@@ -347,7 +347,7 @@
     opacity: 0.45;
   }
   .opt:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .warn {

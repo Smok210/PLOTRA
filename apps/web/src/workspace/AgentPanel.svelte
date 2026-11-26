@@ -330,43 +330,21 @@
 </aside>
 
 <style>
-  /* Der Assistent ist das eine dunkle Panel der App (Nutzerentscheidung 19.11.2026), wie das Chatfenster der Website:
-     Tiefgrün, Frage auf hellerem Grün, Antwort als Text, Eingabe als Feld auf Bühnengrün (Fokus Flieder).
-     Die Farbnamen der hellen Oberfläche werden hier nur für dieses Panel umgedeutet, damit Knöpfe, Marken und
-     Symbole darin mitgehen; Violett #744DBE bleibt die Füllung des Hauptknopfs, Flieder ist Violett auf Grün. */
+  /* Chat-Spalte links (Lovable-Mockup `.project-assistant`): weiße Spalte mit Nebel-Kante, Kopf 50 px wie das Schrittpanel. */
   .dock {
-    --panel: var(--g-900);
-    --tinte: var(--g-text);
-    --tinte-2: var(--g-text-2);
-    --ui-text-3: var(--g-text-2);
-    --linie: var(--g-linie-stark);
-    --linie-2: var(--g-linie);
-    --linie-knopf: rgba(228, 240, 235, 0.4);
-    --salbei: var(--g-700);
-    --salbei-2: var(--g-hover);
-    --segment: var(--g-800);
-    --hover: var(--g-700);
-    --v-50: rgba(200, 174, 250, 0.18);
-    --v-100: rgba(200, 174, 250, 0.28);
-    --ui-danger: #ffa38c;
-    --ui-danger-soft: rgba(196, 50, 10, 0.22);
-    --ui-float-shadow: 0 0 0 1px var(--g-linie-stark), 0 22px 44px -30px rgba(4, 16, 14, 0.75);
-    color-scheme: dark;
+    --panel: var(--white);
     position: relative;
+    border-right: 1px solid var(--fog);
     display: flex;
     flex-direction: column;
     background: var(--panel);
-    border-right: 1px solid var(--linie);
     color: var(--tinte);
     min-height: 0;
     height: 100%;
     flex-shrink: 0;
   }
-  .dock.right {
-    border-right: none;
-    border-left: 1px solid var(--linie);
-  }
   .floating {
+    --panel: var(--white);
     position: absolute;
     top: var(--ws-gap, 12px);
     bottom: 5rem;
@@ -401,9 +379,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
-    padding: 0 8px 0 16px;
-    border-bottom: 1px solid var(--linie);
+    min-height: 50px;
+    padding: 0 8px 0 14px;
+    border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
   }
   h2 {
@@ -457,7 +435,7 @@
     background: var(--salbei-2);
   }
   .example:focus-visible {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .message.user {
@@ -465,7 +443,8 @@
     max-width: 90%;
   }
   .user-text {
-    background: var(--salbei);
+    background: var(--white);
+    border: 1px solid var(--linie);
     color: var(--tinte);
     padding: 9px 12px;
     border-radius: var(--r-kasten);
@@ -485,7 +464,8 @@
     margin-bottom: 6px;
   }
   .markdown-body :global(a) {
-    color: var(--v-300);
+    color: var(--tinte);
+    text-decoration: underline;
     font-weight: 600;
   }
   .markdown-body :global(code) {
@@ -507,7 +487,7 @@
     max-width: 100%;
   }
   .approval {
-    background: var(--g-800);
+    background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     padding: 12px 14px;
@@ -575,8 +555,9 @@
     bottom: 9.5rem;
     left: 50%;
     transform: translateX(-50%);
-    background: var(--g-700);
-    border-radius: var(--r-knopf-s);
+    background: var(--white);
+    box-shadow: var(--ui-float-shadow);
+    border-radius: var(--r-pill);
     font-size: var(--ui-fs-1);
     font-weight: 600;
     color: var(--tinte);
@@ -584,17 +565,18 @@
     box-shadow: var(--ui-float-shadow);
   }
   .composer {
+    box-shadow: var(--ui-float-shadow);
     margin: 0 16px 16px;
-    background: var(--g-800);
+    background: var(--white);
     border: 1px solid var(--linie);
-    border-radius: var(--r-knopf);
+    border-radius: var(--r-panel);
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .composer:hover {
     border-color: var(--linie-knopf);
   }
   .composer:focus-within {
-    border-color: var(--v-300);
+    border-color: var(--fog);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .composer.read-only:focus-within {
@@ -647,7 +629,7 @@
     background: var(--hover);
   }
   .mode-pill:focus-visible {
-    outline: 2px solid var(--v-300);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .dot {
@@ -669,7 +651,7 @@
     left: 0;
     list-style: none;
     padding: 6px;
-    background: var(--g-800);
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: 15rem;
@@ -710,17 +692,8 @@
     right: auto;
     left: -3px;
   }
-  /* Bausteine im dunklen Panel: Zweitknöpfe ohne weiße Füllung, Fokus in Flieder */
-  .dock :global(.btn:not(.primary):not(.danger)) {
-    --btn-bg: transparent;
-    --btn-bg-hover: var(--g-700);
-  }
-  .dock :global(.ib.secondary),
-  .dock :global(.ib.secondary:hover:not(:disabled)) {
-    background: transparent;
-  }
   .dock :global(.ib:focus-visible),
   .dock :global(.btn:focus-visible) {
-    outline-color: var(--v-300);
+    outline-color: var(--fokus);
   }
 </style>

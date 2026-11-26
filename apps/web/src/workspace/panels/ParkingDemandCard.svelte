@@ -244,7 +244,7 @@
     margin-left: 6px;
     padding: 1px 6px;
     border: 1px solid var(--linie, currentColor);
-    border-radius: 999px;
+    border-radius: 2px;
     font-size: 11px;
     color: var(--tinte-2);
     white-space: nowrap;
@@ -283,7 +283,7 @@
     flex-direction: column;
     gap: 2px;
     padding-top: 8px;
-    border-top: 1px solid var(--linie, rgba(0, 0, 0, 0.12));
+    border-top: 1px solid var(--linie, color-mix(in srgb, var(--graphite-100) 12%, transparent));
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }

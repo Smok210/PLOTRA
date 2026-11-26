@@ -170,11 +170,11 @@
     z-index: 900;
     max-height: calc(100vh - 24px);
     overflow-y: auto;
-    background: var(--w, #fff);
+    background: var(--w, var(--white));
     color: var(--tinte);
     border: 1px solid var(--linie);
     border-radius: var(--r-fenster);
-    box-shadow: 0 12px 32px rgba(14, 36, 31, 0.18), 0 2px 6px rgba(14, 36, 31, 0.08);
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--graphite-100) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--graphite-100) 8%, transparent);
     font-size: var(--fs-ui);
     animation: rise 0.22s var(--kurve);
   }
@@ -284,7 +284,7 @@
     color: var(--tinte-2);
   }
   .chip.ok {
-    background: #e7f1ed;
+    background: var(--frost);
     color: var(--g-700);
   }
   .chip.draft {

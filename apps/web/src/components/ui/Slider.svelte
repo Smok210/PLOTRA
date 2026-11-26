@@ -125,7 +125,7 @@
     gap: 5px;
     flex: none;
   }
-  /* Wert und Einheit in DM Mono */
+  /* Wert und Einheit in Geist Mono Variable */
   .unit {
     min-width: 1.4em;
     font: 400 11.5px/1 var(--font-family-mono);
@@ -140,7 +140,7 @@
     padding: 0 7px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
@@ -159,7 +159,7 @@
     background: transparent;
     cursor: pointer;
   }
-  /* Website-Sprache: Schiene 4 px #EBEFEC, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
+  /* Website-Sprache: Schiene 4 px var(--frost-50), Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
@@ -177,7 +177,7 @@
     height: 14px;
     margin-top: -5px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
     transition: box-shadow 160ms var(--kurve);
   }
@@ -186,7 +186,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
     transition: box-shadow 160ms var(--kurve);
   }

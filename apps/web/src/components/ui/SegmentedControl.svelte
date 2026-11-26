@@ -51,7 +51,7 @@
 </div>
 
 <style>
-  /* Website-Sprache (.br-segment / .wb-segment): Schiene #EBEFEC, 2 px innen; aktives Segment weiß, 600,
+  /* Website-Sprache (.br-segment / .wb-segment): Schiene #EEEEEE, 2 px innen; aktives Segment weiß, 600,
      mit 1 px violettem Ring statt Füllung. „pills“ unterscheidet sich nur durch gestapelte Inhalte. */
   .seg {
     display: inline-flex;
@@ -73,9 +73,9 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    font: 500 12.5px/1.25 var(--font-family-sans);
+    font: 400 12px/1.25 var(--font-family-sans);
     color: var(--tinte-2);
-    border-radius: var(--r-reiter);
+    border-radius: 2px;
     padding: 5px 8px;
     white-space: nowrap;
     transition:
@@ -92,13 +92,13 @@
   }
   .seg .active,
   .seg .active:hover {
-    background: #fff;
-    color: var(--tinte);
-    font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
+    background: var(--ink);
+    color: var(--white);
+    font-weight: 500;
+    box-shadow: none;
   }
   .segment:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .pills .segment {

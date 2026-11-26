@@ -218,7 +218,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Formate als Zeilen zwischen Haarlinien (kein Kachelraster), Format-Kürzel als
-     Salbei-Marke in DM Mono rechts, gewählt = Fliederhauch mit violettem Innenring. */
+     Salbei-Marke in Geist Mono Variable rechts, gewählt = Fliederhauch mit violettem Innenring. */
   .groups {
     display: flex;
     flex-direction: column;
@@ -260,7 +260,7 @@
     cursor: not-allowed;
   }
   .card:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .ic {
@@ -283,7 +283,7 @@
     font-weight: 600;
     letter-spacing: -0.005em;
   }
-  /* Format-Kürzel wie auf der Website: Salbei, DM Mono, Radius 4 */
+  /* Format-Kürzel wie auf der Website: Salbei, Geist Mono Variable, Radius 4 */
   .ext {
     flex: none;
     padding: 1px 6px;

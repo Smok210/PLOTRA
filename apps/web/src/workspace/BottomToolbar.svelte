@@ -112,20 +112,22 @@
 <style>
   .dock {
     position: absolute;
-    bottom: var(--ws-gap);
-    /* mittig auf der freien Arbeitsfläche rechts vom angedockten Panel (--ws-left aus Workspace) */
-    left: calc(50% + var(--ws-left, 0px) / 2);
-    transform: translateX(-50%);
+    bottom: 16px;
+    /* unten links auf der freien Arbeitsfläche rechts vom Panel (Lovable-Mockup) */
+    left: calc(var(--ws-left, 0px) + 14px);
     display: flex;
     align-items: center;
     gap: 8px;
     z-index: 25;
   }
+  /* schwebende Pill-Leiste über der Szene (Lovable-Editor-Duktus) */
+  /* eckige Leiste über der Szene (Lovable `.system-toolbar`): Weiß, Nebel-Kante, 3 px Polster */
   .group {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 4px;
+    gap: 1px;
+    padding: 3px;
+    border-radius: var(--r-knopf);
   }
   .sep {
     width: 1px;

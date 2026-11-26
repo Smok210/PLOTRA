@@ -24,68 +24,69 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_LINES, FACADE_WARN, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 
+import { PAL, PALN, palA } from '../palette.gen';
 export const COLORS = {
-  // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
-  background: 0xf3f5f4,
-  terrain: 0xf3f5f4,
-  terrainSide: 0xc3d0cb, // Haarlinie Knopf (Website)
-  building: 0xffffff,
+  // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
+  background: PALN.mapGreen25,
+  terrain: PALN.mapGreen25,
+  terrainSide: PALN.mapGreen50, // Sockelseiten Weave-Grün 50 % (Arbeitsmodell)
+  building: PALN.white,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
-  context: 0xffffff,
+  context: PALN.white,
   // Auswahl (22.11.2026, Farbsystem Lavendel): gewählter Entwurf flächig Lavendel 200, Dach Lavendel 100, Kante Violett 500
-  selected: 0xe0d3fc,
-  hovered: 0xf8f5ff,
-  selectedHovered: 0xf0e9ff,
-  invalid: 0xc4320a, // --ui-danger: eine Fehlerfarbe
-  edge: 0x4e645e,
+  selected: PALN.white,
+  hovered: PALN.frost25,
+  selectedHovered: PALN.frost25,
+  invalid: PALN.graphite100, // Fehler: Graphite (Orange gehört den Wohnungen)
+  edge: PALN.graphite75,
   /**
    * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
    * (1.5 CSS px) wide incl. anti-aliasing, core 172 on facades of 195–200 → #adacab as 1 px fat line (1-device-px lines were too
    * thin/pale, #8f8d8a at 1.2 px too dark – user review)
    */
   // Nutzer 11.11.2026: Konturen der Umgebung dunkler (Referenz) – vorher #c9cecb
-  contextEdge: 0x8a9a94, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
+  contextEdge: PALN.fog75, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
   /** selected context building: blue contour only, the volume keeps its colour */
-  contextSelectedEdge: 0x744dbe,
-  /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #f0e9ff war zu hell) */
-  contextHoverEdge: 0xc8aefa,
-  generative: 0x744dbe,
-  /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
-  generativeFill: 0xc8aefa,
-  statistics: 0x4e645e,
-  siteBoundary: 0x744dbe,
+  contextSelectedEdge: PALN.graphite100, // Auswahl Graphite (Stufe 5)
+  /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #eeeeee war zu hell) */
+  contextHoverEdge: PALN.graphite50,
+  generative: PALN.parcel100, // Stufe 5: Zone/Grundstück Lavendel (Nutzer 25.11.)
+  /** generative zone fill: #b8b8b8 at 20 % opacity over the ground */
+  generativeFill: PALN.parcel25,
+  statistics: PALN.graphite75,
+  siteBoundary: PALN.parcel100,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
    */
-  setback: 0x16332d, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
-  setbackLine: 0x16332d,
-  setbackExisting: 0x8a9a94,
-  parking: 0x8a9a94,
+  setback: PALN.graphite50, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
+  setbackLine: PALN.graphite50,
+  setbackExisting: PALN.graphite25,
+  parking: PALN.fog75,
   /** ground parking surface */
-  asphalt: 0x5c706a,
-  road: 0x2a4a45,
+  asphalt: PALN.graphite25,
+  road: PALN.graphite75,
   /**
    * Grünräume in PLOTRA-Farben (Nutzer 21.11.2026: die warmen Gelbgrüns wirkten fremd): dieselben Stufen wie die Karte
    * (mapPalette: Parks green-150, Wege weiß) – Park und Rasen der Außenanlagen green-150, Parkkante green-300,
    * Wegebelag weiß wie die Wege der Grundkarte; die Bäume (green-200) heben sich durch ihre Schattierung ab.
    */
-  park: 0xd2e7de,
-  outdoorGreen: 0xd2e7de,
-  outdoorPaved: 0xffffff,
-  parkLine: 0x90c4b0,
+  park: PALN.fog50,
+  outdoorGreen: PALN.fog50,
+  outdoorPaved: PALN.white,
+  parkLine: PALN.fog75,
   /** Fang- und Ausrichtungshilfen: ein UI-Zustand, also Violett (17.11.; vorher Rot, das nur für Fehler steht) */
-  guide: 0x744dbe,
+  guide: PALN.graphite100,
   /**
    * Bäume (Designsystem D, 17.11.2026): Salbei-hell statt des kräftigeren Mint – Bäume sind Bestand und Landschaft, sie
    * sollen hinter dem Geplanten zurücktreten; Stamm im kühlen Grau statt Braun (kein dritter Farbton)
    */
-  tree: 0xc0ddd0,
-  trunk: 0x8a9a94
+  tree: PALN.mapGreen, // Baumkronen Weave-Grün; Schattenseite über das Licht
+  trunk: PALN.graphite50
 };
 
 export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
@@ -96,52 +97,60 @@ export type ViewMode = '3d' | '2d';
  * von oben, wenig Sonne – so bleibt die Abstufung auch bei weißen Gebäuden sichtbar. Vorher (Umgebung 0,4π, Himmel
  * 0,7π, Sonne 0,6π) übersteuerte die Lichtseite wie das Dach.
  */
-const SUN_INTENSITY = 0.26 * Math.PI;
-const AMBIENT_INTENSITY = 0.3 * Math.PI;
-const HEMI_INTENSITY = 1.35 * Math.PI;
+const SUN_INTENSITY = 0.7 * Math.PI;
+const AMBIENT_INTENSITY = 0.16 * Math.PI;
+const HEMI_INTENSITY = 0.7 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
 /** Deckkraft des weichen Schlagschattens unter dem Geländeblock (Hektar: 0,13) */
 const SLAB_SHADOW_OPACITY = 0.13;
 /** Kontur der Umgebungsgebäude in Ruhe: Tiefgrün mit geringer Deckkraft (Hektar: Schwarz 12 %, 1,5 px) */
-const CONTEXT_EDGE_INK = 0x0c241d;
-const CONTEXT_EDGE_OPACITY = 0.14;
+const CONTEXT_EDGE_INK = PALN.fog75;
+const CONTEXT_EDGE_OPACITY = 1;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
-const PARCEL_LINE = 0x4e645e;
-const PARCEL_HOVER = 0xc8aefa;
-const PARCEL_SELECTED = 0x744dbe;
+const PARCEL_LINE = PALN.graphite50;
+const PARCEL_HOVER = PALN.parcel25;
+const PARCEL_SELECTED = PALN.parcel100;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
-export const STAIRCASE_COLOR = '#ebefec';
+export const STAIRCASE_COLOR = PAL.graphite25;
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
-export const GALLERY_COLOR = '#e6ece8';
+export const GALLERY_COLOR = PAL.fog25;
 /* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
-const PLAN_WALL = '#ffffff';
+const PLAN_WALL = PAL.white;
 /* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
-const SEL_WALL = '#e0d3fc'; // Lavendel 200 (Fassaden; Licht schattiert die Seiten dunkler)
-const SEL_ROOF = '#f0e9ff'; // Lavendel 100
-const SEL_CORE = '#d4c1fb'; // Treppenhaus der Auswahl: zwischen Lavendel 200 und 300
-const LINE_SEL = 0x744dbe;
-const LINE_HOV = 0xc8aefa;
-const LINE_SEL_HOV = 0x552e95;
-const PLAN_ROOF = '#f8faf9';
+const SEL_WALL = PAL.white; // Auswahl: Volumen bleibt weiß, Kontur Graphite (Stufe 5)
+const SEL_ROOF = PAL.frost10;
+const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
+const LINE_SEL = PALN.graphite100; // Auswahl Graphite-Umriss (Stufe 5)
+const LINE_HOV = PALN.graphite50;
+const LINE_SEL_HOV = PALN.graphite100;
+const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
+/**
+ * Linien der Baukörper und Fassaden: kleiner Abstand zur Kamera hin gegen Z-Flimmern. Seit die Wandschicht ihre Kanten
+ * selbst auf der Außenseite zeichnet (26.11.), genügen 20 cm (Attikakante bleibt sichtbar); 0,6 m ließ Linien an Ecken und Vorsprüngen durch
+ * davorliegende Flächen scheinen und sich überschneiden.
+ */
+const LINE_DEPTH_BIAS_M = 0.2;
 
 /** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
 type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
 const HEIGHT_LABEL_STYLES: Record<HeightLabelVariant, { bg: string; border: string; text: string }> = {
-  building: { bg: '#ffffff', border: '#744dbe', text: '#16332d' },
-  section: { bg: '#ffffff', border: '#c8aefa', text: '#744dbe' },
-  terrain: { bg: '#e4f0eb', border: '#c3d0cb', text: '#16332d' },
-  context: { bg: '#f8f5ff', border: '#e0d3fc', text: '#4e645e' }
+  building: { bg: PAL.white, border: PAL.graphite100, text: PAL.graphite100 },
+  section: { bg: PAL.white, border: PAL.fog100, text: PAL.graphite100 },
+  terrain: { bg: PAL.frost50, border: PAL.fog75, text: PAL.graphite100 },
+  context: { bg: PAL.fog10, border: PAL.fog50, text: PAL.graphite75 }
 };
 
 /** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
 type LineStyleKey = 'edge' | 'detailEdge' | 'blockDivision' | 'unitDivision';
 const LINE_STYLES: Record<LineStyleKey, { width: number; opacity: number }> = {
-  edge: { width: 1.5, opacity: 0.12 },
-  detailEdge: { width: 1.5, opacity: 0.12 },
-  blockDivision: { width: 1.5, opacity: 0.3 },
-  unitDivision: { width: 1, opacity: 0.18 }
+  // Stufe 5 (Nutzer 25.11.): Geschosslinien verschwanden beim Hineinzoomen (Ursache: Verdeckung durch die Wandschicht, siehe
+  // towardCamera); Deckkraft leicht angehoben, Bildschirmbreite bleibt konstant.
+  edge: { width: 1.5, opacity: 0.35 },
+  detailEdge: { width: 1.25, opacity: 0.2 },
+  blockDivision: { width: 1.5, opacity: 0.32 },
+  unitDivision: { width: 1, opacity: 0.2 }
 };
 interface LineDataLike {
   properties?: { type?: string; blockIndex?: number };
@@ -160,11 +169,11 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
  * `hatch`: Deckkraft der Schraffurlinien, `fillOpacity`: Hauch der Fläche darunter.
  */
 export const SETBACK_STYLE = {
-  free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: false },
+  free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: true },
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
-  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
+  conflict: { fill: PALN.graphite100, line: PALN.graphite100, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
-  street: { fill: 0xa86b12, line: 0xa86b12, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
+  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
 } as const;
 
 /** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
@@ -203,9 +212,15 @@ function hatchTexture(color: number, lineAlpha: number, fillAlpha: number): THRE
   return t;
 }
 
-export const UNIT_TYPE_COLORS = ['#efe9fc', '#e4d6ff', '#ccb4fa', '#c8aefa', '#744dbe'];
-export const UNIT_TYPE_GENERIC = '#8a9a94';
+export const UNIT_TYPE_COLORS = [PAL.apt1, PAL.apt2, PAL.apt3, PAL.apt4, PAL.apt5]; // Stufe 5: Orange (Sunrise 10 … 100 %), hell → kräftig (1-Zi. … 5-Zi.), Nutzer 25.11.
+export const UNIT_TYPE_GENERIC = PAL.fog25;
 /** colour by index in the project's area-span list (cyclic), unknown / "Generic" grey */
+/** Schriftfarbe auf der Wohnungsfarbe: immer Graphite (Orange-Folge, Nutzer 25.11.) */
+export function unitTypeInk(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
+  void name;
+  void order;
+  return PAL.graphite100; // Stufe 5: Wohnungen in Orange, Schrift überall Graphite
+}
 export function unitTypeColor(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
   if (!name || name === 'Generic') return UNIT_TYPE_GENERIC;
   const i = order.indexOf(name);
@@ -377,7 +392,7 @@ function shadeRelief(g: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
 
 function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
   // Hektar-Material: schwarz, 12 % Deckkraft, polygonOffset – eine feine, weiche AO statt eines schweren Flecks
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: PALN.graphite100, opacity: 0.12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   m.userData.category = 'contact-shadow';
   m.raycast = () => {}; // never picked
   m.renderOrder = 1;
@@ -522,8 +537,34 @@ export class SceneView {
         /* keep default */
       }
     }
-    this.scene.background = c;
+    this.scene.background = SceneView.skyTexture('#' + c.getHexString(THREE.SRGBColorSpace));
     this.dirty = true;
+  }
+
+  private static skyCache = new Map<string, THREE.Texture>();
+  /**
+   * Himmel (Stufe 5, ruhig): oben Weiß, zum Horizont die Bodenfarbe (Weave-Grün 25 %) – der Boden läuft jenseits der Karte
+   * ohne Kante in den Himmel über. Bildschirmfester Hintergrund (CanvasTexture).
+   */
+  static skyTexture(ground: string): THREE.Texture | THREE.Color {
+    const have = SceneView.skyCache.get(ground);
+    if (have) return have;
+    if (typeof document === 'undefined') return new THREE.Color(ground);
+    const cv = document.createElement('canvas');
+    cv.width = 4;
+    cv.height = 256;
+    const g = cv.getContext('2d');
+    if (!g) return new THREE.Color(ground);
+    const lg = g.createLinearGradient(0, 0, 0, 256);
+    lg.addColorStop(0, PAL.white);
+    lg.addColorStop(0.6, ground);
+    lg.addColorStop(1, ground);
+    g.fillStyle = lg;
+    g.fillRect(0, 0, 4, 256);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    SceneView.skyCache.set(ground, t);
+    return t;
   }
   extent = { w: 600, h: 600 };
   extentCenter: Point2 = { x: 0, y: 0 };
@@ -550,7 +591,7 @@ export class SceneView {
     this.renderer.domElement.className = 'scene-canvas';
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(COLORS.background);
+    this.scene.background = SceneView.skyTexture(PAL.mapGreen25);
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
     this.perspective = new THREE.PerspectiveCamera(35, w / h, 1, 20000);
@@ -558,11 +599,11 @@ export class SceneView {
     this.ortho = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -5000, 5000);
     this.camera = this.perspective;
 
-    // lights: ambient white, hemisphere #a1a1a1 / #706c6c, sun white (intensities above), shadows always on
-    this.ambient = new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY);
-    this.hemi = new THREE.HemisphereLight(0xa1a1a1, 0x706c6c, HEMI_INTENSITY);
+    // Stufe 4 (25.11.2026): Weiß bleibt weiß – Himmel weiß, Boden Frost 25 %; Dach ≈ #FFFFFF, Sonnenwand ≈ #F2F4F3, Schattenwand ≈ #DDE2E0
+    this.ambient = new THREE.AmbientLight(PALN.frost50, AMBIENT_INTENSITY);
+    this.hemi = new THREE.HemisphereLight(PALN.white, PALN.frost100, HEMI_INTENSITY);
     this.scene.add(this.ambient, this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffffff, SUN_INTENSITY);
+    this.sun = new THREE.DirectionalLight(PALN.white, SUN_INTENSITY);
     this.sun.position.set(-300, 500, 200);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.sun.shadow.bias = 0;
@@ -1394,8 +1435,8 @@ export class SceneView {
     const fs = 26;
     const padX = 13;
     const padY = 7;
-    // Canvas kennt keine CSS-Variablen: Schrift direkt nennen. Höhen sind Werte → DM Mono 500 (Website-Sprache 18.11.)
-    const font = `500 ${fs}px 'DM Mono', ui-monospace, monospace`;
+    // Canvas kennt keine CSS-Variablen: Schrift direkt nennen. Höhen sind Werte → Geist Mono Variable 500 (Website-Sprache 18.11.)
+    const font = `500 ${fs}px 'Geist Mono Variable', ui-monospace, monospace`;
     const measure = document.createElement('canvas').getContext('2d')!;
     measure.font = font;
     const tw = Math.ceil(measure.measureText(text).width);
@@ -1460,7 +1501,12 @@ export class SceneView {
       tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       mat = new THREE.MeshBasicMaterial({ map: tex });
       this.groundMaterial = null;
-    } else mat = new THREE.MeshLambertMaterial({ color: COLORS.terrain });
+    } else {
+      const lambert = new THREE.MeshLambertMaterial({ color: COLORS.terrain });
+      this.groundMaterial = lambert;
+      mat = lambert;
+      this.updateGroundExposure();
+    }
     // relief: a grid displaced by the terrain heights (PlaneGeometry local z → world up after the −90° turn)
     const relief = this.relief;
     const groundGeo = () => {
@@ -1492,7 +1538,7 @@ export class SceneView {
       // cast shadows on the ground: ≈ ground × 0.78 in the shadow (rgb 197 on 253)
       // polygonOffset: die Schattenebene gewinnt immer gegen das Kartenbild – sonst fehlt der Schatten auf dem
       // verschobenen 3D-Gelände (Nutzer 11.11.2026: „Sobald 3D Gelände an ist, fehlt der Schatten komplett“)
-      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: 0x1c1712, opacity: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
+      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: PALN.graphite100, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = relief ? 0.05 : 0.01;
       shadow.receiveShadow = true;
@@ -1933,7 +1979,7 @@ export class SceneView {
         if (o.userData.category === 'context-edge') {
           // selection / hover only as a blue contour, the volume stays white
           const m = (o as LineSegments2).material as LineMaterial;
-          m.color.setHex(sel && hov ? 0x552e95 : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : CONTEXT_EDGE_INK);
+          m.color.setHex(sel && hov ? COLORS.contextSelectedEdge : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : CONTEXT_EDGE_INK);
           m.opacity = sel || hov ? 1 : this.edgeLook.op;
           m.linewidth = sel ? 2.4 : hov ? 2 : this.contextEdgeWidth();
           o.renderOrder = sel || hov ? 4 : 0;
@@ -1983,13 +2029,13 @@ export class SceneView {
   private treeInstances(list: { pos: Point2; h: number; crown?: number; id?: string; ghost?: boolean }[], category: string, hl?: { selectedId?: string | null; hoverId?: string | null; seed?: (i: number) => string }): THREE.Group {
     const g = new THREE.Group();
     const { crown, trunk } = SceneView.getTreeModel();
-    const ci = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: 0xffffff }), list.length);
+    const ci = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: PALN.white }), list.length);
     const ti = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: COLORS.trunk }), list.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const base = new THREE.Color(COLORS.tree);
-    const ghost = new THREE.Color(0xd5e3d6);
+    const ghost = new THREE.Color(PALN.fog50);
     // Auswahl/Hover als Violettschimmer (UI-Zustandsfarbe) auf dem Baumgrün – das fast weiße Auswahl-Lila der Gebäude verschwand auf dem hellen Boden
     const selC = base.clone().lerp(new THREE.Color(COLORS.contextSelectedEdge), 0.5);
     const hovC = base.clone().lerp(new THREE.Color(COLORS.contextHoverEdge), 0.35);
@@ -2075,6 +2121,8 @@ export class SceneView {
 
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
+    // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
+    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function';
     disposeObject(this.objects);
     this.objects.clear();
     this.objectGroups.clear();
@@ -2268,7 +2316,7 @@ export class SceneView {
       if (seg.length) {
         const g = new LineSegmentsGeometry();
         g.setPositions(seg);
-        const lm = new LineMaterial({ color: 0x4d4a47, linewidth: 1.5, transparent: true, opacity: 0.7 });
+        const lm = new LineMaterial({ color: PALN.graphite75, linewidth: 1.5, transparent: true, opacity: 0.7 });
         lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
         this.fatLineMaterials.add(lm);
         lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
@@ -2291,7 +2339,7 @@ export class SceneView {
       // slab of the shown level; the other levels only as outlines
       const slab = flatShape(world, y);
       if (slab) {
-        const m = new THREE.Mesh(slab, new THREE.MeshLambertMaterial({ color: 0x8c8884, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(slab, new THREE.MeshLambertMaterial({ color: PALN.graphite50, side: THREE.DoubleSide }));
         m.raycast = () => {};
         this.garageGroup.add(m);
       }
@@ -2316,7 +2364,7 @@ export class SceneView {
       if (seg.length) {
         const g = new LineSegmentsGeometry();
         g.setPositions(seg);
-        const lm = new LineMaterial({ color: 0xffffff, linewidth: 1, transparent: true, opacity: 0.95 });
+        const lm = new LineMaterial({ color: PALN.white, linewidth: 1, transparent: true, opacity: 0.95 });
         lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
         this.fatLineMaterials.add(lm);
         lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
@@ -2325,7 +2373,7 @@ export class SceneView {
         this.garageGroup.add(l);
       }
       // cores from the shown level up to the ground (both sides: visible from every direction)
-      const coreMat = new THREE.MeshLambertMaterial({ color: 0x4a4744, side: THREE.DoubleSide });
+      const coreMat = new THREE.MeshLambertMaterial({ color: PALN.graphite75, side: THREE.DoubleSide });
       for (const core of garage?.cores ?? []) {
         const g = extrude(toW(core), k * D - 0.02, y + 0.01);
         if (!g) continue;
@@ -2340,7 +2388,7 @@ export class SceneView {
         const v3 = [toV3(r[0].x, r[0].y, top), toV3(r[1].x, r[1].y, top), toV3(r[2].x, r[2].y, y + 0.05), toV3(r[3].x, r[3].y, y + 0.05)];
         const g = new THREE.BufferGeometry().setFromPoints([v3[0], v3[1], v3[2], v3[0], v3[2], v3[3]]);
         g.computeVertexNormals();
-        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xe0d3fc, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: PALN.fog50, side: THREE.DoubleSide }));
         m.raycast = () => {};
         this.garageGroup.add(m);
       }
@@ -2354,7 +2402,9 @@ export class SceneView {
     const key = `l:${color}`;
     let m = SceneView.buildingMats.get(key);
     if (!m) {
-      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide });
+      // Flächen leicht nach hinten versetzen: die Linien (LineMaterial, bildschirmbreite Quads) liegen auf der Fassade und
+      // wurden bei naher, streifender Ansicht teilweise von der eigenen Wand verdeckt
+      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
       SceneView.buildingMats.set(key, m);
     }
     return m;
@@ -2370,6 +2420,16 @@ export class SceneView {
     return m;
   }
   /** invisible but shadow-casting block volume */
+  /** ungeschattete Fläche im exakten Farbwert (Einfärbungen), leicht nach hinten versetzt wie lambert() */
+  private static flat(color: number) {
+    const key = `f:${color}`;
+    let m = SceneView.buildingMats.get(key);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+      SceneView.buildingMats.set(key, m);
+    }
+    return m;
+  }
   private static shadowCaster() {
     let m = SceneView.buildingMats.get('shadow');
     if (!m) {
@@ -2379,16 +2439,40 @@ export class SceneView {
     return m;
   }
 
-  private lineSegments(segments: number[], style: LineStyleKey, shared = false) {
+  /**
+   * Linien um `meters` zur Kamera ziehen (im Blickraum, vor der Projektion). Grund (Nutzer 25.11.): Die Geschosslinien liegen auf
+   * dem Baukörper, die Wandschicht „Fassade aus dem Grundriss“ steht aber außen davor (Außenwand bis 50 cm). Aus der Ferne
+   * schimmerten die Linien durch (geringe Tiefenauflösung), beim Hineinzoomen verdeckte die Wandschicht sie vollständig.
+   * polygonOffset hilft bei den bildschirmbreiten Linien-Quads nicht über diese Distanz.
+   */
+  private static towardCamera(m: LineMaterial, meters: number) {
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        'vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
+        `vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );
+        if ( isPerspectiveMatrix( projectionMatrix ) ) {
+          start.xyz -= normalize( start.xyz ) * min( ${meters.toFixed(2)}, 0.5 * length( start.xyz ) );
+          end.xyz -= normalize( end.xyz ) * min( ${meters.toFixed(2)}, 0.5 * length( end.xyz ) );
+        } else {
+          start.z += ${meters.toFixed(2)};
+          end.z += ${meters.toFixed(2)};
+        }`
+      );
+    };
+    m.customProgramCacheKey = () => `toward-camera-${meters}`;
+  }
+
+  private lineSegments(segments: number[], style: LineStyleKey, shared = false, bias = LINE_DEPTH_BIAS_M) {
     const g = new LineSegmentsGeometry();
     g.setPositions(segments);
     const st = LINE_STYLES[style];
-    const m = new LineMaterial({ color: 0x000000, linewidth: st.width, transparent: true, opacity: st.opacity, depthWrite: false });
+    const m = new LineMaterial({ color: PALN.graphite100, linewidth: st.width, transparent: true, opacity: st.opacity, depthWrite: false });
     m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
     // small camera-space depth bias so lines win against their faces
     m.polygonOffset = true;
     m.polygonOffsetFactor = -2;
     m.polygonOffsetUnits = -2;
+    SceneView.towardCamera(m, bias);
     this.fatLineMaterials.add(m);
     m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
     const l = new LineSegments2(g, m);
@@ -2401,6 +2485,10 @@ export class SceneView {
 
   /** resting / hovered / selected look: lines change; the volume turns violet only when selected */
   private applyBuildingLineState(grp: THREE.Object3D, sel: boolean, hov: boolean) {
+    grp.userData.lineActive = sel || hov;
+    grp.userData.lineSel = sel;
+    grp.userData.lineHov = hov;
+    const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
     const wall = SceneView.lambert(PLAN_WALL);
@@ -2420,21 +2508,54 @@ export class SceneView {
       if (!style) return;
       const m = (o as LineSegments2).material as LineMaterial;
       const st = LINE_STYLES[style];
-      if (sel || hov) {
-        const unit = style === 'unitDivision';
+      // Stufe 5: Auswahl nur am Umriss (Kantenstil „edge“); Detail-, Abschnitts- und Wohnungslinien bleiben ruhig
+      if (facade && SceneView.coveredByFacade(o)) {
+        // Wandschicht sichtbar: sie zeichnet alle Kanten selbst (auch den Auswahlumriss, styleFacadeOutline)
+        o.visible = false;
+      } else if ((sel || hov) && style === 'edge') {
         m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV);
-        m.linewidth = unit ? 1.5 : 2.5;
-        m.opacity = unit ? 0.6 : 1;
+        m.linewidth = this.selLineWidth(sel);
+        m.opacity = 1;
+        o.visible = true;
+      } else if (sel || hov) {
+        m.color.setHex(PALN.graphite100);
+        m.linewidth = st.width;
+        m.opacity = Math.max(st.opacity, 0.3);
         o.visible = true;
       } else {
-        m.color.setHex(0x000000);
+        m.color.setHex(PALN.graphite100);
         m.linewidth = st.width;
         m.opacity = st.opacity;
-        o.visible = !o.userData.shared;
+        o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
       }
     });
+    this.styleFacadeOutline(grp);
     this.applySectionFocus(grp, sel);
     this.dirty = true;
+  }
+
+  /** Breite des Auswahlumrisses (Nutzer 26.11.: etwas dünner); auf eingefärbten Baukörpern eine Spur kräftiger */
+  private selLineWidth(sel: boolean) {
+    const tinted = !!this.lastObjects && this.lastObjects.opts.colorBy !== 'none' && this.lastObjects.opts.colorBy !== 'heights';
+    return tinted && sel ? 2.5 : sel ? 2.25 : 1.75;
+  }
+
+  /** Umrisskanten der Wandschicht im Zustand des Gebäudes (ruhend, Hover, Auswahl) */
+  private styleFacadeOutline(grp: THREE.Object3D) {
+    const id = grp.userData.objectId as string | undefined;
+    if (!id) return;
+    const sel = !!grp.userData.lineSel, hov = !!grp.userData.lineHov;
+    const st = LINE_STYLES.edge;
+    for (const f of this.facades.children) {
+      if (f.userData.solidOf !== id) continue;
+      for (const o of f.children) {
+        if (o.userData.category !== 'facade-outline') continue;
+        const m = (o as LineSegments2).material as LineMaterial;
+        m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : hov ? LINE_HOV : PALN.graphite100);
+        m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
+        m.opacity = sel || hov ? 1 : st.opacity;
+      }
+    }
   }
 
   // ---------------- angewählter Hausabschnitt ----------------
@@ -2491,7 +2612,7 @@ export class SceneView {
       const l = this.lineSegments(edges, 'edge');
       const m = (l as LineSegments2).material as LineMaterial;
       m.color.setHex(LINE_SEL);
-      m.linewidth = 3.5;
+      m.linewidth = this.selLineWidth(true);
       m.opacity = 1;
       l.userData.lineStyle = undefined;
       l.userData.sectionFocusLine = true;
@@ -2516,8 +2637,12 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
-    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#f0e9ff' : fid === 'apartments' ? '#ffffff' : '#eceeed');
+    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
+    // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
+    const tinted = colorBy === 'unit' || colorBy === 'function';
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
+      if (tinted && (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial && category !== 'building-roof')
+        mat = SceneView.flat((mat as THREE.MeshLambertMaterial).color.getHex());
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
@@ -2699,9 +2824,22 @@ export class SceneView {
           for (const v of dropSeamSegments(segs, rings)) target.push(v);
         } else for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
       }
+      // Dachrand der Baukörperlinien getrennt halten: steht die Wandschicht mit Attika, zeichnet sie den Dachrand selbst
+      const de = byStyle.detailEdge.normal;
+      let topY = -Infinity;
+      for (let i = 1; i < de.length; i += 3) topY = Math.max(topY, de[i]!);
+      const roofRim: number[] = [];
+      const rest: number[] = [];
+      for (let i = 0; i + 5 < de.length; i += 6) (de[i + 1]! > topY - 0.05 && de[i + 4]! > topY - 0.05 ? roofRim : rest).push(...de.slice(i, i + 6));
+      byStyle.detailEdge.normal = rest;
       for (const key of Object.keys(byStyle) as LineStyleKey[]) {
         if (byStyle[key].normal.length) grp.add(this.lineSegments(byStyle[key].normal, key));
         if (byStyle[key].shared.length) grp.add(this.lineSegments(byStyle[key].shared, key, true));
+      }
+      if (roofRim.length) {
+        const rim = this.lineSegments(roofRim, 'detailEdge');
+        rim.userData.roofRim = true;
+        grp.add(rim);
       }
       if (shaftSegs.length) {
         const shaftLine = this.lineSegments(shaftSegs, 'unitDivision');
@@ -2788,10 +2926,21 @@ export class SceneView {
       if (edgeSegs.length) grp.add(this.lineSegments(edgeSegs, 'edge'));
     }
     // roofs (visualisation only; count for the Abstandsflächen)
+    // Geneigte Dächer zeichnet die Wandschicht nicht: First, Grate und Ortgänge bleiben auch bei sichtbarer Wandschicht (Nutzer
+    // 26.11.). Die Traufe (waagrecht auf der Traufhöhe dieses Abschnitts) zeichnet dann die Oberkante der Wandschicht weiter außen.
+    // Je Abschnitt trennen: der First eines niedrigen Abschnitts kann auf der Traufhöhe eines höheren liegen.
     const roofEdges: number[] = [];
+    const eaveEdges: number[] = [];
+    const splitEave = (g: THREE.BufferGeometry, top: number) => {
+      const segs: number[] = [];
+      SceneView.edgeSegments(g, segs);
+      for (let i = 0; i + 5 < segs.length; i += 6)
+        (Math.abs(segs[i + 1]! - top) < 0.05 && Math.abs(segs[i + 4]! - top) < 0.05 ? eaveEdges : roofEdges).push(...segs.slice(i, i + 6));
+    };
     const roofColor = PLAN_ROOF;
     const fp = b.footprint;
-    if (fp.type === 'polyline') {
+    // Einfärbungen (Wohnungsgrößen, Nutzung): Dächer ausblenden (Blick in das oberste Geschoss)
+    if (fp.type === 'polyline' && !tinted) {
       if (d.type === 'detailed') {
         const tops = d.blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
         // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)
@@ -2800,7 +2949,7 @@ export class SceneView {
           if (!bl.roof || bl.roof.type === 'flat' || topModified(bi)) return; // verändertes oberstes Geschoss: Flachdach
           const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
-          SceneView.edgeSegments(g, roofEdges);
+          splitEave(g, tops[bi]!);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
         });
       } else if (d.roof && d.roof.type !== 'flat' && !topModified(null)) {
@@ -2811,12 +2960,22 @@ export class SceneView {
         const c = fp.alignment === 'left' ? offsetPolyline(fp.points, neg) : fp.alignment === 'right' ? offsetPolyline(fp.points, half) : fp.points;
         const g = roofGeometry(c, ds, buildingHeight(b) || 3, d.roof);
         if (g) {
-          SceneView.edgeSegments(g, roofEdges);
+          splitEave(g, buildingHeight(b) || 3);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof');
         }
       }
     }
-    if (roofEdges.length) grp.add(this.lineSegments(roofEdges, 'edge'));
+    if (roofEdges.length) {
+      // auf der Dachfläche selbst: wenige Zentimeter genügen; Kanten innerhalb einer anstoßenden Wandschicht bleiben verdeckt
+      const rl = this.lineSegments(roofEdges, 'edge', false, 0.03);
+      rl.userData.pitchedRoof = true;
+      grp.add(rl);
+    }
+    if (eaveEdges.length) {
+      const el = this.lineSegments(eaveEdges, 'edge');
+      el.userData.roofRim = true;
+      grp.add(el);
+    }
     this.applyBuildingLineState(grp, sel, hov);
   }
 
@@ -2897,9 +3056,11 @@ export class SceneView {
         fillColor = line = COLORS.statistics;
         fillOpacity = 0.08;
       } else if (t === 'site-boundary') {
-        fillColor = line = COLORS.siteBoundary;
-        fillOpacity = 0.0;
-        dashed = true;
+        // Grundstück (Stufe 5): Linie Lavendel, Fläche Lavendel 25 % mit Transparenz
+        fillColor = PALN.parcel25;
+        line = COLORS.siteBoundary;
+        fillOpacity = 0.55;
+        dashed = false;
       } else if (t === 'google-clip') {
         // Ausblendfläche Google 3D: grau gestrichelt, kaum Fläche (darunter liegt die ebene Bodenfläche des Ausschnitts)
         fillColor = line = COLORS.setbackExisting;
@@ -2916,7 +3077,7 @@ export class SceneView {
       y = 0.1;
       category = 'parking';
     } else if (o.type === 'road') {
-      fillColor = 0xe7e3dd;
+      fillColor = PALN.white;
       fillOpacity = 1;
       line = COLORS.road;
       y = 0.08;
@@ -2991,7 +3152,7 @@ export class SceneView {
     }
     const g = new LineSegmentsGeometry();
     g.setPositions(pts);
-    const m = new LineMaterial({ color: 0xffffff, linewidth: 1, transparent: true, opacity: 0.95, depthWrite: false });
+    const m = new LineMaterial({ color: PALN.white, linewidth: 1, transparent: true, opacity: 0.95, depthWrite: false });
     m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
     this.fatLineMaterials.add(m);
     m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
@@ -3046,7 +3207,7 @@ export class SceneView {
     geo.computeVertexNormals();
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
-      color: tex ? 0xffffff : 0xe9e5df,
+      color: tex ? PALN.white : PALN.fog25,
       transparent: true,
       opacity: typeof p.opacity === 'number' ? p.opacity : 1,
       polygonOffset: true,
@@ -3317,10 +3478,10 @@ export class SceneView {
     // Gebäude ohne eigene Gestaltung: Wand und Dach weiß wie der Baukörper (Nutzer 23.11.2026: Gebäude bleiben weiß)
     if (k === SceneView.PLAIN) return (SceneView.facadeMats[k] = new THREE.MeshLambertMaterial({ color: COLORS.building, flatShading: true }));
     // zu wenig Tageslicht (Dok. 76 §21): kräftiges Rot, unabhängig vom Licht
-    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: '#d93b2b' }));
+    if (k === FACADE_WARN) return (SceneView.facadeMats[k] = new THREE.MeshBasicMaterial({ color: PAL.graphite100 }));
     const def = matOf(k);
     const m: THREE.Material =
-      def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color('#d6e4e8'), shininess: 60, flatShading: true })
+      def.look === 'glass' ? new THREE.MeshPhongMaterial({ color: new THREE.Color(def.color), specular: new THREE.Color(PAL.fog50), shininess: 60, flatShading: true })
       : def.look === 'clear' ? new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color), transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide })
       : new THREE.MeshLambertMaterial({ color: new THREE.Color(def.color), flatShading: true });
     SceneView.facadeMats[k] = m;
@@ -3331,6 +3492,37 @@ export class SceneView {
    * Fassade aus dem Grundriss je Gebäude (Dreiecke je Material, gebäudelokal). Unveränderte Gebäude (gleicher `key`) behalten ihre
    * Meshes, nur Lage und Drehung werden nachgeführt. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
    */
+  /** Gebäude mit sichtbarer Wandschicht: deren Umrisskanten zeichnet die Wandschicht selbst (facade-line) */
+  /** Linien, die eine sichtbare Wandschicht verdecken bzw. selbst zeichnet: Umriss, Dachrand und Wohnungsteilung auf dem Dach */
+  private static coveredByFacade(o: THREE.Object3D) {
+    const st = o.userData.lineStyle as LineStyleKey | undefined;
+    if (o.userData.pitchedRoof) return false;
+    return st === 'edge' || st === 'detailEdge' || st === 'blockDivision' || st === 'unitDivision' || !!o.userData.roofRim;
+  }
+  private hasVisibleFacade(grp: THREE.Object3D) {
+    const id = grp.userData.objectId as string | undefined;
+    return !!id && this.facades.visible && this.facades.children.some((c) => c.userData.solidOf === id);
+  }
+  /**
+   * Doppelte Kanten vermeiden (Nutzer 25.11.: doppelte senkrechte Linien, dunkle Linie innen an der Attika): Die Umrisskanten
+   * des Baukörpers liegen bis zu 50 cm hinter der Wandschicht; wo eine Wandschicht steht, zeichnet nur sie die Kanten.
+   * Auswahl und Hover zeigen den Umriss weiterhin.
+   */
+  private syncFacadeEdges() {
+    for (const grp of this.objectGroups.values()) {
+      if (!grp.userData.isBuilding) continue;
+      if (grp.userData.lineActive) {
+        this.applyBuildingLineState(grp, !!grp.userData.lineSel, !!grp.userData.lineHov);
+        continue;
+      }
+      const hide = this.hasVisibleFacade(grp);
+      grp.traverse((o) => {
+        if (o.userData.category === 'building-line' && !o.userData.shaftWallLine && SceneView.coveredByFacade(o)) o.visible = !o.userData.shared && !hide;
+      });
+    }
+    this.dirty = true;
+  }
+
   setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean }[]) {
     const keep = new Set<string>();
     for (const it of items) {
@@ -3351,9 +3543,9 @@ export class SceneView {
         for (const k of Object.keys(it.meshes)) {
           const tri = it.meshes[k]!;
           if (!tri.length) continue;
-          if (k === FACADE_LINES) {
+          if (k === FACADE_LINES || k === FACADE_OUTLINE) {
             const l = this.lineSegments(tri, 'edge');
-            l.userData.category = 'facade-line';
+            l.userData.category = k === FACADE_OUTLINE ? 'facade-outline' : 'facade-line';
             l.raycast = () => {};
             grp.add(l);
             continue;
@@ -3379,6 +3571,8 @@ export class SceneView {
         }
         this.facades.add(grp);
         this.facadeKeys.set(it.id, it.key);
+        const og = this.objectGroups.get(it.id);
+        if (og) this.styleFacadeOutline(og);
       }
       grp.position.copy(toV3(it.position.x, it.position.y, 0));
       grp.rotation.y = rotationToRad(it.rotation);
@@ -3391,6 +3585,7 @@ export class SceneView {
       disposeObject(c);
       this.facadeKeys.delete(String(c.userData.solidOf));
     }
+    this.syncFacadeEdges();
     this.dirty = true;
   }
 
@@ -3411,17 +3606,17 @@ export class SceneView {
     c.width = c.height = size;
     const g = c.getContext('2d')!;
     const mid = size / 2;
-    const blue = '#744dbe';
+    const blue = PAL.graphite100;
     if (kind === 'height' || kind === 'section') {
       // height handle (blue double arrow on the roof of the selected building); sections: smaller, lighter
-      g.fillStyle = '#ffffff';
+      g.fillStyle = PAL.white;
       g.beginPath();
       g.arc(mid, mid, mid - 3, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = kind === 'height' ? blue : '#c8aefa';
+      g.strokeStyle = kind === 'height' ? blue : PAL.fog100;
       g.lineWidth = 4;
       g.stroke();
-      g.fillStyle = kind === 'height' ? blue : '#c8aefa';
+      g.fillStyle = kind === 'height' ? blue : PAL.fog100;
       const arrow = (dir: 1 | -1) => {
         g.beginPath();
         g.moveTo(mid, mid - dir * 22);
@@ -3435,27 +3630,27 @@ export class SceneView {
       g.fillRect(mid - 3.5, mid - 10, 7, 20);
     } else if (kind === 'grenzpunkt') {
       // Grenzpunkt = Ringgriff des Website-Auswahlrahmens: weißer Kreis mit violettem Ring
-      g.fillStyle = '#ffffff';
+      g.fillStyle = PAL.white;
       g.beginPath();
       g.arc(mid, mid, 21, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = '#744dbe';
+      g.strokeStyle = PAL.graphite100;
       g.lineWidth = 10;
       g.stroke();
     } else if (kind === 'halo') {
-      g.fillStyle = 'rgba(116, 77, 190, 0.18)';
+      g.fillStyle = palA('graphite100', 0.18);
       g.beginPath();
       g.arc(mid, mid, mid - 2, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = 'rgba(116, 77, 190, 0.9)';
+      g.strokeStyle = palA('graphite100', 0.9);
       g.lineWidth = 4;
       g.stroke();
     } else {
-      g.fillStyle = kind === 'snapped' ? blue : '#ffffff';
+      g.fillStyle = kind === 'snapped' ? blue : PAL.white;
       g.beginPath();
       g.arc(mid, mid, mid - 8, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = kind === 'closing' ? '#552e95' : blue;
+      g.strokeStyle = kind === 'closing' ? PAL.graphite100 : blue;
       g.lineWidth = kind === 'closing' ? 12 : 9;
       g.stroke();
     }
@@ -3577,7 +3772,7 @@ export class SceneView {
       const o = 0.06; // just in front of the facade
       const q = [toV3(a.x + n.x * o, a.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
       const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc8aefa, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: PALN.fog100, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
       m.raycast = () => {};
       m.renderOrder = 5;
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
@@ -3587,7 +3782,7 @@ export class SceneView {
       const dir = new THREE.Vector3(n.x, 0, -n.y);
       const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
       for (const sg of [1, -1]) {
-        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, 0x744dbe, len * 0.35, len * 0.25);
+        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, PALN.graphite100, len * 0.35, len * 0.25);
         arrow.traverse((x) => {
           const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
           if (mat) {
@@ -3676,7 +3871,7 @@ export class SceneView {
   previewOutline(poly: Point2[] | null, closed = true, snap?: { p: Point2; snapped: boolean; guides: { from: Point2; to: Point2 }[] }, more: Point2[][] = []) {
     this.clearOverlay();
     if (!poly || poly.length < 2) return;
-    for (const q of more) if (q.length >= 3) this.overlay.add(this.fatLoop(q, 0.35, 0x744dbe, 2, false));
+    for (const q of more) if (q.length >= 3) this.overlay.add(this.fatLoop(q, 0.35, PALN.graphite100, 2, false));
     if (snap) {
       // snap feedback like the draw tool: guide lines (red) and the snapped corner
       for (const g of snap.guides) {
@@ -3685,7 +3880,7 @@ export class SceneView {
       }
       this.overlay.add(this.marker(snap.p, snap.snapped ? 'snapped' : 'vertex', 13));
     }
-    const l = this.fatLoop(closed ? poly : poly, 0.35, 0x744dbe, 2, false);
+    const l = this.fatLoop(closed ? poly : poly, 0.35, PALN.graphite100, 2, false);
     if (!closed) {
       // open centre line: fatLoop closes the ring → draw it as a line instead
       disposeObject(l);
@@ -3693,7 +3888,7 @@ export class SceneView {
       for (const p of poly) pts.push(p.x, 0.35, -p.y);
       const g = new LineGeometry();
       g.setPositions(pts);
-      const m = new LineMaterial({ color: 0x744dbe, linewidth: 2 });
+      const m = new LineMaterial({ color: PALN.graphite100, linewidth: 2 });
       m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       this.overlay.add(new Line2(g, m));
     } else this.overlay.add(l);
@@ -3750,7 +3945,7 @@ export class SceneView {
         }
       } else {
         const f = flatShape(polygon, 0.25);
-        // zone preview uses the generative-zone fill (mint, #6bc3a0 @ 20 %); buildings the selection blue
+        // zone preview uses the generative-zone fill (mint, #b8b8b8 @ 20 %); buildings the selection blue
         if (f)
           this.overlay.add(
             new THREE.Mesh(
@@ -3821,7 +4016,7 @@ export class SceneView {
     const n = 4 * (Math.acos(dirENU.z / len) / Math.PI) - 1;
     this.sun.intensity = dirENU.z > 0 ? SUN_INTENSITY * Math.min(1, 1 - n / 4) : 0.05 * SUN_INTENSITY;
     const w = Math.min(1, Math.abs(n));
-    const tint = new THREE.Color(0xf6f6f4);
+    const tint = new THREE.Color(PALN.fog10);
     this.sun.color.setRGB(1 + (tint.r - 1) * w, 1 + (tint.g - 1) * w, 1 + (tint.b - 1) * w, THREE.SRGBColorSpace);
     this.sun.castShadow = shadows && dirENU.z > 0;
     this.sunUp = Math.max(0, dirENU.z / len);
@@ -3838,7 +4033,8 @@ export class SceneView {
     if (!this.groundMaterial) return;
     const sky = this.hemi.color.r; // linear
     const lit = this.ambient.intensity / Math.PI + (this.hemi.intensity / Math.PI) * sky + (this.sun.intensity / Math.PI) * this.sunUp * this.sun.color.r;
-    this.groundMaterial.color.setScalar(Math.min(1.25, 1.02 / Math.max(0.3, lit)));
+    // Ersatzgelände ohne Kartenbild: Frost 25 % so belichten, dass es unbeschattet wieder Frost 25 % zeigt (Stufe 4)
+    this.groundMaterial.color.set(COLORS.terrain).multiplyScalar(Math.min(1.25, 1 / Math.max(0.3, lit)));
     this.dirty = true;
   }
 
@@ -3865,16 +4061,16 @@ export class SceneView {
   /** Farbcodiertes Segmentierungsbild für /render/image (Kategorie → Flachfarbe). */
   captureColorCoded(width = 1024, height = 768): string {
     const palette: Record<string, number> = {
-      building: 0xff0000,
-      'building-edge': 0xff0000,
-      context: 0x0000ff,
-      ground: 0x808080,
-      road: 0x404040,
-      park: 0x00ff00,
-      parking: 0xffff00,
-      zone: 0x808080,
-      tree: 0x008000,
-      'context-tree': 0x008000
+      building: PALN.sunrise100,
+      'building-edge': PALN.sunrise100,
+      context: PALN.steel,
+      ground: PALN.graphite50,
+      road: PALN.graphite75,
+      park: PALN.sunrise100,
+      parking: PALN.sunrise75,
+      zone: PALN.graphite50,
+      tree: PALN.sunrise100,
+      'context-tree': PALN.sunrise100
     };
     const swapped: [THREE.Mesh | THREE.Line, THREE.Material | THREE.Material[]][] = [];
     const hidden: THREE.Object3D[] = [];
@@ -3890,10 +4086,10 @@ export class SceneView {
         return;
       }
       swapped.push([m, m.material]);
-      m.material = (o as THREE.Line).isLine ? new THREE.LineBasicMaterial({ color: palette[cat] ?? 0x808080 }) : new THREE.MeshBasicMaterial({ color: palette[cat] ?? 0x808080 });
+      m.material = (o as THREE.Line).isLine ? new THREE.LineBasicMaterial({ color: palette[cat] ?? PALN.graphite50 }) : new THREE.MeshBasicMaterial({ color: palette[cat] ?? PALN.graphite50 });
     });
     const bg = this.scene.background;
-    this.scene.background = new THREE.Color(0xffffff);
+    this.scene.background = new THREE.Color(PALN.white);
     const url = this.capturePNG(width, height);
     this.scene.background = bg;
     for (const [m, mat] of swapped) {
@@ -3968,7 +4164,7 @@ export class SceneView {
     };
     const bg = this.scene.background;
     const building = new THREE.MeshLambertMaterial({ color: new THREE.Color(opts.buildingColor) });
-    const context = new THREE.MeshLambertMaterial({ color: new THREE.Color('#d9d9d5') });
+    const context = new THREE.MeshLambertMaterial({ color: new THREE.Color(PAL.white) });
     temp.push(building, context);
     const byColor = new Map<string, THREE.Material>();
     const colored = (c: string) => {
@@ -4010,11 +4206,11 @@ export class SceneView {
           // dicke Linien (LineSegments2): Breite gilt in Pixeln der Auflösung → auf die Capture-Größe setzen
           const c = fat.clone();
           c.resolution.set(width, height);
-          if (cat.startsWith('building') || cat === 'facade-line') c.color.set(0x2b2f31);
+          if (cat.startsWith('building') || (cat === 'facade-line' || cat === 'facade-outline')) c.color.set(PALN.graphite100);
           swap(m, c);
         } else if (m.isLine) {
-          if (cat.startsWith('building')) swap(m, new THREE.LineBasicMaterial({ color: 0x2b2f31 }));
-          else if (cat === 'context-edge') swap(m, new THREE.LineBasicMaterial({ color: 0x9c9c98 }));
+          if (cat.startsWith('building')) swap(m, new THREE.LineBasicMaterial({ color: PALN.graphite100 }));
+          else if (cat === 'context-edge') swap(m, new THREE.LineBasicMaterial({ color: PALN.graphite50 }));
         } else if (m.isMesh && cat === 'building') {
           swapped.push([m, m.material]);
           const own = opts.buildingColors?.[String(o.userData.objectId ?? '')];
@@ -4033,16 +4229,16 @@ export class SceneView {
           c.color.multiply(new THREE.Color(0.86, 0.9, 0.84));
           swap(m, c);
         } else if (m.isMesh && (cat === 'road' || cat === 'park' || cat === 'parking')) {
-          swap(m, new THREE.MeshLambertMaterial({ color: new THREE.Color(cat === 'road' ? '#7b7f82' : cat === 'park' ? '#8eab6c' : '#9a9c9e') }));
+          swap(m, new THREE.MeshLambertMaterial({ color: new THREE.Color(cat === 'road' ? PAL.graphite50 : cat === 'park' ? PAL.sunrise100 : PAL.graphite50) }));
         }
       });
-      this.scene.background = new THREE.Color('#dde6ec');
+      this.scene.background = new THREE.Color(PAL.fog25);
       const image = shoot();
       onProject = undefined;
       restoreMaterials();
 
       // 2) Linienzeichnung: alles weiß, Kanten der geplanten Gebäude (samt Fassade) schwarz, Nachbarkanten hellgrau (zählen nicht)
-      const white = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const white = new THREE.MeshBasicMaterial({ color: PALN.white, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       temp.push(white);
       const added: THREE.Object3D[] = [];
       if (this.google) {
@@ -4058,23 +4254,23 @@ export class SceneView {
         if (fat) {
           const c = fat.clone();
           c.resolution.set(width, height);
-          c.color.set(cat.startsWith('building') || cat === 'facade-line' ? 0x000000 : 0xcfcfcf);
+          c.color.set(cat.startsWith('building') || (cat === 'facade-line' || cat === 'facade-outline') ? PALN.graphite100 : PALN.fog75);
           c.opacity = 1;
           c.linewidth = Math.max(1.5, fat.linewidth);
           swap(m, c);
         } else if (m.isLine) {
-          swap(m, new THREE.LineBasicMaterial({ color: cat.startsWith('building') ? 0x000000 : 0xcfcfcf }));
+          swap(m, new THREE.LineBasicMaterial({ color: cat.startsWith('building') ? PALN.graphite100 : PALN.fog75 }));
         } else if (m.isMesh) {
           swapped.push([m, m.material]);
           m.material = white;
           if (cat === 'facade' && m.geometry && !m.userData.noEdges) {
-            const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), new THREE.LineBasicMaterial({ color: 0x000000 }));
+            const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), new THREE.LineBasicMaterial({ color: PALN.graphite100 }));
             m.add(e);
             added.push(e);
           }
         }
       });
-      this.scene.background = new THREE.Color(0xffffff);
+      this.scene.background = new THREE.Color(PALN.white);
       const lines = shoot();
       for (const e of added) {
         e.parent?.remove(e);
@@ -4093,7 +4289,7 @@ export class SceneView {
         legend = maskLegend(opts.maskMaterials, present);
       }
       if (legend.length) {
-        const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
+        const black = new THREE.MeshBasicMaterial({ color: PALN.graphite100, toneMapped: false });
         const flat = legend.map((_, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(MASK_COLOURS[i]!), toneMapped: false }));
         temp.push(black, ...flat);
         this.scene.traverse((o) => {
@@ -4108,7 +4304,7 @@ export class SceneView {
           const i = fm ? legend.indexOf(fm) : -1;
           m.material = i >= 0 ? flat[i]! : black;
         });
-        this.scene.background = new THREE.Color(0x000000);
+        this.scene.background = new THREE.Color(PALN.graphite100);
         mask = shoot();
       }
       return { image, lines, positions, mask, maskLegend: legend };
@@ -4118,6 +4314,101 @@ export class SceneView {
       hidden.forEach((o) => (o.visible = true));
       this.resize();
       this.dirty = true;
+    }
+  }
+
+  /**
+   * Isometrie für die Projektübersicht: eigene Parallelkamera schräg aus Südosten (Azimut 45°, Neigung 35°), gerahmt auf die
+   * geplanten Gebäude. Szene wie im Arbeitsbereich (weiße Baukörper mit Graphitkanten, Umgebung im hellen Kartenstil), aber ohne
+   * Werkzeuge, Zonen, Analysen, Auswahl und Google-3D; Hintergrund Frost. Die Arbeitskamera bleibt unberührt.
+   * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
+   */
+  captureIso(width = 1200, height = 900): string | null {
+    const box = new THREE.Box3();
+    this.objects.traverse((o) => {
+      if (o.userData.category === 'building' && (o as THREE.Mesh).isMesh && o.visible) box.expandByObject(o);
+    });
+    if (box.isEmpty()) return null;
+    // Kamera: Blickrichtung aus Südosten (+x = Osten, +z = Süden), Abstand groß genug für jedes Gelände
+    const el = (35 * Math.PI) / 180;
+    const dir = new THREE.Vector3(1, Math.tan(el) * Math.SQRT2, 1).normalize();
+    const center = box.getCenter(new THREE.Vector3());
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+    cam.position.copy(center).addScaledVector(dir, 5000);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(center);
+    cam.updateMatrixWorld();
+    // Rahmen: Ecken der Gebäudebox in Kamerakoordinaten, mit Rand und Mindestausschnitt, im Seitenverhältnis des Bildes
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const cx of [box.min.x, box.max.x])
+      for (const cy of [box.min.y, box.max.y])
+        for (const cz of [box.min.z, box.max.z]) {
+          const v = new THREE.Vector3(cx, cy, cz).applyMatrix4(cam.matrixWorldInverse);
+          x0 = Math.min(x0, v.x);
+          x1 = Math.max(x1, v.x);
+          y0 = Math.min(y0, v.y);
+          y1 = Math.max(y1, v.y);
+        }
+    const aspect = width / height;
+    let halfW = Math.max(40, ((x1 - x0) / 2) * 1.35);
+    let halfH = Math.max(30, ((y1 - y0) / 2) * 1.35);
+    if (halfW / halfH > aspect) halfH = halfW / aspect;
+    else halfW = halfH * aspect;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    cam.left = mx - halfW;
+    cam.right = mx + halfW;
+    cam.top = my + halfH;
+    cam.bottom = my - halfH;
+    cam.updateProjectionMatrix();
+
+    // Ausblenden: Werkzeuge, Zonen, Analysen, Hover; Auswahl der Gebäude auf Ruhezustand
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    for (const g of [this.overlay, this.hoverGroup, this.analysis, this.envBands, this.setbackGroup, this.parcelGroup, this.heightLabels, ...this.drapedRoots]) hide(g);
+    if (this.google) {
+      hide(this.google.root);
+      hide(this.google.fill);
+    }
+    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline']);
+    const lineRes: [LineMaterial, number, number][] = [];
+    this.scene.traverse((o) => {
+      const cat = o.userData.category as string | undefined;
+      if (cat && (hideCats.has(cat) || cat.startsWith('analysis'))) return hide(o);
+      // dicke Linien: Breite in Pixeln der Auflösung → auf das Bild beziehen (etwas kräftiger, das Bild wird verkleinert gezeigt)
+      const m = (o as THREE.Mesh).material as LineMaterial | undefined;
+      if (m && !Array.isArray(m) && m.isLineMaterial) {
+        lineRes.push([m, m.resolution.x, m.resolution.y]);
+        m.resolution.set(width / 1.5, height / 1.5);
+      }
+    });
+    const active: [THREE.Object3D, boolean, boolean][] = [];
+    for (const g of this.objectGroups.values()) {
+      if (!g.userData.isBuilding || !g.userData.lineActive) continue;
+      active.push([g, !!g.userData.lineSel, !!g.userData.lineHov]);
+      this.applyBuildingLineState(g, false, false);
+    }
+    const bg = this.scene.background;
+    this.scene.background = new THREE.Color(PAL.frost10);
+    const ratio = this.renderer.getPixelRatio();
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.renderer.render(this.scene, cam);
+      return this.renderer.domElement.toDataURL('image/jpeg', 0.88);
+    } finally {
+      this.scene.background = bg;
+      for (const [m, x, y] of lineRes) m.resolution.set(x, y);
+      for (const [g, sel, hov] of active) this.applyBuildingLineState(g, sel, hov);
+      hidden.forEach((o) => (o.visible = true));
+      this.renderer.setPixelRatio(ratio);
+      this.resize();
+      // sofort wieder die Arbeitsansicht zeichnen, damit das Canvas nie das Iso-Bild zeigt
+      this.renderer.render(this.scene, this.camera);
     }
   }
 

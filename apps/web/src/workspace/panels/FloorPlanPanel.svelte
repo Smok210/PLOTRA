@@ -4,7 +4,6 @@
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
@@ -161,9 +160,9 @@
     </button>
   </div>
   {#if floors.length}
-    <div class="floors" role="radiogroup" aria-label={t('Floor')}>
+    <div class="floors" role="radiogroup" aria-label={t('Floor')} style:--n={Math.min(floors.length, 10)}>
       {#each floors as f (f)}
-        <button role="radio" aria-checked={plan.floor === f} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{floorLabel(f)}</button>
+        <button role="radio" aria-checked={plan.floor === f} aria-label={floorLabel(f)} title={floorLabel(f)} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{f > 0 ? f : floorLabel(f)}</button>
       {/each}
     </div>
   {:else}
@@ -197,17 +196,15 @@
   <!-- Ablauf von oben nach unten (Dok. 74 Stufe 5): Wohnungsteilung → Grundrisse berechnen → Bearbeiten; Umwelt als Gruppe -->
   <!-- unit division of this floor -->
   <div class="group">
-    <div class="row-head">
-      <span class="hk-group-title">{t('Unit division')}</span>
-      <span class="sum"><span class="hk-num">{fp?.units.length ?? 0}</span> {t('units')} · <span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span>
-    </div>
+    <span class="hk-group-title">{t('Unit division')}</span>
+    <!-- große Zahl wie im Mockup: Wohnungen des Geschosses, daneben die Fläche -->
+    <div class="big"><strong>{fp?.units.length ?? 0}</strong><span>{t('units')}</span><span class="big-a">{formatNumber(totalNia, 0)} m²</span></div>
     <ul class="mix">
       {#each mix as [type, e] (type)}
         <li>
-          <Glyph kind="unit" value={unitRooms(type)} color={unitTypeColor(type, order)} size={22} />
+          <span class="mix-sw" style:background={unitTypeColor(type, order)} aria-hidden="true"></span>
           <span class="mix-name">{t(type)}</span>
           <span class="mix-n hk-num">{e.n}×</span>
-          <span class="mix-a"><span class="hk-num">Ø {formatNumber(e.nia / e.n, 0)}</span> <span class="hk-unit">m²</span></span>
         </li>
       {/each}
     </ul>
@@ -282,8 +279,8 @@
 <PatternLibrary bind:open={libraryOpen} />
 
 <style>
-  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EBEFEC, gewählt weiß mit violettem
-     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in DM Mono, Abschnitte mit Haarlinie. */
+  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EEEEEE, gewählt weiß mit violettem
+     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in Geist Mono Variable, Abschnitte mit Haarlinie. */
   .empty {
     display: flex;
     flex-direction: column;
@@ -332,7 +329,7 @@
   .houses .edited {
     font-size: 11px;
     padding: 1px 7px;
-    border-radius: 999px;
+    border-radius: 2px;
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
@@ -340,7 +337,7 @@
     background: var(--salbei-2);
   }
   .houses button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 1px;
   }
   .house-name {
@@ -356,51 +353,50 @@
     color: var(--tinte-2);
     white-space: nowrap;
   }
-  .chips,
-  .floors {
+  /* Häuser als Textreiter mit Unterstrich (Mockup `Tabs`), Geschosse als Raster gleich breiter Felder in Mono
+     (Mockup `.project-floor-list`): gewählt schwarz gefüllt – eine Zeile, nichts springt */
+  .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0;
-    padding: 2px;
-    border-radius: var(--r-knopf);
-    background: var(--segment);
-    margin-bottom: 14px;
-  }
-  .chips button,
-  .floors button {
-    flex: 1;
-    border-radius: var(--r-reiter);
-    color: var(--tinte-2);
-    font-size: var(--fs-wert);
-    font-weight: 500;
-    white-space: nowrap;
-    transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+    gap: 4px 16px;
+    margin: -4px 0 16px;
+    border-bottom: 1px solid var(--hairline);
   }
   .chips button {
-    padding: 5px 8px;
+    height: 32px;
+    padding: 0;
+    margin-bottom: -1px;
+    border-bottom: 1px solid transparent;
+    color: var(--ink-60);
+    font-size: 12px;
+    white-space: nowrap;
+    transition: color 160ms var(--kurve), border-color 160ms var(--kurve);
+  }
+  .chips button:hover { color: var(--ink); }
+  .chips button.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
+  .floors {
+    display: grid;
+    grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 16px;
   }
   .floors button {
-    min-width: 38px;
-    height: 28px;
-    padding: 0 8px;
+    height: 30px;
+    padding: 0 4px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-knopf);
+    background: var(--white);
+    color: var(--slate);
+    font: 400 11px var(--font-family-mono);
+    white-space: nowrap;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), border-color 160ms var(--kurve);
   }
-  .chips button:hover,
-  .floors button:hover {
-    color: var(--tinte);
-  }
-  .chips button.on,
-  .floors button.on {
-    background: #fff;
-    color: var(--tinte);
-    font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
-  }
+  .floors button:hover { background: var(--frost); color: var(--ink); }
+  .floors button.on,
+  .floors button.on:hover { background: var(--ink); border-color: var(--ink); color: var(--white); }
   .chips button:focus-visible,
   .floors button:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .floor-head,
@@ -413,7 +409,7 @@
   .floor-head {
     margin-bottom: 8px;
   }
-  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C3D0CB), „3D“ ist ein Kürzel */
+  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie var(--fog-75)), „3D“ ist ein Kürzel */
   .sheet-toggle {
     display: inline-flex;
     align-items: center;
@@ -424,24 +420,25 @@
     color: var(--tinte);
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
-    border: 1px solid var(--linie-knopf);
-    background: #fff;
-    transition: border-color 160ms var(--kurve);
+    border: 1px solid var(--fog);
+    background: var(--white);
+    font-weight: 500;
+    transition: background-color 160ms var(--kurve);
   }
   .sheet-toggle:hover {
-    border-color: var(--tinte);
+    background: var(--frost);
   }
   .sheet-toggle:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 14px;
-    margin-top: 14px;
-    border-top: 1px solid var(--linie-2);
+    gap: 10px;
+    padding: 18px 18px 0;
+    margin: 18px -18px 0;
+    border-top: 1px solid var(--fog);
   }
   .floor-head + .floors + .group,
   .floors + .group,
@@ -455,6 +452,10 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
+  .big { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
+  .big strong { font-size: 32px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .big span { font-size: 12px; color: var(--ink-60); }
+  .big .big-a { margin-left: auto; font: 11px var(--font-family-mono); }
   .mix,
   .rooms,
   .issues {
@@ -466,7 +467,7 @@
   }
   .mix li {
     display: grid;
-    grid-template-columns: 22px 1fr auto 5.5rem;
+    grid-template-columns: 14px 1fr auto;
     align-items: center;
     gap: 8px;
     font-size: var(--fs-wert);
@@ -480,8 +481,10 @@
   .mix-n {
     color: var(--tinte-2);
   }
-  .mix-a {
-    text-align: right;
+  .mix-sw {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .dot {
     width: 9px;

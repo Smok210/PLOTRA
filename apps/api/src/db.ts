@@ -630,6 +630,8 @@ function migrate(db: DB) {
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
   if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
   migratePlanTypes(db);
+  // Isometrie der geplanten Gebäude für die Projektübersicht (relativer Pfad unter filesDir)
+  if (!cols('projects').has('iso_image')) db.exec('ALTER TABLE projects ADD COLUMN iso_image TEXT');
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
   if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review'))");
   // Arbeitsmodus „Prüfung“ (Dok. 75 §4.5): die Prüfregel der Spalte kennt ältere Datenbanken nur mit drei Modi. SQLite kann eine

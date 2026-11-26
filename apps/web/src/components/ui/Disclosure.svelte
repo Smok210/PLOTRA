@@ -3,6 +3,9 @@
   // Zustand je `id` in localStorage, damit Fortgeschrittene ihre Gruppen offen behalten.
   import { untrack, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import { slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { storage } from '../../lib/stores/ui';
 
   interface Props {
@@ -30,7 +33,8 @@
     <span class="chev"><Icon name="chevron-down" size={16} /></span>
   </button>
   {#if open}
-    <div class="content" id={uid}>
+    <!-- Höhenanimation beim Auf- und Zuklappen (Briefing 83 §2.6); reduzierte Bewegung: ohne Animation -->
+    <div class="content" id={uid} transition:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}>
       {@render children()}
     </div>
   {/if}
@@ -63,7 +67,7 @@
   }
   .title {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: -0.005em;
     white-space: nowrap;
     transition: color 160ms var(--kurve);
@@ -95,16 +99,5 @@
     flex-direction: column;
     gap: 10px;
     padding: 2px 2px 14px 30px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .content {
-      animation: dsc-in 240ms var(--kurve);
-    }
-  }
-  @keyframes dsc-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
   }
 </style>

@@ -75,11 +75,11 @@
     if (points) {
       const d = (v - r) * 100;
       if (Math.abs(d) < 0.5) return { text: '±0', tone: 'eq' };
-      return { text: `${d > 0 ? '+' : '−'}${formatNumber(Math.abs(d), 0)} ${t('pts')}`, tone: Math.abs(d) < 2 ? 'eq' : d > 0 ? 'up' : 'dn' };
+      return { text: `${d > 0 ? '▲' : '▼'} ${formatNumber(Math.abs(d), 0)} ${t('pts')}`, tone: Math.abs(d) < 2 ? 'eq' : d > 0 ? 'up' : 'dn' };
     }
     const p = (v - r) / r;
     if (Math.abs(p) < 0.005) return { text: '±0 %', tone: 'eq' };
-    return { text: `${p > 0 ? '+' : '−'}${formatNumber(Math.abs(p) * 100, 0)} %`, tone: Math.abs(p) < 0.02 ? 'eq' : p > 0 ? 'up' : 'dn' };
+    return { text: `${p > 0 ? '▲' : '▼'} ${formatNumber(Math.abs(p) * 100, 0)} %`, tone: Math.abs(p) < 0.02 ? 'eq' : p > 0 ? 'up' : 'dn' };
   }
 
   async function createVariant() {
@@ -185,7 +185,7 @@
 
 <style>
   /* Website-Sprache: Fenster mit Schwebeschatten, Karten mit Haarlinie, geöffnete Variante mit violettem Ring,
-     Kennzahlen in DM Mono, Abweichungen als leise Marken (Grün mehr, Gelborange weniger). */
+     Kennzahlen in Geist Mono Variable, Abweichungen als leise Marken (Grün mehr, Gelborange weniger). */
   .overview {
     width: min(780px, calc(100vw - 32px));
     max-height: min(78vh, 720px);
@@ -194,8 +194,8 @@
     gap: 12px;
     padding: 14px;
     background: var(--white);
-    border-radius: 10px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px rgba(22, 51, 45, 0.16));
+    border-radius: 3px;
+    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--graphite-100) 16%, transparent));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
@@ -229,12 +229,12 @@
   .card {
     position: relative;
     border: 1px solid var(--linie);
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--white);
   }
   .card.active {
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 1px var(--v-500);
+    border-color: var(--ink);
+    box-shadow: 0 0 0 1px var(--ink);
   }
   .open {
     display: grid;
@@ -249,9 +249,9 @@
     cursor: pointer;
   }
   .open:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 8px;
+    border-radius: 3px;
   }
   .pic {
     display: block;
@@ -298,15 +298,13 @@
   }
   .dv.ref,
   .dv.eq {
-    color: var(--ui-text-3);
+    color: var(--fog);
   }
-  .dv.up {
-    color: var(--g-600);
-    background: var(--salbei);
-  }
+  /* Briefing 83 §3.1: Abweichung als ▲/▼ in Schiefer, unter 2 % in Nebel – keine Ampelfarben */
+  .dv.up,
   .dv.dn {
-    color: var(--ui-warn-text);
-    background: var(--ui-warn-soft);
+    color: var(--slate);
+    background: transparent;
   }
   .del {
     position: absolute;
@@ -328,8 +326,8 @@
     justify-content: center;
     gap: 10px;
     padding: 14px;
-    background: rgba(255, 255, 255, 0.96);
-    border-radius: 8px;
+    background: color-mix(in srgb, var(--white) 96%, transparent);
+    border-radius: 3px;
     color: var(--tinte);
   }
   .confirm p {

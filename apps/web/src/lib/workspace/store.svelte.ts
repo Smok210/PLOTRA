@@ -37,7 +37,7 @@ import { computeScenarioStatistics, type ScenarioStatistics } from './statistics
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
-import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS } from '../defaults';
+import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
 import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
 import { notify, openUpgrade, storage, toast } from '../stores/ui';
@@ -332,7 +332,7 @@ export class WorkspaceStore {
    */
   outlineEdit = $state.raw<{ id: string; complexId: string; before: PlotraObject[] } | null>(null);
   buildingFunctions = $derived<BuildingFunction[]>(
-    this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS
+    normalizeFunctionColors(this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS)
   );
   /** project unit distribution settings → area spans (order = colour index for „Apartment sizes“) */
   unitAreaSpans = $derived<{ name: string; areaSpan?: { t0: number; t1: number } }[]>(

@@ -34,7 +34,7 @@
     padding: 3px 3px 3px 12px;
     min-width: 0;
   }
-  /* Link/Schlüssel ist ein Wert: DM Mono */
+  /* Link/Schlüssel ist ein Wert: Geist Mono Variable */
   input {
     flex: 1;
     min-width: 0;
@@ -47,7 +47,7 @@
     outline: none;
   }
   .copy {
-    background: #fff;
+    background: var(--white);
     border: 1px solid var(--linie-knopf);
     color: var(--tinte);
     font-size: 12.5px;

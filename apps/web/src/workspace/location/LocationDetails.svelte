@@ -3,7 +3,7 @@
   // Standort-Tool (Dok. 59): rechte Spalte – Reiter „Ansicht“ (Kennzahlen der gewählten Ansicht, gewähltes Ziel) und
   // „Steckbrief“ (bisheriges Standort-Panel: Bodenrichtwert, Bevölkerung, Planungsgrundlagen, Quellen) und „Eignung“
   // (Eignungsprofil, Dok. 60: Teilnoten je Nutzungsprofil, SuitabilityPanel).
-  // Werte wie im Plan: Minuten und Meter in DM Mono („6 min · 480 m“), Umweg „1,3×“. Themenfarbe nur als kleiner Punkt.
+  // Werte wie im Plan: Minuten und Meter in Geist Mono Variable („6 min · 480 m“), Umweg „1,3×“. Themenfarbe nur als kleiner Punkt.
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
@@ -416,7 +416,7 @@
     padding: 8px 10px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    background: #fff;
+    background: var(--white);
   }
   .stat b {
     font: 500 20px/1.1 var(--font-family-mono);
@@ -538,7 +538,7 @@
     stroke-linecap: round;
   }
   .g-node {
-    fill: #fff;
+    fill: var(--white);
     stroke: var(--v-500);
     stroke-width: 2;
   }
@@ -624,7 +624,7 @@
     background: var(--hover);
   }
   .fold-head:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .fold-title {
@@ -653,7 +653,7 @@
     border: 1px solid var(--linie);
     border-left: 3px solid var(--c);
     border-radius: var(--r-kasten);
-    background: #fff;
+    background: var(--white);
   }
   .card-head {
     display: flex;
@@ -717,7 +717,7 @@
     color: var(--tinte);
   }
   .src-btn:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .src-dialog {

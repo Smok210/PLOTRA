@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from '../workspace/floorPlanDto';
-import { FACADE_LINES, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, blockFloors, cleanOutline, facesOf, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
 import { resolveDesign } from './facadeDesign';
 import type { Block } from '../types';
 
@@ -88,7 +88,7 @@ describe('Fassade aus dem Grundriss', () => {
     const m = buildingFacade([block(5, ['apartments', 'apartments', 'apartments', 'apartments', 'apartments'])], [{ blockIndex: 0, variant: v }])!;
     expect(m).not.toBeNull();
     for (const [k, arr] of Object.entries(m)) {
-      expect(arr.length % (k === FACADE_LINES ? 6 : 9)).toBe(0);
+      expect(arr.length % (k === FACADE_LINES || k === FACADE_OUTLINE ? 6 : 9)).toBe(0);
       expect(arr.every(Number.isFinite)).toBe(true);
     }
     expect(m.slab.length).toBeGreaterThan(0); // Balkonplatten
@@ -248,7 +248,10 @@ describe('Wandschicht mit Laibung', () => {
     // an der Fuge laufen die Längswände ohne Eckverlängerung und ohne Kante durch: dieselbe Hülle wie ein Abschnitt
     const one = composeFacade([{ layout: null, floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
     expect(volume(two[design.wall]!)).toBeCloseTo(volume(one[design.wall]!), 3);
-    expect(two[FACADE_LINES]!.length).toBe(one[FACADE_LINES]!.length + 2 * 6); // keine senkrechte Kante an der Fuge, nur die zwei Oberkanten sind geteilt
+    expect(two[FACADE_OUTLINE]!.length).toBe(one[FACADE_OUTLINE]!.length + 2 * 6); // keine Eckkante an der Fuge, nur die zwei Oberkanten sind geteilt
+    // die Fuge selbst: eine feine Linie je Längswand auf der Außenseite der Wandschicht
+    expect(two[FACADE_LINES]!.length).toBe(2 * 6);
+    expect(one[FACADE_LINES]).toBeUndefined();
   });
 
   it('höherer Nachbar: seine Wand über dem niedrigen Dach bekommt die Schicht, die Fuge darunter nicht', () => {
@@ -281,7 +284,7 @@ describe('Flachdach', () => {
     const ys = m[design.wall]!.filter((_, i) => i % 3 === 1);
     expect(Math.max(...ys)).toBeCloseTo(3 + 0.4, 5);
     expect(m.sill!.length).toBeGreaterThan(0); // Abdeckblech
-    expect(m[FACADE_LINES]!.length % 6).toBe(0);
+    expect(m[FACADE_OUTLINE]!.length % 6).toBe(0);
   });
   it('geneigtes Dach: kein Flachdach; Färbung des Baukörpers: keine Wandschicht, aber Attika und Dachfläche', () => {
     const edges = rectEdges(0, 0, 20, 12);
@@ -340,5 +343,21 @@ describe('Geschossstapel und einfache Volumen', () => {
     const m = buildingFacade([bl], [], meshDatas, { design, floorsOf: () => 2, parts: [{ blockIndex: 0, z0: 6, polygon: top, modified: true, floorHeights: [3] }] })!;
     expect(maxY(m[design.wall]!)).toBeCloseTo(9 + 0.4, 5);
     expect(volume(m[design.roof]!)).toBeCloseTo((240 + 200) * 0.06, 4);
+  });
+});
+
+describe('Umriss aus dem Volumen-Mesh', () => {
+  it('Eckabschnitt aus zwei Quadern (T-Stoß): L-förmiger Umriss mit sechs Flächen, gerade Außenwand als eine Fläche', () => {
+    // Demo Dresden, Haus 1, Abschnitt 0: 18,49 × 13 m und daran 13 × 4,85 m; die gemeinsame Kante ist im ersten Quader länger
+    const raw = [[15.263, -13.2, 33.753, -13.2], [33.753, -13.2, 33.753, -26.2], [33.753, -26.2, 15.263, -26.2], [15.263, -26.2, 15.263, -13.2], [20.753, -13.2, 20.753, -8.35], [20.753, -8.35, 33.753, -8.35], [33.753, -8.35, 33.753, -13.2], [33.753, -13.2, 20.753, -13.2]];
+    const edges = raw.map(([a, b, c, d]) => [{ x: a!, y: b! }, { x: c!, y: d! }] as [PtM, PtM]);
+    const faces = facesOf(cleanOutline(edges));
+    expect(faces.length).toBe(6);
+    // die Außenfläche bei x = 33,753 läuft durch (keine zwei Eckkanten an der Fuge der Quader)
+    expect(faces.some((f) => Math.abs(f.a.x - 33.753) < 1e-3 && Math.abs(f.b.x - 33.753) < 1e-3 && Math.abs(f.L - 17.85) < 1e-3)).toBe(true);
+    // Dachfläche: genau die L-Fläche (keine Dreiecksfläche über der Innenecke)
+    const design = resolveDesign({ style: 'render', parapet: 0.4 });
+    const m = composeFacade([{ layout: null, floors: [{ z: 0, h: 3, commercial: false }], edges: cleanOutline(edges), flatRoof: true }], design);
+    expect(volume(m[design.roof]!)).toBeCloseTo((18.49 * 13 + 13 * 4.85) * 0.06, 3);
   });
 });

@@ -520,7 +520,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
-     Werte DM Mono, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
+     Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -663,7 +663,7 @@
     text-underline-offset: 3px;
   }
   .link:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
     border-radius: var(--r-marke);
   }
@@ -701,7 +701,7 @@
     color: var(--tinte);
   }
   .noise-findings summary:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .noise-findings summary > :global(svg:first-child) {
@@ -815,7 +815,7 @@
   .sec-row:focus-visible,
   .sec-warn:focus-visible,
   .type-card:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .types {
@@ -846,7 +846,7 @@
     padding: 4px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    background: #fff;
+    background: var(--white);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -950,7 +950,7 @@
     display: inline-block;
     padding: 0 6px;
     margin-left: 6px;
-    border-radius: 999px;
+    border-radius: 2px;
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-size: var(--ui-fs-1);

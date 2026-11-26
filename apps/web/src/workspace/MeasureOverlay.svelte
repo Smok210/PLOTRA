@@ -135,7 +135,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Messlinie violett (Handlung), Endpunkte als Ringgriffe (weiß, violetter Ring),
-     Länge als Wertmarke (Violett, weiße DM Mono 11,5, Radius 4), Hinweis als Schwebepanel. */
+     Länge als Wertmarke (Violett, weiße Geist Mono Variable 11,5, Radius 4), Hinweis als Schwebepanel. */
   .measure {
     position: absolute;
     inset: 0;
@@ -146,7 +146,7 @@
     overflow: hidden;
   }
   .halo {
-    stroke: #fff;
+    stroke: var(--white);
     stroke-width: 4;
     stroke-linecap: round;
   }
@@ -159,7 +159,7 @@
     stroke-dasharray: 5 4;
   }
   .end {
-    fill: #fff;
+    fill: var(--white);
     stroke: var(--v-500);
     stroke-width: 2;
   }
@@ -176,7 +176,7 @@
     padding: 3px 7px;
     border-radius: var(--r-marke);
     background: var(--v-500);
-    color: #fff;
+    color: var(--white);
     font: 500 11.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -190,7 +190,7 @@
     top: var(--ws-gap, 12px);
     transform: translateX(-50%);
     z-index: 6;
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
     padding: 10px 14px;

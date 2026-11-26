@@ -57,6 +57,8 @@
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
   import { formatNumber } from '../lib/util/math';
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
+  import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
+  import { queryClient, qk } from '../lib/query';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -161,6 +163,23 @@
     draw?.dispose();
     view?.dispose();
     ws.view = null;
+  });
+
+  // ---- Isometrie für die Projektübersicht: nach dem Öffnen und nach dem Speichern (gedrosselt, im Leerlauf) ----
+  const canStoreIso = () => !ws.readOnly && !ws.shareToken && !!ws.project?.userPermissions?.includes('UPDATE:PROJECT');
+  const iso = new IsoSnapshot({
+    capture: () => view?.captureIso() ?? null,
+    upload: async (image) => {
+      await projectApi.saveIsoImage(ws.projectId, image);
+      void queryClient.invalidateQueries({ queryKey: qk.projects });
+    },
+    ready: () => !!view && canStoreIso() && !projectLoad.open && ws.saveState === 'saved' && !view.walking && document.visibilityState === 'visible'
+  });
+  onDestroy(() => iso.dispose());
+  $effect(() => {
+    // gespeicherter Stand (auch direkt nach dem Laden) bzw. geänderte Objekte → Aufnahme nach der Ruhezeit
+    void ws.objects;
+    if (ws.saveState === 'saved' && !projectLoad.open && ws.project) untrack(() => canStoreIso() && iso.schedule());
   });
 
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
@@ -430,9 +449,10 @@
       const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
       let key: string;
       if (d.type === 'detailed') {
-        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
+        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
+        // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
         key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null)].join('/')).join(';') +
+          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
         key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
@@ -1696,7 +1716,7 @@
     align-items: center;
     gap: 0.25rem 0.75rem;
     max-width: min(46rem, calc(100% - 26rem));
-    background: rgba(255, 255, 255, 0.9);
+    background: color-mix(in srgb, var(--white) 90%, transparent);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
@@ -1763,7 +1783,7 @@
     max-width: 60%;
     font-size: 10px;
     color: var(--grey-700);
-    background: rgba(255, 255, 255, 0.75);
+    background: color-mix(in srgb, var(--white) 75%, transparent);
     padding: 1px 6px;
     border-radius: var(--radius-sm);
     pointer-events: none;

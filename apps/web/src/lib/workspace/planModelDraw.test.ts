@@ -138,7 +138,10 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       const drawnRings = polys.map((d) => d.p);
       for (const w of pm.walls) expect(samples(w.ring).every((q) => inAny(q, drawnRings)), `Wandstück ${w.id}`).toBe(true);
       const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
-      for (const d of polys) expect(samples(d.p).every((q) => inAny(q, shown)), `gezeichnet ${d.e}`).toBe(true);
+      // Ausnahme: Innenwand-Stücke, die eine tragende Wand durchqueren, enden an deren Außenseite (kein Stummel in der Nachbarwohnung)
+      const heavy = pm.walls.filter((w) => w.dark).map((w) => w.ring);
+      const crossesHeavy = (d: FpDraw) => d.s === 'wallInner' && samples(d.p).some((q) => heavy.some((r) => pointIn(q, r)));
+      for (const d of polys) if (!crossesHeavy(d)) expect(samples(d.p).every((q) => inAny(q, shown)), `gezeichnet ${d.e}`).toBe(true);
       // ältere Fixtures (vor G3, Modell an Ecken nicht geschlossen) behalten einzelne Stücke aus der Zeichnung
       expect(pm.extraWalls.filter((d) => d.e).length / polys.length).toBeLessThan(0.3);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
@@ -321,5 +324,18 @@ describe('Dok. 56 G3: Eckanschlüsse und Vorsatzschalen', () => {
         for (const d of diele) expect(inside(q, d.polygon) && edge(q, d.polygon) > 0.01).toBe(false);
       }
     }
+  });
+});
+
+describe('drawFromModel: Innenwand-Stücke enden an tragenden Wänden', () => {
+  // Zeichnung des Generators führt Innenwände bis zum Rand eines ausgeblendeten Schachts – quer durch die Trennwand in die Nachbarwohnung
+  it('planModel-stufe2 w25: kein Stummel jenseits der Trennwand', () => {
+    const v = fx('planModel-stufe2');
+    const pm = drawFromModel(v)!;
+    const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
+    expect(pm.extraWalls.some((d) => d.e === 'w25')).toBe(true);
+    // das freie Ende des gezeichneten Stücks liegt 10 cm jenseits der Trennwand: nicht mehr gezeichnet
+    const far = { x: (49.74 + 49.73) / 2 + 0.02, y: (-23.78 + -23.68) / 2 };
+    expect(shown.some((r) => pointIn(far, r))).toBe(false);
   });
 });

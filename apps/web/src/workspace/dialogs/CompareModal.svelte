@@ -145,7 +145,7 @@
 <style>
   /* Variantenvergleich wie `.s-vv` auf plotra.ai (Website-Sprache 18.11.2026): Kopf mit Variantenname 15/600,
      Referenz als violette Marke und Auswahlrahmen am Vorschaubild (violette Kante, vier Ringgriffe), Kopfzeile mit
-     Unterkante in Tinte, Zeilen 11/18 px zwischen leisen Haarlinien, Werte DM Mono 500 rechts, deutliche Abweichung
+     Unterkante in Tinte, Zeilen 11/18 px zwischen leisen Haarlinien, Werte Geist Mono Variable 500 rechts, deutliche Abweichung
      als Fliederzelle mit violetter Abweichung. */
   .compare-modal {
     display: flex;
@@ -213,7 +213,7 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: #fff;
+    background: var(--white);
     vertical-align: bottom;
     padding-block: 18px 14px;
     border-bottom-color: var(--tinte);
@@ -223,7 +223,7 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: #fff;
+    background: var(--white);
     text-align: left;
     font-weight: 400;
     color: var(--tinte);
@@ -258,7 +258,7 @@
     border-radius: var(--r-knopf-s);
   }
   .thumb:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 3px;
   }
   /* Referenz = Auswahlrahmen: violette Kante 1,5 px, vier weiße Ringgriffe mit violettem Ring auf den Ecken */
@@ -276,7 +276,7 @@
     height: 10px;
     border: 2px solid var(--v-500);
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
   }
   .thumb.eckrahmen i:nth-of-type(1) { left: -6px; top: -6px; }
   .thumb.eckrahmen i:nth-of-type(2) { right: -6px; top: -6px; }
@@ -307,7 +307,7 @@
     transform: translate(2px, -2px);
   }
   .title:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .title .name {
@@ -350,7 +350,7 @@
     text-underline-offset: 3px;
   }
   .ref-btn:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   /* Gruppenzeile als Zwischenüberschrift: 13/600 gedämpft, Luft darüber, keine Versalien, keine Fläche */
@@ -360,7 +360,7 @@
     font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--tinte-2);
-    background: #fff;
+    background: var(--white);
     position: sticky;
     left: 0;
   }

@@ -1,69 +1,97 @@
-/* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Website-Sprache von plotra.ai (18.11.2026):
-   vier Farbfamilien – Bühnengrün, Weiß, Salbei, Violett mit Fliedertönen. Violett heißt „gewählt“ oder „hier handeln“
-   (Hauptknopf, Link, Fokus, Auswahl, Grundstücksgrenze). App-Ausnahme: Gelborange = Verstoß, Rot = Fehler.
-   DM Mono nur für Werte (Zahlen mit Einheit, Kennungen, Normen, Kürzel). Haarlinie vor Schatten.
+/* Formsprache Stufe 3 (25.11.2026, nach Live-Mockup plotraredesign.lovable.app): eckig und architektonisch.
+   Flächen (Panels, Karten, Leisten, Kacheln, Fenster) Radius 0; Bedienelemente (Knöpfe, Felder, Segmente, Chips) 3 px;
+   rund nur, wo die Form Bedeutung hat (Avatar, Reglergriff, Grenzpunkt). Keine Schatten außer echten Overlays.
+   Farbe Stufe 4 (25.11.2026): NUR die Markenpalette aus tokens.json (color.brand) – Frost, Fog, Graphite, Sunrise je mit
+   75/50/25/10 %, French Gray, Steel, Mist, Weiß. Graphite heißt „hier handeln“ (Hauptknopf, Gewähltes). Sunrise heißt
+   Grundstück: Grenze, aktuelle Auswahl, Tastaturfokus, Hinweis mit Handlung, Verstoß (Icon/Fläche) – nie auf Knöpfen,
+   Reitern, Reglern, Kennzahlen und nie als Text auf Hell. Verläufe (Horizon, Glow) nur Login, Laden, große Leerzustände.
+   Alte Rollennamen (--g-*, --v-*, --aktion …) bleiben als Aliase, damit die Bauteile unverändert lesen.
    Form-Entscheidungen und Schrift: plotra.css. */
 :root {
-  /* ---- Website-Sprache 18.11. (Namen wie in plotra-website DESIGN.md) ---- */
-  /* Bühnengrün */
-  --g-900: #0e241f; /* Tiefgrün: Reiterschiene, Marke, Tooltip */
-  --g-800: #16332d; /* Bühne: Kopfleiste, Haupttext */
-  --g-700: #1f433b; /* Avatar auf Grün */
-  --g-600: #2e5a4f; /* Statusring „erfüllt“ */
-  --g-linie: rgba(228, 240, 235, 0.14); /* Haarlinie auf Grün */
-  --g-linie-stark: rgba(228, 240, 235, 0.26); /* Rahmen von Bedienelementen auf Grün */
-  --g-text: #e4f0eb;
-  --g-text-2: #9db8ad; /* gedämpft, inaktive Reiter */
-  --g-hover: rgba(228, 240, 235, 0.07);
+  /* ---- Palette Redesign (Namen wie im Lovable-Stand) ---- */
+  --paper: var(--frost-10);
+  --canvas: var(--frost-10);
+  --frost: var(--frost-50);
+  --fog: var(--fog-100); /* Strukturlinien, Rahmen, inaktive Icons */
+  --hairline: var(--fog-50); /* Haarlinien */
+  --ink: var(--graphite-100);
+  --ink-60: var(--graphite-75);
+  --slate: var(--graphite-100);
 
-  /* Violett (Linie) und Lavendel (Licht, Aktion) – Feinabstimmung 22.11.2026:
-     Lavendel ist hell genug für Abstand zum Grün (6,9 : 1), Lavendel etwas wärmer (h300), Grün eine Spur wärmer (h178, Mittelweg).
-     Lavendel 300 = Fläche des Hauptknopfs mit grüner Schrift, auf hellem wie auf grünem Grund.
-     Violett 500 = Linie, Link, Fokus, Regler, Auswahlkante auf hellem Grund; nie große Fläche.
-     Violett 700 = Text auf Lavendel 50/100. */
-  --v-700: #552e95;
-  --v-500: #744dbe;
-  --v-400: #8a62d6; /* Hover kleiner violetter Flächen (Symbolknopf, Maßmarke) */
-  --v-300: #c8aefa; /* Lavendel: Marke, Hauptknopf, Signal auf Grün */
-  --v-200: #e0d3fc;
-  --v-100: #f0e9ff;
-  --v-50: #f8f5ff; /* Grund des Gewählten */
+  /* dunkle Flächen (früher Bühnengrün): Tooltip, Marke, dunkle Blätter */
+  --g-900: var(--ink);
+  --g-800: var(--ink);
+  --g-700: var(--slate);
+  --g-600: var(--slate); /* Statusring „erfüllt“ */
+  --g-linie: color-mix(in srgb, var(--frost-50) 14%, transparent);
+  --g-linie-stark: color-mix(in srgb, var(--frost-50) 26%, transparent);
+  --g-text: var(--frost);
+  --g-text-2: var(--fog-100);
+  --g-hover: color-mix(in srgb, var(--frost-50) 7%, transparent);
 
-  /* Hauptknopf: Lavendel mit grüner Schrift (Hover dunkler, gedrückt noch dunkler, Schrift bleibt grün) */
-  --aktion: var(--v-300);
-  --aktion-hover: #bb9af4;
-  --aktion-gedrueckt: #ab88eb;
-  --auf-aktion: var(--g-800);
+  /* gewählt / Linie (früher Violett und Lavendel): Graphit-Abstufungen */
+  --v-700: var(--graphite-100);
+  --v-500: var(--ink); /* Link, Fokus, Regler, Auswahlkante */
+  --v-400: var(--slate); /* Hover kleiner dunkler Flächen */
+  --v-300: var(--fog); /* Marke auf Dunkel, Zielmarken */
+  --v-200: var(--hairline);
+  --v-100: var(--frost);
+  --v-50: var(--frost-50); /* Grund des Gewählten (aktive Chips, Segment) */
+
+  /* Hauptknopf: Graphit mit weißer Schrift */
+  --aktion: var(--ink);
+  --aktion-hover: var(--graphite-75);
+  --aktion-gedrueckt: var(--graphite-75);
+  --auf-aktion: var(--white);
+
+  /* Grundstück: Grenze und blasse Fläche */
+  --grundstueck: var(--parcel-100);
+  --grundstueck-flaeche: var(--parcel-10);
+  --frost-soft: var(--fog-50);
+  /* Karte (Stufe 5): eine grünliche Abstufung + Blau für Wasser */
+  --map-settlement: var(--map-green-25);
+  --map-water: var(--french-gray-100);
+  --map-wood: var(--map-green);
+
+  /* Stufe 5 (Nutzer 25.11.): Grundstück Lavendel, Wohnungen Orange; Auswahl und Fokus Graphite */
+  --auswahl: var(--graphite-100);
+  --auswahl-flaeche: var(--graphite-10);
+  --fokus: var(--graphite-100);
+  --hinweis-flaeche: var(--sunrise-10);
+  --hinweis-kante: var(--graphite-100);
+  /* Verläufe – nur Login, Laden, große Leerzustände */
+  --horizon: radial-gradient(120% 70% at 50% 120%, var(--sunrise-100) 0%, var(--sunrise-25) 38%, transparent 72%), var(--frost-10);
+  --glow: radial-gradient(90% 75% at 100% 110%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 45%, var(--graphite-100)) 32%, var(--graphite-100) 70%), var(--graphite-100);
 
   /* Salbei, Tinte, Linien, Flächen */
-  --salbei: #e4f0eb; /* Prüfhinweis, Kürzel */
-  --salbei-2: #eff3f0; /* Kasten „Erkannt“, Hover in Listen */
-  --tinte: #16332d;
-  --tinte-2: #4e645e; /* Feldnamen, Sätze, Einheiten */
-  --linie: #dee3df;
-  --linie-2: #e6ece8; /* Wertzeilen, Tabellenzeilen */
-  --linie-knopf: #c3d0cb; /* Kante Zweitknopf, Feld-Hover */
-  --panel: #fbfcfc;
-  --flaeche: #f3f5f4; /* Arbeitsfläche */
-  --flaeche-plan: #f8faf9;
-  --segment: #ebefec; /* Segmentschiene, deaktiviert */
-  --kipp-aus: #cfd6d1;
-  --hover: #f1f5f2;
+  --salbei: var(--frost-50); /* Prüfhinweis, Kürzel */
+  --salbei-2: var(--fog-10); /* Kasten „Erkannt“, Hover in Listen */
+  --tinte: var(--graphite-100);
+  --tinte-2: var(--graphite-75); /* Feldnamen, Sätze, Einheiten */
+  --linie: var(--fog-50);
+  --linie-2: var(--fog-25); /* Wertzeilen, Tabellenzeilen */
+  --linie-knopf: var(--fog-100); /* Kante Zweitknopf, Feld-Hover */
+  --panel: var(--white);
+  --flaeche: var(--frost-10); /* Arbeitsfläche */
+  --flaeche-plan: var(--frost-10);
+  --segment: var(--frost-50); /* Segmentschiene, deaktiviert */
+  --kipp-aus: var(--fog-50);
+  --hover: var(--fog-10);
 
   /* Bewegung, Tiefe */
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
-  --schatten-schwebe: 0 22px 44px -30px rgba(14, 36, 31, 0.42);
-  --schatten-feld: 0 28px 56px -40px rgba(14, 36, 31, 0.45);
+  --schatten-schwebe: none;
+  --schatten-feld: 0 12px 32px -18px color-mix(in srgb, var(--graphite-100) 18%, transparent); /* nur echte Overlays (Menüs, Dialoge) */
 
   /* Radien wachsen mit der Größe */
   --r-balken: 2px;
-  --r-marke: 4px;
-  --r-reiter: 5px;
-  --r-knopf-s: 6px;
-  --r-knopf: 7px;
-  --r-kasten: 8px;
-  --r-panel: 10px;
-  --r-fenster: 12px;
+  --r-marke: 3px;
+  --r-reiter: 0;
+  --r-knopf-s: 3px;
+  --r-knopf: 3px;
+  --r-kasten: 0;
+  --r-panel: 0;
+  --r-fenster: 0;
 
   /* Typo-Stufen der App-Oberfläche */
   --fs-wert: 12.5px;
@@ -72,7 +100,7 @@
   /* ---- Rollen (bestehende Namen, Website-Werte) ---- */
   /* Flächen */
   --ui-app: var(--flaeche);
-  --ui-surface: #ffffff;
+  --ui-surface: var(--white);
   --ui-sunken: var(--segment);
   --ui-hover: var(--hover);
   --ui-line: var(--linie);
@@ -82,32 +110,35 @@
   /* Text: drei Stufen */
   --ui-text: var(--tinte);
   --ui-text-2: var(--tinte-2);
-  --ui-text-3: #6f827c; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
+  --ui-text-3: var(--graphite-50); /* Platzhalter, deaktiviert */
 
-  /* gewählt / handeln: Violett */
+  /* gewählt / handeln: Graphite */
   --ui-accent: var(--v-500);
   --ui-accent-strong: var(--v-500);
-  --ui-accent-ink: var(--v-500); /* Link-/Akzenttext; #552E95 nur noch für Hover von Textlinks */
+  --ui-accent-ink: var(--v-500); /* Link-/Akzenttext */
   --ui-accent-soft: var(--v-50);
   --ui-accent-line: var(--v-300);
 
   /* Auswahl in der Szene */
-  --ui-select: var(--v-500);
+  --ui-select: var(--graphite-100);
+  --ui-select-soft: var(--graphite-10);
 
-  /* Signale (App-Ausnahme) */
-  --ui-warn: #b76e00;
-  --ui-warn-text: #8a5300; /* Verstoß als Text: 4,5:1 auf Panelweiß; #b76e00 nur für Symbol, Balken, Ring */
-  --ui-warn-soft: #fff4dc;
-  --ui-danger: #c4320a;
-  --ui-danger-soft: #fdece6;
+  /* Signale: Sunrise für Symbol und Fläche, Text Graphite */
+  --ui-warn: var(--graphite-100); /* Symbol Graphite auf Sunrise-10-%-Fläche */
+  --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Sunrise nur für Symbol, Balken, Ring */
+  --ui-warn-soft: var(--sunrise-10);
+  --ui-danger: var(--graphite-100);
+  --ui-danger-soft: var(--sunrise-10);
   --ui-ok: var(--g-600);
 
   /* Form */
-  --ui-r-sm: 6px;
-  --ui-r: 7px;
-  --ui-r-lg: 10px;
+  --ui-r-sm: 3px;
+  --ui-r: 3px;
+  --ui-r-lg: 0;
   /* Haarlinie als Ring (kein Layoutsprung) + Schwebeschatten */
-  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 45, 0.12), 0 22px 44px -30px rgba(14, 36, 31, 0.42);
+  --ui-float-shadow: 0 0 0 1px var(--fog);
+  /* früher Pill – jetzt Radius der Bedienelemente */
+  --r-pill: 3px;
   --ui-ease: var(--kurve);
   --ui-fast: 160ms;
 
@@ -120,25 +151,27 @@
 
   /* Arbeitsbereich */
   --ws-gap: 12px;
-  --ws-panel-w: 300px;
+  /* Abstand der Szenenkarte zum Fensterrand */
+  --ws-inset: 0px;
+  --ws-panel-w: 288px;
 }
 
-/* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, Radius 10, Haarlinie + Schwebeschatten */
+/* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, eckig, Nebel-Kante */
 .hk-float {
   background: var(--ui-surface);
   border-radius: var(--r-panel);
   box-shadow: var(--ui-float-shadow);
 }
 
-/* Überschrift einer Gruppe in Panels: 13px 600 Tinte, nie klein-grau-versal */
+/* Überschrift einer Gruppe in Panels (Lovable `.project-small-label`): klein, Grau, nie versal – die Werte tragen */
 .hk-group-title {
-  font-size: var(--ui-fs-2);
-  font-weight: 600;
-  color: var(--ui-text);
-  letter-spacing: -0.005em;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-60);
+  letter-spacing: 0;
 }
 
-/* Werte: DM Mono 500 mit Tabellenziffern (Schrift in plotra.css) */
+/* Werte: Geist Mono Variable 500 mit Tabellenziffern (Schrift in plotra.css) */
 .hk-num {
   font-variant-numeric: tabular-nums;
   color: var(--ui-text);

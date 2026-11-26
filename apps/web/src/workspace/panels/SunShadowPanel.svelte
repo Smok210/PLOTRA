@@ -138,7 +138,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
-     violettem Ring), Zeiten/Achsen in DM Mono. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
+     violettem Ring), Zeiten/Achsen in Geist Mono Variable. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
   .desc {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
@@ -184,13 +184,13 @@
     color: var(--tinte);
   }
   .pill.active {
-    background: #fff;
+    background: var(--white);
     color: var(--tinte);
     font-weight: 600;
     box-shadow: 0 0 0 1px var(--v-500);
   }
   .pill:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .small {

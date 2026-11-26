@@ -130,7 +130,7 @@
     color: var(--tinte);
   }
   .lg-head:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .lg-head .chev {
@@ -235,7 +235,7 @@
     height: 14px;
     margin-top: -5px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
     transition: box-shadow 160ms var(--kurve);
   }
@@ -244,7 +244,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--white);
     border: 2px solid var(--v-500);
   }
   .opacity:hover::-webkit-slider-thumb,

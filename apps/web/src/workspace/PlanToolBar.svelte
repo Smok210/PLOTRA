@@ -38,7 +38,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     z-index: 2;

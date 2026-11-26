@@ -64,7 +64,7 @@
     align-items: center;
     gap: 8px;
     border: 1px solid var(--linie);
-    background: #fff;
+    background: var(--white);
     border-radius: var(--r-knopf);
     padding: 0 8px 0 12px;
     height: 40px;
@@ -78,7 +78,7 @@
   .search:focus-within {
     border-color: var(--v-500);
     box-shadow: 0 0 0 3px var(--v-100);
-    background: #fff;
+    background: var(--white);
   }
   .stretch {
     display: flex;
