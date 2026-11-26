@@ -2243,11 +2243,22 @@ export const MG_BLOCK = { min: 23, preferred: 25, max: 28 } as const;
 export const MG_BLOCK_HH = { min: 26, preferred: 30, max: 34 } as const;
 /**
  * Dok. 78 § 4.4 / Dok. 81 Phase G: Mittelgang im Hochhaus mit Weg C (MG-2, zwei Treppenräume je Abschnitt, bis 30 m, nur wo das Land ihn
- * kennt: BlockPlanConfig.hochhausWegC). Untergrenze: zwei Giebelwohnungen im Nordband (je 8,80 m), K3-F (9,40 m), K3-T (5,50 m) und
- * mindestens eine einseitige Wohnung zwischen den Kernen; Obergrenze: Feuerwehraufzug am Kern K3-F an einem Ende höchstens 50 m Lauflinie
- * (Messung 25.11.2026, K3-F gespiegelt: 60 × 17 m 51,65 m, 48 × 16 m 38,65 m).
+ * kennt: BlockPlanConfig.hochhausWegC). Untergrenze: zwei Giebelwohnungen im Nordband (je 8,80 m), K3-F (9,40 m) und K3-T (5,50 m)
+ * nebeneinander (kurze Abschnitte ohne einseitige Wohnung zwischen den Kernen, Dok. 81 §17; gemessen 34 m); Obergrenze: Feuerwehraufzug
+ * am Kern K3-F an einem Ende höchstens 50 m Lauflinie (Messung 25.11.2026, K3-F gespiegelt: 60 × 17 m 51,65 m, 48 × 16 m 38,65 m).
  */
-export const MG_BLOCK_HH_C = { min: 38, preferred: 48, max: 56 } as const;
+export const MG_BLOCK_HH_C = { min: 34, preferred: 48, max: 56 } as const;
+/**
+ * Dok. 81 §17: kürzester Abschnitt mit Weg C, der nur am Anfang einen Giebel hat (an der Haustrennwand gilt das Giebelmaß der
+ * Nordwohnung nicht; gemessen 64 × 16 m = 2 × 32 m).
+ */
+export const MG_C_PAIR_MIN = 32;
+/** ab 2 × 38 m zwei Abschnitte mit Weg C, die je eine einseitige Wohnung zwischen den Kernen haben; darunter trägt ein Abschnitt mit Weg C
+ *  und einer mit Weg A mehr Wohnungen bei weniger Kernfläche (Messung 26.11.2026: 70 × 16 m zwei Abschnitte mit Weg C je 7 Wohnungen, Kernanteil 29 %) */
+export const MG_C_TWO_MIN = 38;
+/** längster Mittelgang-Abschnitt mit Weg A neben einem Weg-C-Abschnitt (Kern K1-M, Stich zum offenen Gang höchstens 15 m; mit einem
+ *  Giebel gemessen 27 m, 28 m wurde Weg B) */
+export const MG_HH_A_MAX = 27;
 /** zwei Mittelgang-Abschnitte nur bis zu dieser Tiefe (tiefer werden die durchgesteckten Eckwohnungen an der Haustrennwand 4–5-Zi-Felder
  *  ohne Grundriss, Messreihe 20.11.2026) */
 export const MG_TWO_MAX_W = 16;
@@ -2257,8 +2268,40 @@ export const MG_ONE_MIN_L = 24;
 /** Gerade Linie in gleich lange Mittelgang-Abschnitte teilen; null, wenn kein Abschnitt in MG_BLOCK passt */
 function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, hochhaus = false, wegC = false): SegBlock[] | null {
   // Weg C zuerst (lange Abschnitte mit zwei Treppenräumen, ohne Sprinkler); passt keine Zahl, die Abschnitte mit einem Kern
-  if (wegC) return segmentMittelgangBy(pts, width, cfg, gables, MG_BLOCK_HH_C) ?? segmentMittelgang(pts, width, cfg, gables, hochhaus, false);
+  if (wegC) return segmentMittelgangMixedC(pts, width, cfg, gables) ?? segmentMittelgangBy(pts, width, cfg, gables, MG_BLOCK_HH_C) ?? segmentMittelgang(pts, width, cfg, gables, hochhaus, false);
   return segmentMittelgangBy(pts, width, cfg, gables, hochhaus ? MG_BLOCK_HH : MG_BLOCK, hochhaus);
+}
+
+/**
+ * Dok. 81 §17: Längen von 58 bis unter 2 × {@link MG_C_TWO_MIN} m: am Anfang ein Abschnitt mit Weg C (mindestens {@link MG_C_PAIR_MIN} m),
+ * am Ende einer von 26 bis {@link MG_HH_A_MAX} m für Weg A (ohne Sprinkler). null, wenn das nicht aufgeht (unter 58 m, ab 76 m).
+ */
+function segmentMittelgangMixedC(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }): SegBlock[] | null {
+  const [a, b] = pts;
+  const L = dist(a, b);
+  if (L >= 2 * MG_C_TWO_MIN - 1e-6) return null;
+  const h = Math.min(MG_HH_A_MAX, L - MG_C_PAIR_MIN);
+  if (h < MG_BLOCK_HH.min - 1e-6) return null;
+  return segmentMittelgangAt(pts, width, cfg, gables, [L - h, h]);
+}
+
+/** Linie in Abschnitte der gegebenen Längen (Summe = Linienlänge) teilen; null, wenn die Familienwahl keinen Mittelgang liefert */
+function segmentMittelgangAt(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, lengths: number[]): SegBlock[] | null {
+  const [a, b] = pts;
+  const L = dist(a, b);
+  const out: SegBlock[] = [];
+  let s0 = 0;
+  for (let i = 0; i < lengths.length; i++) {
+    const len = lengths[i]!;
+    const p0 = add(a, mul(sub(b, a), s0 / L));
+    const p1 = i === lengths.length - 1 ? b : add(a, mul(sub(b, a), (s0 + len) / L));
+    s0 += len;
+    const ctx = { width, length: len, startGable: i === 0 && gables.start, endGable: i === lengths.length - 1 && gables.end, corner: false, mittelgang: true };
+    const typologyId = chooseFamily(ctx, cfg);
+    if (!isMittelgangId(typologyId)) return null;
+    out.push({ centerline: [p0, p1], widths: [width], corner: false, startGable: ctx.startGable, endGable: ctx.endGable, typologyId, length: len });
+  }
+  return out;
 }
 
 function segmentMittelgangBy(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, B: { min: number; preferred: number; max: number }, hochhaus = true): SegBlock[] | null {

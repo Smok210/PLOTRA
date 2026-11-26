@@ -52,8 +52,31 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
     });
   }
 
-  it('ohne Schalter des Landes, über 30 m und bei 60 m (Feuerwehraufzug über 50 m): kein Weg C', () => {
-    for (const bl of blocksOf(60, 17, 9, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+  it('Dok. 81 §17: kurze Abschnitte ab 34 m mit beiden Kernen nebeneinander', () => {
+    for (const len of [34, 36]) {
+      const [bl, ...rest] = blocksOf(len, 16, 9, true);
+      expect(rest.length).toBe(0);
+      expect(bl.teilung.hochhausRoute).toBe('C');
+      const [a, b] = bl.teilung.cores.map((c: any) => [Math.min(...c.rect.map((p: any) => p.x)), Math.max(...c.rect.map((p: any) => p.x))]).sort((x: number[], y: number[]) => x[0]! - y[0]!);
+      expect(b[0] - a[1]).toBeLessThan(0.01);
+    }
+    // 33 m: zu kurz für zwei Kerne mit Giebelwohnungen – ein Kern mit Sprinkler
+    expect(blocksOf(33, 16, 9, true)[0].teilung.hochhausRoute).toBe('B');
+  });
+
+  it('Dok. 81 §17: 58–75 m ein Abschnitt mit Weg C und einer bis 27 m mit Weg A (ohne Sprinkler)', () => {
+    for (const len of [58, 60, 64, 70, 75]) {
+      const bls = blocksOf(len, 16, 9, true);
+      expect(bls.map((bl: any) => bl.teilung.hochhausRoute)).toEqual(['C', 'A']);
+      const lens = bls.map((bl: any) => span(bl.centerline));
+      expect(lens[1]).toBeLessThanOrEqual(27 + 1e-6);
+      expect(lens[0]! + lens[1]!).toBeCloseTo(len, 6);
+    }
+    // 57 m: zwei Abschnitte mit einem Kern (Weg B)
+    expect(blocksOf(57, 16, 9, true).map((bl: any) => bl.teilung.hochhausRoute)).toEqual(['B', 'B']);
+  });
+
+  it('ohne Schalter des Landes und über 30 m: kein Weg C', () => {
     for (const bl of blocksOf(48, 16, 9, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
     for (const bl of blocksOf(56, 16, 12, true)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
   });

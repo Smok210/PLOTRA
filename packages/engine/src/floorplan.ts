@@ -194,8 +194,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 21 (25.11.2026, Zweig wt/hochhaus, Dok. 81 Phase G): Weg C – Hochhaus-Mittelgang bis 30 m in Ländern mit zwei notwendigen
  *   Treppenräumen (BlockPlanConfig.hochhausWegC): lange Abschnitte (38–56 m) mit zwei Kernen im Nordband, K3-F mit Aufzugsgruppe
  *   ('stair+lift') und K3-T ('stair'), einseitige Wohnungen zur Kernseite zwischen ihnen; Teilung.hochhausRoute 'C'.
+ * 22 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §17): Weg C auch in kurzen Abschnitten ab 34 m (beide Kerne nebeneinander, ohne Wohnung
+ *   zwischen ihnen); 58–76 m ein Abschnitt mit Weg C und einer bis 27 m mit Weg A.
  */
-export const TEILUNG_REVISION = 21;
+export const TEILUNG_REVISION = 22;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -565,15 +567,18 @@ function layoutMittelgangC(st: Strip, y0: number, y1: number, w1: number, w2: nu
   // Nordteil an jedem Ende: mindestens der Flur neben dem Kern (entryBeyondCore) über die Endwohnung hinaus, am Giebel minNorthGable
   const nS = Math.max(gs + mg.entryBeyondCore + 0.05, startGable ? minNorthGable : 0);
   const nEnd = Math.max(ge + mg.entryBeyondCore + 0.05, endGable ? minNorthGable : 0);
-  const c1x0 = xa + nS;
-  const c1x1 = c1x0 + w1;
-  const c2x1 = xb - nEnd;
-  const c2x0 = c2x1 - w2;
-  const mid = c2x0 - c1x1;
-  // einseitige Wohnungen zur Kernseite: Breite nach der 1-Zi-Fläche (Nordband ND tief), mindestens eine
+  const free = xb - nEnd - nS - xa - w1 - w2;
+  if (free < -1e-6) return null;
+  // einseitige Wohnungen zur Kernseite: Breite nach der 1-Zi-Fläche (Nordband ND tief); passt keine, stehen die beiden Kerne
+  // nebeneinander in der Mitte des Nordbands (kurze Abschnitte, Dok. 81 §17) und der Rest geht je zur Hälfte an die Giebelwohnungen
   const wN = clamp((UNIT_SIZES.Studio.nominal / ND) * scale, MG_END_MIN_W, 7);
-  if (mid < MG_END_MIN_W - 1e-6) return null;
-  let k = Math.max(1, Math.round(mid / wN));
+  const pair = free < MG_END_MIN_W - 1e-6;
+  const c1x0 = xa + nS + (pair ? free / 2 : 0);
+  const c1x1 = c1x0 + w1;
+  const c2x0 = pair ? c1x1 : xb - nEnd - w2;
+  const c2x1 = c2x0 + w2;
+  const mid = c2x0 - c1x1;
+  let k = pair ? 0 : Math.max(1, Math.round(mid / wN));
   if (k > 1 && mid / k < MG_END_MIN_W - 1e-6) k--;
   let m = Math.max(1, Math.round((L - gs - ge) / wS));
   if (m > 1 && (L - gs - ge) / m < MG_END_MIN_W - 1e-6) m--;

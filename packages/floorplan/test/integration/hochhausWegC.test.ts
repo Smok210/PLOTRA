@@ -9,7 +9,7 @@ import { planHH, renderHH } from './hochhausHelpers';
 const all = (v: any) => [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.passed, ...v.report.notCheckable];
 
 describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => {
-  for (const [len, depth, floors, state] of [[48, 16, 9, 'SN'], [56, 17, 9, 'BY']] as const) {
+  for (const [len, depth, floors, state] of [[48, 16, 9, 'SN'], [56, 17, 9, 'BY'], [36, 16, 9, 'SN']] as const) {
     it(`${len} × ${depth} m, ${floors} Geschosse, ${state}: K3-F + K3-T, Regeln HH bestanden`, () => {
       for (const { k, v, r, tried } of planHH(len, depth, floors, state, false, true)) {
         expect(r.precheck.hochhaus?.built, JSON.stringify(r.precheck.fatal)).toBe(true);
@@ -30,10 +30,24 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
         const nord = f.filter((x: any) => x.ruleId === 'HH-W-C-NORD');
         expect(nord.length).toBe(1);
         // die Engine legt die Kernseite hier nach Norden: Hinweis (nicht hart; HH-Warnungen stuft das Profil als Info ein) mit den 1-Zi-Wohnungen zwischen den Kernen
-        expect(nord[0].status).toBe('fail');
+        if (len >= 40) expect(nord[0].status).toBe('fail');
         expect(v.report.hard.some((x: any) => x.ruleId === 'HH-W-C-NORD')).toBe(false);
-        expect(nord[0].message_de).toMatch(/einseitige Wohnungen? \(1 Zi\) zwischen den Treppenräumen nur nach Norden/);
+        if (len >= 40) expect(nord[0].message_de).toMatch(/einseitige Wohnungen? \(1 Zi\) zwischen den Treppenräumen nur nach Norden/);
+        // Dok. 81 §17: im kurzen Abschnitt stehen beide Treppenräume nebeneinander, keine Wohnung dazwischen
+        else expect(nord[0].status).toBe('pass');
       }
     }, 900_000);
   }
+
+  it('Dok. 81 §17: 64 × 16 m SN – ein Abschnitt mit Weg C, einer mit Weg A, beide ohne Sprinkler', () => {
+    const secs = planHH(64, 16, 9, 'SN', false, true);
+    expect(secs.map(({ r }) => r.precheck.hochhaus?.route)).toEqual(['C', 'A']);
+    for (const { k, v, r, tried } of secs) {
+      expect(r.precheck.hochhaus?.built).toBe(true);
+      expect(v, `Abschnitt ${k + 1}: ${tried.join(' | ')}`).not.toBeNull();
+      renderHH(`MGC-64x16-9G-SN-A${k + 1}`, v);
+      expect(v.floor.cores.flatMap((c: any) => c.placement.baustein.hochhaus.shaftUses)).not.toContain('sprinkler');
+      expect(v.report.hard.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
+    }
+  }, 900_000);
 });
