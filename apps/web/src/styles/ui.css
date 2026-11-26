@@ -91,15 +91,25 @@
   --schatten-schwebe: none;
   --schatten-feld: 0 12px 32px -18px color-mix(in srgb, var(--shadow-ink) 18%, transparent); /* nur echte Overlays (Menüs, Dialoge) */
 
-  /* Radien wachsen mit der Größe */
-  --r-balken: 2px;
-  --r-marke: 3px;
-  --r-reiter: 0;
+  /* Radien (26.11.2026): genau drei Werte.
+     0   – Flächen: Panels, Karten, Kästen, Dialoge, Menüs/Popover, Blätter, Reiter, Tabellen, Bildrahmen,
+           Datenfelder und Balken (Farbfelder, Legendenchips, Fortschritt, Schienen).
+     3px – Bedienelemente und kleine Marken: Knöpfe, Felder, Auswahl, Segmente (Schiene und Segment), Chips/Badges/Tags,
+           Tooltips, Kippschalter-Schiene, Kontrollkästchen, Hover-Grund von Menüeinträgen und Listenzeilen.
+     50% – nur echt Rundes: Avatar, Radio, Reglergriff, Statuspunkt, Kippschalter-Knopf, Ladekreis.
+     Die Namen bleiben (viele Verwendungen), die Werte folgen dem System. */
+  --r-balken: 0; /* Balken, Schienen, Farbfelder */
+  --r-marke: 3px; /* kleine Marken: Badge, Tag, Taste */
+  --r-reiter: 0; /* Reiter, bündige Innenknöpfe */
   --r-knopf-s: 3px;
   --r-knopf: 3px;
   --r-kasten: 0;
   --r-panel: 0;
   --r-fenster: 0;
+
+  /* Linienstärken (26.11.2026): Haarlinie 1 px (Rahmen, Trenner, Tabellen, Felder); Icons 1,5 px auf dem Bildschirm
+     (Icon.svelte, nicht skalierend); Zustand 2 px (Fokusring mit 2 px Abstand, aktiver Reiter/Schritt, Akzentkante links).
+     Gewählt = 1 px Zustandskante + Zustandsfläche. Deaktiviert: gleiche Stärken, weniger Kontrast. */
 
   /* Typo-Stufen der App-Oberfläche */
   --fs-wert: 12.5px;

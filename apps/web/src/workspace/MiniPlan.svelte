@@ -53,7 +53,7 @@
      Grün Salbei, Parken Flieder. */
   .mini {
     background: var(--flaeche-plan);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
     box-shadow: inset 0 0 0 1px var(--linie-2);
     display: block;
     width: 100%;

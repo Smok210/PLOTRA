@@ -174,7 +174,7 @@
     font-size: var(--ui-fs-1);
     font-weight: 500;
     padding: 5px 4px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;

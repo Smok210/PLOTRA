@@ -77,7 +77,8 @@
   }
   .search:focus-within {
     border-color: var(--zustand);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
     background: var(--white);
   }
   .stretch {
@@ -106,7 +107,7 @@
     color: var(--tinte-2);
     display: flex;
     padding: 3px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .clear-button:hover {

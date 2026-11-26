@@ -396,7 +396,7 @@
     margin-top: 4px;
     padding: 4px;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     max-height: 18rem;
     overflow: auto;
@@ -408,7 +408,7 @@
     width: 100%;
     text-align: left;
     padding: 0.5rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
   }
   .result:hover,
   .result.active {
@@ -440,7 +440,7 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    border: 1.5px dashed color-mix(in srgb, var(--graphite-100) 55%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--graphite-100) 55%, transparent);
     box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--shadow-ink) 28%, transparent);
     pointer-events: none;
     z-index: 2;
@@ -460,7 +460,7 @@
     line-height: 1.3;
     text-align: center;
     padding: 4px 10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     white-space: nowrap;
   }
   .center-dot {
@@ -483,7 +483,7 @@
     color: var(--white);
     font-weight: 500;
     padding: 0.6rem 1.2rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
   }
   .map-controls {
@@ -501,8 +501,8 @@
   .sat {
     width: 54px;
     height: 54px;
-    border-radius: var(--radius-sm);
-    border: 2px solid var(--white);
+    border-radius: var(--r-knopf);
+    border: 1px solid var(--white);
     background: var(--grey-600) center / cover no-repeat;
     color: var(--white);
     display: flex;
@@ -534,7 +534,7 @@
     justify-content: center;
     gap: 0.3rem 0.6rem;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     padding: 0.5rem 0.8rem;
     font-size: var(--fs-sm);
@@ -551,9 +551,9 @@
   .site-bar .swatch {
     width: 1rem;
     height: 1rem;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--parcel-10);
-    border: 1.5px solid var(--parcel-100);
+    border: 1px solid var(--parcel-100);
   }
   .site-bar .muted {
     color: var(--grey-500);
@@ -561,7 +561,7 @@
   .site-bar .icon {
     display: inline-flex;
     padding: 0.25rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
   }
   .site-bar .icon:hover {
     background: var(--grey-100);
@@ -624,7 +624,7 @@
     width: 100%;
     height: 4px;
     background: var(--green-100);
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     overflow: hidden;
   }
   .progress span {

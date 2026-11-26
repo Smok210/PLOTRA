@@ -326,7 +326,7 @@
   .reach-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
   }
   .ztab {
     width: 100%;
@@ -357,7 +357,7 @@
     gap: 4px;
     padding: 8px 10px;
     background: var(--frost-50);
-    border-radius: var(--r-knopf-s, 6px);
+    border-radius: var(--r-kasten);
   }
   .hint-p {
     color: var(--tinte);

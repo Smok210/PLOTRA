@@ -40,7 +40,7 @@
       {#each MAP_VIEWS as v (v)}
         <li>
           <button type="button" class="view" class:on={siteMap.view === v} aria-pressed={siteMap.view === v} onclick={() => siteMap.setView(v)}>
-            <Icon name={VIEW_ICON[v]} size={18} strokeWidth={1.5} />
+            <Icon name={VIEW_ICON[v]} size={18} />
             <span>{viewLabel(v)}</span>
           </button>
         </li>
@@ -153,7 +153,7 @@
   }
   .view:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   /* Themenchip: Farbe nur als Punkt (Themenfarbe als feine Marke, wie die Streifen der Ziele im Plan) */
   .edit-row {

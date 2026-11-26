@@ -346,12 +346,10 @@
     font-size: 12.5px;
     font-weight: 600;
     padding: 3px 6px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     border: 1px solid var(--v-300);
     background: var(--white);
     color: var(--ink);
-    box-shadow: 0 0 0 3px var(--frost);
-    outline: none;
     width: 11rem;
   }
   /* Arbeitsmodus: leise Marke neben der Variante, wie die Projektzeile gedämpft; Auswahl als natives Menü */
@@ -394,7 +392,7 @@
   }
   .mode:has(select:focus-visible) {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .nur-ansehen {
     flex: none;
@@ -413,7 +411,7 @@
     height: 24px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     flex-shrink: 0;
     margin-left: 2px;
     color: var(--g-text-2);

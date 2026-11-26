@@ -155,7 +155,7 @@
         <LocationMap />
       {:else if st === 'unavailable'}
         <div class="state-box">
-          <Icon name="step-location" size={28} strokeWidth={1.4} />
+          <Icon name="step-location" size={28} />
           {#if siteMap.sharedView}
             <strong>{t('The location analysis is not shared')}</strong>
             <span>{siteMap.reason === 'not-shared' || !siteMap.reason
@@ -180,7 +180,7 @@
         </div>
       {:else}
         <div class="state-box">
-          <Icon name="alert" size={26} strokeWidth={1.5} />
+          <Icon name="alert" size={26} />
           <strong>{t('The analysis plan could not be loaded')}</strong>
           <span>{t('The connection to the server failed. Check your connection and try again.')}</span>
           <Button variant="secondary" size="small" icon="refresh" onclick={retry}>{t('Try again')}</Button>

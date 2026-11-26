@@ -139,7 +139,7 @@
   .tag {
     font-size: 11px;
     padding: 2px 8px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
@@ -191,7 +191,7 @@
     border: 0;
     background: none;
     padding: 2px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     color: var(--ui-text-2);
     cursor: pointer;
     display: inline-flex;

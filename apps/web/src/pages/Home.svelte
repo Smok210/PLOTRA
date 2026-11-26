@@ -489,7 +489,7 @@
     place-items: center;
     border: 1px solid var(--hairline);
     background: var(--white);
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     font-weight: 500;
   }
   .rail-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -502,7 +502,7 @@
     gap: 12px;
     height: 34px;
     padding: 0 10px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     color: var(--ink-60);
     font-size: 13px;
     text-decoration: none;
@@ -514,15 +514,15 @@
   .rail-count { margin-left: auto; font: 11px var(--font-family-mono); }
   .rail-projects { margin-top: 30px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: 12px; color: var(--ink-60); }
-  .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
+  .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
   .rail-plus:hover { background: var(--paper); color: var(--ink); }
-  .rail-project { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 10px; border-radius: 3px; color: var(--ink-60); text-decoration: none; font-size: 13px; }
+  .rail-project { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); text-decoration: none; font-size: 13px; }
   .rail-project:hover { background: var(--paper); color: var(--ink); }
   .project-dot { width: 7px; height: 7px; border: 1px solid var(--fog); border-radius: 50%; flex-shrink: 0; }
   .rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 20px; }
   .upgrade { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 10px 12px; }
   .upgrade p { margin: 0; font-size: 12px; color: var(--ink-60); line-height: 1.4; }
-  .rail-small { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 3px; color: var(--ink-60); font-size: 12px; text-decoration: none; text-align: left; }
+  .rail-small { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); font-size: 12px; text-decoration: none; text-align: left; }
   .rail-small:hover { background: var(--paper); color: var(--ink); }
   .rail-profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); margin-top: 10px; padding: 14px 4px 0; min-width: 0; }
 
@@ -599,7 +599,7 @@
   .sort { display: flex; align-items: center; gap: 2px; }
   .mode-filter { display: flex; }
   .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
-  .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 3px; color: var(--ink-60); }
+  .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); }
   .seg:hover { background: var(--frost); color: var(--ink); }
   .seg.active { background: var(--zustand); color: var(--auf-zustand); }
 
@@ -626,7 +626,7 @@
   .empty-card:hover { background: var(--white); }
   .empty-card strong { font-size: 13px; font-weight: 500; }
   .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
-  .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: 3px; }
+  .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: var(--r-marke); }
   .none { color: var(--ink-60); font-size: 13px; padding: 24px 0; }
   .page-footer { margin-top: auto; display: flex; align-items: center; gap: 16px; padding: 30px 0 16px; color: var(--ink-60); font-size: 11px; flex-wrap: wrap; }
   .page-footer :global(footer), .page-footer :global(nav) { margin: 0 0 0 auto; padding: 0; }
@@ -683,7 +683,7 @@
     width: 48px;
     height: 32px;
     object-fit: cover;
-    border-radius: var(--r-marke);
+    border-radius: var(--r-kasten);
     border: 1px solid var(--linie);
   }
   .stack {
@@ -810,7 +810,7 @@
   }
   /* überlappende Initialen: weißer Spalt statt Rahmen */
   .stack :global(.itemCircle) {
-    box-shadow: 0 0 0 1.5px var(--white);
+    box-shadow: 0 0 0 1px var(--white);
   }
 
   /* Kennwerte der Kachel: drei Spalten über einer Haarlinie, Werte in Mono */

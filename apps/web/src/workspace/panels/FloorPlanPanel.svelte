@@ -329,7 +329,7 @@
   .houses .edited {
     font-size: 11px;
     padding: 1px 7px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
@@ -338,7 +338,7 @@
   }
   .houses button:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .house-name {
     font-weight: 600;

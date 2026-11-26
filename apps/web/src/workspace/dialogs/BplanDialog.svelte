@@ -896,7 +896,7 @@
     height: 28px;
     padding: 0 11px;
     border: 1px solid var(--linie-knopf);
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     background: var(--white);
     font-size: 12.5px;
     color: var(--tinte);
@@ -927,7 +927,7 @@
     gap: 10px;
     padding: 14px;
     border: 1px solid var(--linie-2);
-    border-radius: var(--r-karte, 10px);
+    border-radius: var(--r-kasten);
   }
   .zone-head {
     display: grid;

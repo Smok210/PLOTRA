@@ -255,15 +255,15 @@
     position: relative;
     display: block;
     width: 100%;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
   }
   .thumb:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
   /* Referenz = Auswahlrahmen: violette Kante 1,5 px, vier weiße Ringgriffe mit violettem Ring auf den Ecken */
   .thumb.eckrahmen {
-    box-shadow: 0 0 0 1.5px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
     border-radius: 0;
   }
   .thumb.eckrahmen :global(.mini) {
@@ -274,7 +274,7 @@
     box-sizing: border-box;
     width: 10px;
     height: 10px;
-    border: 2px solid var(--v-500);
+    border: 1px solid var(--zustand);
     border-radius: 50%;
     background: var(--white);
   }

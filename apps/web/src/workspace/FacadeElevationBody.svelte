@@ -299,7 +299,7 @@
     width: 54px;
     height: 8px;
     margin-right: 8px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--ui-accent-strong) var(--w), var(--ui-line) var(--w));
   }
   .mats {
@@ -319,7 +319,7 @@
   .mats i {
     width: 18px;
     height: 12px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 18%, transparent);
     flex-shrink: 0;
   }

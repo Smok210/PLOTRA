@@ -370,7 +370,7 @@
     width: 5.5rem;
     padding: 0.3rem 0.5rem;
     border: 1px solid var(--hk-line, var(--fog-50));
-    border-radius: 3px;
+    border-radius: var(--r-knopf);
     font: inherit;
     text-align: right;
     background: transparent;

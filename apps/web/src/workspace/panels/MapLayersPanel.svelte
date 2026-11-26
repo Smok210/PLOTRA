@@ -319,7 +319,7 @@
   }
   .group-head:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .count {
     margin-left: auto;

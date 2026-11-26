@@ -247,8 +247,8 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .custom[aria-selected='true'] {
-    outline: 2px solid var(--zustand);
-    outline-offset: 1px;
+    outline: 1px solid var(--zustand);
+    outline-offset: 2px;
   }
   .name {
     flex: 1;
@@ -262,8 +262,6 @@
     height: 28px;
     font-size: var(--fs-ui);
     border: 1px solid var(--v-500);
-    box-shadow: 0 0 0 3px var(--v-100);
-    outline: none;
     border-radius: var(--r-knopf-s);
     padding: 0 8px;
   }

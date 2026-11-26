@@ -74,7 +74,7 @@
     font-size: var(--fs-wert);
     font-weight: 500;
     padding: 5px 8px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
     transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);

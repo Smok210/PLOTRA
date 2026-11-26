@@ -315,7 +315,7 @@
     height: 12px;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 3px solid var(--g-600);
+    border: 1.5px solid var(--g-600); /* Statusring zeichnet wie ein Icon: 1,5 px */
     background: var(--salbei);
   }
   .check-row.bad::before {

@@ -862,7 +862,7 @@
   }
   .variant-card.checked {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1.5px var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .variant-card:focus-visible {
     outline: 2px solid var(--fokus);
@@ -876,7 +876,7 @@
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
     background: var(--frost-10);
     display: block;
     transition: box-shadow 160ms var(--kurve);

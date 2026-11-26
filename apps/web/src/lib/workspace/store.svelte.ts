@@ -172,9 +172,10 @@ export class WorkspaceStore {
   colorBy = $state<ColorBy>('none');
   /**
    * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
-   * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
+   * Fenster, Türen und Balkone. Standard aus (Nutzer 26.11.2026: Gebäude standardmäßig weiß ohne Fassade; vorher an). Neuer
+   * Speicherschlüssel, damit der frühere Standard „an“ nicht weiterwirkt.
    */
-  showFacade = $state<boolean>(storage.get('showFacade', true));
+  showFacade = $state<boolean>(storage.get('showFacade.v2', false));
   /** Fenster von Aufenthaltsräumen unter dem Mindestwert der Belichtung im 3D rot markieren (Dok. 76 §21) */
   facadeDaylightMarks = $state(false);
   /**
@@ -199,7 +200,7 @@ export class WorkspaceStore {
   facadeEditorOpen = $state(false);
   setShowFacade(v: boolean) {
     this.showFacade = v;
-    storage.set('showFacade', v);
+    storage.set('showFacade.v2', v);
   }
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);

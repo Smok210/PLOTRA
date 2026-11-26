@@ -75,7 +75,7 @@
     min-width: 0;
     font: 400 12px/1.25 var(--font-family-sans);
     color: var(--tinte-2);
-    border-radius: 2px;
+    border-radius: var(--r-knopf);
     padding: 5px 8px;
     white-space: nowrap;
     transition:

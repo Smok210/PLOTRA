@@ -215,7 +215,7 @@
     font: 500 11.5px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 3px 6px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf);
     color: var(--tinte-2);
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
@@ -310,7 +310,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 5px 8px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     text-align: left;

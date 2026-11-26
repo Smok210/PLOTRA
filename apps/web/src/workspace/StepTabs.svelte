@@ -149,7 +149,7 @@
   }
   .step:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .step:hover:not(.active) {
     background: var(--frost);
@@ -184,7 +184,7 @@
     height: 28px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-reiter, 5px);
+    border-radius: var(--r-knopf-s);
     color: var(--ink-60);
     transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
   }
@@ -211,7 +211,7 @@
     align-items: center;
     gap: 8px;
     padding: 7px 10px;
-    border-radius: var(--r-reiter, 5px);
+    border-radius: var(--r-knopf-s);
     color: var(--tinte);
     font-size: 12.5px;
     text-align: left;

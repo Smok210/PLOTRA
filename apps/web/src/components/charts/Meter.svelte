@@ -141,7 +141,7 @@
   }
   .track:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
   .fill,
   .band {

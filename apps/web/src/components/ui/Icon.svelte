@@ -1,6 +1,8 @@
 <script lang="ts" module>
   // Eigene, neutrale Strich-Icons (24×24). Redesign 25.11.2026: Schritte, Werkzeuge und Ebenen aus dem Lovable-Set
   // „ArchitectureIcon“ (20er-Raster, um 2 verschoben), gerade Enden und spitze Ecken, Strich 1,5.
+  // Linienstärken (26.11.2026): der Strich skaliert nicht mit (vector-effect: non-scaling-stroke) – 1,5 sind 1,5 Bildschirm-
+  // pixel bei jeder Icongröße (11–28 px). Zustände (Hover, aktiv, gewählt, deaktiviert) ändern nur die Farbe, nie die Stärke.
   export const ICONS: Record<string, string> = {
     plus: '<path d="M12 5v14M5 12h14"/>',
     grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
@@ -232,5 +234,9 @@
     flex-shrink: 0;
     display: inline-block;
     vertical-align: middle;
+  }
+  /* gleiche Strichstärke bei jeder Größe: stroke-width gilt in Bildschirmpixeln */
+  .icon :global(*) {
+    vector-effect: non-scaling-stroke;
   }
 </style>

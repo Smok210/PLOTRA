@@ -148,9 +148,9 @@
     border-color: var(--linie-knopf);
   }
   .num:focus {
-    outline: none;
     border-color: var(--zustand);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .slider {
     appearance: none;
@@ -162,12 +162,12 @@
   /* Website-Sprache: Schiene 4 px var(--frost-50), Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-moz-range-track {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-webkit-slider-thumb {
@@ -178,8 +178,7 @@
     margin-top: -5px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
-    transition: box-shadow 160ms var(--kurve);
+    border: 1px solid var(--v-500);
   }
   .slider::-moz-range-thumb {
     box-sizing: border-box;
@@ -187,19 +186,7 @@
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
-    transition: box-shadow 160ms var(--kurve);
-  }
-  .slider:hover::-webkit-slider-thumb,
-  .slider:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
-  }
-  .slider:hover::-moz-range-thumb,
-  .slider:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
-  }
-  .slider:focus-visible {
-    outline: none;
+    border: 1px solid var(--v-500);
   }
   .disabled .slider {
     cursor: default;

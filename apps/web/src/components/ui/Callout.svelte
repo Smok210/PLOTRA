@@ -33,7 +33,7 @@
     font-size: 12px;
     line-height: 1.4;
     padding: 8px 10px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
   }
   .validation > :global(svg) {
     flex: none;
@@ -45,7 +45,7 @@
     height: 9px;
     margin-top: 4px;
     border-radius: 50%;
-    border: 2.5px solid var(--tinte);
+    border: 1.5px solid var(--tinte); /* Statusring zeichnet wie ein Icon: 1,5 px */
   }
   .txt {
     flex: 1;

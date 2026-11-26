@@ -176,13 +176,13 @@
     position: relative;
     display: block;
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--grey-200, var(--fog-25));
   }
   .fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--v-300, var(--fog-100));
   }
   tr.over .fill,
@@ -222,7 +222,7 @@
   .k-fill {
     width: 18px;
     height: 8px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--v-300, var(--fog-100));
   }
   .k-mark {

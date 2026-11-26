@@ -66,7 +66,7 @@
       use:tooltip={{ text: o.label, description: o.hint, placement: 'top' }}
       onclick={() => (multi ? ontoggle?.(o.value, !isOn(o.value)) : onchange?.(o.value))}
     >
-      <Icon name={o.icon} size={compact ? 20 : 24} strokeWidth={1.5} />
+      <Icon name={o.icon} size={compact ? 20 : 24} />
       {#if !compact}<span class="tl">{o.label}</span>{/if}
     </button>
   {/each}

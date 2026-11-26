@@ -983,7 +983,7 @@
                       <section class="blk terrain">
                         <h3>{t('Terrain')}</h3>
                         <div class="terrain-row">
-                          <Glyph kind="slope" value={terrain.meanSlope} size={44} strokeWidth={1.3} />
+                          <Glyph kind="slope" value={terrain.meanSlope} size={44} />
                           <dl>
                             <div><dt>{t('Elevation')}</dt><dd>{formatNumber(terrain.min, 1)} – {formatNumber(terrain.max, 1)} <small>m</small></dd></div>
                             <div><dt>{t('Height difference')}</dt><dd>{formatNumber(terrain.max - terrain.min, 1)} <small>m</small></dd></div>
@@ -2072,7 +2072,7 @@
   .k-bar {
     width: 18px;
     height: 8px;
-    border-radius: 0 3px 3px 0;
+    border-radius: var(--r-balken);
     background: var(--ui-text-3);
   }
   .k-mark {
@@ -2226,7 +2226,7 @@
     display: inline-block;
     padding: 2px 10px;
     border: 1px solid var(--grey-300);
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     font-size: 13px;
     font-weight: 500;
     color: var(--tinte-2);
@@ -2235,7 +2235,7 @@
   }
   .s-bar {
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--segment);
     overflow: hidden;
   }
@@ -2243,7 +2243,7 @@
     display: block;
     height: 100%;
     background: var(--tinte);
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .num {
     font-family: var(--font-family-mono);
@@ -2269,7 +2269,7 @@
     flex-direction: column;
     gap: 6px;
     padding-left: 18px;
-    border-left: 3px solid var(--grey-300);
+    border-left: 2px solid var(--grey-300);
   }
   .dn-v {
     font: 500 56px/1 var(--font-family-mono);
@@ -2330,7 +2330,7 @@
   .dn-track {
     position: relative;
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--segment);
   }
   .dn-band {
@@ -2362,7 +2362,7 @@
     box-shadow: 0 0 0 1px var(--tinte);
   }
   .dn-mark.over {
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .dn-labels {
     position: relative;
@@ -2389,7 +2389,7 @@
   .dn-legend i {
     width: 12px;
     height: 8px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: var(--grey-300);
   }
   .dn-legend small {
@@ -2508,7 +2508,7 @@
   .s1-area .s-bar {
     grid-column: 1 / -1;
     height: 12px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .s1-area.prov .s1-an,
   .s1-area.prov .s1-as {
@@ -2537,7 +2537,7 @@
     flex-direction: column;
     gap: 4px;
     padding-left: 20px;
-    border-left: 3px solid var(--grey-300);
+    border-left: 2px solid var(--grey-300);
   }
   .s1-key.plus {
     border-left-color: var(--green-500);
@@ -2572,7 +2572,7 @@
   .s1-excl {
     padding: 20px 24px;
     border: 1px solid var(--grey-300);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
   }
   .s1-excl.has {
     border-color: var(--ui-danger);
@@ -2620,7 +2620,7 @@
     align-items: center;
     justify-content: center;
     border: 1px solid var(--linie);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
     overflow: hidden;
     background: var(--grey-50);
   }
@@ -2651,7 +2651,7 @@
   }
   .s2-legend .sym.plot {
     background: var(--c);
-    border-radius: 2px;
+    border-radius: var(--r-balken);
   }
   .s2-legend .sym.iso {
     height: 0;
@@ -2859,10 +2859,10 @@
   }
   .s3-bars .s-bar {
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .s3-bars .s-bar i {
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--grey-400);
   }
   .s3-bars li.plot .s-bar i,
@@ -3008,7 +3008,7 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     flex-shrink: 0;
   }
   .tbl .eo {
@@ -3139,7 +3139,7 @@
   .sw {
     width: 12px;
     height: 12px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     flex-shrink: 0;
   }
   .ty {

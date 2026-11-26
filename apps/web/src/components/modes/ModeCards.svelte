@@ -62,7 +62,7 @@
     gap: 12px;
     text-align: left;
     border: 1px solid var(--linie);
-    border-radius: var(--r-knopf);
+    border-radius: var(--r-kasten);
     padding: 12px 14px;
     background: var(--white);
     color: var(--tinte);
@@ -74,7 +74,7 @@
   .card.selected {
     border-color: var(--zustand);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 0.5px var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .icon {
     display: grid;

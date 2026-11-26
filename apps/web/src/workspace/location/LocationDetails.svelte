@@ -459,7 +459,7 @@
     text-align: left;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     transition: background-color 160ms var(--kurve);
   }
   .static .row {
@@ -615,7 +615,7 @@
     width: calc(100% + 8px);
     margin: 0 -4px;
     padding: 4px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
@@ -651,7 +651,7 @@
     gap: 10px;
     padding: 10px 12px 12px;
     border: 1px solid var(--linie);
-    border-left: 3px solid var(--c);
+    border-left: 2px solid var(--c);
     border-radius: var(--r-kasten);
     background: var(--white);
   }

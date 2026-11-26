@@ -366,7 +366,7 @@
     display: block;
     height: 2px;
     background: var(--g-600);
-    border-radius: 1px;
+    border-radius: var(--r-balken);
   }
   .note {
     margin: 0;

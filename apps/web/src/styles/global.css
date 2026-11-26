@@ -108,7 +108,7 @@ small { font-size: 12px; line-height: 1rem; }
 }
 .control::placeholder { color: var(--ui-text-3); }
 .control:hover { border-color: var(--linie-knopf); }
-.control:focus { outline: none; border-color: var(--zustand); box-shadow: 0 0 0 3px var(--zustand-flaeche); background: var(--white); }
+.control:focus { border-color: var(--zustand); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
 .control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }
@@ -190,7 +190,7 @@ small { font-size: 12px; line-height: 1rem; }
 .hk-expandable:focus-visible {
   outline: 2px solid var(--fokus, currentColor);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-marke);
 }
 .hk-expanded {
   white-space: normal !important;

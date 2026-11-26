@@ -22,7 +22,8 @@
     height: 64px;
     fill: none;
     stroke: var(--tinte);
-    stroke-width: 2.5;
+    /* 1,5 px auf dem Bildschirm wie die Icons (64 px Bild, 52er-Raster); Strich-Animation rechnet im Raster */
+    stroke-width: 1.22;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -30,7 +31,7 @@
   circle {
     fill: var(--salbei);
     stroke: var(--g-600);
-    stroke-width: 3;
+    stroke-width: 1.22;
     stroke-dasharray: 160;
     animation: ring-pop 0.6s var(--kurve);
   }

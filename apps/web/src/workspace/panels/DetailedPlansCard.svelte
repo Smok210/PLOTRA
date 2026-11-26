@@ -797,7 +797,7 @@
     cursor: pointer;
   }
   .sec-warn.on {
-    box-shadow: 0 0 0 1.5px var(--ui-warn);
+    box-shadow: 0 0 0 1px var(--ui-warn);
   }
   .sec-row:hover {
     background: var(--salbei-2);
@@ -852,7 +852,7 @@
   .type-card.on {
     border-color: var(--zustand);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 0.5px var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .type-meta {
     display: flex;
@@ -944,7 +944,7 @@
     display: inline-block;
     padding: 0 6px;
     margin-left: 6px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-size: var(--ui-fs-1);

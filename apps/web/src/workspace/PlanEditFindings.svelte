@@ -91,7 +91,7 @@
     max-height: 100%;
     display: flex;
     flex-direction: column;
-    border-radius: var(--ui-r);
+    border-radius: var(--r-kasten);
     background: var(--ui-surface);
     border: 1px solid var(--ui-line);
     box-shadow: var(--ui-float-shadow);
@@ -164,7 +164,7 @@
     gap: 6px;
     width: 100%;
     padding: 4px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--ui-text);
   }

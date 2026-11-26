@@ -59,6 +59,9 @@ export const COLORS = {
   generativeFill: PALN.parcel25,
   statistics: PALN.graphite75,
   siteBoundary: PALN.parcel100,
+  /** Grundstücksfläche und Kontur des angewählten Grundstücks bzw. der Zone (sceneTheme) */
+  siteFill: PALN.petrol10 as number,
+  siteSelected: PALN.siteSelect as number,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
@@ -119,9 +122,11 @@ const SCENE_LIGHT = {
   park: PALN.fog50,
   parkLine: PALN.fog75,
   asphalt: PALN.graphite25,
-  /** Grundstück und generative Zone (Lavendel) */
-  siteBoundary: PALN.parcel100,
-  generative: PALN.parcel100,
+  /** Grundstück und generative Zone (Nutzer 26.11.: Petrol, angewählt Blau) */
+  siteBoundary: PALN.petrol100,
+  generative: PALN.petrol100,
+  siteFill: PALN.petrol10,
+  siteSelected: PALN.siteSelect,
   /** Auswahlumriss der Baukörper: Petrol (Zustand), Überfahren Graphite 50 */
   lineSel: PETROL,
   lineSelHov: PETROL,
@@ -150,9 +155,11 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
   park: 0x2a3a31,
   parkLine: 0x3e5046,
   asphalt: 0x3a4245,
-  // Lavendel eine Stufe heller: #6A52E0 verschwand auf dem dunklen Grund
-  siteBoundary: 0x9c8af0,
-  generative: 0x9c8af0,
+  // Petrol und Blau eine Stufe heller, damit sie auf dem dunklen Grund stehen
+  siteBoundary: 0x7fb8ba,
+  generative: 0x7fb8ba,
+  siteFill: 0x1c2d2f,
+  siteSelected: 0x6ea0e8,
   lineSel: PETROL, // auch im Dunkeln das kräftige Petrol: die Konturen liegen auf weißen bzw. grauen Fassaden
   lineSelHov: PETROL, // auch im Dunkeln das kräftige Petrol: die Konturen liegen auf weißen bzw. grauen Fassaden
   lineHov: PALN.graphite50,
@@ -183,6 +190,9 @@ function applySceneTheme(dark: boolean) {
   COLORS.asphalt = t.asphalt;
   COLORS.siteBoundary = t.siteBoundary;
   COLORS.generative = t.generative;
+  COLORS.generativeFill = t.siteFill;
+  COLORS.siteFill = t.siteFill;
+  COLORS.siteSelected = t.siteSelected;
 }
 applySceneTheme(false);
 
@@ -204,7 +214,7 @@ const CONTEXT_EDGE_OPACITY = 1;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = PALN.graphite50;
 const PARCEL_HOVER = PALN.parcel25;
-const PARCEL_SELECTED = PALN.parcel100;
+const PARCEL_SELECTED = PALN.siteSelect;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
 export const STAIRCASE_COLOR = PAL.graphite25;
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
@@ -3202,7 +3212,7 @@ export class SceneView {
         fillOpacity = 0.08;
       } else if (t === 'site-boundary') {
         // Grundstück (Stufe 5): Linie Lavendel, Fläche Lavendel 25 % mit Transparenz
-        fillColor = PALN.parcel25;
+        fillColor = COLORS.siteFill;
         line = COLORS.siteBoundary;
         fillOpacity = 0.55;
         dashed = false;
@@ -3259,7 +3269,9 @@ export class SceneView {
     }
     // Kontur bleibt bei Auswahl sichtbar (Nutzer 22.11.2026): gewählt Violett 500 und etwas kräftiger, Hover Lavendel –
     // vorher wurde sie auf Lavendel 100 umgefärbt und verschwand auf der Auswahlfläche
-    const hlLine = sel ? COLORS.contextSelectedEdge : COLORS.contextHoverEdge;
+    // Grundstück und Zonen: angewählt Blau (Nutzer 26.11.), sonst Petrol; übrige Flächen wie die Auswahl der Szene
+    const zoneLike = o.type === 'zone' && o.properties.type !== 'statistics-zone' && o.properties.type !== 'google-clip';
+    const hlLine = sel ? (zoneLike ? COLORS.siteSelected : COLORS.contextSelectedEdge) : COLORS.contextHoverEdge;
     const l =
       o.type === 'zone'
         ? this.fatLoop(poly, y + 0.05, hl ? hlLine : line, sel ? 2.5 : 2, dashed && !sel)

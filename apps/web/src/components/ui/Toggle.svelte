@@ -43,7 +43,7 @@
   .track {
     width: 28px;
     height: 16px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf);
     background: var(--kipp-aus);
     position: relative;
     transition: background-color 200ms var(--kurve);
@@ -55,14 +55,15 @@
     left: 2px;
     width: 12px;
     height: 12px;
-    border-radius: 1px;
+    /* eckiger Knopf wie die Schiene (Nutzer 26.11.: einheitliche eckige Formsprache; rund wirkte fremd) */
+    border-radius: var(--r-knopf);
     background: var(--white);
     transition: transform 220ms var(--kurve);
   }
   .lg .track {
     width: 34px;
     height: 20px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf);
   }
   .lg .knob {
     width: 16px;

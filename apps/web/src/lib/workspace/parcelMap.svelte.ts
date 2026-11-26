@@ -66,8 +66,8 @@ export class ParcelMapLayer {
       type: 'fill',
       source: SRC,
       paint: {
-        // UI palette: hover green-300, selection green-400
-        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.parcel100, PAL.fog100],
+        // angewählte Flurstücke Blau (Nutzer 26.11.2026), sonst Fog
+        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.siteSelect, PAL.fog100],
         'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.28, ['boolean', ['feature-state', 'hover'], false], 0.25, 0.01]
       }
     });
@@ -76,7 +76,7 @@ export class ParcelMapLayer {
       type: 'line',
       source: SRC,
       paint: {
-        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.parcel100, PAL.graphite75],
+        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.siteSelect, PAL.graphite75],
         'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 2.5, 0.9],
         'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0.5]
       }

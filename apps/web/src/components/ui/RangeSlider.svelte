@@ -73,7 +73,7 @@
     top: 9px;
     height: 4px;
     background: var(--segment);
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     overflow: hidden;
   }
   .fill {
@@ -101,16 +101,9 @@
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
+    border: 1px solid var(--v-500);
     cursor: pointer;
     transition: box-shadow 160ms var(--kurve);
-  }
-  input::-webkit-slider-thumb:hover,
-  input:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
-  }
-  input:focus-visible {
-    outline: none;
   }
   input::-moz-range-thumb {
     pointer-events: all;
@@ -119,11 +112,8 @@
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
+    border: 1px solid var(--v-500);
     cursor: pointer;
-  }
-  input:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
   }
   .ticks {
     position: absolute;

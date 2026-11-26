@@ -1720,7 +1720,7 @@
     pointer-events: none;
     background: var(--white);
     color: var(--grey-700);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     box-shadow: var(--shadow-md);
     padding: 2px 8px;
     font-size: var(--fs-xs);
@@ -1740,7 +1740,7 @@
     gap: 0.25rem 0.75rem;
     max-width: min(46rem, calc(100% - 26rem));
     background: color-mix(in srgb, var(--white) 90%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
     font-size: var(--ui-fs-1);
@@ -1772,7 +1772,7 @@
     background: var(--grey-100);
     border: 1px solid var(--grey-300);
     border-bottom-width: 2px;
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     padding: 0 3px;
     margin-right: 1px;
   }
@@ -1793,7 +1793,7 @@
     color: var(--white);
     font-size: var(--fs-xs);
     padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     pointer-events: none;
     white-space: nowrap;
@@ -1808,7 +1808,7 @@
     color: var(--grey-700);
     background: color-mix(in srgb, var(--white) 75%, transparent);
     padding: 1px 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     pointer-events: none;
     white-space: nowrap;
     overflow: hidden;
@@ -1828,13 +1828,13 @@
     gap: 2px;
     padding: 3px;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
   }
   .levels button {
     font-size: var(--fs-xs);
     padding: 0.3rem 0.6rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
     color: var(--grey-600);
     font-variant-numeric: tabular-nums;
   }

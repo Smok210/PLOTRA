@@ -100,7 +100,7 @@
     height: 48px;
     background: var(--hover);
     border: 1px solid var(--linie-2);
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-kasten);
     overflow: hidden;
   }
   .thumb img {

@@ -138,7 +138,7 @@
         <button type="button" class="item" role="menuitemcheckbox" aria-checked={inReport} onclick={() => run(toggleReport)}>
           <Icon name="print" size={16} />
           <span class="lbl">{reportStale ? t('Update report sheet') : t('Add as report sheet')}<small>{t('A3 landscape with legend, scale and sources (SVG and PDF)')}</small></span>
-          {#if inReport}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+          {#if inReport}<Icon name="check" size={16} />{/if}
         </button>
       {/if}
       <button type="button" class="item" role="menuitem" disabled={downloading} onclick={() => run(download)}>
@@ -148,7 +148,7 @@
       <button type="button" class="item" role="menuitemcheckbox" aria-checked={sceneShowsView} onclick={() => setScene(!sceneShowsView)}>
         <Icon name="cube" size={16} />
         <span class="lbl">{t('Show in 3D')}<small>{t('Put this view into the 3D scene')}</small></span>
-        {#if sceneShowsView}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+        {#if sceneShowsView}<Icon name="check" size={16} />{/if}
       </button>
       {#if siteMap.scene.on}
         <!-- Die 3D-Szene liegt im Schritt „Standort“ hinter dem Plan; gezeigt wird die Übergabe nur im Schritt „Baukörper“ -->

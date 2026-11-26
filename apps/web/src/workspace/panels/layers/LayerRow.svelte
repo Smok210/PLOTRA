@@ -236,7 +236,7 @@
     margin-top: -5px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
+    border: 1px solid var(--v-500);
     transition: box-shadow 160ms var(--kurve);
   }
   .opacity::-moz-range-thumb {
@@ -245,14 +245,7 @@
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--v-500);
-  }
-  .opacity:hover::-webkit-slider-thumb,
-  .opacity:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px var(--v-100);
-  }
-  .opacity:focus-visible {
-    outline: none;
+    border: 1px solid var(--v-500);
   }
   .pct {
     min-width: 44px;

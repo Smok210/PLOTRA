@@ -134,7 +134,7 @@
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
           <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
-          {#if ws.colorBy === o.mode}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+          {#if ws.colorBy === o.mode}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
       <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
@@ -178,7 +178,7 @@
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
           <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
-          {#if ws.basemap === o.value}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+          {#if ws.basemap === o.value}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
@@ -213,7 +213,7 @@
             {/if}
             {#if site}
               <div class="site" role="group" aria-label="{t('Plot')}: {t('{min}–{max} m above sea level (Δ {d} m)', { min: m1(site.min), max: m1(site.max), d: m1(site.max - site.min) })}, {t('slope Ø {mean} %, max. {max} %', { mean: m1(site.meanSlope), max: m1(site.maxSlope) })}">
-                <span class="site-glyph"><Glyph kind="slope" value={site.meanSlope} size={36} strokeWidth={1.25} /></span>
+                <span class="site-glyph"><Glyph kind="slope" value={site.meanSlope} size={36} /></span>
                 <span class="site-fig" use:tooltip={{ text: t('Slope') }}>
                   <b class="hk-num">Ø {m1(site.meanSlope)} <span class="hk-unit">%</span></b>
                   <span class="hk-num">max. {m1(site.maxSlope)} %</span>
@@ -272,8 +272,8 @@
     align-self: flex-start;
     margin: 2px 0 4px 26px;
     padding: 4px 10px;
-    border: 0.5px solid var(--blue-300, var(--fog-100));
-    border-radius: 3px;
+    border: 1px solid var(--blue-300, var(--fog-100));
+    border-radius: var(--r-knopf);
     background: var(--blue-100, var(--frost-50));
     color: var(--grey-700, var(--graphite-100));
     font: inherit;
@@ -283,7 +283,7 @@
   }
   .menu-sep {
     height: 0;
-    border-top: 0.5px solid var(--grey-200, var(--fog-50));
+    border-top: 1px solid var(--grey-200, var(--fog-50));
     margin: 0.45rem 0;
   }
   .facade-colours {
@@ -489,7 +489,7 @@
     flex-shrink: 0;
     width: 2rem;
     height: 2rem;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-balken);
     overflow: hidden;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
   }

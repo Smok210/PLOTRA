@@ -148,13 +148,10 @@
     color: var(--tinte);
   }
   input:focus {
-    outline: none;
     border-color: var(--zustand);
-    box-shadow: 0 0 0 1px var(--zustand);
   }
   input.bad {
     border-color: var(--ui-warn-text);
-    box-shadow: 0 0 0 1px var(--ui-warn-text);
   }
   .unit {
     color: var(--tinte-2);

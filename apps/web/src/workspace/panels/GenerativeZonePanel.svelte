@@ -731,7 +731,8 @@
   .far-num:focus {
     outline: none;
     border-color: var(--zustand);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .far-num:disabled {
     background: var(--segment);
@@ -813,8 +814,8 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
-    border: 0.5px solid var(--grey-300, var(--fog-75));
-    border-radius: 3px;
+    border: 1px solid var(--grey-300, var(--fog-75));
+    border-radius: var(--r-knopf);
     background: var(--white, var(--white));
     color: var(--tinte, inherit);
     font: inherit;
@@ -915,7 +916,8 @@
   .mini input:focus {
     outline: none;
     border-color: var(--zustand);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .rules {
     border-bottom: 1px solid var(--linie-2);

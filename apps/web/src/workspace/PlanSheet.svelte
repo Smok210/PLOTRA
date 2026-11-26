@@ -2611,7 +2611,7 @@
   .note-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
   }
   .note {
     font-size: var(--fs-wert);
@@ -2655,7 +2655,7 @@
     z-index: 30;
     max-width: 280px;
     padding: 6px 9px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     background: var(--ui-tooltip-bg, var(--graphite-100));
     color: var(--ui-tooltip-text, var(--white));
     font-size: 12px;
@@ -2764,9 +2764,9 @@
   }
   .edit-bar .room-name:focus,
   .edit-bar .room-type:focus {
-    outline: none;
     border-color: var(--zustand);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .edit-bar .room-name {
     width: 150px;
@@ -2777,7 +2777,7 @@
   }
   .edit-bar .division {
     padding: 2px 8px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-weight: 600;

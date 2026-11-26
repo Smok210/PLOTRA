@@ -100,7 +100,7 @@
     gap: 8px;
     align-items: flex-start;
     padding: 8px 10px;
-    border-radius: var(--ui-r);
+    border-radius: var(--r-kasten);
     background: var(--ui-accent-soft, var(--ui-surface-2));
     color: var(--ui-text);
     font-size: var(--ui-fs-1);

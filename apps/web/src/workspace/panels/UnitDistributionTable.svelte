@@ -180,14 +180,14 @@
     width: 3px;
     height: 18px;
     margin-top: -3px;
-    border-radius: 1px;
+    border-radius: var(--r-balken);
     background: var(--tinte);
   }
   .bar input::-moz-range-thumb {
     width: 3px;
     height: 18px;
     border: none;
-    border-radius: 1px;
+    border-radius: var(--r-balken);
     background: var(--tinte);
   }
   .bar input:focus-visible {
@@ -232,7 +232,8 @@
   .pct input:focus {
     outline: none;
     border-color: var(--v-500);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .foot {
     display: flex;

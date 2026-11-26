@@ -92,7 +92,8 @@
   .kind path {
     fill: none;
     stroke: currentColor;
-    stroke-width: 0.28;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
     stroke-linejoin: round;
     stroke-linecap: round;
   }

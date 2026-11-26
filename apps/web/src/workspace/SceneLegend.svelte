@@ -166,7 +166,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }

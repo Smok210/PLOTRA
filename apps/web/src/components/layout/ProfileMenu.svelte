@@ -218,7 +218,7 @@
     font: 500 11.5px/1 var(--font-family-mono);
     color: var(--tinte-2);
     border: 1px solid var(--linie);
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     padding: 2px 5px;
   }
   [role='menuitem'] :global(svg) {

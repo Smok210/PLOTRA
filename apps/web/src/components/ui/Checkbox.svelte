@@ -17,9 +17,9 @@
   <input type="checkbox" bind:checked {disabled} {indeterminate} aria-label={ariaLabel} onchange={() => onchange?.(checked)} />
   <span class="mark" aria-hidden="true">
     {#if indeterminate}
-      <svg viewBox="0 0 18 18"><path d="M5 9h8" stroke="white" stroke-width="2" /></svg>
+      <svg viewBox="0 0 18 18"><path d="M5 9h8" stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg>
     {:else}
-      <svg viewBox="0 0 18 18"><path d="m4.5 9.5 3 3 6-7" stroke="white" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
+      <svg viewBox="0 0 18 18"><path d="m4.5 9.5 3 3 6-7" stroke="white" stroke-width="1.5" fill="none" stroke-linecap="square" stroke-linejoin="miter" vector-effect="non-scaling-stroke" /></svg>
     {/if}
   </span>
   {#if label || children || description}

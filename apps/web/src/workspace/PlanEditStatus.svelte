@@ -111,7 +111,7 @@
     align-items: center;
     gap: 6px 10px;
     padding: 8px 12px;
-    border-radius: var(--ui-r);
+    border-radius: var(--r-kasten);
     background: var(--ui-surface);
     border: 1px solid var(--ui-line);
     box-shadow: var(--ui-float-shadow);

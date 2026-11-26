@@ -286,7 +286,7 @@
   .st {
     display: inline-block;
     padding: 0 7px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     font-size: 12px;
     font-weight: 600;
     border: 1px solid currentColor;
