@@ -254,7 +254,8 @@
             </div>
             <a class="latest-thumb" href="/project/{latest._id}" aria-label={t('Open project {name}', { name: latest.name ?? '' })}>
               {#if latest.isoImage || latest.thumbnail}<img src={latest.isoImage || latest.thumbnail} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} map={staticMapUrl(latest.contextBounds, 640, 400)} />{/if}
-              <span class="latest-caption mono">{[latest.city, latest.district].filter(Boolean).join(' · ')}<Icon name="arrow-up-right" size={14} /></span>
+              <!-- Ort steht schon links unter dem Projektnamen (Nutzer 26.11.): im Bild nur der Pfeil -->
+              <span class="latest-caption"><Icon name="arrow-up-right" size={14} /></span>
             </a>
           </section>
         {/if}
@@ -570,7 +571,7 @@
   .latest-thumb { position: relative; display: block; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
   .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
-  .latest-caption { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--ink-60); }
+  .latest-caption { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; justify-content: flex-end; align-items: center; font-size: 10px; color: var(--ink-60); }
   @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
 
   /* Filterreiter + Werkzeuge */
