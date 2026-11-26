@@ -152,6 +152,8 @@ const SCENE_LIGHT = {
   planRoof: MAPLE_LIT as string,
   /** Faktor auf die Deckkraft der ruhenden Linien der geplanten Baukörper (LINE_STYLES) */
   planEdgeScale: 1,
+  /** Geschoss-, Abschnitts- und Wohnungslinien der geplanten Baukörper (Konzeptmodell: aus, Nutzer 26.11.) */
+  planDetailLines: true as boolean,
   /** Kantenfarbe der geplanten Baukörper (Karte: Neubau Ahorn → dunkles Holz statt Graphit, Nutzer 26.11.) */
   planLine: 0x6b5232 as number,
   /** Deckkraft der ruhenden Kontur der Umgebungsgebäude (0: keine Kanten, die Form kommt aus dem Licht) */
@@ -192,6 +194,8 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
   planWall: MAPLE_LIT,
   planRoof: MAPLE_LIT,
   planEdgeScale: 1,
+  /** Geschoss-, Abschnitts- und Wohnungslinien der geplanten Baukörper (Konzeptmodell: aus, Nutzer 26.11.) */
+  planDetailLines: true as boolean,
   /** Kantenfarbe der geplanten Baukörper (Karte: Neubau Ahorn → dunkles Holz statt Graphit, Nutzer 26.11.) */
   planLine: 0x6b5232 as number,
   contextEdgeOpacity: 1,
@@ -267,6 +271,7 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     planWall: '#FFFFFF',
     planRoof: '#FFFFFF',
     planEdgeScale: 0.8,
+    planDetailLines: false,
     planLine: PALN.graphite100,
     tree: 0x4f6b5a,
     trunk: 0x5f6669
@@ -2765,6 +2770,27 @@ export class SceneView {
     }
     return m;
   }
+  /**
+   * Konzeptmodell (Nutzer 26.11.): waagrechte Kanten, die doppelt vorkommen (Oberkante eines Geschosses = Unterkante des
+   * nächsten bei Geschossstapeln), sind Geschossfugen, keine Körperkanten – sie entfallen. Rücksprünge bleiben (ungleich lang).
+   */
+  private static withoutFloorJoints(segs: number[]): number[] {
+    const key = (i: number) => {
+      const a = [segs[i]!, segs[i + 1]!, segs[i + 2]!].map((v) => v.toFixed(2)).join(',');
+      const b = [segs[i + 3]!, segs[i + 4]!, segs[i + 5]!].map((v) => v.toFixed(2)).join(',');
+      return a < b ? a + '|' + b : b + '|' + a;
+    };
+    const count = new Map<string, number>();
+    for (let i = 0; i + 5 < segs.length; i += 6) count.set(key(i), (count.get(key(i)) ?? 0) + 1);
+    const out: number[] = [];
+    for (let i = 0; i + 5 < segs.length; i += 6) {
+      const flat = Math.abs(segs[i + 1]! - segs[i + 4]!) < 1e-3;
+      if (flat && (count.get(key(i)) ?? 0) > 1) continue;
+      out.push(segs[i]!, segs[i + 1]!, segs[i + 2]!, segs[i + 3]!, segs[i + 4]!, segs[i + 5]!);
+    }
+    return out;
+  }
+
   /** Mittelpunkt eines meshData im Grundriss (Mittel der Eckpunkte) */
   private static meshCentroid(md: MeshData): { x: number; y: number } {
     const p = md.mesh?.positions ?? [];
@@ -2890,6 +2916,9 @@ export class SceneView {
       // Stufe 5: Auswahl nur am Umriss (Kantenstil „edge“); Detail-, Abschnitts- und Wohnungslinien bleiben ruhig
       if (facade && SceneView.coveredByFacade(o)) {
         // Wandschicht sichtbar: sie zeichnet alle Kanten selbst (auch den Auswahlumriss, styleFacadeOutline)
+        o.visible = false;
+      } else if (!sceneTheme.planDetailLines && style !== 'edge' && !o.userData.pitchedRoof) {
+        // Konzeptmodell: Baukörper wie aus Schaum geschnitten, ohne Geschoss- und Wohnungslinien
         o.visible = false;
       } else if ((sel || hov) && style === 'edge') {
         m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
@@ -3177,7 +3206,7 @@ export class SceneView {
       }
       // detail lines (lineDatas → line styles)
       const byStyle: Record<LineStyleKey, { normal: number[]; shared: number[] }> = {
-        edge: { normal: edgeSegs, shared: [] },
+        edge: { normal: sceneTheme.planDetailLines ? edgeSegs : SceneView.withoutFloorJoints(edgeSegs), shared: [] },
         detailEdge: { normal: [], shared: [] },
         blockDivision: { normal: [], shared: [] },
         unitDivision: { normal: [], shared: [] }
@@ -3311,7 +3340,7 @@ export class SceneView {
           }
         } else add(extrude(poly, buildingHeight(b) || 3, 0), d.type === 'volume' ? d.functionId : undefined);
       }
-      if (edgeSegs.length) grp.add(this.lineSegments(edgeSegs, 'edge'));
+      if (edgeSegs.length) grp.add(this.lineSegments(sceneTheme.planDetailLines ? edgeSegs : SceneView.withoutFloorJoints(edgeSegs), 'edge'));
     }
     // roofs (visualisation only; count for the Abstandsflächen)
     // Geneigte Dächer zeichnet die Wandschicht nicht: First, Grate und Ortgänge bleiben auch bei sichtbarer Wandschicht (Nutzer
@@ -4006,7 +4035,8 @@ export class SceneView {
       }
       const hide = this.hasVisibleFacade(grp);
       grp.traverse((o) => {
-        if (o.userData.category === 'building-line' && !o.userData.shaftWallLine && SceneView.coveredByFacade(o)) o.visible = !o.userData.shared && !hide;
+        if (o.userData.category === 'building-line' && !o.userData.shaftWallLine && SceneView.coveredByFacade(o))
+          o.visible = !o.userData.shared && !hide && (sceneTheme.planDetailLines || o.userData.lineStyle === 'edge' || !!o.userData.pitchedRoof);
       });
     }
     this.dirty = true;

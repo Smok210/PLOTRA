@@ -38,6 +38,10 @@ function occludes(o: THREE.Object3D): boolean {
   if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) return false;
   const mesh = o as THREE.Mesh;
   if (!mesh.isMesh) return true; // Gruppen: Kinder entscheiden
+  // Farbmodi (Nutzer 26.11.): die Wohnungs- und Geschossblöcke liegen aufeinander – ihre Fugen erschienen in der Verschattung als
+  // Geschosslinien. Statt ihrer zählt das geschlossene Volumen des Baukörpers (unsichtbarer Schattenwerfer, category 'building').
+  if (o.userData.category === 'building-unit') return false;
+  if (o.userData.category === 'building') return true;
   const ms = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Mat[];
   // dicke Linien (LineSegments2 sind Meshes mit Linienmaterial), Schattenebenen, durchsichtige Flächen
   return !ms.some((m) => !m || m.isLineMaterial || m.isShadowMaterial || (m.transparent && m.opacity < 0.98) || m.colorWrite === false || !m.depthWrite);
