@@ -225,6 +225,8 @@ const zweiterRettungsweg: CheckFn = (ri, P) => {
  * Sonderbauten – the difference comes from state.ladderRescueConcernsClause (supplement of law.escape.routes).
  */
 const anleitern: CheckFn = (ri, P) => {
+  // Dok. 81 §19: im Hochhaus sind beide Rettungswege baulich (Hochhausrichtlinie Nr. 4.1.1) – kein Anleitern über Rettungsfenster
+  if (hhFloor(ri)) return [pass('Hochhaus: beide Rettungswege sind baulich (siehe HH-2RW-BAULICH); ein zweiter Rettungsweg über Rettungsfenster und Hubrettungsfahrzeug ist nicht vorgesehen.')];
   const routes = P.get('law.escape.routes');
   const ladderM = typeof routes.ladderRescueAboveSillHeight === 'number' ? routes.ladderRescueAboveSillHeight : 8;
   const ladder = mm(ladderM);
@@ -393,7 +395,14 @@ const treppenraumLicht: CheckFn = (ri, P) => {
  * (SN Nr. 35.3.2.2.1 VwVSächsBO, supplement interiorStairwellGK4; BY null ⇒ not checked) – in GK 4 access only via a
  * Vorraum or a notwendiger Flur ≤ 15 m with a T30-RS door.
  */
+/** Dok. 81 §19: Regelgeschoss eines Hochhauses mit Hochhauskernen – Treppenräume und Rettungswege regelt die Hochhausrichtlinie */
+const hhFloor = (ri: RuleInput): boolean => !!ri.precheck.hochhaus?.built && ri.floor.cores.some((c) => !!c.hochhaus);
+
 const treppenraumInnen: CheckFn = (ri, P) => {
+  // Dok. 81 §19: im Hochhaus regelt die Hochhausrichtlinie Lage, Vorraum und Zugang der Treppenräume (HH-TR-FENSTER, HH-TR-30)
+  if (hhFloor(ri)) {
+    return sortedCores(ri).map((c) => pass(`Treppenraum ${c.id}: Hochhaus – Lage, Vorraum bzw. offener Gang und Zugang regelt die Hochhausrichtlinie (siehe HH-TR-FENSTER, HH-TR-30); die Regel der Bauordnung für innenliegende Treppenräume gilt hier nicht.`, { elementIds: [c.id], idSuffix: c.id }));
+  }
   const l = P.get('law.stairwell.lighting');
   const gk = gkOf(ri, P);
   const gkN = gkNumber(gk);
