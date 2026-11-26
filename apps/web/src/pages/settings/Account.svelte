@@ -11,6 +11,8 @@
   import { notify, persisted } from '../../lib/stores/ui';
   import type { AgentMode } from '../../lib/types';
   import { formatDate } from '../../lib/util/math';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import { theme, type ThemeChoice } from '../../lib/stores/theme.svelte';
 
   type Lang = 'EN' | 'DE' | 'SV' | 'LV';
   let language = $state<Lang>($userSettings.language ?? 'EN');
@@ -139,6 +141,21 @@
       />
       <p class="help">{t('Whether the assistant may change the project: only read, ask before each change, or make changes right away.')}</p>
     </div>
+  </Card>
+  <!-- Farbmodus (Farbkonzept B): hell, dunkel oder wie das System; wirkt sofort und bleibt in diesem Browser gespeichert -->
+  <Card title={t('Appearance')}>
+    <SegmentedControl
+      label={t('Appearance')}
+      size="medium"
+      value={theme.choice}
+      onchange={(v: ThemeChoice) => theme.set(v)}
+      options={[
+        { value: 'light', label: t('Light mode') },
+        { value: 'dark', label: t('Dark mode') },
+        { value: 'system', label: t('Match system') }
+      ]}
+    />
+    <p class="help mode-help">{t('Light, dark or as set in your operating system. Plan sheets, reports and printouts always stay light.')}</p>
   </Card>
   <Card title={t('Work mode')}>
     <ModeCards bind:value={workMode} onchange={chooseMode} compact />

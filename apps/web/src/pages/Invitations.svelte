@@ -118,7 +118,7 @@
     width: 96px;
     height: 64px;
     border: 1px solid var(--linie);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
     background: var(--flaeche);
     overflow: hidden;
   }

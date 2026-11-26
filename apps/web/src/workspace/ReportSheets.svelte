@@ -15,9 +15,11 @@
   import SegmentBar from '../components/charts/SegmentBar.svelte';
   import RankBars from '../components/charts/RankBars.svelte';
   import FloorPlanFigure from './FloorPlanFigure.svelte';
+  import DetailedPlanFigure from './DetailedPlanFigure.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../lib/workspace/report';
   import { PLAN_COLORS, SETBACK_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
+  import { coverPlanSVG } from '../lib/workspace/coverPlan';
   import { setbackHeadline, setbackPlanAreas, setbackSummary } from '../lib/workspace/setbackSheet';
   import { extractFloor, hasPlanDivision, unitFloors } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
@@ -45,8 +47,8 @@
   import { buildViewSheet, renderPlan, sheetSources, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketAreaText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
-  import { annexSources, checklistCounts, keyStatements, licenceCredits, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
+  import { annexSources, checklistCounts, keyStatements, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
   import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
   import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
   import { openSpaceArea } from '@plotra/engine/siteFigures';
@@ -124,6 +126,61 @@
   /** frame of the site plan on sheet 1 (px): 800 × 716 */
   const planSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 800 / 716, title: t('Site plan') }));
   const planLayers = $derived(new Set(model.shapes.map((s) => s.layer)));
+
+  // ---- Deckblatt (Nutzer 26.11.2026: „Blaupause“ in PLOTRA-Petrol) ---------------------------------------------------
+  // Lageplan in weißen Linien auf Petrol, links Kicker, Titel, Untertitel, Ort und Datum, oben das Logo des Auftraggebers,
+  // unten das des Verfassers. Alle Texte direkt auf dem Blatt bearbeitbar; Änderungen und Logos je Projekt auf diesem Gerät.
+  type CoverField = 'kicker' | 'title' | 'subtitle' | 'place' | 'date' | 'client' | 'author';
+  type CoverData = Partial<Record<CoverField, string>> & { clientLogo?: string; authorLogo?: string };
+  const coverKey = (id: string) => `reportCover:${id}`;
+  let cover = $state<CoverData>({});
+  $effect(() => {
+    const id = ws.projectId;
+    cover = id ? storage.get<CoverData>(coverKey(id), {}) : {};
+  });
+  function setCover(patch: CoverData) {
+    cover = { ...cover, ...patch };
+    if (ws.projectId) storage.set(coverKey(ws.projectId), cover);
+  }
+  const coverDefaults = $derived<Record<CoverField, string>>({
+    kicker: t('Feasibility study'),
+    title: ws.project?.name ?? '',
+    subtitle: variantName(ws.evaluation?.name),
+    place: [ws.project?.city, ws.project?.district].filter(Boolean).join(' · '),
+    date: new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
+    client: '',
+    author: ''
+  });
+  const coverText = (f: CoverField) => cover[f] ?? coverDefaults[f];
+  function editCover(f: CoverField, e: Event) {
+    const v = ((e.currentTarget as HTMLElement).textContent ?? '').replace(/\s+/g, ' ').trim();
+    setCover({ [f]: v === coverDefaults[f] ? undefined : v });
+  }
+  /** Logo einlesen: auf höchstens 900 px verkleinert, fast weiße Flächen durchsichtig (das Blatt zeigt Logos weiß) */
+  function loadLogo(which: 'clientLogo' | 'authorLogo', e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d');
+      if (!g) return;
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 235 && d.data[i + 1] > 235 && d.data[i + 2] > 235) d.data[i + 3] = 0;
+      g.putImageData(d, 0, 0);
+      URL.revokeObjectURL(url);
+      setCover({ [which]: c.toDataURL('image/png') });
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }
   // Abstandsflächen (Vorlage Entwurf): Prüfung der App (ws.setbacks, mit Nachbargebäuden), Lageplan mit den Flächen
   const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
   const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
@@ -154,6 +211,19 @@
     return fpBuilding.id === plan.buildingId && fl.includes(plan.floor) ? plan.floor : (fl.find((f) => f >= 1) ?? fl[0]);
   });
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
+  /** generierter Grundriss (Möbel, Wände, Räume) des Gebäudes, mit gespeicherten Bearbeitungen – sonst die Wohnungsteilung */
+  const fpDetailed = $derived(fpBuilding && fp?.units.length ? effectivePlans(fpBuilding).map((x) => ({ blockIndex: x.blockIndex, variant: x.variant })) : []);
+  const coverSvg = $derived(
+    coverPlanSVG(model, {
+      w: 1400,
+      h: 990,
+      ground: PAL.petrol100,
+      ink: PAL.white,
+      base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
+      referencePoint: ws.referencePoint,
+      context: contextBuildings
+    })
+  );
   const fpTypes = $derived.by(() => {
     const m = new Map<string, { n: number; nia: number }>();
     for (const u of fp?.units ?? []) {
@@ -247,7 +317,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -380,18 +450,6 @@
     }, 0);
     return () => clearTimeout(timer);
   });
-  // Fußzeilen: Pflichtangaben der Lizenzen der Daten, die das Blatt zeigt (vollständige Liste im Anhang)
-  const mkSources = (pick: (id: string) => boolean) => (suitData?.market?.sources ?? []).filter((s) => pick(s.id));
-  const suitCredits1 = $derived(licenceCredits(suitCrits.map((c) => c.source)));
-  const suitCredits2 = $derived(licenceCredits(suitTop.flatMap((x) => x.crits.map((c) => c.source)), [], { osm: !!suitReach }));
-  const suitCredits3 = $derived(
-    licenceCredits(
-      // Risikoliste und der Satz zum Planungsrecht (Grundlage, Geschossfläche)
-      suit ? suit.subAreas.flatMap((a) => a.criteria.filter((c) => a.id === 'risks' || c.id === 'planning_basis' || c.id === 'floor_area').map((c) => c.source)) : [],
-      mkSources((id) => (/zensus/i.test(id) && !!(suitRent || suitVacancy)) || (id === 'inkar' && !!suitOffer) || (/vg250/i.test(id) && !!suitRent?.bars.some((b) => b.level === 'area' && b.label !== t('Surroundings (10 km)'))))
-    )
-  );
-  const suitCreditsAnnex = $derived(licenceCredits(suitCrits.map((c) => c.source), suitData?.market?.sources ?? [], { osm: !!suitReach }));
   const suitMapSources = $derived(suitReach && siteMap.map ? sheetSources(siteMap.map, 'reach', []) : []);
   // Anhang
   /** Kriterientabelle in zwei Spalten: Lage + Umwelt | Risiken + Planungsrecht */
@@ -432,18 +490,8 @@
       'suit-annex-sources': t('Sources and licences')
     }[k];
   }
-  function suitCreditsOf(k: SuitKey): string[] {
-    if (k === 'suitability') return suitCredits1;
-    if (k === 'suit-location') return suitCredits2;
-    if (k === 'suit-risks') return suitCredits3;
-    return suitCreditsAnnex;
-  }
   // Dichte und Freiraum (Vorlage Städtebau, Dok. 61 §5.4): Kennwerte wie die Projektübersicht, Umfeld aus der Eignung (alle Profile)
   const densNoise = $derived(suitabilityValue(suitData?.profiles, 'noise_lden'));
-  // Pflichtangaben für das Blatt: Grünanteil und ÖPNV-Takt kommen aus OSM bzw. Fahrplandaten (ODbL, CC BY 4.0)
-  const densCredits = $derived(
-    licenceCredits(['green_share', 'transit_frequency', 'noise_lden'].map((id) => suitabilityValue(suitData?.profiles, id)?.source))
-  );
   const dens = $derived(
     densityFigures({
       siteArea: A.siteArea,
@@ -481,6 +529,7 @@
     return [...m].map(([v, ids]) => ({ v, label: `${ids.join(' · ')} ${formatNumber(v, 1)}` }));
   }
   const SHEETS = $derived<SheetDef[]>([
+    { key: 'cover', icon: 'file', title: t('Cover page'), available: true },
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
     ...mapSheets,
@@ -645,6 +694,8 @@
       return !suitCanEdit && local !== undefined ? local : suitability.inReport;
     }
     if (k === 'highrise' && typeof saved?.highrise !== 'boolean') return true;
+    // Deckblatt: in jedem Bericht vorne, bis es abgewählt wird
+    if (k === 'cover' && typeof saved?.cover !== 'boolean') return true;
     return chosenWithTemplate(saved, k, tpl);
   };
   function toggleSheet(k: SheetKey) {
@@ -667,7 +718,10 @@
     saveSelection({ ...saved, [k]: !on });
   }
   /** Blätter in der Reihenfolge der Vorlage, übrige dahinter */
-  const ordered = $derived(orderSheets(SHEETS, tpl));
+  const ordered = $derived.by(() => {
+    const o = orderSheets(SHEETS, tpl);
+    return [...o.filter((d) => d.key === 'cover'), ...o.filter((d) => d.key !== 'cover')];
+  });
   const pages = $derived(ordered.filter((s) => s.available && isChosen(s.key)));
   const pageNo = (k: SheetKey) => pages.findIndex((p) => p.key === k) + 1;
   const format = persisted<'a3' | 'a4'>('reportFormat', 'a3');
@@ -675,10 +729,18 @@
   // ---- Bild der Szene: einmal beim Öffnen, in Blattproportion ------------------
   let shot = $state('');
   function capture() {
+    // Visualisierung ohne Schnitt (Nutzer 26.11.2026): ein offener Schnitt im 3D (Schnittregler) wird nur für die Aufnahme
+    // geschlossen und danach wieder gesetzt
+    const view = ws.view as (typeof ws.view & { setSectionCut?: (h: number | null) => void }) | null;
+    const st = ws as typeof ws & { sectionOpen?: boolean; sectionHeight?: number };
+    const cut = st.sectionOpen && typeof view?.setSectionCut === 'function' ? (st.sectionHeight ?? null) : null;
     try {
-      shot = ws.view?.capturePNG(2560, 1360) ?? '';
+      if (cut !== null) view!.setSectionCut!(null);
+      shot = view?.capturePNG(2560, 1360) ?? '';
     } catch {
       shot = '';
+    } finally {
+      if (cut !== null) view!.setSectionCut!(cut);
     }
   }
   $effect(() => {
@@ -710,9 +772,16 @@
     const k = PAPER[$format] / PAGE_W;
     const root = document.createElement('div');
     root.id = 'hk-print-root';
+    root.dataset.theme = 'light'; // Druck immer hell, auch im dunklen Modus
     for (const p of pagesEl.querySelectorAll<HTMLElement>('.page')) {
       const c = p.cloneNode(true) as HTMLElement;
       c.style.zoom = String(k);
+      // Deckblatt: Bedienelemente weg, leere Felder weg, nichts mehr bearbeitbar
+      c.querySelectorAll('.no-print').forEach((e) => e.remove());
+      c.querySelectorAll('[contenteditable]').forEach((e) => {
+        e.removeAttribute('contenteditable');
+        if (!e.textContent?.trim()) e.remove();
+      });
       root.appendChild(c);
     }
     const style = document.createElement('style');
@@ -791,7 +860,7 @@
   <footer class="p-foot">
     <span class="p-brand">PLOTRA</span>
     <span class="p-tpl">{tpl.name()}</span>
-    <span class="p-note">{report.approximate ? t('Figures partly estimated from the massing; not a substitute for a survey.') : t('Figures calculated from the scenario geometry.')}{#if key === 'density' && densCredits.length} · {t('Data')}: {densCredits.join(' · ')}{/if}</span>
+    <span class="p-note"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
@@ -858,13 +927,10 @@
   </div>
 {/snippet}
 {#snippet suitFoot(key: SuitKey)}
-  {@const credits = suitCreditsOf(key)}
   <footer class="p-foot s-foot">
     <span class="p-brand">PLOTRA</span>
     <span class="p-tpl">{tpl.name()}</span>
-    <span class="p-note s-credits">
-      {#if credits.length}{t('Data')}: {credits.join(' · ')}{/if}{#if suitability.annex && !key.startsWith('suit-annex')}{credits.length ? ' · ' : ''}{t('all sources in the annex')}{/if}
-    </span>
+    <span class="p-note s-credits"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
@@ -923,14 +989,46 @@
       <div class="pages" bind:this={pagesEl} style:--k={scale}>
         {#each pages as pg (pg.key)}
           <div class="page-slot">
-            {#if pg.map && isMapKey(pg.key)}
+            {#if pg.key === 'cover'}
+              <article class="page cover" data-theme="light" aria-label={pg.title}>
+                <svg class="cv-plan" viewBox="0 0 {PAGE_W} 990" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <rect width={PAGE_W} height="990" fill={PAL.petrol100} />
+                  {@html coverSvg}
+                </svg>
+                {#snippet logo(which: 'clientLogo' | 'authorLogo', field: 'client' | 'author', ph: string)}
+                  <div class="cv-logo cv-{field}">
+                    {#if cover[which]}
+                      <img src={cover[which]} alt={coverText(field) || ph} />
+                    {:else}
+                      <div class="cv-edit cv-{field}-t" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={ph} data-ph={ph} onblur={(e) => editCover(field, e)}>{coverText(field)}</div>
+                    {/if}
+                    <span class="cv-tools no-print">
+                      <label class="cv-btn"><Icon name="upload" size={14} /><span>{t('Logo')}</span><input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" onchange={(e) => loadLogo(which, e)} /></label>
+                      {#if cover[which]}<button type="button" class="cv-btn" onclick={() => setCover({ [which]: undefined })} aria-label={t('Remove logo')}><Icon name="trash" size={14} /></button>{/if}
+                    </span>
+                  </div>
+                {/snippet}
+                {@render logo('clientLogo', 'client', t('Client'))}
+                <div class="cv-text">
+                  <div class="cv-edit cv-kicker" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Kicker')} data-ph={t('Kicker')} onblur={(e) => editCover('kicker', e)}>{coverText('kicker')}</div>
+                  <div class="cv-edit cv-title" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Title')} data-ph={t('Title')} onblur={(e) => editCover('title', e)}>{coverText('title')}</div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Subtitle')} data-ph={t('Subtitle')} onblur={(e) => editCover('subtitle', e)}>{coverText('subtitle')}</div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Place')} data-ph={t('Place')} onblur={(e) => editCover('place', e)}>{coverText('place')}</div>
+                  <div class="cv-edit cv-date" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Date')} data-ph={t('Date')} onblur={(e) => editCover('date', e)}>{coverText('date')}</div>
+                </div>
+                {@render logo('authorLogo', 'author', t('Author'))}
+                <span class="cv-brand">PLOTRA</span>
+                <p class="cv-hint no-print">{t('Click a text to edit it.')}</p>
+              </article>
+            {:else if pg.map && isMapKey(pg.key)}
               <!-- Planblatt des Standort-Tools: dasselbe SVG wie „SVG herunterladen“, mit Seitenzahl -->
               {@const sheetSvg = mapSheetSvg(pg.map, pg.key)}
-              <article class="page sheet-page" aria-label={pg.title} data-testid="report-site-map">
+              <article class="page sheet-page" data-theme="light" aria-label={pg.title} data-testid="report-site-map">
                 {#if sheetSvg}{@html sheetSvg}{:else}<p class="hint sheet-wait">{t('Drawing the plan…')}</p>{/if}
               </article>
             {:else}
-            <article class="page" aria-label={pg.title}>
+            <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
+            <article class="page" data-theme="light" aria-label={pg.title}>
               {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
@@ -981,7 +1079,7 @@
                       <section class="blk terrain">
                         <h3>{t('Terrain')}</h3>
                         <div class="terrain-row">
-                          <Glyph kind="slope" value={terrain.meanSlope} size={44} strokeWidth={1.3} />
+                          <Glyph kind="slope" value={terrain.meanSlope} size={44} />
                           <dl>
                             <div><dt>{t('Elevation')}</dt><dd>{formatNumber(terrain.min, 1)} – {formatNumber(terrain.max, 1)} <small>m</small></dd></div>
                             <div><dt>{t('Height difference')}</dt><dd>{formatNumber(terrain.max - terrain.min, 1)} <small>m</small></dd></div>
@@ -1088,7 +1186,11 @@
               {:else if pg.key === 'plans' && fpBuilding && fp}
                 <div class="p-body plans">
                   <div class="fp-frame">
-                    <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {#if fpDetailed.length}
+                      <DetailedPlanFigure building={fpBuilding} items={fpDetailed} ring={fp.outline[0]} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {:else}
+                      <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
+                    {/if}
                   </div>
                   <div class="side">
                     <div class="hero">
@@ -1116,7 +1218,6 @@
                         </tfoot>
                       </table>
                     </section>
-                    <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
                   </div>
                 </div>
               {:else if pg.key === 'location' && site}
@@ -1204,7 +1305,6 @@
                         </ul>
                       </section>
                     {/if}
-                    <p class="hint small">{t('Indicative values from public data – they replace neither an expert opinion nor information from the planning authority.')} {site.sources.map((s) => s.attribution).join(' · ')}</p>
                   </div>
                   </div>
                 </div>
@@ -1294,7 +1394,6 @@
                         </ul>
                       </div>
                     {/each}
-                    <p class="hint small">{t('The three criteria with the highest weight in the profile; all criteria in the annex.')}</p>
                   </section>
                 </div>
               {:else if pg.key === 'suit-risks' && suit && suitData}
@@ -1320,7 +1419,6 @@
                     <div class="s3-block">
                       <h3>{subAreaLabel('planning')}</h3>
                       <p class="s3-sentence">{suitPlanning || t('No planning law information yet.')}</p>
-                      <p class="hint small">{t('hint from the site analysis, not an official statement')}</p>
                     </div>
                     <div class="s3-block" data-testid="report-suitability-market">
                       <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
@@ -1394,7 +1492,6 @@
                         {/each}
                       </tbody>
                     </table>
-                    <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
                     {#if suitFound.length}
                       <h3 class="sa-h">{t('Exclusion reasons')}</h3>
                       <ul class="sa-list">
@@ -1444,8 +1541,6 @@
                         </tbody>
                       </table>
                     {/if}
-                    {#if suitData.market}<p class="hint small">{marketAreaText(suitData.market)}</p>{/if}
-                    <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
                   </section>
                 </div>
               {:else if pg.key === 'suit-annex-sources' && suit}
@@ -1497,9 +1592,7 @@
                     <section class="blk">
                       <h3>{t('Rule')}</h3>
                       <p class="sb-rule"><b>{formatNumber(sbSum?.factor ?? 0.4, 1)} H</b>, {t('at least')} <b>{formatNumber(sbSum?.minDepth ?? 3, 0)} m</b></p>
-                      <p class="hint small">{t('Depth of the setback area in front of each wall: share of the wall height H, at least the minimum depth (§ 6 MBO; Saxony and most states 0.4 H, min. 3 m). Areas must lie on the plot (half the public road may be used) and must not overlap; walls at more than 75° to each other are exempt.')} {t('An area reaching past the street middle is shown as a note only: in built-up streets this is usually settled by the building line or a deviation.')}</p>
                     </section>
-                    <p class="hint small">{t('Check of the massing for orientation – not a substitute for the proof of setback areas in the building application.')}</p>
                   </div>
                 </div>
               {:else if pg.key === 'density'}
@@ -1532,9 +1625,6 @@
                       {:else if densFit}{t('Within the guide values for {area} (§ 17 BauNVO).', { area: densFit })}
                       {:else}{t('Above the guide values for core areas (MK, § 17 BauNVO).')}{/if}
                     </p>
-                    <p class="hint small dn-ref">
-                      {t('Guide values only, not a test of permissibility: upper limits for GRZ/GFZ by § 17 BauNVO (2021) for general residential (WA), mixed (MI), urban (MU) and core areas (MK); units per hectare of net building land: typical ranges in urban design. Residents estimated from the apartment types.')}
-                    </p>
                   </section>
                 </div>
               {:else if pg.key === 'bplan'}
@@ -1566,12 +1656,6 @@
                         {/each}
                       </tbody>
                     </table>
-                    {#if envRows.length > ENV_ROWS_MAX}
-                      <p class="hint small">{t('{n} more facades – see the panel “Environment” in the app.', { n: envRows.length - ENV_ROWS_MAX })}</p>
-                    {/if}
-                    {#if !envData}
-                      <p class="hint small">{t('Environmental data not loaded – only your own corrections and the standard assumptions are shown.')}</p>
-                    {/if}
                   </section>
                   <div class="side">
                     <section class="blk">
@@ -1593,7 +1677,6 @@
                         </ul>
                       </section>
                     {/if}
-                    <p class="hint small">{t('Derived values for orientation only – they do not replace a noise, daylight or flood expert report.')}</p>
                   </div>
                 </div>
               {/if}
@@ -1779,6 +1862,148 @@
     line-height: 1.4;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
     overflow: hidden;
+  }
+  /* ---------- Deckblatt ---------- */
+  .page.cover {
+    position: relative;
+    padding: 0;
+    color: var(--white);
+    background: var(--petrol-100);
+  }
+  .cv-plan {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .cv-text {
+    position: absolute;
+    left: 72px;
+    top: 330px;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .cv-edit {
+    outline: none;
+    border-radius: 4px;
+    min-width: 40px;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    transition: box-shadow 160ms var(--kurve);
+  }
+  .cv-edit:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 45%, transparent);
+  }
+  .cv-edit:focus {
+    box-shadow: 0 0 0 1.5px var(--white);
+  }
+  .cv-edit:empty::before {
+    content: attr(data-ph);
+    opacity: 0.5;
+  }
+  .cv-kicker,
+  .cv-title {
+    font-size: 46px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .cv-title {
+    margin-bottom: 18px;
+  }
+  .cv-sub {
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  .cv-date {
+    margin-top: 10px;
+    font: 400 20px/1.3 var(--font-family-mono);
+    text-transform: none;
+  }
+  .cv-logo {
+    position: absolute;
+    left: 72px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .cv-client {
+    top: 64px;
+  }
+  .cv-author {
+    bottom: 60px;
+  }
+  .cv-logo img {
+    display: block;
+    max-width: 320px;
+    max-height: 130px;
+    object-fit: contain;
+    object-position: left bottom;
+    filter: brightness(0) invert(1);
+  }
+  .cv-client-t {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    max-width: 360px;
+  }
+  .cv-author-t {
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    max-width: 520px;
+  }
+  .cv-tools {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 160ms var(--kurve);
+  }
+  .cv-logo:hover .cv-tools,
+  .cv-logo:focus-within .cv-tools {
+    opacity: 1;
+  }
+  .cv-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: var(--r-kasten);
+    border: 1px solid color-mix(in srgb, var(--white) 60%, transparent);
+    background: color-mix(in srgb, var(--petrol-100) 70%, transparent);
+    color: var(--white);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .cv-btn input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .cv-brand {
+    position: absolute;
+    right: 48px;
+    bottom: 34px;
+    font: 500 13px var(--font-family-mono);
+    letter-spacing: 0.08em;
+    opacity: 0.7;
+  }
+  .cv-hint {
+    position: absolute;
+    right: 48px;
+    top: 30px;
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.75;
   }
   .p-head {
     display: flex;
@@ -2070,7 +2295,7 @@
   .k-bar {
     width: 18px;
     height: 8px;
-    border-radius: 0 3px 3px 0;
+    border-radius: var(--r-balken);
     background: var(--ui-text-3);
   }
   .k-mark {
@@ -2224,7 +2449,7 @@
     display: inline-block;
     padding: 2px 10px;
     border: 1px solid var(--grey-300);
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     font-size: 13px;
     font-weight: 500;
     color: var(--tinte-2);
@@ -2233,7 +2458,7 @@
   }
   .s-bar {
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--segment);
     overflow: hidden;
   }
@@ -2241,7 +2466,7 @@
     display: block;
     height: 100%;
     background: var(--tinte);
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .num {
     font-family: var(--font-family-mono);
@@ -2267,7 +2492,7 @@
     flex-direction: column;
     gap: 6px;
     padding-left: 18px;
-    border-left: 3px solid var(--grey-300);
+    border-left: 2px solid var(--grey-300);
   }
   .dn-v {
     font: 500 56px/1 var(--font-family-mono);
@@ -2328,7 +2553,7 @@
   .dn-track {
     position: relative;
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--segment);
   }
   .dn-band {
@@ -2360,7 +2585,7 @@
     box-shadow: 0 0 0 1px var(--tinte);
   }
   .dn-mark.over {
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .dn-labels {
     position: relative;
@@ -2387,7 +2612,7 @@
   .dn-legend i {
     width: 12px;
     height: 8px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: var(--grey-300);
   }
   .dn-legend small {
@@ -2506,7 +2731,7 @@
   .s1-area .s-bar {
     grid-column: 1 / -1;
     height: 12px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .s1-area.prov .s1-an,
   .s1-area.prov .s1-as {
@@ -2535,7 +2760,7 @@
     flex-direction: column;
     gap: 4px;
     padding-left: 20px;
-    border-left: 3px solid var(--grey-300);
+    border-left: 2px solid var(--grey-300);
   }
   .s1-key.plus {
     border-left-color: var(--green-500);
@@ -2570,7 +2795,7 @@
   .s1-excl {
     padding: 20px 24px;
     border: 1px solid var(--grey-300);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
   }
   .s1-excl.has {
     border-color: var(--ui-danger);
@@ -2618,7 +2843,7 @@
     align-items: center;
     justify-content: center;
     border: 1px solid var(--linie);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
     overflow: hidden;
     background: var(--grey-50);
   }
@@ -2649,7 +2874,7 @@
   }
   .s2-legend .sym.plot {
     background: var(--c);
-    border-radius: 2px;
+    border-radius: var(--r-balken);
   }
   .s2-legend .sym.iso {
     height: 0;
@@ -2857,10 +3082,10 @@
   }
   .s3-bars .s-bar {
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .s3-bars .s-bar i {
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     background: var(--grey-400);
   }
   .s3-bars li.plot .s-bar i,
@@ -3006,7 +3231,7 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     flex-shrink: 0;
   }
   .tbl .eo {
@@ -3137,7 +3362,7 @@
   .sw {
     width: 12px;
     height: 12px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
     flex-shrink: 0;
   }
   .ty {

@@ -109,7 +109,7 @@
     transform: scale(0.98);
   }
   .btn.selected {
-    border-color: var(--ink);
+    border-color: var(--zustand);
   }
   .btn:focus-visible {
     outline: 2px solid var(--fokus);
@@ -132,7 +132,7 @@
   /* Stufe 4: kein Sunrise auf Knöpfen – auch destruktive Aktionen sind Graphite */
   .danger {
     --btn-bg: var(--graphite-100);
-    --btn-fg: var(--white);
+    --btn-fg: var(--on-primary);
     --btn-border: transparent;
     --btn-bg-hover: var(--graphite-75);
     --btn-border-hover: transparent;
@@ -168,7 +168,7 @@
     width: 1em;
     height: 1em;
     border-radius: 50%;
-    border: 2px solid currentColor;
+    border: 1.5px solid currentColor;
     border-right-color: transparent;
     animation: spin 0.75s linear infinite;
   }

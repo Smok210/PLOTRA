@@ -90,6 +90,17 @@ describe('Bewegungsfläche je Typ: frei gültig, verkürzt Fehler mit fehlendem 
     expect(of(checkClearances(ok), 't')).toEqual([]);
   });
 
+  it('Küchenzeile gegenüber Esstisch: Stühle stehen in der Fläche des Tischs, gemessen wird bis zur Tischkante (Nutzerfestlegung 26.11.2026)', () => {
+    // Küchenzeile an der Südwand (Front 0,60), Stuhl 1,45 m davor, Tischkante 1,75 m davor
+    const k = at('k', 'kuechenzeile', 2, 0.6, 2.5, 0);
+    const chair = at('c1', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.45, { group: 't' });
+    const table = at('t', 'esstisch', 1, 0.8, 2.5, 0.6 + 1.75);
+    expect(of(checkClearances(room([k, chair, table])), 'k')).toEqual([]);
+    // ein freistehender Stuhl (ohne Tisch) verkürzt die Fläche weiterhin
+    const loose = at('c2', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.45);
+    expect(of(checkClearances(room([k, loose])), 'k').map((f) => f.code)).toEqual(['MOEBEL-BEWEGUNG-EMPF']);
+  });
+
   it('Katalog-Essplatz (Tisch samt Stühlen, Tiefe 1,80): Flächen auf beiden Längsseiten', () => {
     const p = room([at('t', 'esstisch', 1, 1.8, 2.5, 0.5)]);
     const z = clearanceZones(p, 't');
@@ -210,6 +221,15 @@ describe('Türen', () => {
     expect(bath.map((f) => f.severity)).toEqual(['error']);
     const bed = checkClearances(small('SCHLAFEN')).filter((f) => f.code === 'MOEBEL-TUERSCHWENK');
     expect(bed.map((f) => f.severity)).toEqual(['hint']);
+  });
+  it('vor dem Waschtisch darf die Badtür aufschlagen (Nutzerfestlegung 26.11.2026)', () => {
+    const p = room([facingSouth('wt', 'waschtisch', 0.6, 0.5, 1, 4 - T / 2)], 'BAD', [door()]);
+    p.walls = p.walls.map((w) => (w.id === 'w3' ? { ...w, a: [0, 1.7], b: [5, 1.7] } : w));
+    p.furniture = [facingSouth('wt', 'waschtisch', 0.6, 0.5, 1.1, 1.7 - T / 2)];
+    expect(checkClearances(p).filter((f) => f.code === 'MOEBEL-TUERSCHWENK')).toEqual([]);
+    // gleiche Lage mit WC: weiterhin Fehler
+    const q = { ...p, furniture: [facingSouth('wc', 'wc', 0.4, 0.6, 1.1, 1.7 - T / 2)] };
+    expect(checkClearances(q).filter((f) => f.code === 'MOEBEL-TUERSCHWENK').map((f) => f.severity)).toEqual(['error']);
   });
 });
 

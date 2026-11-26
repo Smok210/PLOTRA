@@ -215,7 +215,7 @@
   .side.on {
     background: var(--v-50);
     border-color: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
     color: var(--tinte);
   }
   .side:disabled {

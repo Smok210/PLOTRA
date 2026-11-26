@@ -314,49 +314,49 @@
 </div>
 
 <style>
-  .vimg { display: block; aspect-ratio: 150 / 96; background: var(--fog-10); border-radius: 3px; overflow: hidden; }
+  .vimg { display: block; aspect-ratio: 150 / 96; background: var(--fog-10); border-radius: var(--r-kasten); overflow: hidden; }
   .card { position: relative; }
-  .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 7px; border-radius: 2px; background: var(--green-100, var(--frost-50)); color: var(--green-900, var(--graphite-100)); font-size: 10px; font-weight: 600; }
-  .info { margin: 0; padding: 7px 9px; border-radius: 3px; background: var(--grey-100, var(--fog-10)); font-size: 12px; color: var(--grey-600, var(--graphite-100)); }
+  .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 7px; border-radius: var(--r-marke); background: var(--green-100, var(--frost-50)); color: var(--green-900, var(--graphite-100)); font-size: 10px; font-weight: 600; }
+  .info { margin: 0; padding: 7px 9px; border-radius: var(--r-kasten); background: var(--grey-100, var(--fog-10)); font-size: 12px; color: var(--grey-600, var(--graphite-100)); }
   .vimg :global(svg) { display: block; }
-  .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: 3px; background: var(--blue-100, var(--frost-50)); font-size: 12px; }
+  .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: var(--r-kasten); background: var(--blue-100, var(--frost-50)); font-size: 12px; }
   .reset span { flex: 1; }
   .sub { margin: 2px 0 0; font-size: 12px; }
   .notes .warn { margin: 0; font-size: 12px; color: var(--ui-danger, var(--graphite-100)); }
   .tick { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .go { flex-direction: row; gap: 6px; }
-  .go button { flex: 1; padding: 7px 8px; border-radius: 3px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-  .go .ghost { border: 0.5px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; }
+  .go button { flex: 1; padding: 7px 8px; border-radius: var(--r-knopf); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .go .ghost { border: 1px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; }
   .go .primary { border: 0; background: var(--blue-300, var(--fog-100)); color: var(--green-900, var(--graphite-100)); }
   .go .primary:disabled { opacity: 0.6; cursor: default; }
   .fq { display: flex; flex-direction: column; gap: 14px; }
   section { display: flex; flex-direction: column; gap: 7px; }
   h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--grey-500, var(--graphite-75)); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 0.5px solid var(--grey-200, var(--fog-50)); border-radius: 3px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
-  .card svg { display: block; width: 100%; border-radius: 3px; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.25; text-align: left; cursor: pointer; }
+  .card svg { display: block; width: 100%; border-radius: var(--r-kasten); }
   .card span { padding: 0 2px; }
-  .card.on { border-color: var(--blue-400, var(--graphite-100)); box-shadow: 0 0 0 1.5px var(--blue-300, var(--fog-100)); }
+  .card.on { border-color: var(--zustand); background: var(--zustand-flaeche); }
   .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
   .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .swatches.small { display: flex; gap: 6px; }
-  .sw { aspect-ratio: 1.6; min-width: 0; border: 0.5px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: 3px; cursor: pointer; padding: 0; }
+  .sw { aspect-ratio: 1.6; min-width: 0; border: 1px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: var(--r-knopf-s); cursor: pointer; padding: 0; }
   .swatches.small .sw { width: 30px; height: 22px; aspect-ratio: auto; }
-  .sw.on { outline: 2px solid var(--blue-400, var(--graphite-100)); outline-offset: 1.5px; }
+  .sw.on { outline: 1px solid var(--zustand); outline-offset: 2px; }
   .name, .hint { margin: 0; font-size: 11px; color: var(--grey-500, var(--graphite-75)); }
   .apart { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; }
   .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }
   .k, .apart label > span:first-child { color: var(--grey-600, var(--graphite-100)); }
   .swsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .swsel i { flex: none; width: 16px; height: 16px; border-radius: 3px; border: 0.5px solid color-mix(in srgb, var(--graphite-100) 25%, transparent); }
-  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 3px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; }
-  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 1px; }
-  .seg { display: flex; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 3px; overflow: hidden; }
-  .seg button { flex: 1; padding: 5px 6px; border: 0; border-left: 0.5px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .swsel i { flex: none; width: 16px; height: 16px; border-radius: var(--r-balken); border: 1px solid color-mix(in srgb, var(--graphite-100) 25%, transparent); }
+  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; }
+  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  .seg { display: flex; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); overflow: hidden; }
+  .seg button { flex: 1; padding: 5px 6px; border: 0; border-left: 1px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .seg button:first-child { border-left: 0; }
   .seg button.on { background: var(--blue-100, var(--frost-50)); font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { padding: 4px 10px; border: 0.5px solid var(--grey-300, var(--fog-75)); border-radius: 2px; background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .chips button { padding: 4px 10px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
   .chips button.on { background: var(--blue-100, var(--frost-50)); border-color: var(--blue-300, var(--fog-100)); font-weight: 600; }
 </style>

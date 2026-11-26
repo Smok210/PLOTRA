@@ -143,7 +143,7 @@
             </div>
           {:else}
             <div class="drop-zone-content">
-              <Icon name="upload" size={28} strokeWidth={1.5} />
+              <Icon name="upload" size={28} />
               <p>{dropText[0]}<span class="browse-link">{t('browse')}</span>{dropText[1] ?? ''}</p>
               <small>{t('Supported formats: PNG, JPEG, PDF')}</small>
             </div>
@@ -181,9 +181,9 @@
             </div>
           {/if}
           <div class="file-row">
-            <div class="file-icon"><Icon name="file" size={16} strokeWidth={1.5} /></div>
+            <div class="file-icon"><Icon name="file" size={16} /></div>
             <span class="file-name">{fileName}</span>
-            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} strokeWidth={2} /></button>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
           </div>
         </div>
         {#if !choosing}
@@ -239,7 +239,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1.5px dashed var(--linie-knopf);
+    border: 1px dashed var(--linie-knopf);
     border-radius: var(--r-panel);
     background-color: var(--flaeche-plan);
     cursor: pointer;
@@ -254,7 +254,7 @@
     outline-offset: 2px;
   }
   .drop-zone.dragging {
-    border-color: var(--v-500);
+    border-color: var(--zustand);
     border-style: solid;
     background-color: var(--v-50);
   }
@@ -442,14 +442,14 @@
   .image-item:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
   }
   .thumbnail {
     display: block;
     width: 100%;
     aspect-ratio: 1/1.3;
     border: 1px solid var(--linie);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
     background-color: var(--white);
     overflow: hidden;
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
@@ -468,8 +468,8 @@
     border-color: var(--linie-knopf);
   }
   .image-item.selected .thumbnail {
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 1px var(--v-500);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .image-item.selected .page-number {
     color: var(--v-500);

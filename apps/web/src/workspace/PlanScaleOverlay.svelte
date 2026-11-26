@@ -335,7 +335,7 @@
     width: 4.5rem;
     padding: 2px 5px;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     font: inherit;
     color: var(--tinte);
     background: var(--white);

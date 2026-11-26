@@ -45,12 +45,12 @@ export const GROUP_CLASS: Record<PoiGroup, string> = {
 // 3D-Überlagerung und Bericht. Violett bleibt dem Grundstück (und den Hauptachsen) vorbehalten: Bildung ist deshalb das
 // Blaugrau der Grünblau-Familie (grey-500), klar getrennt von Tinte (Mobilität), den beiden Grüns und Flieder (Freizeit).
 export const MAP_GROUP_COLOR: Record<PoiGroup, string> = {
-  // Stufe 4 (25.11.2026, Markenpalette): fünf getrennte Stufen aus Graphite, Fog und der Blau-Familie (Mobilität), dazu je Thema ein eigenes Zeichen
-  education: 'var(--graphite-50)',
-  supply: 'var(--graphite-100)',
-  mobility: 'var(--steel)',
-  leisure: 'var(--graphite-75)',
-  green: 'var(--fog-100)'
+  // Variante C (26.11.2026): fünf kräftige Themenfarben gegen die zurückgenommene Karte, dazu je Thema ein eigenes Zeichen
+  education: 'var(--theme-edu)',
+  supply: 'var(--theme-sup)',
+  mobility: 'var(--theme-mob)',
+  leisure: 'var(--theme-lei)',
+  green: 'var(--theme-grn)'
 };
 
 /** Piktogramm (Symbol-Id in PoiSymbols) je Kategorie */
@@ -443,27 +443,28 @@ const C30 = Math.cos(Math.PI / 6);
 /**
  * Explosionsdarstellung: Planpunkt (x Ost, y Nord, m) → Bildpunkt der Ebene `sheet`.
  * Erst um 45° gedreht und in der Höhe gestaucht (f = 0,5 wie matrix(.866 .5 −.866 .5); kleiner = flacher, damit ein Stapel
- * aus fünf Ebenen in breiten Rahmen nicht schmal und hoch wird), dann je Ebene um gap nach unten versetzt.
+ * aus fünf Ebenen in breiten Rahmen nicht schmal und hoch wird), dann je Ebene um gap nach unten und um fx seitlich versetzt
+ * (fx ≠ 0 fächert den Stapel diagonal auf).
  */
-export function isoProject(p: Pt, s: number, sheet: number, gap: number, at: Pt = [0, 0], f = 0.5): Pt {
+export function isoProject(p: Pt, s: number, sheet: number, gap: number, at: Pt = [0, 0], f = 0.5, fx = 0): Pt {
   const x = p[0] * s;
   const y = -p[1] * s;
-  return [at[0] + C30 * x - C30 * y, at[1] + sheet * gap + f * x + f * y];
+  return [at[0] + sheet * fx + C30 * x - C30 * y, at[1] + sheet * gap + f * x + f * y];
 }
 /** dieselbe Abbildung als SVG-Transform für eine Gruppe in Planmetern (y bereits gedreht) */
-export function isoTransform(s: number, sheet: number, gap: number, at: Pt = [0, 0], f = 0.5): string {
-  return `translate(${r1(at[0])} ${r1(at[1] + sheet * gap)}) matrix(${C30} ${f} ${-C30} ${f} 0 0) scale(${s})`;
+export function isoTransform(s: number, sheet: number, gap: number, at: Pt = [0, 0], f = 0.5, fx = 0): string {
+  return `translate(${r1(at[0] + sheet * fx)} ${r1(at[1] + sheet * gap)}) matrix(${C30} ${f} ${-C30} ${f} 0 0) scale(${s})`;
 }
 
 /** Rahmen der projizierten Ebenen (für das Einpassen ohne Beschnitt) */
-export function isoBounds(ring: Flat, sheets: number, s: number, gap: number, f = 0.5): Box {
+export function isoBounds(ring: Flat, sheets: number, s: number, gap: number, f = 0.5, fx = 0): Box {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
   let y1 = -Infinity;
   for (let i = 0; i + 1 < ring.length; i += 2)
     for (const k of [0, Math.max(0, sheets - 1)]) {
-      const [x, y] = isoProject([ring[i], ring[i + 1]], s, k, gap, [0, 0], f);
+      const [x, y] = isoProject([ring[i], ring[i + 1]], s, k, gap, [0, 0], f, fx);
       x0 = Math.min(x0, x);
       x1 = Math.max(x1, x);
       y0 = Math.min(y0, y);

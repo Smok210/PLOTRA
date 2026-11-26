@@ -43,10 +43,10 @@
     if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length, !!ws.setbacks.notes));
     // offenes Planblatt: dessen Kopf trägt die Wohnungstypen schon – hier nicht wiederholen (und die Statuszeile nicht verdecken)
     const sheetOpen = ws.step === 'plans' && !!plan.sheet;
-    if (!sheetOpen && (ws.colorBy === 'function' || ws.colorBy === 'unit')) {
+    if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit')) {
       const present = new Set<string>();
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
-      const g = colourLegend(ws.colorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
+      const g = colourLegend(ws.sceneColorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
       if (g) out.push(g);
     }
     for (const l of visibleLayers) {
@@ -126,7 +126,7 @@
     color: var(--v-500);
     background: var(--v-50);
     box-shadow:
-      inset 0 0 0 1px var(--v-500),
+      inset 0 0 0 1px var(--zustand),
       var(--schatten-schwebe);
   }
   .card {
@@ -166,7 +166,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }

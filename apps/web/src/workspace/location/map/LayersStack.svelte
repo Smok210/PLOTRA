@@ -37,6 +37,9 @@
     type Pt
   } from '../../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../../lib/util/math';
+  import { onMount } from 'svelte';
+  import { Tween } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
 
   let {
     map,
@@ -50,7 +53,8 @@
     planningPara,
     avoid = undefined,
     planning = [],
-    terrainCredit = undefined
+    terrainCredit = undefined,
+    animate = false
   }: {
     map: SiteMap;
     sheets: LayerSheet[];
@@ -68,6 +72,8 @@
     planning?: PlanningRaster[];
     /** Quelle der Höhenlinien, wenn sie nicht aus dem Plan stammen */
     terrainCredit?: string;
+    /** beim Öffnen aus einem dichten Stapel gerade nach oben auffächern (nicht im Blatt, nicht bei reduzierter Bewegung) */
+    animate?: boolean;
   } = $props();
 
   const clip = $derived(layerClipRings(map.reach));
@@ -75,8 +81,9 @@
   const outer = $derived(largestRing(clip));
 
   /**
-   * Aufteilung: links Spalte für Titel, rechts der Stapel; Ebenenabstand ≈ 64 % der Ebenenhöhe (die Ebenen verdecken sich
-   * nur zu gut einem Drittel). Oben 24 px Luft, damit die oberste Ebene nie an der Planoberkante anstößt.
+   * Aufteilung: links Spalte für Titel, rechts der Stapel. Die Ebenen liegen gerade übereinander (Nutzer 26.11.2026), je Ebene
+   * um gapF der Ebenenhöhe versetzt (weiter als früher, damit jede Ebene lesbar bleibt; Vergrößern per Zoom im Plan). Oben
+   * 24 px Luft, damit die oberste Ebene nie anstößt.
    */
   const layout = $derived.by(() => {
     const n = Math.max(1, sheets.length);
@@ -84,22 +91,26 @@
     // Stapel beginnt frühestens 16 px (plus Führungslinie) nach der breitesten Zeile der Titelspalte
     const labelW = Math.max(150, Math.min(w * 0.45, labelCol.right + LEAD - pad));
     const topPad = top + 24;
-    const gapF = 0.64;
+    const gapF = 0.78;
+    const fanF = 0;
     const availW = Math.max(80, w - labelW - pad * 2);
     const availH = Math.max(80, h - topPad - pad - 20);
-    // Stauchung: so flach, dass der Stapel gut drei Viertel der Breite nutzen kann (die Höhe wächst linear mit f), 0,32–0,5
+    const spanW = 1 + fanF * (n - 1);
+    const spanH = 1 + gapF * (n - 1);
+    // Stauchung: so flach, dass der Stapel gut neun Zehntel der Breite nutzen kann (die Höhe wächst linear mit f), 0,32–0,56
     const b5 = isoBounds(outer, 1, 1, 0, 0.5);
-    const want = (0.78 * availW) / b5.w;
-    const f = Math.max(0.32, Math.min(0.5, (0.5 * availH) / (b5.h * (1 + gapF * (n - 1)) * want)));
+    const want = (0.92 * availW) / (b5.w * spanW);
+    const f = Math.max(0.32, Math.min(0.56, (0.5 * availH) / (b5.h * spanH * want)));
     const b1 = isoBounds(outer, 1, 1, 0, f);
-    const s = Math.max(0.01, Math.min(availW / b1.w, availH / (b1.h * (1 + gapF * (n - 1)))));
+    const s = Math.max(0.01, Math.min(availW / (b1.w * spanW), availH / (b1.h * spanH)));
     const base = { labelW, pad, topPad, f, labelRight: labelCol.right };
     // Stapel rechts in seinem Feld mittig; trifft er die freizuhaltende Fläche: nach links/oben rücken, sonst schrittweise kleiner
-    let best: { s: number; gap: number; at: Pt } | null = null;
+    let best: { s: number; gap: number; fx: number; at: Pt } | null = null;
     for (const shrink of avoid ? [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64] : [1]) {
       const ss = s * shrink;
       const gap = b1.h * ss * gapF;
-      const bs = isoBounds(outer, n, ss, gap, f);
+      const fx = -b1.w * ss * fanF;
+      const bs = isoBounds(outer, n, ss, gap, f, fx);
       const x0 = labelW + pad - bs.x;
       const y0 = topPad - bs.y;
       const cx = x0 + (availW - bs.w) / 2;
@@ -110,20 +121,37 @@
         [x0, cy],
         [x0, y0]
       ];
-      if (!best) best = { s: ss, gap, at: cands[0] };
+      if (!best) best = { s: ss, gap, fx, at: cands[0] };
       if (!avoid) break;
-      const free = cands.find((at) => !stackHits(avoid, n, ss, gap, at, f));
+      const free = cands.find((at) => !stackHits(avoid, n, ss, gap, at, f, fx));
       if (free) {
-        best = { s: ss, gap, at: free };
+        best = { s: ss, gap, fx, at: free };
         break;
       }
-      if (shrink === 0.64) best = { s: ss, gap, at: cands[3] };
+      if (shrink === 0.64) best = { s: ss, gap, fx, at: cands[3] };
     }
     return { ...best!, ...base };
   });
 
+  /**
+   * Aufklappen beim Öffnen: alle Ebenen liegen zuerst auf der untersten und steigen gerade nach oben in ihre Lage (die unterste
+   * bleibt stehen). `open` 0 → 1; gezeichnet wird mit `L` (Abstand und Lage je nach Fortschritt).
+   */
+  const open = new Tween(animate ? 0 : 1, { duration: 900, easing: cubicOut });
+  onMount(() => {
+    if (!animate) return;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) void open.set(1, { duration: 0 });
+    else void open.set(1, { delay: 80 });
+  });
+  const L = $derived.by(() => {
+    const o = open.current;
+    const n = Math.max(1, sheets.length);
+    return { ...layout, gap: layout.gap * o, at: [layout.at[0], layout.at[1] + (n - 1) * layout.gap * (1 - o)] as Pt };
+  });
+
   /** trifft eine der Ebenen (projizierter Umriss) die Fläche b? Umrisspunkte in b oder Ecken von b im Umriss */
-  function stackHits(b: Box, n: number, s: number, gap: number, at: Pt, f: number): boolean {
+  function stackHits(b: Box, n: number, s: number, gap: number, at: Pt, f: number, fx: number): boolean {
     const m = 6;
     const bx = { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
     const corners: Pt[] = [
@@ -135,7 +163,7 @@
     for (let i = 0; i < n; i++) {
       const ring: number[] = [];
       for (let j = 0; j + 1 < outer.length; j += 2) {
-        const p = isoProject([outer[j], outer[j + 1]], s, i, gap, at, f);
+        const p = isoProject([outer[j], outer[j + 1]], s, i, gap, at, f, fx);
         if (p[0] >= bx.x && p[0] <= bx.x + bx.w && p[1] >= bx.y && p[1] <= bx.y + bx.h) return true;
         ring.push(p[0], p[1]);
       }
@@ -275,13 +303,14 @@
   /** Hinweise: rechts der Grundstückssäule auf der Ebene, sonst als Zeilen in der Titelspalte */
   const notes = $derived.by(() => {
     const out: Partial<Record<LayerSheet, { onSheet: boolean; x: number; y: number; lines: string[] }>> = {};
-    const x = sheetXs.plotRight + 14;
-    const avail = sheetXs.right - 14 - x;
+    const x0 = sheetXs.plotRight + 14;
+    const avail = sheetXs.right - 14 - x0;
     sheets.forEach((s, i) => {
       const m = missing[s];
       if (!m) return;
       if (avail >= NOTE_MIN) {
-        const c = isoProject([0, 0], layout.s, i, layout.gap, layout.at, layout.f);
+        const c = isoProject([0, 0], L.s, i, L.gap, L.at, L.f, L.fx);
+        const x = x0 + i * layout.fx;
         out[s] = { onSheet: true, x, y: c[1] + 5, lines: wrapText(m, Math.min(NOTE_MAX, avail), NOTE_PX, 2) };
       } else out[s] = { onSheet: false, x: 0, y: 0, lines: wrapText(m, SUB_MAX, NOTE_PX, 2) };
     });
@@ -323,7 +352,7 @@
     </pattern>
   </defs>
   {#each order as { s, i } (s)}
-    <g transform={isoTransform(layout.s, i, layout.gap, layout.at, layout.f)} data-sheet={s}>
+    <g transform={isoTransform(L.s, i, L.gap, L.at, L.f, L.fx)} data-sheet={s}>
       <path d={clipD} class="sheet-bg" />
       <g clip-path="url(#{uid}-clip)">
         {#if s === 'planning'}
@@ -386,21 +415,23 @@
   <!-- Verbindungen durch die Grundstücksecken -->
   {#each corners as c, ci (ci)}
     {#each sheets.slice(0, -1) as _s, i (i)}
-      {@const a = isoProject(c, layout.s, i, layout.gap, layout.at, layout.f)}
-      {@const b = isoProject(c, layout.s, i + 1, layout.gap, layout.at, layout.f)}
+      {@const a = isoProject(c, L.s, i, L.gap, L.at, L.f, L.fx)}
+      {@const b = isoProject(c, L.s, i + 1, L.gap, L.at, L.f, L.fx)}
       <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} class="conn" />
     {/each}
   {/each}
 
-  <!-- Titel links mit Führungslinie -->
+  <!-- Titel links mit Führungslinie (an der Endlage; blenden gegen Ende des Aufklappens ein) -->
+  <g opacity={Math.max(0, Math.min(1, (open.current - 0.55) / 0.45))}>
   {#each rows as row, i (row.s)}
-    {@const L = isoProject(leftPoint, layout.s, i, layout.gap, layout.at, layout.f)}
-    {@const y = Math.max(layout.topPad + 4, L[1])}
+    {@const LP = isoProject(leftPoint, layout.s, i, layout.gap, layout.at, layout.f, layout.fx)}
+    {@const y = Math.max(layout.topPad + 4, LP[1])}
     {@const x = labelCol.x}
-    <line x1={layout.labelRight + 6} y1={y} x2={L[0] - 6} y2={L[1]} class="lay-ln" />
+    <line x1={layout.labelRight + 6} y1={y} x2={LP[0] - 6} y2={LP[1]} class="lay-ln" />
     <text {x} y={y - 3} class="lay-t">{sheetLabel(row.s)}</text>
     {#each row.subL as ln, li (li)}<text {x} y={y + 13 + li * 14} class="lay-s">{ln}</text>{/each}
     {#each row.noteL as ln, li (li)}<text {x} y={y + 13 + row.subL.length * 14 + li * 13} class="note-t lay-note off">{ln}</text>{/each}
     {#each row.creditL as ln, li (li)}<text {x} y={y + 12 + row.subL.length * 14 + row.noteL.length * 13 + li * 12} class="lay-c">{ln}</text>{/each}
   {/each}
+  </g>
 </g>

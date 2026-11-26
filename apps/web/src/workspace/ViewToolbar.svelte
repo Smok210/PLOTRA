@@ -134,7 +134,7 @@
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
           <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
-          {#if ws.colorBy === o.mode}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+          {#if ws.colorBy === o.mode}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
       <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
@@ -150,6 +150,41 @@
             : t('Turn on 3D terrain to show heights above sea level (NN).')}
         </span>
       {/if}
+      <div class="menu-sep"></div>
+      <!-- Modellart der 3D-Szene (Stufe 1, 26.11.2026): Karte · Weiß- · Holz- · Konzeptmodell; Farbmodi oben färben darüber -->
+      <div class="facade-colours">
+        <span class="note">{t('Model')}</span>
+        <SegmentedControl
+          value={ws.modelStyle}
+          label={t('Model style')}
+          stretch
+          options={[
+            { value: 'map', label: t('Map') },
+            { value: 'white', label: t('White') },
+            { value: 'wood', label: t('Wood') },
+            { value: 'concept', label: t('Concept') }
+          ]}
+          onchange={(v) => ws.setModelStyle(v)}
+        />
+        {#if ws.modelStyle === 'white'}
+          <div class="model-trees">
+            <span class="note">{t('Trees')}</span>
+            <SegmentedControl
+              value={ws.modelTrees}
+              label={t('Trees')}
+              options={[
+                { value: 'natural', label: t('Natural wood') },
+                { value: 'white', label: t('White') }
+              ]}
+              onchange={(v) => ws.setModelTrees(v)}
+            />
+          </div>
+        {/if}
+        <!-- Stufe 3: Holzmaserung, Plattenstruktur, Modellbäume – abschaltbar (aus = glatte Flächen wie vorher) -->
+        <div class="lrow model-detail" use:tooltip={{ text: t('Material texture'), description: t('Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.'), placement: 'left' }}>
+          <Toggle checked={ws.modelDetail} label={t('Material texture')} onchange={(v) => ws.setModelDetail(v)} />
+        </div>
+      </div>
       <div class="menu-sep"></div>
       <!-- Fassadenfarben aus den Umweltdaten (Lärm, Sonne je Fassade) – vorher in der Karte „Umwelt“ der Grundrisse -->
       <div class="facade-colours">
@@ -178,7 +213,7 @@
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
           <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
-          {#if ws.basemap === o.value}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+          {#if ws.basemap === o.value}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
@@ -213,7 +248,7 @@
             {/if}
             {#if site}
               <div class="site" role="group" aria-label="{t('Plot')}: {t('{min}–{max} m above sea level (Δ {d} m)', { min: m1(site.min), max: m1(site.max), d: m1(site.max - site.min) })}, {t('slope Ø {mean} %, max. {max} %', { mean: m1(site.meanSlope), max: m1(site.maxSlope) })}">
-                <span class="site-glyph"><Glyph kind="slope" value={site.meanSlope} size={36} strokeWidth={1.25} /></span>
+                <span class="site-glyph"><Glyph kind="slope" value={site.meanSlope} size={36} /></span>
                 <span class="site-fig" use:tooltip={{ text: t('Slope') }}>
                   <b class="hk-num">Ø {m1(site.meanSlope)} <span class="hk-unit">%</span></b>
                   <span class="hk-num">max. {m1(site.maxSlope)} %</span>
@@ -272,8 +307,8 @@
     align-self: flex-start;
     margin: 2px 0 4px 26px;
     padding: 4px 10px;
-    border: 0.5px solid var(--blue-300, var(--fog-100));
-    border-radius: 3px;
+    border: 1px solid var(--blue-300, var(--fog-100));
+    border-radius: var(--r-knopf);
     background: var(--blue-100, var(--frost-50));
     color: var(--grey-700, var(--graphite-100));
     font: inherit;
@@ -283,13 +318,21 @@
   }
   .menu-sep {
     height: 0;
-    border-top: 0.5px solid var(--grey-200, var(--fog-50));
+    border-top: 1px solid var(--grey-200, var(--fog-50));
     margin: 0.45rem 0;
   }
   .facade-colours {
     display: grid;
     gap: 4px;
     margin-bottom: 6px;
+  }
+  /* Bäume im Weißmodell: kleine Wahl unter der Modellart */
+  .model-trees {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
   }
   /* Zeile mit Piktogramm vor dem Schalter (Ebenen, Darstellung) */
   .lrow {
@@ -300,6 +343,9 @@
   }
   .lrow :global(.toggle) {
     flex: 1;
+  }
+  .model-detail {
+    margin-top: 4px;
   }
   .terrain-head {
     margin-top: 0.6rem;
@@ -489,7 +535,7 @@
     flex-shrink: 0;
     width: 2rem;
     height: 2rem;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-balken);
     overflow: hidden;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
   }

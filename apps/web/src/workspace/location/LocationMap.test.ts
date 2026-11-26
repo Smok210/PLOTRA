@@ -102,10 +102,17 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(text).toContain('No terrain model available');
     expect(text).toMatch(/No planning (data available|geometry)/);
     // Hinweise auf der Ebene stehen rechts der Grundstückssäule – keiner kreuzt eine Verbindungslinie
-    const connX = [...html.matchAll(/<line x1="([-\d.]+)"[^>]*class="conn"/g)].map((m) => +m[1]);
-    const noteX = [...html.matchAll(/<text x="([-\d.]+)"[^>]*class="note-t lay-note"/g)].map((m) => +m[1]);
-    expect(connX.length).toBeGreaterThan(0);
-    for (const x of noteX) expect(x).toBeGreaterThan(Math.max(...connX));
+    // (aufgefächert: Verbindungslinien schräg – verglichen wird ihr x auf Höhe des Hinweises)
+    const conns = [...html.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"[^>]*class="conn"/g)].map((m) => m.slice(1, 5).map(Number));
+    const notes = [...html.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*class="note-t lay-note"/g)].map((m) => [+m[1], +m[2]]);
+    expect(conns.length).toBeGreaterThan(0);
+    expect(notes.length).toBeGreaterThan(0);
+    for (const [nx, ny] of notes) {
+      const xs = conns
+        .filter(([, y1, , y2]) => ny >= Math.min(y1, y2) - 8 && ny <= Math.max(y1, y2) + 8)
+        .map(([x1, y1, x2, y2]) => (y2 === y1 ? Math.max(x1, x2) : x1 + ((Math.max(Math.min(ny, Math.max(y1, y2)), Math.min(y1, y2)) - y1) / (y2 - y1)) * (x2 - x1)));
+      for (const x of xs) expect(nx).toBeGreaterThan(x);
+    }
     const full = draw('layers');
     expect(full).not.toContain('No terrain model available');
   });

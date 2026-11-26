@@ -37,7 +37,7 @@ export function toModelPt(frame: FpModel['frame'], p: PtM): Pt {
   return [(dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det];
 }
 /** Ring gebäudelokal, auf Millimeter (wie die Polygone des Generators); doppelte, gerade durchlaufende und Spitzen ohne Breite entfallen */
-function ringB(frame: FpModel['frame'], r: readonly Pt[]): PtM[] {
+export function ringB(frame: FpModel['frame'], r: readonly Pt[]): PtM[] {
   let pts: PtM[] = [];
   // doppelte Punkte zuerst (auch der Schlusspunkt): sonst fiele eine Ecke neben ihrem Doppel als „gerade durchlaufend“ weg
   for (const p of r) {

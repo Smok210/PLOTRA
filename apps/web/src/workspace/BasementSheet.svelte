@@ -143,7 +143,8 @@
       <IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
-    <div class="canvas">
+    <!-- Planfläche bleibt Papier: auch im dunklen Modus hell (Farbkonzept B) -->
+    <div class="canvas" data-theme="light">
       <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="ug-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">

@@ -74,7 +74,7 @@
     font-size: var(--fs-wert);
     font-weight: 500;
     padding: 5px 8px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
     transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
@@ -86,7 +86,7 @@
     background: var(--white);
     color: var(--tinte);
     font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .zones button:focus-visible {
     outline: 2px solid var(--fokus);

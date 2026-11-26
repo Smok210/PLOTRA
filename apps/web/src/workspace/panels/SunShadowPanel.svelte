@@ -174,7 +174,7 @@
     font-size: var(--ui-fs-1);
     font-weight: 500;
     padding: 5px 4px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -187,7 +187,7 @@
     background: var(--white);
     color: var(--tinte);
     font-weight: 600;
-    box-shadow: 0 0 0 1px var(--v-500);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .pill:focus-visible {
     outline: 2px solid var(--fokus);

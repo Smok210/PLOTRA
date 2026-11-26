@@ -209,9 +209,8 @@
   }
   .iso {
     fill: none;
-    stroke: var(--tinte);
+    stroke: var(--reach-line); /* Variante C (26.11.): Erreichbarkeit in Petrol wie im Plan */
     stroke-width: 1.8;
-    stroke-dasharray: 7 5;
     stroke-linejoin: round;
   }
   .route-c {
@@ -255,7 +254,7 @@
   }
   .corr {
     fill: none;
-    stroke: var(--green-500);
+    stroke: var(--theme-grn);
     stroke-width: 3.2;
     stroke-linecap: round;
     stroke-dasharray: 0.1 7;

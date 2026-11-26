@@ -46,7 +46,7 @@
     <li>
       <button type="button" class="row" class:sel={selected === poi.id} aria-pressed={selected === poi.id} style:--c={MAP_GROUP_COLOR[poi.group]} onclick={() => onselect(poi.id)}>
         <!-- Piktogramm der Kategorie in der Themenfarbe (wie die Pins im Plan), Dok. 74 Stufe 4 -->
-        <span class="pic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[CATEGORY_ICON[r.category]] ?? ''}</svg></span>
+        <span class="pic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[CATEGORY_ICON[r.category]] ?? ''}</svg></span>
         <span class="nm">{categoryLabel(r.category)}<small>{poi.name ?? ''}</small></span>
         {#if detour}
           <span class="dt hk-num" class:warn={r.detour >= 1.5}>{formatNumber(r.detour, 1)}×<small>{t('detour')}</small></span>
@@ -85,7 +85,7 @@
     text-align: left;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     transition: background-color 160ms var(--kurve);
   }
   .detour .row {
@@ -105,17 +105,21 @@
     flex: none;
     width: 22px;
     height: 22px;
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     display: grid;
     place-items: center;
     /* wie der Pin im Plan: heller Kopf mit Rahmen in der Themenfarbe (auch helle Themenfarben bleiben lesbar) */
     background: var(--white);
-    box-shadow: inset 0 0 0 1.5px var(--c, var(--tinte-2));
+    box-shadow: inset 0 0 0 1px var(--c, var(--tinte-2));
     color: var(--graphite-100);
   }
   .pic svg {
     width: 14px;
     height: 14px;
+  }
+  /* Piktogramm wie die Icons: 1,5 Bildschirmpixel */
+  .pic svg :global(*) {
+    vector-effect: non-scaling-stroke;
   }
   .nm {
     min-width: 0;

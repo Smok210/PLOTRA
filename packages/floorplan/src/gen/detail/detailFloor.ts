@@ -85,6 +85,33 @@ function gridByFacade(asm: FloorAssembly, facades: readonly FacadeEdge[]): Recor
   return out;
 }
 
+/** Strecke einer Kern-Fassade für das Treppenhausfenster: ohne Aufzug und Schächte, die an der Fassade liegen; die längste freie
+ *  Strecke (≥ Fensterbreite); null, wenn Aufzug und Schächte die Fassade des Kerns ganz belegen (dann kein Fenster) */
+const CORE_WINDOW_MM = 1260;
+const CORE_WINDOW_DEPTH_MM = 1500;
+function windowSpan(k: { side: 'S' | 'N' | 'W' | 'E'; lo: Mm; hi: Mm; edge: Mm }, blocks: readonly (Rect | undefined)[]): [Mm, Mm] | null {
+  const horizontal = k.side === 'S' || k.side === 'N';
+  const cut: [Mm, Mm][] = [];
+  for (const r of blocks) {
+    if (!r) continue;
+    // Abstand der Fläche zur Fassade (Innenseite der Außenwand bzw. Kante des Kerns)
+    const gapTo = k.side === 'S' ? r.y0 - k.edge : k.side === 'N' ? k.edge - r.y1 : k.side === 'W' ? r.x0 - k.edge : k.edge - r.x1;
+    if (gapTo > CORE_WINDOW_DEPTH_MM) continue;
+    const a = horizontal ? r.x0 : r.y0, b = horizontal ? r.x1 : r.y1;
+    if (b <= k.lo || a >= k.hi) continue;
+    cut.push([a, b]);
+  }
+  if (!cut.length) return [k.lo, k.hi];
+  cut.sort((x, y) => x[0] - y[0]);
+  let best: [Mm, Mm] | null = null;
+  let cur = k.lo;
+  for (const [a, b] of [...cut, [k.hi, k.hi] as [Mm, Mm]]) {
+    if (a - cur >= CORE_WINDOW_MM && (!best || a - cur > best[1] - best[0])) best = [cur, a];
+    cur = Math.max(cur, b);
+  }
+  return best;
+}
+
 function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>): CoreLayout[] {
   const T = wallThicknesses(P);
   const win = P.get('design.window');
@@ -121,8 +148,12 @@ function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>)
         .sort((x, y) => (y.hi - y.lo) - (x.hi - x.lo) || cmpStr(x.facade.id, y.facade.id));
       const k = contacts[0];
       if (k) {
-        const mid = Math.round((k.lo + k.hi) / 2);
-        const g = (grid[k.facade.id] ?? []).filter((p) => p - 630 >= k.lo && p + 630 <= k.hi);
+        // nicht vor Aufzug und Schächten (Nutzer 26.11.2026): nur die Strecke, hinter der Treppe bzw. Podest an der Fassade liegen
+        const span = windowSpan(k, [layout.liftRect, ...layout.shafts, ...(layout.hochhaus ? [layout.hochhaus.lift2, ...layout.hochhaus.technik] : [])]);
+        if (!span) return layout;
+        const [lo, hi] = span;
+        const mid = Math.round((lo + hi) / 2);
+        const g = (grid[k.facade.id] ?? []).filter((p) => p - 630 >= lo && p + 630 <= hi);
         const t = g.length ? nearestOf(mid, g) : mid;
         const sill = mm(win.sill);
         const w: Window = {

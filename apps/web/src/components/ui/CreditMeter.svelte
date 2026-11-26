@@ -106,7 +106,7 @@
     display: block;
     height: 4px;
     background: var(--segment);
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     overflow: hidden;
   }
   .fill {

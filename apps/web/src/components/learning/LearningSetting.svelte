@@ -54,7 +54,7 @@
     max-width: 36rem;
     margin-top: 2rem;
     padding: 1rem;
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-lg);
   }
   h3 {

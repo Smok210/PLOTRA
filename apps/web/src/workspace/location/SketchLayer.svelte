@@ -616,7 +616,7 @@
   }
   .tone:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   /* die Töne im HTML: dieselben Tokens wie im Plan */
   /* Liste der geänderten Vorschläge unter der Werkzeugleiste */
@@ -640,7 +640,7 @@
     align-items: center;
     gap: 8px;
     padding: 2px 2px 2px 8px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
   }
   .sk-changed li:hover {
     background: var(--grey-50);

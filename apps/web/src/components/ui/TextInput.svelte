@@ -74,7 +74,7 @@
     transform: translateY(-50%);
     color: var(--tinte-2);
     padding: 4px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     display: flex;
     transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }

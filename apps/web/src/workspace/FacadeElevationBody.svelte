@@ -87,7 +87,6 @@
         {/each}
       </div>
     {/if}
-    <p class="hint small">{t('Heights in m above ground level (±0.00); ground assumed level. Openings in structural dimensions.')}{#if fr.views.some((v) => v.neighbours?.length)}{' '}{t('Neighbouring buildings dashed (outline and height from the surroundings).')}{/if}</p>
   </section>
   <aside class="fe-side">
     <div class="hero">
@@ -124,7 +123,6 @@
           </ul>
           {#if below.length > 4}<p class="hint small">{t('{n} more rooms below the minimum.', { n: below.length - 4 })}</p>{/if}
         {/if}
-        {#if !law.exact}<p class="hint small">{t('No value for this state on file: model building code used as an approximation.')}</p>{/if}
       {:else}
         <p class="hint small">{fr.withPlans ? t('No habitable rooms on the facade.') : t('Calculate floor plans to check the daylight of the rooms.')}</p>
       {/if}
@@ -299,7 +297,7 @@
     width: 54px;
     height: 8px;
     margin-right: 8px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     background: linear-gradient(to right, var(--ui-accent-strong) var(--w), var(--ui-line) var(--w));
   }
   .mats {
@@ -319,7 +317,7 @@
   .mats i {
     width: 18px;
     height: 12px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 18%, transparent);
     flex-shrink: 0;
   }

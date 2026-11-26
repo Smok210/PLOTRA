@@ -113,8 +113,8 @@
   }
   .ib.selected,
   .ib.selected:hover:not(:disabled) {
-    background: var(--ink);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .ib:focus-visible {
     outline: 2px solid var(--fokus);

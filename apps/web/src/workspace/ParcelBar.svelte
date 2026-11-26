@@ -89,9 +89,9 @@
   .swatch {
     width: 14px;
     height: 14px;
-    border-radius: var(--r-marke);
+    border-radius: var(--r-balken);
     background: color-mix(in srgb, var(--graphite-100) 10%, transparent);
-    border: 1.5px solid var(--v-500);
+    border: 1px solid var(--v-500);
   }
   .area {
     font: 500 var(--fs-wert) var(--font-family-mono);
@@ -176,8 +176,8 @@
   .spinner {
     width: 12px;
     height: 12px;
-    border: 2px solid var(--linie-knopf);
-    border-top-color: var(--v-500);
+    border: 1.5px solid var(--linie-knopf);
+    border-top-color: var(--zustand);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }

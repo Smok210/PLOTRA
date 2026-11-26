@@ -180,7 +180,17 @@ export interface SetbackArea {
    */
   projection?: number;
   ownCheck?: V[];
+  /** Länge der ganzen Wand, zu der die Fläche gehört (m) – kurze Sprungwände der Plastizität, s. STEP_WALL */
+  wallLength?: number;
 }
+
+/**
+ * Sprung- und Leibungswände (Plastizität, Loggien, Vor- und Rücksprünge bis 2 m, Nutzer 26.11.2026): ihre Flächen schneiden
+ * sich mit Flächen und Teilen desselben Gebäudes zwangsläufig (gegenüberliegende Leibungen einer Loggia, Nachbarvorsprung).
+ * Wie Vorbauten (§ 6 Abs. 6 MBO) bleiben solche Konflikte innerhalb eines Gebäudes außer Betracht; Grundstücksgrenze und
+ * andere Gebäude prüft die Fläche weiter.
+ */
+const STEP_WALL = 2;
 
 /** Ein außer Betracht gelassener Vorbau (Vorderseite a–c, Tiefe, Rechtsgrundlage) */
 export interface ProjectionInfo {
@@ -322,6 +332,7 @@ export function setbackAreas(
         const C = add(w.a, mul(dir, q.s));
         areas.push({
           buildingId: b.id,
+          wallLength: dist(w.a, w.c),
           polygon: [A, C, add(C, mul(w.normal, d1)), add(A, mul(w.normal, d0))],
           depth: Math.max(d0, d1),
           height: Math.max(p.H, q.H),
@@ -636,6 +647,7 @@ export function checkSetbacks(
           // darunter; hochliegende Teile des eigenen Gebäudes (Auskragung, gedrehte Geschosse) stehen nicht auf der Fläche
           if (b.id === a.buildingId && (a.base ?? 0) > 0.01 && p.height <= (a.base ?? 0) + 0.01) continue;
           if (b.id === a.buildingId && (p.base ?? 0) > 0.01) continue;
+          if (sameBuilding(b.id, a.buildingId) && (a.wallLength ?? Infinity) <= STEP_WALL) continue;
           if (b.id === a.buildingId) {
             // a wing of the same building standing in front of the wall (e.g. courtyard opposite wall)
             const wallDir = norm(sub(a.polygon[1], a.polygon[0]));
@@ -653,6 +665,8 @@ export function checkSetbacks(
       const A = areas[i];
       const B = areas[j];
       if (rules.overlapSameBuilding && sameBuilding(A.buildingId, B.buildingId)) continue;
+      // Sprungwände der Plastizität (Loggienleibungen, Vorsprünge) gegeneinander und gegen die Fassaden desselben Gebäudes
+      if (sameBuilding(A.buildingId, B.buildingId) && Math.min(A.wallLength ?? Infinity, B.wallLength ?? Infinity) <= STEP_WALL) continue;
       if (A.buildingId === B.buildingId) {
         // Geschossstapel (Dok. 68): Flächen übereinanderliegender Wände desselben Gebäudes sind keine Hofsituation
         if ((A.base ?? 0) > 0.01 || (B.base ?? 0) > 0.01) continue;

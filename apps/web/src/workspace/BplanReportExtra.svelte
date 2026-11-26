@@ -177,7 +177,7 @@
   .bar {
     width: 100%;
     min-height: 2px;
-    border-radius: 3px 4px 0 0;
+    border-radius: var(--r-balken);
     background: var(--grey-300, var(--fog-50));
   }
   .col.design .bar {
@@ -230,7 +230,7 @@
     flex-direction: column;
     gap: 6px;
     padding-left: 18px;
-    border-left: 3px solid var(--grey-300, var(--fog-50));
+    border-left: 2px solid var(--grey-300, var(--fog-50));
   }
   .fig.flag {
     border-left-color: var(--ui-warn);

@@ -55,7 +55,7 @@
     z-index: 20;
     max-height: calc(100% - 6.5rem);
     background: var(--white);
-    border-radius: var(--ui-r);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
     pointer-events: auto;
   }

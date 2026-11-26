@@ -15,8 +15,8 @@
     width: var(--s);
     height: var(--s);
     border-radius: 50%;
-    border: 3px solid var(--ui-line);
-    border-top-color: var(--ui-accent);
+    border: 1.5px solid var(--ui-line); /* Ladekreis zeichnet wie ein Icon: 1,5 px */
+    border-top-color: var(--zustand);
     animation: spin 0.75s linear infinite;
   }
 </style>

@@ -436,7 +436,7 @@
   }
   .example:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .message.user {
     align-self: flex-end;
@@ -504,7 +504,7 @@
     color: var(--tinte);
     padding: 7px 10px;
     background: var(--salbei-2);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
   }
   .approval.approved .change,
   .approval.denied .change {
@@ -522,7 +522,7 @@
     align-items: flex-start;
     color: var(--ui-danger);
     background: var(--ui-danger-soft);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
     padding: 8px 10px;
     font-size: var(--ui-fs-1);
   }
@@ -577,7 +577,8 @@
   }
   .composer:focus-within {
     border-color: var(--fog);
-    box-shadow: 0 0 0 3px var(--v-100);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .composer.read-only:focus-within {
     border-color: var(--linie-knopf);

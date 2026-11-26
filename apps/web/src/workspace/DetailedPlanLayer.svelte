@@ -24,6 +24,13 @@
     furniture?: boolean;
     /** Räume nach Raumart einfärben; aus = alle Räume weiß */
     roomColors?: boolean;
+    /** Räume in der Farbe ihrer Wohnung (Wohnungsgröße), z. B. im Bericht; geht vor roomColors */
+    unitFill?: boolean;
+    /**
+     * Beschriftung je Wohnung statt je Raum (Bericht, Nutzer 26.11.2026): im größten Raum Zimmerzahl und Wohnfläche, in den
+     * übrigen Räumen nur die Fläche, wo sie hineinpasst; keine Raumnamen
+     */
+    unitLabels?: boolean;
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
@@ -40,7 +47,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, roomColors = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -82,7 +89,7 @@
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
   /** Füllung der Kernflächen: Treppenhaus/Kern Graphite 25 %, Schächte Graphite 10 %, Öffnungen weiß */
-  const CORE_FILL: Record<string, string> = { core: PAL.graphite25, escape: PAL.graphite25, gap: PAL.white, shaft: PAL.graphite10 };
+  const CORE_FILL: Record<string, string> = { core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10 }; // 26.11.: heller
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => CORE_STYLES.has(x.s)),
@@ -95,6 +102,25 @@
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
   const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  /**
+   * Wandflächen an der Gebäudefuge: jeder Abschnitt zeichnet seine halbe Wand mit Kontur, der nächste Abschnitt legt seine Kontur
+   * über die Fläche des vorigen – die Brandwand erschiene zerschnitten. Diese Flächen kommen nach allen Abschnitten noch einmal weiß
+   * darüber (Nutzer 26.11.2026: eine Wand, keine Linie in der Fuge).
+   */
+  const jointRings = $derived.by(() => {
+    const per = models.map((M) => (M ? [...M.walls.map((w) => w.ring), ...M.extraWalls.filter((x) => x.p.length >= 3).map((x) => x.p)] : []));
+    if (per.filter((r) => r.length).length < 2) return [] as PtM[][];
+    const box = (r: readonly PtM[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of r) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); } return [x0, y0, x1, y1] as const; };
+    const boxes = per.map((rs) => rs.map(box));
+    const TOL = 0.03;
+    const near = (a: readonly number[], b: readonly number[]) => a[0]! <= b[2]! + TOL && b[0]! <= a[2]! + TOL && a[1]! <= b[3]! + TOL && b[1]! <= a[3]! + TOL;
+    const out: PtM[][] = [];
+    per.forEach((rs, i) => rs.forEach((r, k) => {
+      const a = boxes[i]![k]!;
+      if (boxes.some((bs, j) => j !== i && bs.some((b) => near(a, b)))) out.push(r as PtM[]);
+    }));
+    return out;
+  });
   /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
   const wallHits = $derived(
     !editing
@@ -196,7 +222,7 @@
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          <path d={d(r.polygon)} fill={unitFill ? unitTypeColor(ZI_TO_UNIT[u.unitType], order) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
           <path d={d(f.polygon)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
@@ -316,6 +342,23 @@
     {#if labels}
       <!-- Schilder fangen keine Klicks: ein Möbel unter einem Schild muss sich greifen lassen (Editor), sonst zählt die Wohnung darunter -->
       <g pointer-events="none">
+      {#if unitLabels}
+        {#each v.units as u (u.index)}
+          {@const main = u.rooms.reduce((a, b) => (b.areaM2 > a.areaM2 ? b : a), u.rooms[0])}
+          {#each u.rooms as r, k (k)}
+            {#if r !== main}
+              {@const c = centroid(r.polygon)}
+              {@const txt = formatNumber(r.areaM2, 1)}
+              {#if fits(txt, fs * 0.44, r.polygon)}<text x={c[0]} y={c[1] + fs * 0.16} font-size={fs * 0.44} text-anchor="middle" fill={PAL.graphite75}>{txt}</text>{/if}
+            {/if}
+          {/each}
+          {#if main}
+            {@const c = centroid(main.polygon)}
+            <text x={c[0]} y={c[1] - fs * 0.08} font-size={fs * 0.78} font-weight="600" text-anchor="middle" fill={PAL.graphite100}>{t(ZI_TO_UNIT[u.unitType])}</text>
+            <text x={c[0]} y={c[1] + fs * 0.78} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{formatNumber(u.woflvM2, 1)} m²</text>
+          {/if}
+        {/each}
+      {:else}
       {#each v.units as u (u.index)}
         {#each u.rooms as r, k (k)}
           {@const c = centroid(r.polygon)}
@@ -331,6 +374,7 @@
           {/if}
         {/each}
       {/each}
+      {/if}
       </g>
     {/if}
     {#each roomMarks[itemIndex] ?? [] as m (m.id)}
@@ -338,6 +382,10 @@
     {/each}
   </g>
 {/each}
+<!-- Brandwand an der Gebäudefuge: Flächen beider Abschnitte zuletzt weiß, ohne Kontur in der Fuge -->
+{#if jointRings.length}
+  <g pointer-events="none">{#each jointRings as r, i (i)}<path d={d(r)} fill={PAL.white} stroke="none" />{/each}</g>
+{/if}
 <!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
 {#each items as { blockIndex, variant: v } (blockIndex)}
   {#each v.units as u (u.index)}

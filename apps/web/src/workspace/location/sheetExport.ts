@@ -4,7 +4,7 @@
 // Das Blatt selbst setzt siteMapSheet.ts (reine Funktionen, getestet).
 import { flushSync, mount, unmount } from 'svelte';
 import LocationMap from './LocationMap.svelte';
-import { siteMap, viewLabel, viewCaption, sheetLabel, MODE_VIEWS, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
+import { siteMap, viewLabel, sheetLabel, MODE_VIEWS, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
 import { siteAnalysis, categoryLabel, groupLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
 import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type SiteMap, type TravelMode } from '../../lib/workspace/siteMapTypes';
 import { AIR_RINGS, airCounts, formatDetour, formatRoute, serializeMapSvg, topUses } from '../../lib/workspace/siteMapDraw';
@@ -327,7 +327,7 @@ export function buildViewSheet(map: SiteMap, view: MapView, meta: SheetMeta, st:
     plan: rendered.plan,
     // Erreichbarkeit und Wege gibt es je Fortbewegung als eigenes Blatt: im Titel unterscheiden
     title: MODE_VIEWS.includes(view) ? `${viewLabel(view)} · ${st.mode === 'walk' ? t('On foot') : t('Bike')}` : viewLabel(view),
-    caption: viewCaption(view, st.mode),
+    caption: '',
     project: meta.project,
     subtitle: sheetSubtitle(meta.variant),
     number: meta.number,
@@ -335,8 +335,9 @@ export function buildViewSheet(map: SiteMap, view: MapView, meta: SheetMeta, st:
     date: meta.date ?? new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
     legend: sheetLegend(map, view, rendered, st),
     facts: sheetFacts(map, view, st),
-    sources: sheetSources(map, view, st.sheets),
-    texts: { legend: t('Legend'), facts: t('Key figures'), sources: t('Sources'), scale: t('Scale'), noScale: t('Isometric, not to scale'), brand: t('Location tool'), analysis: t('Location analysis') },
+    // Exportblätter ohne Quellenliste und Erklärtexte (Nutzer 26.11.2026); nur der Kartenvermerk, den die ODbL verlangt
+    sources: [t('© OpenStreetMap contributors')],
+    texts: { legend: t('Legend'), facts: t('Key figures'), sources: '', scale: t('Scale'), noScale: t('Isometric, not to scale'), brand: t('Location tool'), analysis: t('Location analysis') },
     palette: rendered.palette,
     idPrefix: meta.idPrefix ?? `s${view}-`
   });

@@ -101,7 +101,6 @@
       </tbody>
     </table>
     {/if}
-    {#if !law.exact}<p class="hint">{t('No high-rise directive of this state on file: the model directive (MHHR 2008) is used as an approximation.')}</p>{/if}
   </section>
   <aside class="hh-side">
     {#if top}
@@ -119,7 +118,6 @@
             {/each}
           </tbody>
         </table>
-        {#if list.some((x) => x.hr.sectionsAbove < x.hr.sections && !x.hr.fireWalls.length)}<p class="hint">{t('Lower sections of the same building count as high-rise too unless a fire wall separates them.')}</p>{/if}
       </section>
       {#if walls.length}
         <section class="blk" data-testid="report-high-rise-firewalls">
@@ -183,7 +181,6 @@
               <tr><td class="k">{t('Difference')}</td><td class="r">+{cmp.chosen.floors - cmp.below.floors}</td><td class="r">{cmp.chosen.units - cmp.below.units >= 0 ? '+' : ''}{cmp.chosen.units - cmp.below.units}</td><td class="r">{cmp.chosen.wf - cmp.below.wf >= 0 ? '+' : ''}{formatNumber(cmp.chosen.wf - cmp.below.wf, 0)} m²</td></tr>
             </tbody>
           </table>
-          <p class="hint">{t('The high-rise core and corridor take about {m} m² more over all floors than an ordinary core; below the limit three quarters of it would become living area (assumption).', { m: formatNumber(cmp.extraCoreM2, 0) })}</p>
         </section>
       {/if}
       <section class="blk">
@@ -195,7 +192,6 @@
         </ul>
       </section>
       <section class="blk">
-        <p class="hint">{plan?.core === 'K3-S' ? t('PLOTRA plans this high-rise without sprinkler with a scissor stair: two necessary stairwells in one shaft in the core, entrances on opposite sides of the corridor ring (up to 30 m); fire-fighting lift and second lift with lobby, two smoke doors in the ring, no pressurisation. Whether the scissor stair counts as two independent escape routes is to be agreed with the checking engineer. The table shows the values measured in the selected floor plans.') : plan?.route === 'C' ? t('PLOTRA plans this high-rise without sprinkler with two stairwells: two necessary stairwells, each with a lobby, at the ends of the central corridor (up to 30 m); fire-fighting lift and second lift with lobby at one of them, smoke door in the corridor between them, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan?.route === 'A' ? t('PLOTRA plans this high-rise without sprinkler: safety stairwell and fire-fighting lift at the open gallery, second lift with lobby, no pressurisation. Apartments are fire cells with a 1 m parapet or projecting slab per storey. The table shows the values measured in the selected floor plans.') : plan ? t('PLOTRA plans this high-rise with sprinkler: safety stairwell with lobby, fire-fighting lift and second lift, necessary corridor. The table shows the values measured in the selected floor plans.') : t('Floor plans with high-rise core are calculated in step 4. Until then this sheet lists what the design has to provide.')}</p>
       </section>
     {/if}
   </aside>
@@ -324,7 +320,7 @@
   .st {
     display: inline-block;
     padding: 0 7px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     font-size: 12px;
     font-weight: 600;
     border: 1px solid currentColor;

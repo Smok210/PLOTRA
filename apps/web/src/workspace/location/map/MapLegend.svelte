@@ -121,7 +121,7 @@
       {#each POI_GROUPS as g (g)}
         {@const on = siteMap.groups.includes(g)}
         <button type="button" class="fchip" class:off={!on} aria-pressed={on} style:--c={MAP_GROUP_COLOR[g]} onclick={() => siteMap.toggleGroup(g)}>
-          <span class="fpic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[GROUP_PIC[g]] ?? ''}</svg></span>{groupLabel(g)}
+          <span class="fpic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">{@html PICTOGRAMS[GROUP_PIC[g]] ?? ''}</svg></span>{groupLabel(g)}
         </button>
       {/each}
     </div>
@@ -209,21 +209,25 @@
   }
   .fchip:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .fpic {
     width: 18px;
     height: 18px;
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     display: grid;
     place-items: center;
     background: var(--white);
-    box-shadow: inset 0 0 0 1.25px var(--c, var(--tinte-2));
+    box-shadow: inset 0 0 0 1px var(--c, var(--tinte-2));
     color: var(--graphite-100);
   }
   .fpic svg {
     width: 12px;
     height: 12px;
+  }
+  /* Piktogramm wie die Icons: 1,5 Bildschirmpixel */
+  .fpic svg :global(*) {
+    vector-effect: non-scaling-stroke;
   }
   .lg-head {
     all: unset;
@@ -268,7 +272,7 @@
   .lg-head:focus-visible {
     outline: var(--fokus) solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
   }
   ul {
     list-style: none;

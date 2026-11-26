@@ -276,8 +276,8 @@
     left: 0;
     right: 0;
     bottom: -1px;
-    height: 1px;
-    background: var(--ink);
+    height: 2px;
+    background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
     transform: scaleX(0);
     transition: transform 160ms var(--kurve);
   }
@@ -315,7 +315,7 @@
     height: 12px;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 3px solid var(--g-600);
+    border: 1.5px solid var(--g-600); /* Statusring zeichnet wie ein Icon: 1,5 px */
     background: var(--salbei);
   }
   .check-row.bad::before {

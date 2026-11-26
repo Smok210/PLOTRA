@@ -431,7 +431,7 @@
   .a-head:focus-visible,
   .fold-head:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   /* Ausschlussgründe: einzige rote Stelle */
   .excl {
@@ -439,7 +439,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px 10px;
-    border-left: 3px solid var(--ui-danger);
+    border-left: 2px solid var(--ui-danger);
     border-radius: var(--r-kasten);
     background: var(--ui-danger-soft);
     color: var(--tinte);
@@ -481,7 +481,7 @@
   .t-custom {
     padding: 1px 7px;
     border: 1px solid var(--linie-knopf);
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     font-size: 11px;
     color: var(--tinte-2);
   }
@@ -522,7 +522,7 @@
     width: calc(100% + 8px);
     margin: 0 -4px;
     padding: 4px;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
@@ -571,7 +571,7 @@
     column-gap: 8px;
     row-gap: 4px;
     text-align: left;
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     color: var(--tinte);
     transition: background-color 160ms var(--kurve);
   }
@@ -673,7 +673,7 @@
     border-top: 1px solid var(--linie-2);
   }
   .cl-item.problem {
-    border-left: 3px solid var(--ui-danger);
+    border-left: 2px solid var(--ui-danger);
     padding-left: 8px;
   }
   .cl-row {
@@ -736,13 +736,13 @@
   }
   .cl-status:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .cl-seg {
     flex: none;
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: 2px;
+    border-radius: var(--r-knopf);
     overflow: hidden;
     background: var(--white);
   }
@@ -799,22 +799,22 @@
   }
   .cl-edit:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .cl-note-in {
     width: 100%;
     box-sizing: border-box;
     padding: 4px 8px;
     border: 1px solid var(--linie-knopf);
-    border-radius: var(--r-reiter);
+    border-radius: var(--r-knopf-s);
     font: inherit;
     font-size: 12px;
     color: var(--tinte);
     background: var(--white);
   }
-  .cl-note-in:focus {
-    outline: 2px solid var(--v-500);
-    outline-offset: 0;
+  .cl-note-in:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   /* Markt: Kennzahlen ohne Note, Zahlen ohne Einheit (Einheit am Namen), damit vier Spalten in die Spalte passen */
   .mk {

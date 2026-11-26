@@ -462,7 +462,7 @@
   .tab.active {
     color: var(--tinte);
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .tab:focus-visible {
     outline: 2px solid var(--fokus);
@@ -582,8 +582,9 @@
   }
   .target-input:focus {
     outline: none;
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 3px var(--v-100);
+    border-color: var(--zustand);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .warn {
     margin: 0;

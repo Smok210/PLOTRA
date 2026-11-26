@@ -88,8 +88,9 @@
     border-color: var(--linie-knopf);
   }
   .stepper:focus-within {
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 3px var(--v-100);
+    border-color: var(--zustand);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .step-btn {
     width: 24px;

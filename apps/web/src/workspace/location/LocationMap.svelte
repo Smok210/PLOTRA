@@ -24,7 +24,8 @@
 </script>
 
 <script lang="ts">
-  import { MAP_PALETTE } from '../../lib/mapPalette';
+  import { siteMapPalette } from '../../lib/mapPalette';
+  import { theme } from '../../lib/stores/theme.svelte';
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
   // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
   //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
@@ -268,6 +269,31 @@
     });
   });
 
+  // Schichten (Nutzer 26.11.2026): Zoomen und Verschieben wie im Plan. Der Stapel ist in Bildpunkten des eingepassten
+  // Ausschnitts gezeichnet; der Ausschnitt (k, tx, ty) wirkt relativ zum Einpassen. Beim Wechsel zu „Schichten“ wird
+  // eingepasst, beim Zurückwechseln der vorige Ausschnitt des Plans wiederhergestellt.
+  const layersFit = $derived(fitFor(m, W, H));
+  const layersTransform = $derived.by(() => {
+    const z = k / layersFit.k;
+    return `translate(${tx - z * layersFit.tx} ${ty - z * layersFit.ty}) scale(${z})`;
+  });
+  let planView: { k: number; tx: number; ty: number } | null = null;
+  let lastView = untrack(() => view);
+  $effect(() => {
+    const v = view;
+    untrack(() => {
+      if (v === lastView) return;
+      if (v === 'layers') {
+        planView = { k, tx, ty };
+        fit();
+      } else if (lastView === 'layers' && planView) {
+        ({ k, tx, ty } = planView);
+        planView = null;
+      }
+      lastView = v;
+    });
+  });
+
   function clampK(v: number) {
     return Math.min(K_MAX, Math.max(kMin, v));
   }
@@ -312,7 +338,9 @@
   const pointers = new Map<number, { x: number; y: number }>();
   let dragDist = 0;
   let pinch: { d: number; mx: number; my: number } | null = null;
-  const pannable = $derived(!still && view !== 'layers' && !!m);
+  // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
+  const mapPal = $derived(siteMapPalette(theme.dark && !still));
+  const pannable = $derived(!still && !!m);
 
   function local(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = svgEl!.getBoundingClientRect();
@@ -619,15 +647,15 @@
   bind:clientHeight={ch}
   style:width={width ? `${width}px` : undefined}
   style:height={height ? `${height}px` : undefined}
-  style:--map-ground={MAP_PALETTE.ground}
-  style:--map-road={MAP_PALETTE.road}
-  style:--map-road-edge={MAP_PALETTE.roadEdge}
-  style:--map-green={MAP_PALETTE.green}
-  style:--map-area={MAP_PALETTE.area}
-  style:--map-water={MAP_PALETTE.water}
-  style:--map-water-edge={MAP_PALETTE.waterEdge}
-  style:--map-building={MAP_PALETTE.building}
-  style:--map-building-line={MAP_PALETTE.buildingLine}
+  style:--map-ground={mapPal.ground}
+  style:--map-road={mapPal.road}
+  style:--map-road-edge={mapPal.roadEdge}
+  style:--map-green={mapPal.green}
+  style:--map-area={mapPal.area}
+  style:--map-water={mapPal.water}
+  style:--map-water-edge={mapPal.waterEdge}
+  style:--map-building={mapPal.building}
+  style:--map-building-line={mapPal.buildingLine}
   style:--grp-edu={MAP_GROUP_COLOR.education}
   style:--grp-sup={MAP_GROUP_COLOR.supply}
   style:--grp-mob={MAP_GROUP_COLOR.mobility}
@@ -660,11 +688,13 @@
 
       {#if m && paths}
         {#if view === 'layers'}
+          <g transform={layersTransform}>
           <LayersStack
             map={layerMap ?? m}
             planning={planningRasters}
             terrainCredit={terrainExtra?.contours.length ? TERRAIN_CREDIT : undefined}
-            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
+            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} animate={!still} />
+          </g>
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
             <MapBase {paths} {k} faded={view === 'network'} />
@@ -778,7 +808,7 @@
     </div>
   {/if}
 
-  {#if controls && !still && m && view !== 'layers'}
+  {#if controls && !still && m}
     <div class="lm-zoom hk-float">
       <IconButton icon="plus" label={t('Zoom in')} size="small" placement="left" onclick={() => zoomButton(1.4)} disabled={k >= K_MAX} />
       <IconButton icon="minus" label={t('Zoom out')} size="small" placement="left" onclick={() => zoomButton(1 / 1.4)} disabled={k <= kMin} />
@@ -845,17 +875,23 @@
     --pin-ink: var(--white);
     /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
        A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
-    --c-edu: var(--grp-edu, var(--graphite-50)); /* fünf getrennte Graustufen (Redesign 25.11.), dazu je Thema ein eigenes Zeichen */
-    --c-sup: var(--grp-sup, var(--slate));
-    --c-mob: var(--grp-mob, var(--tinte));
-    --c-lei: var(--grp-lei, var(--fog));
-    --c-grn: var(--grp-grn, var(--ink-60));
-    /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
-    --m-green-line: var(--green-400);
+    --c-edu: var(--grp-edu, var(--theme-edu)); /* Variante C (26.11.): kräftige Themenfarben, dazu je Thema ein eigenes Zeichen */
+    --c-sup: var(--grp-sup, var(--theme-sup));
+    --c-mob: var(--grp-mob, var(--theme-mob));
+    --c-lei: var(--grp-lei, var(--theme-lei));
+    --c-grn: var(--grp-grn, var(--theme-grn));
+    /* Linien in Grün (Grünzug, Weg zum Grün) in der Themenfarbe Grün */
+    --m-green-line: var(--theme-grn);
     /* Einfassung des Wegs zum Grün */
-    --m-green-case: var(--green-500);
+    --m-green-case: var(--theme-grn);
+    /* Erreichbarkeit: Petrol-Bänder, die sich nach innen verdichten, mit durchgezogener Kante */
+    --m-reach-line: var(--reach-line);
+    --m-reach-fill: var(--reach-fill);
+    /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
+    --m-net: var(--network);
+    --m-net-soft: var(--network-soft);
     /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
-    --m-accent-minor: var(--v-200);
+    --m-accent-minor: var(--network-minor);
     --u-residential: var(--linie);
     --u-mixed: var(--green-200);
     --u-commercial: var(--grey-400);
@@ -886,28 +922,9 @@
   .lm.sketching svg {
     cursor: crosshair;
   }
-  /* dunkles Thema (die App hat derzeit keins; vorbereitet, Werte aus den Bühnengrün-Tokens) */
+  /* Dunkelmodus: die Grundkarte kommt aus siteMapPalette (--map-*), Schrift und Flächen aus den Tokens, die selbst umschalten */
   :global(:root[data-theme='dark']) .lm {
-    --m-ground: var(--g-800);
-    --m-street: var(--g-900);
-    --m-street-edge: var(--g-900);
-    --m-bldg: var(--g-700);
-    --m-bldg-line: var(--g-600);
-    --m-green: var(--graphite-75);
-    --m-water: var(--graphite-50);
-    --m-tree: var(--graphite-50);
-    --m-plot: var(--grundstueck);
-    --m-ink: var(--g-text);
-    --m-ink2: var(--g-text-2);
-    --m-accent: var(--v-300);
-    --m-accent-soft: var(--blue-600);
-    --m-surface: var(--g-900);
-    --pin: var(--g-text);
-    --pin-ink: var(--g-900);
-    --c-mob: var(--g-text);
-    --m-green-line: var(--green-300);
-    --m-green-case: var(--green-400);
-    --m-accent-minor: var(--graphite-75);
+    --m-tree: var(--fog-75);
   }
   svg {
     position: absolute;
@@ -950,7 +967,7 @@
   .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: 600; font-size: 12.5px; }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
   /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
-  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; }
+  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; fill: var(--m-reach-line); }
 
   /* ---------- Pins ---------- */
   .lm :global(.g-edu) { --c: var(--c-edu); }
@@ -979,11 +996,12 @@
   .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
-  .lm :global(.iso) { fill: none; stroke: var(--steel); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
-  .lm :global(.iso-f) { fill: var(--french-gray-100); opacity: 0.18; stroke: none; }
+  .lm :global(.iso) { fill: none; stroke: var(--m-reach-line); stroke-width: 1.4; stroke-linejoin: round; }
+  /* gestapelt: jede Stufe 10 %, innen also dichter (10 / 19 / 27 %) */
+  .lm :global(.iso-f) { fill: var(--m-reach-fill); fill-opacity: 0.1; stroke: none; }
   .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
-  .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.1; stroke-dasharray: 2 4; opacity: 0.8; }
+  .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: 0.9; }
   .lm :global(.routes.has-sel .route:not(.sel)),
   .lm :global(.routes.has-sel .air:not(.sel)) { opacity: 0.22; }
   .lm :global(.routes.has-sel .route-c:not(.sel)) { opacity: 0.4; }
@@ -997,10 +1015,10 @@
   .lm :global(.air.g-grn) { stroke: var(--m-green-line); }
 
   /* ---------- Netz & Struktur ---------- */
-  .lm :global(.axis) { fill: none; stroke: var(--m-accent); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.axis) { fill: none; stroke: var(--m-net); stroke-linecap: round; stroke-linejoin: round; }
   /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
   .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
-  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-accent); stroke-width: 2.5; }
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; }
   .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
   /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
   .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
@@ -1012,10 +1030,10 @@
   .lm :global(.corr) { fill: none; stroke: var(--m-green-line); stroke-width: 4; stroke-dasharray: 0.1 9; stroke-linecap: round; }
   .lm :global(.barrier) { fill: none; stroke: var(--m-ink3); stroke-width: 10; stroke-dasharray: 1.5 3.5; opacity: 0.35; }
   .lm :global(.bridge path) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-linecap: round; }
-  .lm :global(.sel-halo) { fill: none; stroke: var(--m-accent-soft); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+  .lm :global(.sel-halo) { fill: none; stroke: var(--m-net-soft); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
   .lm :global(.hit) { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; cursor: pointer; pointer-events: stroke; outline: none; }
   .lm :global(.hit:focus-visible) { stroke: var(--m-accent-soft); }
-  .lm :global(.mk-accent) { fill: var(--m-accent); }
+  .lm :global(.mk-accent) { fill: var(--m-net); }
   .lm :global(.mk-green) { fill: var(--m-green-line); }
   .lm :global(.mk-ink) { fill: var(--m-ink); }
   .lm :global(.hatch-l) { stroke: var(--m-accent); stroke-width: 1.1; }
@@ -1044,7 +1062,7 @@
   .lm :global(.u-public) { fill: var(--u-public); }
   .lm :global(.u-other) { fill: var(--u-other); }
   .lm :global(.u-ghost) { fill: none; stroke: var(--m-bldg-line); stroke-width: 0.5; }
-  .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 1; stroke-dasharray: 3 3; }
+  .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 0.5; stroke-dasharray: 2 3; } /* Grundstückssäule zart (Nutzer 26.11.) */
   .lm :global(.lay-t) { font-family: var(--font-family-sans); font-size: 15px; font-weight: 600; fill: var(--m-ink); }
   .lm :global(.lay-s) { font-family: var(--font-family-sans); font-size: 12px; fill: var(--m-ink2); }
   .lm :global(.lay-ln) { stroke: var(--m-ink3); stroke-width: 0.8; }

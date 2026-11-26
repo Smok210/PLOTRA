@@ -19,9 +19,11 @@
   import { streetViewpoint } from '../lib/workspace/streetView';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
-  import { loadDem, overlayTerrain } from '../lib/scene/terrain';
+  import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { demSampler } from '../lib/scene/relief';
-  import { basemapPixelsPerMeter, renderVectorBasemap } from '../lib/scene/vectorBasemap';
+  import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
+  import { drawContours, drawPaperGrain, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
+  import type { Dem } from '../lib/scene/terrain';
   import { SceneLayers } from '../lib/scene/layers/sceneLayers.svelte';
   import { ReferenceSync, cornerScale, isImageOverlay, overlayCorners, overlaySize, scaleOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
   import { notify } from '../lib/stores/ui';
@@ -58,6 +60,8 @@
   import { formatNumber } from '../lib/util/math';
   import { complexCenter, complexIdOf } from '../lib/workspace/complexes';
   import { IsoSnapshot } from '../lib/workspace/isoSnapshot';
+  import { theme } from '../lib/stores/theme.svelte';
+  import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
 
   interface Props {
@@ -73,6 +77,15 @@
   let draw: DrawTool | null = null;
   let contextBuildings: ContextBuildingNormalized[] = [];
   let boundsKey = '';
+  /** Boden-Signatur ohne Farbmodus (nur der Modus geändert → altes Kartenbild bis zum neuen stehen lassen) und Lauf-Nummer */
+  let groundSig = '';
+  let groundSeq = 0;
+  /**
+   * Modellplatte (Modellarten Stufe 2): unbearbeitetes Kartenbild, Straßenmaske und Höhenmodell der zuletzt gezeichneten
+   * Platte – bei einem Sonnenwechsel wird nur die Gravur neu gerechnet (Schatten der Straßenkanten folgt der Sonne).
+   */
+  let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string; detail: boolean } | null = null;
+  let plateTimer: ReturnType<typeof setTimeout> | undefined;
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
@@ -113,6 +126,8 @@
   onMount(() => {
     if (!host) return;
     view = new SceneView(host);
+    view.setTheme(theme.dark);
+    view.setModelStyle(ws.modelStyle, { trees: ws.modelTrees, detail: ws.modelDetail });
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
     projectLoad.done('scene');
@@ -154,6 +169,7 @@
     if (m === 'off' && view?.walking) untrack(() => view?.stopWalk());
   });
   onDestroy(() => {
+    clearTimeout(plateTimer);
     void ws.contextBuildings.flush();
     void ws.contextTrees.flush();
     void ws.referenceSync?.flush();
@@ -182,8 +198,31 @@
     if (ws.saveState === 'saved' && !projectLoad.open && ws.project) untrack(() => canStoreIso() && iso.schedule());
   });
 
+  // Farbmodus der Szene (Farbkonzept B): Himmel, Gelände, Umgebung, Auswahlumriss; das Kartenbild baut der Boden-Effekt neu
+  $effect(() => {
+    const dark = theme.dark;
+    untrack(() => view?.setTheme(dark));
+  });
+  // Modellart (Karte, Weiß-, Holz-, Konzeptmodell): Farben, Licht, Bäume; die Platte zeichnet der Boden-Effekt neu
+  $effect(() => {
+    const model = ws.modelStyle;
+    const trees = ws.modelTrees;
+    const detail = ws.modelDetail;
+    untrack(() => {
+      view?.setModelStyle(model, { trees, detail });
+      // Materialstruktur umgeschaltet: nur die Platte neu zusammensetzen (Kartenbild und Höhenmodell bleiben)
+      const src = plateSrc;
+      if (view && src && src.detail !== detail && src.seq === groundSeq) {
+        src.detail = detail;
+        view.replaceGroundTexture(composePlate(src, sunENU()));
+      }
+    });
+  });
+
   // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
   $effect(() => {
+    const dark = theme.dark;
+    const model = ws.modelStyle;
     const p = ws.project;
     const ref = ws.referencePoint;
     const style = ws.basemap;
@@ -203,7 +242,11 @@
     const key = b.join(',') + ref.join(',');
     const first = key !== boundsKey;
     boundsKey = key;
-    view.setGround(w, h, null, center);
+    const sig = `${key}|${style}|${terrainMode}|${relief3d}`;
+    const themeOnly = sig === groundSig;
+    groundSig = sig;
+    const seq = ++groundSeq;
+    if (!themeOnly) view.setGround(w, h, null, center);
     if (first) view.resetView();
     untrack(() => {
       if (!view) return;
@@ -225,15 +268,21 @@
     });
     // base map: vector-rendered terrain texture; satellite / street map as raster tiles
     const ppm = basemapPixelsPerMeter(w, h);
+    // Modellarten (Stufe 2): Kartenbild mit Straßenmaske für die vertieften Straßen; Höhenschichten im Holz- und Weißmodell
+    const plate = model !== 'map' && style !== 'satellite' && style !== 'streets';
+    let mask: HTMLCanvasElement | null = null;
     const tex =
       style === 'satellite'
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
-          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm));
+          : plate
+            ? renderModelBasemap(b, Math.round(w * ppm), Math.round(h * ppm), model).then((r) => ((mask = r?.mask ?? null), r?.canvas ?? null))
+            : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), dark, model);
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
-    if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
-    const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
+    const wantDem = terrainMode !== 'none' || relief3d;
+    if (wantDem) untrack(() => (ws.terrainLoading = true));
+    const dem = wantDem || (plate && (model === 'wood' || model === 'white')) ? loadDem(b) : Promise.resolve(null);
     untrack(() => projectLoad.start('ground'));
     void Promise.allSettled([tex, dem]).then(() => projectLoad.done('ground'));
     if (import.meta.env.DEV) {
@@ -242,9 +291,9 @@
       void dem.then((d) => console.info(`[Ladebild] Höhenmodell nach ${Date.now() - t0} ms`, !!d));
     }
     void Promise.all([tex, dem]).then(([canvas, d]) => {
-      if (!view || boundsKey !== key) return;
+      if (!view || boundsKey !== key || seq !== groundSeq) return;
       ws.terrainLoading = false;
-      if (d) ws.terrainDem = d;
+      if (d && wantDem) ws.terrainDem = d;
       // 3D terrain: heights relative to the reference point (the scenario origin stays at 0)
       if (relief3d && d) {
         const sample = demSampler(d);
@@ -259,7 +308,22 @@
         view.setReliefDatum(null);
         view.setRelief(null);
       }
-      if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
+      let ground = canvas;
+      plateSrc = null;
+      if (canvas && plate) {
+        const sun = untrack(sunENU);
+        plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun), detail: untrack(() => ws.modelDetail) };
+        ground = composePlate(plateSrc, sun);
+      } else if (canvas && d && terrainMode !== 'none') ground = overlayTerrain(canvas, d, terrainMode);
+      if (ground) view.setGround(w, h, ground, center);
+      // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
+      view.setIsoGround(null);
+      // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
+      if (dark && plate && ground) view.setIsoGround(ground);
+      else if (dark && style !== 'satellite' && style !== 'streets')
+        void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
+          if (view && seq === groundSeq) view.setIsoGround(c);
+        });
     });
     // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): großer Karten-
     // Ausschnitt (je Seite +4·Breite → 9× Breite) als eigene, halbdurchsichtige Ebene um das Pad, damit beim
@@ -278,9 +342,12 @@
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
-          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm))).then((c) => (c ? drawSurroundFootprints(c, sb) : c));
+          : // Außenkarte: hell in der Farbe der Modellart, dunkel immer die dunkle Karte (das Modell steht im Dunkeln)
+            renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)), dark, dark ? 'map' : model).then((c) =>
+              c ? drawSurroundFootprints(c, sb, mapPaletteFor(dark ? 'map' : model, dark)) : c
+            );
     void Promise.resolve(stex).then((c) => {
-      if (view && boundsKey === key && c) view.setSurround(sw, sh, c, center);
+      if (view && boundsKey === key && seq === groundSeq && c) view.setSurround(sw, sh, c, center);
     });
     if (first) {
       untrack(() => projectLoad.start('context'));
@@ -392,7 +459,7 @@
       selectedId: ws.selectedId,
       selectedIds: ws.selectedComplex.length ? new Set(ws.selectedComplex.map((p) => p.id)) : undefined,
       hoverId: null,
-      colorBy: ws.colorBy,
+      colorBy: ws.sceneColorBy,
       unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
       functions: ws.buildingFunctions,
       hiddenTypes: new Set(ws.hiddenTypes)
@@ -439,7 +506,7 @@
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
-      const skin = ws.colorBy === 'none';
+      const skin = ws.sceneColorBy === 'none';
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
       const fc = design.scopes.street || design.scopes.court || design.noise ? facadeContextOf(o, ws.objects, environmentData.of(o)) : null;
       // (Schallschutz gilt ohne eigene Angabe selbsttätig – die Lage wird also fast immer gebraucht)
@@ -539,18 +606,54 @@
   });
 
   // ---- Sonne / Schatten ----
-  $effect(() => {
-    if (!view) return;
+  /** Sonnenrichtung der Szene (ENU): shadows always on; without the sun panel the sun stands at 15 June 15:00 local time (southern hemisphere 15 December) */
+  function sunENU() {
     const s = ws.sun;
     const [lon, lat] = ws.referencePoint;
     const year = new Date().getFullYear();
-    // shadows always on; without the sun panel the sun stands at 15 June 15:00 local time (southern hemisphere 15 December)
     const custom = s.active && s.mode === 'shadows';
     const month = custom ? s.month : lat < 0 ? 11 : 5;
     const day = custom ? s.day : 15;
     const minutes = custom ? s.minutes : 15 * 60;
     const pos = sunPosition(localTimeToUTC(year, month, day, minutes, lon), lat, lon);
-    view.setSun(sunDirectionENU(pos), true);
+    return sunDirectionENU(pos);
+  }
+  /** Sonnenrichtung in der Ebene, auf 5° gerundet: ändert sie sich, wird die Straßengravur der Platte neu gerechnet */
+  const plateSunKey = (s: { x: number; y: number }) => String(Math.round((Math.atan2(s.x, s.y) * 180) / Math.PI / 5) * 5);
+  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  function composePlate(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = src.base.width;
+    c.height = src.base.height;
+    c.getContext('2d')!.drawImage(src.base, 0, 0);
+    const t0 = performance.now();
+    const info = src.dem ? drawContours(c, src.dem, src.model) : null;
+    if (src.mask) engraveRoads(c, src.mask, engravingParams(src.ppm, lightTravel(sun), src.model));
+    // Materialstruktur (Stufe 3): Finnpappe/Birke bzw. Papierkorn über Platte und Straßengrund
+    if (src.detail) drawPaperGrain(c, src.model);
+    if (import.meta.env.DEV) {
+      console.info(`[Modellplatte] ${src.model} ${c.width}×${c.height} px, ${src.ppm.toFixed(2)} px/m, ${Math.round(performance.now() - t0)} ms`, info ?? 'ohne Höhenschichten', src.mask ? 'Straßen vertieft' : 'ohne Straßenmaske');
+      Object.assign(window, { __plotraPlate: { ...info, ppm: src.ppm, model: src.model, width: c.width, height: c.height, mask: !!src.mask, ms: performance.now() - t0 } });
+    }
+    return src.dem && src.terrainMode !== 'none' ? overlayTerrain(c, src.dem, src.terrainMode) : c;
+  }
+
+  $effect(() => {
+    if (!view) return;
+    const sun = sunENU();
+    view.setSun(sun, true);
+    // Straßengravur der Modellplatte folgt der Sonne (gedrosselt: der Schieberegler der Sonnenstudie feuert laufend)
+    const src = untrack(() => plateSrc);
+    if (src && src.sunKey !== plateSunKey(sun)) {
+      clearTimeout(plateTimer);
+      plateTimer = setTimeout(() => {
+        if (!view || plateSrc !== src || src.seq !== groundSeq) return;
+        const now = untrack(sunENU);
+        src.sunKey = plateSunKey(now);
+        const c = composePlate(src, now);
+        view.replaceGroundTexture(c);
+      }, 350);
+    }
   });
 
   // ---- Analyse-Overlay ----
@@ -1697,7 +1800,7 @@
     pointer-events: none;
     background: var(--white);
     color: var(--grey-700);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     box-shadow: var(--shadow-md);
     padding: 2px 8px;
     font-size: var(--fs-xs);
@@ -1717,7 +1820,7 @@
     gap: 0.25rem 0.75rem;
     max-width: min(46rem, calc(100% - 26rem));
     background: color-mix(in srgb, var(--white) 90%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
     font-size: var(--ui-fs-1);
@@ -1749,7 +1852,7 @@
     background: var(--grey-100);
     border: 1px solid var(--grey-300);
     border-bottom-width: 2px;
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     padding: 0 3px;
     margin-right: 1px;
   }
@@ -1770,7 +1873,7 @@
     color: var(--white);
     font-size: var(--fs-xs);
     padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     pointer-events: none;
     white-space: nowrap;
@@ -1785,7 +1888,7 @@
     color: var(--grey-700);
     background: color-mix(in srgb, var(--white) 75%, transparent);
     padding: 1px 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     pointer-events: none;
     white-space: nowrap;
     overflow: hidden;
@@ -1805,13 +1908,13 @@
     gap: 2px;
     padding: 3px;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
   }
   .levels button {
     font-size: var(--fs-xs);
     padding: 0.3rem 0.6rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
     color: var(--grey-600);
     font-variant-numeric: tabular-nums;
   }

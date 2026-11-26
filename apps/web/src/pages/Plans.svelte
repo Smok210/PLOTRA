@@ -197,7 +197,7 @@
   .spalte--wahl {
     z-index: 1;
     background: var(--v-50);
-    outline: 2px solid var(--v-500);
+    outline: 1px solid var(--zustand);
     outline-offset: -1px;
   }
   .griff {
@@ -205,7 +205,7 @@
     z-index: 2;
     width: 10px;
     height: 10px;
-    border: 2px solid var(--v-500);
+    border: 1px solid var(--zustand);
     border-radius: 50%;
     background: var(--white);
   }

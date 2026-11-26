@@ -2,14 +2,15 @@
    Graphit = Hauptknopf, Link, Fokus, Auswahl. App-Ausnahme: Gelborange nur für Verstöße, Rot nur für Fehler.
    Die Paletten stehen in tokens.json (→ tokens.css), Palette und Rollen in ui.css.
    Diese Datei setzt Fokus, Schrift und Griffe. Lädt nach tokens.css und ui.css. */
-:root {
+:root,
+[data-theme] {
   --text-color: var(--tinte-2);
   --tooltip-bg: var(--g-900);
 
-  /* Fokus: 2 px Graphit mit 2 px Abstand */
-  --focus-ring-color: var(--graphite-100);
-  --focus-ring-halo: 0 0 0 3px var(--graphite-25);
-  --shadow-focus-halo: 0 0 0 3px var(--graphite-25);
+  /* Fokus: 2 px Petrol mit 2 px Abstand (Farbkonzept B: Petrol nur Zustand) */
+  --focus-ring-color: var(--zustand);
+  --focus-ring-halo: 0 0 0 3px var(--zustand-linie);
+  --shadow-focus-halo: 0 0 0 3px var(--zustand-linie);
 
   /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
   --shadow-tint: var(--graphite-100);

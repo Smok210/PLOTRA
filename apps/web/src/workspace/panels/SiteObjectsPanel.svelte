@@ -231,7 +231,7 @@
   }
   button.expand:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .count {
     margin-left: auto;
@@ -265,11 +265,11 @@
   }
   .items li button.active {
     background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
     color: var(--tinte);
   }
   .items li button:focus-visible {
     outline: 2px solid var(--fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 </style>

@@ -129,7 +129,7 @@
     height: 16px;
     object-fit: contain;
     background: var(--white, var(--white));
-    border-radius: 2px;
+    border-radius: var(--r-balken);
   }
   .entry {
     color: var(--ui-text);
@@ -149,7 +149,7 @@
     align-self: flex-start;
     background: var(--white, var(--white));
     border: 1px solid var(--ui-line);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--r-kasten);
   }
   .pic {
     display: block;

@@ -7,7 +7,8 @@
    Reitern, Reglern, Kennzahlen und nie als Text auf Hell. Verläufe (Horizon, Glow) nur Login, Laden, große Leerzustände.
    Alte Rollennamen (--g-*, --v-*, --aktion …) bleiben als Aliase, damit die Bauteile unverändert lesen.
    Form-Entscheidungen und Schrift: plotra.css. */
-:root {
+:root,
+[data-theme] {
   /* ---- Palette Redesign (Namen wie im Lovable-Stand) ---- */
   --paper: var(--frost-10);
   --canvas: var(--frost-10);
@@ -36,13 +37,13 @@
   --v-300: var(--fog); /* Marke auf Dunkel, Zielmarken */
   --v-200: var(--hairline);
   --v-100: var(--frost);
-  --v-50: var(--frost-50); /* Grund des Gewählten (aktive Chips, Segment) */
+  --v-50: var(--petrol-10); /* Grund des Gewählten (aktive Chips, Karten, Zeilen) – Zustand, daher Petrol 10 */
 
-  /* Hauptknopf: Graphit mit weißer Schrift */
+  /* Hauptknopf: Graphit, Schrift hell (im dunklen Modus hellgraphitener Knopf mit dunkler Schrift: --on-primary kippt) */
   --aktion: var(--ink);
   --aktion-hover: var(--graphite-75);
   --aktion-gedrueckt: var(--graphite-75);
-  --auf-aktion: var(--white);
+  --auf-aktion: var(--on-primary);
 
   /* Grundstück: Grenze und blasse Fläche */
   --grundstueck: var(--parcel-100);
@@ -53,10 +54,17 @@
   --map-water: var(--french-gray-100);
   --map-wood: var(--map-green);
 
-  /* Stufe 5 (Nutzer 25.11.): Grundstück Lavendel, Wohnungen Orange; Auswahl und Fokus Graphite */
+  /* Farbkonzept B (26.11.2026): ganz neutral, Petrol NUR für Zustand – Fokusring, aktiver Schritt, gewählter Reiter und
+     Segment, angehakt, gewählte Zeile/Karte (Petrol 10 als Grund + Petrol-Kante), Fortschritt und Laden. Knöpfe, Text und
+     Icons bleiben Graphit. */
+  --zustand: var(--state);
+  --zustand-flaeche: var(--state-soft);
+  --zustand-linie: var(--state-line);
+  --auf-zustand: var(--on-primary); /* Schrift auf gefüllter Zustandsfläche (aktiver Schritt, Segment) */
+  /* Stufe 5 (Nutzer 25.11.): Grundstück Lavendel, Wohnungen Orange; Auswahl Graphite */
   --auswahl: var(--graphite-100);
   --auswahl-flaeche: var(--graphite-10);
-  --fokus: var(--graphite-100);
+  --fokus: var(--zustand);
   --hinweis-flaeche: var(--sunrise-10);
   --hinweis-kante: var(--graphite-100);
   /* Verläufe – nur Login, Laden, große Leerzustände */
@@ -81,17 +89,27 @@
   /* Bewegung, Tiefe */
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
   --schatten-schwebe: none;
-  --schatten-feld: 0 12px 32px -18px color-mix(in srgb, var(--graphite-100) 18%, transparent); /* nur echte Overlays (Menüs, Dialoge) */
+  --schatten-feld: 0 12px 32px -18px color-mix(in srgb, var(--shadow-ink) 18%, transparent); /* nur echte Overlays (Menüs, Dialoge) */
 
-  /* Radien wachsen mit der Größe */
-  --r-balken: 2px;
-  --r-marke: 3px;
-  --r-reiter: 0;
+  /* Radien (26.11.2026): genau drei Werte.
+     0   – Flächen: Panels, Karten, Kästen, Dialoge, Menüs/Popover, Blätter, Reiter, Tabellen, Bildrahmen,
+           Datenfelder und Balken (Farbfelder, Legendenchips, Fortschritt, Schienen).
+     3px – Bedienelemente und kleine Marken: Knöpfe, Felder, Auswahl, Segmente (Schiene und Segment), Chips/Badges/Tags,
+           Tooltips, Kippschalter-Schiene, Kontrollkästchen, Hover-Grund von Menüeinträgen und Listenzeilen.
+     50% – nur echt Rundes: Avatar, Radio, Reglergriff, Statuspunkt, Kippschalter-Knopf, Ladekreis.
+     Die Namen bleiben (viele Verwendungen), die Werte folgen dem System. */
+  --r-balken: 0; /* Balken, Schienen, Farbfelder */
+  --r-marke: 3px; /* kleine Marken: Badge, Tag, Taste */
+  --r-reiter: 0; /* Reiter, bündige Innenknöpfe */
   --r-knopf-s: 3px;
   --r-knopf: 3px;
   --r-kasten: 0;
   --r-panel: 0;
   --r-fenster: 0;
+
+  /* Linienstärken (26.11.2026): Haarlinie 1 px (Rahmen, Trenner, Tabellen, Felder); Icons 1,5 px auf dem Bildschirm
+     (Icon.svelte, nicht skalierend); Zustand 2 px (Fokusring mit 2 px Abstand, aktiver Reiter/Schritt, Akzentkante links).
+     Gewählt = 1 px Zustandskante + Zustandsfläche. Deaktiviert: gleiche Stärken, weniger Kontrast. */
 
   /* Typo-Stufen der App-Oberfläche */
   --fs-wert: 12.5px;

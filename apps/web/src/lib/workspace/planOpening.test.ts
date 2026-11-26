@@ -207,6 +207,22 @@ describe('Türen bearbeiten', () => {
     expect(apply([{ op: 'door.set', id: 'd1', swing: 'sliding' }]).skipped).toBe(1);
     expect(apply([{ op: 'door.set', id: 'd4', width: 1.01 }]).skipped).toBe(1);
   });
+  it('door.rehost: Wohnungstür auf die Kernwand zwischen Diele und Treppenhaus (Nutzer 26.11.2026)', () => {
+    const p = part(), d9 = door(p, 'd9')!;
+    expect(rehostWalls(p, d9).map((w) => w.id)).toEqual(['w23']);
+    const w23 = p.walls.find((w) => w.id === 'w23')!;
+    const tg = rehostTarget(p, d9, [w23.a[0] - 0.2, (w23.a[1] + w23.b[1]) / 2])!;
+    expect(tg.wallId).toBe('w23');
+    const res = apply([{ op: 'door.rehost', id: 'd9', ...tg }]);
+    expect(res.skipped).toBe(0);
+    const d = door(res.parts![0]!, 'd9')!;
+    expect(d.wallId).toBe('w23');
+    expect(d.kind).toBe('wohnungseingang');
+    expect(d.swingInto).toBe('r11');
+    // nicht auf eine Innenwand der Wohnung
+    const inner = p.walls.find((w) => w.kind === 'innen' && (w.roomLeft === 'r11' || w.roomRight === 'r11'))!;
+    expect(apply([{ op: 'door.rehost', id: 'd9', wallId: inner.id, t: 0.6 }]).skipped).toBe(1);
+  });
   it('door.rehost: Tür auf eine andere Wand des Bads, Räume und Aufschlag folgen', () => {
     const p = part(), d2 = door(p, 'd2')!;
     expect(rehostWalls(p, d2).map((w) => w.id).sort()).toEqual(['w28', 'w31']);

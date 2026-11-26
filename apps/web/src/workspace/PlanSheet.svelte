@@ -1634,8 +1634,8 @@
       } else t = snapWindowT(grab.part, grab.f, tRaw);
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
-      // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (nur Innentüren)
-      const target = grab.d.kind === 'innen' && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
+      // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (Innentüren) bzw. Wohnungstür auf eine andere Wand zwischen Diele und Treppenhaus
+      const target = (grab.d.kind === 'innen' || grab.d.kind === 'wohnungseingang') && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
       if (target) grab.op = { op: 'door.rehost', id: grab.id, ...target };
       else {
         const r = snapOpeningDrag({ part: grab.part, wallId: grab.d.wallId, width: grab.d.width, geom: grab.geom, t0: grab.d.t, exclude: new Set([grab.d.id]) }, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0, so);
@@ -1950,8 +1950,10 @@
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <!-- Planfläche bleibt Papier: auch im dunklen Modus hell (Farbkonzept B) -->
     <div
       class="canvas"
+      data-theme="light"
       bind:this={canvasEl}
       bind:clientWidth={canvasW}
       bind:clientHeight={canvasH}
@@ -1975,8 +1977,9 @@
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill={PAL.fog50} />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
+            <!-- Treppenkern heller (Nutzer 26.11.) -->
+            <rect width="0.6" height="0.6" fill={PAL.fog25} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
         {#if overview}
@@ -2520,7 +2523,7 @@
     cursor: grabbing;
   }
   .canvas:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--v-500);
+    box-shadow: inset 0 0 0 2px var(--zustand);
   }
   .north {
     position: absolute;
@@ -2609,7 +2612,7 @@
   .note-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
   }
   .note {
     font-size: var(--fs-wert);
@@ -2653,13 +2656,13 @@
     z-index: 30;
     max-width: 280px;
     padding: 6px 9px;
-    border-radius: 3px;
+    border-radius: var(--r-knopf-s);
     background: var(--ui-tooltip-bg, var(--graphite-100));
     color: var(--ui-tooltip-text, var(--white));
     font-size: 12px;
     line-height: 1.35;
     pointer-events: none;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--graphite-100) 18%, transparent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
   }
   .edit-locked {
     display: inline-flex;
@@ -2762,9 +2765,9 @@
   }
   .edit-bar .room-name:focus,
   .edit-bar .room-type:focus {
-    outline: none;
-    border-color: var(--v-500);
-    box-shadow: 0 0 0 3px var(--v-100);
+    border-color: var(--zustand);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .edit-bar .room-name {
     width: 150px;
@@ -2775,7 +2778,7 @@
   }
   .edit-bar .division {
     padding: 2px 8px;
-    border-radius: 2px;
+    border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-weight: 600;

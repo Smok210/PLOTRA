@@ -6,9 +6,12 @@
   import { user, displayName, planType, logout } from '../../lib/stores/session';
   import { clickOutside } from '../../lib/actions/tooltip';
   import { APP_VERSION } from '../../lib/config';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import { theme, type ThemeChoice } from '../../lib/stores/theme.svelte';
 
   /** Arbeitsbereich: Tastenkürzel-Übersicht (Dok. 74: aus der Ansichtsleiste hierher) */
-  let { onShortcuts }: { onShortcuts?: () => void } = $props();
+  /** oben = Menü öffnet nach oben links (Avatar unten in der Projektleiste der Startseite) */
+  let { onShortcuts, oben = false }: { onShortcuts?: () => void; oben?: boolean } = $props();
   let open = $state(false);
   let btn: HTMLButtonElement | undefined = $state();
 
@@ -34,7 +37,7 @@
     <Avatar name={$user?.firstName ?? ''} email={$user?.email ?? ''} />
   </button>
   {#if open}
-    <div class="dropdownMenu" role="menu">
+    <div class="dropdownMenu" class:oben role="menu">
       <div class="userDetails">
         <Avatar name={$user?.firstName ?? ''} email={$user?.email ?? ''} size="2.5rem" />
         <div class="who">
@@ -49,6 +52,21 @@
       <div class="planDetails">
         <span>{t('Language')}</span>
         <LanguageSelect compact />
+      </div>
+      <!-- Schnellwahl Farbmodus (Farbkonzept B); dieselbe Wahl wie in den Einstellungen -->
+      <div class="planDetails themeRow">
+        <span>{t('Appearance')}</span>
+        <SegmentedControl
+          stretch
+          label={t('Appearance')}
+          value={theme.choice}
+          onchange={(v: ThemeChoice) => theme.set(v)}
+          options={[
+            { value: 'light', label: t('Light mode') },
+            { value: 'dark', label: t('Dark mode') },
+            { value: 'system', label: t('Match system') }
+          ]}
+        />
       </div>
       {#if onShortcuts}
         <button role="menuitem" onclick={() => { open = false; onShortcuts(); }}><Icon name="keyboard" size={16} /> {t('Keyboard shortcuts')} <kbd class="kbd">?</kbd></button>
@@ -107,6 +125,22 @@
     color: var(--tinte);
     transform-origin: top right;
     animation: menu-in 240ms var(--kurve);
+  }
+  /* Farbmodus: Name über der Segmentschiene, damit „Hell · Dunkel · System“ in voller Breite passt */
+  .planDetails.themeRow {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 6px;
+    padding-block: 8px;
+    text-align: start;
+  }
+  .dropdownMenu.oben {
+    top: auto;
+    bottom: calc(100% + 8px);
+    right: auto;
+    left: 0;
+    transform-origin: bottom left;
   }
   @keyframes menu-in {
     from {
@@ -184,7 +218,7 @@
     font: 500 11.5px/1 var(--font-family-mono);
     color: var(--tinte-2);
     border: 1px solid var(--linie);
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     padding: 2px 5px;
   }
   [role='menuitem'] :global(svg) {

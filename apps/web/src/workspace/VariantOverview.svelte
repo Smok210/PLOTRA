@@ -194,8 +194,8 @@
     gap: 12px;
     padding: 14px;
     background: var(--white);
-    border-radius: 3px;
-    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--graphite-100) 16%, transparent));
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--shadow-ink) 16%, transparent));
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
@@ -229,12 +229,12 @@
   .card {
     position: relative;
     border: 1px solid var(--linie);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
     background: var(--white);
   }
   .card.active {
-    border-color: var(--ink);
-    box-shadow: 0 0 0 1px var(--ink);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .open {
     display: grid;
@@ -251,7 +251,7 @@
   .open:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
   }
   .pic {
     display: block;
@@ -292,7 +292,7 @@
   .dv {
     font: 500 11px/1.3 var(--font-family-mono);
     text-align: right;
-    border-radius: 3px;
+    border-radius: var(--r-marke);
     padding: 1px 4px;
     font-variant-numeric: tabular-nums;
   }
@@ -327,7 +327,7 @@
     gap: 10px;
     padding: 14px;
     background: color-mix(in srgb, var(--white) 96%, transparent);
-    border-radius: 3px;
+    border-radius: var(--r-kasten);
     color: var(--tinte);
   }
   .confirm p {

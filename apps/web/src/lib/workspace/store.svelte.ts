@@ -44,7 +44,7 @@ import { notify, openUpgrade, storage, toast } from '../stores/ui';
 import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
-import type { ColorBy, SceneView } from '../scene/SceneView';
+import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
 import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
@@ -172,10 +172,39 @@ export class WorkspaceStore {
   /** „Colour buildings by“ – local view state, not persisted */
   colorBy = $state<ColorBy>('none');
   /**
-   * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
-   * Fenster, Türen und Balkone. Standard an (Nutzer 20.11.2026: automatisch).
+   * Modellart der 3D-Szene (Stufe 1, 26.11.2026): 'map' = Karte (heutiges Bild, Neubau in Ahorn), 'white' = Weißmodell,
+   * 'wood' = Holzmodell (Finnpappe, Bestand Ahorn, Neubau weiß), 'concept' = Konzeptmodell (Neubau nach Nutzung). Pro Browser gemerkt.
    */
-  showFacade = $state<boolean>(storage.get('showFacade', true));
+  modelStyle = $state<ModelStyle>(storage.get<ModelStyle>('modelStyle', 'map'));
+  /** Bäume im Weißmodell: Naturholz oder weiß */
+  modelTrees = $state<ModelTrees>(storage.get<ModelTrees>('modelTrees', 'natural'));
+  setModelStyle(v: ModelStyle) {
+    this.modelStyle = v;
+    storage.set('modelStyle', v);
+  }
+  setModelTrees(v: ModelTrees) {
+    this.modelTrees = v;
+    storage.set('modelTrees', v);
+  }
+  /**
+   * Materialstruktur der Modelle (Stufe 3, 26.11.2026): Holzmaserung auf Ahorn, Finnpappe-/Papierstruktur der Platte, Modellbäume
+   * (Holzkugeln, Schwammkronen). Aus = Bild wie vor Stufe 3. Pro Browser gemerkt, Standard an.
+   */
+  modelDetail = $state<boolean>(storage.get<boolean>('modelDetail', true));
+  setModelDetail(v: boolean) {
+    this.modelDetail = v;
+    storage.set('modelDetail', v);
+  }
+  /** Färbung, die die Szene zeigt: das Konzeptmodell färbt Neubauten ohne eigene Wahl nach Nutzung (ws.colorBy bleibt unberührt) */
+  get sceneColorBy(): ColorBy {
+    return this.modelStyle === 'concept' && this.colorBy === 'none' ? 'function' : this.colorBy;
+  }
+  /**
+   * Fassade aus dem Grundriss (Schalter in „Darstellung“, mit jeder Färbung kombinierbar): Häuser mit detailliertem Grundriss zeigen
+   * Fenster, Türen und Balkone. Standard aus (Nutzer 26.11.2026: Gebäude standardmäßig weiß ohne Fassade; vorher an). Neuer
+   * Speicherschlüssel, damit der frühere Standard „an“ nicht weiterwirkt.
+   */
+  showFacade = $state<boolean>(storage.get('showFacade.v2', false));
   /** Fenster von Aufenthaltsräumen unter dem Mindestwert der Belichtung im 3D rot markieren (Dok. 76 §21) */
   facadeDaylightMarks = $state(false);
   /**
@@ -200,7 +229,7 @@ export class WorkspaceStore {
   facadeEditorOpen = $state(false);
   setShowFacade(v: boolean) {
     this.showFacade = v;
-    storage.set('showFacade', v);
+    storage.set('showFacade.v2', v);
   }
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
@@ -1294,6 +1323,19 @@ export class WorkspaceStore {
     this.setbackCtrl = ctrl;
     this.setbacksLoading = true;
     try {
+      // Straßenkanten jedes Grundstücks bzw. Baufelds bestimmen (Kataster + Straßenachsen; zwischengespeichert): eine Fläche
+      // darf bis zur Straßenmitte reichen (Nutzer 26.11.2026: bisher nur beim Generieren ermittelt, sonst galt die Straße
+      // als Nachbargrundstück)
+      for (const z of this.objects) {
+        if (ctrl.signal.aborted) return;
+        if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
+        try {
+          await this.ensureStreetEdges(z as ZoneObject);
+        } catch {
+          /* ohne Kataster/Straßen: Kanten wie gespeichert */
+        }
+      }
+      if (ctrl.signal.aborted) return;
       const objects = this.objects.filter((o) => o.type === 'building' || o.type === 'zone');
       const res = await computeApi.setbackCheck(
         $state.snapshot(objects) as PlotraObject[],
