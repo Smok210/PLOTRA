@@ -428,7 +428,7 @@
   $effect(() => {
     if (!view) return;
     const on = ws.showFacade && ws.viewMode === '3d';
-    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: string[]; designed?: boolean }[] = [];
+    const items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: string[]; designed?: boolean; reveal?: number }[] = [];
     let withPlans = 0;
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.properties?.isVisible === false) continue;
@@ -471,7 +471,7 @@
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
       }
-      items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, walls: wallMats(design), designed: !!o.properties?.facadeDesign });
+      items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, walls: wallMats(design), designed: !!o.properties?.facadeDesign, reveal: skin ? design.reveal : 0 });
     }
     untrack(() => {
       view?.setFacades(items);
