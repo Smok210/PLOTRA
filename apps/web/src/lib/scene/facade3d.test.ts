@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from '../workspace/floorPlanDto';
-import { FACADE_LINES, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, blockFloors, buildingFacade, composeFacade, facadeLayout, facadeMeshes, simpleFacade, type FacadeLayout } from './facade3d';
 import { resolveDesign } from './facadeDesign';
 import type { Block } from '../types';
 
@@ -88,7 +88,7 @@ describe('Fassade aus dem Grundriss', () => {
     const m = buildingFacade([block(5, ['apartments', 'apartments', 'apartments', 'apartments', 'apartments'])], [{ blockIndex: 0, variant: v }])!;
     expect(m).not.toBeNull();
     for (const [k, arr] of Object.entries(m)) {
-      expect(arr.length % (k === FACADE_LINES ? 6 : 9)).toBe(0);
+      expect(arr.length % (k === FACADE_LINES || k === FACADE_OUTLINE ? 6 : 9)).toBe(0);
       expect(arr.every(Number.isFinite)).toBe(true);
     }
     expect(m.slab.length).toBeGreaterThan(0); // Balkonplatten
@@ -248,7 +248,10 @@ describe('Wandschicht mit Laibung', () => {
     // an der Fuge laufen die Längswände ohne Eckverlängerung und ohne Kante durch: dieselbe Hülle wie ein Abschnitt
     const one = composeFacade([{ layout: null, floors: FLOOR, edges: rectEdges(0, 0, 20, 12), flatRoof: false }], design);
     expect(volume(two[design.wall]!)).toBeCloseTo(volume(one[design.wall]!), 3);
-    expect(two[FACADE_LINES]!.length).toBe(one[FACADE_LINES]!.length + 2 * 6); // keine senkrechte Kante an der Fuge, nur die zwei Oberkanten sind geteilt
+    expect(two[FACADE_OUTLINE]!.length).toBe(one[FACADE_OUTLINE]!.length + 2 * 6); // keine Eckkante an der Fuge, nur die zwei Oberkanten sind geteilt
+    // die Fuge selbst: eine feine Linie je Längswand auf der Außenseite der Wandschicht
+    expect(two[FACADE_LINES]!.length).toBe(2 * 6);
+    expect(one[FACADE_LINES]).toBeUndefined();
   });
 
   it('höherer Nachbar: seine Wand über dem niedrigen Dach bekommt die Schicht, die Fuge darunter nicht', () => {
@@ -281,7 +284,7 @@ describe('Flachdach', () => {
     const ys = m[design.wall]!.filter((_, i) => i % 3 === 1);
     expect(Math.max(...ys)).toBeCloseTo(3 + 0.4, 5);
     expect(m.sill!.length).toBeGreaterThan(0); // Abdeckblech
-    expect(m[FACADE_LINES]!.length % 6).toBe(0);
+    expect(m[FACADE_OUTLINE]!.length % 6).toBe(0);
   });
   it('geneigtes Dach: kein Flachdach; Färbung des Baukörpers: keine Wandschicht, aber Attika und Dachfläche', () => {
     const edges = rectEdges(0, 0, 20, 12);

@@ -804,6 +804,8 @@ export type FormatStats = Map<string, Map<string, { w: number; h: number; sill: 
 
 /** Schlüssel der Kantenlinien in `FacadeMeshes` (Streckenpaare, keine Dreiecke) */
 export const FACADE_LINES = '__lines';
+/** Umrisskanten der Wandschicht (Gebäudeecken, Dachrand): bei Auswahl kräftiger gezeichnet */
+export const FACADE_OUTLINE = '__outline';
 
 /**
  * Aufzeichnung der Bauteile beim Zusammenbau (Dok. 76 §12): dieselben Lagen und Maße wie das 3D, für Fassadenansichten und
@@ -950,6 +952,8 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
   const wallOf = (mat: string): number[] => (skin ? bucket(m, mat) : off);
   const lines = bucket(m, FACADE_LINES);
   const line = (p: PtM, z0: number, q: PtM, z1: number) => lines.push(...v3(p, z0), ...v3(q, z1));
+  const outlineLines = bucket(m, FACADE_OUTLINE);
+  const outline = (p: PtM, z0: number, q: PtM, z1: number) => outlineLines.push(...v3(p, z0), ...v3(q, z1));
   const vols: Vol[] = blocks.map((b) => {
     const all = b.floors[b.floors.length - 1];
     return { edges: b.edges, faces: facesOf(b.edges), z0: b.floors[0]?.z ?? 0, z1: all ? all.z + all.h : 0 };
@@ -1164,7 +1168,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
         for (const [sa, sb] of roofEdgeSpans(f, top, vols, vol)) {
           const ea = sa < 1e-3 && !continuesAt(f, true, top - 0.05, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, top - 0.05, vols, vol) ? f.L + T : sb;
           const o = P > 0.02 ? T + 0.025 : T, z = P > 0.02 ? top + P + 0.035 : top;
-          line(add(add(f.a, f.u, ea), f.n, o), z, add(add(f.a, f.u, eb), f.n, o), z);
+          outline(add(add(f.a, f.u, ea), f.n, o), z, add(add(f.a, f.u, eb), f.n, o), z);
         }
       }
     }
@@ -1231,8 +1235,12 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
             const wall = wallOf(wm);
             // an den Enden der Fläche um die Schichtstärke verlängern (Ecken schließen)
             const ea = sa < 1e-3 && !continuesAt(f, true, zm, vols, vol) ? -T : sa, eb = sb > f.L - 1e-3 && !continuesAt(f, false, zm, vols, vol) ? f.L + T : sb;
-            if (ea < sa) line(add(add(f.a, f.u, ea), f.n, T), fl.z, add(add(f.a, f.u, ea), f.n, T), fl.z + fl.h);
-            if (eb > sb) line(add(add(f.a, f.u, eb), f.n, T), fl.z, add(add(f.a, f.u, eb), f.n, T), fl.z + fl.h);
+            if (ea < sa) outline(add(add(f.a, f.u, ea), f.n, T), fl.z, add(add(f.a, f.u, ea), f.n, T), fl.z + fl.h);
+            if (eb > sb) outline(add(add(f.a, f.u, eb), f.n, T), fl.z, add(add(f.a, f.u, eb), f.n, T), fl.z + fl.h);
+            // Geschosslinie und Abschnittsfuge auf der Außenseite der Wandschicht (Nutzer 26.11.: die Linien des Baukörpers
+            // liegen bis 50 cm dahinter und erschienen doppelt); die Fuge zeichnet nur die Fläche, an deren Anfang sie liegt
+            if (i > 0) line(add(add(f.a, f.u, ea), f.n, T), fl.z, add(add(f.a, f.u, eb), f.n, T), fl.z);
+            if (sa < 1e-3 && ea >= sa) line(add(add(f.a, f.u, sa), f.n, T), fl.z, add(add(f.a, f.u, sa), f.n, T), fl.z + fl.h);
             let s = ea;
             // überlappende Öffnungen zu einem Feld zusammenfassen
             const fields: { s0: number; s1: number; z0: number; z1: number }[] = [];

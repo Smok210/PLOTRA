@@ -24,7 +24,7 @@ import { fanMatches } from '@plotra/engine/fan';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
-import { FACADE_LINES, FACADE_WARN, type FacadeMeshes } from './facade3d';
+import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
 import { MASK_COLOURS, maskLegend } from './renderMask';
 
@@ -126,8 +126,12 @@ const LINE_HOV = PALN.graphite50;
 const LINE_SEL_HOV = PALN.graphite100;
 const PLAN_ROOF = PAL.frost10;
 const SHADOW_MAP = 4096;
-/** Linien der Baukörper und Fassaden: Abstand zur Kamera hin, damit die Wandschicht (bis 50 cm) sie nicht verdeckt */
-const LINE_DEPTH_BIAS_M = 0.6;
+/**
+ * Linien der Baukörper und Fassaden: kleiner Abstand zur Kamera hin gegen Z-Flimmern. Seit die Wandschicht ihre Kanten
+ * selbst auf der Außenseite zeichnet (26.11.), genügen 20 cm (Attikakante bleibt sichtbar); 0,6 m ließ Linien an Ecken und Vorsprüngen durch
+ * davorliegende Flächen scheinen und sich überschneiden.
+ */
+const LINE_DEPTH_BIAS_M = 0.2;
 
 /** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
 type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
@@ -2482,6 +2486,9 @@ export class SceneView {
   /** resting / hovered / selected look: lines change; the volume turns violet only when selected */
   private applyBuildingLineState(grp: THREE.Object3D, sel: boolean, hov: boolean) {
     grp.userData.lineActive = sel || hov;
+    grp.userData.lineSel = sel;
+    grp.userData.lineHov = hov;
+    const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
     const wall = SceneView.lambert(PLAN_WALL);
@@ -2502,11 +2509,12 @@ export class SceneView {
       const m = (o as LineSegments2).material as LineMaterial;
       const st = LINE_STYLES[style];
       // Stufe 5: Auswahl nur am Umriss (Kantenstil „edge“); Detail-, Abschnitts- und Wohnungslinien bleiben ruhig
-      if ((sel || hov) && style === 'edge') {
-        // Auswahl Graphite-Umriss; auf eingefärbten Baukörpern (Wohnungsgrößen/Nutzung) etwas kräftiger
-        const tinted = !!this.lastObjects && this.lastObjects.opts.colorBy !== 'none' && this.lastObjects.opts.colorBy !== 'heights';
+      if (facade && SceneView.coveredByFacade(o)) {
+        // Wandschicht sichtbar: sie zeichnet alle Kanten selbst (auch den Auswahlumriss, styleFacadeOutline)
+        o.visible = false;
+      } else if ((sel || hov) && style === 'edge') {
         m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV);
-        m.linewidth = tinted && sel ? 3.5 : sel ? 3 : 2.5;
+        m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
         o.visible = true;
       } else if (sel || hov) {
@@ -2521,8 +2529,33 @@ export class SceneView {
         o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
       }
     });
+    this.styleFacadeOutline(grp);
     this.applySectionFocus(grp, sel);
     this.dirty = true;
+  }
+
+  /** Breite des Auswahlumrisses (Nutzer 26.11.: etwas dünner); auf eingefärbten Baukörpern eine Spur kräftiger */
+  private selLineWidth(sel: boolean) {
+    const tinted = !!this.lastObjects && this.lastObjects.opts.colorBy !== 'none' && this.lastObjects.opts.colorBy !== 'heights';
+    return tinted && sel ? 2.5 : sel ? 2.25 : 1.75;
+  }
+
+  /** Umrisskanten der Wandschicht im Zustand des Gebäudes (ruhend, Hover, Auswahl) */
+  private styleFacadeOutline(grp: THREE.Object3D) {
+    const id = grp.userData.objectId as string | undefined;
+    if (!id) return;
+    const sel = !!grp.userData.lineSel, hov = !!grp.userData.lineHov;
+    const st = LINE_STYLES.edge;
+    for (const f of this.facades.children) {
+      if (f.userData.solidOf !== id) continue;
+      for (const o of f.children) {
+        if (o.userData.category !== 'facade-outline') continue;
+        const m = (o as LineSegments2).material as LineMaterial;
+        m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : hov ? LINE_HOV : PALN.graphite100);
+        m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
+        m.opacity = sel || hov ? 1 : st.opacity;
+      }
+    }
   }
 
   // ---------------- angewählter Hausabschnitt ----------------
@@ -2579,7 +2612,7 @@ export class SceneView {
       const l = this.lineSegments(edges, 'edge');
       const m = (l as LineSegments2).material as LineMaterial;
       m.color.setHex(LINE_SEL);
-      m.linewidth = 3.5;
+      m.linewidth = this.selLineWidth(true);
       m.opacity = 1;
       l.userData.lineStyle = undefined;
       l.userData.sectionFocusLine = true;
@@ -3443,7 +3476,7 @@ export class SceneView {
   /** Linien, die eine sichtbare Wandschicht verdecken bzw. selbst zeichnet: Umriss, Dachrand und Wohnungsteilung auf dem Dach */
   private static coveredByFacade(o: THREE.Object3D) {
     const st = o.userData.lineStyle as LineStyleKey | undefined;
-    return st === 'edge' || st === 'unitDivision' || !!o.userData.roofRim;
+    return st === 'edge' || st === 'detailEdge' || st === 'blockDivision' || st === 'unitDivision' || !!o.userData.roofRim;
   }
   private hasVisibleFacade(grp: THREE.Object3D) {
     const id = grp.userData.objectId as string | undefined;
@@ -3456,7 +3489,11 @@ export class SceneView {
    */
   private syncFacadeEdges() {
     for (const grp of this.objectGroups.values()) {
-      if (!grp.userData.isBuilding || grp.userData.lineActive) continue;
+      if (!grp.userData.isBuilding) continue;
+      if (grp.userData.lineActive) {
+        this.applyBuildingLineState(grp, !!grp.userData.lineSel, !!grp.userData.lineHov);
+        continue;
+      }
       const hide = this.hasVisibleFacade(grp);
       grp.traverse((o) => {
         if (o.userData.category === 'building-line' && !o.userData.shaftWallLine && SceneView.coveredByFacade(o)) o.visible = !o.userData.shared && !hide;
@@ -3485,9 +3522,9 @@ export class SceneView {
         for (const k of Object.keys(it.meshes)) {
           const tri = it.meshes[k]!;
           if (!tri.length) continue;
-          if (k === FACADE_LINES) {
+          if (k === FACADE_LINES || k === FACADE_OUTLINE) {
             const l = this.lineSegments(tri, 'edge');
-            l.userData.category = 'facade-line';
+            l.userData.category = k === FACADE_OUTLINE ? 'facade-outline' : 'facade-line';
             l.raycast = () => {};
             grp.add(l);
             continue;
@@ -3513,6 +3550,8 @@ export class SceneView {
         }
         this.facades.add(grp);
         this.facadeKeys.set(it.id, it.key);
+        const og = this.objectGroups.get(it.id);
+        if (og) this.styleFacadeOutline(og);
       }
       grp.position.copy(toV3(it.position.x, it.position.y, 0));
       grp.rotation.y = rotationToRad(it.rotation);
@@ -4146,7 +4185,7 @@ export class SceneView {
           // dicke Linien (LineSegments2): Breite gilt in Pixeln der Auflösung → auf die Capture-Größe setzen
           const c = fat.clone();
           c.resolution.set(width, height);
-          if (cat.startsWith('building') || cat === 'facade-line') c.color.set(PALN.graphite100);
+          if (cat.startsWith('building') || (cat === 'facade-line' || cat === 'facade-outline')) c.color.set(PALN.graphite100);
           swap(m, c);
         } else if (m.isLine) {
           if (cat.startsWith('building')) swap(m, new THREE.LineBasicMaterial({ color: PALN.graphite100 }));
@@ -4194,7 +4233,7 @@ export class SceneView {
         if (fat) {
           const c = fat.clone();
           c.resolution.set(width, height);
-          c.color.set(cat.startsWith('building') || cat === 'facade-line' ? PALN.graphite100 : PALN.fog75);
+          c.color.set(cat.startsWith('building') || (cat === 'facade-line' || cat === 'facade-outline') ? PALN.graphite100 : PALN.fog75);
           c.opacity = 1;
           c.linewidth = Math.max(1.5, fat.linewidth);
           swap(m, c);
