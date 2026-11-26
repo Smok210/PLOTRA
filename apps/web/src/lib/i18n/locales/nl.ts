@@ -4441,5 +4441,18 @@ const dict: Record<string, string> = {
   "Logo": "Logo",
   "Remove logo": "Logo verwijderen",
   "Click a text to edit it.": "Klik op een tekst om hem te bewerken.",
+  "Edges of the plot": "Randen van het perceel",
+  "not detected yet": "nog niet herkend",
+  "street {w} m wide": "straat {w} m breed",
+  "neighbour plot": "buurperceel",
+  "Edge {n}": "Rand {n}",
+  "Auto": "Auto",
+  "Neighbour": "Buur",
+  "Street width": "Straatbreedte",
+  "Setback areas may reach the middle of a street, never onto a neighbour plot.": "Afstandsvlakken mogen tot het midden van de straat reiken, nooit op een buurperceel.",
+  "North-east": "Noordoost",
+  "South-east": "Zuidoost",
+  "South-west": "Zuidwest",
+  "North-west": "Noordwest",
 };
 export default dict;

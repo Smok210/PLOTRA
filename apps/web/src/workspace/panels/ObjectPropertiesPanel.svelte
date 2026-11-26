@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StreetEdges from './StreetEdges.svelte';
   import ParkingPanel from './ParkingPanel.svelte';
   import VegetationSettings from './VegetationSettings.svelte';
   import OutdoorPanel from './OutdoorPanel.svelte';
@@ -208,6 +209,7 @@
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
         {#if isPlot}<OutdoorPanel zone={o} />{/if}
+        <StreetEdges zone={o} disabled={ws.readOnly} />
       {:else if o.type === 'zone' && o.properties.type === 'google-clip'}
         <p class="muted small">{t('The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.')}</p>
       {:else if o.type === 'zone' && o.properties.type === 'statistics-zone'}

@@ -7,6 +7,7 @@ import { highRiseLawOf } from './highRiseLaw';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
+import { mergeStreetEdges } from './streetEdges';
 import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
@@ -1296,17 +1297,34 @@ export class WorkspaceStore {
   async ensureStreetEdges(zone: ZoneObject): Promise<ZoneObject> {
     const b = this.project?.contextBounds;
     const ref = this.referencePoint;
-    if (!b || b.length !== 4 || !ref[0]) return zone;
-    // overlay of cadastre (ALKIS traffic parcels, Saxony) and map data (road centrelines, everywhere)
-    const [, roads] = await Promise.all([this.parcels.load(b as [number, number, number, number], ref), fetchMapboxRoads(b as [number, number, number, number], ref)]);
-    const parcels = this.parcels.status === 'ready' ? this.parcels.parcels : [];
-    if (!parcels.length && !roads.length) return zone;
     const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
-    const halves = combineStreetHalves(ring, parcels.length ? streetHalfWidths(ring, parcels) : null, streetHalfWidthsFromRoads(ring, roads), parcels);
-    const prev = zone.properties.streetHalfWidths;
-    if (prev && prev.length === halves.length && prev.every((h, i) => Math.abs(h - halves[i]) < 0.05)) return zone;
-    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves } }) as PlotraObject, { record: false });
+    const n = ring.length;
+    const pr = zone.properties;
+    // automatisch: Kataster (ALKIS-Verkehrsflächen, Sachsen) und Straßenachsen (überall); ohne Daten die letzte Erkennung
+    let auto: number[] | undefined = pr.streetHalfWidthsAuto?.length === n ? pr.streetHalfWidthsAuto : !pr.streetEdges?.some((v) => v !== null) && pr.streetHalfWidths?.length === n ? pr.streetHalfWidths : undefined;
+    if (b && b.length === 4 && ref[0]) {
+      const [, roads] = await Promise.all([this.parcels.load(b as [number, number, number, number], ref), fetchMapboxRoads(b as [number, number, number, number], ref)]);
+      const parcels = this.parcels.status === 'ready' ? this.parcels.parcels : [];
+      if (parcels.length || roads.length) auto = combineStreetHalves(ring, parcels.length ? streetHalfWidths(ring, parcels) : null, streetHalfWidthsFromRoads(ring, roads), parcels);
+    }
+    // von Hand gesetzte Kanten gehen vor (Nutzer 26.11.2026)
+    const halves = mergeStreetEdges(auto, pr.streetEdges, n);
+    const same = (x: number[] | undefined, y: number[] | undefined) => (!x && !y) || (!!x && !!y && x.length === y.length && x.every((h, i) => Math.abs(h - y[i]) < 0.05));
+    if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto)) return zone;
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}) } }) as PlotraObject, { record: false });
     return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
+  }
+
+  /** Kante i eines Grundstücks/Baufelds von Hand: null = automatisch, 0 = Nachbargrundstück, > 0 = Straße (halbe Breite, m) */
+  setStreetEdge(zoneId: string, i: number, value: number | null) {
+    const z = this.objects.find((o) => o.id === zoneId);
+    if (!z || z.type !== 'zone') return;
+    const n = footprintPolygon(z.footprint).length;
+    const manual = Array.from({ length: n }, (_, k) => (z.properties.streetEdges?.length === n ? (z.properties.streetEdges[k] ?? null) : null));
+    manual[i] = value;
+    const auto = z.properties.streetHalfWidthsAuto;
+    const halves = mergeStreetEdges(auto, manual, n);
+    this.update(zoneId, (o) => ({ ...o, properties: { ...o.properties, streetEdges: manual.some((v) => v !== null) ? manual : undefined, streetHalfWidths: halves } }) as PlotraObject);
   }
 
   setShowSetbacks(v: boolean) {

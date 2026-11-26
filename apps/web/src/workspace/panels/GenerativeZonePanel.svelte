@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StreetEdges from './StreetEdges.svelte';
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
@@ -430,6 +431,7 @@
         </div>
         {#if !setbackLaw.exact}<p class="hint">{t('No state building code on file for this state yet – the Model Building Code is used.')}</p>{/if}
         {#if setbackLaw.note}<p class="hint">{t(setbackLaw.note)}</p>{/if}
+        <StreetEdges {zone} disabled={locked} />
         {#if showSetbackRule}
           <div class="grid2">
             <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>

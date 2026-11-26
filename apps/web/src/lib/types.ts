@@ -134,6 +134,10 @@ export interface ZoneObject {
     offset?: number;
     /** half width of the public street in front of each polygon edge (0 = neighbour plot), from ALKIS */
     streetHalfWidths?: number[];
+    /** Ergebnis der automatischen Erkennung je Kante (Kataster + Straßenachsen) */
+    streetHalfWidthsAuto?: number[];
+    /** von Hand je Kante (Nutzer 26.11.2026): null = automatisch, 0 = Nachbargrundstück, > 0 = Straße mit dieser halben Breite */
+    streetEdges?: (number | null)[];
     /** Grenzbebauung: walls on a neighbour edge need no setback area (closed development) */
     boundaryBuilding?: boolean;
     /** Außenanlagen des Grundstücks (lib/workspace/outdoor.ts); fehlt = Standard (an) */

@@ -4441,5 +4441,18 @@ const dict: Record<string, string> = {
   "Logo": "Logotyp",
   "Remove logo": "Ta bort logotyp",
   "Click a text to edit it.": "Klicka på en text för att redigera den.",
+  "Edges of the plot": "Tomtens kanter",
+  "not detected yet": "ännu inte identifierad",
+  "street {w} m wide": "gata {w} m bred",
+  "neighbour plot": "granntomt",
+  "Edge {n}": "Kant {n}",
+  "Auto": "Auto",
+  "Neighbour": "Granne",
+  "Street width": "Gatubredd",
+  "Setback areas may reach the middle of a street, never onto a neighbour plot.": "Avståndsytor får nå till gatans mitt, aldrig in på en granntomt.",
+  "North-east": "Nordost",
+  "South-east": "Sydost",
+  "South-west": "Sydväst",
+  "North-west": "Nordväst",
 };
 export default dict;
