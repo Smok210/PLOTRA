@@ -1977,8 +1977,9 @@
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill={PAL.fog50} />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
+            <!-- Treppenkern heller (Nutzer 26.11.) -->
+            <rect width="0.6" height="0.6" fill={PAL.fog25} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
         {#if overview}

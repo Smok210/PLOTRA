@@ -264,7 +264,7 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     terrainSide: 0xf2f2ee,
     context: 0xffffff,
     contextEdgeOpacity: 0,
-    outdoorPaved: 0xb9bcb8,
+    outdoorPaved: 0xdfe0dc,
     outdoorGreen: 0xf0f0ec,
     park: 0xf0f0ec,
     parkLine: 0xe2e2dd,

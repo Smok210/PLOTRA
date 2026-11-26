@@ -104,12 +104,12 @@ export const MAP_PALETTE_WOOD: MapPalette = {
   buildingLine: '#C9B48D'
 };
 
-/** Konzeptmodell: weiße Platte wie das Weißmodell, Straßen aus grauer Pappe (dunkler als der Grund) */
+/** Konzeptmodell: weiße Platte wie das Weißmodell, Straßen hellgraue Pappe (26.11.: deutlich heller als zuvor #B9BCB8) */
 export const MAP_PALETTE_CONCEPT: MapPalette = {
   ...MAP_PALETTE_WHITE,
-  road: '#B9BCB8',
-  path: '#B9BCB8',
-  roadEdge: '#A9ACA8'
+  road: '#DFE0DC',
+  path: '#DFE0DC',
+  roadEdge: '#CDCECA'
 };
 
 /** Kartengrundlage zu Modellart und Farbmodus: „Karte“ folgt dem Farbmodus, die Modelle behalten ihre Platte */

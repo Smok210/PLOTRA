@@ -82,7 +82,7 @@
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
   /** Füllung der Kernflächen: Treppenhaus/Kern Graphite 25 %, Schächte Graphite 10 %, Öffnungen weiß */
-  const CORE_FILL: Record<string, string> = { core: PAL.graphite25, escape: PAL.graphite25, gap: PAL.white, shaft: PAL.graphite10 };
+  const CORE_FILL: Record<string, string> = { core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10 }; // 26.11.: heller
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => CORE_STYLES.has(x.s)),

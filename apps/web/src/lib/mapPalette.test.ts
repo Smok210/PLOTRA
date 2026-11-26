@@ -96,7 +96,7 @@ describe('Modellarten (Stufe 1)', () => {
   it('Konzeptmodell: weiße Platte, Straßen graue Pappe dunkler als der Grund', () => {
     const p = MAP_PALETTE_CONCEPT;
     expect(p.ground).toBe('#F7F7F5');
-    expect(p.road).toBe('#B9BCB8');
+    expect(p.road).toBe('#DFE0DC');
     const lum = (h: string) => [1, 3, 5].reduce((a, i) => a + parseInt(h.slice(i, i + 2), 16), 0);
     expect(lum(p.road)).toBeLessThan(lum(p.ground));
   });

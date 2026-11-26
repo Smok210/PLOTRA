@@ -17,8 +17,8 @@ export const ROOM_FILL: Record<string, string> = {
   living: PAL.roomLiving, kitchen: PAL.roomKitchen, bed: PAL.roomSleeping, bath: PAL.roomBath, wc: PAL.roomBath,
   hall: PAL.roomHall, storage: PAL.roomStorage, balcony: PAL.roomOutdoor, loggia: PAL.roomOutdoor, freisitz: PAL.roomOutdoor
 };
-export const CORE_FILL = PAL.graphite25;
-export const CORE_HATCH = PAL.graphite50;
+export const CORE_FILL = PAL.graphite10; // 26.11.: heller (vorher Graphite 25)
+export const CORE_HATCH = PAL.graphite25;
 
 export function roomFill(kind: string | null | undefined): string {
   return (kind && ROOM_FILL[kind]) || PAL.white;
