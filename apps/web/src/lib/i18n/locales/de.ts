@@ -4418,5 +4418,18 @@ const dict: Record<string, string> = {
   "Logo": "Logo",
   "Remove logo": "Logo entfernen",
   "Click a text to edit it.": "Texte zum Bearbeiten anklicken.",
+  "Edges of the plot": "Kanten des Grundstücks",
+  "not detected yet": "noch nicht erkannt",
+  "street {w} m wide": "Straße {w} m breit",
+  "neighbour plot": "Nachbargrundstück",
+  "Edge {n}": "Kante {n}",
+  "Auto": "Auto",
+  "Neighbour": "Nachbar",
+  "Street width": "Straßenbreite",
+  "Setback areas may reach the middle of a street, never onto a neighbour plot.": "Abstandsflächen dürfen bis zur Straßenmitte reichen, nie auf ein Nachbargrundstück.",
+  "North-east": "Nordost",
+  "South-east": "Südost",
+  "South-west": "Südwest",
+  "North-west": "Nordwest",
 };
 export default dict;
