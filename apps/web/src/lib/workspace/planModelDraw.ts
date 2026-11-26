@@ -111,6 +111,7 @@ export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: Readon
  * aus `md`.
  */
 function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[]): void {
+  const extraFrom = out.extraWalls.length;
   const B = (p: FpModelPt): PtM => fpModelToBuilding(md.frame, p);
   const axes = new Map<string, Axis>();
   for (const w of md.walls) axes.set(w.id, axisOf(w));
@@ -190,6 +191,9 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   }
   // gezeichnete Wände ohne gezeichnetes Modellstück (Schachtwände, die eine andere Wand fortsetzen), soweit das Modell sie nicht abdeckt
   for (const [id, ds] of drawnByWall) if (axes.has(id)) out.extraWalls.push(...ds.filter((d) => !base.covered.has(d)));
+  // Innenwand-Stücke der Zeichnung, die eine tragende Wand durchqueren (Wandlinie bis zum Rand eines ausgeblendeten Schachts),
+  // enden an der Außenseite der ersten tragenden Wand – sonst steht ein Stummel in der Nachbarwohnung
+  clipThroughHeavy(out, extraFrom, B, axes);
 
   // Vorsatzschalen (Keile an schiefen Ecken) aus dem Modell; verschiebt sich ihre Wand, wandern sie mit, entfällt die Wand, entfallen sie
   const before = new Map(md0.walls.map((w) => [w.id, w]));
@@ -411,6 +415,50 @@ function jointExt(solid: readonly Axis[], ax: Axis, end: 'a' | 'b'): number {
   }
   // freies Ende bzw. gerader Stoß: um die eigene halbe Stärke (wie der Generator)
   return ext < 0 ? ax.w.thickness / 2 : ext;
+}
+
+const HEAVY_DRAWN: ReadonlySet<string> = new Set(['wallOuter', 'wallParty', 'wallCore']);
+/** Abtastweite beim Kürzen durchlaufender Innenwand-Stücke */
+const CLIP_STEP_M = 0.01;
+/**
+ * Innenwand-Stücke aus `drawing` (ab Index `from`), die eine tragende Wand durchqueren, enden an deren Außenseite: von dem Ende,
+ * das der Achse ihres Bauteils näher liegt, bis zum Austritt aus der ersten tragenden Wand. Liegt das Stück ganz in der Wand, bleibt
+ * es (unsichtbar unter der weißen Wandfläche); berührt es keine tragende Wand, bleibt es unverändert.
+ */
+function clipThroughHeavy(out: PlanModelDrawing, from: number, B: (p: FpModelPt) => PtM, axes: ReadonlyMap<string, Axis>): void {
+  const heavy = [...out.walls.filter((w) => w.dark).map((w) => w.ring), ...out.extraWalls.filter((x) => HEAVY_DRAWN.has(x.s)).map((x) => x.p)];
+  if (!heavy.length) return;
+  const idx = new SpatialIndex(heavy);
+  for (let i = from; i < out.extraWalls.length; i++) {
+    const x = out.extraWalls[i]!;
+    const ax = x.e ? axes.get(x.e) : undefined;
+    if (x.s !== 'wallInner' || x.k !== 'poly' || x.p.length !== 4 || !ax) continue;
+    const [p0, p1, p2, p3] = x.p as [PtM, PtM, PtM, PtM];
+    // Mittellinie zwischen den Mitten der kurzen Seiten
+    const long01 = dist(p0, p1) >= dist(p1, p2);
+    const mid = (a: PtM, b: PtM): PtM => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    let s0 = long01 ? mid(p3, p0) : mid(p0, p1), s1 = long01 ? mid(p1, p2) : mid(p2, p3);
+    const half = (long01 ? dist(p1, p2) : dist(p0, p1)) / 2;
+    const L = dist(s0, s1);
+    if (!(L > CLIP_STEP_M)) continue;
+    // Ende näher an der Achse des Bauteils zuerst
+    const a = B(ax.w.a), b = B(ax.w.b);
+    const tOf = (p: PtM) => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (ax.len || 1);
+    const outside = (p: PtM) => { const t = tOf(p); return t < 0 ? -t : t > ax.len ? t - ax.len : 0; };
+    if (outside(s1) < outside(s0)) [s0, s1] = [s1, s0];
+    const ux = (s1.x - s0.x) / L, uy = (s1.y - s0.y) / L;
+    const n = Math.ceil(L / CLIP_STEP_M);
+    let entered = false, cut = -1;
+    for (let k = 0; k <= n; k++) {
+      const t = (L * k) / n;
+      const inside = idx.has({ x: s0.x + ux * t, y: s0.y + uy * t }, 0);
+      if (inside) entered = true;
+      else if (entered) { cut = (L * (k - 1)) / n; break; }
+    }
+    if (cut < 0) continue;
+    const e = { x: s0.x + ux * cut, y: s0.y + uy * cut }, nx = -uy * half, ny = ux * half;
+    out.extraWalls[i] = { ...x, p: [{ x: s0.x + nx, y: s0.y + ny }, { x: e.x + nx, y: e.y + ny }, { x: e.x - nx, y: e.y - ny }, { x: s0.x - nx, y: s0.y - ny }] };
+  }
 }
 
 /** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */

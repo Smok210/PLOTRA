@@ -1215,6 +1215,7 @@ const dict: Record<string, string> = {
   "Edit axes and green corridors": "Edytuj osie i korytarze zieleni",
   "Edit floor plan": "Edytuj rzut",
   "Edit note": "Edytuj notatkę",
+  "Room colours": "Kolory pomieszczeń",
   "Edit plan": "Edytuj",
   "Edit project": "Edytuj projekt",
   "Edit project details": "Edytuj szczegóły projektu",

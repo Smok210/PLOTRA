@@ -19,6 +19,7 @@
   import PlanEditStatus from './PlanEditStatus.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
+  import Toggle from '../components/ui/Toggle.svelte';
   import PlanSelection from './PlanSelection.svelte';
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -1928,6 +1929,7 @@
         </span>
       {/if}
       <span class="spacer"></span>
+      <span class="room-colors"><Toggle checked={plan.layers.roomColors} label={t('Room colours')} onchange={(v) => plan.setRoomColors(v)} /></span>
       <span class="legend">
         {#each legendTypes as ty (ty)}
           <span class="lg"><span class="lg-sw" style:background={unitTypeColor(ty, order)} aria-hidden="true"></span>{t(ty)}</span>
@@ -1991,7 +1993,7 @@
                   {/if}
                 {/each}
                 {#if h.det.length}
-                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                 {:else}
                   {#each hfp.cores as r, i (i)}
                     <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -2030,7 +2032,7 @@
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
-                <path d={d(rm.ring)} fill={roomFill(rm.kind)} stroke={rm.ok ? PAL.graphite75 : PAL.graphite100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
+                <path d={d(rm.ring)} fill={plan.layers.roomColors ? roomFill(rm.kind) : PAL.white} stroke={rm.ok ? PAL.graphite75 : PAL.graphite100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
@@ -2065,7 +2067,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
@@ -2481,6 +2483,12 @@
   }
   .spacer {
     flex: 1;
+  }
+  .room-colors {
+    display: inline-flex;
+    flex: none;
+    margin-right: 12px;
+    font-size: var(--ui-fs-1);
   }
   .legend {
     display: flex;
