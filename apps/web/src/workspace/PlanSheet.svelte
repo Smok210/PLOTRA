@@ -1634,8 +1634,8 @@
       } else t = snapWindowT(grab.part, grab.f, tRaw);
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
-      // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (nur Innentüren)
-      const target = grab.d.kind === 'innen' && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
+      // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (Innentüren) bzw. Wohnungstür auf eine andere Wand zwischen Diele und Treppenhaus
+      const target = (grab.d.kind === 'innen' || grab.d.kind === 'wohnungseingang') && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
       if (target) grab.op = { op: 'door.rehost', id: grab.id, ...target };
       else {
         const r = snapOpeningDrag({ part: grab.part, wallId: grab.d.wallId, width: grab.d.width, geom: grab.geom, t0: grab.d.t, exclude: new Set([grab.d.id]) }, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0, so);

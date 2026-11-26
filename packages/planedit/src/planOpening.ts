@@ -8,6 +8,7 @@ import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelDoor, type Fp
 import type { PlanOp } from './planEditTypes.js';
 import { dtoRoomAt, inRing } from './planWall.js';
 import { facadeSill, isGalleryWall, sillAllowed, windowAllowed, windowWall } from './planFacade.js';
+import { faceAt, faceContains, graphAndFaces, type Face } from './planGraph/faces.js';
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zu einer anstoßenden Wand (wie MIN_PIER_M in planEdit.ts) */
 export const OPENING_PIER_M = 0.115;
@@ -246,9 +247,63 @@ export function placeNewWindow(part: FpModel, units: readonly FpUnit[], roomId: 
 
 /** Innenwände, auf die eine Innentür umziehen darf: sie trennen einen der beiden Räume der Tür von einem anderen Raum */
 export function rehostWalls(part: FpModel, d: FpModelDoor): FpModelWall[] {
+  if (d.kind === 'wohnungseingang') return entranceWalls(part, d).map((x) => x.w);
   if (d.kind !== 'innen') return [];
   const rooms = new Set(d.rooms.filter((r): r is string => !!r));
   return part.walls.filter((w) => w.id !== d.wallId && w.kind === 'innen' && w.thickness > 0 && !!w.roomLeft && !!w.roomRight && w.roomLeft !== w.roomRight && (rooms.has(w.roomLeft) || rooms.has(w.roomRight)));
+}
+
+/**
+ * Wohnungstür auf eine andere Wand (Nutzer 26.11.2026: Tür von der Treppenhauswand auf die senkrechte Wand, um das Flurende anders
+ * zu nutzen): Wände, die den Raum hinter der Tür (Diele) vom Treppenhaus trennen – Kern- oder Trennwand an der Fläche der Diele,
+ * auf der anderen Seite kein Raum einer Wohnung. Modellwände des Kerns führen keine Räume; die Seiten kommen aus dem Wandgraphen.
+ * `span`: Strecke auf der Wand, an der die Diele liegt (Tür muss ganz darin stehen).
+ */
+interface EntranceWall { w: FpModelWall; span: [number, number]; unitRoom: string; other: string | null }
+const ENTRANCE_KINDS: ReadonlySet<string> = new Set(['kern', 'trenn']);
+const entranceCache = new WeakMap<FpModel, Map<string, EntranceWall[]>>();
+export function entranceWalls(part: FpModel, d: FpModelDoor): EntranceWall[] {
+  if (d.kind !== 'wohnungseingang') return [];
+  let byDoor = entranceCache.get(part);
+  const hit = byDoor?.get(`${d.id}|${d.wallId}|${d.t}`);
+  if (hit) return hit;
+  const unitRoom = d.rooms.find((r) => !!r && !!part.rooms.find((x) => x.id === r)?.unitId) ?? null;
+  const room = unitRoom ? part.rooms.find((x) => x.id === unitRoom) : null;
+  const out: EntranceWall[] = [];
+  if (room) {
+    const { faces } = graphAndFaces(part.walls as never);
+    const face = faceAt(faces, room.at as never);
+    const unitFaces: Face[] = part.rooms.filter((r) => r.unitId).map((r) => faceAt(faces, r.at as never)).filter((f): f is Face => !!f);
+    const other = d.rooms.find((r) => r !== unitRoom) ?? null;
+    // Treppenhaus-Seite: die Fläche des Podests (Modellraum), sonst jede Fläche ohne Wohnungsraum
+    const otherRoom = other ? part.rooms.find((x) => x.id === other) : null;
+    const otherFace = otherRoom ? faceAt(faces, otherRoom.at as never) : null;
+    const stairSide = (q: never): boolean => (otherFace ? faceContains(otherFace, q) : !unitFaces.some((f) => faceContains(f, q)));
+    if (face) {
+      for (const w of part.walls) {
+        if (w.id === d.wallId || !ENTRANCE_KINDS.has(w.kind) || !(w.thickness > 0)) continue;
+        const ax = axisOf(w);
+        if (!(ax.len > 0)) continue;
+        const off = w.thickness / 2 + 0.1;
+        const nx = -ax.ey, ny = ax.ex;
+        // Abschnitte der Wand mit der Diele auf einer und ohne Wohnungsraum auf der anderen Seite (Raster 5 cm)
+        let lo: number | null = null, best: [number, number] | null = null;
+        const step = 0.05;
+        for (let t = step / 2; t <= ax.len; t += step) {
+          const P = [w.a[0] + ax.ex * t, w.a[1] + ax.ey * t];
+          const L = [P[0]! + nx * off, P[1]! + ny * off] as never, R = [P[0]! - nx * off, P[1]! - ny * off] as never;
+          const ok = (faceContains(face, L) && stairSide(R)) || (faceContains(face, R) && stairSide(L));
+          if (ok) { if (lo === null) lo = t - step / 2; }
+          else if (lo !== null) { const sp: [number, number] = [lo, t - step / 2]; if (!best || sp[1] - sp[0] > best[1] - best[0]) best = sp; lo = null; }
+        }
+        if (lo !== null) { const sp: [number, number] = [lo, ax.len]; if (!best || sp[1] - sp[0] > best[1] - best[0]) best = sp; }
+        if (best && best[1] - best[0] >= d.width) out.push({ w, span: best, unitRoom: unitRoom!, other });
+      }
+    }
+  }
+  if (!byDoor) { byDoor = new Map(); entranceCache.set(part, byDoor); }
+  byDoor.set(`${d.id}|${d.wallId}|${d.t}`, out);
+  return out;
 }
 
 /**
@@ -265,8 +320,10 @@ export function rehostTarget(part: FpModel, d: FpModelDoor, q: FpModelPt, reach 
     if (t < 0 || t > ax.len) continue;
     const dist = Math.abs(-dx * ax.ey + dy * ax.ex) - w.thickness / 2;
     if (dist > reach || (best && dist >= best.dist)) continue;
-    const c = clampOpeningT(part, w.id, d.width, t, new Set([d.id]));
-    if (c !== null) best = { wallId: w.id, t: c, dist };
+    const span = d.kind === 'wohnungseingang' ? entranceWalls(part, d).find((x) => x.w.id === w.id)?.span : undefined;
+    const tt = span ? Math.min(Math.max(t, span[0] + d.width / 2), span[1] - d.width / 2) : t;
+    const c = clampOpeningT(part, w.id, d.width, tt, new Set([d.id]));
+    if (c !== null && (!span || (c - d.width / 2 >= span[0] - 1e-6 && c + d.width / 2 <= span[1] + 1e-6))) best = { wallId: w.id, t: c, dist };
   }
   return best ? { wallId: best.wallId, t: best.t } : null;
 }
@@ -628,6 +685,18 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       const hit = findDoor(op.id);
       if (!hit || !Number.isFinite(op.t)) return false;
       const { part, d } = hit;
+      if (d.kind === 'wohnungseingang') {
+        const e = entranceWalls(part, d).find((x) => x.w.id === op.wallId);
+        if (!e || op.t - d.width / 2 < e.span[0] - 1e-6 || op.t + d.width / 2 > e.span[1] + 1e-6) return false;
+        if (clampOpeningT(part, e.w.id, d.width, op.t, new Set([d.id])) === null) return false;
+        touchedWalls.add(d.wallId);
+        d.wallId = e.w.id;
+        d.t = op.t;
+        d.rooms = [e.unitRoom, e.other];
+        d.swingInto = e.unitRoom;
+        touchedWalls.add(e.w.id);
+        return true;
+      }
       const w = rehostWalls(part, d).find((x) => x.id === op.wallId);
       if (!w) return false;
       const shared = d.rooms.find((r) => r === w.roomLeft || r === w.roomRight)!;
