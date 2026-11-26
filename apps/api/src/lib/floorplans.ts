@@ -10,6 +10,7 @@
  */
 import { mitreWarp } from '@plotra/engine/mitre';
 import { reliefDTO } from '@plotra/engine/relief';
+import { reliefPlanModel } from '@plotra/planedit/planRelief';
 import { coverDTO } from '@plotra/engine/decompose';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
@@ -842,7 +843,8 @@ function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre
 function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unknown[] | undefined, b: BlockJob): T {
   const placed0 = mod.placeDTO(dto, frame, skew);
   // plastische Fassade: Sprünge nach dem Setzen (und nach der Gelenk-Scherung, die die Enden betrifft – Sprünge halten Abstand dazu)
-  const placed1 = b.relief ? reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  // das Bauteilmodell des Editors bekommt dieselben Sprünge (planedit planRelief.ts) – sonst zeichnet und rechnet er in der alten Flucht
+  const placed1 = b.relief ? reliefPlanModel(placed0, reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs), b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
   // Verbund: an verdeckten Strecken keine Fenster, Freisitz-Türen, Freisitze
   const placed = b.covered?.length ? coverDTO(placed1, b.covered) : placed1;
   if (!b.mitre) return placed;

@@ -1116,6 +1116,7 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
 }
 
 const issueOf = (f: ClearanceFinding): PlanIssue => ({ id: f.id, code: f.code, message_de: f.message_de, severity: f.severity, ...(f.other ? { other: f.other } : {}), text: f.text, params: f.params });
+const ZONE_CODES: ReadonlySet<ClearanceCode> = new Set<ClearanceCode>(['MOEBEL-BEWEGUNG', 'MOEBEL-BEWEGUNG-EMPF']);
 const findingKey = (f: ClearanceFinding): string => `${f.code}|${f.id}|${f.zone ?? ''}|${f.other ?? ''}`;
 
 /**
@@ -1140,9 +1141,20 @@ function clearanceIssues(res: PlanEditResult, own: ReadonlySet<string>, touched:
     if (indirect.size) {
       const now = checkClearances(part, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) });
       const basePart = res.baseParts?.find((p) => p.furniture.some((f) => indirect.has(f.id)));
-      const known = new Set(basePart ? checkClearances(basePart, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) }).map(findingKey) : []);
+      const base = basePart ? checkClearances(basePart, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) }) : [];
+      const known = new Set(base.map(findingKey));
+      // Bewegungsfläche, die schon vorher zu knapp war: nur melden, wenn sie kürzer wird. Entfällt eine Wand, reicht die Fläche weiter
+      // bis zum nächsten Hindernis (anderes `other`) – das ist kein neuer Befund (Nutzer 26.11.2026: Küche zur Wohnküche geöffnet,
+      // „vor der Küchenzeile 1,45 m, empfohlen 1,50 m“)
+      const zoneHave = new Map<string, number>();
+      for (const f of base) if (ZONE_CODES.has(f.code) && f.zone && f.have !== undefined) zoneHave.set(`${f.id}|${f.zone}`, Math.min(zoneHave.get(`${f.id}|${f.zone}`) ?? Infinity, f.have));
+      const notWorse = (f: ClearanceFinding): boolean => {
+        if (!ZONE_CODES.has(f.code) || !f.zone || f.have === undefined) return false;
+        const h0 = zoneHave.get(`${f.id}|${f.zone}`);
+        return h0 !== undefined && f.have >= h0 - 0.005;
+      };
       const have = new Set(out.map((i) => `${i.code}|${i.id}|${i.other ?? ''}`));
-      for (const f of now) if (!known.has(findingKey(f)) && !have.has(`${f.code}|${f.id}|${f.other ?? ''}`)) out.push(issueOf(f));
+      for (const f of now) if (!known.has(findingKey(f)) && !notWorse(f) && !have.has(`${f.code}|${f.id}|${f.other ?? ''}`)) out.push(issueOf(f));
     }
   }
   // Fehler vor Hinweisen
