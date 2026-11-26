@@ -18,6 +18,7 @@
   import { getWorkspace } from '../lib/workspace/context';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../lib/workspace/report';
   import { PLAN_COLORS, SETBACK_COLORS, sitePlanModel, sitePlanSVG } from '../lib/workspace/sitePlan';
+  import { coverPlanSVG } from '../lib/workspace/coverPlan';
   import { setbackHeadline, setbackPlanAreas, setbackSummary } from '../lib/workspace/setbackSheet';
   import { extractFloor, hasPlanDivision, unitFloors } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
@@ -124,6 +125,71 @@
   /** frame of the site plan on sheet 1 (px): 800 × 716 */
   const planSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 800 / 716, title: t('Site plan') }));
   const planLayers = $derived(new Set(model.shapes.map((s) => s.layer)));
+
+  // ---- Deckblatt (Nutzer 26.11.2026: „Blaupause“ in PLOTRA-Petrol) ---------------------------------------------------
+  // Lageplan in weißen Linien auf Petrol, links Kicker, Titel, Untertitel, Ort und Datum, oben das Logo des Auftraggebers,
+  // unten das des Verfassers. Alle Texte direkt auf dem Blatt bearbeitbar; Änderungen und Logos je Projekt auf diesem Gerät.
+  type CoverField = 'kicker' | 'title' | 'subtitle' | 'place' | 'date' | 'client' | 'author';
+  type CoverData = Partial<Record<CoverField, string>> & { clientLogo?: string; authorLogo?: string };
+  const coverKey = (id: string) => `reportCover:${id}`;
+  let cover = $state<CoverData>({});
+  $effect(() => {
+    const id = ws.projectId;
+    cover = id ? storage.get<CoverData>(coverKey(id), {}) : {};
+  });
+  function setCover(patch: CoverData) {
+    cover = { ...cover, ...patch };
+    if (ws.projectId) storage.set(coverKey(ws.projectId), cover);
+  }
+  const coverDefaults = $derived<Record<CoverField, string>>({
+    kicker: t('Feasibility study'),
+    title: ws.project?.name ?? '',
+    subtitle: variantName(ws.evaluation?.name),
+    place: [ws.project?.city, ws.project?.district].filter(Boolean).join(' · '),
+    date: new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
+    client: '',
+    author: ''
+  });
+  const coverText = (f: CoverField) => cover[f] ?? coverDefaults[f];
+  function editCover(f: CoverField, e: Event) {
+    const v = ((e.currentTarget as HTMLElement).textContent ?? '').replace(/\s+/g, ' ').trim();
+    setCover({ [f]: v === coverDefaults[f] ? undefined : v });
+  }
+  /** Logo einlesen: auf höchstens 900 px verkleinert, fast weiße Flächen durchsichtig (das Blatt zeigt Logos weiß) */
+  function loadLogo(which: 'clientLogo' | 'authorLogo', e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d');
+      if (!g) return;
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 235 && d.data[i + 1] > 235 && d.data[i + 2] > 235) d.data[i + 3] = 0;
+      g.putImageData(d, 0, 0);
+      URL.revokeObjectURL(url);
+      setCover({ [which]: c.toDataURL('image/png') });
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }
+  const coverSvg = $derived(
+    coverPlanSVG(model, {
+      w: 1400,
+      h: 990,
+      ground: PAL.petrol100,
+      ink: PAL.white,
+      base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
+      referencePoint: ws.referencePoint
+    })
+  );
   // Abstandsflächen (Vorlage Entwurf): Prüfung der App (ws.setbacks, mit Nachbargebäuden), Lageplan mit den Flächen
   const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
   const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
@@ -247,7 +313,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -481,6 +547,7 @@
     return [...m].map(([v, ids]) => ({ v, label: `${ids.join(' · ')} ${formatNumber(v, 1)}` }));
   }
   const SHEETS = $derived<SheetDef[]>([
+    { key: 'cover', icon: 'file', title: t('Cover page'), available: true },
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
     ...mapSheets,
@@ -645,6 +712,8 @@
       return !suitCanEdit && local !== undefined ? local : suitability.inReport;
     }
     if (k === 'highrise' && typeof saved?.highrise !== 'boolean') return true;
+    // Deckblatt: in jedem Bericht vorne, bis es abgewählt wird
+    if (k === 'cover' && typeof saved?.cover !== 'boolean') return true;
     return chosenWithTemplate(saved, k, tpl);
   };
   function toggleSheet(k: SheetKey) {
@@ -667,7 +736,10 @@
     saveSelection({ ...saved, [k]: !on });
   }
   /** Blätter in der Reihenfolge der Vorlage, übrige dahinter */
-  const ordered = $derived(orderSheets(SHEETS, tpl));
+  const ordered = $derived.by(() => {
+    const o = orderSheets(SHEETS, tpl);
+    return [...o.filter((d) => d.key === 'cover'), ...o.filter((d) => d.key !== 'cover')];
+  });
   const pages = $derived(ordered.filter((s) => s.available && isChosen(s.key)));
   const pageNo = (k: SheetKey) => pages.findIndex((p) => p.key === k) + 1;
   const format = persisted<'a3' | 'a4'>('reportFormat', 'a3');
@@ -714,6 +786,12 @@
     for (const p of pagesEl.querySelectorAll<HTMLElement>('.page')) {
       const c = p.cloneNode(true) as HTMLElement;
       c.style.zoom = String(k);
+      // Deckblatt: Bedienelemente weg, leere Felder weg, nichts mehr bearbeitbar
+      c.querySelectorAll('.no-print').forEach((e) => e.remove());
+      c.querySelectorAll('[contenteditable]').forEach((e) => {
+        e.removeAttribute('contenteditable');
+        if (!e.textContent?.trim()) e.remove();
+      });
       root.appendChild(c);
     }
     const style = document.createElement('style');
@@ -924,7 +1002,38 @@
       <div class="pages" bind:this={pagesEl} style:--k={scale}>
         {#each pages as pg (pg.key)}
           <div class="page-slot">
-            {#if pg.map && isMapKey(pg.key)}
+            {#if pg.key === 'cover'}
+              <article class="page cover" data-theme="light" aria-label={pg.title}>
+                <svg class="cv-plan" viewBox="0 0 {PAGE_W} 990" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <rect width={PAGE_W} height="990" fill={PAL.petrol100} />
+                  {@html coverSvg}
+                </svg>
+                {#snippet logo(which: 'clientLogo' | 'authorLogo', field: 'client' | 'author', ph: string)}
+                  <div class="cv-logo cv-{field}">
+                    {#if cover[which]}
+                      <img src={cover[which]} alt={coverText(field) || ph} />
+                    {:else}
+                      <div class="cv-edit cv-{field}-t" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={ph} data-ph={ph} onblur={(e) => editCover(field, e)}>{coverText(field)}</div>
+                    {/if}
+                    <span class="cv-tools no-print">
+                      <label class="cv-btn"><Icon name="upload" size={14} /><span>{t('Logo')}</span><input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" onchange={(e) => loadLogo(which, e)} /></label>
+                      {#if cover[which]}<button type="button" class="cv-btn" onclick={() => setCover({ [which]: undefined })} aria-label={t('Remove logo')}><Icon name="trash" size={14} /></button>{/if}
+                    </span>
+                  </div>
+                {/snippet}
+                {@render logo('clientLogo', 'client', t('Client'))}
+                <div class="cv-text">
+                  <div class="cv-edit cv-kicker" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Kicker')} data-ph={t('Kicker')} onblur={(e) => editCover('kicker', e)}>{coverText('kicker')}</div>
+                  <div class="cv-edit cv-title" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Title')} data-ph={t('Title')} onblur={(e) => editCover('title', e)}>{coverText('title')}</div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Subtitle')} data-ph={t('Subtitle')} onblur={(e) => editCover('subtitle', e)}>{coverText('subtitle')}</div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Place')} data-ph={t('Place')} onblur={(e) => editCover('place', e)}>{coverText('place')}</div>
+                  <div class="cv-edit cv-date" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Date')} data-ph={t('Date')} onblur={(e) => editCover('date', e)}>{coverText('date')}</div>
+                </div>
+                {@render logo('authorLogo', 'author', t('Author'))}
+                <span class="cv-brand">PLOTRA</span>
+                <p class="cv-hint no-print">{t('Click a text to edit it.')}</p>
+              </article>
+            {:else if pg.map && isMapKey(pg.key)}
               <!-- Planblatt des Standort-Tools: dasselbe SVG wie „SVG herunterladen“, mit Seitenzahl -->
               {@const sheetSvg = mapSheetSvg(pg.map, pg.key)}
               <article class="page sheet-page" data-theme="light" aria-label={pg.title} data-testid="report-site-map">
@@ -1781,6 +1890,148 @@
     line-height: 1.4;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
     overflow: hidden;
+  }
+  /* ---------- Deckblatt ---------- */
+  .page.cover {
+    position: relative;
+    padding: 0;
+    color: var(--white);
+    background: var(--petrol-100);
+  }
+  .cv-plan {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .cv-text {
+    position: absolute;
+    left: 72px;
+    top: 330px;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .cv-edit {
+    outline: none;
+    border-radius: 4px;
+    min-width: 40px;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    transition: box-shadow 160ms var(--kurve);
+  }
+  .cv-edit:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 45%, transparent);
+  }
+  .cv-edit:focus {
+    box-shadow: 0 0 0 1.5px var(--white);
+  }
+  .cv-edit:empty::before {
+    content: attr(data-ph);
+    opacity: 0.5;
+  }
+  .cv-kicker,
+  .cv-title {
+    font-size: 46px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .cv-title {
+    margin-bottom: 18px;
+  }
+  .cv-sub {
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  .cv-date {
+    margin-top: 10px;
+    font: 400 20px/1.3 var(--font-family-mono);
+    text-transform: none;
+  }
+  .cv-logo {
+    position: absolute;
+    left: 72px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .cv-client {
+    top: 64px;
+  }
+  .cv-author {
+    bottom: 60px;
+  }
+  .cv-logo img {
+    display: block;
+    max-width: 320px;
+    max-height: 130px;
+    object-fit: contain;
+    object-position: left bottom;
+    filter: brightness(0) invert(1);
+  }
+  .cv-client-t {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    max-width: 360px;
+  }
+  .cv-author-t {
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    max-width: 520px;
+  }
+  .cv-tools {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 160ms var(--kurve);
+  }
+  .cv-logo:hover .cv-tools,
+  .cv-logo:focus-within .cv-tools {
+    opacity: 1;
+  }
+  .cv-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: var(--r-kasten);
+    border: 1px solid color-mix(in srgb, var(--white) 60%, transparent);
+    background: color-mix(in srgb, var(--petrol-100) 70%, transparent);
+    color: var(--white);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .cv-btn input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .cv-brand {
+    position: absolute;
+    right: 48px;
+    bottom: 34px;
+    font: 500 13px var(--font-family-mono);
+    letter-spacing: 0.08em;
+    opacity: 0.7;
+  }
+  .cv-hint {
+    position: absolute;
+    right: 48px;
+    top: 30px;
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.75;
   }
   .p-head {
     display: flex;

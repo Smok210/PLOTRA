@@ -4408,5 +4408,15 @@ const dict: Record<string, string> = {
   "Model style": "Modellart",
   "Material texture": "Materialstruktur",
   "Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.": "Holzmaserung, Plattenstruktur und Modellbäume (Holzkugeln, Schaumstoffkronen). Aus: glatte Flächen wie bisher.",
+  "Cover page": "Deckblatt",
+  "Kicker": "Dachzeile",
+  "Title": "Titel",
+  "Subtitle": "Untertitel",
+  "Place": "Ort",
+  "Client": "Auftraggeber",
+  "Author": "Verfasser",
+  "Logo": "Logo",
+  "Remove logo": "Logo entfernen",
+  "Click a text to edit it.": "Texte zum Bearbeiten anklicken.",
 };
 export default dict;
