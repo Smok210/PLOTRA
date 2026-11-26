@@ -355,5 +355,9 @@ describe('Umriss aus dem Volumen-Mesh', () => {
     expect(faces.length).toBe(6);
     // die Außenfläche bei x = 33,753 läuft durch (keine zwei Eckkanten an der Fuge der Quader)
     expect(faces.some((f) => Math.abs(f.a.x - 33.753) < 1e-3 && Math.abs(f.b.x - 33.753) < 1e-3 && Math.abs(f.L - 17.85) < 1e-3)).toBe(true);
+    // Dachfläche: genau die L-Fläche (keine Dreiecksfläche über der Innenecke)
+    const design = resolveDesign({ style: 'render', parapet: 0.4 });
+    const m = composeFacade([{ layout: null, floors: [{ z: 0, h: 3, commercial: false }], edges: cleanOutline(edges), flatRoof: true }], design);
+    expect(volume(m[design.roof]!)).toBeCloseTo((18.49 * 13 + 13 * 4.85) * 0.06, 3);
   });
 });

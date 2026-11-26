@@ -2462,7 +2462,7 @@ export class SceneView {
     m.customProgramCacheKey = () => `toward-camera-${meters}`;
   }
 
-  private lineSegments(segments: number[], style: LineStyleKey, shared = false) {
+  private lineSegments(segments: number[], style: LineStyleKey, shared = false, bias = LINE_DEPTH_BIAS_M) {
     const g = new LineSegmentsGeometry();
     g.setPositions(segments);
     const st = LINE_STYLES[style];
@@ -2472,7 +2472,7 @@ export class SceneView {
     m.polygonOffset = true;
     m.polygonOffsetFactor = -2;
     m.polygonOffsetUnits = -2;
-    SceneView.towardCamera(m, LINE_DEPTH_BIAS_M);
+    SceneView.towardCamera(m, bias);
     this.fatLineMaterials.add(m);
     m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
     const l = new LineSegments2(g, m);
@@ -2926,7 +2926,17 @@ export class SceneView {
       if (edgeSegs.length) grp.add(this.lineSegments(edgeSegs, 'edge'));
     }
     // roofs (visualisation only; count for the Abstandsflächen)
+    // Geneigte Dächer zeichnet die Wandschicht nicht: First, Grate und Ortgänge bleiben auch bei sichtbarer Wandschicht (Nutzer
+    // 26.11.). Die Traufe (waagrecht auf der Traufhöhe dieses Abschnitts) zeichnet dann die Oberkante der Wandschicht weiter außen.
+    // Je Abschnitt trennen: der First eines niedrigen Abschnitts kann auf der Traufhöhe eines höheren liegen.
     const roofEdges: number[] = [];
+    const eaveEdges: number[] = [];
+    const splitEave = (g: THREE.BufferGeometry, top: number) => {
+      const segs: number[] = [];
+      SceneView.edgeSegments(g, segs);
+      for (let i = 0; i + 5 < segs.length; i += 6)
+        (Math.abs(segs[i + 1]! - top) < 0.05 && Math.abs(segs[i + 4]! - top) < 0.05 ? eaveEdges : roofEdges).push(...segs.slice(i, i + 6));
+    };
     const roofColor = PLAN_ROOF;
     const fp = b.footprint;
     // Einfärbungen (Wohnungsgrößen, Nutzung): Dächer ausblenden (Blick in das oberste Geschoss)
@@ -2939,7 +2949,7 @@ export class SceneView {
           if (!bl.roof || bl.roof.type === 'flat' || topModified(bi)) return; // verändertes oberstes Geschoss: Flachdach
           const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
-          SceneView.edgeSegments(g, roofEdges);
+          splitEave(g, tops[bi]!);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
         });
       } else if (d.roof && d.roof.type !== 'flat' && !topModified(null)) {
@@ -2950,12 +2960,22 @@ export class SceneView {
         const c = fp.alignment === 'left' ? offsetPolyline(fp.points, neg) : fp.alignment === 'right' ? offsetPolyline(fp.points, half) : fp.points;
         const g = roofGeometry(c, ds, buildingHeight(b) || 3, d.roof);
         if (g) {
-          SceneView.edgeSegments(g, roofEdges);
+          splitEave(g, buildingHeight(b) || 3);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof');
         }
       }
     }
-    if (roofEdges.length) grp.add(this.lineSegments(roofEdges, 'edge'));
+    if (roofEdges.length) {
+      // auf der Dachfläche selbst: wenige Zentimeter genügen; Kanten innerhalb einer anstoßenden Wandschicht bleiben verdeckt
+      const rl = this.lineSegments(roofEdges, 'edge', false, 0.03);
+      rl.userData.pitchedRoof = true;
+      grp.add(rl);
+    }
+    if (eaveEdges.length) {
+      const el = this.lineSegments(eaveEdges, 'edge');
+      el.userData.roofRim = true;
+      grp.add(el);
+    }
     this.applyBuildingLineState(grp, sel, hov);
   }
 
@@ -3476,6 +3496,7 @@ export class SceneView {
   /** Linien, die eine sichtbare Wandschicht verdecken bzw. selbst zeichnet: Umriss, Dachrand und Wohnungsteilung auf dem Dach */
   private static coveredByFacade(o: THREE.Object3D) {
     const st = o.userData.lineStyle as LineStyleKey | undefined;
+    if (o.userData.pitchedRoof) return false;
     return st === 'edge' || st === 'detailEdge' || st === 'blockDivision' || st === 'unitDivision' || !!o.userData.roofRim;
   }
   private hasVisibleFacade(grp: THREE.Object3D) {

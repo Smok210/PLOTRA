@@ -796,9 +796,17 @@ const area2 = (r: readonly PtM[]): number => r.reduce((s, p, i) => s + p.x * r[(
 
 /** Dreiecke eines einfachen Rings (Ohren abschneiden) */
 function earclip(ring: readonly PtM[]): [PtM, PtM, PtM][] {
-  const pts = area2(ring) < 0 ? [...ring].reverse() : [...ring];
-  const out: [PtM, PtM, PtM][] = [];
   const cross = (o: PtM, a: PtM, b: PtM) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  // Punkte auf einer geraden Kante vorab entfernen (Nutzer 26.11.: Dreiecksfläche über Innenecken). Sonst fand sich kein Ohr,
+  // und der Notfall unten ließ einen beliebigen Punkt fallen – auch eine echte Ecke.
+  const pts0 = area2(ring) < 0 ? [...ring].reverse() : [...ring];
+  const pts: PtM[] = [];
+  for (let i = 0; i < pts0.length; i++) {
+    const a = pts0[(i + pts0.length - 1) % pts0.length]!, b = pts0[i]!, c = pts0[(i + 1) % pts0.length]!;
+    if (Math.abs(cross(a, b, c)) > 1e-6 * Math.max(1, len(sub(c, a)))) pts.push(b);
+  }
+  if (pts.length < 3) return [];
+  const out: [PtM, PtM, PtM][] = [];
   let guard = pts.length * pts.length + 8;
   while (pts.length > 3 && guard-- > 0) {
     let cut = false;

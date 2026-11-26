@@ -449,9 +449,10 @@
       const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
       let key: string;
       if (d.type === 'detailed') {
-        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen und die Gestaltung
+        // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
+        // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
         key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null)].join('/')).join(';') +
+          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
         key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
