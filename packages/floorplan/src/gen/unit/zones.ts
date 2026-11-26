@@ -1054,6 +1054,38 @@ function zoneTerms(rooms: readonly RoomInfo[], pieces: ReadonlyMap<string, Rect[
   return out;
 }
 
+/** Kosten eines Grundrisses ohne Durchblick von der Wohnungstür ins Freie (Nutzer 26.11.2026) */
+const ENTRY_VIEW_COST = 0.5;
+/**
+ * Durchblick (Nutzerskizze 26.11.2026): von der Mitte der Wohnungstür geradeaus in die Wohnung – nur durch Diele/Flur und Tagräume –
+ * bis an eine Fassade mit Fenstern
+ */
+export function entryView(pieces: ReadonlyMap<string, readonly Rect[]>, it: Pick<Inst, 'rooms'>, wf: Pick<WF, 'entry' | 'fac'>): boolean {
+  const e = wf.entry;
+  const m = (e.lo + e.hi) / 2;
+  const dir = e.side === 'N' ? { x: 0, y: -1 } : e.side === 'S' ? { x: 0, y: 1 } : e.side === 'W' ? { x: 1, y: 0 } : { x: -1, y: 0 };
+  const p0 = e.side === 'N' || e.side === 'S' ? { x: m, y: e.c } : { x: e.c, y: m };
+  const ok = new Set(it.rooms.filter((r) => CIRC_TYPES.has(r.type) || r.day).map((r) => r.tag));
+  const at = (q: Vec2): string | null => {
+    for (const [tag, rs] of pieces) for (const r of rs) if (q.x >= r.x0 - 1 && q.x <= r.x1 + 1 && q.y >= r.y0 - 1 && q.y <= r.y1 + 1) return tag;
+    return null;
+  };
+  let day = false;
+  let last: Vec2 = p0;
+  for (let t = 50; t < 60000; t += 100) {
+    const q = { x: p0.x + dir.x * t, y: p0.y + dir.y * t };
+    const tag = at(q);
+    if (tag === null) {
+      // aus der Wohnung: an einer Fassade mit Fenstern?
+      return day && wf.fac.some((l) => !l.gallery && !l.noWin && (l.side === 'N' || l.side === 'S' ? Math.abs(last.y - l.c) <= 150 && last.x >= l.lo && last.x <= l.hi : Math.abs(last.x - l.c) <= 150 && last.y >= l.lo && last.y <= l.hi));
+    }
+    if (!ok.has(tag)) return false;
+    if (!CIRC_TYPES.has(it.rooms.find((r) => r.tag === tag)!.type)) day = true;
+    last = q;
+  }
+  return false;
+}
+
 function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier, stripSoft = false): Eval | Fail {
   const strict = tier === 0;
   const firm = tier <= 1;
@@ -1657,6 +1689,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD
   add('circ', CIRC_COST * circShare + CIRC_STEEP * Math.max(0, circShare - CIRC_GOOD));
+  // Nutzer 26.11.2026: beim Eintreten geradeaus ins Freie / ins Licht blicken – Kosten ohne Durchblick
+  if (!entryView(pieces, it, wf)) add('entryView', ENTRY_VIEW_COST);
   let cost = 0;
   for (const k of Object.keys(terms).sort()) {
     terms[k] = roundScore(terms[k] as number);
@@ -2148,6 +2182,12 @@ function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; 
 //   hinten (y ∈ [yN + 1,25, D]):     Dielenstich zur Tür | Bad (bzw. Bad und Abstellraum) | Reste zur Diele
 //   Wohnküche:                       Spalte von der Fassade bis hinten (Küche hinten neben Bad und Diele)
 // ---------------------------------------------------------------------------------------------------------------------
+// Bandstruktur „Eingang hinten“ (Dok. 69 §23, Ring-Wohnung): eine Fassade (S, y = 0), die Wohnungstür gegenüber (N, y = D).
+//   vorn (y ∈ [0, yN]):              Schlafräume nebeneinander an der Fassade (4–5,5 m tief)
+//   Mitte (y ∈ [yN, yN + 1,25]):     Dielenstreifen hinter den Schlafräumen bis an die Wohnküche
+//   hinten (y ∈ [yN + 1,25, D]):     Dielenstich zur Tür | Bad (bzw. Bad und Abstellraum) | Reste zur Diele
+//   Wohnküche:                       Spalte von der Fassade bis hinten (Küche hinten neben Bad und Diele)
+// ---------------------------------------------------------------------------------------------------------------------
 const BE_FRONT = [4000, 4500, 5000, 5500, 6000] as const;
 const BE_CORR = 1375;
 const BE_CORR_FL = [1375, 1625, 1875] as const;
@@ -2162,8 +2202,13 @@ const BE_REACH = 5000;
 const BE_SEP_W = [2625, 2875, 3125, 3375, 3625] as const;
 
 function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  // Tür weit vom Plattenende (Ring-Versuch „Durchblick“, Host ringDoor): nur die Durchblick-Struktur – die Bandstruktur mit Flur fände
+  // mit dieser Tür eher einen Grundriss in der strengen Stufe und verdrängte sie
+  // durchgesteckt (Fenster auch an der Türseite, Laubengang): ebenso nur die Durchblick-Struktur – Bad, Diele, Küche am Laubengang, kurze Diele
+  if (Math.min(wf.entry.lo, wf.W - wf.entry.hi) >= VE_DOOR_MIN || wf.fac.some((l) => !l.noWin && !l.gallery && l.side === wf.entry.side)) return viewEntryLayouts(wf, it, params);
   const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
-  if (!win.length || win.some((l) => l.side !== 'S') || wf.entry.side !== 'N') return [];
+  // (Fenster auch an der Türseite – durchgesteckt –: nur die Durchblick-Struktur)
+  if (!win.length || win.some((l) => l.side !== 'S') || wf.entry.side !== 'N') return viewEntryLayouts(wf, it, params);
   const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
   const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
   const bTag = it.service.find((t) => typeOf(t) === 'BAD');
@@ -2276,6 +2321,246 @@ function backEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
               if (seen.has(key)) continue;
               seen.add(key);
               out.push({ placed, key, bands: [{ y: [0, yN], els: els.filter((el) => el.y[0] === 0).map((el) => ({ tag: el.tag, x: el.x })) }] });
+            }
+          }
+        }
+      }
+    }
+  }
+  return [...out, ...viewEntryLayouts(wf, it, params)];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Durchblick-Struktur „Eingang hinten“ (Nutzerskizze 26.11.2026, Ring-Wohnung): die Wohnungstür führt in eine kurze Diele an der
+// Wohnküche – beim Eintreten geradeaus der Blick durch die Wohnküche bis zur Fassade; von der Diele zweigt der Nachtflur ab.
+//   Nachttrakt x ∈ [0, xL]:      Schlafräume an der Fassade | Abstellraum/WC | Bad an der Treppenhauskante, daneben der Nachtflur
+//                                 (x ∈ [xL − fw, xL], von der Diele bis zu den Schlafräumen; bei zwei Schlafräumen mit Querstück)
+//   Diele x ∈ [xL, xL + dW]:      an der Treppenhauskante, dD tief, darunter die Wohnküche bis zur Fassade
+//   Wohnküche:                    unter der Diele und daneben über die ganze Tiefe (Küche hinten neben der Diele)
+//   Zimmer an der Wohnküche:      am anderen Plattenende an der Fassade (Variante 'arbeitszimmer')
+// ---------------------------------------------------------------------------------------------------------------------
+/** Tür mindestens so weit vom Plattenende: Durchblick-Versuch des Hosts (Nachttrakt zwischen Tür und Trennwand), mm */
+const VE_DOOR_MIN = 2875;
+/** Breiten der Diele (Achsmaß), mm */
+const VE_DIELE_W = [1625, 1875, 2125] as const;
+/** Tiefen der Diele an der Treppenhauskante, mm */
+const VE_DIELE_D = [1375, 1625, 1875, 2125, 2375] as const;
+/** Breiten des Nachtflurs (Achsmaß), mm */
+const VE_FLUR_W = [1125, 1250] as const;
+/** Tiefen des Querstücks des Nachtflurs vor zwei Schlafräumen (Öffnung zur Diele), mm */
+const VE_QUER_H = [1250, 1375] as const;
+/** Tiefen des Abstellraums/WCs zwischen Schlafraum und Bad (0 = keiner), mm */
+const VE_EXTRA_D = [0, 1250, 1500, 1750, 2000] as const;
+/** Flächen (Achsmaß) Schlafen etwa 16 m², Zimmer etwa 12 m² (Nutzer 26.11.2026), mm² */
+const VE_S_A = [15.0e6, 19.0e6] as const;
+/** durchgesteckt (8–11 m tief, ohne Abstellraum): Schlafzimmer bis an das Bad, tiefer und etwas größer, mm / mm² */
+/** Mittelzone: kleinste Plattentiefe, Tiefen der Diele am Laubengang, Tiefen des innenliegenden Bads, mm */
+const VE_MID_MIN_D = 8500;
+const VE_MID_GD = [1500, 1750, 2000, 2250] as const;
+const VE_MID_BD = [2000, 2250, 2500, 2750, 3000] as const;
+/** durchgesteckt (Nutzer 26.11.2026: „Diele kleiner“): Diele an der Wohnküche höchstens so breit und tief, mm */
+const VE_THROUGH_DIELE_MAX = 1625;
+/** durchgesteckt: Abstellraum zwischen Schlafzimmer und Bad höchstens so tief (kurzer Nachtflur), mm */
+const VE_THROUGH_EXTRA_MAX = 1500;
+/** durchgesteckt: Bad am Laubengang höchstens so tief (kurzer Nachtflur, das Schlafzimmer reicht weiter nach innen), mm */
+const VE_THROUGH_BATH_D_MAX = 3500;
+/** Tiefen der Küche hinten neben der Diele (Küchenbucht), mm */
+const VE_K_D = [2250, 2500, 2750, 3000, 3500, 4000, 4500] as const;
+const VE_FRONT_THROUGH = [4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500] as const;
+const VE_S_A_THROUGH = 21.0e6;
+/** Breiten der Schlafräume am Nachtflur (Achsmaß, 12,5-cm-Schritte), mm */
+const VE_NIGHT_W = [2625, 2750, 2875, 3000, 3125, 3250, 3375, 3500, 3625, 3750, 3875, 4000, 4250] as const;
+const VE_Z_A = [11.5e6, 14.5e6] as const;
+const VE_SEP_A = [9.5e6, 11.5e6] as const;
+/** Breiten des Zimmers an der Wohnküche (Achsmaß), mm */
+const VE_SEP_W = [2375, 2500, 2625, 2750, 2875] as const;
+/** größtes Bad, mm² */
+const VE_BATH_MAX = 7.0e6;
+/** Breiten des Bads in der breiten Reihe hinter zwei Schlafräumen (Rest zur Diele), mm */
+const VE_BATH_ROW_W = [2250, 2500, 2750] as const;
+
+function viewEntryLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  // Fenster an der Fassade (S), durchgesteckt auch an der Türseite (N, Laubengang: Küche, Bad, Diele)
+  const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
+  if (!win.length || win.some((l) => l.side !== 'S' && l.side !== 'N') || !win.some((l) => l.side === 'S') || wf.entry.side !== 'N') return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  const fTag = it.rooms.find((r) => r.type === 'FLUR')?.tag;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const extra = it.service.filter((t) => t !== bTag);
+  const living = it.dayChain[it.dayChain.length - 1];
+  const sepTag = it.night.find((t) => it.intents.some((i) => i.kind !== 'open' && ((i.a === t && i.b === living) || (i.b === t && i.a === living))));
+  const block = sepTag ? it.night.filter((t) => t !== sepTag) : it.night;
+  // eigene Küche (Küchenbucht, offen zur Wohnküche): sie liegt hinten neben der Diele – durchgesteckt am Laubengang (Nutzer 26.11.2026)
+  const kTag = it.dayChain.length === 2 && typeOf(it.dayChain[0]!) === 'KUECHE' ? it.dayChain[0]! : undefined;
+  if (!dTag || !bTag || !living || (it.dayChain.length !== 1 && !kTag) || block.length < 1 || block.length > 2 || extra.length > 1) return [];
+  // Nachtflur: eigener Flur der Instanz, sonst Teil der Diele
+  const nTag = fTag ?? dTag;
+  const { W, D } = wf;
+  const e = wf.entry;
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  // Nachttrakt am näheren Plattenende, bei schmalen (durchgesteckten) Wohnungen auch am anderen
+  for (const left of [e.lo <= W - e.hi, e.lo > W - e.hi]) {
+    // durchgesteckt (Laubengang an der Türseite): die Küche hinter der Diele darf schmaler sein – die Wohnküche läuft unter ihr bis zur Fassade
+    const through = wf.fac.some((l) => !l.noWin && l.side === 'N');
+    // durchgesteckt: die Küche liegt am Laubengang – nur Instanzen mit eigener Küche (Küchenbucht) (Nutzer 26.11.2026)
+    // (Ecke mit Zimmer an der Wohnküche: die Vorlagen kennen dort nur die Wohnküche – sie reicht bis an den Laubengang)
+    if (through && !kTag && !sepTag) continue;
+    const reach = typeof wf.backEntry === 'number' ? wf.backEntry : Infinity;
+    const sx = (v: number) => snapTo(v, wf.px);
+    const sy = (v: number) => snapTo(v, wf.py);
+    const X = (v: number): number => (left ? sx(v) : sx(W - v));
+    const span = (a: number, b: number): [number, number] => { const p = X(a), q = X(b); return p <= q ? [p, q] : [q, p]; };
+    // Aussparung am Türende hinten (Aufzug): der Nachttrakt hinten beginnt daneben
+    const vs = wf.voids.map((v) => (left ? v : { x0: W - v.x1, y0: v.y0, x1: W - v.x0, y1: v.y1 })).filter((v) => v.x0 <= 1000 && v.y1 >= D - 1);
+    const xw = vs.length ? sx(Math.max(...vs.map((v) => v.x1))) : 0;
+    const yv = vs.length ? Math.min(...vs.map((v) => v.y0)) : D;
+    let widths: number[][] = [[]];
+    for (let i = 0; i < block.length; i++) widths = widths.flatMap((ws) => VE_NIGHT_W.map((w) => [...ws, w]));
+    for (const ws of widths) {
+      const xL = ws.reduce((t, w) => t + w, 0);
+      const w1 = ws[0]!;
+      for (const fw of VE_FLUR_W) {
+        const xf = xL - fw;
+        if (xf - xw < (through ? 1750 : 1875) || (block.length === 2 && ws[1]! < fw + 1000)) continue;
+        // Diele: Tür darin, in der Reichweite der unverzerrten Zone
+        for (const dW of through ? VE_DIELE_W.filter((v) => v <= VE_THROUGH_DIELE_MAX) : VE_DIELE_W) {
+          const xd1 = xL + dW;
+          const dx = span(xL, xd1);
+          if (e.lo < dx[0] + 100 || e.hi > dx[1] - 100 || xd1 > reach + 1) continue;
+          for (const dD of through ? VE_DIELE_D.filter((v) => v <= VE_THROUGH_DIELE_MAX) : VE_DIELE_D) {
+            const yD = sy(D - dD);
+            for (const yN0 of through ? VE_FRONT_THROUGH : BE_FRONT) {
+              const yN = sy(yN0);
+              if (yD - yN < 0 && block.length === 1) continue;
+              // zwei Schlafräume: Querstück des Nachtflurs über dem ersten bis 1 m in ihn hinein
+              for (const qh of block.length === 2 ? VE_QUER_H : [0]) {
+              // Querstück bis an die Trennwand (kein Reststück neben dem Schlafraum)
+              const xq = block.length === 2 ? 0 : xf;
+              const yT = yN + qh;
+              // Abstellraum/WC zwischen Schlafraum und Bad (ed > 0) oder – mit Querstück – neben dem Bad am Nachtflur (ew > 0)
+              const opts: [number, number][] = extra[0] ? [...VE_EXTRA_D.filter((v) => v > 0 && (!through || v <= VE_THROUGH_EXTRA_MAX)).map((v): [number, number] => [v, 0]), ...(qh ? BE_WC_W.map((w): [number, number] => [0, w]) : [])] : [[0, 0]];
+              // zwei Schlafräume (Ecke, Variante A): die Reihe hinten ist breit – Bad schmaler, der Rest zur Diele (Bad | WC | Diele am Laubengang)
+              for (const [ed0, ew] of opts) for (const bw0 of qh ? [0, ...VE_BATH_ROW_W] : [0]) {
+                const yB = ed0 ? sy(yT + ed0) : yT;
+                const bd = D - yB;
+                const xr = ew ? sx(xf - ew) : xf;
+                const xb1 = bw0 && xw + bw0 < xr - 900 ? sx(xw + bw0) : xr;
+                if (bw0 && xb1 === xr) continue;
+                if (bd < 1875 || bd > (through ? VE_THROUGH_BATH_D_MAX : 2750) || (xb1 - xw) * bd > VE_BATH_MAX || xb1 - xw < (through ? 1750 : 1875)) continue;
+                // Bad am Querstück (Tür) bzw. am Nachtflur
+                if (ew && xb1 - Math.max(xw, xq) < 1000) continue;
+                if (xw > 0 && yv < yB) continue;
+                // Raumgrößen (Nutzer 26.11.2026): Schlafen etwa 16 m², Zimmer etwa 12 m² (Achsmaß, brutto)
+                const sizeOk = (k: number, a: number) => (typeOf(block[k]!) === 'SCHLAFEN' ? a >= VE_S_A[0] && a <= (through ? VE_S_A_THROUGH : VE_S_A[1]) : a >= VE_Z_A[0] && a <= VE_Z_A[1]);
+                if (ws.some((w, k) => !sizeOk(k, w * yN + (k === 0 && xq > 0 ? xq * qh : 0)))) continue;
+                for (const kd of kTag ? VE_K_D : [0]) for (const sepW of sepTag ? VE_SEP_W : [0]) {
+                  if (W - sepW - xd1 < (through ? 1625 : 2500)) continue;
+                  // (das Zimmer am Plattenende liegt im verzerrten Teil und wird beim Setzen um etwa die Hälfte breiter)
+                  if (sepW && (sepW * yN < VE_SEP_A[0] || sepW * yN > VE_SEP_A[1])) continue;
+                  const els: { tag: string; x: [number, number]; y: [number, number] }[] = [];
+                  let x = 0;
+                  for (let k = 0; k < block.length; k++) {
+                    const x1 = k === block.length - 1 ? xL : sx(x + ws[k]!);
+                    els.push({ tag: block[k]!, x: span(x, x1), y: [0, yN] });
+                    x = x1;
+                  }
+                  // Querstück und der Rest links davon (zum ersten Schlafraum)
+                  if (qh) {
+                    els.push({ tag: nTag, x: span(xq, xf), y: [yN, yT] });
+                    if (xq > 0) els.push({ tag: block[0]!, x: span(0, xq), y: [yN, yT] });
+                  }
+                  // Nachtflur längs des Bads gehört zur Diele (Bad/WC öffnen zur Diele); ein eigener Flur ist nur das Querstück
+                  els.push({ tag: dTag, x: span(xf, xL), y: [yN, D] });
+                  if (ed0) els.push({ tag: extra[0]!, x: span(xw, xf), y: [yT, yB] });
+                  // Bad | WC | Diele (Rest am Nachtflur, zusammenhängend mit der Diele)
+                  const xc = ew ? sx(xb1 + ew) : xb1;
+                  if (ew) els.push({ tag: extra[0]!, x: span(xb1, xc), y: [yB, D] });
+                  if (xf - xc >= 1) els.push({ tag: dTag, x: span(xc, xf), y: [yB, D] });
+                  els.push({ tag: bTag, x: span(xw, xb1), y: [yB, D] });
+                  if (xw > 0) els.push({ tag: block[0]!, x: span(0, xw), y: [yT, Math.min(yv, yB)] });
+                  els.push({ tag: dTag, x: dx, y: [yD, D] });
+                  els.push({ tag: living, x: span(xL, xd1), y: [0, yD] });
+                  if (kTag && sepTag && sepW > 0) {
+                    // Ecke (Variante A): Küche am Laubengang über dem Zimmer an der Wohnküche, dazwischen die Wohnküche
+                    els.push({ tag: living, x: span(xd1, W - sepW), y: [0, D] });
+                  } else if (kTag) {
+                    // Küche hinten über die Breite neben der Diele, darunter die Wohnküche bis zur Fassade
+                    const yK = sy(D - kd);
+                    els.push({ tag: kTag, x: span(xd1, W - sepW), y: [yK, D] });
+                    els.push({ tag: living, x: span(xd1, W - sepW), y: [0, yK] });
+                  } else els.push({ tag: living, x: span(xd1, W - sepW), y: [0, D] });
+                  if (sepTag && sepW > 0) {
+                    els.push({ tag: sepTag, x: span(W - sepW, W), y: [0, yN] });
+                    if (kTag) {
+                      const yK = sy(D - kd);
+                      if (yK - yN >= 1) els.push({ tag: living, x: span(W - sepW, W), y: [yN, yK] });
+                      els.push({ tag: kTag, x: span(W - sepW, W), y: [Math.max(yN, yK), D] });
+                    } else els.push({ tag: living, x: span(W - sepW, W), y: [yN, D] });
+                  }
+                  if (els.some((el) => el.x[1] - el.x[0] < 1 || el.y[1] - el.y[0] < 1)) continue;
+                  const placed: Placed[] = [];
+                  for (const el of els) for (const r of carve({ x0: el.x[0], y0: el.y[0], x1: el.x[1], y1: el.y[1] }, wf.voids)) placed.push({ tag: el.tag, rect: r });
+                  if (extra[0] && !placed.some((p) => p.tag === extra[0])) continue;
+                  if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+                  const key = `${wf.d4}|VE|${els.map((el) => `${el.tag}@${el.x.join('-')}:${el.y.join('-')}`).join(',')}`;
+                  if (seen.has(key)) continue;
+                  seen.add(key);
+                  out.push({ placed, key, bands: [{ y: [0, yN], els: els.filter((el) => el.y[0] === 0).map((el) => ({ tag: el.tag, x: el.x })) }] });
+                }
+              }
+              }
+            }
+          }
+        }
+      }
+    }
+    // Mittelzone (Nutzer 26.11.2026: „Bäder niemals an die Außenfassade – bei großer Tiefe in die unbelichtete Mittelzone“): Diele längs des
+    // Laubengangs über dem Nachttrakt, darunter das innenliegende Bad mit dem Nachtflur daneben, an der Fassade das Schlafzimmer
+    if (block.length === 1 && D >= VE_MID_MIN_D) {
+      const sTag = block[0]!;
+      for (const xL of VE_NIGHT_W) for (const fw of VE_FLUR_W) {
+        const xb = xL - fw;
+        if (xb < 1750) continue;
+        for (const dW of through ? VE_DIELE_W.filter((v) => v <= VE_THROUGH_DIELE_MAX) : VE_DIELE_W) {
+          const xd1 = xL + dW;
+          const dx = span(0, xd1);
+          const ds = span(xL, xd1);
+          // Tür über dem Stück der Diele vor der Wohnküche (Durchblick)
+          if (e.lo < ds[0] + 100 || e.hi > ds[1] - 100) continue;
+          for (const gd of VE_MID_GD) {
+            const yG = sy(D - gd);
+            for (const bd of VE_MID_BD) {
+              const yN = sy(yG - bd);
+              if (yN < 4000) continue;
+              if (typeOf(sTag) === 'SCHLAFEN' ? xL * yN < VE_S_A[0] || xL * yN > (through ? VE_S_A_THROUGH : VE_S_A[1]) : xL * yN < VE_Z_A[0] || xL * yN > VE_Z_A[1]) continue;
+              for (const ew of extra[0] ? BE_WC_W : [0]) {
+                const xe = ew ? sx(xb - ew) : xb;
+                if (xe < 1750 || xe * bd > VE_BATH_MAX) continue;
+                for (const sepW of sepTag ? VE_SEP_W : [0]) {
+                  if (W - sepW - xd1 < (through ? 1625 : 2500)) continue;
+                  if (sepW && (sepW * yN < VE_SEP_A[0] || sepW * yN > VE_SEP_A[1])) continue;
+                  const els: { tag: string; x: [number, number]; y: [number, number] }[] = [
+                    { tag: sTag, x: span(0, xL), y: [0, yN] },
+                    { tag: bTag, x: span(0, xe), y: [yN, yG] },
+                    ...(ew ? [{ tag: extra[0]!, x: span(xe, xb), y: [yN, yG] as [number, number] }] : []),
+                    { tag: nTag, x: span(xb, xL), y: [yN, yG] },
+                    { tag: dTag, x: dx, y: [yG, D] },
+                    { tag: living, x: span(xL, W - sepW), y: [0, yG] },
+                    { tag: living, x: span(xd1, W - sepW), y: [yG, D] },
+                    ...(sepTag && sepW ? [{ tag: sepTag, x: span(W - sepW, W), y: [0, yN] as [number, number] }, { tag: living, x: span(W - sepW, W), y: [yN, D] as [number, number] }] : []),
+                  ];
+                  if (els.some((el) => el.x[1] - el.x[0] < 1 || el.y[1] - el.y[0] < 1)) continue;
+                  const placed: Placed[] = [];
+                  for (const el of els) for (const r of carve({ x0: el.x[0], y0: el.y[0], x1: el.x[1], y1: el.y[1] }, wf.voids)) placed.push({ tag: el.tag, rect: r });
+                  if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+                  const key = `${wf.d4}|VEM|${els.map((el) => `${el.tag}@${el.x.join('-')}:${el.y.join('-')}`).join(',')}`;
+                  if (seen.has(key)) continue;
+                  seen.add(key);
+                  out.push({ placed, key, bands: [{ y: [0, yN], els: els.filter((el) => el.y[0] === 0).map((el) => ({ tag: el.tag, x: el.x })) }] });
+                }
+              }
             }
           }
         }

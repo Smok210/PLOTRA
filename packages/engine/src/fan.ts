@@ -56,6 +56,8 @@ export interface FanUnit {
     liftNotch?: { w: number; d: number; x?: number; area?: number };
     /** Ring (Dok. 69 §23): Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten), für die Ring-Abbildung */
     ring?: { inner: V[]; facade: V[] };
+    /** Ring, durchgesteckt (Nutzer 26.11.2026): die Treppenhausseite ist Fassade zum Laubengang am Innenhof (Fenster für Küche, Bad, Arbeitszimmer) */
+    through?: true;
   };
 }
 
@@ -74,7 +76,7 @@ export interface FanDivision {
    * einläufige Treppe als Laufstücke `stair` mit Stufenlinien `treads` und der Aufzug `lift`; `court`: offener Innenhof mit Laubengang
    * statt überdachter Halle (Treppenhaus über RING_HALL_MAX_W / RING_HALL_MAX_A)
    */
-  hall?: { void: V[]; stair: V[][]; treads: [V, V][]; lift: V[]; court?: true };
+  hall?: { void: V[]; stair: V[][]; treads: [V, V][]; lift: V[]; court?: true; through?: true };
   /**
    * Windmühlen-Kern (Dok. 69 §14, pinwheelCore.ts): Bauart A (Treppe und Aufzug in Ecken) oder D (Aufzug im Treppenauge), Treppe,
    * Aufzugsschacht, Aufzugstür und Stufenlinien in lokalen Koordinaten
@@ -130,7 +132,8 @@ export function isRingOutline(poly: V[]): boolean {
   const A = polygonArea(P);
   const { r } = poleOfInaccessibility(P);
   const depth = 2 * r;
-  return depth >= 20 && depth <= 45 && A >= 400 && A <= 2000 && A / (depth * depth) < 2;
+  // größere Ringe (bis 70 m, 5000 m²) nur mit belichtetem Innenhof und durchgesteckten Wohnungen (Nutzer 26.11.2026, ringDivision)
+  return depth >= 20 && depth <= 70 && A >= 400 && A <= 5000 && A / (depth * depth) < 2;
 }
 
 /** Wohnungstypen für N Wohnungen aus dem Mix (größter Rest), abwechselnd groß und klein im Kreis */
@@ -191,7 +194,7 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
   const P = ensureCCW(poly);
   if (P.length < 3) return null;
   // sehr tiefe, große Punkthäuser (über die Fächer-Grenzen hinaus): nur der Ring um ein Treppenhaus (Dok. 69 §23)
-  if (!isCompactOutline(P)) return isRingOutline(P) ? ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3) : null;
+  if (!isCompactOutline(P)) return isRingOutline(P) ? ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3, floorHeights?.reduce((t, h) => t + h, 0)) : null;
   const { p: c } = poleOfInaccessibility(P);
   // Kern an der längsten Kante ausgerichtet
   let longest = 0;
@@ -234,7 +237,7 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
     if (pw) return pw;
   }
   // Ring um ein Treppenhaus mit Luftraum (Dok. 69 §23): große, tiefe Punkthäuser mit fünf und mehr Wohnungen
-  const rg = ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3);
+  const rg = ringDivision(P, mix, floorHeights?.[1] ?? floorHeights?.[0] ?? 3, floorHeights?.reduce((t, h) => t + h, 0));
   if (rg) return rg;
   for (let n = bestN!.n; n >= 3; n--) {
     const types = n === bestN!.n ? bestN!.types : pickTypes(mix, n);

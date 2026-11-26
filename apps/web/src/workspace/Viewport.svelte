@@ -31,8 +31,9 @@
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { pinwheelFan } from '../lib/workspace/floorPlan';
   import { facadeStrips } from '../lib/workspace/environment';
-  import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { buildingFacade, fanFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
   import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
@@ -404,7 +405,9 @@
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.properties?.isVisible === false) continue;
       const d = o.detailing;
-      const plans = d.type === 'detailed' ? effectivePlans(o) : [];
+      // Punkthaus mit Wohnungsteilung (Windmühle, Kreuzteilung, Ring): ein Grundriss je Wohnung
+      const fan = d.type === 'basic' ? pinwheelFan(o) : null;
+      const plans = d.type === 'detailed' || fan ? effectivePlans(o) : [];
       if (plans.length) withPlans++;
       if (!on) continue;
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
@@ -421,13 +424,16 @@
           d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
-        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
+        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail +
+          (fan ? '#' + plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') : '');
       }
       let meshes = facadeCache.get(`${o.id}@${key}`);
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
           meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+        } else if (fan && plans.length && d.type === 'basic') {
+          meshes = fanFacade(footprintPolygon(o.footprint), fan.hall?.court ? fan.core : null, d.floors.map((f) => f.height), plans, !d.roof || d.roof.type === 'flat', { design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;

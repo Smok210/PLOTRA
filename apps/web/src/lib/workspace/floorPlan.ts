@@ -95,7 +95,8 @@ export function labelPoint(r: Ring): P {
  */
 export function pinwheelFan(b: BuildingObject): NonNullable<Extract<BuildingObject['detailing'], { type: 'basic' }>['fan']> | null {
   const d = b.detailing;
-  if (d.type !== 'basic' || (d.fan?.layout !== 'pinwheel' && d.fan?.layout !== 'cross') || b.footprint.type !== 'polygon') return null;
+  // Ring um Treppenhaus bzw. Innenhof (Dok. 69 §23) wie Windmühle und Kreuzteilung: ein Grundriss je Wohnung
+  if (d.type !== 'basic' || (d.fan?.layout !== 'pinwheel' && d.fan?.layout !== 'cross' && d.fan?.layout !== 'ring') || b.footprint.type !== 'polygon') return null;
   if (!d.fan.units.length || !d.fan.units.every((u) => u.arm) || !fanMatches(d.fan, b.footprint.polygon)) return null;
   return d.fan;
 }

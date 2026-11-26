@@ -135,4 +135,25 @@ describe('Kreuzteilung (Dok. 69 §15)', () => {
     const gfa = buildingTotals(b as never).gfa;
     expect(gfa).toBeCloseTo(5 * (906 - polygonArea(b.detailing.fan.core)), 0);
   });
+  it('durchgesteckt (Nutzer 26.11.2026): großer Ring mit belichtetem Hof – 8–11 m tief, Treppenhausseite zum Laubengang, große Wohnungen an den Ecken', () => {
+    const hex = (A: number) => { const a = Math.sqrt(A / (3 * Math.sqrt(3) / 2)); return Array.from({ length: 6 }, (_, i) => ({ x: a * Math.cos((Math.PI / 3) * i), y: a * Math.sin((Math.PI / 3) * i) })); };
+    // 6 Geschosse à 3 m: Hof mindestens 18 m weit
+    const f = fanDivision(hex(2000), mix, Array.from({ length: 6 }, () => 3));
+    expect(f?.layout).toBe('ring');
+    expect(f!.hall?.through).toBe(true);
+    expect(f!.hall?.court).toBe(true);
+    expect(f!.units.every((u) => u.arm?.through)).toBe(true);
+    // Wohnungstiefe 8–11 m: Abstand Fassade – Treppenhaus
+    const depth = Math.sqrt(2000 / (3 * Math.sqrt(3) / 2)) * (Math.sqrt(3) / 2) - Math.sqrt(polygonArea(f!.core) / (3 * Math.sqrt(3) / 2)) * (Math.sqrt(3) / 2);
+    expect(depth).toBeGreaterThanOrEqual(8 - 1e-6);
+    expect(depth).toBeLessThanOrEqual(11 + 1e-6);
+    // Eckwohnungen größer als die übrigen
+    const corner = (u: { polygon: { x: number; y: number }[] }) => hex(2000).some((c) => u.polygon.some((q) => Math.hypot(q.x - c.x, q.y - c.y) < 1e-3));
+    const ca = f!.units.filter(corner).map((u) => u.grossArea);
+    const sa = f!.units.filter((u) => !corner(u)).map((u) => u.grossArea);
+    expect(Math.min(...ca)).toBeGreaterThan(Math.max(...sa));
+    // Hof zu klein für die Höhe (12 Geschosse, 36 m): kein durchgesteckter Ring
+    const g = fanDivision(hex(2000), mix, Array.from({ length: 12 }, () => 3));
+    expect(g?.hall?.through).toBeUndefined();
+  });
 });

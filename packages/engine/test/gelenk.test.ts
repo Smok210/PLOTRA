@@ -65,8 +65,9 @@ describe('Gelenk an flachen Knicken (Dok. 68 Stufe 3)', () => {
     expect(b.detailing.blocks.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('weder Linie noch Punkthaus (sehr groß, 60 × 60 m): verständliche Meldung, bleibt Baukörper', () => {
-    const sq = [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: 30 }, { x: -30, y: 30 }];
+  // 60 × 60 m ist seit 26.11.2026 ein Ring mit belichtetem Innenhof (durchgesteckte Wohnungen, Dok. 69 §23) – erst 80 × 80 m bleibt Baukörper
+  it('weder Linie noch Punkthaus (sehr groß, 80 × 80 m): verständliche Meldung, bleibt Baukörper', () => {
+    const sq = [{ x: -40, y: -40 }, { x: 40, y: -40 }, { x: 40, y: 40 }, { x: -40, y: 40 }];
     const r: any = regen(basic({ type: 'polygon', polygon: sq }));
     expect(r.success).toBe(false);
     expect(r.messages[0].message).toMatch(/not a line building/);

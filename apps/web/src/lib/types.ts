@@ -103,7 +103,9 @@ export type Detailing =
         center: Point2;
         units: { polygon: Point2[]; unitType: string; grossArea: number; netArea: number; facade: number; arm?: { origin: Point2; ex: Point2; ey: Point2; coreLen: number; coreDepth: number } }[];
         /** 'pinwheel': Windmühle (Dok. 69 §13) – vier Wohnungen, je eine an einer Kernseite; der Server plant eine Wohnung je Block */
-        layout?: 'pinwheel' | 'cross';
+        layout?: 'pinwheel' | 'cross' | 'ring';
+        /** 'ring' (Dok. 69 §23): Treppenhaus bzw. offener Innenhof (court); durchgesteckt (through): Wohnungen auch zum Laubengang belichtet */
+        hall?: { court?: true; through?: true };
       };
     }
   | { type: 'detailed'; blocks: Block[]; facadeAlignment: Alignment; meshDatas?: MeshData[]; lineDatas?: unknown[] };

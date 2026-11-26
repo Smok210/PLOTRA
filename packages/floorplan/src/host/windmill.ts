@@ -10,6 +10,7 @@
 import type { FixedCore, GenInput, Polygon } from '@/model';
 import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
+import { ringCornerVariant } from './ringCorner';
 import { adjustAreas, checked, dropOutside, fromFrame, placeWarped, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
 
 type P = { x: number; y: number };
@@ -52,6 +53,8 @@ export interface FanArmSpec {
   /** Ring, Eckzimmer (Nutzer 25.11.2026): die Platte rechnet je Fassadenecke eine Zimmerbreite ein, ein Schlafraum an der Fassade nimmt die
    * ganze Eckzone auf (zwei Fassaden) statt der Wohnküche */
   cornerRoom?: true;
+  /** Ring, Durchblick (Nutzerskizze 26.11.2026): Wohnungstür um so viel (m) vom Türende der Treppenhauskante abgerückt */
+  ringDoor?: number;
   /** Ring (Nutzer 24.11.2026): größte Wohnküche nach dem Setzen, m² – größer gilt der Grundriss in diesem Versuch als nicht passend */
   livingMaxM2?: number;
   /** Ring (Dok. 69 §23): rechte Seite ohne Fenster; Kanten ohne Fassade (Weltkoordinaten); Aufzug als Aussparung [0, w] × [0, d] */
@@ -60,6 +63,10 @@ export interface FanArmSpec {
   liftNotch?: { w: number; d: number; x?: number };
   /** Ring: Treppenhauskante und Fassade als Ketten ab der Rahmenseite x = 0 (Weltkoordinaten) – Ring-Abbildung statt Randabbildung */
   ring?: { inner: PtM[]; facade: PtM[] };
+  /** Ring, durchgesteckt (Nutzer 26.11.2026): Treppenhausseite = Fassade zum Laubengang am Innenhof (Fenster) */
+  through?: true;
+  /** Ring, durchgesteckt, Eckwohnung Variante A (Nutzer 26.11.2026): direkt konstruiert (host/ringCorner.ts) statt aus dem Generator */
+  cornerA?: true;
   /** Treppenhaus des Rings (nur am ersten Arm): Kante, Luftraum, Treppenlauf mit Stufen, Aufzug */
   hall?: { edge: PtM[]; void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[]; court?: true };
   /**
@@ -377,10 +384,12 @@ function innerEdge(a: FanArmSpec, p: P, q: P): boolean {
  * Kernseite. Eine Wohnung des Typs aus der Teilung.
  */
 export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: ProjectSettings): (Extract<AdapterResult, { ok: true }> & { frame: FanArmFrame }) | { ok: false; reason_de: string } {
-  const { X, Y, x0: px0, y0: py0 } = fanArmPlate(a);
+  // Eckwohnung A: kleine, sicher planbare Platte – ihre Variante ist nur die Hülle für ringCornerVariant
+  const { X, Y, x0: px0, y0: py0 } = a.cornerA ? { X: 7, Y: 6.5, x0: 0, y0: 0 } : fanArmPlate(a);
   const rectMode = !!a.corner && a.plateMode === 'rect';
   if (X < 5 || Y < 5) return { ok: false, reason_de: 'Wohnung der Windmühle zu klein für einen Grundriss' };
-  const zi = ENGINE_UNIT_TO_ZI[a.unitType];
+  // Eckwohnung A: der Generator liefert nur die Hülle der Ausgabe (kleinste Wohnung), den Grundriss konstruiert ringCornerVariant
+  const zi = ENGINE_UNIT_TO_ZI[a.cornerA ? 'Studio' : a.unitType];
   if (!zi) return { ok: false, reason_de: 'Wohnungstyp unbekannt' };
   const end = { x: a.origin.x + a.ex.x * X, y: a.origin.y + a.ex.y * X };
   const base = blockToGenInput({ ...block, centerline: [a.origin, end], width: Y, fanArm: undefined, teilung: undefined, partyEnds: {}, partySpans: undefined, sideTags: undefined, widths: undefined } as BlockGeometry, project);
@@ -397,7 +406,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
     ? planPolygon([{ x: ox, y: oy }, { x: X, y: oy }, { x: X, y: Y }, { x: ox, y: Y }], [nw, null, null, nw], toPlan)
     : a.corner
       ? planPolygon([{ x: cx, y: -EXT }, { x: X, y: -EXT }, { x: X, y: Y }, { x: -EXT, y: Y }, { x: -EXT, y: cy }, { x: cx, y: cy }], [nw, null, null, nw, nw, nw], toPlan)
-      : planPolygon([{ x: -EXT, y: -EXT }, { x: X, y: -EXT }, { x: X, y: Y }, { x: -EXT, y: Y }], [nw, a.partyRight ? nw : null, null, nw], toPlan);
+      : planPolygon([{ x: -EXT, y: -EXT }, { x: X, y: -EXT }, { x: X, y: Y }, { x: -EXT, y: Y }], [a.through ? (a.ringDoor !== undefined ? null : ['gallery']) : nw, a.partyRight ? nw : null, null, nw], toPlan);
   const rect = (p0: PtM, p1: PtM): Polygon => {
     const p = toPlan(p0);
     const q = toPlan(p1);
@@ -411,7 +420,12 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
   // in der unverzerrten Zone am Türende (ringZone) im Maßstab 1
   const zsx = rsc ? (ringZone(a, X) > 0 ? 1 : rsc.sx) : 1;
   const ringLo = rsc ? (a.liftNotch && a.liftNotch.x === undefined ? fl(a.liftNotch.w * zsx) : 0) + 0.3 : 0;
-  const [e0, e1] = rsc ? [ringLo, ringLo + RING_ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
+  // Durchblick (Nutzerskizze 26.11.2026): Tür um ringDoor weiter in die Zone – Nachttrakt am Plattenende, Diele geradeaus in die Wohnküche
+  // (höchstens bis kurz vor das Ende der unverzerrten Zone; schmaler als ein Schlafzimmer → kein Versuch)
+  const zEnd = rsc && a.ringDoor !== undefined ? ringZone(a, X) || ringLens(a).innerLen : 0;
+  const rDoor = rsc && a.ringDoor !== undefined ? fl(Math.min(a.ringDoor, zEnd - 0.25 - RING_ENTRY - ringLo)) : 0;
+  if (rsc && a.ringDoor !== undefined && rDoor < RING_VIEW_DOOR_MIN) return { ok: false, reason_de: 'Treppenhauskante zu kurz für Schlafzimmer und Diele an der Tür' };
+  const [e0, e1] = rsc ? [ringLo + rDoor, ringLo + rDoor + RING_ENTRY] : a.entry ?? [mid - ENTRY / 2, mid + ENTRY / 2];
   const clampT = (t: number, hi: number) => Math.max(0, Math.min(hi, t));
   const fixedCore: FixedCore = a.corner
     ? {
@@ -508,7 +522,7 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
                   ? [rect({ x: 0, y: 0 }, { x: n0, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })]
                   : [rect({ x: 0, y: 0 }, { x: n0, y: d }), rect({ x: n1, y: 0 }, { x: X, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })],
                 unitType: zi,
-                backEntry: ringReach(a, X),
+                ...(a.through && a.ringDoor === undefined ? {} : { backEntry: ringReach(a, X) }),
               }],
               tolMm: 625,
             };
@@ -518,12 +532,12 @@ export function fanArmGenInput(block: BlockGeometry, a: FanArmSpec, project: Pro
               rect: planPolygon([{ x: w, y: 0 }, { x: X, y: 0 }, { x: X, y: Y }, { x: 0, y: Y }, { x: 0, y: d }, { x: w, y: d }], [null, null, null, null, null, null], toPlan).outline,
               rects: [rect({ x: w, y: 0 }, { x: X, y: d }), rect({ x: 0, y: d }, { x: X, y: Y })],
               unitType: zi,
-              ...(a.ring ? { backEntry: ringReach(a, X) } : {}),
+              ...(a.ring && (!a.through || a.ringDoor !== undefined) ? { backEntry: ringReach(a, X) } : {}),
             }],
             tolMm: 625,
           };
         })()
-      : { fields: [{ rect: rect({ x: 0, y: 0 }, { x: X, y: Y }), unitType: zi, ...(a.ring ? { backEntry: ringReach(a, X) } : {}) }], tolMm: 625 },
+      : { fields: [{ rect: rect({ x: 0, y: 0 }, { x: X, y: Y }), unitType: zi, ...(a.ring && (!a.through || a.ringDoor !== undefined) ? { backEntry: ringReach(a, X) } : {}) }], tolMm: 625 },
     pipeline: project.pipeline ?? 'v2',
     noFreeFallback: true,
     // D-11 gegen die echte Wohnung (nach dem Setzen), nicht gegen die Platte
@@ -610,17 +624,27 @@ function ringZone(a: FanArmSpec, X: number): number {
   // Aufzug am Ende der geraden Kante: er gehört zur Zone (Maßstab 1); sonst würde er auf den Rest der Platte gedehnt (Sechseck 906:
   // 2,1 m Aufzug auf 6,75 m Platte, kein Grundgerüst, 24.11.2026)
   if (liftAt !== undefined) return Math.max(0, fl(Math.min(c.innerLen - 0.3, liftAt + (a.liftNotch?.w ?? 0))));
-  return Math.max(0, fl(Math.min(c.innerLen - 0.5, straight, liftAt ?? Infinity, (liftAt === undefined ? a.liftNotch?.w ?? 0 : 0) + RING_ZONE)));
+  // Durchblick: die Zone reicht über Nachttrakt und Diele (Tür + 2 m)
+  const zone = a.ringDoor !== undefined ? Math.max(RING_ZONE, a.ringDoor + 0.3 + RING_ENTRY + 2) : RING_ZONE;
+  return Math.max(0, fl(Math.min(c.innerLen - 0.5, straight, liftAt ?? Infinity, (liftAt === undefined ? a.liftNotch?.w ?? 0 : 0) + zone)));
 }
 /** Reichweite der hinteren Räume für den Generator (AnchoredField.backEntry, m): die unverzerrte Zone, sonst Eingang hinten ohne Grenze */
 function ringReach(a: FanArmSpec, X: number): number | true {
   const xa = ringZone(a, X);
   return xa > 0 ? xa : true;
 }
+/** Durchblick (Nutzerskizze 26.11.2026): Abstand der Wohnungstür vom Türende der Treppenhauskante (Schlafzimmer + Wand), m */
+const RING_VIEW_DOOR = 3.5;
+/** kleinster Abstand der Tür vom Türende (schmalstes Schlafzimmer 2,875 m + Wand), m */
+const RING_VIEW_DOOR_MIN = 3.0;
+/** durchgesteckt, schmale Wohnungen: Tür gleich hinter dem Schlafzimmer, m */
+const RING_VIEW_DOOR_THROUGH = 3.0;
+/** Durchblick mit zwei Schlafräumen am Nachtflur (4 Zi): Tür hinter beiden, m */
+const RING_VIEW_DOOR_2 = 6.5;
 /** Plattenbreite im Ring: Anteil des Wegs von der Treppenhauskante zur Fassade (0,5 = Mittel) */
 const RING_FACADE_W = 0.7;
 /** kleinste Plattentiefe im Ring, m */
-const RING_MIN_DEPTH = 8.25;
+const RING_MIN_DEPTH = 7.0;
 /** Breite der unverzerrten Zone hinter Tür bzw. Aufzug: Tür 0,3 + Stich 1,5 + Bad 2,25 + WC 1,5 + Reserve ≈ 6,25 m */
 const RING_ZONE = 6.25;
 /** Knick der Treppenhauskante, der als gerade gilt (wie Engine FLAT_KNOT_DEG), Grad */
@@ -875,7 +899,9 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
   // vom Fassadenende – die Räume an den Trennwänden (Plattenrand bis RING_PARTY_TURN) nehmen den Keil auf
   {
     const F = c.facadeLen || 1;
-    const zones = ringFacadeZones(c, frontBand + RING_BLEND / 2);
+    // Durchblick (Nutzerskizze 26.11.2026): die Ecke gehört der Wohnküche mit Loggia – die Eckzone nur so tief wie die Loggia, sonst nähme
+    // sie dem Zimmer an der Trennwand den Schenkel
+    const zones = ringFacadeZones(c, a.ringDoor !== undefined ? RING_LOGGIA_D + 0.5 : frontBand + RING_BLEND / 2);
     // überlappende Zonen zusammenlegen
     zones.sort((p, q) => p.a - q.a);
     const zs: { a: number; b: number; w: number }[] = [];
@@ -895,10 +921,17 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
       z.b = z.a + 2 * half;
       z.w *= fw;
     }
-    const slope = (F - zs.reduce((t, z) => t + z.b - z.a, 0)) / (X - zs.reduce((t, z) => t + z.w, 0));
+    // Zone am Türende (Nutzerskizze 26.11.2026, Diele bis tief in die Wohnung): dort liegt die Fassade senkrecht gegenüber der
+    // Treppenhauskante – Spalten bleiben über die ganze Tiefe senkrecht (sonst kippt die Dielenwand zwischen den starren Bändern)
+    const perp = xa > 0 ? ringFacadeS(c, xa, X) : null;
+    const sA = perp ? perp.s(xa) : 0;
+    const usePerp = a.ringDoor !== undefined && !!perp && perp.s(0) < 0.05 && zs.every((z) => z.a >= sA + 0.5) && sA < F - 2;
+    const x00 = usePerp ? xa : 0;
+    const s00 = usePerp ? sA : 0;
+    const slope = (F - s00 - zs.reduce((t, z) => t + z.b - z.a, 0)) / (X - x00 - zs.reduce((t, z) => t + z.w, 0));
     // Stützstellen (x, s)
-    const xs: number[] = [0];
-    const ss: number[] = [0];
+    const xs: number[] = usePerp ? [0, ...Array.from({ length: 12 }, (_, k) => (xa * (k + 1)) / 12)] : [0];
+    const ss: number[] = usePerp ? xs.map((x) => perp!.s(x)) : [0];
     const restW = (i: number) => zs.slice(i + 1).reduce((t, z) => t + z.w, 0);
     for (let zi = 0; zi < zs.length; zi++) {
       const z = zs[zi]!;
@@ -911,7 +944,8 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
         // breiteste Raum in der Nähe (meist die Wohnküche)
         let best: { x: number; d: number; w: number; score: number } | null = null;
         for (let k = 0; k + 1 < cols.length; k++) {
-          const usable = cols[k + 1]! - cols[k]! - 2 * RING_ZONE_ROOM_MARGIN;
+          // nutzbar ab dem Ende der vorigen Zone (die Zone darf schmaler werden, wenn der Raum dahinter nur noch ein Stück frei hat)
+          const usable = cols[k + 1]! - Math.max(cols[k]! + RING_ZONE_ROOM_MARGIN, lo) - RING_ZONE_ROOM_MARGIN;
           const w = Math.min(z.w, usable);
           if (w < RING_KNOT_ZONE - 1e-9) continue;
           const hi = X - restW(zi) - w - 0.3;
@@ -920,7 +954,9 @@ function ringWarp(a: FanArmSpec, X: number, Y: number, frontBand = RING_FRONT_BA
           if (r < l) continue;
           const x = Math.max(l, Math.min(r, x0));
           const d = Math.abs(x - x0);
-          const score = d - 1.5 * w;
+          // Ecke der Wohnküche (Nutzerskizze 26.11.2026, Loggia über Eck): ohne Eckzimmer nicht in einen Schlafraum
+          const night = !a.cornerRoom && !!nightCols?.some(([r0, r1]) => r0 < cols[k + 1]! - 0.3 && r1 > cols[k]! + 0.3);
+          const score = d - 1.5 * w + (night ? 10 : 0);
           if (d <= RING_ZONE_SHIFT && (!best || score < best.score)) best = { x, d, w, score };
         }
         // Eckzimmer: ein Schlafraum ganz in der Zone (seine Wände sind die Zonenränder, senkrecht auf den Schenkeln)
@@ -1183,6 +1219,14 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
   const warp = a.ring ? ringWarp(a, frame.plate.X, frame.plate.Y) : fanArmWarp(a, frame.plate.X, frame.plate.Y, frame.plate.x0 ?? 0, frame.plate.y0 ?? 0);
   const d = dto as unknown as { variants?: Record<string, unknown>[] };
   if (!Array.isArray(d.variants)) return dto;
+  if (a.cornerA) {
+    const v0 = d.variants[0];
+    const out = v0 ? ringCornerVariant(v0, a, ENGINE_UNIT_TO_ZI[a.unitType] ?? '4Zi') : null;
+    if (!out) return { ...(dto as unknown as Record<string, unknown>), variants: [], notice_de: 'Wohnung der Windmühle: Eckwohnung A passt nicht – nächster Versuch' } as T;
+    ringLoggia(out, a);
+    if (a.core) (out.drawing as unknown[]).push(...coreDrawing(a));
+    return withVariants(dto, [out]);
+  }
   const pairs = d.variants.map((v0) => {
     // Ring: starres vorderes Band so tief wie die Zimmer an der Fassade (ihre Wände stehen ganz senkrecht zur Außenwand, Nutzer 24.11.2026)
     const fbD = a.ring ? ringFrontDepth(v0, toA, frame.plate.Y) : 0;
@@ -1207,6 +1251,7 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     if (light) growWindows(out, a.polygon, light);
     underlayFacadeWall(out, a);
     if (a.ring) ringPartyWalls(out, a);
+    if (a.ring) ringLoggia(out, a);
     dropOutside(out, out.outline as P[]);
     if (a.core) (out.drawing as unknown[]).push(...coreDrawing(a));
     adjustAreas(v0, out);
@@ -1215,6 +1260,57 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     if (a.ring && light) recheckWindows(out, light);
     return { before: v0, after: out };
   });
+  // Ring (Nutzer 26.11.2026): Bäder niemals an der Außenfassade – am Laubengang bzw. Treppenhaus oder in der Mittelzone
+  if (a.ring && pairs.length) {
+    const fac = a.ring.facade;
+    const segF = (q: P, p0: P, p1: P) => { const dx = p1.x - p0.x, dy = p1.y - p0.y; const t = Math.max(0, Math.min(1, ((q.x - p0.x) * dx + (q.y - p0.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - p0.x - dx * t, q.y - p0.y - dy * t); };
+    const nearFac = (q: P) => fac.some((p0, i) => i + 1 < fac.length && segF(q, p0, fac[i + 1]!) < WALL + 0.15);
+    const wetOk = ({ after }: { after: Record<string, unknown> }) =>
+      ((after.units as { rooms?: { type?: string; label?: string; polygon: P[] }[] }[] | undefined) ?? []).every((u) =>
+        (u.rooms ?? []).every((r) => {
+          // Abstellräume (Nutzer 26.11.2026): nur in dunklen Mittelzonen – weder an der Fassade noch am Laubengang
+          const store = r.type === 'ABSTELL' || r.type === 'HWR' || /^(Abstell|HWR|Dielennische)/.test(r.label ?? '');
+          if (store) {
+            const nearAny = (q: P) => nearFac(q) || (!!a.through && a.ring!.inner.some((p0, i) => i + 1 < a.ring!.inner.length && segF(q, p0, a.ring!.inner[i + 1]!) < 0.5));
+            const onEdge = r.polygon.some((p0, i) => { const p1 = r.polygon[(i + 1) % r.polygon.length]!; return Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.5 && nearAny(p0) && nearAny(p1) && nearAny({ x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 }); });
+            return !onEdge;
+          }
+          if (!(r.type === 'BAD' || r.type === 'WC' || /^(Bad|WC)/.test(r.label ?? ''))) return true;
+          // eine Raumkante längs der Fassade (beide Enden und die Mitte nahe der Fassade, länger als 0,5 m)
+          const bad = r.polygon.some((p0, i) => { const p1 = r.polygon[(i + 1) % r.polygon.length]!; return Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.5 && nearFac(p0) && nearFac(p1) && nearFac({ x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 }); });
+          return !bad;
+        }),
+      );
+    const kept = pairs.filter(wetOk);
+    if (!kept.length) {
+      const d0 = dto as unknown as Record<string, unknown>;
+      return { ...d0, variants: [], notice_de: 'Wohnung der Windmühle: Bad an der Außenfassade bzw. Abstellraum an Fassade oder Laubengang – nächster Versuch' } as T;
+    }
+    pairs.splice(0, pairs.length, ...kept);
+  }
+  // durchgesteckt (Nutzer 26.11.2026, C-H7): kein Schlafraumfenster zum Laubengang – solche Varianten entfallen
+  if (a.through && a.ring && pairs.length) {
+    const inner = a.ring.inner;
+    const segD = (q: P, p0: P, p1: P) => { const dx = p1.x - p0.x, dy = p1.y - p0.y; const t = Math.max(0, Math.min(1, ((q.x - p0.x) * dx + (q.y - p0.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - p0.x - dx * t, q.y - p0.y - dy * t); };
+    const atGallery = (q: P) => inner.some((p0, i) => i + 1 < inner.length && segD(q, p0, inner[i + 1]!) < 0.6);
+    const NIGHT = /^(Schlafen|Zimmer|Kind)/;
+    const ok = ({ after }: { after: Record<string, unknown> }) => {
+      const rooms = ((after.units as { rooms?: { label?: string; type?: string; polygon: P[] }[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+      for (const w of (after.windows as { a: P; b: P }[] | undefined) ?? []) {
+        const m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+        if (!atGallery(m)) continue;
+        const r = rooms.reduce<{ d: number; r: (typeof rooms)[number] | null }>((best, r0) => { const d = Math.min(...r0.polygon.map((p0, i) => segD(m, p0, r0.polygon[(i + 1) % r0.polygon.length]!))); return d < best.d ? { d, r: r0 } : best; }, { d: 0.6, r: null }).r;
+        if (r && (NIGHT.test(r.label ?? '') || r.type === 'SCHLAFEN' || r.type === 'ZIMMER')) return false;
+      }
+      return true;
+    };
+    const kept = pairs.filter(ok);
+    if (!kept.length) {
+      const d0 = dto as unknown as Record<string, unknown>;
+      return { ...d0, variants: [], notice_de: 'Wohnung der Windmühle: Schlafraum mit Fenster zum Laubengang (C-H7) – nächster Versuch' } as T;
+    }
+    pairs.splice(0, pairs.length, ...kept);
+  }
   // Ring: Wohnküche über der Grenze dieses Versuchs – die Kette versucht weiter (ohne Grenze)
   if (a.livingMaxM2 !== undefined && pairs.length) {
     const max = a.livingMaxM2;
@@ -2136,6 +2232,129 @@ function growWindows(out: Record<string, unknown>, ring: P[], light: WindowLight
   out.windows = ws;
 }
 
+/** Loggia über Eck (Nutzerskizze 26.11.2026): Tiefe ab Außenkante Fassade, Längen am Schenkel zur Trennwand (größte zuerst), m */
+const RING_LOGGIA_D = 2.0;
+const RING_LOGGIA_A = [3.0, 2.75, 2.5, 2.25, 2.0] as const;
+/** Brüstung (bleibt vom Außenwandstreifen), Wand zwischen Wohnküche und Loggia, m */
+const RING_PARAPET = 0.12;
+const RING_LOGGIA_WALL = 0.15;
+/** Anteil der Loggia an der Wohnfläche (WoFlV § 4 Nr. 4: in der Regel ein Viertel) */
+const LOGGIA_WOFLV = 0.25;
+
+/**
+ * Loggia an der Fassadenecke der Wohnküche (Nutzerskizze 26.11.2026: „Wohnküche mit Loggia über die Ecke am Fassadenknick – entspannt den
+ * Winkel und bringt Licht in die tiefen Grundrisse“): ein in die Ecke eingeschnittener Freisitz, rechtwinklig zum Schenkel an der
+ * Trennwand (wie das Zimmer dort); jenseits der Ecke läuft er bis an den anderen Schenkel. Nur wenn der Einschnitt ganz in der Wohnküche
+ * liegt; die Wohnküche verliert die Fläche, bekommt eine Fenstertür zur Loggia.
+ */
+function ringLoggia(out: Record<string, unknown>, a: FanArmSpec): void {
+  
+  type R = { type?: string; label?: string; polygon: P[]; areaM2?: number };
+  type U = { rooms?: R[]; freisitze?: { kind: 'loggia' | 'balcony'; polygon: P[]; areaM2: number }[]; woflvM2?: number };
+  const u0 = ((out.units as U[] | undefined) ?? [])[0];
+  const rooms = u0?.rooms ?? [];
+  const liv = rooms.find((r) => r.type === 'WOHNKUECHE' || r.type === 'WOHNEN' || /^Wohn/.test(r.label ?? ''));
+  if (!u0 || !liv || !a.ring) return;
+  // Freisitze des Generators (Loggiaband der Platte) liegen nach dem Setzen teils außerhalb der Fassade – im Ring nur die Eckloggia
+  if (u0.freisitze?.length) u0.freisitze = [];
+  const mm = (ps: P[]) => ({ outer: ps.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) });
+  // Umriss gegen den Uhrzeigersinn (sonst wächst er beim Einrücken)
+  const ccw = (ps: P[]): P[] => (ps.reduce((t, q, i) => t + q.x * ps[(i + 1) % ps.length]!.y - ps[(i + 1) % ps.length]!.x * q.y, 0) < 0 ? [...ps].reverse() : ps);
+  const outline = ccw(a.polygon);
+  const m = (ps: { x: number; y: number }[]): P[] => ps.map((q) => ({ x: q.x / 1000, y: q.y / 1000 }));
+  const area = (ps: Polygon[]) => ps.reduce((t, x) => t + polygonArea(x), 0) / 1e6;
+  const inPoly = (q: P, ps: P[]) => { let c = false; for (let i = 0, j = ps.length - 1; i < ps.length; j = i++) { const p1 = ps[i]!, p2 = ps[j]!; if (p1.y > q.y !== p2.y > q.y && q.x < ((p2.x - p1.x) * (q.y - p1.y)) / (p2.y - p1.y) + p1.x) c = !c; } return c; };
+  const unit = (q: P): P => { const l = Math.hypot(q.x, q.y) || 1; return { x: q.x / l, y: q.y / l }; };
+  const fac = a.ring.facade;
+  const cen = a.polygon.reduce((t, q) => ({ x: t.x + q.x / a.polygon.length, y: t.y + q.y / a.polygon.length }), { x: 0, y: 0 });
+  // zuerst am Schenkel zur Trennwand (wie das Zimmer dort), sonst am anderen
+  for (let k = 1; k + 1 < fac.length; k++) for (const dir of [1, -1]) {
+    const C = fac[k]!;
+    const Pn = fac[k + dir]!;
+    const U1 = unit({ x: fac[k - dir]!.x - C.x, y: fac[k - dir]!.y - C.y });
+    const U = unit({ x: Pn.x - C.x, y: Pn.y - C.y });
+    const turn = 180 - (Math.acos(Math.max(-1, Math.min(1, U1.x * U.x + U1.y * U.y))) * 180) / Math.PI;
+    if (turn < RING_FLAT_KNOT_DEG) continue;
+    // nach innen: Probepunkt neben der Mitte des Schenkels im Umriss (der Schwerpunkt taugt bei Aufzugs-Wohnungen nicht)
+    let V = { x: -U.y, y: U.x };
+    const L2h = Math.hypot(Pn.x - C.x, Pn.y - C.y) / 2;
+    if (!inPoly({ x: C.x + U.x * L2h + V.x * 0.5, y: C.y + U.y * L2h + V.y * 0.5 }, a.polygon)) V = { x: -V.x, y: -V.y };
+    // konvexe Ecke, in der Wohnküche
+    const bis = unit({ x: U.x + U1.x, y: U.y + U1.y });
+    if (bis.x * (cen.x - C.x) + bis.y * (cen.y - C.y) <= 0 || !inPoly({ x: C.x + bis.x * 1.2, y: C.y + bis.y * 1.2 }, liv.polygon)) continue;
+    const L2 = Math.hypot(Pn.x - C.x, Pn.y - C.y);
+    const at = (uu: number, vv: number): P => ({ x: C.x + U.x * uu + V.x * vv, y: C.y + U.y * uu + V.y * vv });
+    const rect = (u0_: number, u1: number, v0: number, v1: number) => mm([at(u0_, v0), at(u1, v0), at(u1, v1), at(u0_, v1)]);
+    const shell = offsetPolygon(mm(outline), -Math.round(RING_PARAPET * 1000))[0];
+    if (!shell) return;
+    for (const A of RING_LOGGIA_A) {
+      if (A > L2 - 0.6) continue;
+      const D0 = RING_LOGGIA_D;
+      const Rw = rect(-30, A + RING_LOGGIA_WALL, -1, D0 + RING_LOGGIA_WALL);
+      // nur die Wohnküche im Einschnitt (samt Wand)
+      // andere Räume (samt Wand) bleiben: der Einschnitt endet an ihnen
+      const others = clipUnion(rooms.filter((r) => r !== liv).flatMap((r) => offsetPolygon(mm(r.polygon), 150)));
+      const cutOthers = (ps: Polygon[]) => ps.flatMap((p0) => others.reduce<Polygon[]>((acc, o) => acc.flatMap((q) => clipDifference(q, o)), [p0]));
+      const loggia = cutOthers(clipIntersection(rect(-30, A, -1, D0), shell)).sort((p, q) => polygonArea(q) - polygonArea(p))[0];
+      const rest = clipDifference(mm(liv.polygon), Rw).sort((p, q) => polygonArea(q) - polygonArea(p))[0];
+      if (!loggia || !rest || polygonArea(loggia) / 1e6 < 4) continue;
+      // Wand Wohnküche/Loggia: der Streifen zwischen Einschnitt und Wohnküche, innerhalb der Außenwand
+      const inner = offsetPolygon(mm(outline), -Math.round(WALL * 1000))[0];
+      let wall = cutOthers(clipIntersection(clipDifference(Rw, rect(-30, A, -1, D0))[0] ?? Rw, offsetPolygon(inner ?? shell, 10)[0] ?? shell));
+      // Fenstertür in der Wand parallel zum Schenkel (v = D0), mittig über dem Stück an der Wohnküche
+      const band = wall.flatMap((w) => w.outer).map((q) => ({ u: ((q.x / 1000 - C.x) * U.x + (q.y / 1000 - C.y) * U.y), v: ((q.x / 1000 - C.x) * V.x + (q.y / 1000 - C.y) * V.y) })).filter((q) => q.v > D0 - 0.01);
+      const uMin = Math.max(-30, Math.min(...band.map((q) => q.u)));
+      const span = A - uMin;
+      const dw = Math.min(1.75, span - 0.6);
+      const doors: [P, P][] = [];
+      if (dw >= 0.9) {
+        const uc = (uMin + A) / 2;
+        wall = wall.flatMap((w) => clipDifference(w, rect(uc - dw / 2, uc + dw / 2, D0 - 0.05, D0 + RING_LOGGIA_WALL + 0.05)));
+        doors.push([at(uc - dw / 2, D0 + RING_LOGGIA_WALL / 2), at(uc + dw / 2, D0 + RING_LOGGIA_WALL / 2)]);
+      } else if (D0 - WALL >= 1.3) {
+        const vc = (WALL + D0) / 2;
+        const w2 = Math.min(1.25, D0 - WALL - 0.3);
+        wall = wall.flatMap((w) => clipDifference(w, rect(A - 0.05, A + RING_LOGGIA_WALL + 0.05, vc - w2 / 2, vc + w2 / 2)));
+        doors.push([at(A + RING_LOGGIA_WALL / 2, vc - w2 / 2), at(A + RING_LOGGIA_WALL / 2, vc + w2 / 2)]);
+      } else continue;
+      // Außenwand im Einschnitt bis auf die Brüstung, Fenster und Möbel dort entfallen
+      const cut = rect(-30, A, RING_PARAPET, D0);
+      const cutP = m(cut.outer);
+      const dr = (out.drawing as { s: string; k: string; p: P[] }[] | undefined) ?? [];
+      const keep: { s: string; k: string; p: P[] }[] = [];
+      const mid = (ps: P[]) => ps.reduce((t, q) => ({ x: t.x + q.x / ps.length, y: t.y + q.y / ps.length }), { x: 0, y: 0 });
+      const RwP = m(Rw.outer);
+      for (const it of dr) {
+        if (it.s === 'wallOuter' && it.k === 'poly' && it.p.length >= 3) {
+          for (const pc of clipDifference(mm(it.p), cut)) if (polygonArea(pc) > 2000) keep.push({ ...it, p: m(pc.outer) });
+          continue;
+        }
+        if ((it.s === 'window' || it.s === 'furniture') && it.p.length && inPoly(mid(it.p), it.s === 'window' ? cutP : RwP)) continue;
+        keep.push(it);
+      }
+      for (const w of wall) if (polygonArea(w) > 2000) keep.push({ s: 'wallInner', k: 'poly', p: m(w.outer) });
+      for (const [p, q] of doors) {
+        const n = { x: (q.y - p.y) / (Math.hypot(q.x - p.x, q.y - p.y) || 1), y: -(q.x - p.x) / (Math.hypot(q.x - p.x, q.y - p.y) || 1) };
+        for (const o of [-RING_LOGGIA_WALL / 2, 0, RING_LOGGIA_WALL / 2]) keep.push({ s: 'window', k: 'line', p: [{ x: p.x + n.x * o, y: p.y + n.y * o }, { x: q.x + n.x * o, y: q.y + n.y * o }] });
+      }
+      out.drawing = keep;
+      const wins = (out.windows as { a: P; b: P; sillM: number; heightM: number; frenchDoor: boolean }[] | undefined) ?? [];
+      out.windows = [...wins.filter((w) => !inPoly({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, cutP)), ...doors.map(([p, q]) => ({ a: p, b: q, sillM: 0, heightM: 2.2, frenchDoor: true }))];
+      // neue Listen: gleiche Wohnungen teilen sich das Ergebnis des Generators (Cache)
+      const walls = [...((out.walls as { a: P; b: P; thicknessM: number; kind: string }[] | undefined) ?? [])];
+      walls.push({ a: at(uMin, D0 + RING_LOGGIA_WALL / 2), b: at(A + RING_LOGGIA_WALL / 2, D0 + RING_LOGGIA_WALL / 2), thicknessM: RING_LOGGIA_WALL, kind: 'inner' }, { a: at(A + RING_LOGGIA_WALL / 2, D0 + RING_LOGGIA_WALL / 2), b: at(A + RING_LOGGIA_WALL / 2, WALL), thicknessM: RING_LOGGIA_WALL, kind: 'inner' });
+      out.walls = walls;
+      liv.polygon = m(rest.outer);
+      const la = Math.round((polygonArea(loggia) / 1e6) * 100) / 100;
+      u0.freisitze = [...(u0.freisitze ?? []), { kind: 'loggia', polygon: m(loggia.outer), areaM2: la }];
+      if (typeof u0.woflvM2 === 'number') u0.woflvM2 = Math.round((u0.woflvM2 + LOGGIA_WOFLV * la) * 100) / 100;
+      const mt = out.metrics as { wohnflaecheM2?: number } | undefined;
+      if (mt && typeof mt.wohnflaecheM2 === 'number') out.metrics = { ...mt, wohnflaecheM2: Math.round((mt.wohnflaecheM2 + LOGGIA_WOFLV * la) * 100) / 100 };
+      return;
+    }
+  }
+}
+
 /**
  * Ring (Dok. 69 §23): die Seiten der Platte sind Trennwände zu den Nachbarwohnungen. Die Ring-Abbildung verzieht ihre Wandstreifen zu
  * Keilen (breit an der Fassade, spitz am Treppenhaus) – sie werden durch gerade Streifen der halben Trennwand längs der echten Trennlinie
@@ -2326,7 +2545,7 @@ export function fanArmOf(block: Pick<BlockGeometry, 'fanArm'>): FanArmSpec | nul
 }
 
 /** Engine-Gebäude mit Windmühlen-Teilung (detailing.fan.layout 'pinwheel') → ein Block je Arm */
-export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: number; functionId?: string }[]; fan?: { layout?: string; core: PtM[]; coreLayout?: FanArmSpec['coreLayout']; hall?: { void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[]; court?: true }; units: { polygon: PtM[]; unitType: string; arm?: { origin: PtM; ex: PtM; ey: PtM; coreLen: number; coreDepth: number; entry?: [number, number]; corner?: true; entryEdge?: 'x' | 'y'; entries?: { edge: 'x' | 'y'; t0: number; t1: number }[]; partyRight?: true; innerEdges?: [PtM, PtM][]; liftNotch?: { w: number; d: number }; ring?: { inner: PtM[]; facade: PtM[] } } }[] } }; transformation?: { rotation?: number } }): BlockGeometry[] {
+export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: number; functionId?: string }[]; fan?: { layout?: string; core: PtM[]; coreLayout?: FanArmSpec['coreLayout']; hall?: { void: PtM[]; stair: PtM[][]; treads: [PtM, PtM][]; lift: PtM[]; court?: true }; units: { polygon: PtM[]; unitType: string; arm?: { origin: PtM; ex: PtM; ey: PtM; coreLen: number; coreDepth: number; entry?: [number, number]; corner?: true; entryEdge?: 'x' | 'y'; entries?: { edge: 'x' | 'y'; t0: number; t1: number }[]; partyRight?: true; innerEdges?: [PtM, PtM][]; liftNotch?: { w: number; d: number }; ring?: { inner: PtM[]; facade: PtM[] }; through?: true } }[] } }; transformation?: { rotation?: number } }): BlockGeometry[] {
   const fan = b.detailing.type === 'basic' ? b.detailing.fan : undefined;
   if ((fan?.layout !== 'pinwheel' && fan?.layout !== 'cross' && fan?.layout !== 'ring') || !fan.units.every((u) => u.arm)) return [];
   const floors = b.detailing.floors ?? [];
@@ -2343,6 +2562,7 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       ...(arm.innerEdges ? { innerEdges: arm.innerEdges } : {}),
       ...(arm.liftNotch ? { liftNotch: arm.liftNotch } : {}),
       ...(arm.ring ? { ring: arm.ring } : {}),
+      ...(arm.through ? { through: true as const } : {}),
       ...(i === 0 && fan.layout === 'ring' && fan.hall ? { hall: { edge: fan.core, ...fan.hall } } : {}),
       ...(i === 0 ? { core: fan.core, ...(fan.coreLayout ? { coreLayout: fan.coreLayout } : {}) } : {}),
     };
@@ -2359,7 +2579,21 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
       : [];
     // Ring, Eckzimmer (Nutzer 25.11.2026): je Typ zuerst mit Eckzimmer, dann ohne (kleine Wohnungen planen die breitere Platte schlechter)
     const ringCorner: Partial<FanArmSpec>[] = arm.ring ? PLATE_AREA_F.map((f) => ({ unitType: u.unitType, plateAreaF: f, cornerRoom: true as const })) : [];
+    // Ring, Durchblick (Nutzerskizze 26.11.2026): zuerst die Tür an der Wohnküche – Nachttrakt am Türende, kurze Diele geradeaus in die
+    // Wohnküche (ein Zimmer mehr mit Wohnküche höchstens RING_LIVING_MAX, dann der eigene Typ)
+    // (nur bis 3 Zi: der Nachttrakt hat ein Schlafzimmer an der Diele, das zweite Zimmer liegt an der Wohnküche)
+    // Tür hinter dem Nachttrakt: ein Schlafraum am Nachtflur (bis 3 Zi) bzw. zwei (4 Zi); das weitere Zimmer liegt an der Wohnküche
+    const viewDoor: Record<string, number> = { '1-bed': RING_VIEW_DOOR, '2-bed': RING_VIEW_DOOR, '3-bed': RING_VIEW_DOOR_2 };
+    // (durchgesteckt: zuerst ebenso – Bad, Diele, Küche am Laubengang –, danach die Laubengang-Grundrisse des Generators)
+    const ringView: Partial<FanArmSpec>[] = arm.ring
+      ? [...ringTries, ...PLATE_AREA_F.map((f) => ({ unitType: u.unitType, plateAreaF: f }))].filter((t) => viewDoor[t.unitType!] !== undefined).map((t) => ({ ...t, ringDoor: arm.through && viewDoor[t.unitType!] === RING_VIEW_DOOR ? RING_VIEW_DOOR_THROUGH : viewDoor[t.unitType!]!, ...(arm.through ? { storage: true as const } : {}) }))
+      : [];
+    // Ring, durchgesteckt, Ecke (Nutzer 26.11.2026, Variante A): zuerst die direkt konstruierte Eckwohnung
+    const isCorner = !!arm.ring && arm.ring.facade.length === 3;
+    const cornerA: Partial<FanArmSpec>[] = arm.through && isCorner ? [{ unitType: u.unitType, plateAreaF: PLATE_AREA_F[0], cornerA: true as const }] : [];
     const tries: Partial<FanArmSpec>[] = [
+      ...cornerA,
+      ...ringView,
       ...ringTries.map((t) => ({ ...t, cornerRoom: true as const })),
       ...ringTries,
       ...ringCorner,

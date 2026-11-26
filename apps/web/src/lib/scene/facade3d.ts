@@ -201,17 +201,21 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
     for (const u of v.units) {
       for (const f of u.freisitze ?? []) {
         const r = f.polygon;
-        if (r.length !== 4) continue;
-        const c = r.reduce((s, p) => ({ x: s.x + p.x / 4, y: s.y + p.y / 4 }), { x: 0, y: 0 });
-        // Kante am Umriss: beim Balkon die Rückkante, bei der Loggia die offene Vorderkante
+        const nr = r.length;
+        // Rechteck, bei Loggien über Eck (Ring, Nutzer 26.11.2026) auch mehr Ecken
+        if (nr < 4 || (nr !== 4 && f.kind !== 'loggia')) continue;
+        const c = r.reduce((s, p) => ({ x: s.x + p.x / nr, y: s.y + p.y / nr }), { x: 0, y: 0 });
+        // Kante am Umriss: beim Balkon die Rückkante, bei der Loggia die offene Vorderkante (die längste nahe am Umriss)
         let k = 0, best = Infinity;
-        for (let i = 0; i < 4; i++) {
-          const d = ringDist(mid(r[i]!, r[(i + 1) % 4]!), outline);
+        for (let i = 0; i < nr; i++) {
+          const d = ringDist(mid(r[i]!, r[(i + 1) % nr]!), outline) - 1e-3 * len(sub(r[(i + 1) % nr]!, r[i]!));
           if (d < best) { best = d; k = i; }
         }
-        const a = r[k]!, b = r[(k + 1) % 4]!;
+        const a = r[k]!, b = r[(k + 1) % nr]!;
         const em = mid(a, b);
-        const depth = len(sub(r[(k + 2) % 4]!, b));
+        // Tiefe: weitester Punkt hinter der Kante
+        const eu = unit(sub(b, a));
+        const depth = nr === 4 ? len(sub(r[(k + 2) % 4]!, b)) : Math.max(...r.map((q) => Math.abs((q.x - a.x) * -eu.y + (q.y - a.y) * eu.x)));
         const toC = unit(sub(c, em));
         if (f.kind === 'balcony') freisitze.push({ kind: 'balcony', a, b, n: toC, depth });
         else freisitze.push({ kind: 'loggia', a, b, n: { x: -toC.x, y: -toC.y }, depth });
@@ -1072,7 +1076,11 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       }
       const roof = bucket(m, design.roof);
       for (const ring of chainRings(b.edges)) {
-        for (const [p, q, r] of earclip(ring)) prism(roof, [p, q, r], top, top + 0.06);
+        const tris = earclip(ring);
+        // Innenhof (Ring mit offenem Hof, Dok. 69 §23): ein Ring, dessen Inneres nach gerade/ungerade außerhalb liegt, bekommt kein Dach
+        const t0 = tris[0];
+        if (t0 && !inEdges({ x: (t0[0].x + t0[1].x + t0[2].x) / 3, y: (t0[0].y + t0[1].y + t0[2].y) / 3 }, b.edges)) continue;
+        for (const [p, q, r] of tris) prism(roof, [p, q, r], top, top + 0.06);
       }
     }
   });
@@ -1287,6 +1295,34 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
   const skin = opt.skin !== false;
   if (!any && !inputs.some((i) => i.edges.length)) return null;
   return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, skin, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
+}
+
+/**
+ * Fassade eines Punkthauses mit Wohnungsteilung (Windmühle, Kreuzteilung, Ring – Dok. 69 §13–23): ein Grundriss je Wohnung (gebäudelokal),
+ * die Öffnungen und Freisitze jeder Wohnung an ihrem eigenen Umriss ausgerichtet (so finden auch die Fenster zum Innenhof ihre Außenseite),
+ * auf dem Umriss des Gebäudes und – beim Ring mit offenem Innenhof – der Hofkante; Geschosse wie das einfache Volumen.
+ */
+export function fanFacade(outline: readonly PtM[], court: readonly PtM[] | null, floorHeights: readonly number[], plans: readonly { variant: FpVariant }[], flatRoof: boolean, opt: Pick<FacadeOptions, 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context'> = {}): FacadeMeshes | null {
+  if (outline.length < 3 || !floorHeights.length) return null;
+  const openings: FacadeOpening[] = [];
+  const freisitze: FacadeFreisitz[] = [];
+  for (const p of plans) {
+    if (!p.variant.outline?.length) continue;
+    const l = facadeLayout(p.variant);
+    openings.push(...l.openings);
+    freisitze.push(...l.freisitze);
+  }
+  const edges = [...ringEdges(outline), ...(court && court.length >= 3 ? ringEdges(court) : [])];
+  let z = 0;
+  const floors: FacadeFloor[] = floorHeights.map((h) => {
+    const f = { z, h, commercial: false };
+    z += h;
+    return f;
+  });
+  const layout: FacadeLayout | null = openings.length || freisitze.length
+    ? { outline: [...outline], openings, freisitze, cores: [], galleries: [], facadeEdges: [], source: 'variant' }
+    : null;
+  return composeFacade([{ layout, floors, edges, flatRoof }], opt.design, emptyMeshes(), opt.stats, opt.skin !== false, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
 }
 
 /**

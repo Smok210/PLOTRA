@@ -237,8 +237,9 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   const loggiaPenalty = lo.penalty;
   const freisitzRank = (p: UnitPattern): number => (loggiaHere && p.freisitz !== 'loggia' ? loggiaPenalty : 0);
   const loggiaWhy = lo.why;
+  // „Eingang hinten“ (Ring, Dok. 69 §23): die Muster kennen die Tür gegenüber der Fassade nicht – nur die Zonen-Suche (Durchblick-Struktur)
   const pats = lib
-    .filter((p) => applicable(p, ctx) && (opts.freisitz !== 'balkon' || p.freisitz !== 'loggia') && kitchenAccepts(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below))
+    .filter((p) => !ctx.backEntry && applicable(p, ctx) && (opts.freisitz !== 'balkon' || p.freisitz !== 'loggia') && kitchenAccepts(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below))
     .map((p) => ({ p, k: p.prior + freisitzRank(p) + 0.1 * kitchenRank(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below) + rng.uniform(-0.05, 0.05) }))
     .sort((a, b) => a.k - b.k || (a.p.id < b.p.id ? -1 : a.p.id > b.p.id ? 1 : 0))
     .map((x) => x.p);

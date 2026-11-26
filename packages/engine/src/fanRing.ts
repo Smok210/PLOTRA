@@ -13,10 +13,13 @@ import { add, cleanPolygon, dist, ensureCCW, insetPolygon, mul, norm, perp, poly
 import { FAN_NET_RATIO, typeForArea, type FanDivision, type FanUnit } from './fan.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 
-/** größte Wohnungstiefe von der Fassade zum Treppenhaus (Nutzer 23.11.2026: 11 m; 25.11.2026: 9 m – bei 11 m blieben zwischen Zimmern und Bad-Spange breite unbelichtete Wohnflure), m */
-export const RING_DEPTH = 9;
+/**
+ * größte Wohnungstiefe von der Fassade zum Treppenhaus (Nutzer 23.11.2026: 11 m; 25.11.2026: 9 m – bei 11 m blieben zwischen Zimmern und
+ * Bad-Spange breite unbelichtete Wohnflure; 26.11.2026: 7,75 m – mit nur Bad, WC, Diele und Küche am Treppenhaus 1–1,5 m weniger tief), m
+ */
+export const RING_DEPTH = 7.75;
 /** kleinste Wohnungstiefe, auf die bei kleineren Umrissen ausgewichen wird, m */
-export const RING_DEPTH_MIN = 8.5;
+export const RING_DEPTH_MIN = 7.25;
 /** umlaufender Flur im Treppenhaus, m */
 export const RING_CORRIDOR = 1.5;
 /** Laufbreite der einläufigen Treppe, m */
@@ -98,7 +101,12 @@ function targetsOf(mix: Mix): number[] {
  * Ring-Teilung (Dok. 69 §23); null, wenn das Treppenhaus zu klein wird oder keine Teilung mit mindestens fünf Wohnungen entsteht.
  * floorHeight: Geschosshöhe für die Treppe (Stufenzahl).
  */
-export function ringDivision(poly: V[], mix: Mix, floorHeight = 3): FanDivision | null {
+export function ringDivision(poly: V[], mix: Mix, floorHeight = 3, height?: number): FanDivision | null {
+  // durchgesteckte Variante (Nutzer 26.11.2026): 8–11 m tief, wenn der Innenhof dabei noch belichtet ist – die tiefste zuerst
+  const through = ringThrough(poly, mix, floorHeight, height);
+  if (through) return through;
+  // ohne belichteten Hof bleibt der Ring bei den bisherigen Größen (bis 45 m Tiefe, 2000 m²)
+  if (polygonArea(poly) > 2000) return null;
   // größte Wohnungstiefe zuerst; reicht die Treppenhauskante bei kleinen Umrissen nicht für Türkanten von MIN_DOOR_EDGE, wird die
   // Wohnungstiefe schrittweise kleiner (das Treppenhaus wächst) bis RING_DEPTH_MIN
   // zuerst nur Teilungen mit Aufzug im Ring (eine Wohnung mit genug gerader Treppenhauskante), dann ohne
@@ -146,14 +154,55 @@ function hallLift(K: V[], stair: V[][]): V[] | null {
   return best?.r ?? null;
 }
 
-function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: number): FanDivision | null {
+/** Tiefen der durchgesteckten Ring-Wohnungen in der Reihenfolge der Versuche (Nutzer 26.11.2026: 8–11 m), m */
+// zuerst 9,5 m (Nutzer 26.11.2026: „Diele kleiner“ – bei 10,5–11 m wird der Nachtflur lang), dann tiefer, dann flacher
+export const RING_THROUGH_DEPTHS = [9.5, 10, 9, 10.5, 8.5, 11, 8] as const;
+/**
+ * Innenhof „halbwegs belichtet“ (Annahme, Nutzer 26.11.2026): lichte Weite des Hofs innerhalb des Laubengangs mindestens die Gebäudehöhe,
+ * mindestens RING_COURT_MIN_W
+ */
+export const RING_COURT_MIN_W = 12;
+export const RING_COURT_H_RATIO = 1;
+/** durchgesteckt: kleinste Fassade (schmalere, kleinere Wohnungen), m; Zielfläche an Fassadenecken bzw. an geraden Stücken (Faktor) */
+const THROUGH_MIN_FACADE = 6.25;
+const THROUGH_CORNER_F = 1.25;
+const THROUGH_STRAIGHT_F = 0.7;
+/** durchgesteckt: Wohnungen kleiner als der Mix-Mittelwert (beidseitig belichtet, keine Schlafräume am Laubengang) */
+const THROUGH_MEAN_F = 1;
+/** durchgesteckt: größte Eckwohnung (netto), m² */
+const THROUGH_NET_MAX = 135;
+/** durchgesteckt, Ecke: gerade Hofkante für Nachttrakt (Schlafen + Zimmer) und Diele, m; ab dieser Nettofläche 4 Zi, m² */
+const THROUGH_CORNER_DOOR = 7.75;
+const THROUGH_CORNER_4ZI_NET = 85;
+/** durchgesteckt, Ecke: größte Bruttofläche (Variante A: Wohnküche über Eck bis etwa 45 m²; wächst der Baukörper, kommen kleine Wohnungen dazwischen – Nutzer 26.11.2026), Ausweichwert, m² */
+const THROUGH_CORNER_GROSS_MAX = 125;
+const THROUGH_CORNER_GROSS_MAX2 = 140;
+
+/** durchgesteckte Ring-Teilung oder null (Hof zu klein, keine Teilung) */
+function ringThrough(poly: V[], mix: Mix, floorHeight: number, height?: number): FanDivision | null {
+  const P = ensureCCW(cleanPolygon(poly));
+  const H = height ?? floorHeight * 4;
+  const need = Math.max(RING_COURT_MIN_W, RING_COURT_H_RATIO * H);
+  // zuerst alle Tiefen mit Ecken bis THROUGH_CORNER_GROSS_MAX, dann (größere Ecken nötig) bis THROUGH_CORNER_GROSS_MAX2
+  for (const cornerMax of [THROUGH_CORNER_GROSS_MAX, THROUGH_CORNER_GROSS_MAX2])
+    for (const D of RING_THROUGH_DEPTHS) {
+      const ins = insetPolygon(P, D);
+      const vin = ins ? insetPolygon(ins.polygon, RING_CORRIDOR) : null;
+      if (!vin || !insetPolygon(vin.polygon, need / 2)) continue;
+      const r = ringDivisionAt(poly, mix, floorHeight, D, true, cornerMax);
+      if (r) return r;
+    }
+  return null;
+}
+
+function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: number, through = false, cornerMax = THROUGH_CORNER_GROSS_MAX): FanDivision | null {
   const P = ensureCCW(cleanPolygon(poly));
   const n = P.length;
   // Wohnungstiefe: höchstens RING_DEPTH, bei kleineren Umrissen weniger (bis RING_DEPTH_MIN), damit Flur und Luftraum mit Treppe passen
   let depth = 0;
   let inset: ReturnType<typeof insetPolygon> = null;
   let voidIn: ReturnType<typeof insetPolygon> = null;
-  for (let D = depthMax; D >= RING_DEPTH_MIN - 1e-9; D -= 0.25) {
+  for (let D = depthMax; D >= (through ? depthMax : RING_DEPTH_MIN) - 1e-9; D -= 0.25) {
     const ins = insetPolygon(P, D);
     const vin = ins ? insetPolygon(ins.polygon, RING_CORRIDOR) : null;
     if (ins && vin && insetPolygon(vin.polygon, STAIR_W + 0.5)) {
@@ -165,7 +214,7 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   }
   if (!inset || !voidIn) return null;
   const I = inset.polygon;
-  const court = polygonArea(I) > RING_HALL_MAX_A || !!insetPolygon(I, RING_HALL_MAX_W / 2);
+  const court = through || polygonArea(I) > RING_HALL_MAX_A || !!insetPolygon(I, RING_HALL_MAX_W / 2);
   const src = inset.edgeSource;
   const K = voidIn.polygon;
   const ringArea = polygonArea(P) - polygonArea(I);
@@ -322,11 +371,25 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   const firstDoor = (ca: Cut, cb: Cut): number => Math.max(leftDoor(ca, cb), rightDoor(ca, cb));
   // Zahl der Wohnungen: Ringfläche durch die mittlere Zielfläche des Mix
   const shares = targetsOf(mix);
-  const mean = shares.reduce((s, x) => s + x, 0);
+  const mean = shares.reduce((s, x) => s + x, 0) * (through ? THROUGH_MEAN_F : 1);
+  const minFacade = through ? THROUGH_MIN_FACADE : MIN_FACADE;
+  // durchgesteckt: Tür am Laubengang, keine unverzerrte Zone für Diele und Bad nötig
+  const doorMin = (A: number) => (through ? MIN_DOOR_EDGE : firstDoorMin(A));
+  // durchgesteckt, Ecke (Nutzer 26.11.2026, Variante A): Nachttrakt mit zwei Schlafräumen und Diele an der geraden Hofkante
+  const doorMinAt = (ca: Cut, cb: Cut, A: number) => (through && atCorner(ca, cb) ? THROUGH_CORNER_DOOR : doorMin(A));
+  // durchgesteckt: große Wohnungen an den Fassadenecken (Nutzer 26.11.2026)
+  const atCorner = (ca: Cut, cb: Cut): boolean => {
+    for (let s0 = ca.s; s0 !== cb.s; s0 = (s0 + 1) % n) if (cornerTurn((s0 + 1) % n) >= CUT_CORNER_DEG) return true;
+    return false;
+  };
+  let nCorner = 0;
+  for (let i = 0; i < n; i++) if (cornerTurn(i) >= CUT_CORNER_DEG) nCorner++;
+  const targetOf = (ca: Cut, cb: Cut, t: number) => (through ? t * (atCorner(ca, cb) ? THROUGH_CORNER_F : THROUGH_STRAIGHT_F) : t);
   const total = acc;
   let best: { units: FanUnit[]; score: number } | null = null;
   for (let count = Math.max(5, Math.floor(ringArea / (mean * 1.6))); count <= Math.max(5, Math.ceil(ringArea / mean)) + 1; count++) {
-    const target = ringArea / count;
+    // durchgesteckt: Zielfläche so, dass Ecken (THROUGH_CORNER_F) und gerade Stücke (THROUGH_STRAIGHT_F) zusammen die Ringfläche füllen
+    const target = through ? ringArea / (Math.min(count, nCorner) * THROUGH_CORNER_F + Math.max(0, count - nCorner) * THROUGH_STRAIGHT_F) : ringArea / count;
     // Startschnitte: jeder 4. Kandidat (Rechenzeit)
     for (let si = 0; si < cuts.length; si += 4) {
       const chosen: Cut[] = [cuts[si]!];
@@ -340,11 +403,14 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
           const c = cuts[(cuts.indexOf(prev) + j) % cuts.length]!;
           if (c === chosen[0]) break;
           const span = (c.pos - prev.pos + total) % total;
-          if (span < MIN_FACADE) continue;
+          if (span < minFacade) continue;
           const A = polygonArea(unitPoly(prev, c));
-          const d = Math.abs(A - target) / target;
-          if (A > target * 2.2) break;
-          if (doorLen(prev, c) < MIN_DOOR_EDGE || firstDoor(prev, c) < firstDoorMin(A)) continue;
+          const tg = targetOf(prev, c, target);
+          const d = Math.abs(A - tg) / tg;
+          if (A > tg * 2.2) break;
+          if (doorLen(prev, c) < MIN_DOOR_EDGE || firstDoor(prev, c) < doorMinAt(prev, c, A)) continue;
+          // durchgesteckt, Ecke: höchstens THROUGH_CORNER_GROSS_MAX (Wohnküche über Eck sonst über 50 m²)
+          if (through && atCorner(prev, c) && A > cornerMax) continue;
           if (!pick || d < pick.d) pick = { c, d };
         }
         if (!pick) ok = false;
@@ -356,7 +422,8 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
       if (!ok) continue;
       // letzte Wohnung schließt den Ring
       const last = chosen[chosen.length - 1]!;
-      if ((chosen[0]!.pos - last.pos + total) % total < MIN_FACADE || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE || firstDoor(last, chosen[0]!) < firstDoorMin(polygonArea(unitPoly(last, chosen[0]!)))) continue;
+      if (through && atCorner(last, chosen[0]!) && polygonArea(unitPoly(last, chosen[0]!)) > cornerMax) continue;
+      if ((chosen[0]!.pos - last.pos + total) % total < minFacade || doorLen(last, chosen[0]!) < MIN_DOOR_EDGE || firstDoor(last, chosen[0]!) < doorMinAt(last, chosen[0]!, polygonArea(unitPoly(last, chosen[0]!)))) continue;
       const units: FanUnit[] = [];
       for (let i = 0; i < chosen.length; i++) {
         const ca = chosen[i]!;
@@ -364,19 +431,26 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
         const polygon = ensureCCW(unitPoly(ca, cb));
         const gross = polygonArea(polygon);
         const net = gross * FAN_NET_RATIO;
-        if (net < NET_MIN || net > NET_MAX) {
+        if (net < NET_MIN || net > (through ? THROUGH_NET_MAX : NET_MAX)) {
           ok = false;
           break;
         }
-        units.push({ polygon, unitType: ringType(net, mix), grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10, arm: armOf(ca, cb) });
+        // durchgesteckt, Ecke (Nutzer 26.11.2026, Variante A „Wohnküche über Eck“): 4 Zi – Schlafen und Zimmer am Nachtflur, Wohnküche mit
+        // Loggia über Eck, Zimmer an der Wohnküche, Küche am Laubengang; kleinere Ecken 3 Zi
+        const t0 = ringType(net, mix);
+        const unitType: UnitType = through && atCorner(ca, cb) ? (net >= THROUGH_CORNER_4ZI_NET ? '3-bed' : '2-bed') : t0;
+        units.push({ polygon, unitType, grossArea: Math.round(gross * 10) / 10, netArea: Math.round(net * 10) / 10, facade: Math.round(facadeLen(ca, cb) * 10) / 10, arm: { ...armOf(ca, cb), ...(through ? { through: true as const } : {}) } });
       }
       if (!ok) continue;
       const areas = units.map((u) => u.grossArea);
-      const spread = (Math.max(...areas) - Math.min(...areas)) / target;
+      // durchgesteckt: Ecken groß, Rest klein – die Spanne zählt gegen die eigene Zielfläche
+      const spread = through
+        ? units.reduce((t, u, i) => t + Math.abs(u.grossArea - targetOf(chosen[i]!, chosen[(i + 1) % chosen.length]!, target)), 0) / units.length / target
+        : (Math.max(...areas) - Math.min(...areas)) / target;
       const typeDev = units.reduce((s, u) => s + Math.abs(UNIT_SIZES[u.unitType].nominal - u.netArea) / UNIT_SIZES[u.unitType].nominal, 0) / units.length;
       // Wohnungszahl nach der Geschossfläche (Nutzer 23.11.2026): Abweichung von Ringfläche / mittlere Zielfläche kostet
       // Aufzug im Ring braucht eine Wohnung mit langer gerader Treppenhauskante
-      const liftOk = units.some((u) => (u.arm?.coreLen ?? 0) >= liftHostEdge(u.grossArea));
+      const liftOk = through || units.some((u) => (u.arm?.coreLen ?? 0) >= liftHostEdge(u.grossArea));
       // gerade Fassade je Wohnung (ohne die Eckzonen, in denen die Senkrechten beider Schenkel zusammenlaufen): zu wenig → zu schmale Zimmer
       let narrow = 0;
       for (let i = 0; i < chosen.length; i++) {
@@ -396,6 +470,13 @@ function ringDivisionAt(poly: V[], mix: Mix, floorHeight: number, depthMax: numb
   if (!best) return null;
   const hall = hallOf(I, K, floorHeight);
   if (court) hall.court = true;
+  if (through) {
+    // durchgesteckt: Aufzug am Laubengang im Hof (keine Aussparung einer Wohnung)
+    hall.through = true;
+    const lift = hallLift(hall.void, hall.stair);
+    if (lift) hall.lift = lift;
+    return { core: I, units: best.units, center: centerOf(I), layout: 'ring', hall };
+  }
   // Aufzug im Ring (Nutzer 23.11.2026: „in den Ring außen integrieren, nicht in den Luftraum“): am linken Türende der Wohnung mit der
   // längsten geraden Türkante, als Aussparung der Wohnung; die Tür rückt daneben
   // Wirt: neben dem Aufzug muss die gerade Kante noch Tür, Stich, Bad (und WC) unverzerrt tragen (firstDoorMin + 0,75 für die Wohnküche);
