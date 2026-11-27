@@ -77,6 +77,7 @@
           </dl>
           <div class="aktion">
             <textarea
+              aria-label="Interne Notiz zur Anfrage"
               rows="2"
               maxlength="2000"
               placeholder="Interne Notiz, z. B. Termin vereinbart am …"

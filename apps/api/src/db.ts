@@ -697,6 +697,14 @@ function migrate(db: DB) {
   if (!rc.has('cost_usd')) db.exec('ALTER TABLE renders ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0');
   if (!rc.has('net')) db.exec('ALTER TABLE renders ADD COLUMN net TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS renders_user_created ON renders (user_id, created_at); CREATE INDEX IF NOT EXISTS renders_free_created ON renders (free, created_at);');
+  // Abfragen nach Nutzer/Zeit ohne Tabellendurchlauf: Projektliste je Nutzer (project_members), Projekte je Eigentümer
+  // (Nutzerliste der Verwaltung zählt sie je Zeile), Credit-Buchungen je Nutzer und Zeitraum, Freigabelinks je Projekt
+  db.exec(`CREATE INDEX IF NOT EXISTS project_members_user ON project_members (user_id);
+    CREATE INDEX IF NOT EXISTS projects_creator ON projects (creator_id, deleted_at);
+    CREATE INDEX IF NOT EXISTS credit_ledger_user_created ON credit_ledger (user_id, created_at);
+    CREATE INDEX IF NOT EXISTS credit_ledger_created ON credit_ledger (created_at);
+    CREATE INDEX IF NOT EXISTS share_links_project ON share_links (project_id);
+    CREATE INDEX IF NOT EXISTS sessions_last_used ON sessions (last_used_at);`);
   // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
   const lp = cols('learned_preferences');
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
