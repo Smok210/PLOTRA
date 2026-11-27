@@ -86,7 +86,7 @@
   <a class="card" href="/keystatic" target="_blank" rel="noopener">
     <Icon name="pencil" size={20} />
     <strong>Redaktion öffnen</strong>
-    <span>Blog und Glossar auf Deutsch und Englisch bearbeiten. Gespeichertes landet jede Minute in Git.</span>
+    <span>Blog und Glossar auf Deutsch und Englisch bearbeiten; „Preview“ zeigt den Eintrag wie veröffentlicht. Gespeichertes landet jede Minute in Git.</span>
   </a>
   <a class="card" href="/keystatic-veroeffentlichen/bilder" target="_blank" rel="noopener">
     <Icon name="image" size={20} />

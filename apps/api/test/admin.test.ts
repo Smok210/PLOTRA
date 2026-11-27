@@ -134,7 +134,17 @@ describe('Verwaltung', () => {
     expect(d.note.updated_by).toBe(DEMO_EMAIL);
     d = (await request(app).put(`/api/admin/users/${userId}/note`).set(admin).send({ note: '' }).expect(200)).body;
     expect(d.note).toBeNull();
+    // Firma mit Formel: im Export als Text (vorangestelltes ')
+    ctx.db.prepare('UPDATE users SET company = ? WHERE id = ?').run(JSON.stringify({ name: '=HYPERLINK("http://x")' }), userId);
     const csv = await request(app).get('/api/admin/users.csv?q=kunde').set(admin).expect(200);
+    expect(csv.text).toContain(`"'=HYPERLINK(""http://x"")"`);
+    ctx.db.prepare('UPDATE users SET company = NULL WHERE id = ?').run(userId);
+    const audit = await request(app).get('/api/admin/audit.csv?action=user.').set(admin).expect(200);
+    expect(audit.headers['content-disposition']).toContain('plotra-protokoll-');
+    const al = audit.text.replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(al[0]).toBe('Zeit;Verwalter;Aktion;Ziel;Ziel-ID;Details');
+    expect(al.slice(1).every((l) => l.includes(';user.'))).toBe(true);
+    expect(al.length).toBeGreaterThan(1);
     expect(csv.headers['content-type']).toContain('text/csv');
     const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\r\n');
     expect(lines).toHaveLength(2);
@@ -314,6 +324,24 @@ describe('Verwaltung', () => {
     const nurRender = (await request(app).get('/api/admin/credits?reason=render&q=kunde').set(admin).expect(200)).body;
     expect(nurRender.rows.every((r: { reason: string; email: string }) => r.reason === 'render' && r.email === USER_EMAIL)).toBe(true);
     expect(nurRender.rows.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Testmail: ohne SMTP „nicht eingerichtet“, mit Mailer an den Verwalter, Fehler werden gemeldet', async () => {
+    const admin = await login(DEMO_EMAIL);
+    await request(app).post('/api/admin/mail-test').set(await login(USER_EMAIL)).expect(403);
+    const vorher = ctx.mailer;
+    ctx.mailer = undefined;
+    const ohne = (await request(app).post('/api/admin/mail-test').set(admin).expect(200)).body;
+    expect(ohne).toMatchObject({ ok: false, configured: false, to: DEMO_EMAIL });
+    const gesendet: { to: string; subject: string }[] = [];
+    ctx.mailer = { send: async (m: { to: string; subject: string }) => void gesendet.push(m) } as typeof ctx.mailer;
+    const mit = (await request(app).post('/api/admin/mail-test').set(admin).expect(200)).body;
+    expect(mit).toMatchObject({ ok: true, configured: true });
+    expect(gesendet[0]).toMatchObject({ to: DEMO_EMAIL, subject: 'PLOTRA: Testmail aus der Verwaltung' });
+    ctx.mailer = { send: async () => Promise.reject(new Error('535 Authentication failed')) } as unknown as typeof ctx.mailer;
+    const kaputt = (await request(app).post('/api/admin/mail-test').set(admin).expect(200)).body;
+    expect(kaputt).toMatchObject({ ok: false, configured: true, error: '535 Authentication failed' });
+    ctx.mailer = vorher;
   });
 
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {

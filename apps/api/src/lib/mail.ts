@@ -84,6 +84,19 @@ export function sendMail(ctx: Ctx, m: MailMessage): void {
     .catch((err) => console.error(`[mail] Versand an ${m.to} fehlgeschlagen:`, err instanceof Error ? err.message : err));
 }
 
+/** Verschickt sofort und wartet auf das Ergebnis (Testmail der Verwaltung); ohne SMTP: nicht eingerichtet */
+export async function sendMailNow(ctx: Ctx, m: MailMessage): Promise<{ ok: boolean; configured: boolean; error?: string }> {
+  const mailer = ctx.mailer ?? smtpMailer(ctx);
+  if (!mailer) return { ok: false, configured: false, error: 'Kein SMTP eingerichtet (SMTP_HOST, SMTP_USER, SMTP_PASS).' };
+  const { text, html } = renderMail(m);
+  try {
+    await mailer.send({ from: ctx.cfg.smtp.from, replyTo: ctx.cfg.smtp.replyTo, to: m.to, subject: m.subject, text, html });
+    return { ok: true, configured: true };
+  } catch (err) {
+    return { ok: false, configured: true, error: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
+  }
+}
+
 /* ---------------- Vorlagen ---------------- */
 
 export const mails = {

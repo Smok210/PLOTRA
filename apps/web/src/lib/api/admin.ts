@@ -312,6 +312,7 @@ export const adminApi = {
     http.get<{ rows: AdminAuditRow[] }>('/admin/audit', { query: { limit, offset, ...filter } }),
   /** CSV mit den Filtern der Liste (Text, wird im Browser als Datei gespeichert) */
   usersCsv: (p: ListParams) => http.get<string>('/admin/users.csv', { query: p }),
+  auditCsv: (filter: { action?: string; target?: string } = {}) => http.get<string>('/admin/audit.csv', { query: filter }),
   setNote: async (id: string, note: string) => detail(await http.put<RawDetail>(`/admin/users/${id}/note`, { note })),
   resetMail: async (id: string) => detail(await http.post<RawDetail>(`/admin/users/${id}/reset-mail`)),
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
@@ -323,6 +324,7 @@ export const adminApi = {
   clearErrors: () => http.del<{ deleted: number }>('/admin/errors'),
   system: () => http.get<AdminSystem>('/admin/system'),
   metrics: () => http.get<AdminMetrics>('/admin/metrics'),
+  mailTest: () => http.post<{ ok: boolean; configured: boolean; error?: string; to: string; from: string; host: string | null }>('/admin/mail-test'),
   credits: (p: CreditParams) => http.get<AdminCredits>('/admin/credits', { query: p }),
   backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),

@@ -4,7 +4,8 @@
   import Select from '../../components/ui/Select.svelte';
   import { adminApi, type AdminAuditRow } from '../../lib/api/admin';
   import { navigate, query } from '../../lib/router';
-  import { ACTION_LABEL, LEVEL_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtDateTime, fmtNum } from './adminTypes';
+  import { ACTION_LABEL, LEVEL_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtDateTime, fmtNum, saveFile } from './adminTypes';
+  import { notify } from '../../lib/stores/ui';
 
   // Filter in der Adresse (?action=user.&target=<ID>), damit Links aus Nutzer- und Projektansicht direkt dorthin führen
   const action = $derived($query.get('action') ?? '');
@@ -12,6 +13,17 @@
   let rows = $state<AdminAuditRow[]>([]);
   let done = $state(false);
   let loading = $state(false);
+  let exporting = $state(false);
+  async function exportCsv() {
+    exporting = true;
+    try {
+      saveFile(`plotra-protokoll-${new Date().toISOString().slice(0, 10)}.csv`, await adminApi.auditCsv({ action: action || undefined, target: target || undefined }));
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      exporting = false;
+    }
+  }
   let seq = 0;
   async function more(reset = false) {
     const my = ++seq;
@@ -50,6 +62,7 @@
     if (a.action.startsWith('notification.')) return `${d.level ? `${LEVEL_LABEL[d.level] ?? d.level}: ` : ''}${d.message ?? ''}`;
     if (a.action === 'system.backup') return `${d.file ?? ''}`;
     if (a.action === 'request.update') return `${d.status === 'done' ? 'erledigt' : 'offen'}${d.note ? ' · Notiz' : ''}`;
+    if (a.action === 'system.mail-test') return d.ok ? 'zugestellt an den Mailserver' : d.configured ? 'fehlgeschlagen' : 'kein SMTP eingerichtet';
     if (a.action === 'errors.clear') return `${fmtNum(d.deleted)} Einträge`;
     if (a.action === 'user.note') return d.length ? `${fmtNum(d.length)} Zeichen` : 'gelöscht';
     return '';
@@ -73,6 +86,7 @@
     onchange={(v) => setFilter(String(v ?? ''))}
   />
   {#if target}<span class="chip">Ziel {target} <a href="/admin/audit{action ? `?action=${action}` : ''}">Filter entfernen</a></span>{/if}
+  <span class="csv"><Button variant="secondary" size="small" icon="download" loading={exporting} onclick={exportCsv}>CSV</Button></span>
 </div>
 <div class="wrap">
   <table>
@@ -95,6 +109,9 @@
 {#if !done && rows.length}<div class="more"><Button variant="secondary" size="small" loading={loading} onclick={() => more()}>Ältere laden</Button></div>{/if}
 
 <style>
+  .csv {
+    margin-left: auto;
+  }
   .bar {
     display: flex;
     align-items: center;

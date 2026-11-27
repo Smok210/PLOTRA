@@ -9,6 +9,19 @@
   let s = $state<AdminSystem | null>(null);
   let backups = $state<AdminBackup[]>([]);
   let metrics = $state<AdminMetrics | null>(null);
+  let mailBusy = $state(false);
+  async function testmail() {
+    mailBusy = true;
+    try {
+      const r = await adminApi.mailTest();
+      if (r.ok) notify.success(`Testmail an ${r.to} verschickt (Absender ${r.from}).`);
+      else notify.error(r.error ?? 'Testmail nicht verschickt.');
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      mailBusy = false;
+    }
+  }
   let sortierung = $state<'zeit' | 'p95' | 'n'>('zeit');
   const endpunkte = $derived(
     metrics ? [...metrics.rows].sort((a, b) => (sortierung === 'p95' ? b.p95 - a.p95 : sortierung === 'n' ? b.n - a.n : b.totalMs - a.totalMs)).slice(0, 15) : []
@@ -71,7 +84,10 @@
         <li><i class:ok={s.services.floorplanQueue === 0} class:warn={s.services.floorplanQueue > 0}></i>Warteschlange Grundrisse<span>{fmtNum(s.services.floorplanQueue)}</span></li>
         <li><i class:ok={!!s.services.enginePool} class:warn={!s.services.enginePool}></i>Rechen-Pool<span>{s.services.enginePool ? `${s.services.enginePool.size} Prozesse` : 'aus'}</span></li>
         <li><i class:ok={s.services.zensusDb.state === 'ok'} class:warn={s.services.zensusDb.state !== 'ok'}></i>Zensus-Datenbank<span>{zensus(s.services.zensusDb.state)}</span></li>
-        <li><i class:ok={s.services.mail} class:bad={!s.services.mail}></i>Mailversand<span>{s.services.mail ? 'eingerichtet' : 'nicht eingerichtet'}</span></li>
+        <li>
+          <i class:ok={s.services.mail} class:bad={!s.services.mail}></i>Mailversand<span>{s.services.mail ? 'eingerichtet' : 'nicht eingerichtet'}</span>
+          <button type="button" class="mini" disabled={mailBusy} onclick={testmail}>{mailBusy ? 'Sendet …' : 'Testmail'}</button>
+        </li>
         <li>
           <i class:ok={!s.services.errors24} class:warn={!!s.services.errors24}></i><a href="/admin/errors">Serverfehler, 24 Std.</a><span>{fmtNum(s.services.errors24 ?? 0)}</span>
         </li>
@@ -245,6 +261,22 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .mini {
+    all: unset;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 1px 7px;
+    border: 1px solid var(--linie);
+    border-radius: 5px;
+    color: var(--tinte);
+  }
+  .mini:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .mini:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
   }
   .status span {
     margin-left: auto;

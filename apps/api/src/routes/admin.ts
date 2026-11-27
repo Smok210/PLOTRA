@@ -23,10 +23,29 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import {
-  adjustCredits, isAdmin, LICENSE_STATUSES, listAudit, listFlags, listProjects, listUsers, overview, PLAN_TYPES, projectDetail, revokeShare, sendResetMail,
-  setFlag, setNote, signOutUser, updateUser, USER_STATUSES, userDetail, usersCsv, type ListQuery,
+  adjustCredits,
+  auditCsv,
+  isAdmin,
+  LICENSE_STATUSES,
+  listAudit,
+  listFlags,
+  listProjects,
+  listUsers,
+  overview,
+  PLAN_TYPES,
+  projectDetail,
+  revokeShare,
+  sendResetMail,
+  setFlag,
+  setNote,
+  signOutUser,
+  type ListQuery,
+  updateUser,
+  USER_STATUSES,
+  userDetail,
+  usersCsv,
 } from '../lib/admin.js';
-import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, systemStatus, updateNotification } from '../lib/adminSystem.js';
+import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, sendTestMail, systemStatus, updateNotification } from '../lib/adminSystem.js';
 import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
 import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
 import { metricsSnapshot } from '../lib/metrics.js';
@@ -112,6 +131,7 @@ export function adminRouter(ctx: Ctx): Router {
   r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
 
   r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
+  r.post('/admin/mail-test', async (req, res) => res.json(await sendTestMail(ctx, authOf(req).user)));
   r.get('/admin/backups', (_req, res) => res.json(listBackups(ctx)));
   r.post('/admin/backups', async (req, res) => res.json(await backupNow(ctx, authOf(req).user)));
 
@@ -134,6 +154,16 @@ export function adminRouter(ctx: Ctx): Router {
     res.json({ flags: setFlag(ctx, authOf(req).user, String(req.params.key), body.enabled) });
   });
 
+  r.get('/admin/audit.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-protokoll-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(
+      auditCsv(ctx, {
+        action: typeof req.query.action === 'string' ? req.query.action : undefined,
+        target: typeof req.query.target === 'string' ? req.query.target : undefined,
+      }),
+    );
+  });
   r.get('/admin/audit', (req, res) =>
     res.json({
       rows: listAudit(ctx, Number(req.query.limit) || 100, Number(req.query.offset) || 0, {
