@@ -10,7 +10,7 @@
  * Neue Felder: unten in BLOG_FELDER bzw. GLOSSAR_FELDER ergänzen und in inhalt/blog.ts lesen. Neue Textbausteine: in
  * BAUSTEINE beschreiben (und wie bisher in komponenten/blog/Bausteine.tsx bauen).
  */
-import { collection, config, fields } from '@keystatic/core';
+import { collection, config, fields, singleton } from '@keystatic/core';
 import { block, mark, wrapper } from '@keystatic/core/content-components';
 
 const SPRACHEN = { de: 'Deutsch', en: 'Englisch' } as const;
@@ -37,7 +37,8 @@ const BAUSTEINE = {
     label: 'Grafik',
     description: 'Zeichnung mit Bildunterschrift (ohne Bild: Platzhalter)',
     schema: {
-      bild: fields.text({ label: 'Bild', description: 'Pfad, z. B. /img/blog/abstand-aufsicht-de.svg' }),
+      // Pfad als Text: Keystatics Bildfeld legt Bilder je Artikel in Unterordnern ab, die Website hat sie flach unter /img/blog/
+      bild: fields.text({ label: 'Bild', description: 'Pfad unter /img/blog/, z. B. /img/blog/abstand-aufsicht-de.svg (leer = Platzhalter)' }),
       breite: fields.integer({ label: 'Breite (px)', defaultValue: 1200 }),
       hoehe: fields.integer({ label: 'Höhe (px)' }),
       alt: fields.text({ label: 'Bildbeschreibung', multiline: true }),
@@ -69,18 +70,24 @@ const BAUSTEINE = {
 };
 
 const text = (label: string, description?: string, multiline = false) => fields.text({ label, description, multiline });
+/** Pflichtfeld, optional mit Längenbereich (SEO: Titel und Beschreibung) */
+const pflicht = (label: string, description?: string, o: { multiline?: boolean; min?: number; max?: number } = {}) =>
+  fields.text({ label, description, multiline: o.multiline, validation: { isRequired: true, length: { min: o.min ?? 1, max: o.max } } });
+/** Schlüssel: Kleinbuchstaben, Ziffern, Bindestriche */
+const schluessel = (label: string, description?: string) =>
+  fields.text({ label, description, validation: { isRequired: true, pattern: { regex: /^[a-z0-9]+(-[a-z0-9]+)*$/, message: 'Nur Kleinbuchstaben, Ziffern und Bindestriche' } } });
 const liste = (label: string, description?: string) =>
   fields.array(fields.text({ label: 'Eintrag' }), { label, description, itemLabel: (p) => p.value || 'leer' });
 
 const BLOG_FELDER = (lang: Sprache) => ({
   title: fields.slug({
-    name: { label: 'Titel (H1)', description: 'Enthält das Haupt-Keyword' },
+    name: { label: 'Titel (H1)', description: 'Enthält das Haupt-Keyword; höchstens 100 Zeichen (in Suchergebnissen sichtbar sind etwa 60)', validation: { length: { min: 10, max: 100 } } },
     slug: { label: 'Adresse (Dateiname)', description: 'Kleinbuchstaben und Bindestriche, aus dem Haupt-Keyword' },
   }),
-  description: text('Beschreibung', 'Meta-Description, 140–160 Zeichen', true),
+  description: pflicht('Beschreibung', 'Meta-Description für Suchmaschinen, 140–160 Zeichen', { multiline: true, min: 120, max: 170 }),
   lead: text('Vorspann', 'Optional: ein Satz unter der Überschrift (sonst die Beschreibung)', true),
-  translationKey: text('Übersetzungsschlüssel', 'Verbindet DE und EN, sprachneutral'),
-  primaryKeyword: text('Haupt-Keyword'),
+  translationKey: schluessel('Übersetzungsschlüssel', 'Verbindet DE und EN, sprachneutral, z. B. volumenstudie-machbarkeitsstudie'),
+  primaryKeyword: pflicht('Haupt-Keyword'),
   secondaryKeywords: liste('Weitere Keywords'),
   cluster: fields.select({ label: 'Gruppe', options: CLUSTER, defaultValue: 'machbarkeit' }),
   funnel: fields.select({
@@ -99,8 +106,12 @@ const BLOG_FELDER = (lang: Sprache) => ({
   pillar: fields.checkbox({ label: 'Hauptseite der Gruppe' }),
   draft: fields.checkbox({ label: 'Entwurf', description: 'Nur in Entwicklung und Vorschau sichtbar, nie in Sitemap und Feed' }),
   legal: fields.checkbox({ label: 'Rechtshinweis zeigen', description: 'Keine Rechtsberatung, Stand = Aktualisiert am' }),
-  image: text('Titelbild', 'Pfad 16:9, z. B. /img/blog/titel-….svg'),
-  imageAlt: text('Bildbeschreibung Titelbild', 'Mit Haupt-Keyword, sachlich'),
+  image: fields.text({
+    label: 'Titelbild',
+    description: 'Pfad 16:9 unter /img/blog/, z. B. /img/blog/titel-residualwert.svg',
+    validation: { pattern: { regex: /^$|^\/img\/[\w./-]+\.(svg|png|jpe?g|webp)$/, message: 'Pfad wie /img/blog/titel-….svg' } },
+  }),
+  imageAlt: text('Bildbeschreibung Titelbild', 'Mit Haupt-Keyword, sachlich; Pflicht, wenn ein Titelbild gesetzt ist'),
   relatedPosts: liste('Verwandte Artikel', 'translationKeys'),
   cta: fields.object(
     {
@@ -121,10 +132,10 @@ const BLOG_FELDER = (lang: Sprache) => ({
 
 const GLOSSAR_FELDER = () => ({
   title: fields.slug({ name: { label: 'Titel' }, slug: { label: 'Adresse (Dateiname)' } }),
-  term: text('Begriff', 'Kurzform für Listen und Links, z. B. GRZ'),
-  short: text('Kurzdefinition', 'Ein Satz für die Übersicht', true),
-  description: text('Beschreibung', 'Meta-Description', true),
-  translationKey: text('Übersetzungsschlüssel'),
+  term: pflicht('Begriff', 'Kurzform für Listen und Links, z. B. GRZ'),
+  short: pflicht('Kurzdefinition', 'Ein Satz für die Übersicht', { multiline: true, max: 240 }),
+  description: pflicht('Beschreibung', 'Meta-Description für Suchmaschinen, 140–160 Zeichen', { multiline: true, min: 100, max: 170 }),
+  translationKey: schluessel('Übersetzungsschlüssel', 'Verbindet DE und EN, z. B. abstandsflaeche'),
   updatedAt: fields.date({ label: 'Aktualisiert am', defaultValue: { kind: 'today' } }),
   legal: fields.checkbox({ label: 'Rechtshinweis zeigen' }),
   draft: fields.checkbox({ label: 'Entwurf' }),
@@ -139,6 +150,8 @@ const blog = (lang: Sprache) =>
     format: { contentField: 'content' },
     entryLayout: 'content',
     columns: ['title', 'publishedAt'],
+    // veröffentlichter Stand auf plotra.ai (neue Artikel erst nach dem Veröffentlichen)
+    previewUrl: `https://plotra.ai/${lang}/blog/{slug}/`,
     schema: BLOG_FELDER(lang),
   });
 const glossar = (lang: Sprache) =>
@@ -148,15 +161,38 @@ const glossar = (lang: Sprache) =>
     slugField: 'title',
     format: { contentField: 'content' },
     entryLayout: 'content',
+    previewUrl: lang === 'de' ? 'https://plotra.ai/de/glossar/{slug}/' : 'https://plotra.ai/en/glossary/{slug}/',
     schema: GLOSSAR_FELDER(),
   });
+
+/** Angaben für Impressum, Datenschutz und Kontakt (inhalt/recht.json, gelesen von inhalt/recht.ts) */
+const anbieter = singleton({
+  label: 'Anbieter und Rechtliches',
+  path: 'inhalt/recht',
+  format: { data: 'json' },
+  schema: {
+    name: pflicht('Name des Anbieters'),
+    strasse: pflicht('Straße und Hausnummer'),
+    ort: pflicht('PLZ und Ort'),
+    land: pflicht('Land'),
+    email: fields.text({
+      label: 'E-Mail',
+      description: 'Pflichtangabe im Impressum (§ 5 DDG); ohne E-Mail bricht das Veröffentlichen ab',
+      validation: { isRequired: true, pattern: { regex: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Gültige E-Mail-Adresse eingeben' } },
+    }),
+    telefon: text('Telefon', 'Optional'),
+    ustId: text('USt-IdNr.', 'Optional'),
+    stand: pflicht('Stand der Rechtstexte', 'z. B. November 2026'),
+  },
+});
 
 export default config({
   storage: { kind: 'local' },
   ui: {
     brand: { name: 'PLOTRA Website' },
-    navigation: { Blog: ['blogDe', 'blogEn'], Glossar: ['glossarDe', 'glossarEn'] },
+    navigation: { Blog: ['blogDe', 'blogEn'], Glossar: ['glossarDe', 'glossarEn'], Einstellungen: ['anbieter'] },
   },
+  singletons: { anbieter },
   collections: {
     blogDe: blog('de'),
     blogEn: blog('en'),
