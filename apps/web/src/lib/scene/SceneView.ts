@@ -2465,6 +2465,10 @@ export class SceneView {
     ci.receiveShadow = true;
     ci.userData.category = category;
     ti.userData.category = category;
+    // Bäume nicht in die Umgebungsverdeckung (Nutzer 27.11.): die Kugelkronen dicht über dem Grund warfen dort je nach
+    // Modellart (Stärke 0,6 … 1) unterschiedlich dunkle, fleckige Höfe – der Sonnenschatten bleibt der einzige Baumschatten.
+    ci.userData.noAO = true;
+    ti.userData.noAO = true;
     ci.userData.treeIds = list.map((t) => t.id ?? '');
     g.add(ci, ti);
     if (category === 'context-tree') this.contextTreeMesh = ci;
