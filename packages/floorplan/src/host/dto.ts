@@ -249,9 +249,25 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
     ];
     // Aufzugstür 0,90 m zum Podest (Nutzer 26.11.2026): die Schachtwand auf dieser Seite hat eine Öffnung
     const ld = liftDoorOf(core);
+    // läuft an einer Seite schon eine Wand des Geschosses (Kern-, Trenn-, Außenwand) längs der Schachtkante, ist sie die Schachtwand –
+    // die eigene 20-cm-Wand daneben entfällt (Nutzer 27.11.2026: sonst lag sie halb neben der Kernwand, zusammen 1,5-mal so dick)
+    const allWalls = [...v.floor.walls, ...v.floor.units.flatMap((u) => u.walls)].filter((w) => w.kind !== 'inner' && w.kind !== 'shaft');
+    const covered = (side: 'S' | 'N' | 'W' | 'E'): boolean => {
+      const horiz = side === 'S' || side === 'N';
+      const edge = side === 'S' ? r.y0 : side === 'N' ? r.y1 : side === 'W' ? r.x0 : r.x1;
+      const lo = horiz ? r.x0 : r.y0, hi = horiz ? r.x1 : r.y1;
+      return allWalls.some((w) => {
+        if (horiz ? w.a.y !== w.b.y : w.a.x !== w.b.x) return false;
+        const ax = horiz ? w.a.y : w.a.x;
+        if (Math.abs(ax - edge) > w.thickness / 2 + 30) return false;
+        const a = horiz ? Math.min(w.a.x, w.b.x) : Math.min(w.a.y, w.b.y), b = horiz ? Math.max(w.a.x, w.b.x) : Math.max(w.a.y, w.b.y);
+        return Math.min(hi, b) - Math.max(lo, a) >= 0.5 * (hi - lo);
+      });
+    };
     const pieces: Rect[] = [];
     for (const [k, q] of quads.entries()) {
-      const side = (['S', 'N', 'W', 'E'] as const)[k];
+      const side = (['S', 'N', 'W', 'E'] as const)[k]!;
+      if ((!ld || ld.side !== side) && covered(side)) continue;
       if (!ld || ld.side !== side) { pieces.push(q); continue; }
       const [a, b] = liftDoorSpan(ld);
       if (side === 'S' || side === 'N') { pieces.push({ ...q, x1: a }, { ...q, x0: b }); }
