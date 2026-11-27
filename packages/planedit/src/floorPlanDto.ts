@@ -185,6 +185,11 @@ export interface FpModel {
    * geliefert, sondern beim Lesen abgeleitet (parseFpModel); eine verschobene Kernwand rutscht nie hinein (planWall.ts wallMoveRange).
    */
   keepOut?: FpModelPt[][];
+  /**
+   * Treppenhaus verschoben (Editor, Operation core.move): Umriss des Kerns vor dem Verschieben (Modellrahmen, x0 y0 x1 y1) und
+   * Versatz. Treppe, Podest und Aufzug der Zeichnung (`drawing`) wandern damit mit (planModelDraw.ts); mehrere Schritte addieren sich.
+   */
+  coreMoves?: { box: [number, number, number, number]; d: FpModelPt }[];
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);

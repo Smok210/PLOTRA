@@ -8,6 +8,7 @@
 import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
 import { buildDrawModel, roomLabel, withNormDoors } from '@/export';
 import { clipUnion, toPlanPoint } from '@/geom';
+import { liftDoorOf, liftDoorSpan } from '@/gen/detail/liftDoor';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 import { buildModel, prefixModel, type FloorPlanModelDTO } from './model';
 import { hochhausGroundFloor, type GroundDoorKind, type GroundRoomKind } from '@/gen/floor/hochhausEG';
@@ -256,7 +257,17 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
       { x0: r.x0, y0: i.y0, x1: i.x0, y1: i.y1 },
       { x0: i.x1, y0: i.y0, x1: r.x1, y1: i.y1 },
     ];
-    for (const q of quads) out.push({ s: 'wallCore', k: 'poly', p: rectPts(q).map((p) => tf(toPlan(p))) });
+    // Aufzugstür 0,90 m zum Podest (Nutzer 26.11.2026): die Schachtwand auf dieser Seite hat eine Öffnung
+    const ld = liftDoorOf(core);
+    const pieces: Rect[] = [];
+    for (const [k, q] of quads.entries()) {
+      const side = (['S', 'N', 'W', 'E'] as const)[k];
+      if (!ld || ld.side !== side) { pieces.push(q); continue; }
+      const [a, b] = liftDoorSpan(ld);
+      if (side === 'S' || side === 'N') { pieces.push({ ...q, x1: a }, { ...q, x0: b }); }
+      else { pieces.push({ ...q, y1: a }, { ...q, y0: b }); }
+    }
+    for (const q of pieces) if (q.x1 - q.x0 > 1 && q.y1 - q.y0 > 1) out.push({ s: 'wallCore', k: 'poly', p: rectPts(q).map((p) => tf(toPlan(p))) });
   }
   // Freisitz-Türen als Fensterzeichen: Glaslinie in der Wandachse und beide Wandkanten
   const walls = new Map<string, Wall>();

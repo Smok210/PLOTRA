@@ -9,7 +9,7 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { mergeSharedRooms } from './planSharedRooms.js';
-import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
@@ -546,7 +546,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     const r = run!;
     r.idx.push(i);
     // Möbel an verschobenen bzw. gedrehten Wänden: Lage vorher (planCarry.ts)
-    const carryPre = op.op === 'wall.move' || op.op === 'node.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
+    const carryPre = op.op === 'wall.move' || op.op === 'node.move' || op.op === 'core.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
     const sk = skipped;
     applyOne(op);
     if (skipped > sk) skippedAt.push(i);
@@ -724,6 +724,14 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
       const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part), op.line === true) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
+    } else if (op.op === 'core.move') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part && useGraph(part) ? graphMoveCore(part, units, op.id, op.delta) : (part ? setGraphFailure('nograph') : null);
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -1184,6 +1192,10 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
     // Wandversatz nur in derselben Richtung zusammenfassen: hin und zurück ist nicht dasselbe wie die Summe – gehaltene Anschlusswände
     // bleiben beim Hinschieben stehen und folgen danach nicht mehr (Fuzz 18.11.: nach dem Speichern sah der Plan anders aus)
     // (ganze Wandlinie und einzelnes Stück nie zusammen)
+    if (last && last.op === 'core.move' && op.op === 'core.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta)) {
+      out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
+      continue;
+    }
     if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta) && (last.line === true) === (op.line === true)) {
       out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
     } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;

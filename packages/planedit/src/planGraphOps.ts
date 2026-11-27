@@ -13,9 +13,9 @@
 import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpUnit, PtM } from './floorPlanDto.js';
 import type { PlanOpBody } from './planEditTypes.js';
 import { followOutline } from './planGraph/outline.js';
-import { wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
+import { addNode, wallAxis, wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
 import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
-import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
+import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
 import { dist, onSeg, segDist, sub, unit, type Pt } from './planGraph/geom.js';
 import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall.js';
@@ -578,4 +578,99 @@ export function canAddWallAny(part: FpModel, units: FpUnit[], spec: WallAddSpec)
   // JSON-Kopie statt structuredClone: Pläne aus reaktivem Zustand sind Proxies
   const copy = JSON.parse(JSON.stringify(part)) as FpModel;
   return wallAddAny(copy, units, spec, graphCapable(part, units)) !== null;
+}
+
+/**
+ * Treppenhaus als Ganzes verschieben (Nutzer 27.11.2026): alle Kernwände, die mit der Wand `wallId` zusammenhängen, wandern um
+ * `delta` längs ihrer Normalen; Sperrflächen (Treppe, Podest, Aufzug, Schächte des Kerns) und die Zeichnung des Kerns wandern mit.
+ * Wände der Wohnungen, die an den Kern stoßen, strecken bzw. kürzen sich; eine, die schräg dazu stünde, verhindert das Verschieben.
+ */
+export function graphMoveCore(part: FpModel, units: FpUnit[], wallId: string, delta: number): GraphOpOut | null {
+  const w0 = part.walls.find((w) => w.id === wallId);
+  if (!w0 || w0.kind !== 'kern' || !Number.isFinite(delta)) return setGraphFailure('invalid');
+  if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
+  const ex = w0.b[0] - w0.a[0], ey = w0.b[1] - w0.a[1], L = Math.hypot(ex, ey);
+  if (!(L > 0)) return setGraphFailure('invalid');
+  const d: Pt = [(-ey / L) * delta, (ex / L) * delta];
+  const { g: g0 } = graphAndFaces(part.walls as never);
+  // Kern: zusammenhängende Kernwände
+  const core = new Set<string>([wallId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const w of g0.walls.values()) {
+      if (core.has(w.id) || w.kind !== 'kern') continue;
+      const touches = [...core].some((id) => { const c = g0.walls.get(id)!; return [c.a, c.b].includes(w.a) || [c.a, c.b].includes(w.b) || hostOf(g0, w.a)?.id === id || hostOf(g0, w.b)?.id === id || hostOf(g0, c.a)?.id === w.id || hostOf(g0, c.b)?.id === w.id; });
+      if (touches) { core.add(w.id); grew = true; }
+    }
+  }
+  const nodes = new Set<string>();
+  for (const id of core) { const w = g0.walls.get(id)!; nodes.add(w.a); nodes.add(w.b); }
+  // Wände der Wohnungen an Kernknoten: gleichgerichtet zum Versatz strecken sie sich mit; quer dazu lösen sie sich vom Kernknoten
+  // (eigener Knoten an derselben Stelle) und bleiben stehen – liegt ihr Ende dann auf einer verschobenen Kernwand, ist es ein T-Stoß
+  // darauf; sonst verbindet ein Stück Kernwand das alte Ende mit der neuen Lage
+  const dl = Math.hypot(d[0], d[1]);
+  const across: { wallId: string; end: 'a' | 'b'; node: string }[] = [];
+  for (const w of g0.walls.values()) {
+    if (core.has(w.id) || (!nodes.has(w.a) && !nodes.has(w.b))) continue;
+    const ax = wallAxis(g0, w);
+    if (Math.abs((ax.d[0] * d[1] - ax.d[1] * d[0]) / dl) <= 0.05) continue;
+    for (const end of ['a', 'b'] as const) if (nodes.has(w[end])) across.push({ wallId: w.id, end, node: w[end] });
+  }
+  // Umriss des Kerns (Modellrahmen) vor dem Verschieben
+  const pts = [...nodes].map((id) => g0.nodes.get(id)!.p);
+  const box: [number, number, number, number] = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+  const byTranslate = (g: WallGraph): boolean => {
+    const loose: { node: string; from: string; wallId: string }[] = [];
+    for (const x of across) {
+      const n0 = g.nodes.get(x.node)!;
+      const nn = addNode(g, [n0.p[0], n0.p[1]]);
+      g.walls.get(x.wallId)![x.end] = nn.id;
+      loose.push({ node: nn.id, from: x.node, wallId: x.wallId });
+    }
+    if (!translateNodes(g, nodes, d)) return false;
+    for (const l of loose) {
+      if (!g.nodes.has(l.node)) continue; // verschweißt: liegt wieder auf einem Kernknoten
+      if (hostOf(g, l.node) || wallsAt(g, l.node).length > 1) continue;
+      // Verbindungsstück: Art und Stärke der Kernwand am alten Knoten, die längs des Versatzes läuft
+      const like = [...core].map((id) => g.walls.get(id)!).find((c) => (c.a === l.from || c.b === l.from) && Math.abs((wallAxis(g, c).d[0] * d[1] - wallAxis(g, c).d[1] * d[0]) / dl) <= 0.05) ?? g.walls.get(wallId)!;
+      let id = `${like.id}.k`;
+      for (let k = 2; g.walls.has(id); k++) id = `${like.id}.k${k}`;
+      g.walls.set(id, { id, a: l.node, b: l.from, thickness: like.thickness, kind: like.kind, tragend: like.tragend, origin: 'nutzer', trimA: 0, trimB: 0 });
+    }
+    return true;
+  };
+  // Vorder- und Rückwand des Kerns als Wandlinien verschieben (wie „Wand verschieben“, ohne Sperrflächen – die wandern mit); die
+  // Seitenwände strecken bzw. kürzen sich, Anschlüsse der Wohnungen folgen wie dort. Erst die Wand in Bewegungsrichtung.
+  const front = wallChain(part, wallId, { line: true });
+  const off = (w: FpModelWall): number => ((w.a[0] - w0.a[0]) * -ey + (w.a[1] - w0.a[1]) * ex) / L;
+  const par = [...core].map((id) => part.walls.find((w) => w.id === id)!).filter((w) => Math.abs(((w.b[0] - w.a[0]) * ey - (w.b[1] - w.a[1]) * ex) / (Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * L)) < 0.05 && Math.abs(off(w)) > 0.5);
+  const backWall = par.sort((x, y) => Math.abs(off(y)) - Math.abs(off(x)))[0];
+  const back = backWall ? wallChain(part, backWall.id, { line: true }) : null;
+  const byChains = (g: WallGraph): boolean => {
+    if (!front || !back) return false;
+    const n: Pt = [front.n[0], front.n[1]];
+    // Rückwand liegt auf der Seite -n bzw. +n der Vorderwand: Bewegung zur Vorderseite hin ⇒ Vorderwand zuerst
+    const backSide = Math.sign(off(backWall!));
+    const order = Math.sign(delta) === backSide ? [back, front] : [front, back];
+    // die Kernwände halten sich beim einzelnen Verschieben gegenseitig fest (planGraph/ops.ts lockedFor) – hier wandert der ganze Kern:
+    // für die Dauer des Schritts gelten sie als Trennwände, danach wieder als Kernwände
+    const kinds = new Map([...core].map((id) => [id, g.walls.get(id)?.kind]));
+    for (const id of core) { const w = g.walls.get(id); if (w) w.kind = 'trenn'; }
+    let ok = true;
+    for (const c of order) if (!moveChain(g, c.ids.filter((id) => g.walls.has(id)), n, delta)) { ok = false; break; }
+    for (const w of g.walls.values()) { const k = kinds.get(w.id) ?? (w.parent ? kinds.get(w.parent) : undefined); if (k) w.kind = k; }
+    return ok;
+  };
+  let res = applyGraphEdit(part, units, byChains, { newRoomId: `${wallId}~c`, keepRooms: true, tolerant: true });
+  if (!res || res.merged.length || res.split.length) res = applyGraphEdit(part, units, byTranslate, { newRoomId: `${wallId}~c`, keepRooms: true, tolerant: true });
+  if (!res) return null;
+  if (res.merged.length || res.split.length) return setGraphFailure('topology');
+  // Sperrflächen des Kerns mit, Versatz für die Zeichnung merken
+  const inBox = (q: readonly FpModelPt[]): boolean => {
+    const cx = q.reduce((s, p) => s + p[0], 0) / q.length, cy = q.reduce((s, p) => s + p[1], 0) / q.length;
+    return cx >= box[0] - 0.3 && cx <= box[2] + 0.3 && cy >= box[1] - 0.3 && cy <= box[3] + 0.3;
+  };
+  if (part.keepOut) part.keepOut = part.keepOut.map((q) => (inBox(q) ? q.map((p) => [r4(p[0] + d[0]), r4(p[1] + d[1])] as FpModelPt) : q));
+  part.coreMoves = [...(part.coreMoves ?? []), { box, d: [r4(d[0]), r4(d[1])] }];
+  return { units: res.units, touched: [...new Set([...res.touched, ...core])], res };
 }

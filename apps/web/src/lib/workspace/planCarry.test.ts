@@ -206,13 +206,13 @@ describe('Türen und Möbel abstimmen (planFit.ts)', () => {
     expect(parityDiff(server.mod, haus2, ops).diff).toBeNull();
   });
 
-  it('mitgewanderte Tür: schlägt sie erst durch die verschobene Wand vor ein Möbel, rückt sie längs der Wand zur nächsten freien Lage', () => {
-    // w35 wandert 0,5 m: die Tür d9 auf w35 geht mit und schlüge über die Bewegungsfläche von m23 (MOEBEL-TUERSCHWENK); Rücken des
-    // Möbels hilft nicht – sie rückt 5 cm längs w35, Breite, Anschlag, Aufschlag und Räume bleiben
+  it('mitgewanderte Tür über der Fläche vor dem Waschtisch: bleibt stehen (Nutzerfestlegung 26.11.2026, Badtür darf dort aufschlagen)', () => {
+    // w35 wandert 0,5 m: die Tür d9 auf w35 geht mit und schlägt über die Bewegungsfläche des Waschtischs m23 – das ist zulässig, sie
+    // rückt nicht mehr (bis 26.11. rückte sie 5 cm längs w35); Breite, Anschlag, Aufschlag und Räume bleiben
     const ops: PlanOp[] = [{ op: 'wall.move', id: 'w35', delta: 0.5 }];
     const { res, p } = run(ops);
     const d0 = p0.doors.find((d) => d.id === 'd9')!, d = p.doors.find((x) => x.id === 'd9')!;
-    expect(res.adjusted?.find((a) => a.id === 'd9')).toMatchObject({ op: 0, kind: 'door', change: 'moved', delta: 0.05 });
+    expect(res.adjusted?.find((a) => a.id === 'd9')).toBeUndefined();
     expect(d).toMatchObject({ wallId: 'w35', width: d0.width, hinge: d0.hinge, swing: d0.swing, swingInto: d0.swingInto });
     expect([...d.rooms].sort()).toEqual([...d0.rooms].sort());
     expect(checkPlanEdit(res, ops).filter((i) => i.other === 'd9' || i.id === 'd9')).toEqual([]);

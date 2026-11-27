@@ -134,6 +134,19 @@ describe.each(STATES)('Bauordnung checks (%s)', (state) => {
     expect(fails(run('LBO-AUFZUG', high))[0]?.required).toBe('1,10 m × 2,10 m');
   });
 
+  it('LBO-AUFZUG: Aufzugstür 0,90 m zum Podest, davor Ø 1,50 m frei (Nutzer 26.11.2026)', () => {
+    const high = makeRuleInput(state, (g) => { g.building.storeys = 6; g.building.topFloorFFL = 15000; });
+    addLift(high);
+    const c = core0(high);
+    // Podest unter dem Schacht: 1,60 m tief, so breit wie der Schacht und mehr
+    c.landing = { x0: 10000, y0: 7550, x1: 14000, y1: 9150 };
+    const ok = run('LBO-AUFZUG', high).filter((o) => o.message_de.includes('Bewegungsfläche Ø'));
+    expect(ok.map((o) => o.status)).toEqual(['pass']);
+    c.landing = { x0: 10000, y0: 7950, x1: 14000, y1: 9150 }; // nur 1,20 m tief
+    const bad = run('LBO-AUFZUG', high).filter((o) => o.message_de.includes('Bewegungsfläche Ø'));
+    expect(bad.map((o) => o.status)).toEqual(['fail']);
+  });
+
   it('LBO-AUFZUG: a lift tower without stair (liftOutside, RFC 024) counts as lift', () => {
     const high = makeRuleInput(state, (g) => { g.building.storeys = 6; g.building.topFloorFFL = 15000; });
     const tower = structuredClone(core0(high));

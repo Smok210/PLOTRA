@@ -554,3 +554,19 @@ export function trimWall(g: WallGraph, id: string, end: 'a' | 'b', len: number):
   w[trimKey] = 0;
   return valid(g);
 }
+
+/**
+ * Knoten um `d` verschieben (Treppenhaus als Ganzes, planGraphOps.ts graphMoveCore). T-Knoten auf bewegten Wänden folgen (follow):
+ * Wände, die quer an eine verschobene Kernwand stoßen, strecken bzw. kürzen sich.
+ */
+export function translateNodes(g: WallGraph, ids: ReadonlySet<string>, d: Pt): boolean {
+  if (!d.every(Number.isFinite)) return false;
+  const before = snapshot(g);
+  for (const id of ids) {
+    const n = g.nodes.get(id);
+    if (!n) return no('invalid');
+    n.p = [n.p[0] + d[0], n.p[1] + d[1]];
+  }
+  follow(g, before, ids);
+  return valid(g);
+}

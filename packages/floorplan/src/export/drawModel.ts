@@ -17,6 +17,7 @@ import { ringSmokeDoors, smokeDoorAt } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
 import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
+import { liftDoorOf, liftDoorSpan } from '../gen/detail/liftDoor';
 
 export interface DrawOptions {
   frame: 'plan' | 'local';
@@ -700,6 +701,20 @@ function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochh
   core.shafts.forEach((sh, i) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((sh.x0 + sh.x1) / 2), y: Math.round((sh.y0 + sh.y1) / 2) }], text: SH[hh.shaftUses[i] ?? ''] ?? 'S', textHeight: 180, elementId: core.id }));
 }
 
+/** Aufzugstür: Schiebetür als zwei Linien in der Öffnung (Fahrkorb- und Schachttür) */
+function liftDoorPrims(c: Ctx, core: CoreLayout, base: Omit<PrimInit, 'kind' | 'pts' | 'closed'>): void {
+  const ld = liftDoorOf(core);
+  if (!ld) return;
+  const [a, b] = liftDoorSpan(ld);
+  const horiz = ld.side === 'S' || ld.side === 'N';
+  // in der Öffnung der Schachtwand (20 cm, host/dto.ts): Schacht- und Fahrkorbtür
+  const dir = ld.landingEdge > ld.edge ? -1 : 1;
+  for (const off of [60, 140]) {
+    const q = ld.edge + dir * off;
+    push(c, { ...base, kind: 'line', pts: horiz ? [{ x: a, y: q }, { x: b, y: q }] : [{ x: q, y: a }, { x: q, y: b }] });
+  }
+}
+
 function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean, pair = false): void {
   if (core.hochhaus) {
     corePrimsHH(c, core, core.hochhaus, pair);
@@ -713,6 +728,7 @@ function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean, pair = false):
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
     crossLines(c, core.liftRect, base);
+    liftDoorPrims(c, core, base);
   }
   for (const sh2 of showShafts ? core.shafts : []) {
     const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };

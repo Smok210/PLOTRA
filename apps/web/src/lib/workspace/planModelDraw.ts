@@ -14,6 +14,7 @@
 
 import { furnitureShapes } from './planFurniture';
 import { liningRing } from '@plotra/planedit/planGraph/match';
+import { toModelPt } from '@plotra/planedit/planGraph/sync';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
 /** Wandstück aus dem Modell; `kind` = Wandart des Bauteils (Hinweis, warum es gesperrt ist) */
@@ -666,6 +667,33 @@ const spanOf = (p: readonly FpModelPt[], k: 0 | 1): number => Math.max(...p.map(
 export const CORE_STYLES: ReadonlySet<string> = new Set(['core', 'escape', 'gap', 'shaft', 'label']);
 
 /**
+ * Versatz der Kernzeichnung nach core.move: je Teilstück die Schritte, die die Bearbeitung zu `coreMoves` hinzugefügt hat; eine Form,
+ * deren Schwerpunkt im Umriss des Kerns liegt, wandert um dessen Versatz (mehrere Schritte nacheinander). null = unverändert.
+ */
+function coreShift(parts: readonly FpModel[], edit: PlanModelEdit | undefined): (d: FpDraw) => FpDraw | null {
+  const steps: { md: FpModel; box: [number, number, number, number]; d: FpModelPt }[] = [];
+  parts.forEach((md0, i) => {
+    const md = edit?.parts[i];
+    if (!md?.coreMoves) return;
+    for (const m of md.coreMoves.slice(md0.coreMoves?.length ?? 0)) steps.push({ md, ...m });
+  });
+  if (!steps.length) return () => null;
+  return (d) => {
+    if (!d.p.length) return null;
+    let c: PtM = { x: d.p.reduce((s, q) => s + q.x, 0) / d.p.length, y: d.p.reduce((s, q) => s + q.y, 0) / d.p.length };
+    let dx = 0, dy = 0;
+    for (const st of steps) {
+      const [mx, my] = toModelPt(st.md.frame, c);
+      if (mx < st.box[0] - 0.3 || mx > st.box[2] + 0.3 || my < st.box[1] - 0.3 || my > st.box[3] + 0.3) continue;
+      const o = fpModelToBuilding(st.md.frame, [0, 0]), q = fpModelToBuilding(st.md.frame, st.d);
+      dx += q.x - o.x; dy += q.y - o.y;
+      c = { x: c.x + q.x - o.x, y: c.y + q.y - o.y };
+    }
+    return dx || dy ? { ...d, p: d.p.map((q) => ({ x: q.x + dx, y: q.y + dy })) } : null;
+  };
+}
+
+/**
  * Zeichnung einer Variante aus dem Bauteilmodell; null ohne Modell, ohne `drawing` (Treppe und Symbole kommen von dort)
  * oder wenn ein Teilstück im rechtwinkligen Rahmen einer schiefen Ecke liegt (Stufen 1–3).
  */
@@ -678,10 +706,17 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
   const sweeps: Sweep[] = [];
   parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
-  out.core = drawing.filter((d) => CORE_STYLES.has(d.s));
+  // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
+  const shift = coreShift(parts, edit);
+  out.core = drawing.filter((d) => CORE_STYLES.has(d.s)).map((d) => shift(d) ?? d);
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
   // überstrichenen Band einer geänderten Wand liegen
-  out.extraWalls.push(...drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && !d.e && !sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))));
+  for (const d of drawing) {
+    if (d.k !== 'poly' || !d.s.startsWith('wall') || d.e) continue;
+    const moved = shift(d);
+    if (moved) out.extraWalls.push(moved);
+    else if (!sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))) out.extraWalls.push(d);
+  }
   out.looseFurniture.push(...drawing.filter((d) => d.s === 'furniture' && !d.e));
   return out;
 }

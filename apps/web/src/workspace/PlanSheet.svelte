@@ -687,6 +687,9 @@
   });
   /** Wand verschieben: mit der ganzen Wandlinie, wenn die Kette eine ist (planWall.ts wallChain `line`) */
   const wallMoveOp = (id: string, delta: number, chain: WallChain): PlanOp => ({ op: 'wall.move', id, delta, ...(chain.line ? { line: true } : {}) });
+  /** Kernwand gewählt: ganzes Treppenhaus verschieben (Nutzer 27.11.2026, Operation core.move) statt nur der Wand */
+  let coreMode = $state(false);
+  const coreOn = () => coreMode && sel?.kind === 'wall' && sel.wall.kind === 'kern';
   function addDoorSel() {
     if (sel?.kind !== 'wall' || sel.doorT === null || !building) return;
     const id = newId(sel.blockIndex, 'nd', `door:${sel.id}`);
@@ -773,6 +776,10 @@
     const dot = ((s1[0] - s0[0]) * vx + (s1[1] - s0[1]) * vy) / l;
     // Taste längs der Wand: nichts zu tun (das Blatt verschiebt sich dann wie sonst)
     if (Math.abs(dot) < 0.35) return false;
+    if (coreOn()) {
+      pushOp(sel.blockIndex, { op: 'core.move', id: sel.id, delta: Math.sign(dot) * (fine ? NUDGE_FINE_M : WALL_GRID_M) });
+      return true;
+    }
     const [lo, hi] = wallMoveRange(sel.part, sel.chain);
     const delta = Math.round(Math.max(lo, Math.min(hi, Math.sign(dot) * (fine ? NUDGE_FINE_M : WALL_GRID_M))) * 10000) / 10000;
     if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, wallMoveOp(sel.id, delta, sel.chain));
@@ -934,6 +941,11 @@
     if (!now || !Number.isFinite(v)) return;
     // links tiefer = Wand wandert nach rechts (gegen die Normale)
     const raw = -side * (v - now.depth);
+    if (coreOn()) {
+      const d = Math.round(raw * 1000) / 1000;
+      if (Math.abs(d) >= 0.0005) pushOp(sel.blockIndex, { op: 'core.move', id: sel.id, delta: d });
+      return;
+    }
     const [lo, hi] = wallMoveRange(sel.part, sel.chain);
     const delta = Math.round(Math.max(lo, Math.min(hi, raw)) * 1000) / 1000;
     if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, wallMoveOp(sel.id, delta, sel.chain));
@@ -2211,6 +2223,7 @@
           {:else if sel?.kind === 'wall'}
             <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
+            {#if sel.wall.kind === 'kern'}<label class="core-mode" title={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><input type="checkbox" bind:checked={coreMode} /> {t('Whole stairwell')}</label>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if sel.wall.kind === 'innen' || sel.wall.kind === 'trenn'}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
             {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}
@@ -2783,6 +2796,13 @@
     color: var(--ui-warn);
     font-weight: 600;
     white-space: nowrap;
+  }
+  .edit-bar .core-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    cursor: pointer;
   }
   .edit-bar .check {
     display: inline-flex;

@@ -40,6 +40,7 @@
     'room.rename': 'Rename room',
     'room.set': 'Rename room',
     'wall.move': 'Move wall',
+    'core.move': 'Move stairwell',
     'window.move': 'Move window',
     'window.resize': 'Change window width',
     'window.add': 'Add window',
