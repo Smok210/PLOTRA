@@ -28,13 +28,27 @@ export interface ToolCtx {
   access: ProjectAccess;
   evaluationId: string | null;
   lang: string;
+  /**
+   * Entwurf im Speicher (Skripte, Dok. 88 §3): Werkzeuge lesen und „speichern“ nur diese Kopie des Szenarios; gespeichert
+   * wird erst am Ende des Skripts, genau einmal.
+   */
+  draft?: { ev: EvaluationRow };
+  /** Skript-Läufe in dieser Antwort (Kosten-Leitplanke) */
+  scriptRuns?: number;
+  /** create_variant: die neue Variante für den Rest der Antwort öffnen */
+  switchTo?: (evaluationId: string, name: string) => void;
 }
 
 type Obj = Record<string, any>;
 
-interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
+export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string;
-  kind: 'read' | 'write';
+  /** ask = Rückfrage an den Nutzer: die Schleife pausiert, die Antwort ist das Ergebnis */
+  kind: 'read' | 'write' | 'ask';
+  /** schreibend, aber ohne Freigabekarte (z. B. neue Variante anlegen) */
+  noApproval?: boolean;
+  /** Probelauf für die Freigabekarte (Skripte): Zusammenfassung, Skizze, Bericht */
+  preview?: (input: z.infer<S>, t: ToolCtx) => Promise<{ ok: boolean; summary: string; plan?: unknown; report?: unknown }>;
   description: string;
   input_schema: BetaTool['input_schema'];
   schema: S;
@@ -47,13 +61,17 @@ export class ToolError extends Error {}
 
 /* ---------------- scenario helpers ---------------- */
 
-function currentEvaluation(t: ToolCtx): EvaluationRow {
+export function currentEvaluation(t: ToolCtx): EvaluationRow {
+  if (t.draft) return t.draft.ev;
   const ev = t.evaluationId ? getEvaluation(t.ctx, t.evaluationId) : undefined;
   if (!ev || ev.project_id !== t.access.project.id) throw new ToolError('No scenario is open.');
   return ev;
 }
 
-const objectsOf = (ev: EvaluationRow) => fromJson<Obj[]>(ev.plotra_objects, []);
+/** Szenario nach dem Speichern (im Entwurf: die Kopie) */
+const evalNow = (t: ToolCtx, id: string) => (t.draft && t.draft.ev.id === id ? t.draft.ev : getEvaluation(t.ctx, id));
+
+export const objectsOf = (ev: EvaluationRow) => fromJson<Obj[]>(ev.plotra_objects, []);
 
 const area = (poly: { x: number; y: number }[] = []) =>
   Math.abs(poly.reduce((s, p, i) => {
@@ -139,18 +157,27 @@ function facadeOf(o: Obj): Obj {
 /** Geschossstapel eines Gebäudes für das Modell (Dok. 68), nur wenn gesetzt */
 const stackOf = (o: Obj): Obj => (Array.isArray(o.properties?.stack) && o.properties.stack.length ? { stack: o.properties.stack } : {});
 
-/** Save objects like an autosave (no extra credit: the chat message is already charged). */
-async function saveObjects(t: ToolCtx, ev: EvaluationRow, objects: unknown[]) {
-  const clean = stripMeshData(objects);
+/** Kennzahlen der Engine für eine Objektliste (bei Fehlern die bisherigen) */
+export async function statisticsOf(objects: unknown[], fallback: unknown[] = []): Promise<unknown[]> {
   const engine = await loadEngine();
-  let stats: unknown[] = fromJson(ev.statistics, []);
   if (engine?.computeStatistics) {
     try {
-      const list = await engine.computeStatistics(clean);
-      if (Array.isArray(list)) stats = list;
+      const list = await engine.computeStatistics(objects);
+      if (Array.isArray(list)) return list;
     } catch (err) {
       console.warn('[api] agent: computeStatistics failed', err);
     }
+  }
+  return fallback;
+}
+
+/** Save objects like an autosave (no extra credit: the chat message is already charged). Im Entwurf nur die Kopie. */
+export async function saveObjects(t: ToolCtx, ev: EvaluationRow, objects: unknown[]) {
+  const clean = stripMeshData(objects);
+  const stats = await statisticsOf(clean, fromJson(ev.statistics, []));
+  if (t.draft) {
+    t.draft.ev = { ...t.draft.ev, plotra_objects: toJson(clean), statistics: toJson(stats), version: t.draft.ev.version + 1 };
+    return;
   }
   const config = fromJson(ev.config, {});
   const checksum = computeChecksum(clean, config);
@@ -161,14 +188,14 @@ async function saveObjects(t: ToolCtx, ev: EvaluationRow, objects: unknown[]) {
   t.ctx.rt.toProject(ev.project_id, 'evaluationUpdated', { projectId: ev.project_id, evaluationId: ev.id, checksum, updatedBy: t.user.id, source: 'agent' });
 }
 
-async function engineFn<T = (...a: any[]) => any>(name: string): Promise<T> {
+export async function engineFn<T = (...a: any[]) => any>(name: string): Promise<T> {
   const engine = await loadEngine();
   const fn = engine?.[name];
   if (typeof fn !== 'function') throw new ToolError('The geometry engine is not available.');
   return fn as T;
 }
 
-const de = (t: ToolCtx) => t.lang === 'de';
+export const de = (t: ToolCtx) => t.lang === 'de';
 
 const ROOF_NAMES = {
   de: { flat: 'Flachdach', gable: 'Satteldach', truncatedGable: 'gekapptes Satteldach', monopitch: 'Pultdach', hip: 'Walmdach', halfHip: 'Krüppelwalmdach', pyramid: 'Zeltdach', footHip: 'Fußwalmdach', aframe: 'Nurdach', mansard: 'Mansarddach', mansardHip: 'Mansardwalmdach', barrel: 'Tonnendach', butterfly: 'Schmetterlingsdach', splitMonopitch: 'versetztes Pultdach', sawtooth: 'Sheddach', parallel: 'Paralleldach' },
@@ -561,7 +588,7 @@ const createCustomBuilding: ToolSpec<typeof customBuildingInput> = {
       console.warn('[api] agent: setback check failed', err);
     }
     await saveObjects(t, ev, next);
-    const stats = fromJson<Obj[]>(getEvaluation(t.ctx, ev.id)?.statistics ?? '[]', []);
+    const stats = fromJson<Obj[]>(evalNow(t, ev.id)?.statistics ?? '[]', []);
     const far = stats.find((s) => s.name === 'FLOOR_AREA_RATIO')?.value;
     const height = (res.building.detailing.floors as Obj[]).reduce((s, f) => s + f.height, 0);
     return {
@@ -720,7 +747,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       next = [...keep, ...created];
     }
     await saveObjects(t, ev, next);
-    const fresh = getEvaluation(t.ctx, ev.id)!;
+    const fresh = evalNow(t, ev.id)!;
     const stats = fromJson<Obj[]>(fresh.statistics, []);
     const v = (n: string) => stats.find((x) => x.name === n)?.value;
     const ref = siteCentre(next);
@@ -858,10 +885,10 @@ function toWorld(o: Obj, p: { x: number; y: number }) {
   const q = rot(p, ((tr.rotation ?? 0) * Math.PI) / 180);
   return { x: q.x + (tr.position?.x ?? 0), y: q.y + (tr.position?.y ?? 0) };
 }
-function worldPolygon(o: Obj) {
+export function worldPolygon(o: Obj) {
   return ((o.footprint?.polygon ?? []) as { x: number; y: number }[]).map((p) => toWorld(o, p));
 }
-function objectCentre(o: Obj) {
+export function objectCentre(o: Obj) {
   const fp = o.footprint;
   const pts: { x: number; y: number }[] = fp?.type === 'polygon' ? fp.polygon : fp?.type === 'polyline' ? fp.points : [];
   if (!pts?.length) return { x: o.transformation?.position?.x ?? 0, y: o.transformation?.position?.y ?? 0 };
