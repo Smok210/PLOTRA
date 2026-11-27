@@ -627,7 +627,42 @@ export function graphMoveCore(part: FpModel, units: FpUnit[], wallId: string, de
       g.walls.get(x.wallId)![x.end] = nn.id;
       loose.push({ node: nn.id, from: x.node, wallId: x.wallId });
     }
-    if (!translateNodes(g, nodes, d)) return false;
+    // Kernknoten an einer fremden Wand (Fassade an der Innenecke, Nutzer 27.11.2026): läuft die Kernwand dort längs des Versatzes,
+    // bleibt ihr Ende an der Fassade (sie streckt bzw. kürzt sich); sonst gleitet es mit – und landet es dabei neben der fremden Wand,
+    // endet die Kernwand an der nächsten Kernwand quer dazu (keine Lücke zwischen Kern und Fassade)
+    const par = (w: { a: string; b: string }): boolean => { const ax = wallAxis(g, w as never); return Math.abs((ax.d[0] * d[1] - ax.d[1] * d[0]) / dl) <= 0.05; };
+    const keep = new Set<string>(), slid: string[] = [];
+    for (const nid of nodes) {
+      const h = hostOf(g, nid);
+      if (!h || core.has(h.id)) continue;
+      const own = wallsAt(g, nid).filter((w) => core.has(w.id));
+      if (own.length && own.every(par)) keep.add(nid);
+      else slid.push(nid);
+    }
+    if (!translateNodes(g, new Set([...nodes].filter((n) => !keep.has(n))), d)) return false;
+    for (const nid of slid) {
+      if (!g.nodes.has(nid) || hostOf(g, nid)) continue;
+      const own = wallsAt(g, nid).find((w) => core.has(w.id));
+      if (!own) continue;
+      const far = g.nodes.get(own.a === nid ? own.b : own.a)!.p, at = g.nodes.get(nid)!.p;
+      const dir = [at[0] - far[0], at[1] - far[1]] as Pt, L2 = Math.hypot(dir[0], dir[1]);
+      if (!(L2 > 0)) continue;
+      let best: Pt | null = null, bd = 0.6;
+      for (const c of core) {
+        const cw = g.walls.get(c);
+        if (!cw || cw.id === own.id || cw.a === nid || cw.b === nid) continue;
+        const ca = g.nodes.get(cw.a)!.p, cb = g.nodes.get(cw.b)!.p;
+        const ex = cb[0] - ca[0], ey = cb[1] - ca[1];
+        const den = dir[0] * ey - dir[1] * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const tt = ((ca[0] - far[0]) * ey - (ca[1] - far[1]) * ex) / den;
+        const q: Pt = [far[0] + dir[0] * tt, far[1] + dir[1] * tt];
+        const u = ((q[0] - ca[0]) * ex + (q[1] - ca[1]) * ey) / (ex * ex + ey * ey);
+        const off = Math.hypot(q[0] - at[0], q[1] - at[1]);
+        if (u >= -0.01 && u <= 1.01 && off < bd) { bd = off; best = q; }
+      }
+      if (best) g.nodes.get(nid)!.p = [best[0], best[1]];
+    }
     for (const l of loose) {
       if (!g.nodes.has(l.node)) continue; // verschweißt: liegt wieder auf einem Kernknoten
       if (hostOf(g, l.node) || wallsAt(g, l.node).length > 1) continue;
