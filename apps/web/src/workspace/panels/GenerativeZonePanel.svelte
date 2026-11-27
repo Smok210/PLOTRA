@@ -43,6 +43,8 @@
   import { hasPlanTargets, planTargets, stanceOf, type PlanStance, type PlanTargets } from '../../lib/workspace/bplanScenario';
   import { roman } from '../../lib/workspace/bplanForm';
   import { currentVariantIndex, formatFar, shapeSummary } from '../../lib/workspace/variantHistory';
+  import { resolveTypology, shapeFlags, typologyForFar, typologyReason } from '../../lib/workspace/typologyByDensity';
+  import { bestSunVariant, variantSunShares } from '../../lib/workspace/sunImprove';
 
   let { zone }: { zone: ZoneObject } = $props();
   const ws = getWorkspace();
@@ -117,7 +119,7 @@
     try {
       for (const st of ['conform', 'plus'] as const) {
         scenarioStep = st;
-        const snap = { ...own, ...planTargets(planZone, pickTargets(own), st, planCtx), plannedParking: parkingMode !== 'courtyard', ...officeDepths() };
+        const snap = resolveTypology({ ...own, ...planTargets(planZone, pickTargets(own), st, planCtx), plannedParking: parkingMode !== 'courtyard', ...officeDepths() });
         if (!(await ws.generateOnParcel(z, snap, `bplan:${st}`))) break;
         // die Tiefgarage kommt nach den Gebäuden: abwarten, damit die Kopie sie enthält (höchstens 90 s)
         for (let i = 0; i < 180 && ws.garagePending[zone.id] !== undefined; i++) await new Promise((r) => setTimeout(r, 500));
@@ -173,6 +175,39 @@
     ['oShapedBuildings', 'O-shaped', 'oshape'],
     ['solitaireBuildings', 'Solitaire', 'solitaire']
   ];
+
+  // Typologie nach Dichte (Planimetric „Auto typology FAR“): Automatik wählt die Bauformen aus der Ziel-GFZ; wer eine Bauform
+  // antippt, wechselt auf die eigene Auswahl (ausgehend von der automatisch gewählten)
+  const autoTypology = $derived(!!inputs.autoTypology);
+  const autoFlags = $derived(shapeFlags(typologyForFar(inputs.targetFloorAreaRatio)));
+  const shapeOn = (k: keyof GenerateOnParcelInputs) => (autoTypology ? !!(autoFlags as Record<string, boolean>)[k as string] : !!inputs[k]);
+  function toggleShape(k: string, on: boolean) {
+    if (autoTypology) {
+      Object.assign(inputs, autoFlags);
+      inputs.autoTypology = false;
+    }
+    (inputs as any)[k] = on;
+  }
+  function setAutoTypology(on: boolean) {
+    inputs.autoTypology = on;
+  }
+
+  // Varianten nach Besonnung (Planimetric „Rearrange for sunlight“): Anteil der Wohnungen ≥ 1,5 h je Generierung, auf Wunsch
+  let sunShares = $state.raw<{ key: string; shares: (number | null)[] } | null>(null);
+  let sunRanking = $state(false);
+  const variantsKey = $derived(variants.map((v) => v.nr).join(','));
+  const shares = $derived(sunShares && sunShares.key === variantsKey ? sunShares.shares : null);
+  const bestSun = $derived(shares ? bestSunVariant(variants, shares) : -1);
+  async function rankBySun() {
+    if (sunRanking) return;
+    sunRanking = true;
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      sunShares = { key: variantsKey, shares: variantSunShares(ws.objects, variants, zonePoly, ws.referencePoint) };
+    } finally {
+      sunRanking = false;
+    }
+  }
 
   // BGF = GFZ × Zonenfläche (nur Anzeige; eingegeben wird die GFZ)
   function setFar(v: number) {
@@ -278,7 +313,7 @@
     // Abstandsflächen may reach the street middle: classify the zone edges from the cadastral parcels first
     const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     // the parking mode shown decides (saved inputs from before planned parking have no flag)
-    const snap = { ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths() };
+    const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths() });
     await ws.generateOnParcel(z, snap, presetTag);
   }
 
@@ -338,17 +373,23 @@
   {/if}
   <!-- 1 · Bauformen (Dok. 74 Stufe 3: ohne Zahnrad; Tiefen und Punkthaus in der Gruppe „Gebäude“) -->
   <div class="group">
-    <span class="hk-group-title">{t('Building shapes')}</span>
+    <div class="shape-head">
+      <span class="hk-group-title">{t('Building shapes')}</span>
+      <!-- Typologie nach Dichte: Bauformen aus der Ziel-GFZ; eine eigene Auswahl schaltet die Automatik ab -->
+      <span class="auto-typ" use:tooltip={{ text: t('Typology by density'), description: t('Chooses the building shapes from the target FAR: up to 0.8 point houses and villas, up to 1.6 rows and L-shapes, up to 2.8 perimeter blocks, above that perimeter blocks with high points. Picking a shape yourself switches to manual.') }}>
+        <Toggle checked={autoTypology} label={t('Typology by density')} disabled={locked} onchange={setAutoTypology} />
+      </span>
+    </div>
     <PictoPicker
       label={t('Typologies')}
       columns={3}
-      values={TYPES.filter(([k]) => !!inputs[k]).map(([k]) => k as string)}
+      values={TYPES.filter(([k]) => shapeOn(k)).map(([k]) => k as string)}
       bind:shown={shapeName}
       options={TYPES.map(([k, l, ic]) => ({ value: k as string, icon: ic, label: t(l) }))}
       disabled={locked}
-      ontoggle={(k, on) => ((inputs as any)[k] = on)}
+      ontoggle={toggleShape}
     />
-    <p class="hint">{shapeName ? shapeName : TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
+    <p class="hint">{shapeName ? shapeName : autoTypology ? typologyReason(inputs.targetFloorAreaRatio, t) : TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
   </div>
 
   <!-- 2 · Ziel: GFZ eingeben, BGF als Ergebnis; Geschosse als ein Bereich (GRZ ist Ergebnis) -->
@@ -615,12 +656,15 @@
             <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
             <div class="variants">
               <span class="hk-group-title" use:tooltip={{ text: t('Recent generations'), description: t('The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.') }}>{t('Recent generations')}</span>
+              <!-- Besonnung je Variante: Anteil der Wohnungen ≥ 1,5 h am 21. März; die beste bei gleicher BGF (±5 %) ist markiert -->
+              <button type="button" class="text-link sun-rank" disabled={sunRanking || busy} use:tooltip={{ text: t('Rank by sunlight'), description: t('Share of apartments with at least 1.5 h of sun on 21 March for each generation. The best one with about the same GFA (within 5 %) is marked.') }} onclick={rankBySun}>{sunRanking ? t('Calculating…') : t('Rank by sunlight')}</button>
               <ul>
                 {#each variants as v, i (v.nr)}
                   <li>
                     <button
                       type="button"
                       class:on={i === currentVariant}
+                      class:with-sun={!!shares}
                       aria-pressed={i === currentVariant}
                       disabled={busy}
                       use:tooltip={{ text: t('{n} buildings · BGF {gfa} m²', { n: v.buildings, gfa: v.gfa === undefined ? '–' : formatNumber(v.gfa) }), description: t('Generated at {time} · seed {seed}', { time: variantTime(v.at), seed: v.seed }) }}
@@ -629,6 +673,7 @@
                       <span class="v-nr">{v.nr}</span>
                       <span class="v-shape">{shapeSummary(v.shapes)}</span>
                       <span class="v-far">{t('FAR')} {formatFar(v.far)}</span>
+                      {#if shares}<span class="v-sun" class:best={i === bestSun} title={i === bestSun ? t('Best sunlight at equal GFA') : undefined}>{shares[i] === null ? '–' : `${shares[i]} %`}{#if i === bestSun} ☀{/if}</span>{/if}
                     </button>
                   </li>
                 {/each}
@@ -996,6 +1041,34 @@
     gap: 2px;
   }
   /* Variantenverlauf: kompakte Zeilen wie die Chips (Fliederhauch + violetter Innenring = eingesetzt), ab 5 Zeilen scrollbar */
+  .shape-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .auto-typ {
+    font-size: var(--ui-fs-1);
+  }
+  .variants .sun-rank {
+    display: inline;
+    align-self: flex-start;
+    width: auto;
+    height: auto;
+    padding: 0;
+    font-size: var(--ui-fs-1);
+  }
+  .variants button.with-sun {
+    grid-template-columns: 22px 1fr auto auto;
+  }
+  .v-sun {
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte-2);
+  }
+  .v-sun.best {
+    color: var(--tinte);
+    font-weight: 600;
+  }
   .variants {
     display: flex;
     flex-direction: column;

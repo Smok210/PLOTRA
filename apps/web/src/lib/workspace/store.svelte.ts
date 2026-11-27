@@ -37,6 +37,7 @@ import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
+import { withFloors, type FloorChange } from './sunImprove';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
@@ -971,6 +972,35 @@ export class WorkspaceStore {
     } finally {
       this.computing = null;
     }
+  }
+
+  /**
+   * Geschosszahlen mehrerer Gebäude bzw. Abschnitte ändern (Besonnung verbessern): einfache Gebäude direkt, detaillierte über die
+   * Neuberechnung (Abschnitte, Wohnungen) – zusammen ein Rückgängig-Schritt. false, wenn eine Neuberechnung scheitert (die übrigen
+   * Änderungen bleiben dann stehen und lassen sich ebenfalls in einem Schritt zurücknehmen).
+   */
+  async applyFloorChanges(changes: readonly FloorChange[]): Promise<boolean> {
+    if (this.readOnly || !changes.length) return false;
+    const before = this.objects;
+    const byBuilding = new Map<string, FloorChange[]>();
+    for (const c of changes) byBuilding.set(c.buildingId, [...(byBuilding.get(c.buildingId) ?? []), c]);
+    const simple = new Map<string, number>();
+    const detailed: BuildingObject[] = [];
+    for (const [id, list] of byBuilding) {
+      const b = this.objects.find((o) => o.id === id) as BuildingObject | undefined;
+      if (!b || b.properties?.isLocked) continue;
+      if (b.detailing.type === 'detailed') {
+        const nb = deepClone(b);
+        const blocks = (nb.detailing as { blocks: { numberOfFloors: number }[] }).blocks;
+        for (const c of list) if (c.blockIndex !== null && blocks[c.blockIndex]) blocks[c.blockIndex]!.numberOfFloors = c.floors;
+        detailed.push(nb);
+      } else simple.set(id, Math.min(...list.map((c) => c.floors)));
+    }
+    if (simple.size) this.commit(this.objects.map((o) => (simple.has(o.id) ? withFloors(o as BuildingObject, simple.get(o.id)!) : o)));
+    let ok = true;
+    for (const b of detailed) if (!(await this.regenerateBuilding(b, { changedParameter: 'floors' }))) ok = false;
+    this.squashSince(before, true);
+    return ok;
   }
 
   /**
