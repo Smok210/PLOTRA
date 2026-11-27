@@ -151,12 +151,23 @@ export default function Veroeffentlichen() {
 
 const zeile = { padding: '6px 0', borderTop: `1px solid ${FARBE.linie}`, fontSize: 14, lineHeight: 1.45 } as const;
 
-/** Name des Eintrags, mit Link in Keystatic, wenn es einer ist */
+/** Name des Eintrags, mit Link in Keystatic und in die Vorschau, wenn es einer ist */
 function Eintrag({ m }: { m: Meldung }) {
+  const vorschau = m.datei ? eintragLinks(m.datei)?.vorschau : null;
   return m.link ? (
-    <a href={m.link} style={{ color: FARBE.petrol, fontWeight: 500 }}>
-      {m.name}
-    </a>
+    <>
+      <a href={m.link} style={{ color: FARBE.petrol, fontWeight: 500 }}>
+        {m.name}
+      </a>
+      {vorschau && (
+        <>
+          {' '}
+          <a href={vorschau} target="_blank" rel="noopener" style={{ color: FARBE.grau, fontSize: 13 }}>
+            (Vorschau)
+          </a>
+        </>
+      )}
+    </>
   ) : (
     <b style={{ fontWeight: 500 }}>{m.name}</b>
   );
