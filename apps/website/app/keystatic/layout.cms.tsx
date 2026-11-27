@@ -27,6 +27,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <span>Werkzeuge</span>
           <a href="/keystatic-veroeffentlichen/bilder">Bilder hochladen</a>
           <a href="/keystatic-veroeffentlichen">Prüfen und veröffentlichen</a>
+          <a href="/admin/website">Verwaltung der App</a>
         </nav>
       </body>
     </html>

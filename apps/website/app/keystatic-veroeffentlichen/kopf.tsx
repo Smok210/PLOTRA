@@ -6,6 +6,8 @@ const LINKS = [
   { href: '/keystatic-veroeffentlichen/bilder', label: 'Bilder' },
   { href: '/keystatic-veroeffentlichen', label: 'Prüfen und veröffentlichen' },
 ];
+/** Verwaltung der App (gleiche Adresse auf dem Server; lokal gibt es sie unter dieser Adresse nicht) */
+const VERWALTUNG = '/admin/website';
 
 export function Kopf({ aktiv }: { aktiv: string }) {
   return (
@@ -28,6 +30,9 @@ export function Kopf({ aktiv }: { aktiv: string }) {
           {l.label}
         </a>
       ))}
+      <a href={VERWALTUNG} style={{ marginLeft: 'auto', padding: '5px 10px', fontSize: 14, color: FARBE.grau, textDecoration: 'none' }}>
+        Verwaltung der App
+      </a>
     </nav>
   );
 }
