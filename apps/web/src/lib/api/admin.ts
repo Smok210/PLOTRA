@@ -87,7 +87,7 @@ export interface AdminAuditRow {
 }
 export interface AdminOverview {
   users: { total: number; new7: number; new30: number; active7: number; active30: number; banned: number; byPlan: Record<string, number> };
-  projects: { total: number; new30: number; variants: number };
+  projects: { total: number; new30: number; active7?: number; variants: number };
   renders: { total30: number; costUsd30: number };
   credits: { used30: number; byReason30: { reason: string; used: number }[] };
   signups: { day: string; n: number }[];
@@ -299,9 +299,16 @@ export interface AdminCredits {
 }
 export type CreditParams = { days: number; q?: string; reason?: string; limit?: number; offset?: number };
 
+/** Verwaltung · Schnellsuche (GET /admin/search) */
+export interface AdminSearchResult {
+  users: { id: string; email: string; name: string; plan: string; status: string }[];
+  projects: { id: string; name: string; city: string | null; deleted: string | null; owner: string | null }[];
+}
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
+  search: (q: string) => http.get<AdminSearchResult>('/admin/search', { query: { q } }),
   meta: () => http.get<AdminMeta>('/admin/meta'),
   users: (p: ListParams) => http.get<ListResult<AdminUserRow>>('/admin/users', { query: p }),
   user: async (id: string) => detail(await http.get<RawDetail>(`/admin/users/${id}`)),

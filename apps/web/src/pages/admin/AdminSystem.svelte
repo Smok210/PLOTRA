@@ -203,6 +203,8 @@
     background: var(--white);
     padding: 14px 16px;
     min-width: 0;
+    /* breite Tabellen (Leistungsdaten, Sicherungen) scrollen in der Karte statt die Seite zu verbreitern */
+    overflow-x: auto;
   }
   .wide {
     margin-bottom: 10px;

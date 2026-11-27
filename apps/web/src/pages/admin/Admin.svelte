@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminSearch from './AdminSearch.svelte';
   // Verwaltung (Nutzer 27.11.2026): eigene Seite /admin/:abschnitt, nur für Verwalter (ADMIN_EMAILS). Die Abschnitte stehen in
   // SECTIONS (Schlüssel, Name, Symbol, Komponente, nachgeladen) – ein neuer Abschnitt ist ein Eintrag plus eine Komponente.
   import type { Component } from 'svelte';
@@ -80,6 +81,7 @@
           <strong>Verwaltung</strong>
           <span>{$user?.email}</span>
         </div>
+        <AdminSearch onpick={() => (menuOpen = false)} />
         {#each groups as g (g)}
           <div class="cat">{g}</div>
           {#each SECTIONS.filter((s) => s.group === g) as s (s.key)}
