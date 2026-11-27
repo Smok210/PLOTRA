@@ -600,6 +600,18 @@ CREATE TABLE IF NOT EXISTS contact_requests (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS contact_requests_user ON contact_requests(user_id, created_at);
+
+-- Abgewiesene Buchungen (keine Credits mehr, Antwort 461): Verwaltung · Credits zeigt, wer an die Grenze stößt
+CREATE TABLE IF NOT EXISTS credit_denials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  required INTEGER NOT NULL,
+  available INTEGER NOT NULL,
+  plan TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS credit_denials_created ON credit_denials(created_at);
 `;
 
 export const PERMISSIONS = {

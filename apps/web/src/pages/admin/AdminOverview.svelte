@@ -15,10 +15,12 @@
   let sys = $state<AdminSystem | null>(null);
   let mitteilungen = $state<AdminNotification[]>([]);
   let offeneAnfragen = $state(0);
+  let anGrenze = $state(0);
   $effect(() => {
     adminApi.system().then((r) => (sys = r), () => {});
     adminApi.notifications().then((r) => (mitteilungen = r.notifications), () => {});
     adminApi.requests('new').then((r) => (offeneAnfragen = r.open), () => {});
+    adminApi.credits({ days: 7, limit: 1 }).then((r) => (anGrenze = r.summary.denialUsers), () => {});
   });
   type Hinweis = { art: 'bad' | 'warn' | 'info'; text: string; href: string; link: string };
   const hinweise = $derived.by(() => {
@@ -37,6 +39,8 @@
     }
     if (offeneAnfragen)
       h.push({ art: 'info', text: `${offeneAnfragen === 1 ? 'Eine offene Anfrage' : `${offeneAnfragen} offene Anfragen`} (Demo oder Business-Tarif)`, href: '/admin/requests', link: 'Anfragen' });
+    if (anGrenze)
+      h.push({ art: 'info', text: `${anGrenze === 1 ? 'Ein Nutzer hatte' : `${anGrenze} Nutzer hatten`} in den letzten 7 Tagen keine Credits mehr`, href: '/admin/credits?days=7', link: 'Credits' });
     const aktiv = mitteilungen.filter((m) => m.state === 'active');
     if (aktiv.length) h.push({ art: 'info', text: `${aktiv.length === 1 ? 'Eine Mitteilung ist' : `${aktiv.length} Mitteilungen sind`} für alle Nutzer sichtbar`, href: '/admin/notifications', link: 'Mitteilungen' });
     return h;
