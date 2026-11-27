@@ -4,6 +4,14 @@
 	email {$ACME_EMAIL}
 }
 
+# Redaktionssystem der Website (deploy/cms): immer hinter Passwort (cms.caddy aus caddy-start.sh, ohne Passwort 404)
+(redaktion) {
+	import /etc/caddy/cms.caddy
+	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://{$APP_DOMAIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy 127.0.0.1:3100
+}
+
 (sicherheit) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -21,6 +29,17 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 	import sicherheit
+
+	# Redaktion der Website (Keystatic): genauere Pfade als /api/* – Caddy prüft sie zuerst
+	handle /keystatic* {
+		import redaktion
+	}
+	handle /api/keystatic/* {
+		import redaktion
+	}
+	handle /_next/* {
+		import redaktion
+	}
 
 	# API und Echtzeit (WebSocket) – eigene Anmeldung per JWT, daher ohne Vorschaltschutz
 	handle /api/* {

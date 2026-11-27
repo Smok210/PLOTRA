@@ -1,0 +1,32 @@
+# Redaktionssystem der Website (Keystatic) auf dem Server (Nutzer 27.11.2026).
+# Arbeitskopie: /opt/plotra/website (Zweig website/redesign-lovable aus /opt/plotra/git/plotra.git, nur apps/website).
+# Erreichbar über Caddy unter https://<APP_DOMAIN>/keystatic – immer mit Passwort (Caddyfile, caddy-start.sh).
+#   cd /opt/plotra/src/deploy/cms && docker compose up -d
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  cms:
+    image: node:22-bookworm
+    restart: unless-stopped
+    logging: *logging
+    user: "1000:1000"
+    working_dir: /work
+    environment:
+      HOME: /tmp/home
+      NEXT_TELEMETRY_DISABLED: "1"
+      PLOTRA_CMS: "1"
+      # Adresse, unter der die Redaktion aufgerufen wird (Next.js lässt Entwicklungsressourcen sonst nur für localhost zu)
+      CMS_ORIGINS: ${APP_DOMAIN:-staging.plotra.ai}
+      CMS_BRANCH: website/redesign-lovable
+    volumes:
+      - /opt/plotra/website:/work
+      - /opt/plotra/git:/opt/plotra/git
+      - ./run.sh:/run.sh:ro
+    command: ["sh", "/run.sh"]
+    # nur für Caddy auf dem Server selbst
+    ports:
+      - "127.0.0.1:3100:3100"
