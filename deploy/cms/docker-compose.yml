@@ -10,7 +10,8 @@ x-logging: &logging
 
 services:
   cms:
-    image: node:22-bookworm
+    build: .
+    image: plotra-cms
     restart: unless-stopped
     logging: *logging
     user: "1000:1000"
@@ -29,6 +30,8 @@ services:
       - /opt/plotra/git:/opt/plotra/git
       - ./run.sh:/run.sh:ro
       - ./publish.sh:/publish.sh:ro
+      - ./sftp-zugang.sh:/sftp-zugang.sh:ro
+      - ./webspace-test.sh:/webspace-test.sh:ro
       # Zugang zum Webspace (nicht im Repository): webspace.env, webspace_ed25519, known_hosts
       - /opt/plotra/cms:/cms
     command: ["sh", "/run.sh"]
