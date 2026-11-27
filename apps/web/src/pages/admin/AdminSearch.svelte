@@ -9,6 +9,8 @@
 
   let q = $state('');
   let ergebnis = $state<AdminSearchResult | null>(null);
+  /** Suchtext, zu dem `ergebnis` gehört (Enter nur, wenn er zur Eingabe passt) */
+  let ergebnisFuer = $state('');
   let offen = $state(false);
   let aktiv = $state(0);
   let feld = $state<HTMLInputElement | null>(null);
@@ -24,20 +26,23 @@
   );
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // jede Änderung der Eingabe (und jede Auswahl) macht laufende Anfragen ungültig
   let lauf = 0;
   $effect(() => {
     const text = q.trim();
+    const nr = ++lauf;
     clearTimeout(timer);
     if (text.length < 2) {
       ergebnis = null;
+      offen = false;
       return;
     }
     timer = setTimeout(async () => {
-      const nr = ++lauf;
       try {
         const r = await adminApi.search(text);
         if (nr === lauf) {
           ergebnis = r;
+          ergebnisFuer = text;
           aktiv = 0;
           offen = true;
         }
@@ -50,6 +55,7 @@
 
   function oeffnen(t: Treffer | undefined) {
     if (!t) return;
+    lauf++;
     navigate(t.href);
     q = '';
     ergebnis = null;
@@ -60,13 +66,14 @@
   function taste(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      aktiv = Math.min(treffer.length - 1, aktiv + 1);
+      aktiv = Math.max(0, Math.min(treffer.length - 1, aktiv + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       aktiv = Math.max(0, aktiv - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      oeffnen(treffer[aktiv]);
+      // nur Treffer zur aktuellen Eingabe in der offenen Liste (nicht die einer früheren Teileingabe)
+      if (offen && ergebnisFuer === q.trim()) oeffnen(treffer[aktiv]);
     } else if (e.key === 'Escape') {
       offen = false;
       feld?.blur();
