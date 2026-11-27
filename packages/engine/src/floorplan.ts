@@ -200,8 +200,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   und Treppenraum K3-GT ('stair') an der Galerie, Teilung.hochhausRoute 'C'; 70–80 m mit einem Abschnitt Weg A, 80–88 m zwei.
  * 24 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §21–22): Weg C im Punkthaus-Hochhaus – ein Kern K3-S mit Scherentreppenhaus im Flurring
  *   (Maße hochhausCore('schere')), Teilung.hochhausRoute 'C', Ersatzteilung Weg B (alt).
+ * 25 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §23): Punkthaus mit Weg C – Ersatzteilung mit nur Eckwohnungen in den Bändern (keine einseitige
+ *   Mittelwohnung), vor der Ersatzteilung mit Weg B.
  */
-export const TEILUNG_REVISION = 24;
+export const TEILUNG_REVISION = 25;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -2098,7 +2100,7 @@ const HH_POINT_MIN_UNIT_W_M = 5;
 /** Dok. 81 §22: Weg C im Punkthaus (Scherentreppenhaus K3-S) nur mit einläufigen Läufen bis 18 Stufen (DIN 18065, ohne Zwischenpodest) */
 const HH_POINT_C_MAX_RISERS = 18;
 
-function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
+function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number, maxBand = Infinity): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
   // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
   const base = layoutPoint(s, y0, y1, w + 2 * fl, d + fl);
   if (!base) return null;
@@ -2129,7 +2131,8 @@ function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, f
   };
   // Zahl der Bandwohnungen nach Zielfläche (rund HH_POINT_UNIT_M2 je Wohnung, tiefere Bänder → mehr Wohnungen)
   const bandD = Math.min(u.y0 - y0, y1 - u.y1);
-  let n = Math.max(2, Math.round((L * bandD) / HH_POINT_UNIT_M2));
+  // maxBand (Dok. 81 §23): höchstens so viele Wohnungen je Band – 2 = nur Eckwohnungen mit zwei Fassaden (keine einseitige Mittelwohnung)
+  let n = Math.min(maxBand, Math.max(2, Math.round((L * bandD) / HH_POINT_UNIT_M2)));
   while (n > 2 && !cuts(n)) n--;
   const bs = cuts(n);
   if (!bs) return null;
@@ -2486,6 +2489,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   let unitTypes: UnitType[] = hhPoint ? hhPointTypes(hhPoint) : point ? pointTypes(point) : corner ? corner.types : input.units;
   // Dok. 81 §21: Ersatz zur Teilung mit Weg C – die Teilung mit Weg B (K2-F2 im Ring), falls der Generator Weg C nicht plant
   const hhPointB = hhPointC && s0 ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  // Dok. 81 §23: Ersatz mit Weg C und nur Eckwohnungen in den Bändern – eine Mittelwohnung mit nur einer Fassade nach Norden plant der
+  // Generator nicht (D-04; die Engine kennt die Himmelsrichtung hier nicht), 28 × 24 m und 30 × 24 m (Messung 27.11.2026)
+  const hhPointC2 = hhPointC && s0 && hhPointC.tiles.length > 6 ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur, 2) : null;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
@@ -2662,6 +2668,14 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         tb.access = 'flur';
         tb.corridors = hhPointB.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
         teilung.alt = tb;
+      }
+      const t2 = hhPointC2 ? buildTeilung(hhPointC2, hhPointTypes(hhPointC2), input.typologyId, input.variantId ?? '1') : null;
+      if (t2 && hhPointC2 && t2.fields.length !== teilung.fields.length) {
+        t2.access = 'flur';
+        t2.hochhausRoute = 'C';
+        t2.corridors = hhPointC2.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
+        t2.alt = teilung.alt;
+        teilung.alt = t2;
       }
     }
     teilung.corridors = hhPoint.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));

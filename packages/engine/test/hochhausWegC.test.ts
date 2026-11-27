@@ -129,9 +129,13 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
       expect(t.hochhausRoute).toBe('C');
       expect(t.cores.length).toBe(1);
       expect(t.fields.length).toBeGreaterThanOrEqual(6);
-      expect(t.alt?.hochhausRoute).toBeUndefined();
-      expect(t.alt?.cores.length).toBe(1);
-      expect(t.alt?.fields.length).toBe(8);
+      // Ersatzkette: (Weg C nur mit Eckwohnungen in den Bändern,) zuletzt Weg B mit K2-F2
+      const chain: any[] = [];
+      for (let a = t.alt; a; a = a.alt) chain.push(a);
+      expect(chain.at(-1)?.hochhausRoute).toBeUndefined();
+      expect(chain.at(-1)?.fields.length).toBe(8);
+      for (const a of chain.slice(0, -1)) expect(a.hochhausRoute).toBe('C');
+      if (L === 28) expect(chain[0].fields.length).toBe(8);
     }
     // ohne Schalter und über 30 m: Weg B
     expect(tower(24, 24, 10, false).hochhausRoute).toBeUndefined();

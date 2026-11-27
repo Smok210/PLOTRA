@@ -111,6 +111,25 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       expect(hhd.checks.find((c) => c.id === 'HH-EG-AUSGANG')?.status).toBe('pass');
     }, 900_000);
   }
+  // Dok. 81 §23: Rechteckturm 28 × 24 m – Weg C mit Eckwohnungen (Ersatzteilung ohne einseitige Mittelwohnung nach Norden)
+  it('Dok. 81 §23: gezeichneter Turm 28 × 24 m, 10 Geschosse SN: Weg C mit Scherentreppenhaus über die Ersatzkette', () => {
+    const blocks = hhBuilding(28, 24, 10, false, false, true);
+    const bl = blocks[0]!;
+    let hit: any = null;
+    for (let t = bl.teilung, i = 0; t && i < 4 && !hit; t = t.alt, i++) {
+      const g: any = blockToGenInputs({ centerline: bl.centerline, width: 24, numberOfFloors: 10, firstFloorHeight: 3, floorHeight: 3, teilung: t, partyEnds: { start: false, end: false } } as never, { state: 'SN' as any, effort: 'normal' });
+      resetDeriveMemo();
+      const r = generate({ ...g.parts[0].input, pipeline: 'v2' }, { caches: newCaches() });
+      const v = r.variants.find((x) => x.report.hard.length === 0);
+      if (v) hit = { r, v };
+    }
+    expect(hit).not.toBeNull();
+    expect(hit.r.precheck.hochhaus?.route).toBe('C');
+    expect(hit.v.floor.cores.map((c: any) => c.placement.baustein.kind)).toEqual(['stairHH-CS']);
+    expect(hit.v.floor.units.length).toBe(8);
+    renderHH('PTC-28x24-10G-SN', hit.v);
+  }, 900_000);
+
   it('Dok. 81 §22: 12 Geschosse (über 30 m) bleibt Weg B mit K2-F2', () => {
     const result = generateOnParcel({ generativeZone: zone(25) as never, inputs: inputs(12) as never, plotraObjects: [], seed: 1, globalInputs: { blockPlanConfig: { hochhausWegC: true } } } as never);
     const blocks = blocksOfBuilding(result.plotraObjects.find((o: { type: string }) => o.type === 'building') as never);

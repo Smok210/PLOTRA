@@ -1156,6 +1156,13 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
           || Math.min(q.x1, land.x1) - Math.max(q.x0, land.x0) >= 1000 && (Math.abs(q.y1 - land.y0) <= 150 || Math.abs(q.y0 - land.y1) <= 150);
         // Ring (Dok. 78 G3): zwei Seitenstreifen am Kernflur, ein Streifen an der Gegenseite
         if (strips.length < 2 || strips.filter(touches).length < 2) continue;
+        // Dok. 81 §23: der Kernflur liegt auf der Seite ohne Flurstreifen – liegt er an der Längsseite neben dem Gegenstreifen, bliebe die
+        // andere Kernseite ohne Flur und die Wohnung dort ohne Eingang (28 × 24 m: mittlere Bandwohnung hinter dem Scherentreppenhaus)
+        const lH = land.x1 - land.x0 >= land.y1 - land.y0;
+        const doubled = strips.some((q) => lH
+          ? Math.min(q.x1, land.x1) - Math.max(q.x0, land.x0) >= 1000 && (Math.abs(q.y0 - land.y1) <= 150 || Math.abs(q.y1 - land.y0) <= 150)
+          : Math.min(q.y1, land.y1) - Math.max(q.y0, land.y0) >= 1000 && (Math.abs(q.x0 - land.x1) <= 150 || Math.abs(q.x1 - land.x0) <= 150));
+        if (doubled) continue;
         out.push({
           ...sk,
           key: `${sk.key}|HH-Flur`,
