@@ -237,6 +237,7 @@
               </tbody>
             </table>
           {:else}<p class="muted">Keine Renderings.</p>{/if}
+          {#if detail.renders}<a class="more" href="/admin/renders?days=90&q={encodeURIComponent(detail.email)}">Alle Renderings mit Bildern ansehen</a>{/if}
         </section>
 
         <section>

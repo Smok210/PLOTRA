@@ -8,8 +8,11 @@
   const SEITE = 48;
   const usd = (v: number, digits = 2) => v.toLocaleString('de-DE', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-  let days = $state<7 | 30 | 90>(30);
-  let q = $state('');
+  // Startwerte aus der Adresse (Link aus den Nutzerdetails: ?q=E-Mail&days=90)
+  const start = new URLSearchParams(location.search);
+  const startTage = Number(start.get('days'));
+  let days = $state<7 | 30 | 90>(startTage === 7 || startTage === 90 ? startTage : 30);
+  let q = $state(start.get('q') ?? '');
   let provider = $state('');
   let data = $state<AdminRenders | null>(null);
   let rows = $state<AdminRenderRow[]>([]);
