@@ -34,6 +34,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.export': 'Datenexport (Auskunft)',
   'user.session-revoke': 'Sitzung beendet',
   'share.revoke': 'Freigabe beendet',
+  'project.restore': 'Projekt wiederhergestellt',
   'system.backup': 'Sicherung erstellt',
   'system.mail-test': 'Testmail gesendet',
   'notification.create': 'Mitteilung angelegt',

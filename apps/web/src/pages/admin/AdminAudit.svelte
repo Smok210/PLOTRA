@@ -78,6 +78,7 @@
       { value: '', label: 'Alle Eingriffe' },
       { value: 'user.', label: 'Nutzer' },
       { value: 'share.', label: 'Freigaben' },
+      { value: 'project.', label: 'Projekte' },
       { value: 'notification.', label: 'Mitteilungen' },
       { value: 'request.', label: 'Anfragen' },
       { value: 'flag.', label: 'Funktionsschalter' },

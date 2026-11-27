@@ -488,6 +488,15 @@ export function projectDetail(ctx: Ctx, id: string) {
 }
 
 /** Freigabelink beenden (z. B. versehentlich öffentlich geteilt) */
+/** gelöschtes Projekt wiederherstellen (Löschen setzt nur deleted_at); beim Löschen beendete Freigabelinks bleiben beendet */
+export function restoreProject(ctx: Ctx, admin: UserRow, projectId: string) {
+  const r = ctx.db.prepare('UPDATE projects SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL').run(projectId);
+  if (!r.changes) throw new HttpError(404, 'Project not found or not deleted');
+  audit(ctx, admin.id, 'project.restore', 'project', projectId);
+  ctx.rt.toProject(projectId, 'projectUpdated', { projectId, deleted: false });
+  return projectDetail(ctx, projectId);
+}
+
 export function revokeShare(ctx: Ctx, admin: UserRow, projectId: string, shareId: string) {
   const r = ctx.db.prepare('UPDATE share_links SET revoked_at = ? WHERE id = ? AND project_id = ? AND revoked_at IS NULL').run(nowIso(), shareId, projectId);
   if (!r.changes) throw new HttpError(404, 'Share link not found or already revoked');

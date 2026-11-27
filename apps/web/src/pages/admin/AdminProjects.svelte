@@ -39,6 +39,15 @@
       (e) => notify.error(e instanceof Error ? e.message : String(e))
     );
   });
+  async function wiederherstellen() {
+    if (!detail || !confirm(`„${detail.name}“ wiederherstellen? Es erscheint wieder in der Projektliste des Eigentümers. Beim Löschen beendete Freigabelinks bleiben beendet.`)) return;
+    try {
+      detail = await adminApi.restoreProject(detail.id);
+      notify.success('Projekt wiederhergestellt');
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    }
+  }
   async function beenden(shareId: string) {
     if (!detail || !confirm('Freigabelink beenden? Wer den Link hat, sieht das Projekt danach nicht mehr.')) return;
     try {
@@ -67,7 +76,10 @@
               {#if detail.deleted} · <b>gelöscht {fmtDate(detail.deleted)}</b>{/if}
             </p>
           </div>
-          <Button variant="ghost" size="small" icon="x" onclick={() => navigate(adresse(null))}>Schließen</Button>
+          <span class="kopfknoepfe">
+            {#if detail.deleted}<Button variant="secondary" size="small" icon="undo" onclick={wiederherstellen}>Wiederherstellen</Button>{/if}
+            <Button variant="ghost" size="small" icon="x" onclick={() => navigate(adresse(null))}>Schließen</Button>
+          </span>
         </header>
         <dl>
           <dt>Eigentümer</dt><dd><a href="/admin/users?u={detail.ownerId}">{detail.owner}</a></dd>
@@ -115,6 +127,11 @@
 </div>
 
 <style>
+  .kopfknoepfe {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
   .note {
     margin: 0 0 12px;
     font-size: 13px;
