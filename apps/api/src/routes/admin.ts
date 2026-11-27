@@ -24,6 +24,7 @@ import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import {
   adjustCredits,
+  adminSearch,
   auditCsv,
   isAdmin,
   LICENSE_STATUSES,
@@ -86,6 +87,7 @@ export function adminRouter(ctx: Ctx): Router {
     res.json({ plans: PLANS.map((p) => ({ planType: p.planType, title: p.title, credits: p.credits })), planTypes: PLAN_TYPES, statuses: USER_STATUSES, licenseStatuses: LICENSE_STATUSES }),
   );
 
+  r.get('/admin/search', (req, res) => res.json(adminSearch(ctx, typeof req.query.q === 'string' ? req.query.q : '')));
   r.get('/admin/users', (req, res) => res.json(listUsers(ctx, listQuery(req, ['plan', 'status']))));
   // vor /admin/users/:id: CSV mit denselben Filtern
   r.get('/admin/users.csv', (req, res) => {

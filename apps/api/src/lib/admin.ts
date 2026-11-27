@@ -33,6 +33,9 @@ export function audit(ctx: Ctx, adminId: string, action: string, targetType: str
     .run(objectId(), adminId, action, targetType, targetId, JSON.stringify(detail), nowIso());
 }
 
+/** Suchtext als LIKE-Muster „%text%“; % _ \\ im Text gelten wörtlich (mit ESCAPE '\\') */
+const likeMuster = (text: string) => `%${text.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
 const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
 const n = (ctx: Ctx, sql: string, ...args: unknown[]) => Number((ctx.db.prepare(sql).get(...args) as { n: number | null } | undefined)?.n ?? 0);
 
@@ -120,8 +123,8 @@ export function listUsers(ctx: Ctx, q: ListQuery) {
   const where: string[] = [];
   const args: unknown[] = [];
   if (q.q?.trim()) {
-    where.push("(u.email LIKE ? OR (u.first_name || ' ' || u.last_name) LIKE ? OR u.company LIKE ? OR u.id = ?)");
-    const like = `%${q.q.trim()}%`;
+    where.push("(u.email LIKE ? ESCAPE '\\' OR (u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\\' OR u.company LIKE ? ESCAPE '\\' OR u.id = ?)");
+    const like = likeMuster(q.q);
     args.push(like, like, like, q.q.trim());
   }
   if (q.filters?.plan && (PLAN_TYPES as readonly string[]).includes(q.filters.plan)) {
@@ -318,8 +321,8 @@ export function listProjects(ctx: Ctx, q: ListQuery) {
   const args: unknown[] = [];
   if (q.filters?.deleted !== 'all') where.push(q.filters?.deleted === 'only' ? 'p.deleted_at IS NOT NULL' : 'p.deleted_at IS NULL');
   if (q.q?.trim()) {
-    where.push('(p.name LIKE ? OR p.city LIKE ? OR p.district LIKE ? OR u.email LIKE ? OR p.id = ?)');
-    const like = `%${q.q.trim()}%`;
+    where.push("(p.name LIKE ? ESCAPE '\\' OR p.city LIKE ? ESCAPE '\\' OR p.district LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR p.id = ?)");
+    const like = likeMuster(q.q);
     args.push(like, like, like, like, q.q.trim());
   }
   if (q.filters?.owner) {
@@ -513,4 +516,33 @@ export function sendResetMail(ctx: Ctx, admin: UserRow, id: string) {
   sendMail(ctx, mails.resetPassword(u.email, code));
   audit(ctx, admin.id, 'user.reset-mail', 'user', id);
   return userDetail(ctx, id);
+}
+
+/* ---------------- Schnellsuche ---------------- */
+
+/**
+ * Schnellsuche der Verwaltung: Nutzer (E-Mail, Name, ID) und Projekte (Name, Ort, ID), je höchstens 8.
+ * Genaue ID-Treffer zuerst; Text ab 2 Zeichen, LIKE mit Escape.
+ */
+export function adminSearch(ctx: Ctx, raw: string) {
+  const q = raw.trim().slice(0, 120);
+  if (q.length < 2) return { users: [], projects: [] };
+  const like = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const users = ctx.db
+    .prepare(
+      `SELECT id, email, TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) AS name, plan_type AS plan, status
+       FROM users
+       WHERE id = @q OR LOWER(email) LIKE @like ESCAPE '\\' OR LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE @like ESCAPE '\\'
+       ORDER BY id = @q DESC, email LIMIT 8`,
+    )
+    .all({ q, like }) as { id: string; email: string; name: string; plan: string; status: string }[];
+  const projects = ctx.db
+    .prepare(
+      `SELECT p.id, p.name, p.city, p.deleted_at AS deleted, u.email AS owner
+       FROM projects p LEFT JOIN users u ON u.id = p.creator_id
+       WHERE p.id = @q OR LOWER(p.name) LIKE @like ESCAPE '\\' OR LOWER(COALESCE(p.city, '')) LIKE @like ESCAPE '\\'
+       ORDER BY p.id = @q DESC, p.deleted_at IS NOT NULL, p.updated_at DESC LIMIT 8`,
+    )
+    .all({ q, like }) as { id: string; name: string; city: string | null; deleted: string | null; owner: string | null }[];
+  return { users, projects };
 }

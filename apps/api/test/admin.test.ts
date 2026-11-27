@@ -430,6 +430,20 @@ describe('Verwaltung', () => {
     await request(app).delete(`/api/admin/notifications/${id}`).set(admin).expect(200);
   });
 
+  it('Schnellsuche: Nutzer und Projekte nach Text und ID, LIKE-Zeichen sicher', async () => {
+    const admin = await login(DEMO_EMAIL);
+    await request(app).get('/api/admin/search?q=kunde').set(await login(USER_EMAIL)).expect(403);
+    const a = (await request(app).get('/api/admin/search?q=KUNDE@').set(admin).expect(200)).body;
+    expect(a.users.map((u: { email: string }) => u.email)).toContain(USER_EMAIL);
+    const b = (await request(app).get(`/api/admin/search?q=${userId}`).set(admin).expect(200)).body;
+    expect(b.users[0].id).toBe(userId);
+    const p = ctx.db.prepare('SELECT id, name FROM projects LIMIT 1').get() as { id: string; name: string };
+    const c = (await request(app).get(`/api/admin/search?q=${encodeURIComponent(p.name.slice(0, 4))}`).set(admin).expect(200)).body;
+    expect(c.projects.some((x: { id: string }) => x.id === p.id)).toBe(true);
+    expect((await request(app).get('/api/admin/search?q=%25%25').set(admin).expect(200)).body).toEqual({ users: [], projects: [] });
+    expect((await request(app).get('/api/admin/search?q=k').set(admin).expect(200)).body).toEqual({ users: [], projects: [] });
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);
