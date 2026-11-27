@@ -49,7 +49,11 @@ bzw. `CMS_AUTH_USER`/`CMS_AUTH_HASH` in `deploy/.env`). Aufbau in der App unter 
   ist der Knopf gesperrt, weil der Lauf sonst abbricht.
 - **Bilder:** https://staging.plotra.ai/keystatic-veroeffentlichen/bilder – hochladen nach `public/img/blog/` (Namen werden
   vereinheitlicht, SVG ohne Skripte, höchstens 5 MB), Pfad kopieren, zeigt wo ein Bild verwendet wird; nur unbenutzte lassen
-  sich löschen. Beide Werkzeuge sind unten in Keystatics Seitenleiste verlinkt.
+  sich löschen; Rasterbilder breiter als 2400 px werden beim Hochladen verkleinert. Beide Werkzeuge sind unten in Keystatics
+  Seitenleiste verlinkt.
+- **Vorschau:** Knopf „Preview“ im Editor bzw. `/keystatic-vorschau/<de|en>/<blog|glossar>/<slug>` – Artikel und Begriffe mit
+  Kopf, Fuß und Stil der Website, auch Entwürfe und noch nicht veröffentlichte Änderungen. Links auf andere Artikel bleiben in
+  der Vorschau, alle übrigen öffnen live. Caddy reicht dafür `/img/*` und `/brand/*` an die Redaktion durch (hinter Passwort).
 - Von Hand weiter möglich: holen, `npm run check`, `scripts/deploy-website.sh`.
 
 ## Aufbau
