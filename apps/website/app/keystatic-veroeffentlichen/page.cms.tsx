@@ -17,6 +17,13 @@ type Stand = {
   veroeffentlichungen: { name: string; zeit: string; stand: string }[];
   geaendert: { pfad: string; art: string; name: string }[];
 };
+/** inhalt/blog/de/slug.mdx (auch mit apps/website/ davor) → Links in Keystatic und in die Vorschau */
+function eintragLinks(pfad: string) {
+  const m = /(?:^|\/)inhalt\/(blog|glossar)\/(de|en)\/([^/]+)\.mdx$/.exec(pfad);
+  if (!m) return null;
+  return { bearbeiten: `/keystatic/collection/${m[1]}${m[2] === 'de' ? 'De' : 'En'}/item/${m[3]}`, vorschau: `/keystatic-vorschau/${m[2]}/${m[1]}/${m[3]}` };
+}
+
 type Meldung = { datei: string | null; text: string; name: string; link: string | null };
 type Verweis = Meldung & { nr: number | string; key: string; art?: string };
 type Pruefung = { zeit: string; anzahl: { artikel: number; begriffe: number }; fehler: Meldung[]; warnungen: Meldung[]; todos: Verweis[]; fehlendeLinks: Verweis[] };
@@ -102,6 +109,18 @@ export default function Veroeffentlichen() {
               {s.geaendert.map((g) => (
                 <li key={g.pfad}>
                   {g.name} <span style={{ color: '#5f6669' }}>· {g.art}</span>
+                  {eintragLinks(g.pfad) && g.art !== 'gelöscht' && (
+                    <>
+                      {' · '}
+                      <a href={eintragLinks(g.pfad)!.bearbeiten} style={{ color: FARBE.petrol }}>
+                        bearbeiten
+                      </a>
+                      {' · '}
+                      <a href={eintragLinks(g.pfad)!.vorschau} target="_blank" rel="noopener" style={{ color: FARBE.petrol }}>
+                        Vorschau
+                      </a>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

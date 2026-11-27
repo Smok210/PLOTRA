@@ -146,22 +146,23 @@ const blog = (lang: Sprache) =>
   collection({
     label: `Blog · ${SPRACHEN[lang]}`,
     path: `inhalt/blog/${lang}/*`,
+    // Vorschau-Knopf im Editor: Seite so, wie sie veröffentlicht aussieht (app/keystatic-vorschau, auch Entwürfe)
+    previewUrl: `/keystatic-vorschau/${lang}/blog/{slug}`,
     slugField: 'title',
     format: { contentField: 'content' },
     entryLayout: 'content',
     columns: ['title', 'publishedAt'],
-    // veröffentlichter Stand auf plotra.ai (neue Artikel erst nach dem Veröffentlichen)
-    previewUrl: `https://plotra.ai/${lang}/blog/{slug}/`,
     schema: BLOG_FELDER(lang),
   });
 const glossar = (lang: Sprache) =>
   collection({
     label: `Glossar · ${SPRACHEN[lang]}`,
     path: `inhalt/glossar/${lang}/*`,
+    // Vorschau-Knopf im Editor: Seite so, wie sie veröffentlicht aussieht (app/keystatic-vorschau, auch Entwürfe)
+    previewUrl: `/keystatic-vorschau/${lang}/glossar/{slug}`,
     slugField: 'title',
     format: { contentField: 'content' },
     entryLayout: 'content',
-    previewUrl: lang === 'de' ? 'https://plotra.ai/de/glossar/{slug}/' : 'https://plotra.ai/en/glossary/{slug}/',
     schema: GLOSSAR_FELDER(),
   });
 
