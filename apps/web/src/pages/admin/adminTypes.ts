@@ -89,7 +89,9 @@ export function fmtDuration(sec: number): string {
 }
 /** Datei im Browser speichern */
 export function saveFile(name: string, text: string, type = 'text/csv;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  // Excel erkennt UTF-8 (Umlaute) nur mit BOM; fetch().text() entfernt das BOM der Serverantwort → hier wieder voranstellen
+  const inhalt = type.startsWith('text/csv') && !text.startsWith('\uFEFF') ? `\uFEFF${text}` : text;
+  const url = URL.createObjectURL(new Blob([inhalt], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

@@ -169,18 +169,17 @@ describe('auth', () => {
     const r1 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
     const c1 = cookieOf(r1);
     expect(c1).not.toBe(c0);
-    // zweiter Tab mit dem eben ersetzten Token: Zugriffs-Token, kein neues Cookie, kein Löschen
+    // Antwort samt Cookie verloren (Neuladen) oder zweiter Tab: der eben ersetzte Token gilt noch und bekommt ein neues Cookie
     const tab2 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
     expect(tab2.body.accessToken).toMatch(/^ey/);
-    expect(tab2.headers['set-cookie']).toBeUndefined();
-    // der neue Token gilt weiter
-    const r2 = await request(app).post('/api/auth/refresh').set('Cookie', c1).expect(200);
-    // jetzt ist c0 zwei Austausche alt → abgewiesen
-    await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(401);
-    // nach Ablauf des Fensters gilt auch der vorherige nicht mehr
+    const c1b = cookieOf(tab2);
+    expect(c1b).not.toBe(c0);
+    // mit dem neuen Cookie geht es auch nach dem Fenster weiter
     const sid = c1.split('=')[1].split('.')[0];
     ctx.db.prepare('UPDATE sessions SET rotated_at = ? WHERE id = ?').run(Date.now() - 31_000, sid);
-    await request(app).post('/api/auth/refresh').set('Cookie', c1).expect(401);
+    const r2 = await request(app).post('/api/auth/refresh').set('Cookie', c1b).expect(200);
+    // das Fenster hat sich durch die Kulanz nicht verlängert: c0 ist jetzt zwei Austausche alt, c1 ersetzt
+    await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(401);
     // abgemeldete Sitzung: auch der aktuelle Token nicht
     const c2 = cookieOf(r2);
     await request(app).delete('/api/auth/logout').set('Cookie', c2).expect(200);

@@ -372,8 +372,8 @@ export function listAudit(ctx: Ctx, limit = 100, offset = 0, filter: { action?: 
   const where: string[] = [];
   const args: unknown[] = [];
   if (filter.action) {
-    where.push('a.action LIKE ?');
-    args.push(`${filter.action}%`);
+    where.push("a.action LIKE ? ESCAPE '\\'");
+    args.push(`${filter.action.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
   }
   if (filter.target) {
     where.push('a.target_id = ?');
@@ -387,7 +387,7 @@ export function listAudit(ctx: Ctx, limit = 100, offset = 0, filter: { action?: 
        FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
        ORDER BY a.created_at DESC LIMIT ? OFFSET ?`,
     )
-    .all(...args, Math.min(500, limit), offset) as { detail: string }[];
+    .all(...args, Math.min(500, Math.max(1, Math.floor(limit) || 100)), Math.max(0, Math.floor(offset) || 0)) as { detail: string }[];
   return rows.map((r) => ({ ...r, detail: JSON.parse(r.detail || '{}') }));
 }
 

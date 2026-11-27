@@ -238,7 +238,13 @@ describe('Verwaltung', () => {
     outer.get('/api/kaputt/:id', () => {
       throw new Error('Testfehler');
     });
-    const { errorHandler } = await import('../src/lib/errors.js');
+    const { errorHandler, HttpError } = await import('../src/lib/errors.js');
+    outer.get('/api/beschaedigt', () => {
+      throw new HttpError(500, 'stored floor plan is damaged');
+    });
+    outer.get('/api/fehlt', () => {
+      throw new HttpError(404, 'Not found');
+    });
     outer.use(errorHandler);
     const gesendet: { to: string; subject: string }[] = [];
     const vorher = ctx.mailer;
@@ -248,19 +254,23 @@ describe('Verwaltung', () => {
     ctx.mailer = vorher;
     // nur der erste der Gruppe wird gemeldet, an jeden Verwalter
     expect(gesendet.map((m) => m.to)).toEqual([DEMO_EMAIL]);
+    // bewusst geworfene 500 wird abgelegt, 404 nicht
+    await request(outer).get('/api/beschaedigt').expect(500);
+    await request(outer).get('/api/fehlt').expect(404);
     expect(gesendet[0].subject).toContain('Testfehler');
 
     await request(app).get('/api/admin/errors').set(await login(USER_EMAIL)).expect(403);
     const admin = await login(DEMO_EMAIL);
     const b = (await request(app).get('/api/admin/errors').set(admin).expect(200)).body;
-    expect(b.total).toBe(2);
-    expect(b.count24).toBe(2);
-    expect(b.groups).toHaveLength(1);
+    expect(b.total).toBe(3);
+    expect(b.count24).toBe(3);
+    expect(b.groups).toHaveLength(2);
+    expect(b.groups.some((g: { message: string }) => g.message === 'stored floor plan is damaged')).toBe(true);
     expect(b.groups[0]).toMatchObject({ message: 'Testfehler', method: 'GET', path: '/api/kaputt/:id', n: 2 });
     expect(JSON.stringify(b.rows)).not.toContain('geheim');
-    expect(b.rows[0].stack).toContain('Testfehler');
+    expect(b.rows.find((r: { message: string }) => r.message === 'Testfehler').stack).toContain('Testfehler');
 
-    expect((await request(app).delete('/api/admin/errors').set(admin).expect(200)).body.deleted).toBe(2);
+    expect((await request(app).delete('/api/admin/errors').set(admin).expect(200)).body.deleted).toBe(3);
     expect((await request(app).get('/api/admin/errors').set(admin).expect(200)).body.total).toBe(0);
     const log = (await request(app).get('/api/admin/audit').set(admin).expect(200)).body.rows;
     expect(log.some((r: { action: string }) => r.action === 'errors.clear')).toBe(true);
@@ -306,6 +316,13 @@ describe('Verwaltung', () => {
     expect(detail?.n).toBeGreaterThanOrEqual(2);
     expect(detail.p95).toBeGreaterThanOrEqual(detail.p50);
     expect(JSON.stringify(m.rows)).not.toContain(userId);
+    // unbekannte Pfade gesammelt, nicht je Pfad
+    await request(app).get('/api/gibt/es/nicht/1').set(admin);
+    await request(app).get('/api/gibt/es/nicht/2').set(admin);
+    const m2 = (await request(app).get('/api/admin/metrics').set(admin).expect(200)).body;
+    expect(m2.rows.filter((r: { key: string }) => r.key.includes('gibt'))).toHaveLength(0);
+    expect(m2.rows.find((r: { key: string }) => r.key === 'GET /api/(unbekannt)')?.n).toBeGreaterThanOrEqual(2);
+    expect(m2.perMinute.reduce((a: number, b: number) => a + b, 0)).toBe(m2.total);
   });
 
   it('Credits: Verbrauch, Gutschriften, Abweisungen bei leerem Konto', async () => {
@@ -313,7 +330,9 @@ describe('Verwaltung', () => {
     ctx.db.prepare('UPDATE users SET credits_free = 50, credits_license = 50 WHERE id = ?').run(userId);
     chargeCredits(ctx, userId, 3, 'render', 'x1');
     const c = getCredits(ctx, userId);
-    expect(() => chargeCredits(ctx, userId, c.free + c.license + 1000, 'floor-plans', 'x2')).toThrow();
+    // in einer äußeren Transaktion (wie beim Speichern einer Variante): Abweisung bleibt trotz Rollback erhalten
+    expect(() => ctx.db.transaction(() => chargeCredits(ctx, userId, c.free + c.license + 1000, 'floor-plans', 'x2'))()).toThrow();
+    await new Promise((r) => setImmediate(r));
     const admin = await login(DEMO_EMAIL);
     await request(app).get('/api/admin/credits').set(await login(USER_EMAIL)).expect(403);
     const b = (await request(app).get('/api/admin/credits').set(admin).expect(200)).body;
