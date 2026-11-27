@@ -160,10 +160,11 @@
 <style>
   .lm-legend {
     position: absolute;
-    left: 12px;
-    /* unten links lässt das Blatt Platz für den Assistenten-Knopf (LocationSheet: --loc-safe-bottom-left) */
-    bottom: var(--loc-safe-bottom-left, 12px);
-    max-width: min(380px, calc(100% - 24px));
+    /* Unterkante auf Höhe der OSM-Quellenangabe (Nutzer 27.11.2026), rechts neben dem Assistenten-Knopf unten links
+       (LocationSheet: --loc-legend-left) – so verdeckt die Legende weniger von der Karte */
+    left: var(--loc-legend-left, 12px);
+    bottom: 10px;
+    max-width: min(380px, calc(100% - var(--loc-legend-left, 12px) - 12px));
     padding: 6px 10px 8px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
