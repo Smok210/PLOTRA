@@ -8,6 +8,10 @@
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
+  import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
+  import { floorPlansAllowed } from '../../lib/stores/session';
+  import { openUpgrade } from '../../lib/stores/ui';
+  import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
   import PlanEditorCard from './PlanEditorCard.svelte';
   import { hasEdits } from '../../lib/workspace/effectivePlans.svelte';
   import EnvironmentCard from './EnvironmentCard.svelte';
@@ -62,6 +66,20 @@
   const floors = $derived(aboveFloors.length ? [...Array.from({ length: basements }, (_, i) => -(basements - i)), ...aboveFloors] : aboveFloors);
   const basement = $derived(plan.floor < 0 && floors.includes(plan.floor));
   /** je Haus: Wohnungen und Fläche des gewählten Geschosses (Übersicht) */
+  // ---- alle Häuser auf einmal berechnen (nacheinander, wie je Haus in DetailedPlansCard) ----
+  const allCurrent = $derived(buildings.length > 0 && buildings.every((b) => detailedPlans.isCurrent(b)));
+  const anyRunning = $derived(buildings.some((b) => detailedPlans.running(b.id)));
+  async function calcAll() {
+    if (!$floorPlansAllowed) return openUpgrade('floor_plans');
+    const todo = allCurrent ? buildings : buildings.filter((b) => !detailedPlans.isCurrent(b));
+    for (const b of todo) {
+      await detailedPlans.start(ws.projectId, b, 'normal', scenarioPrismsBody(ws.objects, b.id), {
+        adopt: (nb) => ws.update(b.id, () => nb),
+        current: () => ws.objects.find((o) => o.id === b.id) as BuildingObject | undefined,
+        userProjectDefaults: ws.globalInputs
+      });
+    }
+  }
   const houseRows = $derived(
     overview
       ? buildings.map((b) => {
@@ -188,7 +206,11 @@
         </li>
       {/each}
     </ul>
-    <p class="hint">{t('Click a house – in the plan or here – to see its unit division and calculate floor plans.')}</p>
+    <!-- Nutzer 27.11.2026: Grundrisse auch für alle Häuser auf einmal berechnen -->
+    <Button variant={allCurrent ? 'secondary' : 'primary'} icon={$floorPlansAllowed ? 'refresh' : 'lock'} stretch disabled={ws.readOnly || anyRunning || !buildings.length} onclick={calcAll}>
+      {allCurrent ? t('Calculate all again') : t('Calculate floor plans of all houses')}
+    </Button>
+    <p class="cost">{$floorPlansAllowed ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   </div>
   {:else if basement}
   <BasementCard {building} level={-plan.floor} />
@@ -543,9 +565,13 @@
   .lib {
     margin-bottom: 8px;
   }
-  .hint {
+  .hint,
+  .cost {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: 1.45;
+  }
+  .cost {
+    margin: 6px 0 0;
   }
 </style>

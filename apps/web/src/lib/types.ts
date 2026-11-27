@@ -36,7 +36,10 @@ export type Roof =
   | { type: 'flat' }
   | { type: 'gable'; angle: number; rotated: boolean }
   | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
-  | { type: 'monopitch'; angle: number; flipped: boolean };
+  | { type: 'monopitch'; angle: number; flipped: boolean }
+  /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
+   *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
+  | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean };
 
 export interface Block {
   centerline: Point2[];
@@ -429,6 +432,10 @@ export interface GenerateOnParcelInputs {
   stayBelowHighRise?: boolean;
   /** Laubengang (Galerie an der Kernseite) für gerade Abschnitte mit 9,5–12 m Tiefe; ohne Angabe nur automatisch unter 11 m */
   laubengang?: boolean;
+  /** Mittelflur (Nutzer 27.11.2026): gerade Riegel mit Mittelgang (engine types.ts GenerateOnParcelInputs.mittelgang) */
+  mittelgang?: boolean;
+  /** Stellplätze mit eigenem Schlüssel statt nach Ortsrecht (vom Nutzer gewählt; sonst stellt ParkingDemandCard die örtlichste Regel ein) */
+  parkingOwnRatio?: boolean;
   /** parking planned from the demand; max. basement levels; layout of generated parking */
   plannedParking?: boolean;
   maxUndergroundLevels?: number;

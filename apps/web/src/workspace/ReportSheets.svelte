@@ -131,7 +131,7 @@
   // Lageplan in weißen Linien auf Petrol, links Kicker, Titel, Untertitel, Ort und Datum, oben das Logo des Auftraggebers,
   // unten das des Verfassers. Alle Texte direkt auf dem Blatt bearbeitbar; Änderungen und Logos je Projekt auf diesem Gerät.
   type CoverField = 'kicker' | 'title' | 'subtitle' | 'place' | 'date' | 'client' | 'author';
-  type CoverData = Partial<Record<CoverField, string>> & { clientLogo?: string; authorLogo?: string };
+  type CoverData = Partial<Record<CoverField, string>> & { clientLogo?: string; authorLogo?: string; /** Hintergrundfarbe (Nutzer 27.11.2026) */ bg?: string };
   const coverKey = (id: string) => `reportCover:${id}`;
   let cover = $state<CoverData>({});
   $effect(() => {
@@ -213,12 +213,21 @@
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
   /** generierter Grundriss (Möbel, Wände, Räume) des Gebäudes, mit gespeicherten Bearbeitungen – sonst die Wohnungsteilung */
   const fpDetailed = $derived(fpBuilding && fp?.units.length ? effectivePlans(fpBuilding).map((x) => ({ blockIndex: x.blockIndex, variant: x.variant })) : []);
+  /** Hintergrund des Deckblatts (wählbar) und Schriftfarbe dazu: auf hellem Grund dunkel */
+  const coverBg = $derived(cover.bg ?? PAL.petrol100);
+  const coverLight = $derived.by(() => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(coverBg);
+    if (!m) return false;
+    const n = parseInt(m[1]!, 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
+  });
+  const coverInk = $derived(coverLight ? PAL.graphite100 : PAL.white);
   const coverSvg = $derived(
     coverPlanSVG(model, {
       w: 1400,
       h: 990,
-      ground: PAL.petrol100,
-      ink: PAL.white,
+      ground: coverBg,
+      ink: coverInk,
       base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
       referencePoint: ws.referencePoint,
       context: contextBuildings
@@ -990,11 +999,13 @@
         {#each pages as pg (pg.key)}
           <div class="page-slot">
             {#if pg.key === 'cover'}
-              <article class="page cover" data-theme="light" aria-label={pg.title}>
+              <article class="page cover" class:light={coverLight} data-theme="light" aria-label={pg.title} style="--cv-bg: {coverBg}; --cv-ink: {coverInk}">
+                <!-- Nutzer 27.11.2026: Lageplan im Hintergrund schwächer, damit Titel und Texte lesbar bleiben -->
                 <svg class="cv-plan" viewBox="0 0 {PAGE_W} 990" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                  <rect width={PAGE_W} height="990" fill={PAL.petrol100} />
-                  {@html coverSvg}
+                  <rect width={PAGE_W} height="990" fill={coverBg} />
+                  <g opacity="0.35">{@html coverSvg}</g>
                 </svg>
+                <label class="cv-btn cv-color no-print" title={t('Background colour')}><span>{t('Background colour')}</span><input type="color" value={coverBg} onchange={(e) => setCover({ bg: (e.currentTarget as HTMLInputElement).value })} /></label>
                 {#snippet logo(which: 'clientLogo' | 'authorLogo', field: 'client' | 'author', ph: string)}
                   <div class="cv-logo cv-{field}">
                     {#if cover[which]}
@@ -1671,7 +1682,7 @@
                         <h3>{t('Sources')}</h3>
                         <ul class="env-list src">
                           {#each envData.sources as s (s.id)}
-                            <li class:bad={!s.ok}><strong>{s.name_de}</strong>{s.attribution ? ` · ${s.attribution}` : ''}{!s.ok ? ` – ${t('not available')}${s.reason_de ? `: ${s.reason_de}` : ''}` : ''}</li>
+                            <li class:bad={!s.ok}>{s.attribution || s.name_de}{!s.ok ? ` – ${t('not available')}` : ''}</li>
                           {/each}
                           {#if !envData.sources.length}<li class="st unchecked">{t('No map service answered for this site.')}</li>{/if}
                         </ul>
@@ -1867,8 +1878,14 @@
   .page.cover {
     position: relative;
     padding: 0;
-    color: var(--white);
-    background: var(--petrol-100);
+    color: var(--cv-ink, var(--white));
+    background: var(--cv-bg, var(--petrol-100));
+  }
+  .cv-btn.cv-color {
+    position: absolute;
+    top: 52px;
+    right: 48px;
+    z-index: 2;
   }
   .cv-plan {
     position: absolute;
@@ -1876,14 +1893,17 @@
     width: 100%;
     height: 100%;
   }
+  /* Farbfläche in Hintergrundfarbe hinter den Texten (Nutzer 27.11.2026): der Lageplan läuft nicht durch die Schrift */
   .cv-text {
     position: absolute;
-    left: 72px;
-    top: 330px;
-    max-width: 680px;
+    left: 44px;
+    top: 302px;
+    max-width: 736px;
     display: flex;
     flex-direction: column;
     gap: 14px;
+    padding: 28px;
+    background: var(--cv-bg, var(--petrol-100));
   }
   .cv-edit {
     outline: none;
@@ -3189,22 +3209,30 @@
     padding-left: 22px;
     columns: 2;
     column-gap: 48px;
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: 9.5px;
+    line-height: 1.35;
     color: var(--tinte-2);
   }
   .sa-src li {
     break-inside: avoid;
-    margin-bottom: 8px;
+    margin-bottom: 4px;
   }
   .sa-src strong {
-    display: block;
+    display: inline;
     color: var(--tinte);
     font-weight: 500;
   }
   .sa-src span {
-    display: block;
+    display: inline;
     word-break: break-word;
+  }
+  .sa-src span::before {
+    content: ' · ';
+  }
+  .env-list.src {
+    font-size: 9.5px;
+    line-height: 1.35;
+    gap: 2px;
   }
 
   /* Blatt Umwelt */

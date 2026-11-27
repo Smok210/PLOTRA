@@ -50,6 +50,7 @@ export { mixCompliance, optimizeUnitMix } from './mix.js';
 export { buildingLineOffset, streetFronts } from './generate.js';
 export type { OptimizeUnitMixRequest, OptimizeUnitMixResult } from './mix.js';
 export { insetPolygonVar } from './abstand.js';
+export { ROOF_TYPES, ROOF_DEFAULT_ANGLE, roofProfile, roofChain, roofEndInsets, roofBays, profileHeightAt, profileRise, type RoofType } from './roofProfile.js';
 
 export { parkingLayout, availableTypologies, minAisleWidth, spotsFromArea, PARKING_DEFAULTS, PARKING_ANGLES, PARKING_TYPOLOGIES } from './parking.js';
 export type { ParkingLayout, ParkingProps, ParkingTypology } from './parking.js';

@@ -463,9 +463,6 @@
         {#if ws.step !== 'location'}
           <!-- Kopfzeile der Szene wie im Lovable-Mockup: Assistent, eingeklapptes Panel, Pfad „Variante / Schritt“ -->
           <div class="scene-top">
-            {#if !phone}
-              <button class="scene-btn" class:on={$chatLayout.open} aria-pressed={$chatLayout.open} aria-label={t('AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'bottom' }} onclick={toggleAgent}><Icon name="chat" size={16} /></button>
-            {/if}
             {#if !ws.panelOpen}
               <button class="scene-btn wide" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'bottom' }} onclick={() => ws.setPanelOpen(true)}>
                 <Icon name="panel" size={16} /><span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
@@ -525,10 +522,12 @@
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
           />
         {/if}
-        <!-- Assistent: am Desktop über den Knopf links in der Kopfleiste; nur auf dem Telefon als schwebender Knopf -->
-        {#if phone && !floatingOpen}
-          <button class="agent-fab hk-float" class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
-            <Icon name="chat" size={20} />
+        <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion, soll sich abheben): eigener Akzent-Knopf unten mittig in der Szene, in allen
+             Schritten; verschwindet, solange der Assistent offen ist -->
+        {#if !floatingOpen && !docked && !ws.readOnly}
+          <button class="agent-fab" class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
+            <span class="agent-spark"><Icon name="chat" size={18} /></span>
+            {#if !phone}<span>{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
         {#if ws.computing === 'generate'}
@@ -672,7 +671,6 @@
     transition: background-color 160ms var(--kurve);
   }
   .scene-btn:hover { background: var(--frost); }
-  .scene-btn.on { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
   .scene-btn.wide { padding: 0 10px 0 8px; }
   .pfad { white-space: nowrap; }
   .panel-reopen {
@@ -702,27 +700,68 @@
   .panel-reopen :global(svg) {
     color: var(--tinte-2);
   }
+  /* Akzent-Knopf: als einziger Knopf dunkel mit Verlauf und Leuchtrand, mittig unten – die übrigen Werkzeuge sitzen an den Rändern */
   .agent-fab {
     position: absolute;
-    left: calc(var(--ws-left) + var(--ws-gap));
-    bottom: var(--ws-gap);
+    left: calc(50% + var(--ws-left, 0px) / 2 - var(--ws-right, 0px) / 2);
+    bottom: 16px;
+    transform: translateX(-50%);
     z-index: 30;
-    width: 48px;
-    height: 48px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px 0 6px;
+    border-radius: var(--r-pill);
+    border: 0;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    background: linear-gradient(120deg, #22292b 0%, #2f5f63 55%, #3e7c80 100%);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.12) inset,
+      0 6px 20px rgb(34 41 43 / 0.28),
+      0 0 0 3px rgb(255 122 69 / 0.0);
+    cursor: pointer;
+    transition:
+      box-shadow 180ms var(--kurve),
+      transform 180ms var(--kurve);
+  }
+  .agent-fab:hover {
+    transform: translateX(-50%) translateY(-1px);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.18) inset,
+      0 10px 26px rgb(34 41 43 / 0.34),
+      0 0 0 3px rgb(255 122 69 / 0.35);
+  }
+  .agent-fab:focus-visible {
+    outline: 2px solid #ff7a45;
+    outline-offset: 2px;
+  }
+  .agent-spark {
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
-    border-radius: var(--r-pill);
-    color: var(--tinte-2);
-    transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+    border-radius: 50%;
+    background: #ff7a45;
+    color: #fff;
   }
-  /* gleiche Höhe wie die Leisten unten (48 px), Schwebepanel. Das Symbol ist neutral:
-     Violett ist ein Zustand, und der Knopf ist nur zu sehen, solange der Assistent geschlossen ist. */
-  .agent-fab:hover {
-    color: var(--tinte);
-    background: var(--hover);
+  .agent-fab kbd {
+    font: 10px var(--font-family-mono);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.14);
+    color: rgb(255 255 255 / 0.8);
   }
+  .agent-fab.phone {
+    padding: 0 6px;
+    left: auto;
+    right: 16px;
+    transform: none;
+  }
+  .agent-fab.phone:hover { transform: translateY(-1px); }
 
   /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
   .status-line {

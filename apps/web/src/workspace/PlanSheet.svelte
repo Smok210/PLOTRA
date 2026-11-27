@@ -62,6 +62,9 @@
   // E3: Zeichenwerkzeuge, Knotengriffe, Wände drehen (Dok. 57)
   import PlanToolBar from './PlanToolBar.svelte';
   import PlanDrawLayer from './PlanDrawLayer.svelte';
+  import PlanRoomHandles from './PlanRoomHandles.svelte';
+  import { roomMoveOps, wallPushPlan } from '@plotra/planedit/planRoomPush';
+  import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
   import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
@@ -228,6 +231,9 @@
     }
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
+    // Treppenhaus: nur die Griffe (Raum verschieben = Kern verschieben), kein Name, keine Raumaktionen
+    const mr = part?.rooms.find((r) => r.id === s.id);
+    if (part && mr && !mr.unitId) return { kind: 'room' as const, common: true, blockIndex, part, units: it.variant.units, id: s.id, room: { label: t('Stairwell'), type: mr.type, areaM2: mr.areaM2, polygon: [] as PtM[] }, windowSpot: null, removal: null, into: null, intoOptions: [] as { into: string; label: string; ops: PlanOp[] }[], moves: { source: s.id, candidates: [], reason: 'nounit' } as unknown as RoomMoveCandidates };
     const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
     // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
@@ -240,7 +246,7 @@
     // Raum tauschen bzw. versetzen (planRoomDrag.ts): Ziele in derselben Wohnung
     const base = baseOf(blockIndex);
     const moves = part && hit && base ? roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, it.variant.units, s.id) : null;
-    return part && hit && moves ? { kind: 'room' as const, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, intoOptions, moves } : null;
+    return part && hit && moves ? { kind: 'room' as const, common: false, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, intoOptions, moves } : null;
   });
   /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
   const dims = $derived.by(() => {
@@ -470,6 +476,47 @@
     const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
     return { ends, trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
+  // ---- Raum bearbeiten (Nutzer 27.11.2026): Ecken verzerren, Wandmitten verschieben parallel, Mitte verschiebt den Raum ----
+  const roomHandles = $derived.by(() => {
+    if (!editing || sel?.kind !== 'room' || rotMode.active || draw.active || tool || dragging) return null;
+    if (!graphOk(sel.blockIndex, sel.part)) return null;
+    const part = sel.part;
+    const r = part.rooms.find((x) => x.id === sel.id);
+    if (!r) return null;
+    const f = faceAtRoom(graphAndFacesRoom(part.walls as never).faces, r.at as never);
+    if (!f || f.axis.length < 3) return null;
+    const B = (p: readonly number[]) => fpModelToBuilding(part.frame, [p[0]!, p[1]!]);
+    const near = (a: readonly number[], b: readonly number[], tol = 0.03) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!) <= tol;
+    const corners = f.axis.map((p) => {
+      let best: { wallId: string; end: WallEnd } | null = null;
+      for (const w of part.walls) {
+        if (!(near(w.a, p) || near(w.b, p))) continue;
+        const ends = wallEnds(part, w.id);
+        const end = ends?.find((x) => near(x.p, p));
+        if (end && (!best || (end.movable && !best.end.movable))) best = { wallId: w.id, end };
+      }
+      return { at: B(p), movable: !!best?.end.movable, wallId: best?.wallId ?? null, end: best?.end ?? null };
+    });
+    const edges: { at: PtM; wallId: string; angle: number }[] = [];
+    for (let i = 0; i < f.axis.length; i++) {
+      const a = f.axis[i]!, b = f.axis[(i + 1) % f.axis.length]!;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.4) continue;
+      const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const w = part.walls.find((x) => {
+        if (!f.wallIds.includes(x.id) || x.thickness <= 0 || x.kind === 'virtuell') return false;
+        const ex = x.b[0] - x.a[0], ey = x.b[1] - x.a[1], L = Math.hypot(ex, ey);
+        if (!(L > 0)) return false;
+        const tt = ((m[0] - x.a[0]) * ex + (m[1] - x.a[1]) * ey) / L, off = Math.abs((-(m[0] - x.a[0]) * ey + (m[1] - x.a[1]) * ex) / L);
+        return off < 0.02 && tt > 0 && tt < L;
+      });
+      if (!w || !wallChain(part, w.id)) continue;
+      const sa = rot(B(a).x, B(a).y), sb = rot(B(b).x, B(b).y);
+      edges.push({ at: B(m), wallId: w.id, angle: (Math.atan2(sb[1] - sa[1], sb[0] - sa[0]) * 180) / Math.PI });
+    }
+    return { blockIndex: sel.blockIndex, part, roomId: sel.id, corners, edges, centre: B(r.at) };
+  });
+  /** Mitte des Raums gezogen: alle Wände des Raums wandern mit (planRoomPush.ts roomMoveOps), eine Gruppe beim Loslassen */
+  let roomGrab = $state<{ blockIndex: number; part: FpModel; roomId: string; p0: FpModelPt; x: number; y: number; moved: boolean; ops: PlanOp[]; v: FpModelPt } | null>(null);
   let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; trim: TrimDragCtx | null; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
   // ---- Endgriffe der gewählten Küchenzeile bzw. Kochinsel: Länge stufenlos ziehen, das andere Ende bleibt (planFurnitureResize.ts) ----
   const furnEnds = $derived.by(() => {
@@ -563,6 +610,17 @@
     roomNoteTimer = setTimeout(() => (roomNote = null), 5000);
   }
   /** Raum einer Wohnung unter dem Zeiger */
+  /** Raum ohne Wohnung (Treppenhaus, Podest) an einem Modellpunkt: Fläche des Wandgraphen, in der sein Schildpunkt liegt */
+  function commonRoomAt(part: FpModel, q: FpModelPt): string | null {
+    const common = part.rooms.filter((r) => !r.unitId);
+    if (!common.length) return null;
+    const faces = graphAndFacesRoom(part.walls as never).faces;
+    for (const r of common) {
+      const f = faceAtRoom(faces, r.at as never);
+      if (f && faceContainsRoom(f, q as never)) return r.id;
+    }
+    return null;
+  }
   function roomUnder(clientX: number, clientY: number): { blockIndex: number; roomId: string } | null {
     for (const it of shown) {
       for (const part of partsOf(it.blockIndex) ?? []) {
@@ -1151,7 +1209,7 @@
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
-  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null };
+  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number };
   type Grab =
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
@@ -1425,6 +1483,29 @@
       moved = true;
       return true;
     }
+    // Raum bearbeiten: Ecke (wie ein Wandende, node.move) bzw. Mitte (ganzen Raum verschieben)
+    const cornerEl = (e.target as Element | null)?.closest?.('[data-fp-corner]') as SVGElement | null;
+    if (cornerEl && roomHandles) {
+      const c = roomHandles.corners[Number(cornerEl.dataset.fpCorner)];
+      const item = detailed.find((x) => x.blockIndex === roomHandles.blockIndex);
+      if (!c?.end || !c.wallId || !c.end.movable || !item) return true;
+      planEditor.begin(building.id, roomHandles.blockIndex, item.variant);
+      const variant = shown.find((x) => x.blockIndex === roomHandles.blockIndex)?.variant ?? item.variant;
+      nodeGrab = { blockIndex: roomHandles.blockIndex, part: roomHandles.part, wallId: c.wallId, end: c.end, trim: null, geom: snapGeometry(roomHandles.part, variant.units, { walls: new Set([c.wallId]) }), op: null, to: c.end.p, x: e.clientX, y: e.clientY, moved: false };
+      editBlock = roomHandles.blockIndex;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return true;
+    }
+    if ((e.target as Element | null)?.closest?.('[data-fp-roomc]') && roomHandles) {
+      const item = detailed.find((x) => x.blockIndex === roomHandles.blockIndex);
+      const p0 = modelPoint(roomHandles.part, e.clientX, e.clientY);
+      if (!item || !p0) return true;
+      planEditor.begin(building.id, roomHandles.blockIndex, item.variant);
+      roomGrab = { blockIndex: roomHandles.blockIndex, part: roomHandles.part, roomId: roomHandles.roomId, p0, x: e.clientX, y: e.clientY, moved: false, ops: [], v: [0, 0] };
+      editBlock = roomHandles.blockIndex;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return true;
+    }
     // E3 Knotengriff der gewählten Wand
     const nodeEl = (e.target as Element | null)?.closest?.('[data-fp-node]') as SVGElement | null;
     if (nodeEl && sel?.kind === 'wall' && nodeHandles) {
@@ -1561,6 +1642,21 @@
       }
       return true;
     }
+    if (roomGrab && building) {
+      const rg = roomGrab;
+      if (!rg.moved && Math.hypot(e.clientX - rg.x, e.clientY - rg.y) < 4) return true;
+      const q = modelPoint(rg.part, e.clientX, e.clientY);
+      const base = baseOf(rg.blockIndex);
+      if (!q || !base) return true;
+      // auf 1 cm, neu gerechnet erst ab 1 cm Unterschied (jede Rechnung wendet die Bearbeitung mehrmals an)
+      const v: FpModelPt = [Math.round((q[0] - rg.p0[0]) * 100) / 100, Math.round((q[1] - rg.p0[1]) * 100) / 100];
+      dragging = true;
+      if (rg.moved && Math.hypot(v[0] - rg.v[0], v[1] - rg.v[1]) < 0.01) return true;
+      const ops = roomMoveOps(base, planEditor.entry(building.id, rg.blockIndex)?.ops ?? [], rg.roomId, v);
+      roomGrab = { ...rg, moved: true, ops, v };
+      planEditor.setPreview(building.id, rg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
+      return true;
+    }
     if (nodeGrab && building) {
       const ng = nodeGrab;
       if (!ng.moved && Math.hypot(e.clientX - ng.x, e.clientY - ng.y) < 4) return true;
@@ -1634,6 +1730,15 @@
       const r = snapWallDrag({ part: grab.part, chain: grab.chain, geom: grab.geom, p0: grab.p0 }, q, so);
       snap = r.snap;
       grab.op = Math.abs(r.delta) < 1e-6 ? null : wallMoveOp(grab.id, r.delta, grab.chain);
+      grab.pre = undefined;
+      // über den Spielraum hinaus gezogen: die Wand davor schiebt sich mit, soweit deren Mindestmaße es zulassen (planRoomPush.ts)
+      const n = grab.chain.n;
+      const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
+      const base = baseOf(grab.blockIndex);
+      if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
+        const plan = Math.abs((grab.pushRaw ?? NaN) - raw) < 0.01 && grab.pre ? null : wallPushPlan(base, planEditor.entry(building.id, grab.blockIndex)?.ops ?? [], grab.id, raw, { line: grab.chain.line });
+        if (plan && plan.ops.length > 1) { grab.op = plan.ops[plan.ops.length - 1]!; grab.pre = plan.ops.slice(0, -1); grab.pushRaw = raw; }
+      }
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
@@ -1656,7 +1761,7 @@
       }
     }
     showSnap(grab.part, snap);
-    planEditor.setPreview(building.id, grab.blockIndex, grab.op);
+    planEditor.setPreview(building.id, grab.blockIndex, grab.op, grab.pre);
     // Live-Werte am Zeiger (Versatz, Tiefen, Länge, Winkel, Pfeiler); eine Zahl macht daraus die Eingabe
     const live = dimOfGrab(grab);
     dim = live && live.fields.length ? { ...live, texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y } : null;
@@ -1676,6 +1781,15 @@
         return true;
       }
       if (rp.armed) return true;
+    }
+    if (roomGrab && building) {
+      const rg = roomGrab;
+      roomGrab = null;
+      dragging = false;
+      if (rg.moved && rg.ops.length) { editBlock = rg.blockIndex; if (!planEditor.pushGroup(building.id, rg.blockIndex, rg.ops)) planEditor.setPreview(building.id, rg.blockIndex, null); }
+      else planEditor.setPreview(building.id, rg.blockIndex, null);
+      moved = true;
+      return true;
     }
     if (nodeGrab && building) {
       const ng = nodeGrab;
@@ -1707,7 +1821,8 @@
     dragging = false;
     snapFb = null;
     if (dim && !dim.editing) dim = null;
-    if (g.moved && g.op) pushOp(g.blockIndex, g.op);
+    if (g.moved && g.op && g.pre?.length) { editBlock = g.blockIndex; planEditor.pushGroup(building.id, g.blockIndex, [...g.pre, g.op]); }
+    else if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
     // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in
     // editClick den Raum darunter wählen (Auswahl des Möbels ginge verloren)
@@ -1734,6 +1849,17 @@
           editBlock = it.blockIndex;
           return;
         }
+      }
+    }
+    // Treppenhaus (Raum ohne Wohnung, ohne Polygon der Variante): über die Fläche des Wandgraphen (Nutzer 27.11.2026)
+    for (const it of shown) {
+      for (const part of partsOf(it.blockIndex) ?? []) {
+        const id = commonRoomAt(part, toModel(part.frame, b));
+        if (!id) continue;
+        planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
+        planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id };
+        editBlock = it.blockIndex;
+        return;
       }
     }
     planEditor.selection = null;
@@ -1811,6 +1937,7 @@
       }
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
+        if (roomGrab) { const rg = roomGrab; roomGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, rg.blockIndex, null); }
         if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
         else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
         else if (endGrab) { const eg = endGrab; endGrab = null; dragging = false; moved = true; dim = null; planEditor.setPreview(building.id, eg.blockIndex, null); }
@@ -2087,6 +2214,7 @@
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
             {#if editing && (rotHandle() || rotMode.active || furnEnds)}<PlanRotateLayer handle={rotHandle()} ends={furnEnds} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
+            {#if roomHandles}<PlanRoomHandles blockIndex={roomHandles.blockIndex} corners={roomHandles.corners} edges={roomHandles.edges} centre={roomHandles.centre} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
@@ -2243,6 +2371,9 @@
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
+          {:else if sel?.kind === 'room' && sel.common}
+            <span class="wall-label">{t('Stairwell')}</span>
+            <span class="hint">{t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

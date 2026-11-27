@@ -43,11 +43,25 @@
   function pick(id: string) {
     if (!id) {
       inputs.parkingDemand = undefined;
+      inputs.parkingOwnRatio = true;
       return;
     }
-    // beim Wählen der Regel den Vorschlag aus dem Standort übernehmen (erfüllte Zone, Minderungen mit Anspruch)
-    inputs.parkingDemand = { ruleId: id, choices: { ...(site?.suggestions[id]?.choices ?? {}) } };
+    inputs.parkingOwnRatio = undefined;
+    // beim Wählen der Regel den Vorschlag aus dem Standort übernehmen (erfüllte Zone, Minderungen mit Anspruch); die ÖPNV-Erschließung
+    // wird nach den Haltestellen am Standort voreingestellt, auch wo sie im Ermessen der Behörde liegt (Nutzer 27.11.2026)
+    const base = { ...(site?.suggestions[id]?.choices ?? {}) };
+    const r = rules.find((x) => x.id === id);
+    const met = site?.suggestions[id]?.met ?? {};
+    const transit = (r?.reductions ?? []).filter((x) => x.kind === 'publicTransport' && met[x.id]).sort((a, b) => topPct(b) - topPct(a))[0];
+    if (transit && !(r?.reductions ?? []).some((x) => x.kind === 'publicTransport' && base.reductions?.[x.id])) base.reductions = { ...(base.reductions ?? {}), [transit.id]: true };
+    inputs.parkingDemand = { ruleId: id, choices: base };
   }
+  // Voreinstellung (Nutzer 27.11.2026): die örtlichste Regel des Standorts (Satzung der Gemeinde vor Landesrecht vor Planungswert), solange
+  // der Nutzer nicht selbst gewählt hat
+  $effect(() => {
+    if (locked || inputs.parkingDemand || inputs.parkingOwnRatio || !rules.length) return;
+    pick(rules[0]!.id);
+  });
   function setChoices(patch: Partial<NonNullable<NonNullable<GenerateOnParcelInputs['parkingDemand']>['choices']>>) {
     if (!inputs.parkingDemand) return;
     inputs.parkingDemand = { ...inputs.parkingDemand, choices: { ...choices, ...patch } };
@@ -146,7 +160,6 @@
       {#if !rule.verified}<span class="tag">{t('not checked against the legal text')}</span>{/if}
     </p>
     {#if !rule.obligation && rule.scope !== 'model'}<p class="hint">{t('No obligation to build car parking for dwellings here; the figure is a planning value.')}</p>{/if}
-    {#if rule.note}<p class="hint note" title={rule.note}>{rule.note}</p>{/if}
 
     {#if rule.zones?.length}
       <Select
@@ -157,8 +170,6 @@
         disabled={locked}
         onchange={(v) => setChoices({ zone: v ? String(v) : undefined })}
       />
-      {#each rule.zones.filter((z) => z.id === choices.zone && z.criteria) as z (z.id)}<p class="hint">{z.criteria}</p>{/each}
-      {#if choices.zone && metText(`zone:${choices.zone}`)}<p class="hint ok">{metText(`zone:${choices.zone}`)}</p>{/if}
     {/if}
 
     {#if rule.subsidized}
@@ -170,7 +181,7 @@
         <span class="lbl">{t('Reductions')}</span>
         {#each items as it (it.key)}
           {@const r = it.current}
-          {@const tip = { text: r.label, description: `${r.condition}${r.ref ? ` (${r.ref})` : ''}${r.byRight ? '' : ` – ${t('at the authority’s discretion')}`}` }}
+          {@const tip = { text: r.label, description: `${r.condition}${r.ref ? ` (${r.ref})` : ''}${r.byRight ? '' : ` – ${t('at the authority’s discretion')}`}${it.met ? ` · ${metText(it.met.id)}` : ''}` }}
           <div class="red">
             {#if r.replaces !== undefined}
               <div class="count">
@@ -188,7 +199,6 @@
                 <Slider value={chosenPct(r, choices.reductions?.[r.id])} unit="%" min={r.pctRange[0]} max={r.pctRange[1]} step={1} decimals={0} disabled={locked} onchange={(v) => setReduction(r, v)} />
               {/if}
             {/if}
-            {#if it.met}<p class="hint ok">{metText(it.met.id)}{it.on && it.met.id !== r.id ? ` (${it.met.label})` : ''}</p>{/if}
           </div>
         {/each}
       </div>
@@ -219,16 +229,6 @@
     color: var(--tinte-2);
     line-height: 1.45;
     margin: 0;
-  }
-  .hint.note {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .hint.ok {
-    color: var(--tinte);
   }
   .src a {
     color: inherit;

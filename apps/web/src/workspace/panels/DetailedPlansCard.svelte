@@ -129,7 +129,6 @@
   });
   const windShort = $derived(wind.kind === 'none' ? t('Off') : wind.kind === 'pending' ? '…' : windDir(wind.deg));
   /** Zweitrichtung bei zweigipfliger Windrose (z. B. Tallagen): Hinweis, gerechnet wird mit der Hauptrichtung */
-  const windNote = $derived(wind.kind === 'station' && wind.secondaryFromDeg !== undefined ? t('The wind here also often blows {dir}. The calculation uses the main direction – you can change it.', { dir: windDir(wind.secondaryFromDeg) }) : null);
   /** Quellenvermerk des DWD unmittelbar an der Angabe (CC BY 4.0, Wortlaut vom Server) */
   const windAttribution = $derived(wind.kind === 'station' ? wind.attribution : '');
   const windAuto = $derived(wind.kind === 'station' || wind.kind === 'assumed' ? wind.deg : (detailedPlans.siteWind?.windFromDeg ?? ASSUMED_WIND_DEG));
@@ -163,12 +162,6 @@
           : noiseSource === 'manual'
             ? t('noise map not available – fallback, set manually: {level}', { level: fallbackLevel })
             : t('noise map not available – fallback: street assumed loud, courtyard quiet')
-  );
-  /** Einschränkung der Lärmkarte außerhalb der Ballungsräume (Dok. 46): die Bewertung folgt trotzdem der Karte */
-  const noiseNote = $derived(
-    noiseSource === 'map' && noiseFinding === 'unmapped'
-      ? t('Outside the mapped agglomerations the noise map only covers major roads, major railways and major airports. The street is rated by the map (below 55 dB); a single facade can be corrected in the card “Environment”.')
-      : null
   );
 
   // ---- Typengrundrisse des angewählten Abschnitts ----
@@ -274,8 +267,6 @@
   {#if editing}
     <!-- Erläuterungen (Lärmkarte, Nebenwindrichtung) erst beim Ändern: sichtbar bleiben Zweck, Werte, Knopf und Kosten -->
     <div class="env" id="fp-detected-edit">
-      {#if noiseNote}<p class="hint wide">{noiseNote}</p>{/if}
-      {#if windNote}<p class="hint wide">{windNote}</p>{/if}
       <Select
         label={t('Building law')}
         size="small"
@@ -329,11 +320,7 @@
             onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
           />
         </div>
-        <p class="hint wide">{t('Only used for facades the noise map could not be queried for. As soon as the noise map answers, its values apply – including “not mapped” (below 55 dB).')}</p>
-      {:else}
-        <p class="hint wide">{t('Street noise always follows the noise map: where nothing is mapped, the map value applies (below 55 dB Lden, 50 dB at night) – no assumed loud street. Single facades can be corrected in the card “Environment”.')}</p>
       {/if}
-      <p class="hint wide">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
     </div>
   {/if}
 
@@ -383,9 +370,6 @@
   <LearnedHint learned={served?.learned} />
 
   <!-- Regel UMW-L12: Teilung nach Lärm und Laubengang-Fassung an der Lärmseite (Bewertung des Servers) -->
-  {#if job?.noiseTeilung?.blocks?.length}
-    <p class="hint">{t('Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).', { list: job.noiseTeilung.blocks.map((i) => i + 1).join(', ') })}</p>
-  {/if}
   {#if noiseFindings.length}
     <details class="noise-findings">
       <summary><Icon name="alert" size={13} /><span>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</span><span class="chev"><Icon name="chevron-down" size={12} /></span></summary>
@@ -407,7 +391,6 @@
       <span class="title">{t('Gallery access on the noisy side')}</span>
       <p class="hint" lang="de">{entry.noiseAlternative.summary_de}</p>
       <Button variant="secondary" size="small" stretch onclick={adoptNoiseAlternative}>{t('Adopt gallery-access version')}</Button>
-      <p class="hint">{t('Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.')}</p>
     </div>
   {/if}
 
@@ -418,7 +401,7 @@
       <span class:bad={hard > 0}>{hard ? t('{n} hard findings', { n: hard }) : t('law checks passed')}</span>
     </div>
     {#if anyEdited}
-      <p class="edited-note"><span class="edited-tag">{t('Edited')}</span> {t('Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.')}</p>
+      <p class="edited-note"><span class="edited-tag" title={t('Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.')}>{t('Edited')}</span></p>
     {/if}
     {/if}
     <ul class="blocks">
@@ -468,8 +451,6 @@
           {/each}
         </div>
       </div>
-    {:else if focus === null && blocks.some((b) => b.plan?.variants.length)}
-      <p class="hint"><Icon name="info" size={13} /> {pinwheel ? t('Select a unit – in the list or in the plan – to see its type plans.') : t('Select a section – in the list, in the plan or in the 3D view – to see its type plans.')}</p>
     {/if}
   {/if}
 

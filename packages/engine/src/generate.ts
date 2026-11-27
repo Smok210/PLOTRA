@@ -56,7 +56,13 @@ import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { GENERIC_ID, chooseFamily, emptyCounter, isLaubengangCId, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+import { GENERIC_ID, MG_W, chooseFamily, emptyCounter, isLaubengangCId, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+/** Mittelflur ohne passende Riegeltiefe: 16 m (passt für kurze und lange Mittelgang-Riegel) */
+const MG_DEFAULT_DEPTH = 16;
+/** Längen mit Mittelgang-Teilung (typologies.ts MG-Familien, segmentMittelgang): kurz 24–28 m, lang 46–56 m bei höchstens 16 m Tiefe */
+const MG_SHORT: [number, number] = [24, 28];
+const MG_LONG: [number, number] = [46, 56];
+const MG_LONG_MAX_DEPTH = 16;
 import { parkingDemand } from './parkingDemand.js';
 import { parkingRuleById } from './parkingRules.js';
 import { checkGarage, garageRuleOf, GARAGE_RULES } from './garageRules.js';
@@ -1009,6 +1015,8 @@ function generateZone(
   // Laubengang gewählt (14.11.2026): die Gebäudetiefe muss in seinem Band liegen (9,5–12 m), sonst wirkte der Schalter bei
   // der Standardtiefe 13 m gar nicht – außerhalb des Bands die geprüfte Laubengangtiefe 10,5 m
   if (inputs.laubengang === true) for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!laubengangFor(depth[k], true)) depth[k] = LG_DEFAULT_DEPTH;
+  // Mittelflur gewählt: Riegeltiefe ins Mittelgangband (15–18,5 m), sonst bliebe der Schalter wirkungslos
+  if (inputs.mittelgang === true && !mittelgangFor(depth.slab, true)) depth.slab = MG_DEFAULT_DEPTH;
   // Dok. 78 G3: wird schon die kleinste Geschosszahl ein Hochhaus (oberster Fußboden über 22 m), ist das Punkthaus 24 m groß – nur dort
   // haben Hochhauskern, U-Flur und Wohnungen Platz (18 × 19 m trägt den Hochhauskern nicht)
   const minFloors = Math.max(1, Math.floor(inputs.averageNumberOfFloorsMin));
@@ -2035,6 +2043,31 @@ function solitaireZone(c: {
 
 /** /compute/generate-on-parcel */
 export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
+  const r = generateOnParcelOuter(req);
+  return req.inputs?.mittelgang === true ? withMittelgang(r) : r;
+}
+
+/** Mittelflur (Nutzer 27.11.2026): gerade Riegel des Ergebnisses mit passender Tiefe bekommen den Mittelgang, wie je Gebäude gewählt */
+function withMittelgang(r: ComputeResult): ComputeResult {
+  const objs = r.plotraObjects.map((o) => {
+    const b = o as Building;
+    const fp = b.type === 'building' ? (b.footprint as PolylineFootprint | undefined) : undefined;
+    if (!fp || fp.type !== 'polyline' || fp.points.length !== 2 || !mittelgangFor(fp.width, true)) return o;
+    // Mittelgang-Teilungen gibt es für 24–28 m Länge (15–18,5 m tief) und 46–56 m (15–16 m tief): längere Riegel werden mittig auf die
+    // nächste passende Länge gekürzt, kürzere bleiben Spänner
+    const [a, c] = fp.points as [V, V];
+    const L = dist(a, c);
+    const band = L >= MG_LONG[0] ? { len: Math.min(L, MG_LONG[1]), width: Math.min(fp.width, MG_LONG_MAX_DEPTH) } : L >= MG_SHORT[0] ? { len: Math.min(L, MG_SHORT[1]), width: fp.width } : null;
+    if (!band || band.width < MG_W[0]) return o;
+    const m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, ux = (c.x - a.x) / L, uy = (c.y - a.y) / L, h = band.len / 2;
+    const points = [{ ...a, x: m.x - ux * h, y: m.y - uy * h }, { ...c, x: m.x + ux * h, y: m.y + uy * h }];
+    const re = regenerateBuilding({ building: { ...b, footprint: { ...fp, points, width: band.width, mittelgang: [true] } }, blockPlanGenerationParamsList: [], options: { changedParameter: 'width' } } as RegenerateBuildingRequest);
+    return re.success && re.plotraObjects[0] ? re.plotraObjects[0] : o;
+  });
+  return { ...r, plotraObjects: objs };
+}
+
+function generateOnParcelOuter(req: GenerateOnParcelRequest): ComputeResult {
   // Tiefgarage als eigener Schritt (22.11.2026): Aufträge sammeln statt planen, die App ruft danach planDeferredGarage
   if (!req.deferGarage) return generateOnParcelInner(req);
   const jobs: GarageJob[] = [];

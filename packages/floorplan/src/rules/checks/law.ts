@@ -7,7 +7,7 @@ import { pointInPolygon } from '@/geom';
 import type { CirculationSpace, CoreLayout, ProfileView, RuleInput } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
 import { smokeDoorAt } from '@/gen/floor/hochhausCore';
-import { LIFT_DOOR_MM, LIFT_TURN_MM, liftDoorOf } from '../../gen/detail/liftDoor';
+import { LIFT_DOOR_MM, LIFT_TURN_MM, hhLiftFronts, liftDoorOf } from '../../gen/detail/liftDoor';
 import {
   CIRCULATION, KITCHEN, SLEEPING, fm, fm2, gkApplies, gkNumber, gkOf, isHabitable, liftPresent,
   r4, rectGap, roomHasType, roomTypes, sortedRooms, sortedUnits, storeyFFL, toMeter, topFFL,
@@ -482,12 +482,18 @@ const aufzug: CheckFn = (ri, P) => {
   // ohne Podest am Schacht (Aufzugsturm außerhalb, RFC 024): keine Aussage
   const front = lifts.flatMap((c): RuleOutcome[] => {
     const ld = liftDoorOf(c);
+    if (c.hochhaus) {
+      return hhLiftFronts(c).map((f): RuleOutcome => {
+        const ok = f.free >= LIFT_TURN_MM && f.width >= LIFT_DOOR_MM;
+        return { status: ok ? 'pass' : 'fail', message_de: `Aufzug ${c.id} (${f.id}): Tür ${fm(f.width / 1000)}, im Vorraum ${fm(f.free / 1000)} frei ${ok ? '≥' : '<'} Bewegungsfläche Ø ${fm(LIFT_TURN_MM / 1000)}.`, elementIds: [c.id], measured: toMeter(f.free), required: LIFT_TURN_MM / 1000, unit: 'm', idSuffix: `${c.id}:${f.id}`, ...(required ? {} : { severityCap: 'info' as const }) };
+      });
+    }
     if (!ld) return [];
     const free = Math.min(ld.depth, ld.width);
     const ok = free >= LIFT_TURN_MM;
     return [{
       status: ok ? 'pass' : 'fail',
-      message_de: `Aufzug ${c.id}: Tür ${fm(LIFT_DOOR_MM / 1000)} m, vor der Tür ${fm(ld.depth / 1000)} × ${fm(ld.width / 1000)} m frei ${ok ? '≥' : '<'} Bewegungsfläche Ø ${fm(LIFT_TURN_MM / 1000)} m.`,
+      message_de: `Aufzug ${c.id}: Tür ${fm(LIFT_DOOR_MM / 1000)}, vor der Tür ${fm(ld.depth / 1000)} × ${fm(ld.width / 1000)} frei ${ok ? '≥' : '<'} Bewegungsfläche Ø ${fm(LIFT_TURN_MM / 1000)}.`,
       elementIds: [c.id], measured: toMeter(free), required: LIFT_TURN_MM / 1000, unit: 'm', idSuffix: `${c.id}:tuer`,
       ...(required ? {} : { severityCap: 'info' as const }),
     }];

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import StreetEdges from './StreetEdges.svelte';
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
@@ -17,6 +16,8 @@
   import { parkingRuleById } from '@plotra/engine/parkingRules';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
+  import { untrack } from 'svelte';
+  import { storage } from '../../lib/stores/ui';
   import { getWorkspace } from '../../lib/workspace/context';
   import { gfaFromFar, targetRange, validateTargets, validateUnitDistribution } from '../../lib/far';
   import { centroid, footprintPolygon, pointInPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
@@ -28,6 +29,7 @@
   import IconButton from '../../components/ui/IconButton.svelte';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
+  import { roofOptions } from '../../lib/scene/roofOptions';
   import { siteTargets } from '../../lib/workspace/report';
   import { suitability } from '../../lib/workspace/suitability.svelte';
   import { modePreset } from '../../lib/modes/presets';
@@ -297,9 +299,30 @@
   // angezeigte Bezeichnung der Symbolwahlen: Option unter Zeiger/Fokus, sonst die gewählte (aus PictoPicker)
   let shapeName = $state<string | undefined>();
   let roofName = $state<string | undefined>();
+  // Erschließung (Nutzer 27.11.2026): automatisch, Spänner (Laubengang aus), Laubengang, Mittelflur
+  type AccessPick = 'auto' | 'sp' | 'lg' | 'mg';
+  const accessPick = $derived<AccessPick>(inputs.mittelgang ? 'mg' : inputs.laubengang === true ? 'lg' : inputs.laubengang === false ? 'sp' : 'auto');
+  const ACCESS_LABEL: Record<AccessPick, string> = $derived({ auto: t('Automatic'), sp: t('Stair access'), lg: t('Laubengang'), mg: t('Mittelgang') });
+  function setAccess(v: AccessPick) {
+    inputs.laubengang = v === 'lg' ? true : v === 'sp' || v === 'mg' ? false : undefined;
+    inputs.mittelgang = v === 'mg' ? true : undefined;
+  }
+  // Reiter des Generators (gemerkt je Gerät)
+  type GzTab = 'goal' | 'rules' | 'form';
+  let gzTab = $state<GzTab>(untrack(() => storage.get<GzTab>('gzTab', 'goal')));
+  function setGzTab(v: GzTab) {
+    gzTab = v;
+    storage.set('gzTab', v);
+  }
 </script>
 
 <div class="gz">
+  <!-- Nutzer 27.11.2026: drei Reiter statt einer langen Liste – Ziel (Formen, GFZ, Geschosse, Wohnungsmix), Regeln (Abstandsflächen,
+       Stellplätze), Gestalt (Städtebau, Gebäude); „Generieren“ bleibt unten fest -->
+  <div class="gz-tabs">
+    <SegmentedControl label={t('Generator settings')} stretch value={gzTab} onchange={(v) => setGzTab(v as GzTab)} options={[{ value: 'goal', label: t('Target') }, { value: 'rules', label: t('Rules') }, { value: 'form', label: t('Form') }]} />
+  </div>
+  {#if gzTab === 'goal'}
   {#if genPreset === 'yield'}
     <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->
     <div class="group preset" data-preset="yield">
@@ -368,9 +391,12 @@
     {/each}
   </div>
 
+  {/if}
+
   <!-- 3 · Fünf Regelgruppen: Piktogramm und Kurzfassung im Kopf, geöffnet Bildsymbole statt Textzeilen -->
   <div class="rules">
-    <Disclosure id="gz-units" icon="units" title={t('Unit mix')} summary={mixSummary} tone={unitError ? 'warn' : 'default'}>
+    {#if gzTab === 'goal'}
+    <Disclosure defaultOpen id="gz-units" icon="units" title={t('Unit mix')} summary={mixSummary} tone={unitError ? 'warn' : 'default'}>
       <UnitDistributionTable
         spans={ws.unitAreaSpans}
         target={inputs.targetUnitDistribution.targetDistribution}
@@ -381,8 +407,9 @@
         }}
       />
     </Disclosure>
+    {:else if gzTab === 'rules'}
 
-    <Disclosure id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
+    <Disclosure defaultOpen id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
       <PictoPicker
         label={t('Parking solution')}
         columns={4}
@@ -410,7 +437,7 @@
       {:else}<p class="hint">{t('Arrangement, angle and spot sizes: on the parking area after generating.')}</p>{/if}
     </Disclosure>
 
-    <Disclosure id="gz-setbacks" icon="setback" title={t('Setback areas')} summary={setbackSummary}>
+    <Disclosure defaultOpen id="gz-setbacks" icon="setback" title={t('Setback areas')} summary={setbackSummary}>
       <PictoPicker
         label={t('Setback areas')}
         columns={3}
@@ -430,8 +457,6 @@
           <button type="button" class="text-link" aria-expanded={showSetbackRule} onclick={() => (showSetbackRule = !showSetbackRule)}>{showSetbackRule ? t('Done') : t('Change')}</button>
         </div>
         {#if !setbackLaw.exact}<p class="hint">{t('No state building code on file for this state yet – the Model Building Code is used.')}</p>{/if}
-        {#if setbackLaw.note}<p class="hint">{t(setbackLaw.note)}</p>{/if}
-        <StreetEdges {zone} disabled={locked} />
         {#if showSetbackRule}
           <div class="grid2">
             <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>
@@ -448,8 +473,9 @@
         {/if}
       {/if}
     </Disclosure>
+    {:else}
 
-    <Disclosure id="gz-urban" icon="stagger" title={t('Urban design')} summary={`${HEIGHT_LABEL[heightPick]} · ${inputs.siteDivisionActive ? t('Subdivide') : t('Whole zone')}`}>
+    <Disclosure defaultOpen id="gz-urban" icon="stagger" title={t('Urban design')} summary={`${HEIGHT_LABEL[heightPick]} · ${inputs.siteDivisionActive ? t('Subdivide') : t('Whole zone')}`}>
       <span class="sub">{t('Height profile')}</span>
       <PictoPicker
         label={t('Height profile')}
@@ -479,19 +505,6 @@
         disabled={locked}
         ontoggle={(k, on) => toggleContext(k, on)}
       />
-      <span class="sub">{t('Optimise for')}</span>
-      <PictoPicker
-        label={t('Optimise for')}
-        columns={3}
-        value={(inputs.volumePriority ?? 'targets') as string}
-        options={[
-          { value: 'targets', icon: 'target', label: t('Targets') },
-          { value: 'targetsAndSkyViewFactor', icon: 'sky', label: t('Sky'), hint: t('Targets + Sky View Factor') },
-          { value: 'targetsAndDirectSun', icon: 'sun', label: t('Sun'), hint: t('Targets + Direct Sun Hours') }
-        ]}
-        disabled={locked}
-        onchange={(v) => (inputs.volumePriority = v as any)}
-      />
       <div class="dist">
         <span class="mini-lbl" use:tooltip={{ text: t('Coverage'), description: t('Little footprint and taller buildings, or much footprint and lower buildings – for the same target floor area.') }}>{t('Coverage')}</span>
         <div class="ends-row">
@@ -520,18 +533,20 @@
       {/if}
     </Disclosure>
 
-    <Disclosure id="gz-building" icon="building" title={t('Buildings')} summary={[inputs.laubengang ? t('Laubengang') : t('Automatic'), roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
+    <Disclosure defaultOpen id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
       <span class="sub">{t('Access')}</span>
       <PictoPicker
         label={t('Access')}
-        columns={2}
-        value={inputs.laubengang ? 'gallery' : 'auto'}
+        columns={4}
+        value={accessPick}
         options={[
-          { value: 'auto', icon: 'access-core', label: t('Automatic'), hint: t('Stair cores with two to four units each, chosen by depth.') },
-          { value: 'gallery', icon: 'access-gallery', label: t('Laubengang'), hint: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }
+          { value: 'auto', icon: 'access-auto', label: t('Automatic') },
+          { value: 'sp', icon: 'access-core', label: t('Stair access') },
+          { value: 'lg', icon: 'access-gallery', label: t('Laubengang') },
+          { value: 'mg', icon: 'access-corridor', label: t('Mittelgang') }
         ]}
         disabled={locked}
-        onchange={(v) => (inputs.laubengang = v === 'gallery' ? true : undefined)}
+        onchange={(v) => setAccess(v as AccessPick)}
       />
       <span class="sub">{t('Roof')}</span>
       <PictoPicker
@@ -539,12 +554,7 @@
         columns={4}
         value={(inputs.roof?.type ?? 'flat') as string}
         bind:shown={roofName}
-        options={[
-          { value: 'flat', icon: 'roof-flat', label: t('Flat') },
-          { value: 'gable', icon: 'roof-gable', label: t('Gable') },
-          { value: 'truncatedGable', icon: 'roof-truncated', label: t('Truncated gable') },
-          { value: 'monopitch', icon: 'roof-mono', label: t('Pulpet') }
-        ]}
+        options={roofOptions()}
         disabled={locked}
         onchange={(v) => (inputs.roof = defaultRoof(v as Roof['type']))}
       />
@@ -570,6 +580,7 @@
       </div>
       <p class="hint">{t('Building depths and point house size: Settings › Project defaults.')} <a class="text-link" href="/settings/project-defaults">{t('Change')}</a></p>
     </Disclosure>
+    {/if}
   </div>
 
   {#if area < 400}
@@ -650,6 +661,13 @@
 </div>
 
 <style>
+  .gz-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-bottom: 8px;
+    background: var(--ui-panel, var(--white));
+  }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,
      Zahlenfelder und Werte in Geist Mono Variable, gewählte Chips mit Fliederhauch und violettem Innenring. */
   .rule-chip {

@@ -328,6 +328,8 @@
      (48 px hoch, mit dem Abstand des Arbeitsbereichs bündig zur Blattunterkante, + 12 px Luft) */
   .content {
     --loc-safe-bottom-left: calc(48px + 12px);
+    /* Legende unten neben dem Assistenten-Knopf (48 px breit, 12 px vom Rand) */
+    --loc-legend-left: calc(12px + 48px + 10px);
   }
   .plan {
     position: relative;

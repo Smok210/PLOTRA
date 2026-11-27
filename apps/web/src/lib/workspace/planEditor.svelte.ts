@@ -63,7 +63,8 @@ const applyEdits = (base: FpVariant, ops: readonly PlanOp[]): PlanEditResult => 
 class PlanEditor {
   entries = $state<Record<string, Entry>>({});
   /** Operation, die gerade gezogen wird (noch nicht in der Liste) */
-  preview = $state<{ key: string; op: PlanOp } | null>(null);
+  /** Vorschau beim Ziehen: die gezogene Operation `op`, davor ggf. mitgeschobene Wände (`pre`, Raum bearbeiten) */
+  preview = $state<{ key: string; op: PlanOp; pre?: PlanOp[] } | null>(null);
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
@@ -84,7 +85,7 @@ class PlanEditor {
   #scenarioId = '';
   #api: PlanEditApi | null = null;
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
-  #results = new Map<string, { base: FpVariant; ops: PlanOp[]; preview: PlanOp | null; res: PlanEditResult }>();
+  #results = new Map<string, { base: FpVariant; ops: PlanOp[]; preview: object | null; res: PlanEditResult }>();
   #committed = new Map<string, { base: FpVariant; ops: PlanOp[]; res: PlanEditResult }>();
   #checkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Abschnitte mit laufendem Speichern bzw. Löschen auf dem Server: kein zweiter Aufruf parallel (Review 18.11.: ein Wiederholen während
@@ -199,16 +200,17 @@ class PlanEditor {
     const e = this.entries[key];
     if (!e) return null;
     if (!e.base) return e.ops.length || e.revision > 0 ? { pending: true } : null;
-    const pv = this.preview?.key === key ? this.preview.op : null;
+    const pv = this.preview?.key === key ? this.preview : null;
     if (!e.ops.length && !pv) return null;
+    const pvOps = pv ? [...(pv.pre ?? []), pv.op] : [];
     const hit = this.#results.get(key);
     let res: PlanEditResult;
     if (hit && hit.base === e.base && hit.ops === e.ops && hit.preview === pv) res = hit.res;
     else {
-      res = applyEdits(e.base, pv ? [...e.ops, pv] : e.ops);
+      res = applyEdits(e.base, [...e.ops, ...pvOps]);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
-    return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops, { clearanceMode: this.clearanceMode, state: this.stateOf(buildingId) }) };
+    return { base: e.base, res, issues: checkPlanEdit(res, [...e.ops, ...pvOps], { clearanceMode: this.clearanceMode, state: this.stateOf(buildingId) }) };
   }
 
   /**
@@ -339,8 +341,8 @@ class PlanEditor {
   }
 
   /** Vorschau beim Ziehen setzen oder löschen */
-  setPreview(buildingId: string, blockIndex: number, op: PlanOp | null): void {
-    this.preview = op ? { key: keyOf(buildingId, blockIndex), op } : null;
+  setPreview(buildingId: string, blockIndex: number, op: PlanOp | null, pre?: readonly PlanOp[]): void {
+    this.preview = op ? { key: keyOf(buildingId, blockIndex), op, ...(pre?.length ? { pre: [...pre] } : {}) } : null;
   }
 
   /** Operation übernehmen (Ende eines Ziehens, Klick auf eine Aktion) */

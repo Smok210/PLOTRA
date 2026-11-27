@@ -237,3 +237,30 @@ describe('roof geometry', () => {
     expect(Math.max(...ts.flat().map((p) => p[1]))).toBeCloseTo(46, 6);
   });
 });
+
+describe('roof shapes from the roof chart', () => {
+  const line: Point2[] = [{ x: 0, y: 0 }, { x: 20, y: 0 }];
+  const types: Roof['type'][] = ['hip', 'halfHip', 'pyramid', 'footHip', 'aframe', 'mansard', 'mansardHip', 'barrel', 'butterfly', 'splitMonopitch', 'sawtooth', 'parallel'];
+  for (const type of types) {
+    it(`${type}: closed roof triangles above the eaves`, async () => {
+      const { defaultRoof } = await import('./roofs');
+      const t = roofTriangles(line, 12, defaultRoof(type))!;
+      expect(t, type).not.toBeNull();
+      expect(t.length % 9).toBe(0);
+      for (let i = 2; i < t.length; i += 3) expect(t[i]).toBeGreaterThanOrEqual(-1e-9);
+    });
+  }
+  it('hip ends pull the ridge inwards, gables keep it at the end', async () => {
+    const { defaultRoof } = await import('./roofs');
+    const ridgeMinX = (r: Roof) => {
+      const t = roofTriangles(line, 12, r)!;
+      const top = Math.max(...t.filter((_, i) => i % 3 === 2));
+      let mn = Infinity;
+      for (let i = 0; i < t.length; i += 3) if (t[i + 2] > top - 1e-6) mn = Math.min(mn, t[i]);
+      return mn;
+    };
+    expect(ridgeMinX(defaultRoof('gable'))).toBeCloseTo(0);
+    expect(ridgeMinX(defaultRoof('hip'))).toBeCloseTo(6);
+    expect(ridgeMinX(defaultRoof('pyramid'))).toBeCloseTo(10);
+  });
+});
