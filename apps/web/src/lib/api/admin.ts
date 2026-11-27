@@ -87,7 +87,7 @@ export interface AdminAuditRow {
 }
 export interface AdminOverview {
   users: { total: number; new7: number; new30: number; active7: number; active30: number; banned: number; byPlan: Record<string, number> };
-  projects: { total: number; new30: number; variants: number };
+  projects: { total: number; new30: number; active7?: number; variants: number };
   renders: { total30: number; costUsd30: number };
   credits: { used30: number; byReason30: { reason: string; used: number }[] };
   signups: { day: string; n: number }[];

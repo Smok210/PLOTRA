@@ -60,6 +60,7 @@ export function overview(ctx: Ctx) {
     projects: {
       total: n(ctx, 'SELECT COUNT(*) AS n FROM projects WHERE deleted_at IS NULL'),
       new30: n(ctx, 'SELECT COUNT(*) AS n FROM projects WHERE deleted_at IS NULL AND created_at >= ?', d30),
+      active7: n(ctx, 'SELECT COUNT(*) AS n FROM projects WHERE deleted_at IS NULL AND updated_at >= ?', d7),
       variants: n(ctx, 'SELECT COUNT(*) AS n FROM evaluations'),
     },
     renders: {

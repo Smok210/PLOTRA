@@ -75,7 +75,7 @@
   <div class="tiles">
     <div class="tile"><span class="l">Nutzer</span><span class="v">{fmtNum(o.users.total)}</span><span class="s">+{fmtNum(o.users.new7)} in 7 Tagen · +{fmtNum(o.users.new30)} in 30</span></div>
     <div class="tile"><span class="l">Aktiv</span><span class="v">{fmtNum(o.users.active7)}</span><span class="s">in 7 Tagen · {fmtNum(o.users.active30)} in 30</span></div>
-    <div class="tile"><span class="l">Projekte</span><span class="v">{fmtNum(o.projects.total)}</span><span class="s">+{fmtNum(o.projects.new30)} in 30 Tagen · {fmtNum(o.projects.variants)} Varianten</span></div>
+    <div class="tile"><span class="l">Projekte</span><span class="v">{fmtNum(o.projects.total)}</span><span class="s">{fmtNum(o.projects.active7 ?? 0)} bearbeitet in 7 Tagen · +{fmtNum(o.projects.new30)} neu in 30 · {fmtNum(o.projects.variants)} Varianten</span></div>
     <div class="tile"><span class="l">Renderings (30 Tage)</span><span class="v">{fmtNum(o.renders.total30)}</span><span class="s">≈ {o.renders.costUsd30.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })} Kosten · <a href="/admin/renders">Ansehen</a></span></div>
     <div class="tile"><span class="l">Credits verbraucht (30 Tage)</span><span class="v">{fmtNum(o.credits.used30)}</span><span class="s">{fmtNum(o.floorPlans30)} Grundriss-Berechnungen</span></div>
     <div class="tile"><span class="l">Zahlende Kunden</span><span class="v">{fmtNum(o.paid.total)}</span><span class="s">{(anteilBezahlt * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % · {fmtNum(o.paid.trial)} im Test · {fmtNum(o.paid.churned)} gekündigt</span></div>
