@@ -1,8 +1,9 @@
 #!/bin/sh
 # Website veröffentlichen (Nutzer 27.11.2026): läuft im Redaktionsdienst, ausgelöst über /keystatic-veroeffentlichen.
 # 1. Redaktionsstand committen und mit der Ablage abgleichen  2. Inhalte prüfen  3. statisch bauen  4. Impressum prüfen
-# 5. per SFTP auf den Webspace laden (eigener Schlüssel des Servers)  6. veröffentlichten Stand als Git-Tag merken.
-# Zugang aus /opt/plotra/cms/webspace.env (WEBSPACE_HOST, WEBSPACE_USER, WEBSPACE_DIR) und /opt/plotra/cms/webspace_ed25519.
+# 5. per SFTP auf den Webspace laden (Passwort über sshpass)  6. veröffentlichten Stand als Git-Tag merken.
+# Zugang aus /opt/plotra/cms/webspace.env (WEBSPACE_HOST, WEBSPACE_USER, WEBSPACE_DIR) und dem Passwort in
+# /opt/plotra/cms/webspace.pass (IONOS erlaubt keine Schlüssel; hinterlegen mit set-webspace-password.sh).
 set -eu
 LOG=/tmp/veroeffentlichen.log
 LOCK=/tmp/veroeffentlichen.lock
@@ -11,12 +12,12 @@ trap 'rmdir "$LOCK"' EXIT
 exec >"$LOG" 2>&1
 schritt() { printf '\n== %s ==\n' "$1"; }
 [ -f /cms/webspace.env ] && . /cms/webspace.env
-KEY=/cms/webspace_ed25519
+. /sftp-zugang.sh
 for v in WEBSPACE_HOST WEBSPACE_USER WEBSPACE_DIR; do
   eval "x=\${$v:-}"
   [ -n "$x" ] || { echo "FEHLT: $v in /opt/plotra/cms/webspace.env"; echo "ERGEBNIS: nicht eingerichtet"; exit 3; }
 done
-[ -f "$KEY" ] || { echo "FEHLT: Schlüssel /opt/plotra/cms/webspace_ed25519"; echo "ERGEBNIS: nicht eingerichtet"; exit 3; }
+[ -s /cms/webspace.pass ] || [ -f /cms/webspace_ed25519 ] || { echo "FEHLT: Passwort /opt/plotra/cms/webspace.pass (set-webspace-password.sh)"; echo "ERGEBNIS: nicht eingerichtet"; exit 3; }
 
 schritt "Stand sichern"
 cd /work
@@ -42,7 +43,7 @@ echo "$(find out -type f | wc -l) Dateien"
 
 schritt "Hochladen nach $WEBSPACE_USER@$WEBSPACE_HOST:$WEBSPACE_DIR"
 cd out
-sftp -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/cms/known_hosts -b - "$WEBSPACE_USER@$WEBSPACE_HOST" <<SFTP
+sftp_zum_webspace <<SFTP
 -mkdir $WEBSPACE_DIR
 cd $WEBSPACE_DIR
 put -r .
