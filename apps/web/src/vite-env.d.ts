@@ -10,3 +10,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// rhino3dm als ES-Modul (Rhino-Export, lib/export/rhino.ts): gleiche Typen wie das Paket
+declare module 'rhino3dm/rhino3dm.module.js' {
+  export default function rhino3dm(opts?: { locateFile?: (file: string) => string }): Promise<unknown>;
+}
