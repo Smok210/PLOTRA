@@ -2469,6 +2469,9 @@ export class SceneView {
     // Modellart (Stärke 0,6 … 1) unterschiedlich dunkle, fleckige Höfe – der Sonnenschatten bleibt der einzige Baumschatten.
     ci.userData.noAO = true;
     ti.userData.noAO = true;
+    // … aber ihre Pixel von der Verdeckung ausnehmen, sonst scheint die der Gebäude dahinter durch die Kronen (Nutzer 27.11.)
+    ci.userData.aoMask = true;
+    ti.userData.aoMask = true;
     ci.userData.treeIds = list.map((t) => t.id ?? '');
     g.add(ci, ti);
     if (category === 'context-tree') this.contextTreeMesh = ci;

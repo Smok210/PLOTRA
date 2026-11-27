@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { GTAOBlendShader } from 'three/examples/jsm/shaders/GTAOShader.js';
 import type { ModelStyle } from '../mapPalette';
 
 /** Stärke der Verdeckung je Modellart (0 = aus); dunkle Karte schwächer (auf dunklem Grund wirkt sie sonst schmutzig) */
@@ -47,10 +48,37 @@ function occludes(o: THREE.Object3D): boolean {
   return !ms.some((m) => !m || m.isLineMaterial || m.isShadowMaterial || (m.transparent && m.opacity < 0.98) || m.colorWrite === false || !m.depthWrite);
 }
 
+/**
+ * Überlagerung mit Ausnahmen (Nutzer 27.11.): Objekte mit `userData.aoMask` (Bäume) stehen nicht im Normalenbild – sie
+ * verdecken ihre Umgebung nicht. Ohne Maske läge dann aber die Verdeckung dessen, was hinter ihnen ist (Gebäudekanten, Sockel),
+ * als dunkle Schliere auf den Kronen. Die Maske hält ihre Tiefe fest; wo sie vor der Szene liegen, bleibt das Bild unverdeckt.
+ */
+const MASKED_BLEND = `
+  #include <packing>
+  uniform float intensity;
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tMask;
+  uniform sampler2D tDepth;
+  uniform bool useMask;
+  varying vec2 vUv;
+  void main() {
+    vec4 texel = texture2D(tDiffuse, vUv);
+    float ao = texel.r;
+    if (useMask) {
+      float md = unpackRGBAToDepth(texture2D(tMask, vUv));
+      if (md < 0.99999 && md <= texture2D(tDepth, vUv).x + 1e-6) ao = 1.0;
+    }
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(ao), intensity), texel.a);
+  }`;
+
 export class SceneAO {
   readonly pass: GTAOPass;
   private quad: FullScreenQuad;
+  private blend: THREE.ShaderMaterial;
+  private maskRT = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  private maskMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   private hidden: THREE.Object3D[] = [];
+  private masked: THREE.Object3D[] = [];
   private perspective = true;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera) {
@@ -63,7 +91,23 @@ export class SceneAO {
     this.pass.normalMaterial.flatShading = true;
     this.pass.updateGtaoMaterial({ radius: 2, thickness: 2, distanceExponent: 1.4, distanceFallOff: 1, scale: 1.15, samples: 16 });
     this.pass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-    this.quad = new FullScreenQuad(this.pass.blendMaterial);
+    const b = this.pass.blendMaterial;
+    this.blend = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(GTAOBlendShader.uniforms), tMask: { value: this.maskRT.texture }, tDepth: { value: null }, useMask: { value: false } },
+      vertexShader: GTAOBlendShader.vertexShader,
+      fragmentShader: MASKED_BLEND,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: b.blending,
+      blendSrc: b.blendSrc,
+      blendDst: b.blendDst,
+      blendEquation: b.blendEquation,
+      blendSrcAlpha: b.blendSrcAlpha ?? undefined,
+      blendDstAlpha: b.blendDstAlpha ?? undefined,
+      blendEquationAlpha: b.blendEquationAlpha ?? undefined
+    });
+    this.quad = new FullScreenQuad(this.blend);
     this.perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
   }
 
@@ -99,6 +143,7 @@ export class SceneAO {
       if (o.visible && !occludes(o)) {
         o.visible = false;
         this.hidden.push(o);
+        if (o.userData.aoMask) this.masked.push(o);
       }
     });
     const bg = scene.background;
@@ -108,23 +153,64 @@ export class SceneAO {
     renderer.shadowMap.autoUpdate = false;
     try {
       this.pass.render(renderer, null as unknown as THREE.WebGLRenderTarget, null as unknown as THREE.WebGLRenderTarget, 0, false);
+      if (this.masked.length) this.renderMask(renderer, scene, cam, w, h, opts.clip);
     } finally {
       for (const o of this.hidden) o.visible = true;
       this.hidden.length = 0;
+      this.masked.length = 0;
       scene.background = bg;
       renderer.shadowMap.autoUpdate = shadowAuto;
     }
     // multiplikativ aufs Canvas (blendMaterial: DstColor × AO)
-    this.pass.blendMaterial.uniforms.intensity.value = opts.intensity;
-    this.pass.blendMaterial.uniforms.tDiffuse.value = this.pass.pdRenderTarget.texture;
+    this.blend.uniforms.intensity.value = opts.intensity;
+    this.blend.uniforms.tDiffuse.value = this.pass.pdRenderTarget.texture;
+    this.blend.uniforms.tDepth.value = this.pass.depthTexture;
+    this.blend.uniforms.useMask.value = this.maskUsed;
+    this.maskUsed = false;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
     this.quad.render(renderer);
     renderer.autoClear = autoClear;
   }
 
+  private maskUsed = false;
+
+  /** Tiefe der Masken-Objekte (allein, ohne die übrige Szene) ins Maskenbild; Löschwert Weiß = fern */
+  private renderMask(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, w: number, h: number, clip: THREE.Plane[] | null) {
+    if (this.maskRT.width !== w || this.maskRT.height !== h) this.maskRT.setSize(w, h);
+    const others: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.visible && ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite)) {
+        o.visible = false;
+        others.push(o);
+      }
+    });
+    for (const o of this.masked) o.visible = true;
+    const override = scene.overrideMaterial;
+    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearAlpha = renderer.getClearAlpha();
+    this.maskMat.clippingPlanes = clip;
+    scene.overrideMaterial = this.maskMat;
+    try {
+      renderer.setRenderTarget(this.maskRT);
+      renderer.setClearColor(0xffffff, 1);
+      renderer.clear(true, true, false);
+      renderer.render(scene, cam);
+      this.maskUsed = true;
+    } finally {
+      scene.overrideMaterial = override;
+      renderer.setClearColor(clearColor, clearAlpha);
+      renderer.setRenderTarget(null);
+      for (const o of this.masked) o.visible = false;
+      for (const o of others) o.visible = true;
+    }
+  }
+
   dispose() {
     this.pass.dispose();
     this.quad.dispose();
+    this.blend.dispose();
+    this.maskRT.dispose();
+    this.maskMat.dispose();
   }
 }
