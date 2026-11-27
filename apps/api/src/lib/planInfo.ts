@@ -9,7 +9,15 @@ export interface PlanInfo {
   scale: number | null;
   /** Fangpunkte, flach [u0, v0, u1, v1, …] in Blattanteilen */
   snap: number[];
+  /**
+   * Gezeichnete Linienzüge (gefüllt oder gezogen, keine Beschneidungspfade) als flache Punktlisten [u0, v0, …] in Blattanteilen –
+   * für das Einpassen über die Vektorlinien (Nutzer 27.11.2026). Doppelte (Füllung + Kontur desselben Pfads) nur einmal.
+   */
+  lines?: number[][];
 }
+
+/** höchstens so viele Linienpunkte für das Einpassen */
+const MAX_LINE_PTS = 40_000;
 
 /** höchstens so viele Fangpunkte (große Lagepläne haben Hunderttausende Linienpunkte) */
 const MAX_SNAP = 80_000;
@@ -55,7 +63,15 @@ export async function pdfPlanInfo(data: Buffer, pageNo: number): Promise<PlanInf
     let ctm: M = [1, 0, 0, 1, 0, 0];
     const seen = new Set<number>();
     const snap: number[] = [];
+    const lines: number[][] = [];
+    const lineKeys = new Set<string>();
+    let linePts = 0;
+    let pending: number[][] = [];
     const G = 5000;
+    const uv = (x: number, y: number): [number, number] => {
+      const m = mul(view, ctm);
+      return [(m[0] * x + m[2] * y + m[4]) / vp.width, (m[1] * x + m[3] * y + m[5]) / vp.height];
+    };
     const add = (x: number, y: number) => {
       if (snap.length >= MAX_SNAP * 2) return;
       const m = mul(view, ctm);
@@ -82,29 +98,71 @@ export async function pdfPlanInfo(data: Buffer, pageNo: number): Promise<PlanInf
         const sub = args[0] as number[];
         const c = args[1] as number[];
         let k = 0;
+        pending = [];
+        let cur: number[] = [];
+        const push = (x: number, y: number) => {
+          const [u, v] = uv(x, y);
+          cur.push(Math.round(u * 1e5) / 1e5, Math.round(v * 1e5) / 1e5);
+        };
+        const flush = () => {
+          if (cur.length >= 4) pending.push(cur);
+          cur = [];
+        };
         for (const op of sub) {
-          if (op === OPS.moveTo || op === OPS.lineTo) {
+          if (op === OPS.moveTo) {
+            flush();
             add(c[k], c[k + 1]);
+            push(c[k], c[k + 1]);
+            k += 2;
+          } else if (op === OPS.lineTo) {
+            add(c[k], c[k + 1]);
+            push(c[k], c[k + 1]);
             k += 2;
           } else if (op === OPS.curveTo) {
             add(c[k + 4], c[k + 5]);
+            push(c[k + 4], c[k + 5]);
             k += 6;
           } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
             add(c[k + 2], c[k + 3]);
+            push(c[k + 2], c[k + 3]);
             k += 4;
           } else if (op === OPS.rectangle) {
+            flush();
             const [x, y, w, h] = [c[k], c[k + 1], c[k + 2], c[k + 3]];
             add(x, y);
             add(x + w, y);
             add(x + w, y + h);
             add(x, y + h);
+            push(x, y);
+            push(x + w, y);
+            push(x + w, y + h);
+            push(x, y + h);
+            push(x, y);
+            flush();
             k += 4;
+          } else if (op === OPS.closePath) {
+            if (cur.length >= 4) cur.push(cur[0], cur[1]);
           }
         }
-      }
+        flush();
+      } else if (pending.length && (fn === OPS.stroke || fn === OPS.closeStroke || fn === OPS.fill || fn === OPS.eoFill || fn === OPS.fillStroke || fn === OPS.eoFillStroke || fn === OPS.closeFillStroke || fn === OPS.closeEOFillStroke)) {
+        // gezeichnet (nicht nur Beschneidung): als Linienzug übernehmen, Füllung und Kontur desselben Pfads nur einmal
+        for (const l of pending) {
+          // geschlossen gezogen (Kontur) und offen gefüllt (Füllung) desselben Pfads: gleicher Schlüssel ohne Schlusspunkt
+          const q: number[] = [];
+          for (let i = 0; i < l.length; i += 2) if (!q.length || q[q.length - 2] !== l[i] || q[q.length - 1] !== l[i + 1]) q.push(l[i], l[i + 1]);
+          if (q.length > 4 && q[0] === q[q.length - 2] && q[1] === q[q.length - 1]) q.length -= 2;
+          const key = q.join(',');
+          if (lineKeys.has(key) || linePts + l.length / 2 > MAX_LINE_PTS) continue;
+          lineKeys.add(key);
+          linePts += l.length / 2;
+          lines.push(l);
+        }
+        pending = [];
+      } else if (fn === OPS.endPath) pending = [];
     }
     const mm = 25.4 / 72;
-    return { sheet: { w: Math.round(vp.width * mm * 10) / 10, h: Math.round(vp.height * mm * 10) / 10 }, scale: scaleFromText(text), snap };
+    return { sheet: { w: Math.round(vp.width * mm * 10) / 10, h: Math.round(vp.height * mm * 10) / 10 }, scale: scaleFromText(text), snap, lines };
   } finally {
     await doc.destroy();
   }

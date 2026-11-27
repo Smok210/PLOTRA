@@ -196,14 +196,13 @@
             <Button variant="secondary" size="small" stretch disabled={locked} onclick={() => planFitter.setWidth(ws, o.id, sheetW)}>{t('Set to 1:{m} from the PDF', { m: String(inf.scale) })}</Button>
           {/if}
         {/if}
-        <Button variant="secondary" size="small" icon="ruler" stretch disabled={locked} onclick={() => { ws.setTool('measure'); planFitter.calibrating = o.id; }}>{t('Scale by reference length')}</Button>
-        <Button variant="secondary" size="small" icon="target" stretch loading={busy} disabled={locked || (!!planFitter.running && !busy)} onclick={() => planFitter.fit(ws, o.id)}>
-          {busy ? t('Fitting … {p} %', { p: Math.round(planFitter.progress * 100) }) : t('Fit to existing buildings')}
-        </Button>
-        {#if planFitter.last[o.id] === 'uncertain'}
-          <p class="muted small">{t('No reliable position found. Place the plan roughly over the existing buildings and try again.')}</p>
+        <Button variant="secondary" size="small" icon="ruler" stretch disabled={locked || busy} onclick={() => { ws.setTool('measure'); planFitter.calibrating = o.id; }}>{t('Fit by two lines')}</Button>
+        {#if busy}
+          <p class="muted small hk-num">{t('Fitting to the existing buildings … {p} %', { p: Math.round(planFitter.progress * 100) })}</p>
+        {:else if planFitter.last[o.id] && planFitter.last[o.id] !== 'placed'}
+          <p class="muted small">{t('Not fitted automatically. Click a line in the plan and the same line on an existing building.')}</p>
         {:else}
-          <p class="muted small">{t('Drag a corner to scale the plan, or measure a known length in it. Fitting finds position and rotation from the outlines of the existing buildings.')}</p>
+          <p class="muted small">{t('The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.')}</p>
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>

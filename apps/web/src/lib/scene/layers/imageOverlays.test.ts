@@ -23,7 +23,7 @@ describe('image overlays (uploads)', () => {
   });
 });
 
-import { cornerScale, overlayCorners, overlayFromFit, overlaySize, scaleOverlay } from './imageOverlays';
+import { alignOverlay, cornerScale, overlayCorners, overlayFromFit, overlaySize, scaleOverlay } from './imageOverlays';
 import { groundToImage } from './planFit';
 
 describe('Planebene skalieren und einpassen', () => {
@@ -63,5 +63,34 @@ describe('Planebene skalieren und einpassen', () => {
       expect(back[0]).toBeCloseTo(u[0], 4);
       expect(back[1]).toBeCloseTo(u[1], 4);
     }
+  });
+
+  it('Zwei Strecken: Planstrecke fällt mit Maßstab, Drehung und Lage auf die Bestandsstrecke', () => {
+    const o = ov(30);
+    const c = overlayCorners(o);
+    // Planstrecke = Oberkante des Blatts (NW → NE), Bestand: 1,5-mal so lang, um 70° gedreht, woanders
+    const pA = c[0], pB = c[1];
+    const qA = { x: 400, y: -120 };
+    const L = Math.hypot(pB.x - pA.x, pB.y - pA.y) * 1.5;
+    const a = (100 * Math.PI) / 180; // Oberkante lag bei 30°, jetzt 100°
+    const qB = { x: qA.x + L * Math.cos(a), y: qA.y + L * Math.sin(a) };
+    const n = { ...o, ...alignOverlay(o, pA, pB, qA, qB)! } as ImageOverlayObject;
+    const c2 = overlayCorners(n);
+    expect(c2[0].x).toBeCloseTo(qA.x, 6);
+    expect(c2[0].y).toBeCloseTo(qA.y, 6);
+    expect(c2[1].x).toBeCloseTo(qB.x, 6);
+    expect(c2[1].y).toBeCloseTo(qB.y, 6);
+    expect(overlaySize(n).width).toBeCloseTo(150, 6);
+    expect(n.transformation.rotation).toBeCloseTo(100, 3);
+  });
+
+  it('Zwei Strecken, nur Maßstab: Faktor aus dem Längenverhältnis, erster Punkt bleibt, Drehung bleibt', () => {
+    const o = ov(30);
+    const c = overlayCorners(o);
+    const n = { ...o, ...alignOverlay(o, c[0], c[1], { x: 0, y: 0 }, { x: 0, y: 80 }, false)! } as ImageOverlayObject;
+    expect(overlaySize(n).width).toBeCloseTo(80, 6);
+    expect(n.transformation.rotation).toBe(30);
+    expect(overlayCorners(n)[0].x).toBeCloseTo(c[0].x, 6);
+    expect(alignOverlay(o, c[0], c[0], { x: 0, y: 0 }, { x: 1, y: 0 })).toBeNull();
   });
 });

@@ -91,8 +91,8 @@
         ws.setTool('select');
         // placement persisted right away (updateImageOverlay(id, {coordinates}))
         ws.referenceSync?.placed(obj);
-        // gleich am Bestand einpassen; ohne belastbare Lage bleibt der Plan in der Bildmitte (Hinweis im Panel)
-        void planFitter.fit(ws, obj.id, { quiet: true });
+        // gleich am Bestand einpassen; ohne belastbare Lage kleiner Hinweis und Einpassen über zwei Strecken als Ersatz
+        void planFitter.fit(ws, obj.id, { quiet: true, fallback: true });
       } catch {
         notify.error(t('Failed to load image from URL'));
       }

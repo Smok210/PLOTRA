@@ -187,3 +187,47 @@ export function overlayFromFit(fit: { rot: number; k: number; ox: number; oy: nu
     transformation: { position: center, rotation: Math.round(fit.rot * 1000) / 1000 }
   };
 }
+
+/**
+ * Blatt über zwei Strecken einpassen (Nutzer 27.11.2026): Strecke `p` im Plan (lokale Meter, heutige Lage) soll auf Strecke `q`
+ * im Bestand fallen. Maßstab = |q| / |p|; `rotate`: Drehung und Lage gleich mit (pA → qA, pB → qB), sonst nur der Maßstab um
+ * pA (Seitenverhältnis bleibt).
+ */
+export function alignOverlay(
+  o: ImageOverlayObject,
+  pA: Point2,
+  pB: Point2,
+  qA: Point2,
+  qB: Point2,
+  rotate = true
+): Pick<ImageOverlayObject, 'footprint' | 'transformation'> | null {
+  const lp = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+  const lq = Math.hypot(qB.x - qA.x, qB.y - qA.y);
+  if (!(lp > 1e-6) || !(lq > 1e-6)) return null;
+  const f = lq / lp;
+  if (!rotate) return scaleOverlay(o, f, pA);
+  const th = Math.atan2(qB.y - qA.y, qB.x - qA.x) - Math.atan2(pB.y - pA.y, pB.x - pA.x);
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const pos = o.transformation.position;
+  const dx = pos.x - pA.x;
+  const dy = pos.y - pA.y;
+  let rot = (o.transformation.rotation ?? 0) + (th * 180) / Math.PI;
+  rot = ((((rot + 180) % 360) + 360) % 360) - 180;
+  return {
+    footprint: { type: 'polygon', polygon: o.footprint.polygon.map((p) => ({ x: p.x * f, y: p.y * f })) },
+    transformation: { ...o.transformation, position: { x: qA.x + f * (c * dx - s * dy), y: qA.y + f * (s * dx + c * dy) }, rotation: Math.round(rot * 1000) / 1000 }
+  };
+}
+
+/** Blattlage aus den Ecken NW, NE, SW im Gelände (lokale Meter); Breite/Höhe aus den Abständen, Drehung aus NW → NE */
+export function overlayFromCorners(nw: Point2, ne: Point2, sw: Point2): Pick<ImageOverlayObject, 'footprint' | 'transformation'> {
+  const hw = Math.hypot(ne.x - nw.x, ne.y - nw.y) / 2;
+  const hh = Math.hypot(sw.x - nw.x, sw.y - nw.y) / 2;
+  const rot = (Math.atan2(ne.y - nw.y, ne.x - nw.x) * 180) / Math.PI;
+  const p0 = { x: -hw, y: hh };
+  return {
+    footprint: { type: 'polygon', polygon: [p0, { x: hw, y: hh }, { x: hw, y: -hh }, { x: -hw, y: -hh }, { ...p0 }] },
+    transformation: { position: { x: (ne.x + sw.x) / 2, y: (ne.y + sw.y) / 2 }, rotation: Math.round(rot * 1000) / 1000 }
+  };
+}
