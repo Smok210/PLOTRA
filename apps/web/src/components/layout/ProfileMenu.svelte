@@ -8,11 +8,17 @@
   import { APP_VERSION } from '../../lib/config';
   import SegmentedControl from '../ui/SegmentedControl.svelte';
   import { theme, type ThemeChoice } from '../../lib/stores/theme.svelte';
+  import { isAdminUser } from '../../lib/api/admin';
 
   /** Arbeitsbereich: Tastenkürzel-Übersicht (Dok. 74: aus der Ansichtsleiste hierher) */
   /** oben = Menü öffnet nach oben links (Avatar unten in der Projektleiste der Startseite) */
   let { onShortcuts, oben = false }: { onShortcuts?: () => void; oben?: boolean } = $props();
   let open = $state(false);
+  /** Verwaltung nur für Verwalter (ADMIN_EMAILS); erst beim Öffnen des Menüs gefragt */
+  let admin = $state(false);
+  $effect(() => {
+    if (open) void isAdminUser($user?.email).then((a) => (admin = a));
+  });
   let btn: HTMLButtonElement | undefined = $state();
 
   function onKey(e: KeyboardEvent) {
@@ -72,6 +78,7 @@
         <button role="menuitem" onclick={() => { open = false; onShortcuts(); }}><Icon name="keyboard" size={16} /> {t('Keyboard shortcuts')} <kbd class="kbd">?</kbd></button>
       {/if}
       <a role="menuitem" href="/settings/account" onclick={() => (open = false)}><Icon name="settings" size={16} /> {t('Settings')}</a>
+      {#if admin}<a role="menuitem" href="/admin/overview" onclick={() => (open = false)}><Icon name="shield" size={16} /> {t('Administration')}</a>{/if}
       <a role="menuitem" href="/invitations" onclick={() => (open = false)}><Icon name="mail" size={16} /> {t('Invitations')}</a>
       <a role="menuitem" href="/plans" onclick={() => (open = false)}><Icon name="card" size={16} /> {t('Plans')}</a>
       <a role="menuitem" href="/book-demo" onclick={() => (open = false)}><Icon name="calendar" size={16} /> {t('Book a demo')}</a>

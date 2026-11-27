@@ -29,6 +29,7 @@
  * Einstellung je Nutzer (users.settings.learning): 'on' (Standard: Büro und global), 'office' (nur fürs eigene Büro), 'off' (weder
  * Protokoll noch gelernte Werte).
  */
+import { isAdmin } from './admin.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { later, type Ctx } from '../context.js';
@@ -90,8 +91,9 @@ function anon(ctx: Ctx, kind: string, v: string): string {
 }
 
 /** Admin = Nutzer, dessen E-Mail in ADMIN_EMAILS steht */
+/** Verwalter (ADMIN_EMAILS); dieselbe Regel wie die übrige Verwaltung (lib/admin.ts) */
 export function isLearningAdmin(ctx: Ctx, user: Pick<UserRow, 'email'>): boolean {
-  return ctx.cfg.adminEmails.includes(user.email.toLowerCase());
+  return isAdmin(ctx, user);
 }
 
 /* ---------------- Ausgangsfassung lesen ---------------- */

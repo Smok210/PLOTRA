@@ -547,6 +547,19 @@ CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL
 );
+
+-- Verwaltung: Protokoll aller Eingriffe (Tarif, Status, Credits, Abmelden, Schalter)
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT,
+  detail TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_audit_target ON admin_audit(target_type, target_id);
+CREATE INDEX IF NOT EXISTS admin_audit_time ON admin_audit(created_at);
 `;
 
 export const PERMISSIONS = {
