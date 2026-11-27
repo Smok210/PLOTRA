@@ -18,6 +18,8 @@ const nextConfig = {
   ...(CMS ? {} : { output: 'export' }),
   // eigener Arbeitsordner, damit die Routentypen des Redaktionssystems den Export-Build nicht stören
   distDir: CMS ? '.next-cms' : '.next',
+  // Redaktion auf dem Server (deploy/cms in der App): dortige Adresse für die Entwicklungsressourcen zulassen
+  ...(CMS && process.env.CMS_ORIGINS ? { allowedDevOrigins: process.env.CMS_ORIGINS.split(',').map((s) => s.trim()) } : {}),
   pageExtensions: ['tsx', 'ts', 'jsx', 'js', ...(CMS ? ['cms.tsx', 'cms.ts'] : [])],
   trailingSlash: !CMS, // Keystatic verträgt keine Schrägstriche am Ende seiner Adressen
   images: { unoptimized: true },
