@@ -150,6 +150,7 @@ export default function Bilder() {
         <input
           type="search"
           placeholder="Name oder Artikel suchen"
+          aria-label="Bilder nach Name oder Artikel suchen"
           value={suche}
           onChange={(e) => setSuche(e.target.value)}
           style={{ height: 36, padding: '0 10px', border: `1px solid ${FARBE.linie}`, borderRadius: 6, fontSize: 14, minWidth: 260 }}
