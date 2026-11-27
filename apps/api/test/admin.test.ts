@@ -282,6 +282,22 @@ describe('Verwaltung', () => {
     await request(app).post('/api/contact/demo').set(user).send({ message: 'Zu viel' }).expect(429);
   });
 
+  it('Leistungsdaten: Endpunkte mit Routenmuster, Dauer und Fehlern der letzten Stunde', async () => {
+    const admin = await login(DEMO_EMAIL);
+    await request(app).get(`/api/admin/users/${userId}`).set(admin).expect(200);
+    await request(app).get(`/api/admin/users/${userId}`).set(admin).expect(200);
+    await request(app).get('/api/admin/projects/gibtsnicht').set(admin);
+    const m = (await request(app).get('/api/admin/metrics').set(admin).expect(200)).body;
+    expect(m.windowMin).toBe(60);
+    expect(m.perMinute).toHaveLength(60);
+    expect(m.total).toBeGreaterThanOrEqual(3);
+    const detail = m.rows.find((r: { key: string }) => r.key === 'GET /api/admin/users/:id');
+    expect(m.rows.some((r: { key: string; s4xx: number }) => r.key === 'GET /api/admin/projects/:id' && r.s4xx >= 1)).toBe(true);
+    expect(detail?.n).toBeGreaterThanOrEqual(2);
+    expect(detail.p95).toBeGreaterThanOrEqual(detail.p50);
+    expect(JSON.stringify(m.rows)).not.toContain(userId);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

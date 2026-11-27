@@ -262,6 +262,17 @@ export interface AdminContactRequests {
   open: number;
 }
 
+/** Verwaltung · System: Leistungsdaten der API, letzte Stunde (GET /admin/metrics) */
+export interface AdminMetrics {
+  since: string;
+  windowMin: number;
+  total: number;
+  errors4xx: number;
+  errors5xx: number;
+  perMinute: number[];
+  rows: { key: string; n: number; p50: number; p95: number; max: number; s4xx: number; s5xx: number; totalMs: number }[];
+}
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
@@ -289,6 +300,7 @@ export const adminApi = {
   errors: (days: number) => http.get<AdminErrors>('/admin/errors', { query: { days } }),
   clearErrors: () => http.del<{ deleted: number }>('/admin/errors'),
   system: () => http.get<AdminSystem>('/admin/system'),
+  metrics: () => http.get<AdminMetrics>('/admin/metrics'),
   backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   notifications: () => http.get<{ notifications: AdminNotification[] }>('/admin/notifications'),

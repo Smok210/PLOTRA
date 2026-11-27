@@ -2,19 +2,27 @@
   // Verwaltung · System: Dienste, ausgerollter Stand, Prozess, Speicher, Datenbestand und Sicherungen (mit „Jetzt sichern“).
   // Aktualisiert sich alle 30 s, solange der Abschnitt offen ist.
   import Button from '../../components/ui/Button.svelte';
-  import { adminApi, type AdminBackup, type AdminSystem } from '../../lib/api/admin';
+  import { adminApi, type AdminBackup, type AdminMetrics, type AdminSystem } from '../../lib/api/admin';
   import { notify } from '../../lib/stores/ui';
   import { fmtAgo, fmtBytes, fmtDateTime, fmtDuration, fmtNum } from './adminTypes';
 
   let s = $state<AdminSystem | null>(null);
   let backups = $state<AdminBackup[]>([]);
+  let metrics = $state<AdminMetrics | null>(null);
+  let sortierung = $state<'zeit' | 'p95' | 'n'>('zeit');
+  const endpunkte = $derived(
+    metrics ? [...metrics.rows].sort((a, b) => (sortierung === 'p95' ? b.p95 - a.p95 : sortierung === 'n' ? b.n - a.n : b.totalMs - a.totalMs)).slice(0, 15) : []
+  );
+  const maxMinute = $derived(Math.max(1, ...(metrics?.perMinute ?? [1])));
+  const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} s` : `${Math.round(v)} ms`);
   let busy = $state(false);
   let error = $state('');
   async function laden() {
     try {
-      const [a, b] = await Promise.all([adminApi.system(), adminApi.backups()]);
+      const [a, b, m] = await Promise.all([adminApi.system(), adminApi.backups(), adminApi.metrics().catch(() => null)]);
       s = a;
       backups = b.backups;
+      metrics = m;
       error = '';
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -105,6 +113,42 @@
     </section>
   </div>
 
+  {#if metrics}
+    <section class="card wide">
+      <div class="head">
+        <div>
+          <h2>Anfragen an die API, letzte Stunde</h2>
+          <p class="muted">
+            {fmtNum(metrics.total)} Anfragen · {fmtNum(metrics.errors4xx)} mit 4xx ·
+            <span class:warnTxt={metrics.errors5xx > 0}>{fmtNum(metrics.errors5xx)} mit 5xx</span> · gemessen seit {fmtAgo(metrics.since)} (Neustart leert die Werte)
+          </p>
+        </div>
+        <span class="seg" role="group" aria-label="Sortierung">
+          <button type="button" class:on={sortierung === 'zeit'} onclick={() => (sortierung = 'zeit')}>Gesamtzeit</button>
+          <button type="button" class:on={sortierung === 'p95'} onclick={() => (sortierung = 'p95')}>Langsamste</button>
+          <button type="button" class:on={sortierung === 'n'} onclick={() => (sortierung = 'n')}>Häufigste</button>
+        </span>
+      </div>
+      <div class="minuten" role="img" aria-label="Anfragen je Minute">
+        {#each metrics.perMinute as n, i (i)}<span style:height="{(n / maxMinute) * 100}%" title="vor {59 - i} Min.: {n}"></span>{/each}
+      </div>
+      {#if endpunkte.length}
+        <table>
+          <thead><tr><th>Endpunkt</th><th class="r">Anzahl</th><th class="r">Median</th><th class="r">95 %</th><th class="r">Max</th><th class="r">4xx</th><th class="r">5xx</th></tr></thead>
+          <tbody>
+            {#each endpunkte as e (e.key)}
+              <tr>
+                <td class="mono">{e.key}</td><td class="r mono">{fmtNum(e.n)}</td><td class="r mono">{ms(e.p50)}</td>
+                <td class="r mono" class:warnTxt={e.p95 > 2000}>{ms(e.p95)}</td><td class="r mono">{ms(e.max)}</td>
+                <td class="r mono">{e.s4xx || ''}</td><td class="r mono" class:warnTxt={e.s5xx > 0}>{e.s5xx || ''}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {:else}<p class="muted">Noch keine Anfragen gemessen.</p>{/if}
+    </section>
+  {/if}
+
   <section class="card wide">
     <div class="head">
       <div>
@@ -146,6 +190,40 @@
   }
   .wide {
     margin-bottom: 10px;
+  }
+  .minuten {
+    height: 48px;
+    display: flex;
+    align-items: flex-end;
+    gap: 1px;
+    margin: 4px 0 12px;
+  }
+  .minuten span {
+    flex: 1;
+    min-height: 1px;
+    background: var(--tinte);
+    border-radius: 1px 1px 0 0;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--linie);
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .seg button {
+    all: unset;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 9px;
+    color: var(--tinte-2);
+  }
+  .seg button.on {
+    background: var(--tinte);
+    color: var(--white);
+  }
+  .seg button:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
   }
   h2 {
     margin: 0 0 10px;
