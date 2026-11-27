@@ -20,6 +20,8 @@
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
+  import { computeAnalysis, drawAnalysis, isAnalysisMode, type AnalysisLayer, type AnalysisMode } from '../lib/scene/terrainAnalysis';
+  import type { GeoBounds, LonLat } from '../lib/analysis/geoGrid';
   import { demSampler } from '../lib/scene/relief';
   import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
   import { drawContours, drawPaperGrain, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
@@ -91,6 +93,12 @@
    */
   let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string; detail: boolean } | null = null;
   let plateTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bodenbild ohne abgeleitete Analyse (TWI, HAND, Wärme, Blau-Grün): darauf wird die Analyse gelegt, sobald sie fertig ist */
+  let groundBase: { seq: number; canvas: HTMLCanvasElement } | null = null;
+  /** zuletzt gerechnete Geländeanalyse; gilt für Modus und Grenzen (boundsKey), nicht für einen Bodenlauf */
+  let analysis: { key: string; mode: AnalysisMode; bounds: GeoBounds; sig: string; layer: AnalysisLayer } | null = null;
+  /** Signatur der zuletzt angeforderten Analyse (ältere Ergebnisse verfallen) */
+  let analysisWanted = '';
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
@@ -326,6 +334,10 @@
         plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun), detail: untrack(() => ws.modelDetail) };
         ground = composePlate(plateSrc, sun);
       } else if (canvas && d && terrainMode !== 'none') ground = overlayTerrain(canvas, d, terrainMode);
+      if (ground && !plate) {
+        groundBase = { seq, canvas: ground };
+        ground = withAnalysis(ground);
+      }
       if (ground) view.setGround(w, h, ground, center);
       // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
       view.setIsoGround(null);
@@ -653,8 +665,23 @@
   }
   /** Sonnenrichtung in der Ebene, auf 5° gerundet: ändert sie sich, wird die Straßengravur der Platte neu gerechnet */
   const plateSunKey = (s: { x: number; y: number }) => String(Math.round((Math.atan2(s.x, s.y) * 180) / Math.PI / 5) * 5);
-  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  /** Modellplatte zusammensetzen (wie composePlateBase) und eine fertige abgeleitete Geländeanalyse darüberlegen */
   function composePlate(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
+    const c = composePlateBase(src, sun);
+    groundBase = { seq: src.seq, canvas: c };
+    return withAnalysis(c);
+  }
+  /** abgeleitete Geländeanalyse über das Bodenbild, wenn sie zu Modus und Grenzen passt */
+  function withAnalysis(c: HTMLCanvasElement): HTMLCanvasElement {
+    const mode = untrack(() => ws.terrainMode);
+    return analysis && analysis.mode === mode && analysis.key === boundsKey ? drawAnalysis(c, analysis.bounds, analysis.layer) : c;
+  }
+  /** Analyse fertig (oder entfallen): Bodenbild des aktuellen Laufs neu belegen, ohne Karte und Höhenmodell neu zu laden */
+  function refreshGroundAnalysis() {
+    if (view && groundBase && groundBase.seq === groundSeq) view.replaceGroundTexture(withAnalysis(groundBase.canvas));
+  }
+  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  function composePlateBase(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = src.base.width;
     c.height = src.base.height;
@@ -688,6 +715,58 @@
         view.replaceGroundTexture(c);
       }, 350);
     }
+  });
+
+  // ---- Abgeleitete Geländeanalyse (TWI, HAND, Oberflächenwärme, Blau-grünes Gerüst) ----
+  // Rechnet im Browser (lib/scene/terrainAnalysis.ts); Höhenmodell und Landbedeckung sind zwischengespeichert. Wärme und
+  // Blau-Grün beziehen die eigenen Gebäude ein: nach einer Änderung kurz warten, dann nur die Analyse neu rechnen.
+  $effect(() => {
+    const mode = ws.terrainMode;
+    const p = ws.project;
+    const ref = ws.referencePoint;
+    const pid = ws.projectId;
+    if (!isAnalysisMode(mode) || !p?.contextBounds || p.contextBounds.length !== 4 || !pid) {
+      analysisWanted = '';
+      untrack(() => (ws.terrainAnalysis = null));
+      return;
+    }
+    const b = p.contextBounds as GeoBounds;
+    const key = b.join(',') + ref.join(',');
+    const objs = ws.objects;
+    const toLL = (pts: Point2[]): LonLat[] => pts.map((q) => localToLonLat(q, ref));
+    const planned =
+      mode === 'heat' || mode === 'bluegreen'
+        ? objs
+            .filter((o) => o.type === 'building' && o.properties?.isVisible !== false)
+            .map((o) => toLL(transformPoints(footprintPolygon((o as BuildingObject).footprint), o.transformation)))
+            .filter((r) => r.length >= 3)
+        : [];
+    const zones = objs.filter((o): o is ZoneObject => o.type === 'zone');
+    const sites = zones.filter((z) => (z.properties as { type?: string } | undefined)?.type === 'site-boundary');
+    const plot = (sites.length ? sites : zones.filter((z) => (z.properties as { type?: string } | undefined)?.type === 'generative-zone'))[0];
+    const site = plot ? toLL(transformPoints(footprintPolygon(plot.footprint), plot.transformation)) : null;
+    const r6 = (r: LonLat[]) => r.map(([a, c]) => `${a.toFixed(6)},${c.toFixed(6)}`).join(';');
+    const sig = [mode, key, pid, planned.map(r6).join('|'), site ? r6(site) : ''].join('#');
+    analysisWanted = sig;
+    if (analysis?.sig === sig) return;
+    untrack(() => {
+      if (ws.terrainAnalysis?.mode !== mode || ws.terrainAnalysis.status === 'error') ws.terrainAnalysis = { mode, status: 'loading' };
+    });
+    const delay = analysis && analysis.mode === mode && analysis.key === key ? 700 : 0;
+    const timer = setTimeout(() => {
+      void computeAnalysis(mode, { bounds: b, projectId: pid, planned, site }).then((r) => {
+        if (analysisWanted !== sig) return;
+        if (!r.ok) {
+          analysis = null;
+          ws.terrainAnalysis = { mode, status: 'error', reason: r.reason };
+        } else {
+          analysis = { key, mode, bounds: b, sig, layer: r.layer };
+          ws.terrainAnalysis = { mode, status: 'done', summary: r.layer.summary, sources: r.layer.sources };
+        }
+        refreshGroundAnalysis();
+      });
+    }, delay);
+    return () => clearTimeout(timer);
   });
 
   // ---- Analyse-Overlay ----

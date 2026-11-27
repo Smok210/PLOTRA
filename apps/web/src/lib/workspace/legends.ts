@@ -8,6 +8,9 @@ import { t, tServer } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { SETBACK_STYLE, unitTypeColor } from '../scene/SceneView';
 import { UNIT_SUN_COLORS, unitSunShare, type UnitSunResult } from './unitSun';
+import { BLUE_GREEN_COLORS, HAND_COLORS, HEAT_COLORS, TWI_COLORS } from '../analysis/colors';
+import { HEAT_CLASSES, type HeatClass } from '../analysis/heat';
+import { HAND_CLASSES, HAND_LIMITS, TWI_CLASSES, TWI_LIMITS, type HandClass, type TwiClass } from '../analysis/hydrology';
 import { NOISE_CLASSES, NOISE_CLASS_RANGE, NOISE_COLORS, SUN_BANDS, SUN_BAND_LIMITS, SUN_COLORS, noiseClassLabel, type BandMode } from './environment';
 
 export type LegendShape = 'fill' | 'line' | 'dash' | 'hatch' | 'point';
@@ -186,5 +189,68 @@ export function unitSunLegend(r: UnitSunResult | null, running: boolean): Legend
     ],
     images: [],
     note: running && !r ? t('Calculating…') : r ? t('{share} % of {count} apartments reach at least 1.5 h.', { share: unitSunShare(r), count: r.count }) : undefined
+  };
+}
+
+/**
+ * Abgeleitete Geländeanalysen (Planimetric-Ideen): TWI, HAND, Oberflächenwärme, Blau-grünes Gerüst. Klassen und Farben wie die
+ * Zeichnung (lib/analysis/colors.ts, Grenzen aus hydrology.ts / heat.ts). Alle sind Schätzungen – der Hinweis sagt woraus.
+ */
+export function terrainAnalysisLegend(mode: 'twi' | 'hand' | 'heat' | 'bluegreen'): LegendModel {
+  const f = (v: number) => formatNumber(v, 0);
+  if (mode === 'hand') {
+    const [a, b, c] = HAND_LIMITS;
+    const label: Record<HandClass, string> = { high: t('High flood exposure'), medium: t('Elevated flood exposure'), low: t('Low flood exposure'), minimal: t('Minimal flood exposure') };
+    const detail: Record<HandClass, string> = { high: `< ${f(a)} m`, medium: `${f(a)}–${f(b)} m`, low: `${f(b)}–${f(c)} m`, minimal: `> ${f(c)} m` };
+    return {
+      id: 'own:hand',
+      name: t('Height above drainage (HAND)'),
+      title: t('Height above the nearest drainage line'),
+      origin: 'own',
+      entries: HAND_CLASSES.map((k) => ({ label: label[k], color: HAND_COLORS[k], detail: detail[k] })),
+      images: [],
+      note: t('Estimate from the elevation model (approx. 10–30 m): a proxy for flood exposure, not an official flood map.')
+    };
+  }
+  if (mode === 'twi') {
+    const [a, b, c, d] = TWI_LIMITS;
+    const label: Record<TwiClass, string> = { dry: t('Dry'), fairlyDry: t('Fairly dry'), moderate: t('Moderately moist'), moist: t('Moist'), wet: t('Wet') };
+    const detail: Record<TwiClass, string> = { dry: `< ${f(a)}`, fairlyDry: `${f(a)}–${f(b)}`, moderate: `${f(b)}–${f(c)}`, moist: `${f(c)}–${f(d)}`, wet: `> ${f(d)}` };
+    return {
+      id: 'own:twi',
+      name: t('Wetness index (TWI)'),
+      title: t('Topographic wetness index ln(a / tan β)'),
+      origin: 'own',
+      entries: TWI_CLASSES.map((k) => ({ label: label[k], color: TWI_COLORS[k], detail: detail[k] })),
+      images: [],
+      note: t('Estimate from the elevation model: where water collects by terrain, not measured soil moisture.')
+    };
+  }
+  if (mode === 'heat') {
+    const label: Record<HeatClass, string> = { hot: t('Hot'), warm: t('Warm'), neutral: t('Neutral'), cool: t('Cool'), cold: t('Very cool') };
+    return {
+      id: 'own:heat',
+      name: t('Surface heat · estimate'),
+      origin: 'own',
+      entries: HEAT_CLASSES.map((k) => ({ label: label[k], color: HEAT_COLORS[k] })),
+      images: [],
+      note: t('Estimate from land cover (ESA WorldCover 10 m) and your planned buildings, not thermal imagery.')
+    };
+  }
+  return {
+    id: 'own:bluegreen',
+    name: t('Blue-green framework'),
+    title: t('Analysis and proposals – nothing is built or changed'),
+    origin: 'own',
+    entries: [
+      { label: t('Water'), color: BLUE_GREEN_COLORS.water },
+      { label: t('Protect: protected areas, wetlands, woodland'), color: BLUE_GREEN_COLORS.protect },
+      { label: t('Eco park / retention on wet low ground'), color: BLUE_GREEN_COLORS.ecoPark },
+      { label: t('Existing green'), color: BLUE_GREEN_COLORS.green },
+      { label: t('Proposed green corridor'), color: BLUE_GREEN_COLORS.corridor, shape: 'dash' },
+      { label: t('Pocket park candidate'), color: BLUE_GREEN_COLORS.pocketPark, shape: 'point' }
+    ],
+    images: [],
+    note: t('Reads water, wetness and flood exposure (terrain), green and habitats (WorldCover, OpenStreetMap). Estimate for early planning.')
   };
 }

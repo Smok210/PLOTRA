@@ -114,7 +114,7 @@ export async function fetchOverpass(deps: SiteDeps, query: string): Promise<OsmE
 }
 
 /** alle Spiegel parallel, die erste gültige Antwort gilt (öffentliche Instanzen sind oft überlastet) */
-async function fetchOverpassOnce(deps: SiteDeps, query: string): Promise<OsmElement[]> {
+export async function fetchOverpassOnce(deps: SiteDeps, query: string): Promise<OsmElement[]> {
   const ctrl = new AbortController();
   const ask = async (ep: string) => {
     const r = await deps.fetch(ep, {

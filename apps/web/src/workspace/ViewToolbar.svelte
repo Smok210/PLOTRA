@@ -22,6 +22,9 @@
   import { t } from '../lib/i18n/index.svelte';
 
   import { ELEVATION_RAMP_CSS, SLOPE_CLASSES, siteTerrain, type TerrainMode } from '../lib/scene/terrain';
+  import { isAnalysisMode, type BlueGreenItem } from '../lib/scene/terrainAnalysis';
+  import { terrainAnalysisLegend } from '../lib/workspace/legends';
+  import Legend from '../components/ui/Legend.svelte';
   import { footprintPolygon, localToLonLat, transformPoints } from '../lib/util/geo';
   import { formatNumber } from '../lib/util/math';
   import OutdoorPanel from './panels/OutdoorPanel.svelte';
@@ -58,13 +61,34 @@
     return siteTerrain(d, transformPoints(footprintPolygon(plot.footprint), plot.transformation), (p) => localToLonLat(p, ws.referencePoint));
   });
   const m1 = (v: number) => formatNumber(v, 1);
-  // Gelände als eine Wahl (Dok. 74 §12): Aus · Relief (3D) · Höhen · Neigung; Höhen und Neigung zeigen das Relief mit
-  type TerrainPick = 'none' | 'relief' | 'elevation' | 'slope';
-  const terrainPick = $derived<TerrainPick>(ws.terrainMode !== 'none' ? (ws.terrainMode as TerrainPick) : ws.terrain3d ? 'relief' : 'none');
+  // Gelände als eine Wahl (Dok. 74 §12): Aus · Relief (3D) · Höhen · Neigung; Höhen und Neigung zeigen das Relief mit.
+  // Zweite Reihe (Planimetric-Ideen): abgeleitete Analysen Feuchteindex (TWI), Höhe über Tiefenlinie (HAND), Oberflächenwärme
+  // und Blau-grünes Gerüst – ebenfalls als Bodenfärbung, Rechnung in lib/scene/terrainAnalysis.ts.
+  type TerrainPick = 'relief' | TerrainMode;
+  const terrainPick = $derived<TerrainPick>(ws.terrainMode !== 'none' ? ws.terrainMode : ws.terrain3d ? 'relief' : 'none');
   function setTerrainPick(p: TerrainPick) {
-    ws.setTerrainMode(p === 'elevation' || p === 'slope' ? p : 'none');
+    ws.setTerrainMode(p === 'relief' ? 'none' : p);
     ws.setTerrain3d(p !== 'none');
   }
+  const analysisMode = $derived(isAnalysisMode(ws.terrainMode) ? ws.terrainMode : null);
+  const analysisState = $derived(analysisMode && ws.terrainAnalysis?.mode === analysisMode ? ws.terrainAnalysis : null);
+  const pct = (v: number) => formatNumber(Math.round(v * 100), 0);
+  const ha = (m2: number) => formatNumber(m2 / 10_000, m2 < 100_000 ? 2 : 1);
+  /** Vorschläge des Blau-grünen Gerüsts: am Grundstück zuerst, dann nach Art; höchstens acht Zeilen */
+  const BG_ORDER: Record<BlueGreenItem['kind'], number> = { corridor: 0, pocketPark: 1, ecoPark: 2, protect: 3 };
+  const bgItems = $derived.by(() => {
+    const s = analysisState?.summary;
+    if (s?.mode !== 'bluegreen') return [];
+    return [...s.items].sort((a, b) => Number(b.nearSite) - Number(a.nearSite) || BG_ORDER[a.kind] - BG_ORDER[b.kind] || b.size - a.size).slice(0, 8);
+  });
+  const bgLabel = (i: BlueGreenItem) =>
+    i.kind === 'corridor'
+      ? t('Green corridor · {m} m', { m: formatNumber(Math.round(i.size / 10) * 10, 0) })
+      : i.kind === 'pocketPark'
+        ? t('Pocket park candidate · {ha} ha', { ha: ha(i.size) })
+        : i.kind === 'ecoPark'
+          ? t('Eco park / retention · {ha} ha', { ha: ha(i.size) })
+          : t('Protect · {ha} ha', { ha: ha(i.size) });
 
   type Mode = 'none' | 'function' | 'unit' | 'unitSun' | 'heights';
   /** up to three names, else "a, b and n more" */
@@ -202,11 +226,58 @@
           { value: 'none', icon: 'eye-off', label: t('Off'), hint: t('Flat ground, no terrain analysis') },
           { value: 'relief', icon: 'relief', label: t('Relief'), hint: t('Real relief from the elevation model; buildings, trees and areas stand on it.') },
           { value: 'elevation', icon: 'elevation', label: t('Elevation'), hint: t('Heights above sea level') },
-          { value: 'slope', icon: 'slope', label: t('Slope'), hint: t('Gradient in %') }
+          { value: 'slope', icon: 'slope', label: t('Slope'), hint: t('Gradient in %') },
+          { value: 'twi', icon: 'wetness', label: t('Wetness'), hint: t('Topographic wetness index (TWI): where water collects by terrain – estimate') },
+          { value: 'hand', icon: 'flood', label: t('Flood'), hint: t('Height above the nearest drainage line (HAND): proxy for flood exposure – estimate') },
+          { value: 'heat', icon: 'heat', label: t('Heat'), hint: t('Surface heat · estimate – proxy from land cover, not thermal imagery') },
+          { value: 'bluegreen', icon: 'bluegreen', label: t('Blue-green'), hint: t('Blue-green framework: water, wetness, green and habitats with proposals for corridors and parks') }
         ]}
         onchange={(v) => setTerrainPick(v as TerrainPick)}
       />
-      {#if ws.terrainMode !== 'none'}
+      {#if analysisMode}
+        <div class="terrain-info" data-testid="terrain-analysis">
+          {#if !analysisState || analysisState.status === 'loading'}
+            <span class="note">{t('Calculating terrain analysis…')}</span>
+          {:else if analysisState.status === 'error'}
+            <span class="note bad">
+              {analysisState.reason === 'disabled'
+                ? t('Land cover data is switched off on this server.')
+                : analysisState.reason === 'nodata'
+                  ? t('No data available for this area.')
+                  : t("Couldn't load the data. Please try again later.")}
+            </span>
+          {:else}
+            {@const s = analysisState.summary}
+            <Legend legend={terrainAnalysisLegend(analysisMode)} compact />
+            {#if s?.mode === 'hand'}
+              <span class="an-site">{t('Plot: {high} % high, {medium} % elevated flood exposure', { high: pct(s.shareHigh), medium: pct(s.shareMedium) })}</span>
+            {:else if s?.mode === 'twi'}
+              <span class="an-site">{t('Plot: {share} % moist or wet', { share: pct(s.shareWet) })}</span>
+            {:else if s?.mode === 'heat'}
+              <span class="an-site">
+                {t('Plot: {hot} % hot or warm, {cool} % cool', { hot: pct(s.shares.hot + s.shares.warm), cool: pct(s.shares.cool + s.shares.cold) })}
+                {#if s.ownBuildings}<span class="an-sub">{t('Includes {n} planned building(s).', { n: s.ownBuildings })}</span>{/if}
+              </span>
+            {:else if s?.mode === 'bluegreen'}
+              <p class="an-explain">{t('Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.')}</p>
+              {#if bgItems.length}
+                <ul class="an-list" aria-label={t('Proposals')}>
+                  {#each bgItems as i, k (k)}
+                    <li><span class="an-kind" data-kind={i.kind}></span><span>{bgLabel(i)}</span>{#if i.nearSite}<span class="an-tag">{t('at the plot')}</span>{/if}</li>
+                  {/each}
+                </ul>
+              {:else}
+                <span class="note">{t('No proposals for this area.')}</span>
+              {/if}
+              {#if !s.hasHydro}<span class="note">{t('Without elevation data: wetness and flood exposure not considered.')}</span>{/if}
+              {#if !s.hasOsm}<span class="note">{t('OpenStreetMap was not reachable: protected areas and parks may be missing.')}</span>{/if}
+            {/if}
+            {#if analysisState.sources?.length}
+              <span class="note">{t('Sources')}: {analysisState.sources.map((x) => x.name).join(' · ')}</span>
+            {/if}
+          {/if}
+        </div>
+      {:else if ws.terrainMode !== 'none'}
         <div class="terrain-info">
           {#if ws.terrainLoading && !ws.terrainDem}
             <span class="note">{t('Loading elevation data…')}</span>
@@ -400,6 +471,57 @@
     gap: 0.4rem;
     padding: 0.4rem 0.25rem 0;
     font-size: var(--fs-xs, 12px);
+  }
+  .an-site {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text);
+  }
+  .an-sub {
+    display: block;
+    color: var(--ui-text-2);
+  }
+  .an-explain {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ui-text-2);
+  }
+  .an-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text);
+  }
+  .an-list li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .an-kind {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--theme-grn);
+  }
+  .an-kind[data-kind='pocketPark'] {
+    border-radius: 50%;
+    background: var(--sunrise-100);
+  }
+  .an-kind[data-kind='ecoPark'] {
+    background: var(--petrol-50);
+  }
+  .an-kind[data-kind='corridor'] {
+    height: 3px;
+  }
+  .an-tag {
+    margin-left: auto;
+    color: var(--ui-text-2);
+    font-size: 11px;
   }
   .ramp {
     height: 8px;

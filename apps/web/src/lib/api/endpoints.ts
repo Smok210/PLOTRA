@@ -228,7 +228,9 @@ export const environmentApi = {
   get: (body: { projectId: string; building: unknown }) =>
     http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long }),
   /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
-  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`)
+  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
+  /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {

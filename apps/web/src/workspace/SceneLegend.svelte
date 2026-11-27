@@ -15,7 +15,8 @@
   import { facadeBands } from '../lib/workspace/environment';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
-  import { bandLegend, colourLegend, unitSunLegend, layerLegendModel, setbackLegend, unitTypeEntries, type LegendModel } from '../lib/workspace/legends';
+  import { bandLegend, colourLegend, unitSunLegend, layerLegendModel, setbackLegend, terrainAnalysisLegend, unitTypeEntries, type LegendModel } from '../lib/workspace/legends';
+  import { isAnalysisMode } from '../lib/scene/terrainAnalysis';
   import type { BuildingObject } from '../lib/types';
 
   const ws = getWorkspace();
@@ -50,6 +51,8 @@
       if (g) out.push(g);
     }
     if (!sheetOpen && ws.sceneColorBy === 'unitSun') out.push(unitSunLegend(ws.unitSun, ws.unitSunRunning));
+    // abgeleitete Geländeanalyse als Bodenfärbung (TWI, HAND, Wärme, Blau-Grün), sobald sie gezeichnet ist
+    if (isAnalysisMode(ws.terrainMode) && ws.terrainAnalysis?.mode === ws.terrainMode && ws.terrainAnalysis.status === 'done') out.push(terrainAnalysisLegend(ws.terrainMode));
     for (const l of visibleLayers) {
       const s = layerLegends.of(l.layerId);
       if (s?.status !== 'done') continue;

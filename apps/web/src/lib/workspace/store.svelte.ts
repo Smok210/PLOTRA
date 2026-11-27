@@ -54,8 +54,18 @@ import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
+import type { AnalysisMode, AnalysisSummary } from '../scene/terrainAnalysis';
 import { isStep, projectStepKey } from '../modes/startView';
 import { legacyToMigrate, parseGeneratorTargets, restoreGeneratorInputs, savedZoneInputs, type GeneratorTargets, type LegacyZoneInputs } from '../modes/generatorPresets';
+
+/** Stand der abgeleiteten Geländeanalyse für Menü und Legende */
+export interface TerrainAnalysisState {
+  mode: AnalysisMode;
+  status: 'loading' | 'done' | 'error';
+  reason?: 'disabled' | 'nodata' | 'failed';
+  summary?: AnalysisSummary | null;
+  sources?: { name: string; attribution: string }[];
+}
 
 export type SunMode = 'shadows' | 'sun' | 'vsc';
 export interface SunSettings {
@@ -289,6 +299,8 @@ export class WorkspaceStore {
   /** elevation model of the context area (set by the viewport once loaded) */
   terrainDem = $state.raw<Dem | null>(null);
   terrainLoading = $state(false);
+  /** abgeleitete Geländeanalyse (TWI, HAND, Wärme, Blau-Grün; vom Viewport gesetzt): Stand, Werte am Grundstück, Quellen */
+  terrainAnalysis = $state.raw<TerrainAnalysisState | null>(null);
   /** Abstandsflächen layer: setback areas of all buildings, red where they violate § 6 */
   showSetbacks = $state<boolean>(storage.get('showSetbackAreas', false));
   /** underground view (planned garages; above ground translucent) */
