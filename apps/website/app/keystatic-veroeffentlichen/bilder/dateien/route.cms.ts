@@ -74,6 +74,29 @@ export function GET() {
   return Response.json({ bilder: liste() }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
+/** Breiteste Rastergrafik, die die Website braucht (Titelbild 16:9 bei 2× Pixeldichte) */
+const MAX_BREITE = 2400;
+
+/**
+ * Rasterbilder (PNG, JPG, WebP) breiter als MAX_BREITE verkleinern und neu kodieren; behalten nur, wenn kleiner. sharp kommt mit
+ * Next (optionale Abhängigkeit); fehlt es, bleibt das Original.
+ */
+async function verkleinern(inhalt: Buffer, endung: string): Promise<{ daten: Buffer; info: { vorher: number; nachher: number; breite: number } | null }> {
+  if (endung === '.svg') return { daten: inhalt, info: null };
+  try {
+    const sharp = (await import('sharp')).default;
+    const meta = await sharp(inhalt).metadata();
+    if (!meta.width || meta.width <= MAX_BREITE) return { daten: inhalt, info: null };
+    let bild = sharp(inhalt).rotate().resize({ width: MAX_BREITE, withoutEnlargement: true });
+    bild = endung === '.png' ? bild.png({ compressionLevel: 9, palette: true, quality: 90 }) : endung === '.webp' ? bild.webp({ quality: 82 }) : bild.jpeg({ quality: 82, mozjpeg: true });
+    const neu = await bild.toBuffer();
+    if (neu.length >= inhalt.length) return { daten: inhalt, info: null };
+    return { daten: neu, info: { vorher: inhalt.length, nachher: neu.length, breite: MAX_BREITE } };
+  } catch {
+    return { daten: inhalt, info: null };
+  }
+}
+
 export async function POST(req: Request) {
   if (fremd(req)) return new Response('Forbidden', { status: 403 });
   const form = await req.formData().catch(() => null);
@@ -87,8 +110,9 @@ export async function POST(req: Request) {
   const ziel = path.join(ORDNER, name);
   if (fs.existsSync(ziel) && form?.get('ersetzen') !== '1') return Response.json({ fehler: `${name} gibt es schon.`, vorhanden: name }, { status: 409 });
   fs.mkdirSync(ORDNER, { recursive: true });
-  fs.writeFileSync(ziel, inhalt);
-  return Response.json({ ok: true, name, pfad: `/img/blog/${name}`, bilder: liste() });
+  const { daten, info } = await verkleinern(inhalt, path.extname(name));
+  fs.writeFileSync(ziel, daten);
+  return Response.json({ ok: true, name, pfad: `/img/blog/${name}`, verkleinert: info, bilder: liste() });
 }
 
 export async function DELETE(req: Request) {

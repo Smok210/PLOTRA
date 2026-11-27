@@ -30,6 +30,7 @@ export default function Bilder() {
     setLaedt(true);
     setMeldung(null);
     const fertig: string[] = [];
+    const kleiner: string[] = [];
     for (const d of Array.from(dateien)) {
       const send = async (ersetzen: boolean) => {
         const f = new FormData();
@@ -45,13 +46,14 @@ export default function Bilder() {
       }
       if (j.bilder) setBilder(j.bilder);
       if (j.ok) fertig.push(j.pfad);
+      if (j.ok && j.verkleinert) kleiner.push(`${j.name} auf ${j.verkleinert.breite} px Breite verkleinert (${bytes(j.verkleinert.vorher)} → ${bytes(j.verkleinert.nachher)})`);
       else if (j.fehler && r.status !== 409) {
         setMeldung({ text: `${d.name}: ${j.fehler}`, ok: false });
       }
     }
     if (fertig.length) {
       await navigator.clipboard?.writeText(fertig[fertig.length - 1]).catch(() => {});
-      setMeldung({ text: `Hochgeladen: ${fertig.join(', ')} – Pfad ist kopiert.`, ok: true });
+      setMeldung({ text: `Hochgeladen: ${fertig.join(', ')} – Pfad ist kopiert.${kleiner.length ? ` ${kleiner.join('; ')}.` : ''}`, ok: true });
     }
     setLaedt(false);
   }
@@ -92,7 +94,7 @@ export default function Bilder() {
       <h1 style={{ fontSize: 28, fontWeight: 500, margin: '16px 0 8px' }}>Bilder</h1>
       <p style={{ margin: '0 0 18px', color: FARBE.grau, lineHeight: 1.5 }}>
         Grafiken und Titelbilder für Blog und Glossar. Nach dem Hochladen den Pfad kopieren und in Keystatic ins Feld „Titelbild“ oder in den Baustein
-        „Grafik“ einsetzen. Titelbilder im Format 16:9, Grafiken am besten als SVG; höchstens 5 MB.
+        „Grafik“ einsetzen. Titelbilder im Format 16:9, Grafiken am besten als SVG; höchstens 5 MB. Rasterbilder breiter als 2400 px werden beim Hochladen verkleinert.
       </p>
 
       <div
