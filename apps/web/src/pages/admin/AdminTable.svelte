@@ -6,6 +6,7 @@
   import IconButton from '../../components/ui/IconButton.svelte';
   import type { ListParams, ListResult } from '../../lib/api/admin';
   import type { Column, Filter } from './adminTypes';
+  import type { Snippet } from 'svelte';
 
   interface Props {
     columns: Column<R>[];
@@ -20,15 +21,20 @@
     onrow?: (row: R) => void;
     /** zum Neuladen von außen erhöhen (nach einer Änderung) */
     reload?: number;
+    /** Knöpfe rechts in der Leiste; erhalten die aktuellen Such- und Filterwerte (z. B. für einen Export) */
+    toolbar?: Snippet<[ListParams]>;
+    /** Anfangswerte der Filter (z. B. aus der Adresse: ?status=BANNED) */
+    initial?: Record<string, string>;
   }
-  let { columns, load, filters = [], fixed = {}, placeholder = 'Suchen …', pageSize = 50, defaultSort, selected = null, onrow, reload = 0 }: Props = $props();
+  let { columns, load, filters = [], fixed = {}, placeholder = 'Suchen …', pageSize = 50, defaultSort, selected = null, onrow, reload = 0, toolbar, initial = {} }: Props = $props();
 
   let q = $state('');
   // svelte-ignore state_referenced_locally
   let sort = $state<string | undefined>(defaultSort); // Anfangswert; danach wählt der Nutzer
   let dir = $state<'asc' | 'desc'>('desc');
   let offset = $state(0);
-  let values = $state<Record<string, string>>({});
+  // svelte-ignore state_referenced_locally
+  let values = $state<Record<string, string>>({ ...initial }); // Anfangswerte; danach wählt der Nutzer
   let data = $state<ListResult<R> | null>(null);
   let error = $state('');
   let loading = $state(false);
@@ -71,6 +77,8 @@
     }
     offset = 0;
   }
+  /** aktuelle Suche, Sortierung und Filter ohne Seite (für Export) */
+  const params = $derived<ListParams>({ q: q || undefined, sort, dir, ...values, ...fixed });
   const pages = $derived(data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1);
   const page = $derived(Math.floor(offset / pageSize) + 1);
 </script>
@@ -90,6 +98,7 @@
       />
     {/each}
     <span class="count">{data ? `${data.total.toLocaleString('de-DE')} Einträge` : ''}</span>
+    {@render toolbar?.(params)}
   </div>
   {#if error}<p class="err">{error}</p>{/if}
   <div class="wrap" class:busy={loading}>

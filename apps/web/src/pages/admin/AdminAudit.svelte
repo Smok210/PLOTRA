@@ -1,22 +1,37 @@
 <script lang="ts">
   // Verwaltung · Protokoll: alle Eingriffe (wer, wann, was, an wem) – neueste zuerst, in Seiten zu 100.
   import Button from '../../components/ui/Button.svelte';
+  import Select from '../../components/ui/Select.svelte';
   import { adminApi, type AdminAuditRow } from '../../lib/api/admin';
-  import { ACTION_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtDateTime, fmtNum } from './adminTypes';
+  import { navigate, query } from '../../lib/router';
+  import { ACTION_LABEL, LEVEL_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtDateTime, fmtNum } from './adminTypes';
 
+  // Filter in der Adresse (?action=user.&target=<ID>), damit Links aus Nutzer- und Projektansicht direkt dorthin führen
+  const action = $derived($query.get('action') ?? '');
+  const target = $derived($query.get('target') ?? '');
   let rows = $state<AdminAuditRow[]>([]);
   let done = $state(false);
   let loading = $state(false);
-  async function more() {
+  let seq = 0;
+  async function more(reset = false) {
+    const my = ++seq;
     loading = true;
-    const r = await adminApi.audit(100, rows.length).catch(() => ({ rows: [] }));
-    rows = [...rows, ...r.rows];
+    const r = await adminApi.audit(100, reset ? 0 : rows.length, { action: action || undefined, target: target || undefined }).catch(() => ({ rows: [] }));
+    if (my !== seq) return;
+    rows = reset ? r.rows : [...rows, ...r.rows];
     done = r.rows.length < 100;
     loading = false;
   }
   $effect(() => {
-    void more();
+    void [action, target];
+    void more(true);
   });
+  function setFilter(a: string) {
+    const u = new URLSearchParams();
+    if (a) u.set('action', a);
+    if (target) u.set('target', target);
+    navigate(`/admin/audit${u.size ? `?${u}` : ''}`);
+  }
   /** Änderung lesbar: „Tarif Free → Studio, Credits gesetzt“ */
   function describe(a: AdminAuditRow): string {
     const d = a.detail as Record<string, any>;
@@ -32,10 +47,29 @@
     }
     if (a.action === 'user.credits') return `${d.applied > 0 ? '+' : ''}${fmtNum(d.applied)} (${d.pool === 'free' ? 'Gratis' : 'Lizenz'})${d.reason ? ` · ${d.reason}` : ''}`;
     if (a.action === 'flag.set') return d.enabled ? 'an' : 'aus';
+    if (a.action.startsWith('notification.')) return `${d.level ? `${LEVEL_LABEL[d.level] ?? d.level}: ` : ''}${d.message ?? ''}`;
+    if (a.action === 'system.backup') return `${d.file ?? ''}`;
+    if (a.action === 'user.note') return d.length ? `${fmtNum(d.length)} Zeichen` : 'gelöscht';
     return '';
   }
 </script>
 
+<div class="bar">
+  <Select
+    ariaLabel="Art der Eingriffe"
+    value={action}
+    options={[
+      { value: '', label: 'Alle Eingriffe' },
+      { value: 'user.', label: 'Nutzer' },
+      { value: 'share.', label: 'Freigaben' },
+      { value: 'notification.', label: 'Mitteilungen' },
+      { value: 'flag.', label: 'Funktionsschalter' },
+      { value: 'system.', label: 'System' }
+    ]}
+    onchange={(v) => setFilter(String(v ?? ''))}
+  />
+  {#if target}<span class="chip">Ziel {target} <a href="/admin/audit{action ? `?action=${action}` : ''}">Filter entfernen</a></span>{/if}
+</div>
 <div class="wrap">
   <table>
     <thead><tr><th>Zeit</th><th>Verwalter</th><th>Aktion</th><th>Ziel</th><th>Änderung</th></tr></thead>
@@ -45,7 +79,7 @@
           <td class="nw">{fmtDateTime(a.created_at)}</td>
           <td>{a.admin ?? '–'}</td>
           <td>{ACTION_LABEL[a.action] ?? a.action}</td>
-          <td>{#if a.target_type === 'user' && a.target_id}<a href="/admin/users?u={a.target_id}">{a.target_label ?? a.target_id}</a>{:else}{a.target_id ?? ''}{/if}</td>
+          <td>{#if a.target_type === 'user' && a.target_id}<a href="/admin/users?u={a.target_id}">{a.target_label ?? a.target_id}</a>{:else if a.target_type === 'project' && a.target_id}<a href="/admin/projects?p={a.target_id}">{a.target_label ?? a.target_id}</a>{:else}{a.target_label ?? a.target_id ?? ''}{/if}</td>
           <td>{describe(a)}</td>
         </tr>
       {:else}
@@ -54,9 +88,23 @@
     </tbody>
   </table>
 </div>
-{#if !done && rows.length}<div class="more"><Button variant="secondary" size="small" loading={loading} onclick={more}>Ältere laden</Button></div>{/if}
+{#if !done && rows.length}<div class="more"><Button variant="secondary" size="small" loading={loading} onclick={() => more()}>Ältere laden</Button></div>{/if}
 
 <style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .chip {
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    background: var(--frost-50);
+    padding: 4px 8px;
+    border-radius: 4px;
+  }
   .wrap {
     overflow-x: auto;
     border: 1px solid var(--linie);

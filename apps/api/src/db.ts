@@ -560,6 +560,14 @@ CREATE TABLE IF NOT EXISTS admin_audit (
 );
 CREATE INDEX IF NOT EXISTS admin_audit_target ON admin_audit(target_type, target_id);
 CREATE INDEX IF NOT EXISTS admin_audit_time ON admin_audit(created_at);
+
+-- Verwaltung: interne Notiz je Nutzer (nur für Verwalter sichtbar)
+CREATE TABLE IF NOT EXISTS admin_notes (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  note TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 export const PERMISSIONS = {

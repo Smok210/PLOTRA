@@ -28,8 +28,16 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.update': 'Nutzer geändert',
   'user.credits': 'Credits angepasst',
   'user.signout': 'Überall abgemeldet',
-  'flag.set': 'Schalter gesetzt'
+  'flag.set': 'Schalter gesetzt',
+  'user.note': 'Notiz geändert',
+  'user.reset-mail': 'Passwort-Mail geschickt',
+  'share.revoke': 'Freigabe beendet',
+  'system.backup': 'Sicherung erstellt',
+  'notification.create': 'Mitteilung angelegt',
+  'notification.update': 'Mitteilung geändert',
+  'notification.delete': 'Mitteilung gelöscht'
 };
+export const LEVEL_LABEL: Record<string, string> = { INFO: 'Hinweis', WARNING: 'Warnung', ERROR: 'Störung' };
 
 const dtf = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const dtt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -44,4 +52,33 @@ export function fmtAgo(s: string | null | undefined): string {
   if (d < 1) return `vor ${Math.round(d * 24)} Std.`;
   if (d < 60) return `vor ${Math.round(d)} Tagen`;
   return fmtDate(s);
+}
+
+/** 1,2 GB */
+export function fmtBytes(b: number | null | undefined): string {
+  if (b === null || b === undefined) return '–';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  let v = b;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toLocaleString('de-DE', { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 })} ${u[i]}`;
+}
+/** 3 Tg. 4 Std. */
+export function fmtDuration(sec: number): string {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return d ? `${d} Tg. ${h} Std.` : h ? `${h} Std. ${m} Min.` : `${m} Min.`;
+}
+/** Datei im Browser speichern */
+export function saveFile(name: string, text: string, type = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

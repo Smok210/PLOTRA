@@ -11,15 +11,18 @@
       (e) => (error = e instanceof Error ? e.message : String(e))
     );
   });
-  // 30 Tage, auch Tage ohne Anmeldung
+  // Zeitraum der Anmeldungen: 30 oder 90 Tage, auch Tage ohne Anmeldung
+  let spanne = $state<30 | 90>(30);
   const days = $derived.by(() => {
     if (!o) return [];
     const map = new Map(o.signups.map((s) => [s.day, s.n]));
-    return Array.from({ length: 30 }, (_, i) => {
-      const d = new Date(Date.now() - (29 - i) * 86400_000).toISOString().slice(0, 10);
+    return Array.from({ length: spanne }, (_, i) => {
+      const d = new Date(Date.now() - (spanne - 1 - i) * 86400_000).toISOString().slice(0, 10);
       return { day: d, n: map.get(d) ?? 0 };
     });
   });
+  const summe = $derived(days.reduce((a, d) => a + d.n, 0));
+  const anteilBezahlt = $derived(o && o.users.total ? o.paid.total / o.users.total : 0);
   const maxDay = $derived(Math.max(1, ...days.map((d) => d.n)));
   const plans = $derived(o ? Object.entries(o.users.byPlan).sort((a, b) => b[1] - a[1]) : []);
   const maxPlan = $derived(Math.max(1, ...plans.map((p) => p[1])));
@@ -32,18 +35,36 @@
     <div class="tile"><span class="l">Aktiv</span><span class="v">{fmtNum(o.users.active7)}</span><span class="s">in 7 Tagen · {fmtNum(o.users.active30)} in 30</span></div>
     <div class="tile"><span class="l">Projekte</span><span class="v">{fmtNum(o.projects.total)}</span><span class="s">+{fmtNum(o.projects.new30)} in 30 Tagen · {fmtNum(o.projects.variants)} Varianten</span></div>
     <div class="tile"><span class="l">Renderings (30 Tage)</span><span class="v">{fmtNum(o.renders.total30)}</span><span class="s">≈ {o.renders.costUsd30.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })} Kosten</span></div>
-    <div class="tile"><span class="l">Credits verbraucht (30 Tage)</span><span class="v">{fmtNum(o.credits.used30)}</span><span class="s">{o.users.banned ? `${fmtNum(o.users.banned)} Konten gesperrt/inaktiv` : 'keine Konten gesperrt'}</span></div>
+    <div class="tile"><span class="l">Credits verbraucht (30 Tage)</span><span class="v">{fmtNum(o.credits.used30)}</span><span class="s">{fmtNum(o.floorPlans30)} Grundriss-Berechnungen</span></div>
+    <div class="tile"><span class="l">Zahlende Kunden</span><span class="v">{fmtNum(o.paid.total)}</span><span class="s">{(anteilBezahlt * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % · {fmtNum(o.paid.trial)} im Test · {fmtNum(o.paid.churned)} gekündigt</span></div>
+    <div class="tile"><span class="l">Konten gesperrt/inaktiv</span><span class="v">{fmtNum(o.users.banned)}</span><span class="s"><a href="/admin/users?status=BANNED">Gesperrte ansehen</a></span></div>
   </div>
 
   <div class="grid">
     <section class="card">
-      <h2>Anmeldungen, letzte 30 Tage</h2>
-      <div class="bars" role="img" aria-label="Anmeldungen je Tag">
+      <div class="h2row">
+        <h2>Anmeldungen, letzte {spanne} Tage · {fmtNum(summe)}</h2>
+        <span class="seg">
+          <button type="button" class:on={spanne === 30} onclick={() => (spanne = 30)}>30</button>
+          <button type="button" class:on={spanne === 90} onclick={() => (spanne = 90)}>90</button>
+        </span>
+      </div>
+      <div class="bars" role="img" aria-label="Anmeldungen je Tag" style:gap={spanne > 30 ? "1px" : "3px"}>
         {#each days as d (d.day)}
           <span class="bar" style:height="{(d.n / maxDay) * 100}%" title="{d.day}: {d.n}"></span>
         {/each}
       </div>
       <div class="axis"><span>{days[0]?.day.slice(5).split('-').reverse().join('.')}</span><span>heute</span></div>
+    </section>
+    <section class="card">
+      <h2>Meiste Credits, 30 Tage</h2>
+      {#if o.topUsers30.length}
+        <ul class="rows">
+          {#each o.topUsers30 as u (u.id)}
+            <li><a href="/admin/users?u={u.id}">{u.email}</a><span class="track"><i style:width="{(u.used / Math.max(1, o.topUsers30[0].used)) * 100}%"></i></span><b>{fmtNum(u.used)}</b></li>
+          {/each}
+        </ul>
+      {:else}<p class="muted">Noch nichts verbraucht.</p>{/if}
     </section>
     <section class="card">
       <h2>Nutzer nach Tarif</h2>
@@ -106,6 +127,40 @@
     font-size: 14px;
     font-weight: 600;
     color: var(--tinte);
+  }
+  .h2row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--linie);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .seg button {
+    all: unset;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 2px 8px;
+    color: var(--tinte-2);
+  }
+  .seg button.on {
+    background: var(--tinte);
+    color: var(--white);
+  }
+  .seg button:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+  a {
+    color: var(--v-500);
+  }
+  .rows li a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .bars {
     height: 120px;

@@ -60,16 +60,20 @@ async function loadInitialData() {
       // account language applies on this device unless a language was chosen here explicitly
       if (s?.uiLanguage && isLocale(s.uiLanguage) && !hasStoredLocale()) void setLocale(s.uiLanguage, false);
     }),
-    miscApi.notifications().then((n) => {
-      const removed = storage.get<string[]>('REMOVED_NOTIFICATION_IDS', [], 'session');
-      const list = Array.isArray(n) ? n : [];
-      banners.set(
-        list
-          .filter((b: any) => !removed.includes(String(b._id)))
-          .map((b: any) => ({ id: String(b._id), level: b.level ?? 'INFO', text: String(b.text ?? b.message ?? '') }))
-      );
-    })
+    loadBanners()
   ]);
+}
+
+/** Mitteilungen der Verwaltung als Banner (beim Start und bei onNotificationsChanged); weggeklickte bleiben in dieser Sitzung weg */
+export async function loadBanners() {
+  const n = await miscApi.notifications();
+  const removed = storage.get<string[]>('REMOVED_NOTIFICATION_IDS', [], 'session');
+  const list = Array.isArray(n) ? n : [];
+  banners.set(
+    list
+      .filter((b: any) => !removed.includes(String(b._id)))
+      .map((b: any) => ({ id: String(b._id), level: b.level ?? 'INFO', text: String(b.text ?? b.message ?? '') }))
+  );
 }
 
 export async function validateSession(): Promise<boolean> {

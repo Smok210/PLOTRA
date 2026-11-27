@@ -16,7 +16,9 @@
     { key: 'overview', label: 'Übersicht', icon: 'chart', group: 'Betrieb', load: () => import('./AdminOverview.svelte') },
     { key: 'users', label: 'Nutzer', icon: 'users', group: 'Betrieb', load: () => import('./AdminUsers.svelte') },
     { key: 'projects', label: 'Projekte', icon: 'building', group: 'Betrieb', load: () => import('./AdminProjects.svelte') },
+    { key: 'notifications', label: 'Mitteilungen', icon: 'alert', group: 'Betrieb', load: () => import('./AdminNotifications.svelte') },
     { key: 'website', label: 'Website', icon: 'globe', group: 'Betrieb', load: () => import('./AdminWebsite.svelte') },
+    { key: 'system', label: 'System', icon: 'gear', group: 'System', load: () => import('./AdminSystem.svelte') },
     { key: 'flags', label: 'Funktionsschalter', icon: 'sliders', group: 'System', load: () => import('./AdminFlags.svelte') },
     { key: 'learning', label: 'Lernen aus Korrekturen', icon: 'star', group: 'System', ownTitle: true, load: () => import('../settings/LearningAdmin.svelte') },
     { key: 'audit', label: 'Protokoll', icon: 'list', group: 'System', load: () => import('./AdminAudit.svelte') }

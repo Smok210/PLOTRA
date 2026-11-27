@@ -126,4 +126,90 @@ describe('Verwaltung', () => {
     expect(a.map((x: { action: string }) => x.action)).toEqual(expect.arrayContaining(['flag.set', 'user.update', 'user.credits', 'user.signout']));
     expect(a.find((x: { action: string }) => x.action === 'user.credits').target_label).toBe(USER_EMAIL);
   });
+
+  it('Notiz, CSV-Export und Mail zum Zurücksetzen', async () => {
+    const admin = await login(DEMO_EMAIL);
+    let d = (await request(app).put(`/api/admin/users/${userId}/note`).set(admin).send({ note: '  Rückruf am Montag  ' }).expect(200)).body;
+    expect(d.note.note).toBe('Rückruf am Montag');
+    expect(d.note.updated_by).toBe(DEMO_EMAIL);
+    d = (await request(app).put(`/api/admin/users/${userId}/note`).set(admin).send({ note: '' }).expect(200)).body;
+    expect(d.note).toBeNull();
+    const csv = await request(app).get('/api/admin/users.csv?q=kunde').set(admin).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(USER_EMAIL);
+    // ohne Mailversand: 503; mit Mailer: Code verschickt, im Protokoll
+    const prev = ctx.mailer;
+    ctx.mailer = undefined;
+    const sent: string[] = [];
+    try {
+      if (!(ctx.cfg.smtp.host && ctx.cfg.smtp.user)) await request(app).post(`/api/admin/users/${userId}/reset-mail`).set(admin).expect(503);
+      ctx.mailer = { send: async (m) => void sent.push(m.to) };
+      await request(app).post(`/api/admin/users/${userId}/reset-mail`).set(admin).expect(200);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(sent).toEqual([USER_EMAIL]);
+      const row = ctx.db.prepare('SELECT reset_code FROM users WHERE id = ?').get(userId) as { reset_code: string | null };
+      expect(row.reset_code).toBeTruthy();
+    } finally {
+      ctx.mailer = prev;
+    }
+    const a = (await request(app).get(`/api/admin/audit?target=${userId}&action=user.`).set(admin).expect(200)).body.rows;
+    expect(a.map((x: { action: string }) => x.action)).toEqual(expect.arrayContaining(['user.note', 'user.reset-mail']));
+    expect(a.every((x: { target_id: string }) => x.target_id === userId)).toBe(true);
+  });
+
+  it('Projekt im Detail, Freigabelink beenden', async () => {
+    const admin = await login(DEMO_EMAIL);
+    const p = (await request(app).get('/api/admin/projects').set(admin).expect(200)).body.rows[0];
+    const shareId = objectId();
+    const demoId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+    ctx.db.prepare('INSERT INTO share_links (id, project_id, token, created_by, created_at) VALUES (?, ?, ?, ?, ?)').run(shareId, p.id, `tok-${shareId}`, demoId, nowIso());
+    let d = (await request(app).get(`/api/admin/projects/${p.id}`).set(admin).expect(200)).body;
+    expect(d.owner).toBe(DEMO_EMAIL);
+    expect(d.variants.length).toBeGreaterThan(0);
+    expect(d.shares.find((s: { id: string }) => s.id === shareId).revoked_at).toBeNull();
+    expect(JSON.stringify(d)).not.toContain(`tok-${shareId}`); // der Schlüssel des Links erscheint nie
+    d = (await request(app).post(`/api/admin/projects/${p.id}/shares/${shareId}/revoke`).set(admin).expect(200)).body;
+    expect(d.shares.find((s: { id: string }) => s.id === shareId).revoked_at).toBeTruthy();
+    await request(app).post(`/api/admin/projects/${p.id}/shares/${shareId}/revoke`).set(admin).expect(404);
+    await request(app).get('/api/admin/projects/000000000000000000000000').set(admin).expect(404);
+  });
+
+  it('System: Zustand und Sicherungen', async () => {
+    const admin = await login(DEMO_EMAIL);
+    const s = (await request(app).get('/api/admin/system').set(admin).expect(200)).body;
+    expect(s.tables.users).toBe(2);
+    expect(s.storage.db.bytes).toBeGreaterThan(0);
+    expect(s.process.node).toMatch(/^v\d+/);
+    expect(s.services).toHaveProperty('floorplanQueue');
+    // Speicherdatenbank: keine Sicherung möglich
+    await request(app).post('/api/admin/backups').set(admin).expect(400);
+    expect((await request(app).get('/api/admin/backups').set(admin).expect(200)).body.backups).toEqual([]);
+  });
+
+  it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
+    const admin = await login(DEMO_EMAIL);
+    const user = await login(USER_EMAIL);
+    const events = ctx.rt.log.length;
+    let list = (await request(app).post('/api/admin/notifications').set(admin).send({ level: 'WARNING', message: 'Wartung heute 22 Uhr' }).expect(200)).body.notifications;
+    expect(list[0]).toMatchObject({ level: 'WARNING', message: 'Wartung heute 22 Uhr', state: 'active' });
+    expect(ctx.rt.log.slice(events).some((e) => e.event === 'onNotificationsChanged')).toBe(true);
+    const future = new Date(Date.now() + 86400_000).toISOString();
+    list = (await request(app).post('/api/admin/notifications').set(admin).send({ level: 'INFO', message: 'Neue Funktion', activeFrom: future }).expect(200)).body.notifications;
+    expect(list.find((n: { message: string }) => n.message === 'Neue Funktion').state).toBe('scheduled');
+    let seen = (await request(app).get('/api/notification').set(user).expect(200)).body.map((n: { message: string }) => n.message);
+    expect(seen).toContain('Wartung heute 22 Uhr');
+    expect(seen).not.toContain('Neue Funktion');
+    const id = list.find((n: { message: string }) => n.message === 'Wartung heute 22 Uhr').id;
+    list = (await request(app).patch(`/api/admin/notifications/${id}`).set(admin).send({ activeUntil: new Date(Date.now() - 1000).toISOString() }).expect(200)).body.notifications;
+    expect(list.find((n: { id: string }) => n.id === id).state).toBe('ended');
+    seen = (await request(app).get('/api/notification').set(user).expect(200)).body.map((n: { message: string }) => n.message);
+    expect(seen).not.toContain('Wartung heute 22 Uhr');
+    await request(app).post('/api/admin/notifications').set(admin).send({ level: 'INFO', message: '  ' }).expect(400);
+    await request(app).post('/api/admin/notifications').set(admin).send({ level: 'INFO', message: 'x', activeFrom: future, activeUntil: new Date().toISOString() }).expect(400);
+    await request(app).post('/api/admin/notifications').set(user).send({ level: 'INFO', message: 'x' }).expect(403);
+    for (const n of list) await request(app).delete(`/api/admin/notifications/${n.id}`).set(admin).expect(200);
+    expect((await request(app).get('/api/admin/notifications').set(admin).expect(200)).body.notifications).toEqual([]);
+  });
 });
