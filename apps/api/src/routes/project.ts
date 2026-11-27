@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { computeContextBuildings, type ContextBuilding } from '../lib/contextBuilder.js';
 import { osmGapBuildings } from '../lib/osmBuildings.js';
+import { overtureGapBuildings } from '../lib/overtureBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
 import { computeLod2Buildings, inSaxony } from '../lib/lod2.js';
 import { Router } from 'express';
@@ -482,6 +483,8 @@ export function projectRouter(ctx: Ctx): Router {
   const lod2Jobs = new Map<string, Promise<void>>();
   /** Projekte, deren LoD2-Lücken schon mit OSM gefüllt wurden (oder gerade werden) */
   const osmFillTried = new Set<string>();
+  /** Projekte, deren Kontext schon mit Overture ergänzt wurde (oder gerade wird) */
+  const overtureFillTried = new Set<string>();
   r.get('/project/:projectId/context', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
@@ -548,6 +551,36 @@ export function projectRouter(ctx: Ctx): Router {
           ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...cur, ...gaps]), id);
         })
         .catch((e) => console.warn('[api] OSM gap fill failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // Overture-Lückenfüller (Dok. 85 §5): einmal je Projekt Gebäude ergänzen, die in Mapbox/LoD2/OSM fehlen (Esri Community Maps,
+    // ML-Gebäude aus Luftbildern). Erst wenn LoD2 und OSM fertig sind (in Sachsen ersetzt LoD2 den Kontext); Nutzeränderungen
+    // bleiben, gelöschte Gebäude zählen weiter als belegt und kommen nicht wieder.
+    if (
+      p.context_status === 'READY' &&
+      !ctx.cfg.offlineLayers &&
+      stored.length > 0 &&
+      !stored.some((b) => b?.source === 'overture') &&
+      (!inSaxony(bounds) || stored.some((b) => b?.source === 'lod2')) &&
+      !overtureFillTried.has(p.id) &&
+      !lod2Jobs.has(p.id)
+    ) {
+      overtureFillTried.add(p.id);
+      const id = p.id;
+      const job = overtureGapBuildings(bounds, stored as unknown as ContextBuilding[])
+        .then((gaps) => {
+          if (!gaps) {
+            overtureFillTried.delete(id); // Overture nicht erreichbar: beim nächsten Abruf erneut
+            return;
+          }
+          if (!gaps.length) return;
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          if (cur.some((b) => b.source === 'overture')) return;
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...cur, ...gaps]), id);
+        })
+        .catch((e) => console.warn('[api] Overture gap fill failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
       lod2Jobs.set(id, job);
     }

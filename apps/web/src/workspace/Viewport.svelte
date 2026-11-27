@@ -377,12 +377,12 @@
         if (Array.isArray(trees) && trees.length && !ws.contextTrees.entities.length) ws.contextTrees.load(trees);
         // LoD2 model replaced the context buildings (Saxony): load them once ready
         const blds = ctx?.context?.buildings ?? [];
-        // LoD2 ersetzt die Mapbox-Gebäude (Sachsen), danach füllen OSM-Gebäude seine Lücken: jeweils einmal nachladen
+        // LoD2 ersetzt die Mapbox-Gebäude (Sachsen), danach füllen OSM- und Overture-Gebäude die Lücken: jeweils einmal nachladen
         const count = (list: { source?: string }[], src: string) => list.filter((x) => x?.source === src).length;
         if (
           !ctx?.buildingsPending &&
           Array.isArray(blds) &&
-          ((blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) || count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm'))
+          ((blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) || count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm') || count(blds, 'overture') > count(ws.contextBuildings.entities, 'overture'))
         ) {
           ws.contextBuildings.load(blds);
           contextEditable = !ws.shareToken && !ws.readOnly;

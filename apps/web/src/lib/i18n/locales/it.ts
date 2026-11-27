@@ -4523,5 +4523,9 @@ const dict: Record<string, string> = {
   "glTF with the colours of the view, for Blender, Twinmotion, Unreal and web viewers.": "glTF con i colori della vista, per Blender, Twinmotion, Unreal e visualizzatori web.",
   "BIM model": "Modello BIM",
   "IFC4 for Revit, Archicad, Vectorworks and BIM viewers: buildings, storeys, volumes, apartments as spaces and roofs, georeferenced.": "IFC4 per Revit, Archicad, Vectorworks e visualizzatori BIM: edifici, piani, volumi, alloggi come spazi e tetti, georeferenziato.",
+  "Building volume": "Volume edilizio",
+  "Context": "Contesto",
+  "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "File .3dm nativo, ogni edificio su un proprio layer, nei colori della vista, in metri e georeferenziato.",
+  "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Fonte: Overture Maps ({provider}), aggiunto dove la mappa aveva una lacuna · ODbL / CDLA",
 };
 export default dict;

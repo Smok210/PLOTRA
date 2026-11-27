@@ -15,6 +15,7 @@
   import { variantName } from '../../lib/workspace/variants';
   import { downloadBlob, downloadDataUrl, exportGLB, exportOBJ, safeName } from '../../lib/scene/exporters';
   import { scenarioToIfc } from '../../lib/export/ifc';
+  import { exportRhino } from '../../lib/export/rhino';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
   import { buildingsTable, unitsTable, type TableLabels } from '../../lib/export/tables';
@@ -56,7 +57,7 @@
       icon: 'image',
       formats: [
         { id: 'png', title: 'Image', ext: 'PNG', desc: 'Image of the 3D view as shown on screen.', icon: 'image', context: true },
-        { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with buildings on separate layers, georeferenced.', icon: 'cube', context: true },
+        { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.', icon: 'cube', context: true },
         { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true },
         { id: 'glb', title: '3D model with colours', ext: 'GLB', desc: 'glTF with the colours of the view, for Blender, Twinmotion, Unreal and web viewers.', icon: 'cube', context: true },
         { id: 'ifc', title: 'BIM model', ext: 'IFC', desc: 'IFC4 for Revit, Archicad, Vectorworks and BIM viewers: buildings, storeys, volumes, apartments as spaces and roofs, georeferenced.', icon: 'building' }
@@ -167,7 +168,11 @@
         const image = view?.capturePNG(1600, 1000);
         downloadBlob(await evaluationApi.downloadPdf({ evaluationId: ws.evaluationId, image, includeContext }), `${base}.pdf`);
       } else {
-        downloadBlob(await evaluationApi.download3dm(ws.projectId, { evaluationId: ws.evaluationId, includeContext }), `${base}.3dm`);
+        // Rhino im Browser (Dok. 85 §5): Ebenen je Gebäude/Fläche, Farben der Ansicht, Meter, georeferenziert
+        if (!view) throw new Error(t('Scene not ready'));
+        const byId = new Map(ws.objects.map((o) => [o.id, o]));
+        const bytes = await exportRhino(view, { includeContext, lonLat: ws.referencePoint, labelOf: (id) => (byId.has(id) ? objectLabel(byId.get(id)!) : null), label: (s) => t(s) });
+        downloadBlob(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), `${base}.3dm`);
       }
       notify.success(t('Export {format} finished', { format: fmtTitle }));
       open = false;

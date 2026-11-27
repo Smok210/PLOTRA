@@ -32,6 +32,12 @@
   const cb = $derived(ws.contextBuildings);
   const ct = $derived(ws.contextTrees);
   const cbInfo = $derived(cb.selectedId !== null ? cb.info(cb.selectedId) : undefined);
+  /** Herkunft des Umgebungsgebäudes: Overture-Lückenfüller (Dok. 85 §5) mit Quelle und Lizenzhinweis */
+  const cbOverture = $derived.by(() => {
+    if (!cbInfo) return null;
+    const raw = cb.entities.find((e) => e.mapboxBuildingId === cbInfo.mapboxBuildingId) as { source?: string; overtureSource?: string } | undefined;
+    return raw?.source === 'overture' ? (raw.overtureSource ?? 'Overture') : null;
+  });
   /** footprint area from the stored footprints in local metres */
   const cbArea = $derived.by(() => {
     const e = cb.selected;
@@ -256,6 +262,7 @@
     <div class="info-box">
       <span>{t('Footprint area: {value} m²', { value: formatNumber(cbArea, 0) })}</span>
       {#if cbInfo.storeys}<span>{t('Storeys (cadastre): {n}', { n: cbInfo.storeys })}</span>{/if}
+      {#if cbOverture}<span>{t('Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA', { provider: cbOverture })}</span>{/if}
     </div>
   </div>
 {:else if contextSelection}
