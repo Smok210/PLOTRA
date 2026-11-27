@@ -412,6 +412,24 @@ describe('Verwaltung', () => {
     expect(log[0]).toMatchObject({ action: 'project.restore', target_id: p.id });
   });
 
+  it('Mitteilungen mit Zielgruppe: nur Nutzer des passenden Tarifs sehen sie', async () => {
+    const admin = await login(DEMO_EMAIL);
+    ctx.db.prepare("UPDATE users SET plan_type = 'FREE' WHERE id = ?").run(userId);
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO' WHERE email = ?").run(DEMO_EMAIL);
+    const user = await login(USER_EMAIL);
+    const liste = (await request(app).post('/api/admin/notifications').set(admin).send({ level: 'INFO', message: 'Nur für Zahlende', audience: 'paid' }).expect(200)).body.notifications;
+    const id = liste.find((n: { message: string }) => n.message === 'Nur für Zahlende').id;
+    expect(liste.find((n: { id: string }) => n.id === id).audience).toBe('paid');
+    const sieht = async (h: Record<string, string>) => (await request(app).get('/api/notification').set(h).expect(200)).body.some((n: { _id: string }) => n._id === id);
+    expect(await sieht(user)).toBe(false);
+    expect(await sieht(admin)).toBe(true);
+    await request(app).patch(`/api/admin/notifications/${id}`).set(admin).send({ audience: 'free' }).expect(200);
+    expect(await sieht(user)).toBe(true);
+    expect(await sieht(admin)).toBe(false);
+    await request(app).patch(`/api/admin/notifications/${id}`).set(admin).send({ audience: 'jeder' }).expect(400);
+    await request(app).delete(`/api/admin/notifications/${id}`).set(admin).expect(200);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

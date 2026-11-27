@@ -47,7 +47,7 @@ import {
   userDetail,
   usersCsv,
 } from '../lib/admin.js';
-import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, sendTestMail, systemStatus, updateNotification } from '../lib/adminSystem.js';
+import { AUDIENCES, backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, sendTestMail, systemStatus, updateNotification } from '../lib/adminSystem.js';
 import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
 import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
 import { metricsSnapshot } from '../lib/metrics.js';
@@ -151,6 +151,7 @@ export function adminRouter(ctx: Ctx): Router {
     message: z.string().trim().min(1, 'Message must not be empty').max(500),
     activeFrom: z.string().nullable().optional(),
     activeUntil: z.string().nullable().optional(),
+    audience: z.enum(AUDIENCES).optional(),
   });
   r.get('/admin/notifications', (_req, res) => res.json({ notifications: listNotifications(ctx) }));
   r.post('/admin/notifications', (req, res) => res.json({ notifications: createNotification(ctx, authOf(req).user, parse(notification, req.body)) }));
