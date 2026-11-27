@@ -123,6 +123,7 @@ export interface AdminSystem {
     replayPool: { size: number; [k: string]: unknown } | null;
     zensusDb: { state: string; [k: string]: unknown };
     mail: boolean;
+    errors24?: number;
   };
   process: { node: string; uptimeSec: number; rss: number; heapUsed: number; load: number[]; cpus: number; hostMemory: { total: number; free: number } };
   storage: { db: { bytes: number; wal: number }; files: { bytes: number; files: number; partial: boolean }; disk: { total: number; free: number } | null };

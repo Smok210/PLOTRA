@@ -117,6 +117,8 @@ export async function systemStatus(ctx: Ctx) {
       replayPool: replayPoolLoad(),
       zensusDb: zensusDbStatus(ctx),
       mail: mailConfigured(ctx),
+      // unerwartete Fehler der letzten 24 Stunden (Verwaltung · Serverfehler)
+      errors24: (ctx.db.prepare('SELECT COUNT(*) AS n FROM server_errors WHERE created_at >= ?').get(new Date(Date.now() - 86400_000).toISOString()) as { n: number }).n,
     },
     process: {
       node: process.version,
