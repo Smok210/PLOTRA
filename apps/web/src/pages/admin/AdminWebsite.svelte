@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Verwaltung · Website: Einstieg in die Redaktion (Keystatic auf diesem Server, deploy/cms) und das Veröffentlichen auf
-  // plotra.ai. Beide Seiten fragen das Passwort der Redaktion ab (Caddy).
+  // Verwaltung · Website: Einstieg in die Redaktion (Keystatic auf diesem Server, deploy/cms), Bilder und das Veröffentlichen auf
+  // plotra.ai. Alle Seiten fragen das Passwort der Redaktion ab (Caddy).
   import Icon from '../../components/ui/Icon.svelte';
 </script>
 
@@ -10,10 +10,15 @@
     <strong>Redaktion öffnen</strong>
     <span>Blog und Glossar auf Deutsch und Englisch bearbeiten. Gespeichertes landet jede Minute in Git.</span>
   </a>
+  <a class="card" href="/keystatic-veroeffentlichen/bilder" target="_blank" rel="noopener">
+    <Icon name="image" size={20} />
+    <strong>Bilder</strong>
+    <span>Titelbilder und Grafiken hochladen, Pfad kopieren; zeigt, wo ein Bild verwendet wird.</span>
+  </a>
   <a class="card" href="/keystatic-veroeffentlichen" target="_blank" rel="noopener">
     <Icon name="upload" size={20} />
-    <strong>Website veröffentlichen</strong>
-    <span>Stand der Redaktion prüfen, bauen und auf plotra.ai hochladen; Ergebnis und Protokoll des letzten Laufs.</span>
+    <strong>Prüfen und veröffentlichen</strong>
+    <span>Inhaltsprüfung mit Links in die Einträge, dann bauen und auf plotra.ai hochladen; Protokoll des letzten Laufs.</span>
   </a>
 </div>
 
@@ -22,7 +27,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 12px;
-    max-width: 760px;
+    max-width: 1000px;
   }
   .card {
     display: flex;
