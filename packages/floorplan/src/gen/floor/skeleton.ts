@@ -672,7 +672,7 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
       }
       // Dok. 81 §18: Weg C am Laubengang – beide Treppenräume mit der Treppe zum nahen Galerieende (Stich dahinter ≤ 15 m); K1-G hat
       // damit den Feuerwehraufzug zur Abschnittsmitte (Lauflinie ≤ 50 m)
-      if (o.gallery && o.cores.length === 2 && (cb.kind === 'stairHH-A' || cb.kind === 'stairHH-CG')) {
+      if (o.gallery && o.cores.length >= 2 && (cb.kind === 'stairHH-A' || cb.kind === 'stairHH-CG')) {
         const side = boxSideOf(f, c.side);
         const k = ([4, 5, 6, 7] as const).find((x) => applyD4Side(x, 'S') === side);
         if (k !== undefined) {

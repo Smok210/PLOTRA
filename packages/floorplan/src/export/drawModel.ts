@@ -804,7 +804,7 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
   const hhCoreIds = new Set(floor.cores.filter((x) => !!x.hochhaus).map((x) => x.id));
   for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, hhCoreIds.has(cs.coreId) && (cs.kind === 'CORRIDOR' || cs.kind === 'LANDING') ? { layer: DXF_LAYERS.core, style: 'room', elementId: cs.id, zone: 'core' } : { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
   // Weg C: zwei Hochhauskerne mit eigenem Treppenraum im Geschoss (Treppenpaar)
-  const hhPair = floor.cores.filter((x) => !!x.hochhaus).length === 2 && floor.cores.some((x) => ['K3-T', 'K3-GT'].includes(x.placement.baustein.hochhaus?.variant ?? ''));
+  const hhPair = floor.cores.filter((x) => !!x.hochhaus).length >= 2 && floor.cores.some((x) => ['K3-T', 'K3-GT'].includes(x.placement.baustein.hochhaus?.variant ?? ''));
   for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true, hhPair);
   rauchschutzPrims(c, floor);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)

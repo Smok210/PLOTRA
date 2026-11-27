@@ -39,7 +39,7 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
     }, 900_000);
   }
 
-  for (const [len, state, routes] of [[44, 'SN', ['C']], [42, 'BY', ['C']], [70, 'SN', ['C', 'A']]] as const) {
+  for (const [len, state, routes] of [[44, 'SN', ['C']], [42, 'BY', ['C']], [70, 'SN', ['C', 'A']], [52, 'SN', ['C']], [62, 'BY', ['C']]] as const) {
     it(`Dok. 81 §18: Laubengang ${len} × 11 m ${state} – Weg C mit K1-G und Treppenraum K3-GT an der Galerie`, () => {
       const secs = planHH(len, 11, 9, state, true, true);
       expect(secs.map(({ r }) => r.precheck.hochhaus?.route)).toEqual(routes);
@@ -49,7 +49,8 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
         renderHH(`LGC-${len}x11-9G-${state}-A${k + 1}`, v);
         expect(v.report.hard.map((x: any) => `${x.ruleId}: ${x.message_de}`)).toEqual([]);
         if (r.precheck.hochhaus?.route !== 'C') continue;
-        expect(v.floor.cores.map((c: any) => c.placement.baustein.kind).sort()).toEqual(['stairHH-A', 'stairHH-CG']);
+        // Dok. 81 §24: über 44 m drei Kerne (Treppenraum an jedem Ende, Aufzugskern in der Mitte)
+        expect(v.floor.cores.map((c: any) => c.placement.baustein.kind).sort()).toEqual(len > 44 && k === 0 && routes.length === 1 ? ['stairHH-A', 'stairHH-CG', 'stairHH-CG'] : ['stairHH-A', 'stairHH-CG']);
         const f = all(v);
         const ids = ['HH-TR-30', 'HH-TR-FENSTER', 'HH-2RW-BAULICH', 'HH-RW-UNABHAENGIG', 'HH-FWA', 'HH-FWA-VORRAUM', 'HH-AUFZUG-2', 'HH-RW-35', 'HH-FWA-50', 'HH-RW-BREITE', 'HH-TUER-WOHNUNG', 'HH-ZELLE-NE', 'HH-SCHACHT-ELEKTRO', 'LBO-ANLEITERN', 'LBO-TREPPENRAUM-INNEN'];
         const bad = f.filter((x: any) => ids.includes(x.ruleId) && x.status !== 'pass');

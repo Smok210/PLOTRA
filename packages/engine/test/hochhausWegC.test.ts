@@ -103,8 +103,21 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
         expect(bl.teilung.fields.length).toBeGreaterThanOrEqual(6);
       }
     }
-    // 45–69 m: wie bisher Weg A (kein Weg C); ohne Schalter des Landes nie Weg C
-    for (const len of [46, 60]) for (const bl of lgBlocks(len)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
+    // Dok. 81 §24: 45–69 m ein Abschnitt mit drei Kernen – Treppenraum K3-GT an jedem Ende, K1-G in der Mitte, nur 1 und 2 Zi
+    for (const len of [46, 60, 69]) {
+      const bls = lgBlocks(len);
+      expect(bls.map((bl: any) => bl.teilung?.hochhausRoute), `${len} m`).toEqual(['C']);
+      const t = bls[0].teilung;
+      const cs = [...t.cores].sort((a: any, b: any) => Math.min(...a.rect.map((p: any) => p.x)) - Math.min(...b.rect.map((p: any) => p.x)));
+      expect(cs.map((c: any) => c.kind)).toEqual(['stair', 'stair+lift', 'stair']);
+      // Stich: Kernende am Anfang bzw. Kernanfang am Ende höchstens 14 m von der Galerie-Endkante
+      const x0 = Math.min(...t.fields.flatMap((f: any) => f.rects.flat().map((p: any) => p.x)));
+      const x1 = Math.max(...t.fields.flatMap((f: any) => f.rects.flat().map((p: any) => p.x)));
+      expect(Math.max(...cs[0].rect.map((p: any) => p.x)) - x0).toBeLessThanOrEqual(14.01);
+      expect(x1 - Math.min(...cs[2].rect.map((p: any) => p.x))).toBeLessThanOrEqual(14.01);
+      expect(t.fields.every((f: any) => f.unitType === 'Studio' || f.unitType === '1-bed')).toBe(true);
+    }
+    // ohne Schalter des Landes nie Weg C
     for (const bl of lgBlocks(44, false)) expect(bl.teilung?.hochhausRoute).not.toBe('C');
   });
 

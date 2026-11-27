@@ -124,7 +124,7 @@ const FLUR: Record<string, (ri: RuleInput, P: Parameters<CheckFn>[1]) => RuleOut
     if (pairOf(ri)) {
       // Dok. 81 §18: am Laubengang liegen beide Treppenräume am offenen Gang (Tür und Fenster ins Freie) – kein Vorraum nötig
       if (gangOf(ri)) {
-        const ok = cs.length === 2 && cs.every((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.stair && l.open));
+        const ok = cs.length >= 2 && cs.every((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.stair && l.open));
         return [{ status: ok ? 'pass' : 'fail', message_de: ok ? 'Zwei notwendige Treppenräume am offenen Gang (Laubengang), Tür und Fenster ins Freie – kein Vorraum nötig (Nr. 4.2.3 Satz 2, 4.2.9).' : 'Ein Treppenraum liegt nicht am offenen Gang und hat keinen Vorraum (Nr. 4.2.9).' }];
       }
       const ok = cs.length === 2 && cs.every((c) => c.placement.baustein.hochhaus!.lobbies.some((l) => l.stair && !l.open));
@@ -231,7 +231,7 @@ function checkGangTueren(ri: RuleInput): RuleOutcome[] | null {
 
 /** Weg C: zwei Hochhauskerne mit eigenem Treppenraum am Flur (K3-F + K3-T) */
 function pairOf(ri: RuleInput): boolean {
-  return ri.precheck.hochhaus?.route === 'C' && (hhCores(ri).length === 2 || scissorOf(ri));
+  return ri.precheck.hochhaus?.route === 'C' && (hhCores(ri).length >= 2 || scissorOf(ri));
 }
 
 /** Dok. 81 §22: Kern K3-S mit Scherentreppenhaus (zwei notwendige Treppenräume in einem Schacht) */
@@ -248,7 +248,11 @@ function checkWegCNord(ri: RuleInput, P: Parameters<CheckFn>[1]): RuleOutcome[] 
   if (!pairOf(ri)) return [];
   // Dok. 81 §22: beim Scherentreppenhaus liegen beide Treppenräume im selben Kern – keine Wohnungen zwischen ihnen
   if (scissorOf(ri)) return [{ status: 'pass', message_de: 'Scherentreppenhaus im Kern: keine einseitigen Wohnungen zwischen den Treppenräumen.' }];
-  const [c1, c2] = hhCores(ri).map((c) => c.placement.rect);
+  // Dok. 81 §24: bei drei Kernen (Laubengang) der Bereich zwischen den äußeren
+  const rs = hhCores(ri).map((c) => c.placement.rect);
+  const span = (r: { x0: number; x1: number; y0: number; y1: number }) => r.x0 + r.y0;
+  const c1 = rs.reduce((a, r) => (span(r) < span(a) ? r : a), rs[0]!);
+  const c2 = rs.reduce((a, r) => (span(r) > span(a) ? r : a), rs[0]!);
   const cx = (r: { x0: number; x1: number }) => (r.x0 + r.x1) / 2;
   const cy = (r: { y0: number; y1: number }) => (r.y0 + r.y1) / 2;
   const alongX = Math.abs(cx(c1!) - cx(c2!)) >= Math.abs(cy(c1!) - cy(c2!));

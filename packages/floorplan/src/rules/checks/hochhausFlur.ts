@@ -103,7 +103,8 @@ export interface HochhausFlurContext {
   /** K1-M (Dok. 81 §11): Mittelgang mit Stichfluren zum offenen Gang – Ziel des Stichs ist die Tür des Durchgangs zum Gang */
   gangEntries: Vec2[];
   /** Weg C (Dok. 81 Phase G): Flurtür des Treppen-Vorraums je Treppenraum, wenn zwei Kerne mit eigenem Treppenraum am Flur liegen */
-  stairPair: [Vec2, Vec2] | null;
+  /** Dok. 81 §24: am Laubengang bis zu drei Treppenräume – alle Treppenraumtüren (mindestens zwei) */
+  stairPair: Vec2[] | null;
 }
 
 /** Flur der Ebene mit Hochhauskern; null ohne Hochhauskern */
@@ -170,7 +171,7 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
     if (k < 0) k = c.hochhaus.doors.findIndex((d, i) => d.kind === 'treppe' && !!lobOf(i)?.open && !lobOf(i)?.recessed);
     return k >= 0 ? mid(c.hochhaus.doors[k]!.seg) : null;
   }).filter((p): p is Vec2 => !!p);
-  const stairPair: [Vec2, Vec2] | null = perCore.length === 2 ? [perCore[0]!, perCore[1]!] : null;
+  const stairPair: Vec2[] | null = perCore.length >= 2 ? perCore : null;
   return { grid, stairDoors, fireDoors, flurRects, ring, gang, gangEntries, stairPair };
 }
 
@@ -181,19 +182,28 @@ export function hochhausFlur(ri: RuleInput): HochhausFlurContext | null {
  */
 export function pairStub(f: HochhausFlurContext): { stub: number; between: number } | null {
   if (!f.stairPair) return null;
-  const a = cellOf(f.grid, f.stairPair[0]);
-  const b = cellOf(f.grid, f.stairPair[1]);
-  if (a === null || b === null) return null;
-  const d1 = bfs(f.grid, [a]);
-  const d2 = bfs(f.grid, [b]);
-  const D = d1[b] as number;
-  if (!Number.isFinite(D)) return null;
-  let stub = 0;
-  for (let k = 0; k < d1.length; k++) {
-    if (!f.grid.walk[k] || !Number.isFinite(d1[k] as number) || !Number.isFinite(d2[k] as number)) continue;
-    stub = Math.max(stub, ((d1[k] as number) + (d2[k] as number) - D) / 2);
+  const cells = f.stairPair.map((p) => cellOf(f.grid, p));
+  if (cells.some((c) => c === null)) return null;
+  const ds = (cells as number[]).map((c) => bfs(f.grid, [c]));
+  // Dok. 81 §24: bei mehr als zwei Treppenräumen gilt für jeden Flurpunkt das günstigste Paar (der Punkt liegt zwischen zwei von ihnen)
+  const pairs: [number, number, number][] = [];
+  for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
+    const D = ds[i]![cells[j] as number] as number;
+    if (Number.isFinite(D)) pairs.push([i, j, D]);
   }
-  return { stub, between: D };
+  if (!pairs.length) return null;
+  let stub = 0;
+  for (let k = 0; k < f.grid.walk.length; k++) {
+    if (!f.grid.walk[k]) continue;
+    let best = Infinity;
+    for (const [i, j, D] of pairs) {
+      const a = ds[i]![k] as number;
+      const b = ds[j]![k] as number;
+      if (Number.isFinite(a) && Number.isFinite(b)) best = Math.min(best, (a + b - D) / 2);
+    }
+    if (Number.isFinite(best)) stub = Math.max(stub, best);
+  }
+  return { stub, between: Math.min(...pairs.map((p) => p[2])) };
 }
 
 const pass = (message_de: string, o: Partial<RuleOutcome> = {}): RuleOutcome => ({ status: 'pass', message_de, ...o });

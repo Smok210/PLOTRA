@@ -222,6 +222,15 @@ export const FAMILIES: Family[] = [
   // Dok. 81 §18: Weg C am Laubengang (Hochhaus bis 30 m, Sachsen/Bayern) – zwei Treppenräume an der Galerie, ein Kern mit Aufzügen
   { id: 'LGC6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [40, 44] }], laubengang: true, hochhausC: true, prior: 0 },
   { id: 'LGC7_a', spans: 7, units: [S, B1, B2], variantCount: 36, ranges: [{ w: LG_W, L: [42, 44] }], laubengang: true, hochhausC: true, prior: 0 },
+  // Dok. 81 §24: 45–69 m mit drei Kernen (K3-GT, K1-G, K3-GT), rund 16,4 m Kernbreite an der Galerie; Längen je Wohnungszahl für 4,6–6,2 m
+  // Galeriebreite je Wohnung (breitere Wohnungen überschreiten 50 m zum Feuerwehraufzug, schmalere planen nicht; Messung 27.11.2026)
+  // nur 1 und 2 Zi: ein 3-Zi-Feld in der Galeriemitte (rund 8 m) plant der Generator nicht (Messung 27.11.2026, 46–54 m)
+  { id: 'LGC5_b', spans: 5, units: [S, B1], variantCount: 6, ranges: [{ w: LG_W, L: [45, 47] }], laubengang: true, hochhausC: true, prior: 0.01 },
+  { id: 'LGC6_b', spans: 6, units: [S, B1], variantCount: 7, ranges: [{ w: LG_W, L: [45, 53] }], laubengang: true, hochhausC: true, prior: 0 },
+  { id: 'LGC7_b', spans: 7, units: [S, B1], variantCount: 8, ranges: [{ w: LG_W, L: [48, 59] }], laubengang: true, hochhausC: true, prior: 0 },
+  { id: 'LGC8_b', spans: 8, units: [S, B1], variantCount: 9, ranges: [{ w: LG_W, L: [53, 66] }], laubengang: true, hochhausC: true, prior: 0 },
+  { id: 'LGC9_b', spans: 9, units: [S, B1], variantCount: 10, ranges: [{ w: LG_W, L: [58, 69] }], laubengang: true, hochhausC: true, prior: 0 },
+  { id: 'LGC10_b', spans: 10, units: [S, B1], variantCount: 11, ranges: [{ w: LG_W, L: [62, 69] }], laubengang: true, hochhausC: true, prior: 0.01 },
   // Laubengang-Eckabschnitt (Regel LG-2, 15.11.2026) unter 11 m Tiefe – nur noch an schiefen und zur Straße drehenden Ecken
   // (rechtwinklige Ecken sind ein Stoß zweier gerader Abschnitte, segmentation.ts): der erste Arm läuft bis an die
   // Außenecke (Eckwohnung mit zwei Straßenfassaden), der zweite stößt an; je Arm eine Galerie an der Hofseite (um die Innenecke)

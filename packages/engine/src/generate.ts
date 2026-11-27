@@ -2246,6 +2246,8 @@ function resegment(
  * 52 m 54,6 m; 46 m ohne Grundriss; 10,5 m tief ohne Grundriss).
  */
 export const LG_BLOCK_HH_C = { min: 40, max: 44 } as const;
+/** Dok. 81 §24: längster Laubengang-Abschnitt mit drei Kernen (Feuerwehraufzug in der Mitte, 50 m Lauflinie) */
+export const LG_BLOCK_HH_C3_MAX = 69;
 /** Laubengang-Abschnitt mit Weg A neben einem mit Weg C (ein Kern K1-G; Messung 26.11.2026: 24 m ohne Teilung, 30 m planbar) */
 export const LG_HH_A = { min: 30, max: 36 } as const;
 
@@ -2258,6 +2260,8 @@ function segmentLaubengangC(pts: V[], width: number, cfg: GlobalInputs['blockPla
   const L = dist(a, b);
   let lengths: number[] | null = null;
   if (L >= LG_BLOCK_HH_C.min - 1e-6 && L <= LG_BLOCK_HH_C.max + 1e-6) lengths = [L];
+  // Dok. 81 §24: 45–69 m ein Abschnitt mit drei Kernen (Treppenraum an jedem Ende, Aufzugskern in der Mitte)
+  else if (L > LG_BLOCK_HH_C.max && L <= LG_BLOCK_HH_C3_MAX + 1e-6) lengths = [L];
   else if (L >= 2 * LG_BLOCK_HH_C.min - 1e-6 && L <= 2 * LG_BLOCK_HH_C.max + 1e-6) lengths = [L / 2, L / 2];
   else if (L > LG_BLOCK_HH_C.max && L < 2 * LG_BLOCK_HH_C.min) {
     const h = Math.max(LG_HH_A.min, L - LG_BLOCK_HH_C.max);

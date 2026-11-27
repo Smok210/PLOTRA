@@ -551,7 +551,10 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const lgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: !!bs.corner, laubengang: true };
         const otherLg = fam.laubengang
           // Weg C am Laubengang (Dok. 81 §18): nur die Familien mit zwei Treppenräumen untereinander, sonst nur die übrigen
-          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && f.id !== v.typologyId)
+          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && f.id !== v.typologyId
+            // Dok. 81 §24: Weg C mit drei Kernen (über 44 m) nur in der Länge der Familie – breitere Wohnungen überschreiten die 50 m zum
+            // Feuerwehraufzug; bis 44 m (zwei Kerne) nur die Familien mit zwei Kernen (LGC6_a/LGC7_a)
+            && (!fam.hochhausC || (lgCtx.length <= 44.5 ? f.ranges.some((r) => r.L[0] <= 44.5) : familyFits(f, lgCtx))))
               // gemessene Abschnittslänge zuerst, die übrigen erst danach
               .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
           : [];
