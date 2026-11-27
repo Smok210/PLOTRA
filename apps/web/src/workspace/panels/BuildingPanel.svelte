@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rectDims, resizeRect } from '../../lib/workspace/rectFootprint';
   // Detailliertes/einfaches Gebäude: Abschnitt, Geschosse (1–20), Geschosshöhe (2–6, 0.1), Ausrichtung, Dach,
   // Generative settings (Breite, Wohnungsmix) → /compute/regenerate-building.
   // Hausabschnitt: Auswahl gemeinsam mit dem Viewport (sectionFocus – zweiter Klick auf das Gebäude wählt den Abschnitt
@@ -72,6 +73,8 @@
   const roofType = $derived(roof.type);
   const polylineFootprint = $derived(building.footprint.type === 'polyline');
   const width = $derived(building.footprint.type === 'polyline' ? building.footprint.width : 0);
+  // rechteckige Flächen-Baukörper (Nutzer 27.11.2026): Tiefe (kurze Seite) und Länge einstellbar, mittig um die Achse
+  const rect = $derived(building.footprint.type === 'polygon' ? rectDims(building.footprint.polygon) : null);
   const target = $derived<UnitDistributionEntry[]>(building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION);
   const totals = $derived(buildingTotals(building));
   const current = $derived(det?.meshDatas?.length ? totals.unitsByType : null);
@@ -263,6 +266,23 @@
       ws.update(building.id, (o) => {
         (o as any).footprint.width = w;
         delete (o as any).footprint.widths;
+        return o;
+      });
+  }
+
+  function setRect(next: { length?: number; depth?: number }) {
+    if (building.footprint.type !== 'polygon') return;
+    const poly = resizeRect(building.footprint.polygon, next);
+    if (!poly) return;
+    const fan = building.detailing.type === 'basic' && !!(building.detailing as { fan?: unknown }).fan;
+    // geteilte Baukörper (Wohnungen, Fächerteilung um den Kern) neu teilen; einfache Volumen nur umformen wie beim Ziehen einer Ecke
+    if (det || fan)
+      void regenerate((b) => {
+        (b.footprint as { polygon: typeof poly }).polygon = poly;
+      }, 'width', { editedFootprint: { type: 'polygon', polygon: poly } });
+    else
+      ws.update(building.id, (o) => {
+        (o as BuildingObject).footprint = { ...(o as BuildingObject).footprint, polygon: poly } as BuildingObject['footprint'];
         return o;
       });
   }
@@ -596,7 +616,7 @@
 
   <!-- Gruppen (Dok. 74 Stufe 3): Piktogramm und Kurzfassung im Kopf, standardmäßig zu -->
   <div class="groups">
-    <Disclosure id="bp-dims" icon="floor-height" title={t('Building dimensions')} summary={`${building.footprint.type === 'polyline' ? formatNumber(width, 1) + ' m · ' : ''}${formatNumber(floorHeight, 1)} m ${t('floor height')}`}>
+    <Disclosure id="bp-dims" icon="floor-height" title={t('Building dimensions')} summary={`${building.footprint.type === 'polyline' ? formatNumber(width, 1) + ' m · ' : rect ? formatNumber(rect.depth, 1) + ' × ' + formatNumber(rect.length, 1) + ' m · ' : ''}${formatNumber(floorHeight, 1)} m ${t('floor height')}`}>
       {#if building.footprint.type === 'polyline'}
         <Slider label={t('Building depth')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
         {#if det && sides.length >= 2}
@@ -635,6 +655,9 @@
             {/if}
           </div>
         {/if}
+      {:else if rect}
+        <Slider label={t('Building depth')} unit="m" value={rect.depth} min={4} max={40} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setRect({ depth: v })} />
+        <Slider label={t('Length')} unit="m" value={rect.length} min={4} max={120} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setRect({ length: v })} />
       {/if}
   <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
 

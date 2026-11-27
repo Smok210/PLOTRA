@@ -418,6 +418,59 @@
     return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
   });
   const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
+
+  /**
+   * KI-Knopf: mittig in der freien Szene, aber nie über der Werkzeugleiste unten links oder der Ansichtsleiste unten rechts.
+   * Reicht der Platz dazwischen nicht (Panel rechts offen, schmales Fenster), zeigt er nur das Symbol.
+   */
+  function clearOfDock(node: HTMLElement) {
+    const main = node.parentElement!;
+    const place = () => {
+      if (node.classList.contains('phone')) {
+        node.style.left = '';
+        return;
+      }
+      const mr = main.getBoundingClientRect();
+      const dr = main.querySelector<HTMLElement>('.dock')?.getBoundingClientRect();
+      const vr = main.querySelector<HTMLElement>('.view-toolbar')?.getBoundingClientRect();
+      const lo = (dr && dr.width ? dr.right - mr.left : 0) + 12;
+      const hi = (vr && vr.width ? vr.left - mr.left : mr.width) - 12;
+      const cs = getComputedStyle(node);
+      const wl = parseFloat(cs.getPropertyValue('--ws-left')) || 0;
+      const wr = parseFloat(cs.getPropertyValue('--ws-right')) || 0;
+      node.classList.remove('compact');
+      let w = node.offsetWidth;
+      if (w > hi - lo) {
+        node.classList.add('compact');
+        w = node.offsetWidth;
+      }
+      const centre = (wl + mr.width - wr) / 2;
+      node.style.left = `${Math.max(lo, Math.min(hi - w, centre - w / 2))}px`;
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Leisten gleiten beim Öffnen der Panels: nach der Bewegung noch einmal setzen
+    const later = () => {
+      place();
+      clearTimeout(timer);
+      timer = setTimeout(place, 320);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(main);
+    for (const sel of ['.dock', '.view-toolbar']) {
+      const el = main.querySelector(sel);
+      if (el) ro.observe(el);
+    }
+    const mo = new MutationObserver(later);
+    mo.observe(main, { attributes: true, attributeFilter: ['class', 'style'] });
+    later();
+    return {
+      destroy: () => {
+        ro.disconnect();
+        mo.disconnect();
+        clearTimeout(timer);
+      }
+    };
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
@@ -525,9 +578,9 @@
         <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion, soll sich abheben): eigener Akzent-Knopf unten mittig in der Szene, in allen
              Schritten; verschwindet, solange der Assistent offen ist -->
         {#if !floatingOpen && !docked && !ws.readOnly}
-          <button class="agent-fab" class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
+          <button class="agent-fab" use:clearOfDock class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
             <span class="agent-spark"><Icon name="chat" size={18} /></span>
-            {#if !phone}<span>{t('AI assistant')}</span><kbd>6</kbd>{/if}
+            {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
         {#if ws.computing === 'generate'}
@@ -700,68 +753,72 @@
   .panel-reopen :global(svg) {
     color: var(--tinte-2);
   }
-  /* Akzent-Knopf: als einziger Knopf dunkel mit Verlauf und Leuchtrand, mittig unten – die übrigen Werkzeuge sitzen an den Rändern */
+  /* KI-Assistent (Nutzer 27.11.2026: hell und ruhig): weiße Leiste wie die übrigen Schwebeleisten, Haarlinie und weicher
+     Schatten; abgehoben nur über das Symbol in Orange */
   .agent-fab {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2 - var(--ws-right, 0px) / 2);
+    /* Lage setzt clearOfDock; vorher (ohne Messung) mittig */
+    left: calc(50% + var(--ws-left, 0px) / 2 - var(--ws-right, 0px) / 2 - 75px);
     bottom: 16px;
-    transform: translateX(-50%);
     z-index: 30;
-    height: 44px;
+    height: 40px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 14px 0 6px;
-    border-radius: var(--r-pill);
+    gap: 8px;
+    padding: 0 10px 0 6px;
+    border-radius: var(--ui-r);
     border: 0;
-    color: #fff;
-    font-size: 13px;
+    color: var(--graphite-100);
+    font-size: var(--ui-fs-2);
     font-weight: 600;
     font-family: inherit;
-    background: linear-gradient(120deg, #22292b 0%, #2f5f63 55%, #3e7c80 100%);
+    background: var(--white);
     box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.12) inset,
-      0 6px 20px rgb(34 41 43 / 0.28),
-      0 0 0 3px rgb(255 122 69 / 0.0);
+      var(--ui-float-shadow),
+      0 6px 18px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
     cursor: pointer;
     transition:
       box-shadow 180ms var(--kurve),
       transform 180ms var(--kurve);
   }
   .agent-fab:hover {
-    transform: translateX(-50%) translateY(-1px);
+    transform: translateY(-1px);
     box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.18) inset,
-      0 10px 26px rgb(34 41 43 / 0.34),
-      0 0 0 3px rgb(255 122 69 / 0.35);
+      0 0 0 1px var(--orange-300),
+      0 10px 24px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
   }
   .agent-fab:focus-visible {
-    outline: 2px solid #ff7a45;
+    outline: 2px solid var(--graphite-100);
     outline-offset: 2px;
   }
   .agent-spark {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    background: #ff7a45;
-    color: #fff;
+    border-radius: var(--ui-r);
+    background: color-mix(in srgb, var(--orange-400) 14%, transparent);
+    color: var(--orange-400);
   }
   .agent-fab kbd {
     font: 10px var(--font-family-mono);
     padding: 1px 5px;
-    border-radius: 4px;
-    background: rgb(255 255 255 / 0.14);
-    color: rgb(255 255 255 / 0.8);
+    border-radius: var(--ui-r-sm);
+    background: var(--fog);
+    color: var(--ink-60);
+  }
+  .agent-fab:global(.compact) {
+    padding: 0 6px;
+  }
+  .agent-fab:global(.compact) .fab-label,
+  .agent-fab:global(.compact) kbd {
+    display: none;
   }
   .agent-fab.phone {
     padding: 0 6px;
     left: auto;
     right: 16px;
-    transform: none;
   }
-  .agent-fab.phone:hover { transform: translateY(-1px); }
 
   /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
   .status-line {
