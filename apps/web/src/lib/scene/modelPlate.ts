@@ -65,7 +65,11 @@ export function engravingParams(ppm: number, travel: { x: number; y: number }, m
     white: { shadowAlpha: 0.38, edgeAlpha: 0.22, lightAlpha: 0.9, floorDarken: 0.03, shadowRgb: [44, 52, 54] },
     wood: { shadowAlpha: 0.42, edgeAlpha: 0.24, lightAlpha: 0.6, floorDarken: 0.035, shadowRgb: [92, 66, 34] },
     concept: { shadowAlpha: 0.42, edgeAlpha: 0.24, lightAlpha: 0.45, floorDarken: 0.025, shadowRgb: [40, 44, 44] },
-    map: { shadowAlpha: 0, edgeAlpha: 0, lightAlpha: 0, floorDarken: 0, shadowRgb: [0, 0, 0] }
+    map: { shadowAlpha: 0, edgeAlpha: 0, lightAlpha: 0, floorDarken: 0, shadowRgb: [0, 0, 0] },
+    // Darstellungsarten (displayStyles.ts): Illustrativ zart in Tintenblau, Minimal flach, Präsentation wie das Weißmodell
+    illustrative: { shadowAlpha: 0.22, edgeAlpha: 0.14, lightAlpha: 0.7, floorDarken: 0.015, shadowRgb: [63, 95, 143] },
+    minimal: { shadowAlpha: 0, edgeAlpha: 0, lightAlpha: 0, floorDarken: 0, shadowRgb: [0, 0, 0] },
+    presentation: { shadowAlpha: 0.34, edgeAlpha: 0.2, lightAlpha: 0.85, floorDarken: 0.025, shadowRgb: [34, 41, 43] }
   };
   return {
     shadowDx: travel.x * w,
@@ -326,6 +330,11 @@ export function paperGrainParams(model: ModelStyle): { amp: number; streak: numb
       return { amp: 0.03, streak: 0.3, tint: [90, 96, 96] };
     case 'concept':
       return { amp: 0.03, streak: 0.25, tint: [80, 86, 86] };
+    case 'illustrative':
+      // Aquarellpapier: deutliches, ungerichtetes Korn in warmem Grau
+      return { amp: 0.06, streak: 0.1, tint: [120, 104, 80] };
+    case 'presentation':
+      return { amp: 0.02, streak: 0.2, tint: [90, 96, 96] };
     default:
       return null;
   }

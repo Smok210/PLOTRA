@@ -37,6 +37,7 @@ import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
+import { withFloors, type FloorChange } from './sunImprove';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
@@ -46,14 +47,25 @@ import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
 import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
+import { EXPLODE_DEFAULT, EXPLODE_MAX, EXPLODE_MIN } from '../scene/explode';
 import type { AnalysisResult } from '../scene/sunAnalysis';
 import type { UnitSunResult } from './unitSun';
 import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
+import type { AnalysisMode, AnalysisSummary } from '../scene/terrainAnalysis';
 import { isStep, projectStepKey } from '../modes/startView';
 import { legacyToMigrate, parseGeneratorTargets, restoreGeneratorInputs, savedZoneInputs, type GeneratorTargets, type LegacyZoneInputs } from '../modes/generatorPresets';
+
+/** Stand der abgeleiteten Geländeanalyse für Menü und Legende */
+export interface TerrainAnalysisState {
+  mode: AnalysisMode;
+  status: 'loading' | 'done' | 'error';
+  reason?: 'disabled' | 'nodata' | 'failed';
+  summary?: AnalysisSummary | null;
+  sources?: { name: string; attribution: string }[];
+}
 
 export type SunMode = 'shadows' | 'sun' | 'vsc';
 export interface SunSettings {
@@ -98,6 +110,16 @@ function persistable(objects: PlotraObject[]): PlotraObject[] {
     }
     return o;
   });
+}
+
+/** Grundkarte: Standard (Vektor), Satellit (Mapbox), Straßenkarte, amtliches Luftbild (DOP über die API) */
+export type Basemap = 'standard' | 'satellite' | 'streets' | 'ortho';
+export interface OrthoServiceInfo {
+  id: string;
+  label: string;
+  attribution: string;
+  license: string;
+  resolutionM: number;
 }
 
 export class WorkspaceStore {
@@ -243,7 +265,11 @@ export class WorkspaceStore {
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
   /** map display: base map style and terrain analysis overlay */
-  basemap = $state<'standard' | 'satellite' | 'streets'>(storage.get('basemapStyle', 'standard'));
+  basemap = $state<Basemap>(storage.get('basemapStyle', 'standard'));
+  /** amtliche Luftbilder (DOP) für das Projektgebiet, beste zuerst (GET /project/:id/ortho); leer = Auswahl „Amtliches Luftbild“ fehlt */
+  orthoServices = $state.raw<OrthoServiceInfo[]>([]);
+  /** Dienst des gerade gezeigten Luftbilds (Quellenvermerk), null solange keins geladen ist */
+  orthoShown = $state.raw<OrthoServiceInfo | null>(null);
   terrainMode = $state<TerrainMode>(storage.get('terrainMode', 'none'));
   /** camera field of view (°) and the on-screen navigation keys */
   cameraFov = $state<number>(storage.get('cameraFov', 35));
@@ -263,6 +289,16 @@ export class WorkspaceStore {
     this.twoPoint = v;
     storage.set('twoPoint', v);
   }
+  /** Explosionsaxonometrie (Taste X) und Ebenenabstand in m je Geschoss (explode.ts) */
+  explode = $state<boolean>(false);
+  explodeSpacing = $state<number>(storage.get('explodeSpacing', EXPLODE_DEFAULT));
+  setExplode(v: boolean) {
+    this.explode = v;
+  }
+  setExplodeSpacing(v: number) {
+    this.explodeSpacing = Math.min(EXPLODE_MAX, Math.max(EXPLODE_MIN, v));
+    storage.set('explodeSpacing', this.explodeSpacing);
+  }
   setShowNavHelp(v: boolean) {
     this.showNavHelp = v;
     storage.set('showNavKeys', v);
@@ -277,6 +313,8 @@ export class WorkspaceStore {
   /** elevation model of the context area (set by the viewport once loaded) */
   terrainDem = $state.raw<Dem | null>(null);
   terrainLoading = $state(false);
+  /** abgeleitete Geländeanalyse (TWI, HAND, Wärme, Blau-Grün; vom Viewport gesetzt): Stand, Werte am Grundstück, Quellen */
+  terrainAnalysis = $state.raw<TerrainAnalysisState | null>(null);
   /** Abstandsflächen layer: setback areas of all buildings, red where they violate § 6 */
   showSetbacks = $state<boolean>(storage.get('showSetbackAreas', false));
   /** underground view (planned garages; above ground translucent) */
@@ -963,6 +1001,35 @@ export class WorkspaceStore {
   }
 
   /**
+   * Geschosszahlen mehrerer Gebäude bzw. Abschnitte ändern (Besonnung verbessern): einfache Gebäude direkt, detaillierte über die
+   * Neuberechnung (Abschnitte, Wohnungen) – zusammen ein Rückgängig-Schritt. false, wenn eine Neuberechnung scheitert (die übrigen
+   * Änderungen bleiben dann stehen und lassen sich ebenfalls in einem Schritt zurücknehmen).
+   */
+  async applyFloorChanges(changes: readonly FloorChange[]): Promise<boolean> {
+    if (this.readOnly || !changes.length) return false;
+    const before = this.objects;
+    const byBuilding = new Map<string, FloorChange[]>();
+    for (const c of changes) byBuilding.set(c.buildingId, [...(byBuilding.get(c.buildingId) ?? []), c]);
+    const simple = new Map<string, number>();
+    const detailed: BuildingObject[] = [];
+    for (const [id, list] of byBuilding) {
+      const b = this.objects.find((o) => o.id === id) as BuildingObject | undefined;
+      if (!b || b.properties?.isLocked) continue;
+      if (b.detailing.type === 'detailed') {
+        const nb = deepClone(b);
+        const blocks = (nb.detailing as { blocks: { numberOfFloors: number }[] }).blocks;
+        for (const c of list) if (c.blockIndex !== null && blocks[c.blockIndex]) blocks[c.blockIndex]!.numberOfFloors = c.floors;
+        detailed.push(nb);
+      } else simple.set(id, Math.min(...list.map((c) => c.floors)));
+    }
+    if (simple.size) this.commit(this.objects.map((o) => (simple.has(o.id) ? withFloors(o as BuildingObject, simple.get(o.id)!) : o)));
+    let ok = true;
+    for (const b of detailed) if (!(await this.regenerateBuilding(b, { changedParameter: 'floors' }))) ok = false;
+    this.squashSince(before, true);
+    return ok;
+  }
+
+  /**
    * Gezeichnetes Liniengebäude sofort teilen (Dok. 63, wie Hektars „Detailed building“): Abschnitte, Kerne und Wohnungen über die
    * Engine-Teilung, die der Grundrissgenerator als feste Vorgabe übernimmt; Geschosse, Höhen und Nutzungen bleiben (Engine
    * basicAsBlockTemplate). Zu kurze oder zu flache Linien bleiben ein einfaches Volumen, mit Hinweis statt Fehlermeldung.
@@ -1413,7 +1480,7 @@ export class WorkspaceStore {
       });
   }
 
-  setBasemap(v: 'standard' | 'satellite' | 'streets') {
+  setBasemap(v: Basemap) {
     this.basemap = v;
     storage.set('basemapStyle', v);
   }

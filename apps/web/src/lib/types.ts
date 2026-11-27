@@ -32,14 +32,26 @@ export type Footprint = PolygonFootprint | PolylineFootprint;
 
 export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
 
+/**
+ * Dachgeschoss (Planimetric-Idee, Dok. 85): den Dachraum eines geneigten Dachs als Geschoss nutzen (`attic`) – Fläche mit lichter
+ * Höhe ≥ 1,5 m zählt als Dachgeschoss in den Kennzahlen (web `lib/scene/attic.ts`); `atticWin`: Gauben oder Dachflächenfenster
+ * je Fensterachse der Fassade (Standard Gauben).
+ */
+export interface RoofAttic {
+  attic?: boolean;
+  atticWin?: 'dormer' | 'skylight' | 'none';
+}
+
 export type Roof =
   | { type: 'flat' }
-  | { type: 'gable'; angle: number; rotated: boolean }
-  | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
-  | { type: 'monopitch'; angle: number; flipped: boolean }
-  /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
-   *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
-  | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean };
+  | (
+    | { type: 'gable'; angle: number; rotated: boolean }
+    | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
+    | { type: 'monopitch'; angle: number; flipped: boolean }
+    /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
+     *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
+    | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean }
+  ) & RoofAttic;
 
 export interface Block {
   centerline: Point2[];
@@ -211,7 +223,7 @@ export interface ParkObject {
 
 export interface GenericObject {
   id: string;
-  type: 'imageOverlay' | 'linearNoise';
+  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay';
   footprint?: Footprint;
   transformation: Transformation2D;
   properties: BaseProperties;
@@ -422,6 +434,8 @@ export interface GenerateOnParcelInputs {
   openings?: boolean;
   /** Bauform „Solitär“ (Dok. 69 Schritt 2): zwei Flügel in den Richtungen von Straßen und Nachbarn, verschnitten, als L oder mit Knick */
   solitaireBuildings?: boolean;
+  /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
+  autoTypology?: boolean;
   /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */
   protectTrees?: boolean;
   /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */

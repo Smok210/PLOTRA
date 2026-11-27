@@ -68,7 +68,7 @@ export const mapPalette = (dark: boolean): MapPalette => (dark ? MAP_PALETTE_DAR
  * Die Platte behält ihre Farben auch im Dunkelmodus (nur Himmel und Außenkarte werden dunkel). Stufe 2: Straßen vertieft
  * und Höhenschichten (scene/modelPlate.ts), weiche Eckverschattung (scene/sceneAO.ts).
  */
-export type ModelStyle = 'map' | 'white' | 'wood' | 'concept';
+export type ModelStyle = 'map' | 'white' | 'wood' | 'concept' | 'illustrative' | 'minimal' | 'presentation';
 
 /** Weißmodell: warmweiße Platte, Straßen eine Spur dunkler als Band, Grün und Wasser kaum abgesetzt */
 export const MAP_PALETTE_WHITE: MapPalette = {
@@ -112,9 +112,69 @@ export const MAP_PALETTE_CONCEPT: MapPalette = {
   roadEdge: '#CDCECA'
 };
 
+/** Illustrativ (27.11.2026): Papiergrund, Straßen heller als das Papier, Grün und Wasser als zarte Aquarelltöne */
+export const MAP_PALETTE_ILLUSTRATIVE: MapPalette = {
+  ground: '#F3ECDD',
+  road: '#FBF7EE',
+  path: '#FBF7EE',
+  roadEdge: '#E4D9C3',
+  green: '#DFE9CF',
+  greenLight: '#E8EFDC',
+  area: '#F3ECDD',
+  rail: '#EDE5D4',
+  sand: '#F1E7D2',
+  water: '#D5E4EC',
+  waterEdge: '#B9CCDA',
+  building: '#FBF8F2',
+  buildingLine: '#C9D3E2'
+};
+
+/** Minimal (27.11.2026): reines Weiß, nur die Straßenkanten als Haarlinie */
+export const MAP_PALETTE_MINIMAL: MapPalette = {
+  ground: '#FFFFFF',
+  road: '#FFFFFF',
+  path: '#FFFFFF',
+  roadEdge: '#E2E2E2',
+  green: '#FFFFFF',
+  greenLight: '#FFFFFF',
+  area: '#FFFFFF',
+  rail: '#FFFFFF',
+  sand: '#FFFFFF',
+  water: '#F4F5F6',
+  waterEdge: '#E2E4E6',
+  building: '#FFFFFF',
+  buildingLine: '#E2E2E2'
+};
+
+/** Präsentation (27.11.2026): neutrale hellgraue Platte, Straßen eine Stufe dunkler, Grün und Wasser kaum abgesetzt */
+export const MAP_PALETTE_PRESENTATION: MapPalette = {
+  ...MAP_PALETTE_WHITE,
+  ground: '#F6F6F5',
+  road: '#EAEAE8',
+  path: '#EAEAE8',
+  roadEdge: '#DADAD7',
+  area: '#F6F6F5',
+  rail: '#F6F6F5',
+  sand: '#F6F6F5',
+  green: '#EEF0EC',
+  greenLight: '#EEF0EC'
+};
+
 /** Kartengrundlage zu Modellart und Farbmodus: „Karte“ folgt dem Farbmodus, die Modelle behalten ihre Platte */
 export const mapPaletteFor = (style: ModelStyle, dark: boolean): MapPalette =>
-  style === 'white' ? MAP_PALETTE_WHITE : style === 'wood' ? MAP_PALETTE_WOOD : style === 'concept' ? MAP_PALETTE_CONCEPT : mapPalette(dark);
+  style === 'white'
+    ? MAP_PALETTE_WHITE
+    : style === 'wood'
+      ? MAP_PALETTE_WOOD
+      : style === 'concept'
+        ? MAP_PALETTE_CONCEPT
+        : style === 'illustrative'
+          ? MAP_PALETTE_ILLUSTRATIVE
+          : style === 'minimal'
+            ? MAP_PALETTE_MINIMAL
+            : style === 'presentation'
+              ? MAP_PALETTE_PRESENTATION
+              : mapPalette(dark);
 
 /**
  * Grundkarte des Standort-Plans (Variante C, Nutzer 26.11.2026): zurückgenommen und fast neutral, damit Erreichbarkeit

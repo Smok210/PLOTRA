@@ -85,6 +85,14 @@ export const projectApi = {
   updateFunction: (projectId: string, functionId: string, patch: { name?: string; color?: string }) =>
     http.patch<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { functionId, ...patch }),
   deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId }),
+  /** amtliche Luftbilder (DOP) für das Projektgebiet: Kandidaten ohne Netzabruf */
+  orthoServices: (id: string) => http.get<{ services: AnyObj[] }>(`/project/${id}/ortho`),
+  /** Luftbild für das Projektgebiet (site) oder die Umgebung (surround), von der API geholt und abgelegt */
+  orthoImage: (id: string, scope: 'site' | 'surround') =>
+    http.get<{ url: string; width: number; height: number; bounds: number[]; service: AnyObj }>(`/project/${id}/ortho/image?scope=${scope}`, { timeout: TIMEOUT.long }),
+  /** Bäume aus dem Luftbild neu erkennen (Empfindlichkeit 0…1); Antwort: alle Kontextbäume */
+  detectOrthoTrees: (id: string, sensitivity: number) =>
+    http.post<{ trees: AnyObj[]; added: number; service: AnyObj | null }>(`/project/${id}/context-trees/ortho`, { sensitivity }, { timeout: TIMEOUT.long }),
   /** Isometrie der geplanten Gebäude für die Projektübersicht ablegen (JPEG-Data-URL, ersetzt die vorige) */
   saveIsoImage: (projectId: string, image: string) => http.put<{ isoImage: string }>(`/project/${projectId}/iso-image`, { image })
 };
@@ -228,7 +236,9 @@ export const environmentApi = {
   get: (body: { projectId: string; building: unknown }) =>
     http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long }),
   /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
-  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`)
+  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
+  /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {

@@ -201,6 +201,9 @@ export function roofTriangles(centerIn: Point2[], widthIn: number | readonly num
   return out.length ? out : null;
 }
 
+/** Dachform ohne Dachgeschoss-Angaben (attic.ts): ein genutztes Dachgeschoss ändert die Form nicht, das Dach läuft durch */
+export const roofShapeKey = (r: Roof | undefined): string => JSON.stringify(r ? { ...r, attic: undefined, atticWin: undefined } : null);
+
 /**
  * Which ends of the sections' roofs need a gable wall: none where the neighbouring section continues the same roof at
  * the same eaves height in a straight line (the roof runs through), one everywhere else – free building ends, a change
@@ -214,7 +217,7 @@ export function roofCaps(blocks: { centerline: Point2[]; roof?: Roof; top: numbe
     const pa = a.centerline;
     const pb = b.centerline;
     if (pa.length < 2 || pb.length < 2 || Math.abs(a.top - b.top) > 1e-3) return false;
-    if (JSON.stringify(a.roof ?? null) !== JSON.stringify(b.roof ?? null)) return false;
+    if (roofShapeKey(a.roof) !== roofShapeKey(b.roof)) return false;
     const e = pa[pa.length - 1];
     const e0 = pa[pa.length - 2];
     if (Math.hypot(e.x - pb[0].x, e.y - pb[0].y) > 0.05) return false;

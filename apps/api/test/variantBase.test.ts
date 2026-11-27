@@ -21,9 +21,10 @@ describe('variantBaseObjects', () => {
       { id: 'r', type: 'road', properties: {} },
       { id: 'pk', type: 'park', properties: {} },
       { id: 'img', type: 'imageOverlay', properties: {} },
+      { id: 'cad', type: 'cadOverlay', properties: {} },
       null,
     ];
-    expect(variantBaseObjects(objs).map((o) => (o as { id: string }).id)).toEqual(['g', 's', 'st', 'img']);
+    expect(variantBaseObjects(objs).map((o) => (o as { id: string }).id)).toEqual(['g', 's', 'st', 'img', 'cad']);
   });
 
   it('kopiert tief und behält die IDs', () => {

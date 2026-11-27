@@ -19,7 +19,10 @@
   import { streetViewpoint } from '../lib/workspace/streetView';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
+  import { loadOrthoTexture } from '../lib/scene/orthoTexture';
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
+  import { computeAnalysis, drawAnalysis, isAnalysisMode, type AnalysisLayer, type AnalysisMode } from '../lib/scene/terrainAnalysis';
+  import type { GeoBounds, LonLat } from '../lib/analysis/geoGrid';
   import { demSampler } from '../lib/scene/relief';
   import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
   import { drawContours, drawPaperGrain, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
@@ -37,6 +40,8 @@
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
   import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { atticWindowsRoof } from '../lib/scene/attic';
+  import { skeletonRoofsReady } from '../lib/scene/skeletonRoof';
   import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { daylightLawOf, dimRoomKeys } from '../lib/workspace/daylightLaw';
@@ -53,6 +58,8 @@
   import MeasureOverlay from './MeasureOverlay.svelte';
   import PlanScaleOverlay from './PlanScaleOverlay.svelte';
   import { planFitter } from '../lib/workspace/planFit.svelte';
+  import { closedPathAt, isCadOverlay } from '../lib/cad/cadOverlay';
+  import { cadTools } from '../lib/cad/cadTools.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
@@ -87,6 +94,12 @@
    */
   let plateSrc: { seq: number; base: HTMLCanvasElement; mask: HTMLCanvasElement | null; dem: Dem | null; model: ModelStyle; ppm: number; terrainMode: TerrainMode; sunKey: string; detail: boolean } | null = null;
   let plateTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bodenbild ohne abgeleitete Analyse (TWI, HAND, Wärme, Blau-Grün): darauf wird die Analyse gelegt, sobald sie fertig ist */
+  let groundBase: { seq: number; canvas: HTMLCanvasElement } | null = null;
+  /** zuletzt gerechnete Geländeanalyse; gilt für Modus und Grenzen (boundsKey), nicht für einen Bodenlauf */
+  let analysis: { key: string; mode: AnalysisMode; bounds: GeoBounds; sig: string; layer: AnalysisLayer } | null = null;
+  /** Signatur der zuletzt angeforderten Analyse (ältere Ergebnisse verfallen) */
+  let analysisWanted = '';
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
@@ -162,6 +175,12 @@
       view?.setEyeHeight(e);
       view?.setTwoPoint(tp);
     });
+  });
+
+  // Explosionsaxonometrie (explodeView.ts): Geschosse um Index × Ebenenabstand anheben, gleitend
+  $effect(() => {
+    const on = ws.explode, sp = ws.explodeSpacing;
+    untrack(() => view?.setExplode(on, sp));
   });
 
   // pedestrian view off (toolbar button, Esc) → back to the previous camera
@@ -270,10 +289,20 @@
     // base map: vector-rendered terrain texture; satellite / street map as raster tiles
     const ppm = basemapPixelsPerMeter(w, h);
     // Modellarten (Stufe 2): Kartenbild mit Straßenmaske für die vertieften Straßen; Höhenschichten im Holz- und Weißmodell
-    const plate = model !== 'map' && style !== 'satellite' && style !== 'streets';
+    // amtliches Luftbild (DOP) wie Satellit behandeln; ohne Dienst oder bei Fehlern bleibt das Mapbox-Satellitenbild
+    const aerial = style === 'satellite' || style === 'ortho';
+    const plate = model !== 'map' && !aerial && style !== 'streets';
     let mask: HTMLCanvasElement | null = null;
+    // gelesen (nicht untrack): kommt das Verzeichnis nach dem ersten Bild, wird der Boden mit dem Luftbild neu aufgebaut
+    const orthoOk = style === 'ortho' && !ws.shareToken && ws.orthoServices.length > 0;
+    if (style !== 'ortho' || !orthoOk) untrack(() => (ws.orthoShown = null));
     const tex =
-      style === 'satellite'
+      orthoOk
+        ? loadOrthoTexture(ws.projectId, 'site').then((o) => {
+            if (seq === groundSeq) ws.orthoShown = o?.service ?? null;
+            return o?.canvas ?? composeGroundTexture(b, 'mapbox/satellite-v9', 7168);
+          })
+        : aerial
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
@@ -316,12 +345,16 @@
         plateSrc = { seq, base: canvas, mask, dem: d, model, ppm, terrainMode, sunKey: plateSunKey(sun), detail: untrack(() => ws.modelDetail) };
         ground = composePlate(plateSrc, sun);
       } else if (canvas && d && terrainMode !== 'none') ground = overlayTerrain(canvas, d, terrainMode);
+      if (ground && !plate) {
+        groundBase = { seq, canvas: ground };
+        ground = withAnalysis(ground);
+      }
       if (ground) view.setGround(w, h, ground, center);
       // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
       view.setIsoGround(null);
       // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
       if (dark && plate && ground) view.setIsoGround(ground);
-      else if (dark && style !== 'satellite' && style !== 'streets')
+      else if (dark && !aerial && style !== 'streets')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
         });
@@ -339,7 +372,9 @@
     const sh = h * (1 + 2 * EXP);
     const sppm = basemapPixelsPerMeter(sw, sh);
     const stex =
-      style === 'satellite'
+      orthoOk
+        ? loadOrthoTexture(ws.projectId, 'surround').then((o) => o?.canvas ?? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096))
+        : aerial
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
@@ -351,6 +386,16 @@
       if (view && boundsKey === key && seq === groundSeq && c) view.setSurround(sw, sh, c, center);
     });
     if (first) {
+      // amtliche Luftbilder für das Projektgebiet (nur Verzeichnis, kein Bildabruf); Freigaben nutzen das Mapbox-Satellitenbild
+      untrack(() => {
+        if (!ws.shareToken && ws.projectId)
+          void projectApi
+            .orthoServices(ws.projectId)
+            .then((r) => {
+              if (boundsKey === key) ws.orthoServices = Array.isArray(r?.services) ? (r.services as typeof ws.orthoServices) : [];
+            })
+            .catch(() => undefined);
+      });
       untrack(() => projectLoad.start('context'));
       // „Umgebung“ ist erst fertig, wenn die Gebäude in der Szene stehen (Nutzer 22.11.2026: nach dem Ladebild müssen
       // Karte, Bäume und Gebäude sofort sichtbar sein) – das meldet der Darstellungs-Effekt; ohne Gebäude hier
@@ -536,27 +581,27 @@
       // zu wenig Tageslicht (Dok. 76 §21): nur auf Wunsch aus der einfachen Ansicht des Fassaden-Editors
       const dim = ws.facadeDaylightMarks && plans.length ? dimRoomKeys(plans, daylightLawOf(detailedPlans.law?.land ?? null)) : null;
       const dimKey = dim && dim.size ? '!' + [...dim].map(([bi, set]) => bi + ':' + [...set].sort().join(',')).join(';') : '';
-      const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
+      const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '') + (skeletonRoofsReady() ? 'k' : '');
       let key: string;
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
         // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
         key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
+          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', JSON.stringify(bl.roof ?? null), JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
-        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
+        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + JSON.stringify(d.roof ?? null) + tail;
       }
       let meshes = facadeCache.get(`${o.id}@${key}`);
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, attic: (bi) => atticWindowsRoof(o, bi) });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
@@ -643,8 +688,23 @@
   }
   /** Sonnenrichtung in der Ebene, auf 5° gerundet: ändert sie sich, wird die Straßengravur der Platte neu gerechnet */
   const plateSunKey = (s: { x: number; y: number }) => String(Math.round((Math.atan2(s.x, s.y) * 180) / Math.PI / 5) * 5);
-  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  /** Modellplatte zusammensetzen (wie composePlateBase) und eine fertige abgeleitete Geländeanalyse darüberlegen */
   function composePlate(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
+    const c = composePlateBase(src, sun);
+    groundBase = { seq: src.seq, canvas: c };
+    return withAnalysis(c);
+  }
+  /** abgeleitete Geländeanalyse über das Bodenbild, wenn sie zu Modus und Grenzen passt */
+  function withAnalysis(c: HTMLCanvasElement): HTMLCanvasElement {
+    const mode = untrack(() => ws.terrainMode);
+    return analysis && analysis.mode === mode && analysis.key === boundsKey ? drawAnalysis(c, analysis.bounds, analysis.layer) : c;
+  }
+  /** Analyse fertig (oder entfallen): Bodenbild des aktuellen Laufs neu belegen, ohne Karte und Höhenmodell neu zu laden */
+  function refreshGroundAnalysis() {
+    if (view && groundBase && groundBase.seq === groundSeq) view.replaceGroundTexture(withAnalysis(groundBase.canvas));
+  }
+  /** Modellplatte zusammensetzen: Höhenschichten, vertiefte Straßen (Licht aus der Sonnenrichtung), ggf. Geländeanalyse darüber */
+  function composePlateBase(src: NonNullable<typeof plateSrc>, sun: { x: number; y: number }): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = src.base.width;
     c.height = src.base.height;
@@ -653,7 +713,8 @@
     const info = src.dem ? drawContours(c, src.dem, src.model) : null;
     if (src.mask) engraveRoads(c, src.mask, engravingParams(src.ppm, lightTravel(sun), src.model));
     // Materialstruktur (Stufe 3): Finnpappe/Birke bzw. Papierkorn über Platte und Straßengrund
-    if (src.detail) drawPaperGrain(c, src.model);
+    // Illustrativ (displayStyles.ts): das Papier gehört zur Darstellung, auch ohne Materialstruktur
+    if (src.detail || src.model === 'illustrative') drawPaperGrain(c, src.model);
     if (import.meta.env.DEV) {
       console.info(`[Modellplatte] ${src.model} ${c.width}×${c.height} px, ${src.ppm.toFixed(2)} px/m, ${Math.round(performance.now() - t0)} ms`, info ?? 'ohne Höhenschichten', src.mask ? 'Straßen vertieft' : 'ohne Straßenmaske');
       Object.assign(window, { __plotraPlate: { ...info, ppm: src.ppm, model: src.model, width: c.width, height: c.height, mask: !!src.mask, ms: performance.now() - t0 } });
@@ -677,6 +738,58 @@
         view.replaceGroundTexture(c);
       }, 350);
     }
+  });
+
+  // ---- Abgeleitete Geländeanalyse (TWI, HAND, Oberflächenwärme, Blau-grünes Gerüst) ----
+  // Rechnet im Browser (lib/scene/terrainAnalysis.ts); Höhenmodell und Landbedeckung sind zwischengespeichert. Wärme und
+  // Blau-Grün beziehen die eigenen Gebäude ein: nach einer Änderung kurz warten, dann nur die Analyse neu rechnen.
+  $effect(() => {
+    const mode = ws.terrainMode;
+    const p = ws.project;
+    const ref = ws.referencePoint;
+    const pid = ws.projectId;
+    if (!isAnalysisMode(mode) || !p?.contextBounds || p.contextBounds.length !== 4 || !pid) {
+      analysisWanted = '';
+      untrack(() => (ws.terrainAnalysis = null));
+      return;
+    }
+    const b = p.contextBounds as GeoBounds;
+    const key = b.join(',') + ref.join(',');
+    const objs = ws.objects;
+    const toLL = (pts: Point2[]): LonLat[] => pts.map((q) => localToLonLat(q, ref));
+    const planned =
+      mode === 'heat' || mode === 'bluegreen'
+        ? objs
+            .filter((o) => o.type === 'building' && o.properties?.isVisible !== false)
+            .map((o) => toLL(transformPoints(footprintPolygon((o as BuildingObject).footprint), o.transformation)))
+            .filter((r) => r.length >= 3)
+        : [];
+    const zones = objs.filter((o): o is ZoneObject => o.type === 'zone');
+    const sites = zones.filter((z) => (z.properties as { type?: string } | undefined)?.type === 'site-boundary');
+    const plot = (sites.length ? sites : zones.filter((z) => (z.properties as { type?: string } | undefined)?.type === 'generative-zone'))[0];
+    const site = plot ? toLL(transformPoints(footprintPolygon(plot.footprint), plot.transformation)) : null;
+    const r6 = (r: LonLat[]) => r.map(([a, c]) => `${a.toFixed(6)},${c.toFixed(6)}`).join(';');
+    const sig = [mode, key, pid, planned.map(r6).join('|'), site ? r6(site) : ''].join('#');
+    analysisWanted = sig;
+    if (analysis?.sig === sig) return;
+    untrack(() => {
+      if (ws.terrainAnalysis?.mode !== mode || ws.terrainAnalysis.status === 'error') ws.terrainAnalysis = { mode, status: 'loading' };
+    });
+    const delay = analysis && analysis.mode === mode && analysis.key === key ? 700 : 0;
+    const timer = setTimeout(() => {
+      void computeAnalysis(mode, { bounds: b, projectId: pid, planned, site }).then((r) => {
+        if (analysisWanted !== sig) return;
+        if (!r.ok) {
+          analysis = null;
+          ws.terrainAnalysis = { mode, status: 'error', reason: r.reason };
+        } else {
+          analysis = { key, mode, bounds: b, sig, layer: r.layer };
+          ws.terrainAnalysis = { mode, status: 'done', summary: r.layer.summary, sources: r.layer.sources };
+        }
+        refreshGroundAnalysis();
+      });
+    }, delay);
+    return () => clearTimeout(timer);
   });
 
   // ---- Analyse-Overlay ----
@@ -850,7 +963,29 @@
     if (obj.type === 'building' && obj.footprint.type === 'polyline') void ws.divideDrawn(obj as BuildingObject);
   }
 
+  /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
+  function pickCadOutline(e: MouseEvent) {
+    const id = cadTools.outlinePick;
+    cadTools.outlinePick = null;
+    const o = ws.objects.find((x) => x.id === id);
+    const g = view?.groundPoint(e.clientX, e.clientY);
+    if (!o || !isCadOverlay(o) || !g) return;
+    const ring = closedPathAt(o, g);
+    if (!ring) {
+      notify.info(t('No closed outline of the drawing at this point.'));
+      return;
+    }
+    const zone = createFromDraw({ kind: 'zone', polygon: ring }, 'site-boundary', ws.objects, ws.vegetationDefaults);
+    ws.add([zone]);
+    ws.selectedId = zone.id;
+    notify.success(t('Site boundary created from the drawing.'));
+  }
+
   export function handleKey(e: KeyboardEvent): boolean {
+    if (cadTools.outlinePick && e.key === 'Escape') {
+      cadTools.outlinePick = null;
+      return true;
+    }
     if (ws.walkMode !== 'off') {
       if (e.key === 'Escape') {
         ws.walkMode = 'off';
@@ -941,9 +1076,9 @@
         // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
         const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
         hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
-      } else if (isImageOverlay(sel)) {
-        // hochgeladener Plan: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
-        overlayCorners(sel).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
+      } else if (isImageOverlay(sel) || isCadOverlay(sel)) {
+        // hochgeladener Plan bzw. importierte Zeichnung: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
+        overlayCorners(sel as ImageOverlayObject).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
@@ -1062,9 +1197,10 @@
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && isImageOverlay(o)) {
-        const { f, anchor } = cornerScale(o, h.index!, raw);
-        const n = { ...o, ...scaleOverlay(o, f, anchor) } as ImageOverlayObject;
+      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+        const io = o as ImageOverlayObject;
+        const { f, anchor } = cornerScale(io, h.index!, raw);
+        const n = { ...io, ...scaleOverlay(io, f, anchor) } as ImageOverlayObject;
         handleDrag.vertex = raw;
         view.previewOutline(overlayCorners(n), true);
         editLabel = { x: e.clientX, y: e.clientY, text: t('Width {w} m', { w: formatNumber(overlaySize(n).width, 0) }) };
@@ -1183,8 +1319,8 @@
       view.previewOutline(null);
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && isImageOverlay(o)) {
-        const { f, anchor } = cornerScale(o, h.index!, vertex);
+      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+        const { f, anchor } = cornerScale(o as ImageOverlayObject, h.index!, vertex);
         ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f, anchor) }) as typeof x);
         return;
       }
@@ -1625,6 +1761,10 @@
     down = null;
     if (moved > 5 || e.button !== 0) return;
     if (xfClick(e)) return;
+    if (cadTools.outlinePick) {
+      pickCadOutline(e);
+      return;
+    }
     if (ws.parcelMode) {
       const g = view.surfacePoint(e.clientX, e.clientY);
       const hit = g ? pickParcel(ws.parcels.parcels, g) : null;
@@ -1747,7 +1887,9 @@
     {/each}
   </div>
 {/if}
-{#if xfHint}
+{#if cadTools.outlinePick}
+  <div class="walk-hint">{t('Click inside a closed outline of the drawing (Esc: cancel).')}</div>
+{:else if xfHint}
   <div class="walk-hint">{xfHint}</div>
 {/if}
 <!-- Standort-Tool: Reichweiten und Wege aus dem Analyseplan („In 3D zeigen“) – nur im Schritt „Baukörper“ (dorthin führt

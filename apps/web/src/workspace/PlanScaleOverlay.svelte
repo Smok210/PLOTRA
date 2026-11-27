@@ -9,6 +9,7 @@
   import type { SnapGeometry } from '../lib/scene/drawTool';
   import { snapDraggedCorner } from '../lib/scene/snap';
   import { alignOverlay, overlayCorners, scaleOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
+  import { isCadOverlay } from '../lib/cad/cadOverlay';
   import { planFitter } from '../lib/workspace/planFit.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
@@ -202,7 +203,10 @@
   };
 
   onMount(() => {
-    void planFitter.loadInfo(overlayId);
+    // importierte Zeichnung: Fangpunkte aus ihren Scheiteln, sonst Planangaben vom Server (PDF)
+    const cur = ws.objects.find((o) => o.id === overlayId);
+    if (cur && isCadOverlay(cur)) planFitter.cadInfo(cur);
+    else void planFitter.loadInfo(overlayId);
     host.addEventListener('pointerdown', onDown);
     host.addEventListener('pointermove', onMove);
     host.addEventListener('pointerup', onUp);

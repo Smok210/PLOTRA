@@ -1,6 +1,8 @@
 <script lang="ts">
   // "Upload" dialog in a modal with the page selector: drop zone → upload → (PDF: choose page) → name → Import → reference + overlay placed at the
   // view centre at A3 / 1:500 and selected.
+  // Zeichnungen (DXF, KML, KMZ) werden nicht hochgeladen, sondern im Browser gelesen und als Objekt „cadOverlay“ gespeichert:
+  // KML/KMZ und DXF in UTM-Koordinaten verortet, sonst in der Bildmitte und gleich am Bestand eingepasst.
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
@@ -11,6 +13,9 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { planFitter } from '../../lib/workspace/planFit.svelte';
   import { DEFAULT_PAPER, PAPER_FORMATS, createImageOverlay, paperSizeMeters } from '../../lib/scene/layers/imageOverlays';
+  import { isCadFile, readCadFile } from '../../lib/cad';
+  import { placeDrawing } from '../../lib/cad/cadOverlay';
+  import type { CadDrawing } from '../../lib/cad/drawing';
 
   const ws = getWorkspace();
   let input: HTMLInputElement | undefined = $state();
@@ -24,6 +29,8 @@
   let uploading = $state(false);
   let importing = $state(false);
   let failed = $state(false);
+  /** gelesene Zeichnung (DXF/KML/KMZ), bleibt im Browser */
+  let drawing = $state.raw<CadDrawing | null>(null);
 
   const pageCount = $derived(uploaded?.urls.length ?? 0);
   const choosing = $derived(pageCount > 1 && !pageChosen);
@@ -34,8 +41,12 @@
 
   async function handle(file?: File | null) {
     if (!file) return;
+    if (isCadFile(file.name)) {
+      void readDrawing(file);
+      return;
+    }
     if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(file.type)) {
-      notify.error(t('Invalid file type. Please upload a PNG, JPEG, or PDF file.'));
+      notify.error(t('Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML or KMZ file.'));
       return;
     }
     try {
@@ -56,7 +67,50 @@
     }
   }
 
+  async function readDrawing(file: File) {
+    try {
+      uploading = true;
+      failed = false;
+      fileName = file.name;
+      const d = await readCadFile(file);
+      if (!d.paths.length) throw new Error('The file contains no supported drawing objects.');
+      baseName = file.name.split('.').slice(0, -1).join('.') || file.name;
+      name = baseName;
+      drawing = d;
+    } catch (e) {
+      console.error('Failed to read drawing:', e);
+      notify.error(e instanceof Error ? t(e.message) : t('The file could not be read.'));
+      fileName = '';
+    } finally {
+      uploading = false;
+    }
+  }
+
+  function importDrawing() {
+    if (!drawing) return;
+    try {
+      const center = ws.view?.getTargetLocal() ?? { x: 0, y: 0 };
+      const pl = placeDrawing(drawing, ws.referencePoint, center, (name.trim() || baseName).slice(0, 100));
+      ws.add([pl.object]);
+      ws.selectedId = pl.object.id;
+      ws.setTool('select');
+      if (pl.object.properties.cad.truncated) notify.info(t('The drawing was simplified because it has too many points.'));
+      if (pl.georef) notify.success(t('Drawing placed at its coordinates.'));
+      else {
+        if (pl.farAway) notify.info(t('The coordinates of the drawing are far away from the project. It was placed in the middle of the view.'));
+        else if (pl.unitGuessed) notify.info(t('The drawing has no unit. Millimetres or metres were assumed – check the size.'));
+        // ohne Koordinaten: am Bestand einpassen, sonst Einpassen über zwei Strecken
+        void planFitter.fit(ws, pl.object.id, { quiet: true, fallback: true });
+      }
+      close();
+    } catch (e) {
+      console.error('Failed to import drawing:', e);
+      notify.error(e instanceof Error ? t(e.message) : t('Something went wrong. Please try again.'));
+    }
+  }
+
   function reset() {
+    drawing = null;
     uploaded = null;
     fileName = '';
     baseName = '';
@@ -112,8 +166,26 @@
   {/snippet}
   <div class="body">
     <div class="upload-form">
-      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
-      {#if !uploaded}
+      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
+      {#if drawing}
+        {@const visible = drawing.layers.filter((l) => l.visible).length}
+        <div class="file-card">
+          <div class="drawing-info">
+            <p>{t('{n} lines on {m} layers', { n: drawing.paths.length, m: drawing.layers.length })}{visible < drawing.layers.length ? ` · ${t('{n} layers switched off', { n: drawing.layers.length - visible })}` : ''}</p>
+            <p class="muted">
+              {drawing.crs === 'wgs84'
+                ? t('Coordinates in WGS84 – the drawing is placed at its location.')
+                : t('Drawings in UTM coordinates (ETRS89) are placed at their location, others in the middle of the view and fitted to the existing buildings.')}
+            </p>
+          </div>
+          <div class="file-row">
+            <div class="file-icon"><Icon name="file" size={16} /></div>
+            <span class="file-name">{fileName}</span>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
+          </div>
+        </div>
+        <TextInput label={t('Name')} bind:value={name} placeholder={baseName} />
+      {:else if !uploaded}
         <div
           class="drop-zone"
           class:dragging
@@ -145,7 +217,7 @@
             <div class="drop-zone-content">
               <Icon name="upload" size={28} />
               <p>{dropText[0]}<span class="browse-link">{t('browse')}</span>{dropText[1] ?? ''}</p>
-              <small>{t('Supported formats: PNG, JPEG, PDF')}</small>
+              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ')}</small>
             </div>
           {/if}
         </div>
@@ -194,7 +266,11 @@
   </div>
   {#snippet footer()}
     <div class="foot">
-      <Button variant="primary" loading={importing} disabled={!uploaded || choosing} onclick={importRef}>{t('Import')}</Button>
+      {#if drawing}
+        <Button variant="primary" onclick={importDrawing}>{t('Import')}</Button>
+      {:else}
+        <Button variant="primary" loading={importing} disabled={!uploaded || choosing} onclick={importRef}>{t('Import')}</Button>
+      {/if}
     </div>
   {/snippet}
 </Modal>
@@ -322,6 +398,23 @@
   }
   .page-badge:hover {
     background-color: var(--hover);
+  }
+  .drawing-info {
+    padding: 14px;
+    border-bottom: 1px solid var(--linie);
+    background-color: var(--flaeche-plan);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+  }
+  .drawing-info p {
+    margin: 0;
+  }
+  .drawing-info p + p {
+    margin-top: 6px;
+  }
+  .drawing-info .muted {
+    color: var(--tinte-2);
+    font-size: var(--fs-wert);
   }
   .file-row {
     display: flex;
