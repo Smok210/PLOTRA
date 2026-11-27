@@ -194,7 +194,7 @@
 
         <section>
           <h3>Interne Notiz</h3>
-          <textarea class="note" rows="3" maxlength="4000" placeholder="Nur für Verwalter sichtbar, z. B. Absprachen, Rechnungsdetails, Rückrufe" bind:value={note}></textarea>
+          <textarea class="note" aria-label="Interne Notiz zum Nutzer" rows="3" maxlength="4000" placeholder="Nur für Verwalter sichtbar, z. B. Absprachen, Rechnungsdetails, Rückrufe" bind:value={note}></textarea>
           <div class="actions">
             <Button variant="secondary" size="small" disabled={!noteDirty || busy} onclick={saveNote}>Notiz speichern</Button>
             {#if detail.note}<span class="muted">zuletzt {fmtDateTime(detail.note.updated_at)}{detail.note.updated_by ? ` · ${detail.note.updated_by}` : ''}</span>{/if}
