@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { SceneView } from './SceneView';
 import type { ScenarioStatistics } from '../workspace/statistics';
 import { statRows, UNIT_TYPES } from '../workspace/statistics';
@@ -29,8 +30,11 @@ export function downloadDataUrl(url: string, filename: string) {
 
 export const safeName = (s: string) => s.replace(/[^\w\-. ]+/g, '_').trim().replace(/\s+/g, '_') || 'scenario';
 
-/** OBJ-Export (Gebäude + Flächen, mit eingeblendeter Fassade auch deren Bauteile; optional Kontext und Gelände). Koordinaten in Metern, y oben. */
-export function exportOBJ(view: SceneView, includeContext: boolean): string {
+/**
+ * Flächen der Szene für die 3D-Exporte (Gebäude + Flächen, mit eingeblendeter Fassade auch deren Bauteile; optional Kontext und
+ * Gelände) als Kopien in Weltkoordinaten (Meter, y oben). `withColor`: Farbe des Originalmaterials übernehmen (glTF).
+ */
+function collectMeshes(view: SceneView, includeContext: boolean, withColor: boolean): THREE.Group {
   const root = new THREE.Group();
   const add = (src: THREE.Object3D, prefix: string) => {
     src.updateMatrixWorld(true);
@@ -41,7 +45,11 @@ export function exportOBJ(view: SceneView, includeContext: boolean): string {
       if (cat.startsWith('analysis')) return;
       // dicke Linien (Kanten) sind technisch Meshes, aber keine Flächen
       if ((m as unknown as { isLineSegments2?: boolean }).isLineSegments2 || cat === 'facade-line') return;
-      const clone = new THREE.Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), new THREE.MeshBasicMaterial());
+      const src0 = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined;
+      const mat = withColor
+        ? new THREE.MeshStandardMaterial({ color: src0?.color?.clone() ?? new THREE.Color(0xffffff), roughness: 0.9, metalness: 0, side: THREE.DoubleSide, transparent: !!src0?.transparent, opacity: src0?.opacity ?? 1 })
+        : new THREE.MeshBasicMaterial();
+      const clone = new THREE.Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat);
       // Fassade: Name mit Material und Gebäude, damit sich die Bauteile im CAD nach Material trennen lassen
       clone.name = cat === 'facade' ? `${prefix}_${o.userData.facadeMat ?? 'part'}_${o.parent?.userData.solidOf ?? root.children.length}` : `${prefix}_${cat || 'object'}_${o.userData.objectId ?? root.children.length}`;
       root.add(clone);
@@ -54,9 +62,37 @@ export function exportOBJ(view: SceneView, includeContext: boolean): string {
     add(view.context, 'context');
     add(view.ground, 'terrain');
   }
+  return root;
+}
+
+const disposeAll = (root: THREE.Object3D) =>
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose?.();
+    (m.material as THREE.Material | undefined)?.dispose?.();
+  });
+
+/** OBJ-Export. Koordinaten in Metern, y oben. */
+export function exportOBJ(view: SceneView, includeContext: boolean): string {
+  const root = collectMeshes(view, includeContext, false);
   const text = new OBJExporter().parse(root);
-  root.traverse((o) => (o as THREE.Mesh).geometry?.dispose?.());
+  disposeAll(root);
   return text;
+}
+
+/**
+ * glTF 2.0 binär (.glb, Dok. 85 §5): dieselben Flächen wie OBJ, mit den Farben der Ansicht (Einfärbung nach Nutzung, Wohnungen,
+ * Besonnung bleibt erhalten). Meter, y oben – direkt für Blender, Unreal, Twinmotion, three.js und Webviewer.
+ */
+export async function exportGLB(view: SceneView, includeContext: boolean): Promise<ArrayBuffer> {
+  const root = collectMeshes(view, includeContext, true);
+  root.name = 'PLOTRA';
+  try {
+    const out = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false });
+    return out as ArrayBuffer;
+  } finally {
+    disposeAll(root);
+  }
 }
 
 /** Statistik als CSV (Excel-kompatibel, Semikolon + BOM). */

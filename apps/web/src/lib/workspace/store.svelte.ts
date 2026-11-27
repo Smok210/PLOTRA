@@ -47,6 +47,7 @@ import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
 import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
+import type { UnitSunResult } from './unitSun';
 import { carryOverrides, noiseEnvironmentOf } from './environment';
 import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
@@ -172,6 +173,9 @@ export class WorkspaceStore {
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
   colorBy = $state<ColorBy>('none');
+  /** Besonnung je Wohnung (Färbung 'unitSun', Dok. 85 §4): Ergebnis der letzten Rechnung; null = nicht gerechnet */
+  unitSun = $state.raw<UnitSunResult | null>(null);
+  unitSunRunning = $state(false);
   /**
    * Modellart der 3D-Szene (Stufe 1, 26.11.2026): 'map' = Karte (heutiges Bild, Neubau in Ahorn), 'white' = Weißmodell,
    * 'wood' = Holzmodell (Finnpappe, Bestand Ahorn, Neubau weiß), 'concept' = Konzeptmodell (Neubau nach Nutzung). Pro Browser gemerkt.

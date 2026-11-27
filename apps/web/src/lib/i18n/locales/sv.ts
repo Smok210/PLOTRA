@@ -4511,5 +4511,17 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Passar in mot befintligt … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "Planen passas automatiskt in mot befintlig bebyggelse vid uppladdning. Om den hamnar fel: klicka på en sträcka i planen och samma sträcka på en befintlig byggnad.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Planen inpassad mot befintligt (skala 1:{m}, medelavvikelse {d} m).",
+  "Free outline: the roof follows every edge with a 50 cm overhang (hip, gable or monopitch; other shapes are approximated).": "Fri kontur: taket följer varje kant med 50 cm takfot (valm-, sadel- eller pulpettak; andra former approximeras).",
+  "Sunlight per apartment": "Solljus per lägenhet",
+  "Sun hours on 21 March (DIN EN 17037)": "Soltimmar den 21 mars (EN 17037)",
+  "High · 4 h and more": "Hög · 4 h och mer",
+  "Medium · 3 h and more": "Medel · 3 h och mer",
+  "Minimum · 1.5 h and more": "Minimum · 1,5 h och mer",
+  "Below minimum": "Under minimum",
+  "{share} % of {count} apartments reach at least 1.5 h.": "{share} % av {count} lägenheter når minst 1,5 h.",
+  "3D model with colours": "3D-modell med färger",
+  "glTF with the colours of the view, for Blender, Twinmotion, Unreal and web viewers.": "glTF med vyns färger, för Blender, Twinmotion, Unreal och webbvisare.",
+  "BIM model": "BIM-modell",
+  "IFC4 for Revit, Archicad, Vectorworks and BIM viewers: buildings, storeys, volumes, apartments as spaces and roofs, georeferenced.": "IFC4 för Revit, Archicad, Vectorworks och BIM-visare: byggnader, våningar, volymer, lägenheter som utrymmen och tak, georefererad.",
 };
 export default dict;

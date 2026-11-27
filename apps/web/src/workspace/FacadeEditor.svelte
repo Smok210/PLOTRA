@@ -46,7 +46,7 @@
     const s: FormatStats = new Map();
     if (!building || building.detailing.type !== 'detailed') return s;
     const st = stackParts(building as any);
-    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, rotation: building.transformation.rotation ?? 0 });
+    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, rotation: building.transformation.rotation ?? 0 });
     return s;
   });
   const groups = $derived(

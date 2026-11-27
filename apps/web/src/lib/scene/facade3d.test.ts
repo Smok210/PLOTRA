@@ -324,7 +324,8 @@ describe('Geschossstapel und einfache Volumen', () => {
       { blockIndex: null, z0: 0, polygon: base, modified: false, floorHeights: [3, 3] },
       { blockIndex: null, z0: 6, polygon: top, modified: true, floorHeights: [3] },
     ];
-    const m = simpleFacade(base, [3, 3, 3], true, { design, parts })!;
+    // ohne Proxy-Fassade (Achsraster, eigene Tests in facadeProxy.test.ts): hier nur Wandschicht, Attika und Dach
+    const m = simpleFacade(base, [3, 3, 3], true, { design, parts, proxy: false })!;
     // zwei Dachflächen: der ganze untere Umriss (unter dem Staffelgeschoss verdeckt) und das Staffelgeschoss
     expect(volume(m[design.roof]!)).toBeCloseTo((240 + 200) * 0.06, 4);
     expect(maxY(m[design.wall]!)).toBeCloseTo(9 + 0.4, 5);

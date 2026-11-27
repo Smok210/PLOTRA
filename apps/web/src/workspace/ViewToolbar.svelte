@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNIT_SUN_COLORS } from '../lib/workspace/unitSun';
   import { PAL } from '../lib/palette.gen';
   import { unitTypeEntries } from '../lib/workspace/legends';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
@@ -61,7 +62,7 @@
     ws.setTerrain3d(p !== 'none');
   }
 
-  type Mode = 'none' | 'function' | 'unit' | 'heights';
+  type Mode = 'none' | 'function' | 'unit' | 'unitSun' | 'heights';
   /** up to three names, else "a, b and n more" */
   const summary = (names: string[]) => (names.length <= 3 ? names.join(', ') : t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 }));
 
@@ -79,6 +80,7 @@
     { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, ' + PAL.fog10 + ')', 'var(--grey-300)'] },
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
     { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
+    { mode: 'unitSun', label: t('Sunlight per apartment'), description: t('Sun hours on 21 March (DIN EN 17037)'), swatch: [UNIT_SUN_COLORS.high, UNIT_SUN_COLORS.min, UNIT_SUN_COLORS.fail] },
     { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: [PAL.graphite100, PAL.fog100, PAL.frost50] }
   ]);
 

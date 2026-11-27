@@ -153,7 +153,7 @@ describe('Fassadenansichten', () => {
     const rec = emptyRecord(design);
     const base = outline;
     const top = [{ x: 0, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
-    simpleFacade(base, [3, 3, 3], true, { design, record: rec, parts: [
+    simpleFacade(base, [3, 3, 3], true, { design, record: rec, proxy: false, parts: [
       { blockIndex: null, z0: 0, polygon: base, modified: false, floorHeights: [3, 3] },
       { blockIndex: null, z0: 6, polygon: top, modified: true, floorHeights: [3] },
     ] });
