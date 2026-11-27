@@ -204,8 +204,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   Mittelwohnung), vor der Ersatzteilung mit Weg B.
  * 26 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §24): Weg C am Laubengang 45–69 m – ein Abschnitt mit drei Kernen (K3-GT, K1-G, K3-GT),
  *   Familien LGC5_b–LGC10_b (1 und 2 Zi).
+ * 27 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §25): Laubengang 70–88 m – Abschnitt mit Giebel nur am Ende gespiegelt (K3-GT an der
+ *   Haustrennwand, K1-G zum Giebel), Abschnitte an der Haustrennwand dürfen auf LGC*_b ausweichen.
  */
-export const TEILUNG_REVISION = 26;
+export const TEILUNG_REVISION = 27;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -805,7 +807,7 @@ const LG_C2_MAX_M = 44;
  * `end1`), hinten der Treppenraum K3-GT (`w2`, bis `end2`). Die Wohnungen werden nach Fläche auf die Hälften verteilt; jede Hälfte
  * teilt {@link layoutGallery} (Kern nahe ihrer Mitte), so stehen die Treppen bei rund einem Viertel und drei Vierteln der Länge.
  */
-function layoutGalleryC(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, w1: number, w2: number, gEnd: number, end1: number, end2: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout & { score: number } {
+function layoutGalleryC(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, w1: number, w2: number, gEnd: number, end1: number, end2: number, depth: number, startGable: boolean, endGable: boolean, mirror = false): BlockLayout & { score: number } {
   const xa = st.startFace;
   const xb = st.len - st.endFace;
   const k = shares.length;
@@ -813,9 +815,15 @@ function layoutGalleryC(st: Strip, shares: number[], types: UnitType[], y0: numb
   let best: (BlockLayout & { score: number }) | null = null;
   for (let sp = 1; sp < k; sp++) {
     const sl = shares.slice(0, sp).reduce((a, b) => a + b, 0);
-    const xm = xa + w1 + ((xb - xa - w1 - w2) * sl) / sum;
-    const left = layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w1, gEnd, end1, depth, startGable, false, xm, undefined, { start: LG_C_REACH_START });
-    const right = layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w2, gEnd, end2, depth, false, endGable, undefined, xm, { end: LG_C_REACH_END });
+    const xm = mirror ? xa + w2 + ((xb - xa - w1 - w2) * sl) / sum : xa + w1 + ((xb - xa - w1 - w2) * sl) / sum;
+    // Dok. 81 §25 (mirror): Abschnitt mit Giebel nur am Ende (Haustrennwand am Anfang) – K3-GT an der Trennwand, K1-G zum Giebel; die
+    // L-Wohnung mit dem Stück hinter K1-G ist dann eine Giebelwohnung (an der Trennwand wäre sie 14 m breit ohne Grundriss, 86 m)
+    const left = mirror
+      ? layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w2, gEnd, end2, depth, startGable, false, xm, undefined, { start: LG_C_REACH_END - w2 })
+      : layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w1, gEnd, end1, depth, startGable, false, xm, undefined, { start: LG_C_REACH_START });
+    const right = mirror
+      ? layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w1, gEnd, end1, depth, false, endGable, undefined, xm, { end: LG_C_REACH_START + w1 })
+      : layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w2, gEnd, end2, depth, false, endGable, undefined, xm, { end: LG_C_REACH_END });
     const score = left.score + right.score + Math.abs(sl / sum - 0.5);
     if (!best || score < best.score - 1e-9) best = { cores: [...left.cores, ...right.cores], tiles: [...left.tiles, ...right.tiles], score };
   }
@@ -2608,7 +2616,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           // Dok. 81 §24: über 44 m Abschnittslänge drei Kerne (K3-GT, K1-G, K3-GT); innen gemessen (ohne Giebelwände) ab 43,6 m
           ? layoutGalleryC3(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable)
           : hhGangT
-          ? layoutGalleryC(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable)
+          ? layoutGalleryC(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable, !input.startGable && !!input.endGable)
           : layoutGallery(s0, shares, unitTypes, y0, y1, lgW, gEnd, lgEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade

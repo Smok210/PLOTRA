@@ -553,8 +553,12 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           // Weg C am Laubengang (Dok. 81 §18): nur die Familien mit zwei Treppenräumen untereinander, sonst nur die übrigen
           ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && f.id !== v.typologyId
             // Dok. 81 §24: Weg C mit drei Kernen (über 44 m) nur in der Länge der Familie – breitere Wohnungen überschreiten die 50 m zum
-            // Feuerwehraufzug; bis 44 m (zwei Kerne) nur die Familien mit zwei Kernen (LGC6_a/LGC7_a)
-            && (!fam.hochhausC || (lgCtx.length <= 44.5 ? f.ranges.some((r) => r.L[0] <= 44.5) : familyFits(f, lgCtx))))
+            // Feuerwehraufzug; bis 44 m (zwei Kerne) nur die Familien mit zwei Kernen (LGC6_a/LGC7_a). §25: Abschnitte an einer
+            // Haustrennwand (70–88 m) dürfen auf die Familien nur mit 1 und 2 Zi ausweichen – sonst bleibt am Kern K1-G ein zu
+            // langes Feld ohne Grundriss
+            && (!fam.hochhausC || (lgCtx.length <= 44.5
+              ? f.ranges.some((r) => r.L[0] <= 44.5) || !(bs.startGable && bs.endGable)
+              : familyFits(f, lgCtx))))
               // gemessene Abschnittslänge zuerst, die übrigen erst danach
               .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
           : [];

@@ -39,7 +39,7 @@ describe('Dok. 81 Phase G: Weg C – Mittelgang mit zwei Treppenräumen', () => 
     }, 900_000);
   }
 
-  for (const [len, state, routes] of [[44, 'SN', ['C']], [42, 'BY', ['C']], [70, 'SN', ['C', 'A']], [52, 'SN', ['C']], [62, 'BY', ['C']]] as const) {
+  for (const [len, state, routes] of [[44, 'SN', ['C']], [42, 'BY', ['C']], [70, 'SN', ['C', 'A']], [52, 'SN', ['C']], [62, 'BY', ['C']], [86, 'SN', ['C', 'C']]] as const) {
     it(`Dok. 81 §18: Laubengang ${len} × 11 m ${state} – Weg C mit K1-G und Treppenraum K3-GT an der Galerie`, () => {
       const secs = planHH(len, 11, 9, state, true, true);
       expect(secs.map(({ r }) => r.precheck.hochhaus?.route)).toEqual(routes);

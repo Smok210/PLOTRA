@@ -100,7 +100,8 @@ describe('Dok. 81 Phase G: Weg C in der Teilung', () => {
         const w = (c: any) => span(c.rect);
         expect(w(bl.teilung.cores.find((c: any) => c.kind === 'stair+lift'))).toBeCloseTo(lg.w, 1);
         expect(w(bl.teilung.cores.find((c: any) => c.kind === 'stair'))).toBeCloseTo(lgT.w, 1);
-        expect(bl.teilung.fields.length).toBeGreaterThanOrEqual(6);
+        // §25: Abschnitte an der Haustrennwand mit fünf Wohnungen (nur 1 und 2 Zi)
+        expect(bl.teilung.fields.length).toBeGreaterThanOrEqual(bls.length > 1 ? 5 : 6);
       }
     }
     // Dok. 81 §24: 45–69 m ein Abschnitt mit drei Kernen – Treppenraum K3-GT an jedem Ende, K1-G in der Mitte, nur 1 und 2 Zi
