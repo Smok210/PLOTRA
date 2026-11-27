@@ -121,10 +121,4 @@ export const mails = {
     ],
     action: { label: 'PLOTRA kennenlernen', url },
   }),
-  enterpriseRequest: (to: string, requester: string, name: string): MailMessage => ({
-    to,
-    subject: `Business-Anfrage von ${requester}`,
-    paragraphs: [`${name || requester} (${requester}) interessiert sich für den Business-Tarif.`],
-    internal: true,
-  }),
 };

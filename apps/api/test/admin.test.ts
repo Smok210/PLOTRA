@@ -249,6 +249,32 @@ describe('Verwaltung', () => {
     expect(log.some((r: { action: string }) => r.action === 'errors.clear')).toBe(true);
   });
 
+  it('Anfragen: Demo und Business speichern, Verwalter erledigt sie, höchstens 5 je Tag', async () => {
+    const user = await login(USER_EMAIL);
+    await request(app).post('/api/contact/demo').set(user).send({ message: '' }).expect(400);
+    await request(app).post('/api/contact/demo').send({ message: 'Hallo' }).expect(401);
+    const demo = (await request(app).post('/api/contact/demo').set(user).send({ company: 'Kunde GmbH', phone: '0351 123', message: 'Grundrisse für 3 Projekte', preferred: 'Di nachmittag' }).expect(200)).body;
+    expect(demo.id).toBeTruthy();
+    await request(app).post('/api/billing/request-enterprise').set(user).expect(200);
+
+    await request(app).get('/api/admin/requests').set(user).expect(403);
+    const admin = await login(DEMO_EMAIL);
+    let b = (await request(app).get('/api/admin/requests').set(admin).expect(200)).body;
+    expect(b.open).toBe(2);
+    expect(b.requests.map((r: { kind: string }) => r.kind).sort()).toEqual(['demo', 'enterprise']);
+    expect(b.requests.find((r: { kind: string }) => r.kind === 'demo')).toMatchObject({ email: USER_EMAIL, company: 'Kunde GmbH', phone: '0351 123', preferred: 'Di nachmittag', status: 'new', name: 'Kim Kunde' });
+
+    b = (await request(app).patch(`/api/admin/requests/${demo.id}`).set(admin).send({ status: 'done', note: 'Termin Di 15 Uhr' }).expect(200)).body;
+    expect(b.open).toBe(1);
+    expect(b.requests.find((r: { id: string }) => r.id === demo.id)).toMatchObject({ status: 'done', note: 'Termin Di 15 Uhr', handledBy: DEMO_EMAIL });
+    expect((await request(app).get('/api/admin/requests?status=new').set(admin).expect(200)).body.requests).toHaveLength(1);
+    await request(app).patch(`/api/admin/requests/${demo.id}`).set(admin).send({ status: 'egal' }).expect(400);
+    await request(app).patch('/api/admin/requests/gibtsnicht').set(admin).send({ status: 'done' }).expect(404);
+
+    for (let i = 0; i < 3; i++) await request(app).post('/api/contact/demo').set(user).send({ message: `Noch eine ${i}` }).expect(200);
+    await request(app).post('/api/contact/demo').set(user).send({ message: 'Zu viel' }).expect(429);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

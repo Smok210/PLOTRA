@@ -581,6 +581,25 @@ CREATE TABLE IF NOT EXISTS server_errors (
   revision TEXT
 );
 CREATE INDEX IF NOT EXISTS server_errors_created ON server_errors(created_at);
+
+-- Anfragen an das Team (Demo buchen, Business-Tarif); lib/contactRequests.ts, Verwaltung · Anfragen
+CREATE TABLE IF NOT EXISTS contact_requests (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,                         -- demo | enterprise
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  email TEXT NOT NULL,
+  name TEXT,
+  company TEXT,
+  phone TEXT,
+  message TEXT,
+  preferred TEXT,                             -- Wunschtermin (Freitext)
+  status TEXT NOT NULL DEFAULT 'new',         -- new | done
+  note TEXT,                                  -- interne Notiz der Verwaltung
+  handled_by TEXT,
+  handled_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contact_requests_user ON contact_requests(user_id, created_at);
 `;
 
 export const PERMISSIONS = {
