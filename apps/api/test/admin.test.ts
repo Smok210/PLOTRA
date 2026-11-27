@@ -282,6 +282,40 @@ describe('Verwaltung', () => {
     await request(app).post('/api/contact/demo').set(user).send({ message: 'Zu viel' }).expect(429);
   });
 
+  it('Leistungsdaten: Endpunkte mit Routenmuster, Dauer und Fehlern der letzten Stunde', async () => {
+    const admin = await login(DEMO_EMAIL);
+    await request(app).get(`/api/admin/users/${userId}`).set(admin).expect(200);
+    await request(app).get(`/api/admin/users/${userId}`).set(admin).expect(200);
+    await request(app).get('/api/admin/projects/gibtsnicht').set(admin);
+    const m = (await request(app).get('/api/admin/metrics').set(admin).expect(200)).body;
+    expect(m.windowMin).toBe(60);
+    expect(m.perMinute).toHaveLength(60);
+    expect(m.total).toBeGreaterThanOrEqual(3);
+    const detail = m.rows.find((r: { key: string }) => r.key === 'GET /api/admin/users/:id');
+    expect(m.rows.some((r: { key: string; s4xx: number }) => r.key === 'GET /api/admin/projects/:id' && r.s4xx >= 1)).toBe(true);
+    expect(detail?.n).toBeGreaterThanOrEqual(2);
+    expect(detail.p95).toBeGreaterThanOrEqual(detail.p50);
+    expect(JSON.stringify(m.rows)).not.toContain(userId);
+  });
+
+  it('Credits: Verbrauch, Gutschriften, Abweisungen bei leerem Konto', async () => {
+    const { chargeCredits, getCredits } = await import('../src/lib/credits.js');
+    ctx.db.prepare('UPDATE users SET credits_free = 50, credits_license = 50 WHERE id = ?').run(userId);
+    chargeCredits(ctx, userId, 3, 'render', 'x1');
+    const c = getCredits(ctx, userId);
+    expect(() => chargeCredits(ctx, userId, c.free + c.license + 1000, 'floor-plans', 'x2')).toThrow();
+    const admin = await login(DEMO_EMAIL);
+    await request(app).get('/api/admin/credits').set(await login(USER_EMAIL)).expect(403);
+    const b = (await request(app).get('/api/admin/credits').set(admin).expect(200)).body;
+    expect(b.summary.used).toBeGreaterThanOrEqual(3);
+    expect(b.summary.denials).toBe(1);
+    expect(b.denials[0]).toMatchObject({ userId, email: USER_EMAIL, n: 1, reasons: ['floor-plans'] });
+    expect(b.byReason.some((r: { reason: string; used: number }) => r.reason === 'render' && r.used >= 3)).toBe(true);
+    const nurRender = (await request(app).get('/api/admin/credits?reason=render&q=kunde').set(admin).expect(200)).body;
+    expect(nurRender.rows.every((r: { reason: string; email: string }) => r.reason === 'render' && r.email === USER_EMAIL)).toBe(true);
+    expect(nurRender.rows.length).toBeGreaterThanOrEqual(1);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

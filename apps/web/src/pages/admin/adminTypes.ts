@@ -39,6 +39,17 @@ export const ACTION_LABEL: Record<string, string> = {
   'request.update': 'Anfrage bearbeitet',
   'errors.clear': 'Serverfehler gelöscht'
 };
+/** Zweck einer Credit-Buchung (credit_ledger.reason) */
+export const REASON_LABEL: Record<string, string> = {
+  render: 'Rendering',
+  'floor-plans': 'Grundrisse',
+  'evaluation-save': 'Variante gespeichert',
+  'evaluation-duplicate': 'Variante dupliziert',
+  'chat-message': 'KI-Assistent',
+  'admin:plan-reset': 'Tarif gesetzt (Verwaltung)',
+  'test-refill': 'Testguthaben'
+};
+export const reasonLabel = (r: string) => REASON_LABEL[r] ?? (r.startsWith('admin') ? `Verwaltung: ${r.replace(/^admin:?/, '')}` : r);
 export const LEVEL_LABEL: Record<string, string> = { INFO: 'Hinweis', WARNING: 'Warnung', ERROR: 'Störung' };
 
 const dtf = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });

@@ -600,6 +600,18 @@ CREATE TABLE IF NOT EXISTS contact_requests (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS contact_requests_user ON contact_requests(user_id, created_at);
+
+-- Abgewiesene Buchungen (keine Credits mehr, Antwort 461): Verwaltung · Credits zeigt, wer an die Grenze stößt
+CREATE TABLE IF NOT EXISTS credit_denials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  required INTEGER NOT NULL,
+  available INTEGER NOT NULL,
+  plan TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS credit_denials_created ON credit_denials(created_at);
 `;
 
 export const PERMISSIONS = {
@@ -672,6 +684,10 @@ function migrate(db: DB) {
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   // Gratis-Schutz der KI-Renderings (Dok. 64, 20.11.2026)
   if (!cols('users').has('signup_net')) db.exec('ALTER TABLE users ADD COLUMN signup_net TEXT');
+  // Sitzungen: vorheriger Refresh-Token für das Kulanzfenster nach dem Austausch (routes/auth.ts, /auth/refresh)
+  const sc = cols('sessions');
+  if (!sc.has('prev_refresh_hash')) db.exec('ALTER TABLE sessions ADD COLUMN prev_refresh_hash TEXT');
+  if (!sc.has('rotated_at')) db.exec('ALTER TABLE sessions ADD COLUMN rotated_at INTEGER');
   const rc = cols('renders');
   if (!rc.has('free')) db.exec('ALTER TABLE renders ADD COLUMN free INTEGER NOT NULL DEFAULT 0');
   if (!rc.has('output_size')) db.exec('ALTER TABLE renders ADD COLUMN output_size TEXT');

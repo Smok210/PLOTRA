@@ -12,6 +12,7 @@ import { replayPoolLoad } from './lib/planReplay.js';
 import { bearer, verifyJwt } from './lib/auth.js';
 import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
 import { recordServerError } from './lib/serverErrors.js';
+import { metricsMiddleware } from './lib/metrics.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
@@ -129,6 +130,8 @@ export function createApp(ctx: Ctx) {
   fs.mkdirSync(ctx.cfg.filesDir, { recursive: true });
 
   const api = Router();
+  // Leistungsdaten der letzten Stunde (Verwaltung · System), vor allen Routen
+  api.use(metricsMiddleware);
   api.get('/health', async (_req, res) => {
     const engine = await loadEngine();
     const floorplan = await loadFloorplan();

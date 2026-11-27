@@ -262,6 +262,39 @@ export interface AdminContactRequests {
   open: number;
 }
 
+/** Verwaltung · System: Leistungsdaten der API, letzte Stunde (GET /admin/metrics) */
+export interface AdminMetrics {
+  since: string;
+  windowMin: number;
+  total: number;
+  errors4xx: number;
+  errors5xx: number;
+  perMinute: number[];
+  rows: { key: string; n: number; p50: number; p95: number; max: number; s4xx: number; s5xx: number; totalMs: number }[];
+}
+
+/** Verwaltung · Credits (GET /admin/credits) */
+export interface AdminCreditRow {
+  id: string;
+  time: string;
+  userId: string;
+  email: string | null;
+  amount: number;
+  pool: string;
+  reason: string;
+  ref: string | null;
+}
+export interface AdminCredits {
+  days: number;
+  summary: { used: number; granted: number; users: number; denials: number; denialUsers: number };
+  byDay: { day: string; used: number }[];
+  byReason: { reason: string; used: number; granted: number; n: number }[];
+  denials: { userId: string; email: string | null; plan: string | null; n: number; last: string; reasons: string[] }[];
+  rows: AdminCreditRow[];
+  total: number;
+}
+export type CreditParams = { days: number; q?: string; reason?: string; limit?: number; offset?: number };
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
@@ -289,6 +322,8 @@ export const adminApi = {
   errors: (days: number) => http.get<AdminErrors>('/admin/errors', { query: { days } }),
   clearErrors: () => http.del<{ deleted: number }>('/admin/errors'),
   system: () => http.get<AdminSystem>('/admin/system'),
+  metrics: () => http.get<AdminMetrics>('/admin/metrics'),
+  credits: (p: CreditParams) => http.get<AdminCredits>('/admin/credits', { query: p }),
   backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   notifications: () => http.get<{ notifications: AdminNotification[] }>('/admin/notifications'),

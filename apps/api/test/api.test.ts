@@ -162,6 +162,31 @@ describe('auth', () => {
     await request(app).get('/api/user/credits').set(bearer(r2.body.accessToken)).expect(401);
   });
 
+  it('refresh: just-replaced token works for 30 s (second tab), older ones and revoked sessions do not', async () => {
+    const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+    const cookieOf = (r: request.Response) => String((r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('plotra_refresh=')) ?? '').split(';')[0];
+    const c0 = cookieOf(login);
+    const r1 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
+    const c1 = cookieOf(r1);
+    expect(c1).not.toBe(c0);
+    // zweiter Tab mit dem eben ersetzten Token: Zugriffs-Token, kein neues Cookie, kein Löschen
+    const tab2 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
+    expect(tab2.body.accessToken).toMatch(/^ey/);
+    expect(tab2.headers['set-cookie']).toBeUndefined();
+    // der neue Token gilt weiter
+    const r2 = await request(app).post('/api/auth/refresh').set('Cookie', c1).expect(200);
+    // jetzt ist c0 zwei Austausche alt → abgewiesen
+    await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(401);
+    // nach Ablauf des Fensters gilt auch der vorherige nicht mehr
+    const sid = c1.split('=')[1].split('.')[0];
+    ctx.db.prepare('UPDATE sessions SET rotated_at = ? WHERE id = ?').run(Date.now() - 31_000, sid);
+    await request(app).post('/api/auth/refresh').set('Cookie', c1).expect(401);
+    // abgemeldete Sitzung: auch der aktuelle Token nicht
+    const c2 = cookieOf(r2);
+    await request(app).delete('/api/auth/logout').set('Cookie', c2).expect(200);
+    await request(app).post('/api/auth/refresh').set('Cookie', c2).expect(401);
+  });
+
   it('401 for missing, invalid and expired tokens in {name,status,message} format', async () => {
     const missing = await request(app).get('/api/project').expect(401);
     expect(missing.body).toMatchObject({ name: 'Unauthorized', status: 401 });

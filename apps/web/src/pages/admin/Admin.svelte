@@ -17,6 +17,7 @@
     { key: 'users', label: 'Nutzer', icon: 'users', group: 'Betrieb', load: () => import('./AdminUsers.svelte') },
     { key: 'projects', label: 'Projekte', icon: 'building', group: 'Betrieb', load: () => import('./AdminProjects.svelte') },
     { key: 'requests', label: 'Anfragen', icon: 'mail', group: 'Betrieb', load: () => import('./AdminRequests.svelte') },
+    { key: 'credits', label: 'Credits', icon: 'card', group: 'Betrieb', load: () => import('./AdminCredits.svelte') },
     { key: 'renders', label: 'Renderings', icon: 'camera', group: 'Betrieb', load: () => import('./AdminRenders.svelte') },
     { key: 'notifications', label: 'Mitteilungen', icon: 'alert', group: 'Betrieb', load: () => import('./AdminNotifications.svelte') },
     { key: 'website', label: 'Website', icon: 'globe', group: 'Betrieb', load: () => import('./AdminWebsite.svelte') },

@@ -38,7 +38,30 @@ export function outOfCreditsMessage(plan: string): string {
  */
 export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: string, ref?: string): Credits {
   if (amount <= 0) return getCredits(ctx, userId);
-  const result = ctx.db.transaction(() => {
+  let result: Credits;
+  try {
+    result = charge(ctx, userId, amount, reason, ref);
+  } catch (err) {
+    // keine Credits mehr: festhalten (Verwaltung · Credits), dann wie bisher 461 an den Aufrufer
+    if (err instanceof HttpError && err.status === 461) {
+      const d = err.extra as { required?: number; available?: number } | undefined;
+      try {
+        const plan = (ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string } | undefined)?.plan_type ?? null;
+        ctx.db
+          .prepare('INSERT INTO credit_denials (user_id, reason, required, available, plan, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(userId, reason, d?.required ?? amount, d?.available ?? 0, plan, nowIso());
+      } catch {
+        /* Protokoll darf die Antwort nicht stören */
+      }
+    }
+    throw err;
+  }
+  ctx.rt.toUser(userId, 'onCreditsChanged', result);
+  return result;
+}
+
+function charge(ctx: Ctx, userId: string, amount: number, reason: string, ref?: string): Credits {
+  return ctx.db.transaction(() => {
     const credits = getCredits(ctx, userId);
     const user = ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string };
     const pool = user.plan_type === 'FREE' ? 'free' : 'license';
@@ -53,8 +76,6 @@ export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: 
       .run(objectId(), userId, -amount, pool, reason, ref ?? null, nowIso());
     return pool === 'free' ? { ...credits, free: credits.free - amount } : { ...credits, license: credits.license - amount };
   })();
-  ctx.rt.toUser(userId, 'onCreditsChanged', result);
-  return result;
 }
 
 export function isFlagEnabled(ctx: Ctx, key: string): boolean {

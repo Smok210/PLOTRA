@@ -28,6 +28,9 @@ import { DISPOSABLE_MESSAGE, checkSignupsPerNet, isDisposableEmail, verifyTurnst
 
 const CODE_TTL_MS = 30 * 60_000;
 
+/** Kulanzfenster für den eben ersetzten Refresh-Token (zwei Tabs, Neuladen während des Austauschs) */
+const REFRESH_GRACE_MS = 30_000;
+
 export function logCode(ctx: Ctx, kind: string, email: string, code: string) {
   if (ctx.cfg.logCodes) console.log(`[mail] ${kind} code for ${email}: ${code}`);
 }
@@ -200,18 +203,29 @@ export function authRouter(ctx: Ctx): Router {
     const c = parseRefreshCookie(ctx, req);
     if (!c) throw new HttpError(401, 'No refresh token provided');
     const s = ctx.db.prepare('SELECT * FROM sessions WHERE id = ?').get(c.sessionId) as
-      | { id: string; user_id: string; refresh_hash: string; revoked_at: string | null; expires_at: number }
+      | { id: string; user_id: string; refresh_hash: string; prev_refresh_hash: string | null; rotated_at: number | null; revoked_at: string | null; expires_at: number }
       | undefined;
-    if (!s || s.revoked_at || s.expires_at < Date.now() || s.refresh_hash !== sha256(c.secret)) {
+    const hash = sha256(c.secret);
+    // Kulanzfenster: zwei Tabs (oder ein Neuladen mitten im Austausch) erneuern gleichzeitig – der zweite kommt mit dem eben
+    // ersetzten Token. Innerhalb von REFRESH_GRACE_MS gibt es dafür ein Zugriffs-Token ohne erneuten Austausch; das neue Cookie
+    // hat der Browser schon aus der ersten Antwort.
+    const kulanz = !!s && !s.revoked_at && s.expires_at >= Date.now() && !!s.prev_refresh_hash && s.prev_refresh_hash === hash && Date.now() - (s.rotated_at ?? 0) <= REFRESH_GRACE_MS;
+    if (!s || s.revoked_at || s.expires_at < Date.now() || (s.refresh_hash !== hash && !kulanz)) {
       clearRefreshCookie(ctx, res);
       throw new HttpError(401, 'Invalid refresh token');
     }
     const u = getUser(ctx, s.user_id);
     if (!u || u.status !== 'ACTIVE') throw new HttpError(401, 'Invalid refresh token');
+    if (kulanz) {
+      res.json({ accessToken: issueAccessToken(ctx, u, s.id) });
+      return;
+    }
     // rotate refresh secret
     const secret = randomToken(32);
     const expires = Date.now() + ctx.cfg.refreshTtlDays * 86400_000;
-    ctx.db.prepare('UPDATE sessions SET refresh_hash = ?, last_used_at = ?, expires_at = ? WHERE id = ?').run(sha256(secret), nowIso(), expires, s.id);
+    ctx.db
+      .prepare('UPDATE sessions SET refresh_hash = ?, prev_refresh_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ? WHERE id = ?')
+      .run(sha256(secret), hash, Date.now(), nowIso(), expires, s.id);
     setRefreshCookie(ctx, res, `${s.id}.${secret}`);
     res.json({ accessToken: issueAccessToken(ctx, u, s.id) });
   });
