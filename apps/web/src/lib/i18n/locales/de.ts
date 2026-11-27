@@ -4511,5 +4511,17 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Wird am Bestand eingepasst … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "Der Plan wird beim Hochladen automatisch am Bestand eingepasst. Liegt er daneben: eine Strecke im Plan und dieselbe Strecke an einem Bestandsgebäude anklicken.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Plan am Bestand eingepasst (Maßstab 1:{m}, mittlere Abweichung {d} m).",
+  "Free outline: the roof follows every edge with a 50 cm overhang (hip, gable or monopitch; other shapes are approximated).": "Freier Umriss: Das Dach folgt jeder Kante mit 50 cm Überstand (Walm-, Sattel- oder Pultdach; andere Formen werden angenähert).",
+  "Sunlight per apartment": "Besonnung je Wohnung",
+  "Sun hours on 21 March (DIN EN 17037)": "Sonnenstunden am 21. März (DIN EN 17037)",
+  "High · 4 h and more": "Hoch · ab 4 h",
+  "Medium · 3 h and more": "Mittel · ab 3 h",
+  "Minimum · 1.5 h and more": "Mindestens · ab 1,5 h",
+  "Below minimum": "Unter dem Mindestwert",
+  "{share} % of {count} apartments reach at least 1.5 h.": "{share} % von {count} Wohnungen erreichen mindestens 1,5 h.",
+  "3D model with colours": "3D-Modell mit Farben",
+  "glTF with the colours of the view, for Blender, Twinmotion, Unreal and web viewers.": "glTF mit den Farben der Ansicht, für Blender, Twinmotion, Unreal und Webviewer.",
+  "BIM model": "BIM-Modell",
+  "IFC4 for Revit, Archicad, Vectorworks and BIM viewers: buildings, storeys, volumes, apartments as spaces and roofs, georeferenced.": "IFC4 für Revit, Archicad, Vectorworks und BIM-Viewer: Gebäude, Geschosse, Volumen, Wohnungen als Räume und Dächer, georeferenziert.",
 };
 export default dict;
