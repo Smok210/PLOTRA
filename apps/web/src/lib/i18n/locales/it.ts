@@ -777,6 +777,7 @@ const dict: Record<string, string> = {
   "Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.": "Trascina la croce centrale per spostare tutto il vano scala con pianerottolo e ascensore; una barra sposta quella parete.",
   "Calculate floor plans of all houses": "Calcola le piante di tutte le case",
   "Calculate all again": "Ricalcola tutto",
+  "Background colour": "Colore di sfondo",
   "Whole stairwell": "Tutto il vano scala",
   "Move stairwell": "Sposta il vano scala",
   "Moved stairwell": "Vano scala spostato",

@@ -293,11 +293,8 @@ export function ringsLabel(): string {
 }
 
 export function sheetSources(map: SiteMap, view?: MapView, sheets: LayerSheet[] = siteMap.sheets): string[] {
-  const fmtDate = (s?: string) => {
-    const m = s && /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    return m ? `${m[3]}.${m[2]}.${m[1]}` : (s ?? '');
-  };
-  const lines = map.sources.map((s) => [s.attribution, s.license, s.stand ? t('As of {date}', { date: fmtDate(s.stand) }) : ''].filter(Boolean).join(' · '));
+  // Quellen so kurz wie möglich (Nutzer 27.11.2026): Urheber und Lizenz, ohne Stand und Erläuterungen
+  const lines = map.sources.map((s) => [s.attribution, s.license].filter(Boolean).join(' · '));
   if (!map.sources.some((s) => /openstreetmap/i.test(s.attribution))) lines.unshift(`${t('© OpenStreetMap contributors')} · ODbL`);
   // Schichten: nachgeladene Inhalte (Höhenlinien, Kartenbilder der Planungsebenen) wie im Plan selbst nennen
   if (view === 'layers') {
@@ -306,7 +303,6 @@ export function sheetSources(map: SiteMap, view?: MapView, sheets: LayerSheet[] 
     const planning = sheets.includes('planning') ? siteMapContext.planningFor(siteMap.projectId, map.base.origin) : [];
     if (planning.length) lines.push(t('Map layers: {a}', { a: planning.map((r) => [r.name, r.attribution].filter(Boolean).join(' · ')).join(', ') }));
   }
-  lines.push(t('Routes: own calculation along the path network, walking {walk} km/h, cycling {bike} km/h.', { walk: formatNumber(SPEED_KMH.walk, 1), bike: formatNumber(SPEED_KMH.bike, 0) }));
   return lines;
 }
 
