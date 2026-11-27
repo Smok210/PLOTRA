@@ -778,6 +778,7 @@ const dict: Record<string, string> = {
   "Calculate floor plans of all houses": "Calculer les plans de toutes les maisons",
   "Calculate all again": "Tout recalculer",
   "Background colour": "Couleur de fond",
+  "Show floor plan": "Afficher le plan",
   "Whole stairwell": "Toute la cage d’escalier",
   "Move stairwell": "Déplacer la cage d’escalier",
   "Moved stairwell": "Cage d’escalier déplacée",

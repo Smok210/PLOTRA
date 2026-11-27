@@ -6,6 +6,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
   import { getWorkspace } from '../lib/workspace/context';
+  import { plan } from '../lib/workspace/planState.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import SegmentedControl from '../components/ui/SegmentedControl.svelte';
   import { clickOutside, tooltip } from '../lib/actions/tooltip';
@@ -25,6 +26,8 @@
   }
   let { onShortcuts }: Props = $props();
   const ws = getWorkspace();
+  /** Schritt Grundrisse: derselbe Knopf schaltet zwischen Grundriss (2D) und 3D-Modell um (Nutzer 27.11.2026) */
+  const planStep = $derived(ws.step === 'plans');
   // Dok. 74 Stufe 2: drei Menüs (Darstellung, Ebenen, Karte); das Kamera-Menü entfällt – Fußgänger ist ein eigener Knopf,
   // die Augenhöhe steht in der Fußgänger-Leiste der Szene, die 2-Fluchtpunkt-Perspektive in der Darstellung,
   // Startansicht per Doppelklick auf den Kompass (oder H). Blickwinkel-Regler und Steuerungstasten-Hilfe entfallen.
@@ -104,10 +107,10 @@
   <div class="group hk-float">
     <button
       class="text-btn"
-      aria-label={ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}
-      use:tooltip={{ text: ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view'), placement: 'top' }}
-      onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
-      {ws.viewMode === '3d' ? '3D' : '2D'}
+      aria-label={planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}
+      use:tooltip={{ text: planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view'), placement: 'top' }}
+      onclick={() => (planStep ? plan.setSheet(!plan.sheet) : (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d'))}>
+      {planStep ? (plan.sheet ? '2D' : '3D') : ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
     <IconButton shape="square" icon="walk" label={ws.walkMode === 'off' ? t('Pedestrian view') : t('End pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => { menu = null; ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off'; }} />
     <!-- eigenes Werkzeug „Fassade“ (Dok. 76 §23): öffnet den Editor direkt, schaltet 3D und die Fassade aus dem Grundriss ein -->
