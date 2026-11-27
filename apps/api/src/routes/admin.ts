@@ -10,7 +10,11 @@
  *   POST  /api/admin/users/:id/signout
  *   GET   /api/admin/projects?q&owner&deleted&sort&dir&limit&offset
  *   GET   /api/admin/flags · PUT /api/admin/flags/:key { enabled }
- *   GET   /api/admin/audit?limit&offset
+ *   GET   /api/admin/audit?limit&offset&action&target
+ *   GET   /api/admin/users.csv?… · POST /api/admin/users/:id/reset-mail · PUT /api/admin/users/:id/note { note }
+ *   GET   /api/admin/projects/:id · POST /api/admin/projects/:id/shares/:shareId/revoke
+ *   GET   /api/admin/system · GET/POST /api/admin/backups
+ *   GET/POST /api/admin/notifications · PATCH/DELETE /api/admin/notifications/:id
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -19,9 +23,10 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import {
-  adjustCredits, isAdmin, LICENSE_STATUSES, listAudit, listFlags, listProjects, listUsers, overview, PLAN_TYPES, setFlag, signOutUser, updateUser,
-  USER_STATUSES, userDetail, type ListQuery,
+  adjustCredits, isAdmin, LICENSE_STATUSES, listAudit, listFlags, listProjects, listUsers, overview, PLAN_TYPES, projectDetail, revokeShare, sendResetMail,
+  setFlag, setNote, signOutUser, updateUser, USER_STATUSES, userDetail, usersCsv, type ListQuery,
 } from '../lib/admin.js';
+import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, systemStatus, updateNotification } from '../lib/adminSystem.js';
 import { parse } from '../lib/validate.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
@@ -55,6 +60,12 @@ export function adminRouter(ctx: Ctx): Router {
   );
 
   r.get('/admin/users', (req, res) => res.json(listUsers(ctx, listQuery(req, ['plan', 'status']))));
+  // vor /admin/users/:id: CSV mit denselben Filtern
+  r.get('/admin/users.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-nutzer-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(usersCsv(ctx, listQuery(req, ['plan', 'status'])));
+  });
   r.get('/admin/users/:id', (req, res) => res.json(userDetail(ctx, String(req.params.id))));
   r.patch('/admin/users/:id', (req, res) => {
     const body = parse(
@@ -74,8 +85,32 @@ export function adminRouter(ctx: Ctx): Router {
     res.json(adjustCredits(ctx, authOf(req).user, String(req.params.id), body.pool, body.amount, body.reason));
   });
   r.post('/admin/users/:id/signout', (req, res) => res.json(signOutUser(ctx, authOf(req).user, String(req.params.id))));
+  r.post('/admin/users/:id/reset-mail', (req, res) => res.json(sendResetMail(ctx, authOf(req).user, String(req.params.id))));
+  r.put('/admin/users/:id/note', (req, res) => {
+    const body = parse(z.object({ note: z.string().max(4000) }), req.body);
+    res.json(setNote(ctx, authOf(req).user, String(req.params.id), body.note));
+  });
 
   r.get('/admin/projects', (req, res) => res.json(listProjects(ctx, listQuery(req, ['owner', 'deleted']))));
+  r.get('/admin/projects/:id', (req, res) => res.json(projectDetail(ctx, String(req.params.id))));
+  r.post('/admin/projects/:id/shares/:shareId/revoke', (req, res) => res.json(revokeShare(ctx, authOf(req).user, String(req.params.id), String(req.params.shareId))));
+
+  r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
+  r.get('/admin/backups', (_req, res) => res.json(listBackups(ctx)));
+  r.post('/admin/backups', async (req, res) => res.json(await backupNow(ctx, authOf(req).user)));
+
+  const notification = z.object({
+    level: z.enum(LEVELS),
+    message: z.string().trim().min(1, 'Message must not be empty').max(500),
+    activeFrom: z.string().nullable().optional(),
+    activeUntil: z.string().nullable().optional(),
+  });
+  r.get('/admin/notifications', (_req, res) => res.json({ notifications: listNotifications(ctx) }));
+  r.post('/admin/notifications', (req, res) => res.json({ notifications: createNotification(ctx, authOf(req).user, parse(notification, req.body)) }));
+  r.patch('/admin/notifications/:id', (req, res) =>
+    res.json({ notifications: updateNotification(ctx, authOf(req).user, String(req.params.id), parse(notification.partial(), req.body)) }),
+  );
+  r.delete('/admin/notifications/:id', (req, res) => res.json({ notifications: deleteNotification(ctx, authOf(req).user, String(req.params.id)) }));
 
   r.get('/admin/flags', (_req, res) => res.json({ flags: listFlags(ctx) }));
   r.put('/admin/flags/:key', (req, res) => {
@@ -83,6 +118,13 @@ export function adminRouter(ctx: Ctx): Router {
     res.json({ flags: setFlag(ctx, authOf(req).user, String(req.params.key), body.enabled) });
   });
 
-  r.get('/admin/audit', (req, res) => res.json({ rows: listAudit(ctx, Number(req.query.limit) || 100, Number(req.query.offset) || 0) }));
+  r.get('/admin/audit', (req, res) =>
+    res.json({
+      rows: listAudit(ctx, Number(req.query.limit) || 100, Number(req.query.offset) || 0, {
+        action: typeof req.query.action === 'string' ? req.query.action : undefined,
+        target: typeof req.query.target === 'string' ? req.query.target : undefined,
+      }),
+    }),
+  );
   return r;
 }

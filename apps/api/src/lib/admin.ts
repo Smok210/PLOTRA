@@ -12,7 +12,8 @@ import type { UserRow } from './auth.js';
 import { PLANS } from './catalog.js';
 import { getCredits } from './credits.js';
 import { HttpError } from './errors.js';
-import { nowIso, objectId } from './ids.js';
+import { nowIso, objectId, sha256, sixDigitCode } from './ids.js';
+import { mailConfigured, mails, sendMail } from './mail.js';
 
 export const isAdmin = (ctx: Ctx, user: Pick<UserRow, 'email'>): boolean => ctx.cfg.adminEmails.includes(user.email.toLowerCase());
 
@@ -42,7 +43,7 @@ export function overview(ctx: Ctx) {
   const byPlan = Object.fromEntries((ctx.db.prepare('SELECT plan_type AS k, COUNT(*) AS n FROM users GROUP BY plan_type').all() as { k: string; n: number }[]).map((r) => [r.k, r.n]));
   const signups = ctx.db
     .prepare("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day ORDER BY day")
-    .all(d30) as { day: string; n: number }[];
+    .all(daysAgo(90)) as { day: string; n: number }[];
   return {
     users: {
       total: n(ctx, 'SELECT COUNT(*) AS n FROM users'),
@@ -69,6 +70,18 @@ export function overview(ctx: Ctx) {
         .all(d30) as { reason: string; used: number }[],
     },
     signups,
+    paid: {
+      total: n(ctx, "SELECT COUNT(*) AS n FROM users WHERE plan_type IN ('PRO','STUDIO','ENTERPRISE')"),
+      trial: n(ctx, "SELECT COUNT(*) AS n FROM users WHERE plan_type = 'TRIAL'"),
+      churned: n(ctx, "SELECT COUNT(*) AS n FROM users WHERE license_status = 'CHURNED'"),
+    },
+    floorPlans30: n(ctx, "SELECT COUNT(*) AS n FROM credit_ledger WHERE reason = 'floor-plans' AND amount < 0 AND created_at >= ?", d30),
+    topUsers30: ctx.db
+      .prepare(
+        `SELECT u.id, u.email, -SUM(l.amount) AS used FROM credit_ledger l JOIN users u ON u.id = l.user_id
+         WHERE l.amount < 0 AND l.created_at >= ? GROUP BY u.id ORDER BY used DESC LIMIT 5`,
+      )
+      .all(d30) as { id: string; email: string; used: number }[],
   };
 }
 
@@ -178,6 +191,13 @@ export function userDetail(ctx: Ctx, id: string) {
     detail: string;
     created_at: string;
   }[];
+  const note = ctx.db.prepare('SELECT note, updated_at, (SELECT email FROM users a WHERE a.id = n.updated_by) AS updated_by FROM admin_notes n WHERE user_id = ?').get(id) as
+    | { note: string; updated_at: string; updated_by: string | null }
+    | undefined;
+  const recentRenders = ctx.db
+    .prepare('SELECT id, project_id, output_size, cost_usd, free, created_at FROM renders WHERE user_id = ? ORDER BY created_at DESC LIMIT 10')
+    .all(id);
+  const renderCost = Math.round(n(ctx, 'SELECT SUM(cost_usd) AS n FROM renders WHERE user_id = ?', id) * 100) / 100;
   return {
     ...base,
     credits,
@@ -185,6 +205,9 @@ export function userDetail(ctx: Ctx, id: string) {
     ledger,
     sessions,
     renders,
+    renderCost,
+    recentRenders,
+    note: note ?? null,
     audit: auditRows.map((a) => ({ ...a, detail: JSON.parse(a.detail || '{}') })),
   };
 }
@@ -234,6 +257,8 @@ export function updateUser(ctx: Ctx, admin: UserRow, id: string, patch: UserPatc
   })();
   const credits = getCredits(ctx, id);
   ctx.rt.toUser(id, 'onCreditsChanged', credits);
+  // offene Sitzungen des Nutzers übernehmen den Tarif sofort (Freischaltungen wie Grundrisse ohne Neuladen)
+  if (patch.plan && patch.plan !== before.plan_type) ctx.rt.toUser(id, 'onUserPlanTypeChanged', { planType: patch.plan });
   return userDetail(ctx, id);
 }
 
@@ -343,13 +368,109 @@ export function setFlag(ctx: Ctx, admin: UserRow, key: string, enabled: boolean)
 
 /* ---------------- Protokoll ---------------- */
 
-export function listAudit(ctx: Ctx, limit = 100, offset = 0) {
+export function listAudit(ctx: Ctx, limit = 100, offset = 0, filter: { action?: string; target?: string } = {}) {
+  const where: string[] = [];
+  const args: unknown[] = [];
+  if (filter.action) {
+    where.push('a.action LIKE ?');
+    args.push(`${filter.action}%`);
+  }
+  if (filter.target) {
+    where.push('a.target_id = ?');
+    args.push(filter.target);
+  }
   const rows = ctx.db
     .prepare(
       `SELECT a.id, a.action, a.target_type, a.target_id, a.detail, a.created_at, u.email AS admin,
-              CASE WHEN a.target_type = 'user' THEN (SELECT email FROM users t WHERE t.id = a.target_id) END AS target_label
-       FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id ORDER BY a.created_at DESC LIMIT ? OFFSET ?`,
+              CASE WHEN a.target_type = 'user' THEN (SELECT email FROM users t WHERE t.id = a.target_id)
+                   WHEN a.target_type = 'project' THEN (SELECT name FROM projects t WHERE t.id = a.target_id) END AS target_label
+       FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY a.created_at DESC LIMIT ? OFFSET ?`,
     )
-    .all(Math.min(500, limit), offset) as { detail: string }[];
+    .all(...args, Math.min(500, limit), offset) as { detail: string }[];
   return rows.map((r) => ({ ...r, detail: JSON.parse(r.detail || '{}') }));
+}
+
+/* ---------------- Notiz, Mail, Export ---------------- */
+
+export function setNote(ctx: Ctx, admin: UserRow, id: string, note: string) {
+  userRow(ctx, id);
+  const t = note.trim();
+  if (t) ctx.db.prepare('INSERT INTO admin_notes (user_id, note, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at').run(id, t, admin.id, nowIso());
+  else ctx.db.prepare('DELETE FROM admin_notes WHERE user_id = ?').run(id);
+  audit(ctx, admin.id, 'user.note', 'user', id, { length: t.length });
+  return userDetail(ctx, id);
+}
+
+/** CSV (Semikolon, UTF-8 mit BOM für Excel) mit denselben Filtern wie die Liste, höchstens 10 000 Zeilen */
+export function usersCsv(ctx: Ctx, q: ListQuery): string {
+  const rows: ReturnType<typeof listUsers>['rows'] = [];
+  for (let offset = 0; offset < 10_000; offset += 200) {
+    const page = listUsers(ctx, { ...q, limit: 200, offset });
+    rows.push(...page.rows);
+    if (page.rows.length < 200) break;
+  }
+  const cell = (v: unknown) => {
+    const t = v === null || v === undefined ? '' : String(v);
+    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const head = ['E-Mail', 'Name', 'Firma', 'Tarif', 'Lizenz', 'Status', 'E-Mail bestätigt', 'Credits Gratis', 'Credits Lizenz', 'Projekte', 'Anmeldungen', 'Zuletzt aktiv', 'Angemeldet seit', 'ID'];
+  const lines = rows.map((r) =>
+    [r.email, r.name, r.company, r.plan, r.licenseStatus, r.status, r.emailConfirmed ? 'ja' : 'nein', r.credits.free, r.credits.license, r.projects, r.logins, r.lastSeen ?? '', r.created, r.id].map(cell).join(';'),
+  );
+  return '\uFEFF' + [head.join(';'), ...lines].join('\r\n') + '\r\n';
+}
+
+/* ---------------- Projekt im Detail ---------------- */
+
+export function projectDetail(ctx: Ctx, id: string) {
+  const p = ctx.db
+    .prepare('SELECT p.id, p.name, p.city, p.district, p.created_at, p.updated_at, p.deleted_at, p.creator_id, p.context_status, p.mode, u.email AS owner FROM projects p JOIN users u ON u.id = p.creator_id WHERE p.id = ?')
+    .get(id) as Record<string, unknown> | undefined;
+  if (!p) throw new HttpError(404, 'Project not found');
+  const variants = ctx.db.prepare('SELECT id, name, updated_at, created_at FROM evaluations WHERE project_id = ? ORDER BY updated_at DESC').all(id);
+  const members = ctx.db
+    .prepare('SELECT u.id, u.email, m.joined_at, r.name AS role FROM project_members m JOIN users u ON u.id = m.user_id LEFT JOIN roles r ON r.id = m.role_id WHERE m.project_id = ? ORDER BY m.joined_at')
+    .all(id);
+  const shares = ctx.db
+    .prepare('SELECT s.id, s.created_at, s.expires_at, s.revoked_at, s.evaluation_id, u.email AS created_by FROM share_links s LEFT JOIN users u ON u.id = s.created_by WHERE s.project_id = ? ORDER BY s.created_at DESC')
+    .all(id);
+  const files = ctx.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM files WHERE project_id = ?').get(id) as { n: number; bytes: number };
+  const renders = ctx.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS cost FROM renders WHERE project_id = ?').get(id) as { n: number; cost: number };
+  return {
+    id: p.id,
+    name: p.name,
+    place: [p.city, p.district].filter(Boolean).join(' · '),
+    owner: p.owner,
+    ownerId: p.creator_id,
+    mode: p.mode ?? null,
+    contextStatus: p.context_status,
+    created: p.created_at,
+    updated: p.updated_at,
+    deleted: p.deleted_at ?? null,
+    variants,
+    members,
+    shares,
+    files,
+    renders: { n: renders.n, cost: Math.round(renders.cost * 100) / 100 },
+  };
+}
+
+/** Freigabelink beenden (z. B. versehentlich öffentlich geteilt) */
+export function revokeShare(ctx: Ctx, admin: UserRow, projectId: string, shareId: string) {
+  const r = ctx.db.prepare('UPDATE share_links SET revoked_at = ? WHERE id = ? AND project_id = ? AND revoked_at IS NULL').run(nowIso(), shareId, projectId);
+  if (!r.changes) throw new HttpError(404, 'Share link not found or already revoked');
+  audit(ctx, admin.id, 'share.revoke', 'project', projectId, { shareId });
+  return projectDetail(ctx, projectId);
+}
+
+/** Code zum Zurücksetzen des Passworts schicken – derselbe Ablauf wie „Passwort vergessen“ (30 Minuten gültig) */
+export function sendResetMail(ctx: Ctx, admin: UserRow, id: string) {
+  const u = userRow(ctx, id);
+  if (!mailConfigured(ctx)) throw new HttpError(503, 'Mail is not configured on this server.');
+  const code = sixDigitCode();
+  ctx.db.prepare('UPDATE users SET reset_code = ?, reset_code_expires_at = ?, code_attempts = 0 WHERE id = ?').run(sha256(code), Date.now() + 30 * 60_000, u.id);
+  sendMail(ctx, mails.resetPassword(u.email, code));
+  audit(ctx, admin.id, 'user.reset-mail', 'user', id);
+  return userDetail(ctx, id);
 }

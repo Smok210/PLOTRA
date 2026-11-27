@@ -1,0 +1,271 @@
+<script lang="ts">
+  // Verwaltung · System: Dienste, ausgerollter Stand, Prozess, Speicher, Datenbestand und Sicherungen (mit „Jetzt sichern“).
+  // Aktualisiert sich alle 30 s, solange der Abschnitt offen ist.
+  import Button from '../../components/ui/Button.svelte';
+  import { adminApi, type AdminBackup, type AdminSystem } from '../../lib/api/admin';
+  import { notify } from '../../lib/stores/ui';
+  import { fmtAgo, fmtBytes, fmtDateTime, fmtDuration, fmtNum } from './adminTypes';
+
+  let s = $state<AdminSystem | null>(null);
+  let backups = $state<AdminBackup[]>([]);
+  let busy = $state(false);
+  let error = $state('');
+  async function laden() {
+    try {
+      const [a, b] = await Promise.all([adminApi.system(), adminApi.backups()]);
+      s = a;
+      backups = b.backups;
+      error = '';
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  $effect(() => {
+    void laden();
+    const t = setInterval(() => void laden(), 30_000);
+    return () => clearInterval(t);
+  });
+  async function sichern() {
+    busy = true;
+    try {
+      backups = (await adminApi.backupNow()).backups;
+      notify.success('Sicherung erstellt');
+      void laden();
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      busy = false;
+    }
+  }
+  const TABLES: Record<string, string> = {
+    users: 'Nutzer',
+    projects: 'Projekte',
+    variants: 'Varianten',
+    renders: 'Renderings',
+    files: 'Dateien',
+    sessionsOpen: 'Offene Sitzungen',
+    shareLinks: 'Aktive Freigaben',
+    floorplanCache: 'Grundrisse im Speicher'
+  };
+  const zensus = (st: string) => ({ ok: 'verbunden', 'not-configured': 'nicht eingerichtet', unchecked: 'noch nicht geprüft', error: 'Fehler' })[st] ?? st;
+  const backupAlt = $derived(s?.backups.latest ? (Date.now() - new Date(s.backups.latest.time).getTime()) / 3600_000 : null);
+  const diskUsed = $derived(s?.storage.disk ? 1 - s.storage.disk.free / s.storage.disk.total : 0);
+</script>
+
+{#if error}<p class="err">{error}</p>{/if}
+{#if s}
+  <div class="grid">
+    <section class="card">
+      <h2>Dienste</h2>
+      <ul class="status">
+        <li><i class:ok={s.services.engine} class:bad={!s.services.engine}></i>Baukörper-Engine<span>{s.services.engine ? 'bereit' : 'fehlt'}</span></li>
+        <li><i class:ok={s.services.floorplan} class:bad={!s.services.floorplan}></i>Grundrissgenerator<span>{s.services.floorplan ? 'bereit' : 'fehlt'}</span></li>
+        <li><i class:ok={s.services.floorplanQueue === 0} class:warn={s.services.floorplanQueue > 0}></i>Warteschlange Grundrisse<span>{fmtNum(s.services.floorplanQueue)}</span></li>
+        <li><i class:ok={!!s.services.enginePool} class:warn={!s.services.enginePool}></i>Rechen-Pool<span>{s.services.enginePool ? `${s.services.enginePool.size} Prozesse` : 'aus'}</span></li>
+        <li><i class:ok={s.services.zensusDb.state === 'ok'} class:warn={s.services.zensusDb.state !== 'ok'}></i>Zensus-Datenbank<span>{zensus(s.services.zensusDb.state)}</span></li>
+        <li><i class:ok={s.services.mail} class:bad={!s.services.mail}></i>Mailversand<span>{s.services.mail ? 'eingerichtet' : 'nicht eingerichtet'}</span></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Server</h2>
+      <dl>
+        <dt>Ausgerollter Stand</dt><dd class="mono">{s.revision ?? '–'}</dd>
+        <dt>Läuft seit</dt><dd>{fmtDuration(s.process.uptimeSec)}</dd>
+        <dt>Node.js</dt><dd class="mono">{s.process.node}</dd>
+        <dt>Speicher API</dt><dd>{fmtBytes(s.process.rss)} (Heap {fmtBytes(s.process.heapUsed)})</dd>
+        <dt>Last (1/5/15 Min.)</dt><dd class="mono">{s.process.load.map((l) => l.toFixed(2)).join(' / ')} · {s.process.cpus} Kerne</dd>
+        <dt>Arbeitsspeicher frei</dt><dd>{fmtBytes(s.process.hostMemory.free)} von {fmtBytes(s.process.hostMemory.total)}</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Speicher</h2>
+      <dl>
+        <dt>Datenbank</dt><dd>{fmtBytes(s.storage.db.bytes)}{#if s.storage.db.wal}&nbsp;+ {fmtBytes(s.storage.db.wal)} Protokoll{/if}</dd>
+        <dt>Dateien</dt><dd>{fmtBytes(s.storage.files.bytes)} · {fmtNum(s.storage.files.files)}{s.storage.files.partial ? '+' : ''} Dateien</dd>
+        {#if s.storage.disk}
+          <dt>Datenträger</dt>
+          <dd>
+            {fmtBytes(s.storage.disk.free)} frei von {fmtBytes(s.storage.disk.total)}
+            <span class="bar" class:voll={diskUsed > 0.85}><i style:width="{diskUsed * 100}%"></i></span>
+          </dd>
+        {/if}
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Datenbestand</h2>
+      <dl>
+        {#each Object.entries(s.tables) as [k, v] (k)}<dt>{TABLES[k] ?? k}</dt><dd class="mono">{fmtNum(v)}</dd>{/each}
+      </dl>
+    </section>
+  </div>
+
+  <section class="card wide">
+    <div class="head">
+      <div>
+        <h2>Sicherungen</h2>
+        <p class="muted">
+          Nächtlich um 3:15 Uhr und auf Knopfdruck; die letzten 14 Stände bleiben.
+          {#if backupAlt !== null && backupAlt > 26}<b class="warnTxt">Letzte Sicherung ist älter als einen Tag.</b>{/if}
+        </p>
+      </div>
+      <Button variant="secondary" size="small" icon="download" loading={busy} onclick={sichern}>Jetzt sichern</Button>
+    </div>
+    {#if backups.length}
+      <table>
+        <thead><tr><th>Stand</th><th>Datei</th><th class="r">Größe</th></tr></thead>
+        <tbody>
+          {#each backups as b (b.name)}
+            <tr><td>{fmtDateTime(b.time)} <span class="muted">({fmtAgo(b.time)})</span></td><td class="mono">{b.name}</td><td class="r mono">{fmtBytes(b.bytes)}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}<p class="muted">Keine Sicherungen gefunden.</p>{/if}
+  </section>
+  <p class="muted small">Stand {fmtDateTime(s.time)} · aktualisiert sich alle 30 Sekunden.</p>
+{:else if !error}<p class="muted">Lädt …</p>{/if}
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .card {
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--white);
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  .wide {
+    margin-bottom: 10px;
+  }
+  h2 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .status {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13.5px;
+    color: var(--tinte);
+  }
+  .status li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .status span {
+    margin-left: auto;
+    color: var(--tinte-2);
+    font-size: 13px;
+  }
+  .status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--fog-75);
+    flex-shrink: 0;
+  }
+  .status i.ok {
+    background: var(--petrol-100);
+  }
+  .status i.warn {
+    background: var(--sunrise-50, var(--sunrise-100));
+  }
+  .status i.bad {
+    background: var(--sunrise-100);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin: 0;
+    font-size: 13px;
+  }
+  dt {
+    color: var(--tinte-2);
+  }
+  dd {
+    margin: 0;
+    color: var(--tinte);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .mono {
+    font-family: var(--font-family-mono);
+    font-size: 12.5px;
+  }
+  .bar {
+    display: block;
+    height: 6px;
+    margin-top: 5px;
+    border-radius: 3px;
+    background: var(--frost-50);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--tinte);
+  }
+  .bar.voll i {
+    background: var(--sunrise-100);
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .head h2 {
+    margin-bottom: 2px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--tinte-2);
+    font-size: 12.5px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--linie);
+  }
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--linie-2, var(--linie));
+    color: var(--tinte);
+  }
+  .r {
+    text-align: right;
+  }
+  .muted {
+    color: var(--tinte-2);
+    font-size: 12.5px;
+    margin: 0;
+  }
+  .small {
+    font-size: 12px;
+  }
+  .warnTxt {
+    color: var(--sunrise-100);
+    font-weight: 600;
+  }
+  .err {
+    color: var(--sunrise-100);
+  }
+</style>

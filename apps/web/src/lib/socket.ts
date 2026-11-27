@@ -24,7 +24,9 @@ const FORWARDED = [
   'floorPlanReady',
   'siteMapUpdated',
   'siteMapEditsUpdated',
-  'projectFiguresUpdated'
+  'projectFiguresUpdated',
+  // Mitteilungen der Verwaltung geändert: Banner neu laden
+  'onNotificationsChanged'
 ];
 
 export function connectSocket() {
@@ -48,6 +50,10 @@ export function connectSocket() {
   on('onUserPlanTypeChanged', async (p) => {
     const { user } = await import('./stores/session');
     user.update((u) => (u ? { ...u, planType: p?.planType ?? p } : u));
+  });
+  on('onNotificationsChanged', async () => {
+    const { loadBanners } = await import('./stores/session');
+    void loadBanners().catch(() => {});
   });
   on('userInvitedToProject', () => queryClient.invalidateQueries({ queryKey: qk.invitations }));
   on('projectUpdated', () => queryClient.invalidateQueries({ queryKey: qk.projects }));

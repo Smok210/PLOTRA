@@ -10,7 +10,8 @@
   import { navigate, query } from '../../lib/router';
   import { notify } from '../../lib/stores/ui';
   import { user as me } from '../../lib/stores/session';
-  import { ACTION_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtAgo, fmtDate, fmtDateTime, fmtNum, type Column } from './adminTypes';
+  import { ACTION_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtAgo, fmtDate, fmtDateTime, fmtNum, saveFile, type Column } from './adminTypes';
+  import type { ListParams } from '../../lib/api/admin';
 
   let meta = $state<AdminMeta | null>(null);
   $effect(() => {
@@ -86,6 +87,32 @@
       reason = '';
     });
   }
+  let note = $state('');
+  $effect(() => {
+    note = detail?.note?.note ?? '';
+  });
+  const noteDirty = $derived(!!detail && note.trim() !== (detail.note?.note ?? ''));
+  function saveNote() {
+    if (!detail) return;
+    const d = detail;
+    void run(() => adminApi.setNote(d.id, note), 'Notiz gespeichert');
+  }
+  function resetMail() {
+    if (!detail || !confirm(`${detail.email} einen Code zum Zurücksetzen des Passworts schicken? (30 Minuten gültig)`)) return;
+    const d = detail;
+    void run(() => adminApi.resetMail(d.id), 'Mail verschickt');
+  }
+  let exporting = $state(false);
+  async function exportCsv(p: ListParams) {
+    exporting = true;
+    try {
+      saveFile(`plotra-nutzer-${new Date().toISOString().slice(0, 10)}.csv`, await adminApi.usersCsv(p));
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      exporting = false;
+    }
+  }
   function signOut() {
     if (!detail || !confirm(`${detail.email} auf allen Geräten abmelden?`)) return;
     const d = detail;
@@ -110,7 +137,11 @@
 
 <div class="split" class:with={!!selectedId}>
   <div class="list">
-    <AdminTable {columns} {filters} load={adminApi.users} placeholder="E-Mail, Name, Firma oder ID" defaultSort="created" selected={selectedId} onrow={open} {reload} />
+    <AdminTable {columns} {filters} load={adminApi.users} placeholder="E-Mail, Name, Firma oder ID" defaultSort="created" selected={selectedId} onrow={open} {reload} initial={Object.fromEntries(['plan', 'status'].flatMap((k) => ($query.get(k) ? [[k, $query.get(k)!]] : [])))}>
+      {#snippet toolbar(p)}
+        <Button variant="secondary" size="small" icon="download" loading={exporting} onclick={() => exportCsv(p)}>CSV</Button>
+      {/snippet}
+    </AdminTable>
   </div>
   {#if selectedId}
     <aside class="detail" aria-label="Nutzer">
@@ -137,6 +168,16 @@
           <div class="actions">
             <Button variant="primary" size="small" disabled={!dirty || busy} loading={busy} onclick={save}>Speichern</Button>
             <Button variant="secondary" size="small" icon="logout" disabled={busy} onclick={signOut}>Überall abmelden</Button>
+            <Button variant="secondary" size="small" icon="mail" disabled={busy} onclick={resetMail}>Passwort-Mail</Button>
+          </div>
+        </section>
+
+        <section>
+          <h3>Interne Notiz</h3>
+          <textarea class="note" rows="3" maxlength="4000" placeholder="Nur für Verwalter sichtbar, z. B. Absprachen, Rechnungsdetails, Rückrufe" bind:value={note}></textarea>
+          <div class="actions">
+            <Button variant="secondary" size="small" disabled={!noteDirty || busy} onclick={saveNote}>Notiz speichern</Button>
+            {#if detail.note}<span class="muted">zuletzt {fmtDateTime(detail.note.updated_at)}{detail.note.updated_by ? ` · ${detail.note.updated_by}` : ''}</span>{/if}
           </div>
         </section>
 
@@ -167,7 +208,7 @@
         </section>
 
         <section>
-          <h3>Projekte ({fmtNum(projects.length)}) · {fmtNum(detail.renders)} Renderings</h3>
+          <h3>Projekte ({fmtNum(projects.length)})</h3>
           {#if projects.length}
             <table class="mini">
               <tbody>
@@ -183,6 +224,19 @@
             </table>
             <a class="more" href="/admin/projects?owner={detail.id}">Alle Projekte des Nutzers</a>
           {:else}<p class="muted">Keine Projekte.</p>{/if}
+        </section>
+
+        <section>
+          <h3>Renderings ({fmtNum(detail.renders)}) · ≈ {detail.renderCost.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })}</h3>
+          {#if detail.recentRenders.length}
+            <table class="mini">
+              <tbody>
+                {#each detail.recentRenders as r (r.id)}
+                  <tr><td>{fmtDateTime(r.created_at)}</td><td>{r.output_size ?? ''}{r.free ? ' · gratis' : ''}</td><td class="r mono">{r.cost_usd.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })}</td></tr>
+                {/each}
+              </tbody>
+            </table>
+          {:else}<p class="muted">Keine Renderings.</p>{/if}
         </section>
 
         <section>
@@ -287,6 +341,18 @@
   .row3 {
     grid-template-columns: 100px 90px 1fr;
     margin-top: 10px;
+  }
+  .note {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: var(--white);
+    color: var(--tinte);
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
   }
   .in {
     min-width: 0;

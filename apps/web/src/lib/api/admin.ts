@@ -39,6 +39,9 @@ export interface AdminUserRow {
 export interface AdminUserDetail extends AdminUserRow {
   projects: number;
   renders: number;
+  renderCost: number;
+  recentRenders: { id: string; project_id: string; output_size: string | null; cost_usd: number; free: number; created_at: string }[];
+  note: { note: string; updated_at: string; updated_by: string | null } | null;
   ledger: { amount: number; pool: string; reason: string; ref: string | null; created_at: string }[];
   sessions: { created_at: string; last_used_at: string; revoked_at: string | null; user_agent: string | null }[];
   audit: { action: string; detail: Record<string, unknown>; created_at: string }[];
@@ -88,6 +91,63 @@ export interface AdminOverview {
   renders: { total30: number; costUsd30: number };
   credits: { used30: number; byReason30: { reason: string; used: number }[] };
   signups: { day: string; n: number }[];
+  paid: { total: number; trial: number; churned: number };
+  floorPlans30: number;
+  topUsers30: { id: string; email: string; used: number }[];
+}
+export interface AdminProjectDetail {
+  id: string;
+  name: string;
+  place: string;
+  owner: string;
+  ownerId: string;
+  mode: string | null;
+  contextStatus: string;
+  created: string;
+  updated: string;
+  deleted: string | null;
+  variants: { id: string; name: string; updated_at: string; created_at: string }[];
+  members: { id: string; email: string; joined_at: string; role: string | null }[];
+  shares: { id: string; created_at: string; expires_at: string | null; revoked_at: string | null; evaluation_id: string | null; created_by: string | null }[];
+  files: { n: number; bytes: number };
+  renders: { n: number; cost: number };
+}
+export interface AdminSystem {
+  time: string;
+  revision: string | null;
+  services: {
+    engine: boolean;
+    floorplan: boolean;
+    floorplanQueue: number;
+    enginePool: { size: number; [k: string]: unknown } | null;
+    replayPool: { size: number; [k: string]: unknown } | null;
+    zensusDb: { state: string; [k: string]: unknown };
+    mail: boolean;
+  };
+  process: { node: string; uptimeSec: number; rss: number; heapUsed: number; load: number[]; cpus: number; hostMemory: { total: number; free: number } };
+  storage: { db: { bytes: number; wal: number }; files: { bytes: number; files: number; partial: boolean }; disk: { total: number; free: number } | null };
+  tables: Record<string, number>;
+  backups: { latest: AdminBackup | null; count: number };
+}
+export interface AdminBackup {
+  name: string;
+  bytes: number;
+  time: string;
+}
+export interface AdminNotification {
+  id: string;
+  level: 'INFO' | 'WARNING' | 'ERROR';
+  message: string;
+  activeFrom: string | null;
+  activeUntil: string | null;
+  created: string;
+  state: 'active' | 'scheduled' | 'ended';
+}
+export interface NotificationInput {
+  level: 'INFO' | 'WARNING' | 'ERROR';
+  message: string;
+  activeFrom?: string | null;
+  activeUntil?: string | null;
 }
 export interface AdminMeta {
   plans: { planType: string; title: string; credits: number | null }[];
@@ -123,7 +183,21 @@ export const adminApi = {
   projects: (p: ListParams) => http.get<ListResult<AdminProjectRow>>('/admin/projects', { query: p }),
   flags: () => http.get<{ flags: AdminFlag[] }>('/admin/flags'),
   setFlag: (key: string, enabled: boolean) => http.put<{ flags: AdminFlag[] }>(`/admin/flags/${encodeURIComponent(key)}`, { enabled }),
-  audit: (limit = 100, offset = 0) => http.get<{ rows: AdminAuditRow[] }>('/admin/audit', { query: { limit, offset } })
+  audit: (limit = 100, offset = 0, filter: { action?: string; target?: string } = {}) =>
+    http.get<{ rows: AdminAuditRow[] }>('/admin/audit', { query: { limit, offset, ...filter } }),
+  /** CSV mit den Filtern der Liste (Text, wird im Browser als Datei gespeichert) */
+  usersCsv: (p: ListParams) => http.get<string>('/admin/users.csv', { query: p }),
+  setNote: async (id: string, note: string) => detail(await http.put<RawDetail>(`/admin/users/${id}/note`, { note })),
+  resetMail: async (id: string) => detail(await http.post<RawDetail>(`/admin/users/${id}/reset-mail`)),
+  project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
+  revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
+  system: () => http.get<AdminSystem>('/admin/system'),
+  backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
+  backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
+  notifications: () => http.get<{ notifications: AdminNotification[] }>('/admin/notifications'),
+  createNotification: (n: NotificationInput) => http.post<{ notifications: AdminNotification[] }>('/admin/notifications', n),
+  updateNotification: (id: string, n: Partial<NotificationInput>) => http.patch<{ notifications: AdminNotification[] }>(`/admin/notifications/${id}`, n),
+  deleteNotification: (id: string) => http.del<{ notifications: AdminNotification[] }>(`/admin/notifications/${id}`)
 };
 
 /** Ist der angemeldete Nutzer Verwalter? Einmal je Anmeldung gefragt (Profilmenü, Einstellungen) */
