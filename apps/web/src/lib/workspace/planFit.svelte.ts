@@ -5,7 +5,8 @@ import { t } from '../i18n/index.svelte';
 import { notify } from '../stores/ui';
 import { normalizeContextBuildings } from '../scene/contextData';
 import { fitTrusted, type FitResult, type Pt } from '../scene/layers/planFit';
-import { overlayCorners, overlayFromFit, overlaySize, scaleOverlay, type ImageOverlayObject } from '../scene/layers/imageOverlays';
+import { overlayCorners, overlayFromCorners, overlayFromFit, overlaySize, scaleOverlay, type ImageOverlayObject } from '../scene/layers/imageOverlays';
+import { apply as applySim, vectorFitTrusted, type VectorFit } from '../scene/layers/planVectorFit';
 import { localToLonLat } from '../util/geo';
 import { toLocalParcels } from './parcels.svelte';
 import { formatNumber } from '../util/math';
@@ -60,12 +61,12 @@ async function groundLines(ws: WorkspaceStore, c: Point2, r: number): Promise<{ 
 let worker: Worker | null = null;
 let seq = 0;
 
-function runWorker(msg: Record<string, unknown>, transfer: Transferable[], onProgress: (s: number) => void): Promise<FitResult | null> {
+function runWorker<R = FitResult>(msg: Record<string, unknown>, transfer: Transferable[], onProgress: (s: number) => void): Promise<R | null> {
   worker ??= new Worker(new URL('../scene/layers/planFit.worker.ts', import.meta.url), { type: 'module', name: 'plotra-plan-fit' });
   const id = ++seq;
   const w = worker;
   return new Promise((resolve, reject) => {
-    const on = (e: MessageEvent<{ id: number; ok?: boolean; result?: FitResult | null; error?: string; progress?: number }>) => {
+    const on = (e: MessageEvent<{ id: number; ok?: boolean; result?: R | null; error?: string; progress?: number }>) => {
       if (e.data.id !== id) return;
       if (e.data.progress !== undefined) return onProgress(e.data.progress);
       w.removeEventListener('message', on);
@@ -84,6 +85,20 @@ export interface PlanInfo {
   sheet: { w: number; h: number } | null;
   scale: number | null;
   snap: number[];
+  /** gezeichnete Linienzüge [u0, v0, …] in Blattanteilen (Einpassen über die Vektorlinien) */
+  lines?: number[][];
+}
+
+/** Linienzüge des PDFs in Blatt-mm (x nach rechts, y nach oben, Ursprung oben links); null, wenn zu wenig für das Einpassen */
+function planLines(i: PlanInfo | null | undefined): Pt[][] | null {
+  if (!i?.sheet || !i.lines) return null;
+  const { w, h } = i.sheet;
+  const out = i.lines.filter((l) => l.length >= 4).map((l) => {
+    const o: Pt[] = [];
+    for (let k = 0; k + 1 < l.length; k += 2) o.push([l[k] * w, -l[k + 1] * h]);
+    return o;
+  });
+  return out.length >= 2 && out.reduce((s, l) => s + l.length, 0) >= 12 ? out : null;
 }
 
 /** Breite des Blatts im Gelände nach den Planangaben (m); null ohne Blattgröße oder Maßstab */
@@ -134,7 +149,7 @@ class PlanFitter {
    * danach nicht gefunden wird). Belastbares Ergebnis → Lage, Drehung und Größe übernehmen (ein Bearbeitungsschritt, wird wie
    * jede Verschiebung gespeichert); sonst bleibt der Plan, wo er ist. `quiet`: keine Hinweise bei Misserfolg (nach dem Hochladen).
    */
-  async fit(ws: WorkspaceStore, id: string, opts: { quiet?: boolean } = {}): Promise<FitOutcome> {
+  async fit(ws: WorkspaceStore, id: string, opts: { quiet?: boolean; fallback?: boolean } = {}): Promise<FitOutcome> {
     if (this.running) return 'failed';
     const o0 = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
     if (!o0 || o0.properties.isLocked) return 'failed';
@@ -150,25 +165,48 @@ class PlanFitter {
       const corners = overlayCorners(o);
       const centre = { x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 };
       const { width, height } = overlaySize(o);
-      // Bestand im Umkreis des Blatts; ohne bekannten Maßstab darf er bis zum Dreifachen daneben liegen
-      const r = Math.max(80, Math.min(600, Math.max(width, height) * 0.6));
-      const [px, ground] = await Promise.all([loadPixels(o.properties.imageUrl), groundLines(ws, centre, r)]);
-      if (ground.buildings.length < 4 && ground.parcels.length < 4) outcome = 'no-context';
-      else {
-        const result = await runWorker(
-          { rgba: px.rgba, w: px.w, h: px.h, buildings: ground.buildings, parcels: ground.parcels, origin: [centre.x, centre.y], k0: px.w / width, kRange: 3, known: known ? px.w / known : undefined },
-          [px.rgba.buffer],
-          (s) => (this.progress = s)
-        );
-        if (result && fitTrusted(result)) {
+      const vplan = planLines(info);
+      if (vplan) {
+        // Vektorplan (Nutzer 27.11.2026): alle Planlinien zugleich auf Bestandsumrisse und Flurstücksgrenzen legen
+        const ground = await groundLines(ws, centre, 450);
+        if (ground.buildings.length < 4 && ground.parcels.length < 4) outcome = 'no-context';
+        else {
+          const r = await runWorker<VectorFit>({ mode: 'vector', plan: vplan, ground: [...ground.buildings, ...ground.parcels], scale: info?.scale ?? null }, [], (s) => (this.progress = s));
+          // Kennwerte für die Fehlersuche (Konsole): Maßstab, Drehung, Restabstand, passende Ecken/Figuren/Kanten, Eindeutigkeit
+          if (r) console.info('[plan-fit] vector', { scale: Math.round(r.scale), rot: +r.rot.toFixed(2), rms: +r.rms.toFixed(2), share: +r.share.toFixed(2), inliers: r.inliers, figures: r.figures, edges: r.edges, runnerUp: +r.runnerUp.toFixed(2), trusted: vectorFitTrusted(r) });
           const cur = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
-          if (cur && !cur.properties.isLocked) {
-            const placed = overlayFromFit(result, centre, px.w, px.h);
-            ws.update(id, (x) => ({ ...x, ...placed }) as typeof x);
+          if (r && vectorFitTrusted(r) && cur && !cur.properties.isLocked && info?.sheet) {
+            const c = (x: number, y: number) => {
+              const p = applySim(r, [x, y]);
+              return { x: p[0], y: p[1] };
+            };
+            ws.update(id, (x) => ({ ...x, ...overlayFromCorners(c(0, 0), c(info.sheet!.w, 0), c(0, -info.sheet!.h)) }) as typeof x);
             outcome = 'placed';
-            notify.success(t('Plan fitted to the existing buildings (width {w} m).', { w: formatNumber(px.w / result.k, 0) }));
-          }
-        } else outcome = 'uncertain';
+            notify.success(t('Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).', { m: formatNumber(r.scale, 0), d: formatNumber(r.rms, 2) }));
+          } else outcome = 'uncertain';
+        }
+      } else {
+        // Rasterbild (Foto, Scan, PNG): Kanten des Planbilds gegen die Geländelinien (planFit.ts). Bestand im Umkreis des Blatts;
+        // ohne bekannten Maßstab darf er bis zum Dreifachen daneben liegen
+        const r = Math.max(80, Math.min(600, Math.max(width, height) * 0.6));
+        const [px, ground] = await Promise.all([loadPixels(o.properties.imageUrl), groundLines(ws, centre, r)]);
+        if (ground.buildings.length < 4 && ground.parcels.length < 4) outcome = 'no-context';
+        else {
+          const result = await runWorker(
+            { rgba: px.rgba, w: px.w, h: px.h, buildings: ground.buildings, parcels: ground.parcels, origin: [centre.x, centre.y], k0: px.w / width, kRange: 3, known: known ? px.w / known : undefined },
+            [px.rgba.buffer],
+            (s) => (this.progress = s)
+          );
+          if (result && fitTrusted(result)) {
+            const cur = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
+            if (cur && !cur.properties.isLocked) {
+              const placed = overlayFromFit(result, centre, px.w, px.h);
+              ws.update(id, (x) => ({ ...x, ...placed }) as typeof x);
+              outcome = 'placed';
+              notify.success(t('Plan fitted to the existing buildings (width {w} m).', { w: formatNumber(px.w / result.k, 0) }));
+            }
+          } else outcome = 'uncertain';
+        }
       }
     } catch (e) {
       console.error('Plan fit failed:', e);
@@ -178,6 +216,22 @@ class PlanFitter {
       this.progress = 0;
     }
     this.last = { ...this.last, [id]: outcome };
+    // Nach dem Hochladen (Nutzer 27.11.2026): ohne sichere Lage kleiner Hinweis und gleich das Einpassen über zwei Strecken
+    // (nur wenn der Plan noch gewählt ist und kein anderes Werkzeug läuft)
+    if (opts.fallback && outcome !== 'placed') {
+      notify.info(
+        scaled && info?.scale
+          ? t('Scale 1:{m} taken from the PDF, position not found automatically. Click a line in the plan and the same line on an existing building.', { m: String(info.scale) })
+          : t('Not fitted automatically. Click a line in the plan and the same line on an existing building.'),
+        t('Fit plan')
+      );
+      const cur = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
+      if (cur && !cur.properties.isLocked && ws.selectedId === id && ws.tool === 'select' && !this.calibrating) {
+        ws.setTool('measure');
+        this.calibrating = id;
+      }
+      return outcome;
+    }
     if (outcome !== 'placed' && scaled && info?.scale) notify.info(t('Scale 1:{m} taken from the PDF. Move and rotate the plan onto the existing buildings.', { m: String(info.scale) }));
     else if (!opts.quiet && outcome === 'no-context') notify.info(t('No existing buildings around the plan to fit it to.'));
     else if (!opts.quiet && outcome === 'uncertain') notify.info(t('No reliable position found. Place the plan roughly over the existing buildings and try again.'));

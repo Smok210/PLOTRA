@@ -1735,7 +1735,7 @@
 {#if ws.tool === 'measure' && host && ws.view}
   {#if planFitter.calibrating}
     <!-- Plan über Referenzlängen skalieren (Werkzeug „Messen“ im Einmess-Modus) -->
-    <PlanScaleOverlay bind:this={planScale} {host} view={ws.view} overlayId={planFitter.calibrating} />
+    <PlanScaleOverlay bind:this={planScale} {host} view={ws.view} overlayId={planFitter.calibrating} {snapGeometry} contextBuildings={() => contextBuildings} />
   {:else}
     <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />
   {/if}

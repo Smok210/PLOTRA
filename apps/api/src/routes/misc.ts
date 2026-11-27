@@ -373,7 +373,7 @@ export function miscRouter(ctx: Ctx): Router {
     const f = ctx.db.prepare('SELECT rel_path, mime_type FROM files WHERE id = ?').get(row.file_id) as { rel_path: string; mime_type: string } | undefined;
     if (!f || f.mime_type !== 'application/pdf') return res.json({ sheet: null, scale: null, snap: [] });
     const page = Math.max(1, row.page_number);
-    const cache = path.join(ctx.cfg.filesDir, path.posix.dirname(f.rel_path), `page-${page}.info.json`);
+    const cache = path.join(ctx.cfg.filesDir, path.posix.dirname(f.rel_path), `page-${page}.info2.json`);
     if (fs.existsSync(cache)) return res.type('application/json').send(fs.readFileSync(cache));
     let info;
     try {

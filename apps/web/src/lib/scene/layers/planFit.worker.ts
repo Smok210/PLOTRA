@@ -6,15 +6,29 @@
 // Je Stufe zuerst nur mit den Gebäudeumrissen, bei unklarem Ergebnis zusätzlich mit den Flurstücksgrenzen (nicht jeder Plan
 // zeigt sie; fehlen sie im Plan, überstimmen ihre langen Linien sonst die Gebäude).
 import { edgeRaster, fitPlan, fitTrusted, type FitResult, type Pt } from './planFit';
+import { fitVector } from './planVectorFit';
 
 type Req = { id: number; rgba: Uint8ClampedArray; w: number; h: number; buildings: Pt[][]; parcels: Pt[][]; origin: Pt; k0: number; kRange?: number; known?: number };
 
 /** besser = belastbar vor unsicher, dann mehr Punkte auf Kanten */
 const better = (a: FitResult | null, b: FitResult | null) => (!b ? a : !a ? b : fitTrusted(a) !== fitTrusted(b) ? (fitTrusted(a) ? a : b) : a.onEdge >= b.onEdge ? a : b);
 
-self.onmessage = (e: MessageEvent<Req>) => {
-  const m = e.data;
+/** Vektorplan (PDF-Linien, Blatt-mm) gegen Geländelinien: planVectorFit.ts */
+type VReq = { id: number; mode: 'vector'; plan: Pt[][]; ground: Pt[][]; scale?: number | null };
+
+self.onmessage = (e: MessageEvent<Req | VReq>) => {
   const post = (msg: unknown) => (self as unknown as Worker).postMessage(msg);
+  if ('mode' in e.data && e.data.mode === 'vector') {
+    const v = e.data;
+    try {
+      const result = fitVector({ plan: v.plan, ground: v.ground, scale: v.scale, onProgress: (s) => post({ id: v.id, progress: s }) });
+      post({ id: v.id, ok: true, result });
+    } catch (err) {
+      post({ id: v.id, ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+  const m = e.data as Req;
   try {
     const { raster, hist } = edgeRaster(m.rgba, m.w, m.h);
     const sets = [m.buildings, ...(m.parcels.length ? [[...m.buildings, ...m.parcels]] : [])].filter((l) => l.length >= 4);
