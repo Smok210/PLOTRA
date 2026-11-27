@@ -8,6 +8,7 @@ import { fitTrusted, type FitResult, type Pt } from '../scene/layers/planFit';
 import { overlayCorners, overlayFromCorners, overlayFromFit, overlaySize, scaleOverlay, type ImageOverlayObject } from '../scene/layers/imageOverlays';
 import { apply as applySim, vectorFitTrusted, type VectorFit } from '../scene/layers/planVectorFit';
 import { localToLonLat } from '../util/geo';
+import { cadFitLines, cadFromSim, cadScale, cadSnapUV, isCadOverlay, type CadOverlayObject } from '../cad/cadOverlay';
 import { toLocalParcels } from './parcels.svelte';
 import { formatNumber } from '../util/math';
 import type { Point2 } from '../types';
@@ -116,6 +117,11 @@ class PlanFitter {
   calibrating = $state<string | null>(null);
   private loading = new Map<string, Promise<PlanInfo | null>>();
 
+  /** importierte Zeichnung: Fangpunkte aus den Scheiteln (statt Planangaben vom Server) */
+  cadInfo(o: CadOverlayObject) {
+    this.info = { ...this.info, [o.id]: { sheet: null, scale: null, snap: cadSnapUV(o) } };
+  }
+
   /** Planangaben laden (einmal je Planebene) */
   loadInfo(id: string): Promise<PlanInfo | null> {
     if (id in this.info) return Promise.resolve(this.info[id]);
@@ -151,7 +157,9 @@ class PlanFitter {
    */
   async fit(ws: WorkspaceStore, id: string, opts: { quiet?: boolean; fallback?: boolean } = {}): Promise<FitOutcome> {
     if (this.running) return 'failed';
-    const o0 = ws.objects.find((x) => x.id === id) as ImageOverlayObject | undefined;
+    const c0 = ws.objects.find((x) => x.id === id);
+    if (c0 && isCadOverlay(c0)) return this.fitCad(ws, c0, opts);
+    const o0 = c0 as ImageOverlayObject | undefined;
     if (!o0 || o0.properties.isLocked) return 'failed';
     this.running = id;
     this.progress = 0;
@@ -234,6 +242,57 @@ class PlanFitter {
     }
     if (outcome !== 'placed' && scaled && info?.scale) notify.info(t('Scale 1:{m} taken from the PDF. Move and rotate the plan onto the existing buildings.', { m: String(info.scale) }));
     else if (!opts.quiet && outcome === 'no-context') notify.info(t('No existing buildings around the plan to fit it to.'));
+    else if (!opts.quiet && outcome === 'uncertain') notify.info(t('No reliable position found. Place the plan roughly over the existing buildings and try again.'));
+    else if (!opts.quiet && outcome === 'failed') notify.error(t('The plan could not be fitted.'));
+    return outcome;
+  }
+
+  /**
+   * Importierte Zeichnung (DXF/KML) am Bestand einpassen: alle Linien der sichtbaren Ebenen über die Vektorsuche (wie bei
+   * PDF-Plänen). Bekannte Einheit → Maßstab fest (±3 %), sonst frei. Belastbares Ergebnis → Lage, Drehung, Maßstab übernehmen.
+   */
+  private async fitCad(ws: WorkspaceStore, o: CadOverlayObject, opts: { quiet?: boolean; fallback?: boolean }): Promise<FitOutcome> {
+    if (o.properties.isLocked) return 'failed';
+    const id = o.id;
+    this.running = id;
+    this.progress = 0;
+    let outcome: FitOutcome = 'failed';
+    try {
+      const known = o.properties.cad.unitsKnown;
+      // bekannte Einheit: Linien in Metern der Datei (Maßstab 1), sonst im heutigen Maßstab
+      const planScale = known ? 1 : cadScale(o);
+      const plan = cadFitLines(o, planScale);
+      const ground = await groundLines(ws, o.transformation.position, 450);
+      if (ground.buildings.length < 4 && ground.parcels.length < 4) outcome = 'no-context';
+      else {
+        const r = await runWorker<VectorFit>({ mode: 'vector', plan, ground: [...ground.buildings, ...ground.parcels], scale: known ? 1000 : null }, [], (s) => (this.progress = s));
+        if (r) console.info('[plan-fit] cad', { scale: +(r.scale / 1000).toFixed(4), rot: +r.rot.toFixed(2), rms: +r.rms.toFixed(2), share: +r.share.toFixed(2), inliers: r.inliers, figures: r.figures, trusted: vectorFitTrusted(r) });
+        const cur = ws.objects.find((x) => x.id === id);
+        if (r && vectorFitTrusted(r) && cur && isCadOverlay(cur) && !cur.properties.isLocked) {
+          ws.update(id, (x) => ({ ...x, ...cadFromSim(x as CadOverlayObject, r, planScale) }) as typeof x);
+          outcome = 'placed';
+          notify.success(t('Drawing fitted to the existing buildings (mean deviation {d} m).', { d: formatNumber(r.rms, 2) }));
+        } else outcome = 'uncertain';
+      }
+    } catch (e) {
+      console.error('Drawing fit failed:', e);
+      outcome = 'failed';
+    } finally {
+      this.running = null;
+      this.progress = 0;
+    }
+    this.last = { ...this.last, [id]: outcome };
+    if (opts.fallback && outcome !== 'placed') {
+      notify.info(t('Not fitted automatically. Click a line in the plan and the same line on an existing building.'), t('Fit plan'));
+      const cur = ws.objects.find((x) => x.id === id);
+      if (cur && isCadOverlay(cur) && !cur.properties.isLocked && ws.selectedId === id && ws.tool === 'select' && !this.calibrating) {
+        this.cadInfo(cur);
+        ws.setTool('measure');
+        this.calibrating = id;
+      }
+      return outcome;
+    }
+    if (!opts.quiet && outcome === 'no-context') notify.info(t('No existing buildings around the plan to fit it to.'));
     else if (!opts.quiet && outcome === 'uncertain') notify.info(t('No reliable position found. Place the plan roughly over the existing buildings and try again.'));
     else if (!opts.quiet && outcome === 'failed') notify.error(t('The plan could not be fitted.'));
     return outcome;

@@ -23,6 +23,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
   import { infoWidth, planFitter } from '../../lib/workspace/planFit.svelte';
+  import { isCadOverlay, type CadOverlayObject } from '../../lib/cad/cadOverlay';
+  import { cadTools } from '../../lib/cad/cadTools.svelte';
 
   interface Props {
     contextSelection: { id: string; height: number; area: number } | null;
@@ -53,21 +55,30 @@
     }, 0);
   });
   const o = $derived(ws.selected);
-  const area = $derived(o && o.type !== 'treeRow' && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
+  const area = $derived(o && o.type !== 'treeRow' && o.type !== 'cadOverlay' && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
   /** Grundstück der Außenanlagen (Grundstücksgrenze, sonst Generative Zone) */
   const rowLength = $derived(o?.type === 'treeRow' && o.footprint.type === 'polyline' ? polylineLength(o.footprint.points) : 0);
 
   /** hochgeladener Plan: Breite im Gelände; Änderung skaliert um die Mitte (Seitenverhältnis bleibt) */
-  const planWidth = $derived(o?.type === 'imageOverlay' ? overlaySize(o as ImageOverlayObject).width : 0);
+  const planWidth = $derived(o?.type === 'imageOverlay' || o?.type === 'cadOverlay' ? overlaySize(o as ImageOverlayObject).width : 0);
   // Planangaben (PDF: Blattgröße, Maßstab, Fangpunkte) laden, sobald ein Plan ausgewählt ist
   $effect(() => {
     if (o?.type === 'imageOverlay') void planFitter.loadInfo(o.id);
   });
   function setPlanWidth(v: string) {
     const w = Number(String(v).replace(',', '.'));
-    if (!o || o.type !== 'imageOverlay' || !(w > 1) || !planWidth) return;
+    if (!o || (o.type !== 'imageOverlay' && o.type !== 'cadOverlay') || !(w > 1) || !planWidth) return;
     const f = w / planWidth;
     ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f) }) as PlotraObject);
+  }
+
+  /** importierte Zeichnung: Ebene ein-/ausblenden (alle: i = -1) */
+  function setCadLayer(i: number, v: boolean) {
+    if (!o || !isCadOverlay(o)) return;
+    ws.update(o.id, (x) => {
+      const c = (x as CadOverlayObject).properties.cad;
+      return { ...x, properties: { ...x.properties, cad: { ...c, layers: c.layers.map((l, k) => (i < 0 || k === i ? { ...l, v } : l)) } } } as PlotraObject;
+    });
   }
 
   function toggle(key: 'isLocked' | 'isVisible') {
@@ -92,7 +103,7 @@
     }
     setProp('name', nameDraft.trim());
   }
-  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'veg-park' : o.type === 'treeRow' ? 'veg-row' : o.type === 'tree' ? 'veg-tree' : o.type === 'imageOverlay' ? 'image' : 'tree');
+  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'veg-park' : o.type === 'treeRow' ? 'veg-row' : o.type === 'tree' ? 'veg-tree' : o.type === 'imageOverlay' ? 'image' : o.type === 'cadOverlay' ? 'cad' : 'tree');
   // Vegetation: Anzahl Bäume (Park hängt an Gebäuden/Straßen/Stellplätzen, die ihn verdrängen)
   const treeCount = $derived(!o ? 0 : o.type === 'park' ? parkTrees(o, vegetationObstacles(ws.objects)).length : o.type === 'treeRow' ? rowTrees(o).length : 0);
   function setPark(p: Partial<ParkSettings>) {
@@ -209,6 +220,44 @@
           <p class="muted small">{t('Not fitted automatically. Click a line in the plan and the same line on an existing building.')}</p>
         {:else}
           <p class="muted small">{t('The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.')}</p>
+        {/if}
+      {:else if isCadOverlay(o)}
+        {@const cad = o.properties.cad}
+        {@const busy = planFitter.running === o.id}
+        {@const locked = ws.readOnly || !!o.properties.isLocked}
+        <p class="muted small">
+          {cad.georef === 'wgs84' ? t('Placed from WGS84 coordinates.') : cad.georef === 'utm' ? t('Placed from UTM coordinates (ETRS89).') : t('Placed by hand – the file has no coordinates.')}
+          {#if cad.truncated}{t('Simplified: the file has too many points.')}{/if}
+        </p>
+        <label class="plan-width">
+          <span>{t('Width')}</span>
+          <input type="number" min="1" step="1" value={Math.round(planWidth)} disabled={locked} onchange={(e) => setPlanWidth(e.currentTarget.value)} />
+          <span class="muted">m</span>
+        </label>
+        <div class="cad-layers">
+          <div class="cad-layers-head">
+            <span>{t('Layers')}</span>
+            <button type="button" class="link" disabled={ws.readOnly} onclick={() => setCadLayer(-1, !cad.layers.every((l) => l.v))}>{cad.layers.every((l) => l.v) ? t('Hide all') : t('Show all')}</button>
+          </div>
+          <ul>
+            {#each cad.layers as l, i (i)}
+              <li>
+                <label>
+                  <input type="checkbox" checked={l.v} disabled={ws.readOnly} onchange={(e) => setCadLayer(i, e.currentTarget.checked)} />
+                  <span class="swatch" style:background-color={l.c}></span>
+                  <span class="lname" title={l.n}>{l.n}</span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <Button variant="secondary" size="small" icon="fit" stretch disabled={locked || busy} onclick={() => void planFitter.fit(ws, o.id)}>{t('Fit to existing buildings')}</Button>
+        <Button variant="secondary" size="small" icon="ruler" stretch disabled={locked || busy} onclick={() => { planFitter.cadInfo(o); ws.setTool('measure'); planFitter.calibrating = o.id; }}>{t('Fit by two lines')}</Button>
+        <Button variant="secondary" size="small" icon="zone-site" stretch disabled={ws.readOnly} onclick={() => { ws.setTool('select'); cadTools.outlinePick = o.id; }}>{t('Use outline as site boundary')}</Button>
+        {#if busy}
+          <p class="muted small hk-num">{t('Fitting to the existing buildings … {p} %', { p: Math.round(planFitter.progress * 100) })}</p>
+        {:else if cadTools.outlinePick === o.id}
+          <p class="muted small">{t('Click inside a closed outline of the drawing (Esc: cancel).')}</p>
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
@@ -362,6 +411,55 @@
   .small {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
+  }
+  .cad-layers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cad-layers-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
+  }
+  .cad-layers .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--v-500);
+    font: inherit;
+    cursor: pointer;
+  }
+  .cad-layers ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .cad-layers label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    cursor: pointer;
+  }
+  .cad-layers .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  }
+  .cad-layers .lname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
   }
   .plan-width {
     display: flex;

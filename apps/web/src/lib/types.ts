@@ -223,7 +223,7 @@ export interface ParkObject {
 
 export interface GenericObject {
   id: string;
-  type: 'imageOverlay' | 'linearNoise';
+  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay';
   footprint?: Footprint;
   transformation: Transformation2D;
   properties: BaseProperties;

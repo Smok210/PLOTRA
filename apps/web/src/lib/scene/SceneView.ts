@@ -37,6 +37,7 @@ import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
+import { cadScale, isCadOverlay } from '../cad/cadOverlay';
 export const COLORS = {
   // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
   background: PALN.mapGreen25,
@@ -2589,6 +2590,7 @@ export class SceneView {
         this.buildBuilding(grp, o, sel, hov, opts.colorBy, fnColor, opts.unitTypeNames);
       }
       else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
+      else if (o.type === 'cadOverlay') this.buildCadOverlay(grp, o, sel, hov);
       else if (o.type === 'treeRow') this.buildTreeRow(grp, o, sel, hov);
       else this.buildFlat(grp, o, sel, hov);
       this.objects.add(grp);
@@ -3798,6 +3800,61 @@ export class SceneView {
     }
   }
 
+  /**
+   * Importierte Zeichnung (DXF/KML/KMZ): Linien je sichtbarer Ebene in der Ebenenfarbe, 0,06 m über dem Gelände; zum Anklicken
+   * ein unsichtbares Rechteck knapp über dem Boden (unter Zonen und Plänen), Umriss nur bei Auswahl/Hover.
+   */
+  private buildCadOverlay(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    if (!isCadOverlay(o)) return;
+    const cad = o.properties.cad;
+    const corners = o.footprint.polygon.slice(0, 4);
+    if (corners.length < 4 || !cad?.paths) return;
+    const s = cadScale(o);
+    const y = 0.06;
+    const opacity = typeof o.properties.opacity === 'number' ? o.properties.opacity : 1;
+    const byLayer = new Map<number, number[]>();
+    for (const q of cad.paths) {
+      if (cad.layers[q.l]?.v === false) continue;
+      let seg = byLayer.get(q.l);
+      if (!seg) byLayer.set(q.l, (seg = []));
+      const p = q.p;
+      const n = p.length / 2;
+      for (let k = 0; k + 1 < n + (q.c ? 1 : 0); k++) {
+        const j = (k + 1) % n;
+        seg.push(p[2 * k] * s, y, -p[2 * k + 1] * s, p[2 * j] * s, y, -p[2 * j + 1] * s);
+      }
+    }
+    for (const [l, seg] of byLayer) {
+      if (!seg.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(seg), 3));
+      const color = new THREE.Color(cad.layers[l]?.c ?? '#333333');
+      const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false }));
+      lines.raycast = () => {};
+      lines.renderOrder = 4;
+      lines.userData.category = 'cad-overlay';
+      lines.userData.objectId = o.id;
+      lines.userData.noTint = true;
+      grp.add(lines);
+    }
+    const [a, b, c, d] = corners;
+    const py = 0.02;
+    const pick = new THREE.BufferGeometry();
+    pick.setAttribute('position', new THREE.BufferAttribute(new Float32Array([a.x, py, -a.y, b.x, py, -b.y, c.x, py, -c.y, d.x, py, -d.y]), 3));
+    pick.setIndex([0, 3, 2, 0, 2, 1]);
+    const hit = new THREE.Mesh(pick, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    hit.userData.category = 'cad-overlay';
+    hit.userData.objectId = o.id;
+    hit.userData.noTint = true;
+    grp.add(hit);
+    if (sel || hov) {
+      const l = lineLoop(corners, y + 0.05, sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov, false);
+      l.userData.category = 'cad-overlay-outline';
+      l.renderOrder = 50;
+      grp.add(l);
+    }
+  }
+
   /** Set live opacity of an image overlay without recreating it. */
   setImageOverlayOpacity(id: string, opacity: number) {
     this.objectGroups.get(id)?.traverse((m) => {
@@ -4816,7 +4873,7 @@ export class SceneView {
       this.renderer.setSize(css.x, css.y, false);
       return url;
     };
-    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline']);
+    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline', 'cad-overlay', 'cad-overlay-outline']);
     const hidden: THREE.Object3D[] = [];
     const hide = (o: THREE.Object3D) => {
       if (o.visible) {
@@ -5087,7 +5144,7 @@ export class SceneView {
       hide(this.google.root);
       hide(this.google.fill);
     }
-    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline']);
+    const hideCats = new Set(['zone', 'zone-corner', 'image-overlay', 'image-overlay-outline', 'cad-overlay', 'cad-overlay-outline']);
     const lineRes: [LineMaterial, number, number][] = [];
     this.scene.traverse((o) => {
       const cat = o.userData.category as string | undefined;

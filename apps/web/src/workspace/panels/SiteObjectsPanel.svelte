@@ -18,7 +18,8 @@
     ['parking', 'Parking', 'No parking', 'parking'],
     ['park', 'Parks', 'No parks', 'park'],
     ['tree', 'Trees', 'No trees', 'tree'],
-    ['imageOverlay', 'Image overlays', 'No image overlays', 'image']
+    ['imageOverlay', 'Image overlays', 'No image overlays', 'image'],
+    ['cadOverlay', 'Drawings', 'No drawings', 'cad']
   ] as const;
 
   // Auswahl in der Szene auch in der Liste zeigen: die passende Gruppe öffnen und den Eintrag in Sicht holen
