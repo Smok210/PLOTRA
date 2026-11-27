@@ -723,7 +723,7 @@
         </div>
         {#if attic}
           <p class="roof-note">
-            {t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: ATTIC_MIN_CLEAR.toLocaleString(), living: Math.round(attic.living), max: attic.maxClear.toFixed(1) })}
+            {t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: formatNumber(ATTIC_MIN_CLEAR, 1), living: Math.round(attic.living), max: formatNumber(attic.maxClear, 1) })}
             {#if attic.gross < 1}{t('The roof is too flat or too narrow for a usable roof storey.')}{/if}
           </p>
         {/if}
