@@ -34,6 +34,7 @@ import {
   overview,
   PLAN_TYPES,
   projectDetail,
+  restoreProject,
   revokeSession,
   revokeShare,
   sendResetMail,
@@ -126,6 +127,7 @@ export function adminRouter(ctx: Ctx): Router {
 
   r.get('/admin/projects', (req, res) => res.json(listProjects(ctx, listQuery(req, ['owner', 'deleted']))));
   r.get('/admin/projects/:id', (req, res) => res.json(projectDetail(ctx, String(req.params.id))));
+  r.post('/admin/projects/:id/restore', (req, res) => res.json(restoreProject(ctx, authOf(req).user, String(req.params.id))));
   r.post('/admin/projects/:id/shares/:shareId/revoke', (req, res) => res.json(revokeShare(ctx, authOf(req).user, String(req.params.id), String(req.params.shareId))));
 
   r.get('/admin/renders', (req, res) => res.json(listRenders(ctx, parseRenderQuery(req.query as Record<string, unknown>))));

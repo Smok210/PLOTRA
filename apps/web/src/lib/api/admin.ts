@@ -319,6 +319,7 @@ export const adminApi = {
   /** Auskunft nach Art. 15 DSGVO als JSON-Text */
   exportUser: (id: string) => http.get<unknown>(`/admin/users/${id}/export`),
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
+  restoreProject: (projectId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/restore`),
   revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
   renders: (p: RenderParams) => http.get<AdminRenders>('/admin/renders', { query: p }),
   requests: (status?: 'new' | 'done') => http.get<AdminContactRequests>('/admin/requests', { query: { status } }),

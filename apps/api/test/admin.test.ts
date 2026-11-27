@@ -398,6 +398,20 @@ describe('Verwaltung', () => {
     await request(app).post(`/api/admin/users/${userId}/sessions/${sid}/revoke`).set(admin).expect(404);
   });
 
+  it('Projekt wiederherstellen: gelöschtes Projekt ist wieder da, im Protokoll', async () => {
+    const admin = await login(DEMO_EMAIL);
+    const p = ctx.db.prepare('SELECT id FROM projects WHERE deleted_at IS NULL LIMIT 1').get() as { id: string };
+    await request(app).delete(`/api/project/${p.id}`).set(admin).expect(200);
+    expect((await request(app).get(`/api/admin/projects/${p.id}`).set(admin).expect(200)).body.deleted).toBeTruthy();
+    await request(app).post(`/api/admin/projects/${p.id}/restore`).set(await login(USER_EMAIL)).expect(403);
+    const d = (await request(app).post(`/api/admin/projects/${p.id}/restore`).set(admin).expect(200)).body;
+    expect(d.deleted).toBeFalsy();
+    await request(app).get(`/api/project/${p.id}`).set(admin).expect(200);
+    await request(app).post(`/api/admin/projects/${p.id}/restore`).set(admin).expect(404);
+    const log = (await request(app).get('/api/admin/audit?action=project.').set(admin).expect(200)).body.rows;
+    expect(log[0]).toMatchObject({ action: 'project.restore', target_id: p.id });
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);
