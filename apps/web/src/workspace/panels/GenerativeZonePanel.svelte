@@ -297,6 +297,14 @@
   // angezeigte Bezeichnung der Symbolwahlen: Option unter Zeiger/Fokus, sonst die gewählte (aus PictoPicker)
   let shapeName = $state<string | undefined>();
   let roofName = $state<string | undefined>();
+  // Erschließung (Nutzer 27.11.2026): automatisch, Spänner (Laubengang aus), Laubengang, Mittelflur
+  type AccessPick = 'auto' | 'sp' | 'lg' | 'mg';
+  const accessPick = $derived<AccessPick>(inputs.mittelgang ? 'mg' : inputs.laubengang === true ? 'lg' : inputs.laubengang === false ? 'sp' : 'auto');
+  const ACCESS_LABEL: Record<AccessPick, string> = $derived({ auto: t('Automatic'), sp: t('Stair access'), lg: t('Laubengang'), mg: t('Mittelgang') });
+  function setAccess(v: AccessPick) {
+    inputs.laubengang = v === 'lg' ? true : v === 'sp' || v === 'mg' ? false : undefined;
+    inputs.mittelgang = v === 'mg' ? true : undefined;
+  }
 </script>
 
 <div class="gz">
@@ -479,19 +487,6 @@
         disabled={locked}
         ontoggle={(k, on) => toggleContext(k, on)}
       />
-      <span class="sub">{t('Optimise for')}</span>
-      <PictoPicker
-        label={t('Optimise for')}
-        columns={3}
-        value={(inputs.volumePriority ?? 'targets') as string}
-        options={[
-          { value: 'targets', icon: 'target', label: t('Targets') },
-          { value: 'targetsAndSkyViewFactor', icon: 'sky', label: t('Sky'), hint: t('Targets + Sky View Factor') },
-          { value: 'targetsAndDirectSun', icon: 'sun', label: t('Sun'), hint: t('Targets + Direct Sun Hours') }
-        ]}
-        disabled={locked}
-        onchange={(v) => (inputs.volumePriority = v as any)}
-      />
       <div class="dist">
         <span class="mini-lbl" use:tooltip={{ text: t('Coverage'), description: t('Little footprint and taller buildings, or much footprint and lower buildings – for the same target floor area.') }}>{t('Coverage')}</span>
         <div class="ends-row">
@@ -520,18 +515,20 @@
       {/if}
     </Disclosure>
 
-    <Disclosure id="gz-building" icon="building" title={t('Buildings')} summary={[inputs.laubengang ? t('Laubengang') : t('Automatic'), roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
+    <Disclosure id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
       <span class="sub">{t('Access')}</span>
       <PictoPicker
         label={t('Access')}
-        columns={2}
-        value={inputs.laubengang ? 'gallery' : 'auto'}
+        columns={4}
+        value={accessPick}
         options={[
-          { value: 'auto', icon: 'access-core', label: t('Automatic'), hint: t('Stair cores with two to four units each, chosen by depth.') },
-          { value: 'gallery', icon: 'access-gallery', label: t('Laubengang'), hint: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }
+          { value: 'auto', icon: 'access-auto', label: t('Automatic') },
+          { value: 'sp', icon: 'access-core', label: t('Stair access') },
+          { value: 'lg', icon: 'access-gallery', label: t('Laubengang') },
+          { value: 'mg', icon: 'access-corridor', label: t('Mittelgang') }
         ]}
         disabled={locked}
-        onchange={(v) => (inputs.laubengang = v === 'gallery' ? true : undefined)}
+        onchange={(v) => setAccess(v as AccessPick)}
       />
       <span class="sub">{t('Roof')}</span>
       <PictoPicker

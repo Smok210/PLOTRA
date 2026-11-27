@@ -429,6 +429,8 @@ export interface GenerateOnParcelInputs {
   stayBelowHighRise?: boolean;
   /** Laubengang (Galerie an der Kernseite) für gerade Abschnitte mit 9,5–12 m Tiefe; ohne Angabe nur automatisch unter 11 m */
   laubengang?: boolean;
+  /** Mittelflur (Nutzer 27.11.2026): gerade Riegel mit Mittelgang (engine types.ts GenerateOnParcelInputs.mittelgang) */
+  mittelgang?: boolean;
   /** parking planned from the demand; max. basement levels; layout of generated parking */
   plannedParking?: boolean;
   maxUndergroundLevels?: number;

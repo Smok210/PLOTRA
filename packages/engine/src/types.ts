@@ -428,6 +428,11 @@ export interface GenerateOnParcelInputs {
    * false schaltet auch das ab.
    */
   laubengang?: boolean;
+  /**
+   * Mittelflur (Nutzer 27.11.2026): gerade Riegel mit Flur in der Tiefenmitte (Dok. 63, Tiefe 15–18,5 m); die Riegeltiefe rückt dafür in
+   * dieses Band. Ecken, Höfe und andere Formen bleiben Spänner.
+   */
+  mittelgang?: boolean;
 }
 
 export interface V2 {
