@@ -123,6 +123,7 @@ export interface AdminSystem {
     replayPool: { size: number; [k: string]: unknown } | null;
     zensusDb: { state: string; [k: string]: unknown };
     mail: boolean;
+    errors24?: number;
   };
   process: { node: string; uptimeSec: number; rss: number; heapUsed: number; load: number[]; cpus: number; hostMemory: { total: number; free: number } };
   storage: { db: { bytes: number; wal: number }; files: { bytes: number; files: number; partial: boolean }; disk: { total: number; free: number } | null };
@@ -209,6 +210,35 @@ export type RenderParams = {
   offset?: number;
 };
 
+/** Verwaltung · Serverfehler (GET /admin/errors) */
+export interface AdminErrorGroup {
+  message: string;
+  method: string;
+  path: string;
+  n: number;
+  first: string;
+  last: string;
+  users: number;
+}
+export interface AdminErrorRow {
+  id: number;
+  time: string;
+  method: string;
+  path: string;
+  userId: string | null;
+  email: string | null;
+  message: string;
+  stack: string | null;
+  revision: string | null;
+}
+export interface AdminErrors {
+  days: number;
+  total: number;
+  count24: number;
+  groups: AdminErrorGroup[];
+  rows: AdminErrorRow[];
+}
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
@@ -231,6 +261,8 @@ export const adminApi = {
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
   revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
   renders: (p: RenderParams) => http.get<AdminRenders>('/admin/renders', { query: p }),
+  errors: (days: number) => http.get<AdminErrors>('/admin/errors', { query: { days } }),
+  clearErrors: () => http.del<{ deleted: number }>('/admin/errors'),
   system: () => http.get<AdminSystem>('/admin/system'),
   backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),

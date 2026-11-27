@@ -568,6 +568,19 @@ CREATE TABLE IF NOT EXISTS admin_notes (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Verwaltung · Serverfehler: unerwartete Fehler (Antwort 500) mit Pfad, Nutzer und Stack; lib/serverErrors.ts hält die letzten 2000
+CREATE TABLE IF NOT EXISTS server_errors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,                         -- ohne Abfrage, IDs durch :id ersetzt
+  user_id TEXT,
+  message TEXT NOT NULL,
+  stack TEXT,
+  revision TEXT
+);
+CREATE INDEX IF NOT EXISTS server_errors_created ON server_errors(created_at);
 `;
 
 export const PERMISSIONS = {

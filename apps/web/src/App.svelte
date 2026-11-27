@@ -3,7 +3,7 @@
   import { QueryClientProvider } from '@tanstack/svelte-query';
   import { onMount, untrack, type Component } from 'svelte';
   import { queryClient } from './lib/query';
-  import { pathname, navigate, matchPath } from './lib/router';
+  import { pathname, navigate, matchPath, safeRedirect } from './lib/router';
   import { routes, type RouteDef } from './routes';
   import { authStatus, bootstrap } from './lib/stores/session';
   import Toasts from './components/ui/Toasts.svelte';
@@ -57,7 +57,8 @@
       return;
     }
     if (m.route.access === 'guest' && status === 'authenticated') {
-      navigate('/', { replace: true });
+      // nach dem Anmelden zur ursprünglich gewünschten Seite (?redirect=…), sonst Projekte
+      navigate(safeRedirect(new URLSearchParams(location.search).get('redirect')), { replace: true });
       return;
     }
     if (m.route.title) document.title = `${t(m.route.title)} · PLOTRA`;
