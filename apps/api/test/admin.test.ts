@@ -230,8 +230,15 @@ describe('Verwaltung', () => {
     });
     const { errorHandler } = await import('../src/lib/errors.js');
     outer.use(errorHandler);
+    const gesendet: { to: string; subject: string }[] = [];
+    const vorher = ctx.mailer;
+    ctx.mailer = { send: async (m: { to: string; subject: string }) => void gesendet.push(m) } as typeof ctx.mailer;
     await request(outer).get('/api/kaputt/6b070cc5804bdff4c56296c7?token=geheim').expect(500);
     await request(outer).get('/api/kaputt/6b070cc5804bdff4c56296c8').expect(500);
+    ctx.mailer = vorher;
+    // nur der erste der Gruppe wird gemeldet, an jeden Verwalter
+    expect(gesendet.map((m) => m.to)).toEqual([DEMO_EMAIL]);
+    expect(gesendet[0].subject).toContain('Testfehler');
 
     await request(app).get('/api/admin/errors').set(await login(USER_EMAIL)).expect(403);
     const admin = await login(DEMO_EMAIL);
