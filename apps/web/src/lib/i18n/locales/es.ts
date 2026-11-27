@@ -775,6 +775,8 @@ const dict: Record<string, string> = {
   "Drag the corner to distort the room": "Arrastra la esquina para deformar la habitación",
   "Drag to move the whole room": "Arrastra para mover toda la habitación",
   "Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.": "Arrastra la cruz central para mover toda la escalera con rellano y ascensor; arrastra una barra para mover ese muro.",
+  "Calculate floor plans of all houses": "Calcular planos de todas las casas",
+  "Calculate all again": "Recalcular todo",
   "Whole stairwell": "Toda la escalera",
   "Move stairwell": "Mover la escalera",
   "Moved stairwell": "Escalera movida",
