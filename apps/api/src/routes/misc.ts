@@ -21,6 +21,7 @@ import { pdfPlanInfo } from '../lib/planInfo.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
 import { parse } from '../lib/validate.js';
 import { createContactRequest } from '../lib/contactRequests.js';
+import { AUDIENCE_PLANS } from '../lib/adminSystem.js';
 
 /** Demo-Anfrage (Seite /book-demo) */
 const demoRequest = z.object({
@@ -42,16 +43,22 @@ export function miscRouter(ctx: Ctx): Router {
   r.get('/contract/terms-of-use', (_req, res) => res.json(CONTRACTS['terms-of-use']));
   r.get('/contract/privacy-policy', (_req, res) => res.json(CONTRACTS['privacy-policy']));
 
-  r.get('/notification', auth, (_req, res) => {
+  r.get('/notification', auth, (req, res) => {
     const now = nowIso();
+    const plan = authOf(req).user.plan_type;
     const rows = ctx.db
       .prepare(
         `SELECT * FROM notifications WHERE (active_from IS NULL OR active_from <= ?) AND (active_until IS NULL OR active_until > ?)
          ORDER BY created_at DESC`,
       )
-      .all(now, now) as { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null }[];
+      .all(now, now) as { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null; audience: string | null }[];
+    // Zielgruppe nach Tarif (Verwaltung · Mitteilungen)
+    const fuerMich = rows.filter((n) => {
+      const plaene = AUDIENCE_PLANS[(n.audience ?? 'all') as keyof typeof AUDIENCE_PLANS];
+      return !plaene || plaene.includes(plan);
+    });
     res.json(
-      rows.map((n) => ({ _id: n.id, level: n.level, message: n.message, action: fromJson(n.action, null), activeFrom: n.active_from, activeUntil: n.active_until })),
+      fuerMich.map((n) => ({ _id: n.id, level: n.level, message: n.message, action: fromJson(n.action, null), activeFrom: n.active_from, activeUntil: n.active_until })),
     );
   });
 

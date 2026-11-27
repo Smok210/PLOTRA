@@ -139,14 +139,18 @@ export interface AdminNotification {
   id: string;
   level: 'INFO' | 'WARNING' | 'ERROR';
   message: string;
+  audience: NotificationAudience;
   activeFrom: string | null;
   activeUntil: string | null;
   created: string;
   state: 'active' | 'scheduled' | 'ended';
 }
+/** Zielgruppe nach Tarif: alle, Gratis, Studio-Test, zahlende (Pro, Studio, Enterprise) */
+export type NotificationAudience = 'all' | 'free' | 'trial' | 'paid';
 export interface NotificationInput {
   level: 'INFO' | 'WARNING' | 'ERROR';
   message: string;
+  audience?: NotificationAudience;
   activeFrom?: string | null;
   activeUntil?: string | null;
 }

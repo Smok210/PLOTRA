@@ -3,7 +3,7 @@
   // Beginn und Ende; Änderungen erscheinen sofort in allen offenen Sitzungen (Echtzeit-Ereignis onNotificationsChanged).
   import Button from '../../components/ui/Button.svelte';
   import Select from '../../components/ui/Select.svelte';
-  import { adminApi, type AdminNotification, type NotificationInput } from '../../lib/api/admin';
+  import { adminApi, type AdminNotification, type NotificationAudience, type NotificationInput } from '../../lib/api/admin';
   import { notify } from '../../lib/stores/ui';
   import { LEVEL_LABEL, fmtDateTime } from './adminTypes';
 
@@ -12,8 +12,9 @@
     adminApi.notifications().then((r) => (list = r.notifications), (e) => notify.error(e instanceof Error ? e.message : String(e)));
   });
 
-  type Draft = { level: NotificationInput['level']; message: string; from: string; until: string };
-  const leer = (): Draft => ({ level: 'INFO', message: '', from: '', until: '' });
+  type Draft = { level: NotificationInput['level']; message: string; from: string; until: string; audience: NotificationAudience };
+  const leer = (): Draft => ({ level: 'INFO', message: '', from: '', until: '', audience: 'all' });
+  const ZIELGRUPPE: Record<NotificationAudience, string> = { all: 'Alle Nutzer', free: 'Nur Gratis', trial: 'Nur Studio-Test', paid: 'Nur zahlende Kunden' };
   let draft = $state<Draft>(leer());
   let editId = $state<string | null>(null);
   let busy = $state(false);
@@ -30,7 +31,7 @@
 
   function bearbeiten(n: AdminNotification) {
     editId = n.id;
-    draft = { level: n.level, message: n.message, from: lokal(n.activeFrom), until: lokal(n.activeUntil) };
+    draft = { level: n.level, message: n.message, from: lokal(n.activeFrom), until: lokal(n.activeUntil), audience: n.audience ?? 'all' };
     fehler = '';
   }
   function abbrechen() {
@@ -43,7 +44,7 @@
     if (draft.from && draft.until && iso(draft.until)! <= iso(draft.from)!) return (fehler = 'Das Ende muss nach dem Beginn liegen');
     busy = true;
     fehler = '';
-    const body: NotificationInput = { level: draft.level, message: draft.message.trim(), activeFrom: iso(draft.from), activeUntil: iso(draft.until) };
+    const body: NotificationInput = { level: draft.level, message: draft.message.trim(), activeFrom: iso(draft.from), activeUntil: iso(draft.until), audience: draft.audience };
     try {
       list = (editId ? await adminApi.updateNotification(editId, body) : await adminApi.createNotification(body)).notifications;
       notify.success(editId ? 'Mitteilung geändert' : 'Mitteilung veröffentlicht');
@@ -79,6 +80,9 @@
     <label class="lvl"><span>Art</span>
       <Select ariaLabel="Art" value={draft.level} options={[{ value: 'INFO', label: 'Hinweis' }, { value: 'WARNING', label: 'Warnung' }, { value: 'ERROR', label: 'Störung' }]} onchange={(v) => (draft.level = v as Draft['level'])} />
     </label>
+    <label class="lvl"><span>Für</span>
+      <Select ariaLabel="Zielgruppe" value={draft.audience} options={(Object.keys(ZIELGRUPPE) as NotificationAudience[]).map((k) => ({ value: k, label: ZIELGRUPPE[k] }))} onchange={(v) => (draft.audience = v as NotificationAudience)} />
+    </label>
     <label><span>Beginn (leer = sofort)</span><input class="in" type="datetime-local" bind:value={draft.from} /></label>
     <label><span>Ende (leer = bis gelöscht)</span><input class="in" type="datetime-local" bind:value={draft.until} /></label>
   </div>
@@ -104,6 +108,7 @@
           <div class="top">
             <span class="tag {n.level.toLowerCase()}">{LEVEL_LABEL[n.level] ?? n.level}</span>
             <span class="tag st-{n.state}">{STATE[n.state]}</span>
+            {#if n.audience && n.audience !== 'all'}<span class="tag">{ZIELGRUPPE[n.audience]}</span>{/if}
             <span class="muted">
               {n.activeFrom ? `ab ${fmtDateTime(n.activeFrom)}` : `seit ${fmtDateTime(n.created)}`}{n.activeUntil ? ` bis ${fmtDateTime(n.activeUntil)}` : ''}
             </span>

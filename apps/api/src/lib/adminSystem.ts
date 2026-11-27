@@ -165,13 +165,18 @@ export async function backupNow(ctx: Ctx, admin: UserRow) {
 /* ---------------- Mitteilungen ---------------- */
 
 export const LEVELS = ['INFO', 'WARNING', 'ERROR'] as const;
+/** Zielgruppe einer Mitteilung nach Tarif */
+export const AUDIENCES = ['all', 'free', 'trial', 'paid'] as const;
+export const AUDIENCE_PLANS: Record<(typeof AUDIENCES)[number], string[] | null> = { all: null, free: ['FREE'], trial: ['TRIAL'], paid: ['PRO', 'STUDIO', 'ENTERPRISE'] };
+
 export interface NotificationInput {
   level: (typeof LEVELS)[number];
   message: string;
+  audience?: (typeof AUDIENCES)[number];
   activeFrom?: string | null;
   activeUntil?: string | null;
 }
-type NotificationRow = { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null; created_at: string };
+type NotificationRow = { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null; created_at: string; audience: string };
 
 export function listNotifications(ctx: Ctx) {
   const now = nowIso();
@@ -179,6 +184,7 @@ export function listNotifications(ctx: Ctx) {
     id: n.id,
     level: n.level,
     message: n.message,
+    audience: n.audience ?? 'all',
     activeFrom: n.active_from,
     activeUntil: n.active_until,
     created: n.created_at,
@@ -204,9 +210,9 @@ export function createNotification(ctx: Ctx, admin: UserRow, n: NotificationInpu
   const until = iso(n.activeUntil);
   if (from && until && until <= from) throw new HttpError(400, 'The end must be after the start.');
   ctx.db
-    .prepare('INSERT INTO notifications (id, level, message, action, active_from, active_until, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?)')
-    .run(id, n.level, n.message.trim(), from, until, nowIso());
-  audit(ctx, admin.id, 'notification.create', 'notification', id, { level: n.level, message: n.message.trim().slice(0, 200), activeFrom: from, activeUntil: until });
+    .prepare('INSERT INTO notifications (id, level, message, action, active_from, active_until, created_at, audience) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)')
+    .run(id, n.level, n.message.trim(), from, until, nowIso(), n.audience ?? 'all');
+  audit(ctx, admin.id, 'notification.create', 'notification', id, { level: n.level, message: n.message.trim().slice(0, 200), activeFrom: from, activeUntil: until, audience: n.audience ?? 'all' });
   return changed(ctx);
 }
 
@@ -217,9 +223,10 @@ export function updateNotification(ctx: Ctx, admin: UserRow, id: string, n: Part
   const message = n.message !== undefined ? n.message.trim() : cur.message;
   const from = n.activeFrom !== undefined ? iso(n.activeFrom) : cur.active_from;
   const until = n.activeUntil !== undefined ? iso(n.activeUntil) : cur.active_until;
+  const audience = n.audience ?? cur.audience ?? 'all';
   if (from && until && until <= from) throw new HttpError(400, 'The end must be after the start.');
-  ctx.db.prepare('UPDATE notifications SET level = ?, message = ?, active_from = ?, active_until = ? WHERE id = ?').run(level, message, from, until, id);
-  audit(ctx, admin.id, 'notification.update', 'notification', id, { level, message: message.slice(0, 200), activeFrom: from, activeUntil: until });
+  ctx.db.prepare('UPDATE notifications SET level = ?, message = ?, active_from = ?, active_until = ?, audience = ? WHERE id = ?').run(level, message, from, until, audience, id);
+  audit(ctx, admin.id, 'notification.update', 'notification', id, { level, message: message.slice(0, 200), activeFrom: from, activeUntil: until, audience });
   return changed(ctx);
 }
 
