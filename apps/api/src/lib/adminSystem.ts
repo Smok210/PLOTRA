@@ -61,7 +61,7 @@ const fileSize = (p: string) => {
 };
 
 /** ausgerollter Stand: Datei REVISION (Deploy legt sie neben den Quellen ab und bindet sie ein) oder APP_REVISION */
-function revision(): string | null {
+export function revision(): string | null {
   if (process.env.APP_REVISION) return process.env.APP_REVISION;
   for (const p of ['/app/REVISION', path.resolve('REVISION'), path.resolve('../../REVISION')]) {
     try {

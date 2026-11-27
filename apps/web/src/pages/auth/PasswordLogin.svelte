@@ -3,7 +3,7 @@
   import AuthLayout from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
-  import { navigate, query } from '../../lib/router';
+  import { navigate, query, safeRedirect } from '../../lib/router';
   import { loginWithPassword } from '../../lib/stores/session';
   import { ApiError, Status } from '../../lib/api/http';
   import { t, tServer } from '../../lib/i18n/index.svelte';
@@ -25,9 +25,11 @@
     }
     loading = true;
     error = null;
+    // Ziel vorher lesen: nach der Anmeldung leitet der Routenschutz (App.svelte) schon weiter und die Adresse hat kein ?redirect mehr
+    const ziel = safeRedirect($query.get('redirect'));
     try {
       const ok = await loginWithPassword(email, password);
-      if (ok) navigate($query.get('redirect') || '/', { replace: true });
+      if (ok && location.pathname === '/password') navigate(ziel, { replace: true });
     } catch (err) {
       const e2 = err as ApiError;
       if (e2.status === Status.EmailNotConfirmed) navigate(`/confirm-email?email=${encodeURIComponent(email)}`);
