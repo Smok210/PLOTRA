@@ -4488,5 +4488,12 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Inpassen op bestaande bouw … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "De plattegrond wordt bij het uploaden automatisch op de bestaande bouw ingepast. Ligt hij ernaast: klik een lijnstuk in de plattegrond en hetzelfde lijnstuk aan een bestaand gebouw aan.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Plattegrond ingepast op bestaande bouw (schaal 1:{m}, gemiddelde afwijking {d} m).",
+  "Please describe briefly what you would like to see.": "Beschrijf kort wat u graag wilt zien.",
+  "Thank you! We will get back to you at {email} within one working day.": "Bedankt! We nemen binnen één werkdag contact met u op via {email}.",
+  "Phone (optional)": "Telefoon (optioneel)",
+  "What would you like to see? Briefly describe your projects.": "Wat wilt u graag zien? Beschrijf kort uw projecten.",
+  "Preferred dates (optional)": "Voorkeursdata (optioneel)",
+  "e.g. Tuesday or Thursday afternoon": "bijv. dinsdag- of donderdagmiddag",
+  "Send request": "Aanvraag versturen",
 };
 export default dict;

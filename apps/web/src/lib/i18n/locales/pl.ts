@@ -4488,5 +4488,12 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Dopasowywanie do zabudowy … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "Plan jest automatycznie dopasowywany do zabudowy przy przesyłaniu. Jeśli jest przesunięty: kliknij odcinek na planie i ten sam odcinek na istniejącym budynku.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Plan dopasowany do zabudowy (skala 1:{m}, średnie odchylenie {d} m).",
+  "Please describe briefly what you would like to see.": "Prosimy krótko opisać, co chcieliby Państwo zobaczyć.",
+  "Thank you! We will get back to you at {email} within one working day.": "Dziękujemy! Odpowiemy na adres {email} w ciągu jednego dnia roboczego.",
+  "Phone (optional)": "Telefon (opcjonalnie)",
+  "What would you like to see? Briefly describe your projects.": "Co chcieliby Państwo zobaczyć? Prosimy krótko opisać swoje projekty.",
+  "Preferred dates (optional)": "Preferowane terminy (opcjonalnie)",
+  "e.g. Tuesday or Thursday afternoon": "np. wtorek lub czwartek po południu",
+  "Send request": "Wyślij zapytanie",
 };
 export default dict;

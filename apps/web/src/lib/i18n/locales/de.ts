@@ -4488,5 +4488,12 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Wird am Bestand eingepasst … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "Der Plan wird beim Hochladen automatisch am Bestand eingepasst. Liegt er daneben: eine Strecke im Plan und dieselbe Strecke an einem Bestandsgebäude anklicken.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Plan am Bestand eingepasst (Maßstab 1:{m}, mittlere Abweichung {d} m).",
+  "Please describe briefly what you would like to see.": "Bitte beschreiben Sie kurz, was Sie sehen möchten.",
+  "Thank you! We will get back to you at {email} within one working day.": "Vielen Dank! Wir melden uns innerhalb eines Werktags unter {email}.",
+  "Phone (optional)": "Telefon (optional)",
+  "What would you like to see? Briefly describe your projects.": "Was möchten Sie sehen? Beschreiben Sie kurz Ihre Projekte.",
+  "Preferred dates (optional)": "Wunschtermine (optional)",
+  "e.g. Tuesday or Thursday afternoon": "z. B. Dienstag oder Donnerstag nachmittags",
+  "Send request": "Anfrage senden",
 };
 export default dict;

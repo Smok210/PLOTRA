@@ -4488,5 +4488,12 @@ const dict: Record<string, string> = {
   "Fitting to the existing buildings … {p} %": "Passar in mot befintligt … {p} %",
   "The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.": "Planen passas automatiskt in mot befintlig bebyggelse vid uppladdning. Om den hamnar fel: klicka på en sträcka i planen och samma sträcka på en befintlig byggnad.",
   "Plan fitted to the existing buildings (scale 1:{m}, mean deviation {d} m).": "Planen inpassad mot befintligt (skala 1:{m}, medelavvikelse {d} m).",
+  "Please describe briefly what you would like to see.": "Beskriv kort vad du vill se.",
+  "Thank you! We will get back to you at {email} within one working day.": "Tack! Vi återkommer till dig på {email} inom en arbetsdag.",
+  "Phone (optional)": "Telefon (valfritt)",
+  "What would you like to see? Briefly describe your projects.": "Vad vill du se? Beskriv kort dina projekt.",
+  "Preferred dates (optional)": "Önskade tider (valfritt)",
+  "e.g. Tuesday or Thursday afternoon": "t.ex. tisdag eller torsdag eftermiddag",
+  "Send request": "Skicka förfrågan",
 };
 export default dict;
