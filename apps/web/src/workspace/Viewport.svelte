@@ -19,6 +19,7 @@
   import { streetViewpoint } from '../lib/workspace/streetView';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
+  import { loadOrthoTexture } from '../lib/scene/orthoTexture';
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { demSampler } from '../lib/scene/relief';
   import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
@@ -270,10 +271,20 @@
     // base map: vector-rendered terrain texture; satellite / street map as raster tiles
     const ppm = basemapPixelsPerMeter(w, h);
     // Modellarten (Stufe 2): Kartenbild mit Straßenmaske für die vertieften Straßen; Höhenschichten im Holz- und Weißmodell
-    const plate = model !== 'map' && style !== 'satellite' && style !== 'streets';
+    // amtliches Luftbild (DOP) wie Satellit behandeln; ohne Dienst oder bei Fehlern bleibt das Mapbox-Satellitenbild
+    const aerial = style === 'satellite' || style === 'ortho';
+    const plate = model !== 'map' && !aerial && style !== 'streets';
     let mask: HTMLCanvasElement | null = null;
+    // gelesen (nicht untrack): kommt das Verzeichnis nach dem ersten Bild, wird der Boden mit dem Luftbild neu aufgebaut
+    const orthoOk = style === 'ortho' && !ws.shareToken && ws.orthoServices.length > 0;
+    if (style !== 'ortho' || !orthoOk) untrack(() => (ws.orthoShown = null));
     const tex =
-      style === 'satellite'
+      orthoOk
+        ? loadOrthoTexture(ws.projectId, 'site').then((o) => {
+            if (seq === groundSeq) ws.orthoShown = o?.service ?? null;
+            return o?.canvas ?? composeGroundTexture(b, 'mapbox/satellite-v9', 7168);
+          })
+        : aerial
         ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
         : style === 'streets'
           ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
@@ -321,7 +332,7 @@
       view.setIsoGround(null);
       // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
       if (dark && plate && ground) view.setIsoGround(ground);
-      else if (dark && style !== 'satellite' && style !== 'streets')
+      else if (dark && !aerial && style !== 'streets')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
         });
@@ -339,7 +350,9 @@
     const sh = h * (1 + 2 * EXP);
     const sppm = basemapPixelsPerMeter(sw, sh);
     const stex =
-      style === 'satellite'
+      orthoOk
+        ? loadOrthoTexture(ws.projectId, 'surround').then((o) => o?.canvas ?? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096))
+        : aerial
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
@@ -351,6 +364,16 @@
       if (view && boundsKey === key && seq === groundSeq && c) view.setSurround(sw, sh, c, center);
     });
     if (first) {
+      // amtliche Luftbilder für das Projektgebiet (nur Verzeichnis, kein Bildabruf); Freigaben nutzen das Mapbox-Satellitenbild
+      untrack(() => {
+        if (!ws.shareToken && ws.projectId)
+          void projectApi
+            .orthoServices(ws.projectId)
+            .then((r) => {
+              if (boundsKey === key) ws.orthoServices = Array.isArray(r?.services) ? (r.services as typeof ws.orthoServices) : [];
+            })
+            .catch(() => undefined);
+      });
       untrack(() => projectLoad.start('context'));
       // „Umgebung“ ist erst fertig, wenn die Gebäude in der Szene stehen (Nutzer 22.11.2026: nach dem Ladebild müssen
       // Karte, Bäume und Gebäude sofort sichtbar sein) – das meldet der Darstellungs-Effekt; ohne Gebäude hier

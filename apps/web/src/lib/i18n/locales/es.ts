@@ -4527,5 +4527,13 @@ const dict: Record<string, string> = {
   "Context": "Entorno",
   "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Archivo .3dm nativo, cada edificio en su propia capa, con los colores de la vista, en metros y georreferenciado.",
   "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Fuente: Overture Maps ({provider}), añadido donde el mapa tenía un hueco · ODbL / CDLA",
+  "Official aerial photo (DOP)": "Ortofoto oficial (DOP)",
+  "Not available here – showing satellite imagery": "No disponible aquí – se muestra la imagen de satélite",
+  "No official aerial photo available for this area": "No hay ortofoto oficial disponible para esta zona",
+  "{n} trees detected from the aerial photo": "{n} árboles detectados en la ortofoto",
+  "Tree detection sensitivity": "Sensibilidad de la detección de árboles",
+  "Detecting trees…": "Detectando árboles…",
+  "Detect trees from imagery": "Detectar árboles en la ortofoto",
+  "Detected from aerial photo": "Detectado en la ortofoto",
 };
 export default dict;

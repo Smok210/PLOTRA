@@ -100,6 +100,16 @@ function persistable(objects: PlotraObject[]): PlotraObject[] {
   });
 }
 
+/** Grundkarte: Standard (Vektor), Satellit (Mapbox), Straßenkarte, amtliches Luftbild (DOP über die API) */
+export type Basemap = 'standard' | 'satellite' | 'streets' | 'ortho';
+export interface OrthoServiceInfo {
+  id: string;
+  label: string;
+  attribution: string;
+  license: string;
+  resolutionM: number;
+}
+
 export class WorkspaceStore {
   projectId: string;
   evaluationId = $state('');
@@ -243,7 +253,11 @@ export class WorkspaceStore {
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
   /** map display: base map style and terrain analysis overlay */
-  basemap = $state<'standard' | 'satellite' | 'streets'>(storage.get('basemapStyle', 'standard'));
+  basemap = $state<Basemap>(storage.get('basemapStyle', 'standard'));
+  /** amtliche Luftbilder (DOP) für das Projektgebiet, beste zuerst (GET /project/:id/ortho); leer = Auswahl „Amtliches Luftbild“ fehlt */
+  orthoServices = $state.raw<OrthoServiceInfo[]>([]);
+  /** Dienst des gerade gezeigten Luftbilds (Quellenvermerk), null solange keins geladen ist */
+  orthoShown = $state.raw<OrthoServiceInfo | null>(null);
   terrainMode = $state<TerrainMode>(storage.get('terrainMode', 'none'));
   /** camera field of view (°) and the on-screen navigation keys */
   cameraFov = $state<number>(storage.get('cameraFov', 35));
@@ -1413,7 +1427,7 @@ export class WorkspaceStore {
       });
   }
 
-  setBasemap(v: 'standard' | 'satellite' | 'streets') {
+  setBasemap(v: Basemap) {
     this.basemap = v;
     storage.set('basemapStyle', v);
   }

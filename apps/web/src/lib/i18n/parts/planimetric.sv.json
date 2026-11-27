@@ -14,5 +14,13 @@
  "Building volume": "Byggnadsvolym",
  "Context": "Omgivning",
  "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Inbyggd .3dm, varje byggnad på ett eget lager, i vyns färger, i meter och georefererad.",
- "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Källa: Overture Maps ({provider}), tillagd där kartan hade en lucka · ODbL / CDLA"
+ "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Källa: Overture Maps ({provider}), tillagd där kartan hade en lucka · ODbL / CDLA",
+ "Official aerial photo (DOP)": "Officiellt ortofoto (DOP)",
+ "Not available here – showing satellite imagery": "Inte tillgängligt här – satellitbild visas",
+ "No official aerial photo available for this area": "Inget officiellt ortofoto finns för det här området",
+ "{n} trees detected from the aerial photo": "{n} träd upptäckta i ortofotot",
+ "Tree detection sensitivity": "Känslighet för trädigenkänning",
+ "Detecting trees…": "Träd identifieras …",
+ "Detect trees from imagery": "Identifiera träd i ortofotot",
+ "Detected from aerial photo": "Identifierat i ortofoto"
 }

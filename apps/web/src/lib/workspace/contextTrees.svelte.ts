@@ -14,7 +14,7 @@ export interface RawContextTree {
   hidden?: boolean;
   crownDiameter?: number;
   species?: string;
-  source?: 'register' | 'osm' | 'fill' | 'topoexport' | 'lidar' | 'canopy';
+  source?: 'register' | 'osm' | 'fill' | 'topoexport' | 'lidar' | 'canopy' | 'ortho';
 }
 
 export const TREE_SOURCE_LABEL: Record<string, string> = {
@@ -22,7 +22,8 @@ export const TREE_SOURCE_LABEL: Record<string, string> = {
   osm: 'OpenStreetMap',
   fill: 'Generated (wooded area)',
   lidar: 'Detected from laser scan',
-  canopy: 'Detected from canopy height map'
+  canopy: 'Detected from canopy height map',
+  ortho: 'Detected from aerial photo'
 };
 
 export class ContextTreesStore {
