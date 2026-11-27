@@ -774,6 +774,7 @@ const dict: Record<string, string> = {
   "Drag to move the wall in parallel; neighbouring walls move along where there is not enough space": "Trascina per spostare la parete in parallelo; dove manca spazio, le pareti vicine si spostano",
   "Drag the corner to distort the room": "Trascina l’angolo per deformare il locale",
   "Drag to move the whole room": "Trascina per spostare l’intero locale",
+  "Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.": "Trascina la croce centrale per spostare tutto il vano scala con pianerottolo e ascensore; una barra sposta quella parete.",
   "Whole stairwell": "Tutto il vano scala",
   "Move stairwell": "Sposta il vano scala",
   "Moved stairwell": "Vano scala spostato",

@@ -774,6 +774,7 @@ const dict: Record<string, string> = {
   "Drag to move the wall in parallel; neighbouring walls move along where there is not enough space": "Dra för att flytta väggen parallellt; där utrymmet inte räcker flyttas grannväggarna med",
   "Drag the corner to distort the room": "Dra hörnet för att förvränga rummet",
   "Drag to move the whole room": "Dra för att flytta hela rummet",
+  "Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.": "Dra krysset i mitten för att flytta hela trapphuset med vilplan och hiss; en väggstav flyttar den väggen.",
   "Whole stairwell": "Hela trapphuset",
   "Move stairwell": "Flytta trapphuset",
   "Moved stairwell": "Trapphuset flyttat",

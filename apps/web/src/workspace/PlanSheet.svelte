@@ -64,7 +64,7 @@
   import PlanDrawLayer from './PlanDrawLayer.svelte';
   import PlanRoomHandles from './PlanRoomHandles.svelte';
   import { roomMoveOps, wallPushPlan } from '@plotra/planedit/planRoomPush';
-  import { faceAt as faceAtRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
+  import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
   import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
@@ -231,6 +231,9 @@
     }
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
+    // Treppenhaus: nur die Griffe (Raum verschieben = Kern verschieben), kein Name, keine Raumaktionen
+    const mr = part?.rooms.find((r) => r.id === s.id);
+    if (part && mr && !mr.unitId) return { kind: 'room' as const, common: true, blockIndex, part, units: it.variant.units, id: s.id, room: { label: t('Stairwell'), type: mr.type, areaM2: mr.areaM2, polygon: [] as PtM[] }, windowSpot: null, removal: null, into: null, intoOptions: [] as { into: string; label: string; ops: PlanOp[] }[], moves: { source: s.id, candidates: [], reason: 'nounit' } as unknown as RoomMoveCandidates };
     const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
     // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
@@ -243,7 +246,7 @@
     // Raum tauschen bzw. versetzen (planRoomDrag.ts): Ziele in derselben Wohnung
     const base = baseOf(blockIndex);
     const moves = part && hit && base ? roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, it.variant.units, s.id) : null;
-    return part && hit && moves ? { kind: 'room' as const, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, intoOptions, moves } : null;
+    return part && hit && moves ? { kind: 'room' as const, common: false, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, intoOptions, moves } : null;
   });
   /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
   const dims = $derived.by(() => {
@@ -607,6 +610,17 @@
     roomNoteTimer = setTimeout(() => (roomNote = null), 5000);
   }
   /** Raum einer Wohnung unter dem Zeiger */
+  /** Raum ohne Wohnung (Treppenhaus, Podest) an einem Modellpunkt: Fläche des Wandgraphen, in der sein Schildpunkt liegt */
+  function commonRoomAt(part: FpModel, q: FpModelPt): string | null {
+    const common = part.rooms.filter((r) => !r.unitId);
+    if (!common.length) return null;
+    const faces = graphAndFacesRoom(part.walls as never).faces;
+    for (const r of common) {
+      const f = faceAtRoom(faces, r.at as never);
+      if (f && faceContainsRoom(f, q as never)) return r.id;
+    }
+    return null;
+  }
   function roomUnder(clientX: number, clientY: number): { blockIndex: number; roomId: string } | null {
     for (const it of shown) {
       for (const part of partsOf(it.blockIndex) ?? []) {
@@ -1837,6 +1851,17 @@
         }
       }
     }
+    // Treppenhaus (Raum ohne Wohnung, ohne Polygon der Variante): über die Fläche des Wandgraphen (Nutzer 27.11.2026)
+    for (const it of shown) {
+      for (const part of partsOf(it.blockIndex) ?? []) {
+        const id = commonRoomAt(part, toModel(part.frame, b));
+        if (!id) continue;
+        planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
+        planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id };
+        editBlock = it.blockIndex;
+        return;
+      }
+    }
     planEditor.selection = null;
     // gesperrtes Bauteil bzw. gesperrter Abschnitt angeklickt: Grund in der Leiste
     lockNote = lockAt(e);
@@ -2346,6 +2371,9 @@
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
+          {:else if sel?.kind === 'room' && sel.common}
+            <span class="wall-label">{t('Stairwell')}</span>
+            <span class="hint">{t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
