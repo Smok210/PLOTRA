@@ -188,6 +188,37 @@ describe('Verwaltung', () => {
     expect((await request(app).get('/api/admin/backups').set(admin).expect(200)).body.backups).toEqual([]);
   });
 
+  it('Renderings: Zusammenfassung, Filter, nur für Verwalter', async () => {
+    const ev = ctx.db.prepare('SELECT e.id, e.project_id FROM evaluations e LIMIT 1').get() as { id: string; project_id: string } | undefined;
+    expect(ev).toBeTruthy();
+    const ins = ctx.db.prepare(
+      `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, free, output_size, cost_usd, created_at)
+       VALUES (?, ?, ?, ?, 'r/a.png', 'r/a.jpg', ?, ?, ?, ?, ?)`,
+    );
+    const alt = new Date(Date.now() - 40 * 86_400_000).toISOString();
+    ins.run(objectId(), ev!.id, ev!.project_id, userId, JSON.stringify({ provider: 'gemini', model: 'm1', elapsedMs: 9000 }), 0, '2K', 0.134, nowIso());
+    ins.run(objectId(), ev!.id, ev!.project_id, userId, JSON.stringify({ provider: 'qwen' }), 1, '1K', 0.02, nowIso());
+    ins.run(objectId(), ev!.id, ev!.project_id, userId, JSON.stringify({ provider: 'gemini' }), 0, '4K', 0.24, alt);
+
+    await request(app).get('/api/admin/renders').set(await login(USER_EMAIL)).expect(403);
+    const admin = await login(DEMO_EMAIL);
+    const b = (await request(app).get('/api/admin/renders').set(admin).expect(200)).body;
+    expect(b.summary).toMatchObject({ count: 2, costUsd: 0.15, free: 1, users: 1 });
+    expect(b.byProvider.map((g: { key: string }) => g.key).sort()).toEqual(['gemini', 'qwen']);
+    expect(b.byDay).toHaveLength(1);
+    expect(b.rows[0]).toMatchObject({ email: USER_EMAIL, thumbnailUrl: '/api/files/r/a.jpg' });
+    expect(b.rows.find((r: { provider: string }) => r.provider === 'gemini')).toMatchObject({ model: 'm1', elapsedMs: 9000, size: '2K', free: false });
+
+    const lang = (await request(app).get('/api/admin/renders?days=90').set(admin).expect(200)).body;
+    expect(lang.summary.count).toBe(3);
+    const nurQwen = (await request(app).get('/api/admin/renders?days=90&provider=qwen').set(admin).expect(200)).body;
+    expect(nurQwen.rows).toHaveLength(1);
+    const keiner = (await request(app).get('/api/admin/renders?q=niemand%25').set(admin).expect(200)).body;
+    expect(keiner.summary.count).toBe(0);
+    const suche = (await request(app).get('/api/admin/renders?q=kunde@').set(admin).expect(200)).body;
+    expect(suche.summary.count).toBe(2);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

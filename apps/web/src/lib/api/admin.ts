@@ -170,6 +170,45 @@ const detail = (d: RawDetail): { user: AdminUserDetail; projects: AdminUserProje
   return { user: { ...d, projects: list.length } as AdminUserDetail, projects: list };
 };
 
+/** Verwaltung · Renderings (GET /admin/renders) */
+export interface AdminRenderRow {
+  id: string;
+  createdAt: string;
+  userId: string;
+  email: string | null;
+  projectId: string;
+  project: string | null;
+  size: string | null;
+  costUsd: number;
+  free: boolean;
+  provider: string | null;
+  model: string | null;
+  elapsedMs: number | null;
+  thumbnailUrl: string;
+  imageUrl: string;
+}
+export interface AdminRenderGroup {
+  key: string;
+  n: number;
+  cost: number;
+}
+export interface AdminRenders {
+  days: number;
+  summary: { count: number; costUsd: number; free: number; users: number; avgCostUsd: number };
+  byDay: AdminRenderGroup[];
+  bySize: AdminRenderGroup[];
+  byProvider: AdminRenderGroup[];
+  rows: AdminRenderRow[];
+  total: number;
+}
+export type RenderParams = {
+  days: number;
+  q?: string;
+  provider?: string;
+  limit?: number;
+  offset?: number;
+};
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
@@ -191,6 +230,7 @@ export const adminApi = {
   resetMail: async (id: string) => detail(await http.post<RawDetail>(`/admin/users/${id}/reset-mail`)),
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
   revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
+  renders: (p: RenderParams) => http.get<AdminRenders>('/admin/renders', { query: p }),
   system: () => http.get<AdminSystem>('/admin/system'),
   backups: () => http.get<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
   backupNow: () => http.post<{ dir: string; backups: AdminBackup[] }>('/admin/backups'),
