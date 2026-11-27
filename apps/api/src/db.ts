@@ -684,6 +684,10 @@ function migrate(db: DB) {
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   // Gratis-Schutz der KI-Renderings (Dok. 64, 20.11.2026)
   if (!cols('users').has('signup_net')) db.exec('ALTER TABLE users ADD COLUMN signup_net TEXT');
+  // Sitzungen: vorheriger Refresh-Token für das Kulanzfenster nach dem Austausch (routes/auth.ts, /auth/refresh)
+  const sc = cols('sessions');
+  if (!sc.has('prev_refresh_hash')) db.exec('ALTER TABLE sessions ADD COLUMN prev_refresh_hash TEXT');
+  if (!sc.has('rotated_at')) db.exec('ALTER TABLE sessions ADD COLUMN rotated_at INTEGER');
   const rc = cols('renders');
   if (!rc.has('free')) db.exec('ALTER TABLE renders ADD COLUMN free INTEGER NOT NULL DEFAULT 0');
   if (!rc.has('output_size')) db.exec('ALTER TABLE renders ADD COLUMN output_size TEXT');
