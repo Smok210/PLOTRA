@@ -41,14 +41,16 @@
       items: [
         ['project-defaults', 'Project Defaults', 'sliders'],
         ['shared-links', 'Shared links', 'link'],
-        ...(learningAdmin ? [['learning-admin', 'Learning (admin)', 'sparkles']] : [])
+        ...(learningAdmin ? [['admin', 'Administration', 'shield']] : [])
       ]
     }
   ]);
   const section = $derived(params.section);
   const valid = ['account', 'billing', 'plans', 'security', 'privacy', 'project-defaults', 'shared-links', 'api-keys', 'learning-admin'];
   $effect(() => {
-    if (!valid.includes(section) || (section === 'api-keys' && !apiKeysAllowed)) navigate('/settings/account', { replace: true });
+    // Lernen (Verwaltung) ist in die Verwaltung umgezogen
+    if (section === 'learning-admin') navigate('/admin/learning', { replace: true });
+    else if (!valid.includes(section) || (section === 'api-keys' && !apiKeysAllowed)) navigate('/settings/account', { replace: true });
   });
 </script>
 
@@ -73,7 +75,7 @@
       {#each NAV as group (group.cat)}
         <div class="nav-category">{t(group.cat)}</div>
         {#each group.items as [key, label, icon] (key)}
-          <a class="navItem" class:active={section === key} aria-current={section === key ? 'page' : undefined} href="/settings/{key}" onclick={() => (menuOpen = false)}>
+          <a class="navItem" class:active={section === key} aria-current={section === key ? 'page' : undefined} href={key === 'admin' ? '/admin/overview' : `/settings/${key}`} onclick={() => (menuOpen = false)}>
             <Icon name={icon} size={16} class="nav-icon" />
             {t(label)}
           </a>

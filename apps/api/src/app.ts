@@ -27,6 +27,7 @@ import { evaluationRouter } from './routes/evaluation.js';
 import { miscRouter, wmsProxy } from './routes/misc.js';
 import { planEditRouter } from './routes/planEdits.js';
 import { learningRouter } from './routes/learning.js';
+import { adminRouter } from './routes/admin.js';
 import { projectRouter } from './routes/project.js';
 import { renderRouter } from './routes/render.js';
 import { facadeStylesRouter } from './routes/facadeStyles.js';
@@ -166,6 +167,7 @@ export function createApp(ctx: Ctx) {
   api.use(suitabilityRouter(ctx));
   api.use(bplanRouter(ctx));
   api.use(planEditRouter(ctx));
+  api.use(adminRouter(ctx));
   api.use(learningRouter(ctx));
   api.use(computeRouter(ctx));
   api.use(shareRouter(ctx));

@@ -39,6 +39,9 @@ export const routes: RouteDef[] = [
   { path: '/shared/project', access: 'public', load: () => import('./pages/SharedProject.svelte'), title: 'Shared project' },
   { path: '/settings', access: 'auth', load: () => import('./pages/settings/Settings.svelte'), redirect: () => '/settings/account' },
   { path: '/settings/:section', access: 'auth', load: () => import('./pages/settings/Settings.svelte'), title: 'Settings' },
+  // Verwaltung (nur ADMIN_EMAILS; die Seite prüft selbst und leitet sonst um)
+  { path: '/admin', access: 'auth', load: () => import('./pages/admin/Admin.svelte'), redirect: () => '/admin/overview' },
+  { path: '/admin/:section', access: 'auth', load: () => import('./pages/admin/Admin.svelte') },
   { path: '/terms-and-conditions', access: 'public', load: () => import('./pages/Legal.svelte'), title: 'Terms & Conditions' },
   { path: '/privacy-policy', access: 'public', load: () => import('./pages/Legal.svelte'), title: 'Privacy Policy' },
   { path: '/cookies', access: 'public', load: () => import('./pages/Legal.svelte'), title: 'Cookies' },
