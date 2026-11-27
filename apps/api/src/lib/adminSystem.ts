@@ -18,7 +18,7 @@ import { HttpError } from './errors.js';
 import { nowIso, objectId } from './ids.js';
 import { audit } from './admin.js';
 import type { UserRow } from './auth.js';
-import { mailConfigured } from './mail.js';
+import { mailConfigured, sendMailNow } from './mail.js';
 
 const BACKUP_KEEP = Number(process.env.BACKUP_KEEP ?? 14);
 export const backupDir = (ctx: Ctx) => process.env.BACKUP_DIR ?? path.join(path.dirname(ctx.cfg.dbPath === ':memory:' ? ctx.cfg.filesDir : ctx.cfg.dbPath), 'backups');
@@ -229,4 +229,20 @@ export function deleteNotification(ctx: Ctx, admin: UserRow, id: string) {
   ctx.db.prepare('DELETE FROM notifications WHERE id = ?').run(id);
   audit(ctx, admin.id, 'notification.delete', 'notification', id, { message: cur.message.slice(0, 200) });
   return changed(ctx);
+}
+
+/** Testmail an den angemeldeten Verwalter: prüft SMTP-Zugang, Absender und Zustellung */
+export async function sendTestMail(ctx: Ctx, admin: UserRow) {
+  const r = await sendMailNow(ctx, {
+    to: admin.email,
+    subject: 'PLOTRA: Testmail aus der Verwaltung',
+    paragraphs: [
+      'Diese Mail kam über den eingerichteten Mailversand der App an.',
+      `Absender: ${ctx.cfg.smtp.from} · Antworten an: ${ctx.cfg.smtp.replyTo} · Server: ${ctx.cfg.smtp.host ?? '–'}:${ctx.cfg.smtp.port}`,
+      `Stand: ${revision() ?? '–'} · ${nowIso()}`,
+    ],
+    internal: true,
+  });
+  audit(ctx, admin.id, 'system.mail-test', 'system', null, { ok: r.ok, configured: r.configured });
+  return { ...r, to: admin.email, from: ctx.cfg.smtp.from, host: ctx.cfg.smtp.host };
 }

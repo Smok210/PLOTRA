@@ -403,6 +403,31 @@ export function setNote(ctx: Ctx, admin: UserRow, id: string, note: string) {
 }
 
 /** CSV (Semikolon, UTF-8 mit BOM für Excel) mit denselben Filtern wie die Liste, höchstens 10 000 Zeilen */
+/**
+ * Eine Zelle für CSV mit Semikolon (Excel, deutsch). Texte, die mit = + - @ oder Tab beginnen, bekommen ein ' davor, damit
+ * Tabellenprogramme sie nicht als Formel ausführen (Nutzer können Name und Firma frei wählen).
+ */
+export function csvCell(v: unknown): string {
+  let t = v === null || v === undefined ? '' : String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+  return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+
+export function auditCsv(ctx: Ctx, filter: { action?: string; target?: string } = {}): string {
+  const rows: ReturnType<typeof listAudit> = [];
+  for (let offset = 0; offset < 20_000; offset += 500) {
+    const page = listAudit(ctx, 500, offset, filter);
+    rows.push(...page);
+    if (page.length < 500) break;
+  }
+  const head = ['Zeit', 'Verwalter', 'Aktion', 'Ziel', 'Ziel-ID', 'Details'];
+  const lines = rows.map((r) => {
+    const x = r as unknown as { created_at: string; admin: string | null; action: string; target_label: string | null; target_id: string | null; detail: unknown };
+    return [x.created_at, x.admin, x.action, x.target_label, x.target_id, JSON.stringify(x.detail)].map(csvCell).join(';');
+  });
+  return '\uFEFF' + [head.join(';'), ...lines].join('\r\n') + '\r\n';
+}
+
 export function usersCsv(ctx: Ctx, q: ListQuery): string {
   const rows: ReturnType<typeof listUsers>['rows'] = [];
   for (let offset = 0; offset < 10_000; offset += 200) {
@@ -410,10 +435,7 @@ export function usersCsv(ctx: Ctx, q: ListQuery): string {
     rows.push(...page.rows);
     if (page.rows.length < 200) break;
   }
-  const cell = (v: unknown) => {
-    const t = v === null || v === undefined ? '' : String(v);
-    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-  };
+  const cell = csvCell;
   const head = ['E-Mail', 'Name', 'Firma', 'Tarif', 'Lizenz', 'Status', 'E-Mail bestätigt', 'Credits Gratis', 'Credits Lizenz', 'Projekte', 'Anmeldungen', 'Zuletzt aktiv', 'Angemeldet seit', 'ID'];
   const lines = rows.map((r) =>
     [r.email, r.name, r.company, r.plan, r.licenseStatus, r.status, r.emailConfirmed ? 'ja' : 'nein', r.credits.free, r.credits.license, r.projects, r.logins, r.lastSeen ?? '', r.created, r.id].map(cell).join(';'),

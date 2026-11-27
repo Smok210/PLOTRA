@@ -33,6 +33,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.reset-mail': 'Passwort-Mail geschickt',
   'share.revoke': 'Freigabe beendet',
   'system.backup': 'Sicherung erstellt',
+  'system.mail-test': 'Testmail gesendet',
   'notification.create': 'Mitteilung angelegt',
   'notification.update': 'Mitteilung geändert',
   'notification.delete': 'Mitteilung gelöscht',
