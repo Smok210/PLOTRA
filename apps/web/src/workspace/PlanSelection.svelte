@@ -52,7 +52,7 @@
     <g class="marke">
       <rect x={box.x0 - px} y={box.y0 - 7 * px - labelH} width={labelW} height={labelH} rx={4 * px} fill={PAL.graphite100} />
       <text x={box.x0 - px + 7 * px} y={box.y0 - 7 * px - labelH / 2} dominant-baseline="central" font-size={fsz} fill={PAL.white}>
-        {#if name}<tspan font-family="Geist Variable, Geist, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="Geist Variable, Geist, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="Geist Mono Variable, ui-monospace, monospace" font-weight="500" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
+        {#if name}<tspan font-family="Geist Variable, Geist, sans-serif" font-weight="600">{name}</tspan>{/if}{#if name && value}<tspan font-family="Geist Variable, Geist, sans-serif" dx={4 * px}>·</tspan>{/if}{#if value}<tspan font-family="Geist Variable, Geist, sans-serif" font-weight="500" style="font-variant-numeric: tabular-nums" dx={name ? 4 * px : 0}>{value}</tspan>{/if}
       </text>
     </g>
   {/if}

@@ -1813,7 +1813,7 @@ export class SceneView {
     const padX = 13;
     const padY = 7;
     // Canvas kennt keine CSS-Variablen: Schrift direkt nennen. Höhen sind Werte → Geist Mono Variable 500 (Website-Sprache 18.11.)
-    const font = `500 ${fs}px 'Geist Mono Variable', ui-monospace, monospace`;
+    const font = `500 ${fs}px 'Geist Variable', Geist, sans-serif`; // Werte seit 27.11.2026 in Geist statt Geist Mono
     const measure = document.createElement('canvas').getContext('2d')!;
     measure.font = font;
     const tw = Math.ceil(measure.measureText(text).width);
