@@ -168,6 +168,11 @@
     'slope': '<path d="M3 19h18V8L3 19z"/><path d="M9 19a6 6 0 0 0-.9-3.1"/>',
     'elevation': '<path d="M3 18.5c3-.6 4.2-3.5 7-3.5s4 2.5 6.5 2.5 3-1 4.5-1.5M3 13c2.6-.8 4-4 7-4s4 2.2 6 2.2S19 10 21 9M5.5 7.5C7.3 6.7 8.3 5 10.2 5s3 1.2 4.8 1.2"/>',
     'relief': '<path d="M2 19 8.5 7.5l4 6.5 2.5-3.5L22 19z"/><path d="m8.5 7.5 1.3 5-1.8 2.5"/>',
+    // Geländeanalysen (Planimetric-Ideen): Feuchte (Tropfen), Hochwasser (Wellen am Pegel), Wärme (Thermometer), Blau-Grün (Blatt über Welle)
+    'wetness': '<path d="M12 3.5c3 3.6 5.5 6.9 5.5 10a5.5 5.5 0 0 1-11 0c0-3.1 2.5-6.4 5.5-10z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
+    'flood': '<path d="M3 16c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0M3 20c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0M12 4v8M9 9l3 3 3-3"/>',
+    'heat': '<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/><path d="M12 10v6M18 6h2M18 10h2"/>',
+    'bluegreen': '<path d="M5 13c0-5 4-8 14-9-.5 9-4 12-9 12-2 0-3.5-.8-4.4-2"/><path d="M5 13c2.5-1.5 5-3.5 8-6M3 20c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
     'dimension': '<path d="M3.5 6v12M20.5 6v12M6.5 12h11M9 9.5 6.5 12 9 14.5M15 9.5l2.5 2.5-2.5 2.5"/>',
     'block-side': '<rect x="5" y="3.5" width="14" height="11" rx="1"/><path d="M5 19.5h14M5 17.5v4M19 17.5v4"/>',
     'max-height': '<path d="M3 4h18" stroke-dasharray="2.5 2.2"/><path d="M3 20h18M7.5 20v-9h9v9M12 11V7M10 9l2-2 2 2"/>',

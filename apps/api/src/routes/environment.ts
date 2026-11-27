@@ -4,6 +4,8 @@
  *
  *   POST /api/compute/environment  { projectId, building }  → { enabled, environment: SiteEnvironment | null, timedOut }
  *   GET  /api/environment/wind/:projectId                    → { wind: SiteWind }  Hauptwindrichtung am Bezugspunkt (Dok. 49, W2)
+ *   GET  /api/environment/landcover/:projectId               → { enabled, ...LandcoverResponse }  WorldCover-Klassen und blau-grüne
+ *                                                               OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst)
  *
  * Die Werte sind abgeleitet (orientierend, ersetzen kein Gutachten). Eigene Korrekturen je Fassadenseite speichert die
  * App am Gebäude (detailing.blocks[i].sideNoise / sideSun); sie haben vor diesen Werten Vorrang (applyEnvironment).
@@ -21,6 +23,8 @@ import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 import { ENVIRONMENT_PLANS } from '../lib/catalog.js';
+import { cachedLandcoverFor, readWorldCover, type Bounds, type LandcoverDeps } from '../lib/environment/landcover.js';
+import { fetchOverpassOnce } from '../lib/site/poi.js';
 
 /** Höchstdauer einer Abfrage (ms), wie vor der Grundrissberechnung */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -30,6 +34,14 @@ const ENVIRONMENT_PER_HOUR = 120;
 type EnvironmentSource = (ctx: Ctx, project: ProjectRow, building: Record<string, unknown>) => Promise<SiteEnvironment | null>;
 
 let override: EnvironmentSource | undefined;
+let landcoverOverride: LandcoverDeps | undefined;
+
+/** Nur für Tests: Landbedeckung/OSM aus eingespielten Werten (nie Live-Dienste in Tests) */
+export function setLandcoverSourceOverride(deps: LandcoverDeps | undefined): void {
+  landcoverOverride = deps;
+}
+/** Abrufe der Landbedeckung je Nutzer und Stunde (Antworten werden je Grenzen zwischengespeichert) */
+const LANDCOVER_PER_HOUR = 120;
 
 /** Nur für Tests: Umweltdaten aus eingespielten Werten statt aus den Anbietern (nie Live-Dienste in Tests) */
 export function setEnvironmentSourceOverride(fn: EnvironmentSource | undefined): void {
@@ -39,6 +51,7 @@ export function setEnvironmentSourceOverride(fn: EnvironmentSource | undefined):
 export function environmentRouter(ctx: Ctx): Router {
   const r = Router();
   const perHour = createLimiter(ENVIRONMENT_PER_HOUR, 60 * 60 * 1000);
+  const landcoverPerHour = createLimiter(LANDCOVER_PER_HOUR, 60 * 60 * 1000);
 
   r.post('/compute/environment', requireAuth(ctx), async (req, res) => {
     const body = parse(
@@ -89,6 +102,41 @@ export function environmentRouter(ctx: Ctx): Router {
     const access = requireProject(ctx, authOf(req).user.id, projectId);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ wind: windForSite(projectReferencePoint(ctx, access.project)) });
+  });
+
+  /**
+   * Landbedeckung (ESA WorldCover 10 m) und blau-grüne OSM-Flächen in den Projektgrenzen (contextBounds) für die Analysen
+   * „Oberflächenwärme“ und „Blau-grünes Gerüst“ der App. Gesendet werden an die Dienste nur die Grenzen. Leserecht genügt.
+   * Teilausfälle: landcover bzw. features null, sources[].ok false.
+   */
+  r.get('/environment/landcover/:projectId', requireAuth(ctx), async (req, res) => {
+    const projectId = parse(objectIdSchema, req.params['projectId']);
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, projectId);
+    const b = JSON.parse(access.project.context_bounds || '[]') as number[];
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite) || !(b[2]! > b[0]!) || !(b[3]! > b[1]!)) throw new HttpError(400, 'The project has no area bounds.');
+    const enabled = !!landcoverOverride || ctx.cfg.environmentData;
+    res.setHeader('Cache-Control', 'no-store');
+    if (!enabled) {
+      res.json({ enabled, landcover: null, features: null, sources: [] });
+      return;
+    }
+    const limit = landcoverPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for environmental data reached.', { retryAfter: limit.retryAfterSec });
+    }
+    const deps: LandcoverDeps = landcoverOverride ?? {
+      readWorldCover: (bb) => readWorldCover(bb),
+      // Overpass bricht selbst erst nach 60 s ab: nach 25 s ohne OSM weiter (Antwort wird dann nicht zwischengespeichert)
+      overpass: (q) =>
+        Promise.race([
+          fetchOverpassOnce({ fetch, timeoutMs: 25_000 }, q) as never,
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('overpass timeout')), 25_000).unref()),
+        ]),
+    };
+    const result = await cachedLandcoverFor(b as Bounds, deps);
+    res.json({ enabled, ...result });
   });
 
   return r;
