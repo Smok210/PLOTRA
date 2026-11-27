@@ -378,6 +378,15 @@ describe('Verwaltung', () => {
     expect(b.daten.credit_ledger.zeilen.length).toBeGreaterThan(0);
     expect(b.daten.contact_requests.zeilen.length).toBeGreaterThan(0);
     expect(JSON.stringify(b)).not.toMatch(/"[a-z_]*(hash|token|secret|password)[a-z_]*":/i);
+    // Einmalcodes (auch gehasht) nie im Export
+    expect(b.konto).not.toHaveProperty('reset_code');
+    expect(b.konto).not.toHaveProperty('email_code');
+    expect(JSON.stringify(b)).not.toMatch(/"[a-z_]*_code(_[a-z_]+)?":/);
+    // Serverfehler ohne Stack, Eingriffe ohne Verwalter
+    for (const z of b.daten.server_errors?.zeilen ?? []) expect(z).not.toHaveProperty('stack');
+    expect(b.daten.admin_audit.zeilen.length).toBeGreaterThan(0);
+    expect(b.daten.admin_audit.zeilen[0]).not.toHaveProperty('admin_id');
+    expect(b.daten.contact_requests.zeilen[0]).not.toHaveProperty('handled_by');
     const log = (await request(app).get('/api/admin/audit?action=user.export').set(admin).expect(200)).body.rows;
     expect(log[0]).toMatchObject({ action: 'user.export', target_id: userId });
   });
@@ -440,6 +449,11 @@ describe('Verwaltung', () => {
     const p = ctx.db.prepare('SELECT id, name FROM projects LIMIT 1').get() as { id: string; name: string };
     const c = (await request(app).get(`/api/admin/search?q=${encodeURIComponent(p.name.slice(0, 4))}`).set(admin).expect(200)).body;
     expect(c.projects.some((x: { id: string }) => x.id === p.id)).toBe(true);
+    // Umlaute: „Ärzte“ findet „Ärztehaus Mitte“
+    ctx.db.prepare('UPDATE projects SET name = ? WHERE id = ?').run('Ärztehaus Mitte', p.id);
+    const d = (await request(app).get(`/api/admin/search?q=${encodeURIComponent('Ärzte')}`).set(admin).expect(200)).body;
+    expect(d.projects.some((x: { id: string }) => x.id === p.id)).toBe(true);
+    ctx.db.prepare('UPDATE projects SET name = ? WHERE id = ?').run(p.name, p.id);
     expect((await request(app).get('/api/admin/search?q=%25%25').set(admin).expect(200)).body).toEqual({ users: [], projects: [] });
     expect((await request(app).get('/api/admin/search?q=k').set(admin).expect(200)).body).toEqual({ users: [], projects: [] });
   });

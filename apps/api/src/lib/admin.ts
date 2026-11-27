@@ -528,12 +528,12 @@ export function sendResetMail(ctx: Ctx, admin: UserRow, id: string) {
 export function adminSearch(ctx: Ctx, raw: string) {
   const q = raw.trim().slice(0, 120);
   if (q.length < 2) return { users: [], projects: [] };
-  const like = `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const like = likeMuster(q);
   const users = ctx.db
     .prepare(
       `SELECT id, email, TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) AS name, plan_type AS plan, status
        FROM users
-       WHERE id = @q OR LOWER(email) LIKE @like ESCAPE '\\' OR LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE @like ESCAPE '\\'
+       WHERE id = @q OR email LIKE @like ESCAPE '\\' OR (COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE @like ESCAPE '\\'
        ORDER BY id = @q DESC, email LIMIT 8`,
     )
     .all({ q, like }) as { id: string; email: string; name: string; plan: string; status: string }[];
@@ -541,7 +541,7 @@ export function adminSearch(ctx: Ctx, raw: string) {
     .prepare(
       `SELECT p.id, p.name, p.city, p.deleted_at AS deleted, u.email AS owner
        FROM projects p LEFT JOIN users u ON u.id = p.creator_id
-       WHERE p.id = @q OR LOWER(p.name) LIKE @like ESCAPE '\\' OR LOWER(COALESCE(p.city, '')) LIKE @like ESCAPE '\\'
+       WHERE p.id = @q OR p.name LIKE @like ESCAPE '\\' OR COALESCE(p.city, '') LIKE @like ESCAPE '\\'
        ORDER BY p.id = @q DESC, p.deleted_at IS NOT NULL, p.updated_at DESC LIMIT 8`,
     )
     .all({ q, like }) as { id: string; name: string; city: string | null; deleted: string | null; owner: string | null }[];
