@@ -53,6 +53,8 @@
   import MeasureOverlay from './MeasureOverlay.svelte';
   import PlanScaleOverlay from './PlanScaleOverlay.svelte';
   import { planFitter } from '../lib/workspace/planFit.svelte';
+  import { closedPathAt, isCadOverlay } from '../lib/cad/cadOverlay';
+  import { cadTools } from '../lib/cad/cadTools.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
   import SiteMapScene from './location/SiteMapScene.svelte';
@@ -850,7 +852,29 @@
     if (obj.type === 'building' && obj.footprint.type === 'polyline') void ws.divideDrawn(obj as BuildingObject);
   }
 
+  /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
+  function pickCadOutline(e: MouseEvent) {
+    const id = cadTools.outlinePick;
+    cadTools.outlinePick = null;
+    const o = ws.objects.find((x) => x.id === id);
+    const g = view?.groundPoint(e.clientX, e.clientY);
+    if (!o || !isCadOverlay(o) || !g) return;
+    const ring = closedPathAt(o, g);
+    if (!ring) {
+      notify.info(t('No closed outline of the drawing at this point.'));
+      return;
+    }
+    const zone = createFromDraw({ kind: 'zone', polygon: ring }, 'site-boundary', ws.objects, ws.vegetationDefaults);
+    ws.add([zone]);
+    ws.selectedId = zone.id;
+    notify.success(t('Site boundary created from the drawing.'));
+  }
+
   export function handleKey(e: KeyboardEvent): boolean {
+    if (cadTools.outlinePick && e.key === 'Escape') {
+      cadTools.outlinePick = null;
+      return true;
+    }
     if (ws.walkMode !== 'off') {
       if (e.key === 'Escape') {
         ws.walkMode = 'off';
@@ -941,9 +965,9 @@
         // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
         const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
         hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
-      } else if (isImageOverlay(sel)) {
-        // hochgeladener Plan: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
-        overlayCorners(sel).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
+      } else if (isImageOverlay(sel) || isCadOverlay(sel)) {
+        // hochgeladener Plan bzw. importierte Zeichnung: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
+        overlayCorners(sel as ImageOverlayObject).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
@@ -1062,9 +1086,10 @@
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && isImageOverlay(o)) {
-        const { f, anchor } = cornerScale(o, h.index!, raw);
-        const n = { ...o, ...scaleOverlay(o, f, anchor) } as ImageOverlayObject;
+      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+        const io = o as ImageOverlayObject;
+        const { f, anchor } = cornerScale(io, h.index!, raw);
+        const n = { ...io, ...scaleOverlay(io, f, anchor) } as ImageOverlayObject;
         handleDrag.vertex = raw;
         view.previewOutline(overlayCorners(n), true);
         editLabel = { x: e.clientX, y: e.clientY, text: t('Width {w} m', { w: formatNumber(overlaySize(n).width, 0) }) };
@@ -1183,8 +1208,8 @@
       view.previewOutline(null);
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && isImageOverlay(o)) {
-        const { f, anchor } = cornerScale(o, h.index!, vertex);
+      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+        const { f, anchor } = cornerScale(o as ImageOverlayObject, h.index!, vertex);
         ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f, anchor) }) as typeof x);
         return;
       }
@@ -1625,6 +1650,10 @@
     down = null;
     if (moved > 5 || e.button !== 0) return;
     if (xfClick(e)) return;
+    if (cadTools.outlinePick) {
+      pickCadOutline(e);
+      return;
+    }
     if (ws.parcelMode) {
       const g = view.surfacePoint(e.clientX, e.clientY);
       const hit = g ? pickParcel(ws.parcels.parcels, g) : null;
@@ -1747,7 +1776,9 @@
     {/each}
   </div>
 {/if}
-{#if xfHint}
+{#if cadTools.outlinePick}
+  <div class="walk-hint">{t('Click inside a closed outline of the drawing (Esc: cancel).')}</div>
+{:else if xfHint}
   <div class="walk-hint">{xfHint}</div>
 {/if}
 <!-- Standort-Tool: Reichweiten und Wege aus dem Analyseplan („In 3D zeigen“) – nur im Schritt „Baukörper“ (dorthin führt
