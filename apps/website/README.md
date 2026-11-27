@@ -27,8 +27,20 @@ npm run cms     # Redaktion auf http://localhost:3000/keystatic
 - Keystatic formatiert eine Datei beim Speichern neu (YAML-Schreibweise, Listen, Tabellenspalten). Die Seite bleibt gleich;
   rechtsbündige Tabellenspalten stehen deshalb am Baustein `<Tabelle rechts="3,4">`, nicht nur an der Markdown-Markierung.
 - Der statische Export enthält die Redaktion nicht: ihre Routen heißen `*.cms.tsx` und zählen nur mit `PLOTRA_CMS=1`.
-- Felder und Bausteine stehen in `keystatic.config.tsx`. Bearbeiten im Browser ohne lokale Installation: `storage` dort auf
-  GitHub umstellen, sobald das Repository auf GitHub liegt.
+- Felder und Bausteine stehen in `keystatic.config.tsx`.
+
+### Online auf Staging
+
+Die Redaktion läuft auch auf dem Staging-Server: **https://staging.plotra.ai/keystatic** (Anmeldung mit dem Staging-Passwort
+bzw. `CMS_AUTH_USER`/`CMS_AUTH_HASH` in `deploy/.env`). Aufbau in der App unter `deploy/cms/`:
+
+- Arbeitskopie `/opt/plotra/website` (Zweig `website/redesign-lovable`, nur `apps/website`) aus der Git-Ablage
+  `/opt/plotra/git/plotra.git` auf dem Server.
+- Alle 60 s: Änderungen an `inhalt/` und `public/` werden als „Redaktion: …“ committet und in die Ablage geschoben; neuer Code
+  aus der Ablage wird geholt (bei neuen Abhängigkeiten den Dienst neu starten: `cd /opt/plotra/src/deploy/cms && docker compose restart`).
+- Lokal abgleichen: Remote `staging` (`plotra@62.83.94.78:/opt/plotra/git/plotra.git`). **Vor eigenem Push immer erst holen:**
+  `git fetch staging && git merge staging/website/redesign-lovable`, dann `git push staging website/redesign-lovable`.
+- Veröffentlichen wie bisher: holen, `npm run check`, `scripts/deploy-website.sh`.
 
 ## Aufbau
 
