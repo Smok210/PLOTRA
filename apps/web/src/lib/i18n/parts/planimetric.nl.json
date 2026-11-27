@@ -14,5 +14,15 @@
  "Building volume": "Bouwvolume",
  "Context": "Omgeving",
  "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Native .3dm, elk gebouw op een eigen laag, in de kleuren van de weergave, in meters en gegeorefereerd.",
- "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Bron: Overture Maps ({provider}), aangevuld waar de kaart een gat had · ODbL / CDLA"
+ "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Bron: Overture Maps ({provider}), aangevuld waar de kaart een gat had · ODbL / CDLA",
+ "Illustrative": "Illustratief",
+ "Minimal": "Minimaal",
+ "Presentation": "Presentatie",
+ "Soft pastel tones on paper, coloured outlines": "Zachte pasteltinten op papier, gekleurde contouren",
+ "Massing only: thin dark lines on white": "Alleen massa: dunne donkere lijnen op wit",
+ "White model with crisp edges for competition boards": "Witte maquette met scherpe randen voor competitiepanelen",
+ "Exploded axonometry": "Geëxplodeerde axonometrie",
+ "Lifts every storey of the planned buildings apart, so the apartments of each floor become visible. Context and terrain stay in place.": "Tilt elke verdieping van de geplande gebouwen uit elkaar, zodat de woningen per verdieping zichtbaar worden. Omgeving en terrein blijven op hun plaats.",
+ "Layer spacing": "Afstand tussen lagen",
+ "Pedestrian view, section cut, two-point perspective, exploded axonometry": "Voetgangersperspectief, doorsnede, tweepuntsperspectief, geëxplodeerde axonometrie"
 }

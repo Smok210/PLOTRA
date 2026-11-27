@@ -4527,5 +4527,15 @@ const dict: Record<string, string> = {
   "Context": "Entorno",
   "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Archivo .3dm nativo, cada edificio en su propia capa, con los colores de la vista, en metros y georreferenciado.",
   "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Fuente: Overture Maps ({provider}), añadido donde el mapa tenía un hueco · ODbL / CDLA",
+  "Illustrative": "Ilustrativo",
+  "Minimal": "Mínimo",
+  "Presentation": "Presentación",
+  "Soft pastel tones on paper, coloured outlines": "Tonos pastel suaves sobre papel, contornos de color",
+  "Massing only: thin dark lines on white": "Solo volúmenes: líneas oscuras finas sobre blanco",
+  "White model with crisp edges for competition boards": "Maqueta blanca con aristas nítidas para paneles de concurso",
+  "Exploded axonometry": "Axonometría explotada",
+  "Lifts every storey of the planned buildings apart, so the apartments of each floor become visible. Context and terrain stay in place.": "Separa cada planta de los edificios proyectados para que se vean las viviendas de cada piso. El entorno y el terreno permanecen en su sitio.",
+  "Layer spacing": "Separación entre niveles",
+  "Pedestrian view, section cut, two-point perspective, exploded axonometry": "Vista peatonal, sección, perspectiva de dos puntos de fuga, axonometría explotada",
 };
 export default dict;

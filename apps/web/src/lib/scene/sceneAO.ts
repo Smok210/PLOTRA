@@ -15,6 +15,9 @@ import type { ModelStyle } from '../mapPalette';
 /** Stärke der Verdeckung je Modellart (0 = aus); dunkle Karte schwächer (auf dunklem Grund wirkt sie sonst schmutzig) */
 export function aoIntensity(style: ModelStyle, dark: boolean): number {
   if (style === 'map') return dark ? 0.4 : 0.6;
+  // Darstellungsarten (displayStyles.ts): Minimal ohne Verschattung, Illustrativ nur ein Hauch, Präsentation voll
+  if (style === 'minimal') return 0;
+  if (style === 'illustrative') return 0.45;
   return style === 'concept' ? 0.95 : 1;
 }
 

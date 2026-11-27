@@ -164,6 +164,12 @@
     });
   });
 
+  // Explosionsaxonometrie (explodeView.ts): Geschosse um Index × Ebenenabstand anheben, gleitend
+  $effect(() => {
+    const on = ws.explode, sp = ws.explodeSpacing;
+    untrack(() => view?.setExplode(on, sp));
+  });
+
   // pedestrian view off (toolbar button, Esc) → back to the previous camera
   $effect(() => {
     const m = ws.walkMode;
@@ -653,7 +659,8 @@
     const info = src.dem ? drawContours(c, src.dem, src.model) : null;
     if (src.mask) engraveRoads(c, src.mask, engravingParams(src.ppm, lightTravel(sun), src.model));
     // Materialstruktur (Stufe 3): Finnpappe/Birke bzw. Papierkorn über Platte und Straßengrund
-    if (src.detail) drawPaperGrain(c, src.model);
+    // Illustrativ (displayStyles.ts): das Papier gehört zur Darstellung, auch ohne Materialstruktur
+    if (src.detail || src.model === 'illustrative') drawPaperGrain(c, src.model);
     if (import.meta.env.DEV) {
       console.info(`[Modellplatte] ${src.model} ${c.width}×${c.height} px, ${src.ppm.toFixed(2)} px/m, ${Math.round(performance.now() - t0)} ms`, info ?? 'ohne Höhenschichten', src.mask ? 'Straßen vertieft' : 'ohne Straßenmaske');
       Object.assign(window, { __plotraPlate: { ...info, ppm: src.ppm, model: src.model, width: c.width, height: c.height, mask: !!src.mask, ms: performance.now() - t0 } });

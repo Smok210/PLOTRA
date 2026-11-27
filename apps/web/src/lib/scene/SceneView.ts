@@ -33,6 +33,10 @@ import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
 import { ballTreeDims, ballTreeGeometry, ensureGrainAxis, spongeCrownGeometry, treeShapeFor, withWoodGrain, type TreeShape } from './modelMaterial';
 
 import { PAL, PALN, palA } from '../palette.gen';
+import { ExplodeView } from './explodeView';
+import { buildingStoreyLevels, type StoreyLevels } from './explode';
+import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
+import type { ModelStyle } from '../mapPalette';
 export const COLORS = {
   // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
   background: PALN.mapGreen25,
@@ -162,7 +166,9 @@ const SCENE_LIGHT = {
   /** Deckkraft der ruhenden Kontur der Umgebungsgebäude (0: keine Kanten, die Form kommt aus dem Licht) */
   contextEdgeOpacity: 1,
   /** Faktor auf das Himmelslicht (Studiolicht der Modelle) */
-  hemiScale: 1
+  hemiScale: 1,
+  /** Bäume zeigen (Darstellung „Minimal“: nur die Baukörper) */
+  trees: true as boolean
 };
 const SCENE_DARK: typeof SCENE_LIGHT = {
   dark: true,
@@ -202,7 +208,8 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
   /** Kantenfarbe der geplanten Baukörper (Karte: Neubau Ahorn → dunkles Holz statt Graphit, Nutzer 26.11.) */
   planLine: 0x6b5232 as number,
   contextEdgeOpacity: 1,
-  hemiScale: 1
+  hemiScale: 1,
+  trees: true as boolean
 };
 
 /**
@@ -211,7 +218,7 @@ const SCENE_DARK: typeof SCENE_LIGHT = {
  * Dunkelmodus ein helles Modell, nur Himmel und Umgebung werden dunkel (wie Fotos weißer Modelle auf Schwarz).
  * Farbmodi (Nutzung, Wohnungsgrößen, Höhen) färben die geplanten Baukörper weiterhin darüber.
  */
-export type ModelStyle = 'map' | 'white' | 'wood' | 'concept';
+export type { ModelStyle };
 export type ModelTrees = 'natural' | 'white';
 type SceneTheme = typeof SCENE_LIGHT;
 /** Studiolicht der Modelle: etwas mehr Himmelslicht, weichere Schatten */
@@ -278,7 +285,11 @@ const MODEL_THEMES: Record<Exclude<ModelStyle, 'map'>, Partial<SceneTheme>> = {
     planLine: PALN.graphite100,
     tree: 0x4f6b5a,
     trunk: 0x5f6669
-  }
+  },
+  // Darstellungsarten nach Planimetric (displayStyles.ts)
+  illustrative: { ...STUDIO, ...ILLUSTRATIVE_THEME },
+  minimal: { ...STUDIO, ...MINIMAL_THEME },
+  presentation: { ...STUDIO, ...PRESENTATION_THEME }
 };
 /** Modelle im Dunkelmodus: nur Himmel und Grund jenseits der Platte dunkel */
 const MODEL_DARK_SKY: Partial<SceneTheme> = { dark: true, skyTop: '#16191A', horizon: '#111314', background: 0x111314 };
@@ -968,6 +979,7 @@ export class SceneView {
       this.raf = requestAnimationFrame(loop);
       let changed = this.walk ? this.walkStep() : this.controls.update();
       if (this.applyTwoPoint()) changed = true;
+      if (this.explodeView.step(this.explodeRoots())) this.dirty = true;
       if (changed || this.dirty) this.updateSurroundFade();
       if (this.google && this.google.update(this.camera, this.renderer)) this.dirty = true;
       if (this.relief) this.reliefPass();
@@ -2482,6 +2494,11 @@ export class SceneView {
     ti.userData.aoMask = true;
     ci.userData.treeIds = list.map((t) => t.id ?? '');
     g.add(ci, ti);
+    // Darstellung „Minimal“ (displayStyles.ts): keine Bäume, auch nicht wählbar; die Vorschau beim Pflanzen bleibt
+    if (!sceneTheme.trees && category !== 'tree-preview') {
+      g.visible = false;
+      return g;
+    }
     if (category === 'context-tree') this.contextTreeMesh = ci;
     if (category === 'tree') this.scenarioTreeMesh = ci;
     return g;
@@ -2594,7 +2611,39 @@ export class SceneView {
       this.applyGhost();
     }
     this.updateHeightLabels();
+    this.explodeLevels.clear();
+    this.explodeView.invalidate();
     this.dirty = true;
+  }
+
+  // ---------------- Explosionsaxonometrie (explode.ts, explodeView.ts) ----------------
+  /** Geschossgrenzen je Gebäude (bis zum nächsten setObjects) */
+  private explodeLevels = new Map<string, Map<number, StoreyLevels>>();
+  private explodeView = new ExplodeView((id) => {
+    let lv = this.explodeLevels.get(id);
+    if (!lv) {
+      const b = this.lastObjects?.objects.find((o) => o.id === id);
+      if (b?.type !== 'building') return undefined;
+      lv = buildingStoreyLevels(b);
+      this.explodeLevels.set(id, lv);
+    }
+    return lv;
+  });
+  private *explodeRoots(): Iterable<THREE.Object3D> {
+    for (const g of this.objectGroups.values()) if (g.userData.isBuilding) yield g;
+    yield* this.facades.children;
+  }
+  /**
+   * Explosionsaxonometrie an/aus und Ebenenabstand (m je Geschoss): jedes Geschoss der eigenen Gebäude samt Wohnungen,
+   * Wandschicht und Kanten wird um Geschossindex × Abstand angehoben, das Dach sitzt auf dem obersten Geschoss. Gleitet
+   * zum neuen Abstand; Auswahl trifft die angehobenen Teile (Griffe der Direktbearbeitung bleiben auf Grundhöhe).
+   */
+  setExplode(on: boolean, spacing: number) {
+    this.explodeView.set(on ? spacing : 0);
+    this.dirty = true;
+  }
+  get exploded(): boolean {
+    return this.explodeView.active;
   }
 
   // ---------------- Google Photorealistic 3D Tiles ----------------
@@ -4210,6 +4259,7 @@ export class SceneView {
       this.facadeKeys.delete(String(c.userData.solidOf));
     }
     this.syncFacadeEdges();
+    this.explodeView.invalidate();
     this.dirty = true;
   }
 

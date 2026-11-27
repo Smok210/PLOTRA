@@ -6,6 +6,10 @@
   // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
   import IconButton from '../components/ui/IconButton.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
+  import Slider from '../components/ui/Slider.svelte';
+  import { DISPLAY_SWATCHES } from '../lib/scene/displayStyles';
+  import { EXPLODE_MAX, EXPLODE_MIN } from '../lib/scene/explode';
+  import type { ModelStyle } from '../lib/mapPalette';
   import { getWorkspace } from '../lib/workspace/context';
   import { plan } from '../lib/workspace/planState.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -97,7 +101,7 @@
     { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
     { id: 'checks', icon: 'setback', label: t('Checks'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels },
     { id: 'outdoor', icon: 'veg-park', label: t('Outdoor spaces'), hint: t('Planned automatically with paths; adjust here if needed'), on: menu === 'outdoor' },
-    { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
+    { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective, exploded axonometry'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
     { id: 'facade', icon: 'facade', label: t('Facade'), hint: t('Style, materials, windows and roof of the buildings'), on: ws.facadeEditorOpen, disabled: early }
   ]);
   function railClick(id: RailId) {
@@ -112,11 +116,15 @@
     menu = menu === id ? null : id;
   }
   /** Modellart wie Farben und Karte als Auswahlzeilen mit Farbprobe */
-  const modelStyles = $derived<{ value: 'map' | 'white' | 'wood' | 'concept'; label: string; description: string; swatch: string[] }[]>([
+  const modelStyles = $derived<{ value: ModelStyle; label: string; description: string; swatch: string[] }[]>([
     { value: 'map', label: t('Map'), description: t('Buildings on the map'), swatch: [PAL.fog10, PAL.white, PAL.fog50] },
     { value: 'white', label: t('White'), description: t('White model'), swatch: [PAL.white, PAL.white, PAL.fog10] },
     { value: 'wood', label: t('Wood'), description: t('Wooden model'), swatch: ['#d9b98c', '#c9a274', PAL.white] },
-    { value: 'concept', label: t('Concept'), description: t('Concept model'), swatch: [PAL.white, PAL.fog50, PAL.graphite50] }
+    { value: 'concept', label: t('Concept'), description: t('Concept model'), swatch: [PAL.white, PAL.fog50, PAL.graphite50] },
+    // Darstellungsarten nach Planimetric (displayStyles.ts, 27.11.2026)
+    { value: 'illustrative', label: t('Illustrative'), description: t('Soft pastel tones on paper, coloured outlines'), swatch: [...DISPLAY_SWATCHES.illustrative] },
+    { value: 'minimal', label: t('Minimal'), description: t('Massing only: thin dark lines on white'), swatch: [...DISPLAY_SWATCHES.minimal] },
+    { value: 'presentation', label: t('Presentation'), description: t('White model with crisp edges for competition boards'), swatch: [...DISPLAY_SWATCHES.presentation] }
   ]);
   function choose(mode: Mode) {
     ws.colorBy = mode;
@@ -172,7 +180,7 @@
           <SegmentedControl value={ws.modelTrees} label={t('Trees')} options={[{ value: 'natural', label: t('Natural wood') }, { value: 'white', label: t('White') }]} onchange={(v) => ws.setModelTrees(v)} />
         </div>
       {/if}
-      {#if ws.modelStyle !== 'map'}
+      {#if ws.modelStyle !== 'map' && ws.modelStyle !== 'minimal'}
         <div class="lrow model-detail" use:tooltip={{ text: t('Material texture'), description: t('Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.'), placement: 'left' }}>
           <Toggle checked={ws.modelDetail} label={t('Material texture')} onchange={(v) => ws.setModelDetail(v)} />
         </div>
@@ -302,6 +310,16 @@
         <Icon name="building" size={18} />
         <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
       </div>
+      <!-- Explosionsaxonometrie (Planimetric, 27.11.2026): Geschosse auseinanderziehen, Taste X -->
+      <div class="lrow" use:tooltip={{ text: t('Exploded axonometry') + ' (X)', description: t('Lifts every storey of the planned buildings apart, so the apartments of each floor become visible. Context and terrain stay in place.'), placement: 'left' }}>
+        <Icon name="view-layers" size={18} />
+        <Toggle checked={ws.explode} label={t('Exploded axonometry')} onchange={(v) => ws.setExplode(v)} />
+      </div>
+      {#if ws.explode}
+        <div class="explode-spacing">
+          <Slider label={t('Layer spacing')} unit="m" value={ws.explodeSpacing} min={EXPLODE_MIN} max={EXPLODE_MAX} step={0.5} decimals={1} oninput={(v) => ws.setExplodeSpacing(v)} onchange={(v) => ws.setExplodeSpacing(v)} />
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -325,6 +343,9 @@
 </div>
 
 <style>
+  .explode-spacing {
+    padding: 0 0 4px 26px;
+  }
   .facade-edit {
     align-self: flex-start;
     margin: 2px 0 4px 26px;

@@ -393,6 +393,9 @@
       ws.view.northUp();
     } else if ((k === 'h' || k === 'H') && ws.view && !mod) {
       ws.view.resetView();
+    } else if ((k === 'x' || k === 'X') && ws.view && !mod && !e.altKey) {
+      // Explosionsaxonometrie an/aus (Planimetric-Taste X)
+      ws.setExplode(!ws.explode);
     } else if (k.startsWith('Arrow') && ws.view && ws.tool === 'select') {
       e.preventDefault();
       const step = Math.PI / 18;

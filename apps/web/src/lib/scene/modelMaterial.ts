@@ -211,9 +211,10 @@ export function withWoodGrain<T extends THREE.MeshLambertMaterial>(mat: T, ampli
 /** Baumform je Modellart: Karte = heutiges Laubmodell, Kugel = Holz-/Weißkugel auf Stab, Schwamm = Schaumstoff-Wolke */
 export type TreeShape = 'leafy' | 'ball' | 'sponge';
 
-export function treeShapeFor(style: 'map' | 'white' | 'wood' | 'concept', detail: boolean): TreeShape {
+export function treeShapeFor(style: 'map' | 'white' | 'wood' | 'concept' | 'illustrative' | 'minimal' | 'presentation', detail: boolean): TreeShape {
   if (!detail || style === 'map') return 'leafy';
-  return style === 'concept' ? 'sponge' : 'ball';
+  // Illustrativ: weiche Wolkenkronen wie das Konzeptmodell
+  return style === 'concept' || style === 'illustrative' ? 'sponge' : 'ball';
 }
 
 /**

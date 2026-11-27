@@ -5,7 +5,7 @@
   const MOD = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const GROUPS = $derived<[string, [string, string][]][]>([
     [t('Workflow'), [['1–5', t('Choose a step; again: show or hide the panel')], ['6', t('AI assistant')]]],
-    [t('Navigation'), [[t('Right mouse drag / {mod} + drag', { mod: MOD }), t('Orbit')], [t('Left or middle mouse drag'), t('Pan')], [t('Scroll'), t('Zoom to cursor')], ['← / → · ↑ / ↓', t('Rotate · Tilt')], ['Shift + ← ↑ → ↓', t('Pan')], ['+ / −', t('Zoom')], ['N · H', t('North up · Home view')]]],
+    [t('Navigation'), [[t('Right mouse drag / {mod} + drag', { mod: MOD }), t('Orbit')], [t('Left or middle mouse drag'), t('Pan')], [t('Scroll'), t('Zoom to cursor')], ['← / → · ↑ / ↓', t('Rotate · Tilt')], ['Shift + ← ↑ → ↓', t('Pan')], ['+ / −', t('Zoom')], ['N · H', t('North up · Home view')], ['X', t('Exploded axonometry')]]],
     [t('Pedestrian view'), [[t('Click on the ground'), t('Stand there (eye level 1.7 m)')], [t('Drag'), t('Look around')], ['W A S D · ↑ ↓', t('Walk')], ['← / →', t('Turn')], ['Shift', t('Faster')], [t('Scroll'), t('Step')], ['Esc', t('End')]]],
     [t('General'), [[MOD + ' + S', t('Save scenario')], [MOD + ' + Z · ' + MOD + ' + Y / ' + MOD + ' + Shift + Z', t('Undo · Redo')], [MOD + ' + C · ' + MOD + ' + V', t('Copy · Paste selection')], [t('Esc · Del / ⌫'), t('Deselect · Delete selection')], ['?', t('Toggle this sheet')]]],
     [t('Tools'), [['B', t('Building tool')], ['Esc · ↵', t('Cancel tool · Reactivate last tool')], ['⌫', t('Remove last point')], ['← / ↑ / →', t('Building alignment left/center/right')], ['0–9', t('Type building width / height')], [t('Enter / Double-click'), t('Finish drawing')], ['P / L', t('Polygon / Line footprint')]]],

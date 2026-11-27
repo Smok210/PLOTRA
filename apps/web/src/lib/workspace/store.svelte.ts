@@ -46,6 +46,7 @@ import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
 import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
+import { EXPLODE_DEFAULT, EXPLODE_MAX, EXPLODE_MIN } from '../scene/explode';
 import type { AnalysisResult } from '../scene/sunAnalysis';
 import type { UnitSunResult } from './unitSun';
 import { carryOverrides, noiseEnvironmentOf } from './environment';
@@ -262,6 +263,16 @@ export class WorkspaceStore {
   setTwoPoint(v: boolean) {
     this.twoPoint = v;
     storage.set('twoPoint', v);
+  }
+  /** Explosionsaxonometrie (Taste X) und Ebenenabstand in m je Geschoss (explode.ts) */
+  explode = $state<boolean>(false);
+  explodeSpacing = $state<number>(storage.get('explodeSpacing', EXPLODE_DEFAULT));
+  setExplode(v: boolean) {
+    this.explode = v;
+  }
+  setExplodeSpacing(v: number) {
+    this.explodeSpacing = Math.min(EXPLODE_MAX, Math.max(EXPLODE_MIN, v));
+    storage.set('explodeSpacing', this.explodeSpacing);
   }
   setShowNavHelp(v: boolean) {
     this.showNavHelp = v;

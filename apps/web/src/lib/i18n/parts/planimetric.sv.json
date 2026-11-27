@@ -14,5 +14,15 @@
  "Building volume": "Byggnadsvolym",
  "Context": "Omgivning",
  "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Inbyggd .3dm, varje byggnad på ett eget lager, i vyns färger, i meter och georefererad.",
- "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Källa: Overture Maps ({provider}), tillagd där kartan hade en lucka · ODbL / CDLA"
+ "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Källa: Overture Maps ({provider}), tillagd där kartan hade en lucka · ODbL / CDLA",
+ "Illustrative": "Illustrativ",
+ "Minimal": "Minimal",
+ "Presentation": "Presentation",
+ "Soft pastel tones on paper, coloured outlines": "Mjuka pasteller på papper, färgade konturer",
+ "Massing only: thin dark lines on white": "Endast volymer: tunna mörka linjer på vitt",
+ "White model with crisp edges for competition boards": "Vit modell med skarpa kanter för tävlingsplanscher",
+ "Exploded axonometry": "Explosionsaxonometri",
+ "Lifts every storey of the planned buildings apart, so the apartments of each floor become visible. Context and terrain stay in place.": "Lyfter isär varje våning i de planerade byggnaderna så att lägenheterna på varje plan syns. Omgivning och terräng ligger kvar.",
+ "Layer spacing": "Avstånd mellan nivåer",
+ "Pedestrian view, section cut, two-point perspective, exploded axonometry": "Fotgängarvy, sektion, tvåpunktsperspektiv, explosionsaxonometri"
 }

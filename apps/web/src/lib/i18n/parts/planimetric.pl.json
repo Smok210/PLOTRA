@@ -14,5 +14,15 @@
  "Building volume": "Bryła budynku",
  "Context": "Otoczenie",
  "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Natywny plik .3dm, każdy budynek na osobnej warstwie, w kolorach widoku, w metrach i z georeferencją.",
- "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Źródło: Overture Maps ({provider}), uzupełnione tam, gdzie mapa miała lukę · ODbL / CDLA"
+ "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Źródło: Overture Maps ({provider}), uzupełnione tam, gdzie mapa miała lukę · ODbL / CDLA",
+ "Illustrative": "Ilustracyjny",
+ "Minimal": "Minimalny",
+ "Presentation": "Prezentacja",
+ "Soft pastel tones on paper, coloured outlines": "Miękkie pastelowe tony na papierze, kolorowe kontury",
+ "Massing only: thin dark lines on white": "Tylko bryły: cienkie ciemne linie na białym",
+ "White model with crisp edges for competition boards": "Biała makieta z wyraźnymi krawędziami do plansz konkursowych",
+ "Exploded axonometry": "Aksonometria rozstrzelona",
+ "Lifts every storey of the planned buildings apart, so the apartments of each floor become visible. Context and terrain stay in place.": "Rozsuwa kondygnacje projektowanych budynków, aby widoczne były mieszkania na każdym piętrze. Otoczenie i teren pozostają na miejscu.",
+ "Layer spacing": "Odstęp między poziomami",
+ "Pedestrian view, section cut, two-point perspective, exploded axonometry": "Widok pieszego, przekrój, perspektywa dwuzbieżna, aksonometria rozstrzelona"
 }
