@@ -14,9 +14,11 @@
   // Hinweise zum Betrieb oben: Serverfehler, Sicherung, Speicher, Dienste, laufende Mitteilungen. Fehler beim Laden blenden sie nur aus.
   let sys = $state<AdminSystem | null>(null);
   let mitteilungen = $state<AdminNotification[]>([]);
+  let offeneAnfragen = $state(0);
   $effect(() => {
     adminApi.system().then((r) => (sys = r), () => {});
     adminApi.notifications().then((r) => (mitteilungen = r.notifications), () => {});
+    adminApi.requests('new').then((r) => (offeneAnfragen = r.open), () => {});
   });
   type Hinweis = { art: 'bad' | 'warn' | 'info'; text: string; href: string; link: string };
   const hinweise = $derived.by(() => {
@@ -33,6 +35,8 @@
         h.push({ art: 'warn', text: `Nur noch ${fmtBytes(sys.storage.disk.free)} Speicher frei`, href: '/admin/system', link: 'System' });
       if (!sys.services.mail) h.push({ art: 'warn', text: 'Mailversand nicht eingerichtet (keine Bestätigungs- und Passwort-Mails)', href: '/admin/system', link: 'System' });
     }
+    if (offeneAnfragen)
+      h.push({ art: 'info', text: `${offeneAnfragen === 1 ? 'Eine offene Anfrage' : `${offeneAnfragen} offene Anfragen`} (Demo oder Business-Tarif)`, href: '/admin/requests', link: 'Anfragen' });
     const aktiv = mitteilungen.filter((m) => m.state === 'active');
     if (aktiv.length) h.push({ art: 'info', text: `${aktiv.length === 1 ? 'Eine Mitteilung ist' : `${aktiv.length} Mitteilungen sind`} für alle Nutzer sichtbar`, href: '/admin/notifications', link: 'Mitteilungen' });
     return h;
