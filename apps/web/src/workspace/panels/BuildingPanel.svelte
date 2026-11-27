@@ -36,6 +36,7 @@
   import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof, roofFlippable } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
+  import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
   import { t } from '../../lib/i18n/index.svelte';
   import { pinwheelFan } from '../../lib/workspace/floorPlan';
 
@@ -77,6 +78,14 @@
   const alignment = $derived<Alignment>(det ? det.facadeAlignment : building.footprint.type === 'polyline' ? building.footprint.alignment : 'center');
   const roof = $derived<Roof>(sel?.roof ?? (building.detailing as any).roof ?? { type: 'flat' });
   const roofType = $derived(roof.type);
+  /** Dachgeschoss (attic.ts) des gewählten Abschnitts bzw. des ganzen Gebäudes */
+  const attic = $derived.by(() => {
+    if (!atticOn(roof)) return null;
+    const a = buildingAttic(building);
+    if (!a) return null;
+    const secs = a.sections.filter((x) => section === null || x.blockIndex === null || x.blockIndex === section);
+    return { gross: secs.reduce((s, x) => s + x.areas.gross, 0), living: secs.reduce((s, x) => s + x.areas.living, 0), maxClear: Math.max(0, ...secs.map((x) => x.areas.maxClear)), approximate: a.approximate };
+  });
   const polylineFootprint = $derived(building.footprint.type === 'polyline');
   const width = $derived(building.footprint.type === 'polyline' ? building.footprint.width : 0);
   const target = $derived<UnitDistributionEntry[]>(building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION);
@@ -249,11 +258,13 @@
     // keep pitch/orientation when switching between pitched types
     const base = defaultRoof(t);
     const prev = roof as any;
+    // Dachgeschoss bleibt beim Wechsel zwischen geneigten Formen erhalten
+    if (base.type !== 'flat' && prev.type !== 'flat' && prev.attic) Object.assign(base, { attic: true, ...(prev.atticWin ? { atticWin: prev.atticWin } : {}) });
     // Neigung nur zwischen Formen mit gleicher Standardneigung übernehmen (Sattel ↔ Krüppelwalm, nicht Sattel → Schmetterling)
     if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && (defaultRoof(prev.type) as any).angle === base.angle) (base as any).angle = prev.angle;
     applyRoof(base);
   }
-  function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped', v: number | boolean) {
+  function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped' | 'attic' | 'atticWin', v: number | boolean | string) {
     if (roof.type === 'flat') return;
     applyRoof({ ...roof, [field]: v } as Roof);
   }
@@ -549,7 +560,7 @@
   {/if}
 
   <div class="field">
-    <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
+    <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof shapes the building in the scene and the sun simulation and counts for the setback areas (< 70°: one third of its height). It adds floor area only when the roof storey is used.') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
       label={t('Roof')}
       columns={4}
@@ -691,6 +702,31 @@
         <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
           <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
         </span>
+      {/if}
+      <span use:tooltip={{ text: t('Use roof storey'), description: t('Use the space under the pitched roof as a storey. Floor area with a clear height of at least 1.5 m counts as roof storey in the key figures (GFA, not FAR); living area according to WoFlV. Whether it is a full storey under state law is not checked.') }}>
+        <Toggle checked={!!roof.attic} label={t('Use roof storey')} disabled={locked} onchange={(v) => setRoofField('attic', v)} />
+      </span>
+      {#if roof.attic}
+        <div class="field">
+          <span class="lbl" use:tooltip={{ text: t('Roof windows'), description: t('Light for the roof storey on every window axis of the facade: dormers or roof windows. Visible with the facade display.') }}>{t('Roof windows')}</span>
+          <SegmentedControl
+            label={t('Roof windows')}
+            stretch
+            value={atticWinOf(roof)}
+            onchange={(v) => !locked && setRoofField('atticWin', v)}
+            options={[
+              { value: 'dormer', label: t('Dormers') },
+              { value: 'skylight', label: t('Roof windows') },
+              { value: 'none', label: t('None') }
+            ]}
+          />
+        </div>
+        {#if attic}
+          <p class="roof-note">
+            {t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: ATTIC_MIN_CLEAR.toLocaleString(), living: Math.round(attic.living), max: attic.maxClear.toFixed(1) })}
+            {#if attic.gross < 1}{t('The roof is too flat or too narrow for a usable roof storey.')}{/if}
+          </p>
+        {/if}
       {/if}
       {/if}
     </Disclosure>

@@ -22,6 +22,7 @@
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
+import { openingAxes, ruleActionAt, type FacadeRule, type RuleAction } from './facadeRules';
 import { BALCONY, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type PartBox, type ResolvedDesign, type Side, type TrimKind, type Zone } from './facadeDesign';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
@@ -473,6 +474,8 @@ export interface Placed {
   sill: boolean;
   /** Raum hinter der Öffnung (FacadeOpening.room) */
   room?: string;
+  /** Index in `layout.openings` (Fassadenregeln) */
+  src?: number;
 }
 
 function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: number, guard = false, sill = false): Placed | null {
@@ -522,6 +525,7 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
       const z0 = fl.z + Math.max(0, o.sill);
       const pl = place(o.kind, o.a, o.b, o.n, z0, Math.min(top, z0 + Math.max(0.3, o.height)), !ground && pre.guarded[k]!, o.sill > 0.05);
       if (pl && o.room) pl.room = o.room;
+      if (pl) pl.src = k;
       out.push(pl);
     });
     for (const f of layout.freisitze) {
@@ -580,6 +584,198 @@ function prepare(layout: FacadeLayout) {
   const coreFree = layout.cores.map((c) => !layout.openings.some((o) => clash(c, o, false)));
   const blockedOnGround = layout.openings.map((o) => layout.cores.some((c) => clash(c, o, true)));
   return { guarded, coreFree, blockedOnGround };
+}
+
+// ---- Fassadenregeln (facadeRules.ts, Dok. 85 §3) ----
+
+/** Öffnungsarten, auf die Regeln wirken (Wohnen); Schaufenster, Eingänge, Treppenhaus- und Wohnungstüren bleiben */
+const RULE_KINDS: ReadonlySet<string> = new Set(['window', 'french', 'glassDoor']);
+/** Tiefe eines Balkons aus einer Regel (m) */
+export const RULE_BALCONY_DEPTH = 1.5;
+
+/** Balkone des Grundrisses vor einer Öffnung (gleiche Richtung, Spanne überlappt, Rückkante an der Wand) */
+function balconiesAt(layout: FacadeLayout, o: { a: PtM; b: PtM; n: PtM }): number[] {
+  const out: number[] = [];
+  const c = mid(o.a, o.b);
+  layout.freisitze.forEach((f, k) => {
+    if (f.kind !== 'balcony' || dot(f.n, o.n) < 0.99) return;
+    const u = unit(sub(f.b, f.a));
+    const s = dot(sub(c, f.a), u);
+    if (s > -0.1 && s < len(sub(f.b, f.a)) + 0.1 && Math.abs(dot(sub(c, f.a), f.n)) < 0.4) out.push(k);
+  });
+  return out;
+}
+
+/**
+ * Regeln auf die Öffnungen eines Geschosses anwenden: `none` lässt die Öffnung (und einen Balkon davor) weg, `window` macht ein
+ * Fenster mit Brüstung daraus (ohne Balkon), `french` eine bodentiefe Fenstertür, `balcony` eine Fenstertür mit Balkon davor (der
+ * Balkon des Grundrisses bleibt, sonst ein neuer, so breit wie die Achse erlaubt), `loggia` einen Einschnitt über die Achse.
+ * Ergebnis: Öffnungen und Balkone dieses Geschosses.
+ */
+export function applyFacadeRules(
+  placed: readonly Placed[],
+  layout: FacadeLayout,
+  axes: readonly { line: string; axis: number; axes: number; gap: number }[],
+  rules: readonly FacadeRule[],
+  row: number,
+  rows: number,
+  fl: FacadeFloor,
+  ground: boolean
+): { placed: Placed[]; freisitze: FacadeFreisitz[] } {
+  const out: Placed[] = [];
+  const drop = new Set<number>();
+  const extra: FacadeFreisitz[] = [];
+  const top = fl.z + fl.h - 0.12;
+  for (const p of placed) {
+    const k = p.src;
+    const ax = k === undefined ? undefined : axes[k];
+    const act: RuleAction | null = ax && RULE_KINDS.has(p.kind) ? ruleActionAt(rules, { axis: ax.axis, axes: ax.axes, row, rows, line: ax.line }) : null;
+    if (!act || k === undefined || !ax) {
+      out.push(p);
+      continue;
+    }
+    const o = layout.openings[k]!;
+    const front = balconiesAt(layout, o);
+    const c = add(p.a, p.u, p.L / 2);
+    const span = (w: number): [PtM, PtM] => [add(c, p.u, -w / 2), add(c, p.u, w / 2)];
+    switch (act) {
+      case 'none':
+        front.forEach((i) => drop.add(i));
+        break;
+      case 'window': {
+        front.forEach((i) => drop.add(i));
+        const z0 = fl.z + 0.9;
+        out.push({ ...p, kind: 'window', z0, z1: Math.max(z0 + 0.6, Math.min(top, p.z1)), sill: true, guard: false });
+        break;
+      }
+      case 'french':
+        out.push({ ...p, kind: 'french', z0: fl.z, z1: Math.max(p.z1, Math.min(top, fl.z + 2.25)), sill: false, guard: !ground && !front.length });
+        break;
+      case 'balcony': {
+        out.push({ ...p, kind: 'french', z0: fl.z, z1: Math.max(p.z1, Math.min(top, fl.z + 2.25)), sill: false, guard: false });
+        if (!front.length) {
+          const w = Math.max(p.L, Math.min(Math.max(p.L + 1.0, 2.2), Math.min(3.2, ax.gap - 0.3)));
+          const [a, b] = span(w);
+          extra.push({ kind: 'balcony', a, b, n: p.n, depth: RULE_BALCONY_DEPTH });
+        }
+        break;
+      }
+      case 'loggia': {
+        front.forEach((i) => drop.add(i));
+        const w = Math.max(p.L, Math.min(2.4, ax.gap - 0.4));
+        const [a] = span(w);
+        out.push({ ...p, kind: 'loggia', a, L: w, z0: fl.z + (ground ? 0 : 0.02), z1: fl.z + fl.h - 0.28, guard: false, sill: false });
+        break;
+      }
+    }
+  }
+  return { placed: out, freisitze: [...layout.freisitze.filter((_, i) => !drop.has(i)), ...extra] };
+}
+
+// ---- Dachgeschoss: Gauben und Dachflächenfenster (attic.ts) ----
+
+/** Höhe der Dachfläche über der Traufe an der Grundrissstelle p (höchstes nach oben gewandtes Dreieck); null = außerhalb */
+function roofZ(tris: readonly number[], p: PtM): number | null {
+  let best: number | null = null;
+  for (let i = 0; i + 8 < tris.length; i += 9) {
+    const ax = tris[i]!, ay = tris[i + 1]!, bx = tris[i + 3]!, by = tris[i + 4]!, cx = tris[i + 6]!, cy = tris[i + 7]!;
+    const d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (d <= 1e-9) continue;
+    const l1 = ((bx - p.x) * (cy - p.y) - (by - p.y) * (cx - p.x)) / d;
+    const l2 = ((cx - p.x) * (ay - p.y) - (cy - p.y) * (ax - p.x)) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-7 || l2 < -1e-7 || l3 < -1e-7) continue;
+    const z = l1 * tris[i + 2]! + l2 * tris[i + 5]! + l3 * tris[i + 8]!;
+    if (best === null || z > best) best = z;
+  }
+  return best;
+}
+
+/** Gaube: Oberkante über der Traufe (m), Fenster von Brüstung bis Sturz über dem Dachgeschossboden */
+const DORMER_TOP = 2.5, DORMER_HEAD = 2.2, DORMER_SILL = 0.9;
+
+/**
+ * Gauben bzw. Dachflächenfenster auf den geneigten Dachflächen über einer Fläche des Volumens (Traufseite: Dach steigt von der
+ * Wand nach innen an). Je Achse `s` (Mitte längs der Fläche, Breite `w` des Fensters darunter): Gaube = Kasten mit Flachdach,
+ * der aus der Dachfläche wächst, vorne Fenster; Dachflächenfenster = Rahmen und Glas bündig auf der Dachfläche. Achsen, an denen
+ * das Dach zu flach oder zu niedrig ist oder die Dachfläche wechselt (Walm, Kehle), bleiben frei. Gibt die Zahl der Fenster zurück.
+ */
+export function atticWindows(m: FacadeMeshes, f: VolFace, top: number, tris: readonly number[], win: 'dormer' | 'skylight', axes: readonly { s: number; w: number }[], wallMat: string, frameMat = 'frame'): number {
+  const inward = { x: -f.n.x, y: -f.n.y };
+  const at = (s: number, d: number): PtM => add(add(f.a, f.u, s), inward, d);
+  const z = (s: number, d: number) => roofZ(tris, at(s, d));
+  /** kleinstes d (Schritt 5 cm, bis 12 m), ab dem die Dachfläche an der Stelle s mindestens h hoch liegt */
+  const reach = (s: number, h: number, from = 0.05): number | null => {
+    for (let d = from; d <= 12; d += 0.05) {
+      const v = z(s, d);
+      if (v === null) return null;
+      if (v >= h) return d;
+    }
+    return null;
+  };
+  let count = 0;
+  let last = -Infinity;
+  for (const ax of [...axes].sort((p, q) => p.s - q.s)) {
+    // Traufseite an dieser Achse: an der Wand niedrig, nach innen steigend
+    const ze = z(ax.s, 0.15), zi = z(ax.s, 2.0);
+    if (ze === null || zi === null || ze > 0.5 || zi - ze < 0.8) continue;
+    if (win === 'dormer') {
+      const W = Math.min(2.0, Math.max(1.1, ax.w + 0.4));
+      if (ax.s - W / 2 < 0.3 || ax.s + W / 2 > f.L - 0.3 || ax.s - W / 2 < last + 0.5) continue;
+      const d0 = reach(ax.s, 0.35, 0.5);
+      const d1 = d0 === null ? null : reach(ax.s, DORMER_TOP + 0.05, d0);
+      if (d0 === null || d1 === null || d1 - d0 > 8) continue;
+      const zf = z(ax.s, d0)!;
+      // beide Seiten der Gaube auf derselben Dachfläche (kein Walm, keine Kehle in der Nähe)
+      const ok = [-W / 2 - 0.2, W / 2 + 0.2].every((ds) => {
+        const a = z(ax.s + ds, d0), b = z(ax.s + ds, d1);
+        return a !== null && b !== null && Math.abs(a - zf) < 0.15 && b >= DORMER_TOP - 0.1;
+      });
+      if (!ok) continue;
+      const s0 = ax.s - W / 2, s1 = ax.s + W / 2;
+      const zb = top + zf - 0.1, zt = top + DORMER_TOP;
+      // Körper (Außenwand der Gaube), unten in der Dachfläche verborgen; Abdeckung mit Überstand
+      fbox(bucket(m, wallMat), f.a, f.u, f.n, s0, s1, -d1, -d0, zb, zt);
+      fbox(bucket(m, 'metal_dark'), f.a, f.u, f.n, s0 - 0.12, s1 + 0.12, -d1, -d0 + 0.15, zt, zt + 0.12);
+      // Fenster: Rahmen und Glas vor der Front
+      const ws0 = s0 + 0.15, ws1 = s1 - 0.15, wz0 = top + Math.max(zf + 0.15, DORMER_SILL), wz1 = top + DORMER_HEAD;
+      if (wz1 - wz0 >= 0.5) {
+        const fr = bucket(m, frameMat), o0 = -d0 - 0.01, o1 = -d0 + 0.06, q = 0.06;
+        fbox(fr, f.a, f.u, f.n, ws0, ws0 + q, o0, o1, wz0, wz1);
+        fbox(fr, f.a, f.u, f.n, ws1 - q, ws1, o0, o1, wz0, wz1);
+        fbox(fr, f.a, f.u, f.n, ws0, ws1, o0, o1, wz1 - q, wz1);
+        fbox(fr, f.a, f.u, f.n, ws0, ws1, o0, o1, wz0, wz0 + q);
+        fbox(bucket(m, 'glass'), f.a, f.u, f.n, ws0 + q, ws1 - q, o0, -d0 + 0.03, wz0 + q, wz1 - q);
+        fbox(bucket(m, 'sill'), f.a, f.u, f.n, ws0 - 0.03, ws1 + 0.03, o0, -d0 + 0.1, wz0 - 0.04, wz0);
+      }
+      last = s1;
+      count++;
+    } else {
+      const W = Math.min(1.34, Math.max(0.78, ax.w));
+      if (ax.s - W / 2 < 0.3 || ax.s + W / 2 > f.L - 0.3 || ax.s - W / 2 < last + 0.4) continue;
+      // Unterkante bei 0,9 m, Oberkante bei 2,0 m Dachhöhe, höchstens 1,4 m im Grundriss
+      const dA = reach(ax.s, DORMER_SILL, 0.3);
+      if (dA === null) continue;
+      const dB0 = reach(ax.s, 2.0, dA);
+      const dB = Math.min(dB0 ?? dA + 1.4, dA + 1.4);
+      if (dB - dA < 0.4) continue;
+      const corners = [[ax.s - W / 2, dA], [ax.s + W / 2, dA], [ax.s + W / 2, dB], [ax.s - W / 2, dB]] as const;
+      const zs = corners.map(([s, d]) => z(s, d));
+      if (zs.some((v) => v === null)) continue;
+      // eben: gegenüberliegende Ecken gleich hoch (sonst liegt das Fenster über einem Grat)
+      if (Math.abs(zs[0]! - zs[1]!) > 0.05 || Math.abs(zs[2]! - zs[3]!) > 0.05) continue;
+      const ring = (ds: number, dd: number, lift: number): V3[] =>
+        corners.map(([s, d], k) => {
+          const sk = s + (k === 0 || k === 3 ? -ds : ds), dk = d + (k < 2 ? -dd : dd);
+          return v3(at(sk, dk), top + (z(sk, dk) ?? zs[k]!) + lift);
+        });
+      solid(bucket(m, frameMat), ring(0.06, 0.06, 0.02), ring(0.06, 0.06, 0.1));
+      solid(bucket(m, 'glass'), ring(-0.02, -0.02, 0.1), ring(-0.02, -0.02, 0.12));
+      last = ax.s + W / 2;
+      count++;
+    }
+  }
+  return count;
 }
 
 // ---- Flächen des Volumens ----
@@ -835,6 +1031,11 @@ export interface FacadeBlockInput {
   flatRoof: boolean;
   /** Räume unter dem Mindestwert der Belichtung (FacadeOpening.room): ihre Fenster bekommen im 3D einen roten Rahmen */
   dim?: ReadonlySet<string>;
+  /**
+   * genutztes Dachgeschoss (attic.ts): Dachdreiecke `[x, y, z, …]` (gebäudelokal, z über der Traufe = Oberkante des Abschnitts) und
+   * Gauben bzw. Dachflächenfenster je Fensterachse des obersten Geschosses
+   */
+  attic?: { tris: readonly number[]; win: 'dormer' | 'skylight' };
 }
 
 /** Schlüssel der Markierung „zu wenig Tageslicht“ in `FacadeMeshes` (rote Rahmen, Dok. 76 §21) */
@@ -1045,10 +1246,20 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     const n = b.floors.length;
     if (!vol.faces.length || !n) return;
     const pre = b.layout ? prepare(b.layout) : null;
+    // Fassadenregeln: Achsen der Öffnungen je Fassadenlinie (Grundriss wie Achsraster)
+    const ruleAxes = b.layout && design.rules.length ? openingAxes(b.layout.openings) : null;
+    // Dachgeschoss: Achsen der Wohnöffnungen des obersten Geschosses je Fläche (Gauben, Dachflächenfenster)
+    const topAxes = new Map<VolFace, { s: number; w: number }[]>();
     for (let i = 0; i < n; i++) {
       const fl = b.floors[i]!;
       const ground = i === 0;
-      const placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre, ctx.frontAt) : [];
+      let placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre, ctx.frontAt) : [];
+      let floorFz = b.layout?.freisitze ?? [];
+      if (ruleAxes && b.layout && !fl.commercial) {
+        const r = applyFacadeRules(placed, b.layout, ruleAxes, design.rules, i, n, fl, ground);
+        placed = r.placed;
+        floorFz = r.freisitze;
+      }
       const zm = fl.z + fl.h / 2;
       for (const p of placed) {
         const hit = snapToFace(p, vol.faces) ?? snapToFace(p, allFaces);
@@ -1069,6 +1280,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           if (!holes.has(f)) holes.set(f, []);
           holes.get(f)!.push({ s0: hit.s0, s1: hit.s1, z0: p.z0, z1: p.z1 });
           cutOutline = skin;
+          if (b.attic && i === n - 1 && (RULE_KINDS.has(p.kind) || p.kind === 'loggia')) (topAxes.get(f) ?? topAxes.set(f, []).get(f)!).push({ s: (hit.s0 + hit.s1) / 2, w: hit.s1 - hit.s0 });
         } else {
           // keine Fläche in Reichweite: Bauteile flach vor die ursprüngliche Lage (ohne Aussparung)
           a = add(p.a, p.n, T);
@@ -1150,7 +1362,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       }
       // Balkone und außen liegende Laubengänge
       if (b.layout && !fl.commercial) {
-        for (const fz of b.layout.freisitze) {
+        for (const fz of floorFz) {
           if (fz.kind !== 'balcony') continue;
           const L = len(sub(fz.b, fz.a));
           if (L < 0.3) continue;
@@ -1249,6 +1461,30 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           if (design.roof === 'roof_green') rec.roofs.green += free;
         }
         if (design.pv || design.terrace) roofLandscape(m, ring, top + 0.06, design, rotation, (q) => above.some((o) => inEdges(q, o.edges)), rec);
+      }
+    }
+    // genutztes Dachgeschoss: Gauben bzw. Dachflächenfenster über den Fensterachsen des obersten Geschosses (ohne Grundriss:
+    // Achsraster wie die Proxy-Fassade)
+    if (b.attic && !b.flatRoof && n === b.floors.length) {
+      for (const f of vol.faces) {
+        if (f.L < 2) continue;
+        let axes = topAxes.get(f) ?? [];
+        if (!axes.length) {
+          const k = Math.max(1, Math.round(f.L / PROXY_BAY));
+          axes = Array.from({ length: k }, (_, j) => ({ s: ((j + 0.5) * f.L) / k, w: 1.26 }));
+        }
+        // eine Gaube je Achse: nahe beieinander liegende Öffnungen (Fenster und Fenstertür eines Raums) zusammenfassen
+        const merged: { s: number; w: number }[] = [];
+        for (const a of [...axes].sort((p, q) => p.s - q.s)) {
+          const l = merged[merged.length - 1];
+          if (l && a.s - l.s < 1.6) {
+            const lo = Math.min(l.s - l.w / 2, a.s - a.w / 2), hi = Math.max(l.s + l.w / 2, a.s + a.w / 2);
+            l.s = (lo + hi) / 2;
+            l.w = Math.min(1.6, hi - lo);
+          } else merged.push({ ...a });
+        }
+        const wm = wallFor(design, 'top', sideOfFace(f), ctx.frontAt?.(add(f.a, f.u, f.L / 2), f.n) ?? null);
+        atticWindows(m, f, vol.z1, b.attic.tris, b.attic.win, merged, wm, design.frame ?? 'frame');
       }
     }
   });
@@ -1489,6 +1725,8 @@ export interface FacadeOptions {
   proxy?: boolean;
   /** Startwert der Balkonverteilung der Proxy-Fassade (z. B. Gebäude-ID) */
   seed?: string;
+  /** genutztes Dachgeschoss je Abschnitt (null = Gebäude ohne Abschnitte): Dachdreiecke und Fensterart (attic.ts atticWindowsRoof) */
+  attic?: (blockIndex: number | null) => FacadeBlockInput['attic'] | null | undefined;
 }
 
 const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i + 1) % r.length]!] as [PtM, PtM]);
@@ -1601,7 +1839,9 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     const cut = lim !== undefined && lim < all.length;
     // unter einem veränderten Geschoss endet der Abschnitt mit einer Dachfläche (Terrasse), darüber folgen die Stapelteile
     const dim = opt.dimRooms?.(bi);
-    inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: cut || !roof || roof.type === 'flat', ...(dim?.size ? { dim } : {}) });
+    const flat = cut || !roof || roof.type === 'flat';
+    const attic = flat ? null : opt.attic?.(bi);
+    inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: flat, ...(dim?.size ? { dim } : {}), ...(attic ? { attic } : {}) });
     if (cut) for (const part of opt.parts ?? []) if (part.blockIndex === bi && part.modified && part.polygon.length >= 3) inputs.push(partInput(part, true));
   });
   const skin = opt.skin !== false;
@@ -1613,7 +1853,7 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
  * Wandschicht und Dach eines Gebäudes ohne Abschnitte (einfaches Volumen): Umriss und Geschosshöhen, bei einem Geschossstapel
  * dessen Teile. Bei einer Färbung des Baukörpers (`skin = false`) bleiben Attika und Dachfläche.
  */
-export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context' | 'proxy' | 'seed'> = {}): FacadeMeshes | null {
+export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context' | 'proxy' | 'seed' | 'attic'> = {}): FacadeMeshes | null {
   const proxy = (k: string | number) => (opt.proxy === false ? undefined : `${opt.seed ?? ''}#${k}`);
   const parts = (opt.parts ?? []).filter((p) => p.polygon.length >= 3 && p.floorHeights.length);
   let inputs: FacadeBlockInput[];
@@ -1623,6 +1863,8 @@ export function simpleFacade(outline: readonly PtM[], floorHeights: readonly num
   } else {
     if (outline.length < 3 || !floorHeights.length) return null;
     inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof, proxy(0))];
+    const attic = flatRoof ? null : opt.attic?.(null);
+    if (attic) inputs[0] = { ...inputs[0]!, attic };
   }
   return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, opt.skin !== false, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
 }

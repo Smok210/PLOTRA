@@ -8,6 +8,8 @@
 // Ein Stil ist ein Satz Symbole für alle Gruppen plus Wandmaterial, Laibungstiefe und Dach. Gespeichert wird je Gebäude nur die
 // Abweichung vom Stil (`FacadeDesign.groups`), als `properties.facadeDesign`.
 
+import { cleanRules, type FacadeRule } from './facadeRules';
+
 export type AnchorAt = 'start' | 'end' | 'frac';
 /** Lage einer Kante: Abstand vom Anfang, vom Ende (negativ = nach innen) oder Anteil der Ausdehnung */
 export interface Anchor { at: AnchorAt; d: number }
@@ -376,6 +378,8 @@ export interface FacadeDesign {
   corner?: boolean | { mat: string };
   /** Hauseingänge betont: Rahmen um den Eingang, breiteres Vordach */
   entrance?: boolean;
+  /** Fassadenregeln (facadeRules.ts): Öffnungen nach Muster und Ziel abwandeln – Balkon, Loggia, Fenstertür, Fenster, keine */
+  rules?: FacadeRule[];
 }
 
 export interface ResolvedDesign {
@@ -396,6 +400,8 @@ export interface ResolvedDesign {
   /** Material der Eckbetonung; null = aus */
   corner: string | null;
   entrance: boolean;
+  /** geprüfte Fassadenregeln (leer = keine) */
+  rules: FacadeRule[];
 }
 
 /** Material der Eckbetonung, das sich von der Wand abhebt */
@@ -513,6 +519,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     terrace: d?.terrace === true,
     corner,
     entrance,
+    rules: cleanRules(d?.rules),
     style: st.id,
     wall: wall0,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,

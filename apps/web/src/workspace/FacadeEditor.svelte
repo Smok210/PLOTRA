@@ -12,6 +12,7 @@
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
+  import { RULE_ACTIONS, RULE_ACTION_LABEL, RULE_PATTERNS, RULE_PATTERN_LABEL, RULE_TARGETS, RULE_TARGET_LABEL, newRule, patternHasN, type FacadeRule } from '../lib/scene/facadeRules';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { facadeReportOf } from '../lib/workspace/facadeReport';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
@@ -221,6 +222,17 @@
     write({ ...raw, style: design.style, noise: { from: from ?? 'off' } });
   }
   const SIDE_SHORT: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+  // ---- Fassadenregeln (facadeRules.ts, Dok. 85 §3): Öffnungen nach Muster und Ziel abwandeln ----
+  function setRules(next: FacadeRule[]) {
+    write({ ...raw, style: design.style, rules: next.length ? next : undefined });
+  }
+  const editRule = (id: string, p: Partial<FacadeRule>) => setRules(design.rules.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  /** Vorlagen wie bei Planimetric */
+  const RULE_PRESETS: { label: string; rule: Partial<FacadeRule> }[] = [
+    { label: 'Balcony on every 2nd axis, staggered', rule: { action: 'balcony', target: 'typical', pattern: 'stagger', n: 2 } },
+    { label: 'Loggia in the top floor', rule: { action: 'loggia', target: 'top', pattern: 'alternate' } },
+    { label: 'No windows at the ends', rule: { action: 'none', target: 'ends', pattern: 'all' } }
+  ];
   function setStyle(id: string) {
     // neuer Stil: eigene Symbole, Wand und Dach verwerfen
     write({ style: id });
@@ -774,6 +786,44 @@
       </div>
     </details>
 
+    <details class="order">
+      <summary>{t('Facade rules')}{#if design.rules.length}<small> · {design.rules.length}</small>{/if}</summary>
+      <p class="note">{t('Vary the openings by pattern: per window axis and floor, on floor plans and on the axis grid. The last matching rule wins.')}</p>
+      {#each design.rules as r (r.id)}
+        <div class="shade rule">
+          <label class="tk"><input type="checkbox" checked={r.on !== false} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { on: e.currentTarget.checked ? undefined : false })} aria-label={t('On')} /></label>
+          <select class="in" value={r.action} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { action: e.currentTarget.value as FacadeRule['action'] })} aria-label={t('Action')}>
+            {#each RULE_ACTIONS as a (a)}<option value={a}>{t(RULE_ACTION_LABEL[a])}</option>{/each}
+          </select>
+          <select class="in" value={r.target} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { target: e.currentTarget.value as FacadeRule['target'] })} aria-label={t('Target')}>
+            {#each RULE_TARGETS as a (a)}<option value={a}>{t(RULE_TARGET_LABEL[a])}</option>{/each}
+          </select>
+          <select class="in" value={r.pattern} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { pattern: e.currentTarget.value as FacadeRule['pattern'] })} aria-label={t('Pattern')}>
+            {#each RULE_PATTERNS as a (a)}<option value={a}>{t(RULE_PATTERN_LABEL[a])}</option>{/each}
+          </select>
+          {#if patternHasN(r.pattern)}
+            <span class="unit">n <input class="in" type="number" min="2" max="12" step="1" value={r.n ?? 2} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { n: Number(e.currentTarget.value) })} /></span>
+          {/if}
+          {#if r.pattern !== 'all' && r.pattern !== 'random'}
+            <span class="unit">{t('Offset')} <input class="in" type="number" min="0" max="11" step="1" value={r.offset ?? 0} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { offset: Number(e.currentTarget.value) })} /></span>
+          {/if}
+          {#if r.pattern === 'random'}
+            <span class="unit">{t('Share')} <input class="in" type="number" min="0" max="100" step="5" value={Math.round((r.share ?? 0.3) * 100)} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { share: Number(e.currentTarget.value) / 100 })} />%</span>
+            <span class="unit">{t('Seed')} <input class="in" type="number" min="0" step="1" value={r.seed ?? 1} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { seed: Number(e.currentTarget.value) })} /></span>
+          {/if}
+          {#if !ws.readOnly}<button type="button" class="link quiet" onclick={() => setRules(design.rules.filter((x) => x.id !== r.id))}>{t('Remove')}</button>{/if}
+        </div>
+      {/each}
+      {#if !ws.readOnly}
+        <div class="shade">
+          <button type="button" class="link" disabled={design.rules.length >= 12} onclick={() => setRules([...design.rules, newRule()])}>{t('Add rule')}</button>
+          {#each RULE_PRESETS as pr (pr.label)}
+            <button type="button" class="link quiet" disabled={design.rules.length >= 12} onclick={() => setRules([...design.rules, newRule(pr.rule)])}>{t(pr.label)}</button>
+          {/each}
+        </div>
+      {/if}
+    </details>
+
     {#if !groups.length}
       <p class="empty">{building.detailing.type === 'detailed' ? t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.') : t('This building has no floor plans: wall, roof and parapet apply, window types appear once it has sections with floor plans.')}</p>
     {:else}
@@ -1057,6 +1107,8 @@
   .shade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 6px; }
   .shade label { display: flex; align-items: center; gap: 4px; }
   .in.add { width: 170px; }
+  .rule { gap: 4px 8px; }
+  .rule .unit input { width: 52px; }
   .scopes button:disabled { opacity: 0.45; cursor: default; }
   .note { color: var(--grey-500, var(--graphite-75)); }
   .canvas { flex: 3 1 300px; min-height: 240px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--grey-50, var(--frost-10)); overflow: hidden; }
