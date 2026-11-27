@@ -162,7 +162,9 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   // (hochhausRoute 'C', zwei feste Kerne) – dann nicht Weg A, auch wenn die Galerie ihn trüge
   // Dok. 81 §21–22: auch das Punkthaus (Flurring, access 'Flur'): ein Kern K3-S mit Scherentreppenhaus (oder K3-F + K3-T)
   const formsC = (input.anchoredDivision?.access === 'Mittelgang' || input.anchoredDivision?.access === 'Flur' || (!input.anchoredDivision?.access && galleryTagged)) && input.anchoredDivision?.hochhausRoute === 'C'
-    && ((input.fixedCores?.length ?? 0) === 2 || (input.anchoredDivision?.access === 'Flur' && (input.fixedCores?.length ?? 0) === 1));
+    && ((input.fixedCores?.length ?? 0) === 2 || (input.anchoredDivision?.access === 'Flur' && (input.fixedCores?.length ?? 0) === 1)
+      // Dok. 81 §24: Laubengang mit drei Kernen (K3-GT, K1-G, K3-GT)
+      || (input.anchoredDivision?.access !== 'Mittelgang' && input.anchoredDivision?.access !== 'Flur' && (input.fixedCores?.length ?? 0) === 3));
   const formsA = !formsC && (galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t))));
   const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA, formsC) : null;
   if (hoch) hoch.storeyHeight = input.building.storeyHeight;
