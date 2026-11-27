@@ -64,6 +64,9 @@
         <li><i class:ok={!!s.services.enginePool} class:warn={!s.services.enginePool}></i>Rechen-Pool<span>{s.services.enginePool ? `${s.services.enginePool.size} Prozesse` : 'aus'}</span></li>
         <li><i class:ok={s.services.zensusDb.state === 'ok'} class:warn={s.services.zensusDb.state !== 'ok'}></i>Zensus-Datenbank<span>{zensus(s.services.zensusDb.state)}</span></li>
         <li><i class:ok={s.services.mail} class:bad={!s.services.mail}></i>Mailversand<span>{s.services.mail ? 'eingerichtet' : 'nicht eingerichtet'}</span></li>
+        <li>
+          <i class:ok={!s.services.errors24} class:warn={!!s.services.errors24}></i><a href="/admin/errors">Serverfehler, 24 Std.</a><span>{fmtNum(s.services.errors24 ?? 0)}</span>
+        </li>
       </ul>
     </section>
 
@@ -176,6 +179,9 @@
     border-radius: 50%;
     background: var(--fog-75);
     flex-shrink: 0;
+  }
+  .status a {
+    color: inherit;
   }
   .status i.ok {
     background: var(--petrol-100);
