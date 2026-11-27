@@ -1,7 +1,7 @@
-/* Veröffentlichen aus der Redaktion: eigene Wurzel (nur mit PLOTRA_CMS=1) */
+/* Werkzeuge der Redaktion (Prüfen und veröffentlichen, Bilder): eigene Wurzel (nur mit PLOTRA_CMS=1) */
 import type { ReactNode } from 'react';
 
-export const metadata = { title: 'Veröffentlichen · PLOTRA Website', robots: { index: false, follow: false } };
+export const metadata = { title: 'Werkzeuge · PLOTRA Website', robots: { index: false, follow: false } };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (

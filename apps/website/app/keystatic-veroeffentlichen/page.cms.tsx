@@ -3,7 +3,8 @@
  * Website veröffentlichen (Nutzer 27.11.2026): Knopf, Stand und Ausgabe des letzten Laufs. Der Lauf sichert den
  * Redaktionsstand in Git, prüft die Inhalte, baut die statische Website und lädt sie auf den Webspace (plotra.ai).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { FARBE, Kopf } from './kopf';
 
 type Stand = {
   eingerichtet: boolean;
@@ -16,6 +17,9 @@ type Stand = {
   veroeffentlichungen: { name: string; zeit: string; stand: string }[];
   geaendert: { pfad: string; art: string; name: string }[];
 };
+type Meldung = { datei: string | null; text: string; name: string; link: string | null };
+type Verweis = Meldung & { nr: number | string; key: string; art?: string };
+type Pruefung = { zeit: string; anzahl: { artikel: number; begriffe: number }; fehler: Meldung[]; warnungen: Meldung[]; todos: Verweis[]; fehlendeLinks: Verweis[] };
 const datum = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function Veroeffentlichen() {
@@ -36,6 +40,28 @@ export default function Veroeffentlichen() {
     const t = setInterval(() => laden().then(setS), 2000);
     return () => clearInterval(t);
   }, [laeuft, laden]);
+  // Inhaltsprüfung (dieselbe wie vor dem Veröffentlichen): beim Öffnen und auf Knopfdruck
+  const [p, setP] = useState<Pruefung | null>(null);
+  const [prueft, setPrueft] = useState(true);
+  const holePruefung = useCallback(
+    () =>
+      fetch('/keystatic-veroeffentlichen/pruefung', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((j) => {
+          const kaputt = j.fehler && !Array.isArray(j.fehler);
+          setP(kaputt ? null : j);
+          if (kaputt) setFehler(j.fehler);
+        })
+        .finally(() => setPrueft(false)),
+    [],
+  );
+  useEffect(() => {
+    void holePruefung();
+  }, [holePruefung]);
+  const pruefen = () => {
+    setPrueft(true);
+    void holePruefung();
+  };
   async function starten() {
     if (!confirm('Den aktuellen Stand der Redaktion auf plotra.ai veröffentlichen?')) return;
     setFehler('');
@@ -46,10 +72,8 @@ export default function Veroeffentlichen() {
   }
   const ok = s?.ergebnis?.startsWith('veröffentlicht');
   return (
-    <main style={{ maxWidth: 820, margin: '0 auto', padding: '40px 20px' }}>
-      <p style={{ margin: 0 }}>
-        <a href="/keystatic" style={{ color: '#3e7c80' }}>← Zur Redaktion</a>
-      </p>
+    <main style={{ maxWidth: 880, margin: '0 auto', padding: '24px 20px 60px' }}>
+      <Kopf aktiv="/keystatic-veroeffentlichen" />
       <h1 style={{ fontSize: 28, fontWeight: 500, margin: '16px 0 8px' }}>Website veröffentlichen</h1>
       <p style={{ margin: '0 0 20px', color: '#5f6669', lineHeight: 1.5 }}>
         Sichert den Stand der Redaktion, prüft die Inhalte, baut die Website und lädt sie auf plotra.ai. Dauert etwa zwei Minuten.
@@ -57,12 +81,16 @@ export default function Veroeffentlichen() {
       <button
         type="button"
         onClick={starten}
-        disabled={!s || s.laeuft}
-        style={{ height: 44, padding: '0 20px', border: 0, borderRadius: 8, background: '#22292b', color: '#fff', fontSize: 15, cursor: s?.laeuft ? 'wait' : 'pointer', opacity: !s || s.laeuft ? 0.6 : 1 }}
+        disabled={!s || s.laeuft || !!p?.fehler.length}
+        style={{ height: 44, padding: '0 20px', border: 0, borderRadius: 8, background: '#22292b', color: '#fff', fontSize: 15, cursor: s?.laeuft ? 'wait' : 'pointer', opacity: !s || s.laeuft || p?.fehler.length ? 0.6 : 1 }}
       >
         {s?.laeuft ? 'Wird veröffentlicht …' : 'Jetzt veröffentlichen'}
       </button>
+      {!!p?.fehler.length && (
+        <p style={{ color: FARBE.rot, margin: '10px 0 0' }}>Erst die {p.fehler.length === 1 ? 'Fehlermeldung' : `${p.fehler.length} Fehler`} unten beheben – sonst bricht das Veröffentlichen ab.</p>
+      )}
       {fehler && <p style={{ color: '#b0442a' }}>{fehler}</p>}
+      <Pruefbericht p={p} prueft={prueft} pruefen={pruefen} />
       {s && (
         <section style={{ marginTop: 28 }}>
           <p style={{ margin: '0 0 8px', fontWeight: 600 }}>
@@ -99,5 +127,86 @@ export default function Veroeffentlichen() {
         </section>
       )}
     </main>
+  );
+}
+
+const zeile = { padding: '6px 0', borderTop: `1px solid ${FARBE.linie}`, fontSize: 14, lineHeight: 1.45 } as const;
+
+/** Name des Eintrags, mit Link in Keystatic, wenn es einer ist */
+function Eintrag({ m }: { m: Meldung }) {
+  return m.link ? (
+    <a href={m.link} style={{ color: FARBE.petrol, fontWeight: 500 }}>
+      {m.name}
+    </a>
+  ) : (
+    <b style={{ fontWeight: 500 }}>{m.name}</b>
+  );
+}
+
+function Gruppe({ titel, anzahl, farbe, offen, children }: { titel: string; anzahl: number; farbe: string; offen?: boolean; children: ReactNode }) {
+  if (!anzahl) return null;
+  return (
+    <details open={offen} style={{ background: '#fff', border: `1px solid ${FARBE.linie}`, borderRadius: 8, padding: '10px 14px', marginTop: 10 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+        <span style={{ display: 'inline-block', minWidth: 26, textAlign: 'center', padding: '0 6px', marginRight: 8, borderRadius: 4, background: farbe, fontWeight: 600 }}>{anzahl}</span>
+        {titel}
+      </summary>
+      <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>{children}</ul>
+    </details>
+  );
+}
+
+function Pruefbericht({ p, prueft, pruefen }: { p: Pruefung | null; prueft: boolean; pruefen: () => void }) {
+  return (
+    <section style={{ marginTop: 28 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+        <p style={{ margin: 0, fontWeight: 600 }}>Inhaltsprüfung</p>
+        {p && (
+          <span style={{ color: FARBE.grau, fontSize: 13.5 }}>
+            {p.anzahl.artikel} Artikel und {p.anzahl.begriffe} Glossar-Einträge · {datum(p.zeit)}
+          </span>
+        )}
+        <button type="button" onClick={pruefen} disabled={prueft} style={{ marginLeft: 'auto', height: 32, padding: '0 12px', border: `1px solid ${FARBE.linie}`, borderRadius: 6, background: '#fff', cursor: 'pointer' }}>
+          {prueft ? 'Prüft …' : 'Erneut prüfen'}
+        </button>
+      </div>
+      {!p && <p style={{ color: FARBE.grau }}>{prueft ? 'Prüft …' : 'Noch nicht geprüft.'}</p>}
+      {p && !p.fehler.length && (
+        <p style={{ margin: '10px 0 0', padding: '8px 12px', borderRadius: 6, background: FARBE.hellPetrol }}>Keine Fehler – bereit zum Veröffentlichen.</p>
+      )}
+      {p && (
+        <>
+          <Gruppe titel="Fehler (verhindern das Veröffentlichen)" anzahl={p.fehler.length} farbe={FARBE.hellRot} offen>
+            {p.fehler.map((m, i) => (
+              <li key={i} style={zeile}>
+                <Eintrag m={m} /> – {m.text}
+              </li>
+            ))}
+          </Gruppe>
+          <Gruppe titel="Hinweise (Suchmaschinen und Umfang)" anzahl={p.warnungen.length} farbe={FARBE.gelb}>
+            {p.warnungen.map((m, i) => (
+              <li key={i} style={zeile}>
+                <Eintrag m={m} /> – {m.text}
+              </li>
+            ))}
+          </Gruppe>
+          <Gruppe titel="Links auf Artikel oder Begriffe, die es noch nicht gibt" anzahl={p.fehlendeLinks.length} farbe="#eceeec">
+            {p.fehlendeLinks.map((m, i) => (
+              <li key={i} style={zeile}>
+                <Eintrag m={m} /> – {m.art} „{m.key}“{m.nr === 'relatedPosts' ? ' unter „Verwandte Artikel“' : ` (Zeile ${m.nr})`}
+                <span style={{ color: FARBE.grau }}> · {m.nr === 'relatedPosts' ? 'wird ausgelassen' : 'erscheint als normaler Text'}, bis es ihn gibt</span>
+              </li>
+            ))}
+          </Gruppe>
+          <Gruppe titel="Offene Prüfungen im Text (TODO)" anzahl={p.todos.length} farbe="#eceeec">
+            {p.todos.map((m, i) => (
+              <li key={i} style={zeile}>
+                <Eintrag m={m} /> <span style={{ color: FARBE.grau }}>Zeile {m.nr}</span> – {m.text}
+              </li>
+            ))}
+          </Gruppe>
+        </>
+      )}
+    </section>
   );
 }

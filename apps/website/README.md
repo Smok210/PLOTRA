@@ -45,6 +45,11 @@ bzw. `CMS_AUTH_USER`/`CMS_AUTH_HASH` in `deploy/.env`). Aufbau in der App unter 
   per SFTP auf den Webspace und setzt einen Tag `website-JJJJMMTT-HHMM` (Skript: `deploy/cms/publish.sh` der App).
   Zugang auf dem Server in `/opt/plotra/cms/`: `webspace.env` (`WEBSPACE_HOST`, `WEBSPACE_USER`, `WEBSPACE_DIR`) und der eigene
   Schlüssel `webspace_ed25519` (öffentlicher Teil `webspace_ed25519.pub` muss beim Webspace hinterlegt sein).
+  Die Seite zeigt vorher die Inhaltsprüfung (`scripts/pruefe-inhalte.mjs --json`) mit Links in die Einträge; bei Fehlern
+  ist der Knopf gesperrt, weil der Lauf sonst abbricht.
+- **Bilder:** https://staging.plotra.ai/keystatic-veroeffentlichen/bilder – hochladen nach `public/img/blog/` (Namen werden
+  vereinheitlicht, SVG ohne Skripte, höchstens 5 MB), Pfad kopieren, zeigt wo ein Bild verwendet wird; nur unbenutzte lassen
+  sich löschen. Beide Werkzeuge sind unten in Keystatics Seitenleiste verlinkt.
 - Von Hand weiter möglich: holen, `npm run check`, `scripts/deploy-website.sh`.
 
 ## Aufbau

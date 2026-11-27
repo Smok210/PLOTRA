@@ -3,6 +3,7 @@
  * Prüft Blogartikel und Glossar (inhalt/blog, inhalt/glossar) und listet offene Punkte.
  *   node scripts/pruefe-inhalte.mjs            Prüfung, Exit-Code 1 bei Fehlern
  *   node scripts/pruefe-inhalte.mjs --bericht  zusätzlich Markdown-Bericht nach stdout (TODOs, fehlende Links, Wortzahlen)
+ *   node scripts/pruefe-inhalte.mjs --json     Ergebnis als JSON nach stdout (Seite „Veröffentlichen“ der Redaktion)
  * Fehler: Pflichtfelder, Slug, Datumsangaben, H1 im Text, doppelte Keywords/Titel, kaputte interne Links.
  * Warnungen: Länge der Meta-Description, Keyword-Platzierung, Umfang, FAQ-Zahl, fehlender CTA.
  */
@@ -17,6 +18,7 @@ const SPRACHEN = ['de', 'en'];
 const CLUSTER = ['grundrisse', 'baurecht', 'machbarkeit', 'vergleiche', 'daten', 'fallstudien'];
 const FUNNEL = ['TOFU', 'MOFU', 'BOFU'];
 const BERICHT = process.argv.includes('--bericht');
+const JSON_AUSGABE = process.argv.includes('--json');
 
 const fehler = [];
 const warnungen = [];
@@ -25,8 +27,13 @@ const fehlendeArtikel = [];
 const fehlendeBegriffe = [];
 
 const rel = (p) => path.relative(WURZEL, p);
-const F = (datei, text) => fehler.push(`${rel(datei)}: ${text}`);
-const W = (datei, text) => warnungen.push(`${rel(datei)}: ${text}`);
+/** Meldungen auch strukturiert (Datei getrennt) für --json */
+const fehlerListe = [];
+const warnListe = [];
+const F = (datei, text) => (fehler.push(`${rel(datei)}: ${text}`), fehlerListe.push({ datei: rel(datei), text }));
+const W = (datei, text) => (warnungen.push(`${rel(datei)}: ${text}`), warnListe.push({ datei: rel(datei), text }));
+/** Meldung ohne einzelne Datei (z. B. doppelte Schlüssel) */
+const G = (text) => (fehler.push(text), fehlerListe.push({ datei: null, text }));
 
 function anker(text) {
   return text.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -94,7 +101,7 @@ for (const b of begriffe) {
 }
 for (const lang of SPRACHEN) {
   const keys = begriffe.filter((b) => b.lang === lang).map((b) => b.kopf.translationKey);
-  for (const k of new Set(keys)) if (keys.filter((x) => x === k).length > 1) fehler.push(`Glossar ${lang}: translationKey „${k}“ mehrfach`);
+  for (const k of new Set(keys)) if (keys.filter((x) => x === k).length > 1) G(`Glossar ${lang}: translationKey „${k}“ mehrfach`);
 }
 
 /* ---------- Artikel ---------- */
@@ -154,7 +161,7 @@ for (const lang of SPRACHEN) {
   const eigene = artikel.filter((a) => a.lang === lang);
   for (const feld of ['primaryKeyword', 'title', 'translationKey']) {
     const werte = eigene.map((a) => norm(a.kopf[feld] ?? '')).filter(Boolean);
-    for (const w of new Set(werte)) if (werte.filter((x) => x === w).length > 1) fehler.push(`Blog ${lang}: ${feld} „${w}“ kommt mehrfach vor (${eigene.filter((a) => norm(a.kopf[feld] ?? '') === w).map((a) => a.slug).join(', ')})`);
+    for (const w of new Set(werte)) if (werte.filter((x) => x === w).length > 1) G(`Blog ${lang}: ${feld} „${w}“ kommt mehrfach vor (${eigene.filter((a) => norm(a.kopf[feld] ?? '') === w).map((a) => a.slug).join(', ')})`);
   }
 }
 // Gegenstücke sollten in derselben Gruppe liegen
@@ -193,11 +200,23 @@ for (const x of [...artikel, ...begriffe]) {
     for (const m of z.matchAll(/<Todo>([\s\S]*?)<\/Todo>|TODO:\s*([^<}\n]*)/g)) todos.push({ datei: rel(x.datei), nr, text: (m[1] ?? m[2]).trim() });
   }
   if (x.kopf.image && !fs.existsSync(path.join(WURZEL, 'public', String(x.kopf.image)))) F(x.datei, `Titelbild ${x.kopf.image} fehlt in public/`);
+  if (x.kopf.image && !String(x.kopf.imageAlt ?? '').trim()) W(x.datei, 'Titelbild ohne Bildbeschreibung (imageAlt)');
   if (!x.kopf.image && x.kopf.title && !x.kopf.term && !x.kopf.draft) W(x.datei, 'kein Titelbild (image) im Frontmatter');
   if (x.kopf.relatedPosts) for (const k of x.kopf.relatedPosts) if (!ak.has(k)) fehlendeArtikel.push({ datei: rel(x.datei), nr: 'relatedPosts', key: k, text: '' });
 }
 
 /* ---------- Ausgabe ---------- */
+if (JSON_AUSGABE) {
+  console.log(JSON.stringify({
+    anzahl: { artikel: artikel.length, begriffe: begriffe.length },
+    fehler: fehlerListe,
+    warnungen: warnListe,
+    todos,
+    fehlendeArtikel,
+    fehlendeBegriffe,
+  }));
+  process.exit(fehler.length ? 1 : 0);
+}
 const zeile = (s) => console.log(s);
 if (BERICHT) {
   zeile('# Inhaltsbericht\n');
