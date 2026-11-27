@@ -422,6 +422,8 @@ export interface GenerateOnParcelInputs {
   openings?: boolean;
   /** Bauform „Solitär“ (Dok. 69 Schritt 2): zwei Flügel in den Richtungen von Straßen und Nachbarn, verschnitten, als L oder mit Knick */
   solitaireBuildings?: boolean;
+  /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
+  autoTypology?: boolean;
   /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */
   protectTrees?: boolean;
   /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */

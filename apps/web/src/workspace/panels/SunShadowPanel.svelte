@@ -12,6 +12,10 @@
   import type { ContextBuildingNormalized } from '../../lib/types';
   import type { SunMode } from '../../lib/workspace/store.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { proposeSunImprovement, sharePct, type SunProposal } from '../../lib/workspace/sunImprove';
+  import { formatNumber } from '../../lib/util/math';
+  import { notify } from '../../lib/stores/ui';
+  import type { PlotraObject } from '../../lib/types';
 
   let { contextBuildings }: { contextBuildings: ContextBuildingNormalized[] } = $props();
   const ws = getWorkspace();
@@ -61,6 +65,37 @@
   }
   function remove() {
     ws.analysis = null;
+  }
+  // Besonnung verbessern (Planimetric „Improve sunlight“): Vorschlag gegen den Stand, auf dem er gerechnet wurde
+  let improving = $state(false);
+  let applying = $state(false);
+  let proposal = $state.raw<{ base: PlotraObject[]; p: SunProposal | null } | null>(null);
+  const current = $derived(proposal && proposal.base === ws.objects ? proposal.p : undefined);
+  async function improve() {
+    if (improving) return;
+    improving = true;
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      const base = ws.objects;
+      const ctx = ws.showContext ? contextBuildings.map((b) => ({ polygon: b.polygon, height: b.height })) : [];
+      proposal = { base, p: proposeSunImprovement(base, ctx, ws.referencePoint) };
+      // Ergebnis sichtbar machen: Einfärbung „Besonnung je Wohnung“
+      if (proposal.p) ws.colorBy = 'unitSun';
+    } finally {
+      improving = false;
+    }
+  }
+  async function applyProposal() {
+    const p = current;
+    if (!p || !p.changes.length || applying) return;
+    applying = true;
+    try {
+      const ok = await ws.applyFloorChanges(p.changes);
+      if (ok) notify.success(t('Storeys lowered. Undo with Ctrl/⌘ + Z.'), t('Improve sunlight'));
+      proposal = null;
+    } finally {
+      applying = false;
+    }
   }
   const res = $derived(ws.analysis);
   const palette = $derived(res?.mode === 'vsc' ? VSC_PALETTE : SUN_PALETTE);
@@ -135,6 +170,37 @@
     <Button variant="primary" stretch icon="play" loading={ws.analysisRunning} onclick={run}>{t('Run simulation')}</Button>
   {/if}
 {/if}
+
+<!-- Besonnung verbessern (Planimetric „Improve sunlight“): Verschatter je Runde um ein Geschoss absenken, Vorschlag mit Vorher/Nachher -->
+<div class="section">
+  <span class="lbl">{t('Sunlight per apartment')}</span>
+  <p class="desc">{t('Lowers buildings or sections that shade apartments of other buildings below 1.5 h on 21 March, one storey per round (at most 6 rounds, not below 3 storeys).')}</p>
+  {#if current === null}
+    <p class="muted small">{t('No apartments to assess. Detailed floor plans are needed.')}</p>
+  {:else if current && !current.changes.length}
+    <p class="muted small">{t('No improvement found: {share} % of {count} apartments reach at least 1.5 h.', { share: sharePct(current.result.before.share), count: current.result.before.count })}</p>
+  {:else if current}
+    <dl class="proposal wert">
+      <dt>{t('Apartments ≥ 1.5 h')}</dt>
+      <dd>{sharePct(current.result.before.share)} % → <strong>{sharePct(current.result.after.share)} %</strong></dd>
+      <dt>{t('Apartments')}</dt>
+      <dd>{current.result.before.count} → {current.result.after.count}</dd>
+      <dt>{t('Lost GFA')}</dt>
+      <dd>{formatNumber(current.result.lostGfa, 0)} m²</dd>
+      <dt>{t('Lowered')}</dt>
+      <dd>{t('{n} buildings/sections, {r} rounds', { n: current.changes.length, r: current.result.rounds })}</dd>
+    </dl>
+    {#if !ws.readOnly}
+      <div class="row">
+        <Button variant="primary" loading={applying} onclick={applyProposal}>{t('Apply')}</Button>
+        <Button variant="ghost" disabled={applying} onclick={() => (proposal = null)}>{t('Discard')}</Button>
+      </div>
+    {/if}
+  {/if}
+  {#if !current?.changes.length}
+    <Button stretch icon="sun" loading={improving} disabled={ws.readOnly} onclick={improve}>{t('Improve sunlight')}</Button>
+  {/if}
+</div>
 
 <style>
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
@@ -234,6 +300,25 @@
   .bar {
     width: 100%;
     border-radius: var(--r-balken) var(--r-balken) 0 0;
+  }
+  .proposal {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0;
+    font-size: var(--ui-fs-1);
+  }
+  .proposal dt {
+    color: var(--tinte-2);
+  }
+  .proposal dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
   }
   .pct {
     font: 400 10.5px var(--font-family-mono);
