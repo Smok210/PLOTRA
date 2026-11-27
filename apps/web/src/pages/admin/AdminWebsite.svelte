@@ -123,6 +123,14 @@
           <p class="wert">–</p>
           <p class="muted">Noch nicht vom Server veröffentlicht.</p>
         {/if}
+        {#if status.veroeffentlichungen.length > 1}
+          <details class="verlauf">
+            <summary>Frühere ({status.veroeffentlichungen.length - 1})</summary>
+            <ul>
+              {#each status.veroeffentlichungen.slice(1, 8) as v (v.name)}<li>{fmtDateTime(v.zeit)} <span class="mono">{v.stand}</span></li>{/each}
+            </ul>
+          </details>
+        {/if}
         {#if status.laeuft}
           <p class="marke lauf">Veröffentlichen läuft gerade</p>
         {:else if status.ergebnis}
@@ -168,6 +176,21 @@
 </section>
 
 <style>
+  .verlauf {
+    font-size: 12.5px;
+    color: var(--tinte-2);
+  }
+  .verlauf summary {
+    cursor: pointer;
+  }
+  .verlauf ul {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
