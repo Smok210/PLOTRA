@@ -431,6 +431,8 @@ export interface GenerateOnParcelInputs {
   laubengang?: boolean;
   /** Mittelflur (Nutzer 27.11.2026): gerade Riegel mit Mittelgang (engine types.ts GenerateOnParcelInputs.mittelgang) */
   mittelgang?: boolean;
+  /** Stellplätze mit eigenem Schlüssel statt nach Ortsrecht (vom Nutzer gewählt; sonst stellt ParkingDemandCard die örtlichste Regel ein) */
+  parkingOwnRatio?: boolean;
   /** parking planned from the demand; max. basement levels; layout of generated parking */
   plannedParking?: boolean;
   maxUndergroundLevels?: number;
