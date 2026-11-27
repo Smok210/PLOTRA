@@ -43,10 +43,10 @@
   const layout = $derived(stepLayout(mode));
   const SUBS = $derived<Record<Step, SubTab[]>>({
     // Varianten stehen seit Dok. 74 Stufe 2 am Variantennamen in der Kopfleiste (VariantOverview), nicht mehr hier
+    // Nutzer 27.11.2026: Karten, Analysekarten (Umwelt, B-Pläne) und eigene Pläne zuerst; Objekte ein-/ausblenden danach
     site: [
-      { key: 'objects', icon: 'list', label: t('Objects') },
-      // kurz „Karten“ (Fachkarten: Bodenrichtwert, B-Plan, Schutzgebiete, Zensus)
-      { key: 'layers', icon: 'layers', label: t('Maps') }
+      { key: 'layers', icon: 'layers', label: t('Maps & analyses') },
+      { key: 'objects', icon: 'list', label: t('Objects') }
     ],
     // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
     location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
@@ -74,7 +74,7 @@
   });
   /** Modus-Kennwerte oben in „Kennzahlen“: ohne die Abschnitte, die die Kennzahlen selbst zeigen (Fläche, Grundstück) */
   const overviewSections = $derived(preset.review.filter((s) => s !== 'yield' && s !== 'ratios'));
-  const subStore = persisted<Record<string, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
+  const subStore = persisted<Record<string, Sub>>('stepPanelSub2', { site: 'layers', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
   const subs = $derived(SUBS[ws.step]);
   /** gemerkter Reiter je Schritt; in Auswerten je Modus (die Übersicht steht nur in Entwicklung und Städtebau vorn) */
   const subKey = $derived(ws.step === 'review' && preset.review.length ? `review.${preset.id}` : ws.step);
@@ -119,9 +119,6 @@
   <header class="head">
     <h2 class="title">{stepName(ws.step, mode)}</h2>
     <span class="spacer"></span>
-    {#if ws.step === 'site' && !ws.readOnly}
-      <IconButton size="small" icon="image" label={t('Upload reference')} onclick={() => (ws.uploadOpen = true)} />
-    {/if}
     <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
   {#if site}

@@ -13,6 +13,7 @@
  * the § 6 Abs. 5 relief for GK 1/2.
  */
 import { add, centroid, clipPolygon, dist, dot, ensureCCW, mul, norm, perp, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { profileHeightAt, profileRise, roofChain, roofProfile } from './roofProfile.js';
 import type { Roof } from './types.js';
 
 /**
@@ -105,7 +106,6 @@ export interface SetbackBuilding {
   parts: { quad: V[]; height: number; roof?: PartRoof; base?: number }[];
 }
 
-const tanOf = (deg: number) => Math.tan((Math.min(89, Math.max(0, deg)) * Math.PI) / 180);
 
 /**
  * Roof of a strip quad `[a−n·w/2, b−n·w/2, b+n·w/2, a+n·w/2]` (segmentRect order). Ridge along the strip, or across it
@@ -121,33 +121,25 @@ export function partRoof(roof: Roof | undefined, quad: V[]): PartRoof | undefine
   return { roof, center: centroid(quad), across: rotated ? dir : perp(dir), span: rotated ? len : wid };
 }
 
-/** Roof height above the eaves at profile coordinate u (−span/2 … span/2). */
+/** Roof height above the eaves at profile coordinate u (−span/2 … span/2), from the shared cross-section (roofProfile.ts). */
 export function roofHeightAt(r: PartRoof, u: number): number {
   const h = r.span / 2;
-  const uu = Math.max(-h, Math.min(h, u));
-  const t = tanOf(r.roof.angle);
-  if (r.roof.type === 'gable') return (h - Math.abs(uu)) * t;
-  if (r.roof.type === 'truncatedGable') return Math.min(Math.max(0, r.roof.capHeight), (h - Math.abs(uu)) * t);
-  // monopitch
-  return (r.roof.flipped ? h - uu : uu + h) * t;
+  const prof = roofProfile(r.roof, r.span);
+  return prof ? profileHeightAt(prof, Math.max(-h, Math.min(h, u))) : 0;
 }
 
 /** Highest point of the roof above the eaves (D). */
 export function roofRise(r: PartRoof): number {
-  if (r.roof.type === 'monopitch') return r.span * tanOf(r.roof.angle);
-  return roofHeightAt(r, 0);
+  const prof = roofProfile(r.roof, r.span);
+  return prof ? profileRise(prof) : 0;
 }
 
 /** Profile break points (u) where the roof height changes slope. */
 function roofBreaks(r: PartRoof): number[] {
-  if (r.roof.type === 'gable') return [0];
-  if (r.roof.type === 'truncatedGable') {
-    const t = tanOf(r.roof.angle);
-    const run = t > 1e-9 ? Math.max(0, r.roof.capHeight) / t : 0;
-    const x = r.span / 2 - run;
-    return x > 0 ? [-x, x] : [0];
-  }
-  return [];
+  const prof = roofProfile(r.roof, r.span);
+  if (!prof) return [];
+  const h = r.span / 2;
+  return [...new Set(roofChain(prof).pts.map((p) => p[0]).filter((u) => Math.abs(u) < h - 1e-9))];
 }
 
 export type SetbackIssue = 'plot' | 'overlap' | 'building';

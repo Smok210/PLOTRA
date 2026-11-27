@@ -19,6 +19,8 @@
   import { ELEVATION_RAMP_CSS, SLOPE_CLASSES, siteTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { footprintPolygon, localToLonLat, transformPoints } from '../lib/util/geo';
   import { formatNumber } from '../lib/util/math';
+  import OutdoorPanel from './panels/OutdoorPanel.svelte';
+  import { outdoorPlots } from '../lib/workspace/outdoor';
 
   interface Props {
     /** fehlt in Freigabe/Einbettung: dort gibt es keine Tastenkürzel-Übersicht, also auch keinen Knopf */
@@ -31,11 +33,8 @@
   // Dok. 74 Stufe 2: drei Menüs (Darstellung, Ebenen, Karte); das Kamera-Menü entfällt – Fußgänger ist ein eigener Knopf,
   // die Augenhöhe steht in der Fußgänger-Leiste der Szene, die 2-Fluchtpunkt-Perspektive in der Darstellung,
   // Startansicht per Doppelklick auf den Kompass (oder H). Blickwinkel-Regler und Steuerungstasten-Hilfe entfallen.
-  let menu = $state<'display' | 'layers' | 'map' | null>(null);
-  /** zuletzt gewählter Reiter des Ansichtsmenüs (Darstellung · Ebenen · Karte liegen seit 25.11.2026 unter einem Knopf) */
-  let lastTab = $state<'display' | 'layers' | 'map'>('display');
-  const openTab = (m: 'display' | 'layers' | 'map') => ((menu = m), (lastTab = m));
-  const toggleView = () => (menu = menu ? null : lastTab);
+  type Menu = 'display' | 'checks' | 'outdoor' | 'view';
+  let menu = $state<Menu | null>(null);
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
@@ -46,7 +45,7 @@
   /** elevation / slope on the plot: site boundaries, else the generative zones */
   const site = $derived.by(() => {
     const d = ws.terrainDem;
-    if (!d || menu !== 'map') return null;
+    if (!d || menu !== 'display') return null;
     const zones = ws.objects.filter((o) => o.type === 'zone') as any[];
     const sites = zones.filter((z) => z.properties?.type === 'site-boundary');
     const plot = (sites.length ? sites : zones.filter((z) => z.properties?.type === 'generative-zone'))[0];
@@ -88,51 +87,54 @@
 
   /** Werkzeuge der Leiste: feste Symbole ohne Beschriftung (Nutzer 20.11.2026); der Tooltip der Darstellung nennt die Färbung */
   const displayLabel = $derived(options.find((o) => o.mode === ws.colorBy)?.label ?? '');
-  const tools = $derived<{ id: 'display' | 'layers' | 'map'; icon: string; label: string; hint?: string; on: boolean }[]>([
-    { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' || ws.twoPoint },
-    { id: 'layers', icon: 'layers', label: t('Layers'), on: menu === 'layers' || ws.showFacade || ws.undergroundView || ws.showGoogle3d },
-    { id: 'map', icon: 'globe', label: t('Map'), on: menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none' }
+  /** Fassade und Ansicht spielen erst ab dem Baukörper eine Rolle (Nutzer 27.11.2026): vorher ausgegraut */
+  const early = $derived(ws.step === 'site' || ws.step === 'location');
+  const plots = $derived(outdoorPlots(ws.objects));
+  type RailId = Menu | 'facade';
+  const railTools = $derived<{ id: RailId; icon: string; label: string; hint?: string; on: boolean; disabled?: boolean }[]>([
+    { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
+    { id: 'checks', icon: 'setback', label: t('Checks'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels },
+    { id: 'outdoor', icon: 'veg-park', label: t('Outdoor spaces'), hint: t('Planned automatically with paths; adjust here if needed'), on: menu === 'outdoor' },
+    { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
+    { id: 'facade', icon: 'facade', label: t('Facade'), hint: t('Style, materials, windows and roof of the buildings'), on: ws.facadeEditorOpen, disabled: early }
+  ]);
+  function railClick(id: RailId) {
+    if (id === 'facade') {
+      menu = null;
+      if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; }
+      ws.viewMode = '3d';
+      if (!ws.showFacade) ws.setShowFacade(true);
+      ws.facadeEditorOpen = true;
+      return;
+    }
+    menu = menu === id ? null : id;
+  }
+  /** Modellart wie Farben und Karte als Auswahlzeilen mit Farbprobe */
+  const modelStyles = $derived<{ value: 'map' | 'white' | 'wood' | 'concept'; label: string; description: string; swatch: string[] }[]>([
+    { value: 'map', label: t('Map'), description: t('Buildings on the map'), swatch: [PAL.fog10, PAL.white, PAL.fog50] },
+    { value: 'white', label: t('White'), description: t('White model'), swatch: [PAL.white, PAL.white, PAL.fog10] },
+    { value: 'wood', label: t('Wood'), description: t('Wooden model'), swatch: ['#d9b98c', '#c9a274', PAL.white] },
+    { value: 'concept', label: t('Concept'), description: t('Concept model'), swatch: [PAL.white, PAL.fog50, PAL.graphite50] }
   ]);
   function choose(mode: Mode) {
     ws.colorBy = mode;
-    menu = null;
   }
 </script>
 
-{#snippet viewTabs()}
-  <SegmentedControl stretch label={t('View')} value={menu ?? lastTab} options={[{ value: 'display', label: t('Display') }, { value: 'layers', label: t('Layers') }, { value: 'map', label: t('Map') }]} onchange={(v) => openTab(v)} />
-{/snippet}
-
-<div class="view-toolbar" use:clickOutside={() => (menu = null)}>
-  <div class="group hk-float">
-    <button
-      class="text-btn"
-      aria-label={planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}
-      use:tooltip={{ text: planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view'), placement: 'top' }}
-      onclick={() => (planStep ? plan.setSheet(!plan.sheet) : (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d'))}>
-      {planStep ? (plan.sheet ? '2D' : '3D') : ws.viewMode === '3d' ? '3D' : '2D'}
-    </button>
-    <IconButton shape="square" icon="walk" label={ws.walkMode === 'off' ? t('Pedestrian view') : t('End pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => { menu = null; ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off'; }} />
-    <!-- eigenes Werkzeug „Fassade“ (Dok. 76 §23): öffnet den Editor direkt, schaltet 3D und die Fassade aus dem Grundriss ein -->
-    {#if ws.step !== 'location'}<IconButton shape="square" icon="facade" label={t('Facade')} description={t('Style, materials, windows and roof of the buildings')} placement="top" selected={ws.facadeEditorOpen} onclick={() => { menu = null; if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; } ws.viewMode = '3d'; if (!ws.showFacade) ws.setShowFacade(true); ws.facadeEditorOpen = true; }} />{/if}
-    <span class="sep" aria-hidden="true"></span>
-    <!-- ein Knopf „Ansicht“ statt drei (Darstellung, Ebenen, Karte): die Reiter stehen oben im Menü -->
-    <IconButton shape="square" icon="sliders" label={t('View')} description={tools.filter((x) => x.id !== 'display' || ws.colorBy !== 'none').filter((x) => x.on && x.id !== menu).map((x) => x.label).join(' · ') || undefined} placement="top" hasMenu selected={!!menu} onclick={toggleView} />
-    {#if onShortcuts}
-      <span class="sep" aria-hidden="true"></span>
-      <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
-    {/if}
-  </div>
-  <button class="compass" aria-label={t('Turn north up')} use:tooltip={{ text: t('Turn north up'), description: t('Double-click: home view (H)'), placement: 'top' }} onclick={() => ws.view?.northUp()} ondblclick={() => ws.view?.resetView()}>
-    <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
-      <span class="north">N</span>
-      <span class="needle"></span>
-    </span>
-  </button>
+<!-- Nutzer 27.11.2026: Werkzeuge als Toolboxen in einer festen Leiste am rechten Rand; jede öffnet sich erst per Klick und bleibt dort
+     wiederzufinden. Unten rechts nur noch 2D/3D und Kompass. Karten, Analysekarten und eigene Pläne stehen im Schritt „Grundstück“. -->
+<div class="tool-rail hk-float" use:clickOutside={() => (menu = null)} role="toolbar" aria-orientation="vertical" aria-label={t('Tools')}>
+  {#each railTools as r (r.id)}
+    <IconButton shape="square" icon={r.icon} label={r.label} description={r.disabled ? t('Available from the Massing step') : r.hint} placement="left" selected={r.on} disabled={r.disabled} onclick={() => railClick(r.id)} />
+  {/each}
+  {#if onShortcuts}
+    <span class="rail-sep" aria-hidden="true"></span>
+    <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="left" onclick={onShortcuts} />
+  {/if}
 
   {#if menu === 'display'}
-    <div class="map-popover colour-menu" role="menu" aria-label={t('Display')}>
-      {@render viewTabs()}
+    <div class="map-popover colour-menu rail-pop" role="menu" aria-label={t('Display')}>
+      <h6 class="menu-head">{t('Colours')}</h6>
       {#each options as o (o.mode)}
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -153,65 +155,27 @@
             : t('Turn on 3D terrain to show heights above sea level (NN).')}
         </span>
       {/if}
-      <div class="menu-sep"></div>
-      <!-- Modellart der 3D-Szene (Stufe 1, 26.11.2026): Karte · Weiß- · Holz- · Konzeptmodell; Farbmodi oben färben darüber -->
-      <div class="facade-colours">
-        <span class="note">{t('Model')}</span>
-        <SegmentedControl
-          value={ws.modelStyle}
-          label={t('Model style')}
-          stretch
-          options={[
-            { value: 'map', label: t('Map') },
-            { value: 'white', label: t('White') },
-            { value: 'wood', label: t('Wood') },
-            { value: 'concept', label: t('Concept') }
-          ]}
-          onchange={(v) => ws.setModelStyle(v)}
-        />
-        {#if ws.modelStyle === 'white'}
-          <div class="model-trees">
-            <span class="note">{t('Trees')}</span>
-            <SegmentedControl
-              value={ws.modelTrees}
-              label={t('Trees')}
-              options={[
-                { value: 'natural', label: t('Natural wood') },
-                { value: 'white', label: t('White') }
-              ]}
-              onchange={(v) => ws.setModelTrees(v)}
-            />
-          </div>
-        {/if}
-        <!-- Stufe 3: Holzmaserung, Plattenstruktur, Modellbäume – abschaltbar (aus = glatte Flächen wie vorher) -->
+      <!-- Modellart (Stufe 1, 26.11.2026): gleich dargestellt wie Farben und Karte (Nutzer 27.11.2026) -->
+      <h6 class="menu-head">{t('Model')}</h6>
+      {#each modelStyles as o (o.value)}
+        <button class="option" class:selected={ws.modelStyle === o.value} role="menuitemradio" aria-checked={ws.modelStyle === o.value} onclick={() => ws.setModelStyle(o.value)}>
+          <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
+          <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
+          {#if ws.modelStyle === o.value}<Icon name="check" size={16} />{/if}
+        </button>
+      {/each}
+      {#if ws.modelStyle === 'white'}
+        <div class="model-trees">
+          <span class="note">{t('Trees')}</span>
+          <SegmentedControl value={ws.modelTrees} label={t('Trees')} options={[{ value: 'natural', label: t('Natural wood') }, { value: 'white', label: t('White') }]} onchange={(v) => ws.setModelTrees(v)} />
+        </div>
+      {/if}
+      {#if ws.modelStyle !== 'map'}
         <div class="lrow model-detail" use:tooltip={{ text: t('Material texture'), description: t('Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.'), placement: 'left' }}>
           <Toggle checked={ws.modelDetail} label={t('Material texture')} onchange={(v) => ws.setModelDetail(v)} />
         </div>
-      </div>
-      <div class="menu-sep"></div>
-      <!-- Fassadenfarben aus den Umweltdaten (Lärm, Sonne je Fassade) – vorher in der Karte „Umwelt“ der Grundrisse -->
-      <div class="facade-colours">
-        <span class="note">{t('Facade colours')}</span>
-        <SegmentedControl
-          value={environmentData.bandMode}
-          label={t('Facade colours')}
-          stretch
-          options={[
-            { value: 'off', label: t('Off') },
-            { value: 'noise', label: t('Noise') },
-            { value: 'sun', label: t('Sun') }
-          ]}
-          onchange={(v) => environmentData.setBandMode(v)}
-        />
-      </div>
-      <div class="lrow" use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
-        <Icon name="building" size={18} />
-        <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
-      </div>
-    </div>
-  {:else if menu === 'map'}
-    <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
-      {@render viewTabs()}
+      {/if}
+      <h6 class="menu-head">{t('Map')}</h6>
       {#each basemaps as o (o.value)}
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
@@ -267,9 +231,9 @@
         </div>
       {/if}
     </div>
-  {:else if menu === 'layers'}
-    <div class="map-popover" role="dialog" aria-label={t('Layers')}>
-      {@render viewTabs()}
+  {:else if menu === 'checks'}
+    <div class="map-popover rail-pop" role="dialog" aria-label={t('Checks')}>
+      <h6>{t('Checks')}</h6>
       <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
       <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
       {#if ws.showSetbacks}
@@ -301,8 +265,61 @@
       {#if GOOGLE_MAPS_KEY}
         <div class="lrow"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
       {/if}
+      <div class="menu-sep"></div>
+      <div class="facade-colours">
+        <span class="note">{t('Facade colours')}</span>
+        <SegmentedControl
+          value={environmentData.bandMode}
+          label={t('Facade colours')}
+          stretch
+          options={[
+            { value: 'off', label: t('Off') },
+            { value: 'noise', label: t('Noise') },
+            { value: 'sun', label: t('Sun') }
+          ]}
+          onchange={(v) => environmentData.setBandMode(v)}
+        />
+      </div>
+    </div>
+  {:else if menu === 'outdoor'}
+    <div class="map-popover rail-pop outdoor-pop" role="dialog" aria-label={t('Outdoor spaces')}>
+      {#if plots.length}
+        {#each plots as z (z.id)}<OutdoorPanel zone={z} />{/each}
+      {:else}
+        <h6>{t('Outdoor spaces')}</h6>
+        <span class="note">{t('Draw a site boundary or a generative zone first.')}</span>
+      {/if}
+    </div>
+  {:else if menu === 'view'}
+    <div class="map-popover rail-pop" role="dialog" aria-label={t('View')}>
+      <h6>{t('View')}</h6>
+      <div class="lrow"><Icon name="walk" size={18} /><Toggle checked={ws.walkMode !== 'off'} label={t('Pedestrian view')} onchange={(v) => { menu = null; ws.walkMode = v ? 'placing' : 'off'; }} /></div>
+      {#if ws.viewMode === '3d'}
+      {/if}
+      <div class="lrow" use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
+        <Icon name="building" size={18} />
+        <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
+      </div>
     </div>
   {/if}
+</div>
+
+<div class="view-toolbar">
+  <div class="group hk-float">
+    <button
+      class="text-btn"
+      aria-label={planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}
+      use:tooltip={{ text: planStep ? (plan.sheet ? t('Show 3D model') : t('Show floor plan')) : ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view'), placement: 'top' }}
+      onclick={() => (planStep ? plan.setSheet(!plan.sheet) : (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d'))}>
+      {planStep ? (plan.sheet ? '2D' : '3D') : ws.viewMode === '3d' ? '3D' : '2D'}
+    </button>
+  </div>
+  <button class="compass" aria-label={t('Turn north up')} use:tooltip={{ text: t('Turn north up'), description: t('Double-click: home view (H)'), placement: 'top' }} onclick={() => ws.view?.northUp()} ondblclick={() => ws.view?.resetView()}>
+    <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
+      <span class="north">N</span>
+      <span class="needle"></span>
+    </span>
+  </button>
 </div>
 
 <style>
@@ -395,12 +412,34 @@
     font-weight: 500;
     color: var(--ui-text);
   }
-  .sep {
-    width: 1px;
-    height: 18px;
+  /* Werkzeugleiste am rechten Rand (Nutzer 27.11.2026): senkrecht, oben unter der Kopfzeile der Szene; Toolboxen öffnen links daneben */
+  .tool-rail {
+    position: absolute;
+    right: calc(var(--ws-right, 0px) + 14px);
+    top: 64px;
+    z-index: 26;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px;
+    border-radius: var(--r-knopf);
+  }
+  .rail-sep {
+    height: 1px;
+    width: 18px;
     align-self: center;
-    margin: 0 4px;
+    margin: 4px 0;
     background: var(--linie);
+  }
+  .map-popover.rail-pop {
+    right: calc(100% + 8px);
+    top: 0;
+    bottom: auto;
+    max-height: calc(100vh - 10rem);
+    width: 20rem;
+  }
+  .outdoor-pop {
+    width: 22rem;
   }
   .view-toolbar {
     position: absolute;

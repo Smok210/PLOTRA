@@ -34,7 +34,8 @@
   import { notify } from '../../lib/stores/ui';
   import Toggle from '../../components/ui/Toggle.svelte';
   import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
-  import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
+  import { ROOF_DEFAULTS, defaultRoof, roofFlippable } from '../../lib/scene/roofs';
+  import { roofOptions } from '../../lib/scene/roofOptions';
   import { t } from '../../lib/i18n/index.svelte';
   import { pinwheelFan } from '../../lib/workspace/floorPlan';
 
@@ -241,7 +242,8 @@
     // keep pitch/orientation when switching between pitched types
     const base = defaultRoof(t);
     const prev = roof as any;
-    if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && t !== 'monopitch' && prev.type !== 'monopitch') (base as any).angle = prev.angle;
+    // Neigung nur zwischen Formen mit gleicher Standardneigung übernehmen (Sattel ↔ Krüppelwalm, nicht Sattel → Schmetterling)
+    if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && (defaultRoof(prev.type) as any).angle === base.angle) (base as any).angle = prev.angle;
     applyRoof(base);
   }
   function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped', v: number | boolean) {
@@ -546,12 +548,7 @@
       columns={4}
       bind:shown={roofName}
       value={roofType as string}
-      options={[
-        { value: 'flat', icon: 'roof-flat', label: t('Flat') },
-        { value: 'gable', icon: 'roof-gable', label: t('Gable') },
-        { value: 'truncatedGable', icon: 'roof-truncated', label: t('Truncated gable') },
-        { value: 'monopitch', icon: 'roof-mono', label: t('Pulpet') }
-      ]}
+      options={roofOptions()}
       disabled={locked || busy}
       onchange={(v) => setRoof(v as any)}
     />
@@ -679,11 +676,11 @@
       {#if roof.type === 'truncatedGable'}
         <Slider label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
       {/if}
-      {#if roof.type === 'monopitch'}
+      {#if roofFlippable(roof.type)}
         <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
-          <Toggle checked={roof.flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
+          <Toggle checked={!!(roof as any).flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
         </span>
-      {:else}
+      {:else if roof.type === 'gable' || roof.type === 'truncatedGable'}
         <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
           <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
         </span>

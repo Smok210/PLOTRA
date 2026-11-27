@@ -2,8 +2,7 @@
   import StreetEdges from './StreetEdges.svelte';
   import ParkingPanel from './ParkingPanel.svelte';
   import VegetationSettings from './VegetationSettings.svelte';
-  import OutdoorPanel from './OutdoorPanel.svelte';
-  import { outdoorPlots } from '../../lib/workspace/outdoor';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
   import { parkSettings, parkTrees, rowSettings, rowTrees, treeSettings, vegetationObstacles, type ParkSettings, type RowSettings, type TreeSettings } from '../../lib/workspace/vegetation';
   import PanelHeader from './PanelHeader.svelte';
   import BuildingPanel from './BuildingPanel.svelte';
@@ -50,7 +49,6 @@
   const o = $derived(ws.selected);
   const area = $derived(o && o.type !== 'treeRow' && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
   /** Grundstück der Außenanlagen (Grundstücksgrenze, sonst Generative Zone) */
-  const isPlot = $derived(!!o && o.type === 'zone' && outdoorPlots(ws.objects).some((z) => z.id === o.id));
   const rowLength = $derived(o?.type === 'treeRow' && o.footprint.type === 'polyline' ? polylineLength(o.footprint.points) : 0);
 
   /** hochgeladener Plan: Breite im Gelände; Änderung skaliert um die Mitte (Seitenverhältnis bleibt) */
@@ -137,7 +135,8 @@
       {:else}
         <p class="muted small">{t('The generator for this zone is open on the left.')}</p>
       {/if}
-      {#if isPlot}<OutdoorPanel zone={o} />{/if}
+      <!-- Grundstückskanten werden automatisch erkannt; korrigieren nur, wenn eine Kante falsch erkannt wurde (Nutzer 27.11.2026) -->
+      <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
     </div>
   {:else}
     <div class="generic">
@@ -208,8 +207,7 @@
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
         <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
-        {#if isPlot}<OutdoorPanel zone={o} />{/if}
-        <StreetEdges zone={o} disabled={ws.readOnly} />
+        <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
       {:else if o.type === 'zone' && o.properties.type === 'google-clip'}
         <p class="muted small">{t('The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.')}</p>
       {:else if o.type === 'zone' && o.properties.type === 'statistics-zone'}

@@ -12,8 +12,8 @@ import type { ImageOverlayObject } from './imageOverlays';
 
 export type LayerType = 'static' | 'live' | 'staticWithFeatures';
 
-/** Themen in Panel-Reihenfolge (oben → unten). */
-export const LAYER_GROUPS = ['base', 'cadastre', 'planning', 'value', 'demography', 'environment', 'protection'] as const;
+/** Themen in Panel-Reihenfolge (oben → unten); Analysekarten (Planungsrecht, Umwelt) zuerst (Nutzer 27.11.2026) */
+export const LAYER_GROUPS = ['planning', 'environment', 'protection', 'cadastre', 'value', 'demography', 'base'] as const;
 export type LayerGroup = (typeof LAYER_GROUPS)[number];
 
 /** Zeichenreihenfolge im Stapel (unten → oben): Grundlage zuunterst, Linien (Kataster) und eigene Pläne obenauf. */

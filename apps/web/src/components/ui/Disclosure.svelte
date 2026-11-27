@@ -14,10 +14,12 @@
     title: string;
     summary?: string;
     tone?: 'default' | 'warn';
+    /** offen, solange der Nutzer sie nicht zugeklappt hat (Reiter mit wenigen Gruppen) */
+    defaultOpen?: boolean;
     children: Snippet;
   }
-  let { id, icon, title, summary, tone = 'default', children }: Props = $props();
-  let open = $state(untrack(() => storage.get<boolean>(`disclosure:${id}`, false)));
+  let { id, icon, title, summary, tone = 'default', defaultOpen = false, children }: Props = $props();
+  let open = $state(untrack(() => storage.get<boolean>(`disclosure:${id}`, defaultOpen)));
   function toggle() {
     open = !open;
     storage.set(`disclosure:${id}`, open);

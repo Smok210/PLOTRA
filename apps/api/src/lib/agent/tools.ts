@@ -171,12 +171,12 @@ async function engineFn<T = (...a: any[]) => any>(name: string): Promise<T> {
 const de = (t: ToolCtx) => t.lang === 'de';
 
 const ROOF_NAMES = {
-  de: { flat: 'Flachdach', gable: 'Satteldach', truncatedGable: 'Krüppelwalmdach', monopitch: 'Pultdach' },
-  en: { flat: 'flat roof', gable: 'gable roof', truncatedGable: 'truncated gable roof', monopitch: 'monopitch roof' },
+  de: { flat: 'Flachdach', gable: 'Satteldach', truncatedGable: 'gekapptes Satteldach', monopitch: 'Pultdach', hip: 'Walmdach', halfHip: 'Krüppelwalmdach', pyramid: 'Zeltdach', footHip: 'Fußwalmdach', aframe: 'Nurdach', mansard: 'Mansarddach', mansardHip: 'Mansardwalmdach', barrel: 'Tonnendach', butterfly: 'Schmetterlingsdach', splitMonopitch: 'versetztes Pultdach', sawtooth: 'Sheddach', parallel: 'Paralleldach' },
+  en: { flat: 'flat roof', gable: 'gable roof', truncatedGable: 'truncated gable roof', monopitch: 'monopitch roof', hip: 'hip roof', halfHip: 'half-hip roof', pyramid: 'pyramid roof', footHip: 'foot-hip roof', aframe: 'A-frame roof', mansard: 'mansard roof', mansardHip: 'mansard hip roof', barrel: 'barrel roof', butterfly: 'butterfly roof', splitMonopitch: 'split monopitch roof', sawtooth: 'sawtooth roof', parallel: 'parallel roof' },
 } as const;
 function roofText(r: { type: keyof typeof ROOF_NAMES.de; angle?: number; ridgeAcross?: boolean; flipSlope?: boolean }, t: ToolCtx) {
   const l = de(t) ? 'de' : 'en';
-  const angle = r.type === 'flat' ? '' : ` ${r.angle ?? (r.type === 'monopitch' ? 10 : 42)}°`;
+  const angle = r.type === 'flat' ? '' : ` ${r.angle ?? (r.type === 'monopitch' || r.type === 'butterfly' ? 10 : 42)}°`;
   const extra = r.ridgeAcross ? (l === 'de' ? ', First quer' : ', ridge across') : r.flipSlope ? (l === 'de' ? ', Neigung umgekehrt' : ', slope flipped') : '';
   return `${ROOF_NAMES[l][r.type]}${angle}${extra}`;
 }
@@ -205,7 +205,7 @@ const SHAPE_NAMES = {
 
 const roofSchema = z
   .object({
-    type: z.enum(['flat', 'gable', 'truncatedGable', 'monopitch']),
+    type: z.enum(['flat', 'gable', 'truncatedGable', 'monopitch', 'hip', 'halfHip', 'pyramid', 'footHip', 'aframe', 'mansard', 'mansardHip', 'barrel', 'butterfly', 'splitMonopitch', 'sawtooth', 'parallel']),
     angle: z.number().min(5).max(60).optional(),
     capHeight: z.number().min(0.5).max(10).optional(),
     ridgeAcross: z.boolean().optional(),
@@ -217,11 +217,11 @@ const roofJson = {
   type: 'object',
   description: 'Roof shape. Pitched roofs count for the Abstandsflächen (setback areas).',
   properties: {
-    type: { type: 'string', enum: ['flat', 'gable', 'truncatedGable', 'monopitch'], description: 'flat, gable (Satteldach), truncatedGable (Krüppelwalm), monopitch (Pultdach)' },
-    angle: { type: 'number', description: 'Roof pitch in degrees, 5–60. Defaults: gable/truncatedGable 42, monopitch 10.' },
+    type: { type: 'string', enum: ['flat', 'gable', 'truncatedGable', 'monopitch', 'hip', 'halfHip', 'pyramid', 'footHip', 'aframe', 'mansard', 'mansardHip', 'barrel', 'butterfly', 'splitMonopitch', 'sawtooth', 'parallel'], description: 'flat, gable (Satteldach), truncatedGable (gable with flat cap), monopitch (Pultdach), hip (Walmdach), halfHip (Krüppelwalmdach), pyramid (Zeltdach), footHip (Fußwalmdach), aframe (Nurdach), mansard (Mansarddach), mansardHip (Mansardwalmdach), barrel (Tonnendach), butterfly (Schmetterlingsdach), splitMonopitch (versetztes Pultdach), sawtooth (Sheddach), parallel (Paralleldach)' },
+    angle: { type: 'number', description: 'Roof pitch in degrees, 5–60. Defaults: gable/truncatedGable/halfHip/footHip 42, monopitch/butterfly 10, hip/pyramid/barrel/parallel 35, mansard 30 (upper part), aframe 60, splitMonopitch 15, sawtooth 25.' },
     capHeight: { type: 'number', description: 'truncatedGable only: cap height in m, 0.5–10 (default 3).' },
     ridgeAcross: { type: 'boolean', description: 'gable/truncatedGable: ridge runs across the building.' },
-    flipSlope: { type: 'boolean', description: 'monopitch: the roof rises towards the other facade.' },
+    flipSlope: { type: 'boolean', description: 'monopitch, splitMonopitch, sawtooth: the roof rises towards the other facade.' },
   },
   required: ['type'],
   additionalProperties: false,
@@ -231,7 +231,9 @@ function toRoof(r: z.infer<typeof roofSchema>): Obj {
   if (r.type === 'flat') return { type: 'flat' };
   if (r.type === 'monopitch') return { type: 'monopitch', angle: r.angle ?? 10, flipped: !!r.flipSlope };
   if (r.type === 'truncatedGable') return { type: 'truncatedGable', angle: r.angle ?? 42, capHeight: r.capHeight ?? 3, rotated: !!r.ridgeAcross };
-  return { type: 'gable', angle: r.angle ?? 42, rotated: !!r.ridgeAcross };
+  if (r.type === 'gable') return { type: 'gable', angle: r.angle ?? 42, rotated: !!r.ridgeAcross };
+  const def: Record<string, number> = { hip: 35, halfHip: 42, pyramid: 35, footHip: 42, aframe: 60, mansard: 30, mansardHip: 30, barrel: 35, butterfly: 10, splitMonopitch: 15, sawtooth: 25, parallel: 35 };
+  return { type: r.type, angle: r.angle ?? def[r.type] ?? 35, ...(r.flipSlope ? { flipped: true } : {}) };
 }
 
 const TYPOLOGY_FLAGS = { slab: 'slabBuildings', pointHouse: 'pointHouseBuildings', lShaped: 'lShapedBuildings', uShaped: 'uShapedBuildings', oShaped: 'oShapedBuildings', solitaire: 'solitaireBuildings' } as const;

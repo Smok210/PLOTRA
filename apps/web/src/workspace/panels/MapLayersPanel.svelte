@@ -90,7 +90,7 @@
 
   /* ---------- auf-/zuklappen (je Thema gemerkt; Themen mit aktiven Karten starten offen) ---------- */
   let open = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayersOpen', {})));
-  const isOpen = (g: string, list: Row[]) => open[g] ?? (g === 'uploads' || list.some(isOn) || g === 'base' || g === 'cadastre' || g === 'planning');
+  const isOpen = (g: string, list: Row[]) => open[g] ?? (g === 'uploads' || list.some(isOn) || g === 'planning' || g === 'environment');
   function toggleGroup(g: string, list: Row[]) {
     open = { ...open, [g]: !isOpen(g, list) };
     storage.set('mapLayersOpen', open);

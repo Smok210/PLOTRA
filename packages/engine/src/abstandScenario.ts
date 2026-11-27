@@ -4,6 +4,7 @@
  */
 import { checkSetbacks, partRoof, resolveSetbackRules, type SetbackBuilding, type SetbackCheck, type SetbackPlot, type SetbackRules } from './abstand.js';
 import { blockHeight } from './floorplan.js';
+import { profileRise, roofProfile } from './roofProfile.js';
 import { mitredParts } from './layout.js';
 import { add, centroid, offsetPolyline, pointInPolygon, rotate, segmentRect, type V } from './geometry.js';
 import { blockOutline, stackParts } from './stack.js';
@@ -23,11 +24,8 @@ export function roofAddition(roof: Roof | undefined, depth: number): number {
 /** Eaves addition (⅓ / full) and the full roof height D (for gable walls). */
 export function roofAdditionParts(roof: Roof | undefined, depth: number): { eaves: number; full: number } {
   if (!roof || roof.type === 'flat') return { eaves: 0, full: 0 };
-  const t = Math.tan((Math.min(89, Math.max(0, roof.angle)) * Math.PI) / 180);
-  let h = 0;
-  if (roof.type === 'gable') h = (depth / 2) * t;
-  else if (roof.type === 'monopitch') h = depth * t;
-  else if (roof.type === 'truncatedGable') h = Math.min(Math.max(0, roof.capHeight ?? 0), (depth / 2) * t);
+  const prof = roofProfile(roof, depth);
+  const h = prof ? profileRise(prof) : 0;
   return { eaves: roof.angle < 70 ? h / 3 : h, full: h };
 }
 
