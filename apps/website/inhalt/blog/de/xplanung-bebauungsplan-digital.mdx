@@ -77,12 +77,16 @@ Namen und Schlüsselzahlen stammen aus dem Schema 6.1 der XLeitstelle, Werte und
 
 <Grafik bild="/img/blog/xplanung-modell-de.svg" breite={1200} hoehe={600} alt="XPlanung Datenmodell am Beispiel: Bebauungsplan mit Plan, Bereich, Baugebietsteilfläche WA mit GRZ 0,4, GFZ 1,2, IV Vollgeschossen und Baugrenze als Objekte" unterschrift="Baugebiet, Baugrenze und Textabschnitt werden zu Objekten mit Attributen." />
 
+<Tabelle rechts="3">
+
 | Kennzahl (Annahme für das Beispiel) | Rechnung | Ergebnis |
 |---|---|---:|
 | zulässige Grundfläche | 0,4 × 2.000 m² | 800 m² |
 | zulässige Geschossfläche | 1,2 × 2.000 m² | 2.400 m² |
 | Baufenster aus der Baugrenze | 45 m × 16 m | 720 m² |
 | Grundfläche je Vollgeschoss bei Z = 4 | 2.400 ÷ 4 | 600 m² |
+
+</Tabelle>
 
 Die GFZ begrenzt hier am stärksten. Neu ist nicht die Rechnung, sondern die Quelle: Attribute statt abgelesenem Scan. Die Grundstücksfläche kommt aus dem Kataster, siehe <Artikel k="geodaten-alkis-lod2">Geodaten: ALKIS, LoD2 und Bodenrichtwerte</Artikel>. Überschreitungen der Grundfläche oder was das Landesrecht als Vollgeschoss zählt, liefern die Daten nicht.
 

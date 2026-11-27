@@ -12,6 +12,6 @@ const config = [
       '@next/next/no-html-link-for-pages': 'off',
     },
   },
-  { ignores: ['.next/**', 'out/**', 'node_modules/**', 'next-env.d.ts'] },
+  { ignores: ['.next/**', '.next-cms/**', 'out/**', 'node_modules/**', 'next-env.d.ts'] },
 ];
 export default config;

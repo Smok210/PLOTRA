@@ -1,0 +1,166 @@
+/*
+ * Redaktionssystem der Website (Keystatic, Nutzer 27.11.2026): Blog und Glossar je Sprache als Formulare über den MDX-Dateien
+ * in inhalt/. Keystatic schreibt dieselben Dateien (Kopfdaten in YAML, Text in MDX); die Website liest sie unverändert
+ * (inhalt/blog.ts). Läuft lokal mit `npm run cms` → http://localhost:3000/keystatic. Der statische Export (npm run build)
+ * enthält davon nichts: die Routen heißen *.cms.tsx und zählen nur mit PLOTRA_CMS=1 als Seiten (next.config.mjs).
+ *
+ * Später ohne Laptop im Browser bearbeiten: `storage` auf { kind: 'github', repo: 'org/repo' } umstellen, sobald das
+ * Repository auf GitHub liegt – Felder und Dateien bleiben gleich.
+ *
+ * Neue Felder: unten in BLOG_FELDER bzw. GLOSSAR_FELDER ergänzen und in inhalt/blog.ts lesen. Neue Textbausteine: in
+ * BAUSTEINE beschreiben (und wie bisher in komponenten/blog/Bausteine.tsx bauen).
+ */
+import { collection, config, fields } from '@keystatic/core';
+import { block, mark, wrapper } from '@keystatic/core/content-components';
+
+const SPRACHEN = { de: 'Deutsch', en: 'Englisch' } as const;
+type Sprache = keyof typeof SPRACHEN;
+
+/** Gruppen (Cluster) wie CLUSTER in inhalt/blog.ts */
+const CLUSTER = [
+  { label: 'Parametrische Grundrisse', value: 'grundrisse' },
+  { label: 'Baurecht', value: 'baurecht' },
+  { label: 'Volumen- und Machbarkeitsstudie', value: 'machbarkeit' },
+  { label: 'Vergleiche', value: 'vergleiche' },
+  { label: 'Daten', value: 'daten' },
+  { label: 'Fallstudien', value: 'fallstudien' },
+];
+
+/** Bausteine im Text (komponenten/blog/Bausteine.tsx, Begriff/Artikel setzt die Artikelseite) */
+const BAUSTEINE = {
+  Kasten: wrapper({
+    label: 'Kasten',
+    description: 'Hervorgehobener Kasten mit Titel',
+    schema: { titel: fields.text({ label: 'Titel' }) },
+  }),
+  Grafik: block({
+    label: 'Grafik',
+    description: 'Zeichnung mit Bildunterschrift (ohne Bild: Platzhalter)',
+    schema: {
+      bild: fields.text({ label: 'Bild', description: 'Pfad, z. B. /img/blog/abstand-aufsicht-de.svg' }),
+      breite: fields.integer({ label: 'Breite (px)', defaultValue: 1200 }),
+      hoehe: fields.integer({ label: 'Höhe (px)' }),
+      alt: fields.text({ label: 'Bildbeschreibung', multiline: true }),
+      unterschrift: fields.text({ label: 'Bildunterschrift' }),
+      todo: fields.text({ label: 'Noch offen (nur Platzhalter)' }),
+    },
+  }),
+  Tabelle: wrapper({
+    label: 'Tabelle mit Zahlenspalten',
+    description: 'Richtet die genannten Spalten rechtsbündig aus (Tabelle hineinsetzen)',
+    schema: { rechts: fields.text({ label: 'Rechtsbündige Spalten', description: 'Spaltennummern ab 1, z. B. 3,4' }) },
+  }),
+  Begriff: mark({
+    label: 'Glossar-Link',
+    icon: <span aria-hidden>G</span>,
+    schema: { id: fields.text({ label: 'Begriff (translationKey)', description: 'z. B. grz' }) },
+  }),
+  Artikel: mark({
+    label: 'Artikel-Link',
+    icon: <span aria-hidden>A</span>,
+    schema: { k: fields.text({ label: 'Artikel (translationKey)', description: 'z. B. volumenstudie-machbarkeitsstudie' }) },
+  }),
+  Todo: mark({
+    label: 'Offene Prüfung',
+    icon: <span aria-hidden>!</span>,
+    className: 'todo',
+    schema: {},
+  }),
+};
+
+const text = (label: string, description?: string, multiline = false) => fields.text({ label, description, multiline });
+const liste = (label: string, description?: string) =>
+  fields.array(fields.text({ label: 'Eintrag' }), { label, description, itemLabel: (p) => p.value || 'leer' });
+
+const BLOG_FELDER = (lang: Sprache) => ({
+  title: fields.slug({
+    name: { label: 'Titel (H1)', description: 'Enthält das Haupt-Keyword' },
+    slug: { label: 'Adresse (Dateiname)', description: 'Kleinbuchstaben und Bindestriche, aus dem Haupt-Keyword' },
+  }),
+  description: text('Beschreibung', 'Meta-Description, 140–160 Zeichen', true),
+  lead: text('Vorspann', 'Optional: ein Satz unter der Überschrift (sonst die Beschreibung)', true),
+  translationKey: text('Übersetzungsschlüssel', 'Verbindet DE und EN, sprachneutral'),
+  primaryKeyword: text('Haupt-Keyword'),
+  secondaryKeywords: liste('Weitere Keywords'),
+  cluster: fields.select({ label: 'Gruppe', options: CLUSTER, defaultValue: 'machbarkeit' }),
+  funnel: fields.select({
+    label: 'Phase',
+    options: [
+      { label: 'TOFU – Einstieg', value: 'TOFU' },
+      { label: 'MOFU – Vergleich', value: 'MOFU' },
+      { label: 'BOFU – Entscheidung', value: 'BOFU' },
+    ],
+    defaultValue: 'TOFU',
+  }),
+  publishedAt: fields.date({ label: 'Veröffentlicht am', defaultValue: { kind: 'today' } }),
+  updatedAt: fields.date({ label: 'Aktualisiert am', defaultValue: { kind: 'today' } }),
+  author: fields.select({ label: 'Autor', options: [{ label: lang === 'de' ? 'PLOTRA-Redaktion' : 'PLOTRA team', value: 'plotra' }], defaultValue: 'plotra' }),
+  readingTime: fields.integer({ label: 'Lesezeit (Min.)', description: 'Leer lassen: aus der Wortzahl' }),
+  pillar: fields.checkbox({ label: 'Hauptseite der Gruppe' }),
+  draft: fields.checkbox({ label: 'Entwurf', description: 'Nur in Entwicklung und Vorschau sichtbar, nie in Sitemap und Feed' }),
+  legal: fields.checkbox({ label: 'Rechtshinweis zeigen', description: 'Keine Rechtsberatung, Stand = Aktualisiert am' }),
+  image: text('Titelbild', 'Pfad 16:9, z. B. /img/blog/titel-….svg'),
+  imageAlt: text('Bildbeschreibung Titelbild', 'Mit Haupt-Keyword, sachlich'),
+  relatedPosts: liste('Verwandte Artikel', 'translationKeys'),
+  cta: fields.object(
+    {
+      titel: text('Titel', 'Leer lassen: Standard-Aufruf'),
+      text: text('Text', undefined, true),
+      knopf: text('Knopf'),
+      ziel: fields.select({ label: 'Ziel', options: [{ label: 'App', value: 'app' }, { label: 'Kontakt', value: 'kontakt' }], defaultValue: 'app' }),
+    },
+    { label: 'Aufruf am Ende' },
+  ),
+  faq: fields.array(fields.object({ frage: text('Frage'), antwort: text('Antwort', undefined, true) }), {
+    label: 'Häufige Fragen',
+    description: '3–5 Fragen → FAQ-Abschnitt und FAQPage-Schema',
+    itemLabel: (p) => p.fields.frage.value || 'Frage',
+  }),
+  content: fields.mdx({ label: 'Text', extension: 'mdx', components: BAUSTEINE }),
+});
+
+const GLOSSAR_FELDER = () => ({
+  title: fields.slug({ name: { label: 'Titel' }, slug: { label: 'Adresse (Dateiname)' } }),
+  term: text('Begriff', 'Kurzform für Listen und Links, z. B. GRZ'),
+  short: text('Kurzdefinition', 'Ein Satz für die Übersicht', true),
+  description: text('Beschreibung', 'Meta-Description', true),
+  translationKey: text('Übersetzungsschlüssel'),
+  updatedAt: fields.date({ label: 'Aktualisiert am', defaultValue: { kind: 'today' } }),
+  legal: fields.checkbox({ label: 'Rechtshinweis zeigen' }),
+  draft: fields.checkbox({ label: 'Entwurf' }),
+  content: fields.mdx({ label: 'Text', extension: 'mdx', components: BAUSTEINE }),
+});
+
+const blog = (lang: Sprache) =>
+  collection({
+    label: `Blog · ${SPRACHEN[lang]}`,
+    path: `inhalt/blog/${lang}/*`,
+    slugField: 'title',
+    format: { contentField: 'content' },
+    entryLayout: 'content',
+    columns: ['title', 'publishedAt'],
+    schema: BLOG_FELDER(lang),
+  });
+const glossar = (lang: Sprache) =>
+  collection({
+    label: `Glossar · ${SPRACHEN[lang]}`,
+    path: `inhalt/glossar/${lang}/*`,
+    slugField: 'title',
+    format: { contentField: 'content' },
+    entryLayout: 'content',
+    schema: GLOSSAR_FELDER(),
+  });
+
+export default config({
+  storage: { kind: 'local' },
+  ui: {
+    brand: { name: 'PLOTRA Website' },
+    navigation: { Blog: ['blogDe', 'blogEn'], Glossar: ['glossarDe', 'glossarEn'] },
+  },
+  collections: {
+    blogDe: blog('de'),
+    blogEn: blog('en'),
+    glossarDe: glossar('de'),
+    glossarEn: glossar('en'),
+  },
+});

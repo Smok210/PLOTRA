@@ -78,6 +78,8 @@ output depth, H, factor, rule id, legal version, exceptions not evaluated
 
 Assumptions for the example:
 
+<Tabelle rechts="3,4">
+
 | Case | Inputs | H | Depth |
 |---|---|---:|---:|
 | Base case | wall 12.0 m, flat roof | 12.0 m | 4.80 m |
@@ -85,6 +87,8 @@ Assumptions for the example:
 | Shallow roof | wall 12.0 m, roof 3.0 m, 35° | 13.0 m | 5.20 m |
 | Boundary value | wall 12.0 m, roof 3.0 m, exactly 70° | 15.0 m | 6.00 m |
 | Industrial area | wall 12.0 m, flat roof | 12.0 m | 3.00 m |
+
+</Tabelle>
 
 The MBO adds one third only "below" 70 degrees; Bavaria's code includes 70 degrees. A test suite catches exactly such differences.
 

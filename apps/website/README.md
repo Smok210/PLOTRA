@@ -12,6 +12,24 @@ npm run build   # statische Seiten nach ./out
 
 Der Ordner `out` enthält reines HTML, CSS und JS und lässt sich auf jedem Webspace ablegen.
 
+## Redaktion (CMS)
+
+Blog und Glossar lassen sich in einem Redaktionssystem (Keystatic) bearbeiten statt direkt in den MDX-Dateien:
+
+```bash
+npm run cms     # Redaktion auf http://localhost:3000/keystatic
+```
+
+- Formulare für alle Kopfdaten (Titel, Beschreibung, Keywords, Gruppe, Datum, FAQ, Aufruf …) und ein Texteditor mit den
+  Bausteinen `Kasten`, `Grafik`, `Tabelle mit Zahlenspalten`, Glossar-Link, Artikel-Link und offene Prüfung.
+- Gespeichert wird direkt in `inhalt/blog/<sprache>/` bzw. `inhalt/glossar/<sprache>/` – danach wie gewohnt prüfen, committen
+  und hochladen (`npm run check`, `scripts/deploy-website.sh`).
+- Keystatic formatiert eine Datei beim Speichern neu (YAML-Schreibweise, Listen, Tabellenspalten). Die Seite bleibt gleich;
+  rechtsbündige Tabellenspalten stehen deshalb am Baustein `<Tabelle rechts="3,4">`, nicht nur an der Markdown-Markierung.
+- Der statische Export enthält die Redaktion nicht: ihre Routen heißen `*.cms.tsx` und zählen nur mit `PLOTRA_CMS=1`.
+- Felder und Bausteine stehen in `keystatic.config.tsx`. Bearbeiten im Browser ohne lokale Installation: `storage` dort auf
+  GitHub umstellen, sobald das Repository auf GitHub liegt.
+
 ## Aufbau
 
 - `app/` – Seiten. `page.tsx` ist die Startseite, `produkt/*`, `loesungen/[slug]`, `preise`.

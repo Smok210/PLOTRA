@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "check-content": "node scripts/pruefe-inhalte.mjs",
     "report-content": "node scripts/pruefe-inhalte.mjs --bericht",
-    "check": "npm run lint && npm run typecheck && npm run check-content"
+    "check": "npm run lint && npm run typecheck && npm run check-content",
+    "cms": "PLOTRA_CMS=1 next dev"
   },
   "dependencies": {
     "@mdx-js/loader": "^3.1.1",
@@ -24,6 +25,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@keystatic/core": "^0.6.10",
+    "@keystatic/next": "^5.0.5",
     "@tailwindcss/postcss": "^4.1.18",
     "@types/mdx": "^2.0.14",
     "@types/node": "^24",
