@@ -183,7 +183,7 @@ export function userDetail(ctx: Ctx, id: string) {
     .all(id);
   const ledger = ctx.db.prepare('SELECT amount, pool, reason, ref, created_at FROM credit_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(id);
   const sessions = ctx.db
-    .prepare('SELECT created_at, last_used_at, revoked_at, user_agent FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC LIMIT 10')
+    .prepare('SELECT id, created_at, last_used_at, revoked_at, expires_at, user_agent, ip FROM sessions WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, last_used_at DESC LIMIT 15')
     .all(id);
   const renders = n(ctx, 'SELECT COUNT(*) AS n FROM renders WHERE user_id = ?', id);
   const auditRows = ctx.db.prepare("SELECT action, detail, created_at FROM admin_audit WHERE target_type = 'user' AND target_id = ? ORDER BY created_at DESC LIMIT 30").all(id) as {
@@ -283,6 +283,15 @@ export function adjustCredits(ctx: Ctx, admin: UserRow, id: string, pool: 'free'
     return getCredits(ctx, id);
   })();
   ctx.rt.toUser(id, 'onCreditsChanged', result);
+  return userDetail(ctx, id);
+}
+
+/** eine Sitzung (ein Gerät) beenden; ihr Zugriffs-Token gilt danach nicht mehr (requireAuth prüft die Sitzung) */
+export function revokeSession(ctx: Ctx, admin: UserRow, id: string, sessionId: string) {
+  userRow(ctx, id);
+  const r = ctx.db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL').run(nowIso(), sessionId, id);
+  if (!r.changes) throw new HttpError(404, 'Session not found or already ended');
+  audit(ctx, admin.id, 'user.session-revoke', 'user', id, { session: sessionId });
   return userDetail(ctx, id);
 }
 

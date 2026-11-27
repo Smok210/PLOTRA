@@ -34,6 +34,7 @@ import {
   overview,
   PLAN_TYPES,
   projectDetail,
+  revokeSession,
   revokeShare,
   sendResetMail,
   setFlag,
@@ -50,6 +51,7 @@ import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
 import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
 import { metricsSnapshot } from '../lib/metrics.js';
 import { listCredits, parseCreditQuery } from '../lib/adminCredits.js';
+import { exportUserData } from '../lib/adminExport.js';
 import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
 
@@ -90,6 +92,12 @@ export function adminRouter(ctx: Ctx): Router {
     res.setHeader('Content-Disposition', `attachment; filename="plotra-nutzer-${new Date().toISOString().slice(0, 10)}.csv"`);
     res.send(usersCsv(ctx, listQuery(req, ['plan', 'status'])));
   });
+  r.get('/admin/users/:id/export', (req, res) => {
+    const id = String(req.params.id);
+    const daten = exportUserData(ctx, authOf(req).user, id);
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-auskunft-${id}-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json(daten);
+  });
   r.get('/admin/users/:id', (req, res) => res.json(userDetail(ctx, String(req.params.id))));
   r.patch('/admin/users/:id', (req, res) => {
     const body = parse(
@@ -108,6 +116,7 @@ export function adminRouter(ctx: Ctx): Router {
     const body = parse(z.object({ pool: z.enum(['free', 'license']), amount: z.number().int().min(-1_000_000).max(1_000_000), reason: z.string().max(200).default('') }), req.body);
     res.json(adjustCredits(ctx, authOf(req).user, String(req.params.id), body.pool, body.amount, body.reason));
   });
+  r.post('/admin/users/:id/sessions/:sid/revoke', (req, res) => res.json(revokeSession(ctx, authOf(req).user, String(req.params.id), String(req.params.sid))));
   r.post('/admin/users/:id/signout', (req, res) => res.json(signOutUser(ctx, authOf(req).user, String(req.params.id))));
   r.post('/admin/users/:id/reset-mail', (req, res) => res.json(sendResetMail(ctx, authOf(req).user, String(req.params.id))));
   r.put('/admin/users/:id/note', (req, res) => {

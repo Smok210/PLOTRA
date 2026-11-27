@@ -43,7 +43,7 @@ export interface AdminUserDetail extends AdminUserRow {
   recentRenders: { id: string; project_id: string; output_size: string | null; cost_usd: number; free: number; created_at: string }[];
   note: { note: string; updated_at: string; updated_by: string | null } | null;
   ledger: { amount: number; pool: string; reason: string; ref: string | null; created_at: string }[];
-  sessions: { created_at: string; last_used_at: string; revoked_at: string | null; user_agent: string | null }[];
+  sessions: { id: string; created_at: string; last_used_at: string; revoked_at: string | null; expires_at: number; user_agent: string | null; ip: string | null }[];
   audit: { action: string; detail: Record<string, unknown>; created_at: string }[];
 }
 /** Projektliste des Nutzers in der Detailansicht (eigener Schlüssel, die Zahl steht in `projects`) */
@@ -315,6 +315,9 @@ export const adminApi = {
   auditCsv: (filter: { action?: string; target?: string } = {}) => http.get<string>('/admin/audit.csv', { query: filter }),
   setNote: async (id: string, note: string) => detail(await http.put<RawDetail>(`/admin/users/${id}/note`, { note })),
   resetMail: async (id: string) => detail(await http.post<RawDetail>(`/admin/users/${id}/reset-mail`)),
+  revokeSession: async (id: string, sid: string) => detail(await http.post<RawDetail>(`/admin/users/${id}/sessions/${sid}/revoke`)),
+  /** Auskunft nach Art. 15 DSGVO als JSON-Text */
+  exportUser: (id: string) => http.get<unknown>(`/admin/users/${id}/export`),
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
   revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
   renders: (p: RenderParams) => http.get<AdminRenders>('/admin/renders', { query: p }),

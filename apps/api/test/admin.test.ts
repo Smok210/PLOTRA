@@ -363,6 +363,41 @@ describe('Verwaltung', () => {
     ctx.mailer = vorher;
   });
 
+  it('Datenexport (Auskunft): alle Tabellen mit Bezug zum Nutzer, ohne Geheimnisse, im Protokoll', async () => {
+    const admin = await login(DEMO_EMAIL);
+    await request(app).get(`/api/admin/users/${userId}/export`).set(await login(USER_EMAIL)).expect(403);
+    await request(app).get('/api/admin/users/gibtsnicht/export').set(admin).expect(404);
+    const r = await request(app).get(`/api/admin/users/${userId}/export`).set(admin).expect(200);
+    expect(r.headers['content-disposition']).toContain('plotra-auskunft-');
+    const b = r.body;
+    expect(b.konto.email).toBe(USER_EMAIL);
+    expect(b.konto).not.toHaveProperty('password_hash');
+    expect(b.daten.sessions.zeilen.length).toBeGreaterThan(0);
+    expect(b.daten.sessions.zeilen[0]).not.toHaveProperty('refresh_hash');
+    expect(b.daten.sessions.zeilen[0]).not.toHaveProperty('prev_refresh_hash');
+    expect(b.daten.credit_ledger.zeilen.length).toBeGreaterThan(0);
+    expect(b.daten.contact_requests.zeilen.length).toBeGreaterThan(0);
+    expect(JSON.stringify(b)).not.toMatch(/"[a-z_]*(hash|token|secret|password)[a-z_]*":/i);
+    const log = (await request(app).get('/api/admin/audit?action=user.export').set(admin).expect(200)).body.rows;
+    expect(log[0]).toMatchObject({ action: 'user.export', target_id: userId });
+  });
+
+  it('Sitzungen: eine einzelne beenden, ihr Zugriffs-Token gilt danach nicht mehr', async () => {
+    const geraet1 = await login(USER_EMAIL);
+    const geraet2 = await login(USER_EMAIL);
+    const admin = await login(DEMO_EMAIL);
+    const d = (await request(app).get(`/api/admin/users/${userId}`).set(admin).expect(200)).body;
+    const offen = d.sessions.filter((s: { revoked_at: string | null }) => !s.revoked_at);
+    expect(offen.length).toBeGreaterThanOrEqual(2);
+    const sid = offen[0].id;
+    const nach = (await request(app).post(`/api/admin/users/${userId}/sessions/${sid}/revoke`).set(admin).expect(200)).body;
+    expect(nach.sessions.find((s: { id: string }) => s.id === sid).revoked_at).toBeTruthy();
+    // genau eines der beiden Geräte ist abgemeldet, das andere arbeitet weiter
+    const status = [(await request(app).get('/api/user/credits').set(geraet1)).status, (await request(app).get('/api/user/credits').set(geraet2)).status].sort();
+    expect(status).toEqual([200, 401]);
+    await request(app).post(`/api/admin/users/${userId}/sessions/${sid}/revoke`).set(admin).expect(404);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

@@ -31,6 +31,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'flag.set': 'Schalter gesetzt',
   'user.note': 'Notiz geändert',
   'user.reset-mail': 'Passwort-Mail geschickt',
+  'user.export': 'Datenexport (Auskunft)',
+  'user.session-revoke': 'Sitzung beendet',
   'share.revoke': 'Freigabe beendet',
   'system.backup': 'Sicherung erstellt',
   'system.mail-test': 'Testmail gesendet',
@@ -97,4 +99,12 @@ export function saveFile(name: string, text: string, type = 'text/csv;charset=ut
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** „Chrome · macOS“ aus dem User-Agent (grob, nur zur Anzeige) */
+export function geraet(ua: string | null | undefined): string {
+  if (!ua) return 'unbekannt';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const system = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  return system ? `${browser} · ${system}` : browser;
 }

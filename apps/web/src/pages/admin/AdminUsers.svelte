@@ -10,7 +10,7 @@
   import { navigate, query } from '../../lib/router';
   import { notify } from '../../lib/stores/ui';
   import { user as me } from '../../lib/stores/session';
-  import { ACTION_LABEL, LICENSE_LABEL, PLAN_LABEL, STATUS_LABEL, fmtAgo, fmtDate, fmtDateTime, fmtNum, saveFile, type Column } from './adminTypes';
+  import { ACTION_LABEL, fmtAgo, fmtDate, fmtDateTime, fmtNum, geraet, LICENSE_LABEL, PLAN_LABEL, saveFile, STATUS_LABEL, type Column } from './adminTypes';
   import type { ListParams } from '../../lib/api/admin';
 
   let meta = $state<AdminMeta | null>(null);
@@ -113,6 +113,25 @@
       exporting = false;
     }
   }
+  function revokeSession(sid: string) {
+    if (!detail || !confirm('Diese Sitzung beenden? Das Gerät muss sich neu anmelden.')) return;
+    const d = detail;
+    void run(() => adminApi.revokeSession(d.id, sid), 'Sitzung beendet');
+  }
+  async function exportUser() {
+    if (!detail) return;
+    const d = detail;
+    exporting = true;
+    try {
+      const daten = await adminApi.exportUser(d.id);
+      saveFile(`plotra-auskunft-${d.email.replace(/[^a-z0-9@._-]/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(daten, null, 2), 'application/json');
+      notify.success('Datenexport gespeichert (im Protokoll vermerkt).');
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      exporting = false;
+    }
+  }
   function signOut() {
     if (!detail || !confirm(`${detail.email} auf allen Geräten abmelden?`)) return;
     const d = detail;
@@ -169,6 +188,7 @@
             <Button variant="primary" size="small" disabled={!dirty || busy} loading={busy} onclick={save}>Speichern</Button>
             <Button variant="secondary" size="small" icon="logout" disabled={busy} onclick={signOut}>Überall abmelden</Button>
             <Button variant="secondary" size="small" icon="mail" disabled={busy} onclick={resetMail}>Passwort-Mail</Button>
+            <Button variant="secondary" size="small" icon="download" loading={exporting} onclick={exportUser}>Datenexport</Button>
           </div>
         </section>
 
@@ -245,8 +265,14 @@
           {#if detail.sessions.length}
             <table class="mini">
               <tbody>
-                {#each detail.sessions as s, i (i)}
-                  <tr><td>{fmtDateTime(s.last_used_at)}</td><td class="ua">{s.user_agent ?? ''}</td><td>{s.revoked_at ? 'beendet' : 'offen'}</td></tr>
+                {#each detail.sessions as s (s.id)}
+                  <tr>
+                    <td>{fmtDateTime(s.last_used_at)}</td>
+                    <td class="ua" title={s.user_agent ?? ''}>{geraet(s.user_agent)}{s.ip ? ` · ${s.ip}` : ''}</td>
+                    <td>
+                      {#if s.revoked_at}beendet{:else}<button type="button" class="linkbtn" disabled={busy} onclick={() => revokeSession(s.id)}>beenden</button>{/if}
+                    </td>
+                  </tr>
                 {/each}
               </tbody>
             </table>
@@ -269,6 +295,20 @@
 </div>
 
 <style>
+  .linkbtn {
+    all: unset;
+    cursor: pointer;
+    color: var(--v-500);
+    text-decoration: underline;
+    font-size: inherit;
+  }
+  .linkbtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .linkbtn:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

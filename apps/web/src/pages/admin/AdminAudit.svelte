@@ -62,6 +62,7 @@
     if (a.action.startsWith('notification.')) return `${d.level ? `${LEVEL_LABEL[d.level] ?? d.level}: ` : ''}${d.message ?? ''}`;
     if (a.action === 'system.backup') return `${d.file ?? ''}`;
     if (a.action === 'request.update') return `${d.status === 'done' ? 'erledigt' : 'offen'}${d.note ? ' · Notiz' : ''}`;
+    if (a.action === 'user.export') return `${fmtNum(d.tables)} Tabellen`;
     if (a.action === 'system.mail-test') return d.ok ? 'zugestellt an den Mailserver' : d.configured ? 'fehlgeschlagen' : 'kein SMTP eingerichtet';
     if (a.action === 'errors.clear') return `${fmtNum(d.deleted)} Einträge`;
     if (a.action === 'user.note') return d.length ? `${fmtNum(d.length)} Zeichen` : 'gelöscht';
