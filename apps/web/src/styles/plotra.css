@@ -36,9 +36,11 @@
   /* eine Dauer, eine Kurve */
   --transition-control: 160ms var(--kurve);
 
-  /* Schrift (18.11.2026, wie die Website): Geist für alles außer Werten; Geist Mono Variable für Werte – Zahlen mit Einheit,
-     Kennzahlen, Kennungen, Normen, Kürzel, Tastenkürzel. Nie für Titel, Beschriftungen, Fließtext oder Dachzeilen. */
-  --font-family-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Schrift: Geist für alles. Werte (Zahlen mit Einheit, Kennzahlen, Kennungen, Kürzel, Tastenkürzel) früher in Geist Mono;
+     seit 27.11.2026 (Nutzer: keine durchgestrichene Null, Geist Mono hat keine schlichte) ebenfalls Geist – die Ziffern sind
+     app-weit Tabellenziffern (html unten), damit Spalten und sich ändernde Werte ruhig stehen. Die Variable bleibt als Name
+     für „Wert“. */
+  --font-family-mono: var(--font-family-sans);
   --font-family-num: var(--font-family-mono);
 }
 
@@ -47,4 +49,4 @@
 
 .hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-html { caret-color: var(--graphite-100); accent-color: var(--graphite-100); scrollbar-color: var(--linie-knopf) transparent; }
+html { font-variant-numeric: tabular-nums; caret-color: var(--graphite-100); accent-color: var(--graphite-100); scrollbar-color: var(--linie-knopf) transparent; }

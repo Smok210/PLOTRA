@@ -1,6 +1,6 @@
-// Schriften selbst ausliefern (keine Verbindung zu Google Fonts, CSP font-src 'self'): Geist und Geist Mono als variable Schriften
+// Schrift selbst ausliefern (keine Verbindung zu Google Fonts, CSP font-src 'self'): Geist als variable Schrift (Werte seit
+// 27.11.2026 ebenfalls in Geist, Tabellenziffern – Geist Mono wird nicht mehr geladen)
 import '@fontsource-variable/geist/index.css';
-import '@fontsource-variable/geist-mono/index.css';
 import './styles/global.css';
 import { mount } from 'svelte';
 import App from './App.svelte';

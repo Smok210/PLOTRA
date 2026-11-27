@@ -331,7 +331,7 @@ export interface SheetInput {
 }
 
 const SANS = "'Geist','Geist Variable',Arial,Helvetica,sans-serif";
-const MONO = "'Geist Mono Variable',Menlo,Consolas,monospace";
+const MONO = "'Geist Variable',Geist,Helvetica,Arial,sans-serif"; // Werte: seit 27.11.2026 Geist statt Geist Mono
 
 function legendSymbol(it: LegendItem, x: number, y: number, P: Palette): string {
   const c = it.color ?? P.ink;
