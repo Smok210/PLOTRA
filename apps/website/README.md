@@ -40,7 +40,12 @@ bzw. `CMS_AUTH_USER`/`CMS_AUTH_HASH` in `deploy/.env`). Aufbau in der App unter 
   aus der Ablage wird geholt (bei neuen Abhängigkeiten den Dienst neu starten: `cd /opt/plotra/src/deploy/cms && docker compose restart`).
 - Lokal abgleichen: Remote `staging` (`plotra@62.83.94.78:/opt/plotra/git/plotra.git`). **Vor eigenem Push immer erst holen:**
   `git fetch staging && git merge staging/website/redesign-lovable`, dann `git push staging website/redesign-lovable`.
-- Veröffentlichen wie bisher: holen, `npm run check`, `scripts/deploy-website.sh`.
+- **Veröffentlichen direkt vom Server:** https://staging.plotra.ai/keystatic-veroeffentlichen (auch über Verwaltung → Website
+  in der App). Ein Lauf sichert den Redaktionsstand in Git, prüft die Inhalte, baut die Website, prüft das Impressum, lädt
+  per SFTP auf den Webspace und setzt einen Tag `website-JJJJMMTT-HHMM` (Skript: `deploy/cms/publish.sh` der App).
+  Zugang auf dem Server in `/opt/plotra/cms/`: `webspace.env` (`WEBSPACE_HOST`, `WEBSPACE_USER`, `WEBSPACE_DIR`) und der eigene
+  Schlüssel `webspace_ed25519` (öffentlicher Teil `webspace_ed25519.pub` muss beim Webspace hinterlegt sein).
+- Von Hand weiter möglich: holen, `npm run check`, `scripts/deploy-website.sh`.
 
 ## Aufbau
 
