@@ -29,6 +29,7 @@ import {
 import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, systemStatus, updateNotification } from '../lib/adminSystem.js';
 import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
 import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
+import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
@@ -99,6 +100,10 @@ export function adminRouter(ctx: Ctx): Router {
 
   r.get('/admin/renders', (req, res) => res.json(listRenders(ctx, parseRenderQuery(req.query as Record<string, unknown>))));
 
+  r.get('/admin/requests', (req, res) => res.json(listContactRequests(ctx, typeof req.query.status === 'string' ? req.query.status : undefined)));
+  r.patch('/admin/requests/:id', (req, res) =>
+    res.json(updateContactRequest(ctx, authOf(req).user, String(req.params.id), parse(z.object({ status: z.enum(REQUEST_STATUS).optional(), note: z.string().max(2000).optional() }), req.body))),
+  );
   r.get('/admin/errors', (req, res) => res.json(listServerErrors(ctx, Number(req.query.days ?? 7))));
   r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
 

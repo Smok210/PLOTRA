@@ -4527,5 +4527,12 @@ const dict: Record<string, string> = {
   "Context": "Contesto",
   "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "File .3dm nativo, ogni edificio su un proprio layer, nei colori della vista, in metri e georeferenziato.",
   "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Fonte: Overture Maps ({provider}), aggiunto dove la mappa aveva una lacuna · ODbL / CDLA",
+  "Please describe briefly what you would like to see.": "Descriva brevemente cosa vorrebbe vedere.",
+  "Thank you! We will get back to you at {email} within one working day.": "Grazie! La ricontatteremo a {email} entro un giorno lavorativo.",
+  "Phone (optional)": "Telefono (facoltativo)",
+  "What would you like to see? Briefly describe your projects.": "Cosa vorrebbe vedere? Descriva brevemente i suoi progetti.",
+  "Preferred dates (optional)": "Date preferite (facoltativo)",
+  "e.g. Tuesday or Thursday afternoon": "ad es. martedì o giovedì pomeriggio",
+  "Send request": "Invia richiesta",
 };
 export default dict;

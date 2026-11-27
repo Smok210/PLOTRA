@@ -26,3 +26,11 @@ Schnittstellen zwischen den Paketen: `CONTRACT.md`.
 
 ## Grundkarte (Mapbox-Studio-Style)
 `.env.local` → `VITE_MAPBOX_TERRAIN_STYLE=mapbox://styles/<account>/<style-id>` (eigener Studio-Style, Vorlage `mapbox/plotra-terrain.style.json`, in Studio per *New style → Upload* anlegen). Nach Änderung der Variable den Web-Server neu starten.
+
+## Verwaltung (`/admin`)
+
+Nur für die Adressen in `ADMIN_EMAILS` (kommagetrennt, API). Jeder Eingriff landet im Protokoll.
+
+- **Betrieb:** Übersicht mit Hinweisen (Serverfehler, Dienste, Sicherung, Speicher, Mailversand, laufende Mitteilungen), Nutzer (Tarif, Credits, Sperren, Notiz, Passwort-Mail, CSV), Projekte (Varianten, Mitglieder, Freigabelinks), Renderings (Kosten je Tag, Größe, Anbieter, Galerie), Mitteilungen (Banner für alle Nutzer, sofort per Echtzeit), Website (Redaktion, Bilder, Prüfen und veröffentlichen; Stand der Redaktion).
+- **System:** Dienste, ausgerollter Stand, Speicher, Sicherungen („Jetzt sichern“), Serverfehler (500er dauerhaft in `server_errors`, Pfade ohne Abfrage, IDs als `:id`), Funktionsschalter, Lernen aus Korrekturen, Protokoll.
+- Lokal mit Redaktion: `PLOTRA_CMS_TARGET=http://localhost:3011` reicht `/keystatic*` an `PLOTRA_CMS=1 next dev` der Website durch (wie Caddy auf dem Server).

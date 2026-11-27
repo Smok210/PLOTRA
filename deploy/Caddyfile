@@ -40,6 +40,13 @@
 	handle /_next/* {
 		import redaktion
 	}
+	# Bilder und Marke der Website für die Vorschau der Redaktion (/keystatic-vorschau/…); die App selbst nutzt diese Pfade nicht
+	handle /img/* {
+		import redaktion
+	}
+	handle /brand/* {
+		import redaktion
+	}
 
 	# API und Echtzeit (WebSocket) – eigene Anmeldung per JWT, daher ohne Vorschaltschutz
 	handle /api/* {

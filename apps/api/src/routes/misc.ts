@@ -1,4 +1,3 @@
-import { mails, sendMail } from '../lib/mail.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +20,15 @@ import { requireProject } from '../lib/permissions.js';
 import { pdfPlanInfo } from '../lib/planInfo.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
 import { parse } from '../lib/validate.js';
+import { createContactRequest } from '../lib/contactRequests.js';
+
+/** Demo-Anfrage (Seite /book-demo) */
+const demoRequest = z.object({
+  company: z.string().max(200).optional(),
+  phone: z.string().max(60).optional(),
+  message: z.string().trim().min(3).max(2000),
+  preferred: z.string().max(200).optional(),
+});
 
 const P = PERMISSIONS;
 const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
@@ -134,9 +142,12 @@ export function miscRouter(ctx: Ctx): Router {
   r.post('/billing/change-tier/preview', auth, notAvailable('Changing the plan'));
   r.delete('/billing/change-tier', auth, notAvailable('Changing the plan'));
   r.post('/billing/request-enterprise', auth, (req, res) => {
-    const { user } = authOf(req);
-    sendMail(ctx, mails.enterpriseRequest(ctx.cfg.smtp.contact, user.email, [user.first_name, user.last_name].filter(Boolean).join(' ')));
+    // gespeichert (Verwaltung · Anfragen) und an MAIL_CONTACT gemeldet
+    createContactRequest(ctx, authOf(req).user, 'enterprise');
     res.json({ success: true });
+  });
+  r.post('/contact/demo', auth, (req, res) => {
+    res.json({ success: true, ...createContactRequest(ctx, authOf(req).user, 'demo', parse(demoRequest, req.body)) });
   });
 
   const billingAccount = (req: Request) => {

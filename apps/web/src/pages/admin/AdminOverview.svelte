@@ -1,7 +1,7 @@
 <script lang="ts">
   // Verwaltung · Übersicht: Kennzahlen (Nutzer, Aktivität, Projekte, Renderings, Credits) und Anmeldungen der letzten 30 Tage.
-  import { adminApi, type AdminOverview } from '../../lib/api/admin';
-  import { PLAN_LABEL, fmtNum } from './adminTypes';
+  import { adminApi, type AdminNotification, type AdminOverview, type AdminSystem } from '../../lib/api/admin';
+  import { PLAN_LABEL, fmtBytes, fmtNum } from './adminTypes';
 
   let o = $state<AdminOverview | null>(null);
   let error = $state('');
@@ -11,6 +11,37 @@
       (e) => (error = e instanceof Error ? e.message : String(e))
     );
   });
+  // Hinweise zum Betrieb oben: Serverfehler, Sicherung, Speicher, Dienste, laufende Mitteilungen. Fehler beim Laden blenden sie nur aus.
+  let sys = $state<AdminSystem | null>(null);
+  let mitteilungen = $state<AdminNotification[]>([]);
+  let offeneAnfragen = $state(0);
+  $effect(() => {
+    adminApi.system().then((r) => (sys = r), () => {});
+    adminApi.notifications().then((r) => (mitteilungen = r.notifications), () => {});
+    adminApi.requests('new').then((r) => (offeneAnfragen = r.open), () => {});
+  });
+  type Hinweis = { art: 'bad' | 'warn' | 'info'; text: string; href: string; link: string };
+  const hinweise = $derived.by(() => {
+    const h: Hinweis[] = [];
+    if (sys) {
+      const fehler = sys.services.errors24 ?? 0;
+      if (fehler) h.push({ art: 'bad', text: `${fmtNum(fehler)} Serverfehler in den letzten 24 Stunden`, href: '/admin/errors', link: 'Ansehen' });
+      if (!sys.services.engine || !sys.services.floorplan)
+        h.push({ art: 'bad', text: `${!sys.services.engine ? 'Baukörper-Engine' : 'Grundrissgenerator'} nicht verfügbar`, href: '/admin/system', link: 'System' });
+      const alt = sys.backups.latest ? (Date.now() - new Date(sys.backups.latest.time).getTime()) / 3600_000 : null;
+      if (alt === null) h.push({ art: 'warn', text: 'Noch keine Sicherung der Datenbank', href: '/admin/system', link: 'Sichern' });
+      else if (alt > 26) h.push({ art: 'warn', text: `Letzte Sicherung vor ${Math.round(alt / 24)} Tagen`, href: '/admin/system', link: 'Sichern' });
+      if (sys.storage.disk && sys.storage.disk.free / sys.storage.disk.total < 0.15)
+        h.push({ art: 'warn', text: `Nur noch ${fmtBytes(sys.storage.disk.free)} Speicher frei`, href: '/admin/system', link: 'System' });
+      if (!sys.services.mail) h.push({ art: 'warn', text: 'Mailversand nicht eingerichtet (keine Bestätigungs- und Passwort-Mails)', href: '/admin/system', link: 'System' });
+    }
+    if (offeneAnfragen)
+      h.push({ art: 'info', text: `${offeneAnfragen === 1 ? 'Eine offene Anfrage' : `${offeneAnfragen} offene Anfragen`} (Demo oder Business-Tarif)`, href: '/admin/requests', link: 'Anfragen' });
+    const aktiv = mitteilungen.filter((m) => m.state === 'active');
+    if (aktiv.length) h.push({ art: 'info', text: `${aktiv.length === 1 ? 'Eine Mitteilung ist' : `${aktiv.length} Mitteilungen sind`} für alle Nutzer sichtbar`, href: '/admin/notifications', link: 'Mitteilungen' });
+    return h;
+  });
+
   // Zeitraum der Anmeldungen: 30 oder 90 Tage, auch Tage ohne Anmeldung
   let spanne = $state<30 | 90>(30);
   const days = $derived.by(() => {
@@ -29,12 +60,19 @@
 </script>
 
 {#if error}<p class="err">{error}</p>{/if}
+{#if hinweise.length}
+  <ul class="hinweise">
+    {#each hinweise as h (h.text)}
+      <li class={h.art}><i></i><span>{h.text}</span><a href={h.href}>{h.link}</a></li>
+    {/each}
+  </ul>
+{/if}
 {#if o}
   <div class="tiles">
     <div class="tile"><span class="l">Nutzer</span><span class="v">{fmtNum(o.users.total)}</span><span class="s">+{fmtNum(o.users.new7)} in 7 Tagen · +{fmtNum(o.users.new30)} in 30</span></div>
     <div class="tile"><span class="l">Aktiv</span><span class="v">{fmtNum(o.users.active7)}</span><span class="s">in 7 Tagen · {fmtNum(o.users.active30)} in 30</span></div>
     <div class="tile"><span class="l">Projekte</span><span class="v">{fmtNum(o.projects.total)}</span><span class="s">+{fmtNum(o.projects.new30)} in 30 Tagen · {fmtNum(o.projects.variants)} Varianten</span></div>
-    <div class="tile"><span class="l">Renderings (30 Tage)</span><span class="v">{fmtNum(o.renders.total30)}</span><span class="s">≈ {o.renders.costUsd30.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })} Kosten</span></div>
+    <div class="tile"><span class="l">Renderings (30 Tage)</span><span class="v">{fmtNum(o.renders.total30)}</span><span class="s">≈ {o.renders.costUsd30.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })} Kosten · <a href="/admin/renders">Ansehen</a></span></div>
     <div class="tile"><span class="l">Credits verbraucht (30 Tage)</span><span class="v">{fmtNum(o.credits.used30)}</span><span class="s">{fmtNum(o.floorPlans30)} Grundriss-Berechnungen</span></div>
     <div class="tile"><span class="l">Zahlende Kunden</span><span class="v">{fmtNum(o.paid.total)}</span><span class="s">{(anteilBezahlt * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % · {fmtNum(o.paid.trial)} im Test · {fmtNum(o.paid.churned)} gekündigt</span></div>
     <div class="tile"><span class="l">Konten gesperrt/inaktiv</span><span class="v">{fmtNum(o.users.banned)}</span><span class="s"><a href="/admin/users?status=BANNED">Gesperrte ansehen</a></span></div>
@@ -88,6 +126,49 @@
 {:else if !error}<p class="muted">Lädt …</p>{/if}
 
 <style>
+  .hinweise {
+    list-style: none;
+    margin: 0 0 14px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hinweise li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--white);
+    font-size: 13px;
+    color: var(--tinte);
+  }
+  .hinweise li.bad,
+  .hinweise li.warn {
+    background: var(--ui-warn-soft);
+  }
+  .hinweise i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--petrol-100);
+  }
+  .hinweise li.bad i {
+    background: var(--sunrise-100);
+  }
+  .hinweise li.warn i {
+    background: var(--sunrise-50, var(--sunrise-100));
+  }
+  .hinweise span {
+    flex: 1;
+    min-width: 0;
+  }
+  .hinweise a {
+    flex-shrink: 0;
+  }
   .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

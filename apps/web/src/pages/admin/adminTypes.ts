@@ -35,7 +35,9 @@ export const ACTION_LABEL: Record<string, string> = {
   'system.backup': 'Sicherung erstellt',
   'notification.create': 'Mitteilung angelegt',
   'notification.update': 'Mitteilung geändert',
-  'notification.delete': 'Mitteilung gelöscht'
+  'notification.delete': 'Mitteilung gelöscht',
+  'request.update': 'Anfrage bearbeitet',
+  'errors.clear': 'Serverfehler gelöscht'
 };
 export const LEVEL_LABEL: Record<string, string> = { INFO: 'Hinweis', WARNING: 'Warnung', ERROR: 'Störung' };
 

@@ -4527,5 +4527,12 @@ const dict: Record<string, string> = {
   "Context": "Omgeving",
   "Native .3dm with every building on its own layer, in the colours of the view, in metres and georeferenced.": "Native .3dm, elk gebouw op een eigen laag, in de kleuren van de weergave, in meters en gegeorefereerd.",
   "Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA": "Bron: Overture Maps ({provider}), aangevuld waar de kaart een gat had · ODbL / CDLA",
+  "Please describe briefly what you would like to see.": "Beschrijf kort wat u graag wilt zien.",
+  "Thank you! We will get back to you at {email} within one working day.": "Bedankt! We nemen binnen één werkdag contact met u op via {email}.",
+  "Phone (optional)": "Telefoon (optioneel)",
+  "What would you like to see? Briefly describe your projects.": "Wat wilt u graag zien? Beschrijf kort uw projecten.",
+  "Preferred dates (optional)": "Voorkeursdata (optioneel)",
+  "e.g. Tuesday or Thursday afternoon": "bijv. dinsdag- of donderdagmiddag",
+  "Send request": "Aanvraag versturen",
 };
 export default dict;

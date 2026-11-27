@@ -344,6 +344,7 @@ export const billingApi = {
 };
 
 export const miscApi = {
+  requestDemo: (body: { company?: string; phone?: string; message: string; preferred?: string }) => http.post<{ success: boolean; id: string }>('/contact/demo', body),
   notifications: () => http.get<AnyObj[]>('/notification'),
   contract: (kind: 'terms-of-use' | 'privacy-policy') => http.get<AnyObj | string>(`/contract/${kind}`, { anonymous: true }),
   landingDemo: () => http.get<AnyObj>('/public/landing-demo', { anonymous: true }),

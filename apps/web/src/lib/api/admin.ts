@@ -239,6 +239,29 @@ export interface AdminErrors {
   rows: AdminErrorRow[];
 }
 
+/** Verwaltung · Anfragen (Demo buchen, Business-Tarif) */
+export interface AdminContactRequest {
+  id: string;
+  kind: 'demo' | 'enterprise';
+  userId: string | null;
+  email: string;
+  name: string | null;
+  company: string | null;
+  phone: string | null;
+  message: string | null;
+  preferred: string | null;
+  status: 'new' | 'done';
+  note: string | null;
+  created: string;
+  handled: string | null;
+  handledBy: string | null;
+  plan: string | null;
+}
+export interface AdminContactRequests {
+  requests: AdminContactRequest[];
+  open: number;
+}
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
@@ -261,6 +284,8 @@ export const adminApi = {
   project: (id: string) => http.get<AdminProjectDetail>(`/admin/projects/${id}`),
   revokeShare: (projectId: string, shareId: string) => http.post<AdminProjectDetail>(`/admin/projects/${projectId}/shares/${shareId}/revoke`),
   renders: (p: RenderParams) => http.get<AdminRenders>('/admin/renders', { query: p }),
+  requests: (status?: 'new' | 'done') => http.get<AdminContactRequests>('/admin/requests', { query: { status } }),
+  updateRequest: (id: string, patch: { status?: 'new' | 'done'; note?: string }) => http.patch<AdminContactRequests>(`/admin/requests/${id}`, patch),
   errors: (days: number) => http.get<AdminErrors>('/admin/errors', { query: { days } }),
   clearErrors: () => http.del<{ deleted: number }>('/admin/errors'),
   system: () => http.get<AdminSystem>('/admin/system'),

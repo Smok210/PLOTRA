@@ -49,6 +49,8 @@
     if (a.action === 'flag.set') return d.enabled ? 'an' : 'aus';
     if (a.action.startsWith('notification.')) return `${d.level ? `${LEVEL_LABEL[d.level] ?? d.level}: ` : ''}${d.message ?? ''}`;
     if (a.action === 'system.backup') return `${d.file ?? ''}`;
+    if (a.action === 'request.update') return `${d.status === 'done' ? 'erledigt' : 'offen'}${d.note ? ' · Notiz' : ''}`;
+    if (a.action === 'errors.clear') return `${fmtNum(d.deleted)} Einträge`;
     if (a.action === 'user.note') return d.length ? `${fmtNum(d.length)} Zeichen` : 'gelöscht';
     return '';
   }
@@ -63,8 +65,10 @@
       { value: 'user.', label: 'Nutzer' },
       { value: 'share.', label: 'Freigaben' },
       { value: 'notification.', label: 'Mitteilungen' },
+      { value: 'request.', label: 'Anfragen' },
       { value: 'flag.', label: 'Funktionsschalter' },
-      { value: 'system.', label: 'System' }
+      { value: 'system.', label: 'System' },
+      { value: 'errors.', label: 'Serverfehler' }
     ]}
     onchange={(v) => setFilter(String(v ?? ''))}
   />
