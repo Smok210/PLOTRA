@@ -304,7 +304,9 @@ export async function computeContextTrees(
   bounds: number[],
   cfg: AppConfig,
   buildings: ContextBuilding[],
-  opts: { orthoSensitivity?: number } = {},
+  /** `ortho`: Luftbild-Erkennung schon bei der automatischen Berechnung (Standard aus – nur über „Bäume aus dem Luftbild erkennen“,
+   *  weil viele Befliegungen unbelaubt sind und die Erkennung dort Rasen, Hecken und Schatten findet; Dok. 85 §8.2) */
+  opts: { orthoSensitivity?: number; ortho?: boolean } = {},
 ): Promise<{ trees: ContextTree[]; sources: string[] }> {
   if (cfg.offlineLayers || bounds.length !== 4) return { trees: [], sources: [] };
   const b = bounds as Bounds;
@@ -314,7 +316,7 @@ export async function computeContextTrees(
   // Luftbild nur, wo kein Laserscan geliefert hat (dort ist das nDOM genauer und hat echte Höhen)
   const canopyJob = canopyTrees(b, buildings).catch(() => ({ trees: [], source: null }));
   const orthoJob = canopyJob.then((c) =>
-    c.source?.id === 'lidar' && c.trees.length ? { trees: [], service: null } : orthoTrees(cfg, b, buildings, opts.orthoSensitivity ?? 0.5),
+    !opts.ortho || (c.source?.id === 'lidar' && c.trees.length) ? { trees: [], service: null } : orthoTrees(cfg, b, buildings, opts.orthoSensitivity ?? 0.5),
   );
   const [regTrees, topo, canopy, ortho, osm, fill0] = await Promise.all([
     Promise.all(regs.map((r) => r.fetch(b).catch(() => [] as ContextTree[]))).then((l) => l.flat()),

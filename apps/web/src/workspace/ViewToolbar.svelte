@@ -29,7 +29,6 @@
   import { formatNumber } from '../lib/util/math';
   import OutdoorPanel from './panels/OutdoorPanel.svelte';
   import { outdoorPlots } from '../lib/workspace/outdoor';
-  import Slider from '../components/ui/Slider.svelte';
   import Button from '../components/ui/Button.svelte';
   import { projectApi } from '../lib/api/endpoints';
   import { notify } from '../lib/stores/ui';
