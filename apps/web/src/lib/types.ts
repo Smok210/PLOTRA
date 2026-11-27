@@ -32,14 +32,26 @@ export type Footprint = PolygonFootprint | PolylineFootprint;
 
 export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
 
+/**
+ * Dachgeschoss (Planimetric-Idee, Dok. 85): den Dachraum eines geneigten Dachs als Geschoss nutzen (`attic`) – Fläche mit lichter
+ * Höhe ≥ 1,5 m zählt als Dachgeschoss in den Kennzahlen (web `lib/scene/attic.ts`); `atticWin`: Gauben oder Dachflächenfenster
+ * je Fensterachse der Fassade (Standard Gauben).
+ */
+export interface RoofAttic {
+  attic?: boolean;
+  atticWin?: 'dormer' | 'skylight' | 'none';
+}
+
 export type Roof =
   | { type: 'flat' }
-  | { type: 'gable'; angle: number; rotated: boolean }
-  | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
-  | { type: 'monopitch'; angle: number; flipped: boolean }
-  /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
-   *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
-  | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean };
+  | (
+    | { type: 'gable'; angle: number; rotated: boolean }
+    | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
+    | { type: 'monopitch'; angle: number; flipped: boolean }
+    /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
+     *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
+    | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean }
+  ) & RoofAttic;
 
 export interface Block {
   centerline: Point2[];

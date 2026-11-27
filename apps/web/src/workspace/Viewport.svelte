@@ -37,6 +37,8 @@
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
   import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
+  import { atticWindowsRoof } from '../lib/scene/attic';
+  import { skeletonRoofsReady } from '../lib/scene/skeletonRoof';
   import { resolveDesign, wallMats, type FacadeDesign } from '../lib/scene/facadeDesign';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { daylightLawOf, dimRoomKeys } from '../lib/workspace/daylightLaw';
@@ -542,27 +544,27 @@
       // zu wenig Tageslicht (Dok. 76 §21): nur auf Wunsch aus der einfachen Ansicht des Fassaden-Editors
       const dim = ws.facadeDaylightMarks && plans.length ? dimRoomKeys(plans, daylightLawOf(detailedPlans.law?.land ?? null)) : null;
       const dimKey = dim && dim.size ? '!' + [...dim].map(([bi, set]) => bi + ':' + [...set].sort().join(',')).join(';') : '';
-      const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '');
+      const tail = dimKey + '#' + JSON.stringify(o.properties?.stack ?? null) + '@' + (o.transformation.rotation ?? 0) + '~' + designJson + (skin ? 's' : 'f') + (fc ? '^' + fc.key : '') + (skeletonRoofsReady() ? 'k' : '');
       let key: string;
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
         // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
         key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
-          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', bl.roof?.type ?? '', JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
+          d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', JSON.stringify(bl.roof ?? null), JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
-        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + (d.roof?.type ?? '') + tail;
+        key = d.type + '#' + JSON.stringify(o.footprint) + '#' + (d.type === 'basic' ? d.floors.map((f) => f.height).join(',') : d.height) + '#' + JSON.stringify(d.roof ?? null) + tail;
       }
       let meshes = facadeCache.get(`${o.id}@${key}`);
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, attic: (bi) => atticWindowsRoof(o, bi) });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
