@@ -219,6 +219,36 @@ describe('Verwaltung', () => {
     expect(suche.summary.count).toBe(2);
   });
 
+  it('Serverfehler: 500 wird abgelegt, gruppiert, ohne Abfrage und IDs; leeren nur für Verwalter', async () => {
+    // eigene App mit einer Route, die wirft (wie ein unerwarteter Fehler in einem Router)
+    const express = (await import('express')).default;
+    const probe = createApp(ctx);
+    const outer = express();
+    outer.locals.errorSink = probe.locals.errorSink;
+    outer.get('/api/kaputt/:id', () => {
+      throw new Error('Testfehler');
+    });
+    const { errorHandler } = await import('../src/lib/errors.js');
+    outer.use(errorHandler);
+    await request(outer).get('/api/kaputt/6b070cc5804bdff4c56296c7?token=geheim').expect(500);
+    await request(outer).get('/api/kaputt/6b070cc5804bdff4c56296c8').expect(500);
+
+    await request(app).get('/api/admin/errors').set(await login(USER_EMAIL)).expect(403);
+    const admin = await login(DEMO_EMAIL);
+    const b = (await request(app).get('/api/admin/errors').set(admin).expect(200)).body;
+    expect(b.total).toBe(2);
+    expect(b.count24).toBe(2);
+    expect(b.groups).toHaveLength(1);
+    expect(b.groups[0]).toMatchObject({ message: 'Testfehler', method: 'GET', path: '/api/kaputt/:id', n: 2 });
+    expect(JSON.stringify(b.rows)).not.toContain('geheim');
+    expect(b.rows[0].stack).toContain('Testfehler');
+
+    expect((await request(app).delete('/api/admin/errors').set(admin).expect(200)).body.deleted).toBe(2);
+    expect((await request(app).get('/api/admin/errors').set(admin).expect(200)).body.total).toBe(0);
+    const log = (await request(app).get('/api/admin/audit').set(admin).expect(200)).body.rows;
+    expect(log.some((r: { action: string }) => r.action === 'errors.clear')).toBe(true);
+  });
+
   it('Mitteilungen: anlegen, planen, ändern, löschen; Nutzer sehen nur aktive', async () => {
     const admin = await login(DEMO_EMAIL);
     const user = await login(USER_EMAIL);

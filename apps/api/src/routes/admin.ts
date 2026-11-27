@@ -28,6 +28,7 @@ import {
 } from '../lib/admin.js';
 import { backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, systemStatus, updateNotification } from '../lib/adminSystem.js';
 import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
+import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
 import { parse } from '../lib/validate.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
@@ -97,6 +98,9 @@ export function adminRouter(ctx: Ctx): Router {
   r.post('/admin/projects/:id/shares/:shareId/revoke', (req, res) => res.json(revokeShare(ctx, authOf(req).user, String(req.params.id), String(req.params.shareId))));
 
   r.get('/admin/renders', (req, res) => res.json(listRenders(ctx, parseRenderQuery(req.query as Record<string, unknown>))));
+
+  r.get('/admin/errors', (req, res) => res.json(listServerErrors(ctx, Number(req.query.days ?? 7))));
+  r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
 
   r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
   r.get('/admin/backups', (_req, res) => res.json(listBackups(ctx)));

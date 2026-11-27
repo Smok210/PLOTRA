@@ -94,5 +94,11 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
   console.error('[api] unhandled error', err);
+  // Verwaltung · Serverfehler: createApp hinterlegt die Ablage (lib/serverErrors.ts); Fehler dort dürfen die Antwort nicht stören
+  try {
+    (req.app?.locals?.errorSink as ((err: unknown, req: Request) => void) | undefined)?.(err, req);
+  } catch {
+    /* ignorieren */
+  }
   res.status(500).json({ name: 'InternalServerError', status: 500, message: 'Internal server error' });
 }

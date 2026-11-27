@@ -11,6 +11,7 @@ import { enginePoolLoad, loadEngine } from './engine.js';
 import { replayPoolLoad } from './lib/planReplay.js';
 import { bearer, verifyJwt } from './lib/auth.js';
 import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
+import { recordServerError } from './lib/serverErrors.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
@@ -181,6 +182,7 @@ export function createApp(ctx: Ctx) {
   // WMS proxy outside /api (/proxy/mapbox-layer/…)
   app.get('/proxy/mapbox-layer/:layerId/*rest', wmsProxy(ctx));
   app.use(notFoundHandler);
+  app.locals.errorSink = (err: unknown, req: express.Request) => recordServerError(ctx, err, req);
   app.use(errorHandler);
   return app;
 }
