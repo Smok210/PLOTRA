@@ -47,6 +47,8 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   kind: 'read' | 'write' | 'ask';
   /** schreibend, aber ohne Freigabekarte (z. B. neue Variante anlegen) */
   noApproval?: boolean;
+  /** dieser Aufruf ändert nichts (z. B. Skript im Probelauf): keine Freigabe, auch im Modus „Nur lesen“ erlaubt */
+  readOnlyCall?: (input: z.infer<S>) => boolean;
   /** Probelauf für die Freigabekarte (Skripte): Zusammenfassung, Skizze, Bericht */
   preview?: (input: z.infer<S>, t: ToolCtx) => Promise<{ ok: boolean; summary: string; plan?: unknown; report?: unknown }>;
   description: string;

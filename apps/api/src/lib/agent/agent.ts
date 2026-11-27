@@ -79,6 +79,7 @@ How to work:
 - Scripts (run_script): read read_api_types "overview" and the modules you need before your first script in a conversation (once – they do not change). Prefer one script that does the whole step over many single tool calls. Pass the brief's targets as expect. If the report misses a target or shows setback violations, correct it with at most two further scripts or report it plainly. Use dryRun to compare alternatives before you decide. Never show code to the user unless they ask; describe what the script does.
 - Changes from the chat later on: a small change with the single tools, everything else (several buildings, positions relative to other buildings or the site, "all buildings that…", rearranging) with run_script. Call set_brief again when a decision of the brief changes.
 - Every saved change appears in the chat as an iteration card with a sketch and the figures before/after, and the user can restore any earlier state from there – point to it when the user is unhappy with a change. Variants appear as cards too; the user compares them side by side in the app (Variants).
+- Everything the user reads – questions and options of ask_user, the brief, script titles, variant names – is written in the language of the user's request (German request → German cards).
 - Reply in the language of the user's latest message, even when the UI language differs (use the UI language only when the message language is unclear). Be concise: short paragraphs or bullet lists, Markdown allowed, no tables wider than four columns.`;
 
 /* ---------------- storage ---------------- */
@@ -336,7 +337,7 @@ async function handleToolUse(i: TurnInput, u: BetaToolUseBlock, parts: Part[]): 
     item.ask = true;
     return item;
   }
-  if (spec.kind === 'write') {
+  if (spec.kind === 'write' && !spec.readOnlyCall?.(parsed.data)) {
     if (i.mode === 'read-only') {
       item.result = toolResult(u.id, 'Read-only mode: changes are not allowed. Describe the change instead; the user can switch the mode below the chat input.', true);
       return item;

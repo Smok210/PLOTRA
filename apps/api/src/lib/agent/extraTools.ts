@@ -80,6 +80,7 @@ export const runScriptTool: ToolSpec<typeof scriptInput> = {
     additionalProperties: false,
   },
   schema: scriptInput,
+  readOnlyCall: (i) => i.dryRun === true,
   describe: (i, t) => (de(t) ? `Skript: ${i.title}` : `Script: ${i.title}`) + (i.dryRun ? (de(t) ? ' (Probelauf)' : ' (dry run)') : ''),
   async preview(i, t) {
     const o = await runScript({ ...i, dryRun: true }, t, baseTool);

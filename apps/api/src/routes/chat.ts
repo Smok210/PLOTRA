@@ -351,6 +351,8 @@ export function chatRouter(ctx: Ctx): Router {
         questionId: z.string().max(80).optional(),
         // erste Nachricht aus der Grundstücksauswahl (Dok. 88)
         intake: z.boolean().optional(),
+        // Sprache der Oberfläche (Browser), sonst die gespeicherte Einstellung
+        lang: z.string().regex(/^[a-z]{2}$/).optional(),
       }),
       req.body,
     );
@@ -376,7 +378,7 @@ export function chatRouter(ctx: Ctx): Router {
             evaluationId: evaluation?.id ?? null,
             selection: selectionIds(body.context?.selection),
             mode,
-            lang: (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
+            lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId,
             send,
             signal: abort.signal,
@@ -441,7 +443,7 @@ export function chatRouter(ctx: Ctx): Router {
   r.post('/chat/project/:projectId/approve', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
-    const body = parse(z.object({ approvalId: z.string().uuid(), mode: z.enum(['ask-for-approval', 'accept-edits']), context: contextSchema }), req.body);
+    const body = parse(z.object({ approvalId: z.string().uuid(), mode: z.enum(['ask-for-approval', 'accept-edits']), context: contextSchema, lang: z.string().regex(/^[a-z]{2}$/).optional() }), req.body);
     const approval = loadApproval(access.project.id, user.id, body.approvalId);
     const llm = agentLLM(ctx);
     if (llm && hasClaudeApproval(ctx, access.project.id, user.id, approval.id)) {
@@ -465,7 +467,7 @@ export function chatRouter(ctx: Ctx): Router {
             evaluationId: body.context?.evaluationId ?? null,
             selection: selectionIds(body.context?.selection),
             mode: body.mode,
-            lang: (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
+            lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId: approval.message_id,
             send,
             signal: abort.signal,

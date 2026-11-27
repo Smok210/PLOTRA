@@ -56,6 +56,28 @@
   let searchCtrl: AbortController | null = null;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Projektbeschreibung (Dok. 88): optional, wie ein Chat-Eingabefeld; der Assistent übernimmt sie im Projekt als erste Nachricht
+  let brief = $state('');
+  let briefEl: HTMLTextAreaElement | undefined = $state();
+  const EXAMPLES = [
+    'Residential block with a green courtyard, 5 to 7 storeys, underground garage',
+    'Three point houses with 8 storeys each and a shared garden',
+    'Terraced houses with gardens, 2 storeys plus attic',
+    'Mixed use: shops on the ground floor, flats above, a high point on the corner'
+  ];
+  function autosize() {
+    if (!briefEl) return;
+    briefEl.style.height = 'auto';
+    briefEl.style.height = `${Math.min(180, briefEl.scrollHeight)}px`;
+  }
+  function useExample(ex: string) {
+    brief = t(ex);
+    queueMicrotask(() => {
+      autosize();
+      briefEl?.focus();
+    });
+  }
+
   // Erstellung
   let creating = $state(false);
   let stepText = $state('Setting up your project');
@@ -222,6 +244,14 @@
       const project = res?.project ?? res;
       const pid = project?._id ?? res?.projectId;
       const evalId = res?.evaluationId ?? res?.evaluation?._id ?? project?.evaluations?.[0]?._id;
+      const prompt = brief.trim();
+      if (pid && prompt) {
+        try {
+          sessionStorage.setItem(`plotra.intake.${pid}`, JSON.stringify({ prompt, at: Date.now() }));
+        } catch {
+          /* kein Speicher: ohne Übergabe weiter */
+        }
+      }
       if (pid && evalId) navigate(`/project/${pid}/scenario/${evalId}`);
       else if (pid) navigate(`/project/${pid}`);
       else navigate('/');
@@ -298,6 +328,7 @@
       </button>
     </div>
 
+    <div class="bottom-stack">
     {#if parcels && !mapLoading && !tooFar}
       <div class="site-bar" role="status" aria-live="polite">
         {#if parcels.selectedIds.length}
@@ -332,10 +363,45 @@
       </div>
     {/if}
 
-    <div class="bottom">
-      <Button variant="primary" size="large" icon="arrow-right" disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating} onclick={create}>
-        {t('Create project')}
-      </Button>
+    <!-- Projektbeschreibung wie ein Chat-Eingabefeld (Dok. 88): optional; mit Text plant der Assistent im Projekt weiter -->
+    <form
+      class="intake"
+      aria-label={t('Describe your project')}
+      onsubmit={(e) => {
+        e.preventDefault();
+        if (!(tooFar || mapLoading || !MAPBOX_TOKEN || creating)) void create();
+      }}
+    >
+      <textarea
+        bind:this={briefEl}
+        bind:value={brief}
+        rows="1"
+        maxlength="2000"
+        aria-label={t('Describe what you plan on this site (optional)')}
+        placeholder={t('Describe what you plan on this site (optional)')}
+        oninput={autosize}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (!(tooFar || mapLoading || !MAPBOX_TOKEN || creating)) void create();
+          }
+        }}
+      ></textarea>
+      <div class="intake-bar">
+        {#if !brief.trim()}
+          <div class="examples" aria-label={t('Examples')}>
+            {#each EXAMPLES as ex (ex)}
+              <button type="button" class="ex" onclick={() => useExample(ex)}>{t(ex)}</button>
+            {/each}
+          </div>
+        {:else}
+          <span class="intake-hint">{t('The assistant asks what is still open, then designs variants – the manual generator stays available.')}</span>
+        {/if}
+        <Button type="submit" variant="primary" icon={brief.trim() ? 'send' : 'arrow-right'} disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating}>
+          {brief.trim() ? t('Create and plan') : t('Create project')}
+        </Button>
+      </div>
+    </form>
     </div>
 
     {#if mapLoading && MAPBOX_TOKEN}
@@ -515,19 +581,97 @@
   .sat.active {
     background-color: var(--grey-500);
   }
-  .bottom {
+  /* Projektbeschreibung: Chat-Eingabefeld unten mittig (Claude/ChatGPT-artig), wächst mit dem Text */
+  .bottom-stack {
     position: absolute;
     left: 50%;
-    bottom: 1.5rem;
+    bottom: 1.25rem;
     transform: translateX(-50%);
     z-index: 4;
+    width: min(44rem, calc(100% - 2rem));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .bottom-stack > :global(*) {
+    pointer-events: auto;
+  }
+  .intake {
+    width: 100%;
+    background: var(--white);
+    border: 1px solid var(--linie, var(--grey-200));
+    border-radius: 18px;
+    box-shadow: var(--shadow-md);
+    padding: 10px 10px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: box-shadow 160ms ease, border-color 160ms ease;
+  }
+  .intake:focus-within {
+    border-color: var(--tinte, var(--grey-700));
+    box-shadow: var(--shadow-md), 0 0 0 3px color-mix(in srgb, var(--fokus, #5b7) 25%, transparent);
+  }
+  .intake textarea {
+    border: 0;
+    resize: none;
+    background: transparent;
+    font-size: var(--fs-md, 15px);
+    line-height: 1.45;
+    color: var(--tinte, var(--grey-700));
+    min-height: 1.5em;
+    max-height: 180px;
+    padding: 4px 0;
+    width: 100%;
+  }
+  .intake textarea:focus {
+    outline: none;
+  }
+  .intake textarea::placeholder {
+    color: var(--grey-400);
+  }
+  .intake-bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .examples {
+    display: flex;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 88%, transparent);
+  }
+  .ex {
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+    color: var(--grey-600);
+    background: var(--grey-100);
+    border-radius: 999px;
+    padding: 5px 10px;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .ex:hover,
+  .ex:focus-visible {
+    background: var(--grey-150, var(--grey-100));
+    color: var(--grey-700);
+  }
+  .intake-hint {
+    flex: 1;
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    align-self: center;
+  }
+  .intake :global(.btn:disabled) {
+    background: var(--white);
   }
   .site-bar {
-    position: absolute;
-    left: 50%;
-    bottom: 5.25rem;
-    transform: translateX(-50%);
-    z-index: 4;
+    max-width: min(36rem, 100%) !important;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -540,7 +684,7 @@
     font-size: var(--fs-sm);
     color: var(--grey-700);
     width: max-content;
-    max-width: min(40rem, calc(100% - 2rem));
+    max-width: 100%;
   }
   .site-bar .chip {
     display: inline-flex;
@@ -590,9 +734,7 @@
     font-size: 10px;
     color: var(--grey-500);
   }
-  .bottom :global(.btn:disabled) {
-    background: var(--white);
-  }
+
   .map-loading-overlay {
     position: absolute;
     inset: 0;
@@ -647,12 +789,20 @@
       opacity: 0;
     }
   }
+  @media (max-width: 1180px) {
+    .map-controls {
+      bottom: 9rem;
+    }
+  }
   @media (max-width: 576px) {
     .location-search {
       top: 0.75rem;
     }
     .map-controls {
-      bottom: 5.5rem;
+      bottom: 9rem;
+    }
+    .examples {
+      display: none;
     }
   }
 </style>

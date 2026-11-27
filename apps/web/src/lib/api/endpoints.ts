@@ -335,7 +335,11 @@ export const chatApi = {
   deny: (projectId: string, approvalId: string) => http.post(`/chat/project/${projectId}/deny`, { approvalId }),
   feedback: (projectId: string, body: AnyObj) => http.patch(`/chat/project/${projectId}/feedback`, body),
   messagesPath: (projectId: string) => `/chat/project/${projectId}/messages`,
-  approvePath: (projectId: string) => `/chat/project/${projectId}/approve`
+  approvePath: (projectId: string) => `/chat/project/${projectId}/approve`,
+  // Chat-gesteuerte Generierung (Dok. 88): Verlauf der Iterationen, Stand wiederherstellen
+  iterations: (projectId: string) => http.get<AnyObj>(`/chat/project/${projectId}/iterations`),
+  restoreIteration: (projectId: string, iterationId: string, which: 'before' | 'after') =>
+    http.post<AnyObj>(`/chat/project/${projectId}/iterations/${iterationId}/restore`, { which })
 };
 
 export type { AgentMode };

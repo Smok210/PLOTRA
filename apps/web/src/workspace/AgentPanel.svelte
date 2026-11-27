@@ -14,11 +14,18 @@
   import { notify, openUpgrade } from '../lib/stores/ui';
   import { tooltip, clickOutside } from '../lib/actions/tooltip';
   import type { AgentMode } from '../lib/types';
-  import { t, tServer } from '../lib/i18n/index.svelte';
+  import { locale, t, tServer } from '../lib/i18n/index.svelte';
   import { modePreset } from '../lib/modes/presets';
+  import { navigate } from '../lib/router';
+  import { variantName } from '../lib/workspace/variants';
+  import QuestionCard from './agent/QuestionCard.svelte';
+  import BriefCard from './agent/BriefCard.svelte';
+  import IterationCard from './agent/IterationCard.svelte';
+  import PlanSketch from './agent/PlanSketch.svelte';
+  import type { Answers, Brief, IterationInfo, Preview, Question } from './agent/types';
 
-  interface Part {
-    type: 'text' | 'tool' | 'approval' | 'error';
+  interface Part extends Partial<IterationInfo> {
+    type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration';
     text?: string;
     id?: string;
     name?: string;
@@ -27,7 +34,19 @@
     changes?: unknown;
     /** approval: what exactly will change (sent by the server, in the UI language) */
     description?: string;
+    /** approval of a script: dry run with sketch and figures (Dok. 88) */
+    preview?: Preview;
+    /** question cards (ask_user) */
+    intro?: string;
+    questions?: Question[];
+    answers?: Answers;
+    /** project brief (set_brief) */
+    brief?: Brief;
+    /** new variant (create_variant): name, evaluationId */
+    basis?: string;
   }
+  /** Teile, die der Server vollständig schickt (Karten der Chat-gesteuerten Generierung) */
+  const CARD_TYPES = new Set(['question', 'brief', 'variant', 'iteration']);
   interface Msg {
     _id?: string;
     role: 'user' | 'assistant';
@@ -43,8 +62,13 @@
     onResize: (w: number) => void;
     floating?: boolean;
     onFloat?: () => void;
+    /** Projektbeschreibung aus der Grundstücksauswahl: wird nach dem Laden einmal als erste Nachricht gesendet (Dok. 88) */
+    initialPrompt?: string | null;
+    onInitialConsumed?: () => void;
+    /** Varianten nebeneinander vergleichen */
+    onCompare?: (ids: string[]) => void;
   }
-  let { dock, width, onDock, onMinimize, onResize, floating = false, onFloat }: Props = $props();
+  let { dock, width, onDock, onMinimize, onResize, floating = false, onFloat, initialPrompt = null, onInitialConsumed, onCompare }: Props = $props();
 
   const ws = getWorkspace();
   // Begrüßung und Vorschläge je Arbeitsmodus des Projekts (Dok. 61 §5.5); der Server nennt dem Modell den Modus ebenfalls
@@ -62,7 +86,15 @@
     generate_zone: 'Generate buildings on the zone',
     section_to_tower: 'Turn a section into a point house',
     create_custom_building: 'Create a building',
-    delete_objects: 'Delete objects'
+    delete_objects: 'Delete objects',
+    run_script: 'Run a planning script',
+    'run_script:preview': 'Dry run of the script',
+    read_api_types: 'Read the planning API',
+    set_brief: 'Write the project brief',
+    create_variant: 'Create a variant',
+    ask_user: 'Ask questions',
+    get_site_analysis: 'Read the location analysis',
+    get_site_map: 'Read the site map',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [
@@ -98,6 +130,13 @@
     } catch {
       /* kein Verlauf */
     }
+    // Projektbeschreibung aus der Grundstücksauswahl: als erste Nachricht senden (Dok. 88)
+    if (initialPrompt && !ws.readOnly) {
+      const p = initialPrompt;
+      onInitialConsumed?.();
+      input = p;
+      await send({ intake: true });
+    }
   });
 
   async function scrollDown() {
@@ -115,6 +154,12 @@
   }
 
   let changedSomething = false;
+  let pendingNav: string | null = null;
+  let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleReload() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => void ws.reloadEvaluation(), 400);
+  }
   function handleEvent(ev: Record<string, any>) {
     const m = current();
     switch (ev.type) {
@@ -127,13 +172,32 @@
       case 'tool': {
         const part = ev.tool ?? ev.part ?? ev;
         const id = part.id ?? part.approvalId;
+        // Freigabe aus einer früheren Nachricht (Erlauben): dort aktualisieren statt neu anhängen
+        if (part.type === 'approval' && part.approvalId) {
+          const owner = messages.find((x) => x.parts.some((p) => p.type === 'approval' && p.approvalId === part.approvalId));
+          if (owner && owner !== messages[messages.length - 1]) {
+            for (const p of owner.parts) if (p.type === 'approval' && p.approvalId === part.approvalId) p.status = part.status;
+            break;
+          }
+        }
         const idx = m.parts.findIndex((p) => (p.id ?? p.approvalId) === id);
-        const np: Part = { type: part.type === 'approval' ? 'approval' : 'tool', id, name: part.name, status: part.status, approvalId: part.approvalId, changes: part.changes, ...(part.description ? { description: String(part.description) } : {}) };
+        const np: Part = CARD_TYPES.has(part.type)
+          ? (part as Part)
+          : { type: part.type === 'approval' ? 'approval' : 'tool', id, name: part.name, status: part.status, approvalId: part.approvalId, changes: part.changes, ...(part.description ? { description: String(part.description) } : {}), ...(part.preview ? { preview: part.preview } : {}) };
         if (idx >= 0) m.parts[idx] = { ...m.parts[idx], ...np };
         else m.parts.push(np);
-        if (np.type === 'tool' && np.status === 'finished' && /update|create|generate|delete|rename|set|add|remove|draw|import/i.test(np.name ?? '')) changedSomething = true;
+        if (np.type === 'iteration') {
+          changedSomething = true;
+          // die Szene zeigt jede Iteration sofort (nicht erst am Ende der Antwort)
+          if (np.evaluationId === ws.evaluationId) scheduleReload();
+        }
+        if (np.type === 'tool' && np.status === 'finished' && /update|create|generate|delete|rename|set|add|remove|draw|import/i.test(np.name ?? '') && np.name !== 'set_brief') changedSomething = true;
         break;
       }
+      case 'navigate':
+        // neue Variante: erst nach dem Ende der Antwort öffnen (der Wechsel lädt den Arbeitsbereich neu)
+        pendingNav = String(ev.evaluationId ?? '') || null;
+        break;
       case 'done': {
         const fin = ev.message;
         if (fin && Array.isArray(fin.parts)) {
@@ -155,6 +219,7 @@
     timer = setInterval(() => elapsed++, 1000);
     abort = new AbortController();
     changedSomething = false;
+    pendingNav = null;
     try {
       await streamSSE(path, body, handleEvent, abort.signal);
     } catch (e) {
@@ -172,14 +237,15 @@
       streaming = false;
       clearInterval(timer);
       abort = null;
-      if (changedSomething) await ws.reloadEvaluation();
+      if (pendingNav && pendingNav !== ws.evaluationId) navigate(`/project/${ws.projectId}/scenario/${pendingNav}`);
+      else if (changedSomething) await ws.reloadEvaluation();
     }
   }
 
-  async function send() {
+  async function send(extra: { intake?: boolean; answers?: Answers; questionId?: string } = {}) {
     const content = input.trim();
     if (!content || streaming) return;
-    if (content.length > 2000) return void notify.error(t('Messages can be at most 2000 characters.'));
+    if (content.length > 4000) return void notify.error(t('Messages can be at most 4000 characters.'));
     messages.push({ role: 'user', parts: [{ type: 'text', text: content }] });
     input = '';
     atBottom = true;
@@ -190,17 +256,48 @@
     await runStream(chatApi.messagesPath(ws.projectId), {
       content,
       context: { evaluationId: ws.evaluationId, selection: ws.selectedId ? [{ id: ws.selectedId, type: ws.selected?.type }] : [] },
-      mode
+      mode,
+      lang: locale.current,
+      ...extra
     });
+  }
+
+  /** Antworten auf die Rückfrage-Karten senden */
+  async function answer(p: Part, answers: Answers, summary: string) {
+    p.status = 'answered';
+    p.answers = answers;
+    input = summary;
+    await send({ answers, questionId: p.id });
+  }
+
+  /** Iteration wiederherstellen (Stand davor oder dieser Stand) */
+  async function restore(it: IterationInfo, which: 'before' | 'after') {
+    try {
+      if (ws.saveState === 'dirty') await ws.flush();
+      await chatApi.restoreIteration(ws.projectId, it.iterationId, which);
+      for (const m of messages) for (const p of m.parts) if (p.type === 'iteration' && p.iterationId === it.iterationId) p.restored = which;
+      if (it.evaluationId === ws.evaluationId) await ws.reloadEvaluation();
+      else navigate(`/project/${ws.projectId}/scenario/${it.evaluationId}`);
+      notify.success(which === 'before' ? t('Change undone') : t('State restored'));
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+  const openVariant = (id: string) => id !== ws.evaluationId && navigate(`/project/${ws.projectId}/scenario/${id}`);
+
+  // Verlauf: alle Iterationen des Chats (Skizzen als Leiste), Varianten zum Vergleichen
+  const iterations = $derived(messages.flatMap((m) => m.parts.filter((p) => p.type === 'iteration' && p.plan)) as (Part & IterationInfo)[]);
+  const variantIds = $derived([...new Set([...iterations.map((i) => i.evaluationId), ...messages.flatMap((m) => m.parts.filter((p) => p.type === 'variant').map((p) => p.evaluationId as string))])].filter(Boolean));
+  const latestBrief = $derived([...messages].reverse().flatMap((m) => [...m.parts].reverse()).find((p) => p.type === 'brief')?.brief ?? null);
+  let historyOpen = $state(true);
+  function jumpTo(id: string) {
+    document.getElementById(`iter-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function approve(p: Part, always: boolean) {
     p.status = 'approved';
-    if (always) {
-      mode = 'accept-edits';
-      userApi.updateSettings({ aiChatMode: 'accept-edits' }).catch(() => undefined);
-    }
-    await runStream(chatApi.approvePath(ws.projectId), { approvalId: p.approvalId, mode: always ? 'accept-edits' : 'ask-for-approval', context: { evaluationId: ws.evaluationId } });
+    if (always) setMode('accept-edits');
+    await runStream(chatApi.approvePath(ws.projectId), { approvalId: p.approvalId, mode: always ? 'accept-edits' : 'ask-for-approval', context: { evaluationId: ws.evaluationId }, lang: locale.current });
   }
   async function deny(p: Part) {
     p.status = 'denied';
@@ -252,6 +349,34 @@
     <IconButton size="small" icon={dock === 'right' && !floating ? 'chevron-right' : 'chevron-left'} label={t('Collapse panel')} onclick={onMinimize} />
   </header>
 
+  {#if iterations.length}
+    <!-- Verlauf (Dok. 88): jede gespeicherte Änderung als kleine Skizze; Klick springt zur Karte -->
+    <div class="history" aria-label={t('History')}>
+      <div class="history-head">
+        <button class="history-toggle" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}>
+          <Icon name="clock" size={13} />
+          <span>{t('History')} · {t('{n} iterations', { n: iterations.length })}{variantIds.length > 1 ? ` · ${t('{n} variants', { n: variantIds.length })}` : ''}</span>
+          <Icon name={historyOpen ? 'chevron-up' : 'chevron-down'} size={13} />
+        </button>
+        {#if variantIds.length > 1 && onCompare}
+          <button class="compare" onclick={() => onCompare?.(variantIds.slice(0, 4))}>{t('Compare variants')}</button>
+        {/if}
+      </div>
+      {#if historyOpen}
+        <ol class="strip">
+          {#each iterations as it (it.iterationId)}
+            <li>
+              <button class="thumb" class:here={it.evaluationId === ws.evaluationId} onclick={() => jumpTo(it.iterationId!)} use:tooltip={{ text: `${variantName(it.evaluationName)} · ${t('Iteration {n}', { n: it.index })}`, description: it.title, placement: 'bottom' }}>
+                <PlanSketch plan={it.plan!} height={46} mini labels={false} />
+                <span class="thumb-label">{variantName(it.evaluationName).replace(/^(Variante|Variant|Scenario)\s*/i, '').slice(0, 14)} · {it.index}</span>
+              </button>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </div>
+  {/if}
+
   <div class="messages" bind:this={list} onscroll={() => list && (atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40)}>
     {#if !messages.length}
       <div class="empty-state intro">
@@ -269,12 +394,29 @@
         {#each m.parts as p, j (j)}
           {#if p.type === 'text' && p.text}
             {#if m.role === 'user'}<div class="user-text">{p.text}</div>{:else}<div class="markdown-body">{@html md(p.text)}</div>{/if}
+          {:else if p.type === 'question' && p.questions}
+            <QuestionCard intro={p.intro} questions={p.questions} status={(p.status as 'pending' | 'answered' | 'skipped') ?? 'pending'} answers={p.answers} disabled={streaming || ws.readOnly || i !== messages.length - 1} onSubmit={(a, sum) => answer(p, a, sum)} />
+          {:else if p.type === 'brief' && p.brief}
+            <BriefCard brief={p.brief} compact={p.brief !== latestBrief} />
+          {:else if p.type === 'variant'}
+            <div class="variant-card">
+              <Icon name="scenarios" size={16} />
+              <span class="vtext"><span class="kicker">{t('New variant')}</span><b>{variantName(p.name)}</b></span>
+              {#if p.evaluationId !== ws.evaluationId}<Button size="small" onclick={() => openVariant(p.evaluationId!)}>{t('Open')}</Button>{:else}<span class="muted">{t('open')}</span>{/if}
+            </div>
+          {:else if p.type === 'iteration' && p.plan}
+            <IterationCard it={p as IterationInfo} current={p.evaluationId === ws.evaluationId} readOnly={ws.readOnly} onOpen={openVariant} onRestore={restore} />
           {:else if p.type === 'tool'}
             <div class="tool-call"><Icon name={p.status === 'failed' ? 'alert' : p.status === 'finished' ? 'check' : 'refresh'} size={12} /> <span class="detail">{toolLabel(p.name)}{p.status === 'failed' ? ` – ${t('failed')}` : p.status === 'started' ? ' …' : ''}</span></div>
           {:else if p.type === 'approval'}
             <div class="approval {p.status ?? 'pending'}">
               <p>{t('PLOTRA wants to change the project.')}</p>
               {#if p.description}<p class="change">{p.description}</p>{/if}
+              {#if p.preview}
+                <!-- Skript: Probelauf (nichts gespeichert) mit Skizze und Folgen -->
+                <p class="preview-sum"><span class="kicker">{t('Dry run')}</span> {p.preview.summary}</p>
+                {#if p.preview.plan && (p.status ?? 'pending') === 'pending'}<PlanSketch plan={p.preview.plan} height={150} />{/if}
+              {/if}
               {#if (p.status ?? 'pending') === 'pending'}
                 <div class="actions">
                   <Button size="small" onclick={() => deny(p)}>{t('Deny')}</Button>
@@ -301,7 +443,7 @@
     <textarea
       aria-label={t('Message to PLOTRA Agent')}
       placeholder={t("Tell PLOTRA what you'd like to do…")}
-      maxlength="2000"
+      maxlength="4000"
       rows="3"
       bind:value={input}
       disabled={ws.readOnly}
@@ -315,11 +457,11 @@
     <div class="composer-bar">
       <!-- Modus nur als leise Anzeige; ändern in Einstellungen › Konto -->
       <a class="mode-pill" href="/settings/account" use:tooltip={{ text: t('Choose whether PLOTRA Agent may change the project'), description: t('Settings'), placement: 'top' }}><span class="dot {mode}"></span>{modeLabel}</a>
-      <span class="count muted">{input.length > 1800 ? `${input.length}/2000` : ''}</span>
+      <span class="count muted">{input.length > 3600 ? `${input.length}/4000` : ''}</span>
       {#if streaming}
         <IconButton icon="stop" label={t('Stop the answer')} variant="secondary" size="small" placement="top" onclick={() => abort?.abort()} />
       {:else}
-        <IconButton icon="send" label={t('Send (Enter)')} variant={input.trim() ? 'primary' : 'secondary'} size="small" placement="top" disabled={!input.trim()} onclick={send} />
+        <IconButton icon="send" label={t('Send (Enter)')} variant={input.trim() ? 'primary' : 'secondary'} size="small" placement="top" disabled={!input.trim()} onclick={() => send()} />
       {/if}
     </div>
   </div>
@@ -510,6 +652,111 @@
   .approval.denied .change {
     font-weight: 400;
     color: var(--tinte-2);
+  }
+  .preview-sum {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte);
+  }
+  .kicker {
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--tinte-2);
+    margin-right: 4px;
+  }
+  .variant-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--white);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    padding: 8px 10px;
+    color: var(--tinte);
+    font-size: var(--fs-ui);
+  }
+  .variant-card .vtext {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .variant-card .muted {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+  }
+  .history {
+    border-bottom: 1px solid var(--fog);
+    padding: 6px 10px 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .history-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .history-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--tinte-2);
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  .history-toggle span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .compare {
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--tinte);
+    background: var(--segment);
+    border-radius: var(--r-knopf-s);
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+  .compare:hover {
+    background: var(--hover);
+  }
+  .strip {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 2px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .thumb {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 64px;
+    border-radius: var(--r-marke);
+    border: 1px solid transparent;
+    padding: 2px;
+    opacity: 0.75;
+  }
+  .thumb.here {
+    opacity: 1;
+  }
+  .thumb:hover,
+  .thumb:focus-visible {
+    border-color: var(--linie-knopf);
+    opacity: 1;
+  }
+  .thumb-label {
+    font: 500 10px var(--font-family-mono);
+    color: var(--tinte-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .approval .actions {
     display: flex;
