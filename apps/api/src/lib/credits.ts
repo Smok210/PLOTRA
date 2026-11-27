@@ -42,17 +42,22 @@ export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: 
   try {
     result = charge(ctx, userId, amount, reason, ref);
   } catch (err) {
-    // keine Credits mehr: festhalten (Verwaltung · Credits), dann wie bisher 461 an den Aufrufer
+    // keine Credits mehr: festhalten (Verwaltung · Credits), dann wie bisher 461 an den Aufrufer. Erst im nächsten Durchlauf
+    // der Ereignisschleife schreiben: läuft chargeCredits in einer äußeren Transaktion (Variante speichern, Rendering), rollt
+    // der 461 sie zurück – ein sofortiges INSERT ginge dabei mit verloren.
     if (err instanceof HttpError && err.status === 461) {
       const d = err.extra as { required?: number; available?: number } | undefined;
-      try {
-        const plan = (ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string } | undefined)?.plan_type ?? null;
-        ctx.db
-          .prepare('INSERT INTO credit_denials (user_id, reason, required, available, plan, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(userId, reason, d?.required ?? amount, d?.available ?? 0, plan, nowIso());
-      } catch {
-        /* Protokoll darf die Antwort nicht stören */
-      }
+      const zeit = nowIso();
+      setImmediate(() => {
+        try {
+          const plan = (ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string } | undefined)?.plan_type ?? null;
+          ctx.db
+            .prepare('INSERT INTO credit_denials (user_id, reason, required, available, plan, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(userId, reason, d?.required ?? amount, d?.available ?? 0, plan, zeit);
+        } catch {
+          /* Protokoll darf nichts stören (z. B. Datenbank schon geschlossen) */
+        }
+      });
     }
     throw err;
   }

@@ -207,8 +207,8 @@ export function authRouter(ctx: Ctx): Router {
       | undefined;
     const hash = sha256(c.secret);
     // Kulanzfenster: zwei Tabs (oder ein Neuladen mitten im Austausch) erneuern gleichzeitig – der zweite kommt mit dem eben
-    // ersetzten Token. Innerhalb von REFRESH_GRACE_MS gibt es dafür ein Zugriffs-Token ohne erneuten Austausch; das neue Cookie
-    // hat der Browser schon aus der ersten Antwort.
+    // ersetzten Token. Innerhalb von REFRESH_GRACE_MS gilt er noch: neuer Token und neues Cookie (falls die erste Antwort samt
+    // Cookie verloren ging), das Fenster selbst (prev_refresh_hash, rotated_at) verlängert sich dadurch nicht.
     const kulanz = !!s && !s.revoked_at && s.expires_at >= Date.now() && !!s.prev_refresh_hash && s.prev_refresh_hash === hash && Date.now() - (s.rotated_at ?? 0) <= REFRESH_GRACE_MS;
     if (!s || s.revoked_at || s.expires_at < Date.now() || (s.refresh_hash !== hash && !kulanz)) {
       clearRefreshCookie(ctx, res);
@@ -216,16 +216,15 @@ export function authRouter(ctx: Ctx): Router {
     }
     const u = getUser(ctx, s.user_id);
     if (!u || u.status !== 'ACTIVE') throw new HttpError(401, 'Invalid refresh token');
-    if (kulanz) {
-      res.json({ accessToken: issueAccessToken(ctx, u, s.id) });
-      return;
-    }
     // rotate refresh secret
     const secret = randomToken(32);
     const expires = Date.now() + ctx.cfg.refreshTtlDays * 86400_000;
-    ctx.db
-      .prepare('UPDATE sessions SET refresh_hash = ?, prev_refresh_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ? WHERE id = ?')
-      .run(sha256(secret), hash, Date.now(), nowIso(), expires, s.id);
+    if (kulanz)
+      ctx.db.prepare('UPDATE sessions SET refresh_hash = ?, last_used_at = ?, expires_at = ? WHERE id = ?').run(sha256(secret), nowIso(), expires, s.id);
+    else
+      ctx.db
+        .prepare('UPDATE sessions SET refresh_hash = ?, prev_refresh_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ? WHERE id = ?')
+        .run(sha256(secret), hash, Date.now(), nowIso(), expires, s.id);
     setRefreshCookie(ctx, res, `${s.id}.${secret}`);
     res.json({ accessToken: issueAccessToken(ctx, u, s.id) });
   });
