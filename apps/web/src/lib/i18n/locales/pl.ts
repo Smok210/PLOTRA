@@ -4686,5 +4686,13 @@ const dict: Record<string, string> = {
   "No proposals for this area.": "Brak propozycji dla tego obszaru.",
   "Without elevation data: wetness and flood exposure not considered.": "Bez danych wysokościowych: wilgotność i zagrożenie powodziowe nieuwzględnione.",
   "OpenStreetMap was not reachable: protected areas and parks may be missing.": "OpenStreetMap był niedostępny: może brakować obszarów chronionych i parków.",
+  "Official aerial photo (DOP)": "Urzędowa ortofotomapa (DOP)",
+  "Not available here – showing satellite imagery": "Niedostępne w tym miejscu – wyświetlany jest obraz satelitarny",
+  "No official aerial photo available for this area": "Dla tego obszaru brak urzędowej ortofotomapy",
+  "{n} trees detected from the aerial photo": "Wykryto {n} drzew na ortofotomapie",
+  "Tree detection sensitivity": "Czułość wykrywania drzew",
+  "Detecting trees…": "Wykrywanie drzew…",
+  "Detect trees from imagery": "Wykryj drzewa na ortofotomapie",
+  "Detected from aerial photo": "Wykryte na ortofotomapie",
 };
 export default dict;

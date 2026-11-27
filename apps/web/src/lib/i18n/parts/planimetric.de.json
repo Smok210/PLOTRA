@@ -173,5 +173,13 @@
  "at the plot": "am Grundstück",
  "No proposals for this area.": "Für dieses Gebiet keine Vorschläge.",
  "Without elevation data: wetness and flood exposure not considered.": "Ohne Höhendaten: Nässe und Hochwassergefahr nicht berücksichtigt.",
- "OpenStreetMap was not reachable: protected areas and parks may be missing.": "OpenStreetMap war nicht erreichbar: Schutzgebiete und Parks können fehlen."
+ "OpenStreetMap was not reachable: protected areas and parks may be missing.": "OpenStreetMap war nicht erreichbar: Schutzgebiete und Parks können fehlen.",
+ "Official aerial photo (DOP)": "Amtliches Luftbild (DOP)",
+ "Not available here – showing satellite imagery": "Hier nicht verfügbar – Satellitenbild wird gezeigt",
+ "No official aerial photo available for this area": "Für dieses Gebiet ist kein amtliches Luftbild verfügbar",
+ "{n} trees detected from the aerial photo": "{n} Bäume aus dem Luftbild erkannt",
+ "Tree detection sensitivity": "Empfindlichkeit der Baumerkennung",
+ "Detecting trees…": "Bäume werden erkannt …",
+ "Detect trees from imagery": "Bäume aus dem Luftbild erkennen",
+ "Detected from aerial photo": "Aus Luftbild erkannt"
 }

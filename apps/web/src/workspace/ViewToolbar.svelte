@@ -29,6 +29,11 @@
   import { formatNumber } from '../lib/util/math';
   import OutdoorPanel from './panels/OutdoorPanel.svelte';
   import { outdoorPlots } from '../lib/workspace/outdoor';
+  import Slider from '../components/ui/Slider.svelte';
+  import Button from '../components/ui/Button.svelte';
+  import { projectApi } from '../lib/api/endpoints';
+  import { notify } from '../lib/stores/ui';
+  import type { Basemap } from '../lib/workspace/store.svelte';
 
   interface Props {
     /** fehlt in Freigabe/Einbettung: dort gibt es keine Tastenkürzel-Übersicht, also auch keinen Knopf */
@@ -45,11 +50,42 @@
   let menu = $state<Menu | null>(null);
 
   // map display: base map + terrain analysis
-  const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
+  const basemaps = $derived<{ value: Basemap; label: string; description: string; swatch: string[] }[]>([
     { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: [PAL.fog10, PAL.white, PAL.fog50] },
     { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: [PAL.graphite75, PAL.graphite50, PAL.graphite50] },
+    // amtliches Luftbild (DOP der Länder, PDOK, swisstopo, basemap.at, IGN): nur, wo ein Dienst das Projektgebiet abdeckt
+    ...(ws.orthoServices.length || ws.basemap === 'ortho'
+      ? [
+          {
+            value: 'ortho' as const,
+            label: t('Official aerial photo (DOP)'),
+            description: ws.orthoServices[0]?.label ?? t('Not available here – showing satellite imagery'),
+            swatch: [PAL.graphite75, PAL.graphite50, PAL.fog50]
+          }
+        ]
+      : []),
     { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: [PAL.fog10, PAL.fog50, PAL.fog50] }
   ]);
+  // Bäume aus dem Luftbild (Empfindlichkeit 0–100 %, Standard 50 %): erkennt Kronen neu und ergänzt die Kontextbäume
+  let treeSensitivity = $state(50);
+  let detecting = $state(false);
+  async function detectTreesFromImagery() {
+    if (detecting || !ws.projectId) return;
+    detecting = true;
+    try {
+      const r = await projectApi.detectOrthoTrees(ws.projectId, treeSensitivity / 100);
+      if (!r?.service) {
+        notify.warning(t('No official aerial photo available for this area'));
+        return;
+      }
+      ws.contextTrees.load(r.trees);
+      notify.success(t('{n} trees detected from the aerial photo', { n: r.added }));
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      detecting = false;
+    }
+  }
   /** elevation / slope on the plot: site boundaries, else the generative zones */
   const site = $derived.by(() => {
     const d = ws.terrainDem;
@@ -217,6 +253,19 @@
           {#if ws.basemap === o.value}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
+      {#if ws.basemap === 'ortho'}
+        <div class="ortho-info">
+          {#if ws.orthoShown}
+            <span class="note attribution">{ws.orthoShown.attribution} · {ws.orthoShown.license}</span>
+          {/if}
+          {#if ws.orthoServices.length && !ws.readOnly && !ws.shareToken}
+            <Slider label={t('Tree detection sensitivity')} unit="%" value={treeSensitivity} min={0} max={100} step={5} decimals={0} disabled={detecting} onchange={(v) => (treeSensitivity = v)} />
+            <Button size="small" variant="secondary" disabled={detecting} onclick={detectTreesFromImagery}>
+              {detecting ? t('Detecting trees…') : t('Detect trees from imagery')}
+            </Button>
+          {/if}
+        </div>
+      {/if}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
       <PictoPicker
         label={t('Terrain')}
@@ -463,6 +512,17 @@
   }
   .terrain-head {
     margin-top: 0.6rem;
+  }
+  /* amtliches Luftbild: Quellenvermerk und Baumerkennung */
+  .ortho-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 0.25rem 0;
+  }
+  .ortho-info .attribution {
+    margin-top: 0;
+    color: var(--ui-text-3);
   }
   /* Neigung: Segmentschiene */
   .terrain-info {

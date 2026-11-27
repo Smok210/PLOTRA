@@ -173,5 +173,13 @@
  "at the plot": "vid tomten",
  "No proposals for this area.": "Inga förslag för området.",
  "Without elevation data: wetness and flood exposure not considered.": "Utan höjddata: fuktighet och översvämningsrisk beaktas inte.",
- "OpenStreetMap was not reachable: protected areas and parks may be missing.": "OpenStreetMap gick inte att nå: skyddade områden och parker kan saknas."
+ "OpenStreetMap was not reachable: protected areas and parks may be missing.": "OpenStreetMap gick inte att nå: skyddade områden och parker kan saknas.",
+ "Official aerial photo (DOP)": "Officiellt ortofoto (DOP)",
+ "Not available here – showing satellite imagery": "Inte tillgängligt här – satellitbild visas",
+ "No official aerial photo available for this area": "Inget officiellt ortofoto finns för det här området",
+ "{n} trees detected from the aerial photo": "{n} träd upptäckta i ortofotot",
+ "Tree detection sensitivity": "Känslighet för trädigenkänning",
+ "Detecting trees…": "Träd identifieras …",
+ "Detect trees from imagery": "Identifiera träd i ortofotot",
+ "Detected from aerial photo": "Identifierat i ortofoto"
 }
