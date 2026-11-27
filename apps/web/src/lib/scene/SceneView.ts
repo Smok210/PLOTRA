@@ -18,6 +18,8 @@ import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
+import { POLYGON_ROOF_OVERHANG, initSkeletonRoofs, polygonRoofGeometry } from './skeletonRoof';
+import { unitSunColor, unitSunKey } from '../workspace/unitSun';
 import { crossesBox, cutToBox } from './cutToBox';
 import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
@@ -326,7 +328,7 @@ function applySceneTheme(dark: boolean) {
 }
 applySceneTheme(false);
 
-export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
+export type ColorBy = 'none' | 'function' | 'unit' | 'heights' | 'unitSun';
 export type ViewMode = '3d' | '2d';
 
 /**
@@ -467,6 +469,8 @@ export interface ObjectRenderOptions {
   hiddenTypes?: Set<string>;
   /** unit-type order of the project's unit distribution settings (`areaSpans[].name`) – colour index for apartment sizes */
   unitTypeNames?: string[];
+  /** Besonnung je Wohnung (Färbung 'unitSun', lib/workspace/unitSun.ts): Stunden je unitSunKey; fehlt = noch nicht gerechnet */
+  unitSun?: Map<string, number>;
 }
 
 export const toV3 = (x: number, y: number, z = 0) => new THREE.Vector3(x, z, -y);
@@ -926,6 +930,10 @@ export class SceneView {
     if (import.meta.env.DEV) (window as unknown as { __plotraView?: SceneView }).__plotraView = this;
     this.renderer.domElement.className = 'scene-canvas';
     container.appendChild(this.renderer.domElement);
+    // Straight-Skeleton-Dächer (WASM) laden; sobald bereit, Gebäude mit Dach neu aufbauen
+    void initSkeletonRoofs().then((ok) => {
+      if (ok && this.lastObjects) this.setObjects(this.lastObjects.objects, this.lastObjects.opts);
+    });
 
     this.scene.background = SceneView.skyTexture(sceneTheme.horizon);
     const w = container.clientWidth || 800;
@@ -2530,6 +2538,8 @@ export class SceneView {
 
   // ---------------- Szenario-Objekte ----------------
   private lastObjects: { objects: PlotraObject[]; opts: ObjectRenderOptions } | null = null;
+  /** Stunden je Wohnung der Färbung „Besonnung je Wohnung“ */
+  private unitSunHours: Map<string, number> | null = null;
   private imageTextures = new Map<string, THREE.Texture | 'loading' | 'error'>();
   /** Stack positions of draped image overlays (shared stack with map layers). */
   private drapeOrder = new Map<string, number>();
@@ -2538,7 +2548,8 @@ export class SceneView {
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
     // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
-    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function';
+    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun';
+    this.unitSunHours = opts.unitSun ?? null;
     disposeObject(this.objects);
     this.objects.clear();
     this.objectGroups.clear();
@@ -3113,7 +3124,12 @@ export class SceneView {
     if (colorBy === 'heights') colorBy = 'none';
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
     // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
-    const tinted = colorBy === 'unit' || colorBy === 'function';
+    const tinted = colorBy === 'unit' || colorBy === 'function' || colorBy === 'unitSun';
+    // Besonnung je Wohnung: Schlüssel = Index des Volumens in meshDatas (wie collectUnits)
+    const sunOf = (md: MeshData) => {
+      const det = b.detailing;
+      return unitSunColor(this.unitSunHours?.get(unitSunKey(b.id, det.type === 'detailed' ? (det.meshDatas?.indexOf(md) ?? -1) : -1)));
+    };
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       if (tinted && (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial && category !== 'building-roof')
         mat = SceneView.flat((mat as THREE.MeshLambertMaterial).color.getHex());
@@ -3230,6 +3246,7 @@ export class SceneView {
               const bl = d.blocks[md.properties.blockIndex ?? 0];
               c2 = fnColorOf(bl?.floorFunctionIds?.[fl] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
             } else if (colorBy === 'unit' && t === 'apartment') c2 = unitTypeColor(md.properties.unitTypeName, unitOrder);
+            else if (colorBy === 'unitSun' && t === 'apartment') c2 = sunOf(md);
             addMesh(g2, SceneView.lambert(c2), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
             continue;
           }
@@ -3248,6 +3265,7 @@ export class SceneView {
             const bl = d.blocks[md.properties.blockIndex ?? 0];
             color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
           } else if (colorBy === 'unit' && t === 'apartment') color = unitTypeColor(md.properties.unitTypeName, unitOrder);
+          else if (colorBy === 'unitSun' && t === 'apartment') color = sunOf(md);
           else if (colorBy === 'unit' && t === 'staircase') {
             // Treppenhaus in der Farbe der nächstgelegenen Wohnung (kein heller Fleck zwischen den Wohnungen). Der Kern ist ein Körper
             // über alle Geschosse; sichtbar ist seine Oberseite → Wohnungen des obersten Geschosses im selben Abschnitt
@@ -3451,6 +3469,14 @@ export class SceneView {
           splitEave(g, buildingHeight(b) || 3);
           addMesh(g, SceneView.lambert(conceptRoofs ? fnColorOf('apartments') : roofColor), 'building-roof');
         }
+      }
+    } else if (fp.type === 'polygon' && (!tinted || conceptRoofs) && d.type !== 'detailed' && d.roof && d.roof.type !== 'flat' && !topModified(null)) {
+      // freie Polygone (Punkthaus, Solitär): Walm/Sattel/Pult per Straight Skeleton mit Dachüberstand (skeletonRoof.ts, Dok. 85 §2)
+      const top = buildingHeight(b) || 3;
+      const g = polygonRoofGeometry(footprintPolygon(fp), top, d.roof);
+      if (g) {
+        splitEave(g, top - POLYGON_ROOF_OVERHANG * Math.tan((Math.min(75, Math.max(3, d.roof.angle)) * Math.PI) / 180));
+        addMesh(g, SceneView.lambert(conceptRoofs ? fnColorOf('apartments') : roofColor), 'building-roof');
       }
     }
     if (roofEdges.length) {

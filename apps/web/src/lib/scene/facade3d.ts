@@ -1485,17 +1485,90 @@ export interface FacadeOptions {
   context?: Pick<FacadeContext, 'frontAt' | 'noiseAt'>;
   /** Räume unter dem Mindestwert der Belichtung je Abschnitt (Dok. 76 §21) */
   dimRooms?: (blockIndex: number) => ReadonlySet<string> | undefined;
+  /** Achsraster-Fassade für Abschnitte ohne Grundriss (Standard an; Dok. 85 §3) */
+  proxy?: boolean;
+  /** Startwert der Balkonverteilung der Proxy-Fassade (z. B. Gebäude-ID) */
+  seed?: string;
 }
 
 const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i + 1) % r.length]!] as [PtM, PtM]);
-const partInput = (p: FacadeStackPart, flatRoof: boolean): FacadeBlockInput => {
+// ---- Proxy-Fassade ohne Grundriss (Dok. 85 §3, Vorbild Planimetric) ----
+
+/** Achsmaß der Proxy-Fassade (m) */
+export const PROXY_BAY = 3.0;
+/** Anteil der Achsen mit Balkon (deterministisch je Achse) */
+export const PROXY_BALCONY_SHARE = 0.2;
+
+/** Ganzzahliger Hash (FNV-1a) → [0, 1): stabile Verteilung der Balkone, springt nicht bei jedem Neuaufbau */
+export function proxyHash(key: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // Durchmischung (MurmurHash3 fmix32): ohne sie ändern ähnliche Schlüssel (nur die letzte Ziffer anders) kaum die oberen Bits –
+  // die Balkone ballten sich dann auf einer Fläche
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Fassade aus einem Achsraster, solange es noch keinen Grundriss gibt: je Außenfläche n = round(L / Achsmaß) Achsen, gestreckt
+ * auf die Kantenlänge, Fenster mittig; ein fester Hash aus Abschnitt, Fläche und Achse setzt Balkone (bodentiefes Fenster mit
+ * Balkon davor) – nicht an den Enden einer Fläche und nur an Flächen ab 6 m. Der Hauseingang liegt in der Mitte der längsten
+ * Fläche. Flächen an Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
+ */
+export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { bay?: number; balconyShare?: number } = {}): FacadeLayout | null {
+  const faces = facesOf(edges);
+  if (!faces.length) return null;
+  const bayTarget = opts.bay ?? PROXY_BAY;
+  const share = opts.balconyShare ?? PROXY_BALCONY_SHARE;
+  const openings: FacadeOpening[] = [];
+  const freisitze: FacadeFreisitz[] = [];
+  const cores: FacadeCoreFace[] = [];
+  const longest = faces.reduce((m, f) => (f.L > m.L ? f : m), faces[0]!);
+  faces.forEach((f, fi) => {
+    if (f.L < 1.2) return;
+    const n = Math.max(1, Math.round(f.L / bayTarget));
+    const axis = f.L / n;
+    const entrance = f === longest ? Math.floor(n / 2) : -1;
+    for (let k = 0; k < n; k++) {
+      const c = (k + 0.5) * axis;
+      if (k === entrance) {
+        const w = Math.min(axis - 0.4, 1.4);
+        cores.push({ a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n });
+        continue;
+      }
+      const balcony = f.L >= 6 && n >= 3 && k > 0 && k < n - 1 && proxyHash(`${seed}|${fi}|${k}`) < share;
+      if (balcony) {
+        const w = Math.min(axis - 0.5, 1.0);
+        openings.push({ kind: 'french', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0, height: 2.25 });
+        const bw = Math.min(axis - 0.2, 3.0);
+        freisitze.push({ kind: 'balcony', a: add(f.a, f.u, c - bw / 2), b: add(f.a, f.u, c + bw / 2), n: f.n, depth: 1.6 });
+      } else {
+        const w = Math.min(axis - 0.6, 1.26);
+        if (w < 0.5) continue;
+        openings.push({ kind: 'window', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0.9, height: 1.4 });
+      }
+    }
+  });
+  if (!openings.length && !cores.length) return null;
+  return { outline: [], openings, freisitze, cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
+}
+
+const partInput = (p: FacadeStackPart, flatRoof: boolean, proxy?: string): FacadeBlockInput => {
   let z = p.z0;
   const floors = p.floorHeights.map((h) => {
     const f = { z, h, commercial: false };
     z += h;
     return f;
   });
-  return { layout: null, floors, edges: ringEdges(p.polygon), flatRoof };
+  const edges = ringEdges(p.polygon);
+  return { layout: proxy ? proxyLayout(edges, proxy) : null, floors, edges, flatRoof };
 };
 
 /**
@@ -1517,6 +1590,11 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
       }
       if (!edges.length) edges = l.outline.map((q, i) => [q, l.outline[(i + 1) % l.outline.length]!] as [PtM, PtM]);
     }
+    // ohne Grundriss: Achsraster (Proxy-Fassade) statt geschlossener Wandschicht
+    if (!layout && opt.proxy !== false && edges.length) {
+      layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`);
+      if (layout) any = true;
+    }
     const roof = (bl as { roof?: { type?: string } }).roof;
     const all = blockFloors(bl);
     const lim = opt.floorsOf?.(bi);
@@ -1535,15 +1613,16 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
  * Wandschicht und Dach eines Gebäudes ohne Abschnitte (einfaches Volumen): Umriss und Geschosshöhen, bei einem Geschossstapel
  * dessen Teile. Bei einer Färbung des Baukörpers (`skin = false`) bleiben Attika und Dachfläche.
  */
-export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context'> = {}): FacadeMeshes | null {
+export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context' | 'proxy' | 'seed'> = {}): FacadeMeshes | null {
+  const proxy = (k: string | number) => (opt.proxy === false ? undefined : `${opt.seed ?? ''}#${k}`);
   const parts = (opt.parts ?? []).filter((p) => p.polygon.length >= 3 && p.floorHeights.length);
   let inputs: FacadeBlockInput[];
   if (parts.length) {
     const top = Math.max(...parts.map((p) => p.z0 + p.floorHeights.reduce((a, h) => a + h, 0)));
-    inputs = parts.map((p) => partInput(p, p.modified || p.z0 + p.floorHeights.reduce((a, h) => a + h, 0) < top - 1e-3 || flatRoof));
+    inputs = parts.map((p, i) => partInput(p, p.modified || p.z0 + p.floorHeights.reduce((a, h) => a + h, 0) < top - 1e-3 || flatRoof, p.modified ? undefined : proxy(i)));
   } else {
     if (outline.length < 3 || !floorHeights.length) return null;
-    inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof)];
+    inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof, proxy(0))];
   }
   return composeFacade(inputs, opt.design, emptyMeshes(), opt.stats, opt.skin !== false, opt.record, { ...opt.context, rotation: opt.rotation ?? 0 });
 }

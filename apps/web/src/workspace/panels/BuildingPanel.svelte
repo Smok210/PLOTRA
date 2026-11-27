@@ -666,7 +666,7 @@
   {/if}
 
       {#if roof.type !== 'flat'}
-      {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
+      {#if !polylineFootprint}<p class="roof-note">{t('Free outline: the roof follows every edge with a 50 cm overhang (hip, gable or monopitch; other shapes are approximated).')}</p>{/if}
       {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
       <Slider
         label={t('Roof pitch')}

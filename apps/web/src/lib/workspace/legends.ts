@@ -7,6 +7,7 @@
 import { t, tServer } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { SETBACK_STYLE, unitTypeColor } from '../scene/SceneView';
+import { UNIT_SUN_COLORS, unitSunShare, type UnitSunResult } from './unitSun';
 import { NOISE_CLASSES, NOISE_CLASS_RANGE, NOISE_COLORS, SUN_BANDS, SUN_BAND_LIMITS, SUN_COLORS, noiseClassLabel, type BandMode } from './environment';
 
 export type LegendShape = 'fill' | 'line' | 'dash' | 'hatch' | 'point';
@@ -167,4 +168,23 @@ export function colourLegend(
     };
   }
   return null;
+}
+
+/** Legende „Besonnung je Wohnung“ (Dok. 85 §4): Stufen nach DIN EN 17037 und Anteil der Wohnungen über dem Mindestwert */
+export function unitSunLegend(r: UnitSunResult | null, running: boolean): LegendModel {
+  const n = (k: keyof UnitSunResult['byLevel']) => (r ? ` · ${r.byLevel[k]}` : '');
+  return {
+    id: 'own:unitSun',
+    name: t('Sunlight per apartment'),
+    title: t('Sun hours on 21 March (DIN EN 17037)'),
+    origin: 'own',
+    entries: [
+      { label: t('High · 4 h and more') + n('high'), color: UNIT_SUN_COLORS.high },
+      { label: t('Medium · 3 h and more') + n('medium'), color: UNIT_SUN_COLORS.medium },
+      { label: t('Minimum · 1.5 h and more') + n('min'), color: UNIT_SUN_COLORS.min },
+      { label: t('Below minimum') + n('fail'), color: UNIT_SUN_COLORS.fail }
+    ],
+    images: [],
+    note: running && !r ? t('Calculating…') : r ? t('{share} % of {count} apartments reach at least 1.5 h.', { share: unitSunShare(r), count: r.count }) : undefined
+  };
 }

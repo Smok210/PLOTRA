@@ -613,3 +613,106 @@ export function facadeSun(facades: readonly FacadeProbe[], prisms: readonly SunP
     return out;
   });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Besonnung je Wohnung (Dok. 85 §4, Vorbild Planimetric „Colour by insolation“)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Mindestwerte der Besonnungsdauer nach DIN EN 17037:2019 (Stichtag zwischen 1.2. und 21.3.): gering / mittel / hoch */
+export const EN17037_SUN_LEVELS = { min: 1.5, medium: 3, high: 4 } as const;
+export type UnitSunLevel = 'high' | 'medium' | 'min' | 'fail';
+
+/** Stufe nach DIN EN 17037 aus den Stunden am Stichtag */
+export function unitSunLevel(hours: number): UnitSunLevel {
+  return hours >= EN17037_SUN_LEVELS.high ? 'high' : hours >= EN17037_SUN_LEVELS.medium ? 'medium' : hours >= EN17037_SUN_LEVELS.min ? 'min' : 'fail';
+}
+
+/** Eine Wohnung: Grundriss (Weltkoordinaten), Fußbodenhöhe über Gelände; `id` frei wählbar */
+export interface UnitSunInput {
+  id: string;
+  ring: readonly Pt[];
+  floorZ: number;
+}
+
+export interface UnitSunOptions {
+  lat: number;
+  lon: number;
+  year?: number;
+  /** Stichtag, Monat 0–11 (Standard 21. März, wie DIN EN 17037 empfiehlt) */
+  month?: number;
+  day?: number;
+  /** Abstand der Fensterproben entlang der Außenwand (Standard 3 m) */
+  spacingM?: number;
+  /** Probenhöhe über Fußboden (Standard 1,2 m, Brüstung/Fenstermitte) */
+  sillM?: number;
+  cellM?: number;
+  stepMinutes?: number;
+}
+
+/**
+ * Mögliche Sonnenstunden je Wohnung am Stichtag (Sonne ≥ 6° nach DIN 5034-1, wie die übrigen Normvergleiche): bester
+ * Probepunkt an den Außenwänden der Wohnung. Außenwand = Kante, deren Probepunkt 0,35 m davor in keinem Prisma liegt (an
+ * Nachbarwohnung, Flur oder Treppenhaus liegt er im eigenen Baukörper). Wohnungen ohne Außenwand bekommen 0 h.
+ * Ergebnis auf 0,05 h gerundet, gleiche Reihenfolge wie `units`.
+ */
+export function unitSunHours(units: readonly UnitSunInput[], prisms: readonly SunPrism[], opts: UnitSunOptions): number[] {
+  if (!units.length) return [];
+  const cell = opts.cellM ?? SUN_CELL_M;
+  const step = opts.stepMinutes ?? SUN_STEP_MINUTES;
+  const spacing = opts.spacingM ?? 3;
+  const sill = opts.sillM ?? 1.2;
+  const margin = 20;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const grow = (p: Pt) => {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  };
+  for (const pr of prisms) pr.polygon.forEach(grow);
+  for (const u of units) u.ring.forEach(grow);
+  const hf = new HeightField(minX - margin, minY - margin, maxX - minX + 2 * margin, maxY - minY + 2 * margin, cell, prisms);
+  const maxH = Math.max(1, ...prisms.map((p) => p.height));
+  const dirs = sunDirections({
+    year: opts.year ?? 2026,
+    month: opts.month ?? 2,
+    day: opts.day ?? 21,
+    fromMinutes: 0,
+    toMinutes: 24 * 60 - step,
+    lat: opts.lat,
+    lon: opts.lon,
+    stepMinutes: step,
+    minAltitudeDeg: SUN_DIN_MIN_ALTITUDE_DEG
+  });
+  const hoursPer = step / 60;
+  const off = rayOffset(cell) - 0.35;
+  // Prismen mit Bounding-Box für den schnellen Ausschluss beim Außenwand-Test
+  const boxes = prisms.map((pr) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pr.polygon) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    return { pr, x0, y0, x1, y1 };
+  });
+  const inBuilding = (p: Pt, z: number) => boxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1 && z >= (b.pr.base ?? 0) && z <= b.pr.height + 0.01 && pointInPolygon(p, b.pr.polygon));
+  return units.map((u) => {
+    const ring = u.ring.length > 1 && u.ring[0].x === u.ring[u.ring.length - 1].x && u.ring[0].y === u.ring[u.ring.length - 1].y ? u.ring.slice(0, -1) : u.ring;
+    if (ring.length < 3) return 0;
+    let a2 = 0;
+    ring.forEach((p, i) => (a2 += p.x * ring[(i + 1) % ring.length].y - ring[(i + 1) % ring.length].x * p.y));
+    const ccw = a2 > 0;
+    const z = u.floorZ + sill;
+    let best = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      // Außennormale: gegen den Uhrzeigersinn rechts der Kante
+      const outward = ccw ? { x: (b.y - a.y) / len, y: -(b.x - a.x) / len } : { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+      for (const p of probePoints({ a, b, outward }, spacing)) {
+        if (inBuilding(p, z)) continue;
+        const o = { x: p.x + outward.x * off, y: p.y + outward.y * off };
+        best = Math.max(best, sunHoursAt(hf, o, z, outward, dirs, hoursPer, maxH));
+      }
+    }
+    return round(best, 0.05);
+  });
+}

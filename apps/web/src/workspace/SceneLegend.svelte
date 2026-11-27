@@ -15,7 +15,7 @@
   import { facadeBands } from '../lib/workspace/environment';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
-  import { bandLegend, colourLegend, layerLegendModel, setbackLegend, unitTypeEntries, type LegendModel } from '../lib/workspace/legends';
+  import { bandLegend, colourLegend, unitSunLegend, layerLegendModel, setbackLegend, unitTypeEntries, type LegendModel } from '../lib/workspace/legends';
   import type { BuildingObject } from '../lib/types';
 
   const ws = getWorkspace();
@@ -49,6 +49,7 @@
       const g = colourLegend(ws.sceneColorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
       if (g) out.push(g);
     }
+    if (!sheetOpen && ws.sceneColorBy === 'unitSun') out.push(unitSunLegend(ws.unitSun, ws.unitSunRunning));
     for (const l of visibleLayers) {
       const s = layerLegends.of(l.layerId);
       if (s?.status !== 'done') continue;

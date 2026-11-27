@@ -13,7 +13,8 @@
   import { evaluationApi } from '../../lib/api/endpoints';
   import { t, tServer } from '../../lib/i18n/index.svelte';
   import { variantName } from '../../lib/workspace/variants';
-  import { downloadBlob, downloadDataUrl, exportOBJ, safeName } from '../../lib/scene/exporters';
+  import { downloadBlob, downloadDataUrl, exportGLB, exportOBJ, safeName } from '../../lib/scene/exporters';
+  import { scenarioToIfc } from '../../lib/export/ifc';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
   import { buildingsTable, unitsTable, type TableLabels } from '../../lib/export/tables';
@@ -34,7 +35,7 @@
   }
   let { open = $bindable(), contextBuildings = [], onLayouts }: Props = $props();
   const ws = getWorkspace();
-  type Format = 'sheets' | 'png' | 'pdf' | 'rhino' | 'obj' | 'dxf-site' | 'dxf-plans' | 'svg-site' | 'excel' | 'csv-buildings' | 'csv-units';
+  type Format = 'sheets' | 'png' | 'pdf' | 'rhino' | 'obj' | 'glb' | 'ifc' | 'dxf-site' | 'dxf-plans' | 'svg-site' | 'excel' | 'csv-buildings' | 'csv-units';
   interface Fmt {
     id: Format;
     title: string;
@@ -56,7 +57,9 @@
       formats: [
         { id: 'png', title: 'Image', ext: 'PNG', desc: 'Image of the 3D view as shown on screen.', icon: 'image', context: true },
         { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with buildings on separate layers, georeferenced.', icon: 'cube', context: true },
-        { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true }
+        { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true },
+        { id: 'glb', title: '3D model with colours', ext: 'GLB', desc: 'glTF with the colours of the view, for Blender, Twinmotion, Unreal and web viewers.', icon: 'cube', context: true },
+        { id: 'ifc', title: 'BIM model', ext: 'IFC', desc: 'IFC4 for Revit, Archicad, Vectorworks and BIM viewers: buildings, storeys, volumes, apartments as spaces and roofs, georeferenced.', icon: 'building' }
       ]
     },
     {
@@ -81,7 +84,7 @@
   const planBuilding = $derived(detailed.find((b) => b.id === plan.buildingId) ?? detailed.find((b) => b.id === ws.selectedId) ?? detailed[0]);
   const unavailable = $derived<Partial<Record<Format, string>>>({
     ...(detailed.length ? {} : { 'dxf-plans': t('Needs a building with apartments.'), 'csv-units': t('Needs a building with apartments.') }),
-    ...(ws.stats.buildings.length ? {} : { 'csv-buildings': t('No buildings yet.') }),
+    ...(ws.stats.buildings.length ? {} : { 'csv-buildings': t('No buildings yet.'), ifc: t('No buildings yet.') }),
     ...(onLayouts ? {} : { sheets: t('Not available here.') })
   });
 
@@ -134,6 +137,13 @@
       } else if (format === 'obj') {
         if (!view) throw new Error(t('Scene not ready'));
         downloadBlob(text(exportOBJ(view, includeContext), 'text/plain'), `${base}.obj`);
+      } else if (format === 'glb') {
+        if (!view) throw new Error(t('Scene not ready'));
+        downloadBlob(new Blob([await exportGLB(view, includeContext)], { type: 'model/gltf-binary' }), `${base}.glb`);
+      } else if (format === 'ifc') {
+        if (!ws.stats.buildings.length) throw new Error(t('No buildings yet.'));
+        const ifc = scenarioToIfc(ws.objects, { projectName: `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`, lonLat: ws.referencePoint, buildingName: (b) => objectLabel(b), label: (s) => t(s) });
+        downloadBlob(text(ifc, 'application/x-step'), `${base}.ifc`);
       } else if (format === 'dxf-site') {
         const site = { name: `${base}-${safeName(t('Site plan'))}.dxf`, data: sitePlanDXF(planModel(), { context: includeContext }) };
         // Grundrisse aller Häuser mit Wohnungen dazu: dann ein ZIP, sonst nur der Lageplan

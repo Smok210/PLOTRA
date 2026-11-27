@@ -33,6 +33,7 @@
   import { DrawTool, type DrawResult } from '../lib/scene/drawTool';
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
+  import { computeUnitSun } from '../lib/workspace/unitSun';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
   import { buildingFacade, simpleFacade, type FacadeMeshes } from '../lib/scene/facade3d';
@@ -462,8 +463,30 @@
       colorBy: ws.sceneColorBy,
       unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
       functions: ws.buildingFunctions,
-      hiddenTypes: new Set(ws.hiddenTypes)
+      hiddenTypes: new Set(ws.hiddenTypes),
+      unitSun: ws.sceneColorBy === 'unitSun' ? ws.unitSun?.hours : undefined
     });
+  });
+
+  // Besonnung je Wohnung (Dok. 85 §4): rechnet, solange die Färbung aktiv ist, nach jeder Änderung neu (kurz entprellt)
+  let unitSunTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => {
+    if (ws.sceneColorBy !== 'unitSun') return;
+    const objects = ws.objects;
+    const ref = ws.referencePoint;
+    const withContext = ws.showContext;
+    if (unitSunTimer) clearTimeout(unitSunTimer);
+    ws.unitSunRunning = true;
+    unitSunTimer = setTimeout(() => {
+      try {
+        ws.unitSun = computeUnitSun(objects, withContext ? contextBuildings : [], ref);
+      } finally {
+        ws.unitSunRunning = false;
+      }
+    }, 250);
+    return () => {
+      if (unitSunTimer) clearTimeout(unitSunTimer);
+    };
   });
 
   $effect(() => {
@@ -528,12 +551,12 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context, dimRooms: dim ? (bi) => dim.get(bi) : undefined });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: fc?.context });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
