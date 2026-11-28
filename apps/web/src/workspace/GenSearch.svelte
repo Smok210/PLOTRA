@@ -26,10 +26,16 @@
   // der eingesetzte Entwurf: seine Zahlen live aus der Szene (die Tiefgarage kommt erst danach und ändert die Wohnungen noch –
   // Staging-Test: oben 123, in der Liste 119). Während einer Vorschau steht die Alternative in der Szene, dann die gemerkten Werte.
   const live = $derived(alt && !ws.genPeek ? ws.stats.statisticsZones.find((z) => z.zoneId === alt.zoneId) : null);
-  const figs = (e: GenTraceEntry) =>
-    e.chosen && live?.areas.grossFloorArea
-      ? { gfa: live.areas.grossFloorArea, far: live.ratios.floorAreaRatio ?? live.areas.grossFloorArea / Math.max(1, alt!.siteArea), units: live.quantities.numberOfUnits as number | undefined }
-      : { gfa: e.gfa, far: e.gfa / Math.max(1, alt!.siteArea), units: e.units };
+  // zuletzt gesehene Zahlen des Entwurfs (gelten während einer Vorschau weiter – sonst stünde dort ein Stand vor der Tiefgarage)
+  let lastLive = $state.raw<{ of: unknown; gfa: number; far: number; units: number | undefined } | null>(null);
+  $effect(() => {
+    if (alt && live?.areas.grossFloorArea)
+      lastLive = { of: alt.request, gfa: live.areas.grossFloorArea, far: live.ratios.floorAreaRatio ?? live.areas.grossFloorArea / Math.max(1, alt.siteArea), units: live.quantities.numberOfUnits };
+  });
+  const figs = (e: GenTraceEntry) => {
+    const l = lastLive && lastLive.of === alt?.request ? lastLive : null;
+    return e.chosen && l ? l : { gfa: e.gfa, far: e.gfa / Math.max(1, alt!.siteArea), units: e.units };
+  };
 
   async function apply(e: GenTraceEntry) {
     busy = e.form;
