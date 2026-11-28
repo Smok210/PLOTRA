@@ -312,6 +312,14 @@ export function chatRouter(ctx: Ctx): Router {
     const body = parse(z.object({ which: z.enum(['before', 'after']) }), req.body);
     try {
       const out = await restoreIteration({ ctx, user, access, evaluationId: null, lang: 'en' }, req.params.iterationId, body.which);
+      // Karte im gespeicherten Chat markieren (Anzeige nach dem Neuladen)
+      const rows = ctx.db
+        .prepare('SELECT id, parts FROM chat_messages WHERE project_id = ? AND user_id = ? AND instr(parts, ?) > 0')
+        .all(access.project.id, user.id, req.params.iterationId) as { id: string; parts: string }[];
+      for (const r of rows) {
+        const parts = fromJson<Part[]>(r.parts, []).map((p) => (p.type === 'iteration' && p.iterationId === req.params.iterationId ? { ...p, restored: body.which } : p));
+        ctx.db.prepare('UPDATE chat_messages SET parts = ? WHERE id = ?').run(toJson(parts), r.id);
+      }
       res.json({ success: true, ...out });
     } catch (err) {
       if (err instanceof Error && err.message === 'not-found') throw new HttpError(404, 'Iteration not found');

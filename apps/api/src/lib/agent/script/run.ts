@@ -337,6 +337,11 @@ export async function runScript(i: RunScriptInput, t: ToolCtx, tools: (name: str
         const patch = (args[1] ?? {}) as Obj;
         return await write('build.facade', 'set_facade_design', which === 'all' ? { ...patch, allBuildings: true } : { ...patch, buildingId: String(which) });
       }
+      case 'build.planUnits': {
+        const which = args[0];
+        const mix = args[1] && typeof args[1] === 'object' ? args[1] : undefined;
+        return await write('build.planUnits', 'plan_units', which === 'all' ? { allBuildings: true, ...(mix ? { mix } : {}) } : { buildingIds: (which as unknown[]).map(String), ...(mix ? { mix } : {}) });
+      }
       case 'zone.generate': {
         const input = { ...((args[0] ?? {}) as Obj) };
         if (!input.zoneId) {

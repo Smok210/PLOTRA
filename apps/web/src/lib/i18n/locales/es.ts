@@ -4755,5 +4755,6 @@ const dict: Record<string, string> = {
   "Three point houses with 8 storeys each and a shared garden": "Tres torres de 8 plantas cada una con jardín común",
   "Terraced houses with gardens, 2 storeys plus attic": "Casas adosadas con jardín, 2 plantas más bajo cubierta",
   "Mixed use: shops on the ground floor, flats above, a high point on the corner": "Uso mixto: comercios en planta baja, viviendas encima, un hito en la esquina",
+  "Generate unit plans": "Generar plantas tipo",
 };
 export default dict;

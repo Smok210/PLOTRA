@@ -236,6 +236,33 @@ return { ids, stats: scene.stats() };`;
     await reset(token, evaluation);
   });
 
+  it('build.planUnits: per Skript gesetzte Zeile bekommt Wohnungen (Typengrundrisse)', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const code = `const z = scene.zones()[0];
+const r = build.custom({ zoneId: z.id, shape: { type: 'rectangle', length: 36, depth: 12.5 }, floors: 4, groundFloorUse: 'apartments', replaceExisting: true });
+const p = build.planUnits(r.id, { oneBed: 30, twoBed: 50, threeBed: 20 });
+return { id: r.id, plan: p.results[0], units: p.scenario.units, b: scene.building(r.id).detailing };`;
+    let out: Block = {};
+    const s = scriptedLLM([
+      () => tool('tu_s', 'run_script', { title: 'Zeile mit Wohnungen', code }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        out = JSON.parse(String(r.content));
+        return done();
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(out.result.plan.ok).toBe(true);
+    expect(out.result.b).toBe('detailed (with unit plans)');
+    expect(out.result.units).toBeGreaterThan(0);
+    expect(out.report.after.units).toBeGreaterThan(0);
+    await reset(token, evaluation);
+  });
+
   it('alles oder nichts: scheitert ein Aufruf, wird nichts gespeichert – Meldung mit Zeile', async () => {
     const token = await login();
     const { projectId, evaluation } = await scenario(token);

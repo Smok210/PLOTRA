@@ -4755,5 +4755,6 @@ const dict: Record<string, string> = {
   "Three point houses with 8 storeys each and a shared garden": "Tre punkthus med 8 våningar vardera och gemensam trädgård",
   "Terraced houses with gardens, 2 storeys plus attic": "Radhus med trädgårdar, 2 våningar plus vind",
   "Mixed use: shops on the ground floor, flats above, a high point on the corner": "Blandat: butiker i bottenvåningen, bostäder ovanpå, en höjdpunkt i hörnet",
+  "Generate unit plans": "Skapa typplaner",
 };
 export default dict;

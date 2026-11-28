@@ -60,6 +60,7 @@ export const PRELUDE = String.raw`
     remove: function (ids) { return call('build.remove', [Array.isArray(ids) ? ids : [ids]]); },
     toTower: function (id, sectionIndex, extend) { return call('build.toTower', [id, sectionIndex, extend]); },
     facade: function (idOrAll, patch) { return call('build.facade', [idOrAll, patch || {}]); },
+    planUnits: function (ids, mix) { return call('build.planUnits', [ids === 'all' ? 'all' : Array.isArray(ids) ? ids : [ids], mix || null]); },
   });
 
   g.zone = Object.freeze({

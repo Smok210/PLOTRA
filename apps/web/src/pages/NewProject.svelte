@@ -670,6 +670,10 @@
   .intake :global(.btn:disabled) {
     background: var(--white);
   }
+  .intake-bar > :global(.btn) {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
   .site-bar {
     max-width: min(36rem, 100%) !important;
     display: flex;
@@ -803,6 +807,10 @@
     }
     .examples {
       display: none;
+    }
+    .intake textarea {
+      font-size: 15px;
+      min-height: 2.9em;
     }
   }
 </style>

@@ -156,6 +156,8 @@ export function apiTypes(module: ApiModule, tool: (name: string) => ToolSpec | u
   toTower(id: string, sectionIndex: number, extend?: number): { ok: true; tower: object; rest: object[] };
   /** Facade design of one building or 'all' (same fields as set_facade_design). */
   facade(idOrAll: string | 'all', patch: FacadePatch): { ok: true; buildings: string[] };
+  /** Unit plans (Typengrundrisse) for massing buildings, e.g. after build.custom: line buildings get units, compact polygons a fan division. mix in percent. Same as plan_units. */
+  planUnits(ids: string | string[] | 'all', mix?: { studio?: number; oneBed?: number; twoBed?: number; threeBed?: number; fourBed?: number }): { ok: true; results: Array<{ id: string; ok: boolean; message?: string }>; scenario: { units: number; GFA: number; NIA: number; FAR: number; requiredSpots: number } };
 };
 type CustomBuildingInput = ${ts('create_custom_building')};
 type UpdateBuildingPatch = Omit<${ts('update_building')}, 'buildingId'>;

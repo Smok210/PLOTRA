@@ -12,12 +12,12 @@ import { insertEvaluation, projectReferencePoint, variantBaseObjects } from '../
 import { sanitizedName } from '../validate.js';
 import { API_MODULES, apiTypes, type ApiModule } from './script/apiTypes.js';
 import { commitScript, expectSchema, runScript, type ScriptOutcome } from './script/run.js';
-import { currentEvaluation, de, TOOLS, ToolError, type ToolCtx, type ToolSpec } from './tools.js';
+import { currentEvaluation, de, engineFn, objectsOf, saveObjects, siteCentre, summarize, TOOLS, ToolError, type ToolCtx, type ToolSpec } from './tools.js';
 
 type Obj = Record<string, any>;
 
 /** Werkzeuge, die ein Skript aufrufen darf (nach Name) */
-const baseTool = (name: string) => TOOLS.find((x) => x.name === name);
+const baseTool = (name: string): ToolSpec | undefined => TOOLS.find((x) => x.name === name) ?? (name === 'plan_units' ? (planUnitsTool as unknown as ToolSpec) : undefined);
 
 /* ---------------- run_script ---------------- */
 
@@ -292,5 +292,107 @@ export const createVariantTool: ToolSpec<typeof variantInput> = {
   },
 };
 
-export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, createVariantTool] as unknown as ToolSpec[];
+/* ---------------- plan_units ---------------- */
+
+const mixSchema = z
+  .object({ studio: z.number().min(0).max(100).optional(), oneBed: z.number().min(0).max(100).optional(), twoBed: z.number().min(0).max(100).optional(), threeBed: z.number().min(0).max(100).optional(), fourBed: z.number().min(0).max(100).optional() })
+  .strict();
+const planInput = z.object({ buildingIds: z.array(z.string().min(1)).max(40).optional(), allBuildings: z.boolean().optional(), mix: mixSchema.optional() }).strict();
+const MIX_NAMES = [['studio', 'Studio'], ['oneBed', '1-bed'], ['twoBed', '2-bed'], ['threeBed', '3-bed'], ['fourBed', '4-bed']] as const;
+
+/**
+ * Typengrundrisse für Gebäude (wie „Typengrundrisse generieren“ im Gebäudepanel): Liniengebäude bekommen Wohnungen und
+ * Grundrisse, kompakte Vielecke eine Fächerteilung, verzweigte Umrisse werden in Teile eines Verbunds zerlegt. Danach zählen
+ * Wohnungen, Wohnfläche und Stellplatzbedarf.
+ */
+export const planUnitsTool: ToolSpec<typeof planInput> = {
+  name: 'plan_units',
+  kind: 'write',
+  description:
+    'Generate unit plans (Typengrundrisse) for buildings that are still massing – e.g. buildings created with create_custom_building or build.custom: line buildings get units and floor plans, compact polygons a fan division around a core, branching outlines are divided into parts. Afterwards units, living area and parking demand are counted. Optional unit mix in percent (studio, oneBed, twoBed, threeBed, fourBed; default 0/40/40/20/0). Buildings that cannot be planned stay massing and are reported. Also available in scripts as build.planUnits(ids | "all", mix?).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      buildingIds: { type: 'array', items: { type: 'string' }, description: 'Buildings to plan (ids from get_scenario).' },
+      allBuildings: { type: 'boolean', description: 'All unlocked buildings without unit plans.' },
+      mix: {
+        type: 'object',
+        description: 'Target unit mix in percent.',
+        properties: { studio: { type: 'number' }, oneBed: { type: 'number' }, twoBed: { type: 'number' }, threeBed: { type: 'number' }, fourBed: { type: 'number' } },
+        additionalProperties: false,
+      },
+    },
+    additionalProperties: false,
+  },
+  schema: planInput,
+  describe: (i, t) => {
+    const n = i.allBuildings ? (de(t) ? 'aller Gebäude' : 'of all buildings') : de(t) ? `für ${i.buildingIds?.length ?? 0} Gebäude` : `for ${i.buildingIds?.length ?? 0} building(s)`;
+    return de(t) ? `Typengrundrisse ${n} erzeugen` : `Generate unit plans ${n}`;
+  },
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    let objects = objectsOf(ev);
+    const ids = new Set(i.buildingIds ?? []);
+    const targets = objects.filter((o) => o.type === 'building' && (i.allBuildings ? o.detailing?.type !== 'detailed' : ids.has(o.id)));
+    if (!targets.length) throw new ToolError(i.allBuildings ? 'No building without unit plans.' : 'None of these buildings exist – call get_scenario for the ids.');
+    const regen = await engineFn('regenerateBuilding');
+    const mix = i.mix
+      ? MIX_NAMES.map(([k, name]) => ({ name, percentage: Number((i.mix as Record<string, number | undefined>)[k] ?? 0) }))
+      : null;
+    const results: Obj[] = [];
+    for (const b0 of targets) {
+      if (b0.properties?.isLocked) {
+        results.push({ id: b0.id, ok: false, message: 'locked' });
+        continue;
+      }
+      const b = structuredClone(b0);
+      if (b.properties) delete b.properties.plainVolume;
+      const blocks = b.detailing?.type === 'detailed' && b.detailing.blocks?.length ? b.detailing.blocks : [null];
+      const targetDistribution = mix ?? b.targets?.targetUnitDistribution?.targetDistribution ?? [
+        { name: 'Studio', percentage: 0 },
+        { name: '1-bed', percentage: 40 },
+        { name: '2-bed', percentage: 40 },
+        { name: '3-bed', percentage: 20 },
+        { name: '4-bed', percentage: 0 },
+      ];
+      let res: Obj;
+      try {
+        res = (await regen({
+          projectId: t.access.project.id,
+          building: b,
+          blockPlanGenerationParamsList: blocks.map((_: unknown, k: number) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
+          userProjectDefaults: fromJson(ev.config, {}),
+          options: { changedParameter: 'unit_mix', targetUnitDistribution: { targetDistribution } },
+        })) as Obj;
+      } catch (err) {
+        console.warn('[api] agent plan_units failed', err);
+        results.push({ id: b0.id, ok: false, message: 'The floor plan generator failed for this building.' });
+        continue;
+      }
+      const parts = ((res?.plotraObjects ?? []) as Obj[]).filter((o) => o.type === 'building');
+      if (!res?.success || !parts.length) {
+        results.push({ id: b0.id, ok: false, message: res?.messages?.[0]?.message ?? 'Could not plan this building – it stays massing.' });
+        continue;
+      }
+      const first: Obj = { ...parts[0], id: b0.id };
+      const rest = parts.slice(1);
+      objects = objects.flatMap((o) => (o.id === b0.id ? [first, ...rest] : [o]));
+      results.push({ id: b0.id, ok: true, parts: parts.length, detailing: first.detailing?.type, ...(first.detailing?.fan ? { fanUnitsPerFloor: first.detailing.fan.units?.length } : {}) });
+    }
+    if (!results.some((r) => r.ok)) throw new ToolError(`No building could be planned: ${results.map((r) => `${r.id}: ${r.message}`).join('; ')}`);
+    await saveObjects(t, ev, objects);
+    const after = currentEvaluation(t);
+    const stats = fromJson<Obj[]>(after.statistics, []);
+    const v = (n: string) => stats.find((x) => x.name === n)?.value;
+    const ref = siteCentre(objects);
+    return {
+      ok: true,
+      results,
+      buildings: objects.filter((o) => results.some((r) => r.ok && r.id === o.id)).map((o) => summarize(o, ref)),
+      scenario: { units: v('NUMBER_OF_APTS'), GFA: v('GFA'), NIA: v('NIA'), FAR: v('FLOOR_AREA_RATIO'), requiredSpots: v('PARKING_REQUIRED') },
+    };
+  },
+};
+
+export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, createVariantTool, planUnitsTool] as unknown as ToolSpec[];
 export type { Obj };

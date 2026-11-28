@@ -93,6 +93,7 @@
     set_brief: 'Write the project brief',
     create_variant: 'Create a variant',
     ask_user: 'Ask questions',
+    plan_units: 'Generate unit plans',
     get_site_analysis: 'Read the location analysis',
     get_site_map: 'Read the site map',
   };
