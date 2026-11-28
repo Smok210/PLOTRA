@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wfs:FeatureCollection timeStamp="2026-11-28T17:44:13.990+01:00" numberReturned="3" numberMatched="unknown" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://www.wfs.nrw.de/aaa-suite/schema/AAA-vereinfacht/2.0/schema/ALKIS-vereinfacht.xsd http://www.opengis.net/wfs/2.0 https://www.wfs.nrw.de/aaa-suite/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 https://www.wfs.nrw.de/aaa-suite/schema/NAS/6.0.1/schema/gml/3.2.1/gml.xsd http://www.isotc211.org/2005/gco https://www.wfs.nrw.de/aaa-suite/schema/NAS/6.0.1/schema/iso/19139/20070417/gco/gco.xsd http://www.isotc211.org/2005/gmd https://www.wfs.nrw.de/aaa-suite/schema/NAS/6.0.1/schema/iso/19139/20070417/gmd/gmd.xsd">
+<wfs:boundedBy>
+<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:lowerCorner>50.9417789874522 6.95630292610642</gml:lowerCorner>
+<gml:upperCorner>50.9427926399397 6.95983478072562</gml:upperCorner>
+</gml:Envelope>
+</wfs:boundedBy>
+<wfs:member>
+<Flurstueck gml:id="DENW37AL1000eT6hFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DENW37AL1000eT6hFL</gml:identifier>
+<idflurst>DENW37AL1000eT6h</idflurst>
+<flstkennz>05495802900184______</flstkennz>
+<land>Nordrhein-Westfalen</land>
+<landschl>05</landschl>
+<gemarkung>Köln</gemarkung>
+<gemaschl>054958</gemaschl>
+<flur>029</flur>
+<flurschl>054958029</flurschl>
+<flstnrzae>184</flstnrzae>
+<regbezirk>Köln</regbezirk>
+<regbezschl>053</regbezschl>
+<kreis>Köln</kreis>
+<kreisschl>05315</kreisschl>
+<gemeinde>Köln</gemeinde>
+<gmdschl>05315000</gmdschl>
+<oid>DENW37AL1000eT6hFL</oid>
+<aktualit>2024-10-22Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.243905505.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.243905505.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>50.9417959334714 6.95972538240749 50.9417789874522 6.95976387621308 50.9418054820655 6.95979984169311 50.941825381897 6.95976311183788 50.9417959334714 6.95972538240749</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>12.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Trankgasse</lagebeztxt>
+<tntxt>Bahnverkehr;12</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DENW37AL1000eTBxFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DENW37AL1000eTBxFL</gml:identifier>
+<idflurst>DENW37AL1000eTBx</idflurst>
+<flstkennz>05495802800480______</flstkennz>
+<land>Nordrhein-Westfalen</land>
+<landschl>05</landschl>
+<gemarkung>Köln</gemarkung>
+<gemaschl>054958</gemaschl>
+<flur>028</flur>
+<flurschl>054958028</flurschl>
+<flstnrzae>480</flstnrzae>
+<regbezirk>Köln</regbezirk>
+<regbezschl>053</regbezschl>
+<kreis>Köln</kreis>
+<kreisschl>05315</kreisschl>
+<gemeinde>Köln</gemeinde>
+<gmdschl>05315000</gmdschl>
+<oid>DENW37AL1000eTBxFL</oid>
+<aktualit>2024-10-22Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.243905849.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.243905849.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>50.9427802060195 6.95969321838648 50.942711491038 6.95976562531968 50.9426978908889 6.9597799438351 50.9426927189309 6.95978711721659 50.9426871935383 6.95979362276686 50.9426813678867 6.95979941545122 50.942675268191 6.9598044514155 50.9426741235503 6.95980534142729 50.9426729694255 6.95980620338327 50.9426717965811 6.95980702345231 50.9426867976018 6.95983478072562 50.9427090240625 6.95981127275327 50.9427926399397 6.95972281059073 50.9427802060195 6.95969321838648</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>35.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Breslauer Platz</lagebeztxt>
+<tntxt>Bahnverkehr;35</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DENW37AL1000eTEeFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DENW37AL1000eTEeFL</gml:identifier>
+<idflurst>DENW37AL1000eTEe</idflurst>
+<flstkennz>054958028010430010__</flstkennz>
+<land>Nordrhein-Westfalen</land>
+<landschl>05</landschl>
+<gemarkung>Köln</gemarkung>
+<gemaschl>054958</gemaschl>
+<flur>028</flur>
+<flurschl>054958028</flurschl>
+<flstnrzae>1043</flstnrzae>
+<flstnrnen>10</flstnrnen>
+<regbezirk>Köln</regbezirk>
+<regbezschl>053</regbezschl>
+<kreis>Köln</kreis>
+<kreisschl>05315</kreisschl>
+<gemeinde>Köln</gemeinde>
+<gmdschl>05315000</gmdschl>
+<oid>DENW37AL1000eTEeFL</oid>
+<aktualit>2013-02-18Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.243906123.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.243906123.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>50.9419408203456 6.95630292610642 50.9419173170061 6.95630842679459 50.9419176340634 6.95631369417835 50.9419413118667 6.95630891184087 50.9419408203456 6.95630292610642</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>1.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Marzellenstr. 2, 4, 6, 8</lagebeztxt>
+<tntxt>Handel und Dienstleistung;1</tntxt>
+</Flurstueck>
+</wfs:member>
+</wfs:FeatureCollection>

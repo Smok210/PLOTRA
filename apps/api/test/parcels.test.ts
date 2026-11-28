@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { landUseText, parseGeosnFlurstuecke, providerFor, searchParcels } from '../src/lib/parcels.js';
+import type { StateCode } from '../src/lib/germanStates.js';
+import { landUseText, PARCEL_PROVIDERS, parseGeosnFlurstuecke, parseNutzungFlurstueck, providerFor, providersFor, searchParcels, splitKennzeichen } from '../src/lib/parcels.js';
 
 const gml = fs.readFileSync(path.join(__dirname, 'fixtures/geosn_flurstuecke.xml'), 'utf8');
 
@@ -54,5 +55,96 @@ describe('GeoSN ALKIS parcels', () => {
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain('TYPENAMES=ave:Flurstueck');
     expect(urls[0]).toContain('BBOX=51.048,13.734,51.051,13.742,urn:ogc:def:crs:EPSG::4258');
+  });
+});
+
+describe('parcels across Germany', () => {
+  const fx = (name: string) => fs.readFileSync(path.join(__dirname, 'fixtures/parcels', name), 'utf8');
+  // state → [sample response, centre of the sampled area (lon, lat), schema has land use / location]
+  const cases: [StateCode, string, [number, number], { use?: boolean; location?: boolean; district?: boolean }][] = [
+    ['BE', 'be.xml', [13.399, 52.517], { district: true }],
+    ['BB', 'bb.xml', [13.059, 52.399], { location: true, district: true }],
+    ['ST', 'st.xml', [11.636, 52.13], { use: true, location: true, district: true }],
+    ['MV', 'mv.xml', [12.14, 54.088], {}],
+    ['NW', 'nw.xml', [6.958, 50.941], { use: true, location: true, district: true }],
+    ['HE', 'he.xml', [8.682, 50.11], { location: true, district: true }],
+    ['RP', 'rp.xml', [8.273, 49.999], { use: true, location: true, district: true }],
+    ['SL', 'sl.xml', [6.996, 49.235], {}],
+    ['BW', 'bw.xml', [9.182, 48.775], { district: true }],
+    ['TH', 'th.xml', [11.03, 50.978], { use: true, location: true, district: true }],
+    ['NI', 'ni.xml', [9.738, 52.374], {}],
+    ['HB', 'hb.xml', [8.807, 53.076], { use: true, location: true, district: true }],
+    ['HH', 'hh.xml', [9.993, 53.55], { use: true, location: true, district: true }],
+    ['SH', 'sh.xml', [10.139, 54.323], {}]
+  ];
+
+  it.each(cases)('%s: parses the sample response into lon/lat parcels with number and area', (state, file, [lon, lat], has) => {
+    const provider = PARCEL_PROVIDERS.find((p) => p.state === state)!;
+    expect(provider).toBeDefined();
+    const features = provider.parse(fx(file));
+    expect(features.length).toBeGreaterThanOrEqual(2);
+    for (const f of features) {
+      expect(f.id.startsWith(`${provider.id}:`)).toBe(true);
+      const ring = f.geometry.coordinates[0][0];
+      expect(ring.length).toBeGreaterThanOrEqual(4);
+      expect(ring[0]).toEqual(ring[ring.length - 1]);
+      expect(Math.abs(ring[0][0] - lon)).toBeLessThan(0.01);
+      expect(Math.abs(ring[0][1] - lat)).toBeLessThan(0.01);
+      expect(f.properties.number).toMatch(/^\d+(\/\d+)?$/);
+      expect(f.properties.area).toBeGreaterThan(0);
+      expect(f.properties.label).toContain(`Flurstück ${f.properties.number}`);
+    }
+    const some = (k: 'landUse' | 'location' | 'district') => features.some((f) => f.properties[k]);
+    if (has.use) expect(some('landUse')).toBe(true);
+    if (has.location) expect(some('location')).toBe(true);
+    if (has.district) expect(some('district')).toBe(true);
+  });
+
+  it('has a provider for every state except Bavaria', () => {
+    const states = new Set(PARCEL_PROVIDERS.map((p) => p.state));
+    expect([...states].sort()).toEqual(['BB', 'BE', 'BW', 'HB', 'HE', 'HH', 'MV', 'NI', 'NW', 'RP', 'SH', 'SL', 'SN', 'ST', 'TH']);
+    expect(providerFor([11.57, 48.13, 11.58, 48.14])).toBeNull();
+  });
+
+  it('asks both states at a border and merges the answers', async () => {
+    const bbox: [number, number, number, number] = [13.08, 52.415, 13.097, 52.426]; // Potsdam-Sacrow / Berlin-Kladow
+    expect(providersFor(bbox).map((p) => p.state).sort()).toEqual(['BB', 'BE']);
+    const r = await searchParcels(bbox, { fetchText: async (u) => (u.includes('berlin') ? fx('be.xml') : fx('bb.xml')) });
+    expect(r.providers?.sort()).toEqual(['de-bb', 'de-be']);
+    expect(r.features.some((f) => f.properties.provider === 'de-be')).toBe(true);
+    expect(r.features.some((f) => f.properties.provider === 'de-bb')).toBe(true);
+    expect(r.attribution).toMatch(/LGB.*·|·.*LGB/);
+  });
+
+  it('keeps the parcels of one state when the neighbour service fails', async () => {
+    const bbox: [number, number, number, number] = [13.08, 52.415, 13.097, 52.4261];
+    const r = await searchParcels(bbox, {
+      fetchText: async (u) => {
+        if (u.includes('berlin')) throw new Error('down');
+        return fx('bb.xml');
+      }
+    });
+    expect(r.providers).toEqual(['de-bb']);
+    expect(r.features.length).toBeGreaterThan(0);
+  });
+
+  it('sends Thuringia its bbox in UTM 32', () => {
+    const url = PARCEL_PROVIDERS.find((p) => p.id === 'de-th')!.url([11.028, 50.976, 11.032, 50.98]);
+    expect(url).toMatch(/BBOX=642\d{3}\.\d,5649\d{3}\.\d,642\d{3}\.\d,5649\d{3}\.\d,urn:ogc:def:crs:EPSG::25832/);
+    expect(url).toContain('SRSNAME=urn:ogc:def:crs:EPSG::4258');
+  });
+
+  it('splits the Flurstückskennzeichen of INSPIRE parcels', () => {
+    expect(splitKennzeichen('13224000401387______')).toEqual({ gemarkung: '2240', flur: '4', number: '1387' });
+    expect(splitKennzeichen('101014002008190045__')).toEqual({ gemarkung: '1014', flur: '2', number: '819/45' });
+    expect(splitKennzeichen('DE-xyz')).toEqual({});
+  });
+
+  it('joins the actual use sections to the parcel, largest first', () => {
+    const sec = (kennz: string, use: string, d: number) =>
+      `<wfs:member><NutzungFlurstueck><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>50 8 50 ${8 + d} ${50 + d} ${8 + d} ${50 + d} 8 50 8</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon><nutzart>${use}</nutzart><flstkennz>${kennz}</flstkennz></NutzungFlurstueck></wfs:member>`;
+    const m = parseNutzungFlurstueck(sec('A', 'Wohnbaufläche', 0.0001) + sec('A', 'Straßenverkehr', 0.0003) + sec('B', 'Weg', 0.0001));
+    expect(m.get('A')).toBe('Straßenverkehr, Wohnbaufläche');
+    expect(m.get('B')).toBe('Weg');
   });
 });

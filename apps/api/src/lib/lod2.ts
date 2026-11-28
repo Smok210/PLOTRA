@@ -42,9 +42,12 @@ const E2 = F * (2 - F);
 const EP2 = E2 / (1 - E2);
 const LON0 = (15 * Math.PI) / 180;
 
-export function toUtm33(lon: number, lat: number): [number, number] {
+export const toUtm33 = (lon: number, lat: number): [number, number] => toUtm(lon, lat, 33);
+
+/** ETRS89 / UTM zone 32 or 33 (EPSG:25832 / 25833) */
+export function toUtm(lon: number, lat: number, zone: 32 | 33): [number, number] {
   const phi = (lat * Math.PI) / 180;
-  const lam = (lon * Math.PI) / 180 - LON0;
+  const lam = (lon * Math.PI) / 180 - (zone === 33 ? LON0 : (9 * Math.PI) / 180);
   const N = A / Math.sqrt(1 - E2 * Math.sin(phi) ** 2);
   const T = Math.tan(phi) ** 2;
   const C = EP2 * Math.cos(phi) ** 2;

@@ -17,7 +17,7 @@
     {#if p.status === 'loading'}
       <span class="msg"><span class="spinner"></span> {t('Loading parcels…')}</span>
     {:else if p.status === 'unsupported'}
-      <span class="msg">{t("Parcels aren't available for this location yet (currently Saxony).")}</span>
+      <span class="msg">{t("Parcels aren't available for this location (open cadastre data covers Germany except Bavaria).")}</span>
       <button class="link" onclick={() => (ws.zoneSource = 'draw')}>{t('Draw zone instead')}</button>
     {:else if p.status === 'error'}
       <span class="msg">{t("Couldn't load parcels. {error}", { error: tServer(p.error) })}</span>

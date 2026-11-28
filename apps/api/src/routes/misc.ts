@@ -106,7 +106,7 @@ export function miscRouter(ctx: Ctx): Router {
   });
 
   r.get('/property-search', auth, (_req, res) => res.json([]));
-  // cadastral parcels for site selection (Saxony via GeoSN ALKIS WFS, see lib/parcels.ts)
+  // cadastral parcels for site selection (open ALKIS/INSPIRE services of all states except Bavaria, see lib/parcels.ts)
   r.get('/property-search/parcels', auth, async (req, res) => {
     const bbox = String(req.query.bbox ?? '')
       .split(',')

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><wfs:FeatureCollection xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:nora="http://nora-prod.lgl.bwl.de/nora" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" numberMatched="51" numberReturned="3" timeStamp="2026-11-28T16:43:41.247Z" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS/schemas/wfs/2.0/wfs.xsd http://nora-prod.lgl.bwl.de/nora https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS?service=WFS&amp;version=2.0.0&amp;request=DescribeFeatureType&amp;typeName=nora%3Av_al_flurstueck http://www.opengis.net/gml/3.2 https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS/schemas/gml/3.2.1/gml.xsd">
+  <wfs:boundedBy>
+    <gml:Envelope srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+      <gml:lowerCorner>48.7740241 9.1785023</gml:lowerCorner>
+      <gml:upperCorner>48.7769016 9.1823939</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <nora:v_al_flurstueck gml:id="v_al_flurstueck.d83dae7a-82cb-408d-aa37-5249b21fb90a">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7745856 9.1819688</gml:lowerCorner>
+          <gml:upperCorner>48.7748533 9.1823693</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL5221tJ00045</nora:gml_id>
+      <nora:flurstueckskennzeichen>08146000000007000400</nora:flurstueckskennzeichen>
+      <nora:gemarkung_id>1460</nora:gemarkung_id>
+      <nora:gemarkung_name>Stuttgart</nora:gemarkung_name>
+      <nora:flurnummer>0</nora:flurnummer>
+      <nora:zaehler>7</nora:zaehler>
+      <nora:nenner>4</nora:nenner>
+      <nora:folgenummer>0</nora:folgenummer>
+      <nora:flurstueckstext>7/4</nora:flurstueckstext>
+      <nora:amtliche_flaeche>439</nora:amtliche_flaeche>
+      <nora:gemeinde_id>8111000</nora:gemeinde_id>
+      <nora:gemeinde_name>Stuttgart</nora:gemeinde_name>
+      <nora:ist_gebucht>DEBWL522hX00007B</nora:ist_gebucht>
+      <nora:beginn>2025-01-30T12:10:46Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_flurstueck.d83dae7a-82cb-408d-aa37-5249b21fb90a.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7748533 9.1821714 48.7747089 9.1819688 48.7745856 9.182175 48.7747948 9.1823693 48.7748533 9.1821714</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <nora:v_al_flurstueck gml:id="v_al_flurstueck.f860c7e4-dd98-41f7-8869-de3820f8f4e4">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7740241 9.1811985</gml:lowerCorner>
+          <gml:upperCorner>48.7747948 9.1823939</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL5221tJ0005U</nora:gml_id>
+      <nora:flurstueckskennzeichen>08146000000029000201</nora:flurstueckskennzeichen>
+      <nora:gemarkung_id>1460</nora:gemarkung_id>
+      <nora:gemarkung_name>Stuttgart</nora:gemarkung_name>
+      <nora:flurnummer>0</nora:flurnummer>
+      <nora:zaehler>29</nora:zaehler>
+      <nora:nenner>2</nora:nenner>
+      <nora:folgenummer>1</nora:folgenummer>
+      <nora:flurstueckstext>29/2</nora:flurstueckstext>
+      <nora:amtliche_flaeche>2357</nora:amtliche_flaeche>
+      <nora:gemeinde_id>8111000</nora:gemeinde_id>
+      <nora:gemeinde_name>Stuttgart</nora:gemeinde_name>
+      <nora:ist_gebucht>DEBWL522hX00007B</nora:ist_gebucht>
+      <nora:beginn>2025-01-30T12:10:46Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_flurstueck.f860c7e4-dd98-41f7-8869-de3820f8f4e4.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7745856 9.182175 48.7747089 9.1819688 48.774647 9.1818817 48.7743661 9.1814272 48.7742091 9.1811985 48.7740241 9.1815082 48.7741254 9.181647 48.7741452 9.181673 48.7741358 9.1816888 48.7742654 9.1818843 48.7743082 9.1819488 48.7744171 9.1820499 48.7745024 9.1821291 48.7747875 9.1823939 48.7747948 9.1823693 48.7745856 9.182175</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <nora:v_al_flurstueck gml:id="v_al_flurstueck.06d8d41d-0faa-44a8-b116-7874392b76d6">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7756017 9.1785023</gml:lowerCorner>
+          <gml:upperCorner>48.7769016 9.1822176</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL52220000bXD</nora:gml_id>
+      <nora:flurstueckskennzeichen>08146000000661000301</nora:flurstueckskennzeichen>
+      <nora:gemarkung_id>1460</nora:gemarkung_id>
+      <nora:gemarkung_name>Stuttgart</nora:gemarkung_name>
+      <nora:flurnummer>0</nora:flurnummer>
+      <nora:zaehler>661</nora:zaehler>
+      <nora:nenner>3</nora:nenner>
+      <nora:folgenummer>1</nora:folgenummer>
+      <nora:flurstueckstext>661/3</nora:flurstueckstext>
+      <nora:amtliche_flaeche>6409</nora:amtliche_flaeche>
+      <nora:gemeinde_id>8111000</nora:gemeinde_id>
+      <nora:gemeinde_name>Stuttgart</nora:gemeinde_name>
+      <nora:ist_gebucht>DEBWL522eT000000</nora:ist_gebucht>
+      <nora:beginn>2015-12-08T10:30:41Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_flurstueck.06d8d41d-0faa-44a8-b116-7874392b76d6.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7758095 9.1812525 48.7757879 9.181329 48.775789 9.18133 48.7757444 9.1814851 48.775743 9.1814839 48.7757215 9.181559 48.7756966 9.1816437 48.7756956 9.1816428 48.7756735 9.1817173 48.7756746 9.1817183 48.7756304 9.1818676 48.7756293 9.1818666 48.7756017 9.1819606 48.7756548 9.1822176 48.7759256 9.1815046 48.7759595 9.1813581 48.7760485 9.1811164 48.7763136 9.1802294 48.7764018 9.1801521 48.7764248 9.1800692 48.7764467 9.1799723 48.7765272 9.1796988 48.7765583 9.1795558 48.7767355 9.1791209 48.7767544 9.1790807 48.7768776 9.1788113 48.7768814 9.1788041 48.7768857 9.1787979 48.7768906 9.1787925 48.776896 9.1787883 48.7769016 9.1787852 48.7768399 9.1787015 48.7766971 9.1789439 48.7766394 9.1788662 48.7767835 9.1786241 48.7766958 9.1785023 48.7765133 9.1788972 48.7764704 9.1790142 48.7761874 9.179969 48.7761251 9.1801212 48.7759946 9.1805888 48.7760041 9.1805922 48.7758491 9.1811195 48.775847 9.1811181 48.7758095 9.1812525</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_flurstueck>
+  </wfs:member>
+</wfs:FeatureCollection>

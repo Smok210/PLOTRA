@@ -4758,5 +4758,7 @@ const dict: Record<string, string> = {
   "Generate unit plans": "Generar plantas tipo",
   "Suggested next steps": "Próximos pasos sugeridos",
   "The connection to the assistant was lost. Please send your message again.": "Se perdió la conexión con el asistente. Envíe su mensaje de nuevo.",
+  "Parcels aren't available for this location (open cadastre data covers Germany except Bavaria).": "No hay parcelas para esta ubicación (los datos catastrales abiertos cubren Alemania excepto Baviera).",
+  "Not available here (Germany except Bavaria).": "No disponible aquí (Alemania excepto Baviera).",
 };
 export default dict;

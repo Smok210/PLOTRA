@@ -29,7 +29,7 @@ export function parseInspireParcelLines(gml: string): LonLat[][] {
   return out;
 }
 
-/** Flurstücksgrenzen aus den offenen Katasterdiensten: Sachsen (Katasterdienst der App), Hamburg (INSPIRE) */
+/** Flurstücksgrenzen aus den offenen Katasterdiensten: Hamburg (INSPIRE-Grenzstücke), sonst der Katasterdienst der App (alle Länder außer Bayern) */
 export const defaultPlaceDeps: PlaceDeps = {
   async parcelRings(origin, radius) {
     const dLat = (radius + 30) / 111_320;
