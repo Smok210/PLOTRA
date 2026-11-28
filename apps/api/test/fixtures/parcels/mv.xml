@@ -1,108 +1,158 @@
 <?xml version="1.0" encoding="utf-8"?>
-<wfs:FeatureCollection timeStamp="2026-11-28T17:46:18.106+01:00" numberReturned="3" numberMatched="247" xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3" xmlns="http://inspire.ec.europa.eu/schemas/cp/4.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://inspire.ec.europa.eu/schemas/cp/4.0 https://www.geodaten-mv.de/aaa-suite/schema/inspire.ec.europa.eu/schemas/cp/4.0/CadastralParcels.xsd http://www.opengis.net/wfs/2.0 https://www.geodaten-mv.de/aaa-suite/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 https://www.geodaten-mv.de/aaa-suite/schema/ogc/gml/3.2.1/gml.xsd">
+<wfs:FeatureCollection timeStamp="2026-11-28T18:25:17.225+01:00" numberReturned="4" numberMatched="250" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://www.geodaten-mv.de/aaa-suite/schema/AAA-vereinfacht/2.0/schema/ALKIS-vereinfacht.xsd http://www.opengis.net/wfs/2.0 https://www.geodaten-mv.de/aaa-suite/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 https://www.geodaten-mv.de/aaa-suite/schema/ogc/gml/3.2.1/gml.xsd">
 <wfs:boundedBy>
-<gml:Envelope srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
-<gml:lowerCorner>54.08878195 12.14155945</gml:lowerCorner>
-<gml:upperCorner>54.08898431 12.14228050</gml:upperCorner>
+<gml:Envelope srsName="urn:ogc:def:crs:EPSG::25833" srsDimension="2">
+<gml:lowerCorner>313054.06 5997177.72</gml:lowerCorner>
+<gml:upperCorner>313101.144 5997260.583</gml:upperCorner>
 </gml:Envelope>
 </wfs:boundedBy>
 <wfs:member>
-<CadastralParcel gml:id="CadastralParcel_13224000401387______">
-<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralParcel_13224000401387______</gml:identifier>
-<areaValue uom="m2">194.0</areaValue>
-<beginLifespanVersion>2014-11-28T12:00:00Z</beginLifespanVersion>
-<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
-<geometry>
-<gml:Polygon gml:id="o11001.id.2104219.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<Flurstueck gml:id="DEMVAL03Z00005MSFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DEMVAL03Z00005MSFL</gml:identifier>
+<idflurst>DEMVAL03Z00005MS</idflurst>
+<flstkennz>132240004014030001__</flstkennz>
+<land>Mecklenburg-Vorpommern</land>
+<landschl>13</landschl>
+<gemarkung>Flurbezirk I</gemarkung>
+<gemaschl>132240</gemaschl>
+<flur>4</flur>
+<flurschl>132240004</flurschl>
+<flstnrzae>1403</flstnrzae>
+<flstnrnen>1</flstnrnen>
+<kreis>Hanse- und Universitätsstadt Rostock</kreis>
+<kreisschl>13003</kreisschl>
+<gemeinde>Rostock, Hanse- und Universitätsstadt</gemeinde>
+<gmdschl>13003000</gmdschl>
+<oid>DEMVAL03Z00005MSFL</oid>
+<aktualit>2014-11-28Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="matv_flurstueck.id.2104216.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::25833" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="matv_flurstueck.id.2104216.geometrie.Geom_1">
 <gml:exterior>
 <gml:LinearRing>
-<gml:posList>54.08885756 12.14198407 54.08882518 12.14199929 54.08883291 12.14206220 54.08884938 12.14215747 54.08887003 12.14228050 54.08894144 12.14225781 54.08898431 12.14223420 54.08897432 12.14217942 54.08896901 12.14218072 54.08894298 12.14203530 54.08890498 12.14205859 54.08887603 12.14206240 54.08886368 12.14200027 54.08885756 12.14198407</gml:posList>
+<gml:posList>313059.865 5997259.885 313061.768 5997256.633 313063.179 5997257.37 313062.221 5997260.583 313059.865 5997259.885</gml:posList>
 </gml:LinearRing>
 </gml:exterior>
 </gml:Polygon>
-</geometry>
-<inspireId>
-<base:Identifier>
-<base:localId>CadastralParcel_13224000401387______</base:localId>
-<base:namespace>https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis</base:namespace>
-</base:Identifier>
-</inspireId>
-<label>1387</label>
-<nationalCadastralReference>13224000401387______</nationalCadastralReference>
-<referencePoint>
-<gml:Point gml:id="o11001.id.2104219.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
-<gml:pos>54.08889303 12.14216645</gml:pos>
-</gml:Point>
-</referencePoint>
-<validFrom>2005-01-01</validFrom>
-<validTo nilReason="other:unpopulated" xsi:nil="true"/>
-<zoning xlink:href="https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralZoning_132240004"/>
-</CadastralParcel>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>7.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Kleine Wasserstr. 10, 11</lagebeztxt>
+<tntxt>Wohnbaufläche;7</tntxt>
+</Flurstueck>
 </wfs:member>
 <wfs:member>
-<CadastralParcel gml:id="CadastralParcel_13224000401448______">
-<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralParcel_13224000401448______</gml:identifier>
-<areaValue uom="m2">263.0</areaValue>
-<beginLifespanVersion>2014-11-28T12:00:00Z</beginLifespanVersion>
-<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
-<geometry>
-<gml:Polygon gml:id="o11001.id.2104226.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<Flurstueck gml:id="DEMVAL03Z00005NFFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DEMVAL03Z00005NFFL</gml:identifier>
+<idflurst>DEMVAL03Z00005NF</idflurst>
+<flstkennz>13224000401387______</flstkennz>
+<land>Mecklenburg-Vorpommern</land>
+<landschl>13</landschl>
+<gemarkung>Flurbezirk I</gemarkung>
+<gemaschl>132240</gemaschl>
+<flur>4</flur>
+<flurschl>132240004</flurschl>
+<flstnrzae>1387</flstnrzae>
+<kreis>Hanse- und Universitätsstadt Rostock</kreis>
+<kreisschl>13003</kreisschl>
+<gemeinde>Rostock, Hanse- und Universitätsstadt</gemeinde>
+<gmdschl>13003000</gmdschl>
+<oid>DEMVAL03Z00005NFFL</oid>
+<aktualit>2014-11-28Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="matv_flurstueck.id.2104219.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::25833" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="matv_flurstueck.id.2104219.geometrie.Geom_1">
 <gml:exterior>
 <gml:LinearRing>
-<gml:posList>54.08888361 12.14155945 54.08881235 12.14160305 54.08883242 12.14174690 54.08883890 12.14182854 54.08886368 12.14200027 54.08887603 12.14206240 54.08890498 12.14205859 54.08894298 12.14203530 54.08893165 12.14197357 54.08893249 12.14192996 54.08891607 12.14178558 54.08891207 12.14178458 54.08888361 12.14155945</gml:posList>
+<gml:posList>313081.706 5997185.206 313082.556 5997181.564 313086.704 5997182.257 313093.007 5997183.837 313101.144 5997185.809 313099.982 5997193.811 313098.631 5997198.641 313095.004 5997197.675 313095.065 5997197.081 313085.44 5997194.571 313086.792 5997190.283 313086.911 5997187.053 313082.793 5997185.844 313081.706 5997185.206</gml:posList>
 </gml:LinearRing>
 </gml:exterior>
 </gml:Polygon>
-</geometry>
-<inspireId>
-<base:Identifier>
-<base:localId>CadastralParcel_13224000401448______</base:localId>
-<base:namespace>https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis</base:namespace>
-</base:Identifier>
-</inspireId>
-<label>1448</label>
-<nationalCadastralReference>13224000401448______</nationalCadastralReference>
-<referencePoint>
-<gml:Point gml:id="o11001.id.2104226.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
-<gml:pos>54.08887988 12.14181323</gml:pos>
-</gml:Point>
-</referencePoint>
-<validFrom>2005-01-01</validFrom>
-<validTo nilReason="other:unpopulated" xsi:nil="true"/>
-<zoning xlink:href="https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralZoning_132240004"/>
-</CadastralParcel>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>194.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Große Scharrenstr. 4, 5</lagebeztxt>
+<tntxt>Wohnbaufläche;194</tntxt>
+</Flurstueck>
 </wfs:member>
 <wfs:member>
-<CadastralParcel gml:id="CadastralParcel_13224000401449______">
-<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralParcel_13224000401449______</gml:identifier>
-<areaValue uom="m2">101.0</areaValue>
-<beginLifespanVersion>2014-11-28T12:00:00Z</beginLifespanVersion>
-<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
-<geometry>
-<gml:Polygon gml:id="o11001.id.2104229.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<Flurstueck gml:id="DEMVAL03Z00005OHFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DEMVAL03Z00005OHFL</gml:identifier>
+<idflurst>DEMVAL03Z00005OH</idflurst>
+<flstkennz>13224000401448______</flstkennz>
+<land>Mecklenburg-Vorpommern</land>
+<landschl>13</landschl>
+<gemarkung>Flurbezirk I</gemarkung>
+<gemaschl>132240</gemaschl>
+<flur>4</flur>
+<flurschl>132240004</flurschl>
+<flstnrzae>1448</flstnrzae>
+<kreis>Hanse- und Universitätsstadt Rostock</kreis>
+<kreisschl>13003</kreisschl>
+<gemeinde>Rostock, Hanse- und Universitätsstadt</gemeinde>
+<gmdschl>13003000</gmdschl>
+<oid>DEMVAL03Z00005OHFL</oid>
+<aktualit>2014-11-28Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="matv_flurstueck.id.2104226.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::25833" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="matv_flurstueck.id.2104226.geometrie.Geom_1">
 <gml:exterior>
 <gml:LinearRing>
-<gml:posList>54.08881235 12.14160305 54.08880390 12.14160822 54.08879145 12.14161851 54.08878195 12.14163457 54.08882518 12.14199929 54.08885756 12.14198407 54.08886368 12.14200027 54.08883890 12.14182854 54.08883242 12.14174690 54.08881235 12.14160305</gml:posList>
+<gml:posList>313054.06 5997189.226 313056.59 5997181.185 313066.086 5997183.037 313071.453 5997183.541 313082.793 5997185.844 313086.911 5997187.053 313086.792 5997190.283 313085.44 5997194.571 313081.353 5997193.474 313078.505 5997193.682 313068.991 5997192.238 313068.908 5997191.796 313054.06 5997189.226</gml:posList>
 </gml:LinearRing>
 </gml:exterior>
 </gml:Polygon>
-</geometry>
-<inspireId>
-<base:Identifier>
-<base:localId>CadastralParcel_13224000401449______</base:localId>
-<base:namespace>https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis</base:namespace>
-</base:Identifier>
-</inspireId>
-<label>1449</label>
-<nationalCadastralReference>13224000401449______</nationalCadastralReference>
-<referencePoint>
-<gml:Point gml:id="o11001.id.2104229.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
-<gml:pos>54.08882808 12.14184295</gml:pos>
-</gml:Point>
-</referencePoint>
-<validFrom>2005-01-01</validFrom>
-<validTo nilReason="other:unpopulated" xsi:nil="true"/>
-<zoning xlink:href="https://registry.gdi-de.org/id/de.mv.land.inspire.cp.alkis/CadastralZoning_132240004"/>
-</CadastralParcel>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>263.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>An der Hege 11</lagebeztxt>
+<tntxt>Regierung und Verwaltung;263</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DEMVAL03Z00005ONFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DEMVAL03Z00005ONFL</gml:identifier>
+<idflurst>DEMVAL03Z00005ON</idflurst>
+<flstkennz>13224000401449______</flstkennz>
+<land>Mecklenburg-Vorpommern</land>
+<landschl>13</landschl>
+<gemarkung>Flurbezirk I</gemarkung>
+<gemaschl>132240</gemaschl>
+<flur>4</flur>
+<flurschl>132240004</flurschl>
+<flstnrzae>1449</flstnrzae>
+<kreis>Hanse- und Universitätsstadt Rostock</kreis>
+<kreisschl>13003</kreisschl>
+<gemeinde>Rostock, Hanse- und Universitätsstadt</gemeinde>
+<gmdschl>13003000</gmdschl>
+<oid>DEMVAL03Z00005ONFL</oid>
+<aktualit>2014-11-28Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="matv_flurstueck.id.2104229.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::25833" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="matv_flurstueck.id.2104229.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>313056.59 5997181.185 313056.89 5997180.231 313057.507 5997178.819 313058.514 5997177.72 313082.556 5997181.564 313081.706 5997185.206 313082.793 5997185.844 313071.453 5997183.541 313066.086 5997183.037 313056.59 5997181.185</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>101.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>An der Hege 11</lagebeztxt>
+<tntxt>Regierung und Verwaltung;101</tntxt>
+</Flurstueck>
 </wfs:member>
 </wfs:FeatureCollection>

@@ -10,7 +10,7 @@
 // documented at PARCEL_PROVIDERS.
 
 import { statesNear, type StateCode } from './germanStates.js';
-import { toUtm } from './lod2.js';
+import { fromUtm33, toUtm } from './lod2.js';
 
 export type Bbox = [number, number, number, number]; // [minLon, minLat, maxLon, maxLat]
 
@@ -57,8 +57,8 @@ export interface ParcelProvider {
 /* Coordinates                                                        */
 /* ------------------------------------------------------------------ */
 
-/** pair of numbers as they appear in a posList → [lon, lat] */
-export type AxisOrder = 'latlon' | 'lonlat';
+/** pair of numbers as they appear in a posList → [lon, lat]; utm33 = ETRS89 / UTM 33 easting, northing (EPSG:25833) */
+export type AxisOrder = 'latlon' | 'lonlat' | 'utm33';
 
 const round7 = (v: number) => Math.round(v * 1e7) / 1e7;
 const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -66,7 +66,12 @@ const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').r
 function ring(posList: string, axis: AxisOrder): number[][] {
   const n = posList.trim().split(/\s+/).map(Number);
   const r: number[][] = [];
-  for (let i = 0; i + 1 < n.length; i += 2) r.push(axis === 'latlon' ? [round7(n[i + 1]), round7(n[i])] : [round7(n[i]), round7(n[i + 1])]);
+  for (let i = 0; i + 1 < n.length; i += 2) {
+    if (axis === 'utm33') {
+      const [lon, lat] = fromUtm33(n[i], n[i + 1]);
+      r.push([round7(lon), round7(lat)]);
+    } else r.push(axis === 'latlon' ? [round7(n[i + 1]), round7(n[i])] : [round7(n[i]), round7(n[i + 1])]);
+  }
   if (r.length > 2) {
     const [a, b] = [r[0], r[r.length - 1]];
     if (a[0] !== b[0] || a[1] !== b[1]) r.push([a[0], a[1]]);
@@ -296,7 +301,7 @@ export function wfs2Url(
 }
 
 /** WFS 2.0 GetFeature with the bbox in ETRS89 / UTM (for services that ignore geographic bboxes), answer in EPSG:4258 lat/lon. */
-export function wfs2UtmUrl(base: string, typeNames: string, bbox: Bbox, zone: 32 | 33, count = 5000): string {
+export function wfs2UtmUrl(base: string, typeNames: string, bbox: Bbox, zone: 32 | 33, count = 5000, srsName = 'urn:ogc:def:crs:EPSG::4258'): string {
   const [w, s, e, n] = bbox;
   const pts = [toUtm(w, s, zone), toUtm(w, n, zone), toUtm(e, s, zone), toUtm(e, n, zone)];
   const xs = pts.map((p) => p[0]);
@@ -305,7 +310,7 @@ export function wfs2UtmUrl(base: string, typeNames: string, bbox: Bbox, zone: 32
   const sep = base.includes('?') ? '&' : '?';
   return (
     `${base}${sep}SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=${typeNames}&COUNT=${count}` +
-    `&BBOX=${b.join(',')},urn:ogc:def:crs:EPSG::258${zone}&SRSNAME=urn:ogc:def:crs:EPSG::4258`
+    `&BBOX=${b.join(',')},urn:ogc:def:crs:EPSG::258${zone}&SRSNAME=${srsName}`
   );
 }
 
@@ -348,14 +353,15 @@ export const PARCEL_PROVIDERS: ParcelProvider[] = [
     parse: (gml) => parseAlkisVereinfacht(gml, 'de-st')
   },
   {
-    // ALKIS vereinfacht (geodaten-mv.de/dienste/alkis_wfs_einfach) is richer but its dataset record requires permission for
-    // use in apps; the INSPIRE service is plainly CC BY 4.0.
+    // ALKIS vereinfacht only knows EPSG:25833/5650 (geographic SRSNAME is rejected, a geographic bbox returns nothing).
+    // Licence: the service metadata says CC BY 4.0; the linked ALKIS dataset record asks for permission for use in apps
+    // (product decision 2026-11-28: use it). INSPIRE fallback: geodaten-mv.de/dienste/inspire_cp_alkis_download.
     id: 'de-mv',
     state: 'MV',
-    name: 'INSPIRE Flurstücke Mecklenburg-Vorpommern (LAiV)',
+    name: 'ALKIS Mecklenburg-Vorpommern (LAiV)',
     attribution: '© GeoBasis-DE/M-V 2026, CC BY 4.0',
-    url: (bbox) => wfs2Url('https://www.geodaten-mv.de/dienste/inspire_cp_alkis_download', 'cp:CadastralParcel', bbox),
-    parse: (gml) => parseInspireCp(gml, 'de-mv')
+    url: (bbox) => wfs2UtmUrl('https://www.geodaten-mv.de/dienste/alkis_wfs_einfach', 'ave:Flurstueck', bbox, 33, 5000, 'urn:ogc:def:crs:EPSG::25833'),
+    parse: (gml) => parseAlkisVereinfacht(gml, 'de-mv', 'utm33')
   },
   {
     id: 'de-nw',

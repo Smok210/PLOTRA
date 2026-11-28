@@ -65,7 +65,7 @@ describe('parcels across Germany', () => {
     ['BE', 'be.xml', [13.399, 52.517], { district: true }],
     ['BB', 'bb.xml', [13.059, 52.399], { location: true, district: true }],
     ['ST', 'st.xml', [11.636, 52.13], { use: true, location: true, district: true }],
-    ['MV', 'mv.xml', [12.14, 54.088], {}],
+    ['MV', 'mv.xml', [12.1395, 54.0895], { use: true, location: true, district: true }],
     ['NW', 'nw.xml', [6.958, 50.941], { use: true, location: true, district: true }],
     ['HE', 'he.xml', [8.682, 50.11], { location: true, district: true }],
     ['RP', 'rp.xml', [8.273, 49.999], { use: true, location: true, district: true }],
@@ -136,6 +136,7 @@ describe('parcels across Germany', () => {
 
   it('splits the Flurstückskennzeichen of INSPIRE parcels', () => {
     expect(splitKennzeichen('13224000401387______')).toEqual({ gemarkung: '2240', flur: '4', number: '1387' });
+    expect(PARCEL_PROVIDERS.find((p) => p.id === 'de-mv')!.url([12.138, 54.087, 12.142, 54.0895])).toMatch(/BBOX=3128\d\d\.\d,599\d{4}\.\d,3130\d\d\.\d,599\d{4}\.\d,urn:ogc:def:crs:EPSG::25833&SRSNAME=urn:ogc:def:crs:EPSG::25833/);
     expect(splitKennzeichen('101014002008190045__')).toEqual({ gemarkung: '1014', flur: '2', number: '819/45' });
     expect(splitKennzeichen('DE-xyz')).toEqual({});
   });
