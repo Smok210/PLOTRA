@@ -19,6 +19,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     .map((e) => (typeof e === 'string' ? e : e.href))
     .filter((h) => h.startsWith('/') && !h.startsWith('/de/') && !h.startsWith('/ressourcen/') && !h.startsWith('/unternehmen/'));
   for (const h of [...new Set(seiten)]) liste.push({ url: url(h) });
+  // Newsletter-Anmeldung, beide Sprachen
+  liste.push({ url: url('/newsletter/'), alternates: paar('/newsletter/', '/en/newsletter/') });
+  liste.push({ url: url('/en/newsletter/'), alternates: paar('/newsletter/', '/en/newsletter/') });
 
   for (const lang of SPRACHEN) {
     const alle = artikel(lang).filter((a) => !a.draft);

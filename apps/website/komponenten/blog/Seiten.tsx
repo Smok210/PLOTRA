@@ -3,6 +3,7 @@
  * Die Dateien unter app/ sind nur dünne Hüllen, die Sprache und Parameter durchreichen.
  */
 import type { Metadata } from 'next';
+import { NewsletterFormular } from '@/komponenten/newsletter/NewsletterFormular';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import {
@@ -191,6 +192,8 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
       </div>
 
       {a.cta ? <div className="rahmen artikel__aufruf"><Aufruf lang={lang} cta={a.cta} /></div> : null}
+
+      <div className="rahmen artikel__aufruf"><NewsletterFormular lang={lang} /></div>
 
       {mehr.length ? (
         <section className="abschnitt abschnitt--linie" aria-labelledby="weiterlesen">
