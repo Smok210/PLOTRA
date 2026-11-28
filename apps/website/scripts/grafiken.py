@@ -4,9 +4,9 @@ Zeichnungen für Blog und Glossar (SVG) im PLOTRA-Bildstil.
 
   python3 scripts/grafiken.py      → public/img/blog/*.svg
 
-Regeln (Markenkonzept E3): weiße Fläche, Tinte #16332F, geplante Gebäude weiß mit dunkler Kante,
-Bestand hellgrau #ECEEED, Violett nur für Grundstücksgrenze, Auswahl und Prüfungen (z. B. Abstandsflächen),
-Gelb nur als Punkt mit Ring. Unterscheidung über Schraffuren und Helligkeit, nicht über weitere Farben.
+Regeln (Startseite, Konzept 86): weiße Fläche, Graphit-Tinte #22292B, geplante Gebäude weiß mit dunkler Kante,
+Bestand hellgrau #EBEFEE, Signal-Orange nur für Grundstücksgrenze, Auswahl und Prüfungen (z. B. Abstandsflächen),
+sonst Salbei. Signal als Punkt mit Ring. Unterscheidung über Schraffuren und Helligkeit, nicht über weitere Farben.
 Beschriftete Zeichnungen gibt es je Sprache (-de/-en), Titelbilder ohne Text für beide Sprachen.
 """
 import math
@@ -14,20 +14,20 @@ import os
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'img', 'blog')
 
-TINTE = '#16332F'
-TINTE2 = '#5C706C'
-LINIE = '#DDE5E1'
-RASTER = '#E4F0EC'
-GB_HELL = '#BFDDD3'
-GB = '#2C7A6E'
-VIOLETT = '#5B4BA3'
-FLIEDER = '#9C8AD0'
-FLIEDER_HELL = '#E6E0F4'
-FLIEDER_HELLST = '#F4F1FA'
-BESTAND = '#ECEEED'
-GELB = '#E9D25A'
-SCHRIFT = "DM Sans, system-ui, -apple-system, 'Segoe UI', sans-serif"
-MONO = "DM Mono, ui-monospace, Menlo, monospace"
+TINTE = '#22292B'        # Graphit-Tinte der Startseite
+TINTE2 = '#5B6664'
+LINIE = '#E2E8E6'
+RASTER = '#E2E8E6'
+GB_HELL = '#C8D4CE'      # Salbei hell
+GB = '#5E7A73'           # Salbei dunkel
+VIOLETT = '#E2602C'      # Signal: Grundstücksgrenze, Auswahl, Prüfungen (Name bleibt für die Paket-Skripte)
+FLIEDER = '#FFB792'
+FLIEDER_HELL = '#FBDDCD'
+FLIEDER_HELLST = '#FFF2EB'
+BESTAND = '#EBEFEE'
+GELB = '#FF7A45'
+SCHRIFT = "Geist, system-ui, -apple-system, 'Segoe UI', sans-serif"
+MONO = "Geist Mono, ui-monospace, Menlo, monospace"
 
 
 def esc(s):
@@ -97,7 +97,7 @@ def quader(x, y, w, d, h, s, ox, oy, bestand=False, gewaehlt=False):
     """Quader mit Dach (oben), Front- und Seitenfläche. Geplant weiß mit dunkler Kante, Bestand hellgrau."""
     P = lambda a, b, c: iso(a, b, c, s, ox, oy)
     if gewaehlt:
-        oben, seite1, seite2, kante = FLIEDER_HELLST, FLIEDER_HELL, '#D8CFEE', VIOLETT
+        oben, seite1, seite2, kante = FLIEDER_HELLST, FLIEDER_HELL, '#F6CDB8', VIOLETT
     elif bestand:
         oben, seite1, seite2, kante = BESTAND, '#E1E4E3', '#D6DAD8', '#9AA6A2'
     else:

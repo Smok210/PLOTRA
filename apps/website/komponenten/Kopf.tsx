@@ -37,16 +37,14 @@ const EN: Punkt[] = [
 export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const en = lang === 'en';
   const pfad = usePathname() ?? '/';
-  const start = pfad === '/';
-  const [hinterlegt, setHinterlegt] = useState(!start);
-  // Liegt unter dem Kopf ein dunkler Abschnitt (data-ton="dunkel"), wird der Kopf dunkel.
-  const [ueberDunkel, setUeberDunkel] = useState(start);
+  const [hinterlegt, setHinterlegt] = useState(false);
+  // Liegt unter dem Kopf ein dunkler Abschnitt (data-ton="dunkel"), wird der Kopf dunkel. Alle Seiten beginnen mit einem dunklen Band.
+  const [ueberDunkel, setUeberDunkel] = useState(true);
   const [offen, setOffen] = useState(false);
   const [letzterPfad, setLetzterPfad] = useState(pfad);
   if (letzterPfad !== pfad) { setLetzterPfad(pfad); setOffen(false); }
 
   useEffect(() => {
-    if (!start) return;
     const pruefen = () => {
       const unter = [...document.querySelectorAll<HTMLElement>('[data-ton="dunkel"]')].some((el) => {
         const r = el.getBoundingClientRect();
@@ -58,7 +56,7 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
     pruefen();
     window.addEventListener('scroll', pruefen, { passive: true });
     return () => window.removeEventListener('scroll', pruefen);
-  }, [start]);
+  }, [pfad]);
   useEffect(() => {
     if (!offen) return;
     const taste = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setOffen(false); };
@@ -68,11 +66,11 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
 
   const punkte = en ? EN : DE;
   const aktiv = (href: string) => (href.startsWith('/#') ? undefined : pfad.startsWith(href) && href !== '/' ? ('page' as const) : undefined);
-  const solid = (start ? hinterlegt : true) || offen;
-  const dunkel = start && ueberDunkel && !offen;
+  const solid = hinterlegt || offen;
+  const dunkel = ueberDunkel && !offen;
 
   return (
-    <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid && !dunkel ? 'bg-paper/95 backdrop-blur-sm' : ''} ${solid && dunkel ? 'border-b border-white/10 bg-graphit/90 backdrop-blur-sm' : ''} ${solid && !start ? 'border-b border-hairline' : ''} ${dunkel ? 'kopf-neu--dunkel' : ''}`}>
+    <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid && !dunkel ? 'border-b border-hairline bg-paper/95 backdrop-blur-sm' : ''} ${solid && dunkel ? 'border-b border-white/10 bg-graphit/90 backdrop-blur-sm' : ''} ${dunkel ? 'kopf-neu--dunkel' : ''}`}>
       <div className="site-container site-container-wide grid h-14 grid-cols-[1fr_auto] items-center md:grid-cols-[1fr_auto_1fr]">
         <a href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'} className="flex items-center gap-2.5 justify-self-start">
           <Mark className="size-6" />

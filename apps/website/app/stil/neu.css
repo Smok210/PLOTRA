@@ -506,3 +506,113 @@ body { background: var(--paper); color: var(--ink); }
 .hz-krone { fill: color-mix(in oklab, var(--salbei) 55%, transparent); stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .szene-hell .hz-krone { fill: #8FA6A0; stroke: none; }
 .szene-hell .hz-stamm { stroke: #8FA6A0; }
+
+/* =====================================================================
+   Unterseiten im Stil der Startseite (28.11.2026): Produkt, Lösungen, Preise, Kontakt, Blog, Glossar, Recht, Newsletter.
+   Jede Seite beginnt mit einem Graphit-Band mit Korn und warmem Licht wie der Einstieg, danach helle Lesebänder
+   (Hell / Frost) in den Farben der Startseite. Überschriften in Geist Display 500 wie .ab-h2, Signal nur als Akzent
+   (Auswahl, Hervorhebung, Linkunterstrich). Ohne Ebene, damit es die alten Stile (Ebene „alt“) sicher überschreibt.
+   ===================================================================== */
+:root {
+  --tx: #22292B; --tx2: #5B6664; --tx3: #8A9592;
+  --hell: #FBFCFC; --frost-neu: #F3F6F5; --nebel: #D5DEDB; --linie-neu: #E2E8E6;
+  --papier: var(--hell);
+  --s-kante: var(--linie-neu); --s-kante-2: #EAEFED; --s-flaeche: var(--frost-neu); --s-panel: var(--hell); --s-flieder: #FFF5EF;
+  --tinte-2b: var(--tx2); --g-800: var(--tx); --g-600: var(--tx2);
+  --v-500: var(--signal-tief); --v-300: var(--signal-hell); --v-100: #FFF1EA;
+  --violett: var(--tx2); --violett-text: var(--tx2);
+  --linie: var(--linie-neu); --start-linie: var(--linie-neu); --tinte-2: var(--tx2);
+}
+main:not(:has(.startseite)) { background: var(--hell); color: var(--tx); }
+.kopf-neu:not(.kopf-neu--dunkel) a:not(.knopf-neu) { color: inherit; }
+main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--signal) 28%, transparent); color: inherit; }
+
+/* ---------- Dunkle Bänder: Seitenkopf, Werteleiste, Kopf von Artikel, Glossar, Recht und Newsletter ---------- */
+.s-sk, .s-le, .seitenkopf[data-ton="dunkel"] {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: var(--graphit); color: var(--auf-dunkel);
+  --g-text: var(--auf-dunkel); --g-text-2: var(--auf-dunkel-2);
+  --g-linie: var(--graphit-linie); --g-linie-stark: var(--graphit-linie-stark);
+  --tinte: var(--auf-dunkel); --tinte-2: var(--auf-dunkel-2); --linie: var(--graphit-linie); --start-linie: var(--graphit-linie);
+}
+.s-sk::before, .s-le::before, .seitenkopf[data-ton="dunkel"]::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: var(--grain); opacity: .05; }
+/* warmes Licht unten rechts, ruhend (die Bewegung bleibt dem Einstieg der Startseite vorbehalten) */
+.s-sk::after, .seitenkopf[data-ton="dunkel"]::after { content: ""; position: absolute; z-index: 0; pointer-events: none; right: -30vw; bottom: -52vw; width: 90vw; height: 74vw; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--signal) 48%, transparent), color-mix(in oklab, var(--signal-tief) 20%, transparent) 46%, transparent); }
+.s-sk > *, .s-le > *, .seitenkopf[data-ton="dunkel"] > * { position: relative; z-index: 1; }
+.seitenkopf[data-ton="dunkel"] { padding-bottom: clamp(48px, 6vw, 88px); }
+
+.s-sk-titel, .seitenkopf[data-ton="dunkel"] .hauptzeile {
+  font-family: var(--font-display); font-weight: 500; font-size: clamp(40px, 5vw, 66px); line-height: 1; letter-spacing: -.035em; color: var(--auf-dunkel);
+}
+.seitenkopf[data-ton="dunkel"] .artikel__titel { font-size: clamp(34px, 4vw, 54px); line-height: 1.04; }
+.s-sk-satz, .seitenkopf[data-ton="dunkel"] .vorspann { color: var(--auf-dunkel-2); font-size: 16px; line-height: 1.55; }
+.seitenkopf[data-ton="dunkel"] .klein, .seitenkopf[data-ton="dunkel"] .kennung, .seitenkopf[data-ton="dunkel"] .artikelmeta,
+.seitenkopf[data-ton="dunkel"] .rechtstext__stand, .seitenkopf[data-ton="dunkel"] .krumen { color: var(--auf-dunkel-2); }
+.seitenkopf[data-ton="dunkel"] .krumen a, .seitenkopf[data-ton="dunkel"] .artikel__autor { color: var(--auf-dunkel); }
+.seitenkopf[data-ton="dunkel"] .krumen li + li::before { color: var(--graphit-linie-stark); }
+.seitenkopf[data-ton="dunkel"] .marke { border-color: var(--signal); background: transparent; color: var(--signal-hell); }
+.artikelkopf[data-ton="dunkel"] { border-bottom: 0; }
+.seitenkopf[data-ton="dunkel"] .artikelkopf__bild img, .s-sk .wb, .s-sk .s-tf {
+  border-color: transparent; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .8);
+}
+.s-sk :focus-visible, .s-le :focus-visible, .seitenkopf[data-ton="dunkel"] :focus-visible { outline-color: var(--signal); }
+
+/* Werteleiste */
+.s-le-zeile--an { background: color-mix(in oklab, var(--signal) 8%, transparent); outline-color: color-mix(in oklab, var(--signal) 50%, transparent); }
+.s-le-zeile dd { color: var(--auf-dunkel); }
+
+/* Blog: Themenleiste und Hinweis auf dem dunklen Band */
+.s-bt-zeile { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); }
+.s-bt-zeile a { color: var(--auf-dunkel-2); }
+.s-bt-zeile a:hover { color: var(--auf-dunkel); }
+.s-bt-zeile a[aria-current] { background: var(--auf-dunkel); color: var(--graphit); }
+.s-bk .nurhinweis { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); color: var(--auf-dunkel); }
+.s-bk .nurhinweis a { color: var(--signal-hell); }
+
+/* ---------- Helle Bänder ---------- */
+.s-ab, .s-rd, .s-ck, .s-wt, .s-bu-innen { background: var(--hell); color: var(--tx); }
+.s-ab--ruhig, .s-sr, .s-pp, .s-bu { background: var(--frost-neu); color: var(--tx); }
+.s-bu-innen { background: transparent; }
+.s-ab + .s-ab:not(.s-ab--ruhig) > .s-ab-innen, .s-wt { border-color: var(--linie-neu); }
+
+/* Kapitelüberschriften wie .ab-h2 der Startseite */
+.s-ab-titel, .s-le-titel, .s-rd-titel, .s-sr-titel, .s-pp-titel, .s-ck-titel, .s-bu-titel, .s-ba-titel, .abschnitt .titel, .artikel-faq h2 {
+  font-family: var(--font-display); font-weight: 500; font-size: clamp(32px, 3.4vw, 50px); line-height: 1.02; letter-spacing: -.035em; max-width: 16ch; text-wrap: balance;
+}
+.s-ba-titel { max-width: 18ch; font-size: clamp(28px, 3vw, 44px); }
+.s-bu-titel { font-size: clamp(26px, 2.6vw, 36px); }
+.s-kn-seite .s-ab-titel { font-size: 22px; letter-spacing: -.02em; }
+.s-ab-satz, .s-le-satz, .s-ba-satz, .s-bu-satz { font-size: 16px; color: var(--tx2); }
+.s-le-satz { color: var(--auf-dunkel-2); }
+.s-tf-name, .s-tf-preis, .s-wt-weiter, .s-bz-titel { font-family: var(--font-display); font-weight: 500; }
+.s-tf-preis { letter-spacing: -.035em; }
+
+/* Linien und Tabellen in den Farben der Startseite */
+.s-kt, .s-bz-liste, .s-ck-liste, .s-fr, .s-fr details { border-color: var(--linie-neu); }
+.s-kt, .s-bz-liste, .s-ck-liste { border-top-color: var(--tx); }
+.s-vv-tabelle thead th, .s-ft thead th, .s-pt thead th { border-bottom-color: var(--tx); }
+.s-vv-ref, .s-tf-marke { background: var(--signal); color: var(--graphit); }
+.s-tf-spalte--pro { background: var(--s-flieder); outline-color: var(--signal); }
+.s-ft code { background: var(--frost-neu); color: var(--tx); }
+.s-pp-werte div { border-top-color: var(--linie-neu); }
+.s-pp-werte dd, .s-ck-liste dd b, .s-fp-nr, .s-bl-kopf span { color: var(--tx); }
+.s-ck-liste dd b { box-shadow: inset 0 -.14em 0 color-mix(in oklab, var(--signal) 55%, transparent); }
+
+/* Links im Fließtext: Tinte mit Signal-Unterstrich wie in den Leads der Startseite */
+.prosa a, .rechtstext__inhalt a, .s-bl-haupt a, .s-fr a, .hinweis a {
+  color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+.prosa a:hover, .rechtstext__inhalt a:hover, .s-bl-haupt a:hover, .s-fr a:hover { color: var(--signal-tief); }
+.prosa h2 { font-family: var(--font-display); font-weight: 500; letter-spacing: -.025em; }
+.hinweis { border-color: var(--nebel); }
+.nurhinweis { border-color: var(--nebel); background: var(--frost-neu); }
+
+/* Recht und Newsletter: Kopf dunkel, Text darunter hell */
+.rechtstext-koerper { padding-block: clamp(40px, 5vw, 64px) 0; background: var(--hell); }
+.rechtstext-koerper .rechtstext__inhalt { margin-top: 0; }
+.newsletter-koerper { padding-block: clamp(40px, 5vw, 64px) clamp(64px, 8vw, 112px); background: var(--hell); }
+/* Artikel und Begriffe: der dunkle Kopf beginnt ganz oben (die Luft unter der Leiste liegt im Kopf selbst) */
+main > .artikel:first-child { border-top: 0; }
+/* Blog: die Metazeile des Aufmacherartikels bleibt in seiner einzigen Spalte (die Spaltenregel gilt nur für die Liste) */
+.s-ba .s-bz-meta { grid-column: auto; }

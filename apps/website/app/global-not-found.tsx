@@ -15,15 +15,15 @@ export default function GlobalNotFound() {
         <Piktogramme />
         <Kopf lang="de" />
         <main>
-          <section className="seitenkopf platzhalter-seite">
+          <section className="seitenkopf platzhalter-seite" data-ton="dunkel">
             <div className="rahmen">
               <div className="seitenkopf__text">
                 <h1 className="hauptzeile">Seite nicht gefunden</h1>
                 <p className="vorspann">Diese Adresse gibt es nicht (mehr). <span lang="en">This page does not exist.</span></p>
-                <p className="knopfreihe">
-                  <a className="knopf knopf--haupt" href="/">Zur Startseite</a>
-                  <a className="knopf knopf--zweit" href="/de/blog/">Zum Blog</a>
-                  <a className="knopf knopf--zweit" href="/en/blog/" lang="en">English blog</a>
+                <p className="hero-knoepfe">
+                  <a className="hero-knopf hero-knopf--haupt" href="/">Zur Startseite</a>
+                  <a className="hero-knopf" href="/de/blog/">Zum Blog</a>
+                  <a className="hero-knopf" href="/en/blog/" lang="en">English blog</a>
                 </p>
               </div>
             </div>

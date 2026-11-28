@@ -4,7 +4,7 @@ import type { Crop } from './seiten/bilder';
 
 /*
  * Bausteine der Unterseiten (Neugestaltung 17.11.2026). Jede Produktseite öffnet „ihren“ Reiter der App:
- * dunkelgrüner Seitenkopf wie die Startseite, darunter das idealisierte App-Fenster mit echten Aufnahmen,
+ * Seitenkopf in Graphit mit Korn und Licht wie der Einstieg der Startseite, darunter das idealisierte App-Fenster mit echten Aufnahmen,
  * danach wenige Abschnitte, die je ein echtes Stück des Schritts zeigen. Stile in app/stil/seiten.css.
  */
 
@@ -18,10 +18,10 @@ export function Ausschnitt({ c, alt, eager, k, an }: { c: Crop; alt: string; eag
   );
 }
 
-/** Dunkelgrüner Seitenkopf: Hauptzeile, ein Satz, darunter (optional) das App-Fenster, das in die weiße Fläche ragt. */
+/** Seitenkopf in Graphit: Hauptzeile, ein Satz, darunter (optional) das App-Fenster, das in die weiße Fläche ragt. */
 export function Kopfband({ titel, satz, children, nachSatz }: { titel: ReactNode; satz: string; children?: ReactNode; nachSatz?: ReactNode }) {
   return (
-    <section className={children ? 's-sk s-sk--buehne' : 's-sk'}>
+    <section className={children ? 's-sk s-sk--buehne' : 's-sk'} data-ton="dunkel">
       <div className="s-sk-kopf">
         <h1 className="s-sk-titel">{titel}</h1>
         <div className="s-sk-rechts">
@@ -138,7 +138,7 @@ export function Buehne({ bild, alt, kopf, panel, ueber }: { bild: { src: string;
 /** Dunkles Band mit einer Werteleiste: je Zeile ein Name und große Werte nebeneinander (dritte Schriftgröße der Seite). */
 export function Leiste({ titel, satz, zeilen }: { titel: ReactNode; satz?: ReactNode; zeilen: { name: ReactNode; werte: [string, string][]; an?: boolean }[] }) {
   return (
-    <section className="s-le">
+    <section className="s-le" data-ton="dunkel">
       <div className="s-le-innen">
         <div className="s-le-kopf">
           <h2 className="s-le-titel">{titel}</h2>

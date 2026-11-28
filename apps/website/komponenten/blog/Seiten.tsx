@@ -84,7 +84,7 @@ export function BlogUebersicht({ lang, seite = 1, cluster }: { lang: Sprache; se
 
   return (
     <>
-      <section className="s-sk s-bk">
+      <section className="s-sk s-bk" data-ton="dunkel">
         <div className="s-sk-kopf">
           <div className="s-bk-titel">
             {cluster ? <Brotkrumen lang={lang} pfad={pfad} /> : <JsonLd daten={{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: pfad.map((k, i) => ({ '@type': 'ListItem', position: i + 1, name: k.name, item: absolut(k.href) })) }} />}
@@ -155,7 +155,7 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
 
   return (
     <article className="artikel">
-      <header className="seitenkopf artikelkopf">
+      <header className="seitenkopf artikelkopf" data-ton="dunkel">
         <div className="rahmen">
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenBlog(lang), { name: CLUSTER[a.cluster][lang].name, href: PFAD.thema(lang, a.cluster) }, { name: a.title, href: PFAD.artikel(lang, a.slug) }]} />
@@ -244,7 +244,7 @@ export function GlossarUebersicht({ lang }: { lang: Sprache }) {
   const liste = begriffe(lang);
   return (
     <>
-      <section className="seitenkopf">
+      <section className="seitenkopf" data-ton="dunkel">
         <div className="rahmen">
           <div className="seitenkopf__text">
             <Brotkrumen lang={lang} pfad={krumenGlossar(lang)} />
@@ -299,7 +299,7 @@ export async function BegriffAnsicht({ lang, slug }: { lang: Sprache; slug: stri
   const andere = begriffe(lang).filter((x) => x.slug !== b.slug);
   return (
     <article className="artikel begriffseite">
-      <header className="seitenkopf artikelkopf">
+      <header className="seitenkopf artikelkopf" data-ton="dunkel">
         <div className="rahmen">
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenGlossar(lang), { name: b.term, href: PFAD.begriff(lang, b.slug) }]} />
