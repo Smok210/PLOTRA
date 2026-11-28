@@ -338,8 +338,8 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   schema: setbackInput,
   async run(i, t) {
     const ev = currentEvaluation(t);
-    const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) });
+    const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
+    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) }, contextSolidsFor(t));
     const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
     for (const a of r.areas as Obj[]) {
       const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
@@ -356,7 +356,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
       notes: (r as { notes?: number }).notes ?? 0,
       streetExcessArea: (r as { streetExcessArea?: number }).streetExcessArea ?? 0,
       buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
-      issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building stands inside the area' },
+      issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building (also an existing neighbour building) stands inside the area' },
       notesMeaning: 'walls whose area reaches past the middle of an adjoining street – a note for the user, not a violation',
       ...(i.projections ? { projectionsLeftOut: ((r.projections ?? []) as Obj[]).length, projectionRule: r.projectionRule?.law ? `${r.projectionRule.law}${r.projectionRule.exact ? '' : ' (MBO as approximation – the site state is not known here)'}` : undefined } : {}),
     };
@@ -591,8 +591,8 @@ const createCustomBuilding: ToolSpec<typeof customBuildingInput> = {
     const totals = (await engineFn<(b: Obj) => Obj>('buildingTotals'))(res.building);
     let setbacks: Obj | undefined;
     try {
-      const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-      const r = await check(next, { enabled: true });
+      const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
+      const r = await check(next, { enabled: true }, contextSolidsFor(t));
       const own = (r.areas as Obj[]).filter((a) => a.buildingId === res.building.id);
       setbacks = { violations: own.filter((a) => !a.ok).length, issues: [...new Set(own.flatMap((a) => a.issues as string[]))], maxDepth: r1(Math.max(0, ...own.map((a) => a.depth))) };
     } catch (err) {
@@ -778,6 +778,18 @@ const generateZone: ToolSpec<typeof generateInput> = {
     };
   },
 };
+
+/**
+ * Nachbargebäude der offenen Variante als Körper für die Abstandsflächen-Prüfung – wie die App (store contextSolids): ohne sie
+ * meldete der Assistent „keine Verstöße“, während die App Flächen auf Bestandsgebäuden zählt (Dok. 88 §14)
+ */
+export function contextSolidsFor(t: ToolCtx): { id: string; polygon: { x: number; y: number }[]; height: number }[] {
+  const ev = currentEvaluation(t);
+  const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
+  if (!refPt[0]) return [];
+  const row = t.ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(t.access.project.id) as { context_buildings?: string } | undefined;
+  return contextSolidsOf(fromJson<Obj[]>(row?.context_buildings, []), refPt);
+}
 
 /** Kontextgebäude des Projekts (lon/lat, Teile mit Grundflächen und LoD2-Flächen) → Körper für die Engine (lokale Meter, Wandhöhe) */
 export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string; polygon: { x: number; y: number }[]; height: number }[] {

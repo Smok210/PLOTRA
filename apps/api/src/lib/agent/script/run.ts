@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { fromJson } from '../../../db.js';
 import type { EvaluationRow } from '../../domain.js';
-import { contextSolidsOf, currentEvaluation, engineFn, objectCentre, objectsOf, saveObjects, siteCentre, streetsOf, summarize, ToolError, worldPolygon, type ToolCtx, type ToolSpec } from '../tools.js';
+import { contextSolidsFor, contextSolidsOf, currentEvaluation, engineFn, objectCentre, objectsOf, saveObjects, siteCentre, streetsOf, summarize, ToolError, worldPolygon, type ToolCtx, type ToolSpec } from '../tools.js';
 import { runInSandbox, SandboxLimitError } from './sandbox.js';
 
 type Obj = Record<string, any>;
@@ -305,7 +305,7 @@ export async function runScript(i: RunScriptInput, t: ToolCtx, tools: (name: str
       case 'scene.stats':
         return figuresOf(objectsNow(), fromJson<Obj[]>(draftCtx.draft!.ev.statistics, []));
       case 'scene.setbacks':
-        return await setbacksOf(objectsNow(), null);
+        return await setbacksOf(objectsNow(), null, contextSolidsFor(t));
       case 'scene.neighbours':
         return neighboursOf(draftCtx, objectsNow(), Math.max(10, Math.min(300, Number(args[0]) || 80))).slice(0, 60);
 
@@ -358,16 +358,16 @@ export async function runScript(i: RunScriptInput, t: ToolCtx, tools: (name: str
   const res = await runInSandbox(i.code, host, {}, seed);
   const objects = objectsNow();
   const stats = fromJson<Obj[]>(draftCtx.draft!.ev.statistics, []);
-  const report = await reportOf(beforeObjects, beforeStats, objects, stats, operations, i.expect);
+  const report = await reportOf(beforeObjects, beforeStats, objects, stats, operations, i.expect, contextSolidsFor(t));
   const plan = await planOf(beforeObjects, objects, t);
   return { ok: res.ok, error: res.error, value: res.value, logs, report, plan, objects, beforeObjects, stats, calls: res.calls, ms: Date.now() - t0 };
 }
 
-async function setbacksOf(objects: Obj[], only: Set<string> | null): Promise<ScriptReport['setbacks']> {
+async function setbacksOf(objects: Obj[], only: Set<string> | null, context: unknown[] = []): Promise<ScriptReport['setbacks']> {
   if (!objects.some((o) => o.type === 'building')) return { violations: 0, buildings: [] };
   try {
-    const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = await check(objects, { enabled: true });
+    const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
+    const r = await check(objects, { enabled: true }, context);
     const by = new Map<string, { issues: Set<string>; maxDepth: number; bad: boolean }>();
     for (const a of r.areas as Obj[]) {
       if (only && !only.has(a.buildingId)) continue;
@@ -385,7 +385,7 @@ async function setbacksOf(objects: Obj[], only: Set<string> | null): Promise<Scr
   }
 }
 
-export async function reportOf(beforeObjects: Obj[], beforeStats: Obj[], objects: Obj[], stats: Obj[], operations: string[], expect?: Expectations): Promise<ScriptReport> {
+export async function reportOf(beforeObjects: Obj[], beforeStats: Obj[], objects: Obj[], stats: Obj[], operations: string[], expect?: Expectations, context: unknown[] = []): Promise<ScriptReport> {
   const before = figuresOf(beforeObjects, beforeStats);
   const after = figuresOf(objects, stats);
   const prev = new Map(beforeObjects.map((o) => [o.id, JSON.stringify(o)]));
@@ -394,7 +394,7 @@ export async function reportOf(beforeObjects: Obj[], beforeStats: Obj[], objects
   const removed = beforeObjects.filter((o) => !ids.has(o.id)).map((o) => o.id);
   const modified = objects.filter((o) => prev.has(o.id) && prev.get(o.id) !== JSON.stringify(o)).map((o) => o.id);
   const changed = added.length + removed.length + modified.length > 0;
-  const setbacks = changed ? await setbacksOf(objects, null) : null;
+  const setbacks = changed ? await setbacksOf(objects, null, context) : null;
   const expectations: ScriptReport['expectations'] = [];
   if (expect) {
     const range = (name: string, r: { min?: number; max?: number } | undefined, actual: number | null) => {
