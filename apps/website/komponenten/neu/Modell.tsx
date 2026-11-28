@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { FASSADE as FASSADEN } from './fassade-daten';
 import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
-import { Grundriss3d, ausschnittBauteil1 } from './Grundriss3d';
+import { Geschoss3d, WohnungsMarke, ausschnittHaus } from './Grundriss3d';
+import type { GBauteil } from './gebaeude-daten';
 import {
   BAEUME, BLOCKRAND, GESCHOSS, MITTE, PARZELLE, RASTER, ROEMISCH, UMGEBUNG, VB, VIEWBOX,
   abschnitt, bisZurWand, glatt, hoehe, innenKante, kurve, licht, linie, pfad, schattenTeile, zahl,
@@ -16,9 +17,9 @@ import {
  * p steuert den Aufbau (0 leer … 1 fertig). modus „wohnungen“ färbt die Fassaden nach Wohnungsgröße wie der
  * Schritt Auswerten der App (Anteile nach Blatt 02: 22 / 41 / 33 / 4 %).
  * fassade (0 … 1): Fenster, Schaufenster im EG und Balkone zeichnen sich Geschoss für Geschoss (fassade-daten.ts).
- * oeffnen (0 … 1, per Klick auf das Haus): die Geschosse ab dem 1. OG heben ab und blenden aus, der Blick fährt auf Bauteil 1; dort
- * steht der möblierte Detailgrundriss des 1. OG als aufgeschnittenes Modell (Grundriss3d.tsx), die übrigen Bauteile zeigen im Schnitt
- * die Wohnungsteilung nach Zimmerzahl.
+ * oeffnen (0 … 1, per Klick auf das Haus): die Geschosse ab dem 1. OG heben ab und blenden aus, der Blick fährt näher heran; jedes
+ * Bauteil zeigt den möblierten Detailgrundriss des 1. OG als aufgeschnittenes Modell (Grundriss3d.tsx, Daten beim ersten Öffnen
+ * nachgeladen). Überfahren markiert eine Wohnung mit Zimmerzahl und Wohnfläche. Bauteil 4 (ohne Grundriss) zeigt die Wohnungsteilung.
  */
 
 const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
@@ -47,8 +48,8 @@ function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
 }
 
 type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number;
-  oeffnen?: number; onKlick?: () => void; clipId?: string };
-function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, onKlick, clipId }: BauProps) {
+  oeffnen?: number; onKlick?: () => void; clipId?: string; plan?: GBauteil | null; wahl?: number | null; onWahl?: (w: number | null) => void };
+function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, onKlick, clipId, plan = null, wahl = null, onWahl }: BauProps) {
   const { iso } = blick;
   const t = abschnitt(p, k.ab, k.bis);
   if (t <= 0) return null;
@@ -76,8 +77,8 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
   const offen = k.plan && nr >= 0 && oeffnen > 0 && h > SCHNITT + 0.1;
   const auf = glatt(oeffnen);
   const hub = offen ? 18 * auf : 0;
-  // Bauteil 1 öffnet am Fußboden des 1. OG (darauf steht der Detailgrundriss), die übrigen im Schnitt 1,2 m darüber
-  const schnitt = nr === 0 ? GESCHOSS : SCHNITT;
+  // Bauteile mit Detailgrundriss öffnen am Fußboden des 1. OG, das ohne im Schnitt 1,2 m darüber (Wohnungsteilung)
+  const schnitt = plan ? GESCHOSS : SCHNITT;
 
   /** Wände von z0 bis z1, um dz angehoben; Fenster und Balkone der Geschosse in diesem Bereich */
   const wandteil = (z0: number, z1: number, dz: number) => wände.map((w) => {
@@ -218,8 +219,8 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
         <>
           {wandteil(0, schnitt, 0)}
           {balkone(0, schnitt, 0)}
-          {nr === 0 ? (
-            <Grundriss3d blick={blick} an={abschnitt(oeffnen, 0.2, 0.6)} />
+          {plan ? (
+            <Geschoss3d blick={blick} an={abschnitt(oeffnen, 0.2, 0.6)} bauteil={plan} nr={nr} wahl={wahl} onWahl={onWahl} />
           ) : (
             <>
               <path d={pfad(fp.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-schnitt" />
@@ -324,7 +325,17 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
   const svg = useRef<SVGSVGElement>(null);
   const [zeiger, setZeiger] = useState<{ sx: number; sy: number; x: number; y: number } | null>(null);
   const [aktiv, setAktiv] = useState(false);
+  const [plaene, setPlaene] = useState<(GBauteil | null)[] | null>(null);
+  const [wahl, setWahl] = useState<{ nr: number; w: number } | null>(null);
   const { iso } = blick;
+  // Detailgrundrisse erst beim ersten Öffnen laden (eigener Teil des Bundles, rund 260 kB)
+  const brauchtPlaene = oeffnen > 0 && !plaene;
+  useEffect(() => {
+    if (!brauchtPlaene) return;
+    let aus = false;
+    import('./gebaeude-daten').then((m) => { if (!aus) setPlaene(m.BAUTEILE); });
+    return () => { aus = true; };
+  }, [brauchtPlaene]);
 
   const bewegen = (ev: PointerEvent<SVGSVGElement>) => {
     if (!interaktiv || ev.pointerType !== 'mouse' || p < 1 || oeffnen > 0) { if (zeiger) setZeiger(null); return; }
@@ -360,7 +371,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
 
   // Blick fährt beim Öffnen auf Bauteil 1
   const zoom = glatt(oeffnen);
-  const ziel = zoom > 0 ? ausschnittBauteil1(blick, VB.b, VB.h) : null;
+  const ziel = zoom > 0 ? ausschnittHaus(blick, VB.b, VB.h) : null;
   const vb = ziel ? [VB.x + (ziel.x - VB.x) * zoom, VB.y + (ziel.y - VB.y) * zoom, VB.b + (ziel.b - VB.b) * zoom, VB.h + (ziel.h - VB.h) * zoom].map((v) => v.toFixed(2)).join(' ') : VIEWBOX;
   const taste = (ev: KeyboardEvent<SVGSVGElement>) => { if (onHaus && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onHaus(); } };
 
@@ -418,12 +429,17 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
         );
       })() : (
         <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade} oeffnen={oeffnen} onKlick={onHaus} clipId={id(`k${e.nr}`)}
+          plan={e.nr! >= 0 && plaene ? plaene[e.nr!] : null} wahl={wahl && wahl.nr === e.nr ? wahl.w : null}
+          onWahl={(w) => setWahl((alt) => (w === null ? (alt && alt.nr === e.nr ? null : alt) : { nr: e.nr!, w }))}
           aktiv={interaktiv && e.nr! >= 0 && aktiv && oeffnen === 0} onAktiv={interaktiv && e.nr! >= 0 ? setAktiv : undefined} />
       ))}
       {/* verdeckte Kante: die Grenze bleibt hinter den Baukörpern gestrichelt lesbar */}
       {grenze > 0.98 && <path d={pfad(parzelleIso)} className="hz-grenze-verdeckt" pointerEvents="none" />}
       {masse && oeffnen < 1 && <g opacity={1 - zoom}><Masskette a={P3} b={P4} abstand={6} t={mass1} blick={blick} /><Masskette a={P4} b={P6} abstand={6} t={mass2} blick={blick} /></g>}
 
+      {wahl && plaene?.[wahl.nr] && oeffnen >= 1 && (
+        <WohnungsMarke blick={blick} bauteil={plaene[wahl.nr]!} w={wahl.w} fs={Number(vb.split(' ')[2]) / 62} />
+      )}
       {interaktiv && zeiger && !aktiv && (
         <g className="hz-fadenkreuz" pointerEvents="none">
           <path d={`M${VB.x} ${zeiger.sy}H${VB.x + VB.b}M${zeiger.sx} ${VB.y}V${VB.y + VB.h}`} />

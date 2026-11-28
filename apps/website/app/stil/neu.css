@@ -638,7 +638,14 @@ main > .artikel:first-child { border-top: 0; }
 .g3-moebel .g3-seite--hell { fill: #EAEFED; }
 .g3-moebel .g3-deckel { fill: #fff; stroke: #8E9A97; }
 .g3-moebellinie { fill: none; stroke: #8E9A97; stroke-width: .4; vector-effect: non-scaling-stroke; }
-.g3-text { font: 500 .62px var(--font-sans); fill: #2D3537; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: .12px; }
-.g3-m2 { font: 400 .5px var(--font-mono); fill: #5B6664; }
+.g3-treffer { fill: transparent; stroke: none; pointer-events: all; cursor: default; }
+.g3-wahl-boden { fill: color-mix(in oklab, var(--signal) 30%, #fff); }
+.g3-marke path { stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.g3-marke circle { fill: var(--signal); }
+.g3-marke text { font-family: var(--font-sans); font-weight: 500; fill: var(--auf-dunkel); paint-order: stroke; stroke: rgba(26,30,32,.85); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.g3-marke .g3-marke-umriss { fill: color-mix(in oklab, var(--signal) 12%, transparent); stroke: var(--signal); stroke-width: 1.6; stroke-linejoin: round; }
+.g3-marke .g3-marke-wert { font-family: var(--font-mono); font-weight: 400; fill: var(--signal-hell); }
 /* geöffnet: Ränder der herangefahrenen Szene weich ausblenden (--auf 0 … 1 aus Hero.tsx) */
 .hero-zeichnung .hz-gate { -webkit-mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); }
+/* Einstieg: clip statt hidden, damit die herangefahrene Szene den Abschnitt nicht verschieben kann (Fokus, Scroll-Anker) */
+.hero-neu { overflow: clip; }
