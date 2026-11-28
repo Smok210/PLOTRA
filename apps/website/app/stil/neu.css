@@ -379,7 +379,7 @@ body { background: var(--paper); color: var(--ink); }
    In Ebene „alt“, damit Bausteine der neuen Startseite sie ohne !important überschreiben können. */
 @layer alt {
   main { --tinte: var(--ink); }
-  main:not(:has(.startseite)) img[src$=".jpg"], main:not(:has(.startseite)) img[src$=".png"], main:not(:has(.startseite)) picture img { filter: grayscale(1); }
+  /* App-Aufnahmen sind in die Palette der Website umgefärbt (App-Blau → Salbei), kein Graustufenfilter mehr */
   main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px); }
 }
 .fuss-neu a { text-decoration: none; }
