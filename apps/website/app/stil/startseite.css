@@ -134,19 +134,17 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-scan--x { top: 0; bottom: 0; left: auto; right: auto; width: 2px; height: auto; }
 
 /* 1 Adresse */
-.nh-suchblock { position: absolute; left: 50%; width: 58%; translate: -50% 0; z-index: 3; display: grid; gap: .9cqi; }
-.nh-suche { position: relative; height: 5.6cqi; display: flex; align-items: center; gap: 1.2cqi; padding: 0 1.8cqi; font-size: 1.8cqi; }
+.nh-suche { z-index: 4; height: 5.6cqi; display: flex; align-items: center; gap: 1.2cqi; padding: 0 1.8cqi; font-size: 1.8cqi; }
 .nh-lupe { width: 2.1cqi; flex: none; fill: none; stroke: var(--tx2); stroke-width: 2; stroke-linecap: round; }
 .nh-tipp { white-space: nowrap; flex: 1; }
 .nh-platzhalter { color: var(--tx3); }
 .nh-suche-ok { display: grid; place-items: center; width: 2.6cqi; height: 2.6cqi; border-radius: 50%; background: var(--frost-neu); }
-.nh-liste { position: relative; padding: .7cqi; }
+.nh-liste { z-index: 5; padding: .7cqi; }
 .nh-liste p { display: grid; gap: .2cqi; padding: .9cqi 1.2cqi; border-radius: .8cqi; font-size: 1.45cqi; }
 .nh-liste p span { color: var(--tx2); font-size: 1.15cqi; }
 .nh-liste p b { font-weight: 500; }
 .nh-liste p.ist-gewaehlt { background: var(--frost-neu); }
-.nh-karte-plan { left: 50%; top: 22%; width: 70%; aspect-ratio: 192 / 128; overflow: hidden; background: #F3F6F5; }
-.nh-karte-plan svg, .nh-kataster svg { display: block; width: 100%; height: 100%; }
+.nh-kataster svg { display: block; width: 100%; height: 100%; }
 .nh-bestand { fill: #E3E9E7; stroke: #BFCAC6; stroke-width: .35; }
 .nh-baum { fill: var(--salbei); fill-opacity: .7; }
 .nh-parzelle { fill: none; stroke: var(--signal); stroke-width: 1; stroke-linejoin: round; }
@@ -154,8 +152,6 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-kataster { aspect-ratio: 192 / 128; overflow: hidden; background: #F3F6F5; }
 .nh-flur { fill: var(--signal); fill-opacity: 0; stroke: #9AA7A3; stroke-width: .3; stroke-linejoin: round; }
 .nh-flur--wahl { stroke: var(--signal-tief); stroke-width: .55; }
-.nh-flur-nr { font: 400 2.3px var(--font-mono); fill: #7D8986; }
-.nh-flur-nr.ist-an { fill: var(--signal-tief); font-weight: 600; }
 .nh-kataster-quelle { position: absolute; left: 1.2cqi; bottom: 1cqi; font: 400 .95cqi var(--font-mono); color: var(--tx3); }
 .nh-auswahl { right: 4%; top: 18%; width: 23%; padding: 1.6cqi; display: grid; gap: 1.1cqi; }
 .nh-auswahl ul { display: grid; gap: .7cqi; font-size: 1.2cqi; }
@@ -193,7 +189,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-senden svg { width: 1.3cqi; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nh-senden.ist-an { background: var(--graphit); }
 /* 5 Varianten */
-.nh-varianten { position: absolute; left: 3.5%; right: 3.5%; top: 44%; translate: 0 -50%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4cqi; }
+.nh-varianten { position: absolute; left: 3%; right: 3%; top: 45%; translate: 0 -50%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4cqi; }
 .nh-variante { position: relative; padding: 1cqi 1cqi 1.2cqi; transition: box-shadow .4s, opacity .4s, transform .4s; }
 .nh-variante svg { display: block; width: 100%; aspect-ratio: 1; background: #F3F6F5; border-radius: .7cqi; }
 .nh-variante.ist-gewaehlt { box-shadow: 0 0 0 2px var(--signal), 0 2.6cqi 5.4cqi -1.8cqi rgba(0,0,0,.62); }
@@ -201,7 +197,15 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-v-abstand { fill: #8FB3A4; fill-opacity: .3; stroke: #5F8F78; stroke-width: .35; }
 .nh-v-block { stroke: var(--graphit); stroke-width: .45; stroke-linejoin: round; }
 .nh-v-name { margin-top: .9cqi; font-size: 1.2cqi; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nh-v-werte { margin-top: .2cqi; display: flex; gap: .8cqi; font: 400 1cqi var(--font-mono); color: var(--tx2); }
+.nh-v-staerke { margin-top: .5cqi; padding: .5cqi .6cqi; border-radius: .5cqi; background: color-mix(in oklab, var(--signal) 10%, #fff); display: grid; gap: .15cqi; min-height: 4.4cqi; align-content: center; }
+.nh-v-staerke b { font-size: .95cqi; font-weight: 600; color: var(--signal-tief); line-height: 1.2; }
+.nh-v-staerke span { font: 400 .9cqi var(--font-mono); color: var(--tx); }
+.nh-v-werte { margin-top: .6cqi; display: grid; grid-template-columns: repeat(3, 1fr); gap: .3cqi; }
+.nh-v-werte div { display: grid; gap: .1cqi; padding: .3cqi .4cqi; border-radius: .4cqi; }
+.nh-v-werte dt { font-size: .8cqi; color: var(--tx3); }
+.nh-v-werte dd { font: 400 1cqi var(--font-mono); color: var(--tx2); }
+.nh-v-werte .ist-best { background: var(--frost-neu); }
+.nh-v-werte .ist-best dd { color: var(--tx); font-weight: 600; }
 .nh-v-pruef { margin-top: .6cqi; display: flex; align-items: center; gap: .4cqi; font-size: .95cqi; color: var(--tx2); }
 .nh-v-pruef .nh-haken { width: 1.2cqi; height: 1.2cqi; }
 

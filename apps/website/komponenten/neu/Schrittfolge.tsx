@@ -47,9 +47,11 @@ type Props = {
   fuss?: ReactNode;
   /** Bühne: dunkel mit Korn (Nahaufnahmen) oder hell (Karten der Standortanalyse) */
   grund?: 'dunkel' | 'hell';
+  /** Schritte mit gleichem Schlüssel teilen die Bühne und werden nicht übergeblendet */
+  buehnenSchluessel?: (i: number) => string;
 };
 
-export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel', weg = 1.15, dauer = 3800, fuss, grund = 'dunkel' }: Props) {
+export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel', weg = 1.15, dauer = 3800, fuss, grund = 'dunkel', buehnenSchluessel }: Props) {
   const [schritt, setSchritt] = useState(0);
   const [q, setQ] = useState(1);
   const [gepinnt, setGepinnt] = useState(false);
@@ -117,7 +119,7 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
           <div ref={ansicht} className={`fn-ansicht fn-ton-${schritt} ${grund === 'hell' ? 'fn-ansicht--hell' : ''}`} id={`${id}-ansicht`}>
             {grund === 'dunkel' && <div className="nh-licht" aria-hidden="true"><i /><i /></div>}
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={schritt} className="fn-ebene" initial={{ opacity: 0, scale: 0.97, filter: 'blur(6px)' }} animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+              <motion.div key={buehnenSchluessel ? buehnenSchluessel(schritt) : schritt} className="fn-ebene" initial={{ opacity: 0, scale: 0.97, filter: 'blur(6px)' }} animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
                 exit={{ opacity: 0, scale: 1.02, filter: 'blur(6px)' }} transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}>
                 <div className={`nh-szene nh-${id}-${schritt}`} aria-hidden="true">{szene(schritt, qSzene, ruhig)}</div>
               </motion.div>

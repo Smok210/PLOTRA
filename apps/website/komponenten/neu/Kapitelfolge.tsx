@@ -1,7 +1,7 @@
 'use client';
 
 import { Schrittfolge, type Schritt } from './Schrittfolge';
-import { AblaufSzene } from './Nahaufnahmen';
+import { ABLAUF_BUEHNE, AblaufSzene } from './Nahaufnahmen';
 import { GrundrissSzene } from './GrundrissSzenen';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { GESCHOSS } from './grundriss-daten';
@@ -41,7 +41,7 @@ export function Ablauf() {
   return (
     <Schrittfolge id="ablauf" ton="hell" titel="Von der Adresse zur fertigen Studie."
       lead={<p>Mit Grundrissen, vorgeprüft gegen die Landesbauordnung. Am Beispiel der Leipziger Straße 1 in Dresden.</p>}
-      schritte={ABLAUF} szene={(i, q, still) => <AblaufSzene i={i} q={q} still={still} />} />
+      schritte={ABLAUF} buehnenSchluessel={ABLAUF_BUEHNE} szene={(i, q, still) => <AblaufSzene i={i} q={q} still={still} />} />
   );
 }
 

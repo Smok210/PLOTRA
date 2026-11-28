@@ -54,65 +54,65 @@ function Fluss({ text, k }: { text: string; k: number }) {
   return <>{w.map((x, i) => <span key={i} style={{ opacity: i < n ? 1 : 0 }}>{x} </span>)}</>;
 }
 
-/* ---------- 1 Adresse: Suchfeld tippt, die Liste klappt darunter auf, der Vorschlag wird gewählt ---------- */
+/* ---------- 1 und 2 auf einer Karte: Adresse tippen, wählen, die Karte erscheint; auf demselben Ausschnitt die Flurstücke wählen ---------- */
 
 const ADRESSE = 'Leipziger Straße 1, Dresden';
-function Adresse({ q }: { q: number }) {
-  const n = Math.round(seg(q, 0.04, 0.36) * ADRESSE.length);
-  const liste = seg(q, 0.36, 0.42) * (1 - seg(q, 0.62, 0.68));
-  const gewaehlt = q > 0.58;
-  const hoch = ein(q, 0.66, 0.86);
-  const karte = ein(q, 0.72, 0.95);
-  return (
-    <>
-      <Karte className="nh-karte-plan nh-karte-plan--blass" style={{ opacity: karte * 0.9, transform: `translate(-50%, ${(1 - karte) * 4}%)` }}>
-        <Lageplan q={1} />
-      </Karte>
-      <div className="nh-suchblock" style={{ top: `${32 - 20 * hoch}%` }}>
-        <Karte className="nh-suche">
-          <svg viewBox="0 0 24 24" className="nh-lupe" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-          <span className="nh-tipp">{ADRESSE.slice(0, n)}{!gewaehlt && <b className="nh-caret" />}{n === 0 && <span className="nh-platzhalter">Adresse oder Flurstück</span>}</span>
-          {gewaehlt && <span className="nh-suche-ok"><Haken /></span>}
-        </Karte>
-        <Karte className="nh-liste" style={{ opacity: liste, transform: `translateY(${(1 - liste) * -8}px)` }}>
-          <p className={q > 0.52 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, Deutschland</span></p>
-          <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, Deutschland</span></p>
-        </Karte>
-      </div>
-      <Zeiger q={q} klicks={[0.56]} sichtbar={[0.38, 0.7]} wege={[{ t: 0.38, x: 76, y: 80 }, { t: 0.54, x: 36, y: 48 }, { t: 0.7, x: 44, y: 70 }]} />
-    </>
-  );
-}
-
-/* ---------- 2 Flurstücke: Kataster, drei Flurstücke werden angeklickt, die Grenze schließt sich ---------- */
-
 const FL_VB = '-96 -66 192 128';
 const GEWAEHLT = FLURSTUECKE.filter((f) => f.wahl).sort((a, b) => b.m2 - a.m2);
-// Klickpunkte: Schwerpunkt der Flurstücke in Prozent der Karte (viewBox oben)
 const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
 const inProzent = ([x, y]: P): P => [((x + 96) / 192) * 100, ((y + 66) / 128) * 100];
-// Karte: links 4 %, oben 8 %, 66 % breit, Seitenverhältnis 192 : 128 auf der Bühne 16 : 10,5
+// Karte: links 4 %, oben 8 %, 66 % breit, Seitenverhältnis 192 : 128 auf der Bühne 16 : 10,5 – in beiden Schritten gleich
 const KARTE_POS = { l: 4, t: 8, b: 66 };
 const aufBuehne = ([px, py]: P): P => [KARTE_POS.l + (px / 100) * KARTE_POS.b, KARTE_POS.t + (py / 100) * (KARTE_POS.b * (128 / 192) * (16 / 10.5))];
-const KLICK = [0.14, 0.32, 0.48];
+const KLICK = [0.16, 0.34, 0.5];
+// Suchfeld: erst mittig, nach der Wahl oben links auf der Karte (Mitte in Prozent der Bühne)
+const SUCHE_A = { x: 50, y: 30, b: 58 }, SUCHE_B = { x: KARTE_POS.l + 2 + 19, y: KARTE_POS.t + 3, b: 38 };
 
-function Lageplan({ q, wahl = [], grenze = 0 }: { q: number; wahl?: number[]; grenze?: number }) {
+function Lageplan({ wahl = [], grenze = 0 }: { wahl?: number[]; grenze?: number }) {
   return (
     <svg viewBox={FL_VB} aria-hidden="true">
-      {UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" style={{ opacity: ein(q, (i % 5) * 0.02, 0.2 + (i % 5) * 0.02) }} />)}
+      {UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" />)}
       {FLURSTUECKE.map((f) => {
         const k = f.wahl ? GEWAEHLT.indexOf(f) : -1;
         const an = k >= 0 ? wahl[k] ?? 0 : 0;
-        return <path key={f.nr} d={pfad(f.p)} className={`nh-flur ${f.wahl ? 'nh-flur--wahl' : ''}`} style={{ fillOpacity: an * 0.22, strokeOpacity: f.wahl ? 0.5 + an * 0.5 : 1 }} />;
+        return <path key={f.nr} d={pfad(f.p)} className={`nh-flur ${f.wahl ? 'nh-flur--wahl' : ''}`} style={{ fillOpacity: an * 0.24 }} />;
       })}
       {BAEUME.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={Math.max(1.4, r)} className="nh-baum" />)}
       {grenze > 0 && <path d={pfad(PARZELLE)} className="nh-parzelle" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - grenze} />}
-      {FLURSTUECKE.filter((f) => f.p.every(([x, y]) => Math.abs(x) < 90 && Math.abs(y) < 60)).map((f) => {
-        const [x, y] = schwer(f.p);
-        const k = f.wahl ? GEWAEHLT.indexOf(f) : -1;
-        return <text key={f.nr} x={x} y={y} className={`nh-flur-nr ${k >= 0 && (wahl[k] ?? 0) > 0.5 ? 'ist-an' : ''}`} textAnchor="middle">{f.nr}</text>;
-      })}
     </svg>
+  );
+}
+
+function Suchfeld({ text, gewaehlt, k, kursor }: { text: string; gewaehlt: boolean; k: number; kursor: boolean }) {
+  const x = SUCHE_A.x + (SUCHE_B.x - SUCHE_A.x) * k, y = SUCHE_A.y + (SUCHE_B.y - SUCHE_A.y) * k, b = SUCHE_A.b + (SUCHE_B.b - SUCHE_A.b) * k;
+  return (
+    <Karte className="nh-suche" style={{ left: `${x}%`, top: `${y}%`, width: `${b}%`, transform: 'translateX(-50%)', fontSize: `${1.8 - 0.45 * k}cqi`, height: `${5.6 - 1.4 * k}cqi` }}>
+      <svg viewBox="0 0 24 24" className="nh-lupe" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+      <span className="nh-tipp">{text}{kursor && <b className="nh-caret" />}{!text && <span className="nh-platzhalter">Adresse oder Flurstück</span>}</span>
+      {gewaehlt && <span className="nh-suche-ok"><Haken /></span>}
+    </Karte>
+  );
+}
+
+function Adresse({ q }: { q: number }) {
+  const n = Math.round(seg(q, 0.04, 0.34) * ADRESSE.length);
+  const liste = seg(q, 0.34, 0.4) * (1 - seg(q, 0.58, 0.64));
+  const gewaehlt = q > 0.56;
+  const k = glatt(seg(q, 0.62, 0.86));
+  const karte = ein(q, 0.62, 0.9);
+  return (
+    <>
+      <Karte className="nh-kataster" style={{ left: `${KARTE_POS.l}%`, top: `${KARTE_POS.t}%`, width: `${KARTE_POS.b}%`, opacity: karte, transform: `scale(${0.97 + 0.03 * karte})` }}>
+        <Lageplan />
+        <span className="nh-kataster-quelle">Kataster · ALKIS Sachsen</span>
+      </Karte>
+      <Suchfeld text={ADRESSE.slice(0, n)} gewaehlt={gewaehlt} k={k} kursor={!gewaehlt} />
+      <Karte className="nh-liste" style={{ left: `${SUCHE_A.x}%`, top: `${SUCHE_A.y + 10}%`, width: `${SUCHE_A.b}%`, transform: `translate(-50%, ${(1 - liste) * -8}px)`, opacity: liste }}>
+        <p className={q > 0.5 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, Deutschland</span></p>
+        <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, Deutschland</span></p>
+      </Karte>
+      <Zeiger q={q} klicks={[0.54]} sichtbar={[0.36, 0.7]} wege={[{ t: 0.36, x: 76, y: 82 }, { t: 0.52, x: 36, y: 45 }, { t: 0.7, x: 52, y: 62 }]} />
+    </>
   );
 }
 
@@ -120,19 +120,21 @@ function Flurstuecke({ q }: { q: number }) {
   const wahl = KLICK.map((t) => ein(q, t + 0.02, t + 0.1));
   const grenze = glatt(seg(q, 0.6, 0.82));
   const summe = ein(q, 0.8, 0.92);
+  const auswahl = ein(q, 0.02, 0.12);
   const ziele = GEWAEHLT.map((f) => aufBuehne(inProzent(schwer(f.p))));
   return (
     <>
       <Karte className="nh-kataster" style={{ left: `${KARTE_POS.l}%`, top: `${KARTE_POS.t}%`, width: `${KARTE_POS.b}%` }}>
-        <Lageplan q={1} wahl={wahl} grenze={grenze} />
+        <Lageplan wahl={wahl} grenze={grenze} />
         <span className="nh-kataster-quelle">Kataster · ALKIS Sachsen</span>
       </Karte>
-      <Karte className="nh-auswahl">
+      <Suchfeld text={ADRESSE} gewaehlt k={1} kursor={false} />
+      <Karte className="nh-auswahl" style={{ opacity: auswahl, transform: `translateX(${(1 - auswahl) * 10}px)` }}>
         <p className="nh-klein">Auswahl</p>
         <ul>
           {GEWAEHLT.map((f, i) => (
-            <li key={f.nr} style={{ opacity: wahl[i] > 0.05 ? 1 : 0.25 }}>
-              <i className={wahl[i] > 0.5 ? 'ist-an' : ''} />Flurstück {f.nr}<span>Neustadt</span>
+            <li key={f.nr} style={{ opacity: wahl[i], transform: `translateY(${(1 - wahl[i]) * 6}px)` }}>
+              <i className="ist-an" />Flurstück {f.nr}<span>Neustadt</span>
             </li>
           ))}
         </ul>
@@ -140,7 +142,7 @@ function Flurstuecke({ q }: { q: number }) {
         <span className={`nh-knopf ${q > 0.9 ? 'ist-an' : ''}`} style={{ opacity: 0.3 + 0.7 * summe }}>Projekt anlegen</span>
       </Karte>
       <Zeiger q={q} klicks={[...KLICK, 0.9]} sichtbar={[0, 0.98]}
-        wege={[{ t: 0, x: 60, y: 92 }, { t: KLICK[0] - 0.02, x: ziele[0][0], y: ziele[0][1] }, { t: KLICK[1] - 0.02, x: ziele[1][0], y: ziele[1][1] },
+        wege={[{ t: 0, x: 52, y: 62 }, { t: KLICK[0] - 0.02, x: ziele[0][0], y: ziele[0][1] }, { t: KLICK[1] - 0.02, x: ziele[1][0], y: ziele[1][1] },
           { t: KLICK[2] - 0.02, x: ziele[2][0], y: ziele[2][1] }, { t: 0.86, x: 84, y: 73 }]} />
     </>
   );
@@ -242,6 +244,9 @@ function Minikarte({ v, k, pruef }: { v: (typeof VARIANTEN_PRUEFUNG)[number]; k:
   );
 }
 
+const BEST = { we: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.we)), gfz: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.gfz)), grz: Math.min(...VARIANTEN_PRUEFUNG.map((v) => v.grz)) };
+const zwei = (x: number) => x.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+
 function Varianten({ q }: { q: number }) {
   const gewaehlt = q > 0.86;
   return (
@@ -257,7 +262,12 @@ function Varianten({ q }: { q: number }) {
             <Karte key={v.name} className={`nh-variante ${wahl ? 'ist-gewaehlt' : ''}`} style={{ opacity: sicht, transform: `translateY(${(1 - sicht) * 12}px) ${wahl ? 'scale(1.04)' : ''}` }}>
               <Minikarte v={v} k={k} pruef={pruef} />
               <p className="nh-v-name">{v.name}</p>
-              <p className="nh-v-werte"><span>{v.we} WE</span><span>GFZ {v.gfz.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></p>
+              <p className="nh-v-staerke" style={{ opacity: ein(q, t0 + 0.14, t0 + 0.22) }}><b>{v.staerke[0]}</b><span>{v.staerke[1]}</span></p>
+              <dl className="nh-v-werte">
+                <div className={v.we === BEST.we ? 'ist-best' : ''}><dt>WE</dt><dd>{v.we}</dd></div>
+                <div className={v.gfz === BEST.gfz ? 'ist-best' : ''}><dt>GFZ</dt><dd>{zwei(v.gfz)}</dd></div>
+                <div className={v.grz === BEST.grz ? 'ist-best' : ''}><dt>GRZ</dt><dd>{zwei(v.grz)}</dd></div>
+              </dl>
               <p className="nh-v-pruef" style={{ opacity: pruef }}><Haken />{v.flaechen - v.verstoesse} von {v.flaechen} Abstandsflächen</p>
             </Karte>
           );
@@ -273,6 +283,9 @@ function Varianten({ q }: { q: number }) {
 
 type SzenenProps = { q: number; still: boolean };
 const SZENEN: ((p: SzenenProps) => ReactNode)[] = [Adresse, Flurstuecke, Vorhaben, Rueckfragen, Varianten];
+
+/** Schritte, die auf derselben Bühne weiterlaufen (kein Überblenden): Adresse und Flurstücke teilen die Karte */
+export const ABLAUF_BUEHNE = (i: number) => (i <= 1 ? 'karte' : `s${i}`);
 
 export function AblaufSzene({ i, q, still }: { i: number; q: number; still: boolean }) {
   const S = SZENEN[i] ?? Adresse;
