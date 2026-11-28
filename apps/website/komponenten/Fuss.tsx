@@ -1,12 +1,14 @@
 import { sprachkarte, type Sprache } from '@/inhalt/blog';
 import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 import { ANMELDEN_URL, RECHT, type Eintrag } from '@/inhalt/seiten';
-import { Wortmarke } from './neu/Marke';
+import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { Mark } from './neu/Marke';
 import { Sprachwahl } from './Sprachwahl';
 
 /*
  * Fuß der Neugestaltung (25.11.2026, Lovable-Entwurf): dunkle Fläche mit feinem Raster, Linkspalten,
- * Ort der Beispielstudie, unten Rechtliches und die große Wortmarke über die volle Breite.
+ * Ort der Beispielstudie, unten Rechtliches. Seit Konzept 86 (27.11.2026) als Plankopf: Felder wie auf einem Planblatt,
+ * keine große Wortmarke mehr.
  */
 const EN_RECHT: Eintrag[] = [
   { name: 'Legal notice (Impressum)', href: '/impressum/' },
@@ -31,37 +33,40 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
   const en = lang === 'en';
   const karte = sprachkarte(lang);
   return (
-    <footer className="fuss-neu dusk pb-10 pt-16">
+    <footer className="fuss-plan" data-ton="dunkel">
       <div className="site-container">
-        <div className="flex flex-wrap items-start justify-between gap-10">
-          <nav className="grid grid-cols-2 gap-x-12 gap-y-8 sm:grid-cols-4" aria-label={en ? 'Site' : 'Seiten'}>
+        {/* Plankopf: Felder wie auf einem Planblatt, links Zeichen und Satz, rechts die Linkspalten */}
+        <div className="fp-kopf">
+          <div className="fp-marke">
+            <Mark className="size-6" />
+            <p>{en ? 'See what a site can hold.' : 'Sehen, was ein Grundstück kann.'}</p>
+          </div>
+          <nav className="fp-spalten" aria-label={en ? 'Site' : 'Seiten'}>
             {(en ? EN_SPALTEN : SPALTEN).map((s) => (
               <div key={s.titel}>
-                <p className="t-legend text-fog">{s.titel}</p>
-                <ul className="mt-4 space-y-2.5">
-                  {s.eintraege.map((e) => (
-                    <li key={e.href}><a href={e.href} className="text-[14px] text-white hover:text-frost-soft">{e.name}</a></li>
-                  ))}
+                <p className="fp-titel">{s.titel}</p>
+                <ul>
+                  {s.eintraege.map((e) => <li key={e.href}><a href={e.href}>{e.name}</a></li>)}
                 </ul>
               </div>
             ))}
           </nav>
-          <span className="t-legend text-fog">Leipziger Straße 1 · Dresden</span>
         </div>
-        <div className="mt-24 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 py-5">
-          <span className="t-legend text-fog">© PLOTRA</span>
-          <div className="flex flex-wrap items-center gap-6">
-            <ul className="flex gap-5">
-              {(en ? EN_RECHT : RECHT).map((e) => (
-                <li key={e.href}><a href={e.href} hrefLang={en ? 'de' : undefined} className="t-legend text-fog hover:text-white">{e.name}</a></li>
-              ))}
-            </ul>
-            <Sprachwahl lang={lang} karte={karte} label={en ? 'Language' : 'Sprache'} />
-          </div>
+        <dl className="fp-felder">
+          <div><dt>{en ? 'Project' : 'Projekt'}</dt><dd>PLOTRA</dd></div>
+          <div><dt>{en ? 'Example' : 'Beispiel'}</dt><dd>Leipziger Straße 1, Dresden</dd></div>
+          <div><dt>{en ? 'Position' : 'Lage'}</dt><dd>{KENNZAHLEN.lage}</dd></div>
+          <div><dt>{en ? 'Sheet' : 'Blatt'}</dt><dd>01 / 01</dd></div>
+        </dl>
+        <div className="fp-fuss">
+          <span>© 2026 PLOTRA</span>
+          <ul>
+            {(en ? EN_RECHT : RECHT).map((e) => (
+              <li key={e.href}><a href={e.href} hrefLang={en ? 'de' : undefined}>{e.name}</a></li>
+            ))}
+          </ul>
+          <Sprachwahl lang={lang} karte={karte} label={en ? 'Language' : 'Sprache'} />
         </div>
-      </div>
-      <div className="px-6 pt-4 lg:px-16">
-        <Wortmarke className="block w-full text-white" />
       </div>
     </footer>
   );

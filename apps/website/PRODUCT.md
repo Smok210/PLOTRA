@@ -22,23 +22,23 @@ Arbeitsweise im Büro: Grundstück wählen (Adresse/Flurstück, Kataster), Umgeb
 
 ## Capabilities and Constraints
 - Domains: plotra.ai (Website, statischer Next.js-Export, Webspace), app.plotra.ai, staging.plotra.ai (Basic Auth + eigene Anmeldung; Passwörter nur durch den Nutzer).
-- Tarife: Free 0 € (1 Projekt), Starter 49 €/Monat, Pro 99 €/Monat (Grundrisse ab Pro), Business auf Anfrage.
+- Tarife (wie /preise/, Nutzerentscheidung 18.11.2026): Free 0 € (1 Projekt, 50 Credits), Pro 79 €/Monat, Studio 249 €/Monat (Grundrisse bis zum Möbel), Enterprise auf Anfrage.
 - In der App kosten „Generieren“, „Grundrisse berechnen“ und Speichern Credits – für Website-Material nichts auslösen, was Credits kostet oder Projekte verändert.
 - Brandschutz- oder B-Plan-Abgleich bietet die App nicht an; nicht behaupten.
 - Der Name „Hektar“ darf nirgends erscheinen.
 
 ## Brand Commitments
-- Name PLOTRA (ohne .ai), Slogan „Sehen, was ein Grundstück kann.“
-- Logo D „Grenzpunkte“: P als Flurstück mit ringförmigen Grenzpunkten; Favicon = P als Fliederkante mit einem weißen Grenzpunkt.
-- Vier Farben: Weiß, Salbei #E4F0EC, Dunkelgrün #16332F, Violett #5B4BA3 (+ Fliedertöne); kein Orange/Gelb auf der Website, kein reines Schwarz, nicht bunt.
-- Schrift DM Sans, DM Mono nur für Daten/Kennungen.
-- Designsystem „Punkt, Kante, Fläche“ grob beibehalten und eigenständig erweitern (Nutzer 17.11.2026).
-- Echte App-Aufnahmen statt gezeichneter Ersatzgrafiken; Texte kompakt und konkret mit Zahlen aus dem Beispielprojekt, keine Platzhalter.
-- Die Website soll nicht nach KI aussehen: eigene, konsequente Sprache, funktionale Animation.
-- Richtung (17.11.2026, Nutzer): „nicht zu thematisch – klassisch SaaS, aber starkes UI mit charakteristischen Farben“. Messlatte für die Ausführung: rayon.design und linear.app. Keine Themenwelten (Bauantragsmappe, Lichtpause, Planwand usw.) – die echte App-Oberfläche ist der Hauptdarsteller.
+- Name PLOTRA (ohne .ai), Slogan „Sehen, was ein Grundstück kann.“ (gleich auf Website und Login).
+- Zeichen: das P aus zwei Flächen mit 45°-Kante, wie auf der Login-Seite der App konstruiert (Maße 0 / 18 / 28 / 40, 45°).
+- Farben wie die App (Nutzerentscheidung 27.11.2026, ersetzt Dunkelgrün/Violett vom 17.11.): Graphit #1A1E20, Tinte #22292B, Salbei #AABCB7, Nebel #D5DEDB, Frost #F3F6F5, Signal-Orange #FF7A45. Überwiegend farblos; Orange nur als wenige Akzente (Grundstücksgrenze, Maße, Hauptknopf, Licht), höchstens ~3 % der Fläche.
+- Dunkle und helle Flächen im Wechsel, körnige, dezente Lichtverläufe wie auf der Login-Seite.
+- Schrift Geist (wie die App), Geist Mono nur für Werte, Maße, Koordinaten.
+- Echte App-Aufnahmen und mit echten Werten nachgebaute App-Ansichten statt Ersatzgrafiken; Texte kompakt und konkret mit Zahlen aus dem Beispielprojekt, keine Platzhalter.
+- Die Website soll nicht nach KI aussehen: reduziert, architektonisch, technisch; hochwertige, funktionale Animation (Nutzer 27.11.2026). Messlatte: rayon.design, linear.app, synaps.app, snaptrude.com.
+- Zielgruppen auf der Startseite: Architekturbüros zuerst, dazu Projektentwicklung, Ämter und Kommunen, Studium und Lehre.
 
 ## Evidence on Hand
-- Beispielprojekt „Leipziger Straße 1, Dresden“ (Flurstück 848/a +2, 3.566 m²): Variante 1 Blockrand (5 Geschosse, GFZ 3,08, GRZ 0,62, BGF 10.965 m², NUF 8.471 m², 108 Wohnungen, Mix 24/44/36/4), Variante 2 Zeilen (6 Geschosse, GFZ 2,50, BGF 8.897 m², 90 Wohnungen); 24 Abstandsflächen ohne Konflikt. Werte in `inhalt/beispiel.ts`.
+- Beispielprojekt „Leipziger Straße 1, Dresden“ (Flurstück 848/a +2, 3.566 m²) bleibt das einzige Beispiel der Website (Nutzer 27.11.2026): Variante 1 Blockrand (5 Geschosse, GFZ 3,08, GRZ 0,62, BGF 10.965 m², NUF 8.471 m², 108 Wohnungen, Mix 24/44/36/4, bebaut 2.193 m², 30 Stellplätze bei Bedarf 33), Variante 2 Zeilen (6 Geschosse, GFZ 2,50, BGF 8.897 m², 90 Wohnungen); 24 Abstandsflächen ohne Konflikt. Werte in `inhalt/beispiel.ts`.
 - App-Aufnahmen `public/img/app`, Szenenbilder `public/img/start`, Rohaufnahmen und Filme in `plotra_website/redesign_2026-11-17/aufnahmen/`.
 - Keine Kundenstimmen, Kundenlogos, Fallstudien oder Zeitersparnis-Zahlen vorhanden – nicht erfinden.
 

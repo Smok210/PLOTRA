@@ -19,7 +19,7 @@ export default function Auswerten() {
                 <div><span>BGF</span><b>10.965 m²</b></div>
                 <div><span>NUF</span><b>8.471 m²</b><small>77 % der BGF</small></div>
                 <div><span>Wohnungen</span><b>108</b><small>Ø 62 m²</small></div>
-                <div><span>Stellplätze</span><b>30</b></div>
+                <div><span>Stellplätze</span><b>51</b><small>nach Satzung Dresden</small></div>
               </div>
               <Werte zeilen={[['GFZ', '3,08'], ['GRZ', '0,62']]} />
               <Pruef>Alle 24 Abstandsflächen in Ordnung</Pruef>

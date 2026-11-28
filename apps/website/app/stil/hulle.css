@@ -93,7 +93,7 @@ html { scrollbar-color: var(--g-600) transparent; }
 @media (max-width: 520px) { .hk-testen { padding: 0 11px; font-size: 13.5px; } }
 
 /* Die Leiste liegt über der Seite: der erste Abschnitt jeder Seite bekommt oben Luft in seiner eigenen Farbe */
-main > :first-child:not(.start), main > .start > :first-child { border-top: var(--hk-luft) solid transparent; }
+main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-child { border-top: var(--hk-luft) solid transparent; }
 
 /* ---------- Einstieg ---------- */
 /* Das App-Fenster steht ganz auf der dunklen Bühne (Nutzerentscheidung 19.11.2026): kein weißer Sockel, die Kante zur Lesefläche liegt darunter. */

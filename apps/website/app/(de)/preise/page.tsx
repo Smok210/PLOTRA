@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Ic } from '@/komponenten/Ic';
 import { Kopfband } from '@/komponenten/Produkt';
-import { APP_URL, KONTAKT_URL } from '@/inhalt/seiten';
+import { TARIFE } from '@/inhalt/tarife';
 
 export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt, Pro für 79 € im Monat mit allen Exporten, Studio für 249 € im Monat mit Grundrissen, Enterprise auf Anfrage.' };
 
@@ -13,15 +13,6 @@ export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PL
  * Die App (plotra, catalog.ts) führt seit 18.11.2026 dieselben Tarife; Grundrisse nur in Studio/Enterprise (FLOORPLAN_PLANS),
  * Umweltdaten ab Pro (ENVIRONMENT_PLANS), Studio 7 Tage testbar nur mit Jahresabo (Studio-Karte in Plans.svelte).
  */
-type Tarif = { name: string; satz: string; preis?: string; knopf: string; href: string; pro?: boolean; eckdaten: [string, string][] };
-
-const TARIFE: Tarif[] = [
-  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL, eckdaten: [['Projekte', '1'], ['Credits', '50 im Monat'], ['Grundrisse', '–'], ['Export', '–']] },
-  { name: 'Pro', satz: 'Baukörper, Varianten, Umweltdaten und Blätter für jedes Projekt.', preis: '79 €', knopf: 'Pro wählen', href: APP_URL, eckdaten: [['Projekte', 'ohne Grenze'], ['Credits', '1.000 im Monat'], ['Grundrisse', '–'], ['Export', 'alle Formate']] },
-  { name: 'Studio', satz: 'Dazu Grundrisse bis zum Möbel, geprüft nach Landesrecht. 7 Tage testen mit Jahresabo.', preis: '249 €', knopf: 'Studio wählen', href: APP_URL, pro: true, eckdaten: [['Projekte', 'ohne Grenze'], ['Credits', '2.500 im Monat'], ['Grundrisse', 'ja'], ['Export', 'alle Formate']] },
-  { name: 'Enterprise', satz: 'Für Büros mit eigenen Anforderungen.', preis: 'Auf Anfrage', knopf: 'Anfrage schreiben', href: KONTAKT_URL, eckdaten: [['Credits', 'individuell'], ['Anmeldung', 'SSO'], ['Support', 'persönlich'], ['Daten', 'eigene Anbindungen']] },
-];
-
 type Zeile = [string, (boolean | string)[]];
 const VERGLEICH: [string, Zeile[]][] = [
   ['Umfang', [['Projekte', ['1', 'ohne Grenze', 'ohne Grenze', 'ohne Grenze']], ['Credits', ['50 im Monat', '1.000 im Monat', '2.500 im Monat', 'individuell']]]],

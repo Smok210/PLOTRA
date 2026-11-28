@@ -80,7 +80,7 @@ export const LOESUNGSSEITEN: Loesung[] = [
         text: 'Dichte, Wohnungsmix und Stellplätze in mehreren Varianten. Im Beispiel: 108 Wohnungen im Blockrand, 90 in Zeilen.',
         bild: { art: 'szene', name: '2' },
         alt: '3D-Szene aus PLOTRA: Blockrand auf dem Beispielgrundstück in Dresden',
-        werte: [['Blockrand', '108 Wohnungen'], ['Zeilen', '90 Wohnungen'], ['Stellplätze', '30 und 27']],
+        werte: [['Blockrand', '108 Wohnungen'], ['Zeilen', '90 Wohnungen'], ['Stellplätze', '51 und 41']],
       },
       {
         titel: 'Abstimmung',

@@ -18,7 +18,7 @@ const VERGLEICH: { name: string; v1: string; v2: string; d: string; hervor?: boo
   { name: '2 Zimmer', v1: '44 · 41 %', v2: '35 · 39 %', d: '−2 Pkt.' },
   { name: '3 Zimmer', v1: '36 · 33 %', v2: '35 · 39 %', d: '+6 Pkt.', hervor: true },
   { name: '4 Zimmer', v1: '4 · 4 %', v2: '5 · 6 %', d: '+2 Pkt.' },
-  { name: 'Stellplätze', v1: '30', v2: '27', d: '−3', hervor: true },
+  { name: 'Stellplätze', v1: '51', v2: '41', d: '−10', hervor: true },
 ];
 
 export function Variantenvergleich() {

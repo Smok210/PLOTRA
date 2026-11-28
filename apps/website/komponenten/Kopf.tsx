@@ -12,8 +12,9 @@ import { Mark, Menue, Schliessen } from './neu/Marke';
  */
 type Punkt = { name: string; href: string; hrefLang?: string };
 const DE: Punkt[] = [
-  { name: 'Produkt', href: '/#produkt' },
-  { name: 'Mappe', href: '/#mappe' },
+  { name: 'Ablauf', href: '/#ablauf' },
+  { name: 'Grundrisse', href: '/#grundrisse' },
+  { name: 'Baurecht', href: '/#baurecht' },
   { name: 'Preise', href: '/preise/' },
   { name: 'Blog', href: '/de/blog/' },
 ];
@@ -38,13 +39,22 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const pfad = usePathname() ?? '/';
   const start = pfad === '/';
   const [hinterlegt, setHinterlegt] = useState(!start);
+  // Liegt unter dem Kopf ein dunkler Abschnitt (data-ton="dunkel"), wird der Kopf dunkel.
+  const [ueberDunkel, setUeberDunkel] = useState(start);
   const [offen, setOffen] = useState(false);
   const [letzterPfad, setLetzterPfad] = useState(pfad);
   if (letzterPfad !== pfad) { setLetzterPfad(pfad); setOffen(false); }
 
   useEffect(() => {
     if (!start) return;
-    const pruefen = () => setHinterlegt(window.scrollY > window.innerHeight * 0.6);
+    const pruefen = () => {
+      const unter = [...document.querySelectorAll<HTMLElement>('[data-ton="dunkel"]')].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top <= 28 && r.bottom > 28;
+      });
+      setUeberDunkel(unter);
+      setHinterlegt(window.scrollY > 8);
+    };
     pruefen();
     window.addEventListener('scroll', pruefen, { passive: true });
     return () => window.removeEventListener('scroll', pruefen);
@@ -59,9 +69,10 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const punkte = en ? EN : DE;
   const aktiv = (href: string) => (href.startsWith('/#') ? undefined : pfad.startsWith(href) && href !== '/' ? ('page' as const) : undefined);
   const solid = (start ? hinterlegt : true) || offen;
+  const dunkel = start && ueberDunkel && !offen;
 
   return (
-    <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid ? 'bg-paper/95 backdrop-blur-sm' : ''} ${solid && !start ? 'border-b border-hairline' : ''}`}>
+    <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid && !dunkel ? 'bg-paper/95 backdrop-blur-sm' : ''} ${solid && dunkel ? 'border-b border-white/10 bg-graphit/90 backdrop-blur-sm' : ''} ${solid && !start ? 'border-b border-hairline' : ''} ${dunkel ? 'kopf-neu--dunkel' : ''}`}>
       <div className="site-container site-container-wide grid h-14 grid-cols-[1fr_auto] items-center md:grid-cols-[1fr_auto_1fr]">
         <a href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'} className="flex items-center gap-2.5 justify-self-start">
           <Mark className="size-6" />

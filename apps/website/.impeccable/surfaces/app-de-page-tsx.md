@@ -7,13 +7,13 @@ related_targets: ["komponenten/Kopf.tsx"]
 
 # Surface: plotra.ai Startseite und Seitenhülle
 
-Mode: Persuade. Audience: Architekturbüros (Akquise, Machbarkeitsstudie). Action: Adresse eingeben → „Grundstück laden“ (app.plotra.ai), zweitrangig Preise. Proof: echte App-Oberfläche und Werte des Beispiels Leipziger Straße 1, Dresden. Constraints: PRODUCT.md (vier Farben, DM Sans/Mono, keine erfundenen Belege). Nutzer: „klassisch SaaS, aber starkes UI mit charakteristischen Farben“; Messlatte rayon.design, linear.app.
+Mode: Persuade. Audience: Architekturbüros zuerst, dazu Projektentwicklung, Ämter und Kommunen, Studium und Lehre. Action: Adresse eingeben → „Studie erzeugen“ (app.plotra.ai), zweitrangig Preise. Proof: Beispielstudie Leipziger Straße 1, Dresden, Variante 1 Blockrand (inhalt/beispiel.ts), echter möblierter Grundriss, echte Lärmkarte, Nachbau von Blatt 02. Constraints: PRODUCT.md (App-Farben, Geist, keine erfundenen Belege). Stand 27.11.2026, Konzept 86.
 
 ## Direction contract
-THESIS: Die App ist der Hauptdarsteller. Statt Szenenbild, Zickzack und Kartenraster zeigt die Seite die echte PLOTRA-Oberfläche groß, in Zuständen, die man umschaltet. Verweigert: zentrierte Hero-Formel, Icon-Karten, Dropdown-Menüs mit Unterzeilen, Füll-Überschriften.
-OWN-WORLD: Dunkelgrüne Bühnen (#16332F) mit Salbei-Text und Flieder-Akzenten wechseln mit weißen Leseflächen; Violett #5B4BA3 nur für Aktion und Auswahl. Auswahlrahmen der App (violette Kante, Ringgriffe) ist das einzige Hervorhebungsmotiv. DM Sans eng und groß, DM Mono nur für Werte. App-Fenster mit 1px Kante, kein weicher Glow.
-STORY: Der Besucher sieht in Sekunden das Werkzeug, versteht die vier Schritte am echten Projekt, glaubt Grundriss und Baurecht anhand von Werten, gibt seine Adresse ein.
-FIRST VIEWPORT: Dunkelgrüne Bühne. Oben schmale Leiste: Logo, Schrittnamen als Links, Preise, Anmelden, „Kostenlos testen“. Links groß „Sehen, was ein Grundstück kann.“, ein konkreter Satz, Adressfeld mit „Grundstück laden“ als Hauptaktion. Darunter, über die volle Breite in die nächste Fläche ragend, das App-Fenster (1600×900-Aufnahme) mit seinen echten Reitern Grundstück/Baukörper/Grundrisse/Auswerten; die Reiter schalten den Zustand.
-FORM: Branchenstandard (vom Nutzer gewählt, Messlatte rayon.design und linear.app); seed:b3ebfedbd5d8e647
-SIGNATURE: Reiter im App-Fenster schalten echte Zustände; beim Scrollen legt sich das leicht geneigte Fenster flach. Bewegung erklärt Zustände: Auswahlrahmen zieht sich um das Gemeinte, Werte zählen nur bei Variantenwechsel.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+THESIS: Plan, Maß, Licht. Die Seite sieht aus wie die App und ihre Login-Seite: Graphit und Frost im Wechsel, ein Orange als Signal und Licht. Verweigert: Dachzeilen, Icon-Karten, Logowände ohne Beleg, Wortmarke im Fuß, Violett/Dunkelgrün.
+OWN-WORLD: Dunkle Bänder, wo PLOTRA rechnet; helle, wo man liest. Korn auf Dunkel, Lichtschein unten rechts wie Login. Haarlinien und Plankopf-Felder, Mono nur für Werte.
+STORY: Adresse tippt sich ein, die Studie rechnet sich vor (Einstieg) → ein Satz mit Plankopfzeile → fünf echte App-Schritte im gepinnten Fenster → Grundriss als Beweis 1 → Baurecht als Beweis 2 (Schnitt mit Regler) → Varianten → Mappe → Für wen → Preise → Abschluss.
+FIRST VIEWPORT: Graphit, links „Sehen, was ein Grundstück kann.“, ein Satz, Adressfeld mit Signal-Knopf, Rechenprotokoll; rechts die isometrische Modellszene mit Kennzahlen darunter.
+FORM: product-forward, split; seed:b3ebfedbd5d8e647
+SIGNATURE: Die Modellszene: Grenze zeichnet sich, Maßketten, Blockrand wächst Geschoss für Geschoss, Kamera fährt um das Grundstück, Schatten aus Westsüdwest; dieselbe Szene im App-Fenster.
+FINISH: Detector ohne echte Anti-Muster, Build grün, Desktop/Mobil/ohne JS/reduzierte Bewegung geprüft.

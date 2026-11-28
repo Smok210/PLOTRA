@@ -17,7 +17,11 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de" className={schriftKlassen}>
+    <html lang="de" className={schriftKlassen} suppressHydrationWarning>
+      <head>
+        {/* Klasse js vor dem ersten Bild: Startanimationen dürfen nur verbergen, wenn JavaScript läuft */}
+        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+      </head>
       <body>
         <Piktogramme />
         <Kopf lang="de" />

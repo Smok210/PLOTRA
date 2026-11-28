@@ -1,26 +1,41 @@
-/* Werte des Beispielprojekts „Leipziger Straße 1, Dresden“ (Variante 1, Blockrand), so wie die App und ihre Blätter sie zeigen. */
+/*
+ * Beispielstudie „Leipziger Straße 1, Dresden“ (Flurstücke 848/a, 849/a, 849), Variante 1, gerechnet am 27.11.2026
+ * in der App: U-Form mit Höhenstaffelung IV bis VIII, Gewerbe im Erdgeschoss, Tiefgarage. Werte nach den Blättern
+ * „Grundstückspotenzial“, „Flächen und Wohnungen“, „Abstandsflächen“ (public/img/app-neu/blatt-*.jpg). Stellplätze nach der
+ * Stellplatzsatzung Dresden mit ÖPNV-Minderung und zwei Carsharing-Plätzen (Generator mit parkingDemand, 28.11.2026).
+ * Einzige Quelle für Startseite und Exportseite; Geometrie der Zeichnung in komponenten/neu/studie-daten.ts.
+ */
 
-export type Zeile = [string, string];
-export type Szenenschritt = { name: string; href: string; zeilen: Zeile[]; bild?: boolean };
-
-/* Die vier Zustände der Szene: Reihenfolge wie die Bilder public/img/start/szene-1 bis szene-4. */
-export const SZENEN: Szenenschritt[] = [
-  { name: 'Grundstück', href: '/produkt/grundstueck/', zeilen: [['Fläche', '3.566 m²'], ['Flurstücke', '3'], ['Karten', 'Lärm, Hochwasser']] },
-  { name: 'Baukörper', href: '/produkt/baukoerper/', zeilen: [['Bauform', 'Blockrand'], ['Geschosse', '5'], ['BGF', '10.965 m²']] },
-  { name: 'Grundrisse', href: '/produkt/grundrisse/', bild: true, zeilen: [['Wohnungen', '1 bis 4 Zimmer'], ['SächsBO', 'geprüft']] },
-  { name: 'Auswerten', href: '/produkt/auswerten/', zeilen: [['GFZ', '3,08'], ['GRZ', '0,62'], ['Abstandsflächen', 'in Ordnung']] },
-];
-
-/* Wohnungsmix der Variante 1 nach Blatt 02: Zimmer, Anzahl, Anteil in Prozent, Farbe. */
+/* Wohnungsmix (Blatt „Flächen und Wohnungen“): Zimmer, Anzahl, Anteil in Prozent, Farbe. */
 export const WOHNUNGSMIX: [string, number, number, string][] = [
-  ['1 Zimmer', 24, 22, '#ececec'],
-  ['2 Zimmer', 44, 41, '#d9d9d9'],
-  ['3 Zimmer', 36, 33, '#bbbbbb'],
-  ['4 Zimmer', 4, 4, '#646464'],
+  ['1 Zimmer', 3, 3, '#ececec'],
+  ['2 Zimmer', 47, 47, '#d9d9d9'],
+  ['3 Zimmer', 39, 39, '#bbbbbb'],
+  ['4 Zimmer', 11, 11, '#646464'],
 ];
 
-/* Kennwert, Variante 1, Balkenlänge in Prozent, Variante 2, Balkenlänge. Die Längen stehen im Verhältnis der Werte. */
-export const VERGLEICH: [string, string, number, string, number][] = [
-  ['GFZ', '3,08', 100, '2,50', 81],
-  ['BGF', '10.965 m²', 100, '8.897 m²', 81],
-];
+export const KENNZAHLEN = {
+  adresse: 'Leipziger Straße 1, Dresden',
+  flurstueck: '848/a +2',
+  gemarkung: 'Neustadt',
+  grundstueck: '3.566 m²',
+  gfz: '2,97',
+  grz: '0,57',
+  bgf: '10.581 m²',
+  nuf: '8.329 m²',
+  nufAnteil: '79 %',
+  wohnungen: '100',
+  wohnungMittel: '67 m²',
+  geschosse: 'IV–VIII',
+  stellplaetze: '59',
+  stellplatzBedarf: '46',
+  abstandsflaechen: '18',
+  bebaut: '2.031 m²',
+  lage: '51,0638° N · 13,7358° O',
+} as const;
+
+/* Wohnungsmix mit mittlerer Größe: Typ, Anzahl, Anteil %, Ø m² */
+const MITTLERE_GROESSE = ['43,4', '54,7', '75,4', '94,5'];
+export const MIX_GROESSEN: [string, number, number, string][] = WOHNUNGSMIX.map(([typ, anzahl, anteil], i) => [typ.replace(' Zimmer', '-Zi.'), anzahl, anteil, MITTLERE_GROESSE[i]]);
+/** größter Anteil im Mix: Bezug für die Balkenlängen */
+export const MIX_MAX = Math.max(...WOHNUNGSMIX.map(([, , anteil]) => anteil));

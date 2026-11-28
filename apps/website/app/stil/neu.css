@@ -12,6 +12,7 @@
 @import "./hulle.css" layer(alt);
 @import "./start.css" layer(alt);
 @import "./seiten.css" layer(alt);
+@import "./startseite.css" layer(components);
 
 @theme inline {
   --radius-sm: 4px;
@@ -68,6 +69,11 @@
   --color-dwelling-three: var(--dwelling-three);
   --color-dwelling-four: var(--dwelling-four);
   --color-dwelling-five: var(--dwelling-five);
+  --color-graphit: var(--graphit);
+  --color-auf-dunkel: var(--auf-dunkel);
+  --color-auf-dunkel-2: var(--auf-dunkel-2);
+  --color-salbei: var(--salbei);
+  --color-signal: var(--signal);
 
   --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
   --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
@@ -146,6 +152,21 @@
   --glow-bg: var(--ink);
   --grid-dark-major: oklch(0.9 0 0 / 0.09);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Farben der App (Login, Arbeitsfläche) für die dunklen Bänder der Website, Konzept 86 (27.11.2026).
+     Signal höchstens ~3 % der Fläche: Grundstücksgrenze, Maße, Hauptknopf, Licht. */
+  --graphit: #1A1E20;
+  --graphit-2: #22292B;
+  --graphit-linie: rgba(230, 232, 232, 0.10);
+  --graphit-linie-stark: rgba(230, 232, 232, 0.22);
+  --auf-dunkel: #E6E8E8;
+  --auf-dunkel-2: #9AA6A3;
+  --salbei: #AABCB7;
+  --salbei-hell: #C8D4CE;
+  --signal: #FF7A45;
+  --signal-tief: #C4502A;
+  --signal-hell: #FF8F63;
+  --salbei-dunkel: #8FA6A0;
 }
 
 @layer base {
@@ -224,41 +245,6 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 @utility site-container-visual { max-width: 1480px; }
 @utility site-container-reading { max-width: 1040px; }
 
-.aerial-study { margin-top: 64px; }
-.aerial-study-scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--canvas); }
-.aerial-study-scene > img, .aerial-study-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.aerial-parcel-line { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.aerial-handle { fill: var(--white); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.aerial-study-zoom { position: absolute; inset: 0; will-change: transform; }
-.aerial-study-zoom > img, .aerial-study-zoom > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.aerial-track { height: 240vh; margin-top: 64px; }
-.aerial-sticky { position: sticky; top: 72px; }
-.aerial-track .aerial-study { margin-top: 0; }
-.aerial-app { position: absolute; inset: 0; pointer-events: none; }
-.aerial-app-rail { position: absolute; left: 20px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--white); border: 1px solid var(--hairline); border-radius: 10px; }
-.aerial-app-rail span { width: 28px; height: 28px; border-radius: 6px; background: var(--canvas); }
-.aerial-app-rail span.is-active { background: var(--frost); }
-.aerial-app-panel { position: absolute; right: 20px; top: 76px; width: 240px; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--white); border: 1px solid var(--hairline); border-radius: 10px; color: var(--ink); }
-.aerial-app-panel .t-legend { color: var(--ink-60); }
-.aerial-app-panel strong { font-weight: 500; font-size: 15px; }
-.aerial-app-panel dl { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 13px; }
-.aerial-app-panel dl div { display: flex; justify-content: space-between; }
-.aerial-app-panel dt { color: var(--ink-60); }
-.aerial-building { fill: var(--white); stroke: var(--ink); stroke-width: 1; }
-.aerial-building-line { fill: none; stroke: var(--ink); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
-.aerial-floor-lines { fill: none; stroke: var(--ink-60); stroke-width: 1; }
-.aerial-setbacks { fill: none; stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 7 6; }
-.aerial-study-caption { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding-block: 24px; border-bottom: 1px solid var(--hairline); }
-.aerial-study-caption > div { display: flex; flex-direction: column; gap: 8px; }
-.aerial-study-metrics { display: flex; gap: 48px; }
-.aerial-study-metrics dt { font-size: 11px; color: var(--ink-60); margin-bottom: 6px; }
-.aerial-study-metrics dd { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; min-width: 110px; }
-@media (max-width: 639px) {
-  .aerial-study { margin-top: 40px; }
-  .aerial-study-caption { align-items: flex-start; flex-direction: column; gap: 20px; }
-  .aerial-study-metrics { width: 100%; justify-content: space-between; gap: 12px; }
-  .aerial-study-metrics dd { font-size: 20px; min-width: 0; }
-}
 @utility t-hero { font-family: var(--font-display); font-weight: 500; font-size: 44px; line-height: 1.02; letter-spacing: 0; @media (min-width: 768px) { font-size: 64px; } @media (min-width: 1280px) { font-size: 80px; } }
 @utility t-say { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.12; letter-spacing: 0; @media (min-width: 1024px) { font-size: 40px; } }
 @utility t-chapter { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.15; }
@@ -389,10 +375,13 @@ body { background: var(--paper); color: var(--ink); }
   .knopf-neu--zweit:hover { background: var(--canvas); color: var(--ink); }
 }
 
-/* Die bisherigen Seiten (Produkt, Lösungen, Preise, Blog, Glossar, Recht) im neuen System */
-main { --tinte: var(--ink); }
-main img[src$=".jpg"], main img[src$=".png"], main picture img { filter: grayscale(1); }
-main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px); }
+/* Die bisherigen Seiten (Produkt, Lösungen, Preise, Blog, Glossar, Recht) im neuen System.
+   In Ebene „alt“, damit Bausteine der neuen Startseite sie ohne !important überschreiben können. */
+@layer alt {
+  main { --tinte: var(--ink); }
+  main:not(:has(.startseite)) img[src$=".jpg"], main:not(:has(.startseite)) img[src$=".png"], main:not(:has(.startseite)) picture img { filter: grayscale(1); }
+  main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px); }
+}
 .fuss-neu a { text-decoration: none; }
 .fuss-neu .sprache { background: none; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid rgba(255, 255, 255, .15); border-radius: 6px; }
 .fuss-neu .sprache a { padding: 2px 8px; border-radius: 4px; color: var(--fog); font: 10px/1.6 var(--font-mono); text-decoration: none; }
@@ -406,3 +395,101 @@ main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px
   --aktion: var(--ink); --aktion-hover: #000; --aktion-gedrueckt: #000; --auf-aktion: #fff;
   --v-700: var(--ink); --v-500: var(--ink); --v-400: var(--slate); --v-300: var(--frost-soft); --v-100: var(--frost);
 }
+
+/* ---------- Einstieg der Startseite, Konzept 86 (27.11.2026) ----------
+   Graphit mit Korn, warmes Licht unten rechts wie auf der Login-Seite, rechts die Live-Zeichnung. */
+@layer components {
+  .hero-neu { position: relative; overflow: hidden; isolation: isolate; background: var(--graphit); color: var(--auf-dunkel); padding-block: 112px 72px; }
+  @media (min-width: 1024px) { .hero-neu { padding-block: 128px 88px; } }
+  .hero-licht { position: absolute; z-index: 0; pointer-events: none; right: -28vw; bottom: -46vw; width: 96vw; height: 80vw; border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--signal) 62%, transparent), color-mix(in oklab, var(--signal-tief) 26%, transparent) 46%, transparent);
+    animation: hero-sonne 22s ease-in-out infinite alternate; } /* weicher Verlauf ohne Filter: billig zu bewegen */
+  @keyframes hero-sonne { from { transform: translate(0, 0) scale(1); } to { transform: translate(-6vw, -2vw) scale(1.06); } }
+
+  .hero-titel { margin-top: 20px; font-family: var(--font-display); font-weight: 500; font-size: 44px; line-height: 1; letter-spacing: -.035em; text-wrap: balance; color: var(--auf-dunkel); }
+  @media (min-width: 768px) { .hero-titel { font-size: 60px; } }
+  @media (min-width: 1280px) { .hero-titel { font-size: 66px; } }
+  .hero-text { margin-top: 20px; max-width: 30rem; font-size: 16px; line-height: 1.55; color: var(--auf-dunkel-2); }
+
+  .hero-eingabe { margin-top: 28px; max-width: 30rem; }
+  .hero-eingabe-label { display: block; margin-bottom: 10px; font: 500 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--auf-dunkel-2); }
+  .hero-eingabe-feld { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--graphit-linie-stark); border-radius: 8px; background: rgba(255, 255, 255, .035); transition: border-color .2s; }
+  .hero-eingabe-feld:focus-within { border-color: color-mix(in oklab, var(--signal) 70%, transparent); }
+  .hero-eingabe-feld input::placeholder { color: var(--auf-dunkel-2); }
+  .hero-eingabe-feld input { flex: 1 1 200px; min-width: 0; height: 42px; padding-inline: 12px; background: transparent; border: 0; outline: none; color: var(--auf-dunkel); font: 400 15px/1 var(--font-sans); }
+  .hero-eingabe-feld button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding-inline: 16px; border: 0; border-radius: 6px; cursor: pointer;
+    background: var(--signal); color: var(--graphit); font: 500 14px/1 var(--font-sans); transition: background-color .2s; }
+  .hero-eingabe-feld button:hover { background: var(--signal-hell); }
+  .hero-eingabe-feld button:focus-visible, .hero-eingabe-feld input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  @media (max-width: 480px) { .hero-eingabe-feld button { flex: 1 1 100%; } }
+
+  .hero-protokoll { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--graphit-linie); display: grid; gap: 6px; font: 400 12px/1.6 var(--font-mono); color: var(--auf-dunkel-2); }
+  .hero-protokoll li { transition: opacity .5s, transform .5s; }
+  .hero-protokoll li > span { color: var(--signal); }
+  .hero-protokoll em { font-style: normal; color: var(--auf-dunkel); }
+  .hero-neu.ist-bereit .hero-protokoll li:not([data-an]) { opacity: 0; transform: translateY(4px); }
+
+  .hero-zeichnung svg { width: 100%; height: auto; }
+  @media (min-width: 1024px) { .hero-zeichnung svg { width: calc(100% + 8vw); max-width: none; margin-left: -2vw; } }
+  .hz-grenze-verdeckt { fill: none; stroke: var(--signal); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; vector-effect: non-scaling-stroke; }
+  /* Erst wenn JavaScript läuft (Klasse js am html), bleibt die Szene bis zum Start leer; ohne JS steht sie fertig da */
+  .js .hero-neu:not(.ist-bereit) .hz-gate { opacity: 0; }
+  .hz-raster { fill: none; stroke: rgba(230, 232, 232, .09); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-schraffurlinie { stroke: color-mix(in oklab, var(--signal) 32%, transparent); stroke-width: .35; }
+  .hz-grenze { fill: none; stroke: var(--signal); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-punkt { fill: var(--graphit); stroke: var(--signal); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .hz-mass path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .85; }
+  .hz-masstext { fill: var(--signal); font: 500 3.6px var(--font-mono); letter-spacing: .02em; }
+  .hz-umgebung .hz-wand, .hz-umgebung .hz-dach { fill: rgba(230, 232, 232, .035); stroke: rgba(230, 232, 232, .2); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-dach { fill: rgba(230, 232, 232, .06); }
+  .hz-haus .hz-wand { fill: #8C9C98; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-haus .hz-wand--licht { fill: color-mix(in oklab, var(--salbei) 78%, var(--signal)); }
+  .hz-haus .hz-dach { fill: #DCE4E1; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-geschoss { fill: none; stroke: rgba(26, 30, 32, .28); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-dachtext { fill: var(--graphit); font: 500 3.4px var(--font-mono); }
+  .hz-dachtext--waechst { fill: var(--signal-tief); }
+  .hz-haus { cursor: default; }
+  .hz-haus .hz-wand, .hz-haus .hz-dach { transition: fill .25s, stroke .25s; }
+  .hz-haus.ist-aktiv .hz-dach { fill: #F1F4F3; stroke: var(--signal); }
+  .hz-haus.ist-aktiv .hz-wand { stroke: var(--signal); }
+  .hz-marke path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-marke circle { fill: var(--signal); }
+  .hz-marke text { fill: var(--auf-dunkel); font: 500 3.3px var(--font-mono); letter-spacing: .02em; }
+  .hz-marke .hz-marke-wert { fill: var(--auf-dunkel-2); font-weight: 400; }
+  .hz-zahl-leer { color: var(--auf-dunkel-2); opacity: .5; }
+  .hero-legende-ort { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .hero-neu-rechnen { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer;
+    font: 500 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--signal); transition: opacity .2s; }
+  .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
+  .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
+  .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
+  .hz-schatten path { stroke: none; }
+  .hz-schatten-umgebung { opacity: .45; } .hz-schatten-umgebung path { fill: #0B0D0E; }
+  .hz-schatten-haus { opacity: .8; } .hz-schatten-haus path { fill: #0B0D0E; }
+  .hz-fadenkreuz path { fill: none; stroke: color-mix(in oklab, var(--signal) 55%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-fadenkreuz circle { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-fadenkreuz text { fill: var(--signal); font: 500 3.2px var(--font-mono); }
+  @media (max-width: 640px) { .hz-masstext, .hz-dachtext { display: none; } }
+
+  .hero-legende { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--graphit-linie);
+    font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--auf-dunkel-2); }
+  .hero-legende dl { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+  .hero-legende dt { margin-bottom: 6px; }
+  .hero-legende dd { font: 400 20px/1.1 var(--font-mono); letter-spacing: -.02em; text-transform: none; color: var(--auf-dunkel); font-variant-numeric: tabular-nums; }
+
+  /* Kopf über dem dunklen Einstieg */
+  .kopf-neu--dunkel { color: var(--auf-dunkel); }
+  .kopf-neu--dunkel a:not(.knopf-neu), .kopf-neu--dunkel button { color: var(--auf-dunkel); }
+  .kopf-neu--dunkel .knopf-neu--haupt { background: var(--auf-dunkel); border-color: var(--auf-dunkel); color: var(--graphit); }
+  .kopf-neu--dunkel .knopf-neu--haupt:hover { background: #fff; border-color: #fff; color: var(--graphit); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-licht { animation: none; }
+  .hero-protokoll li { transition: none; }
+}
+
+/* Bäume der Modellszene (Baumkataster) */
+.hz-stamm { stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hz-krone { fill: color-mix(in oklab, var(--salbei) 55%, transparent); stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.szene-hell .hz-krone { fill: #8FA6A0; stroke: none; }
+.szene-hell .hz-stamm { stroke: #8FA6A0; }
