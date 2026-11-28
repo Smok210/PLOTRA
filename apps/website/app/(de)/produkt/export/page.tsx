@@ -2,18 +2,18 @@ import type { Metadata } from 'next';
 import { Abschnitt, Ausschnitt, Fenster, Kopfband, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { BLATT_GRUNDRISS } from '@/komponenten/seiten/bilder';
-import { WOHNUNGSMIX } from '@/inhalt/beispiel';
 
 export const metadata: Metadata = { title: 'Export', description: 'Export aus PLOTRA: vier Präsentationsblätter je Variante in A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV.' };
 
-const BLAETTER = ['Grundstückspotenzial', 'Flächen und Wohnungen', 'Visualisierung', 'Grundriss'];
+/* Blätter des Grundstücksexposés (Variante 1, 28.11.2026), Aufnahmen in public/img/app-neu/blatt-*.jpg */
+const BLAETTER = ['Potenzial', 'Visualisierung', 'Flächen', 'Abstände', 'Grundriss', 'Fassaden', 'Dichte'];
 
 /*
  * Exportformate wie im Export-Dialog der App (plotra/apps/web/src/workspace/dialogs/ExportDialog.svelte).
  * Alle Exporte sind ab Pro enthalten (Website-Tarife 18.11.2026: Pro 79 €, Studio 249 €); im Tarif Free sperrt EXPORT_GATE = 'plan' den Export (apps/web/src/lib/config.ts).
  */
 const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
-  { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Vier Blätter je Variante, A3 oder A4' },
+  { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Grundstücksexposé mit sieben Blättern je Variante, A3 oder A4' },
   { name: 'Kurzbericht', formate: ['PDF'], inhalt: 'Eine Seite mit 3D-Ansicht und Kennzahlen' },
   { name: 'Bild', formate: ['PNG'], inhalt: 'Die 3D-Ansicht wie am Bildschirm' },
   { name: 'Rhino und 3D', formate: ['3DM', 'OBJ'], inhalt: 'Gebäude auf Ebenen, georeferenziert' },
@@ -25,9 +25,9 @@ const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
 export default function Export() {
   return (
     <>
-      <Kopfband titel="Vom Modell aufs Blatt." satz="Vier Blätter je Variante als PDF in A3 oder A4. Dazu DXF, 3DM und XLSX für Ihre eigenen Programme.">
+      <Kopfband titel="Vom Modell aufs Blatt." satz="Ein Grundstücksexposé mit sieben Blättern je Variante, als PDF in A3 oder A4. Dazu DXF, 3DM und XLSX für Ihre eigenen Programme.">
         <Fenster
-          leiste={<div className="wb-reiter s-fw-reiter s-fw-reiter--blatt" role="img" aria-label="Blatt 04 Grundriss geöffnet">{BLAETTER.map((b, i) => <span key={b} data-an={i === 3 ? '' : undefined}>{b}</span>)}</div>}
+          leiste={<div className="wb-reiter s-fw-reiter s-fw-reiter--blatt" role="img" aria-label="Blatt 05 Grundriss geöffnet">{BLAETTER.map((b, i) => <span key={b} data-an={i === 4 ? '' : undefined}>{b}</span>)}</div>}
           panel={
             <>
               <Titel>Präsentationsblätter</Titel>
@@ -36,34 +36,34 @@ export default function Export() {
             </>
           }
         >
-          <Ausschnitt eager c={BLATT_GRUNDRISS} alt="PLOTRA, Präsentationsblatt 04 Grundriss: Geschossgrundriss des Blockrands mit Wohnungen nach Zimmerzahl, daneben die Tabelle der Wohnungen im 1. Obergeschoss" />
+          <Ausschnitt eager c={BLATT_GRUNDRISS} alt="PLOTRA, Blatt 05 Grundriss aus dem Grundstücksexposé: Geschoss der U-Form mit Wohnungen nach Zimmerzahl und Flächen" />
         </Fenster>
       </Kopfband>
 
       <section className="s-sr" aria-labelledby="s-sr-titel">
         <div className="s-sr-kopf">
           <h2 className="s-sr-titel" id="s-sr-titel">Blätter aus dem Modell.</h2>
-          <p className="s-ab-satz">Grundstückspotenzial, Flächen und Wohnungen, Visualisierung, Grundriss. Ändert sich der Baukörper, ändern sich die Blätter mit.</p>
+          <p className="s-ab-satz">Grundstückspotenzial, Visualisierung, Flächen und Wohnungen, Abstandsflächen, Grundriss, Fassaden, Dichte. Ändert sich der Baukörper, ändern sich die Blätter mit.</p>
         </div>
-        <ol className="s-bl" tabIndex={0} aria-label="Die vier Präsentationsblätter">
+        <ol className="s-bl" tabIndex={0} aria-label="Vier der sieben Blätter">
           <li className="s-bl-blatt">
             <p className="s-bl-kopf"><span>01</span>Grundstückspotenzial</p>
-            <img src="/img/start/szene-1-1600.jpg" width={1600} height={750} loading="lazy" alt="Das Beispielgrundstück in der 3D-Szene" />
-            <dl><div><dt>Grundstück</dt><dd>3.566 m²</dd></div><div><dt>GFZ</dt><dd>3,08</dd></div><div><dt>GRZ</dt><dd>0,62</dd></div></dl>
+            <img src="/img/app-neu/blatt-potenzial.jpg" width={1400} height={990} loading="lazy" alt="Blatt Grundstückspotenzial: Grundstück mit 3.566 m², GFZ 2,97 und GRZ 0,57" />
+            <dl><div><dt>Grundstück</dt><dd>3.566 m²</dd></div><div><dt>GFZ</dt><dd>2,97</dd></div><div><dt>GRZ</dt><dd>0,57</dd></div></dl>
           </li>
           <li className="s-bl-blatt">
-            <p className="s-bl-kopf"><span>02</span>Flächen und Wohnungen</p>
-            <div className="s-bl-mix" role="img" aria-label="Wohnungsmix 22, 41, 33 und 4 Prozent">{WOHNUNGSMIX.map(([n, , a, f]) => <span key={n} style={{ flexGrow: a, background: f }}></span>)}</div>
-            <dl><div><dt>BGF</dt><dd>10.965 m²</dd></div><div><dt>NUF</dt><dd>8.471 m²</dd></div><div><dt>Wohnungen</dt><dd>108</dd></div></dl>
+            <p className="s-bl-kopf"><span>02</span>Visualisierung</p>
+            <img src="/img/app-neu/blatt-visualisierung.jpg" width={1400} height={990} loading="lazy" alt="Blatt Visualisierung: die U-Form mit Hochpunkt im Stadtraum" />
+            <dl><div><dt>Bauform</dt><dd>U-Form</dd></div><div><dt>Geschosse</dt><dd>IV–VIII</dd></div></dl>
           </li>
           <li className="s-bl-blatt">
-            <p className="s-bl-kopf"><span>03</span>Visualisierung</p>
-            <img src="/img/start/szene-2-1600.jpg" width={1600} height={750} loading="lazy" alt="3D-Ansicht des Blockrands in der Umgebung" />
-            <dl><div><dt>Bauform</dt><dd>Blockrand</dd></div><div><dt>Geschosse</dt><dd>5</dd></div></dl>
+            <p className="s-bl-kopf"><span>03</span>Flächen und Wohnungen</p>
+            <img src="/img/app-neu/blatt-flaechen.jpg" width={1400} height={990} loading="lazy" alt="Blatt Flächen und Wohnungen: BGF bis NUF, Wohnungsmix 3, 47, 39 und 11 Prozent, Stellplätze" />
+            <dl><div><dt>BGF</dt><dd>10.581 m²</dd></div><div><dt>NUF</dt><dd>8.329 m²</dd></div><div><dt>Wohnungen</dt><dd>100</dd></div></dl>
           </li>
           <li className="s-bl-blatt">
-            <p className="s-bl-kopf"><span>04</span>Grundriss</p>
-            <img className="s-bl-plan" src="/img/start/grundriss.jpg" width={1040} height={790} loading="lazy" alt="Grundriss des 1. Obergeschosses" />
+            <p className="s-bl-kopf"><span>05</span>Grundriss</p>
+            <img src="/img/app-neu/blatt-grundriss.jpg" width={1400} height={990} loading="lazy" alt="Blatt Grundriss: Geschoss der U-Form mit Wohnungen nach Zimmerzahl" />
             <dl><div><dt>Geschoss</dt><dd>1. OG</dd></div><div><dt>Wohnungen</dt><dd>1 bis 4 Zimmer</dd></div></dl>
           </li>
         </ol>

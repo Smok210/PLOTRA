@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Abschnitt, Ausschnitt, Fenster, Kopfband, Pruef, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Ebenen } from '@/komponenten/seiten/Ebenen';
-import { flaeche } from '@/komponenten/seiten/bilder';
+import { flaecheAlt } from '@/komponenten/seiten/bilder';
 
 export const metadata: Metadata = { title: 'Grundstück', description: 'Grundstück in PLOTRA: Adresse oder Flurstück wählen, Nachbarbebauung und Bäume in 3D, 13 Karten wie Straßenlärm und Hochwasser am Ort.' };
 
@@ -27,7 +27,7 @@ export default function Grundstueck() {
             </>
           }
         >
-          <Ausschnitt eager c={flaeche('grundstueck')} alt="PLOTRA im Schritt Grundstück: die drei gewählten Flurstücke violett umrandet in der 3D-Szene, ringsum Nachbarbebauung und Bäume" />
+          <Ausschnitt eager c={flaecheAlt('grundstueck')} alt="PLOTRA im Schritt Grundstück: die drei gewählten Flurstücke violett umrandet in der 3D-Szene, ringsum Nachbarbebauung und Bäume" />
         </Fenster>
       </Kopfband>
 

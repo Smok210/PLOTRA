@@ -8,22 +8,22 @@ import { WOHNUNGSMIX } from '@/inhalt/beispiel';
 export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: Typengrundrisse je Hausabschnitt mit Wänden, Türen, Fenstern und Möbeln, Schlafräume zur ruhigen Seite, geprüft nach Landesbauordnung.' };
 
 const RAEUME = [
-  { c: RAUM_WOHNKUECHE, name: 'Wohnküche', wert: '35,2 m²', alt: 'Grundrissausschnitt: Wohnküche mit 35,2 m², Esstisch, Küchenzeile, Sofa und Balkon' },
-  { c: RAUM_BAD_SCHLAFEN, name: 'Bad und Schlafen', wert: '4,3 m² · 15,2 m²', alt: 'Grundrissausschnitt: Bad mit 4,3 m² und Schlafzimmer mit 15,2 m² und Doppelbett' },
+  { c: RAUM_WOHNKUECHE, name: 'Wohnküche', wert: '26,0 m²', alt: 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch' },
+  { c: RAUM_BAD_SCHLAFEN, name: 'Bad und Zimmer', wert: '5,4 m² · 10,4 m²', alt: 'Grundrissausschnitt: Bad mit 5,4 m² und Zimmer mit 10,4 m², daneben die Diele' },
   { c: RAUM_TREPPE, name: 'Treppenhaus', wert: 'mit Aufzug', alt: 'Grundrissausschnitt: Treppenhaus mit Treppe und Aufzug' },
-  { c: RAUM_ZIMMER, name: 'Zimmer und Schlafen', wert: '11,4 m² · 15,4 m²', alt: 'Grundrissausschnitt: Zimmer mit 11,4 m² und Schlafzimmer mit 15,4 m², Türen zur Diele' },
+  { c: RAUM_ZIMMER, name: 'Zwei Schlafzimmer', wert: '16,0 m² · 17,3 m²', alt: 'Grundrissausschnitt: zwei Schlafzimmer mit 16,0 m² und 17,3 m², Türen zum Flur' },
 ];
 
 export default function Grundrisse() {
   return (
     <>
-      <Kopfband titel="Wohnungen, Raum für Raum." satz="Je Hausabschnitt ein Typengrundriss mit Wänden, Türen, Fenstern und Möbeln, geprüft nach Sächsischer Bauordnung. Im Beispiel 108 Wohnungen, im Mittel 62 m²; Flächen und Mix rechnen bei jeder Änderung mit.">
+      <Kopfband titel="Wohnungen, Raum für Raum." satz="Je Hausabschnitt ein Typengrundriss mit Wänden, Türen, Fenstern und Möbeln, geprüft nach Sächsischer Bauordnung. Im Beispiel 100 Wohnungen, im Mittel 67 m²; Flächen und Mix rechnen bei jeder Änderung mit.">
         <Fenster
           aktiv="grundrisse"
           panel={
             <>
               <Titel>Grundrisse</Titel>
-              <Werte zeilen={[['Geschoss', '3. OG'], ['Landesrecht', 'SächsBO'], ['Straßenlärm', 'aus der Lärmkarte'], ['Wohnungen', '108'], ['Mittlere Größe', '62 m²']]} />
+              <Werte zeilen={[['Geschoss', '1. OG, 24 Wohnungen'], ['Landesrecht', 'SächsBO'], ['Straßenlärm', 'aus der Lärmkarte'], ['Wohnungen', '100'], ['Mittlere Größe', '67 m²']]} />
               <div className="wb-mix" role="img" aria-label="Wohnungsmix: 22 % 1 Zimmer, 41 % 2 Zimmer, 33 % 3 Zimmer, 4 % 4 Zimmer">
                 <div className="wb-mix__balken">{WOHNUNGSMIX.map(([n, , p], i) => <span key={n} style={{ flexGrow: p, ['--i' as string]: i }}></span>)}</div>
                 <div className="wb-mix__namen">{WOHNUNGSMIX.map(([n, , p]) => <span key={n}>{n.replace(' Zimmer', ' Zi')} <b>{p} %</b></span>)}</div>
@@ -32,7 +32,7 @@ export default function Grundrisse() {
             </>
           }
         >
-          <Ausschnitt eager k="s-as--plan" c={flaeche('grundrisse')} alt="PLOTRA im Schritt Grundrisse: Geschossgrundriss des Blockrands im 3. Obergeschoss mit Wohnungen, Treppenhäusern, Wänden, Türen und Möbeln" />
+          <Ausschnitt eager k="s-as--plan" c={flaeche('grundrisse')} alt="PLOTRA im Schritt Grundrisse: das 1. Obergeschoss der U-Form mit 24 Wohnungen, eingefärbt nach Zimmerzahl, links die Wohnungsteilung" />
         </Fenster>
       </Kopfband>
 
@@ -40,7 +40,7 @@ export default function Grundrisse() {
         <div className="s-rd-innen">
           <div className="s-rd-kopf">
             <h2 className="s-rd-titel" id="s-rd-titel">Jeder Raum mit Fläche.</h2>
-            <p className="s-ab-satz">Wohnküche 35,2 m², Bad 4,3 m², Schlafen 15,2 m², Treppenhaus mit Aufzug: Ausschnitte aus dem Regelgeschoss des Beispiels.</p>
+            <p className="s-ab-satz">Wohnküche 26,0 m², Bad 5,4 m², Schlafen 16,0 m², Treppenhaus mit Aufzug: Ausschnitte aus dem 1. Obergeschoss des Westflügels.</p>
           </div>
           <ul className="s-rd-reihe">
             {RAEUME.map((r) => (
@@ -57,9 +57,9 @@ export default function Grundrisse() {
         <Laermregel />
       </Abschnitt>
 
-      <Abschnitt titel="Typengrundrisse zur Wahl." satz="Vier Vorschläge für Abschnitt 1, je 5 Wohnungen auf 292 m², aus einer Bibliothek mit 61 Typen. Ein Klick tauscht den Grundriss aus.">
-        <Feld panel={<><Titel>Typengrundrisse</Titel><Ausschnitt c={TYPEN_KACHELN} alt="Panel aus PLOTRA: vier Typengrundrisse für Abschnitt 1 mit je 5 Wohnungen auf 292 m², der vierte ist gewählt" /></>}>
-          <Ausschnitt k="s-as--plan" c={TYPEN_PLAN} alt="Ausschnitt des Geschossgrundrisses in PLOTRA: die Wohnungen eines Blockrandflügels mit Räumen, Türen und Treppenhaus" />
+      <Abschnitt titel="Jedes Geschoss aufgeteilt." satz="Das 1. Obergeschoss trägt 24 Wohnungen: eine mit einem Zimmer, elf mit zwei, zehn mit drei, zwei mit vier. Neu aufteilen tauscht die Teilung, die Grundrisse folgen.">
+        <Feld panel={<><Titel>Wohnungsteilung</Titel><Ausschnitt c={TYPEN_KACHELN} alt="Panel aus PLOTRA: Wohnungsteilung im 1. Obergeschoss, 24 Wohnungen auf 1.588 m², nach Zimmerzahl" /></>}>
+          <Ausschnitt k="s-as--plan" c={TYPEN_PLAN} alt="Geschoss der U-Form in PLOTRA: Wohnungsumrisse nach Zimmerzahl eingefärbt, Treppenhäuser grau" />
         </Feld>
       </Abschnitt>
 

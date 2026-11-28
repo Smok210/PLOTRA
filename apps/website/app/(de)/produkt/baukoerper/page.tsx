@@ -3,23 +3,23 @@ import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Leiste, Pruef, Titel, W
 import { Weiter } from '@/komponenten/Schritte';
 import { BLOCK_GENERATOR, flaeche } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Baukörper', description: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, Blockrand, Zeilen oder Punkthaus generieren, Abstandsflächen gleich mitgerechnet, Varianten nebeneinander.' };
+export const metadata: Metadata = { title: 'Baukörper', description: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen gleich mitgerechnet, Varianten nebeneinander.' };
 
 export default function Baukoerper() {
   return (
     <>
-      <Kopfband titel="Baukörper aus dem Generator." satz="Ziel-GFZ 3,0 vorgegeben, 3,08 erreicht: Der Generator setzt Blockrand, Zeilen oder Punkthaus samt Abstandsflächen auf das Grundstück. Danach sind es normale Baukörper: verschieben, aufstocken, neu zeichnen.">
+      <Kopfband titel="Baukörper aus dem Generator." satz="Ziel-GFZ 3,0 vorgegeben, 2,97 erreicht: Der Generator setzt U-Form, Zeilen, Winkel oder Punkthaus samt Abstandsflächen und Tiefgarage auf das Grundstück. Danach sind es normale Baukörper: verschieben, aufstocken, neu zeichnen.">
         <Fenster
           aktiv="baukoerper"
           panel={
             <>
               <Titel>Generator</Titel>
-              <Werte zeilen={[['Bauform', 'Blockrand'], ['Ziel-GFZ', '3,0'], ['Erreicht', '3,08'], ['Geschosse', '5'], ['BGF', '10.965 m²'], ['Abstandsflächen', '0,4 H, mind. 3 m']]} />
-              <p className="s-fp-klein">Weitere Bauformen: Zeilen, Punkthaus</p>
+              <Werte zeilen={[['Bauform', 'U-Form mit Hochpunkt'], ['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['Geschosse', 'IV–VIII'], ['BGF', '10.581 m²'], ['Abstandsflächen', '0,4 H, mind. 3 m']]} />
+              <p className="s-fp-klein">Weitere Bauformen: Zeile, L-Form, O-Form, Punkt, Solitär</p>
             </>
           }
         >
-          <Ausschnitt eager c={flaeche('generator')} alt="PLOTRA im Schritt Baukörper: der generierte Blockrand mit fünf Geschossen auf dem Grundstück in Dresden, ringsum die Nachbarbebauung" />
+          <Ausschnitt eager c={flaeche('generator')} alt="PLOTRA im Schritt Baukörper: die generierte U-Form mit Hochpunkt im Holzmodell auf dem Grundstück in Dresden, oben 100 Wohnungen, 8.329 m² NUF, 67 m² im Mittel und 59 Stellplätze" />
         </Fenster>
       </Kopfband>
 
@@ -27,22 +27,22 @@ export default function Baukoerper() {
         <Feld
           panel={
             <>
-              <Titel>Variante 1, Blockrand</Titel>
-              <Werte zeilen={[['Geschosse', '5'], ['GRZ', '0,62'], ['Abstandsflächen', '24'], ['Konfliktfläche', '0 m²']]} />
+              <Titel>Variante 1, U-Form</Titel>
+              <Werte zeilen={[['Geschosse', 'IV–VIII'], ['GRZ', '0,57'], ['Abstandsflächen', '18'], ['Eingehalten', '18 von 18']]} />
               <Pruef>Abstände eingehalten</Pruef>
             </>
           }
         >
-          <Ausschnitt c={BLOCK_GENERATOR} alt="Ausschnitt aus PLOTRA: der generierte Blockrand mit Innenhof, violett umrandet die Abstandsfläche auf dem Grundstück" />
+          <Ausschnitt c={BLOCK_GENERATOR} alt="Ausschnitt aus PLOTRA: die generierte U-Form mit Hof und Hochpunkt auf dem Grundstück, ringsum Nachbarbebauung und Bäume" />
         </Feld>
       </Abschnitt>
 
       <Leiste
         titel="Zweite Bauform, gleiches Grundstück."
-        satz="Zeilen statt Block: ein Geschoss mehr, 2.068 m² BGF weniger. Jede Variante behält ihre Baukörper und Zahlen."
+        satz="Zeilen statt U-Form: höher, aber 953 m² BGF weniger. Jede Variante behält ihre Baukörper und Zahlen."
         zeilen={[
-          { name: <>Variante 1<span>Blockrand</span></>, an: true, werte: [['Geschosse', '5'], ['GFZ', '3,08'], ['BGF', '10.965 m²']] },
-          { name: <>Variante 2<span>Zeilen</span></>, werte: [['Geschosse', '6'], ['GFZ', '2,50'], ['BGF', '8.897 m²']] },
+          { name: <>Variante 1<span>U-Form</span></>, an: true, werte: [['Geschosse', 'IV–VIII'], ['GFZ', '2,97'], ['BGF', '10.581 m²']] },
+          { name: <>Variante 2<span>Zeilen</span></>, werte: [['Geschosse', 'VI–VIII'], ['GFZ', '2,70'], ['BGF', '9.628 m²']] },
         ]}
       />
 

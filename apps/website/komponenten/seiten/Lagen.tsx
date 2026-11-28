@@ -5,8 +5,8 @@ import type { Bildquelle, Lage } from '@/inhalt/loesungen';
 import { Ausschnitt, Werte } from '../Produkt';
 import { BLATT_GRUNDRISS, type Crop, flaeche, flaecheUi } from './bilder';
 
-/* Szenenbilder der Startseite (public/img/start/szene-n-1600.jpg, 1600 × 750), auf das Seitenverhältnis der Arbeitsfläche beschnitten */
-const szene = (n: string): Crop => ({ src: `/img/start/szene-${n}-1600.jpg`, w: 1600, h: 750, x: 240, y: 0, cw: 1122, ch: 750 });
+/* Darstellungen aus der App (public/img/app-neu/darstellung-*.jpg, 1600 × 824), auf das Seitenverhältnis der Arbeitsfläche beschnitten */
+const szene = (n: string): Crop => ({ src: `/img/app-neu/darstellung-${n}.jpg`, w: 1600, h: 824, x: 144, y: 0, cw: 1312, ch: 824 });
 
 function quelle(b: Bildquelle): Crop {
   if (b.art === 'flaeche') return flaeche(b.name);
