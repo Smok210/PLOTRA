@@ -253,6 +253,20 @@ CREATE TABLE IF NOT EXISTS agent_iterations (
 );
 CREATE INDEX IF NOT EXISTS agent_iterations_eval ON agent_iterations(project_id, evaluation_id, created_at);
 
+-- Lernendes API-Gedächtnis (Dok. 88 Stufe 5): gesammelte Fehler gescheiterter Agenten-Skripte, je API-Version und Fehlerart
+CREATE TABLE IF NOT EXISTS agent_script_errors (
+  fingerprint TEXT PRIMARY KEY,
+  api_version TEXT NOT NULL,
+  pattern TEXT NOT NULL,
+  message TEXT NOT NULL,
+  sample_title TEXT NOT NULL DEFAULT '',
+  sample_code TEXT NOT NULL DEFAULT '',
+  count INTEGER NOT NULL DEFAULT 1,
+  dry_runs INTEGER NOT NULL DEFAULT 0,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   level TEXT NOT NULL CHECK (level IN ('ERROR','WARNING','INFO')),
@@ -702,6 +716,11 @@ function migrate(db: DB) {
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   // Gratis-Schutz der KI-Renderings (Dok. 64, 20.11.2026)
   if (!cols('users').has('signup_net')) db.exec('ALTER TABLE users ADD COLUMN signup_net TEXT');
+  // Iterationen (Dok. 88): Wiederherstellen wird dem Modell in der nächsten Nachricht gemeldet
+  const ai = cols('agent_iterations');
+  if (!ai.has('restored')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restored TEXT');
+  if (!ai.has('restored_at')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restored_at TEXT');
+  if (!ai.has('restore_reported')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restore_reported INTEGER NOT NULL DEFAULT 1');
   // Mitteilungen: Zielgruppe nach Tarif (Verwaltung · Mitteilungen)
   const nc = cols('notifications');
   if (!nc.has('audience')) db.exec("ALTER TABLE notifications ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'");

@@ -11,6 +11,7 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { runInSandbox } from '../src/lib/agent/script/sandbox.js';
 import { schemaToTs } from '../src/lib/agent/script/apiTypes.js';
+import { normalizeScriptError } from '../src/lib/agent/script/scriptLog.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -448,5 +449,129 @@ describe('Rückfragen, Projektbrief und Varianten (Dok. 88)', () => {
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Lieber etwas anderes', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     expect(res.is_error).toBe(true);
     expect(String(res.content)).toMatch(/wrote a message instead/);
+  });
+});
+
+describe('Weiterentwicklung (Dok. 88 §13): Wiederherstellen melden, Straßen, Vorschläge, Fehlerprotokoll', () => {
+  const userText = (req: Recorded) => (req.messages.at(-1)!.content as Block[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('\n');
+
+  it('Wiederherstellen wird dem Modell in der nächsten Nachricht einmal gemeldet; Vorschläge als Knöpfe', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const code = `const z = scene.zones()[0];
+const r = build.custom({ zoneId: z.id, shape: { type: 'rectangle', length: 12, depth: 12 }, floors: 4, replaceExisting: true });
+return r.id;`;
+    const s = scriptedLLM([
+      () => tool('tu_s', 'run_script', { title: 'Ein Punkthaus', code }),
+      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
+      () => done('Gebaut.'),
+      () => done('Verstanden.'),
+      () => done('Ok.'),
+    ]);
+    ctx.llm = s.llm as never;
+    const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Ein Punkthaus', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    const sug = events.find((e) => e.type === 'tool' && e.tool.type === 'suggestions')?.tool as Block;
+    expect(sug.suggestions.map((x: Block) => x.label)).toEqual(['Höher', 'Wohnungen']);
+    const it = events.find((e) => e.type === 'tool' && e.tool.type === 'iteration')?.tool as Block;
+    // gespeicherter Verlauf enthält die Vorschläge (Anzeige nach dem Neuladen)
+    const hist = (await request(app).get(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200)).body;
+    expect(JSON.stringify(hist)).toContain('Mach das Punkthaus 2 Geschosse höher.');
+    await request(app).post(`/api/chat/project/${projectId}/iterations/${it.iterationId}/restore`).set(bearer(token)).send({ which: 'before' }).expect(200);
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Was hat sich geändert?', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    const note = userText(s.requests[3]);
+    expect(note).toMatch(/Restored by the user since your last reply/);
+    expect(note).toMatch(/BEFORE iteration \d+ "Script: Ein Punkthaus" – that change is undone/);
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Danke', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(userText(s.requests[4])).not.toMatch(/Restored by the user/);
+    await reset(token, evaluation);
+  });
+
+  it('Straßen mit Namen erscheinen in get_scenario und in scene.zones()', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const objs = JSON.parse(JSON.stringify(evaluation.plotraObjects)) as Block[];
+    const zone = objs.find((o) => o.type === 'zone' && (o.footprint?.polygon?.length ?? 0) >= 3)!;
+    const n = zone.footprint.polygon.length;
+    zone.properties.streetHalfWidths = Array.from({ length: n }, (_, k) => (k === 0 ? 6 : 0));
+    zone.properties.streetNames = Array.from({ length: n }, (_, k) => (k === 0 ? 'Teststraße' : k === 1 ? 'Kartenweg' : null));
+    const now = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body;
+    await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: objs, globalInputs: evaluation.config, expectedChecksum: now.checksum }).expect(200);
+    let scen = '';
+    let streets: Block[] = [];
+    const s = scriptedLLM([
+      () => tool('tu_g', 'get_scenario', {}),
+      (req) => {
+        scen = String(toolResults(req)[0].content);
+        return tool('tu_s', 'run_script', { title: 'Straßen lesen', code: `return scene.zones().find(z => z.id === ${JSON.stringify(zone.id)}).streets;`, dryRun: true });
+      },
+      (req) => {
+        streets = JSON.parse(String(toolResults(req)[0].content)).result;
+        return done();
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Wo sind die Straßen?', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(scen).toContain('Teststraße');
+    expect(scen).toMatch(/side \(edge 1, [\d.]+ m\): Kartenweg \(map only\)/);
+    expect(streets[0]).toMatchObject({ edge: 0, name: 'Teststraße', halfWidth: 6 });
+    expect(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']).toContain(streets[0]!.faces);
+    expect(s.requests[0].messages.length).toBeGreaterThan(0);
+    await reset(token, evaluation);
+  });
+
+  it('gescheiterte Skripte werden je Fehlerart gezählt; der API-Überblick zeigt die gepflegten Hinweise', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    ctx.db.prepare('DELETE FROM agent_script_errors').run();
+    let overview = '';
+    const bad = (k: number) => `const z = scene.zones()[0];\nbuild.custom({ zoneId: z.id, shape: { type: 'rectangle', length: ${900 + k}, depth: 10 }, floors: 3 });`;
+    const s = scriptedLLM([
+      () => tool('tu_o', 'read_api_types', { module: 'overview' }),
+      (req) => {
+        overview = String(toolResults(req)[0].content);
+        return tool('tu_1', 'run_script', { title: 'Zu lang A', code: bad(1) });
+      },
+      () => tool('tu_2', 'run_script', { title: 'Zu lang B', code: bad(2), dryRun: true }),
+      () => done(),
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(overview).toMatch(/Known pitfalls/);
+    expect(overview).toMatch(/geom\.inside/);
+    const rows = ctx.db.prepare('SELECT * FROM agent_script_errors').all() as Block[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ count: 2, dry_runs: 1, api_version: '1', sample_title: 'Zu lang B' });
+    expect(rows[0]!.pattern).not.toMatch(/\d/);
+  });
+
+  it('Fehlerart ohne Zahlen, ids und Namen', () => {
+    expect(normalizeScriptError('build.custom: The building overlaps the existing building 0294a581-03d5-49e3-9d3f-cf2de6fa8459 at 12.5 m')).toBe('build.custom: The building overlaps the existing building <id> at # m');
+    expect(normalizeScriptError("scene.building: no building 'abc' (line 4)")).toBe('scene.building: no building "…" (line #)');
+  });
+});
+
+describe('leere Antworten des Modells', () => {
+  it('werden nicht gespeichert; die nächste Anfrage enthält keine leere Assistenten-Nachricht', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
+      (req) => {
+        expect(String(toolResults(req)[0].content)).toMatch(/If you have not reported the result/);
+        return { content: [], stop_reason: 'end_turn' };
+      },
+      (req) => {
+        expect(req.messages.every((m) => !(m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0))).toBe(true);
+        return done();
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(3);
   });
 });

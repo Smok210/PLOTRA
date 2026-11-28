@@ -97,5 +97,27 @@ export async function restoreIteration(t: ToolCtx, iterationId: string, which: '
   if (!ev) throw new Error('scenario-gone');
   const objects = fromJson<unknown[]>(which === 'before' ? row.before_objects : row.after_objects, []);
   await saveObjects({ ...t, evaluationId: ev.id, draft: undefined }, ev, objects);
+  t.ctx.db.prepare('UPDATE agent_iterations SET restored = ?, restored_at = ?, restore_reported = 0 WHERE id = ?').run(which, nowIso(), row.id);
   return { evaluationId: ev.id };
+}
+
+/**
+ * Wiederherstellungen, die das Modell noch nicht kennt (seit seiner letzten Antwort), als Kontextzeilen – und als gemeldet
+ * markieren. Ohne diese Zeile sähe das Modell nur eine neue Szenario-Version und hielte seine letzte Änderung für gültig.
+ */
+export function takeRestoreNotes(ctx: Ctx, projectId: string): string[] {
+  const rows = ctx.db
+    .prepare(
+      `SELECT i.id, i.title, i.restored, i.evaluation_id, e.name AS ev_name,
+              (SELECT COUNT(*) FROM agent_iterations j WHERE j.project_id = i.project_id AND j.evaluation_id = i.evaluation_id AND (j.created_at < i.created_at OR (j.created_at = i.created_at AND j.rowid <= i.rowid))) AS idx
+         FROM agent_iterations i LEFT JOIN evaluations e ON e.id = i.evaluation_id
+        WHERE i.project_id = ? AND i.restore_reported = 0 ORDER BY i.restored_at`,
+    )
+    .all(projectId) as { id: string; title: string; restored: string; evaluation_id: string; ev_name: string | null; idx: number }[];
+  if (!rows.length) return [];
+  ctx.db.prepare('UPDATE agent_iterations SET restore_reported = 1 WHERE project_id = ? AND restore_reported = 0').run(projectId);
+  return rows.map(
+    (r) =>
+      `Restored by the user since your last reply: scenario "${r.ev_name ?? r.evaluation_id}" (id ${r.evaluation_id}) was set back to the state ${r.restored === 'before' ? 'BEFORE' : 'AFTER'} iteration ${r.idx} "${r.title}"${r.restored === 'before' ? ' – that change is undone' : ''}. Build on the restored state; read the scenario again before changing it.`,
+  );
 }

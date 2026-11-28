@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { fromJson } from '../../../db.js';
 import type { EvaluationRow } from '../../domain.js';
-import { contextSolidsOf, currentEvaluation, engineFn, objectCentre, objectsOf, saveObjects, siteCentre, summarize, ToolError, worldPolygon, type ToolCtx, type ToolSpec } from '../tools.js';
+import { contextSolidsOf, currentEvaluation, engineFn, objectCentre, objectsOf, saveObjects, siteCentre, streetsOf, summarize, ToolError, worldPolygon, type ToolCtx, type ToolSpec } from '../tools.js';
 import { runInSandbox, SandboxLimitError } from './sandbox.js';
 
 type Obj = Record<string, any>;
@@ -262,7 +262,7 @@ export async function runScript(i: RunScriptInput, t: ToolCtx, tools: (name: str
           .filter((o) => o.type === 'zone' && o.properties?.isVisible !== false && (o.footprint?.polygon?.length ?? 0) >= 3)
           .map((z) => {
             const poly = rel(worldPolygon(z), c);
-            return { id: z.id, kind: z.properties?.type ?? 'zone', name: z.properties?.name ?? null, area: r1(areaOf(poly)), centre: (() => { const m = vertexCentre(poly); return { x: r1(m.x), y: r1(m.y) }; })(), polygon: poly, streetEdges: ((z.properties?.streetHalfWidths ?? []) as number[]).map((h, k) => (h > 0 ? k : -1)).filter((k) => k >= 0) };
+            return { id: z.id, kind: z.properties?.type ?? 'zone', name: z.properties?.name ?? null, area: r1(areaOf(poly)), centre: (() => { const m = vertexCentre(poly); return { x: r1(m.x), y: r1(m.y) }; })(), polygon: poly, streetEdges: ((z.properties?.streetHalfWidths ?? []) as number[]).map((h, k) => (h > 0 ? k : -1)).filter((k) => k >= 0), streets: streetsOf(z) };
           });
       }
       case 'scene.site': {

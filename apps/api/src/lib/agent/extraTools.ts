@@ -4,8 +4,10 @@
  * - read_api_types: API-Doku je Modul bei Bedarf
  * - ask_user: Rückfragen als Auswahlkarten (die Schleife pausiert bis zur Antwort)
  * - set_brief: Projektbrief mit Entscheidungen und Herkunft (Nutzer / Grundstück / Vorschlag / Annahme)
+ * - suggest_next_steps: nächste Schritte als Knöpfe unter der Antwort
  * - create_variant: neue Variante (Szenario) anlegen und für den Rest der Antwort öffnen
  */
+import { recordScriptError } from './script/scriptLog.js';
 import { z } from 'zod';
 import { fromJson } from '../../db.js';
 import { insertEvaluation, projectReferencePoint, variantBaseObjects } from '../domain.js';
@@ -84,6 +86,7 @@ export const runScriptTool: ToolSpec<typeof scriptInput> = {
   describe: (i, t) => (de(t) ? `Skript: ${i.title}` : `Script: ${i.title}`) + (i.dryRun ? (de(t) ? ' (Probelauf)' : ' (dry run)') : ''),
   async preview(i, t) {
     const o = await runScript({ ...i, dryRun: true }, t, baseTool);
+    if (!o.ok) recordScriptError(t.ctx, { message: o.error ?? 'unknown', title: i.title, code: i.code, dryRun: true });
     return { ok: o.ok, summary: o.ok ? outcomeSummary(o, t) : (de(t) ? `Probelauf fehlgeschlagen: ${o.error}` : `Dry run failed: ${o.error}`), plan: o.plan, report: o.report };
   },
   async run(i, t) {
@@ -102,6 +105,7 @@ export const runScriptTool: ToolSpec<typeof scriptInput> = {
       expectations: r.expectations,
     };
     if (!o.ok) {
+      recordScriptError(t.ctx, { message: o.error ?? 'unknown', title: i.title, code: i.code, dryRun: i.dryRun === true });
       const done = r.operations.length ? ` Operations that ran before the error (all discarded): ${r.operations.slice(-8).join('; ')}.` : '';
       const logs = o.logs.length ? ` Log: ${o.logs.join(' | ').slice(0, 1500)}` : '';
       throw new ToolError(`Script failed: ${o.error}.${done} Nothing was saved.${logs}`);
@@ -244,6 +248,38 @@ export const setBriefTool: ToolSpec<typeof briefInput> = {
   schema: briefInput,
   async run(i) {
     return { ok: true, shown: true, decisions: i.decisions.length };
+  },
+};
+
+/* ---------------- suggest_next_steps ---------------- */
+
+const suggestInput = z
+  .object({
+    suggestions: z
+      .array(z.object({ label: z.string().trim().min(1).max(48), prompt: z.string().trim().min(1).max(400) }).strict())
+      .min(1)
+      .max(4),
+  })
+  .strict();
+export const suggestNextStepsTool: ToolSpec<typeof suggestInput> = {
+  name: 'suggest_next_steps',
+  kind: 'read',
+  description:
+    'Offer the user 2–4 concrete next steps as buttons under your answer (one click sends the prompt as the user\'s next message). label: a short button text (max. 48 characters, in the UI language, e.g. "Turm 2 Geschosse höher"); prompt: the full request as the user would write it (e.g. "Erhöhe den Turm an der Südostecke um 2 Geschosse und prüfe die Abstandsflächen."). Call it once, at the end of an answer in which you built or changed something or finished a report – not while you wait for answers to ask_user, not for questions back to the user.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      suggestions: {
+        type: 'array',
+        items: { type: 'object', properties: { label: { type: 'string' }, prompt: { type: 'string' } }, required: ['label', 'prompt'], additionalProperties: false },
+      },
+    },
+    required: ['suggestions'],
+    additionalProperties: false,
+  },
+  schema: suggestInput,
+  async run(i) {
+    return { ok: true, shown: i.suggestions.length, note: 'Buttons shown under your answer. If you have not reported the result to the user in this answer yet, do it now in two or three lines; otherwise end the answer.' };
   },
 };
 
@@ -394,5 +430,5 @@ export const planUnitsTool: ToolSpec<typeof planInput> = {
   },
 };
 
-export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, createVariantTool, planUnitsTool] as unknown as ToolSpec[];
+export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, suggestNextStepsTool, createVariantTool, planUnitsTool] as unknown as ToolSpec[];
 export type { Obj };

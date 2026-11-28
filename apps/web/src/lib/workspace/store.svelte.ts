@@ -6,7 +6,7 @@ import { detailedPlans } from './detailedPlans.svelte';
 import { highRiseLawOf } from './highRiseLaw';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
-import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
+import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads, streetNamesFromRoads } from './parcels.svelte';
 import { mergeStreetEdges } from './streetEdges';
 import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
@@ -1373,16 +1373,19 @@ export class WorkspaceStore {
     const pr = zone.properties;
     // automatisch: Kataster (ALKIS-Verkehrsflächen, Sachsen) und Straßenachsen (überall); ohne Daten die letzte Erkennung
     let auto: number[] | undefined = pr.streetHalfWidthsAuto?.length === n ? pr.streetHalfWidthsAuto : !pr.streetEdges?.some((v) => v !== null) && pr.streetHalfWidths?.length === n ? pr.streetHalfWidths : undefined;
+    let names: (string | null)[] | undefined = pr.streetNames?.length === n ? pr.streetNames : undefined;
     if (b && b.length === 4 && ref[0]) {
       const [, roads] = await Promise.all([this.parcels.load(b as [number, number, number, number], ref), fetchMapboxRoads(b as [number, number, number, number], ref)]);
       const parcels = this.parcels.status === 'ready' ? this.parcels.parcels : [];
       if (parcels.length || roads.length) auto = combineStreetHalves(ring, parcels.length ? streetHalfWidths(ring, parcels) : null, streetHalfWidthsFromRoads(ring, roads), parcels);
+      if (roads.length) names = streetNamesFromRoads(ring, roads);
     }
     // von Hand gesetzte Kanten gehen vor (Nutzer 26.11.2026)
     const halves = mergeStreetEdges(auto, pr.streetEdges, n);
     const same = (x: number[] | undefined, y: number[] | undefined) => (!x && !y) || (!!x && !!y && x.length === y.length && x.every((h, i) => Math.abs(h - y[i]) < 0.05));
-    if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto)) return zone;
-    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}) } }) as PlotraObject, { record: false });
+    const sameNames = JSON.stringify(pr.streetNames ?? null) === JSON.stringify(names ?? null);
+    if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto) && sameNames) return zone;
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false });
     return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
   }
 
@@ -1402,6 +1405,27 @@ export class WorkspaceStore {
     this.showSetbacks = v;
     storage.set('showSetbackAreas', v);
     // Das Ergebnis bleibt: die Prüfung läuft in Baukörper und Auswerten auch bei ausgeblendeten Flächen (Viewport)
+  }
+
+  /**
+   * Vor der ersten Nachricht an den Assistenten (Projektbeschreibung, Dok. 88): Straßenkanten und -namen der Grundstücke
+   * bestimmen und speichern, damit der Agent auf dem Server sie kennt („Ecke Wilsdruffer Straße“). Höchstens ~6 s.
+   */
+  async prepareForAgent(): Promise<void> {
+    if (this.readOnly) return;
+    const work = (async () => {
+      for (let k = 0; k < 40 && !this.evaluation; k++) await new Promise((r) => setTimeout(r, 100));
+      for (const z of this.objects) {
+        if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
+        try {
+          await this.ensureStreetEdges(z as ZoneObject);
+        } catch {
+          /* ohne Kartendaten */
+        }
+      }
+      if (this.saveState === 'dirty') await this.flush();
+    })();
+    await Promise.race([work, new Promise((r) => setTimeout(r, 6000))]);
   }
 
   private setbackCtrl: AbortController | null = null;

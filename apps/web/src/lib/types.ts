@@ -151,6 +151,8 @@ export interface ZoneObject {
     streetHalfWidths?: number[];
     /** Ergebnis der automatischen Erkennung je Kante (Kataster + Straßenachsen) */
     streetHalfWidthsAuto?: number[];
+    /** Straßenname vor jeder Kante (Kartendaten, null = keiner) – für den Assistenten (Dok. 88) */
+    streetNames?: (string | null)[];
     /** von Hand je Kante (Nutzer 26.11.2026): null = automatisch, 0 = Nachbargrundstück, > 0 = Straße mit dieser halben Breite */
     streetEdges?: (number | null)[];
     /** Grenzbebauung: walls on a neighbour edge need no setback area (closed development) */

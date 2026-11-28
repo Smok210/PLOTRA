@@ -142,7 +142,16 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
   }
   if (o.type === 'zone') {
     const halves = (o.properties?.streetHalfWidths ?? []) as number[];
-    return { ...base, zoneType: o.properties?.type, name: o.properties?.name, area: r1(area(o.footprint?.polygon)), streetEdges: halves.filter((h) => h > 0).length };
+    const runs = streetRuns(streetsOf(o), (o.footprint?.polygon ?? []).length).filter((r) => r.length >= 4 || r.name);
+    const edgesOf = (r: (typeof runs)[number]) => (r.edges.length === 1 ? `edge ${r.edges[0]!.edge}` : `edges ${r.edges[0]!.edge}–${r.edges.at(-1)!.edge}`);
+    return {
+      ...base,
+      zoneType: o.properties?.type,
+      name: o.properties?.name,
+      area: r1(area(o.footprint?.polygon)),
+      streetEdges: halves.filter((h) => h > 0).length,
+      ...(runs.length ? { streets: runs.map((r) => `${r.faces} side (${edgesOf(r)}, ${r.length} m): ${r.name ?? 'street'}${r.edges.some((e) => e.halfWidth > 0) ? '' : ' (map only)'}`) } : {}),
+    };
   }
   return { ...base, name: o.properties?.name, kind: o.properties?.type };
 }
@@ -887,6 +896,71 @@ function toWorld(o: Obj, p: { x: number; y: number }) {
   const q = rot(p, ((tr.rotation ?? 0) * Math.PI) / 180);
   return { x: q.x + (tr.position?.x ?? 0), y: q.y + (tr.position?.y ?? 0) };
 }
+/**
+ * Streets along a zone (Dok. 88): per edge with a street in front – edge index, outward compass side, length, half street
+ * width and the street name from the map data (stored by the web app; null when unknown).
+ */
+export function streetsOf(o: Obj): { edge: number; faces: string; length: number; halfWidth: number; name: string | null }[] {
+  const poly = worldPolygon(o);
+  const n = poly.length;
+  if (n < 3) return [];
+  const halves = (o.properties?.streetHalfWidths ?? []) as number[];
+  const names = (o.properties?.streetNames ?? []) as (string | null)[];
+  let sa = 0;
+  for (let i = 0; i < n; i++) sa += poly[i]!.x * poly[(i + 1) % n]!.y - poly[(i + 1) % n]!.x * poly[i]!.y;
+  const ccw = sa > 0;
+  const out: { edge: number; faces: string; length: number; halfWidth: number; name: string | null }[] = [];
+  for (let i = 0; i < n; i++) {
+    const h = halves[i] ?? 0;
+    const name = names[i] ?? null;
+    if (!(h > 0) && !name) continue;
+    const a = poly[i]!;
+    const b = poly[(i + 1) % n]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    // outward normal: right of the edge for a counter-clockwise ring
+    const nx = ccw ? dy : -dy;
+    const ny = ccw ? -dx : dx;
+    const faces = COMPASS[Math.round(((Math.atan2(ny, nx) * 180) / Math.PI + 360) / 45) % 8]!;
+    out.push({ edge: i, faces, length: r1(Math.hypot(dx, dy)), halfWidth: r1(h), name });
+  }
+  // kurze Kanten derselben Seite erben den Namen ihres Abschnitts (Kataster-Polygone haben viele kleine Kanten)
+  for (const run of streetRuns(out, n)) {
+    const name = run.name;
+    if (name) for (const e of run.edges) if (!e.name) e.name = name;
+  }
+  return out;
+}
+
+type StreetEdge = ReturnType<typeof streetsOf>[number];
+/**
+ * Consecutive street edges facing the same side, joined into sections (cyclic): name = the name with the most edge
+ * length in the section. For the model's overview – one line per section instead of one per polygon edge.
+ */
+export function streetRuns(edges: StreetEdge[], n: number): { edges: StreetEdge[]; faces: string; length: number; name: string | null }[] {
+  if (!edges.length) return [];
+  const runs: StreetEdge[][] = [];
+  for (const e of edges) {
+    const last = runs.at(-1);
+    const prev = last?.at(-1);
+    if (last && prev && prev.edge === e.edge - 1 && prev.faces === e.faces) last.push(e);
+    else runs.push([e]);
+  }
+  if (runs.length > 1) {
+    const first = runs[0]!;
+    const last = runs.at(-1)!;
+    if (first[0]!.edge === 0 && last.at(-1)!.edge === n - 1 && first[0]!.faces === last.at(-1)!.faces) runs[0] = [...runs.pop()!, ...first];
+  }
+  return runs.map((r) => {
+    const byName = new Map<string, number>();
+    for (const e of r) if (e.name) byName.set(e.name, (byName.get(e.name) ?? 0) + e.length);
+    let name: string | null = null;
+    let best = 0;
+    for (const [k, v] of byName) if (v > best) [name, best] = [k, v];
+    return { edges: r, faces: r[0]!.faces, length: r1(r.reduce((a, e) => a + e.length, 0)), name };
+  });
+}
+
 export function worldPolygon(o: Obj) {
   return ((o.footprint?.polygon ?? []) as { x: number; y: number }[]).map((p) => toWorld(o, p));
 }
