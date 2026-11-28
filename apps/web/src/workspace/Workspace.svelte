@@ -410,6 +410,36 @@
   const phone = $derived(width < 640);
   // Auf Telefonen ist das angedockte Panel ausgeblendet (nicht persistiert) – Öffnen erfolgt schwebend
   let phoneAgent = $state(false);
+  // Projektbeschreibung aus der Grundstücksauswahl (Dok. 88): Assistent öffnen und die Beschreibung als erste Nachricht senden
+  const intakeKey = `plotra.intake.${params.projectId}`;
+  let intakePrompt = $state<string | null>(null);
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(intakeKey) : null;
+    const v = raw ? (JSON.parse(raw) as { prompt?: string; at?: number }) : null;
+    if (v?.prompt && Date.now() - (v.at ?? 0) < 30 * 60_000) intakePrompt = v.prompt;
+    else if (raw) sessionStorage.removeItem(intakeKey);
+  } catch {
+    /* kein Speicher */
+  }
+  // mit Beschreibung: im Schritt „Baukörper“ starten, Panel zu – die Szene zeigt, was der Assistent baut
+  if (intakePrompt) ws.setStep('design', false);
+  $effect(() => {
+    if (!intakePrompt) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;
+    else chatLayout.update((c) => (c.open && !c.floating ? c : { ...c, open: true, floating: false, width: Math.max(c.width, 360) }));
+  });
+  function consumeIntake() {
+    intakePrompt = null;
+    try {
+      sessionStorage.removeItem(intakeKey);
+    } catch {
+      /* kein Speicher */
+    }
+  }
+  const openCompare = (ids: string[]) => {
+    compareIds = ids;
+    compareOpen = true;
+  };
   // Dok. 74 Stufe 2: am Desktop immer angedockt (kein Abdocken, kein Seitenwechsel mehr); schwebend nur auf dem Telefon
   const docked = $derived($chatLayout.open && !phone);
   const floatingOpen = $derived(phone && phoneAgent);
@@ -503,6 +533,9 @@
           onMinimize={() => chatLayout.update((c) => ({ ...c, open: false }))}
           onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
+          initialPrompt={intakePrompt}
+          onInitialConsumed={consumeIntake}
+          onCompare={openCompare}
         />
       {/if}
       <main class="viewport" class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
@@ -576,6 +609,9 @@
             onMinimize={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, open: false })))}
             onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
+            initialPrompt={intakePrompt}
+            onInitialConsumed={consumeIntake}
+            onCompare={openCompare}
           />
         {/if}
         <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion, soll sich abheben): eigener Akzent-Knopf unten mittig in der Szene, in allen

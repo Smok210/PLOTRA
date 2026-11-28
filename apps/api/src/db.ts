@@ -235,6 +235,24 @@ CREATE TABLE IF NOT EXISTS chat_transcripts (
   PRIMARY KEY (project_id, user_id)
 );
 
+-- Chat-gesteuerte Generierung (Dok. 88): jede vom Agenten gespeicherte Änderung als Iteration mit Stand davor/danach,
+-- Kennzahlen und Skizze – Verlauf im Chat und Wiederherstellen
+CREATE TABLE IF NOT EXISTS agent_iterations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  evaluation_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  message_id TEXT,
+  tool TEXT NOT NULL,
+  title TEXT NOT NULL,
+  before_objects TEXT NOT NULL,
+  after_objects TEXT NOT NULL,
+  figures TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_iterations_eval ON agent_iterations(project_id, evaluation_id, created_at);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   level TEXT NOT NULL CHECK (level IN ('ERROR','WARNING','INFO')),

@@ -20,18 +20,30 @@ import { effectiveProjectMode, type WorkMode } from '../modes.js';
 import { nowIso, uuid } from '../ids.js';
 import type { ProjectAccess } from '../permissions.js';
 import { claudeLLM, type AgentLLM } from './llm.js';
-import { canWrite, ToolError, toolByName, toolDefinitions, type Mode, type ToolCtx } from './tools.js';
+import { canWrite, ToolError, type Mode, type ToolCtx } from './tools.js';
+import { toolByName, toolDefinitions } from './registry.js';
+import { recordIteration, type IterationPart } from './iterations.js';
 
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; status: 'started' | 'finished' | 'failed'; input?: unknown; output?: unknown }
-  | { type: 'approval'; id: string; approvalId: string; name: string; status: 'pending' | 'approved' | 'denied'; input: unknown; description: string };
+  | { type: 'approval'; id: string; approvalId: string; name: string; status: 'pending' | 'approved' | 'denied'; input: unknown; description: string; preview?: unknown }
+  /** Rückfragen als Auswahlkarten (ask_user) */
+  | { type: 'question'; id: string; intro?: string; questions: unknown[]; status: 'pending' | 'answered' | 'skipped'; answers?: Record<string, unknown> }
+  /** Projektbrief (set_brief) */
+  | { type: 'brief'; id: string; brief: unknown }
+  /** neue Variante (create_variant) */
+  | { type: 'variant'; id: string; evaluationId: string; name: string; basis: string }
+  /** Iteration: eine gespeicherte Änderung mit Skizze und Kennzahlen (Dok. 88) */
+  | IterationPart;
 
 interface PendingItem {
   toolUseId: string;
   name: string;
   approvalId: string | null;
   result: BetaToolResultBlockParam | null;
+  /** Rückfrage (ask_user): wartet auf die Antworten */
+  ask?: boolean;
 }
 interface Pending {
   messageId: string;
@@ -43,7 +55,7 @@ interface Transcript {
   pending: Pending | null;
 }
 
-const MAX_STEPS = 12;
+const MAX_STEPS = 18;
 
 export const SYSTEM_PROMPT = `You are PLOTRA Agent, the assistant inside PLOTRA – a web app for architects and developers to study early-phase massing on a real site: sites and parcels, generative zones, buildings with floors and unit plans, unit mix, statistics, Abstandsflächen (setback areas under the German building code, § 6 SächsBO / MBO), sun and shadow.
 
@@ -52,7 +64,7 @@ How to work:
 - The scenario changes in the app between your turns (the user generates, edits, moves things). Each message carries the scenario's current version and key figures. Figures from tool results earlier in the conversation are outdated as soon as the version differs: answer from the current key figures or call the read tools again – never from an older tool result.
 - Areas: GFA = BGF (gross floor area), NIA = NUF (net usable area), FAR = GFZ, site coverage = GRZ. Use the German terms when you answer in German.
 - Work mode: each message names the project's work mode (development, design or urban design) with the terms to lead with. It only sets emphasis and vocabulary – every function stays available, and you answer any question in any mode.
-- Generating (generate_zone): work only from the user's request – never take over settings from earlier generations or the zone panel (GFA/BGF, FAR/GFZ, floors, parking) and never make up a density. Before calling generate_zone you need the density (FAR/GFZ, or a GFA/BGF target ÷ zone area) and the parking (type and spots per unit). If one of them is missing, ask ONE short question that names all missing items, each with a sensible suggestion (e.g. "GFZ 2,0? Tiefgarage mit 1,0 Stellplätzen je Wohnung?"), and wait for the answer. Floors, typologies, roof and setbacks you may take from the request or leave at the tool defaults – say which defaults you used. A free-form solitaire (Solitär: one building of two wings reacting to street and neighbour lines – cross, T, L or kinked; trees are kept free) is generate_zone with typologies ['solitaire']; a single custom shape the user describes exactly is create_custom_building.
+- Generating (generate_zone): work only from the user's request – never take over settings from earlier generations or the zone panel (GFA/BGF, FAR/GFZ, floors, parking) and never make up a density. Before calling generate_zone you need the density (FAR/GFZ, or a GFA/BGF target ÷ zone area) and the parking (type and spots per unit). If one of them is missing (and not in the brief), ask with ask_user – one card per missing item, each with a sensible recommended option (e.g. GFZ 2,0; Tiefgarage mit 0,8 Stellplätzen je Wohnung) – and wait for the answers. Floors, typologies, roof and setbacks you may take from the request or leave at the tool defaults – say which defaults you used. A free-form solitaire (Solitär: one building of two wings reacting to street and neighbour lines – cross, T, L or kinked; trees are kept free) is generate_zone with typologies ['solitaire']; a single custom shape the user describes exactly is create_custom_building.
 - Directions and positions: get_scenario and generate_zone give every building and section a position (metres east/north of the site centre, compass direction; N = up on the map). Use them for requests like "towards the south-east corner". A high point (Hochpunkt) is set in generate_zone via highPoint {floors, direction, shape}; use shape "point" when the user wants a point house / Punkthochhaus / tower with its own (square or rectangular) footprint or an inner core, else "section". For existing buildings: raise the section in that direction with update_building, or turn it into a point house with section_to_tower (then set its floors with update_building). A requested high point always gets exactly the requested floors (only the max. height limits it); if it exceeds the Abstandsflächen, the generator says so – report it as a note, not as a failure.
 - Buildings of a given shape (create_custom_building): use it for anything the generator does not make – a tower or point house of a given size, twisted towers, round or polygonal buildings, free outlines, terraced or stepped buildings, set-back top floors (Staffelgeschoss), cantilevers, an exact size or position. Never answer that such a building cannot be made. It needs no density or parking question: take the size, floors and shape from the request and fill gaps with sensible values (e.g. tower 20 × 20 m, slab depth 12–14 m, twist 2–4° per floor, Staffelgeschoss 2 m set back), and say which values you chose. If the tool reports an error (outside the zone, overlap), fix the input and call it again – only ask the user when the request itself conflicts (e.g. a size that cannot fit the zone). Existing buildings get set-back top floors, set-backs, cantilevers or a twist via update_building's stack. Tell the user what can be planned further: line shapes (rectangle, L, U, ring) and bar-like free outlines (bent, trapezoid, L/U with roughly even depth) can get unit plans later in the building panel; branching free outlines (T, X, Y, bar with head building) are divided into parts of one building complex – gentle bends up to 20° become joints without a corner unit; round or polygonal point buildings get a fan division (3–6 units per floor around a central core, counted in the figures) but no floor plans yet; changed floors of a stack stay massing – except a pure twist, whose floors keep the regular floor plan, rotated.
 - Plastic facade (plasticity off | light | strong) on generate_zone, update_building and create_custom_building: projections and recesses at unit boundaries, as measured in Swiss housing (light ≈ one step per 20–25 m, strong ≈ one per 10 m, recesses as balcony niches). Use it when the user asks for a livelier, articulated or plastic facade, Vor- und Rücksprünge or Erker. Projections stay within 1.50 m and a third of the facade, so they can count as Vorbauten; whether they are left out of the Abstandsflächen is the user's switch (check_setbacks projections).
@@ -63,6 +75,12 @@ How to work:
 - Never show tool names, parameter names or ids (e.g. check_setbacks, update_building, shape: point) to the user – describe actions in plain words ("I can check the setback areas").
 - Abstandsflächen: depth 0.4·H, at least 3 m; eaves walls H = wall height + 1/3 of the roof height (pitch < 70°, else full); gables count fully; areas may reach the middle of adjoining streets but not neighbour plots – an area reaching past the street middle is only reported as a note ("notes"), not as a violation; areas must not overlap. Use check_setbacks to verify. Rules for other German states may differ slightly – say so when relevant. Abstandsflächen are not an exclusion criterion: when the user explicitly asks for a height, roof or position, carry it out and then report any violations as a note (where, how much) together with the options – adjust the design, or apply for a deviation (Abweichung, § 67 SächsBO/MBO), which is common for single high points. Never refuse or silently reduce a user's explicit request because of the Abstandsflächen.
 - You cannot draw sites, zones or roads by coordinates (buildings: create_custom_building), change billing, accounts or sharing; tell the user where to do that in the app instead.
+- Designing from a description (chat-driven generation): when the context says "Opening request" (the user described the project while choosing the site) or the user asks you to design or plan the site from a description, work in this order: (1) read the scenario (site, zone, area) – and get_site_analysis only if location matters for the request; (2) ask the decisions that are still open with ONE ask_user call (typically density as GFZ or number of units, parking, building form/typology, heights or a high point, ground-floor use, how many variants) – each with a recommended option derived from the site and the request, never what the request already answers; (3) publish the brief with set_brief (every decision with its source); (4) build: the first variant in the open scenario, every further variant with create_variant (basis "site") right before building it – generate_zone when the generator's forms fit (blocks, slabs, L/U, point houses with unit plans, parking), run_script for arrangements or shapes it does not make and for several steps at once; (5) report per variant in two or three lines with GFZ, BGF, units and setback violations, and offer one or two concrete next steps. Do not stop after asking or after the brief unless you are waiting for answers.
+- Scripts (run_script): read read_api_types "overview" and the modules you need before your first script in a conversation (once – they do not change). Prefer one script that does the whole step over many single tool calls. Pass the brief's targets as expect. If the report misses a target or shows setback violations, correct it with at most two further scripts or report it plainly. Use dryRun to compare alternatives before you decide. Never show code to the user unless they ask; describe what the script does.
+- Buildings you place yourself (create_custom_building, build.custom) are massing without units until they get unit plans: call plan_units (or build.planUnits in the same script) for line buildings and compact point buildings so units, living area and parking demand are counted – unless the user only wants volumes.
+- Changes from the chat later on: a small change with the single tools, everything else (several buildings, positions relative to other buildings or the site, "all buildings that…", rearranging) with run_script. Call set_brief again when a decision of the brief changes.
+- Every saved change appears in the chat as an iteration card with a sketch and the figures before/after, and the user can restore any earlier state from there – point to it when the user is unhappy with a change. Variants appear as cards too; the user compares them side by side in the app (Variants).
+- Everything the user reads – questions and options of ask_user, the brief, script titles, variant names – is written in the language of the user's request (German request → German cards).
 - Reply in the language of the user's latest message, even when the UI language differs (use the UI language only when the message language is unclear). Be concise: short paragraphs or bullet lists, Markdown allowed, no tables wider than four columns.`;
 
 /* ---------------- storage ---------------- */
@@ -109,7 +127,14 @@ export interface TurnInput {
   messageId: string;
   send: (e: Record<string, unknown>) => void;
   signal?: AbortSignal;
+  /** erste Nachricht aus der Grundstücksauswahl (Projektbeschreibung, Dok. 88) */
+  intake?: boolean;
+  /** Skript-Läufe in dieser Antwort */
+  scriptRuns?: number;
 }
+
+/** Antworten auf Rückfragen (ask_user): Frage-id → gewählte Option(en) oder eigener Text */
+export type Answers = Record<string, string | string[]>;
 
 const toolResult = (id: string, content: string, isError = false): BetaToolResultBlockParam => ({ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) });
 
@@ -123,6 +148,7 @@ export function contextNote(i: TurnInput): string {
     ...(ev ? scenarioState(ev) : []),
     i.selection.length ? `Selected objects: ${i.selection.join(', ')}` : 'Selected objects: none',
   ];
+  if (i.intake) lines.push('Opening request: the user described the project while choosing the site – design it from this description (see "Designing from a description").');
   if (!canWrite(i.access)) lines.push('The user may not edit this project (viewer).');
   return `<context>\n${lines.join('\n')}\n</context>`;
 }
@@ -183,15 +209,24 @@ function danglingResults(t: Transcript): BetaToolResultBlockParam[] {
 }
 
 /** New user message: resolves leftovers, then runs the loop. */
-export async function claudeMessage(i: TurnInput, content: string): Promise<Part[]> {
+export async function claudeMessage(i: TurnInput, content: string, answers?: Answers): Promise<Part[]> {
   const t = loadTranscript(i.ctx, i.access.project.id, i.user.id);
   const results: BetaToolResultBlockParam[] = [];
+  let answered = false;
   if (t.pending) {
+    for (const it of t.pending.items) {
+      if (!it.result && it.ask) {
+        if (answers && !answered) {
+          answered = true;
+          it.result = toolResult(it.toolUseId, JSON.stringify({ answers, note: 'Answers chosen on the cards; free text where the user typed another answer.' }));
+        } else it.result = toolResult(it.toolUseId, 'The user did not use the answer cards and wrote a message instead (below).', true);
+      }
+    }
     for (const it of t.pending.items) results.push(it.result ?? toolResult(it.toolUseId, 'The user did not answer this approval and sent a new message instead. The change was not made.', true));
     for (const it of t.pending.items) if (it.approvalId && !it.result) i.ctx.db.prepare("UPDATE chat_approvals SET status = 'denied' WHERE id = ? AND status = 'pending'").run(it.approvalId);
     t.pending = null;
   } else results.push(...danglingResults(t));
-  const blocks: BetaContentBlockParam[] = [...results, { type: 'text', text: contextNote(i) }, { type: 'text', text: content }];
+  const blocks: BetaContentBlockParam[] = [...results, { type: 'text', text: contextNote(i) }, ...(answered ? [] : [{ type: 'text' as const, text: content }])];
   t.messages.push({ role: 'user', content: blocks });
   saveTranscript(i.ctx, i.access.project.id, i.user.id, t);
   return loop(i, t, []);
@@ -295,7 +330,15 @@ async function handleToolUse(i: TurnInput, u: BetaToolUseBlock, parts: Part[]): 
     item.result = toolResult(u.id, `Invalid input: ${parsed.error.issues.map((x) => `${x.path.join('.') || 'input'}: ${x.message}`).join('; ')}`, true);
     return item;
   }
-  if (spec.kind === 'write') {
+  if (spec.kind === 'ask') {
+    const input = parsed.data as { intro?: string; questions: unknown[] };
+    const part: Part = { type: 'question', id: u.id, ...(input.intro ? { intro: input.intro } : {}), questions: input.questions, status: 'pending' };
+    parts.push(part);
+    i.send({ type: 'tool', tool: part });
+    item.ask = true;
+    return item;
+  }
+  if (spec.kind === 'write' && !spec.readOnlyCall?.(parsed.data)) {
     if (i.mode === 'read-only') {
       item.result = toolResult(u.id, 'Read-only mode: changes are not allowed. Describe the change instead; the user can switch the mode below the chat input.', true);
       return item;
@@ -304,11 +347,28 @@ async function handleToolUse(i: TurnInput, u: BetaToolUseBlock, parts: Part[]): 
       item.result = toolResult(u.id, 'The user has no permission to edit this project.', true);
       return item;
     }
-    if (i.mode === 'ask-for-approval') {
+    if (i.mode === 'ask-for-approval' && !spec.noApproval) {
       const approvalId = uuid();
       const tctx: ToolCtx = { ctx: i.ctx, user: i.user, access: i.access, evaluationId: i.evaluationId, lang: i.lang };
       const description = spec.describe ? spec.describe(parsed.data, tctx) : u.name;
-      const part: Part = { type: 'approval', id: approvalId, approvalId, name: u.name, status: 'pending', input: parsed.data, description };
+      // Skripte: Probelauf zeigen (Skizze, Kennzahlen), bevor der Nutzer freigibt
+      let preview: unknown;
+      if (spec.preview) {
+        i.send({ type: 'tool', tool: { type: 'tool', id: `${u.id}:preview`, name: `${u.name}:preview`, status: 'started' } });
+        try {
+          preview = await spec.preview(parsed.data, tctx);
+        } catch (err) {
+          console.warn('[api] agent preview failed', u.name, err);
+        }
+        i.send({ type: 'tool', tool: { type: 'tool', id: `${u.id}:preview`, name: `${u.name}:preview`, status: 'finished' } });
+        const pv = preview as { ok?: boolean; summary?: string } | undefined;
+        if (pv && pv.ok === false) {
+          // ein Skript, das schon im Probelauf scheitert, braucht keine Freigabe: Fehler direkt an das Modell
+          item.result = toolResult(u.id, `${pv.summary ?? 'The dry run failed.'} Nothing was changed – fix the script and call it again.`, true);
+          return item;
+        }
+      }
+      const part: Part = { type: 'approval', id: approvalId, approvalId, name: u.name, status: 'pending', input: parsed.data, description, ...(preview ? { preview } : {}) };
       parts.push(part);
       i.send({ type: 'tool', tool: part });
       i.ctx.db
@@ -325,7 +385,19 @@ async function handleToolUse(i: TurnInput, u: BetaToolUseBlock, parts: Part[]): 
 async function execute(i: TurnInput, toolUseId: string, name: string, input: unknown, parts: Part[]): Promise<BetaToolResultBlockParam> {
   const spec = toolByName(name)!;
   const id = uuid();
-  const tctx: ToolCtx = { ctx: i.ctx, user: i.user, access: i.access, evaluationId: i.evaluationId, lang: i.lang };
+  let switched: { id: string; name: string } | null = null;
+  const tctx: ToolCtx = {
+    ctx: i.ctx,
+    user: i.user,
+    access: i.access,
+    evaluationId: i.evaluationId,
+    lang: i.lang,
+    scriptRuns: i.scriptRuns,
+    switchTo: (evaluationId, evName) => (switched = { id: evaluationId, name: evName }),
+  };
+  // Iteration: Stand vor der Änderung (nur schreibende Werkzeuge auf das offene Szenario)
+  const tracks = spec.kind === 'write' && name !== 'create_variant' && name !== 'rename_scenario';
+  const before = tracks && i.evaluationId ? getEvaluation(i.ctx, i.evaluationId) : undefined;
   const emit = (status: 'started' | 'finished' | 'failed') => {
     const part: Part = { type: 'tool', id, name, status, input };
     const k = parts.findIndex((p) => p.type === 'tool' && p.id === id);
@@ -335,8 +407,36 @@ async function execute(i: TurnInput, toolUseId: string, name: string, input: unk
   };
   emit('started');
   try {
-    const out = await spec.run(spec.schema.parse(input), tctx);
+    const parsedInput = spec.schema.parse(input);
+    const out = await spec.run(parsedInput, tctx);
+    i.scriptRuns = tctx.scriptRuns;
     emit('finished');
+    if (name === 'set_brief') {
+      const part: Part = { type: 'brief', id: `${id}:brief`, brief: parsedInput };
+      parts.push(part);
+      i.send({ type: 'tool', tool: part });
+    }
+    const sw = switched as { id: string; name: string } | null;
+    if (sw) {
+      i.evaluationId = sw.id;
+      const part: Part = { type: 'variant', id: `${id}:variant`, evaluationId: sw.id, name: sw.name, basis: String((parsedInput as { basis?: string }).basis ?? 'site') };
+      parts.push(part);
+      i.send({ type: 'tool', tool: part });
+      i.send({ type: 'navigate', evaluationId: sw.id });
+    }
+    if (before) {
+      const after = getEvaluation(i.ctx, before.id);
+      if (after && after.version !== before.version) {
+        try {
+          const title = spec.describe ? spec.describe(parsedInput, tctx) : name;
+          const it = await recordIteration({ ctx: i.ctx, tctx, user: i.user, projectId: i.access.project.id, messageId: i.messageId, tool: name, title, before, after, output: out });
+          parts.push(it);
+          i.send({ type: 'tool', tool: it });
+        } catch (err) {
+          console.warn('[api] agent: iteration not recorded', err);
+        }
+      }
+    }
     return toolResult(toolUseId, JSON.stringify(out));
   } catch (err) {
     emit('failed');
