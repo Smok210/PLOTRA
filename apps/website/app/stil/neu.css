@@ -443,6 +443,7 @@ body { background: var(--paper); color: var(--ink); }
   .hz-fenster { fill: #2E3A3D; stroke: none; }
   .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: #33474B; }
   .hz-fenster--eg { fill: #3B5054; }
+  .hz-fenster--tuer { fill: #35464A; }
   .hz-balkon { fill: #EEF2F0; stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
   .hz-gelaender { fill: rgba(225, 233, 230, .42); stroke: #EEF2F0; stroke-width: .6; vector-effect: non-scaling-stroke; }
   .hz-loggia { fill: #1E2527; }

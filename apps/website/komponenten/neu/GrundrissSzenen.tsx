@@ -2,7 +2,7 @@
 
 import { memo, type ReactNode } from 'react';
 import { BAUTEIL, GESCHOSS, KERNE, type Raum, type Strich } from './grundriss-daten';
-import { BLOCKRAND, glatt, linie, pfad, type P } from './geometrie';
+import { BLOCKRAND, bisZurWand, glatt, innenKante, linie, pfad, type P } from './geometrie';
 import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
 
 /*
@@ -40,8 +40,8 @@ function Geschoss({ q }: { q: number }) {
           {GESCHOSS.map((w, i) => (
             // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck auf den Gebäudeumriss beschnitten
             <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
-              {w.r.map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
-              {w.k.map((k, j) => <path key={j} d={linie(k)} className="nh-g-trenn" />)}
+              {w.r.map((r, j) => <path key={j} d={pfad(bisZurWand(r, BLOCKRAND[w.b].fp))} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
+              {w.k.filter((k) => innenKante(k, BLOCKRAND[w.b].fp)).map((k, j) => <path key={j} d={linie(k)} className="nh-g-trenn" />)}
             </g>
           ))}
           {KERNE.map((k, i) => <path key={i} d={pfad(k)} className="nh-g-kern" style={{ opacity: ein(q, 0.3, 0.4) }} />)}

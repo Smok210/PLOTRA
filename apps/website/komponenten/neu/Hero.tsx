@@ -40,7 +40,7 @@ function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {
 
 const TIPPEN = 300; // ms Ruhe, bevor gerechnet wird
 const DAUER = 5200; // Aufbau (Grundstück und Umgebung zügig, dann der Baukörper)
-const FASSADE = 2600; // Fenster und Balkone
+const FASSADE = 1300; // Fenster und Balkone
 const AUF = 1500, HALTEN = 2600, ZU = 1500; // Haus öffnet sich, Grundriss 1. OG, schließt sich
 const GESAMT = TIPPEN + DAUER + FASSADE + AUF + HALTEN + ZU;
 

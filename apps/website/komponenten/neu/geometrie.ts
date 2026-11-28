@@ -94,3 +94,43 @@ export function schattenTeile(k: Koerper, h: number, azimut: number, iso: Iso): 
 /** Licht aus Südwesten (warm): Wände, die zum Licht stehen, bekommen einen Hauch Signal. */
 export const licht = (nx: number, ny: number) => nx * -0.71 + ny * 0.71;
 export const ROEMISCH = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+
+/** Punkt im Vieleck (Strahlverfahren) */
+export function imVieleck([x, y]: P, poly: P[]): boolean {
+  let innen = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) innen = !innen;
+  }
+  return innen;
+}
+
+/**
+ * Wohnungsrechteck der Teilung bis an die Außenwand ziehen: Kanten, hinter denen innerhalb von 3 m der Umriss endet, rücken 2,5 m
+ * nach außen; danach schneidet der Aufrufer auf den Umriss zu. So füllt die Wohnung auch eine schiefe Ecke (die Teilung rechnet in
+ * Rechtecken), innen liegende Kanten bleiben, wo sie sind.
+ */
+export function bisZurWand(rect: P[], umriss: P[]): P[] {
+  const n = rect.length;
+  const c = rect.reduce<P>((s, [x, y]) => [s[0] + x / n, s[1] + y / n], [0, 0]);
+  const neu = rect.map((q) => [...q] as P);
+  for (let i = 0; i < n; i++) {
+    const a = rect[i], b = rect[(i + 1) % n];
+    const m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    if ((m[0] - c[0]) * nx + (m[1] - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    if (imVieleck([m[0] + nx * 3, m[1] + ny * 3], umriss)) continue;
+    for (const k of [i, (i + 1) % n]) { neu[k] = [neu[k][0] + nx * 2.5, neu[k][1] + ny * 2.5]; }
+  }
+  return neu;
+}
+
+/** Trennkante zwischen zwei Wohnungen (auf beiden Seiten 1 m innerhalb des Umrisses), keine Außenkante */
+export function innenKante(k: P[], umriss: P[]): boolean {
+  const [a, b] = k;
+  const m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l, ny = dx / l;
+  return imVieleck([m[0] + nx, m[1] + ny], umriss) && imVieleck([m[0] - nx, m[1] - ny], umriss);
+}
