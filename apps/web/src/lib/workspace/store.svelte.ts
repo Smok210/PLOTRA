@@ -1335,7 +1335,7 @@ export class WorkspaceStore {
       }
       // Suche zeigen: die geprüften Anordnungen nacheinander in 3D, zuletzt die gewählte (Nutzer 28.11.2026)
       const trace = res.trace?.find((x) => x.zoneId === zone.id) ?? res.trace?.[0];
-      if (trace?.entries.length) await this.playTrace(trace, zone, inputs.targetParkingRatio ?? 0);
+      if (trace?.entries.length) await this.playTrace(trace, zone, inputs.targetParkingRatio ?? 0, inputs.setbackRules?.enabled === true);
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
       this.genPlayback = null;
@@ -1364,7 +1364,7 @@ export class WorkspaceStore {
    * gerade gezeigte Anordnung der Suche: die Szene zeigt sie als Baukörper, die Kennzahlen oben rechnen mit (Wohnungen, NUF und
    * Stellplätze geschätzt), der Zähler läuft bis zur Zahl der geprüften Anordnungen. null = keine Suche zu sehen
    */
-  genPlayback = $state.raw<{ zoneId: string; siteArea: number; entry: GenTraceEntry; tested: number; total: number; spotsPerUnit: number; niaRatio: number; unitsPerGfa: number; done: boolean } | null>(null);
+  genPlayback = $state.raw<{ zoneId: string; siteArea: number; entry: GenTraceEntry; tested: number; total: number; spotsPerUnit: number; niaRatio: number; unitsPerGfa: number; done: boolean; setbacksChecked: boolean } | null>(null);
   /** engere Wahl der letzten Generierung je Bauform (Rangliste), übernehmbar als eigene Variante */
   genAlternatives = $state.raw<{ zoneId: string; siteArea: number; request: GenRequest; preset?: string; tested: number; entries: GenTraceEntry[]; niaRatio: number; unitsPerGfa: number } | null>(null);
   /** im Hintergrund durchgerechnete Alternativen (Form → Ergebnis der Engine), gehören zu `genAlternatives` */
@@ -1408,7 +1408,7 @@ export class WorkspaceStore {
    * Spur abspielen: die vorhandenen Gebäude der Zone sind solange ausgeblendet, jede Anordnung steht kurz in der Szene, die
    * gewählte zuletzt. Höchstens ~4,5 s; mit „Überspringen“ oder reduzierter Bewegung sofort zum Ergebnis.
    */
-  private async playTrace(trace: GenTrace, zone: ZoneObject, spotsPerUnit: number) {
+  private async playTrace(trace: GenTrace, zone: ZoneObject, spotsPerUnit: number, setbacksChecked: boolean) {
     const chosen = trace.entries.find((e) => e.chosen);
     const seq = [...trace.entries.filter((e) => !e.chosen), ...(chosen ? [chosen] : [])];
     if (!seq.length) return;
@@ -1422,7 +1422,7 @@ export class WorkspaceStore {
     this.objects = hidden;
     this.skipPlayback = false;
     const frame = (entry: GenTraceEntry, i: number, done = false) =>
-      (this.genPlayback = { zoneId: zone.id, siteArea: trace.zoneArea, entry, tested: Math.max(1, Math.round(((i + 1) / seq.length) * trace.tested)), total: trace.tested, spotsPerUnit, niaRatio, unitsPerGfa, done });
+      (this.genPlayback = { zoneId: zone.id, siteArea: trace.zoneArea, entry, tested: Math.max(1, Math.round(((i + 1) / seq.length) * trace.tested)), total: trace.tested, spotsPerUnit, niaRatio, unitsPerGfa, done, setbacksChecked });
     try {
       for (let i = 0; i < seq.length - 1 && dt > 0 && !this.skipPlayback; i++) {
         frame(seq[i], i);
@@ -1448,7 +1448,7 @@ export class WorkspaceStore {
       const zone = this.objects.find((o): o is ZoneObject => o.id === e.trace.zoneId && o.type === 'zone');
       if (!zone) return;
       this.peekAlternative(null);
-      await this.playTrace(e.trace, zone, e.inputs.targetParkingRatio ?? 0);
+      await this.playTrace(e.trace, zone, e.inputs.targetParkingRatio ?? 0, e.inputs.setbackRules?.enabled === true);
       this.genPlayback = null;
       // dieselben Eingaben wie auf dem Server (Nachbargebäude, Bäume, Variation): sonst gibt es die Alternativen im Browser nicht
       const request: GenRequest = { inputs: e.inputs, seed: e.seed, variation: e.variation ?? 0, contextBuildings: e.contextBuildings ?? this.contextSolids(), contextTrees: e.contextTrees ?? [] };
@@ -1552,6 +1552,12 @@ export class WorkspaceStore {
         mark(e.form, { pending: false, unavailable: true });
         continue;
       }
+      // Tiefgarage gleich mitplanen: Vorschau und Liste zeigen die Stellplätze, „Hier übernehmen“ setzt alles auf einmal ein
+      if (res.garageJobs?.length) {
+        const g = await previewCompute('planDeferredGarage', { garageJobs: res.garageJobs, plotraObjects: res.plotraObjects }).catch(() => null);
+        if (!live()) return;
+        if (g?.success && g.plotraObjects?.length) res = { ...res, plotraObjects: [...res.plotraObjects, ...g.plotraObjects], garageJobs: undefined, messages: [...(res.messages ?? []), ...(g.messages ?? [])] };
+      }
       this.altResults.set(e.form, { res, zone: this.zoneKey(zone) });
       const zs = computeScenarioStatistics(this.mergeGenerated(res, zone, this.objects), Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)).statisticsZones.find((z) => z.zoneId === zone.id);
       const gfa = zs?.areas.grossFloorArea;
@@ -1632,6 +1638,7 @@ export class WorkspaceStore {
       if (!res.success || !res.plotraObjects?.length) return false;
       this.commit(this.mergeGenerated(res, zone, this.objects));
       if (res.garageJobs?.length) void this.planGarageAfter(zone, pick.request.seed, res);
+      if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
       return true;
     } catch (e) {
       notify.error(tServer((e as Error).message));

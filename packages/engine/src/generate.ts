@@ -1197,7 +1197,32 @@ function generateZone(
   if (traceSink && traceOut) traceOut.push(traceOf(traceSink, chosenTwin ?? best, frame, inputs, zoneArea));
   // per-section storeys: the storeys found per section, staggered after the neighbouring buildings' heights
   let blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map((_, k) => best.blockFloors?.[i]?.[k] ?? best.floors[i]));
+  const preStagger = blockFloors.map((r) => [...r]);
   const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
+  // Staffel ohne Mehrfläche (Staging-Test 28.11.2026, Leipziger Str. 1: GFZ 3,08 verlangt, 3,56 erzeugt): die Staffel hebt Abschnitte neben
+  // hohen Nachbarn an, die neben niedrigen bleiben aber an der Mindestgeschosszahl hängen – netto kamen 13 % BGF dazu. Die angehobenen
+  // Abschnitte geben deshalb so viele Geschosse zurück, bis die BGF höchstens 3 % über dem Ziel (oder dem Stand vor der Staffel) liegt.
+  if (staggered) {
+    const fl = (f: number[][]) => f.reduce((s0, r, i) => s0 + r.reduce((t, x, k) => t + x * sectionAreaOf(best.buildings[i], k), 0), 0);
+    const cap = Math.max(1.03 * T, fl(preStagger));
+    for (let guard = 0; guard < 200 && fl(blockFloors) > cap + 1e-6; guard++) {
+      let pick: [number, number] | null = null;
+      let rise = 0;
+      blockFloors.forEach((r, i) =>
+        r.forEach((f, k) => {
+          const up = f - preStagger[i][k];
+          if (up > rise || (up === rise && up > 0 && pick && f > blockFloors[pick[0]][pick[1]])) {
+            rise = up;
+            pick = [i, k];
+          }
+        }),
+      );
+      if (!pick) break;
+      blockFloors[pick[0]][pick[1]]--;
+    }
+  }
+  // gemeldet wird die Staffel nur, wenn nach der Rücknahme noch Abschnitte anders hoch sind als gesucht
+  const staggerKept = staggered && blockFloors.some((r, i) => r.some((f, k) => f !== preStagger[i][k]));
   // Höhenverlauf (Dok. 66 P4): nach der Staffel zu den Nachbarn, vor dem Hochpunkt
   const gradient = resolveGradient(inputs, variation, gradRng);
   const gradFloors = gradient
@@ -1533,7 +1558,7 @@ function generateZone(
       }
     }
   }
-  if (staggered) messages.push({ message: 'Section heights were staggered after the neighbouring buildings.' });
+  if (staggerKept) messages.push({ message: 'Section heights were staggered after the neighbouring buildings.' });
   {
     // high-rise limit (SächsBO § 2 (4) Nr. 1): flag sections whose top floor level exceeds 22 m
     const maxN = Math.max(0, ...blockFloors.flat());
