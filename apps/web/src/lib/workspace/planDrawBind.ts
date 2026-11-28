@@ -23,8 +23,8 @@ export const DRAW_THICKNESSES = [0.1, 0.115, 0.175, 0.24] as const;
 export const DEFAULT_DRAW_THICKNESS = 0.1;
 /** Wandarten, die eine neue Wand nicht kreuzen darf (wie planGraph/ops.ts) */
 const NO_CROSS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'schacht', 'bruestung']);
-/** Knoten an diesen Wandarten bleiben fest (wie planGraphOps.ts) */
-const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung', 'kern', 'schacht']);
+/** Knoten an diesen Wandarten gleiten nur längs der Fassade (wie planGraphOps.ts nodeLock); Kern- und Schachtknoten sind frei */
+const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung']);
 const MIN_JOINT_DEG = 15;
 
 const r4 = (n: number): number => Math.round(n * 10000) / 10000;
@@ -181,7 +181,7 @@ export function drawOps(part: FpModel, segs: readonly Seg[], thickness: number, 
 // ---- Prüfung ----
 
 /** Grund, warum eine Wand-Operation nicht greift (Schlüssel; die Oberfläche übersetzt) */
-export type DrawReason = 'locked' | 'cross' | 'flat' | 'overlap' | 'short' | 'outside' | 'vanish' | 'sliver' | 'units' | 'fixed' | 'other';
+export type DrawReason = 'locked' | 'cross' | 'flat' | 'overlap' | 'short' | 'outside' | 'vanish' | 'sliver' | 'units' | 'fixed' | 'keepout' | 'opening' | 'split' | 'other';
 export const DRAW_REASON_TEXT: Record<DrawReason, string> = {
   locked: 'Not available on this plan yet: the wall graph cannot represent its oblique corners.',
   cross: 'Crosses an exterior, party or core wall.',
@@ -192,7 +192,10 @@ export const DRAW_REASON_TEXT: Record<DrawReason, string> = {
   vanish: 'A room would disappear.',
   sliver: 'Would leave a sliver of less than 0.3 m².',
   units: 'Would join rooms of different apartments.',
-  fixed: 'This end is fixed to an exterior, core or shaft wall.',
+  fixed: 'This end is fixed to a corner of the building or a fire wall.',
+  keepout: 'The wall would cut into the stair, landing, lift or a shaft.',
+  opening: 'A door or window is in the way.',
+  split: 'Too close to the end of the wall to split it.',
   other: 'Not possible here.'
 };
 
@@ -228,6 +231,11 @@ const reasonOfFailure = (why: string | null): DrawReason => {
   if (why.startsWith('vanish')) return 'vanish';
   if (why.startsWith('sliver') || why.startsWith('noclear') || why.startsWith('pinched')) return 'sliver';
   if (why.startsWith('units')) return 'units';
+  if (why === 'keepout') return 'keepout';
+  if (why === 'opening' || why.startsWith('access')) return 'opening';
+  if (why === 'split') return 'split';
+  if (why.startsWith('fixed-')) return 'fixed';
+  if (why === 'outside') return 'outside';
   return 'other';
 };
 
@@ -442,6 +450,6 @@ export function lastReason(op: PlanOp, part: FpModel | null, base?: FpVariant): 
   if (part && base && !graphCapable(part, base.units)) return 'locked';
   const why = lastGraphFailure;
   if (op.op === 'wall.draw' && part) return drawGeomReason(part, op.a, op.b, op.thickness) ?? reasonOfFailure(why);
-  if (op.op === 'node.move' && !why) return 'fixed';
+  if ((op.op === 'node.move' || op.op === 'nodes.move') && !why) return 'fixed';
   return reasonOfFailure(why);
 }

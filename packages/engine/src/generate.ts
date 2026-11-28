@@ -286,6 +286,8 @@ function accentHeights(
   streets: { a: V; b: V; half: number }[] | undefined,
   refs: { polygon: V[]; height: number }[],
   frameRot = 0,
+  /** Zielpunkt des Hochpunkts im Rahmen der Zone (accentPoint): der nächste Abschnitt gewinnt, vor allen übrigen Gründen */
+  aim?: V,
 ): { i: number; k: number; s: number; to: number }[] {
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
   const { hi } = floorBounds(inputs);
@@ -327,7 +329,10 @@ function accentHeights(
         if (dd < 40) tall = Math.max(tall, r.height / 20);
       }
       s += Math.min(1.5, tall);
-      if (dirDeg !== undefined) {
+      if (aim) {
+        // the requested point dominates everything: 100 for the section on it, falling with the distance (zone radius → 0)
+        s += 100 * (1 - Math.min(1, dist(c, aim) / zr));
+      } else if (dirDeg !== undefined) {
         // the requested direction dominates: projection of the section centre (world direction) onto it, 0 … ±10
         const w = rotate(sub(c, zc), frameRot);
         const u = { x: Math.cos((dirDeg * Math.PI) / 180), y: Math.sin((dirDeg * Math.PI) / 180) };
@@ -1282,7 +1287,10 @@ function generateZone(
   const ids = best.buildings.map(() => rng.uuid());
   // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
-  const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection);
+  const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection || inputs.accentPoint);
+  /** Lage des Hochpunkts vorgegeben (Richtung bzw. Zielpunkt): nur die bestplatzierten Abschnitte, ohne Zufall */
+  const aimed = !!(inputs.accentDirection || inputs.accentPoint);
+  const aimLocal = inputs.accentPoint ? rotate(sub(inputs.accentPoint, frame.position), -frame.rotation) : undefined;
   const wantAccent = explicitAccent || (strength > 0 && (variation > 0 ? rng.next() < strength : strength >= 0.5));
   const accents: { i: number; k: number }[] = [];
   const plotW = { polygon: zone.map(toWorld), streets: rules.streets?.map((s) => ({ a: toWorld(s.a), b: toWorld(s.b), half: s.half })) };
@@ -1328,9 +1336,9 @@ function generateZone(
   if (wantAccent) {
     // try the best-ranked places (in random order among the top ones per click); per place the highest storey count
     // whose Abstandsflächen still fit – the highest feasible high point wins
-    const cands = accentHeights(best, blockFloors, inputs, genZone, rules.streets, heightRefs, frame.rotation);
-    const top = inputs.accentDirection ? cands.slice(0, 3) : cands.filter((c) => c.s >= (cands[0]?.s ?? 0) - 1.5).slice(0, 5);
-    if (variation > 0 && !inputs.accentDirection) for (let a = top.length - 1; a > 0; a--) {
+    const cands = accentHeights(best, blockFloors, inputs, genZone, rules.streets, heightRefs, frame.rotation, aimLocal);
+    const top = aimed ? cands.slice(0, 3) : cands.filter((c) => c.s >= (cands[0]?.s ?? 0) - 1.5).slice(0, 5);
+    if (variation > 0 && !aimed) for (let a = top.length - 1; a > 0; a--) {
       const b = rng.int(a + 1);
       [top[a], top[b]] = [top[b], top[a]];
     }
@@ -1355,7 +1363,7 @@ function generateZone(
     // the best-placed sections first; with Abstandsflächen then the remaining ones in the order of their rank, until
     // one can take the high point (on narrow streets half the street width caps the wall height – the well-placed
     // corner often cannot rise, a section on the wider street can)
-    const order = rules.enabled && !inputs.accentDirection ? [...top, ...cands.filter((c) => !top.includes(c)).slice(0, 10)] : top;
+    const order = rules.enabled && !aimed ? [...top, ...cands.filter((c) => !top.includes(c)).slice(0, 10)] : top;
     for (const c of found ? [] : order) {
       const keep = blockFloors[c.i][c.k];
       let f = c.to;
@@ -1374,7 +1382,7 @@ function generateZone(
       }
       if (f > keep + 1 && (!found || f > found.f)) found = { i: c.i, k: c.k, f, floors };
       if (found && found.f >= c.to && variation > 0) break;
-      if (found && inputs.accentDirection) break; // the requested direction: the best-placed feasible section
+      if (found && aimed) break; // the requested direction: the best-placed feasible section
       if (found && !top.includes(c)) break; // beyond the best-placed ones: the first that works
     }
     if (found) {
@@ -1539,9 +1547,14 @@ function generateZone(
       const before = assembled;
       const v0 = violations();
       let done = false;
+      // Hochhaus (oberstes Geschoss über 22 m): der Turm wird bis 24 m tief – das Hochhaus-Punkthaus braucht um den Kern Bänder von
+      // 5,5 m und Wohnungsfelder von 4,9 m, 20 m tief findet der Grundrissgenerator keinen Hochhauskern (Nutzer 28.11.2026)
+      const blk = (before[a.i].building.detailing as { blocks?: { numberOfFloors?: number; firstFloorHeight?: number; floorHeight?: number }[] }).blocks?.[a.k];
+      const fl = blk?.numberOfFloors ?? 0;
+      const highRise = fl > 1 && (blk?.firstFloorHeight ?? 3) + (fl - 2) * (blk?.floorHeight ?? 3) > 22;
       for (const extend of [undefined, 4, 0] as (number | undefined)[]) {
         try {
-          const r = sectionToTower(before[a.i].building, a.k, { newId: () => rng.uuid(), extend });
+          const r = sectionToTower(before[a.i].building, a.k, { newId: () => rng.uuid(), extend, ...(highRise ? { maxDepth: 24 } : {}) });
           assembled = [...before.slice(0, a.i), ...r.buildings, ...before.slice(a.i + 1)];
           if (violations() <= v0) {
             messages.push({ message: `High point as a point house (${r.tower.building.detailing.type === 'detailed' ? (r.tower.building.footprint as { width: number }).width.toFixed(0) : '–'} m deep, inner core).` });
@@ -1944,13 +1957,14 @@ function solitaireHeights(c: {
   };
   const v0 = c.violations(parts);
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
-  const explicit = !!(inputs.accentFloors || inputs.accentDirection);
+  const explicit = !!(inputs.accentFloors || inputs.accentDirection || inputs.accentPoint);
   const wantAccent = explicit || (strength > 0 && (c.variation > 0 ? c.rng.next() < strength : strength >= 0.5));
   if (wantAccent) {
     const COMPASS: Record<string, number> = { E: 0, NE: 45, N: 90, NW: 135, W: 180, SW: 225, S: 270, SE: 315 };
     const deg = inputs.accentDirection ? COMPASS[inputs.accentDirection] : undefined;
     // Abschnitt in der gewünschten Richtung, sonst der am weitesten außen liegende (Kopf eines Flügels)
-    const score = (j: number) => (deg !== undefined ? dot(sub(items[j].c, mid), { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) }) : dist(items[j].c, mid));
+    const aimW = inputs.accentPoint;
+    const score = (j: number) => (aimW ? -dist(items[j].c, aimW) : deg !== undefined ? dot(sub(items[j].c, mid), { x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) }) : dist(items[j].c, mid));
     const k = items.map((_, j) => j).reduce((a2, b2) => (score(b2) > score(a2) ? b2 : a2), 0);
     let top = Math.min(c.maxF, inputs.accentFloors ? Math.round(inputs.accentFloors) : base + Math.max(2, Math.round(3 * Math.max(strength, 0.5))));
     for (; top > base; top--) {

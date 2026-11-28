@@ -11,7 +11,7 @@ export const LOCK_TEXT: Record<LockReason, string> = {
   aussen: 'Exterior walls belong to the building shell and are fixed.',
   /** nur noch Zeichenstücke ohne Bauteil (Aufzugsschacht); Kernwände des Treppenhauses sind verschiebbar */
   kern: 'Lift walls are fixed: the lift shaft runs through all floors.',
-  schacht: 'Shaft walls are fixed: the shafts are stacked across all floors.',
+  schacht: 'Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.',
   virtuell: 'Open room boundary without a wall – nothing to move here.',
   bruestung: 'Parapets belong to the facade and are fixed.',
   chain: 'Cannot be moved: the wall continues in a fixed wall.',

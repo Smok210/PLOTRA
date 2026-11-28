@@ -127,6 +127,7 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       const w = wall(op.id);
       return withPlace('Moved wall end', 'Moved wall end ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
+    case 'nodes.move': return { key: 'Moved {n} wall ends together', values: { n: String(op.pts.length) } };
     case 'window.move': return withPlace('Moved window', 'Moved window ({place})', windowRoom(op.id));
     case 'window.resize': return windowRoom(op.id) ? { key: 'Window width {w} m ({place})', values: { w: fmtM(op.width), place: windowRoom(op.id)! } } : { key: 'Window width {w} m', values: { w: fmtM(op.width) } };
     case 'window.remove': return withPlace('Removed window', 'Removed window ({place})', windowRoom(op.id));

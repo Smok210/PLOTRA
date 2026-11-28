@@ -51,6 +51,7 @@ function text(code: string, t: T, p: Record<string, string | number> = {}): stri
     // Prüfungen vor der Ableitung (planGraphOps.ts)
     case 'outside': return t('Outside the building.');
     case 'fixed-core': return t('Core and stair walls stay fixed.');
+    case 'keepout': return t('The wall would cut into the stair, landing, lift or a shaft.');
     case 'fixed-corner': return t('Corners of the building stay fixed.');
     case 'fixed-firewall': return t('Fire walls and building joints stay fixed.');
     case 'fixed-exterior': return t('Exterior walls only slide along the facade.');

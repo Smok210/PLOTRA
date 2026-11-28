@@ -4835,5 +4835,16 @@ const dict: Record<string, string> = {
   "Not available here (only in Germany).": "Non disponible ici (uniquement en Allemagne).",
   "Tested (setbacks off)": "Testé (prospects désactivés)",
   "Setbacks not checked": "Prospects non vérifiés",
+  "Bend point added – drag its handle to angle the wall.": "Point de pliure ajouté – faites glisser sa poignée pour plier le mur.",
+  "{n} walls selected": "{n} murs sélectionnés",
+  "Shaft wall": "Mur de gaine",
+  "Add bend point": "Ajouter un point de pliure",
+  "K or double-click on the wall": "K ou double-clic sur le mur",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Faites glisser l’un des murs pour déplacer ensemble tous les murs sélectionnés ; les jonctions restent liées. Une poignée déplace une jonction. Maj + clic ajoute ou retire des murs.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Faites glisser une poignée d’extrémité pour déformer le mur ; un double-clic sur le mur (ou K) ajoute un point de pliure. Maj + clic sélectionne plusieurs murs.",
+  "This end is fixed to a corner of the building or a fire wall.": "Cette extrémité est fixée à un angle du bâtiment ou à un mur coupe-feu.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "Le mur couperait l’escalier, le palier, l’ascenseur ou une gaine.",
+  "Moved {n} wall ends together": "{n} extrémités de mur déplacées ensemble",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Les murs de gaine ne se déplacent pas en bloc (les gaines traversent tous les niveaux) ; faites glisser leurs extrémités pour les déformer.",
 };
 export default dict;

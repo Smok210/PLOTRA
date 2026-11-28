@@ -62,6 +62,11 @@ export type PlanOpBody =
    */
   | { op: 'node.move'; id: string; p: [number, number]; to: [number, number] }
   /**
+   * Mehrere Knoten gemeinsam um `d` verschieben (Mehrfachauswahl von Wänden; `id` nur Kennung des Schritts): die Knoten nahe `pts` (Modellrahmen); die Wände zwischen
+   * ihnen wandern mit, angeschlossene Wände drehen bzw. strecken sich, die Verbindungen bleiben
+   */
+  | { op: 'nodes.move'; id: string; pts: [number, number][]; d: [number, number] }
+  /**
    * freie Wand von a nach b (Modellrahmen, beliebiger Winkel): Enden fangen an Knoten bzw. als T-Stoß an Wänden, sonst freies Ende.
    * Teilt sie einen Raum, entsteht `<id>.r` (Typ/Name optional, sonst Vorschlag), optional mit Tür `<id>.d`
    */

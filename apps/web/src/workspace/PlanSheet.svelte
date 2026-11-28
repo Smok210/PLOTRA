@@ -37,7 +37,7 @@
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
-  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
@@ -294,10 +294,10 @@
     planEditor.selection = null;
     void planEditor.flush();
   }
-  function pushOp(blockIndex: number, op: PlanOp) {
-    if (!building) return;
+  function pushOp(blockIndex: number, op: PlanOp): boolean {
+    if (!building) return false;
     editBlock = blockIndex;
-    planEditor.push(building.id, blockIndex, op);
+    return planEditor.push(building.id, blockIndex, op);
   }
   function rotateSel() {
     if (sel?.kind !== 'furniture') return;
@@ -469,13 +469,106 @@
   const nodeHandles = $derived.by(() => {
     if (!editing || sel?.kind !== 'wall' || rotMode.active || draw.active || tool || dragging) return null;
     if (!graphOk(sel.blockIndex, sel.part)) return null;
+    const B = (p: readonly [number, number]) => fpModelToBuilding(sel.part.frame, [p[0], p[1]]);
+    // Mehrfachauswahl (Umschalt + Klick): Griffe an allen Knoten der gewählten Wände; ein Knoten zieht allein (node.move), die
+    // Verbindungen bleiben – die Wände selbst ziehen gemeinsam (nodes.move)
+    const ids = multiIds(sel.blockIndex);
+    if (ids.length > 1) {
+      const ends: WallEnd[] = [], wallIds: string[] = [];
+      for (const id of ids) for (const e of wallEnds(sel.part, id) ?? []) {
+        if (ends.some((x) => Math.hypot(x.p[0] - e.p[0], x.p[1] - e.p[1]) < 0.005)) continue;
+        ends.push(e); wallIds.push(id);
+      }
+      return { ends, wallIds, trims: ends.map(() => null), handles: ends.map((e) => ({ at: B(e.p), movable: e.movable, tJoint: !!e.host })), mid: null };
+    }
     const ends = wallEnds(sel.part, sel.id);
     if (!ends) return null;
-    const B = (p: readonly [number, number]) => fpModelToBuilding(sel.part.frame, [p[0], p[1]]);
     // Wand kürzen bzw. verlängern (wall.trim): Spielraum je Ende – auch an einem sonst festen Ende (Außen-, Kernwand) lässt sich kürzen
     const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
-    return { ends, trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
+    return { ends: [...ends], wallIds: [sel.id, sel.id], trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
+  // ---- Mehrfachauswahl von Wänden (Nutzer 28.11.2026): Umschalt + Klick; gemeinsam ziehen bzw. mit den Pfeiltasten verschieben ----
+  let multi = $state<{ blockIndex: number; ids: string[] } | null>(null);
+  /** gewählte Wände des Abschnitts (mindestens die eine Auswahl) */
+  function multiIds(blockIndex: number): string[] {
+    const s = planEditor.selection;
+    if (!multi || multi.blockIndex !== blockIndex || s?.kind !== 'wall' || !multi.ids.includes(s.id)) return [];
+    return multi.ids;
+  }
+  // Auswahl wechselt auf etwas anderes: Mehrfachauswahl endet
+  $effect(() => {
+    const s = planEditor.selection;
+    untrack(() => { if (multi && (s?.kind !== 'wall' || !multi.ids.includes(s.id))) multi = null; });
+  });
+  /** Knoten (Modellpunkte) der gewählten Wände */
+  function multiPoints(part: FpModel, ids: readonly string[]): FpModelPt[] {
+    const out: FpModelPt[] = [];
+    for (const id of ids) for (const e of wallEnds(part, id) ?? []) if (!out.some((q) => Math.hypot(q[0] - e.p[0], q[1] - e.p[1]) < 0.005)) out.push([e.p[0], e.p[1]]);
+    return out;
+  }
+  /** gezogene Mehrfachauswahl */
+  let multiGrab = $state<{ blockIndex: number; part: FpModel; pts: FpModelPt[]; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null; d: FpModelPt } | null>(null);
+  /** Versatz der Mehrfachauswahl als Operation (1 cm genau) */
+  const multiOp = (blockIndex: number, pts: FpModelPt[], d: FpModelPt): PlanOp => ({ op: 'nodes.move', id: newId(blockIndex, 'nm', `nodes:${pts.length}`), pts: pts.map((q) => [q[0], q[1]] as [number, number]), d: [Math.round(d[0] * 10000) / 10000, Math.round(d[1] * 10000) / 10000] });
+  /** Pfeiltasten: Mehrfachauswahl um ein Raster (Shift 1 cm) in Tastenrichtung auf dem Blatt */
+  function nudgeMulti(key: string, fine: boolean): boolean {
+    if (sel?.kind !== 'wall') return false;
+    const ids = multiIds(sel.blockIndex);
+    if (ids.length < 2) return false;
+    const v = screenStep(sel.part, key, fine ? NUDGE_FINE_M : WALL_GRID_M);
+    if (!v) return false;
+    const pts = multiPoints(sel.part, ids);
+    if (!pushOp(sel.blockIndex, multiOp(sel.blockIndex, pts, v))) lockReason = lastReason({ op: 'nodes.move', id: '', pts: [], d: v }, sel.part, baseOf(sel.blockIndex));
+    return true;
+  }
+  /** Modellvektor der Länge `step`, dessen Bild auf dem Blatt in Richtung der Pfeiltaste zeigt */
+  function screenStep(part: FpModel, key: string, step: number): FpModelPt | null {
+    const vx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, vy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+    const scr = (p: FpModelPt) => { const b = fpModelToBuilding(part.frame, p); return rot(b.x, b.y); };
+    const o = scr([0, 0]), ex = scr([1, 0]), ey = scr([0, 1]);
+    const ax: FpModelPt = [ex[0] - o[0], ex[1] - o[1]], ay: FpModelPt = [ey[0] - o[0], ey[1] - o[1]];
+    const det = ax[0] * ay[1] - ay[0] * ax[1];
+    if (Math.abs(det) < 1e-9) return null;
+    const mx = (vx * ay[1] - ay[0] * vy) / det, my = (ax[0] * vy - vx * ax[1]) / det;
+    const ml = Math.hypot(mx, my) || 1;
+    return [(mx / ml) * step, (my / ml) * step];
+  }
+  // ---- Knickpunkt (Nutzer 28.11.2026): Doppelklick auf die gewählte Wand bzw. Knopf teilt sie (wall.split); der neue Knoten hat Griffe ----
+  /** Lage des Knickpunkts auf der gewählten Wand (m ab a): Zeiger bzw. zuletzt angeklickte Stelle bzw. Mitte, mit Abstand zu den Enden */
+  function bendT(w: FpModelWall, q: FpModelPt | null): number | null {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len < 0.3) return null;
+    // Zeiger nur, wenn er an der Wand liegt (Taste K mit dem Zeiger irgendwo: zuletzt angeklickte Stelle bzw. Mitte)
+    const near = q && Math.abs(((q[0] - w.a[0]) * -(w.b[1] - w.a[1]) + (q[1] - w.a[1]) * (w.b[0] - w.a[0])) / len) <= w.thickness / 2 + 0.6;
+    const t0 = q && near ? ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / len : lastPick?.id === w.id ? lastPick.t : len / 2;
+    return Math.round(Math.max(0.1, Math.min(len - 0.1, t0)) * 1000) / 1000;
+  }
+  /** liegt der Zeiger auf der gewählten Wand? (Doppelklick: wegen der Zeigererfassung zielt das Ereignis auf den Container) */
+  function onWall(clientX: number, clientY: number): boolean {
+    if (sel?.kind !== 'wall') return false;
+    const q = modelPoint(sel.part, clientX, clientY);
+    if (!q) return false;
+    const w = sel.wall, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (!(len > 0)) return false;
+    const t = ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / len;
+    const off = Math.abs(((q[0] - w.a[0]) * -(w.b[1] - w.a[1]) + (q[1] - w.a[1]) * (w.b[0] - w.a[0])) / len);
+    return t > 0 && t < len && off <= w.thickness / 2 + (px * 6) / modelScale(sel.part.frame);
+  }
+  function insertBend(clientX?: number, clientY?: number): boolean {
+    if (sel?.kind !== 'wall' || !building) return false;
+    if (!graphOk(sel.blockIndex, sel.part)) { lockReason = 'locked'; return false; }
+    const q = clientX !== undefined && clientY !== undefined ? modelPoint(sel.part, clientX, clientY) : null;
+    const at = bendT(sel.wall, q);
+    if (at === null) { lockReason = 'short'; return false; }
+    const item = detailed.find((x) => x.blockIndex === sel.blockIndex);
+    if (item) planEditor.begin(building.id, sel.blockIndex, item.variant);
+    const id = sel.id, blockIndex = sel.blockIndex;
+    if (!pushOp(blockIndex, { op: 'wall.split', id, t: at })) { lockReason = lastReason({ op: 'wall.split', id, t: at }, sel.part, baseOf(blockIndex)); return false; }
+    // erstes Teilstück wählen: sein Ende am Knick ist ein Griff
+    planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'wall', id: `${id}.1` };
+    noteRoom(t('Bend point added – drag its handle to angle the wall.'));
+    return true;
+  }
   // ---- Raum bearbeiten (Nutzer 27.11.2026): Ecken verzerren, Wandmitten verschieben parallel, Mitte verschiebt den Raum ----
   const roomHandles = $derived.by(() => {
     if (!editing || sel?.kind !== 'room' || rotMode.active || draw.active || tool || dragging) return null;
@@ -740,6 +833,7 @@
   /** gewählte Wandlinie (beim Ziehen die gegriffene Kette: mit Alt nur das Stück) – hervorgehoben */
   const selectedLine = $derived.by(() => {
     void dragging; // `grab` ist kein Zustand: beim Ziehen neu lesen
+    if (sel?.kind === 'wall' && multiIds(sel.blockIndex).length > 1) return new Set(multiIds(sel.blockIndex));
     const c = grab?.kind === 'wall' ? grab.chain : sel?.kind === 'wall' ? sel.chain : null;
     return c?.line ? new Set(c.ids) : null;
   });
@@ -1243,10 +1337,10 @@
   const viewOf = (part: FpModel): ViewMap => viewMapOf((p) => { const b = fpModelToBuilding(part.frame, p); return rot(b.x, b.y); });
   /** letzte Zeigerlage über dem Blatt (Pixel im Blatt): dort erscheint die Maßeingabe */
   let canvasEl = $state<HTMLElement | null>(null);
-  let lastPtr = { x: 120, y: 120 };
+  let lastPtr = { x: 120, y: 120, cx: 0, cy: 0 };
   function notePtr(e: { clientX: number; clientY: number }) {
     const r = canvasEl?.getBoundingClientRect();
-    if (r) lastPtr = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (r) lastPtr = { x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY };
   }
   /** Maßeingabe: Felder, Eingabetexte, aktives Feld; `apply` rechnet aus den Werten (und dem zuletzt geänderten Feld) die Operation */
   type DimSession = { blockIndex: number; fields: DimField[]; texts: (string | null)[]; active: number; changed: number; editing: boolean; x: number; y: number; apply: (vals: number[], changed: number) => PlanOp | null; done?: (op: PlanOp) => void; /** E3 Zeichnen: Werte setzen einen Punkt statt einer Operation */ custom?: { preview: (vals: number[]) => void; commit: (vals: number[]) => void } };
@@ -1516,7 +1610,8 @@
       if (!end || (!end.movable && !range) || !item) return true;
       planEditor.begin(building.id, sel.blockIndex, item.variant);
       const variant = shown.find((x) => x.blockIndex === sel.blockIndex)?.variant ?? item.variant;
-      nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: sel.id, end, trim: range ? { wallId: sel.id, end: k === 0 ? 'a' : 'b', range } : null, geom: snapGeometry(sel.part, variant.units, { walls: new Set([sel.id]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
+      const wid = nodeHandles.wallIds[k] ?? sel.id;
+      nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: wid, end, trim: range ? { wallId: sel.id, end: k === 0 ? 'a' : 'b', range } : null, geom: snapGeometry(sel.part, variant.units, { walls: new Set([wid]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
       editBlock = sel.blockIndex;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return true;
@@ -1583,6 +1678,20 @@
       if (!part || !f || !back || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else if (kind === 'wall' && e.shiftKey) {
+      // Umschalt + Klick: Wand zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
+      const cur = multi?.blockIndex === blockIndex && sel?.kind === 'wall' && multi.ids.includes(sel.id) ? multi.ids : sel?.kind === 'wall' && sel.blockIndex === blockIndex ? [sel.id] : [];
+      const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      multi = ids.length ? { blockIndex, ids } : null;
+      planEditor.selection = ids.length ? { key: planEditKey(building.id, blockIndex), kind, id: ids[ids.length - 1]! } : null;
+      moved = true;
+      return true;
+    } else if (kind === 'wall' && multiIds(blockIndex).includes(id) && multiIds(blockIndex).length > 1) {
+      // Mehrfachauswahl gemeinsam ziehen (nodes.move)
+      const part = parts.find((p) => p.walls.some((w) => w.id === id));
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !p0) return true;
+      multiGrab = { blockIndex, part, pts: multiPoints(part, multiIds(blockIndex)), p0, x: e.clientX, y: e.clientY, moved: false, op: null, d: [0, 0] };
     } else if (kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === id));
       const w = part?.walls.find((x) => x.id === id);
@@ -1655,6 +1764,23 @@
       const ops = roomMoveOps(base, planEditor.entry(building.id, rg.blockIndex)?.ops ?? [], rg.roomId, v);
       roomGrab = { ...rg, moved: true, ops, v };
       planEditor.setPreview(building.id, rg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
+      return true;
+    }
+    if (multiGrab && building) {
+      const mg = multiGrab;
+      if (!mg.moved && Math.hypot(e.clientX - mg.x, e.clientY - mg.y) < 4) return true;
+      const q = modelPoint(mg.part, e.clientX, e.clientY);
+      if (!q) return true;
+      // auf 1 cm; Umschalt: nur längs der stärkeren Achse des Modellrahmens
+      let d: FpModelPt = [Math.round((q[0] - mg.p0[0]) * 100) / 100, Math.round((q[1] - mg.p0[1]) * 100) / 100];
+      if (e.shiftKey) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
+      dragging = true;
+      if (mg.moved && Math.hypot(d[0] - mg.d[0], d[1] - mg.d[1]) < 0.005) return true;
+      const op = Math.hypot(d[0], d[1]) < 0.005 ? null : multiOp(mg.blockIndex, mg.pts, d);
+      multiGrab = { ...mg, moved: true, op, d };
+      planEditor.setPreview(building.id, mg.blockIndex, op);
+      previewReason = op && previewRejected(mg.blockIndex) ? lastReason(op, mg.part, baseOf(mg.blockIndex)) : null;
+      dim = { blockIndex: mg.blockIndex, fields: [{ key: 'length', unit: 'm', value: Math.round(Math.hypot(d[0], d[1]) * 1000) / 1000 }], texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
       return true;
     }
     if (nodeGrab && building) {
@@ -1788,6 +1914,19 @@
       dragging = false;
       if (rg.moved && rg.ops.length) { editBlock = rg.blockIndex; if (!planEditor.pushGroup(building.id, rg.blockIndex, rg.ops)) planEditor.setPreview(building.id, rg.blockIndex, null); }
       else planEditor.setPreview(building.id, rg.blockIndex, null);
+      moved = true;
+      return true;
+    }
+    if (multiGrab && building) {
+      const mg = multiGrab;
+      multiGrab = null;
+      dragging = false;
+      dim = null;
+      const bad = previewReason;
+      previewReason = null;
+      if (mg.moved && mg.op && !bad) pushOp(mg.blockIndex, mg.op);
+      else planEditor.setPreview(building.id, mg.blockIndex, null);
+      if (bad) lockReason = bad;
       moved = true;
       return true;
     }
@@ -1938,7 +2077,8 @@
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
         if (roomGrab) { const rg = roomGrab; roomGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, rg.blockIndex, null); }
-        if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
+        if (multiGrab) { const mg = multiGrab; multiGrab = null; dragging = false; moved = true; dim = null; previewReason = null; planEditor.setPreview(building.id, mg.blockIndex, null); }
+        else if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
         else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
         else if (endGrab) { const eg = endGrab; endGrab = null; dragging = false; moved = true; dim = null; planEditor.setPreview(building.id, eg.blockIndex, null); }
         else if (rotMode.active) cancelRotate();
@@ -1970,7 +2110,8 @@
         if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && sel?.kind === 'furniture') { if (e.shiftKey) rotateSel(); else startRotate(false); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { startWallRotate(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
-        if (e.key.startsWith('Arrow') && (nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
+        if (e.key.toLowerCase() === 'k' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { insertBend(lastPtr.cx, lastPtr.cy); e.preventDefault(); return; }
+        if (e.key.startsWith('Arrow') && (nudgeMulti(e.key, e.shiftKey) || nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
     }
     const step = win.w * 0.12;
@@ -2110,7 +2251,7 @@
       onpointerleave={() => (lockTip = null)}
       onclickcapture={swallowDragClick}
       onclick={editClick}
-      ondblclick={(e) => (editing ? draw.active && commitDraw(draw.enter()) : zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
+      ondblclick={(e) => (editing ? (draw.active ? commitDraw(draw.enter()) : onWall(e.clientX, e.clientY) && insertBend(e.clientX, e.clientY)) : zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
       onkeydown={onKey}
     >
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="Geist Variable, Geist, sans-serif">
@@ -2349,11 +2490,13 @@
             {/if}
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
-            <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : t('Interior wall')}</span>
+            {@const nMulti = multiIds(sel.blockIndex).length}
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<label class="core-mode" title={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><input type="checkbox" bind:checked={coreMode} /> {t('Whole stairwell')}</label>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
-            {#if sel.wall.kind === 'innen' || sel.wall.kind === 'trenn'}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
+            {#if nMulti < 2 && (sel.wall.kind === 'innen' || sel.wall.kind === 'trenn' || sel.wall.kind === 'kern' || sel.wall.kind === 'schacht')}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
+            {#if nMulti < 2}<IconButton size="small" icon="point" label={t('Add bend point')} description={t('K or double-click on the wall')} placement="bottom" onclick={() => insertBend()} />{/if}
             {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}
             {#each [[1, sel.left], [-1, sel.right]] as [side, x] (side)}
               {#if x && typeof x === 'object'}
@@ -2366,6 +2509,9 @@
             {/each}
             {@const wl = wallLock(sel.part, sel.wall)}
             {#if lockReason}<span class="hint bad" role="status">{t(DRAW_REASON_TEXT[lockReason])}</span>
+            {:else if previewReason && (multiGrab || nodeGrab)}<span class="hint bad" role="status">{t(DRAW_REASON_TEXT[previewReason])}</span>
+            {:else if nMulti > 1}<span class="hint">{t('Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.')}</span>
+            {:else if nodeHandles && (wl === 'schacht' || wl === 'kern' || wl === 'chain' || wl === 'clear')}<span class="hint">{t('Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.')}</span>
             {:else if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
             {:else if nodeHandles}<span class="hint">{t('Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>

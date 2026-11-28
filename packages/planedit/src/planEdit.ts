@@ -9,7 +9,7 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { mergeSharedRooms } from './planSharedRooms.js';
-import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, graphMoveNodes, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
@@ -520,7 +520,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   }
   let run: Run | null = null;
   const inGroup = (k: number, g: string | undefined): boolean => g !== undefined && k >= 0 && k < ops.length && ops[k]!.group === g;
-  const wallOp = (o: PlanOp): boolean => o.op.startsWith('wall.') || o.op === 'node.move';
+  const wallOp = (o: PlanOp): boolean => o.op.startsWith('wall.') || o.op === 'node.move' || o.op === 'nodes.move';
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]!;
     opIndex = i;
@@ -546,7 +546,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     const r = run!;
     r.idx.push(i);
     // Möbel an verschobenen bzw. gedrehten Wänden: Lage vorher (planCarry.ts)
-    const carryPre = op.op === 'wall.move' || op.op === 'node.move' || op.op === 'core.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
+    const carryPre = op.op === 'wall.move' || op.op === 'node.move' || op.op === 'nodes.move' || op.op === 'core.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
     const sk = skipped;
     applyOne(op);
     if (skipped > sk) skippedAt.push(i);
@@ -780,6 +780,16 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     } else if (op.op === 'node.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part && useGraph(part) ? graphMoveNode(part, units, op.id, op.p, op.to) : (part ? setGraphFailure('nograph') : null);
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
+    } else if (op.op === 'nodes.move') {
+      // Teilstück, in dem alle Punkte an Wandenden liegen
+      const near = (p: FpModel, q: readonly number[]): boolean => p.walls.some((w) => Math.hypot(w.a[0] - q[0]!, w.a[1] - q[1]!) <= 0.4 || Math.hypot(w.b[0] - q[0]!, w.b[1] - q[1]!) <= 0.4);
+      const part = parts.find((p) => op.pts.length > 0 && op.pts.every((q) => near(p, q)));
+      const r = part && useGraph(part) ? graphMoveNodes(part, units, op.pts, op.d) : (part ? setGraphFailure('nograph') : null);
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -1062,7 +1072,7 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
   const doorOps = new Set(ops.flatMap((o) => (o.op.startsWith('door.') && 'id' in o ? [o.id] : [])));
   const movedDoor = new Set(ops.filter((o) => o.op === 'door.move' || o.op === 'door.add').map((o) => o.id));
   const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
-  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move');
+  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move' || o.op === 'nodes.move');
   // Räume, deren Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden. Raumgrößen prüft der Editor nicht mehr
   // (Nutzerwunsch 18.11.: Fehler bei unterschrittenen Mindestabständen statt bei Raumgrößen, Dok. 58 §4)
   const accessRooms = new Set(res.newRooms);

@@ -126,6 +126,49 @@ export function moveNode(g: WallGraph, nodeId: string, to: Pt): boolean {
 }
 
 /**
+ * Ziel eines Knotens beim gemeinsamen Verschieben: ein T-Knoten auf einer Wand, die nicht ganz mitwandert, bleibt auf ihr – dort, wo
+ * die verschobene Wand (anderes Ende unter den verschobenen Knoten, Richtung bleibt) ihre Achse schneidet, sonst das Lot. null, wenn
+ * er dabei über das Ende der Trägerwand gleiten müsste. Ohne Trägerwand: `to`.
+ */
+export function slideOnHost(g: WallGraph, id: string, to: Pt, moves: ReadonlyMap<string, Pt>): Pt | null {
+  const host = hostOf(g, id);
+  if (!host || (moves.has(host.a) && moves.has(host.b))) return to;
+  const ax = wallAxis(g, host);
+  const at = g.nodes.get(id)!.p;
+  let p: Pt | null = null;
+  for (const w of wallsAt(g, id)) {
+    const far = w.a === id ? w.b : w.a;
+    const ft = moves.get(far);
+    if (!ft) continue;
+    const dir = unit(sub(at, g.nodes.get(far)!.p));
+    if (Math.abs(cross(dir, ax.d)) < 0.2) continue;
+    p = lineX(ft, dir, ax.A, ax.d);
+    if (p) break;
+  }
+  const l = onSeg(ax.A, ax.B, p ?? to);
+  if (l.t <= MIN_WALL_M || l.t >= l.len - MIN_WALL_M) return null;
+  return add(ax.A, mul(ax.d, l.t));
+}
+
+/**
+ * Mehrere Knoten zugleich verschieben (Mehrfachauswahl, planGraphOps.ts graphMoveNodes). Ein T-Knoten gleitet auf seiner
+ * durchlaufenden Wand – außer diese wandert selbst ganz mit (beide Enden verschoben). Angeschlossene Knoten folgen (follow).
+ */
+export function moveNodes(g: WallGraph, moves: ReadonlyMap<string, Pt>): boolean {
+  const before = snapshot(g);
+  const targets = new Map<string, Pt>();
+  for (const [id, to] of moves) {
+    if (!g.nodes.has(id) || !to.every(Number.isFinite)) return no('invalid');
+    const p = slideOnHost(g, id, to, moves);
+    if (!p) return no('slide');
+    targets.set(id, p);
+  }
+  for (const [id, p] of targets) g.nodes.get(id)!.p = [p[0], p[1]];
+  follow(g, before, new Set(targets.keys()));
+  return valid(g);
+}
+
+/**
  * Kette gleichgerichteter Wände (`ids`, auf einer Geraden) um `delta` längs `n` verschieben. Kettenenden:
  * - freies Ende: wandert mit;
  * - Ende an Wänden auf einer Geraden ℓ bzw. T-Stoß auf einer durchlaufenden Wand: wandert auf ℓ (die Wände dort strecken sich);

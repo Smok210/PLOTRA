@@ -87,6 +87,8 @@ const planOpSchema = z.discriminatedUnion('op', [
   z.object({ ...group, op: z.literal('door.rehost'), id, wallId: id, t: num }),
   // Wandgraph (Dok. 57 E2): Knoten verschieben (Ende der Wand `id` nahe p), freie Wand von a nach b, Wand teilen, Raum setzen
   z.object({ ...group, op: z.literal('node.move'), id, p: z.tuple([coord, coord]), to: z.tuple([coord, coord]) }),
+  // Mehrfachauswahl: Knoten nahe pts gemeinsam um d verschieben
+  z.object({ ...group, op: z.literal('nodes.move'), id, pts: z.array(z.tuple([coord, coord])).min(1).max(200), d: z.tuple([coord, coord]) }),
   z.object({
     ...group,
     op: z.literal('wall.draw'),
@@ -127,6 +129,7 @@ export const PLAN_OP_NAMES = [
   'door.set',
   'door.rehost',
   'node.move',
+  'nodes.move',
   'wall.draw',
   'wall.split',
   'wall.trim',

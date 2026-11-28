@@ -779,7 +779,7 @@ export function checkOpenings(res: { parts: FpModel[] | null; newRooms: Readonly
   const push = (i: OpeningIssue) => { if (!has(i.id, i.code)) out.push(i); };
   const windows = new Set(ops.filter((o) => o.op === 'window.move' || o.op === 'window.resize' || o.op === 'window.add').map((o) => o.id));
   const doors = new Set(ops.filter((o) => o.op === 'door.set' || o.op === 'door.rehost').map((o) => o.id));
-  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move');
+  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move' || o.op === 'nodes.move');
   const rooms = new Set<string>([...(lightRooms.get(parts) ?? []), ...res.newRooms]);
   for (const o of ops) if ((o.op === 'room.rename' || o.op === 'room.set') && o.type !== undefined) rooms.add(o.id);
 

@@ -113,9 +113,10 @@ describe('Außenwände nur innerhalb des Baukörpers', () => {
     expect(Math.abs(sum(r.variant) - sum(neustadt))).toBeLessThan(0.05);
   });
 
-  it('Ecken des Baukörpers, Kern und Brandwände bleiben fest; nichts verlässt den Baukörper – mit Grund', () => {
+  it('Ecken des Baukörpers und Brandwände bleiben fest, Kernknoten sind frei (Nutzer 28.11.2026); nichts verlässt den Baukörper – mit Grund', () => {
     expect(run({ op: 'node.move', id: 'w1', p: [0.175, 0.175], to: [0.5, 0.175] }).why?.code).toBe('fixed-corner');
-    expect(run({ op: 'node.move', id: 'w23', p: [16.875, 8.65], to: [16.5, 8.65] }).why?.code).toBe('fixed-core');
+    expect(run({ op: 'node.move', id: 'w23', p: [16.875, 8.65], to: [16.5, 8.65] }).why?.code).not.toBe('fixed-core');
+    expect(graphNodes(part(neustadt)).some((n) => n.lock === 'fixed-core')).toBe(false);
     expect(graphNodes(part(ecke84)).filter((n) => n.lock === 'fixed-firewall').length).toBeGreaterThan(0);
     // Innenwand-Knoten durch die Fassade nach draußen
     const out = run({ op: 'node.move', id: 'w28', p: [2.375, 6.15], to: [2.375, -1] });
@@ -298,13 +299,15 @@ describe('Wohnungsumrisse folgen Knotenverschiebungen an Trennwänden', () => {
     for (const u of r.variant.units) expect(u.polygon).toBe(neustadt.units.find((x) => x.index === u.index)!.polygon);
   });
 
-  it('alle verschiebbaren Trennwand-Knoten (5 Pläne inkl. 84°-Ecke, ±0,4 m): Summe der Umrisse bleibt, Räume bleiben im Umriss', () => {
+  it('alle verschiebbaren Trennwand-Knoten ohne Kernwand (5 Pläne inkl. 84°-Ecke, ±0,4 m): Summe der Umrisse bleibt, Räume bleiben im Umriss', () => {
     let n = 0;
     for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-g3-block3-gebaeudefuge', 'planModel-staging-848a', 'planModel-g3-block2-ecke-84grad'] as const) {
       const v = fixture(name);
       const p = part(v);
       const trenn = new Set(p.walls.filter((w) => w.kind === 'trenn').map((w) => w.id));
-      for (const nd of graphNodes(p).filter((x) => x.movable && x.walls.some((id) => trenn.has(id)))) {
+      // Knoten am Treppenhaus ändern dessen Fläche – die Summe der Wohnungen bleibt dort nicht (eigener Test unten)
+      const core = new Set(p.walls.filter((w) => w.kind === 'kern' || w.kind === 'schacht').map((w) => w.id));
+      for (const nd of graphNodes(p).filter((x) => x.movable && x.walls.some((id) => trenn.has(id)) && !x.walls.some((id) => core.has(id)))) {
         for (const d of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] as const) {
           const id = nd.walls.find((x) => trenn.has(x))!;
           const r = applyPlanOps(v, [{ op: 'node.move', id, p: nd.p as [number, number], to: [nd.p[0] + d[0], nd.p[1] + d[1]] }]);

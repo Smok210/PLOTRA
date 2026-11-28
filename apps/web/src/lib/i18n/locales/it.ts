@@ -4835,5 +4835,16 @@ const dict: Record<string, string> = {
   "Not available here (only in Germany).": "Non disponibile qui (solo in Germania).",
   "Tested (setbacks off)": "Verificato (distanze disattivate)",
   "Setbacks not checked": "Distanze non verificate",
+  "Bend point added – drag its handle to angle the wall.": "Punto di piega aggiunto – trascina la sua maniglia per piegare la parete.",
+  "{n} walls selected": "{n} pareti selezionate",
+  "Shaft wall": "Parete del cavedio",
+  "Add bend point": "Aggiungi punto di piega",
+  "K or double-click on the wall": "K o doppio clic sulla parete",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Trascina una delle pareti per spostare insieme tutte quelle selezionate; i nodi restano collegati. Una maniglia sposta un nodo. Maiusc + clic aggiunge o toglie pareti.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Trascina una maniglia d’estremità per deformare la parete; doppio clic sulla parete (o K) aggiunge un punto di piega. Maiusc + clic seleziona più pareti.",
+  "This end is fixed to a corner of the building or a fire wall.": "Questa estremità è fissata a un angolo dell’edificio o a un muro tagliafuoco.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "La parete taglierebbe la scala, il pianerottolo, l’ascensore o un cavedio.",
+  "Moved {n} wall ends together": "{n} estremità di parete spostate insieme",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Le pareti dei cavedi non si spostano per intero (i cavedi attraversano tutti i piani); trascina le estremità per deformarle.",
 };
 export default dict;

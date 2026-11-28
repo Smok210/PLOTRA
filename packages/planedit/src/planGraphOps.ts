@@ -15,9 +15,9 @@ import type { PlanOpBody } from './planEditTypes.js';
 import { followOutline } from './planGraph/outline.js';
 import { addNode, wallAxis, wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
 import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
-import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
+import { addWall as gAddWall, moveChain, moveNodes, slideOnHost, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
-import { dist, onSeg, segDist, sub, unit, type Pt } from './planGraph/geom.js';
+import { dist, onSeg, pointInRing as pointInRingG, ringDist as ringDistG, segDist, sub, unit, type Pt } from './planGraph/geom.js';
 import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall.js';
 import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit.js';
 import { clearGraphFailure, lastGraphFailure, setGraphFailure } from './planGraph/sync.js';
@@ -378,8 +378,6 @@ export function graphSplitWall(part: FpModel, units: FpUnit[], wallId: string, t
   return { units: res.units, touched: res.touched, res };
 }
 
-/** Wandarten des Kerns (Treppenhaus, Schacht): ihre Knoten bleiben fest */
-const CORE_KINDS: ReadonlySet<string> = new Set(['kern', 'schacht']);
 /** Wandarten der Gebäudehülle (Außenwände samt Galeriewand, Brüstungen): ihre Knoten gleiten nur längs der Fassade (Ecken bleiben fest) */
 const FACADE_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung']);
 
@@ -402,11 +400,37 @@ export function insideBuilding(part: FpModel, p: FpModelPt | Pt): boolean {
   return part.walls.some((w) => w.thickness > 0 && segDist(p as Pt, w.a as Pt, w.b as Pt) <= w.thickness / 2 + 1e-3);
 }
 
+/**
+ * Schneidet der Wandkörper a–b (halbe Stärke `half`) in eine Sperrfläche (Treppenlauf, Podest, Aufzug, Schacht)? Abgetastet längs der
+ * Achse und der beiden Flächen (1 cm innen), mit 2 cm Spiel am Rand der Sperrfläche.
+ */
+export function keepOutHit(keepOut: readonly (readonly FpModelPt[])[] | undefined, a: Pt, b: Pt, half: number): boolean {
+  if (!keepOut?.length) return false;
+  const L = dist(a, b);
+  if (!(L > 0)) return false;
+  const u = unit(sub(b, a)), nrm: Pt = [-u[1], u[0]];
+  const n = Math.max(2, Math.ceil(L / 0.05));
+  const h = Math.max(0, half - 0.01);
+  for (const poly of keepOut) {
+    if (poly.length < 3) continue;
+    const ring = poly as unknown as Pt[];
+    for (let k = 0; k <= n; k++) {
+      const t = (L * k) / n;
+      for (const o of [0, h, -h]) {
+        const q: Pt = [a[0] + u[0] * t + nrm[0] * o, a[1] + u[1] * t + nrm[1] * o];
+        if (pointInRingG(q, ring) && ringDistG(q, ring) > 0.02) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Ob und wie sich ein Knoten verschieben lässt: frei, längs der Fassade (`slide`: Punkt und Richtung) oder fest (Grund) */
 export interface NodeLock { movable: boolean; reason?: 'fixed-core' | 'fixed-corner' | 'fixed-firewall'; slide?: { p: Pt; d: Pt } }
 export function nodeLock(part: FpModel, g: WallGraph, nodeId: string): NodeLock {
   const ws = wallsAt(g, nodeId);
-  if (ws.some((w) => CORE_KINDS.has(w.kind))) return { movable: false, reason: 'fixed-core' };
+  // Kern- und Schachtknoten sind frei (Nutzer 28.11.2026: Treppenhauswand an einem Ende verzerren); Sperrflächen (Treppe, Aufzug)
+  // prüft applyPlanOps (planEdit.ts), nicht die Knotensperre
   const fac = ws.filter((w) => FACADE_KINDS.has(w.kind));
   if (!fac.length) return { movable: true };
   const facadeOf = (id: string) => part.walls.find((x) => x.id === id)?.facade;
@@ -432,23 +456,63 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
   const ends = [g0.nodes.get(gw.a)!, g0.nodes.get(gw.b)!];
   const n = ends.reduce((m, x) => (dist(x.p, p as Pt) < dist(m.p, p as Pt) ? x : m));
   if (dist(n.p, p as Pt) > 0.3) return setGraphFailure('invalid');
-  const lock = nodeLock(part, g0, n.id);
-  if (!lock.movable) return setGraphFailure(lock.reason!);
-  let target: Pt = [to[0], to[1]];
-  if (lock.slide) { const { p: q, d } = lock.slide; const s = (target[0] - q[0]) * d[0] + (target[1] - q[1]) * d[1]; target = [q[0] + d[0] * s, q[1] + d[1] * s]; }
-  if (dist(n.p, target) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
-  if (!insideBuilding(part, target)) return setGraphFailure('outside');
-  let blocked = false;
+  return moveNodesCore(part, units, g0, [{ id: n.id, to: [to[0], to[1]] }]);
+}
+
+/**
+ * Mehrere Knoten gemeinsam um `d` verschieben (`nodes.move`, Mehrfachauswahl von Wänden, Nutzer 28.11.2026): die Knoten nahe `pts`
+ * (je ≤ 5 cm) wandern um denselben Versatz, die Wände dazwischen wandern mit, angeschlossene Wände drehen bzw. strecken sich – die
+ * Verbindungen an den Knoten bleiben. Knoten an der Fassade gleiten nur längs der Fassade (Versatz auf sie gelotet); Ecken des
+ * Baukörpers und Brandwände bleiben fest (dann abgelehnt). Prüfungen wie graphMoveNode.
+ */
+export function graphMoveNodes(part: FpModel, units: FpUnit[], pts: readonly FpModelPt[], d: FpModelPt): GraphOpOut | null {
+  if (!pts.length || !d.every(Number.isFinite) || !pts.every((q) => q.every(Number.isFinite))) return setGraphFailure('invalid');
+  const { g: g0 } = graphAndFaces(part.walls as never);
+  const moves: { id: string; to: Pt }[] = [];
+  for (const q of pts) {
+    let best: string | null = null, bd = 0.05;
+    for (const n of g0.nodes.values()) { const e = dist(n.p, q as Pt); if (e <= bd) { bd = e; best = n.id; } }
+    if (!best) return setGraphFailure('invalid');
+    if (moves.some((m) => m.id === best)) continue;
+    const at = g0.nodes.get(best)!.p;
+    moves.push({ id: best, to: [at[0] + d[0], at[1] + d[1]] });
+  }
+  return moveNodesCore(part, units, g0, moves);
+}
+
+/** Knoten verschieben (einer: node.move, mehrere: nodes.move) – gemeinsamer Kern mit allen Prüfungen */
+function moveNodesCore(part: FpModel, units: FpUnit[], g0: WallGraph, moves0: readonly { id: string; to: Pt }[]): GraphOpOut | null {
+  const moves: { id: string; to: Pt }[] = [];
+  const asked = new Map(moves0.map((m) => [m.id, m.to] as const));
+  for (const m of moves0) {
+    const lock = nodeLock(part, g0, m.id);
+    if (!lock.movable) return setGraphFailure(lock.reason!);
+    // T-Knoten: zuerst auf die Trägerwand (sonst gälte das Ziel neben ihr als außerhalb)
+    const onHost = slideOnHost(g0, m.id, m.to, asked);
+    if (!onHost) return setGraphFailure('slide');
+    let target: Pt = onHost;
+    if (lock.slide) { const { p: q, d } = lock.slide; const s = (target[0] - q[0]) * d[0] + (target[1] - q[1]) * d[1]; target = [q[0] + d[0] * s, q[1] + d[1] * s]; }
+    if (dist(g0.nodes.get(m.id)!.p, target) < 1e-6) continue;
+    if (!insideBuilding(part, target)) return setGraphFailure('outside');
+    moves.push({ id: m.id, to: target });
+  }
+  if (!moves.length) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
+  let blocked = false, keep = false;
   // Wohnungsumrisse folgen den Wänden (Trennwand-Knoten): Kanten behalten ihre Wandgerade, Ecken = Schnitte (planGraph/outline.ts)
   const before = part.walls.map((w) => ({ id: w.id, a: [w.a[0], w.a[1]] as FpModelPt, b: [w.b[0], w.b[1]] as FpModelPt, thickness: w.thickness }));
   const outline = (u: FpUnit): PtM[] => followOutline(u.polygon, part.frame, before, part.walls) as PtM[];
   const res = applyGraphEdit(part, units, (g) => {
-    if (!moveNode(g, n.id, target)) return false;
-    // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt); ragen sie über das neue Ende,
-    // führt applyPlanOps sie nach – die Wand muss nur noch die kleinste zulässige Breite fassen
-    for (const w of wallsAt(g, n.id)) {
-      if (!part.walls.some((x) => x.id === w.id)) continue;
-      const e = wallEnds(g, w);
+    if (!moveNodes(g, new Map(moves.map((m) => [m.id, m.to])))) return false;
+    const at = new Set<string>();
+    for (const m of moves) if (g.nodes.has(m.id)) for (const w of wallsAt(g, m.id)) at.add(w.id);
+    for (const id of at) {
+      const w = g.walls.get(id)!;
+      const e = wallEnds(g, w), w0 = part.walls.find((x) => x.id === w.id);
+      // Treppenlauf, Podest, Aufzug und Schächte (Sperrflächen): keine Wand an einem Knoten schneidet neu hinein
+      if (keepOutHit(part.keepOut, e.a, e.b, w.thickness / 2) && !(w0 && keepOutHit(part.keepOut, w0.a as Pt, w0.b as Pt, w0.thickness / 2))) { keep = true; return false; }
+      if (!w0) continue;
+      // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt); ragen sie über das neue Ende,
+      // führt applyPlanOps sie nach – die Wand muss nur noch die kleinste zulässige Breite fassen
       const len = dist(e.a, e.b);
       // kleinste Breite, auf die eine Öffnung beim Nachführen schrumpfen darf (Fenster: kleinste Okta-Breite; Türen: Katalog)
       for (const o of [...part.windows, ...part.doors]) {
@@ -461,6 +525,7 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
     return true;
   }, { newRoomId: `n~r`, keepRooms: true, tolerant: true, outline });
   if (blocked) return setGraphFailure('opening');
+  if (keep) return setGraphFailure('keepout');
   if (!res) return null;
   if (res.merged.length || res.split.length) return setGraphFailure('topology');
   // Wandöffnungen, die über das neue Wandende hinausstünden: in die Wand rücken (Türen und Fenster: applyPlanOps, planAdjust.ts)

@@ -408,7 +408,10 @@ function coreStrip(res: PlanEditResult, wallId: string, delta: number, line = fa
   const ch = wallChain(part, wallId, { line });
   return ch ? (ch.t1 - ch.t0 + w.thickness) * Math.abs(delta) : 0;
 }
-/** Knoten verschieben: Fläche, die die Trennwände am Knoten zwischen den Wohnungen überstreichen (Dreieck je Wand, fernes Ende fest) */
+/**
+ * Knoten verschieben: Fläche, die die Trenn- und (seit 28.11.2026 frei) Kern- und Schachtwände am Knoten zwischen Wohnungen bzw.
+ * Wohnung und Treppenhaus überstreichen (Dreieck je Wand, fernes Ende fest)
+ */
 function nodeSwept(res: PlanEditResult, op: Extract<PlanOp, { op: 'node.move' }>): number {
   const part = res.parts!.find((p) => p.walls.some((w) => w.id === op.id));
   if (!part) return 0;
@@ -417,7 +420,21 @@ function nodeSwept(res: PlanEditResult, op: Extract<PlanOp, { op: 'node.move' }>
   const mv = [op.to[0] - n.p[0], op.to[1] - n.p[1]];
   return n.walls.reduce((s, id) => {
     const w = part.walls.find((x) => x.id === id);
-    if (!w || w.kind !== 'trenn') return s;
+    if (!w || (w.kind !== 'trenn' && w.kind !== 'kern' && w.kind !== 'schacht')) return s;
+    const far = Math.hypot(w.a[0] - n.p[0], w.a[1] - n.p[1]) > Math.hypot(w.b[0] - n.p[0], w.b[1] - n.p[1]) ? w.a : w.b;
+    return s + Math.abs((far[0] - n.p[0]) * mv[1]! - (far[1] - n.p[1]) * mv[0]!) / 2;
+  }, 0);
+}
+/** wie nodeSwept, nur Kern- und Schachtwände (Fläche, die zwischen Wohnungen und Treppenhaus wechselt) */
+function coreSwept(res: PlanEditResult, op: Extract<PlanOp, { op: 'node.move' }>): number {
+  const part = res.parts!.find((p) => p.walls.some((w) => w.id === op.id));
+  if (!part) return 0;
+  const n = graphNodes(part).reduce<ReturnType<typeof graphNodes>[number] | null>((m, x) => (!m || Math.hypot(x.p[0] - op.p[0], x.p[1] - op.p[1]) < Math.hypot(m.p[0] - op.p[0], m.p[1] - op.p[1]) ? x : m), null);
+  if (!n) return 0;
+  const mv = [op.to[0] - n.p[0], op.to[1] - n.p[1]];
+  return n.walls.reduce((s, id) => {
+    const w = part.walls.find((x) => x.id === id);
+    if (!w || (w.kind !== 'kern' && w.kind !== 'schacht')) return s;
     const far = Math.hypot(w.a[0] - n.p[0], w.a[1] - n.p[1]) > Math.hypot(w.b[0] - n.p[0], w.b[1] - n.p[1]) ? w.a : w.b;
     return s + Math.abs((far[0] - n.p[0]) * mv[1]! - (far[1] - n.p[1]) * mv[0]!) / 2;
   }, 0);
@@ -621,7 +638,8 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
   };
   const keep0 = inKeepOut(before);
   for (const [id, hit] of inKeepOut(after)) expect(hit, `${where} Kernwand ${id} rutscht in eine Sperrfläche`).toBeLessThan((keep0.get(id) ?? 0) + 1e-3);
-  if (op.op === 'node.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Knoten verschieben um ${total}`).toBeLessThan(Math.hypot(op.to[0] - op.p[0], op.to[1] - op.p[1]) * 0.6 + slack + 0.05);
+  // Kernknoten: die Fläche des Treppenhauses (keine Wohnung) wechselt mit – so viel, wie die Kernwände am Knoten überstreichen
+  if (op.op === 'node.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Knoten verschieben um ${total}`).toBeLessThan(Math.hypot(op.to[0] - op.p[0], op.to[1] - op.p[1]) * 0.6 + slack + 0.05 + coreSwept(before, op));
   // Räume einer Wohnung überlappen sich nicht
   for (const u of after.variant.units) {
     for (let i = 0; i < u.rooms.length; i++) for (let j = i + 1; j < u.rooms.length; j++) {

@@ -405,6 +405,12 @@ export interface GenerateOnParcelInputs {
   /** Compass direction of the high point within the zone (N, NE, E, SE, S, SW, W, NW); implies a high point */
   accentDirection?: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
   /**
+   * Point the high point is aimed at (scenario coordinates, x = east, y = north), e.g. the corner of two streets resolved by the agent
+   * (Nutzer 28.11.2026: „Hochpunkt Ecke Leipziger Str. / Eisenbahnstraße“). Wins over accentDirection: the section nearest to it takes
+   * the high point; implies a high point.
+   */
+  accentPoint?: { x: number; y: number };
+  /**
    * „Höhenverlauf“ (0 … 1, default 0 = off; Dok. 66 P4): the section storeys rise linearly across the zone in
    * `gradientDirection`, by up to strength · 3 storeys, neighbouring sections of a building at most 1 storey apart,
    * the target FAR kept by shifting the whole profile. Not set and variation > 0: a weak gradient on some clicks.

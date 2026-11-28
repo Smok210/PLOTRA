@@ -1,0 +1,13 @@
+{
+  "Bend point added – drag its handle to angle the wall.": "Punto de quiebre añadido: arrastre su asa para quebrar el muro.",
+  "{n} walls selected": "{n} muros seleccionados",
+  "Shaft wall": "Muro de patinillo",
+  "Add bend point": "Añadir punto de quiebre",
+  "K or double-click on the wall": "K o doble clic en el muro",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Arrastre uno de los muros para mover juntos todos los seleccionados; las uniones siguen conectadas. Un asa mueve una unión. Mayús + clic añade o quita muros.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Arrastre un asa de extremo para deformar el muro; doble clic en el muro (o K) añade un punto de quiebre. Mayús + clic selecciona varios muros.",
+  "This end is fixed to a corner of the building or a fire wall.": "Este extremo está fijo en una esquina del edificio o en un muro cortafuegos.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "El muro cortaría la escalera, el rellano, el ascensor o un patinillo.",
+  "Moved {n} wall ends together": "{n} extremos de muro movidos juntos",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Los muros de patinillo no se pueden mover enteros (los patinillos atraviesan todas las plantas); arrastre sus extremos para deformarlos."
+}

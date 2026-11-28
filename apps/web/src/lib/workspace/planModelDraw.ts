@@ -142,8 +142,21 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   // Eckanschluss (Dok. 56): an einem Knoten reicht das Stück um die halbe Stärke der querenden bzw. anschließenden Wand über den
   // Achsschnitt hinaus (L-, T- und Kreuzstoß geschlossen), an einem freien Ende und am geraden Stoß nicht
   const solidAxes = [...axes.values()].filter((x) => x.w.kind !== 'virtuell' && x.w.thickness > 0 && x.len > 0);
-  const jointPieces = (ax: Axis, half: number): PtM[][] =>
-    wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? [], jointExt(solidAxes, ax, 'a'), jointExt(solidAxes, ax, 'b')).map(([lo, hi]) => ring(ax, lo, hi, half));
+  // an einem schrägen Stoß endet das Stück nicht rechtwinklig, sondern längs der Fläche der querenden Wand (Gehrung): sonst ragt eine
+  // Ecke über die Wand hinaus bzw. bleibt eine Kerbe (Nutzer 28.11.2026, verzerrte Treppenhauswand)
+  const jointPieces = (ax: Axis, half: number): PtM[][] => {
+    const extA = jointExt(solidAxes, ax, 'a'), extB = jointExt(solidAxes, ax, 'b');
+    const cutA = jointCut(solidAxes, ax, 'a', half), cutB = jointCut(solidAxes, ax, 'b', half);
+    return wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? [], extA, extB).map(([lo, hi]) => {
+      const atA = Math.abs(lo + extA) < 1e-9 && !!cutA, atB = Math.abs(hi - ax.len - extB) < 1e-9 && !!cutB;
+      const l0 = atA ? -cutA!.reach[0] : lo, l1 = atA ? -cutA!.reach[1] : lo;
+      const h0 = atB ? ax.len + cutB!.reach[0] : hi, h1 = atB ? ax.len + cutB!.reach[1] : hi;
+      return [
+        at(ax, l0, -half), at(ax, h0, -half), ...(atB && cutB!.c ? [B(cutB!.c)] : []),
+        at(ax, h1, half), at(ax, l1, half), ...(atA && cutA!.c ? [B(cutA!.c)] : [])
+      ];
+    });
+  };
 
   // Abgleich mit dem Generator. Deckt die Zeichnung jedes Modellstück einer Wand ab (Stücke mit Eckanschluss bzw. mit halber Stärke
   // an beiden Enden), kommt die Wand ganz aus dem Modell, und jedes gezeichnete Stück, das die Modellstücke abdecken, entfällt.
@@ -416,6 +429,102 @@ function jointExt(solid: readonly Axis[], ax: Axis, end: 'a' | 'b'): number {
   }
   // freies Ende bzw. gerader Stoß: um die eigene halbe Stärke (wie der Generator)
   return ext < 0 ? ax.w.thickness / 2 : ext;
+}
+
+/**
+ * Verschnitt am Ende `end` (Nutzer 28.11.2026: verzerrte Wände verschneiden sich sauber): alle Wandarme am Stoß werden um den
+ * Achsschnitt C nach Winkel sortiert; jede Fläche des Stücks endet am Schnitt mit der zugewandten Fläche des Nachbararms auf ihrer
+ * Seite. Das ergibt Gehrung an L-Ecken und Knicken, glatte T- und Kreuzstöße – bei jedem Winkel. Ergebnis: wie weit die Flächen
+ * −half und +half über den Modellpunkt hinausreichen (längs der Achse nach außen) und der Stoßpunkt C, bis zu dem das Ende zwischen
+ * den beiden Ecken reicht (jedes Stück deckt sein „Tortenstück“ des Stoßes – auch an zweigeteilten Durchlaufwänden bleibt keine
+ * Lücke); null an einem freien Ende (dann gilt jointExt).
+ */
+function jointCut(solid: readonly Axis[], ax: Axis, end: 'a' | 'b', half: number): { reach: [number, number]; c: FpModelPt | null } | null {
+  const p = ax.w[end];
+  const ux = end === 'b' ? ax.ex : -ax.ex, uy = end === 'b' ? ax.ey : -ax.ey;
+  const near = solid.filter((o) => {
+    if (o === ax || o.w.id === ax.w.id) return false;
+    const nx = -o.ey, ny = o.ex;
+    const dx = p[0] - o.w.a[0], dy = p[1] - o.w.a[1];
+    const t = dx * o.ex + dy * o.ey, off = dx * nx + dy * ny;
+    const h = o.w.thickness / 2;
+    return Math.abs(off) <= h + NODE_TOL_M && t >= -h - NODE_TOL_M && t <= o.len + h + NODE_TOL_M;
+  });
+  if (!near.length) return null;
+  // Stoßpunkt: Achsschnitt mit der ersten querenden Wand, sonst der Modellpunkt (gerade Fortsetzung)
+  let C: [number, number] = [p[0], p[1]];
+  const crossing = near.find((o) => Math.abs(ux * -o.ey + uy * o.ex) >= 0.2);
+  if (crossing) {
+    const det = ux * crossing.ey - uy * crossing.ex;
+    const s = ((crossing.w.a[0] - p[0]) * crossing.ey - (crossing.w.a[1] - p[1]) * crossing.ex) / det;
+    C = [p[0] + ux * s, p[1] + uy * s];
+  }
+  // Arme: Richtung (von C weg), Punkt auf der Achse, halbe Stärke
+  type Arm = { dx: number; dy: number; bx: number; by: number; h: number; own?: boolean; wall?: string };
+  const arms: Arm[] = [{ dx: -ux, dy: -uy, bx: p[0], by: p[1], h: half, own: true }];
+  for (const o of near) {
+    const h = o.w.thickness / 2;
+    const tC = (C[0] - o.w.a[0]) * o.ex + (C[1] - o.w.a[1]) * o.ey;
+    const par = Math.abs(ux * -o.ey + uy * o.ex) < 0.2;
+    if (par) {
+      // gleichgerichtet: ein Arm vom näheren Ende weg
+      const ta = Math.hypot(o.w.a[0] - p[0], o.w.a[1] - p[1]), tb = Math.hypot(o.w.b[0] - p[0], o.w.b[1] - p[1]);
+      const sg = ta <= tb ? 1 : -1;
+      arms.push({ dx: o.ex * sg, dy: o.ey * sg, bx: o.w.a[0], by: o.w.a[1], h, wall: o.w.id });
+      continue;
+    }
+    // ein Arm nur, wo die Wand über den eigenen Wandkörper hinaus weiterläuft (Modellenden reichen am Eckstoß bis zur Außenfläche
+    // der anderen Wand – das ist kein Weiterlaufen, sonst wäre die L-Ecke ein T-Stoß und die Außenecke fehlte)
+    const k = Math.abs(ux * -o.ey + uy * o.ex) || 1;
+    const beyond = half / k + 0.02;
+    if (o.len - tC > beyond) arms.push({ dx: o.ex, dy: o.ey, bx: o.w.a[0], by: o.w.a[1], h, wall: o.w.id });
+    if (tC > beyond) arms.push({ dx: -o.ex, dy: -o.ey, bx: o.w.a[0], by: o.w.a[1], h, wall: o.w.id });
+  }
+  if (arms.length < 2) return null;
+  const ang = (a: Arm) => Math.atan2(a.dy, a.dx);
+  const own = arms[0]!;
+  const a0 = ang(own);
+  const rel = (a: Arm) => { let r = ang(a) - a0; while (r <= 1e-9) r += 2 * Math.PI; while (r > 2 * Math.PI) r -= 2 * Math.PI; return r; };
+  // Nachbarn: nur gleich starke oder stärkere Wände – eine dünne Innenwand, die an eine Ecke tragender Wände stößt, schneidet die Ecke
+  // nicht an (sie endet an deren Flächen, die Außenecke bleibt geschlossen)
+  const all = arms.slice(1);
+  const strong = all.filter((a) => a.h >= half - 0.005);
+  const others = (strong.length ? strong : all).sort((x, y) => rel(x) - rel(y));
+  const ccw = others[0]!, cw = others[others.length - 1]!;
+  // Fläche eines Arms: Gerade durch (Achspunkt + Normale·side·h) in Armrichtung; Normale = links der Armrichtung
+  const face = (a: Arm, side: 1 | -1): { px: number; py: number; dx: number; dy: number } => ({ px: a.bx - a.dy * side * a.h, py: a.by + a.dx * side * a.h, dx: a.dx, dy: a.dy });
+  const meet = (f: ReturnType<typeof face>, g: ReturnType<typeof face>): [number, number] | null => {
+    const det = f.dx * g.dy - f.dy * g.dx;
+    if (Math.abs(det) < 0.035) return null; // (fast) parallel: gerade Fortsetzung
+    const s = ((g.px - f.px) * g.dy - (g.py - f.py) * g.dx) / det;
+    return [f.px + f.dx * s, f.py + f.dy * s];
+  };
+  const cap = 3 * Math.max(half, ...arms.map((a) => a.h)) + 0.05;
+  const reachOf = (X: [number, number] | null): number => {
+    const r = X ? (X[0] - p[0]) * ux + (X[1] - p[1]) * uy : (C[0] - p[0]) * ux + (C[1] - p[1]) * uy;
+    return Math.max(-cap, Math.min(cap, r));
+  };
+  // linke Fläche des eigenen Arms trifft die rechte Fläche des Nachbarn gegen den Uhrzeigersinn, rechte die linke im Uhrzeigersinn.
+  // Fast gerade Fortsetzung (über 170°): Schnitt auf der Winkelhalbierenden durch C – die Flächen liefen sonst (versetzte Achsen,
+  // ungleiche Stärken) erst weit draußen zusammen
+  const corner = (side: 1 | -1, nb: Arm): [number, number] | null => {
+    const f = face(own, side);
+    if (own.dx * nb.dx + own.dy * nb.dy > -0.985) return meet(f, face(nb, side === 1 ? -1 : 1));
+    // Winkelhalbierende: senkrecht zur Summe der Richtungen (bei 180° senkrecht zum eigenen Arm)
+    let bx = own.dx - nb.dx, by = own.dy - nb.dy;
+    const bl = Math.hypot(bx, by) || 1;
+    bx /= bl; by /= bl;
+    // Schnittlinie durch C senkrecht zu b
+    return meet(f, { px: C[0], py: C[1], dx: -by, dy: bx });
+  };
+  const left = reachOf(corner(1, ccw));
+  const right = reachOf(corner(-1, cw));
+  // Armrichtung −u: links davon liegt am Ende b die Seite −half, am Ende a die Seite +half
+  const reach: [number, number] = end === 'b' ? [left, right] : [right, left];
+  // T-Stoß an einer durchlaufenden Wand (beide Nachbararme gehören zu ihr): ihr Körper deckt den Stoß – kein Punkt C (er läge sonst
+  // z. B. in einer Fensteröffnung der Fassade frei)
+  const through = ccw !== cw && !!ccw.wall && ccw.wall === cw.wall;
+  return { reach, c: !through && Math.hypot(C[0] - p[0], C[1] - p[1]) <= cap ? [C[0], C[1]] : null };
 }
 
 const HEAVY_DRAWN: ReadonlySet<string> = new Set(['wallOuter', 'wallParty', 'wallCore']);

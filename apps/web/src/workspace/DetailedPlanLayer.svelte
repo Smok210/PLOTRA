@@ -128,7 +128,7 @@
       : items.map(({ variant }) =>
           (parseFpModel(variant) ?? [])
             .filter((p) => !p.skew?.rectified)
-            .flatMap((p) => p.walls.filter(isEditableWall).map((w) => {
+            .flatMap((p) => p.walls.filter((w) => isEditableWall(w) || (w.kind === 'schacht' && w.thickness > 0)).map((w) => {
               const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
               const h = w.thickness / 2;
               // nicht verschiebbar (Kette über eine feste Wand, kein Spielraum): wählbar (löschen, Tür), mit Hinweis beim Überfahren

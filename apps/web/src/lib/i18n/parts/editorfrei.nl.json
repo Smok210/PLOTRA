@@ -1,0 +1,13 @@
+{
+  "Bend point added – drag its handle to angle the wall.": "Knikpunt toegevoegd – sleep de greep om de wand te knikken.",
+  "{n} walls selected": "{n} wanden geselecteerd",
+  "Shaft wall": "Schachtwand",
+  "Add bend point": "Knikpunt toevoegen",
+  "K or double-click on the wall": "K of dubbelklik op de wand",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Sleep een van de wanden om alle geselecteerde wanden samen te verplaatsen; de knopen blijven verbonden. Een greep verplaatst één knoop. Shift + klik voegt wanden toe of verwijdert ze.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Sleep een eindgreep om de wand te vervormen; dubbelklik op de wand (of K) voegt een knikpunt toe. Shift + klik selecteert meerdere wanden.",
+  "This end is fixed to a corner of the building or a fire wall.": "Dit einde zit vast aan een gebouwhoek of een brandwand.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "De wand zou in de trap, het bordes, de lift of een schacht snijden.",
+  "Moved {n} wall ends together": "{n} wandeinden samen verplaatst",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Schachtwanden kunnen niet als geheel worden verplaatst (de schachten lopen door alle verdiepingen); sleep hun einden om ze te vervormen."
+}

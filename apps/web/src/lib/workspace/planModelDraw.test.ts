@@ -141,7 +141,10 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       // Ausnahme: Innenwand-Stücke, die eine tragende Wand durchqueren, enden an deren Außenseite (kein Stummel in der Nachbarwohnung)
       const heavy = pm.walls.filter((w) => w.dark).map((w) => w.ring);
       const crossesHeavy = (d: FpDraw) => d.s === 'wallInner' && samples(d.p).some((q) => heavy.some((r) => pointIn(q, r)));
-      for (const d of polys) if (!crossesHeavy(d)) expect(samples(d.p).every((q) => inAny(q, shown)), `gezeichnet ${d.e}`).toBe(true);
+      // schräge Stöße enden aus dem Modell verschnitten (Gehrung bzw. Fläche der querenden Wand); das rechtwinklige Ende des Generators
+      // ragt an schiefen Ecken bis 10 cm über die Flächen hinaus – diese Spitzen entfallen (Nutzer 28.11.2026). Gerade Pläne: 3 cm
+      const inShown = (q: PtM) => shown.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + (stage ? 0.1 : 0.03));
+      for (const d of polys) if (!crossesHeavy(d)) expect(samples(d.p).every(inShown), `gezeichnet ${d.e}`).toBe(true);
       // ältere Fixtures (vor G3, Modell an Ecken nicht geschlossen) behalten einzelne Stücke aus der Zeichnung
       expect(pm.extraWalls.filter((d) => d.e).length / polys.length).toBeLessThan(0.3);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)

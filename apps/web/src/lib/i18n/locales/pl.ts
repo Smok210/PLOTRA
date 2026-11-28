@@ -4835,5 +4835,16 @@ const dict: Record<string, string> = {
   "Not available here (only in Germany).": "Niedostępne tutaj (tylko w Niemczech).",
   "Tested (setbacks off)": "Sprawdzono (odległości wyłączone)",
   "Setbacks not checked": "Odległości niesprawdzone",
+  "Bend point added – drag its handle to angle the wall.": "Dodano punkt załamania – przeciągnij jego uchwyt, aby załamać ścianę.",
+  "{n} walls selected": "Wybrano ścian: {n}",
+  "Shaft wall": "Ściana szachtu",
+  "Add bend point": "Dodaj punkt załamania",
+  "K or double-click on the wall": "K lub dwukrotne kliknięcie ściany",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Przeciągnij jedną ze ścian, aby przesunąć razem wszystkie wybrane; węzły pozostają połączone. Uchwyt przesuwa jeden węzeł. Shift + klik dodaje lub usuwa ściany.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Przeciągnij uchwyt końcowy, aby odkształcić ścianę; dwukrotne kliknięcie ściany (lub K) dodaje punkt załamania. Shift + klik wybiera kilka ścian.",
+  "This end is fixed to a corner of the building or a fire wall.": "Ten koniec jest unieruchomiony w narożniku budynku lub na ścianie przeciwpożarowej.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "Ściana wcięłaby się w schody, spocznik, windę lub szacht.",
+  "Moved {n} wall ends together": "Przesunięto razem końce ścian: {n}",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Ścian szachtu nie można przesunąć w całości (szachty przechodzą przez wszystkie kondygnacje); przeciągnij ich końce, aby je odkształcić.",
 };
 export default dict;

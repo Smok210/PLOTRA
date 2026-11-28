@@ -1,0 +1,13 @@
+{
+  "Bend point added – drag its handle to angle the wall.": "Brytpunkt tillagd – dra i dess handtag för att vinkla väggen.",
+  "{n} walls selected": "{n} väggar valda",
+  "Shaft wall": "Schaktvägg",
+  "Add bend point": "Lägg till brytpunkt",
+  "K or double-click on the wall": "K eller dubbelklick på väggen",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Dra en av väggarna för att flytta alla valda väggar tillsammans; knutpunkterna förblir sammankopplade. Ett handtag flyttar en knutpunkt. Skift + klick lägger till eller tar bort väggar.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Dra i ett ändhandtag för att forma om väggen; dubbelklick på väggen (eller K) lägger till en brytpunkt. Skift + klick väljer flera väggar.",
+  "This end is fixed to a corner of the building or a fire wall.": "Den här änden sitter fast i ett byggnadshörn eller en brandvägg.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "Väggen skulle skära in i trappan, vilplanet, hissen eller ett schakt.",
+  "Moved {n} wall ends together": "{n} väggändar flyttade tillsammans",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Schaktväggar kan inte flyttas som helhet (schakten går genom alla våningar); dra i deras ändar för att forma om dem."
+}

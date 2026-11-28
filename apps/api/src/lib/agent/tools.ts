@@ -154,6 +154,11 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
       area: r1(area(o.footprint?.polygon)),
       streetEdges: halves.filter((h) => h > 0).length,
       ...(runs.length ? { streets: runs.map((r) => `${r.faces} side (${edgesOf(r)}, ${r.length} m): ${r.name ?? 'street'}${r.edges.some((e) => e.halfWidth > 0) ? '' : ' (map only)'}`) } : {}),
+      ...(() => {
+        const cs = streetCorners(o);
+        if (!cs.length) return {};
+        return { streetCorners: cs.map((c) => { const pos = positionOf(c.at, ref); return `${c.streets[0]} / ${c.streets[1]}: corner (vertex ${c.vertex})${pos ? `, ${pos.east} m east, ${pos.north} m north of the site centre (${pos.direction})` : ''}`; }) };
+      })(),
     };
   }
   return { ...base, name: o.properties?.name, kind: o.properties?.type };
@@ -663,7 +668,16 @@ const generateInput = z
     roof: roofSchema.optional(),
     setbacks: z.boolean().optional(),
     protectTrees: z.boolean().optional(),
-    highPoint: z.object({ floors: z.number().int().min(2).max(40), direction: z.enum(DIRS).optional(), shape: z.enum(['section', 'point']).optional() }).strict().optional(),
+    highPoint: z
+      .object({
+        floors: z.number().int().min(2).max(40),
+        direction: z.enum(DIRS).optional(),
+        corner: z.array(z.string().trim().min(2).max(80)).length(2).optional(),
+        at: z.object({ east: z.number().min(-2000).max(2000), north: z.number().min(-2000).max(2000) }).strict().optional(),
+        shape: z.enum(['section', 'point']).optional(),
+      })
+      .strict()
+      .optional(),
     parking: z
       .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
       .strict(),
@@ -695,10 +709,12 @@ const generateZone: ToolSpec<typeof generateInput> = {
       plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Default off.' },
       highPoint: {
         type: 'object',
-        description: 'High point (Hochpunkt): one section gets exactly these floors (even if it exceeds the Abstandsflächen – then reported), the others keep the floor range. direction = where in the zone (compass; N = up on the map).',
+        description: 'High point (Hochpunkt): one section gets exactly these floors (even if it exceeds the Abstandsflächen – then reported), the others keep the floor range. Where: corner (two street names – the section nearest to the corner where they meet takes it; preferred whenever the user names streets), at (metres east/north of the site centre) or direction (compass; N = up on the map). corner and at win over direction. The result reports highPoint.placed and the distance to the target – check it.',
         properties: {
           floors: { type: 'integer', description: 'Floors of the high point, 2–40.' },
           direction: { type: 'string', enum: [...DIRS] },
+          corner: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2, description: 'Two street names as listed under streets/streetCorners in get_scenario, e.g. ["Leipziger Straße", "Eisenbahnstraße"].' },
+          at: { type: 'object', properties: { east: { type: 'number' }, north: { type: 'number' } }, required: ['east', 'north'], additionalProperties: false, description: 'Target point in metres east/north of the site centre.' },
           shape: { type: 'string', enum: ['section', 'point'], description: "section = a raised section of the block (default); point = a free-standing point house (Punkthochhaus) with rectangular/square footprint and inner core, split off the block and deepened towards the courtyard where the Abstandsflächen allow it." },
         },
         required: ['floors'],
@@ -725,7 +741,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
     const bits = [
       `${de(t) ? 'GFZ' : 'FAR'} ${i.targetFloorAreaRatio}`,
       i.floorsMin || i.floorsMax ? `${i.floorsMin ?? '…'}–${i.floorsMax ?? '…'} ${de(t) ? 'Geschosse' : 'floors'}` : '',
-      i.highPoint ? `${de(t) ? 'Hochpunkt' : 'high point'} ${i.highPoint.floors} ${de(t) ? 'Geschosse' : 'floors'}${i.highPoint.direction ? ` ${de(t) ? 'im' : 'to the'} ${i.highPoint.direction}` : ''}` : '',
+      i.highPoint ? `${de(t) ? 'Hochpunkt' : 'high point'} ${i.highPoint.floors} ${de(t) ? 'Geschosse' : 'floors'}${i.highPoint.corner ? ` ${de(t) ? 'an der Ecke' : 'at the corner'} ${i.highPoint.corner.join(' / ')}` : i.highPoint.direction ? ` ${de(t) ? 'im' : 'to the'} ${i.highPoint.direction}` : ''}` : '',
       i.roof ? roofText(i.roof, t) : '',
       `${P}${i.parking.spotsPerUnit !== undefined ? ` ${i.parking.spotsPerUnit} ${de(t) ? 'Stpl./WE' : 'spots/unit'}` : ''}`,
     ]
@@ -740,6 +756,25 @@ const generateZone: ToolSpec<typeof generateInput> = {
     if (!zone) throw new ToolError(`Zone ${i.zoneId} not found.`);
     const flags: Obj = {};
     for (const [k, f] of Object.entries(TYPOLOGY_FLAGS)) flags[f] = !!i.typologies?.includes(k as keyof typeof TYPOLOGY_FLAGS);
+    // Ziel des Hochpunkts: Ecke zweier Straßen bzw. Punkt (Weltkoordinaten); die Engine setzt ihn auf den nächsten Abschnitt
+    let aim: { x: number; y: number } | null = null;
+    let aimText = '';
+    if (i.highPoint?.corner) {
+      const [a, b] = i.highPoint.corner;
+      const c = [objects.find((o) => o.id === i.zoneId), ...objects.filter((o) => o.type === 'zone' && o.id !== i.zoneId)]
+        .flatMap((z) => (z ? streetCorners(z) : []))
+        .find((x) => (sameStreet(x.streets[0], a!) && sameStreet(x.streets[1], b!)) || (sameStreet(x.streets[0], b!) && sameStreet(x.streets[1], a!)));
+      if (!c) {
+        const known = [...new Set(objects.filter((o) => o.type === 'zone').flatMap((z) => streetsOf(z).map((e) => e.name).filter(Boolean)))];
+        throw new ToolError(`No corner of ${a} and ${b} found on the zone. Known streets: ${known.length ? known.join(', ') : 'none (no street names on the zone – use at or direction)'}.`);
+      }
+      aim = c.at;
+      aimText = `corner ${c.streets[0]} / ${c.streets[1]}`;
+    } else if (i.highPoint?.at) {
+      const ref0 = siteCentre(objects) ?? { x: 0, y: 0 };
+      aim = { x: ref0.x + i.highPoint.at.east, y: ref0.y + i.highPoint.at.north };
+      aimText = `${i.highPoint.at.east} m east, ${i.highPoint.at.north} m north of the site centre`;
+    }
     const inputs: Obj = {
       targetFloorAreaRatio: i.targetFloorAreaRatio,
       averageNumberOfFloorsMin: i.floorsMin ?? 5,
@@ -750,7 +785,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
       ...(i.plasticity && i.plasticity !== 'off' ? { plasticity: i.plasticity } : {}),
       ...(i.protectTrees === false ? { protectTrees: false } : {}),
-      ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction ? { accentDirection: i.highPoint.direction } : {}) } : { heightAccent: 0 }),
+      ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction && !aim ? { accentDirection: i.highPoint.direction } : {}), ...(aim ? { accentPoint: aim } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),
     };
     // Bestandsbäume des Projekts (Dok. 69 Schritt 2): ausgeblendete gelten als gefällt; die Engine schützt die nahe der Zone
@@ -800,9 +835,32 @@ const generateZone: ToolSpec<typeof generateInput> = {
     const stats = fromJson<Obj[]>(fresh.statistics, []);
     const v = (n: string) => stats.find((x) => x.name === n)?.value;
     const ref = siteCentre(next);
+    // Nachkontrolle des Hochpunkts: Abschnitt mit den meisten Geschossen, Lage und Abstand zum Ziel
+    let highPoint: Obj | undefined;
+    if (i.highPoint) {
+      let top: { c: { x: number; y: number }; floors: number; id: string } | null = null;
+      for (const o of created.filter((x) => x.type === 'building' && x.detailing?.type === 'detailed')) {
+        for (const b of (o.detailing.blocks ?? []) as Obj[]) {
+          const cl = (b.centerline ?? []) as { x: number; y: number }[];
+          if (!cl.length || (top && b.numberOfFloors <= top.floors)) continue;
+          top = { c: toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })), floors: b.numberOfFloors, id: o.id };
+        }
+      }
+      if (top) {
+        const d = aim ? Math.round(Math.hypot(top.c.x - aim.x, top.c.y - aim.y)) : null;
+        highPoint = {
+          building: top.id,
+          floors: top.floors,
+          placed: positionOf(top.c, ref),
+          ...(aim ? { target: aimText, targetPosition: positionOf(aim, ref), distanceToTargetM: d } : {}),
+          ...(d !== null && d > 30 ? { warning: 'The high point is far from the requested target (the sections near it could not take it). Tell the user, or turn the section nearest to the target into the tower with section_to_tower.' } : {}),
+        };
+      }
+    }
     return {
       ok: true,
       buildings: created.filter((o) => o.type === 'building').map((o) => summarize(o, ref)),
+      ...(highPoint ? { highPoint } : {}),
       positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
       messages: (res.messages ?? []).map((m: Obj) => m.message),
       // Suche des Generators (die App zeigt sie in 3D und als „Engere Wahl“): Zahl der geprüften Anordnungen, beste je Bauform
@@ -1158,6 +1216,54 @@ export function streetRuns(edges: StreetEdge[], n: number): { edges: StreetEdge[
     for (const [k, v] of byName) if (v > best) [name, best] = [k, v];
     return { edges: r, faces: r[0]!.faces, length: r1(r.reduce((a, e) => a + e.length, 0)), name };
   });
+}
+
+/** Straßennamen vergleichen: Groß-/Kleinschreibung, „Str.“/„Straße“/„Strasse“, Leerzeichen und Bindestriche egal, Anfang genügt */
+export function sameStreet(a: string, b: string): boolean {
+  const k = (x: string) => x.toLowerCase().normalize('NFKC').replace(/ß/g, 'ss').replace(/strasse|str\.?/g, 'str').replace(/[\s\-.,]/g, '');
+  const x = k(a);
+  const y = k(b);
+  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 5 && (x.startsWith(y) || y.startsWith(x))));
+}
+
+/**
+ * Ecken einer Zone, an denen zwei benannte Straßen zusammentreffen (Nutzer 28.11.2026: „Hochpunkt Ecke Leipziger Str. /
+ * Eisenbahnstraße“): je Namenspaar der Schnitt der Geraden zweier Straßenkanten (nicht gleichgerichtet), der den Kanten am nächsten
+ * liegt, und der Eckpunkt der Zone, der diesem Schnitt am nächsten ist (Weltkoordinaten).
+ */
+export function streetCorners(o: Obj): { streets: [string, string]; at: { x: number; y: number }; vertex: number }[] {
+  const poly = worldPolygon(o);
+  const n = poly.length;
+  const edges = streetsOf(o).filter((e) => e.name);
+  const names = [...new Set(edges.map((e) => e.name!))];
+  const out: { streets: [string, string]; at: { x: number; y: number }; vertex: number }[] = [];
+  const segDist = (p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+  };
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      let best: { x: number; y: number; d: number } | null = null;
+      for (const ea of edges.filter((e) => e.name === names[i])) {
+        for (const eb of edges.filter((e) => e.name === names[j])) {
+          const a0 = poly[ea.edge]!, a1 = poly[(ea.edge + 1) % n]!, b0 = poly[eb.edge]!, b1 = poly[(eb.edge + 1) % n]!;
+          const ux = a1.x - a0.x, uy = a1.y - a0.y, vx = b1.x - b0.x, vy = b1.y - b0.y;
+          const det = ux * vy - uy * vx;
+          if (Math.abs(det) < 0.3 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) continue; // unter ~17°: keine Ecke
+          const s0 = ((b0.x - a0.x) * vy - (b0.y - a0.y) * vx) / det;
+          const X = { x: a0.x + ux * s0, y: a0.y + uy * s0 };
+          const d = segDist(X, a0, a1) + segDist(X, b0, b1);
+          if (!best || d < best.d) best = { ...X, d };
+        }
+      }
+      if (!best || best.d > 60) continue;
+      let vertex = 0;
+      poly.forEach((p, k) => { if (Math.hypot(p.x - best!.x, p.y - best!.y) < Math.hypot(poly[vertex]!.x - best!.x, poly[vertex]!.y - best!.y)) vertex = k; });
+      out.push({ streets: [names[i]!, names[j]!], at: { x: poly[vertex]!.x, y: poly[vertex]!.y }, vertex });
+    }
+  }
+  return out;
 }
 
 export function worldPolygon(o: Obj) {

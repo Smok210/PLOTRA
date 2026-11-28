@@ -1,0 +1,13 @@
+{
+  "Bend point added – drag its handle to angle the wall.": "Knickpunkt eingefügt – ziehen Sie seinen Griff, um die Wand abzuknicken.",
+  "{n} walls selected": "{n} Wände gewählt",
+  "Shaft wall": "Schachtwand",
+  "Add bend point": "Knickpunkt einfügen",
+  "K or double-click on the wall": "K oder Doppelklick auf die Wand",
+  "Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.": "Eine der Wände ziehen verschiebt alle gewählten Wände gemeinsam; die Knoten bleiben verbunden. Ein Griff verschiebt einen Knoten. Umschalt + Klick nimmt Wände hinzu bzw. heraus.",
+  "Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.": "Ein Endgriff verzerrt die Wand; Doppelklick auf die Wand (oder K) fügt einen Knickpunkt ein. Umschalt + Klick wählt mehrere Wände.",
+  "This end is fixed to a corner of the building or a fire wall.": "Dieses Ende ist an einer Gebäudeecke bzw. einer Brandwand fest.",
+  "The wall would cut into the stair, landing, lift or a shaft.": "Die Wand würde in Treppe, Podest, Aufzug oder einen Schacht schneiden.",
+  "Moved {n} wall ends together": "{n} Wandenden gemeinsam verschoben",
+  "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Schachtwände lassen sich nicht als Ganzes verschieben (die Schächte gehen durch alle Geschosse); ihre Enden lassen sich ziehen."
+}
