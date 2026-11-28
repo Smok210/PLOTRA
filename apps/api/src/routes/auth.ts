@@ -16,6 +16,7 @@ import {
   type UserRow,
 } from '../lib/auth.js';
 import { CONTRACTS, DEFAULT_MARKETING_CONSENT, DEFAULT_USER_SETTINGS } from '../lib/defaults.js';
+import { confirmUserNewsletter, syncUserNewsletter } from '../lib/newsletter.js';
 import { getUser, getUserByEmail, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256, sixDigitCode } from '../lib/ids.js';
@@ -163,6 +164,8 @@ export function authRouter(ctx: Ctx): Router {
         now,
       );
     recordAgreement(ctx, id);
+    // Newsletter: Häkchen bei der Registrierung → offen bis zur Bestätigung der E-Mail-Adresse
+    if (body.addToNewsletter) syncUserNewsletter(ctx, { id, email: body.email, email_confirmed: 0 }, true, 'signup');
     logCode(ctx, 'email confirmation', body.email, code);
     sendMail(ctx, mails.confirmEmail(body.email, code, body.firstName));
     res.status(200).json({ success: true, userId: id, message: 'A confirmation code has been sent to your email address.' });
@@ -187,6 +190,7 @@ export function authRouter(ctx: Ctx): Router {
     if (u.email_confirmed === 1) throw new HttpError(409, 'Email already confirmed');
     if (!checkCode(ctx, u, 'email_code', code)) throw new HttpError(400, 'Invalid confirmation code');
     ctx.db.prepare('UPDATE users SET email_confirmed = 1, email_code = NULL, email_code_expires_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), u.id);
+    confirmUserNewsletter(ctx, u.id);
     res.json(login(ctx, req, res, getUser(ctx, u.id)!));
   });
 

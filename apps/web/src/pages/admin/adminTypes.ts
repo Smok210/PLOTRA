@@ -41,6 +41,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'notification.update': 'Mitteilung geändert',
   'notification.delete': 'Mitteilung gelöscht',
   'request.update': 'Anfrage bearbeitet',
+  'newsletter.export': 'Newsletter exportiert',
+  'newsletter.unsubscribe': 'Vom Newsletter abgemeldet',
   'errors.clear': 'Serverfehler gelöscht'
 };
 /** Zweck einer Credit-Buchung (credit_ledger.reason) */
