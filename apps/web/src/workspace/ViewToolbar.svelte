@@ -374,7 +374,7 @@
           {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{setbackRule}</span>{/if}
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
-        {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
+        {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
       {/if}
       <div class="lrow"><Icon name="parcel" size={18} /><Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} /></div>
       {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>

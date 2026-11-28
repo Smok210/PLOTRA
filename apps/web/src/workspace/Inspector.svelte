@@ -27,7 +27,7 @@
   function askAbout() {
     if (!ws.selected) return;
     const name = objectLabel(ws.selected);
-    agentAsk.ask(t('About “{name}”: ', { name }), { focus: { id: ws.selected.id, type: ws.selected.type, name } });
+    agentAsk.ask('', { focus: { id: ws.selected.id, type: ws.selected.type, name } });
   }
 </script>
 

@@ -225,7 +225,12 @@
         void ws.reloadEvaluation('remote');
       }),
       on('evaluationCreated', () => client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) })),
-      on('projectUpdated', () => void ws.load(ws.evaluationId)),
+      on('projectUpdated', (p) => {
+        // Projekt oder geöffnete Variante gelöscht, Zugang entzogen: neu laden (zeigt den Fehler); sonst still das Projekt holen
+        const gone = p?.deleted || p?.removed || (Array.isArray(p?.deletedEvaluationIds) && p.deletedEvaluationIds.includes(ws.evaluationId));
+        if (gone) void ws.load(ws.evaluationId);
+        else void ws.refreshProject();
+      }),
       on('projectLayersUpdated', () => client.invalidateQueries({ queryKey: qk.layers(ws.projectId) }))
     );
     setLeaveGuard(() => {
@@ -424,7 +429,11 @@
     /* kein Speicher */
   }
   // mit Beschreibung: im Schritt „Baukörper“ starten, Panel zu – die Szene zeigt, was der Assistent baut
-  if (intakePrompt) ws.setStep('design', false);
+  if (intakePrompt) {
+    ws.setStep('design', false);
+    // nur für diesen Einstieg zu (nicht gespeichert): Chat links, Szene groß; das Panel bleibt einen Klick entfernt
+    ws.panelOpen = false;
+  }
   $effect(() => {
     if (!intakePrompt) return;
     if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;

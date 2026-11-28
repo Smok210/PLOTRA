@@ -4791,5 +4791,12 @@ const dict: Record<string, string> = {
   "The design deviates from the zoning plan ({zone}): {list}. Adjust the design so that it keeps the provisions, keep as much floor area as possible, and show me the change.": "Het ontwerp wijkt af van het bestemmingsplan ({zone}): {list}. Pas het ontwerp aan zodat het aan de bepalingen voldoet, behoud zoveel mogelijk vloeroppervlak en laat me de wijziging zien.",
   "The design deviates from the surroundings (§ 34 BauGB): {list}. Adjust the design so that it fits into the surroundings, keep as much floor area as possible, and show me the change.": "Het ontwerp wijkt af van de omgeving (§ 34 BauGB): {list}. Pas het ontwerp aan zodat het in de omgeving past, behoud zoveel mogelijk vloeroppervlak en laat me de wijziging zien.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.": "De controle toont {n} gevel(s) die de afstandszones schenden ({area} m² buiten het perceel of overlappend). Wijzig het ontwerp zodat alle afstandszones worden aangehouden, behoud zoveel mogelijk vloeroppervlak en laat me de wijziging zien.",
+  "Reading the location from your description…": "Locatie uit uw beschrijving lezen…",
+  "Searching for “{place}”…": "Zoeken naar ‘{place}’…",
+  "Marking the parcel…": "Perceel markeren…",
+  "The assistant asks what is still open, then designs variants.": "De assistent vraagt wat nog open is en ontwerpt dan varianten.",
+  "Optional – without a description you start with the generator.": "Optioneel – zonder beschrijving begint u met de generator.",
+  "Suggested from your description – click other parcels to change or extend the site.": "Voorstel uit uw beschrijving – klik op andere percelen om het terrein te wijzigen of uit te breiden.",
+  "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "De controle toont {n} gevel(s) die de afstandsvlakken schenden ({area} m² buiten het perceel of overlappend). Los het op met zo weinig mogelijk wijzigingen en behoud zoveel mogelijk vloeroppervlak. Als dat veel oppervlak kost, vraag het me eerst en laat me de opties zien.",
 };
 export default dict;

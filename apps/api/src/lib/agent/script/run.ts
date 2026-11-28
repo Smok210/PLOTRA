@@ -229,13 +229,15 @@ export async function runScript(i: RunScriptInput, t: ToolCtx, tools: (name: str
   const ref = () => siteCentre(objectsNow());
 
   const write = async (label: string, toolName: string, input: unknown, tctx: ToolCtx = draftCtx): Promise<unknown> => {
-    if (++writes > MAX_WRITES) throw new SandboxLimitError(`More than ${MAX_WRITES} changes in one script – split the work.`);
+    // nur gelungene Änderungen zählen: abgelehnte Versuche (passt nicht, überschneidet) ändern nichts (Live-Test 28.11.2026)
+    if (writes >= MAX_WRITES) throw new SandboxLimitError(`More than ${MAX_WRITES} changes in one script – split the work.`);
     const spec = tools(toolName);
     if (!spec) throw new Error(`${label} is not available.`);
     const parsed = spec.schema.safeParse(input);
     if (!parsed.success) throw new Error(zodMessage(parsed.error, label));
     try {
       const out = await spec.run(parsed.data, tctx);
+      writes++;
       operations.push(spec.describe ? spec.describe(parsed.data, tctx) : label);
       return out;
     } catch (err) {

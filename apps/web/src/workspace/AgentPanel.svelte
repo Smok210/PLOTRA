@@ -57,6 +57,8 @@
     role: 'user' | 'assistant';
     parts: Part[];
     pending?: boolean;
+    /** Bezug aus „Assistent fragen“ (nur in dieser Sitzung angezeigt; der Server bekommt ihn als Auswahl) */
+    ref?: string;
   }
 
   interface Props {
@@ -169,7 +171,8 @@
     // außerhalb der Abhängigkeiten ausführen: send() liest und schreibt den Verlauf
     untrack(() => {
       focus = req.focus ?? null;
-      input = req.prompt;
+      // leerer Vorschlag (Auswahl fragen): angefangenen Text behalten, nur den Bezug setzen
+      input = req.prompt || input;
       if (req.send) void send();
       else
         void tick().then(() => {
@@ -213,10 +216,45 @@
     void attachPlans([...e.dataTransfer.files]);
   }
 
+  // Am Ende bleiben (Live-Test 28.11.2026): eigenes Scrollen zählt nicht als „Nutzer hat hochgescrollt“, und Inhalt, der
+  // nachwächst (Skizzen, Karten, Bilder), hält den Chat unten, solange der Nutzer nicht selbst weggescrollt hat
+  // Nur der Nutzer löst den Chat vom Ende (Rad, Touch, Scrollleiste, Tasten); Layoutsprünge und eigenes Scrollen nicht
+  let userIntent = 0;
+  const markIntent = () => (userIntent = performance.now());
   async function scrollDown() {
     await tick();
-    if (list) list.scrollTop = list.scrollHeight;
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
   }
+  function onListScroll() {
+    if (!list) return;
+    const near = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    if (near) atBottom = true;
+    else if (performance.now() - userIntent < 1200) atBottom = false;
+    else if (atBottom) void scrollDown();
+  }
+  $effect(() => {
+    if (!list) return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom) void scrollDown();
+    });
+    const watch = () => {
+      ro.disconnect();
+      ro.observe(list!);
+      for (const el of list!.children) ro.observe(el);
+    };
+    watch();
+    const mo = new MutationObserver(watch);
+    mo.observe(list, { childList: true });
+    const el = list;
+    const intents = ['wheel', 'touchstart', 'pointerdown'] as const;
+    for (const ev of intents) el.addEventListener(ev, markIntent, { passive: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      for (const ev of intents) el.removeEventListener(ev, markIntent);
+    };
+  });
 
   function current(): Msg {
     let last = messages[messages.length - 1];
@@ -320,7 +358,7 @@
     const content = input.trim();
     if (!content || streaming) return;
     if (content.length > 4000) return void notify.error(t('Messages can be at most 4000 characters.'));
-    messages.push({ role: 'user', parts: [{ type: 'text', text: content }] });
+    messages.push({ role: 'user', parts: [{ type: 'text', text: content }], ...(focus ? { ref: focus.name } : {}) });
     input = '';
     // Bezug: das Objekt aus „Assistent fragen“, sonst die aktuelle Auswahl (mit Namen, damit das Modell es zuordnen kann)
     const sel = focus
@@ -483,7 +521,7 @@
     </div>
   {/if}
 
-  <div class="messages" bind:this={list} onscroll={() => list && (atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40)}>
+  <div class="messages" bind:this={list} onscroll={onListScroll}>
     {#if !messages.length}
       <div class="empty-state intro">
         <p class="intro-title">{assistant.greeting()}</p>
@@ -497,6 +535,7 @@
     {/if}
     {#each messages as m, i (i)}
       <div class="message {m.role}">
+        {#if m.ref}<div class="user-ref"><Icon name="target" size={11} />{t('About {name}', { name: m.ref })}</div>{/if}
         {#each m.parts as p, j (j)}
           {#if p.type === 'text' && p.text}
             {#if m.role === 'user'}<div class="user-text">{p.text}</div>{:else}<div class="markdown-body">{@html md(p.text)}</div>{/if}
@@ -708,6 +747,15 @@
   .message.user {
     align-self: flex-end;
     max-width: 90%;
+  }
+  .user-ref {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    font-size: var(--ui-fs-1, 11px);
+    color: var(--grey-500);
+    margin-bottom: 2px;
   }
   .user-text {
     background: var(--white);

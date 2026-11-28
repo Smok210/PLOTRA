@@ -4791,5 +4791,12 @@ const dict: Record<string, string> = {
   "The design deviates from the zoning plan ({zone}): {list}. Adjust the design so that it keeps the provisions, keep as much floor area as possible, and show me the change.": "Förslaget avviker från detaljplanen ({zone}): {list}. Anpassa förslaget så att det följer bestämmelserna, behåll så mycket bruttoarea som möjligt och visa mig ändringen.",
   "The design deviates from the surroundings (§ 34 BauGB): {list}. Adjust the design so that it fits into the surroundings, keep as much floor area as possible, and show me the change.": "Förslaget avviker från omgivningen (§ 34 BauGB): {list}. Anpassa förslaget så att det passar in i omgivningen, behåll så mycket bruttoarea som möjligt och visa mig ändringen.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.": "Kontrollen visar {n} vägg(ar) som bryter mot avståndsområdena ({area} m² utanför tomten eller överlappande). Ändra förslaget så att alla avståndsområden hålls, behåll så mycket bruttoarea som möjligt och visa mig ändringen.",
+  "Reading the location from your description…": "Läser platsen ur din beskrivning…",
+  "Searching for “{place}”…": "Söker ”{place}”…",
+  "Marking the parcel…": "Markerar fastigheten…",
+  "The assistant asks what is still open, then designs variants.": "Assistenten frågar om det som är oklart och tar sedan fram varianter.",
+  "Optional – without a description you start with the generator.": "Valfritt – utan beskrivning börjar du med generatorn.",
+  "Suggested from your description – click other parcels to change or extend the site.": "Förslag utifrån din beskrivning – klicka på andra fastigheter för att ändra eller utöka tomten.",
+  "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Kontrollen visar {n} vägg(ar) som bryter mot avståndsytorna ({area} m² utanför tomten eller överlappande). Åtgärda det med så få ändringar som möjligt och behåll så mycket bruttoarea som möjligt. Om det kostar mycket yta, fråga mig först och visa mig alternativen.",
 };
 export default dict;

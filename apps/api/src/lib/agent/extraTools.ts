@@ -282,7 +282,7 @@ export const suggestNextStepsTool: ToolSpec<typeof suggestInput> = {
   },
   schema: suggestInput,
   async run(i) {
-    return { ok: true, shown: i.suggestions.length, note: 'Buttons shown under your answer. If you have not reported the result to the user in this answer yet, do it now in two or three lines; otherwise end the answer.' };
+    return { ok: true, shown: i.suggestions.length, note: 'Buttons shown under your answer. If you have not reported the result to the user in this answer yet, do it now in two or three lines: what was built, GFZ/BGF/units against the targets of the brief (name a missed target plainly, with the reason, e.g. "55 of ~100 units: with the setback areas the site holds GFZ 1.6"), setback violations. Never answer only "done" or point to the cards. Otherwise end the answer.' };
   },
 };
 

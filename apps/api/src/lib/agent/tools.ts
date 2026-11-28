@@ -339,7 +339,9 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   async run(i, t) {
     const ev = currentEvaluation(t);
     const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) }, contextSolidsFor(t));
+    const objs = objectsOf(ev);
+    const r = await check(objs, { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) }, contextSolidsFor(t));
+    const solids = contextSolidsFor(t);
     const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
     for (const a of r.areas as Obj[]) {
       const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
@@ -356,12 +358,42 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
       notes: (r as { notes?: number }).notes ?? 0,
       streetExcessArea: (r as { streetExcessArea?: number }).streetExcessArea ?? 0,
       buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
+      // je verletzender Wand (Live-Test 28.11.2026: „wo genau?“ war nicht zu beantworten): Lage der Wandmitte, Blickrichtung, Länge
+      violatingWalls: violatingWalls(r.areas as Obj[], objs),
+      neighbourBuildingsChecked: new Set(solids.map((c) => c.id.split(':')[0])).size,
       issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building (also an existing neighbour building) stands inside the area' },
       notesMeaning: 'walls whose area reaches past the middle of an adjoining street – a note for the user, not a violation',
+      wallsMeaning: 'violatingWalls: the worst walls first (at most 30), position of the wall centre in metres east/north of the site centre, faces = compass direction the wall looks to. neighbourBuildingsChecked: existing buildings around the site that were included; this number grows while the app is still loading neighbours (official 3D model, map gaps) – then a later check can find more violations.',
       ...(i.projections ? { projectionsLeftOut: ((r.projections ?? []) as Obj[]).length, projectionRule: r.projectionRule?.law ? `${r.projectionRule.law}${r.projectionRule.exact ? '' : ' (MBO as approximation – the site state is not known here)'}` : undefined } : {}),
     };
   },
 };
+
+const COMPASS_FACE = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
+/** verletzende Wände für das Modell: Gebäude, Abschnitt-Nähe über die Lage, Blickrichtung, Länge, Tiefe, Probleme */
+export function violatingWalls(areas: Obj[], objects: Obj[]): Obj[] {
+  const ref = siteCentre(objects);
+  return areas
+    .filter((a) => !a.ok)
+    .sort((a, b) => (b.conflictArea ?? 0) - (a.conflictArea ?? 0))
+    .slice(0, 30)
+    .map((a) => {
+      const [p, q] = a.polygon as { x: number; y: number }[];
+      const n = a.normal as { x: number; y: number };
+      const face = COMPASS_FACE[Math.round(((Math.atan2(n.y, n.x) * 180) / Math.PI + 360) / 45) % 8];
+      const pos = positionOf({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, ref);
+      return {
+        buildingId: a.buildingId,
+        faces: face,
+        ...(pos ? { position: { east: pos.east, north: pos.north } } : {}),
+        length: r1(Math.hypot(q.x - p.x, q.y - p.y)),
+        height: r1(a.height),
+        depth: r1(a.depth),
+        issues: a.issues,
+        conflictArea: r1(a.conflictArea ?? 0),
+      };
+    });
+}
 
 const listScenarios: ToolSpec<typeof empty> = {
   name: 'list_scenarios',
@@ -797,13 +829,17 @@ export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string
   for (const b of raw) {
     if (!b || b.hidden) continue;
     const id = String(b.mapboxBuildingId ?? b.id ?? out.length);
-    (b.parts as Obj[] | undefined)?.forEach((p, pi) => {
-      let h = Number(p.height) || 0;
+    // wie die App (normalizeContextBuildings): Gebäude ohne Teile als ein Teil, Höhenänderung des Nutzers (heightDelta)
+    const parts: Obj[] = Array.isArray(b.parts) && b.parts.length ? b.parts : [b];
+    parts.forEach((p, pi) => {
+      const base = Number(p.height ?? b.height ?? 10) || 0;
+      let h = base + Number(b.heightDelta ?? 0);
+      const zs = base > 0 ? Math.max(0, h) / base : 1;
       const roof = ((p.lod2?.surfaces ?? []) as Obj[]).filter((x) => x.t === 'r').flatMap((x) => {
         const r = x.ring as number[];
-        const zs: number[] = [];
-        for (let k = 2; k < r.length; k += 3) zs.push(r[k]!);
-        return zs;
+        const z: number[] = [];
+        for (let k = 2; k < r.length; k += 3) z.push(r[k]! * zs);
+        return z;
       });
       if (roof.length) {
         const eaves = Math.min(...roof);
@@ -811,10 +847,19 @@ export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string
         if (ridge > eaves + 0.3) h = eaves + (ridge - eaves) / 3;
       }
       if (h <= 0.5) return;
-      for (const poly of (p.footprints ?? []) as number[][][][]) {
-        const ring = poly?.[0];
-        if (!ring || ring.length < 4) continue;
-        const pts = ring.slice(0, -1).map((c) => toLocal(c as [number, number], ref));
+      // Grundflächen: Polygone (→ Ringe) oder gleich Ringe, sonst ein einzelner Ring wie in der App
+      let rings: unknown[] = [];
+      if (Array.isArray(p.footprints)) rings = (p.footprints as unknown[][]).map((poly) => (Array.isArray((poly as unknown[][])?.[0]?.[0]) ? poly[0] : poly));
+      else {
+        let ring = p.polygon ?? p.footprint ?? p.coordinates ?? p.geometry?.coordinates;
+        if (ring && p.geometry?.type === 'MultiPolygon') ring = ring[0]?.[0];
+        else if (Array.isArray(ring?.[0]?.[0])) ring = ring[0];
+        if (ring) rings = [ring];
+      }
+      for (const ring of rings as number[][][]) {
+        if (!Array.isArray(ring) || ring.length < 3 || !Array.isArray(ring[0])) continue;
+        const closed = ring.length > 3 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+        const pts = (closed ? ring.slice(0, -1) : ring).map((c) => toLocal(c as unknown as [number, number], ref));
         if (pts.length >= 3) out.push({ id: `${id}:${pi}`, polygon: pts, height: h });
       }
     });

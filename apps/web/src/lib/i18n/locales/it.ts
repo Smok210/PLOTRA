@@ -4791,5 +4791,12 @@ const dict: Record<string, string> = {
   "The design deviates from the zoning plan ({zone}): {list}. Adjust the design so that it keeps the provisions, keep as much floor area as possible, and show me the change.": "Il progetto si discosta dal piano urbanistico ({zone}): {list}. Adatta il progetto in modo che rispetti le prescrizioni, mantieni quanta più superficie lorda possibile e mostrami la modifica.",
   "The design deviates from the surroundings (§ 34 BauGB): {list}. Adjust the design so that it fits into the surroundings, keep as much floor area as possible, and show me the change.": "Il progetto si discosta dal contesto (§ 34 BauGB): {list}. Adatta il progetto in modo che si inserisca nel contesto, mantieni quanta più superficie lorda possibile e mostrami la modifica.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.": "La verifica mostra {n} parete/i che violano le distanze ({area} m² fuori dal lotto o sovrapposti). Modifica il progetto in modo che tutte le distanze siano rispettate, mantieni quanta più superficie lorda possibile e mostrami la modifica.",
+  "Reading the location from your description…": "Lettura del luogo dalla descrizione…",
+  "Searching for “{place}”…": "Ricerca di «{place}»…",
+  "Marking the parcel…": "Evidenziazione della particella…",
+  "The assistant asks what is still open, then designs variants.": "L’assistente chiede ciò che manca, poi progetta varianti.",
+  "Optional – without a description you start with the generator.": "Facoltativo: senza descrizione si parte dal generatore.",
+  "Suggested from your description – click other parcels to change or extend the site.": "Proposta dalla descrizione: fare clic su altre particelle per cambiare o ampliare il lotto.",
+  "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "La verifica mostra {n} facciata/e che violano le distanze ({area} m² fuori dal lotto o sovrapposti). Correggi con il minor numero di modifiche e mantieni quanta più superficie lorda possibile. Se costa molta superficie, chiedimi prima e mostrami le opzioni.",
 };
 export default dict;

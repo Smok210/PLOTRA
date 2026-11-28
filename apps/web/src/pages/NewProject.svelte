@@ -10,7 +10,6 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import SearchInput from '../components/ui/SearchInput.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
   import { MAPBOX_TOKEN, MAPBOX_STYLE_LIGHT, MAPBOX_STYLE_SATELLITE, DEFAULT_MAP_CENTER } from '../lib/config';
   import { geocode, type GeocodeResult } from '../lib/util/mapbox';
   import { metersPerPixel, parseCoordinates, squareBounds } from '../lib/util/geo';
@@ -70,7 +69,7 @@
   function autosize() {
     if (!briefEl) return;
     briefEl.style.height = 'auto';
-    briefEl.style.height = `${Math.min(180, briefEl.scrollHeight)}px`;
+    briefEl.style.height = `${Math.min(phase === 'map' ? 96 : 180, briefEl.scrollHeight)}px`;
   }
   function useExample(ex: string) {
     brief = t(ex);
@@ -83,6 +82,8 @@
   // Einstieg (Dok. 88 §14): erst das Vorhaben beschreiben (mittig, wie ein Chat), dann die Karte; „Auf der Karte wählen“ überspringt
   let phase = $state<'describe' | 'map'>('describe');
   let locating = $state(false);
+  /** Stufe der Ortssuche, als Statuszeile unter dem Eingabefeld */
+  let locateStage = $state('');
   /** Ort aus der Beschreibung: gefundener Ort und ob ein Flurstück vorgeschlagen ist */
   let located = $state<{ place: string; parcel: boolean; asked: string | null } | null>(null);
   let locateNote = $state<string | null>(null);
@@ -99,6 +100,11 @@
     if (ok.length < list.length) notify.warning(t('Only PDF, PNG or JPEG files can be read.'));
     attached = [...attached, ...ok].slice(0, MAX_ATTACH);
   }
+
+  // neues Eingabefeld (Karte): Höhe an den mitgenommenen Text anpassen
+  $effect(() => {
+    if (phase === 'map' && briefEl) queueMicrotask(autosize);
+  });
 
   function toMap() {
     phase = 'map';
@@ -125,6 +131,7 @@
     locateNote = null;
     located = null;
     try {
+      locateStage = t('Reading the location from your description…');
       for (let i = 0; i < 100 && mapLoading; i++) await new Promise((r) => setTimeout(r, 100));
       const loc = await chatApi.locate(text).catch(() => null);
       const query = loc?.query ?? loc?.district ?? null;
@@ -132,6 +139,7 @@
         locateNote = t('Your description names no place. Search the address above or click your parcel on the map.');
         return;
       }
+      locateStage = t('Searching for “{place}”…', { place: query });
       const c = map?.getCenter();
       const hit = (await geocode(query, c ? [c.lng, c.lat] : undefined).catch(() => []))[0];
       if (!hit) {
@@ -142,6 +150,7 @@
       q = hit.title;
       // Adresse oder Ort mit Punkt: nah heran, das Flurstück am Punkt vorschlagen; Stadt oder Viertel: nur hinfahren
       const precise = /^(address|poi)\./.test(String(hit.id));
+      locateStage = t('Marking the parcel…');
       await flyAndWait(hit.center, precise ? 17.3 : 15.6);
       const ready = parcels ? await parcels.whenReady() : false;
       const id = ready && parcels ? parcels.findParcel(precise ? hit.center : null, loc?.parcel) : null;
@@ -149,6 +158,7 @@
       located = { place: [hit.title, hit.subtitle].filter(Boolean).join(', '), parcel: !!id, asked: loc?.parcel ?? null };
     } finally {
       locating = false;
+      locateStage = '';
       phase = 'map';
     }
   }
@@ -191,6 +201,8 @@
   const boxPx = $derived(Math.min(sizeM / mpp, Math.min(viewport.w, viewport.h) * 0.92));
 
   onMount(() => {
+    // Einstieg: gleich lostippen können
+    if (phase === 'describe') requestAnimationFrame(() => briefEl?.focus({ preventScroll: true }));
     if (!MAPBOX_TOKEN || !container) {
       mapLoading = false;
       return;
@@ -354,6 +366,7 @@
   <form
     class="intake"
     class:big
+    class:busy={big && locating}
     aria-label={t('Describe your project')}
     onsubmit={(e) => {
       e.preventDefault();
@@ -395,19 +408,12 @@
         disabled={attached.length >= MAX_ATTACH}
         onclick={() => attachInput?.click()}
       />
-      {#if !brief.trim()}
-        <div class="examples" aria-label={t('Examples')}>
-          {#each EXAMPLES as ex (ex)}
-            <button type="button" class="ex" onclick={() => useExample(ex)}>{t(ex)}</button>
-          {/each}
-        </div>
-      {:else}
-        <span class="intake-hint">{big ? t('Name the address or the parcel – the map then shows the site for you to confirm.') : t('The assistant asks what is still open, then designs variants – the manual generator stays available.')}</span>
-      {/if}
+      <span class="intake-hint">
+        {#if big}{locating ? locateStage : t('Name the address or the parcel – the map then shows the site for you to confirm.')}
+        {:else}{brief.trim() ? t('The assistant asks what is still open, then designs variants.') : t('Optional – without a description you start with the generator.')}{/if}
+      </span>
       {#if big}
-        <Button type="submit" variant="primary" icon={brief.trim() ? 'search' : 'arrow-right'} loading={locating}>
-          {brief.trim() ? t('Find site') : t('Choose on map')}
-        </Button>
+        <Button type="submit" variant="primary" icon="search" loading={locating} disabled={!brief.trim()}>{t('Find site')}</Button>
       {:else}
         <Button type="submit" variant="primary" icon={brief.trim() ? 'send' : 'arrow-right'} disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating}>
           {brief.trim() ? t('Create and plan') : t('Create project')}
@@ -426,7 +432,7 @@
       <div class="no-token">Map unavailable: set <code>VITE_MAPBOX_TOKEN</code> in <code>.env.local</code>.</div>
     {/if}
 
-    <div class="location-search">
+    <div class="location-search" class:hidden={phase === 'describe'}>
       <SearchInput
         bind:value={q}
         stretch
@@ -457,7 +463,7 @@
       {/if}
     </div>
 
-    {#if viewport.w > 0}
+    {#if viewport.w > 0 && phase === 'map'}
       <div class="context-box" class:far={tooFar} style:width="{boxPx}px" style:height="{boxPx}px">
         <div class="dimension-label">{t('Select your context area:')}<br />{sizeM} m x {sizeM} m</div>
         <span class="center-dot"></span>
@@ -468,7 +474,7 @@
       <div class="zoom-message" role="status">{t('Zoom in to create project')}</div>
     {/if}
 
-    <div class="map-controls">
+    <div class="map-controls" class:hidden={phase === 'describe'}>
       <IconButton shape="square" variant="secondary" icon="plus" label={t('Zoom in')} onclick={() => map?.zoomIn()} />
       <IconButton shape="square" variant="secondary" icon="minus" label={t('Zoom out')} onclick={() => map?.zoomOut()} />
       <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(${palA('graphite100', 0.38)}, ${palA('graphite100', 0.38)}), url("${satThumb}")` : undefined}>
@@ -477,18 +483,23 @@
       </button>
     </div>
 
-    <div class="bottom-stack">
+    <div class="bottom-stack" class:hidden={phase === 'describe'}>
     {#if parcels && !mapLoading && !tooFar}
       <div class="site-bar" role="status" aria-live="polite">
         {#if parcels.selectedIds.length}
           <span class="chip"><span class="swatch"></span><b>{parcels.selectedIds.length === 1 ? t('{n} parcel', { n: 1 }) : t('{n} parcels', { n: parcels.selectedIds.length })}</b> <span class="muted">{fmtM2(parcels.selectedArea)} m²</span></span>
+          {#if located?.parcel}<span class="place" title={located.place}><Icon name="flag" size={13} />{located.place}</span>{/if}
           <button class="icon" aria-label={t('Clear site')} onclick={() => parcels?.clear()}><Icon name="x" size={14} /></button>
-          <span class="row" class:warn={parcels.restarted || siteTooLarge}>
-            {parcels.restarted
-              ? t('That parcel does not adjoin – started a new selection.')
-              : siteTooLarge
-                ? t('The site is larger than the maximum context area (1200 m).')
-                : t('The first scenario starts with a generative zone on this site. Add adjoining parcels to extend it.')}
+          <span class="row" class:warn={parcels.restarted || siteTooLarge} class:detail={!!parcels.hover}>
+            {parcels.hover
+              ? [parcels.hover.label, `${fmtM2(parcels.hover.area)} m²`, parcels.hover.landUse, parcels.hover.location].filter(Boolean).join(' · ')
+              : parcels.restarted
+                ? t('That parcel does not adjoin – started a new selection.')
+                : siteTooLarge
+                  ? t('The site is larger than the maximum context area (1200 m).')
+                  : located?.parcel
+                    ? t('Suggested from your description – click other parcels to change or extend the site.')
+                    : t('The first scenario starts with a generative zone on this site. Add adjoining parcels to extend it.')}
           </span>
         {:else if parcels.status === 'zoom'}
           <span class="row">{t('Zoom in to pick your site from cadastral parcels (optional).')}</span>
@@ -501,18 +512,20 @@
         {:else}
           <span class="row">{t('Click a parcel to pick your site (optional).')}</span>
         {/if}
-        {#if parcels.status === 'ready' || parcels.selectedIds.length}
+        {#if !parcels.selectedIds.length && parcels.status === 'ready'}
           <span class="row hover" class:empty={!parcels.hover}>
             {parcels.hover
               ? [parcels.hover.label, `${fmtM2(parcels.hover.area)} m²`, parcels.hover.landUse, parcels.hover.location].filter(Boolean).join(' · ')
               : t('Hover a parcel for details')}
           </span>
+        {/if}
+        {#if parcels.status === 'ready' || parcels.selectedIds.length}
           {#if parcels.attribution}<span class="row attribution">{t('Parcels {attribution}', { attribution: parcels.attribution })}</span>{/if}
         {/if}
       </div>
     {/if}
 
-    {#if located || locateNote}
+    {#if (located && !(located.parcel && parcels?.selectedIds.length)) || locateNote}
       <div class="found" role="status">
         <Icon name={located ? 'flag' : 'info'} size={14} />
         <span>
@@ -539,15 +552,18 @@
           <h1 id="describe-title">{t('What do you want to build?')}</h1>
           <p class="lead">{t('Describe the project and where it should be. The assistant finds the site, asks what is still open and designs variants – the manual tools stay available.')}</p>
           {@render intakeForm(true)}
-          {#if locating}
-            <p class="locating" role="status"><Spinner size={16} label={t('Looking for the site…')} /> {t('Looking for the site…')}</p>
-          {/if}
+          <span class="visually-hidden" role="status">{locating ? locateStage : ''}</span>
+          <div class="examples" aria-label={t('Examples')}>
+            {#each EXAMPLES as ex (ex)}
+              <button type="button" class="ex" disabled={locating} onclick={() => useExample(ex)}>{t(ex)}</button>
+            {/each}
+          </div>
           <button type="button" class="skip" onclick={toMap} disabled={locating}><Icon name="parcel" size={15} />{t('Or pick the site directly on the map')}</button>
         </div>
       </section>
     {/if}
 
-    {#if mapLoading && MAPBOX_TOKEN}
+    {#if mapLoading && MAPBOX_TOKEN && phase === 'map'}
       <div class="map-loading-overlay">{t('Preparing map...')}</div>
     {/if}
     {#if creating}
@@ -595,6 +611,11 @@
     transform: translateX(-50%);
     width: min(26rem, calc(100% - 32px));
     z-index: 5;
+  }
+  .location-search.hidden,
+  .bottom-stack.hidden,
+  .map-controls.hidden {
+    display: none;
   }
   .location-search :global(.search) {
     background: var(--white);
@@ -782,36 +803,42 @@
   }
   .examples {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 88%, transparent);
+    max-width: 40rem;
   }
   .ex {
-    flex-shrink: 0;
     font-size: var(--fs-xs);
+    line-height: 1.3;
     color: var(--grey-600);
-    background: var(--grey-100);
+    background: color-mix(in srgb, var(--white) 70%, transparent);
+    border: 1px solid var(--linie, var(--grey-200));
     border-radius: 999px;
-    padding: 5px 10px;
-    white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
+    padding: 6px 12px;
+    text-align: left;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
   }
-  .ex:hover,
+  .ex:hover:not(:disabled),
   .ex:focus-visible {
-    background: var(--grey-150, var(--grey-100));
+    background: var(--white);
+    border-color: var(--grey-300, var(--grey-200));
     color: var(--grey-700);
+  }
+  .ex:disabled {
+    opacity: 0.5;
   }
   .intake-hint {
     flex: 1;
+    min-width: 0;
     font-size: var(--fs-xs);
+    line-height: 1.35;
     color: var(--grey-500);
     align-self: center;
+    text-wrap: pretty;
   }
-  .intake :global(.btn:disabled) {
-    background: var(--white);
+  .intake :global(.btn:disabled:not([aria-busy])) {
+    opacity: 0.35;
   }
   .intake-bar > :global(.btn) {
     margin-left: auto;
@@ -861,7 +888,23 @@
     flex-basis: 100%;
     text-align: center;
     font-size: var(--fs-xs);
+    line-height: 1.4;
     color: var(--grey-600);
+  }
+  .site-bar .place {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 22rem;
+    color: var(--grey-600);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .site-bar .row.detail {
+    color: var(--grey-700);
   }
   .site-bar .row.warn {
     color: var(--green-500);
@@ -943,7 +986,6 @@
     background: color-mix(in srgb, var(--white) 72%, transparent);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
-    animation: overlay-in 180ms ease;
   }
   .describe-inner {
     width: min(44rem, 100%);
@@ -976,13 +1018,6 @@
   .intake.big textarea {
     min-height: 4.4em;
     font-size: var(--fs-md, 15px);
-  }
-  .locating {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--fs-sm);
-    color: var(--grey-600);
   }
   .skip {
     display: inline-flex;
@@ -1083,8 +1118,9 @@
     .map-controls {
       bottom: 9rem;
     }
-    .examples {
-      display: none;
+    /* Handy: der lange Hinweis passt nicht neben den Knopf; die Suchstufen bleiben sichtbar */
+    .intake.big:not(.busy) .intake-hint {
+      visibility: hidden;
     }
     .intake textarea {
       font-size: 15px;

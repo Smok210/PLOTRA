@@ -458,6 +458,19 @@ export class WorkspaceStore {
     }
   }
 
+  /**
+   * Projekt still neu holen (Ereignis „projectUpdated“: Name, Freigaben, Nutzungen). Die Arbeitsfläche bleibt stehen – ein volles
+   * `load()` hängt Szene, Panels und den laufenden Chat aus (Live-Test 28.11.2026: der Assistent verlor seine erste Antwort).
+   */
+  async refreshProject() {
+    try {
+      const project = await projectApi.get(this.projectId);
+      if (project?._id === this.projectId) this.project = project;
+    } catch {
+      /* nächstes Ereignis holt es */
+    }
+  }
+
   applyEvaluation(evaluation: Evaluation) {
     this.evaluation = evaluation;
     this.generatorTargets = parseGeneratorTargets(evaluation.generatorTargets);

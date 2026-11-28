@@ -15,10 +15,10 @@ export const SCRIPT_API_VERSION = '1';
  * Demo Dresden.
  */
 export const SCRIPT_HINTS: string[] = [
-  'build.custom throws when the footprint leaves the zone: check first with geom.inside(geom.rect(x, y, length, depth, rotation), zone.polygon) – or place inside geom.offset(zone.polygon, -3) – instead of trying positions with build.custom.',
+  'build.custom throws when the footprint fits nowhere in the zone: leave out position and rotation so it places itself, or check first with geom.inside(geom.rect(x, y, length, depth, rotation), zone.polygon) – instead of trying positions with build.custom; the error message names the size that fits.',
   'build.custom throws on overlap with an existing building: test geom.distance(candidate, b.outline) > 0 against scene.buildings(), or pass replaceExisting: true when the old buildings may go.',
-  'Every build.* call counts towards the 200 changes, also one you undo later with build.remove. Search positions with geom.* first, then build once.',
-  'A caught error inside try/catch leaves nothing behind – but the change limit still counts the failed call; do not loop over dozens of trial positions with build.custom.',
+  'Every successful build.* call counts towards the 200 changes, also one you undo later with build.remove. Search positions with geom.* first, then build once.',
+  'A caught error inside try/catch leaves nothing behind and does not count as a change – still, do not loop over dozens of trial positions with build.custom: let it place itself, or compare placements with dryRun.',
   'position in build.custom is relative to the SITE centre (like scene coordinates), not to the zone centre.',
 ];
 

@@ -4791,5 +4791,12 @@ const dict: Record<string, string> = {
   "The design deviates from the zoning plan ({zone}): {list}. Adjust the design so that it keeps the provisions, keep as much floor area as possible, and show me the change.": "Projekt odbiega od planu miejscowego ({zone}): {list}. Dostosuj projekt tak, aby spełniał ustalenia, zachowaj jak największą powierzchnię całkowitą i pokaż mi zmianę.",
   "The design deviates from the surroundings (§ 34 BauGB): {list}. Adjust the design so that it fits into the surroundings, keep as much floor area as possible, and show me the change.": "Projekt odbiega od otoczenia (§ 34 BauGB): {list}. Dostosuj projekt tak, aby wpisywał się w otoczenie, zachowaj jak największą powierzchnię całkowitą i pokaż mi zmianę.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.": "Kontrola wykazuje {n} ścian(y) naruszające strefy odległości ({area} m² poza działką lub nakładających się). Zmień projekt tak, aby wszystkie odległości były zachowane, zachowaj jak największą powierzchnię całkowitą i pokaż mi zmianę.",
+  "Reading the location from your description…": "Odczytywanie lokalizacji z opisu…",
+  "Searching for “{place}”…": "Wyszukiwanie „{place}”…",
+  "Marking the parcel…": "Zaznaczanie działki…",
+  "The assistant asks what is still open, then designs variants.": "Asystent dopyta o brakujące informacje, a potem projektuje warianty.",
+  "Optional – without a description you start with the generator.": "Opcjonalnie – bez opisu zaczynasz od generatora.",
+  "Suggested from your description – click other parcels to change or extend the site.": "Propozycja na podstawie opisu – kliknij inne działki, aby zmienić lub powiększyć teren.",
+  "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Kontrola pokazuje {n} ścian(y), które naruszają odległości ({area} m² poza działką lub nakładające się). Popraw to jak najmniejszymi zmianami i zachowaj jak największą powierzchnię całkowitą. Jeśli to kosztuje dużo powierzchni, zapytaj mnie najpierw i pokaż możliwości.",
 };
 export default dict;
