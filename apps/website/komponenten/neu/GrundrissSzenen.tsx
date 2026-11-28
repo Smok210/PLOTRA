@@ -38,16 +38,19 @@ function Geschoss({ q }: { q: number }) {
         <svg viewBox={GESCHOSS_VB} aria-hidden="true">
           {BLOCKRAND.map((b, i) => <path key={i} d={pfad(b.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />)}
           {GESCHOSS.map((w, i) => (
-            <path key={i} d={pfad(w.p)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} />
+            <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }}>
+              {w.r.map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
+              {w.k.map((k, j) => <path key={j} d={linie(k)} className="nh-g-trenn" />)}
+            </g>
           ))}
           {KERNE.map((k, i) => <path key={i} d={pfad(k)} className="nh-g-kern" style={{ opacity: ein(q, 0.3, 0.4) }} />)}
           {GESCHOSS.map((w, i) => {
             const t = seg(wege, (i % 6) * 0.06, (i % 6) * 0.06 + 0.6);
             if (t <= 0) return null;
             // Schema: von der Wohnung (zwischen Schwerpunkt und entferntestem Punkt) zum Treppenraum
-            const [cx, cy] = schwer(w.p);
+            const [cx, cy] = schwer(w.r.flat());
             const a: P = [cx + (w.weg[0][0] - cx) * 0.55, cy + (w.weg[0][1] - cy) * 0.55];
-            const z = w.weg[2];
+            const z = w.weg[1];
             return (
               <g key={i}>
                 <path d={linie([a, z])} className="nh-g-weg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - t} />
@@ -56,7 +59,7 @@ function Geschoss({ q }: { q: number }) {
             );
           })}
           {GESCHOSS.filter((w) => w.l === MAX_WEG).map((w, i) => {
-            const [cx, cy] = schwer(w.p);
+            const [cx, cy] = schwer(w.r.flat());
             return <text key={i} x={cx} y={cy - 2} className="nh-g-mass" textAnchor="middle" style={{ opacity: ein(q, 0.72, 0.82) }}>{fmt(w.l)} m</text>;
           })}
         </svg>

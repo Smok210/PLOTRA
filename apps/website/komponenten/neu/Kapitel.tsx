@@ -49,9 +49,6 @@ export function Mappe() {
           <Titel id="ma-titel" text="Eine Mappe für den nächsten Termin." className="ab-h2" />
           <div>
             <Einblenden><p className="ma-lead">Das Grundstücksexposé für Bauherr, Bank oder Planungsamt: sieben Blätter, aus der gewählten Variante gerechnet. Dazu die Dateien für die Weiterarbeit im Büro.</p></Einblenden>
-            <ul className="ma-formate" aria-label="Exportformate">
-              {[['PDF', 'A3 und A4'], ['DXF', 'CAD'], ['3DM', 'Rhino'], ['XLSX', 'Flächen und Mix']].map(([f, z]) => <li key={f}><b>{f}</b><span>{z}</span></li>)}
-            </ul>
           </div>
         </div>
         <div className="ma-tisch">
@@ -78,6 +75,9 @@ export function Mappe() {
             </div>
           </div>
         </div>
+        <ul className="ma-formate" aria-label="Exportformate" style={{ opacity: 0.25 + 0.75 * ab(faecher, 0.6, 1) }}>
+          {[['PDF', 'Exposé in A3 und A4'], ['DXF', 'Pläne fürs CAD'], ['3DM', 'Modell für Rhino'], ['XLSX', 'Flächen und Wohnungsmix']].map(([f, z]) => <li key={f}><b>{f}</b><span>{z}</span></li>)}
+        </ul>
       </div>
     </section>
   );
@@ -142,7 +142,6 @@ export function Abschluss() {
           <label htmlFor="ki-eingabe" className="nur-vorlesen">Adresse oder Vorhaben</label>
           <textarea id="ki-eingabe" name="adresse" rows={3} value={wert} onChange={(e) => setWert(e.target.value)} placeholder={platzhalter || ' '} spellCheck={false} />
           <div className="ki-feld-fuss">
-            <span className="ki-modus">Vor Änderungen fragen</span>
             <button type="submit">Kostenlos starten<PfeilRechts className="size-4" /></button>
           </div>
         </form>
