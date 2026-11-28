@@ -8,11 +8,14 @@
 //   number and area only
 // Where the parcel carries no actual use, it comes from a second request: ave:NutzungFlurstueck joined by
 // Flurstückskennzeichen (BB, HE) or land-use areas assigned by overlap (BE, BW, INSPIRE Existing Land Use in NI, SH, SL).
+// Bayern has no open vector service: its parcels are derived from the open Parzellarkarte image (parcelsRaster.ts) – outline
+// and land use, but no number and no official area.
 // Both are GML; coordinates are converted to lon/lat GeoJSON here. The provider list and the live check behind it are
 // documented at PARCEL_PROVIDERS.
 
 import { statesNear, type StateCode } from './germanStates.js';
 import { fromUtm33, toUtm } from './lod2.js';
+import { BY_ATTRIBUTION, bavarianParcels } from './parcelsRaster.js';
 
 export type Bbox = [number, number, number, number]; // [minLon, minLat, maxLon, maxLat]
 
@@ -31,6 +34,10 @@ export interface ParcelFeature {
     area?: number;
     landUse?: string;
     location?: string;
+    /** outline derived from a map image (Bayern), no official number or area */
+    derived?: boolean;
+    /** derived outline cut off at the edge of the processed area */
+    partial?: boolean;
   };
 }
 
@@ -49,8 +56,10 @@ export interface ParcelProvider {
   name: string;
   attribution: string;
   /** request URL for a lon/lat bbox */
-  url(bbox: Bbox): string;
-  parse(body: string): ParcelFeature[];
+  url?(bbox: Bbox): string;
+  parse?(body: string): ParcelFeature[];
+  /** providers that do not answer one WFS request (Bayern: derived from map tiles) */
+  search?(bbox: Bbox): Promise<ParcelFeature[]>;
   /** second request for the actual use (ave:NutzungFlurstueck) where the parcel itself carries none */
   useUrl?(bbox: Bbox): string;
   /** second request for land-use areas without parcel key; assigned to the parcels by overlap */
@@ -586,8 +595,15 @@ export const PARCEL_PROVIDERS: ParcelProvider[] = [
       parse: (gml) => parseUseAreas(gml, useOfElu)
     }
   },
-  // Bayern: no open vector service (INSPIRE CP and ALKIS vereinfacht need a paid login, 2026-11-28); the open
-  // Parzellarkarte is a raster layer in the layer catalogue (by-flurstuecke).
+  {
+    // no open vector service (INSPIRE CP and ALKIS vereinfacht need a paid login, 2026-11-28): outlines derived from the
+    // open Parzellarkarte image, without number and official area (parcelsRaster.ts)
+    id: 'de-by',
+    state: 'BY',
+    name: 'Bayern, abgeleitet aus der ALKIS-Parzellarkarte (LDBV)',
+    attribution: BY_ATTRIBUTION,
+    search: (bbox) => bavarianParcels(bbox)
+  }
 ];
 
 /** States whose area may lie inside the bbox (its centre plus half the diagonal and the boundary uncertainty). */
@@ -628,10 +644,15 @@ async function fetchProvider(provider: ParcelProvider, bbox: Bbox, fetchText: (u
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.features;
   // the use request is optional: without it the parcels come without land use
+  if (provider.search) {
+    const features = await provider.search(bbox);
+    cache.set(key, { at: Date.now(), features });
+    return features;
+  }
   const optional = (url: string | undefined) => (url ? fetchText(url).catch(() => null) : null);
-  const [body, useBody, areaBody] = await Promise.all([fetchText(provider.url(bbox)), optional(provider.useUrl?.(bbox)), optional(provider.useAreas?.url(bbox))]);
+  const [body, useBody, areaBody] = await Promise.all([fetchText(provider.url!(bbox)), optional(provider.useUrl?.(bbox)), optional(provider.useAreas?.url(bbox))]);
   if (isException(body)) throw new Error(`${provider.name}: service exception`);
-  const features = provider.parse(body);
+  const features = provider.parse!(body);
   if (useBody && !isException(useBody)) {
     const uses = parseNutzungFlurstueck(useBody);
     for (const f of features) f.properties.landUse ??= uses.get(f.properties.parcelId);

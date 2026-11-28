@@ -376,7 +376,7 @@
       {/if}
       <div class="lrow"><Icon name="parcel" size={18} /><Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} /></div>
       {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
-      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here (Germany except Bavaria).')}</span>
+      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here (only in Germany).')}</span>
       {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
       {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
       <div class="lrow"><Icon name="basement" size={18} /><Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} /></div>

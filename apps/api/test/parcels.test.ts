@@ -81,7 +81,7 @@ describe('parcels across Germany', () => {
   it.each(cases)('%s: parses the sample response into lon/lat parcels with number and area', (state, file, [lon, lat], has) => {
     const provider = PARCEL_PROVIDERS.find((p) => p.state === state)!;
     expect(provider).toBeDefined();
-    const features = provider.parse(fx(file));
+    const features = provider.parse!(fx(file));
     expect(features.length).toBeGreaterThanOrEqual(2);
     for (const f of features) {
       expect(f.id.startsWith(`${provider.id}:`)).toBe(true);
@@ -100,10 +100,10 @@ describe('parcels across Germany', () => {
     if (has.district) expect(some('district')).toBe(true);
   });
 
-  it('has a provider for every state except Bavaria', () => {
+  it('has a provider for every state (Bavaria derived from the map image)', () => {
     const states = new Set(PARCEL_PROVIDERS.map((p) => p.state));
-    expect([...states].sort()).toEqual(['BB', 'BE', 'BW', 'HB', 'HE', 'HH', 'MV', 'NI', 'NW', 'RP', 'SH', 'SL', 'SN', 'ST', 'TH']);
-    expect(providerFor([11.57, 48.13, 11.58, 48.14])).toBeNull();
+    expect([...states].sort()).toEqual(['BB', 'BE', 'BW', 'BY', 'HB', 'HE', 'HH', 'MV', 'NI', 'NW', 'RP', 'SH', 'SL', 'SN', 'ST', 'TH']);
+    expect(providerFor([11.57, 48.13, 11.58, 48.14])?.id).toBe('de-by');
   });
 
   it('asks both states at a border and merges the answers', async () => {
@@ -129,14 +129,14 @@ describe('parcels across Germany', () => {
   });
 
   it('sends Thuringia its bbox in UTM 32', () => {
-    const url = PARCEL_PROVIDERS.find((p) => p.id === 'de-th')!.url([11.028, 50.976, 11.032, 50.98]);
+    const url = PARCEL_PROVIDERS.find((p) => p.id === 'de-th')!.url!([11.028, 50.976, 11.032, 50.98]);
     expect(url).toMatch(/BBOX=642\d{3}\.\d,5649\d{3}\.\d,642\d{3}\.\d,5649\d{3}\.\d,urn:ogc:def:crs:EPSG::25832/);
     expect(url).toContain('SRSNAME=urn:ogc:def:crs:EPSG::4258');
   });
 
   it('splits the Flurstückskennzeichen of INSPIRE parcels', () => {
     expect(splitKennzeichen('13224000401387______')).toEqual({ gemarkung: '2240', flur: '4', number: '1387' });
-    expect(PARCEL_PROVIDERS.find((p) => p.id === 'de-mv')!.url([12.138, 54.087, 12.142, 54.0895])).toMatch(/BBOX=3128\d\d\.\d,599\d{4}\.\d,3130\d\d\.\d,599\d{4}\.\d,urn:ogc:def:crs:EPSG::25833&SRSNAME=urn:ogc:def:crs:EPSG::25833/);
+    expect(PARCEL_PROVIDERS.find((p) => p.id === 'de-mv')!.url!([12.138, 54.087, 12.142, 54.0895])).toMatch(/BBOX=3128\d\d\.\d,599\d{4}\.\d,3130\d\d\.\d,599\d{4}\.\d,urn:ogc:def:crs:EPSG::25833&SRSNAME=urn:ogc:def:crs:EPSG::25833/);
     expect(splitKennzeichen('101014002008190045__')).toEqual({ gemarkung: '1014', flur: '2', number: '819/45' });
     expect(splitKennzeichen('DE-xyz')).toEqual({});
   });
