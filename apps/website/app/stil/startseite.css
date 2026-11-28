@@ -262,39 +262,90 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-aenderung { padding-top: .9cqi; border-top: 1px solid var(--linie-neu); font-size: 1.05cqi; color: var(--tx2); }
 .nh-aenderung u { color: var(--tx); text-decoration-color: var(--signal); margin-left: .4cqi; }
 
-/* ---------- Standort: was die Stellplätze mindert (Standort.tsx) ---------- */
-.stellplaetze { background: var(--graphit); color: var(--auf-dunkel); padding-block: clamp(96px, 11vw, 168px); }
-.sp-raster { display: grid; gap: 48px; }
-@media (min-width: 1024px) { .sp-raster { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(48px, 5vw, 88px); align-items: center; } }
-.stellplaetze .ab-h2 { color: var(--auf-dunkel); font-size: clamp(32px, 3.4vw, 50px); }
-.sp-lead { margin-top: 18px; max-width: 40ch; font-size: 16px; line-height: 1.55; color: var(--auf-dunkel-2); }
-.sp-rechnung { margin-top: 32px; display: grid; border-top: 1px solid var(--graphit-linie); }
-.sp-rechnung li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--graphit-linie); transition: opacity .2s; }
-.sp-rechnung li span { display: grid; gap: 3px; }
-.sp-rechnung li b { font-weight: 500; font-size: 16px; }
-.sp-rechnung li small { font-size: 13px; color: var(--auf-dunkel-2); }
-.sp-rechnung li em { font: 400 20px/1 var(--font-mono); font-style: normal; font-variant-numeric: tabular-nums; }
-.sp-rechnung li.ist-summe { border-bottom-color: var(--graphit-linie-stark); }
-.sp-rechnung li.ist-summe em { font-size: 32px; color: var(--signal); }
-.sp-fuss { margin-top: 18px; font-size: 14px; line-height: 1.55; color: var(--auf-dunkel-2); max-width: 46ch; }
-.sp-fuss b { color: var(--auf-dunkel); font-weight: 500; }
-.sp-karte { position: relative; margin: 0; aspect-ratio: 1240 / 860; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 40px 90px -40px rgba(0,0,0,.8); }
-.sp-karte svg { display: block; width: 100%; height: 100%; }
-.sp-ring { fill: none; stroke: #3E6B5B; stroke-width: 2.5; stroke-dasharray: 1; }
+/* ---------- Standort (Standort.tsx): helle Bühne in der Schrittfolge, vier Bilder ---------- */
+.fn-ansicht--hell { background: #F8FAF9; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 40px 90px -40px rgba(0,0,0,.8); }
+.fn-ansicht--hell::after { display: none; }
+.fn-ansicht--hell .nh-szene { color: var(--tx); }
+.sf-quelle { margin-top: 20px; font-size: 12px; line-height: 1.5; color: var(--sf-leise); max-width: 40ch; }
+.st-schichten, .st-karte { position: absolute; inset: 0; }
+.st-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Schichten */
+.st-leit { stroke: #9AA6A3; stroke-width: 1; stroke-dasharray: 1; vector-effect: non-scaling-stroke; }
+.st-lot { stroke: #C4502A; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; opacity: .8; }
+.st-ebene-text { position: absolute; left: 5%; width: 26%; display: grid; gap: .25em; line-height: 1.25; }
+.st-ebene-text b { font: 500 clamp(11px, 2cqi, 17px)/1.2 var(--font-sans); color: var(--tx); }
+.st-ebene-text span { font-size: clamp(10px, 1.55cqi, 14px); color: var(--tx2); }
+
+/* Karte */
+.st-ring-text { position: absolute; transform: translate(-50%, -135%); font: 600 clamp(10px, 1.6cqi, 13px)/1 var(--font-sans); color: #3E6B5B;
+  padding: .3em .5em; border-radius: 999px; background: rgba(248,250,249,.85); white-space: nowrap; }
+.st-zahlen { position: absolute; left: 3%; top: 4%; padding: .9em 1em; border-radius: 12px; background: rgba(255,255,255,.92); backdrop-filter: blur(6px);
+  box-shadow: 0 0 0 1px rgba(34,41,43,.07), 0 12px 30px -18px rgba(26,30,32,.4); font-size: clamp(10px, 1.5cqi, 13px); }
+.st-zahlen p { color: var(--tx2); margin-bottom: .6em; }
+.st-zahlen dl { display: flex; gap: 1.4em; }
+.st-zahlen dd { order: -1; font: 500 clamp(18px, 3.6cqi, 30px)/1 var(--font-display); letter-spacing: -.02em; color: var(--tx); font-variant-numeric: tabular-nums; }
+.st-zahlen div { display: flex; flex-direction: column; gap: .35em; }
+.st-zahlen dt { color: var(--tx2); }
+
+.st-steckbrief { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 3cqi; padding: 4cqi; background: #F8FAF9;
+  font-size: clamp(9px, 1.65cqi, 14px); line-height: 1.3; }
+.st-sb-status { display: flex; align-items: center; gap: .6em; font: 400 1em/1.3 var(--font-mono); color: var(--tx2); margin-bottom: 1.1em; }
+.st-sb-status i { width: .6em; height: .6em; border-radius: 50%; background: var(--signal); animation: va-puls 1s ease-in-out infinite; flex: none; }
+.st-sb-status i.fertig { animation: none; background: #3E6B5B; }
+.st-sb-liste { display: grid; gap: .15em; }
+.st-sb-liste li { display: flex; justify-content: space-between; gap: 1em; padding: .5em .7em; border-radius: 6px; color: var(--tx2); transition: background-color .25s, color .25s; }
+.st-sb-liste li.jetzt { background: rgba(255,122,69,.1); color: var(--tx); }
+.st-sb-liste li.ok { color: var(--tx); }
+.st-sb-liste li.ok b { color: #3E6B5B; font-weight: 600; }
+.st-sb-liste li.ok b::before { content: "✓ "; }
+.st-sb-rechts { display: grid; gap: 1.6cqi; align-content: start; }
+.st-sb-karte { display: grid; gap: .35em; padding: 1em 1.1em; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px rgba(34,41,43,.07), 0 10px 24px -18px rgba(26,30,32,.4); }
+.st-sb-karte > span { color: var(--tx2); }
+.st-sb-karte > b { font: 500 clamp(16px, 3.2cqi, 30px)/1.05 var(--font-display); letter-spacing: -.02em; color: var(--tx); }
+.st-sb-karte p { color: var(--tx2); }
+.st-sb-recht > b { color: var(--signal-tief); }
+.st-sb-karte svg { width: 100%; height: 2.6em; }
+.st-sb-karte small, .st-sb-klein { font-size: .88em; color: var(--tx2); }
+.st-sb-zeile { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6cqi; }
+.st-sb-karte dl { display: grid; grid-template-columns: 1fr 1fr; gap: .5em .8em; margin-top: .2em; }
+.st-sb-karte dt { color: var(--tx2); font-size: .88em; }
+.st-sb-karte dd { font-weight: 600; color: var(--tx); font-variant-numeric: tabular-nums; }
+.st-sb-saeulen { display: grid; grid-template-columns: repeat(9, 1fr); gap: .35em; height: 5.2em; align-items: end; }
+.st-sb-saeulen div { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; gap: .2em; }
+.st-sb-saeulen i { align-self: end; display: block; border-radius: 3px 3px 0 0; background: #B9C4C1; min-height: 1px; }
+.st-sb-saeulen .entwurf i { background: #FF8F63; }
+.st-sb-saeulen small { font-size: .8em; color: var(--tx2); }
+.st-sb-status i { animation: none; }
+.st-legende { position: absolute; left: 3%; bottom: 4%; display: flex; flex-wrap: wrap; gap: .4em 1em; padding: .6em .9em; border-radius: 10px; background: rgba(255,255,255,.92); font-size: clamp(9px, 1.35cqi, 12px); color: var(--tx2); }
+.st-legende li { display: flex; align-items: center; gap: .4em; }
+.st-legende i { width: .7em; height: .7em; border-radius: 50%; }
+.sp-szene { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 3cqi; padding: 3.5cqi; font-size: clamp(9px, 1.5cqi, 14px); }
+.sp-karte { position: relative; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px rgba(34,41,43,.07); }
+.sp-karte svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sp-ring { fill: none; stroke: #3E6B5B; stroke-width: 2.5; }
 .sp-ring-text { font: 500 22px var(--font-mono); fill: #3E6B5B; }
 .sp-halt { fill: #fff; stroke: #2A3134; stroke-width: 3; }
 .sp-halt--nah { fill: var(--signal); stroke: #fff; stroke-width: 4; }
 .sp-fussweg { stroke: var(--signal-tief); stroke-width: 4; stroke-linecap: round; }
-.sp-tafel { position: absolute; right: 4%; top: 6%; width: min(46%, 300px); padding: 16px 18px; border-radius: 12px; background: #fff; color: var(--tx); box-shadow: 0 20px 40px -20px rgba(0,0,0,.5); display: grid; gap: 10px; }
-.sp-tafel-kopf { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.sp-tafel { position: absolute; left: 4%; right: 4%; top: 5%; padding: .9em 1em; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px -18px rgba(0,0,0,.5); display: grid; gap: .5em; }
+.sp-tafel-kopf { display: flex; justify-content: space-between; gap: 1em; }
 .sp-tafel-kopf b { font-weight: 500; }
 .sp-tafel-kopf span { font-family: var(--font-mono); color: var(--tx2); }
-.sp-linien { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx2); }
-.sp-linien i { display: grid; place-items: center; min-width: 26px; height: 22px; padding: 0 5px; border-radius: 5px; background: #C4302B; color: #fff; font: 600 12px var(--font-sans); font-style: normal; }
-.sp-linien span { margin-left: 4px; }
-.sp-takt { font-size: 13px; color: var(--tx2); }
-.sp-takt b { font: 500 20px var(--font-mono); color: var(--tx); margin-right: 4px; }
-.sp-karte figcaption { position: absolute; left: 12px; bottom: 10px; font: 400 11px var(--font-mono); color: #6F7C79; }
+.sp-linien { display: flex; gap: .35em; }
+.sp-linien i { display: grid; place-items: center; min-width: 2em; height: 1.6em; padding: 0 .35em; border-radius: 4px; background: #8A3B3B; color: #fff; font: 600 .85em var(--font-sans); font-style: normal; }
+.sp-takt { color: var(--tx2); }
+.sp-takt b { font: 500 1.4em var(--font-mono); color: var(--tx); margin-right: .2em; }
+.sp-rechnung { align-self: center; display: grid; border-top: 1px solid var(--nebel); }
+.sp-rechnung li { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .8em 0; border-bottom: 1px solid var(--nebel); }
+.sp-rechnung li span { display: grid; gap: .2em; }
+.sp-rechnung li b { font-weight: 500; }
+.sp-rechnung li small { font-size: .85em; color: var(--tx2); }
+.sp-rechnung li em { font: 400 1.5em/1 var(--font-mono); font-style: normal; font-variant-numeric: tabular-nums; }
+.sp-rechnung li.ist-summe em { font-size: 2.2em; color: var(--signal-tief); }
+.sp-rechnung li.sp-tg { border-bottom: 0; }
+.sp-rechnung li.sp-tg em { font-size: 1.5em; color: #3E6B5B; }
+@media (max-width: 640px) { .sp-szene { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } .sp-tafel { display: none; } .st-legende { display: none; } }
 
 /* ---------- Mappe: der Deckel klappt auf, die Blätter fächern sich (Kapitel.tsx) ---------- */
 .mappe-neu { background: var(--frost-neu); color: var(--tx); }
