@@ -365,6 +365,7 @@
     <div class="map-popover rail-pop" role="dialog" aria-label={t('Checks')}>
       <h6>{t('Checks')}</h6>
       <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
+      {#if ws.showContext && ws.contextBuildings.attribution.length}<span class="note">{ws.contextBuildings.attribution.join(' · ')}</span>{/if}
       <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
       {#if ws.showSetbacks}
         <span class="note" class:bad={!!ws.setbacks?.violations}>

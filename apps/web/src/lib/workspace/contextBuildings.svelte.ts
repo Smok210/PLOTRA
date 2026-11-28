@@ -16,13 +16,15 @@ export interface Lod2PartData {
 export interface RawContextBuilding {
   mapboxBuildingId: number;
   parts: { footprints: number[][][][]; height: number; lod2?: Lod2PartData }[];
-  /** 'lod2' = official GeoSN LoD2 model (roof shapes) */
+  /** 'lod2' = official LoD2 model of the state (roof shapes), 'osm', 'overture'; absent = Mapbox */
   source?: string;
+  /** state whose LoD2 model the building comes from (absent on older Saxony imports) */
+  state?: string;
   gmlId?: string;
   heightDelta: number;
   elevation: number;
   hidden?: boolean;
-  /** storeys above ground from the cadastre (LoD2 Saxony); null/absent = not recorded → not shown */
+  /** storeys above ground from the cadastre (LoD2, not recorded in every state); null/absent = not recorded → not shown */
   storeysAboveGround?: number | null;
 }
 
@@ -74,6 +76,8 @@ export class ContextBuildingsStore {
   heightPreview = $state<{ id: number; height: number } | null>(null);
   /** hidden building temporarily shown while hovering its row in the list (`previewHidden`) */
   hiddenPreviewId = $state<number | null>(null);
+  /** licence notes of the official LoD2 models in use (from GET /project/:id/context) */
+  attribution = $state<string[]>([]);
 
   private editRevision = 0;
   private persistedRevision = 0;

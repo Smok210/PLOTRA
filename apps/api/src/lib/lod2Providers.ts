@@ -1,0 +1,490 @@
+// LoD2 sources of the 16 states (Dok. 89). Each provider maps project bounds to tiles and knows how to download one.
+// Live-checked 28.11.2026 (one city-centre tile per state); quirks of each service are noted at the provider.
+//
+// Kinds of access:
+// - static tile URLs on a km grid (SN, BY, BW, RP, BE, BB, MV, NW, NI, TH): computed from UTM coordinates
+// - tile index + download endpoint (ST: map downloader with numeric tile ids; SH: mass download with a GeoJSON index)
+// - one large ZIP read by HTTP range requests (HH: citywide archive; HB: archive in an archive)
+// - INSPIRE BU-core3d WFS by bbox (HE, SL): no wall/roof semantics, classified from the surface normals
+//
+// The nationwide BKG product LoD2-DE is not open (authorities only, non-commercial) and is therefore not used.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { statesNear, type StateCode } from './germanStates.js';
+import {
+  fetchGmlTile,
+  cachedTile,
+  fetchZipTile,
+  gmlEntriesFromZip,
+  gridTiles,
+  lod2BuildingsFrom,
+  tileText,
+  type Lod2ContextBuilding,
+  httpGet,
+  zipDirectory,
+  zipEntries,
+  zipEntryData,
+  type Lod2Payload,
+  type ZipEntry,
+} from './lod2.js';
+
+export interface Lod2Tile {
+  /** cache file name (unique across states) */
+  key: string;
+  download(): Promise<Lod2Payload | null>;
+}
+
+export interface Lod2Provider {
+  state: StateCode;
+  /** product and operator */
+  name: string;
+  /** licence note to show with the data */
+  attribution: string;
+  /** coordinate zone of the CityGML (EPSG:25832 / 25833); INSPIRE WFS answers in lat/lon but is filtered in this zone */
+  zone: 32 | 33;
+  tiles(bounds: number[], cacheDir: string): Lod2Tile[] | Promise<Lod2Tile[]>;
+  /** not verified live (service unreachable at the check) */
+  unverified?: boolean;
+}
+
+const pad = (v: number, n: number) => String(v).padStart(n, '0');
+
+/** km-grid provider: tile lower-left corners → URL */
+function grid(
+  zone: 32 | 33,
+  sizeKm: number,
+  key: (e: number, n: number) => string,
+  download: (e: number, n: number, cacheDir: string) => Promise<Lod2Payload | null>,
+  origin: [number, number] = [0, 0],
+): Lod2Provider['tiles'] {
+  return (bounds, cacheDir) => gridTiles(bounds, zone, sizeKm, origin).map(([e, n]) => ({ key: key(e, n), download: () => download(e, n, cacheDir) }));
+}
+
+/* ---------------- index files (cached on disk) ---------------- */
+
+const INDEX_TTL_MS = 30 * 24 * 3600 * 1000;
+const memo = new Map<string, Promise<unknown>>();
+
+/** JSON derived from a remote index, cached on disk for 30 days (and in memory per process). */
+function cachedIndex<T>(cacheDir: string, name: string, load: () => Promise<T>): Promise<T> {
+  const file = path.join(cacheDir, `${name}.json`);
+  const hit = memo.get(file);
+  if (hit) return hit as Promise<T>;
+  const job = (async () => {
+    if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < INDEX_TTL_MS) return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+    const v = await load();
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(v));
+    return v;
+  })();
+  memo.set(file, job);
+  job.catch(() => memo.delete(file));
+  return job;
+}
+
+/* ---------------- ZIP over HTTP range requests ---------------- */
+
+/** A ZIP archive (or a stored ZIP inside one, from `base` on) read with HTTP range requests. */
+class RemoteZip {
+  private dir?: Promise<ZipEntry[]>;
+  constructor(
+    readonly url: string,
+    readonly base = 0,
+    readonly length?: number,
+  ) {}
+
+  async range(start: number, end: number): Promise<Buffer> {
+    const r = await httpGet(this.url, { headers: { Range: `bytes=${this.base + start}-${this.base + end - 1}` }, timeoutMs: 600_000 });
+    if (r.status !== 206) throw new Error(`LoD2 ${this.url}: range request answered HTTP ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+
+  private async size(): Promise<number> {
+    if (this.length !== undefined) return this.length;
+    const r = await httpGet(this.url, { headers: { Range: 'bytes=0-0' } });
+    const total = Number(r.headers.get('content-range')?.split('/')[1]);
+    await r.arrayBuffer().catch(() => undefined);
+    if (!Number.isFinite(total)) throw new Error(`LoD2 ${this.url}: no size`);
+    return total;
+  }
+
+  entries(): Promise<ZipEntry[]> {
+    this.dir ??= (async () => {
+      const size = await this.size();
+      const tailStart = Math.max(0, size - 66_000);
+      const { cdOffset, cdSize } = zipDirectory(await this.range(tailStart, size), tailStart);
+      return zipEntries(await this.range(cdOffset, cdOffset + cdSize));
+    })();
+    this.dir.catch(() => (this.dir = undefined));
+    return this.dir;
+  }
+
+  /** start of an entry's data (after its local header) */
+  async dataStart(e: ZipEntry): Promise<number> {
+    const h = await this.range(e.local, e.local + 30);
+    return e.local + 30 + h.readUInt16LE(26) + h.readUInt16LE(28);
+  }
+
+  async read(e: ZipEntry): Promise<Buffer> {
+    const h = await this.range(e.local, e.local + 30);
+    const start = e.local + 30 + h.readUInt16LE(26) + h.readUInt16LE(28);
+    const data = await this.range(e.local, start + e.csize);
+    return zipEntryData(e, data);
+  }
+}
+
+const remoteZips = new Map<string, RemoteZip>();
+
+/* ---------------- providers ---------------- */
+
+const SN_SHARE = 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/AyJqXpJAZJXomCb';
+const MV_DATASET = '8397b554-5cb9-4274-8be8-c20490d9a6e8';
+const ST_PORTAL = 'https://www.geodatenportal.sachsen-anhalt.de/gfds/de';
+const SH_INDEX = 'https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/single.php?file=LOD2_SH_Massendownload.geojson&id=4';
+const HB_ZIP = 'https://gdi2.geo.bremen.de/inspire/download/LoD/data/LOD2_CITYGML_HB.zip';
+const HB_BHV_ZIP = 'https://gdi2.geo.bremen.de/inspire/download/LoD/data/LOD2_CITYGML_BHV.zip';
+const HE_WFS = 'https://inspire-hessen.de/ows/services/org.2.ef07833e-78a6-4c2c-a895-e31de788aac3_wfs';
+const SL_WFS = 'https://geoportal.saarland.de/gdi-sl/inspirewfs_Gebaeude_3D_LoD2';
+
+/** Hamburg: current citywide archive from the transparency portal (file name carries the release date) */
+async function hamburgZipUrl(cacheDir: string): Promise<string> {
+  const idx = await cachedIndex(cacheDir, 'hh-index', async () => {
+    const r = await httpGet('https://suche.transparenz.hamburg.de/api/3/action/package_search?q=LoD2-DE_HH&rows=20');
+    if (!r.ok) throw new Error(`LoD2 HH index: HTTP ${r.status}`);
+    const j = (await r.json()) as { result: { results: { resources: { url: string }[] }[] } };
+    const urls = j.result.results.flatMap((p) => p.resources.map((x) => x.url)).filter((u) => /\/opendata\/.*LoD2-DE_HH_\d{4}-\d{2}-\d{2}\.zip$/.test(u));
+    urls.sort((a, b) => (a.match(/\d{4}-\d{2}-\d{2}/)![0] < b.match(/\d{4}-\d{2}-\d{2}/)![0] ? 1 : -1));
+    if (!urls[0]) throw new Error('LoD2 HH: no archive in the index');
+    return { url: urls[0].replace('://daten-hamburg.de', '://www.daten-hamburg.de').replace(/^http:/, 'https:') };
+  });
+  return idx.url;
+}
+
+/** Bremen: the archive stores (uncompressed) an inner archive with the 2 km tiles */
+async function bremenInner(url: string): Promise<RemoteZip> {
+  let z = remoteZips.get(url);
+  if (z) return z;
+  const outer = new RemoteZip(url);
+  const inner = (await outer.entries()).find((e) => /\.zip$/i.test(e.name));
+  if (inner) {
+    if (inner.method !== 0) throw new Error('LoD2 HB: inner archive is compressed');
+    z = new RemoteZip(url, await outer.dataStart(inner), inner.csize);
+  } else z = outer;
+  remoteZips.set(url, z);
+  return z;
+}
+
+/** INSPIRE BU-core3d WFS: all buildings in the (rounded) bounds, paged */
+function inspireWfs(state: StateCode, url: string, crs: string, pageSize: number, timeoutMs: number): Lod2Provider['tiles'] {
+  return (bounds) => {
+    const [w, s, e, n] = bounds.map((v) => Math.round(v * 2000) / 2000) as [number, number, number, number];
+    const b = [s - 0.0005, w - 0.0005, n + 0.0005, e + 0.0005].map((v) => v.toFixed(4));
+    return [
+      {
+        key: `${state.toLowerCase()}_wfs_${b.join('_')}`,
+        download: async () => {
+          const docs: Buffer[] = [];
+          for (let start = 0; start < 20_000; start += pageSize) {
+            const q = `${url}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=bu-core3d:Building&COUNT=${pageSize}&STARTINDEX=${start}&BBOX=${b.join(',')},urn:ogc:def:crs:${crs}&SRSNAME=urn:ogc:def:crs:EPSG::7423`;
+            const r = await httpGet(q, { timeoutMs });
+            if (!r.ok) throw new Error(`LoD2 ${state} WFS: HTTP ${r.status}`);
+            const doc = Buffer.from(await r.arrayBuffer());
+            const head = doc.toString('utf8', 0, 3000);
+            if (/ExceptionReport/.test(head)) throw new Error(`LoD2 ${state} WFS: ${head.match(/<ows:ExceptionText>([^<]*)/)?.[1] ?? 'exception'}`);
+            docs.push(doc);
+            const returned = Number(head.match(/numberReturned="(\d+)"/)?.[1] ?? NaN);
+            if (!(returned >= pageSize)) break;
+          }
+          return { gml: docs };
+        },
+      },
+    ];
+  };
+}
+
+export const LOD2_PROVIDERS: Lod2Provider[] = [
+  {
+    state: 'SN',
+    name: '3D-Stadtmodell LoD2, GeoSN',
+    attribution: '3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0',
+    zone: 33,
+    // 2 km, even km, `lod2_33<E>_<N>_2_sn_citygml.zip` on the GeoCloud share
+    tiles: grid(33, 2, (e, n) => `lod2_33${e}_${n}_2_sn_citygml`, (e, n, cacheDir) => {
+      // zips cached by the Saxony-only version (cache root) are reused instead of downloaded again
+      const old = path.join(path.dirname(cacheDir), `lod2_33${e}_${n}_2_sn_citygml.zip`);
+      if (fs.existsSync(old)) return Promise.resolve({ gml: gmlEntriesFromZip(fs.readFileSync(old)) });
+      return fetchZipTile(`${SN_SHARE}/lod2_33${e}_${n}_2_sn_citygml.zip`, { 'X-Requested-With': 'XMLHttpRequest' });
+    }),
+  },
+  {
+    state: 'BY',
+    name: '3D-Gebäudemodell LoD2, Bayerische Vermessungsverwaltung',
+    attribution: 'LoD2 © Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0',
+    zone: 32,
+    // 2 km, even km, plain CityGML (≈ 160 MB in cities); ground height as `HoeheGrund`
+    tiles: grid(32, 2, (e, n) => `by_${e}_${n}`, (e, n) => fetchGmlTile(`https://download1.bayernwolke.de/a/lod2/citygml/${e}_${n}.gml`)),
+  },
+  {
+    state: 'BW',
+    name: '3D-Gebäudemodell LoD2, LGL Baden-Württemberg',
+    attribution: 'LoD2 © LGL, www.lgl-bw.de, dl-de/by-2-0',
+    zone: 32,
+    // 2 km on odd eastings / even northings; the zip holds four 1 km GML files
+    tiles: grid(32, 2, (e, n) => `bw_${e}_${n}`, (e, n) => fetchZipTile(`https://opengeodata.lgl-bw.de/data/lod2/LoD2_32_${e}_${n}_2_bw.zip`), [1, 0]),
+  },
+  {
+    state: 'RP',
+    name: '3D-Gebäudemodell LoD2, LVermGeo Rheinland-Pfalz',
+    attribution: 'LoD2 ©GeoBasis-DE / LVermGeoRP, dl-de/by-2-0, www.lvermgeo.rlp.de',
+    zone: 32,
+    // 2 km, even km, plain CityGML (≈ 160 MB in cities)
+    tiles: grid(32, 2, (e, n) => `rp_${e}_${n}`, (e, n) => fetchGmlTile(`https://geobasis-rlp.de/data/geb3dlo/current/gml/LoD2_32_${e}_${n}_2_RP.gml`)),
+  },
+  {
+    state: 'BE',
+    name: '3D-Gebäudemodelle LoD2, Geoportal Berlin',
+    attribution: 'LoD2 Geoportal Berlin / 3D-Gebäudemodelle LoD2, dl-de/zero-2-0',
+    zone: 33,
+    // 1 km, `LoD2_<E>_<N>.zip` (no zone prefix) with one `.xml` inside
+    tiles: grid(33, 1, (e, n) => `be_${e}_${n}`, (e, n) => fetchZipTile(`https://gdi.berlin.de/data/a_lod2/atom/LoD2_${e}_${n}.zip`)),
+  },
+  {
+    state: 'BB',
+    name: '3D-Gebäudemodelle LoD2, LGB Brandenburg',
+    attribution: 'LoD2 © GeoBasis-DE/LGB, dl-de/by-2-0',
+    zone: 33,
+    // 1 km, `lod2_33<E>-<N>.zip` (hyphen); the grid has gaps where there are no buildings
+    tiles: grid(33, 1, (e, n) => `bb_${e}_${n}`, (e, n) => fetchZipTile(`https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod2_gml/lod2_33${e}-${n}.zip`)),
+  },
+  {
+    state: 'MV',
+    name: '3D-Gebäudemodell LoD2, LAiV M-V',
+    attribution: 'LoD2 © GeoBasis-DE/M-V, CC BY 4.0',
+    zone: 33,
+    // 2 km, even km, INSPIRE ATOM download (dataset UUID from the service feed)
+    tiles: grid(33, 2, (e, n) => `mv_${e}_${n}`, (e, n) =>
+      fetchZipTile(`https://www.geodaten-mv.de/dienste/gebaeude_download?index=0&dataset=${MV_DATASET}&file=lod2_33_${e}_${pad(n, 4)}_2_gml.zip`),
+    ),
+  },
+  {
+    state: 'NW',
+    name: '3D-Gebäudemodell LoD2, Geobasis NRW',
+    attribution: 'LoD2 © Geobasis NRW, dl-de/zero-2-0',
+    zone: 32,
+    // 1 km, plain CityGML (20–70 MB in cities); empty tiles exist as small stubs
+    tiles: grid(32, 1, (e, n) => `nw_${e}_${n}`, (e, n) => fetchGmlTile(`https://www.opengeodata.nrw.de/produkte/geobasis/3dg/lod2_gml/lod2_gml/LoD2_32_${e}_${n}_1_NW.gml`)),
+  },
+  {
+    state: 'NI',
+    name: '3D-Gebäudemodell LoD2, LGLN Niedersachsen',
+    attribution: 'LoD2 © LGLN, CC BY 4.0',
+    zone: 32,
+    // 1 km, plain CityGML in a public bucket (suffix in lower case)
+    tiles: grid(32, 1, (e, n) => `ni_${e}_${n}`, (e, n) => fetchGmlTile(`https://lod2.opengeodata.lgln.niedersachsen.de/LoD2_32_${e}_${n}_1_ni.gml`)),
+  },
+  {
+    state: 'TH',
+    name: '3D-Gebäudedaten LoD2, TLBG Thüringen',
+    attribution: 'LoD2 © GDI-Th, CC BY 4.0',
+    zone: 32,
+    // 2 km tiles as listed for the open data (not verifiable on 28.11.2026: the host answered every path with a
+    // maintenance page). Such pages are not cached as "missing"; the tile is asked again later.
+    tiles: grid(32, 2, (e, n) => `th_${e}_${n}`, (e, n) => fetchZipTile(`https://geoportal.geoportal-th.de/3dgebaeude/LoD2/LoD2_32_${e}_${n}_2_TH.zip`)),
+    unverified: true,
+  },
+  {
+    state: 'ST',
+    name: '3D-Gebäudemodell LoD2, LVermGeo Sachsen-Anhalt',
+    attribution: 'LoD2 © GeoBasis-DE / LVermGeo ST, dl-de/by-2-0',
+    zone: 32,
+    // 2 km, even km; the map downloader knows tiles by numeric id (index embedded in the download page, label
+    // `32<E><N>`), a prepare call returns the link to a freshly packed zip
+    tiles: async (bounds, cacheDir) => {
+      const idx = await cachedIndex(cacheDir, 'st-index', async () => {
+        const r = await httpGet(`${ST_PORTAL}/gdp-download-lod2.html`);
+        if (!r.ok) throw new Error(`LoD2 ST index: HTTP ${r.status}`);
+        const html = await r.text();
+        const map: Record<string, string> = {};
+        for (const m of html.matchAll(/"id":\s*"(\d+)",\s*"label":\s*"(\d+)"/g)) map[m[2]!] = m[1]!;
+        if (!Object.keys(map).length) throw new Error('LoD2 ST: no tiles in the index');
+        return map;
+      });
+      return gridTiles(bounds, 32, 2).flatMap(([e, n]) => {
+        const id = idx[`32${e}${n}`];
+        if (!id) return [];
+        return [
+          {
+            key: `st_${e}_${n}`,
+            download: async () => {
+              const r = await httpGet(`${ST_PORTAL}/mod/4,1965,501/ajax/1/prepare/?items=${id}&format=zip`);
+              if (!r.ok) throw new Error(`LoD2 ST prepare: HTTP ${r.status}`);
+              const link = (await r.text()).trim();
+              if (!/mapdownloader|\.zip/.test(link)) throw new Error(`LoD2 ST prepare: unexpected answer`);
+              return fetchZipTile(new URL(link, `${ST_PORTAL}/mod/4,1965,501/ajax/1/`).href);
+            },
+          },
+        ];
+      });
+    },
+  },
+  {
+    state: 'SH',
+    name: '3D-Gebäude LoD2, LVermGeo SH',
+    attribution: 'LoD2 © GeoBasis-DE/LVermGeo SH/CC BY 4.0',
+    zone: 32,
+    // 1 km, plain XML; the mass-download link (with release and 10 km block) comes from the GeoJSON index. Wrong links
+    // answer HTTP 200 with a short HTML page, which the cache rejects.
+    tiles: async (bounds, cacheDir) => {
+      const idx = await cachedIndex(cacheDir, 'sh-index', async () => {
+        const r = await httpGet(SH_INDEX);
+        if (!r.ok) throw new Error(`LoD2 SH index: HTTP ${r.status}`);
+        const j = (await r.json()) as { features: { properties: { data_link: string } }[] };
+        const map: Record<string, string> = {};
+        for (const f of j.features) {
+          const m = f.properties.data_link.match(/LoD2_32_(\d+)_(\d+)_1_SH/);
+          if (m) map[`${m[1]}_${m[2]}`] = f.properties.data_link;
+        }
+        return map;
+      });
+      return gridTiles(bounds, 32, 1).flatMap(([e, n]) => {
+        const link = idx[`${e}_${n}`];
+        return link ? [{ key: `sh_${e}_${n}`, download: () => fetchGmlTile(link) }] : [];
+      });
+    },
+  },
+  {
+    state: 'HH',
+    name: '3D-Gebäudemodell LoD2-DE Hamburg, LGV',
+    attribution: 'LoD2 © Freie und Hansestadt Hamburg, LGV, dl-de/by-2-0',
+    zone: 32,
+    // one citywide archive (≈ 660 MB) with 1 km members `LoD2_32_<E>_<N>_1_HH.gml`: only the members needed are read
+    tiles: async (bounds, cacheDir) => {
+      const url = await hamburgZipUrl(cacheDir);
+      const release = url.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? 'x';
+      let z = remoteZips.get(url);
+      if (!z) remoteZips.set(url, (z = new RemoteZip(url)));
+      const zip = z;
+      return gridTiles(bounds, 32, 1).map(([e, n]) => ({
+        key: `hh_${release}_${e}_${n}`,
+        download: async () => {
+          const entry = (await zip.entries()).find((x) => x.name.endsWith(`LoD2_32_${e}_${n}_1_HH.gml`));
+          return entry ? { gml: [await zip.read(entry)] } : null;
+        },
+      }));
+    },
+  },
+  {
+    state: 'HB',
+    name: '3D-Gebäudemodell LoD2, Landesamt GeoInformation Bremen',
+    attribution: 'LoD2 © Landesamt GeoInformation Bremen, CC BY 4.0',
+    zone: 32,
+    // two archives (Bremen, Bremerhaven), each storing an inner archive with 2 km tiles `LoD2_32_<E>_<N>_2_HB.gml`
+    tiles: (bounds) =>
+      gridTiles(bounds, 32, 2).map(([e, n]) => ({
+        key: `hb_${e}_${n}`,
+        download: async () => {
+          for (const url of [HB_ZIP, HB_BHV_ZIP]) {
+            const zip = await bremenInner(url);
+            const entry = (await zip.entries()).find((x) => x.name.endsWith(`LoD2_32_${e}_${n}_2_HB.gml`));
+            if (entry) return { gml: [await zip.read(entry)] };
+          }
+          return null;
+        },
+      })),
+  },
+  {
+    state: 'HE',
+    name: '3D-Gebäudemodelle LoD2 (INSPIRE), HVBG Hessen',
+    attribution: 'LoD2 © HVBG Hessen, dl-de/zero-2-0',
+    zone: 32,
+    // CityGML only per cadastral district without a bbox → INSPIRE WFS by bbox (≈ 5 s per 500 m)
+    tiles: inspireWfs('HE', HE_WFS, 'EPSG::4326', 1000, 300_000),
+  },
+  {
+    state: 'SL',
+    name: 'INSPIRE SL Gebäude 3D LoD2, LVGL Saarland',
+    attribution: 'LoD2 © GeoBasis DE/LVGL-SL, dl-de/by-2-0',
+    zone: 32,
+    // only the INSPIRE WFS is open; slow (minutes for 500 m), so long timeouts and small pages
+    tiles: inspireWfs('SL', SL_WFS, 'EPSG::4258', 250, 900_000),
+  },
+];
+
+export const lod2Provider = (state: StateCode) => LOD2_PROVIDERS.find((p) => p.state === state);
+
+/** decompress helper for tests */
+export const gunzipText = (file: string) => zlib.gunzipSync(fs.readFileSync(file)).toString('utf8');
+
+/* ---------------- context buildings ---------------- */
+
+/** States (with a LoD2 source) the bounds lie in or reach into; near a border all of them. */
+export function lod2StatesFor(bounds: number[]): Lod2Provider[] {
+  if (bounds.length !== 4) return [];
+  const [w, s, e, n] = bounds as [number, number, number, number];
+  const halfDiagM = Math.hypot((e - w) * 111_320 * Math.cos((((s + n) / 2) * Math.PI) / 180), (n - s) * 110_540) / 2;
+  const { near } = statesNear([(w + e) / 2, (s + n) / 2], halfDiagM + 500);
+  return near.map(lod2Provider).filter((p): p is Lod2Provider => !!p);
+}
+
+/** true when an official LoD2 model can be asked for the bounds (any German state) */
+export const hasLod2Source = (bounds: number[]) => lod2StatesFor(bounds).length > 0;
+
+/** run `fn` over `items` with at most `limit` at a time */
+async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]!);
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * Official LoD2 buildings for the project bounds from every state the bounds touch; null when no state has a tile
+ * there (or no source answered). Throws when sources failed and nothing was found, so the caller can try again later.
+ */
+export async function computeLod2Buildings(bounds: number[], cacheDir: string): Promise<Lod2ContextBuilding[] | null> {
+  const providers = lod2StatesFor(bounds);
+  if (!providers.length) return null;
+  const jobs: { p: Lod2Provider; tile: Lod2Tile }[] = [];
+  const errors: string[] = [];
+  for (const p of providers) {
+    try {
+      for (const tile of await p.tiles(bounds, path.join(cacheDir, p.state))) jobs.push({ p, tile });
+    } catch (e) {
+      errors.push(`${p.state}: ${(e as Error).message}`);
+    }
+  }
+  const seen = new Set<string>();
+  const out: Lod2ContextBuilding[] = [];
+  let any = false;
+  await pool(jobs, 3, async ({ p, tile }) => {
+    try {
+      const file = await cachedTile(path.join(cacheDir, p.state), tile.key, tile.download);
+      if (!file) return;
+      any = true;
+      for (const b of await lod2BuildingsFrom(tileText(file), bounds, p.zone)) {
+        if (seen.has(b.gmlId)) continue;
+        seen.add(b.gmlId);
+        out.push({ ...b, state: p.state });
+      }
+    } catch (e) {
+      errors.push(`${p.state} ${tile.key}: ${(e as Error).message}`);
+    }
+  });
+  if (errors.length) console.warn('[api] LoD2 sources failed', errors.join('; '));
+  if (!out.length && errors.length) throw new Error(errors[0]);
+  return any ? out : null;
+}
+
+/** licence notes of the states the buildings come from */
+export function lod2Attribution(buildings: { source?: string; state?: string }[]): string[] {
+  const states = new Set(buildings.filter((b) => b?.source === 'lod2').map((b) => b.state ?? 'SN'));
+  return LOD2_PROVIDERS.filter((p) => states.has(p.state)).map((p) => p.attribution);
+}

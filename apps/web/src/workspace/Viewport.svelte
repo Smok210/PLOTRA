@@ -412,17 +412,19 @@
 
   /** trees are computed in the background on first load (slow sources) – fetch them once they are ready */
   async function pollContextTrees() {
-    // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s
-    for (let i = 0; i < 22; i++) {
+    // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s; große LoD2-Kacheln
+    // (bis 160 MB) oder langsame Landesdienste brauchen beim ersten Abruf mehrere Minuten
+    for (let i = 0; i < 100; i++) {
       await new Promise((r) => setTimeout(r, i < 3 ? 1000 : 3000));
       if (!view) return;
       try {
         const ctx: any = await projectApi.context(ws.projectId);
         const trees = ctx?.context?.trees ?? [];
         if (Array.isArray(trees) && trees.length && !ws.contextTrees.entities.length) ws.contextTrees.load(trees);
-        // LoD2 model replaced the context buildings (Saxony): load them once ready
+        // LoD2 model of the state replaced the context buildings: load them once ready
         const blds = ctx?.context?.buildings ?? [];
-        // LoD2 ersetzt die Mapbox-Gebäude (Sachsen), danach füllen OSM- und Overture-Gebäude die Lücken: jeweils einmal nachladen
+        if (Array.isArray(ctx?.buildingAttribution)) ws.contextBuildings.attribution = ctx.buildingAttribution;
+        // LoD2 ersetzt die Mapbox-Gebäude (amtliches Modell des Landes), danach füllen OSM- und Overture-Gebäude die Lücken: jeweils einmal nachladen
         const count = (list: { source?: string }[], src: string) => list.filter((x) => x?.source === src).length;
         if (
           !ctx?.buildingsPending &&
@@ -444,6 +446,7 @@
     try {
       const ctx: any = ws.shareToken ? (await shareApi.sharedProject(ws.shareToken))?.context : await projectApi.context(ws.projectId);
       raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? ctx?.buildings ?? [];
+      ws.contextBuildings.attribution = Array.isArray(ctx?.buildingAttribution) ? ctx.buildingAttribution : [];
       ws.contextTrees.load(ctx?.context?.trees ?? ctx?.contextTrees ?? ctx?.trees ?? []);
       contextTrees = normalizeContextTrees(ws.contextTrees.entities, ref);
       if ((ctx?.treesPending || ctx?.buildingsPending) && !ws.shareToken) void pollContextTrees();

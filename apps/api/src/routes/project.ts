@@ -9,7 +9,7 @@ import { computeContextBuildings, type ContextBuilding } from '../lib/contextBui
 import { osmGapBuildings } from '../lib/osmBuildings.js';
 import { overtureGapBuildings } from '../lib/overtureBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
-import { computeLod2Buildings, inSaxony } from '../lib/lod2.js';
+import { computeLod2Buildings, hasLod2Source, lod2Attribution } from '../lib/lod2Providers.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -498,11 +498,11 @@ export function projectRouter(ctx: Ctx): Router {
         p.context_buildings = toJson(buildings);
       }
     }
-    // in Saxony the context buildings are replaced once by the official LoD2 model (roof shapes), computed in
-    // the background; the client re-requests the context while `buildingsPending` is true
+    // the context buildings are replaced once by the official LoD2 model of the state(s) (roof shapes, Dok. 89),
+    // computed in the background; the client re-requests the context while `buildingsPending` is true
     const bounds = fromJson<number[]>(p.context_bounds, []);
     const stored = fromJson<{ source?: string }[]>(p.context_buildings, []);
-    if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && inSaxony(bounds) && !stored.some((b) => b?.source === 'lod2') && !lod2Tried.has(p.id)) {
+    if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && hasLod2Source(bounds) && untouchedMapboxContext(stored) && !lod2Tried.has(p.id)) {
       lod2Tried.add(p.id);
       const id = p.id;
       const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
@@ -556,14 +556,14 @@ export function projectRouter(ctx: Ctx): Router {
       lod2Jobs.set(id, job);
     }
     // Overture-Lückenfüller (Dok. 85 §5): einmal je Projekt Gebäude ergänzen, die in Mapbox/LoD2/OSM fehlen (Esri Community Maps,
-    // ML-Gebäude aus Luftbildern). Erst wenn LoD2 und OSM fertig sind (in Sachsen ersetzt LoD2 den Kontext); Nutzeränderungen
+    // ML-Gebäude aus Luftbildern). Erst wenn LoD2 und OSM fertig sind (LoD2 ersetzt den Kontext) oder LoD2 ohne Ergebnis blieb; Nutzeränderungen
     // bleiben, gelöschte Gebäude zählen weiter als belegt und kommen nicht wieder.
     if (
       p.context_status === 'READY' &&
       !ctx.cfg.offlineLayers &&
       stored.length > 0 &&
       !stored.some((b) => b?.source === 'overture') &&
-      (!inSaxony(bounds) || stored.some((b) => b?.source === 'lod2')) &&
+      (!hasLod2Source(bounds) || stored.some((b) => b?.source === 'lod2') || lod2Tried.has(p.id)) &&
       !overtureFillTried.has(p.id) &&
       !lod2Jobs.has(p.id)
     ) {
@@ -671,6 +671,14 @@ export function projectRouter(ctx: Ctx): Router {
 }
 
 /** Context geometry: no external data source → empty building/tree lists, but valid shape. */
+/**
+ * LoD2 replaces only the untouched first context (Mapbox buildings, nothing hidden, raised or filled in yet): projects
+ * outside Saxony created before the nationwide LoD2 (28.11.2026) keep their edited context.
+ */
+function untouchedMapboxContext(stored: { source?: string; hidden?: boolean; heightDelta?: number }[]): boolean {
+  return stored.every((b) => !b?.source && !b.hidden && !b.heightDelta);
+}
+
 export function projectContext(ctx: Ctx, p: ProjectRow) {
   void ctx;
   const bounds = fromJson<number[]>(p.context_bounds, []);
@@ -684,6 +692,8 @@ export function projectContext(ctx: Ctx, p: ProjectRow) {
     roads: [],
     terrain: null,
     contextBuildings: fromJson(p.context_buildings, [] as unknown[]),
+    /** licence notes of the official LoD2 models among the context buildings (one per state) */
+    buildingAttribution: lod2Attribution(fromJson(p.context_buildings, [] as { source?: string; state?: string }[])),
     contextTrees: fromJson(p.context_trees, [] as unknown[]),
     property: fromJson(p.property, null),
     // shape: { project, evaluations, references, context: { terrain, buildings, trees } }
