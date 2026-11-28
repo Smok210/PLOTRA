@@ -30,11 +30,38 @@ describe('Gebäude aus dem Chat (Dok. 68 Stufe 2)', () => {
 
   it('zu groß für die Zone: Fehler mit Ausdehnung von Gebäude und Zone', () => {
     expect(() => build({ shape: { type: 'rectangle', length: 70, depth: 14 }, floors: 4 })).toThrow(CustomBuildingError);
-    expect(() => build({ shape: { type: 'rectangle', length: 70, depth: 14 }, floors: 4 })).toThrow(/leaves the zone.*zone extent/);
+    expect(() => build({ shape: { type: 'rectangle', length: 70, depth: 14 }, floors: 4 })).toThrow(/does not fit into the zone.*zone extent.*about 80 % of the size/);
   });
 
   it('auch auskragende Geschosse müssen in der Zone bleiben', () => {
-    expect(() => build({ shape: { type: 'rectangle', length: 56, depth: 14 }, floors: 5, stack: [{ type: 'auskragung', fromFloor: 1, depth: 3 }] })).toThrow(/leaves the zone/);
+    expect(() => build({ shape: { type: 'rectangle', length: 56, depth: 14 }, floors: 5, stack: [{ type: 'auskragung', fromFloor: 1, depth: 3 }] })).toThrow(/does not fit into the zone/);
+  });
+
+  // Live-Test 28.11.2026 (Leipziger Straße 1, Dresden): Gebäude passte in Zonenmitte und -ausrichtung nicht, der Assistent
+  // probierte Drehungen per Skript. L-förmige Zone: die Mitte liegt außerhalb der Schenkel
+  it('Gebäude ohne Lage und Drehung platziert sich selbst in der Zone', () => {
+    const ell = {
+      ...zone,
+      id: 'z2',
+      footprint: { type: 'polygon', polygon: [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 15 }, { x: 15, y: 15 }, { x: 15, y: 60 }, { x: 0, y: 60 }] },
+    };
+    const r = build({ shape: { type: 'rectangle', length: 40, depth: 12 }, floors: 5 }, [ell]);
+    const zp = ell.footprint.polygon.map((p) => ({ x: p.x + 100, y: p.y + 50 }));
+    const tr = r.building.transformation;
+    const outline = (footprintOutline(r.building.footprint) as { x: number; y: number }[]).map((p) => {
+      const a = (tr.rotation * Math.PI) / 180;
+      return { x: p.x * Math.cos(a) - p.y * Math.sin(a) + tr.position.x, y: p.x * Math.sin(a) + p.y * Math.cos(a) + tr.position.y };
+    });
+    expect(insideWithMargin(outline, zp, 0)).toBe(true);
+    expect(r.notes.some((n) => /placed it automatically/.test(n))).toBe(true);
+  });
+
+  it('gegebene Lage wird höchstens 6 m verschoben, gegebene Drehung bleibt', () => {
+    const r = build({ shape: { type: 'rectangle', length: 20, depth: 12 }, floors: 3, position: { east: 24, north: 0 }, rotation: 0 });
+    expect(r.building.transformation.rotation).toBe(0);
+    expect(r.building.transformation.position.x).toBeLessThanOrEqual(120 + 1e-6);
+    expect(r.building.transformation.position.x).toBeGreaterThanOrEqual(124 - 6);
+    expect(() => build({ shape: { type: 'rectangle', length: 20, depth: 12 }, floors: 3, position: { east: 40, north: 0 }, rotation: 0 })).toThrow(/fits at full size elsewhere.*leave out position\/rotation/);
   });
 
   it('towards N mit 3 m Rand: so weit nach Norden wie möglich', () => {

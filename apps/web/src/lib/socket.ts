@@ -25,6 +25,8 @@ const FORWARDED = [
   'siteMapUpdated',
   'siteMapEditsUpdated',
   'projectFiguresUpdated',
+  // Bestand vom Assistenten abgerissen oder wieder eingeblendet: Kontextgebäude neu laden
+  'contextBuildingsUpdated',
   // Mitteilungen der Verwaltung geändert: Banner neu laden
   'onNotificationsChanged'
 ];

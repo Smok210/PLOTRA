@@ -147,7 +147,7 @@ export function apiTypes(module: ApiModule, tool: (name: string) => ToolSpec | u
       return GEOM;
     case 'build':
       return `declare const build: {
-  /** New building of a given shape. Same rules as create_custom_building – but \`position\` is relative to the SITE centre here (like all script coordinates). Returns the new building (id, gfa, height, setbacks, notes). Throws when it leaves the zone or overlaps (set replaceExisting to clear unlocked buildings in the way). */
+  /** New building of a given shape. Same rules as create_custom_building – but \`position\` is relative to the SITE centre here (like all script coordinates). Returns the new building (id, gfa, height, setbacks, notes). Without position and rotation it places itself inside the zone (zone-edge directions, nearest to the centre); with a position it shifts up to 6 m. Throws when it fits nowhere (the message gives the size that would fit) or overlaps (set replaceExisting to clear unlocked buildings in the way). */
   custom(input: CustomBuildingInput): { id: string; building: object; gfa: number; height: number; rotation: number; scenarioFAR: number; setbacks?: { violations: number; issues: string[]; maxDepth: number }; notes: string[] };
   /** Change floors, floor height, roof, stack or plasticity (same as update_building, without buildingId). */
   update(id: string, patch: UpdateBuildingPatch): { ok: true; building: object };

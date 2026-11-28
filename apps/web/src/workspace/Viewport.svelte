@@ -850,6 +850,15 @@
     untrack(() => view?.setUnderground(on, objs, level));
   });
 
+  // ---- Generator-Suche (Nutzer 28.11.2026): die gerade gezeigte Anordnung bzw. die angesehene Alternative als Baukörper
+  $effect(() => {
+    const p = ws.genPlayback;
+    // eine fertig durchgerechnete Alternative steht als echter Entwurf da (keine Baukörper der Suche darüber)
+    const e = p?.entry ?? (ws.genPeekReal ? null : ws.genPeek);
+    if (!view) return;
+    untrack(() => view?.setGenCandidate(e ? { buildings: e.buildings, violations: e.violations, final: p ? p.done : true } : null));
+  });
+
   // ---- Abstandsflächen: recompute 400 ms after the last change while switched on, and always in Baukörper/Auswerten,
   // so the panels can say whether the variant complies even when the areas are hidden in the scene ----
   let setbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -865,7 +874,7 @@
     if (!view) return;
     const s = ws.setbacks;
     // Grenzbebauung: Wände auf der Nachbargrenze haben keine Fläche (Hinweis 'boundary') – nicht zeichnen
-    view.setSetbackAreas(ws.showSetbacks && s ? [...s.areas.filter((a) => !a.notes?.includes('boundary')), ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
+    view.setSetbackAreas(ws.showSetbacks && s && !ws.genPlayback && !ws.genPeek ? [...s.areas.filter((a) => !a.notes?.includes('boundary')), ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
   });
 
   // ---- Flurstücke: shown while picking parcels or when "Parcel boundaries" is switched on (View options) ----

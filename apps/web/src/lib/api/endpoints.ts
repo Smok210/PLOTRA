@@ -330,6 +330,8 @@ export const renderApi = {
 };
 
 export const chatApi = {
+  /** Ort aus der Projektbeschreibung (Dok. 88 §14) */
+  locate: (text: string) => http.post<{ query: string | null; parcel: string | null; district: string | null; source: string }>('/chat/locate', { text }),
   history: (projectId: string) => http.get<AnyObj>(`/chat/project/${projectId}`),
   clear: (projectId: string) => http.del(`/chat/project/${projectId}`),
   deny: (projectId: string, approvalId: string) => http.post(`/chat/project/${projectId}/deny`, { approvalId }),

@@ -104,10 +104,10 @@ export const customBuildingJson = {
     floorHeight: { type: 'number', description: 'Typical floor height in m (default 3).' },
     groundFloorHeight: { type: 'number', description: 'Ground floor height in m (default 4 with commercial use, else the floor height).' },
     groundFloorUse: { type: 'string', enum: ['commercial', 'apartments'], description: 'Ground floor use (default commercial, as in the app).' },
-    position: { type: 'object', properties: { east: { type: 'number' }, north: { type: 'number' } }, required: ['east', 'north'], additionalProperties: false, description: 'Centre in metres east/north of the zone centre (default: zone centre).' },
+    position: { type: 'object', properties: { east: { type: 'number' }, north: { type: 'number' } }, required: ['east', 'north'], additionalProperties: false, description: 'Centre in metres east/north of the zone centre (default: zone centre). If the building does not fit there, it is shifted by up to 6 m.' },
     towards: { type: 'string', enum: [...COMPASS8], description: 'Move the building from the zone centre (or `position`) towards this compass direction as far as it stays inside the zone with `margin`.' },
     margin: { type: 'number', description: 'Minimum distance to the zone edge in m when moving `towards` (default 3).' },
-    rotation: { type: 'number', description: 'Rotation in degrees counter-clockwise. Default: aligned with the zone (its longest edge, the turn closest to north-up).' },
+    rotation: { type: 'number', description: 'Rotation in degrees counter-clockwise. Default: aligned with the zone (its longest edge, the turn closest to north-up). Leave out position and rotation and the tool finds a placement inside the zone itself (it tries the directions of the zone edges and positions across the zone, nearest to the centre first).' },
     stack: stackJson,
     plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade for line shapes, applied when the building gets unit plans (light / strong, default off).' },
     replaceExisting: { type: 'boolean', description: 'Remove unlocked buildings on the zone that the new building would overlap (default false: overlaps are an error).' },
@@ -236,6 +236,63 @@ export function zoneAlignment(zonePoly: P[]): number {
   return ((((ang + 45) % 90) + 90) % 90) - 45;
 }
 
+/** Drehungen zum Ausprobieren: zuerst die gewünschte, dann die Richtungen der langen Zonenkanten (je 4 Lagen) */
+export function candidateRotations(zonePoly: P[], first: number): number[] {
+  const norm = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+  const edges = zonePoly
+    .map((a, k) => {
+      const b = zonePoly[(k + 1) % zonePoly.length];
+      return { len: Math.hypot(b.x - a.x, b.y - a.y), ang: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+    })
+    .filter((e) => e.len >= 8)
+    .sort((a, b) => b.len - a.len);
+  const out: number[] = [];
+  for (const base of [first, ...edges.map((e) => e.ang)])
+    for (const k of [0, 90, 180, 270]) {
+      const r = norm(base + k);
+      if (!out.some((o) => Math.abs(norm(o - r)) < 2)) out.push(Math.round(r * 10) / 10);
+    }
+  return out.slice(0, 16);
+}
+
+/**
+ * Lage suchen, an der alle Geschossumrisse ganz in der Zone liegen (Live-Test 28.11.2026: auf schrägen Grundstücken scheiterten
+ * Gebäude an „verlässt die Zone“, der Assistent probierte dann Drehungen per Skript). `base` = Umrisse bei Lage 0/0, Drehung 0.
+ * Bevorzugt die Lage nahe `start` und die erste Drehung; `maxShift` begrenzt die Verschiebung (null = ganze Zone).
+ */
+export function searchPlacement(base: P[][], zp: P[], start: P, rots: number[], margin: number, maxShift: number | null): { pos: P; rotation: number } | null {
+  const place = (pos: P, r: number) => base.map((poly) => poly.map((p) => {
+    const q = rot(p, r);
+    return { x: q.x + pos.x, y: q.y + pos.y };
+  }));
+  const xs = zp.map((p) => p.x);
+  const ys = zp.map((p) => p.y);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const step = Math.max(0.75, Math.max(maxX - minX, maxY - minY) / 48);
+  const pts: { p: P; d: number }[] = [{ p: start, d: 0 }];
+  for (let x = minX + step / 2; x < maxX; x += step)
+    for (let y = minY + step / 2; y < maxY; y += step) {
+      const d = Math.hypot(x - start.x, y - start.y);
+      if (maxShift !== null && d > maxShift) continue;
+      if (pointIn({ x, y }, zp)) pts.push({ p: { x, y }, d });
+    }
+  pts.sort((a, b) => a.d - b.d);
+  let best: { pos: P; rotation: number } | null = null;
+  let bestScore = Infinity;
+  for (const { p, d } of pts) {
+    if (d >= bestScore) break;
+    rots.forEach((r, k) => {
+      const score = d + (k === 0 ? 0 : 3);
+      if (score >= bestScore) return;
+      if (place(p, r).every((poly) => insideWithMargin(poly, zp, margin))) {
+        best = { pos: p, rotation: r };
+        bestScore = score;
+      }
+    });
+  }
+  return best;
+}
+
 const DIR_VEC: Record<(typeof COMPASS8)[number], P> = {
   E: { x: 1, y: 0 },
   NE: { x: Math.SQRT1_2, y: Math.SQRT1_2 },
@@ -332,6 +389,33 @@ export function buildCustomBuilding(i: CustomBuildingInput, objects: Obj[], e: E
     }
     building.transformation.position = { x: start.x + v.x * lo, y: start.y + v.y * lo };
   } else if (!fits(start)) {
+    // selbst eine Lage suchen: gegebene Drehung bleibt, gegebene Lage wird höchstens 6 m verschoben
+    building.transformation = { position: { x: 0, y: 0 }, rotation: 0 };
+    const base = worldOutlines(building, e);
+    const rots = i.rotation !== undefined ? [i.rotation] : candidateRotations(zp, rotation);
+    const found = searchPlacement(base, zp, start, rots, 0, i.position ? 6 : null);
+    if (found) {
+      building.transformation = { position: found.pos, rotation: found.rotation };
+      const moved = Math.hypot(found.pos.x - start.x, found.pos.y - start.y);
+      const turned = Math.abs(((((found.rotation - rotation) % 360) + 540) % 360) - 180);
+      notes.push(
+        `Did not fit at the ${i.position ? 'given position' : 'zone centre'}${i.rotation === undefined ? ` with rotation ${Math.round(rotation)}°` : ''}; placed it automatically${turned > 1 ? `, rotated to ${Math.round(found.rotation)}°` : ''}${moved > 0.5 ? `, shifted ${Math.round(moved)} m (now east ${Math.round(found.pos.x - centre.x)} m, north ${Math.round(found.pos.y - centre.y)} m of the site centre)` : ''}. Mention it only if the user asked for an exact position or orientation.`,
+      );
+    }
+  }
+  if (!i.towards && !worldOutlines(building, e).every((poly) => insideWithMargin(poly, zp, 0))) {
+    building.transformation = { position: { x: 0, y: 0 }, rotation: 0 };
+    const base = worldOutlines(building, e);
+    // größte Größe, die irgendwo passt (für die Meldung): Umriss schrittweise verkleinern
+    let fitScale = 0;
+    const rotsAll = candidateRotations(zp, rotation);
+    for (const sc of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
+      if (searchPlacement(base.map((poly) => poly.map((p) => ({ x: p.x * sc, y: p.y * sc }))), zp, centre, rotsAll, 0, null)) {
+        fitScale = sc;
+        break;
+      }
+    }
+    building.transformation = { position: start, rotation };
     const outs = worldOutlines(building, e).flat();
     const xs = zp.map((p) => p.x - centre.x);
     const ys = zp.map((p) => p.y - centre.y);
@@ -339,7 +423,7 @@ export function buildCustomBuilding(i: CustomBuildingInput, objects: Obj[], e: E
     const bx = outs.map((p) => p.x - centre.x);
     const by = outs.map((p) => p.y - centre.y);
     throw new CustomBuildingError(
-      `The building leaves the zone (building extent east ${Math.round(Math.min(...bx))}…${Math.round(Math.max(...bx))} m, north ${Math.round(Math.min(...by))}…${Math.round(Math.max(...by))} m; ${ext}). Make it smaller, move it (position/towards) or rotate it.`,
+      `The building does not fit into the zone at any position or rotation that was tried (building extent at the requested place: east ${Math.round(Math.min(...bx))}…${Math.round(Math.max(...bx))} m, north ${Math.round(Math.min(...by))}…${Math.round(Math.max(...by))} m; ${ext}). ${fitScale === 1 ? 'It fits at full size elsewhere in the zone: leave out position/rotation so the tool places it, or give another position.' : `${fitScale ? `At about ${Math.round(fitScale * 100)} % of the size (each dimension) it fits.` : 'Even at half the size it does not fit – choose another shape.'} Make it smaller${i.position || i.rotation !== undefined ? ', or leave out position/rotation so the tool places it' : ''}.`}`,
     );
   }
   building.transformation.position = { x: Math.round(building.transformation.position.x * 100) / 100, y: Math.round(building.transformation.position.y * 100) / 100 };

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
   // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
+  import FixWithAgent from './agent/FixWithAgent.svelte';
   import { untrack } from 'svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
@@ -149,6 +150,7 @@
           {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(ws.setbacks.rules?.factor ?? 0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(ws.setbacks.rules?.minDepth ?? 3, 1)} m</span></span>{/if}
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
+        {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
       </span>
     </div>
   {/if}
@@ -321,6 +323,10 @@
   }
   .check-row.bad .check-state {
     color: var(--ui-warn-text);
+  }
+  .check-text :global(.fix) {
+    align-self: flex-start;
+    margin: 6px 0 0 -8px;
   }
   .check-text {
     display: flex;

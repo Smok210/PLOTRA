@@ -37,6 +37,9 @@ export interface ToolCtx {
   scriptRuns?: number;
   /** create_variant: die neue Variante für den Rest der Antwort öffnen */
   switchTo?: (evaluationId: string, name: string) => void;
+  /** Spur der Generator-Suche an die App (nicht ans Modell): die App zeigt die geprüften Anordnungen in 3D (Nutzer 28.11.2026) */
+  /** Suche des Generators mit genau ihren Eingaben (Nachbargebäude, Bäume, Variation): die App erzeugt daraus die Alternativen nach */
+  onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number; variation: number; contextBuildings: Obj[]; contextTrees: Obj[] }) => void;
 }
 
 type Obj = Record<string, any>;
@@ -338,8 +341,10 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   schema: setbackInput,
   async run(i, t) {
     const ev = currentEvaluation(t);
-    const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) });
+    const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
+    const objs = objectsOf(ev);
+    const r = await check(objs, { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}), ...(i.projections ? { projections: true } : {}) }, contextSolidsFor(t));
+    const solids = contextSolidsFor(t);
     const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
     for (const a of r.areas as Obj[]) {
       const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
@@ -356,12 +361,42 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
       notes: (r as { notes?: number }).notes ?? 0,
       streetExcessArea: (r as { streetExcessArea?: number }).streetExcessArea ?? 0,
       buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
-      issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building stands inside the area' },
+      // je verletzender Wand (Live-Test 28.11.2026: „wo genau?“ war nicht zu beantworten): Lage der Wandmitte, Blickrichtung, Länge
+      violatingWalls: violatingWalls(r.areas as Obj[], objs),
+      neighbourBuildingsChecked: new Set(solids.map((c) => c.id.split(':')[0])).size,
+      issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building (also an existing neighbour building) stands inside the area' },
       notesMeaning: 'walls whose area reaches past the middle of an adjoining street – a note for the user, not a violation',
+      wallsMeaning: 'violatingWalls: the worst walls first (at most 30), position of the wall centre in metres east/north of the site centre, faces = compass direction the wall looks to. neighbourBuildingsChecked: existing buildings around the site that were included; this number grows while the app is still loading neighbours (official 3D model, map gaps) – then a later check can find more violations.',
       ...(i.projections ? { projectionsLeftOut: ((r.projections ?? []) as Obj[]).length, projectionRule: r.projectionRule?.law ? `${r.projectionRule.law}${r.projectionRule.exact ? '' : ' (MBO as approximation – the site state is not known here)'}` : undefined } : {}),
     };
   },
 };
+
+const COMPASS_FACE = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
+/** verletzende Wände für das Modell: Gebäude, Abschnitt-Nähe über die Lage, Blickrichtung, Länge, Tiefe, Probleme */
+export function violatingWalls(areas: Obj[], objects: Obj[]): Obj[] {
+  const ref = siteCentre(objects);
+  return areas
+    .filter((a) => !a.ok)
+    .sort((a, b) => (b.conflictArea ?? 0) - (a.conflictArea ?? 0))
+    .slice(0, 30)
+    .map((a) => {
+      const [p, q] = a.polygon as { x: number; y: number }[];
+      const n = a.normal as { x: number; y: number };
+      const face = COMPASS_FACE[Math.round(((Math.atan2(n.y, n.x) * 180) / Math.PI + 360) / 45) % 8];
+      const pos = positionOf({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, ref);
+      return {
+        buildingId: a.buildingId,
+        faces: face,
+        ...(pos ? { position: { east: pos.east, north: pos.north } } : {}),
+        length: r1(Math.hypot(q.x - p.x, q.y - p.y)),
+        height: r1(a.height),
+        depth: r1(a.depth),
+        issues: a.issues,
+        conflictArea: r1(a.conflictArea ?? 0),
+      };
+    });
+}
 
 const listScenarios: ToolSpec<typeof empty> = {
   name: 'list_scenarios',
@@ -591,8 +626,8 @@ const createCustomBuilding: ToolSpec<typeof customBuildingInput> = {
     const totals = (await engineFn<(b: Obj) => Obj>('buildingTotals'))(res.building);
     let setbacks: Obj | undefined;
     try {
-      const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-      const r = await check(next, { enabled: true });
+      const check = await engineFn<(o: unknown[], r?: unknown, c?: unknown) => Obj>('scenarioSetbackCheck');
+      const r = await check(next, { enabled: true }, contextSolidsFor(t));
       const own = (r.areas as Obj[]).filter((a) => a.buildingId === res.building.id);
       setbacks = { violations: own.filter((a) => !a.ok).length, issues: [...new Set(own.flatMap((a) => a.issues as string[]))], maxDepth: r1(Math.max(0, ...own.map((a) => a.depth))) };
     } catch (err) {
@@ -742,8 +777,11 @@ const generateZone: ToolSpec<typeof generateInput> = {
       projectId: ev.project_id,
       referencePoint: fromJson(ev.reference_point, [0, 0]),
       seed: ev.seed,
+      trace: true,
     })) as Obj;
     const created = (res?.plotraObjects ?? []) as Obj[];
+    const trace = ((res?.trace ?? []) as Obj[]).find((x) => x.zoneId === zone.id) ?? (res?.trace as Obj[] | undefined)?.[0];
+    if (trace && !t.draft) t.onGenTrace?.({ evaluationId: ev.id, trace, inputs, seed: ev.seed, variation: 0, contextBuildings: contextBuildings as Obj[], contextTrees: contextTrees as Obj[] });
     if (!created.length) throw new ToolError(res?.messages?.[0]?.message ?? 'This zone is too small for automatic generation.');
     // like the web app: the result replaces the unlocked buildings/parking/trees whose centre lies on the zone
     let next: Obj[];
@@ -767,6 +805,19 @@ const generateZone: ToolSpec<typeof generateInput> = {
       buildings: created.filter((o) => o.type === 'building').map((o) => summarize(o, ref)),
       positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
       messages: (res.messages ?? []).map((m: Obj) => m.message),
+      // Suche des Generators (die App zeigt sie in 3D und als „Engere Wahl“): Zahl der geprüften Anordnungen, beste je Bauform
+      ...(trace
+        ? {
+            search: {
+              tested: trace.tested,
+              shortlist: ((trace.entries ?? []) as Obj[])
+                .filter((e) => e.rank !== undefined || e.chosen)
+                .sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.rank ?? 0) - (b.rank ?? 0))
+                .slice(0, 4)
+                .map((e) => ({ shapes: e.shapes, buildings: (e.buildings as Obj[]).length, GFA: e.gfa, FAR: Math.round((e.gfa / Math.max(1, trace.zoneArea)) * 100) / 100, setbackViolations: Math.max(0, e.violations), chosen: !!e.chosen })),
+            },
+          }
+        : {}),
       result: {
         GFA: v('GFA'),
         FAR: v('FLOOR_AREA_RATIO'),
@@ -779,19 +830,145 @@ const generateZone: ToolSpec<typeof generateInput> = {
   },
 };
 
+/**
+ * Nachbargebäude der offenen Variante als Körper für die Abstandsflächen-Prüfung – wie die App (store contextSolids): ohne sie
+ * meldete der Assistent „keine Verstöße“, während die App Flächen auf Bestandsgebäuden zählt (Dok. 88 §14)
+ */
+export function contextSolidsFor(t: ToolCtx): { id: string; polygon: { x: number; y: number }[]; height: number }[] {
+  const ev = currentEvaluation(t);
+  const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
+  if (!refPt[0]) return [];
+  const row = t.ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(t.access.project.id) as { context_buildings?: string } | undefined;
+  return contextSolidsOf(fromJson<Obj[]>(row?.context_buildings, []), refPt);
+}
+
+/**
+ * Bestand auf dem Grundstück (Nutzer 28.11.2026, Leipziger Str. 1: „der Bestand muss zuerst gelöscht werden“): sichtbare
+ * Kontextgebäude, deren Grundfläche zur Hälfte oder mehr auf einer Grundstücks- oder Baufeldzone liegt. Anteil über ein
+ * 1-m-Raster; Höhe wie für die Abstandsflächen.
+ */
+export function existingOnSite(objects: Obj[], raw: Obj[], ref: [number, number]): { id: string; height: number; storeys: number | null; area: number; share: number; centre: { x: number; y: number } }[] {
+  const zones = objects
+    .filter((o) => o.type === 'zone' && o.properties?.isVisible !== false && (o.properties?.type === 'site-boundary' || o.properties?.type === 'generative-zone'))
+    .map(worldPolygon)
+    .filter((z) => z.length >= 3);
+  if (!zones.length || !ref[0]) return [];
+  const inPoly = (p: { x: number; y: number }, poly: { x: number; y: number }[]) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i];
+      const b = poly[j];
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const byId = new Map<string, { polys: { x: number; y: number }[][]; height: number }>();
+  for (const s of contextSolidsOf(raw, ref)) {
+    const id = s.id.split(':')[0];
+    const e = byId.get(id) ?? { polys: [], height: 0 };
+    e.polys.push(s.polygon);
+    e.height = Math.max(e.height, s.height);
+    byId.set(id, e);
+  }
+  const zx = zones.flat().map((p) => p.x);
+  const zy = zones.flat().map((p) => p.y);
+  const [zx0, zx1, zy0, zy1] = [Math.min(...zx), Math.max(...zx), Math.min(...zy), Math.max(...zy)];
+  const out: { id: string; height: number; storeys: number | null; area: number; share: number; centre: { x: number; y: number } }[] = [];
+  for (const [id, e] of byId) {
+    const pts = e.polys.flat();
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    if (x1 < zx0 || x0 > zx1 || y1 < zy0 || y0 > zy1) continue;
+    let n = 0;
+    let k = 0;
+    let cx = 0;
+    let cy = 0;
+    const step = Math.max(0.5, Math.min(1, Math.sqrt(((x1 - x0) * (y1 - y0)) / 400)));
+    for (let x = x0 + step / 2; x < x1; x += step)
+      for (let y = y0 + step / 2; y < y1; y += step) {
+        const q = { x, y };
+        if (!e.polys.some((poly) => inPoly(q, poly))) continue;
+        n++;
+        cx += x;
+        cy += y;
+        if (zones.some((z) => inPoly(q, z))) k++;
+      }
+    if (!n || k / n < 0.5) continue;
+    const b = raw.find((x) => String(x?.mapboxBuildingId ?? x?.id) === id);
+    out.push({ id, height: Math.round(e.height * 10) / 10, storeys: typeof b?.storeysAboveGround === 'number' ? b.storeysAboveGround : null, area: Math.round(n * step * step), share: Math.round((k / n) * 100) / 100, centre: { x: cx / n, y: cy / n } });
+  }
+  return out.sort((a, b) => b.area - a.area);
+}
+
+/** Bestand auf dem Grundstück der offenen Variante (Kontextzeile, Werkzeug) */
+export function existingOnSiteFor(t: ToolCtx) {
+  const ev = currentEvaluation(t);
+  const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
+  const row = t.ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(t.access.project.id) as { context_buildings?: string } | undefined;
+  return existingOnSite(objectsOf(ev), fromJson<Obj[]>(row?.context_buildings, []), refPt);
+}
+
+const removeExistingInput = z.object({ ids: z.array(z.string().min(1)).max(50).optional(), restore: z.boolean().optional() }).strict();
+const removeExistingBuildings: ToolSpec<typeof removeExistingInput> = {
+  name: 'remove_existing_buildings',
+  kind: 'write',
+  description:
+    'Demolish existing buildings (Bestand) that stand on the site: they are hidden in the project (all variants), so the generator can build there and they no longer count in the setback check. Without ids: every existing building with at least half of its footprint on the site or a generative zone. restore: true shows the given ids (or all hidden ones on the site) again. Returns the buildings with height, storeys, footprint and position. The user can show them again in the app (existing buildings list).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      ids: { type: 'array', items: { type: 'string' }, description: 'Existing building ids from the context line or a previous result; default: all on the site.' },
+      restore: { type: 'boolean', description: 'Show the buildings again instead of removing them.' },
+    },
+    additionalProperties: false,
+  },
+  schema: removeExistingInput,
+  describe: (i, t) => (de(t) ? (i.restore ? 'Bestand auf dem Grundstück wieder einblenden' : 'Bestand auf dem Grundstück abreißen') : i.restore ? 'Show the existing buildings on the site again' : 'Demolish the existing buildings on the site'),
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
+    const row = t.ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(t.access.project.id) as { context_buildings?: string } | undefined;
+    const raw = fromJson<Obj[]>(row?.context_buildings, []);
+    const key = (b: Obj) => String(b?.mapboxBuildingId ?? b?.id);
+    // für „wieder einblenden“ auch ausgeblendete betrachten
+    const onSite = existingOnSite(objectsOf(ev), i.restore ? raw.map((b) => ({ ...b, hidden: false })) : raw, refPt);
+    const wanted = new Set(i.ids?.length ? i.ids : onSite.map((b) => b.id));
+    const targets = raw.filter((b) => wanted.has(key(b)) && !!b.hidden === !!i.restore);
+    if (!targets.length) return { ok: true, changed: 0, note: i.restore ? 'Nothing to show again.' : 'No existing building stands on the site (or they are already removed).' };
+    const ids = new Set(targets.map(key));
+    const next = raw.map((b) => (ids.has(key(b)) ? { ...b, hidden: !i.restore } : b));
+    t.ctx.db.prepare('UPDATE projects SET context_buildings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), t.access.project.id);
+    t.ctx.rt.toProject(t.access.project.id, 'contextBuildingsUpdated', { projectId: t.access.project.id, updatedBy: t.user.id, source: 'agent' });
+    const ref = siteCentre(objectsOf(ev));
+    return {
+      ok: true,
+      changed: ids.size,
+      [i.restore ? 'shown' : 'removed']: onSite
+        .filter((b) => ids.has(b.id))
+        .map((b) => ({ id: b.id, height: b.height, storeys: b.storeys, footprint: b.area, position: positionOf(b.centre, ref) })),
+      note: i.restore ? 'Shown again; they count in the generator and the setback check.' : 'Hidden in all variants of the project. Regenerate the zone now if it was built around them.',
+    };
+  },
+};
+
 /** Kontextgebäude des Projekts (lon/lat, Teile mit Grundflächen und LoD2-Flächen) → Körper für die Engine (lokale Meter, Wandhöhe) */
 export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string; polygon: { x: number; y: number }[]; height: number }[] {
   const out: { id: string; polygon: { x: number; y: number }[]; height: number }[] = [];
   for (const b of raw) {
     if (!b || b.hidden) continue;
     const id = String(b.mapboxBuildingId ?? b.id ?? out.length);
-    (b.parts as Obj[] | undefined)?.forEach((p, pi) => {
-      let h = Number(p.height) || 0;
+    // wie die App (normalizeContextBuildings): Gebäude ohne Teile als ein Teil, Höhenänderung des Nutzers (heightDelta)
+    const parts: Obj[] = Array.isArray(b.parts) && b.parts.length ? b.parts : [b];
+    parts.forEach((p, pi) => {
+      const base = Number(p.height ?? b.height ?? 10) || 0;
+      let h = base + Number(b.heightDelta ?? 0);
+      const zs = base > 0 ? Math.max(0, h) / base : 1;
       const roof = ((p.lod2?.surfaces ?? []) as Obj[]).filter((x) => x.t === 'r').flatMap((x) => {
         const r = x.ring as number[];
-        const zs: number[] = [];
-        for (let k = 2; k < r.length; k += 3) zs.push(r[k]!);
-        return zs;
+        const z: number[] = [];
+        for (let k = 2; k < r.length; k += 3) z.push(r[k]! * zs);
+        return z;
       });
       if (roof.length) {
         const eaves = Math.min(...roof);
@@ -799,10 +976,19 @@ export function contextSolidsOf(raw: Obj[], ref: [number, number]): { id: string
         if (ridge > eaves + 0.3) h = eaves + (ridge - eaves) / 3;
       }
       if (h <= 0.5) return;
-      for (const poly of (p.footprints ?? []) as number[][][][]) {
-        const ring = poly?.[0];
-        if (!ring || ring.length < 4) continue;
-        const pts = ring.slice(0, -1).map((c) => toLocal(c as [number, number], ref));
+      // Grundflächen: Polygone (→ Ringe) oder gleich Ringe, sonst ein einzelner Ring wie in der App
+      let rings: unknown[] = [];
+      if (Array.isArray(p.footprints)) rings = (p.footprints as unknown[][]).map((poly) => (Array.isArray((poly as unknown[][])?.[0]?.[0]) ? poly[0] : poly));
+      else {
+        let ring = p.polygon ?? p.footprint ?? p.coordinates ?? p.geometry?.coordinates;
+        if (ring && p.geometry?.type === 'MultiPolygon') ring = ring[0]?.[0];
+        else if (Array.isArray(ring?.[0]?.[0])) ring = ring[0];
+        if (ring) rings = [ring];
+      }
+      for (const ring of rings as number[][][]) {
+        if (!Array.isArray(ring) || ring.length < 3 || !Array.isArray(ring[0])) continue;
+        const closed = ring.length > 3 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+        const pts = (closed ? ring.slice(0, -1) : ring).map((c) => toLocal(c as unknown as [number, number], ref));
         if (pts.length >= 3) out.push({ id: `${id}:${pi}`, polygon: pts, height: h });
       }
     });
@@ -1082,7 +1268,7 @@ const setFacadeDesign: ToolSpec<typeof facadeInput> = {
 
 /* ---------------- registry ---------------- */
 
-export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, createCustomBuilding, setFacadeDesign, deleteObjects] as unknown as ToolSpec[];
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, createCustomBuilding, setFacadeDesign, deleteObjects, removeExistingBuildings] as unknown as ToolSpec[];
 export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
 
 /** Tool definitions for the API (stable order → stable cache prefix). */

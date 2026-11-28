@@ -6,7 +6,10 @@
  * - set_brief: Projektbrief mit Entscheidungen und Herkunft (Nutzer / Grundstück / Vorschlag / Annahme)
  * - suggest_next_steps: nächste Schritte als Knöpfe unter der Antwort
  * - create_variant: neue Variante (Szenario) anlegen und für den Rest der Antwort öffnen
+ * - get_zoning_plan: Bebauungsplan-Steckbrief des Projekts (Dok. 75), z. B. aus dem Chat hochgeladen und bestätigt (Dok. 88 §14)
  */
+import type { Ctx } from '../../context.js';
+import type { BplanRecord, BplanZone } from '../site/bplanTypes.js';
 import { recordScriptError } from './script/scriptLog.js';
 import { z } from 'zod';
 import { fromJson } from '../../db.js';
@@ -255,6 +258,7 @@ export const setBriefTool: ToolSpec<typeof briefInput> = {
 
 const suggestInput = z
   .object({
+    report: z.string().trim().min(20).max(2000),
     suggestions: z
       .array(z.object({ label: z.string().trim().min(1).max(48), prompt: z.string().trim().min(1).max(400) }).strict())
       .min(1)
@@ -265,21 +269,22 @@ export const suggestNextStepsTool: ToolSpec<typeof suggestInput> = {
   name: 'suggest_next_steps',
   kind: 'read',
   description:
-    'Offer the user 2–4 concrete next steps as buttons under your answer (one click sends the prompt as the user\'s next message). label: a short button text (max. 48 characters, in the UI language, e.g. "Turm 2 Geschosse höher"); prompt: the full request as the user would write it (e.g. "Erhöhe den Turm an der Südostecke um 2 Geschosse und prüfe die Abstandsflächen."). Call it once, at the end of an answer in which you built or changed something or finished a report – not while you wait for answers to ask_user, not for questions back to the user.',
+    'Report the result and offer the user 2–4 concrete next steps as buttons under it (one click sends the prompt as the user\'s next message). report: your short report to the user in their language, Markdown allowed – it is shown as your answer text right above the buttons, so do not write it again as text. Two to four sentences or a short list: what was built or found, GFZ/BGF/units measured against the targets of the brief (name a missed target plainly with the reason, e.g. "55 of ~100 units: with the setback areas the site holds GFZ 1.6"), setback violations; never "see above" or a pointer to cards or buttons. label: a short button text (max. 48 characters, in the UI language, e.g. "Turm 2 Geschosse höher"); prompt: the full request as the user would write it (e.g. "Erhöhe den Turm an der Südostecke um 2 Geschosse und prüfe die Abstandsflächen."). Call it once, at the end of an answer in which you built or changed something or finished a report – not while you wait for answers to ask_user, not for questions back to the user.',
   input_schema: {
     type: 'object',
     properties: {
+      report: { type: 'string', description: 'Short report to the user (shown as your answer text above the buttons).' },
       suggestions: {
         type: 'array',
         items: { type: 'object', properties: { label: { type: 'string' }, prompt: { type: 'string' } }, required: ['label', 'prompt'], additionalProperties: false },
       },
     },
-    required: ['suggestions'],
+    required: ['report', 'suggestions'],
     additionalProperties: false,
   },
   schema: suggestInput,
   async run(i) {
-    return { ok: true, shown: i.suggestions.length, note: 'Buttons shown under your answer. If you have not reported the result to the user in this answer yet, do it now in two or three lines; otherwise end the answer.' };
+    return { ok: true, shown: i.suggestions.length, note: 'Report and buttons are shown; the answer ends here.' };
   },
 };
 
@@ -430,5 +435,57 @@ export const planUnitsTool: ToolSpec<typeof planInput> = {
   },
 };
 
-export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, suggestNextStepsTool, createVariantTool, planUnitsTool] as unknown as ToolSpec[];
+/* ---------------- get_zoning_plan ---------------- */
+
+const zoningRecord = (ctx: Ctx, projectId: string): BplanRecord | null => {
+  const row = ctx.db.prepare('SELECT data FROM site_bplan WHERE project_id = ?').get(projectId) as { data: string } | undefined;
+  return row ? fromJson<BplanRecord | null>(row.data, null) : null;
+};
+const zoneFigures = (z: BplanZone): string =>
+  [
+    z.landUse,
+    z.grz !== undefined ? `GRZ ${z.grz}` : z.gr !== undefined ? `GR ${z.gr} m²` : '',
+    z.gfz !== undefined ? `GFZ ${z.gfz}` : z.gf !== undefined ? `GF ${z.gf} m²` : '',
+    z.storeys !== undefined ? `${z.storeysKind === 'mandatory' ? 'exactly' : z.storeysKind === 'range' ? `${z.storeysMin ?? '?'}–` : 'max. '}${z.storeys} full storeys` : '',
+    z.heightM !== undefined ? `height max. ${z.heightM} m` : '',
+    z.eavesM !== undefined ? `eaves max. ${z.eavesM} m` : '',
+    z.roof ? `roof ${z.roof}${z.roofPitch ? ` ${z.roofPitch}°` : ''}` : '',
+    z.buildingMode ? `${z.buildingMode} building mode` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+/** eine Kontextzeile zum Steckbrief (maßgebliches Baugebiet), null ohne Baugebiete */
+export function zoningContextLine(ctx: Ctx, projectId: string): string | null {
+  const r = zoningRecord(ctx, projectId);
+  if (!r?.zones?.length) return null;
+  const z = r.zones.find((x) => x.id === r.activeZoneId) ?? r.zones[0];
+  return `Zoning plan record${r.planName ? ` "${r.planName}"` : ''}: ${r.zones.length} zone(s); applicable to the site: "${z.name}" (${z.confirmed ? 'confirmed by the user' : 'NOT yet confirmed – values may be wrong'}): ${zoneFigures(z) || 'no figures'}. Design within these limits unless the user asks otherwise; call get_zoning_plan for all zones and notes.`;
+}
+
+export const getZoningPlanTool: ToolSpec<z.ZodObject<{}>> = {
+  name: 'get_zoning_plan',
+  kind: 'read',
+  description:
+    'The zoning plan record (Bebauungsplan-Steckbrief) of the project as the user entered, read from an uploaded plan or confirmed: plan name, stage, and per zone the land use (BauNVO), GRZ/GR, GFZ/GF, BMZ, full storeys (max / mandatory / range), eaves/ridge/building height (m, reference), building mode, house types, roof and pitch, building lines, notes from the text part, whether the user confirmed the zone, and which zone applies to the site. Returns {record: null} when there is none – the user can upload the plan with the paperclip in the chat or in the Site step.',
+  input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  schema: z.object({}).strict(),
+  async run(_i, t) {
+    const r = zoningRecord(t.ctx, t.access.project.id);
+    if (!r) return { record: null };
+    return {
+      record: {
+        planName: r.planName ?? null,
+        stage: r.stage ?? null,
+        date: r.date ?? null,
+        baunvo: r.baunvo ?? null,
+        applicableZoneId: r.activeZoneId ?? r.zones[0]?.id ?? null,
+        zones: r.zones.map((z) => ({ ...z, summary: zoneFigures(z) })),
+        hasBuildingWindows: !!r.windows?.length,
+      },
+    };
+  },
+};
+
+export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, suggestNextStepsTool, createVariantTool, planUnitsTool, getZoningPlanTool] as unknown as ToolSpec[];
 export type { Obj };

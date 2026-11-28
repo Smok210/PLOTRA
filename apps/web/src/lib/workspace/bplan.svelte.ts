@@ -69,8 +69,29 @@ class BplanStore {
   shared = $state<BplanShared | null>(null);
   status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
   saving = $state(false);
-  /** Steckbrief-Dialog (einmal im Arbeitsbereich eingehängt) */
-  dialogOpen = $state(false);
+  /** Steckbrief-Dialog (einmal im Arbeitsbereich eingehängt); beim Schließen werden die Wartenden von openForRead geweckt */
+  #dialogOpen = $state(false);
+  #waiters: (() => void)[] = [];
+  get dialogOpen() {
+    return this.#dialogOpen;
+  }
+  set dialogOpen(v: boolean) {
+    this.#dialogOpen = v;
+    if (!v) {
+      const w = this.#waiters;
+      this.#waiters = [];
+      for (const f of w) f();
+    }
+  }
+  /** Unterlagen, die der Dialog beim Öffnen übernimmt und sofort lesen lässt (aus dem Chat, Dok. 88 §14) */
+  pendingRead = $state.raw<BplanFile[] | null>(null);
+
+  /** Steckbrief mit diesen Unterlagen öffnen und lesen lassen; löst auf, sobald der Dialog geschlossen ist */
+  openForRead(files: BplanFile[]): Promise<void> {
+    this.pendingRead = files;
+    this.dialogOpen = true;
+    return new Promise((resolve) => this.#waiters.push(resolve));
+  }
 
   open(projectId: string) {
     if (this.projectId === projectId) return;

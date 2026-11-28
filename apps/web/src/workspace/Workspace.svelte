@@ -6,12 +6,15 @@
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
   import AgentPanel from './AgentPanel.svelte';
+  import { intakeFiles, readPlansFor } from '../lib/workspace/intake';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import Viewport from './Viewport.svelte';
   import BottomToolbar from './BottomToolbar.svelte';
   import ToolPrompt from './ToolPrompt.svelte';
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
   import SceneLegend from './SceneLegend.svelte';
+  import GenSearch from './GenSearch.svelte';
   import SceneFigures from './SceneFigures.svelte';
   import { objectLabel } from '../lib/workspace/factory';
   import { formatNumber } from '../lib/util/math';
@@ -223,7 +226,15 @@
         void ws.reloadEvaluation('remote');
       }),
       on('evaluationCreated', () => client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) })),
-      on('projectUpdated', () => void ws.load(ws.evaluationId)),
+      on('projectUpdated', (p) => {
+        // Projekt oder geöffnete Variante gelöscht, Zugang entzogen: neu laden (zeigt den Fehler); sonst still das Projekt holen
+        const gone = p?.deleted || p?.removed || (Array.isArray(p?.deletedEvaluationIds) && p.deletedEvaluationIds.includes(ws.evaluationId));
+        if (gone) void ws.load(ws.evaluationId);
+        else void ws.refreshProject();
+      }),
+      on('contextBuildingsUpdated', (p) => {
+        if (p?.projectId === ws.projectId) void ws.reloadContextBuildings();
+      }),
       on('projectLayersUpdated', () => client.invalidateQueries({ queryKey: qk.layers(ws.projectId) }))
     );
     setLeaveGuard(() => {
@@ -413,23 +424,53 @@
   // Projektbeschreibung aus der Grundstücksauswahl (Dok. 88): Assistent öffnen und die Beschreibung als erste Nachricht senden
   const intakeKey = `plotra.intake.${params.projectId}`;
   let intakePrompt = $state<string | null>(null);
+  /** Einstieg über die Adresse (Nutzer 28.11.2026): Assistent offen und fragt, was gebaut werden soll; erste Nachricht = Beschreibung */
+  let intakeAsk = $state(false);
   try {
     const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(intakeKey) : null;
-    const v = raw ? (JSON.parse(raw) as { prompt?: string; at?: number }) : null;
-    if (v?.prompt && Date.now() - (v.at ?? 0) < 30 * 60_000) intakePrompt = v.prompt;
+    const v = raw ? (JSON.parse(raw) as { prompt?: string; ask?: boolean; at?: number }) : null;
+    const fresh = !!v && Date.now() - (v.at ?? 0) < 30 * 60_000;
+    if (fresh && v?.prompt) intakePrompt = v.prompt;
+    else if (fresh && v?.ask) intakeAsk = true;
     else if (raw) sessionStorage.removeItem(intakeKey);
   } catch {
     /* kein Speicher */
   }
   // mit Beschreibung: im Schritt „Baukörper“ starten, Panel zu – die Szene zeigt, was der Assistent baut
-  if (intakePrompt) ws.setStep('design', false);
+  if (intakePrompt || intakeAsk) {
+    ws.setStep('design', false);
+    // nur für diesen Einstieg zu (nicht gespeichert): Chat links, Szene groß; das Panel bleibt einen Klick entfernt
+    ws.panelOpen = false;
+  }
   $effect(() => {
-    if (!intakePrompt) return;
+    if (!intakePrompt && !intakeAsk) return;
     if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;
     else chatLayout.update((c) => (c.open && !c.floating ? c : { ...c, open: true, floating: false, width: Math.max(c.width, 360) }));
   });
+  // nur Planunterlagen ohne Beschreibung (Dok. 88 §14): nach dem Laden den Steckbrief öffnen und lesen lassen – ohne Chat
+  let intakePlans: File[] = intakePrompt ? [] : intakeFiles.take(params.projectId);
+  $effect(() => {
+    if (!intakePlans.length || ws.loading || ws.loadError) return;
+    const files = intakePlans;
+    intakePlans = [];
+    void readPlansFor(params.projectId, files);
+  });
+  // Alternative als eigene Variante (Generator-Rangliste): nach dem Laden der Kopie dort erzeugen
+  let pickTaken = false;
+  $effect(() => {
+    if (pickTaken || ws.loading || ws.loadError) return;
+    pickTaken = true;
+    untrack(() => void ws.takePendingPick());
+  });
+  // „Assistent fragen“ / „Beheben lassen“ (Dok. 88 §14): Chatfenster öffnen; die Anfrage übernimmt der Chat selbst
+  $effect(() => {
+    if (!agentAsk.request || ws.readOnly) return;
+    if (phone) phoneAgent = true;
+    else chatLayout.update((c) => (c.open ? c : { ...c, open: true }));
+  });
   function consumeIntake() {
     intakePrompt = null;
+    intakeAsk = false;
     try {
       sessionStorage.removeItem(intakeKey);
     } catch {
@@ -534,6 +575,7 @@
           onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
           initialPrompt={intakePrompt}
+          {intakeAsk}
           onInitialConsumed={consumeIntake}
           onCompare={openCompare}
         />
@@ -596,6 +638,7 @@
         {/if}
         {#if ws.step !== 'location'}
           <SceneFigures shifted={!ws.panelOpen} />
+          <GenSearch />
           <ViewToolbar />
           <SceneLegend />
         {/if}
@@ -610,6 +653,7 @@
             onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
             initialPrompt={intakePrompt}
+            {intakeAsk}
             onInitialConsumed={consumeIntake}
             onCompare={openCompare}
           />

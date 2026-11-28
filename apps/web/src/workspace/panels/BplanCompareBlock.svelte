@@ -13,6 +13,7 @@
   import { roman } from '../../lib/workspace/bplanForm';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
+  import FixWithAgent from '../agent/FixWithAgent.svelte';
 
   const ws = getWorkspace();
   $effect(() => {
@@ -44,6 +45,16 @@
   };
   const num = (r: CompareRow, v: number) => (r.key === 'storeys' ? roman(v) : `${formatNumber(v, r.decimals)}${r.unit ? ' ' + r.unit : ''}`);
   const target = (r: CompareRow) => (r.targetMin !== undefined && r.targetMin !== r.target ? `${num(r, r.targetMin)}–${num(r, r.target)}` : r.mandatory || r.key === 'window' ? num(r, r.target) : t('up to {v}', { v: num(r, r.target) }));
+  /** Anfrage an den Assistenten: alle Abweichungen mit Soll und Ist (Dok. 88 §14) */
+  const fixPrompt = $derived.by(() => {
+    const list = rows
+      .filter((r) => r.state === 'over' || r.state === 'under')
+      .map((r) => `${LABEL[r.key]()}: ${t('target {target}, design {actual}', { target: target(r), actual: r.actual === undefined ? '–' : num(r, r.actual) })}`)
+      .join('; ');
+    return zone
+      ? t('The design deviates from the zoning plan ({zone}): {list}. Adjust the design so that it keeps the provisions, keep as much floor area as possible, and show me the change.', { zone: zone.name, list })
+      : t('The design deviates from the surroundings (§ 34 BauGB): {list}. Adjust the design so that it fits into the surroundings, keep as much floor area as possible, and show me the change.', { list });
+  });
   function delta(r: CompareRow): string {
     if (r.state === 'open') return '–';
     if (r.state === 'kept') return t('kept');
@@ -100,6 +111,7 @@
     {/if}
 
     <div class="actions">
+      {#if off > 0}<FixWithAgent prompt={fixPrompt} />{/if}
       <Button size="small" variant="ghost" icon={zone ? 'pencil' : 'plus'} onclick={() => (bplan.dialogOpen = true)}>{zone ? t('Provisions') : t('Enter zoning plan')}</Button>
     </div>
   </section>

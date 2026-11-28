@@ -147,6 +147,23 @@ export class ContextBuildingsStore {
     if (hidden && this.selectedId === id) this.selectedId = null;
   }
 
+  /** mehrere Gebäude in einem Schritt aus- oder einblenden (Bestand auf dem Grundstück abreißen), ein Rückgängig-Schritt */
+  setHiddenMany(ids: number[], hidden: boolean) {
+    if (this.readOnly) return;
+    const change = ids.filter((id) => {
+      const b = this.getById(id);
+      return b && !!b.hidden !== hidden;
+    });
+    if (!change.length) return;
+    const set = new Set(change);
+    const apply = (v: boolean) => {
+      this.entities = this.entities.map((b) => (set.has(b.mapboxBuildingId) ? { ...b, hidden: v } : b));
+      this.triggerSave();
+    };
+    this.exec({ title: hidden ? t('Demolish existing buildings') : t('Show existing buildings again'), redo: () => apply(hidden), undo: () => apply(!hidden) });
+    if (hidden && this.selectedId !== null && set.has(this.selectedId)) this.selectedId = null;
+  }
+
   /**
    * move a context building by (dx, dy) metres (east/north) – footprints and LoD2 surfaces are shifted in
    * lon/lat around the reference latitude `lat`. Undoable like the other edits.

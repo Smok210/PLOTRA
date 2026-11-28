@@ -1,0 +1,322 @@
+<script lang="ts">
+  // Generator-Suche sichtbar (Nutzer 28.11.2026): während des Generierens zählt ein Band die geprüften Anordnungen mit (die Szene
+  // zeigt sie nacheinander, die Kennzahlen oben rechnen mit); danach die engere Wahl je Bauform als Rangliste – ansehen, hier
+  // übernehmen oder als eigene Variante anlegen.
+  import Icon from '../components/ui/Icon.svelte';
+  import { getWorkspace } from '../lib/workspace/context';
+  import { formatNumber } from '../lib/util/math';
+  import { navigate } from '../lib/router';
+  import { t } from '../lib/i18n/index.svelte';
+  import type { GenTraceEntry } from '../lib/types';
+
+  const ws = getWorkspace();
+  const play = $derived(ws.genPlayback);
+  const alt = $derived(ws.step === 'design' && !play ? ws.genAlternatives : null);
+  let busy = $state<string | null>(null);
+
+  const SHAPE: Record<string, string> = { point: 'Point', slab: 'Slab', L: 'L-shaped', U: 'U-shaped', O: 'O-shaped', solitaire: 'Solitaire' };
+  const shapesLabel = (e: GenTraceEntry) => {
+    const n = e.buildings.length;
+    const names = e.shapes.map((s) => t(SHAPE[s] ?? s)).join(' + ');
+    return n > 1 ? t('{names} · {n} buildings', { names, n }) : names;
+  };
+  const units = (e: GenTraceEntry) => (ws.genAlternatives ? Math.round(e.gfa * ws.genAlternatives.unitsPerGfa) : 0);
+
+  async function apply(e: GenTraceEntry) {
+    busy = e.form;
+    try {
+      await ws.applyAlternative(e);
+    } finally {
+      busy = null;
+    }
+  }
+  async function asVariant(e: GenTraceEntry) {
+    busy = e.form;
+    try {
+      const id = await ws.alternativeAsVariant(e);
+      if (id) navigate(`/project/${ws.projectId}/scenario/${id}`);
+    } finally {
+      busy = null;
+    }
+  }
+</script>
+
+{#if play}
+  <div class="search-bar" role="status" aria-live="polite">
+    <span class="pulse" class:done={play.done}></span>
+    <span class="count">
+      {#if play.done}
+        {t('Best of {n} tested arrangements', { n: formatNumber(play.total, 0) })}
+      {:else}
+        {t('Generator tests arrangements · {n} of {total}', { n: formatNumber(play.tested, 0), total: formatNumber(play.total, 0) })}
+      {/if}
+    </span>
+    <span class="legend" aria-hidden="true">
+      <span><i class="ok"></i>{t('Setbacks kept')}</span>
+      <span><i class="bad"></i>{t('Violated')}</span>
+      <span><i class="skip"></i>{t('Sorted out')}</span>
+    </span>
+    {#if !play.done}<button type="button" class="skip-btn" onclick={() => ws.skipGenPlayback()}>{t('Skip')}</button>{/if}
+  </div>
+{:else if alt}
+  <section class="ranking" aria-label={t('Shortlist of the generator')}>
+    <header>
+      <strong>{t('Shortlist')}</strong>
+      <span class="muted">{t('{n} arrangements tested', { n: formatNumber(alt.tested, 0) })}</span>
+      <button type="button" class="x" aria-label={t('Close')} onclick={() => { ws.peekAlternative(null); ws.genAlternatives = null; }}><Icon name="x" size={13} /></button>
+    </header>
+    <ol>
+      {#each alt.entries as e (e.form)}
+        <li class:chosen={e.chosen} class:peek={ws.genPeek?.form === e.form}>
+          <div class="row-main">
+            <span class="name">{shapesLabel(e)}</span>
+            {#if e.chosen}<span class="tag">{t('Chosen')}</span>{/if}
+          </div>
+          <div class="figs">
+            <span>{t('FAR')} {formatNumber(e.gfa / Math.max(1, alt.siteArea), 2)}</span>
+            <span>{formatNumber(e.gfa, 0)} m²</span>
+            <span>{e.units !== undefined ? '' : '≈ '}{e.units ?? units(e)} {t('Units')}</span>
+            <span class:bad={e.violations > 0}>{e.violations > 0 ? t('{n} setback violations', { n: e.violations }) : t('Setbacks kept')}</span>
+          </div>
+          {#if e.pending}
+            <div class="state"><span class="spin" aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
+          {:else if e.unavailable}
+            <div class="state">{t('Cannot be generated with the current surroundings')}</div>
+          {/if}
+          {#if !e.chosen && !e.unavailable && !ws.readOnly}
+            <div class="acts">
+              <button type="button" onmouseenter={() => ws.peekAlternative(e)} onmouseleave={() => ws.peekAlternative(null)} onfocus={() => ws.peekAlternative(e)} onblur={() => ws.peekAlternative(null)}>
+                <Icon name="eye" size={12} />{t('Preview')}
+              </button>
+              <button type="button" disabled={!!busy} onclick={() => apply(e)}>{t('Use here')}</button>
+              <button type="button" disabled={!!busy} onclick={() => asVariant(e)}>{t('As new variant')}</button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+    <p class="note">{t('Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.')}</p>
+  </section>
+{/if}
+
+<style>
+  .search-bar {
+    position: absolute;
+    left: calc(50% + var(--ws-left, 0px) / 2);
+    bottom: 88px;
+    transform: translateX(-50%);
+    z-index: 19;
+    max-width: calc(100% - var(--ws-left, 0px) - 32px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 8px 10px 8px 14px;
+    background: var(--white);
+    border-radius: 999px;
+    box-shadow: var(--ui-float-shadow, var(--shadow-md));
+    font-size: var(--ui-fs-1, 12px);
+    color: var(--tinte);
+  }
+  .pulse {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #5f9e7a;
+    animation: pulse 0.9s ease-in-out infinite;
+  }
+  .pulse.done {
+    animation: none;
+    background: #3f7d5c;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
+    }
+  }
+  .count {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .legend {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    color: var(--grey-600);
+  }
+  .legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .legend i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+  .legend i.ok {
+    background: #5f9e7a;
+  }
+  .legend i.bad {
+    background: #c0533f;
+  }
+  .legend i.skip {
+    background: #9aa1a8;
+  }
+  .skip-btn {
+    font-size: var(--ui-fs-1, 12px);
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--grey-100);
+    color: var(--tinte);
+  }
+  .skip-btn:hover {
+    background: var(--grey-150, var(--grey-100));
+  }
+  .ranking {
+    position: absolute;
+    top: 122px;
+    right: 64px;
+    z-index: 19;
+    width: min(300px, calc(100% - 96px));
+    max-height: calc(100% - 230px);
+    overflow: auto;
+    background: var(--white);
+    border-radius: var(--r-panel, 10px);
+    box-shadow: var(--ui-float-shadow, var(--shadow-md));
+    padding: 10px 10px 8px;
+    font-size: var(--ui-fs-1, 12px);
+    color: var(--tinte);
+  }
+  .ranking header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 2px 6px;
+  }
+  .ranking header .muted {
+    color: var(--grey-500);
+    flex: 1;
+  }
+  .x {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 6px;
+    color: var(--grey-500);
+    align-self: center;
+  }
+  .x:hover {
+    background: var(--grey-100);
+  }
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  li {
+    border: 1px solid var(--linie, var(--grey-200));
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  li.chosen {
+    border-color: #3f7d5c;
+    background: color-mix(in srgb, #3f7d5c 6%, transparent);
+  }
+  li.peek {
+    border-color: var(--tinte);
+  }
+  .row-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .name {
+    font-weight: 600;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 600;
+    color: #3f7d5c;
+    background: color-mix(in srgb, #3f7d5c 14%, transparent);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+  .figs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 3px;
+    color: var(--grey-600);
+    font-variant-numeric: tabular-nums;
+  }
+  .figs .bad {
+    color: #c0533f;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+  .acts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--grey-100);
+    color: var(--tinte);
+  }
+  .acts button:hover:not(:disabled) {
+    background: var(--grey-150, var(--grey-100));
+  }
+  .acts button:disabled {
+    opacity: 0.5;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--grey-500);
+  }
+  .spin {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--grey-300, #c8ccd0);
+    border-top-color: var(--tinte);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin {
+      animation: none;
+    }
+  }
+  .note {
+    margin: 6px 2px 0;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--grey-500);
+  }
+</style>

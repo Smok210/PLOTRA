@@ -13,6 +13,7 @@ import { runInSandbox } from '../src/lib/agent/script/sandbox.js';
 import { schemaToTs } from '../src/lib/agent/script/apiTypes.js';
 import { normalizeScriptError } from '../src/lib/agent/script/scriptLog.js';
 import { DEMO_EMAIL } from '../src/seed.js';
+import { locateByPattern } from '../src/lib/agent/locate.js';
 
 const PASSWORD = 'demo-password-123';
 let ctx: Ctx;
@@ -464,8 +465,8 @@ const r = build.custom({ zoneId: z.id, shape: { type: 'rectangle', length: 12, d
 return r.id;`;
     const s = scriptedLLM([
       () => tool('tu_s', 'run_script', { title: 'Ein Punkthaus', code }),
-      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
-      () => done('Gebaut.'),
+      () => tool('tu_n', 'suggest_next_steps', { report: 'Ein Punkthaus mit 4 Geschossen steht, GFZ und Wohnungen siehe Zahlen.', suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
+      // nach Bericht und Knöpfen endet die Antwort ohne weiteren Modellaufruf
       () => done('Verstanden.'),
       () => done('Ok.'),
     ]);
@@ -473,17 +474,19 @@ return r.id;`;
     const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Ein Punkthaus', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     const sug = events.find((e) => e.type === 'tool' && e.tool.type === 'suggestions')?.tool as Block;
     expect(sug.suggestions.map((x: Block) => x.label)).toEqual(['Höher', 'Wohnungen']);
+    // der Bericht erscheint als Antworttext vor den Knöpfen (Live-Test 28.11.2026)
+    expect(events.some((e) => e.type === 'delta' && String(e.text).includes('Ein Punkthaus mit 4 Geschossen steht'))).toBe(true);
     const it = events.find((e) => e.type === 'tool' && e.tool.type === 'iteration')?.tool as Block;
     // gespeicherter Verlauf enthält die Vorschläge (Anzeige nach dem Neuladen)
     const hist = (await request(app).get(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200)).body;
     expect(JSON.stringify(hist)).toContain('Mach das Punkthaus 2 Geschosse höher.');
     await request(app).post(`/api/chat/project/${projectId}/iterations/${it.iterationId}/restore`).set(bearer(token)).send({ which: 'before' }).expect(200);
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Was hat sich geändert?', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    const note = userText(s.requests[3]);
+    const note = userText(s.requests[2]);
     expect(note).toMatch(/Restored by the user since your last reply/);
     expect(note).toMatch(/BEFORE iteration \d+ "Script: Ein Punkthaus" – that change is undone/);
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Danke', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    expect(userText(s.requests[4])).not.toMatch(/Restored by the user/);
+    expect(userText(s.requests[3])).not.toMatch(/Restored by the user/);
     await reset(token, evaluation);
   });
 
@@ -559,11 +562,7 @@ describe('leere Antworten des Modells', () => {
     const { projectId, evaluation } = await scenario(token);
     await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
     const s = scriptedLLM([
-      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
-      (req) => {
-        expect(String(toolResults(req)[0].content)).toMatch(/If you have not reported the result/);
-        return { content: [], stop_reason: 'end_turn' };
-      },
+      () => ({ content: [], stop_reason: 'end_turn' }),
       (req) => {
         expect(req.messages.every((m) => !(m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0))).toBe(true);
         return done();
@@ -572,6 +571,70 @@ describe('leere Antworten des Modells', () => {
     ctx.llm = s.llm as never;
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    expect(s.requests).toHaveLength(3);
+    expect(s.requests).toHaveLength(2);
+  });
+
+  // Live-Test 28.11.2026: nach Bericht und Knöpfen schrieb das Modell den Bericht noch einmal
+  it('nach Bericht und Knöpfen endet die Antwort; die nächste Nachricht geht normal weiter', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => tool('tu_n', 'suggest_next_steps', { report: 'Bericht: alles erledigt, nichts offen.', suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
+      () => done('Weiter geht es.'),
+    ]);
+    ctx.llm = s.llm as never;
+    const ev = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(1);
+    expect(ev.filter((e) => e.type === 'delta').map((e) => String(e.text)).join('')).toContain('Bericht: alles erledigt');
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(2);
+  });
+});
+
+describe('Einstieg per Chat und Hilfe in der App (Dok. 88 §14)', () => {
+  const userText = (req: Recorded) => (req.messages.at(-1)!.content as Block[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('\n');
+
+  it('Ort aus der Beschreibung über Muster: Adresse mit PLZ, Ort, Flurstück und Gemarkung', () => {
+    expect(locateByPattern('Wohnhof mit 60 WE, 5 Geschosse, Wilsdruffer Straße 10, 01067 Dresden').query).toBe('Wilsdruffer Straße 10, 01067 Dresden');
+    expect(locateByPattern('Punkthäuser an der Hauptstr. 12a in Leipzig').query).toBe('Hauptstr. 12a, Leipzig');
+    const p = locateByPattern('Mehrfamilienhaus auf Flurstück 2523/19, Gemarkung Altstadt I');
+    expect(p.parcel).toBe('2523/19');
+    expect(p.district).toBe('Altstadt I');
+    expect(p.query).toBe('Altstadt I');
+    expect(locateByPattern('Reihenhäuser mit Gärten, 2 Geschosse').source).toBe('none');
+    expect(locateByPattern('Blockrand mit Innenhof 5 Geschosse').source).toBe('none');
+  });
+
+  it('POST /chat/locate antwortet ohne Projekt und ohne Modell (Muster)', async () => {
+    const token = await login();
+    ctx.llm = scriptedLLM([]).llm as never;
+    const r = await request(app).post('/api/chat/locate').set(bearer(token)).send({ text: 'Ein Wohnhaus in der Bautzner Straße 5, 01099 Dresden' }).expect(200);
+    expect(r.body).toMatchObject({ query: 'Bautzner Straße 5, 01099 Dresden', source: 'pattern' });
+    await request(app).post('/api/chat/locate').set(bearer(token)).send({ text: '' }).expect(400);
+    await request(app).post('/api/chat/locate').send({ text: 'x' }).expect(401);
+  });
+
+  it('B-Plan-Steckbrief steht im Kontext und in get_zoning_plan; die Auswahl kommt mit Namen', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    await request(app)
+      .put(`/api/bplan/${projectId}`)
+      .set(bearer(token))
+      .send({ planName: 'B-Plan 357', zones: [{ id: 'z1', name: 'WA 1', origin: 'read', confirmed: false, landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: 'max' }], activeZoneId: 'z1', files: [] })
+      .expect(200);
+    const s = scriptedLLM([() => tool('tu_z', 'get_zoning_plan', {}), () => done('Gelesen.')]);
+    ctx.llm = s.llm as never;
+    const sel = evaluation.plotraObjects[0];
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Zu „Haus 1“: wie hoch ist es?', context: { evaluationId: evaluation._id, selection: [{ id: sel.id, type: sel.type, name: 'Haus "1"' }] }, mode: 'read-only' });
+    const first = userText(s.requests[0]);
+    expect(first).toMatch(/Zoning plan record "B-Plan 357": 1 zone\(s\); applicable to the site: "WA 1" \(NOT yet confirmed/);
+    expect(first).toMatch(/GRZ 0\.4, GFZ 1\.2, max\. 4 full storeys/);
+    expect(first).toContain(`${sel.type} ${sel.id} "Haus  1"`);
+    const res = JSON.parse(String(toolResults(s.requests[1])[0].content));
+    expect(res.record.zones[0]).toMatchObject({ name: 'WA 1', gfz: 1.2, confirmed: false });
+    expect(res.record.applicableZoneId).toBe('z1');
+    await request(app).put(`/api/bplan/${projectId}`).set(bearer(token)).send({ zones: [], files: [] }).expect(200);
   });
 });

@@ -48,6 +48,8 @@
 
   let { zone }: { zone: ZoneObject } = $props();
   const ws = getWorkspace();
+  /** Bestand auf der Zone (Nutzer 28.11.2026): der Generator baut darum herum – ein Klick reißt ihn ab (rückgängig machbar) */
+  const existing = $derived(ws.existingOnZone(zone));
   /** Nebenfunktionen des Generierens (Fassade beim ersten Generieren, letzte Ergebnisse, Gebäude entfernen) eine Ebene tiefer */
   let moreOpen = $state(false);
 
@@ -630,6 +632,19 @@
 
   <!-- Hinweis, Knopf, Ergebnis und Entfernen in einer haftenden Fußzeile: die Rückmeldung steht dort, wo generiert wird -->
   <div class="footer">
+    {#if existing.length && !locked && !ws.readOnly}
+      <div class="existing" role="status">
+        <p>
+          <Icon name="building" size={14} />
+          <span>
+            {existing.length === 1
+              ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
+              : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
+          </span>
+        </p>
+        <Button size="small" variant="secondary" icon="trash" onclick={() => ws.contextBuildings.setHiddenMany(existing.map((e) => e.id), true)}>{t('Demolish')}</Button>
+      </div>
+    {/if}
     {#if hasBuildings}
       <p class="note">{t('Replaces the planned buildings in this zone; existing buildings that are shown stay.')}</p>
     {/if}
@@ -884,6 +899,28 @@
     background: var(--white, var(--white));
     color: var(--tinte, inherit);
     font: inherit;
+  }
+  .existing {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten, 8px);
+    font-size: var(--ui-fs-1);
+    line-height: 1.4;
+    color: var(--tinte-2);
+  }
+  .existing p {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+  }
+  .existing p > :global(svg) {
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: var(--grey-500);
   }
   .note {
     font-size: var(--ui-fs-1);

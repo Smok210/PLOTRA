@@ -29,7 +29,10 @@ import type {
   BuildingFunction,
   Point2,
   Alignment,
-  ComputeResult
+  ComputeResult,
+  GenTrace,
+  GenTraceEntry,
+  GenRequest
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
@@ -458,6 +461,70 @@ export class WorkspaceStore {
     }
   }
 
+  /**
+   * Projekt still neu holen (Ereignis „projectUpdated“: Name, Freigaben, Nutzungen). Die Arbeitsfläche bleibt stehen – ein volles
+   * `load()` hängt Szene, Panels und den laufenden Chat aus (Live-Test 28.11.2026: der Assistent verlor seine erste Antwort).
+   */
+  async refreshProject() {
+    try {
+      const project = await projectApi.get(this.projectId);
+      if (project?._id === this.projectId) this.project = project;
+    } catch {
+      /* nächstes Ereignis holt es */
+    }
+  }
+
+  /**
+   * Sichtbarer Bestand, der zur Hälfte oder mehr auf der Zone steht (Nutzer 28.11.2026: an der Leipziger Str. 1 muss er vor dem
+   * Block weg). Anteil über ein Raster von höchstens 1 m; Ergebnis nach Grundfläche absteigend.
+   */
+  existingOnZone(zone: PlotraObject): { id: number; height: number; area: number }[] {
+    if (!this.referencePoint[0] || zone.type !== 'zone') return [];
+    const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
+    if (ring.length < 3) return [];
+    const zx = ring.map((p) => p.x);
+    const zy = ring.map((p) => p.y);
+    const groups = new Map<string, { polys: Point2[][]; height: number }>();
+    for (const c of normalizeContextBuildings(this.contextBuildings.entities, this.referencePoint)) {
+      if (c.hidden || c.polygon.length < 3 || !c.buildingId) continue;
+      const g = groups.get(c.buildingId) ?? { polys: [], height: 0 };
+      g.polys.push(c.polygon);
+      g.height = Math.max(g.height, c.height);
+      groups.set(c.buildingId, g);
+    }
+    const out: { id: number; height: number; area: number }[] = [];
+    for (const [bid, g] of groups) {
+      const pts = g.polys.flat();
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      if (x1 < Math.min(...zx) || x0 > Math.max(...zx) || y1 < Math.min(...zy) || y0 > Math.max(...zy)) continue;
+      const step = Math.max(0.5, Math.min(1, Math.sqrt(((x1 - x0) * (y1 - y0)) / 400)));
+      let n = 0;
+      let k = 0;
+      for (let x = x0 + step / 2; x < x1; x += step)
+        for (let y = y0 + step / 2; y < y1; y += step) {
+          const q = { x, y };
+          if (!g.polys.some((poly) => pointInPolygon(q, poly))) continue;
+          n++;
+          if (pointInPolygon(q, ring)) k++;
+        }
+      if (n && k / n >= 0.5 && Number.isFinite(Number(bid))) out.push({ id: Number(bid), height: Math.round(g.height * 10) / 10, area: Math.round(n * step * step) });
+    }
+    return out.sort((a, b) => b.area - a.area);
+  }
+
+  /** Kontextgebäude neu holen (Bestand vom Assistenten abgerissen): sonst überschriebe das nächste Speichern der Liste den Abriss */
+  async reloadContextBuildings() {
+    try {
+      const ctx: any = await projectApi.context(this.projectId);
+      const raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? [];
+      if (Array.isArray(raw) && raw.length) this.contextBuildings.load(raw);
+    } catch {
+      /* nächstes Laden holt es */
+    }
+  }
+
   applyEvaluation(evaluation: Evaluation) {
     this.evaluation = evaluation;
     this.generatorTargets = parseGeneratorTargets(evaluation.generatorTargets);
@@ -527,6 +594,8 @@ export class WorkspaceStore {
     try {
       const ev = await evaluationApi.get(this.evaluationId);
       this.applyEvaluation(ev);
+      // Rangliste nach einer Änderung des Assistenten: Zahlen der gewählten Anordnung aus dem gespeicherten Entwurf
+      if (this.genAlternatives) this.syncChosenFigures(this.genAlternatives.zoneId);
       if (reason === 'save-conflict') toast('warning', t('Scenario updated elsewhere'), t('Your change was replaced by a newer save'));
       else if (reason === 'remote') toast('info', t('Scenario updated elsewhere'), t('The latest version has been loaded.'));
     } catch (e) {
@@ -1226,6 +1295,7 @@ export class WorkspaceStore {
   }
 
   async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
+    this.peekAlternative(null);
     this.computing = 'generate';
     const body = {
       generativeZone: zone,
@@ -1240,7 +1310,9 @@ export class WorkspaceStore {
       variantSeed: Math.floor(Math.random() * 2 ** 31),
       variation: 0.12,
       // Tiefgarage als eigener Schritt (22.11.2026): die Gebäude kommen sofort, die Garage danach (planGarageAfter)
-      deferGarage: true
+      deferGarage: true,
+      // Spur der Suche: die geprüften Anordnungen werden vor dem Ergebnis in 3D gezeigt (Nutzer 28.11.2026)
+      trace: true
     };
     // Browser (Worker) und Server rechnen dieselbe Engine mit denselben Eingaben (der Server ergänzt Szenario, Projekt, Bezugspunkt,
     // Seed) → dasselbe Ergebnis. Es gilt, wer zuerst fertig ist – meist der Browser; dann wird die Serveranfrage abgebrochen
@@ -1261,8 +1333,15 @@ export class WorkspaceStore {
         notify.error(tServer(res.messages?.[0]?.message) || t('This zone is too small for automatic generation.'));
         return false;
       }
+      // Suche zeigen: die geprüften Anordnungen nacheinander in 3D, zuletzt die gewählte (Nutzer 28.11.2026)
+      const trace = res.trace?.find((x) => x.zoneId === zone.id) ?? res.trace?.[0];
+      if (trace?.entries.length) await this.playTrace(trace, zone, inputs.targetParkingRatio ?? 0);
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
+      this.genPlayback = null;
+      const request: GenRequest = { inputs: body.inputs, seed: body.variantSeed, variation: body.variation, contextBuildings: body.contextBuildings, contextTrees: body.contextTrees };
+      this.setAlternatives(trace ? this.alternativesOf(trace, zone, request, preset) : null);
+      this.syncChosenFigures(zone.id);
       if (!this.readOnly) this.rememberVariant(zone, body.variantSeed, res);
       if (res.garageJobs?.length && !this.readOnly) void this.planGarageAfter(zone, body.variantSeed, res);
       // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
@@ -1273,6 +1352,289 @@ export class WorkspaceStore {
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
       else notify.error(tServer(err.message));
+      return false;
+    } finally {
+      this.computing = null;
+      this.genPlayback = null;
+    }
+  }
+
+  // ---------------- Generator-Suche sichtbar (Nutzer 28.11.2026) ----------------
+  /**
+   * gerade gezeigte Anordnung der Suche: die Szene zeigt sie als Baukörper, die Kennzahlen oben rechnen mit (Wohnungen, NUF und
+   * Stellplätze geschätzt), der Zähler läuft bis zur Zahl der geprüften Anordnungen. null = keine Suche zu sehen
+   */
+  genPlayback = $state.raw<{ zoneId: string; siteArea: number; entry: GenTraceEntry; tested: number; total: number; spotsPerUnit: number; niaRatio: number; unitsPerGfa: number; done: boolean } | null>(null);
+  /** engere Wahl der letzten Generierung je Bauform (Rangliste), übernehmbar als eigene Variante */
+  genAlternatives = $state.raw<{ zoneId: string; siteArea: number; request: GenRequest; preset?: string; tested: number; entries: GenTraceEntry[]; niaRatio: number; unitsPerGfa: number } | null>(null);
+  /** im Hintergrund durchgerechnete Alternativen (Form → Ergebnis der Engine), gehören zu `genAlternatives` */
+  private altResults = new Map<string, { res: ComputeResult; zone: string }>();
+  private zoneKey(zone: ZoneObject) {
+    return JSON.stringify(this.zonePolygon(zone));
+  }
+  private altToken = 0;
+  /** Anordnung der Rangliste als Vorschau in der Szene („Ansehen“) */
+  genPeek = $state.raw<GenTraceEntry | null>(null);
+  /** die angesehene Alternative ist fertig durchgerechnet und steht als echter Entwurf in der Szene (Kennzahlen genau) */
+  genPeekReal = $state(false);
+  private peekBase: PlotraObject[] | null = null;
+  /**
+   * Alternative ansehen: ist sie im Hintergrund schon fertig erzeugt, steht sie als echter Entwurf in der Szene (mit Grundrissen,
+   * die Kennzahlen oben sind genau); sonst als Baukörper der Suche. null zeigt wieder den Entwurf.
+   */
+  peekAlternative(entry: GenTraceEntry | null) {
+    const alt = this.genAlternatives;
+    const zone = alt && this.objects.find((o): o is ZoneObject => o.id === alt.zoneId && o.type === 'zone');
+    if (entry && zone && !this.genPlayback) {
+      if (!this.peekBase) this.peekBase = this.objects;
+      const ready = this.altResults.get(entry.form);
+      const real = !!ready && ready.zone === this.zoneKey(zone);
+      this.objects = real ? this.mergeGenerated(ready.res, zone, this.peekBase) : replaceZoneObjects(this.peekBase, [], this.zonePolygon(zone));
+      this.genPeekReal = real;
+      this.genPeek = entry;
+    } else {
+      if (this.peekBase) this.objects = this.peekBase;
+      this.peekBase = null;
+      this.genPeek = null;
+      this.genPeekReal = false;
+    }
+  }
+  private skipPlayback = false;
+  skipGenPlayback() {
+    this.skipPlayback = true;
+  }
+
+  /**
+   * Spur abspielen: die vorhandenen Gebäude der Zone sind solange ausgeblendet, jede Anordnung steht kurz in der Szene, die
+   * gewählte zuletzt. Höchstens ~4,5 s; mit „Überspringen“ oder reduzierter Bewegung sofort zum Ergebnis.
+   */
+  private async playTrace(trace: GenTrace, zone: ZoneObject, spotsPerUnit: number) {
+    const chosen = trace.entries.find((e) => e.chosen);
+    const seq = [...trace.entries.filter((e) => !e.chosen), ...(chosen ? [chosen] : [])];
+    if (!seq.length) return;
+    const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const totalMs = reduce ? 0 : Math.min(4500, Math.max(1800, seq.length * 40));
+    const dt = totalMs / seq.length;
+    // Schätzung für Wohnungen und NUF während der Suche: Verhältnisse des bisherigen Entwurfs, sonst übliche Werte
+    const { niaRatio, unitsPerGfa } = this.estimateRatios();
+    const before = this.objects;
+    const hidden = replaceZoneObjects(before, [], this.zonePolygon(zone));
+    this.objects = hidden;
+    this.skipPlayback = false;
+    const frame = (entry: GenTraceEntry, i: number, done = false) =>
+      (this.genPlayback = { zoneId: zone.id, siteArea: trace.zoneArea, entry, tested: Math.max(1, Math.round(((i + 1) / seq.length) * trace.tested)), total: trace.tested, spotsPerUnit, niaRatio, unitsPerGfa, done });
+    try {
+      for (let i = 0; i < seq.length - 1 && dt > 0 && !this.skipPlayback; i++) {
+        frame(seq[i], i);
+        await new Promise((r) => setTimeout(r, dt));
+      }
+      frame(seq[seq.length - 1], seq.length - 1, true);
+      if (dt > 0 && !this.skipPlayback) await new Promise((r) => setTimeout(r, 700));
+    } finally {
+      // nur zurücksetzen, wenn inzwischen nichts anderes die Objekte ersetzt hat (Neuladen nach einer Änderung des Assistenten)
+      if (this.objects === hidden) this.objects = before;
+    }
+  }
+
+  /** läuft gerade eine Wiedergabe des Assistenten: Neuladen der Variante wartet darauf (sonst bricht die Szene die Suche ab) */
+  genPlaying: Promise<void> | null = null;
+  /**
+   * Suche des Assistenten zeigen (Ereignis „genTrace“ aus dem Chat): wie beim Generieren – Anordnungen in 3D, Kennzahlen,
+   * danach die engere Wahl. Mehrere Aufrufe nacheinander.
+   */
+  playAgentTrace(e: { evaluationId: string; trace: GenTrace; inputs: GenerateOnParcelInputs; seed: number; variation?: number; contextBuildings?: GenRequest['contextBuildings']; contextTrees?: unknown[] }): Promise<void> {
+    const run = async () => {
+      if (e.evaluationId !== this.evaluationId) return;
+      const zone = this.objects.find((o): o is ZoneObject => o.id === e.trace.zoneId && o.type === 'zone');
+      if (!zone) return;
+      this.peekAlternative(null);
+      await this.playTrace(e.trace, zone, e.inputs.targetParkingRatio ?? 0);
+      this.genPlayback = null;
+      // dieselben Eingaben wie auf dem Server (Nachbargebäude, Bäume, Variation): sonst gibt es die Alternativen im Browser nicht
+      const request: GenRequest = { inputs: e.inputs, seed: e.seed, variation: e.variation ?? 0, contextBuildings: e.contextBuildings ?? this.contextSolids(), contextTrees: e.contextTrees ?? [] };
+      // der Server hat den Entwurf schon eingesetzt; die Kennzahlen der gewählten kommen nach dem Neuladen (syncChosenFigures)
+      this.setAlternatives(this.alternativesOf(e.trace, zone, request));
+    };
+    const p = (this.genPlaying ?? Promise.resolve()).then(run, run).finally(() => {
+      if (this.genPlaying === p) this.genPlaying = null;
+    });
+    this.genPlaying = p;
+    return p;
+  }
+
+  /** Kennzahlen der gewählten Anordnung in der Rangliste durch die des eingesetzten Entwurfs ersetzen (nach Höhenstaffel genau) */
+  private syncChosenFigures(zoneId: string) {
+    const alt = this.genAlternatives;
+    const zs = this.stats.statisticsZones.find((z) => z.zoneId === zoneId);
+    const gfa = zs?.areas.grossFloorArea;
+    if (!alt || !gfa) return;
+    const units = zs?.quantities.numberOfUnits;
+    this.genAlternatives = { ...alt, entries: alt.entries.map((e) => (e.chosen ? { ...e, gfa: Math.round(gfa), exact: true, pending: false, ...(units ? { units } : {}) } : e)) };
+  }
+
+  /** Schätzung für Anordnungen ohne Grundrisse: NUF/BGF und Wohnungen je m² BGF des vorhandenen Entwurfs, sonst übliche Werte */
+  private estimateRatios(): { niaRatio: number; unitsPerGfa: number } {
+    const a = this.stats.areas;
+    const q = this.stats.quantities;
+    const niaRatio = a.grossFloorArea > 0 && a.netInternalArea > 0 ? a.netInternalArea / a.grossFloorArea : 0.78;
+    const unitsPerGfa = a.grossFloorArea > 0 && q.numberOfUnits > 0 ? q.numberOfUnits / a.grossFloorArea : 1 / 90;
+    return { niaRatio, unitsPerGfa };
+  }
+
+  /** Rangliste: je Bauform-Kombination die beste der engeren Wahl (Rang aus der Engine), die gewählte zuerst */
+  private alternativesOf(trace: GenTrace, zone: ZoneObject, request: GenRequest, preset?: string) {
+    const ranked = trace.entries.filter((e) => e.rank !== undefined).sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.rank ?? 0) - (b.rank ?? 0));
+    if (ranked.length < 2) return null;
+    // Schätzwerte aus dem eben erzeugten Entwurf, eingefroren (sonst ändern sie sich mit der Vorschau)
+    const { niaRatio, unitsPerGfa } = this.estimateRatios();
+    const entries = ranked.slice(0, 4).map((e) => (e.chosen ? e : { ...e, pending: true }));
+    return { zoneId: zone.id, siteArea: trace.zoneArea, request, preset, tested: trace.tested, entries, niaRatio, unitsPerGfa };
+  }
+
+  /** neue engere Wahl setzen; ihre Alternativen werden danach im Hintergrund fertig durchgerechnet (refineAlternatives) */
+  private setAlternatives(alt: NonNullable<typeof this.genAlternatives> | null) {
+    this.altResults = new Map();
+    const token = ++this.altToken;
+    this.genAlternatives = alt;
+    if (alt && !this.readOnly) void this.refineAlternatives(token);
+  }
+
+  /** eine Anordnung der engeren Wahl mit genau den Eingaben der Suche erzeugen (Browser, sonst Server) */
+  private async pickResult(zone: ZoneObject, request: GenRequest, form: string, serverFallback: boolean): Promise<ComputeResult | null> {
+    const body = {
+      generativeZone: zone,
+      inputs: request.inputs,
+      plotraObjects: persistable(this.objects),
+      globalInputs: this.globalInputs,
+      contextBuildings: request.contextBuildings,
+      contextTrees: request.contextTrees,
+      variantSeed: request.seed,
+      variation: request.variation,
+      deferGarage: true,
+      pickForm: form
+    };
+    const local = await previewCompute('generateOnParcel', { ...body, evaluationId: this.evaluationId, projectId: this.projectId, referencePoint: this.referencePoint, seed: request.seed });
+    return local ?? (serverFallback ? await computeApi.generateOnParcel(this.evaluationId, body) : null);
+  }
+
+  /**
+   * Kennzahlen der Alternativen genau machen (statt der Werte aus der Suche): jede Alternative wird im Hintergrund fertig erzeugt –
+   * mit Höhenstaffel und Grundrissen – und BGF und Wohnungen daraus abgelesen. Das Ergebnis wird gemerkt: „Hier übernehmen“ setzt
+   * dann genau das Gezeigte ein. Nur im Browser (Worker); bricht ab, sobald eine neue Suche die engere Wahl ersetzt.
+   */
+  private async refineAlternatives(token: number) {
+    const live = () => token === this.altToken && !!this.genAlternatives;
+    const mark = (form: string, patch: Partial<GenTraceEntry>) => {
+      const alt = this.genAlternatives;
+      if (alt && live()) this.genAlternatives = { ...alt, entries: alt.entries.map((e) => (e.form === form ? { ...e, ...patch } : e)) };
+    };
+    // erst nach der Wiedergabe und der Tiefgarage des gewählten Entwurfs (der Worker rechnet eins nach dem anderen)
+    await new Promise((r) => setTimeout(r, 300));
+    for (const e of this.genAlternatives?.entries ?? []) {
+      const alt = this.genAlternatives;
+      if (!alt || !live()) return;
+      if (e.chosen || !e.pending) continue;
+      const zone = this.objects.find((o): o is ZoneObject => o.id === alt.zoneId && o.type === 'zone');
+      if (!zone) return;
+      let res: ComputeResult | null = null;
+      try {
+        res = await this.pickResult(zone, alt.request, e.form, false);
+      } catch {
+        res = null;
+      }
+      if (!live()) return;
+      if (!res) {
+        // kein Worker: die Werte der Suche bleiben (geschätzt)
+        mark(e.form, { pending: false });
+        continue;
+      }
+      if (res.picked === false || !res.success || !res.plotraObjects?.length) {
+        mark(e.form, { pending: false, unavailable: true });
+        continue;
+      }
+      this.altResults.set(e.form, { res, zone: this.zoneKey(zone) });
+      const zs = computeScenarioStatistics(this.mergeGenerated(res, zone, this.objects), Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)).statisticsZones.find((z) => z.zoneId === zone.id);
+      const gfa = zs?.areas.grossFloorArea;
+      const units = zs?.quantities.numberOfUnits;
+      mark(e.form, gfa ? { pending: false, exact: true, gfa: Math.round(gfa), ...(units ? { units } : {}) } : { pending: false });
+    }
+  }
+
+  /**
+   * Alternative der Rangliste hier übernehmen: dieselbe Suche (gleiche Eingaben, gleicher Seed) mit `pickForm` – ergibt genau diese
+   * Anordnung, mit Grundrissen und Tiefgarage. Rückgängig wie jede Generierung.
+   */
+  async applyAlternative(entry: GenTraceEntry): Promise<boolean> {
+    const alt = this.genAlternatives;
+    if (!alt) return false;
+    this.peekAlternative(null);
+    // im Hintergrund schon erzeugt und die Zone seither unverändert: genau das Gezeigte einsetzen, ohne neue Rechnung
+    const zone = this.objects.find((o): o is ZoneObject => o.id === alt.zoneId && o.type === 'zone');
+    const ready = this.altResults.get(entry.form);
+    const ok = await this.runPick({ zoneId: alt.zoneId, form: entry.form, request: alt.request }, ready && zone && ready.zone === this.zoneKey(zone) ? ready.res : undefined);
+    if (ok) {
+      this.genAlternatives = { ...alt, entries: alt.entries.map((e) => ({ ...e, chosen: e.form === entry.form })) };
+      this.syncChosenFigures(alt.zoneId);
+    }
+    this.genPeek = null;
+    return ok;
+  }
+
+  /**
+   * Alternative als eigene Variante: die offene Variante wird kopiert, die App wechselt hinein und erzeugt dort die Alternative
+   * (Auftrag in sessionStorage, `takePendingPick` nach dem Laden). Der bisherige Entwurf bleibt unverändert.
+   */
+  async alternativeAsVariant(entry: GenTraceEntry): Promise<string | null> {
+    const alt = this.genAlternatives;
+    if (!alt || this.readOnly) return null;
+    this.peekAlternative(null);
+    const ev = await this.duplicate();
+    const id = (ev as { _id?: string } | null)?._id;
+    if (!id) return null;
+    try {
+      sessionStorage.setItem(`plotra.altPick.${id}`, JSON.stringify({ zoneId: alt.zoneId, form: entry.form, request: alt.request, at: Date.now() }));
+    } catch {
+      /* ohne Speicher: die Kopie zeigt den bisherigen Entwurf */
+    }
+    return id;
+  }
+
+  /** nach dem Laden einer Variante: gemerkte Alternative erzeugen (alternativeAsVariant) */
+  async takePendingPick(): Promise<void> {
+    const key = `plotra.altPick.${this.evaluationId}`;
+    let pick: { zoneId: string; form: string; request: GenRequest; at?: number } | null = null;
+    try {
+      pick = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      sessionStorage.removeItem(key);
+    } catch {
+      pick = null;
+    }
+    // die Eingaben der Suche (mit ihren Nachbargebäuden) reisen mit: kein Warten auf die Umgebung der neuen Variante
+    if (!pick?.request || Date.now() - (pick.at ?? 0) > 10 * 60_000) return;
+    await this.runPick(pick);
+  }
+
+  /**
+   * Alternative einsetzen: das im Hintergrund durchgerechnete Ergebnis, sonst neu mit genau den Eingaben der Suche. Gibt es die
+   * Anordnung nicht mehr (`picked` false), bleibt der Entwurf, wie er ist – sonst stünde statt der gewählten die beste da.
+   */
+  private async runPick(pick: { zoneId: string; form: string; request: GenRequest }, ready?: ComputeResult): Promise<boolean> {
+    const zone = this.objects.find((o): o is ZoneObject => o.id === pick.zoneId && o.type === 'zone');
+    if (!zone || this.readOnly) return false;
+    this.computing = 'generate';
+    try {
+      const res = ready ?? (await this.pickResult(zone, pick.request, pick.form, true));
+      if (!res) return false;
+      if (res.picked === false) {
+        notify.info(t('This arrangement can no longer be generated with the current surroundings; the design stays as it is.'));
+        return false;
+      }
+      if (!res.success || !res.plotraObjects?.length) return false;
+      this.commit(this.mergeGenerated(res, zone, this.objects));
+      if (res.garageJobs?.length) void this.planGarageAfter(zone, pick.request.seed, res);
+      return true;
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
       return false;
     } finally {
       this.computing = null;

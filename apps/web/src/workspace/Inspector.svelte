@@ -9,6 +9,8 @@
   import { isVegetationTool } from '../lib/workspace/store.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { t } from '../lib/i18n/index.svelte';
+  import { objectLabel } from '../lib/workspace/factory';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
 
   interface Props {
     contextSelection: { id: string; height: number; area: number } | null;
@@ -21,6 +23,12 @@
   const vegTool = $derived(!open && ws.tool === 'zone' && isVegetationTool(ws.zoneTool) && !ws.readOnly ? ws.zoneTool : null);
   const VEG_TITLE = { park: 'Park', 'tree-row': 'Tree row', tree: 'Single tree' } as const;
   const VEG_ICON = { park: 'veg-park', 'tree-row': 'veg-row', tree: 'veg-tree' } as const;
+  /** Chat mit „Zu „Haus 2“: “ vorbelegt; die Auswahl geht als Bezug mit */
+  function askAbout() {
+    if (!ws.selected) return;
+    const name = objectLabel(ws.selected);
+    agentAsk.ask('', { focus: { id: ws.selected.id, type: ws.selected.type, name } });
+  }
 </script>
 
 {#if vegTool}
@@ -42,7 +50,14 @@
 {:else if open}
   <aside class="inspector hk-float" aria-label={t('Object Properties')}>
     <!-- Kopf: Aktionen der Auswahl links, Auswahl aufheben rechts (Dok. 74 Stufe 2) -->
-    <div class="tools"><SelectionActions /><span class="grow"></span><IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} /></div>
+    <div class="tools">
+      <SelectionActions /><span class="grow"></span>
+      {#if ws.selected && !ws.readOnly}
+        <!-- Assistent zu dieser Auswahl fragen (Dok. 88 §14): öffnet den Chat mit dem Objekt als Bezug -->
+        <IconButton size="small" icon="bot" label={t('Ask the assistant')} description={t('About {name}', { name: objectLabel(ws.selected) })} placement="bottom" onclick={askAbout} />
+      {/if}
+      <IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} />
+    </div>
     <div class="body hk-scroll">
       <ObjectPropertiesPanel {contextSelection} />
     </div>
