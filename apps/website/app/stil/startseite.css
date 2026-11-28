@@ -244,7 +244,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .pl-hinweis--ok { fill: color-mix(in oklab, var(--salbei) 30%, transparent); stroke: var(--salbei-dunkel); }
 .pl-mass { font-family: var(--font-mono); font-weight: 500; fill: var(--signal-tief); }
 .pl-wand--neu { fill: var(--signal-tief); stroke: var(--signal-tief); stroke-width: .05; }
-.nh-editor .pl-door, .nh-editor .pl-doorSwing { vector-effect: non-scaling-stroke; }
+.nh-editor .pl-door, .nh-editor .pl-doorSwing { vector-effect: non-scaling-stroke; stroke-width: 1.1px; }
 .pl-fang { fill: #fff; stroke: var(--signal); stroke-width: .04; }
 .pl-zone { fill: color-mix(in oklab, var(--salbei) 40%, transparent); stroke: var(--salbei-dunkel); stroke-width: .02; }
 .pl-zone--rot { fill: color-mix(in oklab, #E5484D 30%, transparent); stroke: #C9383D; }
@@ -404,3 +404,5 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .ki-fuss { margin-top: 28px; font-size: 13px; color: var(--tx2); }
 .ki-fuss a { color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .nh-caret, .nh-dreht { animation: none; } }
+.pl-balkon { fill: #fff; stroke: #2A3134; stroke-width: .05; }
+.pl-oeffnung { fill: color-mix(in oklab, var(--signal) 35%, #fff); stroke: var(--signal-tief); stroke-width: .03; }

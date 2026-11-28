@@ -10,8 +10,8 @@ import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
  * 1 das ganze 1. OG als Schema, Wohnungen nach Zimmerzahl, Rettungswege bis zum Treppenraum zeichnen sich;
  * 2 der Detailgrundriss von Bauteil 1 entsteht wie aus dem Plotter: Wände, Räume, Türen und Fenster, Möbel, Beschriftung;
  * 3 eine Wohnung wird gewählt, Typ und Größe erscheinen, „Bearbeiten“;
- * 4 im Editor wird die Wand zwischen HWR und Diele gezogen, der Hinweis der App zur Diele (12,09 m² > 12 m²) erlischt;
- *   am Bett erscheinen die Bewegungsflächen (Regeln der App: Fußende und Seiten mind. 0,70 m, empfohlen 0,90 m).
+ * 4 im Editor wird die Tür des HWR per Drag & Drop von der Diele an die Wand zur Wohnküche gezogen.
+ * Plan um 180° gedreht (startdaten.py DREHEN=1): Norden oben, Balkone nach Süden unten.
  */
 
 const fmt = (v: number, n = 1) => v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n });
@@ -94,9 +94,9 @@ function Geschoss({ q }: { q: number }) {
 
 /* ---------- Plan von Bauteil 1 ---------- */
 
-const RAUM_FARBE: Record<string, string> = { WOHNKUECHE: '#DCE6E2', WOHNEN: '#DCE6E2', SCHLAFEN: '#EEF2F0', ZIMMER: '#EEF2F0', BAD: '#CBDAD4', DIELE: '#F8F9F9', ABSTELL: '#F1F3F2', DIELENNISCHE: '#F8F9F9' };
+const RAUM_FARBE: Record<string, string> = { WOHNKUECHE: '#DCE6E2', WOHNEN: '#DCE6E2', SCHLAFEN: '#EEF2F0', ZIMMER: '#EEF2F0', BAD: '#CBDAD4', DIELE: '#F8F9F9', ABSTELL: '#F1F3F2' };
 type VB = { x: number; y: number; w: number };
-const VOLL: VB = { x: -1, y: -2.6, w: 27.4 };
+const VOLL: VB = { x: -1, y: -1.1, w: 27.4 };
 const SEITE = 17 / 27.4; // Höhe : Breite der Planbühne
 const PLAN_POS = { l: 4, t: 9, b: 66 }; // Karte in Prozent der Bühne (16 : 10,5)
 const auf = (v: VB, [x, y]: P): P => [PLAN_POS.l + ((x - v.x) / v.w) * PLAN_POS.b, PLAN_POS.t + ((y - v.y) / (v.w * SEITE)) * PLAN_POS.b * SEITE * (16 / 10.5)];
@@ -111,26 +111,24 @@ type PlanProps = {
   bau?: number;
   hervor?: number | null;
   leise?: boolean;
-  bettDx?: number;
   extra?: ReactNode;
-  /** Dielennische von Wohnung 1: Hinweis der Prüfung und, nach dem Einziehen der Wand, Name „Abstellraum“ */
-  nische?: { ton: 'hinweis' | 'ok' | null; name: string };
+  /** Elemente der Zeichnung (Kennung e), die ausgeblendet werden, weil die Szene sie selbst zeichnet */
+  ohne?: Set<string>;
 };
 
-const Strichzug = memo(function Strichzug({ s, bettDx, bau }: { s: Strich; bettDx: number; bau: number }) {
+const Strichzug = memo(function Strichzug({ s, bau }: { s: Strich; bau: number }) {
   if (s.s.startsWith('wall') && s.k === 'l') return null;
-  let pts = zuPunkte(s.p);
-  if (s.e === 'm5' && bettDx) pts = pts.map(([x, y]) => [x + bettDx, y]);
+  const pts = zuPunkte(s.p);
   const x0 = Math.min(...pts.map((p) => p[0]));
   const stufe = ORDNUNG[s.s] ?? 3;
   const o = bau >= 1 ? 1 : ein(bau, 0.04 + stufe * 0.18 + (x0 / 26) * 0.14, 0.12 + stufe * 0.18 + (x0 / 26) * 0.14);
   if (o <= 0) return null;
   const cls = s.s.startsWith('wall') ? 'pl-wand' : `pl-${s.s}`;
   const d = s.k === 'p' ? pfad(pts) : linie(pts);
-  return <path d={d} className={`${cls} ${s.k === 'l' ? 'pl-linie' : ''} ${s.e === 'm5' ? 'pl-bett' : ''}`} opacity={o} />;
+  return <path d={d} className={`${cls} ${s.k === 'l' ? 'pl-linie' : ''}`} opacity={o} />;
 });
 
-function Plan({ v, bau = 1, hervor = null, leise = false, bettDx = 0, extra, nische }: PlanProps) {
+function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne }: PlanProps) {
   const vb = `${v.x} ${v.y} ${v.w} ${v.w * SEITE}`;
   const raumO = (r: Raum) => (bau >= 1 ? 1 : ein(bau, 0.2 + (mitte(r.p)[0] / 26) * 0.14, 0.32 + (mitte(r.p)[0] / 26) * 0.14));
   const textO = bau >= 1 ? 1 : ein(bau, 0.82, 0.96);
@@ -141,8 +139,8 @@ function Plan({ v, bau = 1, hervor = null, leise = false, bettDx = 0, extra, nis
         const aus = leise && hervor !== null && r.w !== hervor;
         return <path key={i} d={pfad(r.p)} fill={RAUM_FARBE[r.t] ?? '#F4F6F5'} opacity={raumO(r) * (aus ? 0.35 : 1)} />;
       })}
-      {nische?.ton && <path d={pfad(NISCHE.p)} className={`pl-hinweis pl-hinweis--${nische.ton}`} />}
-      {BAUTEIL.zeichnung.map((s, i) => <Strichzug key={i} s={s} bettDx={bettDx} bau={bau} />)}
+      {BAUTEIL.balkone.map((b, i) => <path key={i} d={pfad(b.p)} className="pl-balkon" opacity={bau >= 1 ? 1 : ein(bau, 0.5, 0.64)} />)}
+      {BAUTEIL.zeichnung.map((s, i) => (s.e && ohne?.has(s.e) ? null : <Strichzug key={i} s={s} bau={bau} />))}
       {hervor !== null && <path d={pfad(BAUTEIL.wohnungen.find((w) => w.w === hervor)!.p)} className="pl-wahl" />}
       {extra}
       <g style={{ opacity: textO }}>
@@ -152,7 +150,7 @@ function Plan({ v, bau = 1, hervor = null, leise = false, bettDx = 0, extra, nis
           const aus = leise && hervor !== null && r.w !== hervor;
           return (
             <text key={i} x={cx} y={cy} className="pl-text" textAnchor="middle" style={{ fontSize: fs, opacity: aus ? 0.3 : 1 }}>
-              {r === NISCHE && nische ? nische.name : r.n}<tspan x={cx} dy={fs * 1.25} className="pl-m2">{fmt(m2)} m²</tspan>
+              {r.n}<tspan x={cx} dy={fs * 1.25} className="pl-m2">{fmt(m2)} m²</tspan>
             </text>
           );
         })}
@@ -196,7 +194,7 @@ function Wohnung({ q }: { q: number }) {
   const gewaehlt = q > 0.34;
   const karte = ein(q, 0.36, 0.5);
   const klick = q > 0.82;
-  const ziel = auf(VOLL, [5, 4]);
+  const ziel = auf(VOLL, [23, 9]);
   const knopf: P = [87.5, 77];
   return (
     <>
@@ -220,97 +218,94 @@ function Wohnung({ q }: { q: number }) {
   );
 }
 
-/* ---------- 4 Bearbeiten: Wand einziehen, aus der offenen Dielennische wird ein Abstellraum; Bett wählen, Bewegungsflächen ---------- */
+/* ---------- 4 Bearbeiten: Tür des HWR von der Diele an die Wohnküche ziehen ---------- */
 
-const NAH: VB = { x: -0.3, y: 6.2, w: 10.6 };
-const NISCHE = BAUTEIL.raeume.find((r) => r.w === 1 && r.n === 'Dielennische')!;
-// neue Wand zwischen Dielennische und Diele: x 2,70 … 2,80, y 7,20 … 9,175, Tür 0,80 m von y 7,45 bis 8,25 (schlägt in den Abstellraum)
-const WAND = { x0: 2.7, x1: 2.8, y0: 7.2, y1: 9.175, tuer0: 7.45, tuer1: 8.25 };
-// Bett m5: 1,80 × 2,05 m, Kopf an der Wand y = 9,275; Raum Schlafen x 0,35 … 4,825
-const BETT = { x0: 1.15, x1: 2.95, y0: 9.275, y1: 11.325 };
-const WAND_LINKS = 0.35;
+const NAH: VB = { x: 15.6, y: 2.4, w: 10.6 };
+const HWR = BAUTEIL.raeume.find((r) => r.w === 1 && r.n === 'HWR')!;
+const DIELE = BAUTEIL.raeume.find((r) => r.w === 1 && r.n === 'Diele')!;
+const KUECHE = BAUTEIL.raeume.find((r) => r.w === 1 && r.n === 'Wohnküche')!;
+// Wände um das HWR (aus der Zeichnung): West zur Diele x 22,57 … 22,68, Süd zur Wohnküche y 5,80 … 5,90.
+// Alte Tür d3 in der Westwand (Öffnung y 3,93 … 4,82), neue Tür in der Südwand, Öffnung 0,89 m, Anschlag am Ostende, schlägt ins HWR.
+const WEST = { x0: 22.57, x1: 22.68, y0: 3.72, y1: 5.9 };
+const SUED = { x0: 22.57, x1: 25.07, y0: 5.8, y1: 5.9 };
+const OEFF = 0.89;
+const START: P = [(WEST.x0 + WEST.x1) / 2, (3.93 + 4.82) / 2];
+const ECKE: P = [START[0], (SUED.y0 + SUED.y1) / 2];
+const ZIEL: P = [24.87 - OEFF / 2, ECKE[1]];
+const BEIN1 = ECKE[1] - START[1], BEIN2 = ZIEL[0] - ECKE[0];
+const OHNE = new Set(['d3', 'w20', 'w15']);
 
-function NeueWand({ zug, tuer }: { zug: number; tuer: number }) {
-  if (zug <= 0) return null;
-  const spitze = WAND.y1 - (WAND.y1 - WAND.y0) * zug; // die Wand wächst von unten nach oben
-  const stueck = (a: number, b: number) => { const o = Math.max(a, spitze); return o < b ? <rect x={WAND.x0} y={o} width={WAND.x1 - WAND.x0} height={b - o} className="pl-wand pl-wand--neu" /> : null; };
-  const r = WAND.tuer1 - WAND.tuer0;
+/** Lage der Öffnung auf dem Weg Westwand → Ecke → Südwand, t 0 … 1 */
+const lage = (t: number): { p: P; senkrecht: boolean } => {
+  const s = t * (BEIN1 + BEIN2);
+  return s <= BEIN1 ? { p: [START[0], START[1] + s], senkrecht: true } : { p: [ECKE[0] + (s - BEIN1), ECKE[1]], senkrecht: false };
+};
+
+function TuerZug({ t, fertig }: { t: number; fertig: number }) {
+  const { p, senkrecht } = lage(t);
+  const h = OEFF / 2;
+  // Westwand und Südwand, jeweils ohne die Öffnung, wenn sie gerade darin liegt
+  const west = senkrecht ? [[WEST.y0, p[1] - h], [p[1] + h, WEST.y1]] : [[WEST.y0, WEST.y1]];
+  const sued = senkrecht ? [[SUED.x0, SUED.x1]] : [[SUED.x0, p[0] - h], [p[0] + h, SUED.x1]];
+  const angeschlagen = t >= 1;
+  const scharnier: P = [ZIEL[0] + h - 0.02, SUED.y0];
+  const blatt = 0.8;
   return (
     <g>
-      {stueck(WAND.tuer1, WAND.y1)}
-      {stueck(WAND.y0, WAND.tuer0)}
-      {zug > 0.02 && zug < 1 && <circle cx={(WAND.x0 + WAND.x1) / 2} cy={spitze} r={0.09} className="pl-fang" />}
-      <g style={{ opacity: tuer }}>
-        <line x1={WAND.x0} y1={WAND.tuer1} x2={WAND.x0 - r} y2={WAND.tuer1} className="pl-door" />
-        <path d={`M${WAND.x0 - r} ${WAND.tuer1} A${r} ${r} 0 0 1 ${WAND.x0} ${WAND.tuer0}`} className="pl-doorSwing" />
+      {west.filter(([a, b]) => b > a).map(([a, b], i) => <rect key={`w${i}`} x={WEST.x0} y={a} width={WEST.x1 - WEST.x0} height={b - a} className="pl-wand" />)}
+      {sued.filter(([a, b]) => b > a).map(([a, b], i) => <rect key={`s${i}`} x={a} y={SUED.y0} width={b - a} height={SUED.y1 - SUED.y0} className="pl-wand" />)}
+      {!angeschlagen && (
+        <rect x={senkrecht ? WEST.x0 - 0.05 : p[0] - h} y={senkrecht ? p[1] - h : SUED.y0 - 0.05}
+          width={senkrecht ? WEST.x1 - WEST.x0 + 0.1 : OEFF} height={senkrecht ? OEFF : SUED.y1 - SUED.y0 + 0.1} className="pl-oeffnung" />
+      )}
+      <g style={{ opacity: fertig }}>
+        <line x1={scharnier[0]} y1={scharnier[1]} x2={scharnier[0]} y2={scharnier[1] - blatt} className="pl-door" />
+        <path d={`M${scharnier[0]} ${scharnier[1] - blatt} A${blatt} ${blatt} 0 0 0 ${scharnier[0] - blatt} ${scharnier[1]}`} className="pl-doorSwing" />
       </g>
     </g>
   );
 }
 
-function Bewegungsflaechen({ bdx, an }: { bdx: number; an: number }) {
-  if (an <= 0) return null;
-  const x0 = BETT.x0 + bdx, x1 = BETT.x1 + bdx;
-  const links = x0 - WAND_LINKS; // Abstand zur Wand
-  const fehlt = Math.max(0, 0.7 - links);
-  const rot = fehlt > 0.005;
-  const fs = 0.23;
-  const zone = (a: P, b: P, cls: string) => <rect x={Math.min(a[0], b[0])} y={Math.min(a[1], b[1])} width={Math.abs(b[0] - a[0])} height={Math.abs(b[1] - a[1])} className={cls} />;
-  return (
-    <g style={{ opacity: an }}>
-      {zone([x0, BETT.y1], [x1, BETT.y1 + 0.7], 'pl-zone')}
-      <line x1={x0} y1={BETT.y1 + 0.9} x2={x1} y2={BETT.y1 + 0.9} className="pl-zone-empf" />
-      {zone([x0 - 0.7, BETT.y0], [x0, BETT.y1], rot ? 'pl-zone pl-zone--rot' : 'pl-zone')}
-      {zone([x1, BETT.y0], [x1 + 0.7, BETT.y1], 'pl-zone')}
-      <text x={(x0 + x1) / 2} y={BETT.y1 + 0.47} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs * 0.85 }}>0,70 m</text>
-      <text x={x1 + 0.35} y={(BETT.y0 + BETT.y1) / 2} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs * 0.85 }} transform={`rotate(-90 ${x1 + 0.35} ${(BETT.y0 + BETT.y1) / 2})`}>0,70 m</text>
-      <text x={x0 - 0.35} y={(BETT.y0 + BETT.y1) / 2} className={`pl-zone-text ${rot ? 'ist-rot' : ''}`} textAnchor="middle" style={{ fontSize: fs * 0.85 }} transform={`rotate(-90 ${x0 - 0.35} ${(BETT.y0 + BETT.y1) / 2})`}>
-        {rot ? `fehlen ${Math.round(fehlt * 100)} cm` : `${fmt(links, 2)} m`}
-      </text>
-    </g>
-  );
-}
-
 function Bearbeiten({ q }: { q: number }) {
-  const zoom = glatt(seg(q, 0, 0.12));
+  const zoom = glatt(seg(q, 0, 0.14));
   const v = misch(VOLL, NAH, zoom);
-  const zug = glatt(seg(q, 0.22, 0.38));
-  const tuer = ein(q, 0.38, 0.44);
-  const zu = q > 0.42; // Nische geschlossen: Abstellraum mit Tür
-  const bettWahl = q > 0.52;
-  const hin = glatt(seg(q, 0.58, 0.7)), zurueck = glatt(seg(q, 0.76, 0.88));
-  const bdx = -0.25 * hin + 0.25 * zurueck;
-  const wandX = (WAND.x0 + WAND.x1) / 2;
-  const start = auf(NAH, [wandX, WAND.y1]);
-  const spitze = auf(NAH, [wandX, WAND.y1 - (WAND.y1 - WAND.y0) * zug]);
-  const bett = auf(NAH, [2.05 + bdx, 10.3]);
-  const bett0 = auf(NAH, [2.05, 10.3]);
-  const fertig = ein(q, 0.9, 0.98);
+  const zug = glatt(seg(q, 0.3, 0.62));
+  const gezogen = q > 0.3;
+  const verschoben = q > 0.64;
+  const fertig = ein(q, 0.64, 0.72);
+  const greif = auf(NAH, START);
+  const ziel = auf(NAH, ZIEL);
+  // Der Zeiger hält die Öffnung: Stützpunkte entlang desselben Wegs und derselben Kurve wie die Öffnung
+  const zugWeg = Array.from({ length: 9 }, (_, k) => {
+    const t = 0.3 + (0.32 * (k + 1)) / 10;
+    const [x, y] = auf(NAH, lage(glatt(seg(t, 0.3, 0.62))).p);
+    return { t, x, y };
+  });
   return (
     <>
       <Karte className="nh-planbuehne nh-editor" style={{ left: `${PLAN_POS.l}%`, top: `${PLAN_POS.t}%`, width: `${PLAN_POS.b}%` }}>
-        <Plan v={v} hervor={1} bettDx={bdx} nische={{ ton: q > 0.1 ? (zu ? 'ok' : 'hinweis') : null, name: zu ? 'Abstellraum' : 'Dielennische' }}
+        <Plan v={v} hervor={1} ohne={gezogen ? OHNE : undefined}
           extra={<>
-            <NeueWand zug={zug} tuer={tuer} />
-            <Bewegungsflaechen bdx={bdx} an={bettWahl ? ein(q, 0.52, 0.58) : 0} />
+            {gezogen && <TuerZug t={zug} fertig={fertig} />}
+            {q > 0.16 && <path d={pfad(HWR.p)} className={`pl-hinweis ${verschoben ? 'pl-hinweis--ok' : 'pl-hinweis--hinweis'}`} />}
           </>} />
-        <div className="nh-werkzeugleiste" aria-hidden="true"><i /><i className={q > 0.16 && q < 0.46 ? 'ist-an' : ''} /><i /><i /></div>
+        <div className="nh-werkzeugleiste" aria-hidden="true"><i className={q > 0.2 && q < 0.66 ? 'ist-an' : ''} /><i /><i /><i /></div>
       </Karte>
-      <Karte className={`nh-hinweise ${zu ? 'ist-ok' : ''}`} style={{ opacity: ein(q, 0.08, 0.16) }}>
-        <p className="nh-klein">Hinweise der Prüfung</p>
+      <Karte className={`nh-hinweise ${verschoben ? 'ist-ok' : ''}`} style={{ opacity: ein(q, 0.1, 0.18) }}>
+        <p className="nh-klein">Wohnung 1 · Bearbeiten</p>
         <p className="nh-hinweis-zeile">
-          {zu ? <Haken /> : <i className="nh-warn" />}
-          <span>{zu ? <>Abstellraum <b>{fmt(NISCHE.m2, 2)} m²</b> mit Tür · Abstellfläche eingehalten</> : <>Abstellfläche in der Wohnung <b>0,00 m²</b> &lt; 1,00 m²</>}</span>
+          <Haken />
+          <span>HWR <b>{fmt(HWR.m2, 2)} m²</b> · Tür zur {verschoben ? 'Wohnküche' : 'Diele'}</span>
         </p>
-        <p className="nh-hinweis-zeile" style={{ opacity: bettWahl ? 1 : 0.35 }}>
-          {bettWahl && bdx < -0.05 ? <i className="nh-warn nh-warn--rot" /> : <Haken />}
-          <span>Bett: Bewegungsfläche an jeder Seite mind. 0,70 m</span>
+        <p className="nh-hinweis-zeile" style={{ opacity: verschoben ? 1 : 0.4 }}>
+          <Haken />
+          <span>Wohnküche <b>{fmt(KUECHE.m2, 2)} m²</b> · Diele <b>{fmt(DIELE.m2, 2)} m²</b></span>
         </p>
-        <p className="nh-aenderung" style={{ opacity: fertig }}>1 Änderung · Wand mit Tür eingezogen <u>Rückgängig</u></p>
+        <p className="nh-aenderung" style={{ opacity: ein(q, 0.74, 0.84) }}>1 Änderung · Tür verschoben <u>Rückgängig</u></p>
       </Karte>
-      <Zeiger q={q} klicks={[0.2, 0.5]} sichtbar={[0.12, 0.92]} greift={[[0.56, 0.9]]}
-        wege={[{ t: 0.12, x: 50, y: 90 }, { t: 0.2, x: start[0], y: start[1] }, { t: 0.22, x: spitze[0], y: spitze[1] }, { t: 0.38, x: spitze[0], y: spitze[1] },
-          { t: 0.48, x: bett0[0], y: bett0[1] }, { t: 0.56, x: bett[0], y: bett[1] }, { t: 0.88, x: bett[0], y: bett[1] }, { t: 0.94, x: bett0[0] + 4, y: bett0[1] + 6 }]} />
+      <Zeiger q={q} klicks={[0.26]} sichtbar={[0.14, 0.92]} greift={[[0.3, 0.62]]}
+        wege={[{ t: 0.14, x: 52, y: 92 }, { t: 0.26, x: greif[0], y: greif[1] }, { t: 0.3, x: greif[0], y: greif[1] },
+          ...zugWeg, { t: 0.62, x: ziel[0], y: ziel[1] }, { t: 0.86, x: ziel[0] + 3, y: ziel[1] + 5 }]} />
     </>
   );
 }
