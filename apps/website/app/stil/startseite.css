@@ -406,3 +406,6 @@ button[aria-current] .fn-nr { color: var(--signal); }
 @media (prefers-reduced-motion: reduce) { .nh-caret, .nh-dreht { animation: none; } }
 .pl-balkon { fill: #fff; stroke: #2A3134; stroke-width: .05; }
 .pl-oeffnung { fill: color-mix(in oklab, var(--signal) 35%, #fff); stroke: var(--signal-tief); stroke-width: .03; }
+/* Schacht hinter dem Aufzug: weiß mit Kante und Kreuz, wie im Plan der App */
+.pl-shaft { fill: #fff; stroke: #2A3134; stroke-width: .04; }
+.pl-shaft.pl-linie { fill: none; stroke: #6F7C79; stroke-width: .025; }
