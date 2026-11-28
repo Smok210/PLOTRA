@@ -2,7 +2,7 @@
 
 import { memo, type ReactNode } from 'react';
 import { BAUTEIL, GESCHOSS, KERNE, type Raum, type Strich } from './grundriss-daten';
-import { BLOCKRAND, bisZurWand, glatt, innenKante, linie, pfad, type P } from './geometrie';
+import { BLOCKRAND, bisZurWand, glatt, imVieleck, linie, pfad, type P } from './geometrie';
 import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
 
 /*
@@ -24,6 +24,21 @@ const mitte = (p: P[]): P => {
 
 const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
 const GESCHOSS_VB = '-40 -46 84 96';
+// Zellen je Wohnung und Kern, bis an die Außenwand (auch die schräge Fuge zwischen zwei Abschnitten) gezogen
+const ZELLEN = GESCHOSS.map((w) => w.r.map((r) => bisZurWand(r, BLOCKRAND[w.b].fp)));
+const KERN_ZELLEN = KERNE.map((k, i) => bisZurWand(k, BLOCKRAND[i].fp));
+// Trennlinien nur zwischen zwei verschiedenen Wohnungen bzw. Wohnung und Kern desselben Abschnitts
+const zelleBei = (p: P, b: number): number => {
+  if (!imVieleck(p, BLOCKRAND[b].fp)) return -2;
+  if (imVieleck(p, KERN_ZELLEN[b])) return -1;
+  return GESCHOSS.findIndex((w, i) => w.b === b && ZELLEN[i].some((r) => imVieleck(p, r)));
+};
+const TRENNLINIEN: P[][] = GESCHOSS.flatMap((w) => w.k.filter(([a, c]) => {
+  const m: P = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+  const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  const z1 = zelleBei([m[0] - (dy / l) * 0.4, m[1] + (dx / l) * 0.4], w.b), z2 = zelleBei([m[0] + (dy / l) * 0.4, m[1] - (dx / l) * 0.4], w.b);
+  return z1 !== z2 && z1 !== -2 && z2 !== -2;
+}));
 const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
 const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l));
 const MIX = [1, 2, 3, 4].map((zi) => GESCHOSS.filter((w) => w.zi === zi).length);
@@ -38,13 +53,13 @@ function Geschoss({ q }: { q: number }) {
           <defs>{BLOCKRAND.map((b, i) => <clipPath key={i} id={`g-umriss-${i}`}><path d={pfad(b.fp)} /></clipPath>)}</defs>
           {BLOCKRAND.map((b, i) => <path key={i} d={pfad(b.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />)}
           {GESCHOSS.map((w, i) => (
-            // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck auf den Gebäudeumriss beschnitten
+            // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck bis an die Außenwand gezogen und beschnitten
             <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
-              {w.r.map((r, j) => <path key={j} d={pfad(bisZurWand(r, BLOCKRAND[w.b].fp))} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
-              {w.k.filter((k) => innenKante(k, BLOCKRAND[w.b].fp)).map((k, j) => <path key={j} d={linie(k)} className="nh-g-trenn" />)}
+              {ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
             </g>
           ))}
-          {KERNE.map((k, i) => <path key={i} d={pfad(k)} className="nh-g-kern" style={{ opacity: ein(q, 0.3, 0.4) }} />)}
+          {KERNE.map((k, i) => <path key={i} d={pfad(KERN_ZELLEN[i])} className="nh-g-kern" clipPath={`url(#g-umriss-${i})`} style={{ opacity: ein(q, 0.3, 0.4) }} />)}
+          <g style={{ opacity: ein(q, 0.3, 0.4) }}>{TRENNLINIEN.map((k, i) => <path key={i} d={linie(k)} className="nh-g-trenn" />)}</g>
           {GESCHOSS.map((w, i) => {
             const t = seg(wege, (i % 6) * 0.06, (i % 6) * 0.06 + 0.6);
             if (t <= 0) return null;

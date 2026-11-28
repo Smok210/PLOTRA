@@ -445,7 +445,9 @@ body { background: var(--paper); color: var(--ink); }
   .hz-fenster--eg { fill: #3B5054; }
   .hz-fenster--tuer { fill: #35464A; }
   .hz-balkon { fill: #EEF2F0; stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
-  .hz-gelaender { fill: rgba(225, 233, 230, .42); stroke: #EEF2F0; stroke-width: .6; vector-effect: non-scaling-stroke; }
+  .hz-gelaender { fill: rgba(200, 216, 214, .38); stroke: none; }
+  .hz-balkon-stirn { fill: #B9C4C1; stroke: var(--graphit); stroke-width: .4; vector-effect: non-scaling-stroke; }
+  .hz-handlauf { fill: none; stroke: #EEF2F0; stroke-width: .8; vector-effect: non-scaling-stroke; }
   .hz-loggia { fill: #1E2527; }
   .hz-laibung { fill: none; stroke: #DCE4E1; stroke-width: .7; vector-effect: non-scaling-stroke; }
   .hz-bruestung { fill: rgba(225, 233, 230, .28); stroke: none; }

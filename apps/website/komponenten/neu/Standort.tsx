@@ -252,21 +252,21 @@ function Stellplaetze({ q }: { q: number }) {
 /* ---------- Abschnitt ---------- */
 
 const SCHRITTE: Schritt[] = [
-  { name: 'Schichten', satz: 'Gewässer, Grün, Erschließung, Nutzungen und Planungsrecht als eigene Ebenen. Jede aus offenen Daten, mit Quelle.',
+  { name: 'Schichten', satz: 'Die Karten des Standorts liegen als einzelne Ebenen übereinander, oben das Grundstück mit seinem Planungsrecht.',
     beschreibung: `Fünf Ebenen legen sich übereinander: Gewässer, Grünanteil ${D.werte.gruen} %, Straßen und Straßenbahn, Wohnen ${D.werte.wohnen} % und Gewerbe ${D.werte.gewerbe} %, oben das Grundstück nach § ${SB.paragraf} BauGB.` },
-  { name: 'Erreichbarkeit', satz: 'Was in 5, 10 und 15 Minuten zu Fuß erreichbar ist. Entlang echter Wege, nicht im Kreis.',
+  { name: 'Erreichbarkeit', satz: 'Wie weit es zu Fuß zu Haltestelle, Supermarkt, Schule und Park ist, gemessen auf dem Wegenetz.',
     beschreibung: `Drei Umrisse um das Grundstück: ${D.anzahl[0]} Ziele in 5 Minuten, ${D.anzahl[1]} in 10 und ${D.anzahl[2]} in 15 Minuten zu Fuß.` },
-  { name: 'Steckbrief', satz: 'Schutzgebiete und Hochwasser geprüft, Planungsrecht, Umgebung, Bodenrichtwert und Zensus auf einer Seite.',
+  { name: 'Steckbrief', satz: 'Abgefragt sind neun Planebenen von Hochwasser bis Naturschutz, dazu Bodenrichtwert und Zensus.',
     beschreibung: `${SB.pruefungen.length} Planebenen geprüft, kein Treffer. Beurteilung nach § ${SB.paragraf} BauGB. Bodenrichtwert ${SB.bodenrichtwert.wert} € je m².` },
-  { name: 'Stellplätze', satz: 'Haltestellen und Takt aus dem Fahrplan mindern den Stellplatzbedarf nach der Satzung der Gemeinde.',
+  { name: 'Stellplätze', satz: `Die Straßenbahn hält ${H0.m} m entfernt alle fünf Minuten. Nach der Dresdner Satzung sinkt der Bedarf damit von ${BASIS.wert} auf ${CARSHARING.wert} Stellplätze.`,
     beschreibung: `Straßenbahn in ${H0.m} m mit ${H0.takt.tram} Abfahrten je Stunde: ${BASIS.wert} Stellplätze, mit ÖPNV-Minderung ${MINDERUNG.wert}, mit Carsharing ${CARSHARING.wert}; zu bauen ${ZU_BAUEN}, die Tiefgarage hat ${KENNZAHLEN.stellplaetze}.` },
 ];
 const SZENEN: ((p: { q: number }) => ReactNode)[] = [Schichten, Erreichbarkeit, Steckbrief, Stellplaetze];
 
 export function Standort() {
   return (
-    <Schrittfolge id="standort" ton="dunkel" grund="hell" titel="Der Standort, Schicht für Schicht."
-      lead={<p>Was das Grundstück umgibt, was dort gilt und was daraus für die Studie folgt. Aus offenen Daten, mit Quelle.</p>}
+    <Schrittfolge id="standort" ton="dunkel" grund="hell" titel="Was am Grundstück gilt."
+      lead={<p>Planungsrecht, Umgebung, Wege und Fahrplan kommen aus öffentlichen Daten, jeweils mit Quelle. Was davon die Studie betrifft, rechnet PLOTRA ein, zum Beispiel die Stellplätze.</p>}
       schritte={SCHRITTE} szene={(i, q) => { const S = SZENEN[i] ?? Schichten; return <S q={q} />; }}
       fuss={<p className="sf-quelle">Daten: OpenStreetMap-Mitwirkende, Landeshauptstadt Dresden, BORIS Sachsen, Zensus 2022, Fahrplan gtfs.de/DELFI e.V. (CC BY 4.0).</p>} />
   );

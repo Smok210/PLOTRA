@@ -46,9 +46,9 @@ export function Mappe() {
     <section ref={spur} id="mappe" className="mappe-neu" data-ton="hell" aria-labelledby="ma-titel">
       <div ref={buehne} className="ma-buehne">
         <div className="site-container site-container-wide ma-kopf">
-          <Titel id="ma-titel" text="Eine Mappe für den nächsten Termin." className="ab-h2" />
+          <Titel id="ma-titel" text="Das Exposé zum Mitnehmen." className="ab-h2" />
           <div>
-            <Einblenden><p className="ma-lead">Das Grundstücksexposé für Bauherr, Bank oder Planungsamt: sieben Blätter, aus der gewählten Variante gerechnet. Dazu die Dateien für die Weiterarbeit im Büro.</p></Einblenden>
+            <Einblenden><p className="ma-lead">Sieben Blätter, gerechnet aus der gewählten Variante, als PDF in A3 oder A4. Für die Weiterarbeit gibt es DXF, 3DM und eine Tabelle mit Flächen und Wohnungsmix.</p></Einblenden>
           </div>
         </div>
         <div className="ma-tisch">
@@ -70,7 +70,6 @@ export function Mappe() {
                 <Mark className="size-7" />
                 <p className="ma-deckel-titel">Grundstücksexposé</p>
                 <p className="ma-deckel-ort">{KENNZAHLEN.adresse}<br />Variante 1 · U-Form mit Hochpunkt</p>
-                <p className="ma-deckel-fuss"><span>7 Blätter</span><span>A3 quer</span></p>
               </div>
             </div>
           </div>
@@ -136,8 +135,8 @@ export function Abschluss() {
     <section ref={ref} id="assistent" className="ki-schluss" data-ton="hell" aria-labelledby="ki-titel">
       <div className="ki-licht" aria-hidden="true" />
       <div className="site-container ki-innen">
-        <Titel id="ki-titel" text="Sagen Sie PLOTRA, was Sie vorhaben." className="ki-h2" />
-        <p className="ki-lead">Der Assistent kennt Ihr Projekt, rechnet nach, statt zu raten, und fragt, bevor er etwas ändert.</p>
+        <Titel id="ki-titel" text="Womit fangen Sie an?" className="ki-h2" />
+        <p className="ki-lead">Eine Adresse reicht. Oder Sie beschreiben dem Assistenten Ihr Vorhaben, und er fragt nach, was er noch braucht.</p>
         <form className="ki-feld" action={`${APP_URL}project/new`} method="get" onSubmit={absenden}>
           <label htmlFor="ki-eingabe" className="nur-vorlesen">Adresse oder Vorhaben</label>
           <textarea id="ki-eingabe" name="adresse" rows={3} value={wert} onChange={(e) => setWert(e.target.value)} placeholder={platzhalter || ' '} spellCheck={false} />

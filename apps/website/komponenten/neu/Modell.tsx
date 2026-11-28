@@ -2,11 +2,10 @@
 
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
-import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
 import { FASSADE as FASSADEN } from './fassade-daten';
 import {
   BAEUME, BLOCKRAND, GESCHOSS, MITTE, PARZELLE, RASTER, ROEMISCH, UMGEBUNG, VB, VIEWBOX,
-  abschnitt, bisZurWand, glatt, innenKante, hoehe, kurve, licht, linie, pfad, schattenTeile, zahl,
+  abschnitt, glatt, hoehe, kurve, licht, linie, pfad, schattenTeile, zahl,
   type Blick, type Koerper, type P,
 } from './geometrie';
 
@@ -14,8 +13,7 @@ import {
  * Modellszene: isometrische Zeichnung der Beispielstudie, gemeinsam genutzt vom Einstieg und vom App-Fenster.
  * p steuert den Aufbau (0 leer … 1 fertig). modus „wohnungen“ färbt die Fassaden nach Wohnungsgröße wie der
  * Schritt Auswerten der App (Anteile nach Blatt 02: 22 / 41 / 33 / 4 %).
- * fassade (0 … 1): Fenster, Schaufenster im EG und Balkone zeichnen sich Geschoss für Geschoss. oeffnen (0 … 1): die Geschosse
- * über dem 1. OG heben ab, darunter liegt der Grundriss des 1. OG (Wohnungsteilung der App, grundriss-daten.ts) nach Zimmerzahl.
+ * fassade (0 … 1): Fenster, Schaufenster im EG und Balkone zeichnen sich Geschoss für Geschoss (fassade-daten.ts).
  */
 
 export type Modus = 'modell' | 'wohnungen';
@@ -39,12 +37,8 @@ function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
   );
 }
 
-const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
-/** Schnitt des geöffneten Hauses: 1,2 m über dem Fußboden des 1. OG */
-const SCHNITT = GESCHOSS + 1.2;
-
-type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number; oeffnen?: number; clipId?: string };
-function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, clipId }: BauProps) {
+type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number };
+function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0 }: BauProps) {
   const { iso } = blick;
   const t = abschnitt(p, k.ab, k.bis);
   if (t <= 0) return null;
@@ -68,9 +62,7 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
   const geschosseSichtbar = k.plan ? Math.floor((h + 0.01) / GESCHOSS) : 0;
   const mitte = fp.reduce((s, [x, y]) => [s[0] + x / n, s[1] + y / n], [0, 0] as P);
   const wohnungen = modus === 'wohnungen' && k.plan;
-  const offen = k.plan && oeffnen > 0 && h > SCHNITT + 0.1;
   const echt = k.plan && nr >= 0 && FASSADEN[nr]?.fenster.length ? FASSADEN[nr] : null;
-  const hub = offen ? 16 * glatt(oeffnen) : 0;
 
   /** Wände von z0 bis z1, um dz angehoben; Fenster und Balkone der Geschosse in diesem Bereich */
   const wandteil = (z0: number, z1: number, dz: number) => wände.map((w) => {
@@ -159,61 +151,57 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
   });
 
   const dach = (z: number) => <path d={pfad(fp.map(([x, y]) => iso(x, y, z)))} className="hz-dach" />;
-  // Balkone aus dem Grundriss: Platte und Glasbrüstung je Wohngeschoss (nur die sichtbare Seite, also vor den Wänden gezeichnet)
+  // Balkone aus dem Grundriss als Körper: Platte (20 cm) mit Stirnkante, Glasbrüstung (1,05 m) an den freien Seiten; gezeichnet werden
+  // nur die Flächen, die zum Betrachter zeigen (wie bei den Wänden)
+  const anWand = (m: P) => fp.some((q, i) => {
+    const r = fp[(i + 1) % n];
+    const dx = r[0] - q[0], dy = r[1] - q[1], l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((m[0] - q[0]) * dx + (m[1] - q[1]) * dy) / l2));
+    return Math.hypot(m[0] - q[0] - t * dx, m[1] - q[1] - t * dy) < 0.4;
+  });
   const balkone = (z0: number, z1: number, dz: number) => echt && fassade > 0 && !wohnungen ? echt.freisitze.map((f, j) => {
-    const [cx, cy] = f.p.reduce((s, q) => [s[0] + q[0] / f.p.length, s[1] + q[1] / f.p.length], [0, 0]);
-    const [mx, my] = blick.dreh(cx - mitte[0], cy - mitte[1]);
-    if (mx + my < -2) return null; // Balkone der abgewandten Seite verdeckt das Haus
+    const pp = f.p as P[];
+    const c = pp.reduce<P>((s0, q) => [s0[0] + q[0] / pp.length, s0[1] + q[1] / pp.length], [0, 0]);
+    const kanten = pp.map((q, i) => {
+      const r = pp[(i + 1) % pp.length];
+      const m: P = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2];
+      const dx = r[0] - q[0], dy = r[1] - q[1], l = Math.hypot(dx, dy) || 1;
+      let nx = -dy / l, ny = dx / l;
+      if ((m[0] - c[0]) * nx + (m[1] - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      const [ux, uy] = blick.dreh(MITTE[0] + nx, MITTE[1] + ny);
+      return { q, r, frei: !anWand(m), sicht: ux - MITTE[0] + uy - MITTE[1] > 0.01 };
+    });
+    if (!kanten.some((k2) => k2.frei && k2.sicht)) return null; // ganz auf der abgewandten Seite
     return Array.from({ length: Math.max(0, geschosseSichtbar - 1) }, (_, g0) => {
       const g = g0 + 1;
-      const zb = g * GESCHOSS + 0.05;
-      if (zb < z0 || zb + 1 > z1) return null;
+      const zb = g * GESCHOSS;
+      if (zb < z0 || zb + 1.05 > z1) return null;
       const an = abschnitt(fassade, g / (geschosseSichtbar + 2), (g + 1.2) / (geschosseSichtbar + 2));
       if (an <= 0) return null;
+      const Z = (z: number) => z + dz;
+      const quad = (a: P, b: P, za: number, zz: number) => pfad([iso(...a, Z(za)), iso(...b, Z(za)), iso(...b, Z(zz)), iso(...a, Z(zz))]);
       return (
         <g key={`${j}-${g}`} style={{ opacity: an }}>
-          <path d={pfad(f.p.map(([x, y]) => iso(x, y, zb + dz)))} className="hz-balkon" />
-          <path d={pfad(f.p.map(([x, y]) => iso(x, y, zb + 1.05 + dz)))} className="hz-gelaender" />
+          {kanten.filter((k2) => k2.sicht && k2.frei).map((k2, i) => <path key={`s${i}`} d={quad(k2.q, k2.r, zb - 0.2, zb)} className="hz-balkon-stirn" />)}
+          <path d={pfad(pp.map(([x, y]) => iso(x, y, Z(zb))))} className="hz-balkon" />
+          {kanten.filter((k2) => k2.sicht && k2.frei).map((k2, i) => <path key={`g${i}`} d={quad(k2.q, k2.r, zb, zb + 1.05)} className="hz-gelaender" />)}
+          {kanten.filter((k2) => k2.frei).map((k2, i) => <path key={`h${i}`} d={linie([iso(...k2.q, Z(zb + 1.05)), iso(...k2.r, Z(zb + 1.05))])} className="hz-handlauf" />)}
         </g>
       );
     });
   }) : null;
   const marke = k.plan && k.marke && t > 0 && (
-    <text x={iso(mitte[0], mitte[1], h + hub)[0]} y={iso(mitte[0], mitte[1], h + hub)[1] + 1.4} className={t >= 1 ? 'hz-dachtext' : 'hz-dachtext hz-dachtext--waechst'} textAnchor="middle">
+    <text x={iso(mitte[0], mitte[1], h)[0]} y={iso(mitte[0], mitte[1], h)[1] + 1.4} className={t >= 1 ? 'hz-dachtext' : 'hz-dachtext hz-dachtext--waechst'} textAnchor="middle">
       {ROEMISCH[Math.min(k.geschosse, Math.max(1, Math.ceil(h / GESCHOSS - 0.05))) - 1]}
     </text>
   );
   return (
     <g className={`${k.plan ? 'hz-haus' : 'hz-umgebung'}${aktiv ? ' ist-aktiv' : ''}`}
       onPointerEnter={onAktiv && t >= 1 ? () => onAktiv(true) : undefined} onPointerLeave={onAktiv ? () => onAktiv(false) : undefined}>
-      {offen ? (
-        <>
-          {wandteil(0, SCHNITT, 0)}
-          {balkone(0, SCHNITT, 0)}
-          {/* Schnittfläche: Grundriss des 1. OG dieses Bauteils */}
-          <path d={pfad(fp.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-schnitt" />
-          {OG1.filter((u) => u.b === nr).map((u, j) => (
-            <g key={j} style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }} clipPath={clipId ? `url(#${clipId})` : undefined}>
-              {u.r.map((r, m) => <path key={m} d={pfad(bisZurWand(r, BLOCKRAND[nr].fp).map(([x, y]) => iso(x, y, SCHNITT)))} fill={ZI_FARBE[u.zi]} stroke={ZI_FARBE[u.zi]} strokeWidth={0.2} />)}
-              {u.k.filter((kk) => innenKante(kk, BLOCKRAND[nr].fp)).map((kk, m) => <path key={`k${m}`} d={linie(kk.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-trenn" />)}
-            </g>
-          ))}
-          {KERNE[nr] && <path d={pfad(KERNE[nr].map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-kern" style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }} />}
-          <g style={{ opacity: 1 - 0.82 * glatt(oeffnen) }}>
-            {wandteil(SCHNITT, h, hub)}
-            {balkone(SCHNITT, h, hub)}
-            {dach(h + hub)}
-          </g>
-          {marke}
-        </>
-      ) : (
-        <>
           {wandteil(0, h, 0)}
           {balkone(0, h, 0)}
           {dach(h)}
           {marke}
-        </>
-      )}
       {aktiv && k.marke && (() => {
         // Marke über dem Dach: Führungslinie nach oben, Text in Mono
         const [x0, y0] = iso(mitte[0], mitte[1], h);
@@ -277,10 +265,9 @@ type SzeneProps = {
   className?: string;
   label: string;
   fassade?: number;
-  oeffnen?: number;
 };
 
-export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0, oeffnen = 0 }: SzeneProps) {
+export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0 }: SzeneProps) {
   const roh = useId().replace(/:/g, '');
   const id = (n: string) => `${roh}-${n}`;
   const svg = useRef<SVGSVGElement>(null);
@@ -342,7 +329,6 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
           <stop offset="1" stopColor="var(--salbei)" stopOpacity="0" />
         </radialGradient>
         <clipPath id={id('parzelle')}><path d={pfad(parzelleIso)} /></clipPath>
-        {BLOCKRAND.map((k, nr) => <clipPath key={nr} id={id(`k${nr}`)}><path d={pfad(k.fp.map(([x, y]) => iso(x, y, SCHNITT)))} /></clipPath>)}
       </defs>
 
       <g mask={`url(#${id('maske')})`} opacity={raster}>
@@ -371,7 +357,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
           </g>
         );
       })() : (
-        <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade} oeffnen={oeffnen} clipId={id(`k${e.nr}`)}
+        <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade}
           aktiv={interaktiv && e.nr! >= 0 && aktiv} onAktiv={interaktiv && e.nr! >= 0 ? setAktiv : undefined} />
       ))}
       {/* verdeckte Kante: die Grenze bleibt hinter den Baukörpern gestrichelt lesbar */}

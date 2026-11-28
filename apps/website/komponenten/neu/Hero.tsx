@@ -41,8 +41,7 @@ function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {
 const TIPPEN = 300; // ms Ruhe, bevor gerechnet wird
 const DAUER = 5200; // Aufbau (Grundstück und Umgebung zügig, dann der Baukörper)
 const FASSADE = 1300; // Fenster und Balkone
-const AUF = 1500, HALTEN = 2600, ZU = 1500; // Haus öffnet sich, Grundriss 1. OG, schließt sich
-const GESAMT = TIPPEN + DAUER + FASSADE + AUF + HALTEN + ZU;
+const GESAMT = TIPPEN + DAUER + FASSADE;
 
 export function Hero() {
   const reduziert = useReducedMotion();
@@ -55,9 +54,8 @@ export function Hero() {
   // Server und reduzierte Bewegung zeigen die fertige Zeichnung; im Browser beginnt sie bei 0.
   const still = !bereit || reduziert;
   const p = still ? 1 : abschnitt(ms, TIPPEN, TIPPEN + DAUER);
-  const t1 = TIPPEN + DAUER, t2 = t1 + FASSADE, t3 = t2 + AUF, t4 = t3 + HALTEN;
+  const t1 = TIPPEN + DAUER, t2 = t1 + FASSADE;
   const fassade = still ? 1 : abschnitt(ms, t1, t2);
-  const oeffnen = still ? 0 : ms < t3 ? abschnitt(ms, t2, t3) : 1 - abschnitt(ms, t4, t4 + ZU);
   const ablauf = still ? 1 : ms / GESAMT;
   // Kamera: beim Aufbau von −14° auf 0°, beim Herausscrollen bis +16°
   const winkel = still ? 0 : (-14 * (1 - kurve(abschnitt(p, 0, 0.9))) + 16 * glatt(scrollAnteil)) * (Math.PI / 180);
@@ -111,19 +109,19 @@ export function Hero() {
       <div className="site-container site-container-wide relative z-[2]">
         <div className="grid min-w-0 items-center gap-x-10 gap-y-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-6">
-            <h1 id="hero-titel" className="hero-titel">Sehen, was ein Grundstück kann.</h1>
+            <h1 id="hero-titel" className="hero-titel">Was passt auf dieses Grundstück?</h1>
             <p className="hero-text">
-              Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft gegen die Landesbauordnung. In Minuten, bevor das Erstgespräch beginnt.
+              PLOTRA rechnet es durch: Baukörper, Wohnungen und möblierte Grundrisse, geprüft nach der Bauordnung des Landes. Rechts das Beispiel Leipziger Straße 1 in Dresden.
             </p>
             <div className="hero-knoepfe">
               <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
-              <a className="hero-knopf" href="#ablauf">So funktioniert es</a>
+              <a className="hero-knopf" href="#ablauf">Beispiel durchgehen</a>
             </div>
           </div>
 
           <figure className="hero-zeichnung min-w-0 lg:col-span-6">
-            <Szene p={p} fassade={fassade} oeffnen={oeffnen} blick={blickFuer(winkel)} still={still} interaktiv className="hz-gate"
-              label="Beispielstudie Leipziger Straße 1, Dresden: Grundstück mit echter Umgebung und Bäumen, Maßketten und U-förmigem Neubau mit vier bis acht Geschossen in Isometrie; danach zeichnen sich Fenster und Balkone, das Haus öffnet sich und zeigt den Grundriss des 1. Obergeschosses" />
+            <Szene p={p} fassade={fassade} blick={blickFuer(winkel)} still={still} interaktiv className="hz-gate"
+              label="Beispielstudie Leipziger Straße 1, Dresden: Grundstück mit echter Umgebung und Bäumen, Maßketten und U-förmigem Neubau mit vier bis acht Geschossen in Isometrie; danach zeichnen sich Fenster, Balkone und die Vorsprünge der Fassade" />
             <figcaption className="hero-legende">
               <div className="hero-legende-ort">
                 <span>{KENNZAHLEN.lage}</span>
