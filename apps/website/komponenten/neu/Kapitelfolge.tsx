@@ -32,9 +32,9 @@ const GRUNDRISSE: Schritt[] = [
   { name: 'Grundrisse rechnen', satz: 'Wände, Türen, Fenster und Möbel für jede Wohnung. Geprüft nach Landesbauordnung.',
     beschreibung: 'Der Grundriss von Bauteil 1 zeichnet sich: vier Wohnungen mit zwei und drei Zimmern, möbliert und beschriftet.' },
   { name: 'Wohnung wählen', satz: 'Eine Wohnung anklicken: Typ, Fläche und Räume auf einen Blick.',
-    beschreibung: 'Wohnung 1 wird gewählt: 3 Zimmer, 75,6 m² Wohnfläche, Räume mit Flächen; Klick auf „Bearbeiten“.' },
-  { name: 'Per Drag & Drop verbessern', satz: 'Wände und Möbel ziehen. Flächen rechnen mit, Bewegungsflächen und Hinweise prüfen jede Änderung.',
-    beschreibung: 'Die Wand zwischen HWR und Diele rückt 15 cm; die Diele sinkt unter 12 m², der Hinweis erlischt. Am Bett erscheinen die Bewegungsflächen von 0,70 m; zu nah an der Wand wird die Fläche rot.' },
+    beschreibung: 'Wohnung 1 wird gewählt: 3 Zimmer, 75,7 m² Wohnfläche, Räume mit Flächen; Klick auf „Bearbeiten“.' },
+  { name: 'Per Drag & Drop verbessern', satz: 'Wände ziehen, Möbel verschieben. Flächen rechnen mit, Hinweise und Bewegungsflächen prüfen jede Änderung.',
+    beschreibung: 'Die Prüfung meldet: keine Abstellfläche, die Dielennische ist offen. Mit dem Wandwerkzeug wird eine Wand mit Tür eingezogen, aus der Nische wird ein Abstellraum mit 5,7 m², der Hinweis erlischt. Am Bett erscheinen die Bewegungsflächen von 0,70 m; zu nah an der Wand wird die Fläche rot.' },
 ];
 
 export function Ablauf() {
