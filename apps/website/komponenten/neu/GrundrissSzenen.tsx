@@ -27,6 +27,30 @@ const GESCHOSS_VB = '-40 -46 84 96';
 // Zellen je Wohnung und Kern, bis an die Außenwand (auch die schräge Fuge zwischen zwei Abschnitten) gezogen
 const ZELLEN = GESCHOSS.map((w) => w.r.map((r) => bisZurWand(r, BLOCKRAND[w.b].fp)));
 const KERN_ZELLEN = KERNE.map((k, i) => bisZurWand(k, BLOCKRAND[i].fp));
+/*
+ * Füllschicht unter den Zellen: Reste des Bauteils, die keine Zelle deckt (Keile an der schiefen Fuge zwischen zwei Abschnitten),
+ * bekommt die angrenzende Zelle. Jede Kante, vor der an einer von drei Stellen 8 cm oder 30 cm außerhalb noch freie Fläche liegt,
+ * rückt weit nach außen; der Umriss schneidet zu, die eigentlichen Zellen liegen darüber.
+ */
+const frei = (q: P, b: number) => imVieleck(q, BLOCKRAND[b].fp) && !imVieleck(q, KERN_ZELLEN[b])
+  && !GESCHOSS.some((w, i) => w.b === b && ZELLEN[i].some((r) => imVieleck(q, r)));
+const fuellen = (r: P[], b: number): P[] => {
+  const n = r.length;
+  const c = r.reduce<P>((s0, [x, y]) => [s0[0] + x / n, s0[1] + y / n], [0, 0]);
+  const neu = r.map((q) => [...q] as P);
+  for (let i = 0; i < n; i++) {
+    const a = r[i], e = r[(i + 1) % n];
+    const dx = e[0] - a[0], dy = e[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    const m: P = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2];
+    if ((m[0] - c[0]) * nx + (m[1] - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const offen = [0.1, 0.5, 0.9].some((t) => [0.08, 0.3].some((o) => frei([a[0] + dx * t + nx * o, a[1] + dy * t + ny * o], b)));
+    if (offen) for (const k of [i, (i + 1) % n]) neu[k] = [neu[k][0] + nx * 8, neu[k][1] + ny * 8];
+  }
+  return neu;
+};
+const FUELL_ZELLEN = GESCHOSS.map((w, i) => ZELLEN[i].map((r) => fuellen(r, w.b)));
+const FUELL_KERNE = KERN_ZELLEN.map((k, b) => fuellen(k, b));
 // Trennlinien nur zwischen zwei verschiedenen Wohnungen bzw. Wohnung und Kern desselben Abschnitts
 const zelleBei = (p: P, b: number): number => {
   if (!imVieleck(p, BLOCKRAND[b].fp)) return -2;
@@ -52,6 +76,12 @@ function Geschoss({ q }: { q: number }) {
         <svg viewBox={GESCHOSS_VB} aria-hidden="true">
           <defs>{BLOCKRAND.map((b, i) => <clipPath key={i} id={`g-umriss-${i}`}><path d={pfad(b.fp)} /></clipPath>)}</defs>
           {BLOCKRAND.map((b, i) => <path key={i} d={pfad(b.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />)}
+          {GESCHOSS.map((w, i) => (
+            <g key={`f${i}`} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
+              {FUELL_ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} style={{ fill: ZI_FARBE[w.zi] }} />)}
+            </g>
+          ))}
+          {FUELL_KERNE.map((k, i) => <path key={`fk${i}`} d={pfad(k)} className="nh-g-kern" clipPath={`url(#g-umriss-${i})`} style={{ opacity: ein(q, 0.3, 0.4) }} />)}
           {GESCHOSS.map((w, i) => (
             // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck bis an die Außenwand gezogen und beschnitten
             <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>

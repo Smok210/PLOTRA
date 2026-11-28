@@ -1,11 +1,13 @@
 'use client';
 
-import { useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { FASSADE as FASSADEN } from './fassade-daten';
+import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
+import { Grundriss3d, ausschnittBauteil1 } from './Grundriss3d';
 import {
   BAEUME, BLOCKRAND, GESCHOSS, MITTE, PARZELLE, RASTER, ROEMISCH, UMGEBUNG, VB, VIEWBOX,
-  abschnitt, glatt, hoehe, kurve, licht, linie, pfad, schattenTeile, zahl,
+  abschnitt, bisZurWand, glatt, hoehe, innenKante, kurve, licht, linie, pfad, schattenTeile, zahl,
   type Blick, type Koerper, type P,
 } from './geometrie';
 
@@ -14,7 +16,14 @@ import {
  * p steuert den Aufbau (0 leer … 1 fertig). modus „wohnungen“ färbt die Fassaden nach Wohnungsgröße wie der
  * Schritt Auswerten der App (Anteile nach Blatt 02: 22 / 41 / 33 / 4 %).
  * fassade (0 … 1): Fenster, Schaufenster im EG und Balkone zeichnen sich Geschoss für Geschoss (fassade-daten.ts).
+ * oeffnen (0 … 1, per Klick auf das Haus): die Geschosse ab dem 1. OG heben ab und blenden aus, der Blick fährt auf Bauteil 1; dort
+ * steht der möblierte Detailgrundriss des 1. OG als aufgeschnittenes Modell (Grundriss3d.tsx), die übrigen Bauteile zeigen im Schnitt
+ * die Wohnungsteilung nach Zimmerzahl.
  */
+
+const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
+/** Schnitt der übrigen Bauteile im geöffneten Haus: 1,2 m über dem Fußboden des 1. OG */
+const SCHNITT = GESCHOSS + 1.2;
 
 export type Modus = 'modell' | 'wohnungen';
 
@@ -37,8 +46,9 @@ function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
   );
 }
 
-type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number };
-function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0 }: BauProps) {
+type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number;
+  oeffnen?: number; onKlick?: () => void; clipId?: string };
+function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, onKlick, clipId }: BauProps) {
   const { iso } = blick;
   const t = abschnitt(p, k.ab, k.bis);
   if (t <= 0) return null;
@@ -63,6 +73,11 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
   const mitte = fp.reduce((s, [x, y]) => [s[0] + x / n, s[1] + y / n], [0, 0] as P);
   const wohnungen = modus === 'wohnungen' && k.plan;
   const echt = k.plan && nr >= 0 && FASSADEN[nr]?.fenster.length ? FASSADEN[nr] : null;
+  const offen = k.plan && nr >= 0 && oeffnen > 0 && h > SCHNITT + 0.1;
+  const auf = glatt(oeffnen);
+  const hub = offen ? 18 * auf : 0;
+  // Bauteil 1 öffnet am Fußboden des 1. OG (darauf steht der Detailgrundriss), die übrigen im Schnitt 1,2 m darüber
+  const schnitt = nr === 0 ? GESCHOSS : SCHNITT;
 
   /** Wände von z0 bis z1, um dz angehoben; Fenster und Balkone der Geschosse in diesem Bereich */
   const wandteil = (z0: number, z1: number, dz: number) => wände.map((w) => {
@@ -195,14 +210,46 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
       {ROEMISCH[Math.min(k.geschosse, Math.max(1, Math.ceil(h / GESCHOSS - 0.05))) - 1]}
     </text>
   );
+  const klick = onKlick && k.plan && t >= 1 ? (ev: MouseEvent) => { ev.stopPropagation(); onKlick(); } : undefined;
   return (
-    <g className={`${k.plan ? 'hz-haus' : 'hz-umgebung'}${aktiv ? ' ist-aktiv' : ''}`}
+    <g className={`${k.plan ? 'hz-haus' : 'hz-umgebung'}${aktiv ? ' ist-aktiv' : ''}${klick ? ' ist-klickbar' : ''}`} onClick={klick}
       onPointerEnter={onAktiv && t >= 1 ? () => onAktiv(true) : undefined} onPointerLeave={onAktiv ? () => onAktiv(false) : undefined}>
+      {offen ? (
+        <>
+          {wandteil(0, schnitt, 0)}
+          {balkone(0, schnitt, 0)}
+          {nr === 0 ? (
+            <Grundriss3d blick={blick} an={abschnitt(oeffnen, 0.2, 0.6)} />
+          ) : (
+            <>
+              <path d={pfad(fp.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-schnitt" />
+              {OG1.filter((u) => u.b === nr).map((u, j) => (
+                <g key={j} style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }} clipPath={clipId ? `url(#${clipId})` : undefined}>
+                  {u.r.map((r, m) => <path key={m} d={pfad(bisZurWand(r, BLOCKRAND[nr].fp).map(([x, y]) => iso(x, y, SCHNITT)))} fill={ZI_FARBE[u.zi]} stroke={ZI_FARBE[u.zi]} strokeWidth={0.2} />)}
+                  {u.k.filter((kk) => innenKante(kk, BLOCKRAND[nr].fp)).map((kk, m) => <path key={`k${m}`} d={linie(kk.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-trenn" />)}
+                </g>
+              ))}
+              {KERNE[nr] && <path d={pfad(KERNE[nr].map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-kern" style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }} />}
+            </>
+          )}
+          {auf < 0.999 && (
+            // Obergeschosse heben ab und verschwinden ganz, damit der Blick auf den Grundriss frei ist
+            <g style={{ opacity: 1 - auf }} pointerEvents={auf > 0.5 ? 'none' : undefined}>
+              {wandteil(schnitt, h, hub)}
+              {balkone(schnitt, h, hub)}
+              {dach(h + hub)}
+            </g>
+          )}
+        </>
+      ) : (
+        <>
           {wandteil(0, h, 0)}
           {balkone(0, h, 0)}
           {dach(h)}
           {marke}
-      {aktiv && k.marke && (() => {
+        </>
+      )}
+      {aktiv && k.marke && !offen && (() => {
         // Marke über dem Dach: Führungslinie nach oben, Text in Mono
         const [x0, y0] = iso(mitte[0], mitte[1], h);
         const y1 = y0 - 16;
@@ -265,9 +312,13 @@ type SzeneProps = {
   className?: string;
   label: string;
   fassade?: number;
+  /** 0 geschlossen … 1 offen: Haus geöffnet, Blick auf Bauteil 1 */
+  oeffnen?: number;
+  /** Klick auf das Haus (öffnen oder schließen) */
+  onHaus?: () => void;
 };
 
-export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0 }: SzeneProps) {
+export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0, oeffnen = 0, onHaus }: SzeneProps) {
   const roh = useId().replace(/:/g, '');
   const id = (n: string) => `${roh}-${n}`;
   const svg = useRef<SVGSVGElement>(null);
@@ -276,7 +327,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
   const { iso } = blick;
 
   const bewegen = (ev: PointerEvent<SVGSVGElement>) => {
-    if (!interaktiv || ev.pointerType !== 'mouse' || p < 1) return;
+    if (!interaktiv || ev.pointerType !== 'mouse' || p < 1 || oeffnen > 0) { if (zeiger) setZeiger(null); return; }
     const ctm = svg.current?.getScreenCTM();
     if (!ctm) return;
     const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
@@ -307,8 +358,16 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
   const scanY1 = Math.max(...parzelleIso.map((q) => q[1]));
   const [, , , P3, P4, , P6] = PARZELLE;
 
+  // Blick fährt beim Öffnen auf Bauteil 1
+  const zoom = glatt(oeffnen);
+  const ziel = zoom > 0 ? ausschnittBauteil1(blick, VB.b, VB.h) : null;
+  const vb = ziel ? [VB.x + (ziel.x - VB.x) * zoom, VB.y + (ziel.y - VB.y) * zoom, VB.b + (ziel.b - VB.b) * zoom, VB.h + (ziel.h - VB.h) * zoom].map((v) => v.toFixed(2)).join(' ') : VIEWBOX;
+  const taste = (ev: KeyboardEvent<SVGSVGElement>) => { if (onHaus && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onHaus(); } };
+
   return (
-    <svg ref={svg} viewBox={VIEWBOX} className={className} role="img" aria-label={label}
+    <svg ref={svg} viewBox={vb} className={className} role={onHaus ? 'button' : 'img'} aria-label={label} tabIndex={onHaus ? 0 : undefined}
+      aria-pressed={onHaus ? oeffnen > 0.5 : undefined} onKeyDown={onHaus ? taste : undefined}
+      onClick={onHaus && oeffnen > 0.5 ? () => onHaus() : undefined}
       onPointerMove={interaktiv ? bewegen : undefined} onPointerLeave={interaktiv ? () => setZeiger(null) : undefined}>
       <defs>
         <pattern id={id('schraffur')} width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -329,6 +388,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
           <stop offset="1" stopColor="var(--salbei)" stopOpacity="0" />
         </radialGradient>
         <clipPath id={id('parzelle')}><path d={pfad(parzelleIso)} /></clipPath>
+        {oeffnen > 0 && BLOCKRAND.map((k, nr) => <clipPath key={nr} id={id(`k${nr}`)}><path d={pfad(k.fp.map(([x, y]) => iso(x, y, SCHNITT)))} /></clipPath>)}
       </defs>
 
       <g mask={`url(#${id('maske')})`} opacity={raster}>
@@ -357,13 +417,12 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
           </g>
         );
       })() : (
-        <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade}
-          aktiv={interaktiv && e.nr! >= 0 && aktiv} onAktiv={interaktiv && e.nr! >= 0 ? setAktiv : undefined} />
+        <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade} oeffnen={oeffnen} onKlick={onHaus} clipId={id(`k${e.nr}`)}
+          aktiv={interaktiv && e.nr! >= 0 && aktiv && oeffnen === 0} onAktiv={interaktiv && e.nr! >= 0 ? setAktiv : undefined} />
       ))}
       {/* verdeckte Kante: die Grenze bleibt hinter den Baukörpern gestrichelt lesbar */}
       {grenze > 0.98 && <path d={pfad(parzelleIso)} className="hz-grenze-verdeckt" pointerEvents="none" />}
-      {masse && <Masskette a={P3} b={P4} abstand={6} t={mass1} blick={blick} />}
-      {masse && <Masskette a={P4} b={P6} abstand={6} t={mass2} blick={blick} />}
+      {masse && oeffnen < 1 && <g opacity={1 - zoom}><Masskette a={P3} b={P4} abstand={6} t={mass1} blick={blick} /><Masskette a={P4} b={P6} abstand={6} t={mass2} blick={blick} /></g>}
 
       {interaktiv && zeiger && !aktiv && (
         <g className="hz-fadenkreuz" pointerEvents="none">

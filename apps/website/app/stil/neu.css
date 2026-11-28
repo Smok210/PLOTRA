@@ -616,3 +616,29 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 main > .artikel:first-child { border-top: 0; }
 /* Blog: die Metazeile des Aufmacherartikels bleibt in seiner einzigen Spalte (die Spaltenregel gilt nur für die Liste) */
 .s-ba .s-bz-meta { grid-column: auto; }
+
+/* Einstieg: geöffnetes Haus mit dem möblierten Grundriss von Bauteil 1 (Grundriss3d.tsx) */
+.hero-legende-knoepfe { display: inline-flex; flex-wrap: wrap; gap: 18px; }
+.hz-gate[role="button"] { cursor: pointer; outline: none; }
+.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; border-radius: 6px; }
+.hz-haus.ist-klickbar { cursor: pointer; }
+.g3-platte { fill: #F5F7F6; stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.g3-kern { fill: #DDE4E1; }
+.g3-schacht { fill: #fff; stroke: #2A3134; stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-door, .g3-core, .g3-shaft { fill: none; stroke: #6F7C79; stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-doorSwing { fill: none; stroke: #9AA6A3; stroke-width: .5; stroke-dasharray: 2 1.5; vector-effect: non-scaling-stroke; }
+.g3-seite { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.g3-deckel { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.g3-wand .g3-seite { fill: #4A5457; stroke: #2A3134; }
+.g3-wand .g3-seite--hell { fill: #6B7679; }
+.g3-wand .g3-deckel { fill: #2A3134; stroke: #2A3134; }
+.g3-bruestung .g3-seite { fill: #8C9895; stroke: #2A3134; }
+.g3-bruestung .g3-deckel { fill: #CFE0EA; stroke: #2A3134; }
+.g3-moebel .g3-seite { fill: #DCE3E0; stroke: #8E9A97; }
+.g3-moebel .g3-seite--hell { fill: #EAEFED; }
+.g3-moebel .g3-deckel { fill: #fff; stroke: #8E9A97; }
+.g3-moebellinie { fill: none; stroke: #8E9A97; stroke-width: .4; vector-effect: non-scaling-stroke; }
+.g3-text { font: 500 .62px var(--font-sans); fill: #2D3537; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: .12px; }
+.g3-m2 { font: 400 .5px var(--font-mono); fill: #5B6664; }
+/* geöffnet: Ränder der herangefahrenen Szene weich ausblenden (--auf 0 … 1 aus Hero.tsx) */
+.hero-zeichnung .hz-gate { -webkit-mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); }
