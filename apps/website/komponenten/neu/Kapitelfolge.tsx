@@ -33,8 +33,8 @@ const GRUNDRISSE: Schritt[] = [
     beschreibung: 'Der Grundriss von Bauteil 1 zeichnet sich: vier Wohnungen mit zwei und drei Zimmern, möbliert und beschriftet.' },
   { name: 'Wohnung wählen', satz: 'Eine Wohnung anklicken. Zimmerzahl, Wohnfläche und die einzelnen Räume stehen daneben.',
     beschreibung: 'Wohnung 1 wird gewählt: 3 Zimmer, 75,5 m² Wohnfläche, Räume mit Flächen; Klick auf „Bearbeiten“.' },
-  { name: 'Per Drag & Drop ändern', satz: 'Türen und Wände lassen sich im Plan verschieben. Die Flächen rechnen dabei mit.',
-    beschreibung: 'Wohnung 1 im Editor: Die Tür des Hauswirtschaftsraums (4,64 m²) wird von der Diele an die Wand zur Wohnküche gezogen; die Öffnung wandert um die Ecke, an der neuen Stelle schlägt die Tür ins HWR.' },
+  { name: 'Per Drag & Drop ändern', satz: 'Türen, Wände und Möbel lassen sich im Plan verschieben. Flächen und Bewegungsflächen rechnen dabei mit.',
+    beschreibung: 'Wohnung 1 im Editor: Die Tür des Hauswirtschaftsraums (4,64 m²) wird von der Diele an die Wand zur Wohnküche gezogen; die Öffnung wandert um die Ecke, an der neuen Stelle schlägt die Tür ins HWR. Danach das Bett: Die Bewegungsflächen von 0,70 m erscheinen; zu nah an der Außenwand wird die Fläche rot.' },
 ];
 
 export function Ablauf() {

@@ -10,7 +10,8 @@ import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
  * 1 das ganze 1. OG als Schema, Wohnungen nach Zimmerzahl, Rettungswege bis zum Treppenraum zeichnen sich;
  * 2 der Detailgrundriss von Bauteil 1 entsteht wie aus dem Plotter: Wände, Räume, Türen und Fenster, Möbel, Beschriftung;
  * 3 eine Wohnung wird gewählt, Typ und Größe erscheinen, „Bearbeiten“;
- * 4 im Editor wird die Tür des HWR per Drag & Drop von der Diele an die Wand zur Wohnküche gezogen.
+ * 4 im Editor wird die Tür des HWR per Drag & Drop von der Diele an die Wand zur Wohnküche gezogen; danach zeigt das gewählte Bett
+ *   seine Bewegungsflächen (Regeln der App: Seiten und Fußende mind. 0,70 m), zu nah an der Wand wird die Fläche rot.
  * Plan um 180° gedreht (startdaten.py DREHEN=1): Norden oben, Balkone nach Süden unten.
  */
 
@@ -175,21 +176,24 @@ type PlanProps = {
   extra?: ReactNode;
   /** Elemente der Zeichnung (Kennung e), die ausgeblendet werden, weil die Szene sie selbst zeichnet */
   ohne?: Set<string>;
+  /** Verschiebung des Betts in x (Meter) */
+  bettDx?: number;
 };
 
-const Strichzug = memo(function Strichzug({ s, bau }: { s: Strich; bau: number }) {
+const Strichzug = memo(function Strichzug({ s, bau, bettDx = 0 }: { s: Strich; bau: number; bettDx?: number }) {
   if (s.s.startsWith('wall') && s.k === 'l') return null;
-  const pts = zuPunkte(s.p);
+  let pts = zuPunkte(s.p);
+  if (s.e === BETT.e && bettDx) pts = pts.map(([x, y]) => [x + bettDx, y]);
   const x0 = Math.min(...pts.map((p) => p[0]));
   const stufe = ORDNUNG[s.s] ?? 3;
   const o = bau >= 1 ? 1 : ein(bau, 0.04 + stufe * 0.18 + (x0 / 26) * 0.14, 0.12 + stufe * 0.18 + (x0 / 26) * 0.14);
   if (o <= 0) return null;
   const cls = s.s.startsWith('wall') ? 'pl-wand' : `pl-${s.s}`;
   const d = s.k === 'p' ? pfad(pts) : linie(pts);
-  return <path d={d} className={`${cls} ${s.k === 'l' ? 'pl-linie' : ''}`} opacity={o} />;
+  return <path d={d} className={`${cls} ${s.k === 'l' ? 'pl-linie' : ''} ${s.e === BETT.e && bettDx !== undefined && bettDx !== 0 ? 'pl-bett' : ''}`} opacity={o} />;
 });
 
-function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne }: PlanProps) {
+function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne, bettDx = 0 }: PlanProps) {
   const vb = `${v.x} ${v.y} ${v.w} ${v.w * SEITE}`;
   const raumO = (r: Raum) => (bau >= 1 ? 1 : ein(bau, 0.2 + (mitte(r.p)[0] / 26) * 0.14, 0.32 + (mitte(r.p)[0] / 26) * 0.14));
   const textO = bau >= 1 ? 1 : ein(bau, 0.82, 0.96);
@@ -201,7 +205,7 @@ function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne }: PlanPro
         return <path key={i} d={pfad(r.p)} fill={RAUM_FARBE[r.t] ?? '#F4F6F5'} opacity={raumO(r) * (aus ? 0.35 : 1)} />;
       })}
       {BAUTEIL.balkone.map((b, i) => <path key={i} d={pfad(b.p)} className="pl-balkon" opacity={bau >= 1 ? 1 : ein(bau, 0.5, 0.64)} />)}
-      {BAUTEIL.zeichnung.map((s, i) => (s.e && ohne?.has(s.e) ? null : <Strichzug key={i} s={s} bau={bau} />))}
+      {BAUTEIL.zeichnung.map((s, i) => (s.e && ohne?.has(s.e) ? null : <Strichzug key={i} s={s} bau={bau} bettDx={s.e === BETT.e ? bettDx : 0} />))}
       {hervor !== null && <path d={pfad(BAUTEIL.wohnungen.find((w) => w.w === hervor)!.p)} className="pl-wahl" />}
       {extra}
       <g style={{ opacity: textO }}>
@@ -327,30 +331,66 @@ function TuerZug({ t, fertig }: { t: number; fertig: number }) {
   );
 }
 
+// Bett m5 im Raum Schlafen (x 20,55 … 25,02, y 0,35 … 3,72): 1,80 × 2,04 m, Kopf an der Wand zur Diele (y 3,72), rechts die Außenwand
+const BETT = { e: 'm5', x0: 22.43, x1: 24.23, y0: 1.68, y1: 3.72, wandRechts: 25.02 };
+const NAH_BETT: VB = { x: 19.6, y: -0.4, w: 7.4 };
+
+/** Bewegungsflächen am Bett (Regeln der App: an den Seiten und am Fußende mind. 0,70 m); rot, wo es fehlt */
+function Bewegungsflaechen({ bdx, an }: { bdx: number; an: number }) {
+  if (an <= 0) return null;
+  const x0 = BETT.x0 + bdx, x1 = BETT.x1 + bdx;
+  const rechts = BETT.wandRechts - x1;
+  const fehlt = Math.max(0, 0.7 - rechts);
+  const rot = fehlt > 0.005;
+  const fs = 0.2;
+  const zone = (ax: number, ay: number, bx: number, by: number, cls: string) => <rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} className={cls} />;
+  const ym = (BETT.y0 + BETT.y1) / 2;
+  return (
+    <g style={{ opacity: an }}>
+      {zone(x0, BETT.y0 - 0.7, x1, BETT.y0, 'pl-zone')}
+      {zone(x0 - 0.7, BETT.y0, x0, BETT.y1, 'pl-zone')}
+      {zone(x1, BETT.y0, Math.min(x1 + 0.7, BETT.wandRechts), BETT.y1, rot ? 'pl-zone pl-zone--rot' : 'pl-zone')}
+      <text x={(x0 + x1) / 2} y={BETT.y0 - 0.3} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }}>0,70 m</text>
+      <text x={x0 - 0.35} y={ym} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }} transform={`rotate(-90 ${x0 - 0.35} ${ym})`}>0,70 m</text>
+      <text x={x1 + Math.min(0.35, rechts / 2)} y={ym} className={`pl-zone-text ${rot ? 'ist-rot' : ''}`} textAnchor="middle" style={{ fontSize: fs }} transform={`rotate(-90 ${x1 + Math.min(0.35, rechts / 2)} ${ym})`}>
+        {rot ? `fehlen ${Math.round(fehlt * 100)} cm` : `${fmt(rechts, 2)} m`}
+      </text>
+    </g>
+  );
+}
+
 function Bearbeiten({ q }: { q: number }) {
-  const zoom = glatt(seg(q, 0, 0.14));
-  const v = misch(VOLL, NAH, zoom);
-  const zug = glatt(seg(q, 0.3, 0.62));
-  const gezogen = q > 0.3;
-  const verschoben = q > 0.64;
-  const fertig = ein(q, 0.64, 0.72);
+  const zoom = glatt(seg(q, 0, 0.12));
+  const schwenk = glatt(seg(q, 0.56, 0.64));
+  const v = misch(misch(VOLL, NAH, zoom), NAH_BETT, schwenk);
+  const zug = glatt(seg(q, 0.2, 0.46));
+  const gezogen = q > 0.2;
+  const verschoben = q > 0.48;
+  const fertig = ein(q, 0.48, 0.54);
+  // Bett wählen, Bewegungsflächen; 15 cm zur Außenwand schieben (rechts zu knapp) und zurück
+  const bettWahl = q > 0.66;
+  const hin = glatt(seg(q, 0.74, 0.8)), zurueck = glatt(seg(q, 0.86, 0.92));
+  const bdx = 0.15 * hin - 0.15 * zurueck;
   const greif = auf(NAH, START);
   const ziel = auf(NAH, ZIEL);
+  const bm: P = [(BETT.x0 + BETT.x1) / 2, (BETT.y0 + BETT.y1) / 2];
+  const bett0 = auf(NAH_BETT, bm), bett1 = auf(NAH_BETT, [bm[0] + 0.15, bm[1]]);
   // Der Zeiger hält die Öffnung: Stützpunkte entlang desselben Wegs und derselben Kurve wie die Öffnung
   const zugWeg = Array.from({ length: 9 }, (_, k) => {
-    const t = 0.3 + (0.32 * (k + 1)) / 10;
-    const [x, y] = auf(NAH, lage(glatt(seg(t, 0.3, 0.62))).p);
+    const t = 0.2 + (0.26 * (k + 1)) / 10;
+    const [x, y] = auf(NAH, lage(glatt(seg(t, 0.2, 0.46))).p);
     return { t, x, y };
   });
   return (
     <>
       <Karte className="nh-planbuehne nh-editor" style={{ left: `${PLAN_POS.l}%`, top: `${PLAN_POS.t}%`, width: `${PLAN_POS.b}%` }}>
-        <Plan v={v} hervor={1} ohne={gezogen ? OHNE : undefined}
+        <Plan v={v} hervor={1} ohne={gezogen ? OHNE : undefined} bettDx={bdx}
           extra={<>
             {gezogen && <TuerZug t={zug} fertig={fertig} />}
-            {q > 0.16 && <path d={pfad(HWR.p)} className={`pl-hinweis ${verschoben ? 'pl-hinweis--ok' : 'pl-hinweis--hinweis'}`} />}
+            {q > 0.12 && q < 0.6 && <path d={pfad(HWR.p)} className={`pl-hinweis ${verschoben ? 'pl-hinweis--ok' : 'pl-hinweis--hinweis'}`} />}
+            <Bewegungsflaechen bdx={bdx} an={bettWahl ? ein(q, 0.66, 0.72) : 0} />
           </>} />
-        <div className="nh-werkzeugleiste" aria-hidden="true"><i className={q > 0.2 && q < 0.66 ? 'ist-an' : ''} /><i /><i /><i /></div>
+        <div className="nh-werkzeugleiste" aria-hidden="true"><i className={q > 0.14 && q < 0.5 ? 'ist-an' : ''} /><i /><i /><i /></div>
       </Karte>
       <Karte className={`nh-hinweise ${verschoben ? 'ist-ok' : ''}`} style={{ opacity: ein(q, 0.1, 0.18) }}>
         <p className="nh-klein">Wohnung 1 · Bearbeiten</p>
@@ -362,11 +402,17 @@ function Bearbeiten({ q }: { q: number }) {
           <Haken />
           <span>Wohnküche <b>{fmt(KUECHE.m2, 2)} m²</b> · Diele <b>{fmt(DIELE.m2, 2)} m²</b></span>
         </p>
-        <p className="nh-aenderung" style={{ opacity: ein(q, 0.74, 0.84) }}>1 Änderung · Tür verschoben <u>Rückgängig</u></p>
+        <p className="nh-hinweis-zeile" style={{ opacity: bettWahl ? 1 : 0.35 }}>
+          {bettWahl && bdx > 0.1 ? <i className="nh-warn nh-warn--rot" /> : <Haken />}
+          <span>Bett: Bewegungsfläche an jeder Seite mind. 0,70 m</span>
+        </p>
+        <p className="nh-aenderung" style={{ opacity: ein(q, 0.94, 0.99) }}>1 Änderung · Tür verschoben <u>Rückgängig</u></p>
       </Karte>
-      <Zeiger q={q} klicks={[0.26]} sichtbar={[0.14, 0.92]} greift={[[0.3, 0.62]]}
-        wege={[{ t: 0.14, x: 52, y: 92 }, { t: 0.26, x: greif[0], y: greif[1] }, { t: 0.3, x: greif[0], y: greif[1] },
-          ...zugWeg, { t: 0.62, x: ziel[0], y: ziel[1] }, { t: 0.86, x: ziel[0] + 3, y: ziel[1] + 5 }]} />
+      <Zeiger q={q} klicks={[0.17, 0.66]} sichtbar={[0.12, 0.97]} greift={[[0.2, 0.46], [0.74, 0.92]]}
+        wege={[{ t: 0.12, x: 52, y: 92 }, { t: 0.17, x: greif[0], y: greif[1] }, { t: 0.2, x: greif[0], y: greif[1] },
+          ...zugWeg, { t: 0.46, x: ziel[0], y: ziel[1] }, { t: 0.56, x: ziel[0] + 3, y: ziel[1] + 5 },
+          { t: 0.66, x: bett0[0], y: bett0[1] }, { t: 0.74, x: bett0[0], y: bett0[1] }, { t: 0.8, x: bett1[0], y: bett1[1] },
+          { t: 0.86, x: bett1[0], y: bett1[1] }, { t: 0.92, x: bett0[0], y: bett0[1] }, { t: 0.97, x: bett0[0] + 3, y: bett0[1] + 5 }]} />
     </>
   );
 }
