@@ -28,7 +28,7 @@ type Part =
       input: unknown;
       description: string;
     }
-  | { type: 'question' | 'brief' | 'variant' | 'iteration'; id: string; [k: string]: unknown };
+  | { type: 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions'; id: string; [k: string]: unknown };
 
 interface MessageRow {
   id: string;
@@ -65,10 +65,18 @@ function openSse(res: Response) {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
+  // Herzschlag (SSE-Kommentar) alle 15 s: hält Proxys offen und lässt den Browser einen abgebrochenen Server erkennen –
+  // ohne Daten über längere Zeit beendet er den Stream mit einer Meldung (lib/api/http.ts, streamSSE)
+  const beat = setInterval(() => {
+    if (!res.writableEnded) res.write(': ping\n\n');
+  }, SSE_HEARTBEAT_MS);
+  beat.unref?.();
+  res.on('close', () => clearInterval(beat));
   return (event: Record<string, unknown>) => {
     res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 }
+export const SSE_HEARTBEAT_MS = 15_000;
 
 function chunks(text: string): string[] {
   return text.match(/[^\s]+\s*|\s+/g) ?? [text];

@@ -4756,5 +4756,7 @@ const dict: Record<string, string> = {
   "Terraced houses with gardens, 2 storeys plus attic": "Maisons en bande avec jardins, 2 niveaux plus combles",
   "Mixed use: shops on the ground floor, flats above, a high point on the corner": "Mixte : commerces au rez-de-chaussée, logements au-dessus, un point haut à l’angle",
   "Generate unit plans": "Générer les plans types",
+  "Suggested next steps": "Prochaines étapes suggérées",
+  "The connection to the assistant was lost. Please send your message again.": "La connexion avec l’assistant a été interrompue. Veuillez renvoyer votre message.",
 };
 export default dict;

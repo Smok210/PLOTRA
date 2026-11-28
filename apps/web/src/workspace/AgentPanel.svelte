@@ -25,7 +25,7 @@
   import type { Answers, Brief, IterationInfo, Preview, Question } from './agent/types';
 
   interface Part extends Partial<IterationInfo> {
-    type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration';
+    type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions';
     text?: string;
     id?: string;
     name?: string;
@@ -44,9 +44,11 @@
     brief?: Brief;
     /** new variant (create_variant): name, evaluationId */
     basis?: string;
+    /** next steps as buttons (suggest_next_steps) */
+    suggestions?: { label: string; prompt: string }[];
   }
   /** Teile, die der Server vollständig schickt (Karten der Chat-gesteuerten Generierung) */
-  const CARD_TYPES = new Set(['question', 'brief', 'variant', 'iteration']);
+  const CARD_TYPES = new Set(['question', 'brief', 'variant', 'iteration', 'suggestions']);
   interface Msg {
     _id?: string;
     role: 'user' | 'assistant';
@@ -229,7 +231,7 @@
         /* gestoppt */
       } else if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
       else {
-        const msg = err.name === 'EmptyStream' ? t('The assistant sent no answer') : tServer(err.message) || t('The assistant could not answer. Please try again.');
+        const msg = err.name === 'EmptyStream' ? t('The assistant sent no answer') : err.name === 'StreamLost' ? err.message : tServer(err.message) || t('The assistant could not answer. Please try again.');
         current().parts.push({ type: 'error', text: msg });
       }
     } finally {
@@ -254,6 +256,8 @@
     spendCredits(1);
     // the agent works on the saved scenario → save pending edits first
     if (ws.saveState === 'dirty') await ws.flush();
+    // erste Nachricht aus der Grundstücksauswahl: Straßenkanten und -namen bestimmen und speichern (Dok. 88)
+    if (extra.intake) await ws.prepareForAgent();
     await runStream(chatApi.messagesPath(ws.projectId), {
       content,
       context: { evaluationId: ws.evaluationId, selection: ws.selectedId ? [{ id: ws.selectedId, type: ws.selected?.type }] : [] },
@@ -261,6 +265,13 @@
       lang: locale.current,
       ...extra
     });
+  }
+
+  /** Vorschlag für den nächsten Schritt senden (suggest_next_steps) */
+  async function suggest(prompt: string) {
+    if (streaming) return;
+    input = prompt;
+    await send();
   }
 
   /** Antworten auf die Rückfrage-Karten senden */
@@ -407,7 +418,7 @@
             </div>
           {:else if p.type === 'iteration' && p.plan}
             <IterationCard it={p as IterationInfo} current={p.evaluationId === ws.evaluationId} readOnly={ws.readOnly} onOpen={openVariant} onRestore={restore} />
-          {:else if p.type === 'tool'}
+          {:else if p.type === 'tool' && p.name !== 'suggest_next_steps'}
             <div class="tool-call"><Icon name={p.status === 'failed' ? 'alert' : p.status === 'finished' ? 'check' : 'refresh'} size={12} /> <span class="detail">{toolLabel(p.name)}{p.status === 'failed' ? ` – ${t('failed')}` : p.status === 'started' ? ' …' : ''}</span></div>
           {:else if p.type === 'approval'}
             <div class="approval {p.status ?? 'pending'}">
@@ -432,6 +443,16 @@
             <div class="error-part" role="alert"><Icon name="alert" size={14} /> {p.text}</div>
           {/if}
         {/each}
+        {#if m.role === 'assistant' && i === messages.length - 1 && !streaming && !ws.readOnly}
+          {@const next = m.parts.filter((p) => p.type === 'suggestions').at(-1)?.suggestions ?? []}
+          {#if next.length}
+            <div class="next-steps" role="group" aria-label={t('Suggested next steps')}>
+              {#each next as s (s.label)}
+                <button class="next-step" title={s.prompt} onclick={() => suggest(s.prompt)}>{s.label}</button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
         {#if m.pending && !m.parts.length}<div class="progress-indicator-wrapper"><span class="dots"></span> {t('Thinking…')} <span class="elapsed">{elapsed}s</span></div>{/if}
       </div>
     {/each}
@@ -944,5 +965,31 @@
   .dock :global(.ib:focus-visible),
   .dock :global(.btn:focus-visible) {
     outline-color: var(--fokus);
+  }
+  .next-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .next-step {
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte);
+    background: var(--white);
+    border: 1px solid var(--linie);
+    border-radius: 999px;
+    padding: 5px 11px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .next-step:hover {
+    border-color: var(--tinte-2);
+    background: var(--salbei-2);
+  }
+  .next-step:focus-visible {
+    outline: 2px solid var(--tinte);
+    outline-offset: 1px;
   }
 </style>

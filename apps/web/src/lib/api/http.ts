@@ -156,6 +156,9 @@ export const http = {
 };
 
 /** SSE über fetch (POST) – Parser: Split an Leerzeile, `data:`-Zeilen → JSON. Bei 401 einmal Refresh + Retry. */
+/** ohne Daten oder Herzschlag so lange (ms) gilt ein Stream als abgebrochen */
+export const SSE_IDLE_MS = 60_000;
+
 export async function streamSSE(
   path: string,
   body: unknown,
@@ -186,7 +189,22 @@ export async function streamSSE(
   let buffer = '';
   let received = false;
   for (;;) {
-    const { done, value } = await reader.read();
+    // Wächter: der Server schickt alle 15 s einen Herzschlag – bleibt der Stream länger still, ist die Verbindung weg
+    // (Server neu gestartet, Netz getrennt); sonst bliebe der Chat im Zustand „antwortet …“ hängen
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<never>((_, reject) => {
+      idle = setTimeout(() => {
+        void reader.cancel().catch(() => undefined);
+        reject(new ApiError(0, 'StreamLost', t('The connection to the assistant was lost. Please send your message again.')));
+      }, SSE_IDLE_MS);
+    });
+    let step: ReadableStreamReadResult<Uint8Array>;
+    try {
+      step = await Promise.race([reader.read(), silent]);
+    } finally {
+      clearTimeout(idle);
+    }
+    const { done, value } = step;
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let idx: number;

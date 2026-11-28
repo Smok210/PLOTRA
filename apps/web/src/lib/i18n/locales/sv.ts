@@ -4756,5 +4756,7 @@ const dict: Record<string, string> = {
   "Terraced houses with gardens, 2 storeys plus attic": "Radhus med trädgårdar, 2 våningar plus vind",
   "Mixed use: shops on the ground floor, flats above, a high point on the corner": "Blandat: butiker i bottenvåningen, bostäder ovanpå, en höjdpunkt i hörnet",
   "Generate unit plans": "Skapa typplaner",
+  "Suggested next steps": "Föreslagna nästa steg",
+  "The connection to the assistant was lost. Please send your message again.": "Anslutningen till assistenten bröts. Skicka meddelandet igen.",
 };
 export default dict;

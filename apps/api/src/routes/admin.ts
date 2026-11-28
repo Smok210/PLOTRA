@@ -15,7 +15,9 @@
  *   GET   /api/admin/projects/:id · POST /api/admin/projects/:id/shares/:shareId/revoke
  *   GET   /api/admin/system · GET/POST /api/admin/backups
  *   GET/POST /api/admin/notifications · PATCH/DELETE /api/admin/notifications/:id
+ *   GET   /api/admin/agent/script-errors?limit → gesammelte Skriptfehler des Assistenten und gepflegte Hinweise (Dok. 88 Stufe 5)
  */
+import { listScriptErrors, SCRIPT_API_VERSION, SCRIPT_HINTS } from '../lib/agent/script/scriptLog.js';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -83,6 +85,8 @@ export function adminRouter(ctx: Ctx): Router {
   });
 
   r.get('/admin/overview', (_req, res) => res.json(overview(ctx)));
+  // Lernendes API-Gedächtnis des Assistenten (Dok. 88 Stufe 5): gesammelte Skriptfehler, häufigste zuerst
+  r.get('/admin/agent/script-errors', (req, res) => res.json({ apiVersion: SCRIPT_API_VERSION, hints: SCRIPT_HINTS, errors: listScriptErrors(ctx, Number(req.query.limit ?? 100) || 100) }));
   r.get('/admin/meta', (_req, res) =>
     res.json({ plans: PLANS.map((p) => ({ planType: p.planType, title: p.title, credits: p.credits })), planTypes: PLAN_TYPES, statuses: USER_STATUSES, licenseStatuses: LICENSE_STATUSES }),
   );

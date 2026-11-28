@@ -3,6 +3,7 @@
  * schreibenden Aufrufe werden aus den JSON-Schemas der Chat-Werkzeuge erzeugt – Doku und Prüfung bleiben gleich.
  */
 import type { ToolSpec } from '../tools.js';
+import { SCRIPT_API_VERSION, SCRIPT_HINTS } from './scriptLog.js';
 
 export const API_MODULES = ['overview', 'scene', 'geom', 'build', 'zone', 'examples'] as const;
 export type ApiModule = (typeof API_MODULES)[number];
@@ -54,8 +55,8 @@ const OVERVIEW = `// PLOTRA script API – overview
 // Modules for read_api_types: scene, geom, build, zone, examples.`;
 
 const SCENE = `declare const scene: {
-  /** Generative zones, site boundary and other zones. polygon relative to the site centre. streetEdges = indices of polygon edges that touch a street. */
-  zones(): Array<{ id: string; kind: 'generative-zone' | 'site-boundary' | string; name: string | null; area: number; centre: Pt; polygon: Pt[]; streetEdges: number[] }>;
+  /** Generative zones, site boundary and other zones. polygon relative to the site centre. streetEdges = indices of polygon edges that touch a street. streets = the same edges with outward compass side, half street width and the street name from the map (null when unknown) – use them for "along X-Straße" or "at the corner of X and Y". */
+  zones(): Array<{ id: string; kind: 'generative-zone' | 'site-boundary' | string; name: string | null; area: number; centre: Pt; polygon: Pt[]; streetEdges: number[]; streets: Array<{ edge: number; faces: string; length: number; halfWidth: number; name: string | null }> }>;
   /** The site (site boundary, else the generative zone) or null. */
   site(): { polygon: Pt[]; area: number } | null;
   /** Buildings of the scenario. outline = footprint polygon (world, relative to the site centre). */
@@ -139,7 +140,7 @@ export function apiTypes(module: ApiModule, tool: (name: string) => ToolSpec | u
   };
   switch (module) {
     case 'overview':
-      return OVERVIEW;
+      return `${OVERVIEW}\n// API version ${SCRIPT_API_VERSION}. Known pitfalls (from scripts that failed before):\n${SCRIPT_HINTS.map((h) => `// - ${h}`).join('\n')}`;
     case 'scene':
       return SCENE;
     case 'geom':

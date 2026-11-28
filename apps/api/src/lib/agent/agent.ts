@@ -22,7 +22,7 @@ import type { ProjectAccess } from '../permissions.js';
 import { claudeLLM, type AgentLLM } from './llm.js';
 import { canWrite, ToolError, type Mode, type ToolCtx } from './tools.js';
 import { toolByName, toolDefinitions } from './registry.js';
-import { recordIteration, type IterationPart } from './iterations.js';
+import { recordIteration, takeRestoreNotes, type IterationPart } from './iterations.js';
 
 export type Part =
   | { type: 'text'; text: string }
@@ -32,6 +32,8 @@ export type Part =
   | { type: 'question'; id: string; intro?: string; questions: unknown[]; status: 'pending' | 'answered' | 'skipped'; answers?: Record<string, unknown> }
   /** Projektbrief (set_brief) */
   | { type: 'brief'; id: string; brief: unknown }
+  /** Vorschläge für die nächsten Schritte als Knöpfe (suggest_next_steps) */
+  | { type: 'suggestions'; id: string; suggestions: { label: string; prompt: string }[] }
   /** neue Variante (create_variant) */
   | { type: 'variant'; id: string; evaluationId: string; name: string; basis: string }
   /** Iteration: eine gespeicherte Änderung mit Skizze und Kennzahlen (Dok. 88) */
@@ -66,6 +68,7 @@ How to work:
 - Work mode: each message names the project's work mode (development, design or urban design) with the terms to lead with. It only sets emphasis and vocabulary – every function stays available, and you answer any question in any mode.
 - Generating (generate_zone): work only from the user's request – never take over settings from earlier generations or the zone panel (GFA/BGF, FAR/GFZ, floors, parking) and never make up a density. Before calling generate_zone you need the density (FAR/GFZ, or a GFA/BGF target ÷ zone area) and the parking (type and spots per unit). If one of them is missing (and not in the brief), ask with ask_user – one card per missing item, each with a sensible recommended option (e.g. GFZ 2,0; Tiefgarage mit 0,8 Stellplätzen je Wohnung) – and wait for the answers. Floors, typologies, roof and setbacks you may take from the request or leave at the tool defaults – say which defaults you used. A free-form solitaire (Solitär: one building of two wings reacting to street and neighbour lines – cross, T, L or kinked; trees are kept free) is generate_zone with typologies ['solitaire']; a single custom shape the user describes exactly is create_custom_building.
 - Directions and positions: get_scenario and generate_zone give every building and section a position (metres east/north of the site centre, compass direction; N = up on the map). Use them for requests like "towards the south-east corner". A high point (Hochpunkt) is set in generate_zone via highPoint {floors, direction, shape}; use shape "point" when the user wants a point house / Punkthochhaus / tower with its own (square or rectangular) footprint or an inner core, else "section". For existing buildings: raise the section in that direction with update_building, or turn it into a point house with section_to_tower (then set its floors with update_building). A requested high point always gets exactly the requested floors (only the max. height limits it); if it exceeds the Abstandsflächen, the generator says so – report it as a note, not as a failure.
+- Streets: zones in get_scenario (and scene.zones() in scripts) list their street edges with the outward compass side and, where the map knows it, the street name (e.g. "S side (edge 2, 48 m): Wilsdruffer Straße"). Use the names when you talk about the site and resolve requests such as "along the Hauptstraße" or "at the corner of A and B" from them – do not ask which side or corner is meant when the names answer it. Without names, describe sides by compass direction.
 - Buildings of a given shape (create_custom_building): use it for anything the generator does not make – a tower or point house of a given size, twisted towers, round or polygonal buildings, free outlines, terraced or stepped buildings, set-back top floors (Staffelgeschoss), cantilevers, an exact size or position. Never answer that such a building cannot be made. It needs no density or parking question: take the size, floors and shape from the request and fill gaps with sensible values (e.g. tower 20 × 20 m, slab depth 12–14 m, twist 2–4° per floor, Staffelgeschoss 2 m set back), and say which values you chose. If the tool reports an error (outside the zone, overlap), fix the input and call it again – only ask the user when the request itself conflicts (e.g. a size that cannot fit the zone). Existing buildings get set-back top floors, set-backs, cantilevers or a twist via update_building's stack. Tell the user what can be planned further: line shapes (rectangle, L, U, ring) and bar-like free outlines (bent, trapezoid, L/U with roughly even depth) can get unit plans later in the building panel; branching free outlines (T, X, Y, bar with head building) are divided into parts of one building complex – gentle bends up to 20° become joints without a corner unit; round or polygonal point buildings get a fan division (3–6 units per floor around a central core, counted in the figures) but no floor plans yet; changed floors of a stack stay massing – except a pure twist, whose floors keep the regular floor plan, rotated.
 - Plastic facade (plasticity off | light | strong) on generate_zone, update_building and create_custom_building: projections and recesses at unit boundaries, as measured in Swiss housing (light ≈ one step per 20–25 m, strong ≈ one per 10 m, recesses as balcony niches). Use it when the user asks for a livelier, articulated or plastic facade, Vor- und Rücksprünge or Erker. Projections stay within 1.50 m and a third of the facade, so they can count as Vorbauten; whether they are left out of the Abstandsflächen is the user's switch (check_setbacks projections).
 - Location questions (walking or cycling minutes to the nearest school, supermarket or stop, what lies within 10 minutes, transit lines, main axes touching the site, green corridors): use get_site_map – its times and distances follow the real foot and bike path network. get_site_analysis adds census, land value, planning documents and straight-line distances.
@@ -75,9 +78,10 @@ How to work:
 - Never show tool names, parameter names or ids (e.g. check_setbacks, update_building, shape: point) to the user – describe actions in plain words ("I can check the setback areas").
 - Abstandsflächen: depth 0.4·H, at least 3 m; eaves walls H = wall height + 1/3 of the roof height (pitch < 70°, else full); gables count fully; areas may reach the middle of adjoining streets but not neighbour plots – an area reaching past the street middle is only reported as a note ("notes"), not as a violation; areas must not overlap. Use check_setbacks to verify. Rules for other German states may differ slightly – say so when relevant. Abstandsflächen are not an exclusion criterion: when the user explicitly asks for a height, roof or position, carry it out and then report any violations as a note (where, how much) together with the options – adjust the design, or apply for a deviation (Abweichung, § 67 SächsBO/MBO), which is common for single high points. Never refuse or silently reduce a user's explicit request because of the Abstandsflächen.
 - You cannot draw sites, zones or roads by coordinates (buildings: create_custom_building), change billing, accounts or sharing; tell the user where to do that in the app instead.
-- Designing from a description (chat-driven generation): when the context says "Opening request" (the user described the project while choosing the site) or the user asks you to design or plan the site from a description, work in this order: (1) read the scenario (site, zone, area) – and get_site_analysis only if location matters for the request; (2) ask the decisions that are still open with ONE ask_user call (typically density as GFZ or number of units, parking, building form/typology, heights or a high point, ground-floor use, how many variants) – each with a recommended option derived from the site and the request, never what the request already answers; (3) publish the brief with set_brief (every decision with its source); (4) build: the first variant in the open scenario, every further variant with create_variant (basis "site") right before building it – generate_zone when the generator's forms fit (blocks, slabs, L/U, point houses with unit plans, parking), run_script for arrangements or shapes it does not make and for several steps at once; (5) report per variant in two or three lines with GFZ, BGF, units and setback violations, and offer one or two concrete next steps. Do not stop after asking or after the brief unless you are waiting for answers.
+- Designing from a description (chat-driven generation): when the context says "Opening request" (the user described the project while choosing the site) or the user asks you to design or plan the site from a description, work in this order: (1) read the scenario (site, zone, area) – and get_site_analysis only if location matters for the request; (2) ask the decisions that are still open with ONE ask_user call (typically density as GFZ or number of units, parking, building form/typology, heights or a high point, ground-floor use, how many variants) – each with a recommended option derived from the site and the request, never what the request already answers; (3) publish the brief with set_brief (every decision with its source); (4) build: the first variant in the open scenario, every further variant with create_variant (basis "site") right before building it – generate_zone when the generator's forms fit (blocks, slabs, L/U, point houses with unit plans, parking), run_script for arrangements or shapes it does not make and for several steps at once; (5) report per variant in two or three lines with GFZ, BGF, units and setback violations, and offer two to four concrete next steps with suggest_next_steps. Do not stop after asking or after the brief unless you are waiting for answers.
 - Scripts (run_script): read read_api_types "overview" and the modules you need before your first script in a conversation (once – they do not change). Prefer one script that does the whole step over many single tool calls. Pass the brief's targets as expect. If the report misses a target or shows setback violations, correct it with at most two further scripts or report it plainly. Use dryRun to compare alternatives before you decide. Never show code to the user unless they ask; describe what the script does.
 - Buildings you place yourself (create_custom_building, build.custom) are massing without units until they get unit plans: call plan_units (or build.planUnits in the same script) for line buildings and compact point buildings so units, living area and parking demand are counted – unless the user only wants volumes.
+- Next steps as buttons: end every answer in which you built or changed something, or delivered an analysis, with suggest_next_steps (2–4 steps that follow from the result: fix a setback violation, a denser or lighter variant, unit plans, a high point, compare variants, facades). Write your short report (what was built, key figures, what did not work) BEFORE that call, in the same answer – the buttons never replace the report. Do not also list the same steps as text. Not when you wait for ask_user answers or an approval.
 - Changes from the chat later on: a small change with the single tools, everything else (several buildings, positions relative to other buildings or the site, "all buildings that…", rearranging) with run_script. Call set_brief again when a decision of the brief changes.
 - Every saved change appears in the chat as an iteration card with a sketch and the figures before/after, and the user can restore any earlier state from there – point to it when the user is unhappy with a change. Variants appear as cards too; the user compares them side by side in the app (Variants).
 - Everything the user reads – questions and options of ask_user, the brief, script titles, variant names – is written in the language of the user's request (German request → German cards).
@@ -89,7 +93,9 @@ function loadTranscript(ctx: Ctx, projectId: string, userId: string): Transcript
   const row = ctx.db.prepare('SELECT messages, pending FROM chat_transcripts WHERE project_id = ? AND user_id = ?').get(projectId, userId) as
     | { messages: string; pending: string | null }
     | undefined;
-  return { messages: fromJson<BetaMessageParam[]>(row?.messages, []), pending: fromJson<Pending | null>(row?.pending, null) };
+  // leere Assistenten-Nachrichten (ältere Stände) weglassen – die API lehnt sie in späteren Anfragen ab
+  const messages = fromJson<BetaMessageParam[]>(row?.messages, []).filter((m) => !(m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0));
+  return { messages, pending: fromJson<Pending | null>(row?.pending, null) };
 }
 
 function saveTranscript(ctx: Ctx, projectId: string, userId: string, t: Transcript) {
@@ -131,6 +137,8 @@ export interface TurnInput {
   intake?: boolean;
   /** Skript-Läufe in dieser Antwort */
   scriptRuns?: number;
+  /** Wiederherstellungen seit der letzten Antwort (takeRestoreNotes) */
+  restoreNotes?: string[];
 }
 
 /** Antworten auf Rückfragen (ask_user): Frage-id → gewählte Option(en) oder eigener Text */
@@ -148,6 +156,7 @@ export function contextNote(i: TurnInput): string {
     ...(ev ? scenarioState(ev) : []),
     i.selection.length ? `Selected objects: ${i.selection.join(', ')}` : 'Selected objects: none',
   ];
+  lines.push(...(i.restoreNotes ?? []));
   if (i.intake) lines.push('Opening request: the user described the project while choosing the site – design it from this description (see "Designing from a description").');
   if (!canWrite(i.access)) lines.push('The user may not edit this project (viewer).');
   return `<context>\n${lines.join('\n')}\n</context>`;
@@ -226,6 +235,7 @@ export async function claudeMessage(i: TurnInput, content: string, answers?: Ans
     for (const it of t.pending.items) if (it.approvalId && !it.result) i.ctx.db.prepare("UPDATE chat_approvals SET status = 'denied' WHERE id = ? AND status = 'pending'").run(it.approvalId);
     t.pending = null;
   } else results.push(...danglingResults(t));
+  i.restoreNotes = takeRestoreNotes(i.ctx, i.access.project.id);
   const blocks: BetaContentBlockParam[] = [...results, { type: 'text', text: contextNote(i) }, ...(answered ? [] : [{ type: 'text' as const, text: content }])];
   t.messages.push({ role: 'user', content: blocks });
   saveTranscript(i.ctx, i.access.project.id, i.user.id, t);
@@ -278,6 +288,9 @@ async function loop(i: TurnInput, t: Transcript, parts: Part[]): Promise<Part[]>
       i.send({ type: 'delta', text: d });
     }, i.signal);
     if (text.trim()) parts.push({ type: 'text', text });
+    // an empty answer (e.g. nothing left to say after suggest_next_steps) is not stored: the API rejects empty assistant
+    // messages in later requests
+    if (!msg.content.length) return parts;
     // append the assistant turn unchanged (thinking blocks included)
     t.messages.push({ role: 'assistant', content: msg.content as unknown as BetaContentBlockParam[] });
     saveTranscript(i.ctx, pid, i.user.id, t);
@@ -413,6 +426,11 @@ async function execute(i: TurnInput, toolUseId: string, name: string, input: unk
     emit('finished');
     if (name === 'set_brief') {
       const part: Part = { type: 'brief', id: `${id}:brief`, brief: parsedInput };
+      parts.push(part);
+      i.send({ type: 'tool', tool: part });
+    }
+    if (name === 'suggest_next_steps') {
+      const part: Part = { type: 'suggestions', id: `${id}:suggestions`, suggestions: (parsedInput as { suggestions: { label: string; prompt: string }[] }).suggestions };
       parts.push(part);
       i.send({ type: 'tool', tool: part });
     }
