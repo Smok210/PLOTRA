@@ -583,7 +583,7 @@ const createCustomBuilding: ToolSpec<typeof customBuildingInput> = {
     let setbacks: Obj | undefined;
     try {
       const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-      const r = check(next, { enabled: true });
+      const r = await check(next, { enabled: true });
       const own = (r.areas as Obj[]).filter((a) => a.buildingId === res.building.id);
       setbacks = { violations: own.filter((a) => !a.ok).length, issues: [...new Set(own.flatMap((a) => a.issues as string[]))], maxDepth: r1(Math.max(0, ...own.map((a) => a.depth))) };
     } catch (err) {
