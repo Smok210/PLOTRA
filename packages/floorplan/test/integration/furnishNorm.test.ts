@@ -71,7 +71,7 @@ describe('Möblierung ohne Normfehler', () => {
   // 28.11.2026 (Leipziger 1, Bauteil 1): Zweispänner 25,4 × 13 m mit Aufzug – im langen, schmalen Bad steht die Dusche quer am
   // Raumende über die ganze Breite; wo die Stirnwand das nicht zulässt (Schacht, Tür), bleibt die Dusche an der Längswand –
   // nie ein Bad nur mit WC und Waschtisch
-  it('Zweispänner 25,4 × 13 m: jedes Bad mit Dusche oder Wanne, Dusche quer im schmalen Bad', () => {
+  it('Zweispänner 25,4 × 13 m: jedes Bad mit Dusche oder Wanne, Dusche quer im schmalen Bad, Objekte an einer Wand', () => {
     const block = { centerline: [{ x: 0, y: 0 }, { x: 25.375, y: 0 }], width: 13, numberOfFloors: 4, firstFloorHeight: 4, floorHeight: 3 };
     const g = blockToGenInputs(block as never, { state: 'SN', effort: 'normal' });
     if (!g.ok) throw new Error(g.reason_de);
@@ -82,11 +82,20 @@ describe('Möblierung ohne Normfehler', () => {
     let quer = 0;
     for (const [i, v] of vs.entries()) {
       const part = v.model![0]! as unknown as CPart;
+      // Bewegungsflächen frei (Normprüfung des Editors, auch der Türaufschlag über höchstens der Hälfte)
+      const errors = checkClearances(part).filter((f) => f.severity === 'error');
+      expect(errors.map((f) => `v${i + 1} ${f.code} ${f.message_de}`)).toEqual([]);
       for (const room of part.rooms.filter((x) => x.type === 'BAD')) {
         const inRoom = part.furniture.filter((f) => f.roomId === room.id);
         const wet = inRoom.find((f) => f.type === 'dusche' || f.type === 'badewanne');
         expect(wet, `v${i + 1} ${room.id}: ${inRoom.map((f) => f.type)}`).toBeDefined();
         if (wet?.type === 'dusche' && Math.max(wet.w, wet.d) > 1.2) quer++;
+        // Installationswand (Nutzer 28.11.2026): im Schlauchbad (Dusche quer am Ende) WC und Waschtisch an derselben Längswand;
+        // annähernd quadratische Bäder, in denen keine Wand neben der Dusche beide aufnimmt, dürfen ausweichen
+        const wc = inRoom.find((f) => f.type === 'wc');
+        const basin = inRoom.find((f) => f.type === 'waschtisch' || f.type === 'handwaschbecken');
+        const schlauch = wet?.type === 'dusche' && Math.max(wet.w, wet.d) > 1.2;
+        if (schlauch && wc && basin) expect(wc.refWallId, `v${i + 1} ${room.id}: WC und Waschtisch an verschiedenen Wänden`).toBe(basin.refWallId);
       }
     }
     expect(quer).toBeGreaterThan(0);
