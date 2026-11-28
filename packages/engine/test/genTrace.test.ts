@@ -1,6 +1,6 @@
 // Generator-Suche sichtbar (Nutzer 28.11.2026): `trace` liefert die geprüften Anordnungen, `pickForm` wählt eine davon.
 import { describe, expect, it } from 'vitest';
-import { generateOnParcel } from '../src/index.js';
+import { computeStatistics, generateOnParcel } from '../src/index.js';
 import { makeZone, rect } from './helpers.js';
 
 const base = { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 6 } as any;
@@ -49,5 +49,24 @@ describe('Spur der Generator-Suche', () => {
       expect(r.picked).toBe(false);
       expect(generateOnParcel(req).picked).toBeUndefined();
     }
+  });
+});
+
+// Staging-Test 28.11.2026, Leipziger Str. 1: GFZ 3,08 verlangt, nach der Höhenstaffel 3,56 erzeugt. Abschnitte neben niedrigen Nachbarn
+// hängen an der Mindestgeschosszahl, die neben hohen steigen – die Staffel darf die BGF nicht über das Ziel heben.
+describe('Höhenstaffel ohne Mehrfläche', () => {
+  it('ohne Abstandsflächen, hohe und niedrige Nachbarn: BGF höchstens 3 % über Ziel bzw. dem Stand der Suche', () => {
+    const sq = (x0: number, y0: number, w: number, h: number) => [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + h }, { x: x0, y: y0 + h }];
+    const contextBuildings = [
+      { id: 'hoch', polygon: sq(-30, 34, 60, 14), height: 30 },
+      { id: 'niedrig', polygon: sq(-30, -48, 60, 14), height: 6 },
+    ];
+    const zone = makeZone(rect(60, 60));
+    const inputs = { targetFloorAreaRatio: 2.4, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 9, uShapedBuildings: true, oShapedBuildings: true, setbackRules: { enabled: false } } as any;
+    const r = generateOnParcel({ generativeZone: zone, inputs, plotraObjects: [], seed: 3, contextBuildings, trace: true });
+    const searched = r.trace![0].entries.find((e) => e.chosen)!.gfa;
+    const T = 2.4 * r.trace![0].zoneArea;
+    const gfa = computeStatistics(r.plotraObjects.filter((o) => o.type === 'building')).find((s) => s.name === 'GFA')!.value;
+    expect(gfa).toBeLessThanOrEqual(Math.max(1.03 * T, searched) + 1);
   });
 });

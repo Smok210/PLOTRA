@@ -129,5 +129,7 @@
  "Calculating with floor plans…": "Beräknas med planlösningar …",
  "Cannot be generated with the current surroundings": "Kan inte genereras med nuvarande omgivning",
  "This arrangement can no longer be generated with the current surroundings; the design stays as it is.": "Den här placeringen kan inte längre genereras med nuvarande omgivning; förslaget förblir oförändrat.",
- "Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.": "Ordnade efter närhet till målet, avståndsytor och fotavtryck. Varje alternativ beräknas färdigt i bakgrunden med höjdtrappning och planlösningar; värden med ≈ är fortfarande uppskattningar."
+ "Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.": "Ordnade efter närhet till målet, avståndsytor och fotavtryck. Varje alternativ beräknas färdigt i bakgrunden med höjdtrappning och planlösningar; värden med ≈ är fortfarande uppskattningar.",
+ "Tested (setbacks off)": "Prövat (avståndsytor av)",
+ "Setbacks not checked": "Avståndsytor ej kontrollerade"
 }

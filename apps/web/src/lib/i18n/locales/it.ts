@@ -4833,5 +4833,7 @@ const dict: Record<string, string> = {
   "Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.": "Ordinate per vicinanza all’obiettivo, distanze e impronta. Ogni alternativa viene completata in background con scalatura delle altezze e piante; i valori con ≈ sono ancora stime.",
   "Parcels aren't available for this location (only in Germany).": "Nessuna particella per questa località (solo in Germania).",
   "Not available here (only in Germany).": "Non disponibile qui (solo in Germania).",
+  "Tested (setbacks off)": "Verificato (distanze disattivate)",
+  "Setbacks not checked": "Distanze non verificate",
 };
 export default dict;
