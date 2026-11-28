@@ -411,17 +411,12 @@ body { background: var(--paper); color: var(--ink); }
   @media (min-width: 1280px) { .hero-titel { font-size: 66px; } }
   .hero-text { margin-top: 20px; max-width: 30rem; font-size: 16px; line-height: 1.55; color: var(--auf-dunkel-2); }
 
-  .hero-eingabe { margin-top: 28px; max-width: 30rem; }
-  .hero-eingabe-label { display: block; margin-bottom: 10px; font: 500 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--auf-dunkel-2); }
-  .hero-eingabe-feld { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--graphit-linie-stark); border-radius: 8px; background: rgba(255, 255, 255, .035); transition: border-color .2s; }
-  .hero-eingabe-feld:focus-within { border-color: color-mix(in oklab, var(--signal) 70%, transparent); }
-  .hero-eingabe-feld input::placeholder { color: var(--auf-dunkel-2); }
-  .hero-eingabe-feld input { flex: 1 1 200px; min-width: 0; height: 42px; padding-inline: 12px; background: transparent; border: 0; outline: none; color: var(--auf-dunkel); font: 400 15px/1 var(--font-sans); }
-  .hero-eingabe-feld button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding-inline: 16px; border: 0; border-radius: 6px; cursor: pointer;
-    background: var(--signal); color: var(--graphit); font: 500 14px/1 var(--font-sans); transition: background-color .2s; }
-  .hero-eingabe-feld button:hover { background: var(--signal-hell); }
-  .hero-eingabe-feld button:focus-visible, .hero-eingabe-feld input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-  @media (max-width: 480px) { .hero-eingabe-feld button { flex: 1 1 100%; } }
+  .hero-knoepfe { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .hero-knopf { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 18px; border-radius: 8px; border: 1px solid var(--graphit-linie-stark); color: var(--auf-dunkel); font: 500 15px/1 var(--font-sans); text-decoration: none; transition: background-color .2s, border-color .2s; }
+  .hero-knopf:hover { border-color: rgba(255,255,255,.4); }
+  .hero-knopf--haupt { background: var(--signal); border-color: var(--signal); color: var(--graphit); }
+  .hero-knopf--haupt:hover { background: var(--signal-hell); border-color: var(--signal-hell); }
+  .hero-knopf:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 
   .hero-protokoll { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--graphit-linie); display: grid; gap: 6px; font: 400 12px/1.6 var(--font-mono); color: var(--auf-dunkel-2); }
   .hero-protokoll li { transition: opacity .5s, transform .5s; }

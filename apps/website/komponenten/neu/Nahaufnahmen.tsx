@@ -2,25 +2,24 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
-import { Szene } from './Modell';
-import { PLAN, PLAN_VIEWBOX } from './plan-daten';
-import { BAEUME, BLOCKRAND, PARZELLE, UMGEBUNG, abschnitt, blickFuer, glatt, kurve, linie, pfad, type P } from './geometrie';
+import { FLURSTUECKE, VARIANTEN_PRUEFUNG } from './ablauf-daten';
+import { BAEUME, PARZELLE, UMGEBUNG, abschnitt, glatt, kurve, pfad, type P } from './geometrie';
 
 /*
- * Nahaufnahmen der Funktionen (Vorbilder: Synaps, Snaptrude, Framer, Linear): nie die ganze App, sondern das eine
- * Werkzeug als stilisiertes Objekt auf körnigem Grund. Jede Szene ist Code mit echten Daten der Beispielstudie
- * (Leipziger Straße 1, Variante 1) und wird über q (0 … 1, Scrollfortschritt im Schritt) gesteuert.
- * Quellen: Grundriss aus dem SVG der App (plan-daten.ts), Ansicht Südwest vom Blatt „Fassadenansichten“,
- * Standortwerte aus der Standortanalyse (staging, 28.11.2026), Antwort des KI-Assistenten aus der App (27.11.2026).
+ * Nahaufnahmen des Ablaufs (Vorbilder: Synaps, Snaptrude, Framer, Linear): nie die ganze App, sondern das eine Werkzeug als
+ * stilisiertes Objekt auf körnigem Grund. Jede Szene ist Code mit echten Daten der Beispielstudie (Leipziger Straße 1, Dresden)
+ * und wird über q (0 … 1, Scrollfortschritt im Schritt) gesteuert.
+ * Quellen: Flurstücke aus dem ALKIS Sachsen, Varianten und Abstandsflächen aus Generator und Prüfung der App (ablauf-daten.ts),
+ * Texte des KI-Assistenten wie in der App (Werkzeuge „Variante lesen“, „Zone bebauen“, „Abstandsflächen prüfen“, Freigabe).
  */
 
-const seg = abschnitt;
-const ein = (q: number, a: number, b: number) => kurve(seg(q, a, b));
+export const seg = abschnitt;
+export const ein = (q: number, a: number, b: number) => kurve(seg(q, a, b));
 
 /* ---------- Zeiger: fährt zwischen Stationen (Prozent der Bühne), Klickring bei den Klickzeiten ---------- */
 
-type Station = { t: number; x: number; y: number };
-function Zeiger({ q, wege, klicks, sichtbar = [0, 1] }: { q: number; wege: Station[]; klicks: number[]; sichtbar?: [number, number] }) {
+export type Station = { t: number; x: number; y: number };
+export function Zeiger({ q, wege, klicks, sichtbar = [0, 1], greift }: { q: number; wege: Station[]; klicks: number[]; sichtbar?: [number, number]; greift?: [number, number][] }) {
   let x = wege[0].x, y = wege[0].y;
   for (let i = 1; i < wege.length; i++) {
     const a = wege[i - 1], b = wege[i];
@@ -29,266 +28,253 @@ function Zeiger({ q, wege, klicks, sichtbar = [0, 1] }: { q: number; wege: Stati
   const an = q >= sichtbar[0] && q <= sichtbar[1];
   const klick = klicks.find((t) => q >= t && q < t + 0.07);
   const r = klick !== undefined ? seg(q, klick, klick + 0.07) : 0;
+  const hand = greift?.some(([a, b]) => q >= a && q <= b);
   return (
     <span className="nh-zeiger" style={{ left: `${x}%`, top: `${y}%`, opacity: an ? 1 : 0 }} aria-hidden="true">
       {klick !== undefined && <i style={{ transform: `scale(${0.4 + r * 2.6})`, opacity: 1 - r }} />}
-      <svg viewBox="0 0 24 24" style={{ transform: `scale(${klick !== undefined && r < 0.4 ? 0.86 : 1})` }}><path d="M5 3l14 8-6 1.6L10 19z" /></svg>
+      {hand
+        ? <svg viewBox="0 0 24 24" className="nh-hand"><path d="M8 11V5.5a1.5 1.5 0 013 0V10m0-1.5V4a1.5 1.5 0 013 0v5m0-1a1.5 1.5 0 013 0v2m0-.5a1.5 1.5 0 013 0V15c0 3.5-2.5 6-6 6h-1.5c-2 0-3.4-.8-4.6-2.3L4.6 15.5a1.5 1.5 0 012.2-2L8 14.6V11z" /></svg>
+        : <svg viewBox="0 0 24 24" style={{ transform: `scale(${klick !== undefined && r < 0.4 ? 0.86 : 1})` }}><path d="M5 3l14 8-6 1.6L10 19z" /></svg>}
     </span>
   );
 }
 
-const Karte = ({ className = '', style, children }: { className?: string; style?: CSSProperties; children: ReactNode }) => (
+export const Karte = ({ className = '', style, children }: { className?: string; style?: CSSProperties; children?: ReactNode }) => (
   <div className={`nh-karte ${className}`} style={style}>{children}</div>
 );
 
-/* ---------- 1 Adresse: Suchfeld tippt, Vorschlag wird gewählt, die Flurstücke zeichnen sich ---------- */
+export const Haken = () => <svg viewBox="0 0 16 16" aria-hidden="true" className="nh-haken"><path d="M3.5 8.5l3 3 6-7" /></svg>;
+
+/** Text, der sich Zeichen für Zeichen tippt (Anteil k) */
+const tippe = (text: string, k: number) => text.slice(0, Math.round(k * text.length));
+/** Wörter, die nacheinander erscheinen (Anteil k) */
+function Fluss({ text, k }: { text: string; k: number }) {
+  const w = text.split(' ');
+  const n = Math.round(k * w.length);
+  return <>{w.map((x, i) => <span key={i} style={{ opacity: i < n ? 1 : 0 }}>{x} </span>)}</>;
+}
+
+/* ---------- 1 Adresse: Suchfeld tippt, die Liste klappt darunter auf, der Vorschlag wird gewählt ---------- */
 
 const ADRESSE = 'Leipziger Straße 1, Dresden';
 function Adresse({ q }: { q: number }) {
-  const n = Math.round(seg(q, 0.04, 0.3) * ADRESSE.length);
-  const liste = seg(q, 0.3, 0.36) * (1 - seg(q, 0.5, 0.56));
-  const karte = ein(q, 0.5, 0.66);
-  const grenze = glatt(seg(q, 0.6, 0.86));
-  const fuell = ein(q, 0.84, 0.94);
+  const n = Math.round(seg(q, 0.04, 0.36) * ADRESSE.length);
+  const liste = seg(q, 0.36, 0.42) * (1 - seg(q, 0.62, 0.68));
+  const gewaehlt = q > 0.58;
+  const hoch = ein(q, 0.66, 0.86);
+  const karte = ein(q, 0.72, 0.95);
   return (
     <>
-      <Karte className="nh-suche" style={{ transform: `translate(-50%, ${(1 - karte) * 70}%)` }}>
-        <svg viewBox="0 0 24 24" className="nh-lupe" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-        <span className="nh-tipp">{ADRESSE.slice(0, n)}{q < 0.5 && <b className="nh-caret" />}{n === 0 && <span className="nh-platzhalter">Adresse oder Flurstück</span>}</span>
+      <Karte className="nh-karte-plan nh-karte-plan--blass" style={{ opacity: karte * 0.9, transform: `translate(-50%, ${(1 - karte) * 4}%)` }}>
+        <Lageplan q={1} />
       </Karte>
-      <Karte className="nh-liste" style={{ opacity: liste, transform: `translate(-50%, ${(1 - liste) * -8}px)` }}>
-        <p className={q > 0.47 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, Deutschland</span></p>
-        <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, Deutschland</span></p>
-      </Karte>
-      <Karte className="nh-karte-plan" style={{ opacity: karte, transform: `translate(-50%, ${(1 - karte) * 6}%) scale(${0.96 + karte * 0.04})` }}>
-        <svg viewBox="-104 -70 208 144" aria-hidden="true">
-          {UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" style={{ opacity: ein(q, 0.52 + (i % 5) * 0.02, 0.66 + (i % 5) * 0.02) }} />)}
-          {BAEUME.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={Math.max(1.6, r)} className="nh-baum" style={{ opacity: ein(q, 0.6, 0.75) }} />)}
-          <path d={pfad(PARZELLE)} className="nh-parzelle" style={{ fillOpacity: fuell * 0.16 }} pathLength={1} strokeDasharray="1" strokeDashoffset={1 - grenze} />
-        </svg>
-        <span className="nh-etikett" style={{ opacity: fuell, left: '56%', top: '36%' }}>3 Flurstücke · {KENNZAHLEN.grundstueck}</span>
-      </Karte>
-      <Zeiger q={q} klicks={[0.47]} sichtbar={[0.3, 0.62]} wege={[{ t: 0.3, x: 74, y: 78 }, { t: 0.46, x: 38, y: 33 }, { t: 0.62, x: 44, y: 60 }]} />
-    </>
-  );
-}
-
-/* ---------- 2 Standort: fünf Kartenebenen fächern sich auf, eine Linie führt das Grundstück durch alle ---------- */
-
-const EBENEN = [
-  { name: 'Gelände', wert: '20,2 m Höhenunterschied' },
-  { name: 'Grün und Bäume', wert: '23 % Grünanteil in 500 m' },
-  { name: 'Erschließung', wert: 'Straßenbahn in 70 m' },
-  { name: 'Nutzungen', wert: 'Wohnen 27 %, Gewerbe 21 %' },
-  { name: 'Planungsrecht', wert: '§ 34 BauGB' },
-];
-function Standort({ q }: { q: number }) {
-  const b = blickFuer(-0.12);
-  const auf = kurve(seg(q, 0.04, 0.62));
-  const L = 46, ABST = 30 * auf;
-  const ecke = (z: number): P[] => [b.iso(-L, -L, z), b.iso(L, -L, z), b.iso(L, L, z), b.iso(-L, L, z)];
-  const mitte = PARZELLE.reduce<P>((s, [x, y]) => [s[0] + x / PARZELLE.length, s[1] + y / PARZELLE.length], [0, 0]);
-  const innen = (fp: P[]) => fp.every(([x, y]) => Math.abs(x) < L && Math.abs(y) < L);
-  return (
-    <>
-      <svg className="nh-schichten" viewBox="-172 -178 300 246" aria-hidden="true">
-        {EBENEN.map((e, i) => {
-          const z = i * ABST;
-          const sicht = ein(q, 0.02 + i * 0.05, 0.3 + i * 0.05);
-          const inhalt = ein(q, 0.45 + i * 0.06, 0.65 + i * 0.06);
-          const iso = (x: number, y: number) => b.iso(x, y, z);
-          const [links] = [ecke(z)[3]];
-          return (
-            <g key={e.name} style={{ opacity: sicht }}>
-              <path d={pfad(ecke(z))} className="nh-ebene" />
-              <g style={{ opacity: inhalt }}>
-                {i === 0 && Array.from({ length: 9 }, (_, k) => -L + 6 + k * 11).map((y) => <path key={y} d={linie([iso(-L, y), iso(L, y - 8)])} className="nh-hoehe" />)}
-                {i === 1 && BAEUME.filter(([x, y]) => Math.abs(x) < L && Math.abs(y) < L).map(([x, y, r], k) => { const [cx, cy] = iso(x, y); return <ellipse key={k} cx={cx} cy={cy} rx={Math.max(2, r) * 1.1} ry={Math.max(2, r) * 0.6} className="nh-gruen" />; })}
-                {i === 2 && <path d={pfad(Array.from({ length: 40 }, (_, k) => { const w = (k / 40) * Math.PI * 2; return iso(mitte[0] + Math.cos(w) * 40, mitte[1] + Math.sin(w) * 40); }))} className="nh-ring" />}
-                {i === 3 && UMGEBUNG.filter((k) => innen(k.fp)).map((k, j) => <path key={j} d={pfad(k.fp.map(([x, y]) => iso(x, y)))} className="nh-nutzung" />)}
-                {i === 4 && <path d={pfad(PARZELLE.map(([x, y]) => iso(x, y)))} className="nh-recht" />}
-              </g>
-              <path d={pfad(PARZELLE.map(([x, y]) => iso(x, y)))} className="nh-parzelle-ebene" style={{ opacity: i === 4 ? 0 : inhalt }} />
-              <g style={{ opacity: ein(q, 0.5 + i * 0.06, 0.7 + i * 0.06) }}>
-                <line x1={links[0] - 4} y1={links[1]} x2={links[0] - 14} y2={links[1]} className="nh-fuehrung" />
-                <text x={links[0] - 16} y={links[1] - 2} className="nh-ebene-name" textAnchor="end">{e.name}</text>
-                <text x={links[0] - 16} y={links[1] + 6} className="nh-ebene-wert" textAnchor="end">{e.wert}</text>
-              </g>
-            </g>
-          );
-        })}
-        <line x1={b.iso(...mitte, 0)[0]} y1={b.iso(...mitte, 0)[1]} x2={b.iso(...mitte, 4 * ABST)[0]} y2={b.iso(...mitte, 4 * ABST)[1]} className="nh-lot" style={{ opacity: ein(q, 0.55, 0.75) }} />
-      </svg>
-      <span className="nh-quelle" style={{ opacity: ein(q, 0.85, 0.95) }}>Jede Ebene mit Quelle · 13 Karten am Ort</span>
-    </>
-  );
-}
-
-/* ---------- 3 Bauform: Höhenbild wählen, „Generieren“, der Baukörper wächst ---------- */
-
-const HOEHENBILD = ['Wechselnd', 'Gleichmäßig', 'Akzent', 'Ansteigend', 'Punkthaus'];
-function Bauform({ q, still }: { q: number; still: boolean }) {
-  const gewaehlt = q > 0.17;
-  const gedrueckt = q > 0.33;
-  const p = 0.44 + 0.56 * seg(q, 0.34, 0.95);
-  const zahlen = ein(q, 0.9, 1);
-  return (
-    <>
-      <div className="nh-modell">
-        <Szene p={p} blick={blickFuer(-0.18 + 0.18 * seg(q, 0.3, 1))} still={still} masse={false} className="szene-hell" label="" />
-      </div>
-      <Karte className="nh-generator">
-        <p className="nh-klein">Städtebau</p>
-        <p className="nh-titel">Höhenbild</p>
-        <div className="nh-chips">
-          {HOEHENBILD.map((h) => <span key={h} className={h === 'Akzent' && gewaehlt ? 'ist-an' : ''}>{h}</span>)}
-        </div>
-        <p className="nh-titel">Ziel-GFZ <b>3,0</b></p>
-        <span className="nh-regler"><i style={{ width: `${60 + 20 * ein(q, 0.05, 0.15)}%` }} /></span>
-        <span className={`nh-knopf ${gedrueckt && q < 0.92 ? 'ist-an' : ''}`}>{gedrueckt && q < 0.92 ? 'Generiert …' : 'Generieren'}</span>
-      </Karte>
-      <span className="nh-ergebnis" style={{ opacity: zahlen, transform: `translateY(${(1 - zahlen) * 10}px)` }}>
-        <b>{KENNZAHLEN.wohnungen}</b> Wohnungen<i /> GFZ <b>{KENNZAHLEN.gfz}</b><i /> Abstandsflächen <b>{KENNZAHLEN.abstandsflaechen}/{KENNZAHLEN.abstandsflaechen}</b>
-      </span>
-      <Zeiger q={q} klicks={[0.15, 0.31]} sichtbar={[0, 0.42]} wege={[{ t: 0, x: 60, y: 82 }, { t: 0.13, x: 30.5, y: 34 }, { t: 0.2, x: 30.5, y: 34 }, { t: 0.3, x: 21, y: 74 }, { t: 0.42, x: 26, y: 86 }]} />
-    </>
-  );
-}
-
-/* ---------- 4 Grundriss: Wände, dann Räume, dann Möbel und Beschriftung, wie aus dem Plotter ---------- */
-
-const Y0 = Math.min(...PLAN.map((t) => t.y)), Y1 = Math.max(...PLAN.map((t) => t.y));
-function Grundriss({ q }: { q: number }) {
-  const scan = seg(q, 0.02, 0.42);
-  const kam = kurve(seg(q, 0, 1));
-  const pruef = ein(q, 0.88, 0.97);
-  return (
-    <>
-      <Karte className="nh-plan" style={{ transform: `translate(-50%, -50%) scale(${1.16 - 0.16 * kam}) rotate(${-2.5 + 2.5 * kam}deg)` }}>
-        <svg viewBox={PLAN_VIEWBOX} aria-hidden="true">
-          {PLAN.map((t, i) => {
-            const rel = (t.y - Y0) / (Y1 - Y0 || 1);
-            const tr = t.tr;
-            const ve = t.n ? 'non-scaling-stroke' : undefined;
-            if (t.k === 't') return <text key={i} x={t.x} y={t.ty} fontSize={t.fs} fontWeight={t.fw} fill={t.f} textAnchor="middle" transform={tr} style={{ opacity: ein(q, 0.68 + rel * 0.12, 0.82 + rel * 0.12) }}>{t.tx}</text>;
-            const o = t.k === 'w' ? ein(q, 0.02 + rel * 0.3, 0.1 + rel * 0.3) : t.k === 'r' ? ein(q, 0.28 + rel * 0.3, 0.4 + rel * 0.3) : t.k === 'd' ? ein(q, 0.42 + rel * 0.2, 0.52 + rel * 0.2) : ein(q, 0.55 + rel * 0.2, 0.68 + rel * 0.2);
-            return <path key={i} d={t.d} fill={t.f} stroke={t.s} strokeWidth={t.sw} vectorEffect={ve} transform={tr} opacity={o} />;
-          })}
-        </svg>
-        {scan > 0 && scan < 1 && <i className="nh-scan" style={{ top: `${scan * 100}%` }} />}
-      </Karte>
-      <span className="nh-pruefung" style={{ opacity: pruef, transform: `translateY(${(1 - pruef) * 10}px)` }}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>Rechtsprüfung bestanden · SächsBO
-      </span>
-    </>
-  );
-}
-
-/* ---------- 5 Fassade: eine Wand wählen, die Ansicht klappt aus dem Grundriss hoch ---------- */
-
-const SW: P = [-Math.SQRT1_2, Math.SQRT1_2];
-const SW_ALLE = BLOCKRAND.flatMap((k) => k.fp.map((a, i) => {
-  const b = k.fp[(i + 1) % k.fp.length];
-  const fl = k.fp.reduce((s, p, j) => { const n = k.fp[(j + 1) % k.fp.length]; return s + p[0] * n[1] - n[0] * p[1]; }, 0) > 0 ? 1 : -1;
-  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-  const nx = (dy / l) * fl, ny = (-dx / l) * fl;
-  return nx * SW[0] + ny * SW[1] > 0.75 && l > 6 ? ([a, b] as [P, P]) : null;
-})).filter((x): x is [P, P] => x !== null);
-// nur die äußere Südwestfassade: Kanten, die in Blickrichtung Südwest am weitesten vorn liegen
-const vorn = (k: [P, P]) => ((k[0][0] + k[1][0]) / 2) * SW[0] + ((k[0][1] + k[1][1]) / 2) * SW[1];
-const SW_KANTEN = SW_ALLE.filter((k) => vorn(k) > Math.max(...SW_ALLE.map(vorn)) - 4);
-function Fassade({ q }: { q: number }) {
-  const wahl = q > 0.24;
-  const klapp = kurve(seg(q, 0.3, 0.72));
-  const marke = ein(q, 0.78, 0.9);
-  return (
-    <>
-      <Karte className="nh-grundflaeche" style={{ transform: `translate(-50%, 0) perspective(900px) rotateX(${48 + 12 * klapp}deg) scale(${1.3 - klapp * 0.42})` }}>
-        <svg viewBox="-48 -50 96 92" aria-hidden="true">
-          {UMGEBUNG.filter((k) => k.fp.every(([x, y]) => Math.abs(x) < 48 && Math.abs(y) < 48)).map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" />)}
-          {BLOCKRAND.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-block" />)}
-          {SW_KANTEN.map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={`nh-wand ${wahl ? 'ist-an' : ''}`} />)}
-        </svg>
-      </Karte>
-      <div className="nh-ansicht" style={{ transform: `translate(-50%, 0) perspective(1200px) rotateX(${(1 - klapp) * -88}deg)`, opacity: klapp > 0.02 ? 1 : 0 }}>
-        <Karte className="nh-ansicht-karte">
-          <p className="nh-klein">Ansicht Südwest · aus dem Grundriss</p>
-          <span className="nh-ansicht-bild">
-            <img src="/img/app-neu/ansicht-suedwest.png" alt="" width={780} height={245} />
-            <span className="nh-grenzlinie" style={{ top: '26.5%' }}>
-              <i style={{ transform: `scaleX(${marke})` }} /><b style={{ opacity: marke }}>Hochhausgrenze 22,00 m</b>
-            </span>
-          </span>
+      <div className="nh-suchblock" style={{ top: `${32 - 20 * hoch}%` }}>
+        <Karte className="nh-suche">
+          <svg viewBox="0 0 24 24" className="nh-lupe" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+          <span className="nh-tipp">{ADRESSE.slice(0, n)}{!gewaehlt && <b className="nh-caret" />}{n === 0 && <span className="nh-platzhalter">Adresse oder Flurstück</span>}</span>
+          {gewaehlt && <span className="nh-suche-ok"><Haken /></span>}
+        </Karte>
+        <Karte className="nh-liste" style={{ opacity: liste, transform: `translateY(${(1 - liste) * -8}px)` }}>
+          <p className={q > 0.52 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, Deutschland</span></p>
+          <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, Deutschland</span></p>
         </Karte>
       </div>
-      <Zeiger q={q} klicks={[0.22]} sichtbar={[0, 0.34]} wege={[{ t: 0, x: 72, y: 62 }, { t: 0.2, x: 43.5, y: 92 }, { t: 0.34, x: 50, y: 97 }]} />
+      <Zeiger q={q} klicks={[0.56]} sichtbar={[0.38, 0.7]} wege={[{ t: 0.38, x: 76, y: 80 }, { t: 0.54, x: 36, y: 48 }, { t: 0.7, x: 44, y: 70 }]} />
     </>
   );
 }
 
-/* ---------- 6 KI: Frage tippt, Werkzeug läuft, Antwort fließt Wort für Wort ---------- */
+/* ---------- 2 Flurstücke: Kataster, drei Flurstücke werden angeklickt, die Grenze schließt sich ---------- */
 
-const FRAGE = 'Wie viele Stellplätze braucht das Projekt, und passen sie in die Tiefgarage?';
-const ANTWORT: [string, string][] = [
-  ['Stellplatzbedarf:', `Das Projekt braucht **${KENNZAHLEN.stellplatzBedarf} Stellplätze**. Grundlage ist die Stellplatzsatzung Dresden: 0,8 je Wohnung ergibt 80, die Straßenbahn in 77 m mindert um 30 %, zwei Carsharing-Plätze ersetzen je fünf.`],
-  ['Angebot:', `Die Tiefgarage hat **${KENNZAHLEN.stellplaetze} Stellplätze**, darunter die zwei Carsharing-Plätze. Das sind 11 mehr, als gebaut werden müssen.`],
-  ['Passt es in die Tiefgarage?', 'Ja. Der Bedarf ist gedeckt, es bleibt eine Reserve von 11 Stellplätzen. Die ÖPNV-Minderung liegt im Ermessen der Bauaufsicht.'],
-];
-// Wörter mit Absatz und Hervorhebung; **…** markiert die Zahlen, die der Assistent fett setzt
-const WOERTER = ANTWORT.flatMap(([kopf, text], absatz) => [
-  ...kopf.split(' ').map((w) => ({ w, fett: true, absatz })),
-  ...text.split('**').flatMap((teil, j) => teil.split(' ').filter(Boolean).map((w) => ({ w, fett: j % 2 === 1, absatz }))),
-]);
-function Assistent({ q }: { q: number }) {
-  const n = Math.round(seg(q, 0.02, 0.24) * FRAGE.length);
-  const werkzeug = q > 0.26;
-  const fertig = q > 0.36;
-  const k = Math.round(seg(q, 0.38, 0.96) * WOERTER.length);
-  const absaetze = ANTWORT.map((_, a) => WOERTER.slice(0, k).filter((w) => w.absatz === a));
+const FL_VB = '-96 -66 192 128';
+const GEWAEHLT = FLURSTUECKE.filter((f) => f.wahl).sort((a, b) => b.m2 - a.m2);
+// Klickpunkte: Schwerpunkt der Flurstücke in Prozent der Karte (viewBox oben)
+const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
+const inProzent = ([x, y]: P): P => [((x + 96) / 192) * 100, ((y + 66) / 128) * 100];
+// Karte: links 4 %, oben 8 %, 66 % breit, Seitenverhältnis 192 : 128 auf der Bühne 16 : 10,5
+const KARTE_POS = { l: 4, t: 8, b: 66 };
+const aufBuehne = ([px, py]: P): P => [KARTE_POS.l + (px / 100) * KARTE_POS.b, KARTE_POS.t + (py / 100) * (KARTE_POS.b * (128 / 192) * (16 / 10.5))];
+const KLICK = [0.14, 0.32, 0.48];
+
+function Lageplan({ q, wahl = [], grenze = 0 }: { q: number; wahl?: number[]; grenze?: number }) {
+  return (
+    <svg viewBox={FL_VB} aria-hidden="true">
+      {UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" style={{ opacity: ein(q, (i % 5) * 0.02, 0.2 + (i % 5) * 0.02) }} />)}
+      {FLURSTUECKE.map((f) => {
+        const k = f.wahl ? GEWAEHLT.indexOf(f) : -1;
+        const an = k >= 0 ? wahl[k] ?? 0 : 0;
+        return <path key={f.nr} d={pfad(f.p)} className={`nh-flur ${f.wahl ? 'nh-flur--wahl' : ''}`} style={{ fillOpacity: an * 0.22, strokeOpacity: f.wahl ? 0.5 + an * 0.5 : 1 }} />;
+      })}
+      {BAEUME.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={Math.max(1.4, r)} className="nh-baum" />)}
+      {grenze > 0 && <path d={pfad(PARZELLE)} className="nh-parzelle" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - grenze} />}
+      {FLURSTUECKE.filter((f) => f.p.every(([x, y]) => Math.abs(x) < 90 && Math.abs(y) < 60)).map((f) => {
+        const [x, y] = schwer(f.p);
+        const k = f.wahl ? GEWAEHLT.indexOf(f) : -1;
+        return <text key={f.nr} x={x} y={y} className={`nh-flur-nr ${k >= 0 && (wahl[k] ?? 0) > 0.5 ? 'ist-an' : ''}`} textAnchor="middle">{f.nr}</text>;
+      })}
+    </svg>
+  );
+}
+
+function Flurstuecke({ q }: { q: number }) {
+  const wahl = KLICK.map((t) => ein(q, t + 0.02, t + 0.1));
+  const grenze = glatt(seg(q, 0.6, 0.82));
+  const summe = ein(q, 0.8, 0.92);
+  const ziele = GEWAEHLT.map((f) => aufBuehne(inProzent(schwer(f.p))));
+  return (
+    <>
+      <Karte className="nh-kataster" style={{ left: `${KARTE_POS.l}%`, top: `${KARTE_POS.t}%`, width: `${KARTE_POS.b}%` }}>
+        <Lageplan q={1} wahl={wahl} grenze={grenze} />
+        <span className="nh-kataster-quelle">Kataster · ALKIS Sachsen</span>
+      </Karte>
+      <Karte className="nh-auswahl">
+        <p className="nh-klein">Auswahl</p>
+        <ul>
+          {GEWAEHLT.map((f, i) => (
+            <li key={f.nr} style={{ opacity: wahl[i] > 0.05 ? 1 : 0.25 }}>
+              <i className={wahl[i] > 0.5 ? 'ist-an' : ''} />Flurstück {f.nr}<span>Neustadt</span>
+            </li>
+          ))}
+        </ul>
+        <p className="nh-auswahl-summe" style={{ opacity: summe }}>Grundstück <b>{KENNZAHLEN.grundstueck}</b></p>
+        <span className={`nh-knopf ${q > 0.9 ? 'ist-an' : ''}`} style={{ opacity: 0.3 + 0.7 * summe }}>Projekt anlegen</span>
+      </Karte>
+      <Zeiger q={q} klicks={[...KLICK, 0.9]} sichtbar={[0, 0.98]}
+        wege={[{ t: 0, x: 60, y: 92 }, { t: KLICK[0] - 0.02, x: ziele[0][0], y: ziele[0][1] }, { t: KLICK[1] - 0.02, x: ziele[1][0], y: ziele[1][1] },
+          { t: KLICK[2] - 0.02, x: ziele[2][0], y: ziele[2][1] }, { t: 0.86, x: 84, y: 73 }]} />
+    </>
+  );
+}
+
+/* ---------- 3 und 4 KI-Assistent: Vorhaben beschreiben, Rückfragen beantworten, freigeben, rechnen ---------- */
+
+const VORHABEN = 'Wohnungsbau mit rund 100 Wohnungen, Gewerbe im Erdgeschoss und Tiefgarage. Vor allem Zwei- und Dreizimmerwohnungen.';
+const ANTWORT_1 = `Das Grundstück hat ${KENNZAHLEN.grundstueck} und liegt im Innenbereich nach § 34 BauGB: das Vorhaben muss sich in die Umgebung einfügen. Zwei Fragen, bevor ich rechne:`;
+const FRAGEN = ['Darf ein Hochpunkt über die Nachbarhäuser hinausgehen?', 'Welche Dichte peilen Sie an?'];
+const ANTWORT_RF = 'Ein Hochpunkt bis VIII Geschosse ist in Ordnung, GFZ etwa 3,0.';
+const ANTWORT_2 = 'Gut. Ich rechne fünf Bauformen auf dem Grundstück und prüfe jede auf Abstandsflächen.';
+
+function Werkzeug({ name, fertig, sicht, zusatz }: { name: string; fertig: boolean; sicht: boolean; zusatz?: string }) {
+  if (!sicht) return null;
+  return <p className="nh-werkzeug">{fertig ? <Haken /> : <i className="nh-dreht" />}{name}{zusatz && <span>{zusatz}</span>}</p>;
+}
+
+function Chat({ kopf, verlauf, eingabe, senden }: { kopf?: ReactNode; verlauf: ReactNode; eingabe: string; senden: boolean }) {
   return (
     <Karte className="nh-chat">
-      <p className="nh-chat-kopf"><b>KI-Assistent</b><span>kennt Ihr Projekt</span></p>
-      <p className="nh-frage" style={{ opacity: n > 0 ? 1 : 0 }}>{FRAGE.slice(0, n)}</p>
-      <p className="nh-werkzeug" style={{ opacity: werkzeug ? 1 : 0 }}>
-        {fertig ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg> : <i className="nh-dreht" />}Kennzahlen lesen
-      </p>
-      <div className="nh-antwort">
-        {absaetze.map((ws, a) => ws.length > 0 && (
-          <p key={a}>{ws.map((w, j) => <span key={j} className={w.fett ? 'nh-fett' : ''}>{w.w} </span>)}</p>
-        ))}
+      <p className="nh-chat-kopf"><b>KI-Assistent</b><span>Leipziger Straße 1 · Variante 1</span></p>
+      {kopf}
+      <div className="nh-verlauf"><div>{verlauf}</div></div>
+      <div className={`nh-eingabe ${eingabe ? 'ist-voll' : ''}`}>
+        <span>{eingabe || 'Sagen Sie PLOTRA, was Sie tun möchten…'}{eingabe && <b className="nh-caret" />}</span>
+        <i className={`nh-senden ${senden ? 'ist-an' : ''}`}><svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg></i>
       </div>
-      <p className="nh-eingabe">Sagen Sie PLOTRA, was Sie tun möchten …</p>
     </Karte>
   );
 }
 
-/* ---------- 7 Mappe: die Blätter fächern sich auf, „PDF“ ---------- */
-
-const BLAETTER = ['blatt-dichte', 'blatt-fassaden', 'blatt-grundriss', 'blatt-abstand', 'blatt-flaechen', 'blatt-potenzial'];
-function Mappe({ q }: { q: number }) {
-  const f = kurve(seg(q, 0.04, 0.55));
-  const ordnen = kurve(seg(q, 0.55, 0.8));
-  const leiste = ein(q, 0.7, 0.82);
+function Vorhaben({ q }: { q: number }) {
+  const getippt = seg(q, 0.04, 0.4);
+  const gesendet = q > 0.44;
+  const lesen = q > 0.5, gelesen = q > 0.6;
+  const k = seg(q, 0.62, 0.9);
+  const fragen = ein(q, 0.88, 0.96);
   return (
     <>
-      {BLAETTER.map((b, i) => {
-        const m = i - (BLAETTER.length - 1) / 2;
-        const x = m * (8 * f - 2.5 * ordnen), y = m * (-5 * f + 3.2 * ordnen), r = m * (-2.4 * f + 1.2 * ordnen);
-        return <img key={b} src={`/img/app-neu/${b}.jpg`} alt="" width={1400} height={990} className="nh-blatt" loading="lazy"
-          style={{ transform: `translate(calc(-50% + ${x}cqi), calc(-50% + ${y}cqi)) rotate(${r}deg)`, zIndex: i }} />;
-      })}
-      <Karte className="nh-leiste" style={{ opacity: leiste, transform: `translate(-50%, ${(1 - leiste) * 10}px)` }}>
-        <span>Grundstücksexposé · 7 Blätter</span><span className="nh-format"><b>A3</b> A4</span><span className={`nh-knopf ${q > 0.88 ? 'ist-an' : ''}`}>PDF / Drucken</span>
-      </Karte>
-      <Zeiger q={q} klicks={[0.88]} sichtbar={[0.72, 1]} wege={[{ t: 0.72, x: 52, y: 98 }, { t: 0.86, x: 64, y: 89.5 }]} />
+      <Chat eingabe={gesendet ? '' : tippe(VORHABEN, getippt)} senden={getippt >= 1 && !gesendet} verlauf={<>
+        {gesendet && <p className="nh-frage">{VORHABEN}</p>}
+        <Werkzeug name="Variante lesen" sicht={lesen} fertig={gelesen} />
+        {k > 0 && <p className="nh-antwort"><Fluss text={ANTWORT_1} k={k} /></p>}
+        {fragen > 0 && <ol className="nh-fragen" style={{ opacity: fragen }}>{FRAGEN.map((f) => <li key={f}>{f}</li>)}</ol>}
+      </>} />
+      <Zeiger q={q} klicks={[0.42]} sichtbar={[0.3, 0.5]} wege={[{ t: 0.3, x: 70, y: 98 }, { t: 0.41, x: 75.3, y: 86 }, { t: 0.5, x: 79, y: 94 }]} />
+    </>
+  );
+}
+
+function Rueckfragen({ q }: { q: number }) {
+  const getippt = seg(q, 0.04, 0.26);
+  const gesendet = q > 0.29;
+  const k = seg(q, 0.33, 0.48);
+  const freigabe = q > 0.5;
+  const erlaubt = q > 0.62;
+  const bebauen = q > 0.66;
+  const n = Math.min(5, Math.floor(seg(q, 0.66, 0.86) * 5) + (q > 0.66 ? 1 : 0));
+  const prueft = q > 0.86, geprueft = q > 0.94;
+  return (
+    <>
+      <Chat eingabe={gesendet ? '' : tippe(ANTWORT_RF, getippt)} senden={getippt >= 1 && !gesendet} verlauf={<>
+        <p className="nh-frage nh-frage--alt">{VORHABEN}</p>
+        <p className="nh-antwort nh-antwort--alt">{ANTWORT_1}</p>
+        <ol className="nh-fragen">{FRAGEN.map((f) => <li key={f}>{f}</li>)}</ol>
+        {gesendet && <p className="nh-frage">{ANTWORT_RF}</p>}
+        {k > 0 && <p className="nh-antwort"><Fluss text={ANTWORT_2} k={k} /></p>}
+        {freigabe && (
+          <div className="nh-freigabe">
+            <p>PLOTRA möchte das Projekt ändern.</p>
+            {erlaubt ? <span className="nh-klein">Erlaubt</span> : <div><span>Ablehnen</span><span className="ist-an">Erlauben</span><span className="nh-knopf-dunkel">Immer erlauben</span></div>}
+          </div>
+        )}
+        <Werkzeug name="Zone bebauen" sicht={bebauen} fertig={n >= 5 && q > 0.86} zusatz={`${n} von 5 Bauformen`} />
+        <Werkzeug name="Abstandsflächen prüfen" sicht={prueft} fertig={geprueft} />
+      </>} />
+      <Zeiger q={q} klicks={[0.27, 0.6]} sichtbar={[0.18, 0.66]} greift={[]}
+        wege={[{ t: 0.18, x: 70, y: 98 }, { t: 0.26, x: 75.3, y: 86 }, { t: 0.4, x: 60, y: 84 }, { t: 0.58, x: 31.5, y: 77.5 }, { t: 0.66, x: 36, y: 86 }]} />
+    </>
+  );
+}
+
+/* ---------- 5 Varianten: fünf Bauformen erscheinen nacheinander, jede mit geprüften Abstandsflächen ---------- */
+
+const VAR_VB = '-50 -52 100 100';
+function Minikarte({ v, k, pruef }: { v: (typeof VARIANTEN_PRUEFUNG)[number]; k: number; pruef: number }) {
+  const gmax = 8;
+  return (
+    <svg viewBox={VAR_VB} aria-hidden="true">
+      <path d={pfad(PARZELLE)} className="nh-v-parzelle" />
+      <g style={{ opacity: pruef }}>
+        {v.abstand.map((a, i) => <path key={i} d={pfad(a)} className="nh-v-abstand" />)}
+      </g>
+      {v.bloecke.map((b, i) => (
+        <path key={i} d={pfad(b.p)} className="nh-v-block" style={{ opacity: ein(k, i / v.bloecke.length * 0.6, i / v.bloecke.length * 0.6 + 0.4), fill: `color-mix(in oklab, var(--graphit) ${12 + (b.g / gmax) * 46}%, #fff)` }} />
+      ))}
+    </svg>
+  );
+}
+
+function Varianten({ q }: { q: number }) {
+  const gewaehlt = q > 0.86;
+  return (
+    <>
+      <div className="nh-varianten">
+        {VARIANTEN_PRUEFUNG.map((v, i) => {
+          const t0 = 0.04 + i * 0.13;
+          const k = seg(q, t0, t0 + 0.14);
+          const pruef = ein(q, t0 + 0.12, t0 + 0.2);
+          const sicht = ein(q, t0, t0 + 0.06);
+          const wahl = gewaehlt && i === VARIANTEN_PRUEFUNG.length - 1;
+          return (
+            <Karte key={v.name} className={`nh-variante ${wahl ? 'ist-gewaehlt' : ''}`} style={{ opacity: sicht, transform: `translateY(${(1 - sicht) * 12}px) ${wahl ? 'scale(1.04)' : ''}` }}>
+              <Minikarte v={v} k={k} pruef={pruef} />
+              <p className="nh-v-name">{v.name}</p>
+              <p className="nh-v-werte"><span>{v.we} WE</span><span>GFZ {v.gfz.toLocaleString('de-DE', { minimumFractionDigits: 2 })}</span></p>
+              <p className="nh-v-pruef" style={{ opacity: pruef }}><Haken />{v.flaechen - v.verstoesse} von {v.flaechen} Abstandsflächen</p>
+            </Karte>
+          );
+        })}
+      </div>
+      <span className="nh-ergebnis" style={{ opacity: ein(q, 0.86, 0.96) }}>
+        Gewählt: <b>U-Form mit Hochpunkt</b><i /> <b>{KENNZAHLEN.wohnungen}</b> Wohnungen<i /> GFZ <b>{KENNZAHLEN.gfz}</b>
+      </span>
+      <Zeiger q={q} klicks={[0.84]} sichtbar={[0.7, 0.95]} wege={[{ t: 0.7, x: 70, y: 96 }, { t: 0.83, x: 87, y: 46 }, { t: 0.95, x: 84, y: 60 }]} />
     </>
   );
 }
 
 type SzenenProps = { q: number; still: boolean };
-const SZENEN: ((p: SzenenProps) => ReactNode)[] = [Adresse, Standort, Bauform, Grundriss, Fassade, Assistent, Mappe];
+const SZENEN: ((p: SzenenProps) => ReactNode)[] = [Adresse, Flurstuecke, Vorhaben, Rueckfragen, Varianten];
 
-export function Nahaufnahme({ i, q, still }: { i: number; q: number; still: boolean }) {
+export function AblaufSzene({ i, q, still }: { i: number; q: number; still: boolean }) {
   const S = SZENEN[i] ?? Adresse;
-  return <div className={`nh-szene nh-szene-${i}`} aria-hidden="true"><S q={q} still={still} /></div>;
+  return <S q={q} still={still} />;
 }

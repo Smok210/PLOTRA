@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { useImBrowser, useReducedMotion } from './scroll';
-import { Adressfeld } from './Adressfeld';
+import { APP_URL } from '@/inhalt/seiten';
+import { PfeilRechts } from './Marke';
 import { Szene } from './Modell';
 import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
 
@@ -16,10 +17,10 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
  */
 
 const PROTOKOLL: { ab: number; text: string; wert?: string }[] = [
-  { ab: 0.3, text: 'Flurstück 848/a +2 gefunden', wert: KENNZAHLEN.grundstueck },
-  { ab: 0.46, text: '13 Karten geladen · § 34 BauGB' },
-  { ab: 0.72, text: 'U-Form, IV bis VIII Geschosse · GFZ', wert: KENNZAHLEN.gfz },
-  { ab: 0.9, text: 'Abstandsflächen', wert: 'eingehalten' },
+  { ab: 0.3, text: 'Leipziger Straße 1 · 3 Flurstücke', wert: KENNZAHLEN.grundstueck },
+  { ab: 0.62, text: '5 Bauformen gerechnet · gewählt: U-Form, GFZ', wert: KENNZAHLEN.gfz },
+  { ab: 0.82, text: `${KENNZAHLEN.wohnungen} Wohnungen mit möbliertem Grundriss` },
+  { ab: 0.94, text: 'Vorgeprüft nach SächsBO', wert: 'Abstandsflächen, Rettungswege' },
 ];
 
 /** Kennzahl, die mit ihrem Rechenschritt kurz durchrollt und von links nach rechts einrastet.
@@ -43,8 +44,7 @@ function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {
   return <>{ziffern.join('')}</>;
 }
 
-const ADRESSE = 'Leipziger Straße 1, Dresden';
-const TIPPEN = 1100; // ms, bevor gerechnet wird
+const TIPPEN = 300; // ms Ruhe, bevor gerechnet wird
 const DAUER = 7600;
 
 export function Hero() {
@@ -58,8 +58,6 @@ export function Hero() {
   // Server und reduzierte Bewegung zeigen die fertige Zeichnung; im Browser beginnt sie bei 0.
   const still = !bereit || reduziert;
   const p = still ? 1 : abschnitt(ms, TIPPEN, TIPPEN + DAUER);
-  const getippt = still ? 1 : abschnitt(ms, 0, TIPPEN);
-  const platzhalter = ADRESSE.slice(0, Math.round(ADRESSE.length * getippt));
   // Kamera: beim Aufbau von −14° auf 0°, beim Herausscrollen bis +16°
   const winkel = still ? 0 : (-14 * (1 - kurve(abschnitt(p, 0, 0.9))) + 16 * glatt(scrollAnteil)) * (Math.PI / 180);
 
@@ -112,9 +110,12 @@ export function Hero() {
           <div className="min-w-0 lg:col-span-6">
             <h1 id="hero-titel" className="hero-titel">Sehen, was ein Grundstück kann.</h1>
             <p className="hero-text">
-              Baukörper, möblierte Grundrisse und Prüfung nach Landesbauordnung. Aus einer Adresse, bevor das Erstgespräch beginnt.
+              Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft gegen die Landesbauordnung. In Minuten, bevor das Erstgespräch beginnt.
             </p>
-            <Adressfeld id="adresse" platzhalter={platzhalter} />
+            <div className="hero-knoepfe">
+              <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
+              <a className="hero-knopf" href="#ablauf">So funktioniert es</a>
+            </div>
             <ol className="hero-protokoll" aria-label="Beispiel: was PLOTRA rechnet">
               {PROTOKOLL.map((z) => (
                 <li key={z.text} className="hz-gate" data-an={p >= z.ab ? '' : undefined}>

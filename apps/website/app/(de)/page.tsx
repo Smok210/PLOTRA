@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
-import { Funktionen } from '@/komponenten/neu/Funktionen';
-import { Darstellungen } from '@/komponenten/neu/Darstellungen';
-import { Standort } from '@/komponenten/neu/Standort';
-import { Varianten } from '@/komponenten/neu/Varianten';
 import { Bewegung, Bewegungsrahmen } from '@/komponenten/neu/Bewegung';
 import { Hero } from '@/komponenten/neu/Hero';
-import { Abschluss, Aussage, Baurecht, FuerWen, Grundriss, Mappe, Preise } from '@/komponenten/neu/Kapitel';
+import { Ablauf, Grundrisse } from '@/komponenten/neu/Kapitelfolge';
+import { Standort } from '@/komponenten/neu/Standort';
+import { Abschluss, Mappe } from '@/komponenten/neu/Kapitel';
 
 /*
- * Startseite, Konzept 86 (27.11.2026): Graphit und Frost im Wechsel, die Beispielstudie Leipziger Straße 1
- * zieht sich durch alle Kapitel. Kopf und Fuß kommen aus dem Layout.
+ * Startseite (28.11.2026), chronologisch wie die Arbeit in PLOTRA, durchgehend am Beispiel Leipziger Straße 1, Dresden:
+ * Einstieg · Ablauf (Adresse, Flurstücke, Vorhaben beim KI-Assistenten, Rückfragen, Varianten mit Abstandsflächen) ·
+ * Standort (was die Stellplätze mindert) · Grundrisse (Geschoss mit Rettungswegen, Generieren, Wohnung wählen, Bearbeiten) ·
+ * Mappe · KI-Assistent als Einstieg. Preise stehen auf /preise/. Kopf und Fuß kommen aus dem Layout.
  */
 export const metadata: Metadata = {
   title: { absolute: 'PLOTRA – Machbarkeitsstudien für Wohnungsbau aus einer Adresse' },
-  description: 'Baukörper, möblierte Grundrisse, Kennzahlen und Prüfung nach Landesbauordnung aus einer Adresse. Für Architekturbüros, Projektentwicklung und Kommunen.',
+  description: 'Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft gegen die Landesbauordnung. Für Architekturbüros, Projektentwicklung und Kommunen.',
   openGraph: { title: 'PLOTRA – Sehen, was ein Grundstück kann.', description: 'Machbarkeitsstudien für Wohnungsbau mit Grundrissen, Kennzahlen und Bauordnungsprüfung.', type: 'website' },
 };
 
@@ -23,16 +23,10 @@ export default function Startseite() {
       <Bewegung />
       <Bewegungsrahmen>
       <Hero />
-      <Aussage />
-      <Funktionen />
+      <Ablauf />
       <Standort />
-      <Varianten />
-      <Grundriss />
-      <Darstellungen />
-      <Baurecht />
+      <Grundrisse />
       <Mappe />
-      <FuerWen />
-      <Preise />
       <Abschluss />
       </Bewegungsrahmen>
     </div>

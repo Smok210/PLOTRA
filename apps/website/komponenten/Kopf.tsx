@@ -13,8 +13,8 @@ import { Mark, Menue, Schliessen } from './neu/Marke';
 type Punkt = { name: string; href: string; hrefLang?: string };
 const DE: Punkt[] = [
   { name: 'Ablauf', href: '/#ablauf' },
+  { name: 'Standort', href: '/#standort' },
   { name: 'Grundrisse', href: '/#grundrisse' },
-  { name: 'Baurecht', href: '/#baurecht' },
   { name: 'Preise', href: '/preise/' },
   { name: 'Blog', href: '/de/blog/' },
 ];
