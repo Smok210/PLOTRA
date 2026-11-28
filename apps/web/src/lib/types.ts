@@ -392,6 +392,8 @@ export interface ComputeResult {
   garageJobs?: { buildingIds: string[] }[];
   /** Generieren mit `trace`: die geprüften Anordnungen der Suche (Engine GenTrace) */
   trace?: GenTrace[];
+  /** Generieren mit `pickForm`: true = genau diese Anordnung erzeugt; false = es gab sie nicht (Ergebnis ist die beste) */
+  picked?: boolean;
 }
 
 /** eine geprüfte Anordnung der Generator-Suche (Engine GenTraceEntry, Szenariokoordinaten) */
@@ -406,8 +408,26 @@ export interface GenTraceEntry {
   shapes: string[];
   chosen?: boolean;
   rank?: number;
-  /** nur App: Wohnungen des eingesetzten Entwurfs (genau, statt der Schätzung) */
+  /** nur App: Wohnungen des eingesetzten bzw. im Hintergrund durchgerechneten Entwurfs (genau, statt der Schätzung) */
   units?: number;
+  /** nur App: Kennzahlen sind die des fertigen Entwurfs (nach Höhenstaffel, mit Grundrissen), nicht die der Suche */
+  exact?: boolean;
+  /** nur App: wird gerade im Hintergrund durchgerechnet */
+  pending?: boolean;
+  /** nur App: lässt sich mit dieser Umgebung nicht mehr erzeugen (Nachbargebäude oder Eingaben geändert) */
+  unavailable?: boolean;
+}
+
+/**
+ * genau die Eingaben einer Generierung (wie an die Engine geschickt): mit ihnen und `pickForm` entsteht eine Alternative der Suche
+ * wieder – auch wenn inzwischen Nachbargebäude ein- oder ausgeblendet wurden oder der Assistent auf dem Server gesucht hat
+ */
+export interface GenRequest {
+  inputs: GenerateOnParcelInputs;
+  seed: number;
+  variation: number;
+  contextBuildings: { id: string; polygon: Point2[]; height: number }[];
+  contextTrees: unknown[];
 }
 export interface GenTrace {
   zoneId?: string;

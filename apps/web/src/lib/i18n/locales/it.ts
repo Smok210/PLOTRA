@@ -4827,6 +4827,9 @@ const dict: Record<string, string> = {
   "{n} setback violations": "{n} violazioni delle distanze",
   "Use here": "Usa qui",
   "As new variant": "Come nuova variante",
-  "Ranked by closeness to the target, setback areas and footprint. Units are estimated until the floor plans are generated.": "Ordinate per vicinanza all’obiettivo, distanze e copertura. Gli alloggi sono stimati finché non si generano le piante.",
+  "Calculating with floor plans…": "Calcolo con le piante…",
+  "Cannot be generated with the current surroundings": "Non generabile con il contesto attuale",
+  "This arrangement can no longer be generated with the current surroundings; the design stays as it is.": "Questa disposizione non si può più generare con il contesto attuale; il progetto resta invariato.",
+  "Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.": "Ordinate per vicinanza all’obiettivo, distanze e impronta. Ogni alternativa viene completata in background con scalatura delle altezze e piante; i valori con ≈ sono ancora stime.",
 };
 export default dict;

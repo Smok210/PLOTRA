@@ -78,7 +78,12 @@
             <span>{e.units !== undefined ? '' : '≈ '}{e.units ?? units(e)} {t('Units')}</span>
             <span class:bad={e.violations > 0}>{e.violations > 0 ? t('{n} setback violations', { n: e.violations }) : t('Setbacks kept')}</span>
           </div>
-          {#if !e.chosen && !ws.readOnly}
+          {#if e.pending}
+            <div class="state"><span class="spin" aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
+          {:else if e.unavailable}
+            <div class="state">{t('Cannot be generated with the current surroundings')}</div>
+          {/if}
+          {#if !e.chosen && !e.unavailable && !ws.readOnly}
             <div class="acts">
               <button type="button" onmouseenter={() => ws.peekAlternative(e)} onmouseleave={() => ws.peekAlternative(null)} onfocus={() => ws.peekAlternative(e)} onblur={() => ws.peekAlternative(null)}>
                 <Icon name="eye" size={12} />{t('Preview')}
@@ -90,7 +95,7 @@
         </li>
       {/each}
     </ol>
-    <p class="note">{t('Ranked by closeness to the target, setback areas and footprint. Units are estimated until the floor plans are generated.')}</p>
+    <p class="note">{t('Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.')}</p>
   </section>
 {/if}
 
@@ -281,6 +286,32 @@
   }
   .acts button:disabled {
     opacity: 0.5;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--grey-500);
+  }
+  .spin {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--grey-300, #c8ccd0);
+    border-top-color: var(--tinte);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin {
+      animation: none;
+    }
   }
   .note {
     margin: 6px 2px 0;

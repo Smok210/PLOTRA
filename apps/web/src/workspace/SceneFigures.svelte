@@ -20,8 +20,9 @@
   // Wohnungen, NUF und Stellplätze geschätzt (≈) – echte Grundrisse rechnet PLOTRA erst für die gewählte
   const play = $derived(
     ws.genPlayback ??
-      (ws.genPeek && ws.genAlternatives
-        ? { entry: ws.genPeek, siteArea: ws.genAlternatives.siteArea, niaRatio: ws.genAlternatives.niaRatio, unitsPerGfa: ws.genAlternatives.unitsPerGfa, spotsPerUnit: ws.genAlternatives.inputs.targetParkingRatio ?? 0 }
+      // eine fertig durchgerechnete Alternative steht als echter Entwurf in der Szene: dann gelten die echten Kennzahlen
+      (ws.genPeek && !ws.genPeekReal && ws.genAlternatives
+        ? { entry: ws.genPeek, siteArea: ws.genAlternatives.siteArea, niaRatio: ws.genAlternatives.niaRatio, unitsPerGfa: ws.genAlternatives.unitsPerGfa, spotsPerUnit: ws.genAlternatives.request.inputs.targetParkingRatio ?? 0 }
         : null)
   );
   const approx = (f: (v: number) => string) => (v: number) => `≈ ${f(v)}`;

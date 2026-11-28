@@ -38,7 +38,8 @@ export interface ToolCtx {
   /** create_variant: die neue Variante für den Rest der Antwort öffnen */
   switchTo?: (evaluationId: string, name: string) => void;
   /** Spur der Generator-Suche an die App (nicht ans Modell): die App zeigt die geprüften Anordnungen in 3D (Nutzer 28.11.2026) */
-  onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number }) => void;
+  /** Suche des Generators mit genau ihren Eingaben (Nachbargebäude, Bäume, Variation): die App erzeugt daraus die Alternativen nach */
+  onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number; variation: number; contextBuildings: Obj[]; contextTrees: Obj[] }) => void;
 }
 
 type Obj = Record<string, any>;
@@ -780,7 +781,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
     })) as Obj;
     const created = (res?.plotraObjects ?? []) as Obj[];
     const trace = ((res?.trace ?? []) as Obj[]).find((x) => x.zoneId === zone.id) ?? (res?.trace as Obj[] | undefined)?.[0];
-    if (trace && !t.draft) t.onGenTrace?.({ evaluationId: ev.id, trace, inputs, seed: ev.seed });
+    if (trace && !t.draft) t.onGenTrace?.({ evaluationId: ev.id, trace, inputs, seed: ev.seed, variation: 0, contextBuildings: contextBuildings as Obj[], contextTrees: contextTrees as Obj[] });
     if (!created.length) throw new ToolError(res?.messages?.[0]?.message ?? 'This zone is too small for automatic generation.');
     // like the web app: the result replaces the unlocked buildings/parking/trees whose centre lies on the zone
     let next: Obj[];

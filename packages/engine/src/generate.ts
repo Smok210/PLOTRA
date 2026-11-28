@@ -692,6 +692,8 @@ const distToSeg = (p: V, a: V, b: V): number => {
 let traceSink: { pool: { l: ScoredLayout; rem: number; score: number }[]; ranked: ScoredLayout[]; skipped?: ScoredLayout[] } | null = null;
 let traceOut: GenTrace[] | null = null;
 let pickFormSink: string | null = null;
+/** wurde die Anordnung mit `pickFormSink` gefunden (sonst gilt die beste – die App übernimmt das Ergebnis dann nicht) */
+let pickHit = false;
 
 function chooseWithSetbacks(
   genZone: V[],
@@ -852,7 +854,10 @@ function chooseWithSetbacks(
   }
   if (pickFormSink) {
     const hit = ranked.find((x) => formKey(x.p.l) === pickFormSink);
-    if (hit) return hit.p.l;
+    if (hit) {
+      pickHit = true;
+      return hit.p.l;
+    }
   }
   if (variation > 0 && ranked.length > 1) {
     // a click draws among the layouts that score almost like the best one (the pool holds many per height cap)
@@ -1155,7 +1160,10 @@ function generateZone(
         const all = rankLayouts(ls, zoneArea, inputs, noneFlag);
         if (traceSink) traceSink = { pool: all.map((l) => ({ l, rem: 0, score: l.score })), ranked: all };
         const hit = pickFormSink ? all.find((l) => formKey(l) === pickFormSink) : undefined;
-        if (hit) return hit;
+        if (hit) {
+          pickHit = true;
+          return hit;
+        }
       }
       const sc = scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation);
       // dieselbe Anordnung aus der Spur als „gewählt“ markieren (scoreLayouts legt neue Objekte an)
@@ -2157,16 +2165,18 @@ function withMittelgang(r: ComputeResult): ComputeResult {
 
 function generateOnParcelOuter(req: GenerateOnParcelRequest): ComputeResult {
   if (req.trace || req.pickForm) {
-    const prev = [traceSink, traceOut, pickFormSink] as const;
+    const prev = [traceSink, traceOut, pickFormSink, pickHit] as const;
     traceSink = req.trace ? { pool: [], ranked: [] } : null;
     traceOut = req.trace ? [] : null;
     pickFormSink = req.pickForm ?? null;
+    pickHit = false;
     try {
-      const r = generateOnParcelOuter({ ...req, trace: false, pickForm: undefined });
+      const r0 = generateOnParcelOuter({ ...req, trace: false, pickForm: undefined });
+      const r = req.pickForm ? { ...r0, picked: pickHit } : r0;
       const out = traceOut as GenTrace[] | null;
       return out?.length ? { ...r, trace: out.map((t) => ({ ...t, zoneId: req.generativeZone?.id })) } : r;
     } finally {
-      [traceSink, traceOut, pickFormSink] = prev;
+      [traceSink, traceOut, pickFormSink, pickHit] = prev;
     }
   }
   // Tiefgarage als eigener Schritt (22.11.2026): Aufträge sammeln statt planen, die App ruft danach planDeferredGarage

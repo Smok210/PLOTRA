@@ -37,5 +37,17 @@ describe('Spur der Generator-Suche', () => {
     const picked = generateOnParcel({ ...req, pickForm: alt.form });
     expect(picked.success).toBe(true);
     expect(picked.plotraObjects.filter((o) => o.type === 'building')).toHaveLength(alt.buildings.length);
+    expect(picked.picked).toBe(true);
+  });
+
+  // die App übernimmt nur, was sie angezeigt hat: gibt es die Anordnung nicht (andere Nachbarn, andere Eingaben), meldet die Engine das
+  it('pickForm mit unbekanntem Form-Schlüssel meldet picked = false (mit und ohne Abstandsflächen)', () => {
+    for (const enabled of [false, true]) {
+      const req = { generativeZone: makeZone(rect(80, 60)), inputs: { ...base, setbackRules: { enabled } }, plotraObjects: [], seed: 7 };
+      const r = generateOnParcel({ ...req, pickForm: 'gibt-es-nicht' });
+      expect(r.success).toBe(true);
+      expect(r.picked).toBe(false);
+      expect(generateOnParcel(req).picked).toBeUndefined();
+    }
   });
 });

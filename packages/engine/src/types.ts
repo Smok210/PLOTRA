@@ -527,6 +527,8 @@ export interface ComputeResult {
   garageJobs?: unknown[];
   /** mit `trace`: die geprüften Anordnungen der Suche je Zone */
   trace?: GenTrace[];
+  /** mit `pickForm`: true, wenn genau diese Anordnung erzeugt wurde; false = es gab sie nicht, das Ergebnis ist die beste */
+  picked?: boolean;
 }
 
 export interface BlockPlanGenerationParams {

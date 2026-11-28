@@ -853,7 +853,8 @@
   // ---- Generator-Suche (Nutzer 28.11.2026): die gerade gezeigte Anordnung bzw. die angesehene Alternative als Baukörper
   $effect(() => {
     const p = ws.genPlayback;
-    const e = p?.entry ?? ws.genPeek;
+    // eine fertig durchgerechnete Alternative steht als echter Entwurf da (keine Baukörper der Suche darüber)
+    const e = p?.entry ?? (ws.genPeekReal ? null : ws.genPeek);
     if (!view) return;
     untrack(() => view?.setGenCandidate(e ? { buildings: e.buildings, violations: e.violations, final: p ? p.done : true } : null));
   });

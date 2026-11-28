@@ -1546,6 +1546,10 @@ describe('PLOTRA Agent tools on the real engine', () => {
     expect(trace?.evaluationId).toBe(evaluation._id);
     expect(trace?.trace.entries.filter((e: Block) => e.chosen)).toHaveLength(1);
     expect(trace?.seed).toBeTypeOf('number');
+    // genau die Eingaben der Suche: die App erzeugt damit die Alternativen nach (sonst gäbe es sie im Browser nicht)
+    expect(trace?.variation).toBe(0);
+    expect(Array.isArray(trace?.contextBuildings)).toBe(true);
+    expect(Array.isArray(trace?.contextTrees)).toBe(true);
     expect(generated.search.tested).toBe(trace?.trace.tested);
     expect(generated.search.shortlist[0].chosen).toBe(true);
     expect(JSON.stringify(generated)).not.toContain('quads');
