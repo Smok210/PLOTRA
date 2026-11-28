@@ -8,7 +8,7 @@ secondaryKeywords: [feasibility study case study, residential feasibility study 
 cluster: fallstudien
 funnel: BOFU
 publishedAt: 2026-11-13
-updatedAt: 2026-11-13
+updatedAt: 2026-11-28
 author: plotra
 pillar: false
 draft: true
@@ -82,19 +82,19 @@ Each step describes what PLOTRA covers, followed by the project specifics.
 
 ### 1. Site by address or land parcel
 
-The site is selected by address or land parcel (Flurstück). Map, terrain and surroundings are loaded. Existing neighbouring buildings appear in the 3D model but do not count towards the metrics. Zoning plans are currently available only for Berlin and Hamburg, as a map layer; there is no automatic check against zoning plan parameters.
+The site is selected by address or land parcel (Flurstück). Map, terrain and surroundings are loaded. Existing neighbouring buildings appear in the 3D model but do not count towards the metrics. Zoning plans appear as a map layer where states and cities publish them; there is no automatic check against zoning plan parameters.
 
 In this project: <Todo>Platzhalter – how the site was selected (address or parcel, possibly several parcels) and whether the surroundings mattered for building heights</Todo>
 
 ### 2. Draw massing or generate it to a target FAR
 
-Buildings can be drawn freely, assembled from building forms such as bars, L-shapes, point blocks and U-shapes, or generated to a target FAR. Storeys and roof form are set per building.
+Buildings can be drawn freely, assembled from building forms such as bars, L-shapes, point blocks, perimeter blocks and U-shapes, or generated to a target FAR; the AI assistant can also create options from a brief in the chat. Storeys and roof form are set per building.
 
 In this project: <Todo>Platzhalter – which building forms were chosen for each option and whether they were drawn or generated</Todo>
 
 ### 3. Check setbacks and the high-rise threshold
 
-PLOTRA shows <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> wall by wall under the basic rule of the German model building code (0.4 H, at least 3 m) and highlights overlaps. State-specific rule sets are not available yet. Where state law differs, setbacks have to be recalculated; the differences are listed in the [article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). PLOTRA also checks whether a building reaches the 22 m high-rise threshold.
+PLOTRA shows <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> wall by wall under the basic rule of the German model building code (0.4 H, at least 3 m) and highlights overlaps. Setback rules of states that deviate from the model code are not modelled. Where state law differs, setbacks have to be recalculated; the differences are listed in the [article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). PLOTRA also checks whether a building reaches the 22 m high-rise threshold.
 
 In this project: <Todo>Platzhalter – which option had setback conflicts, where (site boundary, between own buildings) and how they were resolved; which state law applies and whether setbacks were recalculated</Todo>
 
@@ -106,13 +106,13 @@ In this project: <Todo>Platzhalter – which parking ratio and parking solution 
 
 ### 5. Floor plates from the Studio plan
 
-From the Studio plan, PLOTRA divides buildings into apartments and generates floor plates with stair cores and party walls. Room zoning is schematic; furniture, dimensioning and living area under the German living space ordinance (WoFlV) are in development. For a feasibility study, this is enough to check whether the assumed mix fits the building depth. More on this in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+From the Studio plan, PLOTRA divides buildings into apartments and draws floor plans with stair cores, walls, doors, windows and furniture; rooms and apartments show their areas, and the plans can be edited. For a feasibility study, this is enough to check whether the assumed mix fits the building depth. More on this in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
 In this project: <Todo>Platzhalter – whether floor plates were generated, for which option and what they revealed (e.g. building depth, number of cores)</Todo>
 
 ### 6. Export
 
-Results export as PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX and CSV. Metrics go into your own appraisal, geometry into CAD.
+Results export as PDF sheets (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX and CSV. Metrics go into your own appraisal, geometry into CAD.
 
 In this project: <Todo>Platzhalter – which exports were used and for what (e.g. PDF for the client meeting, XLSX for the appraisal, DXF for the architect)</Todo>
 
@@ -152,10 +152,10 @@ PLOTRA does not check the following. They belong in every feasibility study and 
 
 - **Zoning plan parameters:** no automatic check. Building lines, land use and density have to be compared by hand. Under § 34 BauGB, whether a project fits in remains a professional judgement.
 - **State law on setbacks:** PLOTRA uses the basic rule of the model building code. Different depths and special rules of the respective state have to be recalculated.
-- **Parking bylaw:** PLOTRA calculates with the parking ratio you enter. Which ratio applies and whether the obligation can be bought out is governed by the state building code and the local bylaw.
-- **Fire safety and escape routes:** not checked. Building class, second escape route and fire brigade access belong to the design; see the [article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
+- **Parking bylaw:** PLOTRA uses the municipal bylaw or state rule where one is stored, otherwise the parking ratio you enter. Whether the stored rule is current and whether the obligation can be bought out has to be checked against the state building code and the local bylaw.
+- **Fire safety:** not checked; the floor plans only measure the escape route from each apartment to the stair. Building class, second escape route and fire brigade access belong to the design; see the [article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
 - **Accessibility:** no check against DIN 18040-2, the German standard for accessible housing.
-- **Living area under WoFlV:** not calculated yet; GFA is not living area.
+- **Living area under WoFlV:** the floor plans show a living area per apartment, but a WoFlV calculation for letting or sale stays with you; GFA is not living area.
 - **Costs and revenues:** PLOTRA provides quantities, not prices.
 - **Coordination with the city and neighbours**, ground conditions, contamination, noise and heritage protection.
 

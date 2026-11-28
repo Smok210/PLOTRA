@@ -25,7 +25,7 @@ export const LOESUNGSSEITEN: Loesung[] = [
     zeichen: 'buero',
     titel: 'Für Architekturbüros',
     hauptzeile: 'Machbarkeit vor dem Erstgespräch.',
-    beschreibung: 'PLOTRA für Architekturbüros: Akquise, Machbarkeitsstudie und Grundrisse mit Wohnungsmix, geprüft nach Landesbauordnung, als Blatt für das Gespräch mit dem Bauherrn.',
+    beschreibung: 'PLOTRA für Architekturbüros: Akquise, Machbarkeitsstudie und Grundrisse mit Wohnungsmix, geprüft nach Bauordnung (Sachsen, Bayern, sonst MBO), als Blatt für das Gespräch mit dem Bauherrn.',
     satz: 'Adresse eingeben, Baukörper generieren, Grundrisse prüfen. Im Beispiel stehen GFZ 2,97 und 100 Wohnungen auf einem Blatt.',
     lagen: [
       {

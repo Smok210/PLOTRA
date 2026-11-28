@@ -10,7 +10,7 @@ import '../stil/neu.css';
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
   title: { default: 'PLOTRA – Machbarkeitsstudien für Wohnungsbau aus einer Adresse', template: '%s – PLOTRA' },
-  description: 'Adresse rein, Studie raus: Baukörper, möblierte Grundrisse, Kennzahlen und Prüfung nach Landesbauordnung für Architekturbüros.',
+  description: 'Adresse rein, Studie raus: Baukörper, möblierte Grundrisse, Kennzahlen und Prüfung nach SächsBO, BayBO oder MBO für Architekturbüros.',
   icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

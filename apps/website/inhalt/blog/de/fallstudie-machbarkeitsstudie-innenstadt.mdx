@@ -8,7 +8,7 @@ secondaryKeywords: [Fallstudie Machbarkeitsstudie, Machbarkeitsstudie Wohnungsba
 cluster: fallstudien
 funnel: BOFU
 publishedAt: 2026-11-12
-updatedAt: 2026-11-12
+updatedAt: 2026-11-28
 author: plotra
 pillar: false
 draft: true
@@ -82,7 +82,7 @@ Die folgenden Schritte beschreiben, was PLOTRA in einer solchen Studie übernimm
 
 ### 1. Grundstück über Adresse oder Flurstück
 
-Das Grundstück wird über die Adresse oder das Flurstück gewählt. Karte, Gelände und Umgebung kommen dazu. Bestandsgebäude der Umgebung erscheinen im 3D-Modell, zählen aber nicht in die Kennzahlen. Bebauungspläne sind derzeit nur für Berlin und Hamburg als Kartenebene verfügbar; einen automatischen Abgleich mit Festsetzungen gibt es nicht.
+Das Grundstück wird über die Adresse oder das Flurstück gewählt. Karte, Gelände und Umgebung kommen dazu. Bestandsgebäude der Umgebung erscheinen im 3D-Modell, zählen aber nicht in die Kennzahlen. Bebauungspläne gibt es als Kartenebene, wo Länder oder Städte sie bereitstellen; einen automatischen Abgleich mit Festsetzungen gibt es nicht.
 
 Im Projekt: <Todo>Platzhalter – wie das Grundstück gewählt wurde (Adresse oder Flurstück, ggf. mehrere Flurstücke) und ob die Umgebung für die Höhenentwicklung relevant war</Todo>
 
@@ -94,7 +94,7 @@ Im Projekt: <Todo>Platzhalter – welche Bauformen je Variante gewählt wurden u
 
 ### 3. Abstandsflächen und Hochhausgrenze prüfen
 
-PLOTRA zeigt die <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach der Grundregel der Musterbauordnung (0,4 H, mindestens 3 m) und markiert Überschneidungen. Eigene Regelsätze für die einzelnen Bundesländer gibt es noch nicht. Wo das Landesrecht abweicht, muss nachgerechnet werden; die Unterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen in allen 16 Bundesländern</Artikel>. Außerdem prüft PLOTRA, ob ein Baukörper die Hochhausgrenze von 22 m erreicht.
+PLOTRA zeigt die <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach der Grundregel der Musterbauordnung (0,4 H, mindestens 3 m) und markiert Überschneidungen. Landesprofile gibt es für Sachsen und Bayern, die übrigen Länder rechnen nach der Musterbauordnung. Wo das Landesrecht abweicht, muss nachgerechnet werden; die Unterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen in allen 16 Bundesländern</Artikel>. Außerdem prüft PLOTRA, ob ein Baukörper die Hochhausgrenze von 22 m erreicht.
 
 Im Projekt: <Todo>Platzhalter – welche Variante Abstandsflächen-Konflikte hatte, wo (Nachbargrenze, zwischen eigenen Baukörpern) und wie sie gelöst wurden; welches Landesrecht gilt und ob nachgerechnet wurde</Todo>
 
@@ -106,13 +106,13 @@ Im Projekt: <Todo>Platzhalter – welcher Stellplatzschlüssel und welche Stellp
 
 ### 5. Grundrisse ab Tarif Studio
 
-Ab dem Tarif Studio teilt PLOTRA die Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen und Wohnungstrennwänden. Die Raumzonierung ist schematisch; Möblierung, Bemaßung und Wohnfläche nach WoFlV sind in Arbeit. Für eine Machbarkeitsstudie reicht das, um zu prüfen, ob der angenommene Mix in die Gebäudetiefe passt. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+Ab dem Tarif Studio teilt PLOTRA die Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Eine Wohnfläche nach WoFlV berechnet PLOTRA nicht. Für eine Machbarkeitsstudie reicht das, um zu prüfen, ob der angenommene Mix in die Gebäudetiefe passt. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
 
 Im Projekt: <Todo>Platzhalter – ob Grundrisse erzeugt wurden, für welche Variante und welche Erkenntnis sie brachten (z. B. Gebäudetiefe, Zahl der Kerne)</Todo>
 
 ### 6. Export
 
-Die Ergebnisse lassen sich als PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV exportieren. Kennzahlen gehen so in die eigene Kalkulation, Geometrie ins CAD.
+Die Ergebnisse lassen sich als PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX und CSV exportieren. Kennzahlen gehen so in die eigene Kalkulation, Geometrie ins CAD.
 
 Im Projekt: <Todo>Platzhalter – welche Exporte genutzt wurden und wofür (z. B. PDF für die Bauherrenbesprechung, XLSX für die Kalkulation, DXF für das Architekturbüro)</Todo>
 
@@ -151,7 +151,7 @@ Eine Machbarkeitsstudie endet mit einer Empfehlung, nicht mit einem Entwurf. Die
 Diese Punkte prüft PLOTRA nicht. Sie gehören in jede Machbarkeitsstudie und müssen außerhalb des Werkzeugs bearbeitet werden:
 
 - **Festsetzungen des Bebauungsplans:** Es gibt keinen automatischen Abgleich. Baugrenzen, Baulinien, Art der Nutzung und Maß der Nutzung müssen Sie selbst mit den Varianten vergleichen. Im Innenbereich nach § 34 BauGB bleibt das Einfügen eine fachliche Beurteilung.
-- **Landesrecht bei Abstandsflächen:** PLOTRA rechnet nach der MBO-Grundregel. Abweichende Tiefen und Sonderregeln des jeweiligen Landes sind nachzurechnen.
+- **Landesrecht bei Abstandsflächen:** PLOTRA rechnet mit 0,4 H, mindestens 3 m; Landesprofile gibt es nur für Sachsen und Bayern. Abweichende Tiefen und Sonderregeln des jeweiligen Landes sind nachzurechnen.
 - **Stellplatzsatzung:** PLOTRA rechnet mit dem eingegebenen Schlüssel. Welcher Schlüssel gilt und ob die Herstellungspflicht abgelöst werden kann, regeln Landesbauordnung und örtliche Satzung.
 - **Brandschutz und Rettungswege:** keine Prüfung. Gebäudeklasse, zweiter Rettungsweg und Anleiterbarkeit gehören zur Planung, siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
 - **Barrierefreiheit:** keine Prüfung nach DIN 18040-2.

@@ -13,7 +13,7 @@ import { Abschluss, Mappe } from '@/komponenten/neu/Kapitel';
  */
 export const metadata: Metadata = {
   title: { absolute: 'PLOTRA – Machbarkeitsstudien für Wohnungsbau aus einer Adresse' },
-  description: 'Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft gegen die Landesbauordnung. Für Architekturbüros, Projektentwicklung und Kommunen.',
+  description: 'Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft nach Bauordnung (Sachsen, Bayern, sonst Musterbauordnung). Für Architekturbüros, Projektentwicklung und Kommunen.',
   openGraph: { title: 'PLOTRA – Was passt auf dieses Grundstück?', description: 'Machbarkeitsstudien für Wohnungsbau mit Grundrissen, Kennzahlen und Bauordnungsprüfung.', type: 'website' },
 };
 
