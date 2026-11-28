@@ -1574,12 +1574,22 @@ export class WorkspaceStore {
     const alt = this.genAlternatives;
     if (!alt) return false;
     this.peekAlternative(null);
+    // der bisher gewählte Entwurf steht noch in der Szene: seine echten Zahlen (mit Tiefgarage) bleiben an seiner Zeile
+    // (Staging-Test 28.11.2026: nach dem Wechsel stand dort ein Stand von vor der Tiefgarage, 97 statt 100 Wohnungen)
+    const was = this.stats.statisticsZones.find((z) => z.zoneId === alt.zoneId);
     // im Hintergrund schon erzeugt und die Zone seither unverändert: genau das Gezeigte einsetzen, ohne neue Rechnung
     const zone = this.objects.find((o): o is ZoneObject => o.id === alt.zoneId && o.type === 'zone');
     const ready = this.altResults.get(entry.form);
     const ok = await this.runPick({ zoneId: alt.zoneId, form: entry.form, request: alt.request }, ready && zone && ready.zone === this.zoneKey(zone) ? ready.res : undefined);
     if (ok) {
-      this.genAlternatives = { ...alt, entries: alt.entries.map((e) => ({ ...e, chosen: e.form === entry.form })) };
+      this.genAlternatives = {
+        ...alt,
+        entries: alt.entries.map((e) => ({
+          ...e,
+          ...(e.chosen && was?.areas.grossFloorArea ? { gfa: Math.round(was.areas.grossFloorArea), units: was.quantities.numberOfUnits, exact: true } : {}),
+          chosen: e.form === entry.form
+        }))
+      };
       this.syncChosenFigures(alt.zoneId);
     }
     this.genPeek = null;
