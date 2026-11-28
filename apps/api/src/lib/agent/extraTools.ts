@@ -284,7 +284,7 @@ export const suggestNextStepsTool: ToolSpec<typeof suggestInput> = {
   },
   schema: suggestInput,
   async run(i) {
-    return { ok: true, shown: i.suggestions.length, note: 'Report and buttons are shown. End the answer now without further text.' };
+    return { ok: true, shown: i.suggestions.length, note: 'Report and buttons are shown; the answer ends here.' };
   },
 };
 

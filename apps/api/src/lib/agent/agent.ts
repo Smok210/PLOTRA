@@ -356,6 +356,8 @@ async function loop(i: TurnInput, t: Transcript, parts: Part[]): Promise<Part[]>
     }
     t.messages.push({ role: 'user', content: items.map((x) => x.result!) });
     saveTranscript(i.ctx, pid, i.user.id, t);
+    // Bericht und Knöpfe stehen: Antwort hier beenden (Live-Test 28.11.2026: danach schrieb das Modell den Bericht noch einmal)
+    if (items.some((x) => x.name === 'suggest_next_steps' && !(x.result as { is_error?: boolean }).is_error)) return parts;
   }
   const note = '\n\n(Stopped after several steps – ask me to continue if needed.)';
   i.send({ type: 'delta', text: note });

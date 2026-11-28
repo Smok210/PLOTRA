@@ -466,7 +466,7 @@ return r.id;`;
     const s = scriptedLLM([
       () => tool('tu_s', 'run_script', { title: 'Ein Punkthaus', code }),
       () => tool('tu_n', 'suggest_next_steps', { report: 'Ein Punkthaus mit 4 Geschossen steht, GFZ und Wohnungen siehe Zahlen.', suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
-      () => done('Gebaut.'),
+      // nach Bericht und Knöpfen endet die Antwort ohne weiteren Modellaufruf
       () => done('Verstanden.'),
       () => done('Ok.'),
     ]);
@@ -482,11 +482,11 @@ return r.id;`;
     expect(JSON.stringify(hist)).toContain('Mach das Punkthaus 2 Geschosse höher.');
     await request(app).post(`/api/chat/project/${projectId}/iterations/${it.iterationId}/restore`).set(bearer(token)).send({ which: 'before' }).expect(200);
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Was hat sich geändert?', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    const note = userText(s.requests[3]);
+    const note = userText(s.requests[2]);
     expect(note).toMatch(/Restored by the user since your last reply/);
     expect(note).toMatch(/BEFORE iteration \d+ "Script: Ein Punkthaus" – that change is undone/);
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Danke', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    expect(userText(s.requests[4])).not.toMatch(/Restored by the user/);
+    expect(userText(s.requests[3])).not.toMatch(/Restored by the user/);
     await reset(token, evaluation);
   });
 
@@ -562,11 +562,7 @@ describe('leere Antworten des Modells', () => {
     const { projectId, evaluation } = await scenario(token);
     await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
     const s = scriptedLLM([
-      () => tool('tu_n', 'suggest_next_steps', { report: 'Bericht: alles erledigt, nichts offen.', suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
-      (req) => {
-        expect(String(toolResults(req)[0].content)).toMatch(/If you have not reported the result/);
-        return { content: [], stop_reason: 'end_turn' };
-      },
+      () => ({ content: [], stop_reason: 'end_turn' }),
       (req) => {
         expect(req.messages.every((m) => !(m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0))).toBe(true);
         return done();
@@ -575,7 +571,24 @@ describe('leere Antworten des Modells', () => {
     ctx.llm = s.llm as never;
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
-    expect(s.requests).toHaveLength(3);
+    expect(s.requests).toHaveLength(2);
+  });
+
+  // Live-Test 28.11.2026: nach Bericht und Knöpfen schrieb das Modell den Bericht noch einmal
+  it('nach Bericht und Knöpfen endet die Antwort; die nächste Nachricht geht normal weiter', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => tool('tu_n', 'suggest_next_steps', { report: 'Bericht: alles erledigt, nichts offen.', suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
+      () => done('Weiter geht es.'),
+    ]);
+    ctx.llm = s.llm as never;
+    const ev = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(1);
+    expect(ev.filter((e) => e.type === 'delta').map((e) => String(e.text)).join('')).toContain('Bericht: alles erledigt');
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(2);
   });
 });
 
