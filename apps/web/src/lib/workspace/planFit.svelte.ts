@@ -1,6 +1,6 @@
 // Hochgeladenen Plan am Bestand einpassen: Planbild laden, Geländelinien sammeln (Umrisse der Nachbargebäude, wo es Katasterdaten
 // gibt auch Flurstücksgrenzen, in einem zweiten Lauf), Suche im Worker (planFit.worker.ts), belastbares Ergebnis als ein Bearbeitungsschritt übernehmen.
-import { http } from '../api/http';
+import { http, TIMEOUT } from '../api/http';
 import { t } from '../i18n/index.svelte';
 import { notify } from '../stores/ui';
 import { normalizeContextBuildings } from '../scene/contextData';
@@ -47,7 +47,7 @@ async function groundLines(ws: WorkspaceStore, c: Point2, r: number): Promise<{ 
   try {
     const [w, s] = localToLonLat({ x: c.x - r, y: c.y - r }, ws.referencePoint);
     const [e, n] = localToLonLat({ x: c.x + r, y: c.y + r }, ws.referencePoint);
-    const fc = await http.get<{ features: any[]; provider: string | null }>('/property-search/parcels', { query: { bbox: [w, s, e, n].map((v) => v.toFixed(6)).join(',') } });
+    const fc = await http.get<{ features: any[]; provider: string | null }>('/property-search/parcels', { query: { bbox: [w, s, e, n].map((v) => v.toFixed(6)).join(',') }, timeout: TIMEOUT.long }); // Bavaria: first load of an area is slow
     if (fc.provider)
       for (const p of toLocalParcels(fc.features ?? [], ws.referencePoint))
         for (const poly of p.polygons)
