@@ -52,17 +52,48 @@ const fuellen = (r: P[], b: number): P[] => {
 const FUELL_ZELLEN = GESCHOSS.map((w, i) => ZELLEN[i].map((r) => fuellen(r, w.b)));
 const FUELL_KERNE = KERN_ZELLEN.map((k, b) => fuellen(k, b));
 // Trennlinien nur zwischen zwei verschiedenen Wohnungen bzw. Wohnung und Kern desselben Abschnitts
-const zelleBei = (p: P, b: number): number => {
-  if (!imVieleck(p, BLOCKRAND[b].fp)) return -2;
-  if (imVieleck(p, KERN_ZELLEN[b])) return -1;
-  return GESCHOSS.findIndex((w, i) => w.b === b && ZELLEN[i].some((r) => imVieleck(p, r)));
+/** wie findIndex, aber die zuletzt gezeichnete (oben liegende) Wohnung */
+const zuletzt = (f: (w: (typeof GESCHOSS)[number], j: number) => boolean): number => {
+  for (let j = GESCHOSS.length - 1; j >= 0; j--) if (f(GESCHOSS[j], j)) return j;
+  return -1;
 };
-const TRENNLINIEN: P[][] = GESCHOSS.flatMap((w) => w.k.filter(([a, c]) => {
-  const m: P = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+const zelleBei = (p: P, b: number): number => {
+  // Besitzer eines Punkts: zuerst die echten Rechtecke der Teilung (sie überlappen nicht), dann die bis zur Wand gezogenen Zellen,
+  // zuletzt die Füllschicht, jeweils in Zeichenreihenfolge (Kern über Wohnung, spätere Wohnung über frühere); so trennen Linien
+  // nur zwei sichtbar verschiedene Flächen und nie eine Wohnung von ihrem eigenen Keil
+  if (!imVieleck(p, BLOCKRAND[b].fp)) return -2;
+  if (imVieleck(p, KERNE[b])) return -1;
+  let i = GESCHOSS.findIndex((w) => w.b === b && w.r.some((r) => imVieleck(p, r)));
+  if (i >= 0) return i;
+  if (imVieleck(p, KERN_ZELLEN[b])) return -1;
+  i = zuletzt((w, j) => w.b === b && ZELLEN[j].some((r) => imVieleck(p, r)));
+  if (i >= 0) return i;
+  if (imVieleck(p, FUELL_KERNE[b])) return -1;
+  return zuletzt((w, j) => w.b === b && FUELL_ZELLEN[j].some((r) => imVieleck(p, r)));
+};
+/** Kante a–c stückweise (rund 40 cm) prüfen: gezeichnet wird nur, wo links und rechts verschiedene Besitzer im Bauteil liegen */
+const trennstuecke = (a: P, c: P, b: number): P[][] => {
   const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1;
-  const z1 = zelleBei([m[0] - (dy / l) * 0.4, m[1] + (dx / l) * 0.4], w.b), z2 = zelleBei([m[0] + (dy / l) * 0.4, m[1] - (dx / l) * 0.4], w.b);
-  return z1 !== z2 && z1 !== -2 && z2 !== -2;
-}));
+  const nx = -dy / l, ny = dx / l, n = Math.max(1, Math.ceil(l / 0.4));
+  const teile: P[][] = [];
+  let start = -1;
+  for (let i = 0; i <= n; i++) {
+    let an = false;
+    if (i < n) {
+      const t = (i + 0.5) / n, m: P = [a[0] + dx * t, a[1] + dy * t];
+      const z1 = zelleBei([m[0] + nx * 0.4, m[1] + ny * 0.4], b), z2 = zelleBei([m[0] - nx * 0.4, m[1] - ny * 0.4], b);
+      an = z1 !== z2 && z1 !== -2 && z2 !== -2;
+    }
+    if (an && start < 0) start = i;
+    if (!an && start >= 0) { teile.push([[a[0] + dx * (start / n), a[1] + dy * (start / n)], [a[0] + dx * (i / n), a[1] + dy * (i / n)]]); start = -1; }
+  }
+  return teile;
+};
+// Trennlinien aus den Wohnungskanten und den Kanten der Treppenhäuser (Wohnung–Treppenhaus)
+const TRENNLINIEN: P[][] = [
+  ...GESCHOSS.flatMap((w) => w.k.flatMap(([a, c]) => trennstuecke(a, c, w.b))),
+  ...KERNE.flatMap((k, b) => k.flatMap((a, i) => trennstuecke(a, k[(i + 1) % k.length], b))),
+];
 const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
 const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l));
 const MIX = [1, 2, 3, 4].map((zi) => GESCHOSS.filter((w) => w.zi === zi).length);
