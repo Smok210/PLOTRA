@@ -6,6 +6,8 @@
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
   import AgentPanel from './AgentPanel.svelte';
+  import { intakeFiles, readPlansFor } from '../lib/workspace/intake';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import Viewport from './Viewport.svelte';
   import BottomToolbar from './BottomToolbar.svelte';
   import ToolPrompt from './ToolPrompt.svelte';
@@ -427,6 +429,20 @@
     if (!intakePrompt) return;
     if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;
     else chatLayout.update((c) => (c.open && !c.floating ? c : { ...c, open: true, floating: false, width: Math.max(c.width, 360) }));
+  });
+  // nur Planunterlagen ohne Beschreibung (Dok. 88 §14): nach dem Laden den Steckbrief öffnen und lesen lassen – ohne Chat
+  let intakePlans: File[] = intakePrompt ? [] : intakeFiles.take(params.projectId);
+  $effect(() => {
+    if (!intakePlans.length || ws.loading || ws.loadError) return;
+    const files = intakePlans;
+    intakePlans = [];
+    void readPlansFor(params.projectId, files);
+  });
+  // „Assistent fragen“ / „Beheben lassen“ (Dok. 88 §14): Chatfenster öffnen; die Anfrage übernimmt der Chat selbst
+  $effect(() => {
+    if (!agentAsk.request || ws.readOnly) return;
+    if (phone) phoneAgent = true;
+    else chatLayout.update((c) => (c.open ? c : { ...c, open: true }));
   });
   function consumeIntake() {
     intakePrompt = null;

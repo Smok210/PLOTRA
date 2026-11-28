@@ -4,7 +4,7 @@
 // outline (lon/lat) is handed to the workspace, which turns it into a "Site boundary" zone.
 import type mapboxgl from 'mapbox-gl';
 import { http } from '../api/http';
-import { localToLonLat, lonLatToLocal, polygonArea } from '../util/geo';
+import { localToLonLat, lonLatToLocal, pointInPolygon, polygonArea } from '../util/geo';
 import { adjoining, toLocalParcels, unionOutline, type LocalParcel } from './parcels.svelte';
 
 import { PAL } from '../palette.gen';
@@ -178,6 +178,42 @@ export class ParcelMapLayer {
     this.selectedIds = ids;
     this.site = this.computeSite();
     this.onSelection();
+  }
+
+  /** geladene Flurstücke sind da (für den Vorschlag aus der Projektbeschreibung, Dok. 88 §14) */
+  whenReady(timeoutMs = 8000): Promise<boolean> {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const tick = () => {
+        if (this.status === 'ready' && this.features.size) return resolve(true);
+        if (this.status === 'unsupported' || this.status === 'error' || Date.now() - start > timeoutMs) return resolve(false);
+        setTimeout(tick, 150);
+      };
+      tick();
+    });
+  }
+
+  /** Flurstück an einem Punkt (lon/lat) bzw. mit dieser Nummer im Namen („Flurstück 2523/19“); null, wenn keines oder mehrere */
+  findParcel(at: [number, number] | null, number?: string | null): string | null {
+    if (number) {
+      const re = new RegExp(`Flurstück ${number.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\d/])`);
+      const hits = [...this.features.values()].filter((f) => re.test(f.properties.label ?? ''));
+      if (hits.length === 1) return String(hits[0].id);
+      if (hits.length > 1 && at) {
+        const near = hits.find((f) => this.contains(f, at));
+        if (near) return String(near.id);
+      }
+    }
+    if (!at) return null;
+    const f = [...this.features.values()].find((f) => this.contains(f, at));
+    return f ? String(f.id) : null;
+  }
+
+  private contains(f: ParcelFeature, at: [number, number]): boolean {
+    return f.geometry.coordinates.some((poly) => {
+      const outer = poly[0];
+      return !!outer && pointInPolygon({ x: at[0], y: at[1] }, outer.map((c) => ({ x: c[0], y: c[1] })));
+    });
   }
 
   clear() {

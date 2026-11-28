@@ -34,6 +34,8 @@ export interface AppConfig {
   agentModel: string;
   /** Modell für das Lesen von Bebauungsplänen (Dok. 75 Stufe 2) */
   bplanModel: string;
+  /** kleines Modell: Ort aus der Projektbeschreibung lesen (Dok. 88 §14) */
+  locateModel: string;
   /** Modell für „Stil aus Referenzfoto“ (Dok. 76 §16) */
   facadeModel: string;
   renderLimitPerHour: number;
@@ -194,6 +196,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
     bplanModel: env.BPLAN_MODEL ?? readEnvLocal('BPLAN_MODEL') ?? 'claude-opus-5-5',
+    locateModel: env.LOCATE_MODEL ?? readEnvLocal('LOCATE_MODEL') ?? 'claude-haiku-5-5',
     facadeModel: env.FACADE_MODEL ?? readEnvLocal('FACADE_MODEL') ?? 'claude-opus-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
     freeMonthlyRenders: Number(env.FREE_MONTHLY_RENDERS ?? readEnvLocal('FREE_MONTHLY_RENDERS') ?? 3),

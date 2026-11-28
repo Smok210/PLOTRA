@@ -13,6 +13,7 @@ import { runInSandbox } from '../src/lib/agent/script/sandbox.js';
 import { schemaToTs } from '../src/lib/agent/script/apiTypes.js';
 import { normalizeScriptError } from '../src/lib/agent/script/scriptLog.js';
 import { DEMO_EMAIL } from '../src/seed.js';
+import { locateByPattern } from '../src/lib/agent/locate.js';
 
 const PASSWORD = 'demo-password-123';
 let ctx: Ctx;
@@ -573,5 +574,52 @@ describe('leere Antworten des Modells', () => {
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'y', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     expect(s.requests).toHaveLength(3);
+  });
+});
+
+describe('Einstieg per Chat und Hilfe in der App (Dok. 88 §14)', () => {
+  const userText = (req: Recorded) => (req.messages.at(-1)!.content as Block[]).filter((b) => b.type === 'text').map((b) => String(b.text)).join('\n');
+
+  it('Ort aus der Beschreibung über Muster: Adresse mit PLZ, Ort, Flurstück und Gemarkung', () => {
+    expect(locateByPattern('Wohnhof mit 60 WE, 5 Geschosse, Wilsdruffer Straße 10, 01067 Dresden').query).toBe('Wilsdruffer Straße 10, 01067 Dresden');
+    expect(locateByPattern('Punkthäuser an der Hauptstr. 12a in Leipzig').query).toBe('Hauptstr. 12a, Leipzig');
+    const p = locateByPattern('Mehrfamilienhaus auf Flurstück 2523/19, Gemarkung Altstadt I');
+    expect(p.parcel).toBe('2523/19');
+    expect(p.district).toBe('Altstadt I');
+    expect(p.query).toBe('Altstadt I');
+    expect(locateByPattern('Reihenhäuser mit Gärten, 2 Geschosse').source).toBe('none');
+    expect(locateByPattern('Blockrand mit Innenhof 5 Geschosse').source).toBe('none');
+  });
+
+  it('POST /chat/locate antwortet ohne Projekt und ohne Modell (Muster)', async () => {
+    const token = await login();
+    ctx.llm = scriptedLLM([]).llm as never;
+    const r = await request(app).post('/api/chat/locate').set(bearer(token)).send({ text: 'Ein Wohnhaus in der Bautzner Straße 5, 01099 Dresden' }).expect(200);
+    expect(r.body).toMatchObject({ query: 'Bautzner Straße 5, 01099 Dresden', source: 'pattern' });
+    await request(app).post('/api/chat/locate').set(bearer(token)).send({ text: '' }).expect(400);
+    await request(app).post('/api/chat/locate').send({ text: 'x' }).expect(401);
+  });
+
+  it('B-Plan-Steckbrief steht im Kontext und in get_zoning_plan; die Auswahl kommt mit Namen', async () => {
+    const token = await login();
+    const { projectId, evaluation } = await scenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    await request(app)
+      .put(`/api/bplan/${projectId}`)
+      .set(bearer(token))
+      .send({ planName: 'B-Plan 357', zones: [{ id: 'z1', name: 'WA 1', origin: 'read', confirmed: false, landUse: 'WA', grz: 0.4, gfz: 1.2, storeys: 4, storeysKind: 'max' }], activeZoneId: 'z1', files: [] })
+      .expect(200);
+    const s = scriptedLLM([() => tool('tu_z', 'get_zoning_plan', {}), () => done('Gelesen.')]);
+    ctx.llm = s.llm as never;
+    const sel = evaluation.plotraObjects[0];
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Zu „Haus 1“: wie hoch ist es?', context: { evaluationId: evaluation._id, selection: [{ id: sel.id, type: sel.type, name: 'Haus "1"' }] }, mode: 'read-only' });
+    const first = userText(s.requests[0]);
+    expect(first).toMatch(/Zoning plan record "B-Plan 357": 1 zone\(s\); applicable to the site: "WA 1" \(NOT yet confirmed/);
+    expect(first).toMatch(/GRZ 0\.4, GFZ 1\.2, max\. 4 full storeys/);
+    expect(first).toContain(`${sel.type} ${sel.id} "Haus  1"`);
+    const res = JSON.parse(String(toolResults(s.requests[1])[0].content));
+    expect(res.record.zones[0]).toMatchObject({ name: 'WA 1', gfz: 1.2, confirmed: false });
+    expect(res.record.applicableZoneId).toBe('z1');
+    await request(app).put(`/api/bplan/${projectId}`).set(bearer(token)).send({ zones: [], files: [] }).expect(200);
   });
 });

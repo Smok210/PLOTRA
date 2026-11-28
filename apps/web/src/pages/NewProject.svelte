@@ -10,10 +10,12 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import SearchInput from '../components/ui/SearchInput.svelte';
   import Icon from '../components/ui/Icon.svelte';
+  import Spinner from '../components/ui/Spinner.svelte';
   import { MAPBOX_TOKEN, MAPBOX_STYLE_LIGHT, MAPBOX_STYLE_SATELLITE, DEFAULT_MAP_CENTER } from '../lib/config';
   import { geocode, type GeocodeResult } from '../lib/util/mapbox';
   import { metersPerPixel, parseCoordinates, squareBounds } from '../lib/util/geo';
-  import { projectApi, miscApi } from '../lib/api/endpoints';
+  import { projectApi, miscApi, chatApi } from '../lib/api/endpoints';
+  import { intakeFiles, isPlanFile, PLAN_ACCEPT } from '../lib/workspace/intake';
   import { ApiError, Status } from '../lib/api/http';
   import { navigate } from '../lib/router';
   import { notify, openUpgrade } from '../lib/stores/ui';
@@ -76,6 +78,84 @@
       autosize();
       briefEl?.focus();
     });
+  }
+
+  // Einstieg (Dok. 88 §14): erst das Vorhaben beschreiben (mittig, wie ein Chat), dann die Karte; „Auf der Karte wählen“ überspringt
+  let phase = $state<'describe' | 'map'>('describe');
+  let locating = $state(false);
+  /** Ort aus der Beschreibung: gefundener Ort und ob ein Flurstück vorgeschlagen ist */
+  let located = $state<{ place: string; parcel: boolean; asked: string | null } | null>(null);
+  let locateNote = $state<string | null>(null);
+  /** angehängte Planunterlagen (B-Plan): werden im Projekt hochgeladen und gelesen */
+  let attached = $state<File[]>([]);
+  let attachInput: HTMLInputElement | undefined = $state();
+  const MAX_ATTACH = 4;
+
+  function pickPlans(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const list = [...(input.files ?? [])];
+    input.value = '';
+    const ok = list.filter(isPlanFile);
+    if (ok.length < list.length) notify.warning(t('Only PDF, PNG or JPEG files can be read.'));
+    attached = [...attached, ...ok].slice(0, MAX_ATTACH);
+  }
+
+  function toMap() {
+    phase = 'map';
+    locateNote = null;
+  }
+
+  const flyAndWait = (center: [number, number], z: number) =>
+    new Promise<void>((resolve) => {
+      if (!map) return resolve();
+      const done = setTimeout(resolve, 4000);
+      map.once('moveend', () => {
+        clearTimeout(done);
+        resolve();
+      });
+      map.flyTo({ center, zoom: z, speed: 1.8 });
+    });
+
+  /** Ort aus der Beschreibung lesen (Server), suchen, hinfahren und das Flurstück vorschlagen – der Nutzer bestätigt auf der Karte */
+  async function startFromDescription() {
+    const text = brief.trim();
+    if (!text) return toMap();
+    if (locating) return;
+    locating = true;
+    locateNote = null;
+    located = null;
+    try {
+      for (let i = 0; i < 100 && mapLoading; i++) await new Promise((r) => setTimeout(r, 100));
+      const loc = await chatApi.locate(text).catch(() => null);
+      const query = loc?.query ?? loc?.district ?? null;
+      if (!query) {
+        locateNote = t('Your description names no place. Search the address above or click your parcel on the map.');
+        return;
+      }
+      const c = map?.getCenter();
+      const hit = (await geocode(query, c ? [c.lng, c.lat] : undefined).catch(() => []))[0];
+      if (!hit) {
+        q = query;
+        locateNote = t('“{place}” was not found. Search the address above or move the map.', { place: query });
+        return;
+      }
+      q = hit.title;
+      // Adresse oder Ort mit Punkt: nah heran, das Flurstück am Punkt vorschlagen; Stadt oder Viertel: nur hinfahren
+      const precise = /^(address|poi)\./.test(String(hit.id));
+      await flyAndWait(hit.center, precise ? 17.3 : 15.6);
+      const ready = parcels ? await parcels.whenReady() : false;
+      const id = ready && parcels ? parcels.findParcel(precise ? hit.center : null, loc?.parcel) : null;
+      if (id) parcels!.setSelection([id]);
+      located = { place: [hit.title, hit.subtitle].filter(Boolean).join(', '), parcel: !!id, asked: loc?.parcel ?? null };
+    } finally {
+      locating = false;
+      phase = 'map';
+    }
+  }
+
+  function submitIntake(big: boolean) {
+    if (big) void startFromDescription();
+    else if (!(tooFar || mapLoading || !MAPBOX_TOKEN || creating)) void create();
   }
 
   // Erstellung
@@ -245,6 +325,7 @@
       const pid = project?._id ?? res?.projectId;
       const evalId = res?.evaluationId ?? res?.evaluation?._id ?? project?.evaluations?.[0]?._id;
       const prompt = brief.trim();
+      if (pid) intakeFiles.set(pid, attached);
       if (pid && prompt) {
         try {
           sessionStorage.setItem(`plotra.intake.${pid}`, JSON.stringify({ prompt, at: Date.now() }));
@@ -267,6 +348,74 @@
     }
   }
 </script>
+
+{#snippet intakeForm(big: boolean)}
+  <!-- Projektbeschreibung wie ein Chat-Eingabefeld (Dok. 88): groß im Einstieg, unten auf der Karte; mit Text plant der Assistent -->
+  <form
+    class="intake"
+    class:big
+    aria-label={t('Describe your project')}
+    onsubmit={(e) => {
+      e.preventDefault();
+      submitIntake(big);
+    }}
+  >
+    {#if attached.length}
+      <ul class="attached" aria-label={t('Attached plans')}>
+        {#each attached as f, i (`${f.name}-${i}`)}
+          <li class="file-chip">
+            <Icon name="file" size={13} /><span class="fname">{f.name}</span>
+            <button type="button" aria-label={t('Remove {name}', { name: f.name })} onclick={() => (attached = attached.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <textarea
+      bind:this={briefEl}
+      bind:value={brief}
+      rows={big ? 3 : 1}
+      maxlength="2000"
+      aria-label={big ? t('Describe your project and its location') : t('Describe what you plan on this site (optional)')}
+      placeholder={big ? t('e.g. Residential courtyard with about 60 flats, 5 storeys, Wilsdruffer Straße 10, Dresden') : t('Describe what you plan on this site (optional)')}
+      oninput={autosize}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          submitIntake(big);
+        }
+      }}
+    ></textarea>
+    <div class="intake-bar">
+      <IconButton
+        type="button"
+        icon="paperclip"
+        size="small"
+        label={t('Attach zoning plan')}
+        description={t('PDF, PNG or JPEG – the assistant reads the provisions, you confirm them')}
+        disabled={attached.length >= MAX_ATTACH}
+        onclick={() => attachInput?.click()}
+      />
+      {#if !brief.trim()}
+        <div class="examples" aria-label={t('Examples')}>
+          {#each EXAMPLES as ex (ex)}
+            <button type="button" class="ex" onclick={() => useExample(ex)}>{t(ex)}</button>
+          {/each}
+        </div>
+      {:else}
+        <span class="intake-hint">{big ? t('Name the address or the parcel – the map then shows the site for you to confirm.') : t('The assistant asks what is still open, then designs variants – the manual generator stays available.')}</span>
+      {/if}
+      {#if big}
+        <Button type="submit" variant="primary" icon={brief.trim() ? 'search' : 'arrow-right'} loading={locating}>
+          {brief.trim() ? t('Find site') : t('Choose on map')}
+        </Button>
+      {:else}
+        <Button type="submit" variant="primary" icon={brief.trim() ? 'send' : 'arrow-right'} disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating}>
+          {brief.trim() ? t('Create and plan') : t('Create project')}
+        </Button>
+      {/if}
+    </div>
+  </form>
+{/snippet}
 
 <div class="page">
   <AppTopbar title={t('Create new project')} />
@@ -363,46 +512,40 @@
       </div>
     {/if}
 
-    <!-- Projektbeschreibung wie ein Chat-Eingabefeld (Dok. 88): optional; mit Text plant der Assistent im Projekt weiter -->
-    <form
-      class="intake"
-      aria-label={t('Describe your project')}
-      onsubmit={(e) => {
-        e.preventDefault();
-        if (!(tooFar || mapLoading || !MAPBOX_TOKEN || creating)) void create();
-      }}
-    >
-      <textarea
-        bind:this={briefEl}
-        bind:value={brief}
-        rows="1"
-        maxlength="2000"
-        aria-label={t('Describe what you plan on this site (optional)')}
-        placeholder={t('Describe what you plan on this site (optional)')}
-        oninput={autosize}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            if (!(tooFar || mapLoading || !MAPBOX_TOKEN || creating)) void create();
-          }
-        }}
-      ></textarea>
-      <div class="intake-bar">
-        {#if !brief.trim()}
-          <div class="examples" aria-label={t('Examples')}>
-            {#each EXAMPLES as ex (ex)}
-              <button type="button" class="ex" onclick={() => useExample(ex)}>{t(ex)}</button>
-            {/each}
-          </div>
-        {:else}
-          <span class="intake-hint">{t('The assistant asks what is still open, then designs variants – the manual generator stays available.')}</span>
-        {/if}
-        <Button type="submit" variant="primary" icon={brief.trim() ? 'send' : 'arrow-right'} disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating}>
-          {brief.trim() ? t('Create and plan') : t('Create project')}
-        </Button>
+    {#if located || locateNote}
+      <div class="found" role="status">
+        <Icon name={located ? 'flag' : 'info'} size={14} />
+        <span>
+          {#if located}
+            {located.parcel
+              ? t('Found from your description: {place}. The marked parcel is a suggestion – click other parcels to change it.', { place: located.place })
+              : located.asked
+                ? t('Found {place}, but not parcel {parcel}. Click your parcel on the map.', { place: located.place, parcel: located.asked })
+                : t('Found from your description: {place}. Click your parcel on the map.', { place: located.place })}
+          {:else}{locateNote}{/if}
+        </span>
+        <button class="icon" aria-label={t('Close')} onclick={() => ((located = null), (locateNote = null))}><Icon name="x" size={13} /></button>
       </div>
-    </form>
+    {/if}
+    {#if phase === 'map'}{@render intakeForm(false)}{/if}
     </div>
+
+    <input class="file-input" type="file" accept={PLAN_ACCEPT} multiple bind:this={attachInput} onchange={pickPlans} tabindex="-1" aria-hidden="true" />
+
+    {#if phase === 'describe'}
+      <!-- Einstieg wie ein Chat (Dok. 88 §14): Vorhaben mit Ort beschreiben; die Karte bleibt sichtbar und einen Klick entfernt -->
+      <section class="describe" aria-labelledby="describe-title">
+        <div class="describe-inner">
+          <h1 id="describe-title">{t('What do you want to build?')}</h1>
+          <p class="lead">{t('Describe the project and where it should be. The assistant finds the site, asks what is still open and designs variants – the manual tools stay available.')}</p>
+          {@render intakeForm(true)}
+          {#if locating}
+            <p class="locating" role="status"><Spinner size={16} label={t('Looking for the site…')} /> {t('Looking for the site…')}</p>
+          {/if}
+          <button type="button" class="skip" onclick={toMap} disabled={locating}><Icon name="parcel" size={15} />{t('Or pick the site directly on the map')}</button>
+        </div>
+      </section>
+    {/if}
 
     {#if mapLoading && MAPBOX_TOKEN}
       <div class="map-loading-overlay">{t('Preparing map...')}</div>
@@ -787,6 +930,141 @@
     to {
       transform: translateX(250%);
     }
+  }
+  /* Einstieg (Dok. 88 §14): Beschreibung mittig über der abgedunkelten Karte */
+  .describe {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: color-mix(in srgb, var(--white) 72%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: overlay-in 180ms ease;
+  }
+  .describe-inner {
+    width: min(44rem, 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-top: -6vh;
+  }
+  .describe h1 {
+    font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--tinte, var(--grey-700));
+    text-align: center;
+    text-wrap: balance;
+  }
+  .describe .lead {
+    max-width: 36rem;
+    text-align: center;
+    color: var(--grey-600);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .intake.big {
+    padding: 14px 12px 12px 16px;
+    margin-top: 6px;
+  }
+  .intake.big textarea {
+    min-height: 4.4em;
+    font-size: var(--fs-md, 15px);
+  }
+  .locating {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-sm);
+    color: var(--grey-600);
+  }
+  .skip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+    color: var(--grey-600);
+    padding: 6px 10px;
+    border-radius: 999px;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .skip:hover:not(:disabled),
+  .skip:focus-visible {
+    background: var(--grey-100);
+    color: var(--grey-700);
+  }
+  .skip:disabled {
+    opacity: 0.5;
+  }
+  .file-input {
+    display: none;
+  }
+  .attached {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 16rem;
+    font-size: var(--fs-xs);
+    color: var(--grey-700);
+    background: var(--grey-100);
+    border-radius: 8px;
+    padding: 4px 4px 4px 8px;
+  }
+  .file-chip .fname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .file-chip button {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 6px;
+    color: var(--grey-500);
+  }
+  .file-chip button:hover {
+    background: var(--white);
+    color: var(--grey-700);
+  }
+  .found {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: min(36rem, 100%);
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-md);
+    padding: 0.55rem 0.6rem 0.55rem 0.8rem;
+    font-size: var(--fs-sm);
+    color: var(--grey-700);
+    line-height: 1.4;
+  }
+  .found > :global(svg) {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--grey-500);
+  }
+  .found .icon {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 6px;
+    color: var(--grey-500);
+    margin-left: auto;
+  }
+  .found .icon:hover {
+    background: var(--grey-100);
   }
   @keyframes overlay-in {
     from {

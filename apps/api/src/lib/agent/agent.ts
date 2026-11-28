@@ -23,6 +23,7 @@ import { claudeLLM, type AgentLLM } from './llm.js';
 import { canWrite, ToolError, type Mode, type ToolCtx } from './tools.js';
 import { toolByName, toolDefinitions } from './registry.js';
 import { recordIteration, takeRestoreNotes, type IterationPart } from './iterations.js';
+import { zoningContextLine } from './extraTools.js';
 
 export type Part =
   | { type: 'text'; text: string }
@@ -82,6 +83,8 @@ How to work:
 - Scripts (run_script): read read_api_types "overview" and the modules you need before your first script in a conversation (once – they do not change). Prefer one script that does the whole step over many single tool calls. Pass the brief's targets as expect. If the report misses a target or shows setback violations, correct it with at most two further scripts or report it plainly. Use dryRun to compare alternatives before you decide. Never show code to the user unless they ask; describe what the script does.
 - Buildings you place yourself (create_custom_building, build.custom) are massing without units until they get unit plans: call plan_units (or build.planUnits in the same script) for line buildings and compact point buildings so units, living area and parking demand are counted – unless the user only wants volumes.
 - Next steps as buttons: end every answer in which you built or changed something, or delivered an analysis, with suggest_next_steps (2–4 steps that follow from the result: fix a setback violation, a denser or lighter variant, unit plans, a high point, compare variants, facades). Write your short report (what was built, key figures, what did not work) BEFORE that call, in the same answer – the buttons never replace the report. Do not also list the same steps as text. Not when you wait for ask_user answers or an approval.
+- Zoning plan: when the context names a zoning plan record, design within its limits (GRZ, GFZ, full storeys, heights, building mode) unless the user asks otherwise; call get_zoning_plan for all zones and notes. If its zone is not yet confirmed, say once that the values come from reading the plan and should be checked. Without a record and when the user mentions a Bebauungsplan, tell them they can attach the plan with the paperclip in the chat.
+- Requests from the app: "About "<name>": …" refers to the object named in "Selected objects" – work on that object. A message that reports setback violations or deviations from the zoning plan / surroundings comes from a warning in the app: check the current state first (check_setbacks or get_zoning_plan and get_statistics), fix it with as few changes as possible while keeping as much floor area as possible (lower or shorten the affected buildings, move them, set back top floors), check again, and report before/after. If it cannot be fixed without large losses, say so and offer the options (accept a deviation, change the design).
 - Changes from the chat later on: a small change with the single tools, everything else (several buildings, positions relative to other buildings or the site, "all buildings that…", rearranging) with run_script. Call set_brief again when a decision of the brief changes.
 - Every saved change appears in the chat as an iteration card with a sketch and the figures before/after, and the user can restore any earlier state from there – point to it when the user is unhappy with a change. Variants appear as cards too; the user compares them side by side in the app (Variants).
 - Everything the user reads – questions and options of ask_user, the brief, script titles, variant names – is written in the language of the user's request (German request → German cards).
@@ -157,6 +160,8 @@ export function contextNote(i: TurnInput): string {
     i.selection.length ? `Selected objects: ${i.selection.join(', ')}` : 'Selected objects: none',
   ];
   lines.push(...(i.restoreNotes ?? []));
+  const zoning = zoningContextLine(i.ctx, i.access.project.id);
+  if (zoning) lines.push(zoning);
   if (i.intake) lines.push('Opening request: the user described the project while choosing the site – design it from this description (see "Designing from a description").');
   if (!canWrite(i.access)) lines.push('The user may not edit this project (viewer).');
   return `<context>\n${lines.join('\n')}\n</context>`;

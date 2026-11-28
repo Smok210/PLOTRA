@@ -14,6 +14,8 @@ import { agentLLM, claudeApprove, claudeDeny, claudeMessage, clearTranscript, ha
 import { listIterations, restoreIteration } from '../lib/agent/iterations.js';
 import { canWrite } from '../lib/agent/tools.js';
 import { llmErrorMessage } from '../lib/agent/llm.js';
+import { locate } from '../lib/agent/locate.js';
+import { createLimiter } from '../lib/rateLimit.js';
 
 type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
 type Part =
@@ -53,7 +55,11 @@ interface Statistic {
 const selectionItem = z.union([z.string().max(100), z.object({ id: z.string().max(100), type: z.string().max(40).optional() }).passthrough()]);
 const contextSchema = z.object({ evaluationId: objectIdSchema.optional(), selection: z.array(selectionItem).max(200).optional() }).optional();
 const selectionIds = (sel: z.infer<typeof selectionItem>[] | undefined): string[] =>
-  (sel ?? []).map((x) => (typeof x === 'string' ? x : x.type ? `${x.type} ${x.id}` : x.id));
+  (sel ?? []).map((x) => {
+    if (typeof x === 'string') return x;
+    const name = typeof x.name === 'string' ? x.name.replace(/["\n]/g, ' ').trim().slice(0, 80) : '';
+    return `${x.type ? `${x.type} ` : ''}${x.id}${name ? ` "${name}"` : ''}`;
+  });
 const modeSchema = z.enum(['read-only', 'ask-for-approval', 'accept-edits']);
 
 /* ---------------- SSE helpers ---------------- */
@@ -263,6 +269,23 @@ async function runAssistant(i: RunInput): Promise<Part[]> {
 export function chatRouter(ctx: Ctx): Router {
   const r = Router();
   r.use('/chat', requireAuth(ctx));
+
+  /**
+   * Ort aus der Projektbeschreibung (Dok. 88 §14): Einstieg per Chat vor der Grundstückswahl. Kein Projekt nötig, keine Credits;
+   * je Nutzer höchstens 40 Anfragen pro Stunde.
+   */
+  const locatePerHour = createLimiter(40, 60 * 60 * 1000);
+  r.post('/chat/locate', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ text: z.string().trim().min(1).max(2000) }), req.body);
+    const limit = locatePerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Too many requests. Please try again later.', { retryAfter: limit.retryAfterSec });
+    }
+    // Testumgebung (ctx.llm gesetzt): nur Muster, nie die echte API
+    res.json(await locate(body.text, { apiKey: ctx.llm ? null : ctx.cfg.anthropicApiKey, model: ctx.cfg.locateModel }));
+  });
 
   const messageJson = (m: MessageRow) => ({
     _id: m.id,

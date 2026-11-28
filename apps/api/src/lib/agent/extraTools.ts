@@ -6,7 +6,10 @@
  * - set_brief: Projektbrief mit Entscheidungen und Herkunft (Nutzer / Grundstück / Vorschlag / Annahme)
  * - suggest_next_steps: nächste Schritte als Knöpfe unter der Antwort
  * - create_variant: neue Variante (Szenario) anlegen und für den Rest der Antwort öffnen
+ * - get_zoning_plan: Bebauungsplan-Steckbrief des Projekts (Dok. 75), z. B. aus dem Chat hochgeladen und bestätigt (Dok. 88 §14)
  */
+import type { Ctx } from '../../context.js';
+import type { BplanRecord, BplanZone } from '../site/bplanTypes.js';
 import { recordScriptError } from './script/scriptLog.js';
 import { z } from 'zod';
 import { fromJson } from '../../db.js';
@@ -430,5 +433,57 @@ export const planUnitsTool: ToolSpec<typeof planInput> = {
   },
 };
 
-export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, suggestNextStepsTool, createVariantTool, planUnitsTool] as unknown as ToolSpec[];
+/* ---------------- get_zoning_plan ---------------- */
+
+const zoningRecord = (ctx: Ctx, projectId: string): BplanRecord | null => {
+  const row = ctx.db.prepare('SELECT data FROM site_bplan WHERE project_id = ?').get(projectId) as { data: string } | undefined;
+  return row ? fromJson<BplanRecord | null>(row.data, null) : null;
+};
+const zoneFigures = (z: BplanZone): string =>
+  [
+    z.landUse,
+    z.grz !== undefined ? `GRZ ${z.grz}` : z.gr !== undefined ? `GR ${z.gr} m²` : '',
+    z.gfz !== undefined ? `GFZ ${z.gfz}` : z.gf !== undefined ? `GF ${z.gf} m²` : '',
+    z.storeys !== undefined ? `${z.storeysKind === 'mandatory' ? 'exactly' : z.storeysKind === 'range' ? `${z.storeysMin ?? '?'}–` : 'max. '}${z.storeys} full storeys` : '',
+    z.heightM !== undefined ? `height max. ${z.heightM} m` : '',
+    z.eavesM !== undefined ? `eaves max. ${z.eavesM} m` : '',
+    z.roof ? `roof ${z.roof}${z.roofPitch ? ` ${z.roofPitch}°` : ''}` : '',
+    z.buildingMode ? `${z.buildingMode} building mode` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+/** eine Kontextzeile zum Steckbrief (maßgebliches Baugebiet), null ohne Baugebiete */
+export function zoningContextLine(ctx: Ctx, projectId: string): string | null {
+  const r = zoningRecord(ctx, projectId);
+  if (!r?.zones?.length) return null;
+  const z = r.zones.find((x) => x.id === r.activeZoneId) ?? r.zones[0];
+  return `Zoning plan record${r.planName ? ` "${r.planName}"` : ''}: ${r.zones.length} zone(s); applicable to the site: "${z.name}" (${z.confirmed ? 'confirmed by the user' : 'NOT yet confirmed – values may be wrong'}): ${zoneFigures(z) || 'no figures'}. Design within these limits unless the user asks otherwise; call get_zoning_plan for all zones and notes.`;
+}
+
+export const getZoningPlanTool: ToolSpec<z.ZodObject<{}>> = {
+  name: 'get_zoning_plan',
+  kind: 'read',
+  description:
+    'The zoning plan record (Bebauungsplan-Steckbrief) of the project as the user entered, read from an uploaded plan or confirmed: plan name, stage, and per zone the land use (BauNVO), GRZ/GR, GFZ/GF, BMZ, full storeys (max / mandatory / range), eaves/ridge/building height (m, reference), building mode, house types, roof and pitch, building lines, notes from the text part, whether the user confirmed the zone, and which zone applies to the site. Returns {record: null} when there is none – the user can upload the plan with the paperclip in the chat or in the Site step.',
+  input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  schema: z.object({}).strict(),
+  async run(_i, t) {
+    const r = zoningRecord(t.ctx, t.access.project.id);
+    if (!r) return { record: null };
+    return {
+      record: {
+        planName: r.planName ?? null,
+        stage: r.stage ?? null,
+        date: r.date ?? null,
+        baunvo: r.baunvo ?? null,
+        applicableZoneId: r.activeZoneId ?? r.zones[0]?.id ?? null,
+        zones: r.zones.map((z) => ({ ...z, summary: zoneFigures(z) })),
+        hasBuildingWindows: !!r.windows?.length,
+      },
+    };
+  },
+};
+
+export const EXTRA_TOOLS: ToolSpec[] = [runScriptTool, readApiTypesTool, askUserTool, setBriefTool, suggestNextStepsTool, createVariantTool, planUnitsTool, getZoningPlanTool] as unknown as ToolSpec[];
 export type { Obj };

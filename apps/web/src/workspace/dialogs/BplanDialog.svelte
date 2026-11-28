@@ -1,6 +1,7 @@
 <script lang="ts">
   // Bebauungsplan-Steckbrief (Dok. 75 §3, Stufe 1): Festsetzungen je Baugebiet von Hand erfassen und bestätigen, Planunterlagen
   // ablegen. Der Dialog arbeitet auf einem Entwurf; erst „Speichern“ schreibt (ein Datensatz je Projekt).
+  import { untrack } from 'svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
@@ -95,6 +96,13 @@
       found = null;
       documents = [];
       documentsChecked = false;
+      // Unterlagen aus dem Chat (Dok. 88 §14): übernehmen und gleich lesen lassen
+      const queued = untrack(() => bplan.pendingRead);
+      if (queued?.length) {
+        bplan.pendingRead = null;
+        for (const f of queued) if (files.length < BPLAN_LIMITS.files && !files.some((x) => x.fileId === f.fileId)) files.push(f);
+        if (!ro) queueMicrotask(() => void readPlan());
+      }
       // Pläne, die das Amt als PDF führt (zurzeit Hamburg)
       if (!ro) void bplan.planDocuments(ws.evaluationId || null).then((d) => {
           if (!bplan.dialogOpen) return;

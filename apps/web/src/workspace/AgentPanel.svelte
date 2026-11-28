@@ -1,7 +1,7 @@
 <script lang="ts">
   // PLOTRA Agent (Beta): Chat mit SSE-Streaming, Modi Read-only / Ask for approval / Accept edits, Freigaben.
   // SSE-Fehler werden sichtbar angezeigt.
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { marked } from 'marked';
   import IconButton from '../components/ui/IconButton.svelte';
   import Icon from '../components/ui/Icon.svelte';
@@ -18,6 +18,9 @@
   import { modePreset } from '../lib/modes/presets';
   import { navigate } from '../lib/router';
   import { variantName } from '../lib/workspace/variants';
+  import { objectLabel } from '../lib/workspace/factory';
+  import { agentAsk, type AgentAskRequest } from '../lib/workspace/agentAsk.svelte';
+  import { intakeFiles, isPlanFile, PLAN_ACCEPT, readPlansFor } from '../lib/workspace/intake';
   import QuestionCard from './agent/QuestionCard.svelte';
   import BriefCard from './agent/BriefCard.svelte';
   import IterationCard from './agent/IterationCard.svelte';
@@ -98,6 +101,7 @@
     plan_units: 'Generate unit plans',
     get_site_analysis: 'Read the location analysis',
     get_site_map: 'Read the site map',
+    get_zoning_plan: 'Read the zoning plan',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [
@@ -133,14 +137,81 @@
     } catch {
       /* kein Verlauf */
     }
-    // Projektbeschreibung aus der Grundstücksauswahl: als erste Nachricht senden (Dok. 88)
+    // Projektbeschreibung aus der Grundstücksauswahl: als erste Nachricht senden (Dok. 88); angehängte Pläne vorher lesen lassen
+    // und im Steckbrief bestätigen – so plant der Assistent gleich mit den Festsetzungen (Dok. 88 §14)
     if (initialPrompt && !ws.readOnly) {
       const p = initialPrompt;
       onInitialConsumed?.();
+      const files = intakeFiles.take(ws.projectId);
+      if (files.length) {
+        reading = true;
+        try {
+          await readPlansFor(ws.projectId, files);
+        } finally {
+          reading = false;
+        }
+      }
       input = p;
       await send({ intake: true });
     }
+    ready = true;
   });
+
+  // Anfragen aus der App (Auswahl „Assistent fragen“, Warnung „Beheben lassen“): übernehmen, sobald der Chat bereit ist
+  let ready = $state(false);
+  let composerEl: HTMLTextAreaElement | undefined = $state();
+  /** Objekt, auf das sich die nächste Nachricht bezieht (aus „Assistent fragen“) */
+  let focus = $state<AgentAskRequest['focus'] | null>(null);
+  $effect(() => {
+    if (!ready || streaming || !agentAsk.request || ws.readOnly) return;
+    const req = untrack(() => agentAsk.take());
+    if (!req) return;
+    // außerhalb der Abhängigkeiten ausführen: send() liest und schreibt den Verlauf
+    untrack(() => {
+      focus = req.focus ?? null;
+      input = req.prompt;
+      if (req.send) void send();
+      else
+        void tick().then(() => {
+          composerEl?.focus();
+          composerEl?.setSelectionRange(input.length, input.length);
+        });
+    });
+  });
+
+  // Planunterlagen im Chat (Büroklammer oder Ablegen): hochladen, im Steckbrief lesen lassen und bestätigen (Dok. 88 §14)
+  let reading = $state(false);
+  let attachInput: HTMLInputElement | undefined = $state();
+  let dragOver = $state(false);
+  async function attachPlans(list: File[]) {
+    if (reading || ws.readOnly) return;
+    const files = list.filter(isPlanFile).slice(0, 4);
+    if (files.length < list.length) notify.warning(t('Only PDF, PNG or JPEG files can be read.'));
+    if (!files.length) return;
+    reading = true;
+    try {
+      const zones = await readPlansFor(ws.projectId, files);
+      if (zones && !input.trim()) {
+        input = t('I have added the zoning plan. Check the open scenario against its provisions and tell me what to change.');
+        await tick();
+        composerEl?.focus();
+      }
+    } finally {
+      reading = false;
+    }
+  }
+  function onAttachPick(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
+    const list = [...(el.files ?? [])];
+    el.value = '';
+    void attachPlans(list);
+  }
+  function onDrop(e: DragEvent) {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    dragOver = false;
+    void attachPlans([...e.dataTransfer.files]);
+  }
 
   async function scrollDown() {
     await tick();
@@ -251,6 +322,13 @@
     if (content.length > 4000) return void notify.error(t('Messages can be at most 4000 characters.'));
     messages.push({ role: 'user', parts: [{ type: 'text', text: content }] });
     input = '';
+    // Bezug: das Objekt aus „Assistent fragen“, sonst die aktuelle Auswahl (mit Namen, damit das Modell es zuordnen kann)
+    const sel = focus
+      ? [focus]
+      : ws.selected
+        ? [{ id: ws.selected.id, type: ws.selected.type, name: objectLabel(ws.selected) }]
+        : [];
+    focus = null;
     atBottom = true;
     void scrollDown();
     spendCredits(1);
@@ -260,7 +338,7 @@
     if (extra.intake) await ws.prepareForAgent();
     await runStream(chatApi.messagesPath(ws.projectId), {
       content,
-      context: { evaluationId: ws.evaluationId, selection: ws.selectedId ? [{ id: ws.selectedId, type: ws.selected?.type }] : [] },
+      context: { evaluationId: ws.evaluationId, selection: sel },
       mode,
       lang: locale.current,
       ...extra
@@ -351,7 +429,23 @@
   }
 </script>
 
-<aside class="dock {dock}" class:floating style:width="{width}px" aria-label={t('AI assistant')}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<aside
+  class="dock {dock}"
+  class:floating
+  class:drag-over={dragOver}
+  style:width="{width}px"
+  aria-label={t('AI assistant')}
+  ondragover={(e) => {
+    if (ws.readOnly || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    dragOver = true;
+  }}
+  ondragleave={(e) => {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) dragOver = false;
+  }}
+  ondrop={onDrop}
+>
   <header class="head">
     <Icon name="chat" size={18} />
     <h2>{t('AI assistant')}</h2>
@@ -462,7 +556,14 @@
   {/if}
 
   <div class="composer" class:read-only={mode === 'read-only'}>
+    {#if focus}
+      <div class="focus-chip"><Icon name="target" size={12} /><span>{t('About {name}', { name: focus.name })}</span><button type="button" aria-label={t('Remove reference')} onclick={() => (focus = null)}><Icon name="x" size={11} /></button></div>
+    {/if}
+    {#if reading}
+      <div class="focus-chip reading" role="status"><Icon name="file" size={12} /><span>{t('Reading the zoning plan – check the values in the dialog and save them.')}</span></div>
+    {/if}
     <textarea
+      bind:this={composerEl}
       aria-label={t('Message to PLOTRA Agent')}
       placeholder={t("Tell PLOTRA what you'd like to do…")}
       maxlength="4000"
@@ -479,6 +580,8 @@
     <div class="composer-bar">
       <!-- Modus nur als leise Anzeige; ändern in Einstellungen › Konto -->
       <a class="mode-pill" href="/settings/account" use:tooltip={{ text: t('Choose whether PLOTRA Agent may change the project'), description: t('Settings'), placement: 'top' }}><span class="dot {mode}"></span>{modeLabel}</a>
+      <IconButton icon="paperclip" label={t('Attach zoning plan')} description={t('PDF, PNG or JPEG – the assistant reads the provisions, you confirm them')} size="small" placement="top" disabled={ws.readOnly || reading} onclick={() => attachInput?.click()} />
+      <input class="file-input" type="file" accept={PLAN_ACCEPT} multiple bind:this={attachInput} onchange={onAttachPick} tabindex="-1" aria-hidden="true" />
       <span class="count muted">{input.length > 3600 ? `${input.length}/4000` : ''}</span>
       {#if streaming}
         <IconButton icon="stop" label={t('Stop the answer')} variant="secondary" size="small" placement="top" onclick={() => abort?.abort()} />
@@ -867,6 +970,44 @@
   }
   textarea::placeholder {
     color: var(--ui-text-3);
+  }
+  /* Bezug der nächsten Nachricht („Assistent fragen“) und laufendes Planlesen (Dok. 88 §14) */
+  .focus-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 8px 0;
+    padding: 4px 4px 4px 8px;
+    border-radius: 8px;
+    background: var(--nebel, var(--grey-100));
+    font-size: var(--ui-fs-1);
+    color: var(--tinte);
+  }
+  .focus-chip span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .focus-chip.reading span {
+    white-space: normal;
+  }
+  .focus-chip button {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 6px;
+    color: var(--tinte-2);
+  }
+  .focus-chip button:hover {
+    background: var(--white);
+  }
+  .file-input {
+    display: none;
+  }
+  .dock.drag-over {
+    outline: 2px dashed var(--fokus);
+    outline-offset: -6px;
   }
   .composer-bar {
     display: flex;
