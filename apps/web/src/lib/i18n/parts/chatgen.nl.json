@@ -110,5 +110,21 @@
  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "bijv. Leipziger Straße 1, Dresden of perceel 848/a, Neustadt",
  "What do you want to build on this site?": "Wat wilt u op dit terrein bouwen?",
  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Beschrijf het project – aantal woningen of dichtheid, bouwlagen, bouwvorm, parkeren. De assistent vraagt wat nog open is en ontwerpt de eerste varianten. Een bestemmingsplan voegt u toe met de paperclip.",
- "e.g. Leipziger Straße 1, Dresden": "bijv. Leipziger Straße 1, Dresden"
+ "e.g. Leipziger Straße 1, Dresden": "bijv. Leipziger Straße 1, Dresden",
+ "{names} · {n} buildings": "{names} · {n} gebouwen",
+ "Best of {n} tested arrangements": "Beste van {n} geteste opstellingen",
+ "Generator tests arrangements · {n} of {total}": "Generator test opstellingen · {n} van {total}",
+ "Setbacks kept": "Afstanden aangehouden",
+ "Violated": "geschonden",
+ "Sorted out": "afgevallen",
+ "Skip": "Overslaan",
+ "Shortlist of the generator": "Kortere lijst van de generator",
+ "Shortlist": "Kortere lijst",
+ "{n} arrangements tested": "{n} opstellingen getest",
+ "Chosen": "Gekozen",
+ "{n} setback violations": "{n} afstandsschendingen",
+ "Preview": "Bekijken",
+ "Use here": "Hier gebruiken",
+ "As new variant": "Als nieuwe variant",
+ "Ranked by closeness to the target, setback areas and footprint. Units are estimated until the floor plans are generated.": "Gerangschikt op nabijheid tot het doel, afstanden en bebouwing. Woningen zijn geschat tot de plattegronden zijn gemaakt."
 }

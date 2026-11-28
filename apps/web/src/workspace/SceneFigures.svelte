@@ -16,7 +16,43 @@
   const dec2 = (v: number) => formatNumber(v, 2);
   const pct = (v: number) => `${formatNumber(v, 0)} %`;
 
+  // während der Generator-Suche: Kennzahlen der gerade gezeigten Anordnung (Nutzer 28.11.2026); BGF, GFZ, GRZ genau,
+  // Wohnungen, NUF und Stellplätze geschätzt (≈) – echte Grundrisse rechnet PLOTRA erst für die gewählte
+  const play = $derived(
+    ws.genPlayback ??
+      (ws.genPeek && ws.genAlternatives
+        ? { entry: ws.genPeek, siteArea: ws.genAlternatives.siteArea, niaRatio: ws.genAlternatives.niaRatio, unitsPerGfa: ws.genAlternatives.unitsPerGfa, spotsPerUnit: ws.genAlternatives.inputs.targetParkingRatio ?? 0 }
+        : null)
+  );
+  const approx = (f: (v: number) => string) => (v: number) => `≈ ${f(v)}`;
   const tiles = $derived.by<Tile[]>(() => {
+    if (play) {
+      const e = play.entry;
+      const site = Math.max(1, play.siteArea);
+      const nia = e.gfa * play.niaRatio;
+      const units = Math.round(e.gfa * play.unitsPerGfa);
+      const floors = e.footprint > 0 ? e.gfa / e.footprint : 0;
+      const all: Record<string, Tile> = {
+        gfa: { key: 'gfa', value: e.gfa, label: t('GFA'), format: m2 },
+        nia: { key: 'nia', value: nia, label: t('NIA'), format: approx(m2) },
+        units: { key: 'units', value: units, label: t('Units'), format: approx(int) },
+        parking: { key: 'parking', value: Math.round(units * play.spotsPerUnit), label: t('Parking spaces'), format: approx(int) },
+        far: { key: 'far', value: e.gfa / site, label: t('FAR'), format: dec2 },
+        scr: { key: 'scr', value: e.footprint / site, label: t('SCR'), format: dec2 },
+        floors: { key: 'floors', value: floors, label: t('Average floors'), format: (v) => formatNumber(v, 1) },
+        size: { key: 'size', value: units > 0 ? nia / units : 0, label: t('Average unit size'), format: approx(m2) },
+        violations: { key: 'violations', value: Math.max(0, e.violations), label: t('Violations'), format: int }
+      };
+      const keys =
+        ws.project?.effectiveMode === 'design'
+          ? ['gfa', 'nia', 'units', 'parking']
+          : ws.project?.effectiveMode === 'urban'
+            ? ['far', 'scr', 'gfa', 'floors']
+            : ws.project?.effectiveMode === 'review'
+              ? ['violations', 'far', 'gfa', 'units']
+              : ['units', 'gfa', 'nia', 'parking'];
+      return keys.map((k) => all[k]);
+    }
     const s = ws.stats;
     const a = s.areas;
     const q = s.quantities;
@@ -55,7 +91,7 @@
     }
   });
   // nur in Baukörper: dort steht im Panel der Generator; in Auswerten stehen dieselben Zahlen im Panel (eine Funktion, ein Ort)
-  const visible = $derived(ws.step === 'design' && ws.stats.quantities.numberOfBuildings > 0);
+  const visible = $derived(ws.step === 'design' && (!!play || ws.stats.quantities.numberOfBuildings > 0));
 </script>
 
 {#if visible}

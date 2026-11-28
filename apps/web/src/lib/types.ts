@@ -390,6 +390,30 @@ export interface ComputeResult {
   success: boolean;
   /** Generieren mit `deferGarage`: Tiefgaragen, die noch zu planen sind (Engine GarageJob, reine Daten) → computeApi.planGarage */
   garageJobs?: { buildingIds: string[] }[];
+  /** Generieren mit `trace`: die geprüften Anordnungen der Suche (Engine GenTrace) */
+  trace?: GenTrace[];
+}
+
+/** eine geprüfte Anordnung der Generator-Suche (Engine GenTraceEntry, Szenariokoordinaten) */
+export interface GenTraceEntry {
+  buildings: { quads: Point2[][]; height: number; floors: number }[];
+  gfa: number;
+  footprint: number;
+  /** verletzende Abschnitte; 0 = eingehalten, −1 = nach der Bewertung aussortiert (nicht geprüft) */
+  violations: number;
+  score: number;
+  form: string;
+  shapes: string[];
+  chosen?: boolean;
+  rank?: number;
+  /** nur App: Wohnungen des eingesetzten Entwurfs (genau, statt der Schätzung) */
+  units?: number;
+}
+export interface GenTrace {
+  zoneId?: string;
+  zoneArea: number;
+  tested: number;
+  entries: GenTraceEntry[];
 }
 
 export interface GenerateOnParcelInputs {

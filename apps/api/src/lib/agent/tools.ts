@@ -37,6 +37,8 @@ export interface ToolCtx {
   scriptRuns?: number;
   /** create_variant: die neue Variante für den Rest der Antwort öffnen */
   switchTo?: (evaluationId: string, name: string) => void;
+  /** Spur der Generator-Suche an die App (nicht ans Modell): die App zeigt die geprüften Anordnungen in 3D (Nutzer 28.11.2026) */
+  onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number }) => void;
 }
 
 type Obj = Record<string, any>;
@@ -774,8 +776,11 @@ const generateZone: ToolSpec<typeof generateInput> = {
       projectId: ev.project_id,
       referencePoint: fromJson(ev.reference_point, [0, 0]),
       seed: ev.seed,
+      trace: true,
     })) as Obj;
     const created = (res?.plotraObjects ?? []) as Obj[];
+    const trace = ((res?.trace ?? []) as Obj[]).find((x) => x.zoneId === zone.id) ?? (res?.trace as Obj[] | undefined)?.[0];
+    if (trace && !t.draft) t.onGenTrace?.({ evaluationId: ev.id, trace, inputs, seed: ev.seed });
     if (!created.length) throw new ToolError(res?.messages?.[0]?.message ?? 'This zone is too small for automatic generation.');
     // like the web app: the result replaces the unlocked buildings/parking/trees whose centre lies on the zone
     let next: Obj[];
@@ -799,6 +804,19 @@ const generateZone: ToolSpec<typeof generateInput> = {
       buildings: created.filter((o) => o.type === 'building').map((o) => summarize(o, ref)),
       positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
       messages: (res.messages ?? []).map((m: Obj) => m.message),
+      // Suche des Generators (die App zeigt sie in 3D und als „Engere Wahl“): Zahl der geprüften Anordnungen, beste je Bauform
+      ...(trace
+        ? {
+            search: {
+              tested: trace.tested,
+              shortlist: ((trace.entries ?? []) as Obj[])
+                .filter((e) => e.rank !== undefined || e.chosen)
+                .sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.rank ?? 0) - (b.rank ?? 0))
+                .slice(0, 4)
+                .map((e) => ({ shapes: e.shapes, buildings: (e.buildings as Obj[]).length, GFA: e.gfa, FAR: Math.round((e.gfa / Math.max(1, trace.zoneArea)) * 100) / 100, setbackViolations: Math.max(0, e.violations), chosen: !!e.chosen })),
+            },
+          }
+        : {}),
       result: {
         GFA: v('GFA'),
         FAR: v('FLOOR_AREA_RATIO'),

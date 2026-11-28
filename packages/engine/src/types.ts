@@ -477,6 +477,39 @@ export interface GenerateOnParcelRequest {
   contextTrees?: { id?: string; position: V2; height?: number; crownDiameter?: number; source?: string }[];
   /** Tiefgarage nicht planen, sondern als Auftrag zurückgeben (ComputeResult.garageJobs → planDeferredGarage) – die App zeigt die Gebäude sofort */
   deferGarage?: boolean;
+  /** Spur der Suche zurückgeben (ComputeResult.trace): alle geprüften Anordnungen, für die Vorschau in 3D (Nutzer 28.11.2026) */
+  trace?: boolean;
+  /** genau diese Anordnung (Form-Schlüssel aus der Spur, `GenTraceEntry.form`) wählen statt der besten – „Alternative übernehmen“ */
+  pickForm?: string;
+}
+
+/** eine geprüfte Anordnung der Generator-Suche (Szenariokoordinaten) */
+export interface GenTraceEntry {
+  /** je Gebäude die Grundflächen-Vierecke, die Höhe (m) und die Geschosse (höchster Abschnitt) */
+  buildings: { quads: V2[][]; height: number; floors: number }[];
+  gfa: number;
+  /** überbaute Fläche (m²) */
+  footprint: number;
+  /** Abschnitte, deren Abstandsflächen auch mit dem Mindestgeschoss noch verletzt sind (0 = eingehalten, −1 = nach der Bewertung aussortiert, nicht geprüft) */
+  violations: number;
+  /** Bewertung der Suche (kleiner = besser) */
+  score: number;
+  /** Form-Schlüssel (für `pickForm`) */
+  form: string;
+  /** Bauformen der Gebäude, z. B. ['U'] */
+  shapes: string[];
+  /** gewählt */
+  chosen?: boolean;
+  /** Rang unter den verschiedenen Formen der engeren Wahl (0 = beste) */
+  rank?: number;
+}
+
+export interface GenTrace {
+  zoneId?: string;
+  zoneArea: number;
+  /** Zahl der geprüften Anordnungen (die Liste ist auf eine Auswahl gekürzt) */
+  tested: number;
+  entries: GenTraceEntry[];
 }
 
 export interface ComputeMessage {
@@ -492,6 +525,8 @@ export interface ComputeResult {
   alternatives?: NoiseAlternative[];
   /** mit `deferGarage`: Tiefgaragen, die noch zu planen sind (planDeferredGarage; reine Daten, generate.ts GarageJob) */
   garageJobs?: unknown[];
+  /** mit `trace`: die geprüften Anordnungen der Suche je Zone */
+  trace?: GenTrace[];
 }
 
 export interface BlockPlanGenerationParams {

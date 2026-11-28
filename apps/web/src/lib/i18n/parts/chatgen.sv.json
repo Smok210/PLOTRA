@@ -110,5 +110,21 @@
  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "t.ex. Leipziger Straße 1, Dresden eller fastighet 848/a, Neustadt",
  "What do you want to build on this site?": "Vad vill du bygga på den här tomten?",
  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Beskriv projektet – antal bostäder eller täthet, våningar, byggnadsform, parkering. Assistenten frågar om det som är oklart och tar fram de första varianterna. En detaljplan bifogar du med gemet.",
- "e.g. Leipziger Straße 1, Dresden": "t.ex. Leipziger Straße 1, Dresden"
+ "e.g. Leipziger Straße 1, Dresden": "t.ex. Leipziger Straße 1, Dresden",
+ "{names} · {n} buildings": "{names} · {n} byggnader",
+ "Best of {n} tested arrangements": "Bäst av {n} prövade placeringar",
+ "Generator tests arrangements · {n} of {total}": "Generatorn prövar placeringar · {n} av {total}",
+ "Setbacks kept": "Avstånd hållna",
+ "Violated": "brutna",
+ "Sorted out": "bortsorterad",
+ "Skip": "Hoppa över",
+ "Shortlist of the generator": "Generatorns urval",
+ "Shortlist": "Urval",
+ "{n} arrangements tested": "{n} placeringar prövade",
+ "Chosen": "Vald",
+ "{n} setback violations": "{n} avståndsbrott",
+ "Preview": "Visa",
+ "Use here": "Använd här",
+ "As new variant": "Som ny variant",
+ "Ranked by closeness to the target, setback areas and footprint. Units are estimated until the floor plans are generated.": "Rangordnade efter närhet till målet, avstånd och exploatering. Bostäder är uppskattade tills planlösningarna är skapade."
 }

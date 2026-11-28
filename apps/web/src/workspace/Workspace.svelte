@@ -14,6 +14,7 @@
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
   import SceneLegend from './SceneLegend.svelte';
+  import GenSearch from './GenSearch.svelte';
   import SceneFigures from './SceneFigures.svelte';
   import { objectLabel } from '../lib/workspace/factory';
   import { formatNumber } from '../lib/util/math';
@@ -454,6 +455,13 @@
     intakePlans = [];
     void readPlansFor(params.projectId, files);
   });
+  // Alternative als eigene Variante (Generator-Rangliste): nach dem Laden der Kopie dort erzeugen
+  let pickTaken = false;
+  $effect(() => {
+    if (pickTaken || ws.loading || ws.loadError) return;
+    pickTaken = true;
+    untrack(() => void ws.takePendingPick());
+  });
   // „Assistent fragen“ / „Beheben lassen“ (Dok. 88 §14): Chatfenster öffnen; die Anfrage übernimmt der Chat selbst
   $effect(() => {
     if (!agentAsk.request || ws.readOnly) return;
@@ -630,6 +638,7 @@
         {/if}
         {#if ws.step !== 'location'}
           <SceneFigures shifted={!ws.panelOpen} />
+          <GenSearch />
           <ViewToolbar />
           <SceneLegend />
         {/if}

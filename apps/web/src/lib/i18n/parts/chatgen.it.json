@@ -110,5 +110,21 @@
  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "ad es. Leipziger Straße 1, Dresda o particella 848/a, Neustadt",
  "What do you want to build on this site?": "Cosa vuole costruire su questo lotto?",
  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Descriva il progetto: numero di alloggi o densità, piani, tipologia, parcheggi. L’assistente chiede ciò che manca e progetta le prime varianti. Un piano urbanistico si allega con la graffetta.",
- "e.g. Leipziger Straße 1, Dresden": "ad es. Leipziger Straße 1, Dresda"
+ "e.g. Leipziger Straße 1, Dresden": "ad es. Leipziger Straße 1, Dresda",
+ "{names} · {n} buildings": "{names} · {n} edifici",
+ "Best of {n} tested arrangements": "Migliore tra {n} disposizioni provate",
+ "Generator tests arrangements · {n} of {total}": "Il generatore prova disposizioni · {n} di {total}",
+ "Setbacks kept": "Distanze rispettate",
+ "Violated": "violate",
+ "Sorted out": "scartata",
+ "Skip": "Salta",
+ "Shortlist of the generator": "Rosa del generatore",
+ "Shortlist": "Rosa",
+ "{n} arrangements tested": "{n} disposizioni provate",
+ "Chosen": "Scelta",
+ "{n} setback violations": "{n} violazioni delle distanze",
+ "Preview": "Vedi",
+ "Use here": "Usa qui",
+ "As new variant": "Come nuova variante",
+ "Ranked by closeness to the target, setback areas and footprint. Units are estimated until the floor plans are generated.": "Ordinate per vicinanza all’obiettivo, distanze e copertura. Gli alloggi sono stimati finché non si generano le piante."
 }

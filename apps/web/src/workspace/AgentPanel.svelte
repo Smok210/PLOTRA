@@ -281,7 +281,11 @@
   let reloadTimer: ReturnType<typeof setTimeout> | undefined;
   function scheduleReload() {
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => void ws.reloadEvaluation(), 400);
+    reloadTimer = setTimeout(async () => {
+      // die Suche des Generators erst zu Ende zeigen, dann das Ergebnis laden
+      if (ws.genPlaying) await ws.genPlaying;
+      void ws.reloadEvaluation();
+    }, 400);
   }
   function handleEvent(ev: Record<string, any>) {
     const m = current();
@@ -317,6 +321,9 @@
         if (np.type === 'tool' && np.status === 'finished' && /update|create|generate|delete|rename|set|add|remove|draw|import/i.test(np.name ?? '') && np.name !== 'set_brief') changedSomething = true;
         break;
       }
+      case 'genTrace':
+        if (ev.trace) void ws.playAgentTrace(ev as never);
+        break;
       case 'navigate':
         // neue Variante: erst nach dem Ende der Antwort öffnen (der Wechsel lädt den Arbeitsbereich neu)
         pendingNav = String(ev.evaluationId ?? '') || null;
@@ -361,7 +368,10 @@
       clearInterval(timer);
       abort = null;
       if (pendingNav && pendingNav !== ws.evaluationId) navigate(`/project/${ws.projectId}/scenario/${pendingNav}`);
-      else if (changedSomething) await ws.reloadEvaluation();
+      else if (changedSomething) {
+        if (ws.genPlaying) await ws.genPlaying;
+        await ws.reloadEvaluation();
+      }
     }
   }
 

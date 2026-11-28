@@ -1136,6 +1136,57 @@ export class SceneView {
     this.dirty = true;
   }
 
+  // ---------------- Generator-Suche (Nutzer 28.11.2026) ----------------
+  private genGroup = new THREE.Group();
+  /**
+   * Eine geprüfte Anordnung der Generator-Suche als Baukörper zeigen: halbtransparent, grün = Abstandsflächen eingehalten,
+   * rot = verletzt, grau = nach der Bewertung aussortiert; `final` = die gewählte (kräftiger). null entfernt sie.
+   */
+  setGenCandidate(c: { buildings: { quads: Point2[][]; height: number }[]; violations: number; final?: boolean } | null) {
+    disposeObject(this.genGroup);
+    this.genGroup.clear();
+    if (!this.genGroup.parent) this.scene.add(this.genGroup);
+    if (c) {
+      const color = c.final ? 0x3f7d5c : c.violations > 0 ? 0xc0533f : c.violations < 0 ? 0x9aa1a8 : 0x5f9e7a;
+      const geos: THREE.BufferGeometry[] = [];
+      const segs: number[] = [];
+      for (const b of c.buildings) {
+        for (const q of b.quads) {
+          if (q.length < 3) continue;
+          const cx = q.reduce((a, p) => a + p.x, 0) / q.length;
+          const cy = q.reduce((a, p) => a + p.y, 0) / q.length;
+          const base = this.relief ? this.relief(cx, cy) : 0;
+          const g = new THREE.ExtrudeGeometry(new THREE.Shape(q.map((p) => new THREE.Vector2(p.x, p.y))), { depth: b.height, bevelEnabled: false });
+          g.rotateX(-Math.PI / 2);
+          g.translate(0, base, 0);
+          geos.push(g);
+          // Kanten unten und oben, senkrechte Ecken
+          q.forEach((p, i) => {
+            const n = q[(i + 1) % q.length];
+            for (const h of [base, base + b.height]) segs.push(p.x, h, -p.y, n.x, h, -n.y);
+            segs.push(p.x, base, -p.y, p.x, base + b.height, -p.y);
+          });
+        }
+      }
+      if (geos.length) {
+        const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
+        const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: c.final ? 0.78 : 0.42, depthWrite: c.final ?? false }));
+        mesh.renderOrder = 7;
+        this.genGroup.add(mesh);
+        const lg = new LineSegmentsGeometry();
+        lg.setPositions(segs);
+        const lm = new LineMaterial({ color, linewidth: c.final ? 2 : 1.2, transparent: true, opacity: 0.9, depthWrite: false });
+        lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+        this.fatLineMaterials.add(lm);
+        lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+        const line = new LineSegments2(lg, lm);
+        line.renderOrder = 8;
+        this.genGroup.add(line);
+      }
+    }
+    this.dirty = true;
+  }
+
   // ---------------- Flurstücke (parcel picker) ----------------
   private parcelOutlineKey = '';
   private parcelOutline: THREE.Object3D | null = null;

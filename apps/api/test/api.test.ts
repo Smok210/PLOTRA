@@ -1541,5 +1541,13 @@ describe('PLOTRA Agent tools on the real engine', () => {
     // the planned underground garage (parking from the call, not from earlier settings)
     expect((after.plotraObjects as Block[]).some((o) => o.type === 'parking' && o.properties?.garage)).toBe(true);
     expect(JSON.stringify(buildings[0])).toContain('"gable"');
+    // Suche sichtbar (Nutzer 28.11.2026): die Spur geht an die App, das Modell bekommt nur Zahl und engere Wahl
+    const trace = events.find((e) => e.type === 'genTrace');
+    expect(trace?.evaluationId).toBe(evaluation._id);
+    expect(trace?.trace.entries.filter((e: Block) => e.chosen)).toHaveLength(1);
+    expect(trace?.seed).toBeTypeOf('number');
+    expect(generated.search.tested).toBe(trace?.trace.tested);
+    expect(generated.search.shortlist[0].chosen).toBe(true);
+    expect(JSON.stringify(generated)).not.toContain('quads');
   });
 });

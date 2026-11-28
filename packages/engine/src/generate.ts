@@ -80,6 +80,8 @@ import type {
   GenerateOnBlockRequest,
   GenerateOnParcelInputs,
   GenerateOnParcelRequest,
+  GenTrace,
+  GenTraceEntry,
   GlobalInputs,
   PlotraObject,
   Parking,
@@ -682,6 +684,15 @@ const distToSeg = (p: V, a: V, b: V): number => {
  * Try several height caps: for a cap of f storeys the buildings keep the setback depth d(f) from the zone boundary
  * (zone = plot) and 2·d(f) from each other; floors are capped at f. The layout closest to the target wins.
  */
+/**
+ * Spur der Suche (Nutzer 28.11.2026: „so viele Varianten wie möglich durchspielen und im 3D sichtbar machen“): je Aufruf von
+ * `choose` die geprüften Anordnungen (`pool`) und die engere Wahl in Rangfolge (`ranked`). `pickForm` wählt statt der besten die
+ * Anordnung mit diesem Form-Schlüssel („Alternative übernehmen“). Nur während generateOnParcel mit `trace`/`pickForm` gesetzt.
+ */
+let traceSink: { pool: { l: ScoredLayout; rem: number; score: number }[]; ranked: ScoredLayout[]; skipped?: ScoredLayout[] } | null = null;
+let traceOut: GenTrace[] | null = null;
+let pickFormSink: string | null = null;
+
 function chooseWithSetbacks(
   genZone: V[],
   zoneArea: number,
@@ -764,13 +775,16 @@ function chooseWithSetbacks(
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
-      for (let k = 0; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
+      let k = 0;
+      for (; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
         const sc = ranked[k];
         const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
         const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing, { target: T, hi: f }).remaining;
         if (rem === 0) feasibleCount++;
         ofCap.push({ l: feasible, score: scoreOf(feasible, rem), rem });
       }
+      // Spur: die nach der Bewertung aussortierten Anordnungen dieser Höhe (ohne Abstandsflächen-Prüfung)
+      if (traceSink) (traceSink.skipped ??= []).push(...ranked.slice(k, k + 40));
       // The cap sets the distance to the plot boundary and the start storeys. Single sections may rise above it up to
       // the band maximum where their areas stay free (street sides, the wide part of a courtyard), so a wide layout is
       // credited with what it can really hold. That costs many checks, so only the layouts that matter get it: the
@@ -832,6 +846,14 @@ function chooseWithSetbacks(
   const ranked = cands
     .map((p, i) => ({ p, i, score: p.score - (gMax - gMin > 0.02 ? 0.5 * (2 * c - 1) * ((share(p) - gMin) / (gMax - gMin) - 0.5) : 0) }))
     .sort((x, y) => x.score - y.score || x.i - y.i);
+  if (traceSink) {
+    traceSink.pool = pool;
+    traceSink.ranked = ranked.map((x) => x.p.l);
+  }
+  if (pickFormSink) {
+    const hit = ranked.find((x) => formKey(x.p.l) === pickFormSink);
+    if (hit) return hit.p.l;
+  }
   if (variation > 0 && ranked.length > 1) {
     // a click draws among the layouts that score almost like the best one (the pool holds many per height cap)
     // nach Form ziehen (Dok. 66): sonst stellen die Höhenstufen derselben Form fast den ganzen Pool
@@ -989,6 +1011,55 @@ function allowedShapes(inputs: GenerateOnParcelInputs): { allowed: Set<Shape>; n
   return { allowed, noneSelected };
 }
 
+/** Spur einer Zone in Szenariokoordinaten: höchstens ~120 Anordnungen (alle der engeren Wahl, der Rest gleichmäßig verteilt) */
+function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, frame: ZoneFrame, inputs: GenerateOnParcelInputs, zoneArea: number): GenTrace {
+  const toWorld = toWorldFn(frame);
+  // + 0: kein −0 (JSON macht daraus 0)
+  const r1 = (n: number) => Math.round(n * 10) / 10 + 0;
+  // Rang je Form in der engeren Wahl
+  // Rang: die besten 4 der engeren Wahl mit verschiedener Bauform-Kombination (Formen und Zahl der Gebäude)
+  const rankOf = new Map<ScoredLayout, number>();
+  const seen = new Set<string>();
+  const kind = (l: ScoredLayout) => `${[...l.buildings.map((b) => b.shape)].sort().join('+')}`;
+  for (const l of [chosen, ...sink.ranked]) {
+    const k = kind(l);
+    if (seen.has(k) || seen.size >= 4) continue;
+    seen.add(k);
+    rankOf.set(l, seen.size - 1);
+  }
+  const checked = sink.pool.length ? sink.pool : sink.ranked.map((l) => ({ l, rem: 0, score: l.score }));
+  // geprüfte zuerst, dann die nach der Bewertung aussortierten (violations −1: nicht geprüft)
+  const all = [...checked, ...(sink.skipped ?? []).map((l) => ({ l, rem: -1, score: l.score }))];
+  const MAX = 120;
+  const keep = new Set<number>();
+  all.forEach((p, i) => {
+    if (p.l === chosen || rankOf.has(p.l)) keep.add(i);
+  });
+  const step = all.length > MAX ? all.length / (MAX - keep.size || 1) : 1;
+  for (let x = 0; x < all.length && keep.size < MAX; x += step) keep.add(Math.floor(x));
+  const entries: GenTraceEntry[] = [...keep]
+    .sort((a, b) => a - b)
+    .map((i) => {
+      const p = all[i];
+      const l = p.l;
+      return {
+        buildings: l.buildings.map((b, bi) => {
+          const f = Math.max(l.floors[bi] ?? 0, ...(l.blockFloors?.[bi] ?? []));
+          return { quads: b.parts.map((q) => q.quad.map((pt) => { const w = toWorld(pt); return { x: r1(w.x), y: r1(w.y) }; })), height: r1(heightOf(f, inputs)), floors: f };
+        }),
+        gfa: Math.round(l.gfa) + 0,
+        footprint: Math.round(l.buildings.reduce((a, b) => a + b.perFloor, 0)) + 0,
+        violations: p.rem,
+        score: Math.round(p.score * 1000) / 1000 + 0,
+        form: formKey(l),
+        shapes: [...new Set(l.buildings.map((b) => b.shape))],
+        ...(l === chosen ? { chosen: true } : {}),
+        ...(rankOf.has(l) ? { rank: rankOf.get(l)! } : {}),
+      };
+    });
+  return { zoneArea: Math.round(zoneArea), tested: all.length, entries };
+}
+
 function generateZone(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
@@ -1076,9 +1147,24 @@ function generateZone(
     messages.push({ message: 'No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.' });
   }
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
+    if (traceSink) traceSink = { pool: [], ranked: [] };
     if (!rules.enabled) {
       const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north, variants: variation > 0 && inputs.openings !== false, rowSchemes: !noneFlag || variation > 0 });
-      return ls.length ? scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation) : 'empty';
+      if (!ls.length) return 'empty';
+      if (traceSink || pickFormSink) {
+        const all = rankLayouts(ls, zoneArea, inputs, noneFlag);
+        if (traceSink) traceSink = { pool: all.map((l) => ({ l, rem: 0, score: l.score })), ranked: all };
+        const hit = pickFormSink ? all.find((l) => formKey(l) === pickFormSink) : undefined;
+        if (hit) return hit;
+      }
+      const sc = scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation);
+      // dieselbe Anordnung aus der Spur als „gewählt“ markieren (scoreLayouts legt neue Objekte an)
+      if (sc && traceSink) {
+        const twin = traceSink.ranked.find((l) => formKey(l) === formKey(sc) && Math.abs(l.gfa - sc.gfa) < 1);
+        if (twin) traceSink.ranked = [twin, ...traceSink.ranked.filter((l) => l !== twin)];
+        if (twin) chosenTwin = twin;
+      }
+      return sc;
     }
     return chooseWithSetbacks(genZone, zoneArea, T, inputs, rules, rng, noneFlag, (zoneIn, gaps) =>
       // own setback depth of this height cap (gable gap = 2 · depth incl. the full roof) as distance to the neighbours
@@ -1088,6 +1174,7 @@ function generateZone(
       existing,
     );
   };
+  let chosenTwin: ScoredLayout | null = null;
   let none = noneSelected;
   let picked = choose(allowed, noneSelected);
   if (picked === 'empty' && !noneSelected) {
@@ -1099,6 +1186,7 @@ function generateZone(
   if (picked === 'empty') return tooSmall();
   const best = picked;
   if (!best) return { objects: [], messages: [{ message: 'The max. building height does not allow any floor.' }], ok: false };
+  if (traceSink && traceOut) traceOut.push(traceOf(traceSink, chosenTwin ?? best, frame, inputs, zoneArea));
   // per-section storeys: the storeys found per section, staggered after the neighbouring buildings' heights
   let blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map((_, k) => best.blockFloors?.[i]?.[k] ?? best.floors[i]));
   const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
@@ -2068,6 +2156,19 @@ function withMittelgang(r: ComputeResult): ComputeResult {
 }
 
 function generateOnParcelOuter(req: GenerateOnParcelRequest): ComputeResult {
+  if (req.trace || req.pickForm) {
+    const prev = [traceSink, traceOut, pickFormSink] as const;
+    traceSink = req.trace ? { pool: [], ranked: [] } : null;
+    traceOut = req.trace ? [] : null;
+    pickFormSink = req.pickForm ?? null;
+    try {
+      const r = generateOnParcelOuter({ ...req, trace: false, pickForm: undefined });
+      const out = traceOut as GenTrace[] | null;
+      return out?.length ? { ...r, trace: out.map((t) => ({ ...t, zoneId: req.generativeZone?.id })) } : r;
+    } finally {
+      [traceSink, traceOut, pickFormSink] = prev;
+    }
+  }
   // Tiefgarage als eigener Schritt (22.11.2026): Aufträge sammeln statt planen, die App ruft danach planDeferredGarage
   if (!req.deferGarage) return generateOnParcelInner(req);
   const jobs: GarageJob[] = [];

@@ -29,7 +29,9 @@ import type {
   BuildingFunction,
   Point2,
   Alignment,
-  ComputeResult
+  ComputeResult,
+  GenTrace,
+  GenTraceEntry
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
@@ -591,6 +593,8 @@ export class WorkspaceStore {
     try {
       const ev = await evaluationApi.get(this.evaluationId);
       this.applyEvaluation(ev);
+      // Rangliste nach einer Änderung des Assistenten: Zahlen der gewählten Anordnung aus dem gespeicherten Entwurf
+      if (this.genAlternatives) this.syncChosenFigures(this.genAlternatives.zoneId);
       if (reason === 'save-conflict') toast('warning', t('Scenario updated elsewhere'), t('Your change was replaced by a newer save'));
       else if (reason === 'remote') toast('info', t('Scenario updated elsewhere'), t('The latest version has been loaded.'));
     } catch (e) {
@@ -1290,6 +1294,7 @@ export class WorkspaceStore {
   }
 
   async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
+    this.peekAlternative(null);
     this.computing = 'generate';
     const body = {
       generativeZone: zone,
@@ -1304,7 +1309,9 @@ export class WorkspaceStore {
       variantSeed: Math.floor(Math.random() * 2 ** 31),
       variation: 0.12,
       // Tiefgarage als eigener Schritt (22.11.2026): die Gebäude kommen sofort, die Garage danach (planGarageAfter)
-      deferGarage: true
+      deferGarage: true,
+      // Spur der Suche: die geprüften Anordnungen werden vor dem Ergebnis in 3D gezeigt (Nutzer 28.11.2026)
+      trace: true
     };
     // Browser (Worker) und Server rechnen dieselbe Engine mit denselben Eingaben (der Server ergänzt Szenario, Projekt, Bezugspunkt,
     // Seed) → dasselbe Ergebnis. Es gilt, wer zuerst fertig ist – meist der Browser; dann wird die Serveranfrage abgebrochen
@@ -1325,8 +1332,14 @@ export class WorkspaceStore {
         notify.error(tServer(res.messages?.[0]?.message) || t('This zone is too small for automatic generation.'));
         return false;
       }
+      // Suche zeigen: die geprüften Anordnungen nacheinander in 3D, zuletzt die gewählte (Nutzer 28.11.2026)
+      const trace = res.trace?.find((x) => x.zoneId === zone.id) ?? res.trace?.[0];
+      if (trace?.entries.length) await this.playTrace(trace, zone, inputs.targetParkingRatio ?? 0);
       // „Generating will replace all existing buildings on this zone.“
       this.commit(this.mergeGenerated(res, zone, this.objects));
+      this.genPlayback = null;
+      this.genAlternatives = trace ? this.alternativesOf(trace, zone, body.variantSeed, inputs, preset) : null;
+      this.syncChosenFigures(zone.id);
       if (!this.readOnly) this.rememberVariant(zone, body.variantSeed, res);
       if (res.garageJobs?.length && !this.readOnly) void this.planGarageAfter(zone, body.variantSeed, res);
       // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
@@ -1337,6 +1350,204 @@ export class WorkspaceStore {
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
       else notify.error(tServer(err.message));
+      return false;
+    } finally {
+      this.computing = null;
+      this.genPlayback = null;
+    }
+  }
+
+  // ---------------- Generator-Suche sichtbar (Nutzer 28.11.2026) ----------------
+  /**
+   * gerade gezeigte Anordnung der Suche: die Szene zeigt sie als Baukörper, die Kennzahlen oben rechnen mit (Wohnungen, NUF und
+   * Stellplätze geschätzt), der Zähler läuft bis zur Zahl der geprüften Anordnungen. null = keine Suche zu sehen
+   */
+  genPlayback = $state.raw<{ zoneId: string; siteArea: number; entry: GenTraceEntry; tested: number; total: number; spotsPerUnit: number; niaRatio: number; unitsPerGfa: number; done: boolean } | null>(null);
+  /** engere Wahl der letzten Generierung je Bauform (Rangliste), übernehmbar als eigene Variante */
+  genAlternatives = $state.raw<{ zoneId: string; siteArea: number; seed: number; inputs: GenerateOnParcelInputs; preset?: string; tested: number; entries: GenTraceEntry[]; niaRatio: number; unitsPerGfa: number } | null>(null);
+  /** Anordnung der Rangliste als Vorschau in der Szene („Ansehen“) */
+  genPeek = $state.raw<GenTraceEntry | null>(null);
+  private peekBase: PlotraObject[] | null = null;
+  /** Alternative ansehen: die Gebäude der Zone sind solange ausgeblendet; null zeigt wieder den Entwurf */
+  peekAlternative(entry: GenTraceEntry | null) {
+    const alt = this.genAlternatives;
+    const zone = alt && this.objects.find((o): o is ZoneObject => o.id === alt.zoneId && o.type === 'zone');
+    if (entry && zone && !this.genPlayback) {
+      if (!this.peekBase) this.peekBase = this.objects;
+      this.objects = replaceZoneObjects(this.peekBase, [], this.zonePolygon(zone));
+      this.genPeek = entry;
+    } else {
+      if (this.peekBase) this.objects = this.peekBase;
+      this.peekBase = null;
+      this.genPeek = null;
+    }
+  }
+  private skipPlayback = false;
+  skipGenPlayback() {
+    this.skipPlayback = true;
+  }
+
+  /**
+   * Spur abspielen: die vorhandenen Gebäude der Zone sind solange ausgeblendet, jede Anordnung steht kurz in der Szene, die
+   * gewählte zuletzt. Höchstens ~4,5 s; mit „Überspringen“ oder reduzierter Bewegung sofort zum Ergebnis.
+   */
+  private async playTrace(trace: GenTrace, zone: ZoneObject, spotsPerUnit: number) {
+    const chosen = trace.entries.find((e) => e.chosen);
+    const seq = [...trace.entries.filter((e) => !e.chosen), ...(chosen ? [chosen] : [])];
+    if (!seq.length) return;
+    const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const totalMs = reduce ? 0 : Math.min(4500, Math.max(1800, seq.length * 40));
+    const dt = totalMs / seq.length;
+    // Schätzung für Wohnungen und NUF während der Suche: Verhältnisse des bisherigen Entwurfs, sonst übliche Werte
+    const { niaRatio, unitsPerGfa } = this.estimateRatios();
+    const before = this.objects;
+    const hidden = replaceZoneObjects(before, [], this.zonePolygon(zone));
+    this.objects = hidden;
+    this.skipPlayback = false;
+    const frame = (entry: GenTraceEntry, i: number, done = false) =>
+      (this.genPlayback = { zoneId: zone.id, siteArea: trace.zoneArea, entry, tested: Math.max(1, Math.round(((i + 1) / seq.length) * trace.tested)), total: trace.tested, spotsPerUnit, niaRatio, unitsPerGfa, done });
+    try {
+      for (let i = 0; i < seq.length - 1 && dt > 0 && !this.skipPlayback; i++) {
+        frame(seq[i], i);
+        await new Promise((r) => setTimeout(r, dt));
+      }
+      frame(seq[seq.length - 1], seq.length - 1, true);
+      if (dt > 0 && !this.skipPlayback) await new Promise((r) => setTimeout(r, 700));
+    } finally {
+      // nur zurücksetzen, wenn inzwischen nichts anderes die Objekte ersetzt hat (Neuladen nach einer Änderung des Assistenten)
+      if (this.objects === hidden) this.objects = before;
+    }
+  }
+
+  /** läuft gerade eine Wiedergabe des Assistenten: Neuladen der Variante wartet darauf (sonst bricht die Szene die Suche ab) */
+  genPlaying: Promise<void> | null = null;
+  /**
+   * Suche des Assistenten zeigen (Ereignis „genTrace“ aus dem Chat): wie beim Generieren – Anordnungen in 3D, Kennzahlen,
+   * danach die engere Wahl. Mehrere Aufrufe nacheinander.
+   */
+  playAgentTrace(e: { evaluationId: string; trace: GenTrace; inputs: GenerateOnParcelInputs; seed: number }): Promise<void> {
+    const run = async () => {
+      if (e.evaluationId !== this.evaluationId) return;
+      const zone = this.objects.find((o): o is ZoneObject => o.id === e.trace.zoneId && o.type === 'zone');
+      if (!zone) return;
+      this.peekAlternative(null);
+      await this.playTrace(e.trace, zone, e.inputs.targetParkingRatio ?? 0);
+      this.genPlayback = null;
+      this.genAlternatives = this.alternativesOf(e.trace, zone, e.seed, e.inputs);
+    };
+    const p = (this.genPlaying ?? Promise.resolve()).then(run, run).finally(() => {
+      if (this.genPlaying === p) this.genPlaying = null;
+    });
+    this.genPlaying = p;
+    return p;
+  }
+
+  /** Kennzahlen der gewählten Anordnung in der Rangliste durch die des eingesetzten Entwurfs ersetzen (nach Höhenstaffel genau) */
+  private syncChosenFigures(zoneId: string) {
+    const alt = this.genAlternatives;
+    const zs = this.stats.statisticsZones.find((z) => z.zoneId === zoneId);
+    const gfa = zs?.areas.grossFloorArea;
+    if (!alt || !gfa) return;
+    const units = zs?.quantities.numberOfUnits;
+    this.genAlternatives = { ...alt, entries: alt.entries.map((e) => (e.chosen ? { ...e, gfa: Math.round(gfa), ...(units ? { units } : {}) } : { ...e, units: undefined })) };
+  }
+
+  /** Schätzung für Anordnungen ohne Grundrisse: NUF/BGF und Wohnungen je m² BGF des vorhandenen Entwurfs, sonst übliche Werte */
+  private estimateRatios(): { niaRatio: number; unitsPerGfa: number } {
+    const a = this.stats.areas;
+    const q = this.stats.quantities;
+    const niaRatio = a.grossFloorArea > 0 && a.netInternalArea > 0 ? a.netInternalArea / a.grossFloorArea : 0.78;
+    const unitsPerGfa = a.grossFloorArea > 0 && q.numberOfUnits > 0 ? q.numberOfUnits / a.grossFloorArea : 1 / 90;
+    return { niaRatio, unitsPerGfa };
+  }
+
+  /** Rangliste: je Bauform-Kombination die beste der engeren Wahl (Rang aus der Engine), die gewählte zuerst */
+  private alternativesOf(trace: GenTrace, zone: ZoneObject, seed: number, inputs: GenerateOnParcelInputs, preset?: string) {
+    const ranked = trace.entries.filter((e) => e.rank !== undefined).sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.rank ?? 0) - (b.rank ?? 0));
+    if (ranked.length < 2) return null;
+    // Schätzwerte aus dem eben erzeugten Entwurf, eingefroren (sonst ändern sie sich mit der Vorschau)
+    const { niaRatio, unitsPerGfa } = this.estimateRatios();
+    return { zoneId: zone.id, siteArea: trace.zoneArea, seed, inputs, preset, tested: trace.tested, entries: ranked.slice(0, 4), niaRatio, unitsPerGfa };
+  }
+
+  /**
+   * Alternative der Rangliste hier übernehmen: dieselbe Suche (gleiche Eingaben, gleicher Seed) mit `pickForm` – ergibt genau diese
+   * Anordnung, mit Grundrissen und Tiefgarage. Rückgängig wie jede Generierung.
+   */
+  async applyAlternative(entry: GenTraceEntry): Promise<boolean> {
+    const alt = this.genAlternatives;
+    if (!alt) return false;
+    this.peekAlternative(null);
+    const ok = await this.runPick({ zoneId: alt.zoneId, form: entry.form, seed: alt.seed, inputs: alt.inputs });
+    if (ok) {
+      this.genAlternatives = { ...alt, entries: alt.entries.map((e) => ({ ...e, chosen: e.form === entry.form })) };
+      this.syncChosenFigures(alt.zoneId);
+    }
+    this.genPeek = null;
+    return ok;
+  }
+
+  /**
+   * Alternative als eigene Variante: die offene Variante wird kopiert, die App wechselt hinein und erzeugt dort die Alternative
+   * (Auftrag in sessionStorage, `takePendingPick` nach dem Laden). Der bisherige Entwurf bleibt unverändert.
+   */
+  async alternativeAsVariant(entry: GenTraceEntry): Promise<string | null> {
+    const alt = this.genAlternatives;
+    if (!alt || this.readOnly) return null;
+    this.peekAlternative(null);
+    const ev = await this.duplicate();
+    const id = (ev as { _id?: string } | null)?._id;
+    if (!id) return null;
+    try {
+      sessionStorage.setItem(`plotra.altPick.${id}`, JSON.stringify({ zoneId: alt.zoneId, form: entry.form, seed: alt.seed, inputs: alt.inputs, at: Date.now() }));
+    } catch {
+      /* ohne Speicher: die Kopie zeigt den bisherigen Entwurf */
+    }
+    return id;
+  }
+
+  /** nach dem Laden einer Variante: gemerkte Alternative erzeugen (alternativeAsVariant) */
+  async takePendingPick(): Promise<void> {
+    const key = `plotra.altPick.${this.evaluationId}`;
+    let pick: { zoneId: string; form: string; seed: number; inputs: GenerateOnParcelInputs; at?: number } | null = null;
+    try {
+      pick = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      sessionStorage.removeItem(key);
+    } catch {
+      pick = null;
+    }
+    if (!pick || Date.now() - (pick.at ?? 0) > 10 * 60_000) return;
+    // dieselben Nachbargebäude wie bei der Suche: sonst gibt es die Anordnung nicht (höchstens 8 s warten)
+    for (let i = 0; i < 80 && !this.contextBuildings.entities.length; i++) await new Promise((r) => setTimeout(r, 100));
+    await this.runPick(pick);
+  }
+
+  private async runPick(pick: { zoneId: string; form: string; seed: number; inputs: GenerateOnParcelInputs }): Promise<boolean> {
+    const zone = this.objects.find((o): o is ZoneObject => o.id === pick.zoneId && o.type === 'zone');
+    if (!zone || this.readOnly) return false;
+    this.computing = 'generate';
+    try {
+      const inputs = pick.inputs;
+      const body = {
+        generativeZone: zone,
+        inputs: inputs.setbackRules ? { ...inputs, setbackRules: { ...inputs.setbackRules, overlapSameBuilding: this.setbackOverlap } } : inputs,
+        plotraObjects: persistable(this.objects),
+        globalInputs: this.globalInputs,
+        contextBuildings: this.contextSolids(),
+        contextTrees: inputs.protectTrees === false ? [] : this.contextTreesNear(zone),
+        variantSeed: pick.seed,
+        variation: 0.12,
+        deferGarage: true,
+        pickForm: pick.form
+      };
+      const local = await previewCompute('generateOnParcel', { ...body, evaluationId: this.evaluationId, projectId: this.projectId, referencePoint: this.referencePoint, seed: pick.seed });
+      const res = local ?? (await computeApi.generateOnParcel(this.evaluationId, body));
+      if (!res.success || !res.plotraObjects?.length) return false;
+      this.commit(this.mergeGenerated(res, zone, this.objects));
+      if (res.garageJobs?.length) void this.planGarageAfter(zone, pick.seed, res);
+      return true;
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
       return false;
     } finally {
       this.computing = null;
