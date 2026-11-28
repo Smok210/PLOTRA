@@ -182,7 +182,7 @@ export function existingContextLine(ctx: Ctx, projectId: string, ev: NonNullable
     .slice(0, 6)
     .map((b) => `${b.id}: ${b.height} m high${b.storeys ? `, ${b.storeys} storeys` : ''}, ${b.area} m² footprint`)
     .join('; ');
-  return `Existing buildings on the site: ${list.length} (${desc}). They stay when generating (the generator builds around them) and count in the setback check – demolish them with remove_existing_buildings when the project replaces them.`;
+  return `Existing buildings on the site: ${list.length} (${desc}). They stay when generating (the generator builds around them) and count in the setback check – demolish them with remove_existing_buildings when the project replaces them (in German say „Abriss“ / „abreißen“, not „abbrechen“).`;
 }
 
 /**
@@ -466,7 +466,15 @@ async function execute(i: TurnInput, toolUseId: string, name: string, input: unk
     if (name === 'suggest_next_steps') {
       // Bericht als Antworttext über den Knöpfen (Live-Test 28.11.2026: als freier Text kam oft nur „siehe oben“)
       const report = String((parsedInput as { report?: string }).report ?? '').trim();
-      if (report) {
+      // hat das Modell den Bericht schon als Text geschrieben (Text nach dem letzten Werkzeug), nicht doppelt zeigen
+      let tail = 0;
+      for (let k = parts.length - 1; k >= 0; k--) {
+        const pk = parts[k] as { type: string; id?: string; text?: string };
+        if (pk.type === 'tool' && pk.id === id) continue; // der eigene Aufruf
+        if (pk.type !== 'text') break;
+        tail += String(pk.text ?? '').length;
+      }
+      if (report && tail < 150) {
         const last = parts[parts.length - 1];
         const text = last?.type === 'text' ? `\n\n${report}` : report;
         if (last?.type === 'text') last.text = `${last.text ?? ''}${text}`;

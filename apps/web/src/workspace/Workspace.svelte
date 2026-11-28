@@ -423,22 +423,26 @@
   // Projektbeschreibung aus der Grundstücksauswahl (Dok. 88): Assistent öffnen und die Beschreibung als erste Nachricht senden
   const intakeKey = `plotra.intake.${params.projectId}`;
   let intakePrompt = $state<string | null>(null);
+  /** Einstieg über die Adresse (Nutzer 28.11.2026): Assistent offen und fragt, was gebaut werden soll; erste Nachricht = Beschreibung */
+  let intakeAsk = $state(false);
   try {
     const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(intakeKey) : null;
-    const v = raw ? (JSON.parse(raw) as { prompt?: string; at?: number }) : null;
-    if (v?.prompt && Date.now() - (v.at ?? 0) < 30 * 60_000) intakePrompt = v.prompt;
+    const v = raw ? (JSON.parse(raw) as { prompt?: string; ask?: boolean; at?: number }) : null;
+    const fresh = !!v && Date.now() - (v.at ?? 0) < 30 * 60_000;
+    if (fresh && v?.prompt) intakePrompt = v.prompt;
+    else if (fresh && v?.ask) intakeAsk = true;
     else if (raw) sessionStorage.removeItem(intakeKey);
   } catch {
     /* kein Speicher */
   }
   // mit Beschreibung: im Schritt „Baukörper“ starten, Panel zu – die Szene zeigt, was der Assistent baut
-  if (intakePrompt) {
+  if (intakePrompt || intakeAsk) {
     ws.setStep('design', false);
     // nur für diesen Einstieg zu (nicht gespeichert): Chat links, Szene groß; das Panel bleibt einen Klick entfernt
     ws.panelOpen = false;
   }
   $effect(() => {
-    if (!intakePrompt) return;
+    if (!intakePrompt && !intakeAsk) return;
     if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;
     else chatLayout.update((c) => (c.open && !c.floating ? c : { ...c, open: true, floating: false, width: Math.max(c.width, 360) }));
   });
@@ -458,6 +462,7 @@
   });
   function consumeIntake() {
     intakePrompt = null;
+    intakeAsk = false;
     try {
       sessionStorage.removeItem(intakeKey);
     } catch {
@@ -562,6 +567,7 @@
           onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
           initialPrompt={intakePrompt}
+          {intakeAsk}
           onInitialConsumed={consumeIntake}
           onCompare={openCompare}
         />
@@ -638,6 +644,7 @@
             onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
             initialPrompt={intakePrompt}
+            {intakeAsk}
             onInitialConsumed={consumeIntake}
             onCompare={openCompare}
           />

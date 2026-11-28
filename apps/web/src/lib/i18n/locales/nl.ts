@@ -4803,5 +4803,15 @@ const dict: Record<string, string> = {
   "An existing building ({height} m) stands on this zone – the generator builds around it.": "Op deze zone staat een bestaand gebouw ({height} m) – de generator bouwt eromheen.",
   "{n} existing buildings stand on this zone – the generator builds around them.": "Op deze zone staan {n} bestaande gebouwen – de generator bouwt eromheen.",
   "Demolish": "Slopen",
+  "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Voorstel: het perceel op het adres en de ingesloten kleine percelen {list} – klik op percelen om het terrein te wijzigen.",
+  "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Voorstel: het perceel op het adres – klik op aangrenzende percelen om het terrein uit te breiden.",
+  "Found {place}. Click your parcel on the map.": "{place} gevonden. Klik op uw perceel op de kaart.",
+  "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Daarna laadt PLOTRA de omgeving en vraagt de assistent wat u wilt bouwen.",
+  "Where do you want to build?": "Waar wilt u bouwen?",
+  "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Voer het adres of perceel in. De kaart stelt het terrein voor; daarna laadt PLOTRA de omgeving en vraagt de assistent wat u wilt bouwen.",
+  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "bijv. Leipziger Straße 1, Dresden of perceel 848/a, Neustadt",
+  "What do you want to build on this site?": "Wat wilt u op dit terrein bouwen?",
+  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Beschrijf het project – aantal woningen of dichtheid, bouwlagen, bouwvorm, parkeren. De assistent vraagt wat nog open is en ontwerpt de eerste varianten. Een bestemmingsplan voegt u toe met de paperclip.",
+  "e.g. Leipziger Straße 1, Dresden": "bijv. Leipziger Straße 1, Dresden",
 };
 export default dict;

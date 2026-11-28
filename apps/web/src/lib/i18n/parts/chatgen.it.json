@@ -100,5 +100,15 @@
  "Show existing buildings again": "Mostrare di nuovo l’esistente",
  "An existing building ({height} m) stands on this zone – the generator builds around it.": "Su questa zona c’è un edificio esistente ({height} m): il generatore costruisce attorno.",
  "{n} existing buildings stand on this zone – the generator builds around them.": "Su questa zona ci sono {n} edifici esistenti: il generatore costruisce attorno.",
- "Demolish": "Demolire"
+ "Demolish": "Demolire",
+ "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Proposta: la particella all’indirizzo e le piccole particelle intercluse {list}; fare clic sulle particelle per cambiare il lotto.",
+ "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Proposta: la particella all’indirizzo; fare clic sulle particelle confinanti per ampliare il lotto.",
+ "Found {place}. Click your parcel on the map.": "Trovato {place}. Fare clic sulla particella nella mappa.",
+ "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Poi PLOTRA carica il contesto e l’assistente chiede cosa vuole costruire.",
+ "Where do you want to build?": "Dove vuole costruire?",
+ "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Inserisca indirizzo o particella. La mappa propone il lotto; poi PLOTRA carica il contesto e l’assistente chiede cosa vuole costruire.",
+ "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "ad es. Leipziger Straße 1, Dresda o particella 848/a, Neustadt",
+ "What do you want to build on this site?": "Cosa vuole costruire su questo lotto?",
+ "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Descriva il progetto: numero di alloggi o densità, piani, tipologia, parcheggi. L’assistente chiede ciò che manca e progetta le prime varianti. Un piano urbanistico si allega con la graffetta.",
+ "e.g. Leipziger Straße 1, Dresden": "ad es. Leipziger Straße 1, Dresda"
 }

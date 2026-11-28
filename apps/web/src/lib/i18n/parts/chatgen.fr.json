@@ -100,5 +100,15 @@
  "Show existing buildings again": "Réafficher l’existant",
  "An existing building ({height} m) stands on this zone – the generator builds around it.": "Un bâtiment existant ({height} m) se trouve sur cette zone – le générateur construit autour.",
  "{n} existing buildings stand on this zone – the generator builds around them.": "{n} bâtiments existants se trouvent sur cette zone – le générateur construit autour.",
- "Demolish": "Démolir"
+ "Demolish": "Démolir",
+ "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Proposition : la parcelle à l’adresse et les petites parcelles enclavées {list} – cliquez sur des parcelles pour modifier le terrain.",
+ "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Proposition : la parcelle à l’adresse – cliquez sur des parcelles voisines pour agrandir le terrain.",
+ "Found {place}. Click your parcel on the map.": "{place} trouvé. Cliquez sur votre parcelle sur la carte.",
+ "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Ensuite, PLOTRA charge les environs et l’assistant demande ce que vous voulez construire.",
+ "Where do you want to build?": "Où voulez-vous construire ?",
+ "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Saisissez l’adresse ou la parcelle. La carte propose le terrain ; ensuite PLOTRA charge les environs et l’assistant demande ce que vous voulez construire.",
+ "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "p. ex. Leipziger Straße 1, Dresde ou parcelle 848/a, Neustadt",
+ "What do you want to build on this site?": "Que voulez-vous construire sur ce terrain ?",
+ "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Décrivez le projet – nombre de logements ou densité, niveaux, forme bâtie, stationnement. L’assistant demande ce qui reste ouvert et conçoit les premières variantes. Joignez un plan d’urbanisme avec le trombone.",
+ "e.g. Leipziger Straße 1, Dresden": "p. ex. Leipziger Straße 1, Dresde"
 }

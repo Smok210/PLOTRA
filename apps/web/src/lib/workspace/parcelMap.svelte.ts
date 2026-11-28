@@ -6,6 +6,7 @@ import type mapboxgl from 'mapbox-gl';
 import { http } from '../api/http';
 import { localToLonLat, lonLatToLocal, pointInPolygon, polygonArea } from '../util/geo';
 import { adjoining, toLocalParcels, unionOutline, type LocalParcel } from './parcels.svelte';
+import { enclosedNeighbours, isStreetUse } from './parcelEnclosed';
 
 import { PAL } from '../palette.gen';
 interface ParcelFeature {
@@ -207,6 +208,31 @@ export class ParcelMapLayer {
     if (!at) return null;
     const f = [...this.features.values()].find((f) => this.contains(f, at));
     return f ? String(f.id) : null;
+  }
+
+  /**
+   * Kleine, eingeschlossene Nachbar-Flurstücke zu `ids` (Restflächen am Block, Nutzer 28.11.2026: „beim Grundstück fehlt ein
+   * Flurstück“) – siehe `enclosedNeighbours`. Nur aus den geladenen Flurstücken.
+   */
+  enclosedFor(ids: string[]): string[] {
+    const first = this.features.get(ids[0] ?? '');
+    const p0 = first?.geometry.coordinates[0]?.[0]?.[0];
+    if (!p0) return [];
+    const ref: [number, number] = [p0[0], p0[1]];
+    const conv = (f: ParcelFeature) => ({
+      id: String(f.id),
+      ring: (f.geometry.coordinates[0]?.[0] ?? []).slice(0, -1).map((c) => lonLatToLocal(c[0], c[1], ref)),
+      area: f.properties.area ?? 0,
+      street: isStreetUse(f.properties.landUse)
+    });
+    const all = [...this.features.values()].map(conv);
+    const sel = all.filter((p) => ids.includes(p.id));
+    return enclosedNeighbours(sel, all);
+  }
+
+  /** Bezeichnungen (Nummern) der Flurstücke */
+  labelsOf(ids: string[]): string[] {
+    return ids.map((id) => (this.features.get(id)?.properties.label ?? id).replace(/^.*Flurstück\s*/, ''));
   }
 
   private contains(f: ParcelFeature, at: [number, number]): boolean {

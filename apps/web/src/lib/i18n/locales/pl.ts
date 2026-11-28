@@ -4803,5 +4803,15 @@ const dict: Record<string, string> = {
   "An existing building ({height} m) stands on this zone – the generator builds around it.": "Na tej strefie stoi istniejący budynek ({height} m) – generator buduje wokół niego.",
   "{n} existing buildings stand on this zone – the generator builds around them.": "Na tej strefie stoi {n} istniejących budynków – generator buduje wokół nich.",
   "Demolish": "Wyburz",
+  "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Propozycja: działka pod adresem i otoczone małe działki {list} – kliknij działki, aby zmienić teren.",
+  "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Propozycja: działka pod adresem – kliknij sąsiednie działki, aby powiększyć teren.",
+  "Found {place}. Click your parcel on the map.": "Znaleziono {place}. Kliknij swoją działkę na mapie.",
+  "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Następnie PLOTRA wczytuje otoczenie, a asystent pyta, co chcesz zbudować.",
+  "Where do you want to build?": "Gdzie chcesz budować?",
+  "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Wpisz adres lub działkę. Mapa zaproponuje teren; potem PLOTRA wczyta otoczenie, a asystent zapyta, co chcesz zbudować.",
+  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "np. Leipziger Straße 1, Drezno lub działka 848/a, Neustadt",
+  "What do you want to build on this site?": "Co chcesz zbudować na tym terenie?",
+  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Opisz projekt – liczbę mieszkań lub gęstość, kondygnacje, formę zabudowy, miejsca postojowe. Asystent dopyta o brakujące informacje i zaprojektuje pierwsze warianty. Plan zagospodarowania dołączysz spinaczem.",
+  "e.g. Leipziger Straße 1, Dresden": "np. Leipziger Straße 1, Drezno",
 };
 export default dict;

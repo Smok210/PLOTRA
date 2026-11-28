@@ -71,11 +71,20 @@
     onFloat?: () => void;
     /** Projektbeschreibung aus der Grundstücksauswahl: wird nach dem Laden einmal als erste Nachricht gesendet (Dok. 88) */
     initialPrompt?: string | null;
+    /** Einstieg über die Adresse: fragen, was gebaut werden soll; die erste Nachricht gilt als Projektbeschreibung */
+    intakeAsk?: boolean;
     onInitialConsumed?: () => void;
     /** Varianten nebeneinander vergleichen */
     onCompare?: (ids: string[]) => void;
   }
-  let { dock, width, onDock, onMinimize, onResize, floating = false, onFloat, initialPrompt = null, onInitialConsumed, onCompare }: Props = $props();
+  let { dock, width, onDock, onMinimize, onResize, floating = false, onFloat, initialPrompt = null, intakeAsk = false, onInitialConsumed, onCompare }: Props = $props();
+  /** Vorschläge für die Projektbeschreibung (Einstieg über die Adresse) */
+  const INTAKE_EXAMPLES = [
+    'Residential block with a green courtyard, 5 to 7 storeys, underground garage',
+    'Three point houses with 8 storeys each and a shared garden',
+    'Terraced houses with gardens, 2 storeys plus attic',
+    'Mixed use: shops on the ground floor, flats above, a high point on the corner'
+  ];
 
   const ws = getWorkspace();
   // Begrüßung und Vorschläge je Arbeitsmodus des Projekts (Dok. 61 §5.5); der Server nennt dem Modell den Modus ebenfalls
@@ -142,6 +151,7 @@
     }
     // Projektbeschreibung aus der Grundstücksauswahl: als erste Nachricht senden (Dok. 88); angehängte Pläne vorher lesen lassen
     // und im Steckbrief bestätigen – so plant der Assistent gleich mit den Festsetzungen (Dok. 88 §14)
+    if (intakeAsk && !ws.readOnly && !messages.length) void tick().then(() => composerEl?.focus());
     if (initialPrompt && !ws.readOnly) {
       const p = initialPrompt;
       onInitialConsumed?.();
@@ -374,6 +384,11 @@
     // the agent works on the saved scenario → save pending edits first
     if (ws.saveState === 'dirty') await ws.flush();
     // erste Nachricht aus der Grundstücksauswahl: Straßenkanten und -namen bestimmen und speichern (Dok. 88)
+    // erste Nachricht nach dem Einstieg über die Adresse: als Projektbeschreibung planen lassen
+    if (intakeAsk && !extra.intake && !messages.some((m, k) => m.role === 'user' && k < messages.length - 1)) {
+      extra = { ...extra, intake: true };
+      onInitialConsumed?.();
+    }
     if (extra.intake) await ws.prepareForAgent();
     await runStream(chatApi.messagesPath(ws.projectId), {
       content,
@@ -524,6 +539,18 @@
 
   <div class="messages" bind:this={list} onscroll={onListScroll}>
     {#if !messages.length}
+      {#if intakeAsk && !ws.readOnly}
+        <!-- Einstieg über die Adresse (Nutzer 28.11.2026): Grundstück steht, die Umgebung lädt – jetzt das Vorhaben beschreiben -->
+        <div class="empty-state intro intake-ask">
+          <p class="intro-title">{t('What do you want to build on this site?')}</p>
+          <p class="muted">{t('Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.')}</p>
+          <div class="examples">
+            {#each INTAKE_EXAMPLES as ex (ex)}
+              <button class="example" onclick={() => { input = t(ex); composerEl?.focus(); }}>{t(ex)}</button>
+            {/each}
+          </div>
+        </div>
+      {:else}
       <div class="empty-state intro">
         <p class="intro-title">{assistant.greeting()}</p>
         <p class="muted">{t('Example requests')}</p>
@@ -533,6 +560,7 @@
           {/each}
         </div>
       </div>
+      {/if}
     {/if}
     {#each messages as m, i (i)}
       <div class="message {m.role}">

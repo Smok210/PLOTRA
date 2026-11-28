@@ -100,5 +100,15 @@
  "Show existing buildings again": "Mostrar de nuevo los edificios existentes",
  "An existing building ({height} m) stands on this zone – the generator builds around it.": "En esta zona hay un edificio existente ({height} m): el generador construye alrededor.",
  "{n} existing buildings stand on this zone – the generator builds around them.": "En esta zona hay {n} edificios existentes: el generador construye alrededor.",
- "Demolish": "Demoler"
+ "Demolish": "Demoler",
+ "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Propuesta: la parcela de la dirección y las pequeñas parcelas encerradas {list}; haga clic en parcelas para cambiar el terreno.",
+ "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Propuesta: la parcela de la dirección; haga clic en parcelas contiguas para ampliar el terreno.",
+ "Found {place}. Click your parcel on the map.": "Se encontró {place}. Haga clic en su parcela en el mapa.",
+ "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Después PLOTRA carga el entorno y el asistente pregunta qué quiere construir.",
+ "Where do you want to build?": "¿Dónde quiere construir?",
+ "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Introduzca la dirección o la parcela. El mapa propone el terreno; después PLOTRA carga el entorno y el asistente pregunta qué quiere construir.",
+ "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "p. ej. Leipziger Straße 1, Dresden o parcela 848/a, Neustadt",
+ "What do you want to build on this site?": "¿Qué quiere construir en este terreno?",
+ "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Describa el proyecto: número de viviendas o densidad, plantas, tipología, aparcamiento. El asistente pregunta lo que falta y diseña las primeras variantes. Puede adjuntar un plan urbanístico con el clip.",
+ "e.g. Leipziger Straße 1, Dresden": "p. ej. Leipziger Straße 1, Dresde"
 }

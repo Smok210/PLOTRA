@@ -4803,5 +4803,15 @@ const dict: Record<string, string> = {
   "An existing building ({height} m) stands on this zone – the generator builds around it.": "Auf dieser Zone steht ein Bestandsgebäude ({height} m) – der Generator baut darum herum.",
   "{n} existing buildings stand on this zone – the generator builds around them.": "Auf dieser Zone stehen {n} Bestandsgebäude – der Generator baut darum herum.",
   "Demolish": "Abreißen",
+  "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Vorschlag: das Flurstück an der Adresse und die eingeschlossenen kleinen Flurstücke {list} – Flurstücke anklicken, um das Grundstück zu ändern.",
+  "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Vorschlag: das Flurstück an der Adresse – angrenzende Flurstücke anklicken, um das Grundstück zu erweitern.",
+  "Found {place}. Click your parcel on the map.": "{place} gefunden. Klicken Sie Ihr Flurstück auf der Karte an.",
+  "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Danach lädt PLOTRA die Umgebung, und der Assistent fragt, was Sie bauen möchten.",
+  "Where do you want to build?": "Wo möchten Sie bauen?",
+  "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Geben Sie Adresse oder Flurstück ein. Die Karte schlägt das Grundstück vor; danach lädt PLOTRA die Umgebung, und der Assistent fragt, was Sie bauen möchten.",
+  "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "z. B. Leipziger Straße 1, Dresden oder Flurstück 848/a, Neustadt",
+  "What do you want to build on this site?": "Was möchten Sie auf diesem Grundstück bauen?",
+  "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Beschreiben Sie das Vorhaben – Zahl der Wohnungen oder Dichte, Geschosse, Bauform, Stellplätze. Der Assistent fragt nach, was noch offen ist, und entwirft die ersten Varianten. Einen Bebauungsplan hängen Sie mit der Büroklammer an.",
+  "e.g. Leipziger Straße 1, Dresden": "z. B. Leipziger Straße 1, Dresden",
 };
 export default dict;

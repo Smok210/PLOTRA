@@ -100,5 +100,15 @@
  "Show existing buildings again": "Visa befintliga byggnader igen",
  "An existing building ({height} m) stands on this zone – the generator builds around it.": "På den här zonen står en befintlig byggnad ({height} m) – generatorn bygger runt den.",
  "{n} existing buildings stand on this zone – the generator builds around them.": "På den här zonen står {n} befintliga byggnader – generatorn bygger runt dem.",
- "Demolish": "Riv"
+ "Demolish": "Riv",
+ "Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.": "Förslag: fastigheten på adressen och de inneslutna små fastigheterna {list} – klicka på fastigheter för att ändra tomten.",
+ "Suggested: the parcel at the address – click adjoining parcels to extend the site.": "Förslag: fastigheten på adressen – klicka på angränsande fastigheter för att utöka tomten.",
+ "Found {place}. Click your parcel on the map.": "{place} hittades. Klicka på din fastighet på kartan.",
+ "Next, PLOTRA loads the surroundings and the assistant asks what you want to build.": "Sedan laddar PLOTRA omgivningen och assistenten frågar vad du vill bygga.",
+ "Where do you want to build?": "Var vill du bygga?",
+ "Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.": "Ange adress eller fastighet. Kartan föreslår tomten; sedan laddar PLOTRA omgivningen och assistenten frågar vad du vill bygga.",
+ "e.g. Leipziger Straße 1, Dresden or parcel 848/a, Neustadt": "t.ex. Leipziger Straße 1, Dresden eller fastighet 848/a, Neustadt",
+ "What do you want to build on this site?": "Vad vill du bygga på den här tomten?",
+ "Describe the project – number of units or density, storeys, building form, parking. The assistant asks what is still open and designs the first variants. A zoning plan can be attached with the paperclip.": "Beskriv projektet – antal bostäder eller täthet, våningar, byggnadsform, parkering. Assistenten frågar om det som är oklart och tar fram de första varianterna. En detaljplan bifogar du med gemet.",
+ "e.g. Leipziger Straße 1, Dresden": "t.ex. Leipziger Straße 1, Dresden"
 }
