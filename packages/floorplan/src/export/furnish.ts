@@ -508,7 +508,7 @@ function solveSanitary(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shaft
  */
 const NARROW_BATH_RATIO = 1.6;
 const NARROW_BATH_MAX = 2300;
-function narrowBath(rc: RoomCtx): { long: 'x' | 'y'; door: Vec2 } | null {
+function narrowBath(rc: RoomCtx): { long: 'x' | 'y'; door: Vec2; short: Mm } | null {
   if (rc.room.type !== 'BAD' || !rc.swings.length) return null;
   const pts = rc.room.polygonNet.outer;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
@@ -517,14 +517,28 @@ function narrowBath(rc: RoomCtx): { long: 'x' | 'y'; door: Vec2 } | null {
   const lo = Math.max(W, H), sh = Math.min(W, H);
   if (sh > NARROW_BATH_MAX || lo < NARROW_BATH_RATIO * sh) return null;
   const ring = rc.swings[0] as Vec2[];
-  return { long, door: { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length } };
+  return { long, short: sh, door: { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length } };
+}
+
+/** Langes, schmales Bad unabhängig vom Türaufschlag (Dusche quer am Raumende, Nutzer 28.11.2026) */
+function narrowBathShape(rc: RoomCtx): { long: 'x' | 'y'; short: Mm } | null {
+  if (rc.room.type !== 'BAD') return null;
+  const pts = rc.room.polygonNet.outer;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys);
+  const lo = Math.max(W, H), sh = Math.min(W, H);
+  return sh > NARROW_BATH_MAX || lo < NARROW_BATH_RATIO * sh ? null : { long: W >= H ? 'x' : 'y', short: sh };
 }
 
 /** erste lösbare Ausstattung (Index in `sets`, sets.length = keine) */
 function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number } {
   const nb = narrowBath(rc);
+  const nq = narrowBathShape(rc);
   for (const [index, set] of sets.entries()) {
-    const cands = set.map((fx) => fixtureCandidates(rc, fx, shafts));
+    // Nutzer 28.11.2026 (Leipziger 1): im langen, schmalen Bad steht die Dusche quer am Raumende – über die ganze
+    // Raumbreite (Duschbereich), nicht als Wanne an der Längswand
+    const cands = set.map((fx) => fixtureCandidates(rc, nq && fx.key === 'shower' ? { ...fx, len: Math.max(fx.len, nq.short), pad: 0 } : fx, shafts)
+      .filter((p) => !(nq && p.fx.key === 'shower') || (nq.long === 'x' ? p.side === 'W' || p.side === 'E' : p.side === 'S' || p.side === 'N')));
     if (cands.some((cs) => cs.length === 0)) continue;
     const solve = (cs: readonly FixPos[][], ok: (pick: readonly FixPos[]) => boolean): FixPos[] | null => {
       const pick: FixPos[] = [];
@@ -573,7 +587,8 @@ function sanitarySets(rc: RoomCtx, u: Unit): Fixture[][] {
     return rc.room.type === 'WC'
       ? [[F.wc, F.handbasin], [F.wc]]
       // kleineres Becken vor dem Verzicht auf die Dusche (Waschtisch ≥ 0,55 m tief, DIN 18022)
-      : [[F.tub, F.wc, F.basin], [shower, F.wc, F.basin], [small, F.wc, F.basin], [shower, F.wc, F.handbasin], [small, F.wc, F.handbasin], [F.wc, F.basin], [F.basin]];
+      // Nutzer 28.11.2026: die Dusche vor der Wanne (Wanne nur, wo keine Dusche passt)
+      : [[shower, F.wc, F.basin], [small, F.wc, F.basin], [F.tub, F.wc, F.basin], [shower, F.wc, F.handbasin], [small, F.wc, F.handbasin], [F.wc, F.basin], [F.basin]];
   })) sets.push(...tierSets);
   // Reihenfolge: Ausstattung vor Tiefe (volle Ausstattung mit Mindesttiefe vor weniger Objekten mit empfohlener Tiefe)
   const half = sets.length / 2;

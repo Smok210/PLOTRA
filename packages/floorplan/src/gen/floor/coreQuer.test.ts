@@ -54,7 +54,8 @@ describe('Büro-Kerne (Vorgabe 12.11.2026)', () => {
   it('die bisherigen Kernarten bleiben unverändert', () => {
     const b = buildCoreBaustein('stair2+lift', makeProfileView('SN'), low, 'standard', true);
     expect([b.w, b.d]).toEqual([4375, 5000]);
-    expect(b.shafts).toEqual([]);
+    // Nutzer 28.11.2026: die Restfläche hinter dem Aufzug (Treppe tiefer als der Aufzug) ist der Installationsschacht
+    expect(b.shafts).toEqual([{ x0: 2750, y0: 0, x1: 4375, y1: 750 }]);
     expect(b.flightWidth).toBe(1000);
     expect(b.liftCar).toEqual([1100, 2100]);
     const o = buildCoreBaustein('stair2+liftOpposite', makeProfileView('SN'), low, 'standard', true);

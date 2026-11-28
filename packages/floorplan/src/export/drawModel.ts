@@ -642,7 +642,7 @@ function liftDoorPrims(c: Ctx, core: CoreLayout, base: Omit<PrimInit, 'kind' | '
   }
 }
 
-function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
+function corePrims(c: Ctx, core: CoreLayout): void {
   if (core.hochhaus) {
     corePrimsHH(c, core, core.hochhaus);
     return;
@@ -657,7 +657,9 @@ function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
     crossLines(c, core.liftRect, base);
     liftDoorPrims(c, core, base);
   }
-  for (const sh2 of showShafts ? core.shafts : []) {
+  // Nutzer 28.11.2026 (Leipziger 1): der Installationsschacht des Kerns (hinter dem Aufzug) wird immer gezeichnet, als
+  // umschlossener Schacht – sonst bleibt dort eine leere Fläche ohne Wand; die Wohnungsschächte bleiben Lagehinweise
+  for (const sh2 of core.shafts) {
     const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };
     rectPrim(c, sh2, sb);
     crossLines(c, sh2, sb);
@@ -743,7 +745,7 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
   // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil), dort gezeichnet – hier weder Kern noch Podest
   const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
   for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
-  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, o.includeShafts === true);
+  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core);
   rauchschutzPrims(c, floor);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)
   for (const sh of o.includeShafts ? floor.shafts : []) {
@@ -751,7 +753,7 @@ export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
     rectPrim(c, sh.rect, base);
     crossLines(c, sh.rect, base);
   }
-  const hiddenShafts: Rect[] = o.includeShafts ? [] : [...floor.shafts.map((s) => s.rect), ...floor.cores.flatMap((k) => k.shafts)];
+  const hiddenShafts: Rect[] = o.includeShafts ? [] : floor.shafts.map((s) => s.rect);
   if (!o.includeShafts) shaftPatches(c, floor, hiddenShafts);
   // 6. furniture (RFC 025 § 4): symbols after the office Möbel/Sanitär sheets, placed on the probe positions and
   //    with their movement areas kept free (the areas themselves are not drawn)
