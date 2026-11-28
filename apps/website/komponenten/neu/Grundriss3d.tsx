@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import type { GBauteil } from './gebaeude-daten';
 import { BLOCKRAND, GESCHOSS, MITTE, linie, pfad, type Blick, type P } from './geometrie';
 
@@ -9,6 +9,8 @@ import { BLOCKRAND, GESCHOSS, MITTE, linie, pfad, type Blick, type P } from './g
  * Böden nach Raumart, Wände bis 1,20 m über dem Fußboden als Körper, Brüstungen unter den Fenstern, Möbel als niedrige Körper,
  * Türen und Schwenkbereiche am Boden; ohne Beschriftung. Über jeder Wohnung liegt eine unsichtbare Fläche für das Überfahren:
  * die Wohnung wird markiert, Zimmerzahl und Wohnfläche erscheinen. Daten: gebaeude-daten.ts (Generator der App, Weltkoordinaten).
+ * Bodenplatte und Außenwände folgen dem echten Umriss des Bauteils (fp, auch die schiefe Ecke unter 90°); der Plan des Generators
+ * rechnet rechtwinklig und wird auf diesen Umriss zugeschnitten.
  */
 
 export const FB = GESCHOSS; // Fußboden 1. OG
@@ -61,13 +63,16 @@ type Props = {
   an: number;
   bauteil: GBauteil;
   nr: number;
+  /** echter Umriss des Bauteils (Lageplan) */
+  fp: P[];
   /** gerade überfahrene Wohnung (Index im Bauteil) */
   wahl: number | null;
   onWahl?: (w: number | null) => void;
 };
 
-function Geschoss3dRoh({ blick, an, bauteil, nr, wahl, onWahl }: Props) {
+function Geschoss3dRoh({ blick, an, bauteil, nr, fp, wahl, onWahl }: Props) {
   const { iso, dreh } = blick;
+  const clip = `g3-clip-${useId().replace(/:/g, '')}`;
   const teile = useMemo(() => {
     const z = zerlegt(bauteil);
     const tiefe = (p: P[]) => p.reduce((s, [x, y]) => { const [u, v] = dreh(x, y); return s + u + v; }, 0) / p.length;
@@ -84,8 +89,19 @@ function Geschoss3dRoh({ blick, an, bauteil, nr, wahl, onWahl }: Props) {
       }).filter((x): x is { d: string; hell: boolean } => x !== null);
       return { art: k.art, seiten, deckel: flaeche(k.p, k.z1) };
     });
+    // Außenwände des echten Umrisses: die zum Betrachter zeigenden Flächen bis zur Schnitthöhe, oben die Schnittkante
+    const o = umlauf(fp);
+    const fassade = fp.map((a, i) => {
+      const b = fp[(i + 1) % fp.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const [nx, ny] = o > 0 ? [dy / l, -dx / l] : [-dy / l, dx / l];
+      return sicht(nx, ny) ? { d: pfad([iso(...a, FB), iso(...b, FB), iso(...b, FB + WAND), iso(...a, FB + WAND)]), hell: nx - ny > 0 } : null;
+    }).filter((x): x is { d: string; hell: boolean } => x !== null);
     return {
-      platte: flaeche(bauteil.umriss),
+      platte: flaeche(fp),
+      zuschnitt: `${flaeche(fp)} ${flaeche(fp, FB + WAND)}`,
+      fassade,
+      kante: flaeche(fp, FB + WAND),
       raeume: bauteil.raeume.map((r) => ({ d: flaeche(r.p), f: RAUM_FARBE[r.t] ?? '#F4F6F5' })),
       kern: z.kern.map((k) => ({ d: flaeche(k.p), weiss: k.weiss })),
       boden: z.boden.map((l) => ({ d: linie(l.d.map(([x, y]) => iso(x, y, FB + 0.01))), s: l.s })),
@@ -97,13 +113,14 @@ function Geschoss3dRoh({ blick, an, bauteil, nr, wahl, onWahl }: Props) {
         return { d: flaeche(w.p, FB + WAND), boden: flaeche(w.p), c };
       }),
     };
-  }, [iso, dreh, bauteil]);
+  }, [iso, dreh, bauteil, fp]);
   if (an <= 0) return null;
   const w = wahl !== null ? teile.wohnungen[wahl] : null;
   return (
     <g className="g3" style={{ opacity: an }}>
-      <g pointerEvents="none">
-        <path d={teile.platte} className="g3-platte" />
+      <defs><clipPath id={clip}><path d={teile.zuschnitt} /></clipPath></defs>
+      <path d={teile.platte} className="g3-platte" pointerEvents="none" />
+      <g pointerEvents="none" clipPath={`url(#${clip})`}>
         {teile.raeume.map((r, i) => <path key={i} d={r.d} fill={r.f} />)}
         {w && <path d={w.boden} className="g3-wahl-boden" />}
         {teile.kern.map((k, i) => <path key={i} d={k.d} className={k.weiss ? 'g3-schacht' : 'g3-kern'} />)}
@@ -115,6 +132,10 @@ function Geschoss3dRoh({ blick, an, bauteil, nr, wahl, onWahl }: Props) {
           </g>
         ))}
         {teile.moebelLinien.map((d, i) => <path key={i} d={d} className="g3-moebellinie" />)}
+      </g>
+      <g pointerEvents="none" className="g3-wand">
+        {teile.fassade.map((f, i) => <path key={i} d={f.d} className={f.hell ? 'g3-seite g3-seite--hell' : 'g3-seite'} />)}
+        <path d={teile.kante} className="g3-schnittkante" fill="none" />
       </g>
       {an >= 1 && teile.wohnungen.map((u, i) => (
         <path key={i} d={u.d} className={i === wahl ? 'g3-treffer ist-an' : 'g3-treffer'}

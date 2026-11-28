@@ -649,3 +649,4 @@ main > .artikel:first-child { border-top: 0; }
 .hero-zeichnung .hz-gate { -webkit-mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); }
 /* Einstieg: clip statt hidden, damit die herangefahrene Szene den Abschnitt nicht verschieben kann (Fokus, Scroll-Anker) */
 .hero-neu { overflow: clip; }
+.g3-schnittkante { fill: none; stroke: #2A3134; stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }

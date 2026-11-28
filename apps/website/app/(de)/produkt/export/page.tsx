@@ -3,7 +3,7 @@ import { Abschnitt, Ausschnitt, Fenster, Kopfband, Titel, Werte } from '@/kompon
 import { Weiter } from '@/komponenten/Schritte';
 import { BLATT_GRUNDRISS } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Export', description: 'Export aus PLOTRA: vier Präsentationsblätter je Variante in A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV.' };
+export const metadata: Metadata = { title: 'Export', description: 'Export aus PLOTRA: Grundstücksexposé je Variante in A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.' };
 
 /* Blätter des Grundstücksexposés (Variante 1, 28.11.2026), Aufnahmen in public/img/app-neu/blatt-*.jpg */
 const BLAETTER = ['Potenzial', 'Visualisierung', 'Flächen', 'Abstände', 'Grundriss', 'Fassaden', 'Dichte'];
@@ -16,16 +16,17 @@ const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
   { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Grundstücksexposé mit sieben Blättern je Variante, A3 oder A4' },
   { name: 'Kurzbericht', formate: ['PDF'], inhalt: 'Eine Seite mit 3D-Ansicht und Kennzahlen' },
   { name: 'Bild', formate: ['PNG'], inhalt: 'Die 3D-Ansicht wie am Bildschirm' },
-  { name: 'Rhino und 3D', formate: ['3DM', 'OBJ'], inhalt: 'Gebäude auf Ebenen, georeferenziert' },
+  { name: 'Rhino und 3D', formate: ['3DM', 'OBJ', 'GLB'], inhalt: 'Gebäude auf Ebenen, georeferenziert; GLB mit den Farben der Ansicht' },
+  { name: 'BIM-Modell', formate: ['IFC'], inhalt: 'IFC4 mit Gebäuden, Geschossen, Wohnungen als Räume und Dächern, georeferenziert' },
   { name: 'Lageplan', formate: ['DXF', 'SVG'], inhalt: 'Grundstück, Zonen, Gebäude, Stellplätze, Bäume' },
   { name: 'Grundrisse', formate: ['DXF'], inhalt: 'Wohnungen, Räume und Kerne aller Geschosse' },
-  { name: 'Tabelle', formate: ['XLSX', 'CSV'], inhalt: 'Kennzahlen, Gebäude und Wohnungen' },
+  { name: 'Tabelle', formate: ['XLSX'], inhalt: 'Drei Blätter: Kennzahlen, Gebäude und Wohnungen' },
 ];
 
 export default function Export() {
   return (
     <>
-      <Kopfband titel="Vom Modell aufs Blatt." satz="Ein Grundstücksexposé mit sieben Blättern je Variante, als PDF in A3 oder A4. Dazu DXF, 3DM und XLSX für Ihre eigenen Programme.">
+      <Kopfband titel="Vom Modell aufs Blatt." satz="Ein Grundstücksexposé mit sieben Blättern je Variante, als PDF in A3 oder A4. Dazu DXF, 3DM, IFC und XLSX für Ihre eigenen Programme.">
         <Fenster
           leiste={<div className="wb-reiter s-fw-reiter s-fw-reiter--blatt" role="img" aria-label="Blatt 05 Grundriss geöffnet">{BLAETTER.map((b, i) => <span key={b} data-an={i === 4 ? '' : undefined}>{b}</span>)}</div>}
           panel={

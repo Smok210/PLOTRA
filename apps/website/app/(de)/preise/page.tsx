@@ -27,8 +27,8 @@ const VERGLEICH: [string, Zeile[]][] = [
   ['Ausgabe', [
     ['Präsentationsblätter A3 und A4 als PDF', [false, true, true, true]],
     ['PNG und Kurzbericht', [false, true, true, true]],
-    ['DXF, SVG, Rhino 3DM, OBJ', [false, true, true, true]],
-    ['XLSX, CSV', [false, true, true, true]],
+    ['DXF, SVG, Rhino 3DM, OBJ, GLB', [false, true, true, true]],
+    ['IFC (BIM) und XLSX', [false, true, true, true]],
   ]],
   ['Büro', [
     ['Teamarbeit', [false, true, true, true]],
@@ -91,7 +91,7 @@ export default function Preise() {
             <details><summary>Muss ich etwas installieren?<Ic n="plus" /></summary><p>Nein. PLOTRA läuft im Browser.</p></details>
             <details><summary>Was ist ein Credit?<Ic n="plus" /></summary><p>Credits bezahlen die Rechenarbeit in PLOTRA: Grundrisse berechnen kostet 2 Credits je Gebäude, ein KI-Rendering 3, eine Nachricht an den Assistenten 1, eine gespeicherte Variante 1.</p></details>
             <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free zu Beginn jedes Monats 50 neue. In Pro (1.000) und Studio (2.500) zu Beginn jedes Abrechnungszeitraums.</p></details>
-            <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>In Pro und Studio: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, XLSX und CSV. Im Tarif Free gibt es keinen Export.</p></details>
+            <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>In Pro und Studio: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, GLB, IFC und XLSX. Im Tarif Free gibt es keinen Export.</p></details>
             <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Im Tarif Studio, 7 Tage testbar, wenn Sie das Jahresabo abschließen. Grundstück, Baukörper und Auswertung sind schon im Tarif Free enthalten, Umweltdaten und Exporte ab Pro.</p></details>
             <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis: Credits, Anmeldung per SSO und Datenanbindungen richten wir nach Ihrem Büro. Schreiben Sie uns an <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>
           </div>

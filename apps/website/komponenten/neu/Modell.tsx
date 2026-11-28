@@ -220,7 +220,7 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
           {wandteil(0, schnitt, 0)}
           {balkone(0, schnitt, 0)}
           {plan ? (
-            <Geschoss3d blick={blick} an={abschnitt(oeffnen, 0.2, 0.6)} bauteil={plan} nr={nr} wahl={wahl} onWahl={onWahl} />
+            <Geschoss3d blick={blick} an={abschnitt(oeffnen, 0.2, 0.6)} bauteil={plan} nr={nr} fp={BLOCKRAND[nr].fp} wahl={wahl} onWahl={onWahl} />
           ) : (
             <>
               <path d={pfad(fp.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-schnitt" />
