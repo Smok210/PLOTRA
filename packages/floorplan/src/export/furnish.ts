@@ -534,11 +534,17 @@ function narrowBathShape(rc: RoomCtx): { long: 'x' | 'y'; short: Mm } | null {
 function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number } {
   const nb = narrowBath(rc);
   const nq = narrowBathShape(rc);
-  for (const [index, set] of sets.entries()) {
+  // Durchgang „quer“ nur, solange eine Ausstattung mit Dusche Platz findet (nur Sets mit Dusche)
+  for (const quer of nq ? [true, false] : [false]) for (const [index, set] of sets.entries()) {
+    if (quer && !set.some((fx) => fx.key === 'shower')) continue;
     // Nutzer 28.11.2026 (Leipziger 1): im langen, schmalen Bad steht die Dusche quer am Raumende – über die ganze
     // Raumbreite (Duschbereich), nicht als Wanne an der Längswand
-    const cands = set.map((fx) => fixtureCandidates(rc, nq && fx.key === 'shower' ? { ...fx, len: Math.max(fx.len, nq.short), pad: 0 } : fx, shafts)
-      .filter((p) => !(nq && p.fx.key === 'shower') || (nq.long === 'x' ? p.side === 'W' || p.side === 'E' : p.side === 'S' || p.side === 'N')));
+    // – im ersten Durchgang (quer) nur am Ende über die Breite; findet keine Ausstattung so Platz (Stirnwand mit Schacht oder Tür),
+    // steht die Dusche im zweiten Durchgang wie bisher an jeder Wand – jedes Bad behält Dusche oder Wanne
+    const endSide = (p: FixPos) => (nq?.long === 'x' ? p.side === 'W' || p.side === 'E' : p.side === 'S' || p.side === 'N');
+    const cands = set.map((fx) => (nq && quer && fx.key === 'shower'
+      ? fixtureCandidates(rc, { ...fx, len: Math.max(fx.len, nq.short), pad: 0 }, shafts).filter(endSide)
+      : fixtureCandidates(rc, fx, shafts)));
     if (cands.some((cs) => cs.length === 0)) continue;
     const solve = (cs: readonly FixPos[][], ok: (pick: readonly FixPos[]) => boolean): FixPos[] | null => {
       const pick: FixPos[] = [];

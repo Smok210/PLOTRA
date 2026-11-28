@@ -68,6 +68,30 @@ describe('Möblierung ohne Normfehler', () => {
     expect(cupboards).toBeGreaterThanOrEqual(0);
   }, 300_000);
 
+  // 28.11.2026 (Leipziger 1, Bauteil 1): Zweispänner 25,4 × 13 m mit Aufzug – im langen, schmalen Bad steht die Dusche quer am
+  // Raumende über die ganze Breite; wo die Stirnwand das nicht zulässt (Schacht, Tür), bleibt die Dusche an der Längswand –
+  // nie ein Bad nur mit WC und Waschtisch
+  it('Zweispänner 25,4 × 13 m: jedes Bad mit Dusche oder Wanne, Dusche quer im schmalen Bad', () => {
+    const block = { centerline: [{ x: 0, y: 0 }, { x: 25.375, y: 0 }], width: 13, numberOfFloors: 4, firstFloorHeight: 4, floorHeight: 3 };
+    const g = blockToGenInputs(block as never, { state: 'SN', effort: 'normal' });
+    if (!g.ok) throw new Error(g.reason_de);
+    resetDeriveMemo();
+    const r = generate({ ...g.parts[0]!.input, pipeline: 'v2' }, { caches: newCaches() });
+    const vs = resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null }).variants;
+    expect(vs.length).toBeGreaterThan(0);
+    let quer = 0;
+    for (const [i, v] of vs.entries()) {
+      const part = v.model![0]! as unknown as CPart;
+      for (const room of part.rooms.filter((x) => x.type === 'BAD')) {
+        const inRoom = part.furniture.filter((f) => f.roomId === room.id);
+        const wet = inRoom.find((f) => f.type === 'dusche' || f.type === 'badewanne');
+        expect(wet, `v${i + 1} ${room.id}: ${inRoom.map((f) => f.type)}`).toBeDefined();
+        if (wet?.type === 'dusche' && Math.max(wet.w, wet.d) > 1.2) quer++;
+      }
+    }
+    expect(quer).toBeGreaterThan(0);
+  });
+
   it('Regelwerk des Generators und Normwerte stimmen überein (Bett, Bewegungsfläche vor der Küchenzeile)', () => {
     const dims = (rulesJson as unknown as { dimensions: { bed: { double: number[]; single: number[] }; kitchenWorkStripDepth: number } }).dimensions;
     expect(dims.bed.double[1]).toBeCloseTo(STELLMASSE.bett.laenge, 3);
