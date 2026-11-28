@@ -1,4 +1,5 @@
 import { mails, sendMail } from '../lib/mail.js';
+import { contextJobs } from '../lib/contextJobs.js';
 import { preloadProjectLayers } from '../lib/layerPreload.js';
 import { startSiteAnalysis } from '../lib/site/index.js';
 import fs from 'node:fs';
@@ -480,7 +481,7 @@ export function projectRouter(ctx: Ctx): Router {
   const treesJobs = new Map<string, Promise<void>>();
   const lod2Tried = new Set<string>();
   const storeysTried = new Set<string>();
-  const lod2Jobs = new Map<string, Promise<void>>();
+  const lod2Jobs = contextJobs;
   /** Projekte, deren LoD2-Lücken schon mit OSM gefüllt wurden (oder gerade werden) */
   const osmFillTried = new Set<string>();
   /** Projekte, deren Kontext schon mit Overture ergänzt wurde (oder gerade wird) */
@@ -613,7 +614,9 @@ export function projectRouter(ctx: Ctx): Router {
       const row = ctx.db.prepare('SELECT context_trees FROM projects WHERE id = ?').get(p.id) as { context_trees: string } | undefined;
       if (row) p.context_trees = row.context_trees;
     }
-    res.json({ ...projectContext(ctx, p), treesPending: treesJobs.has(p.id), buildingsPending: lod2Jobs.has(p.id) });
+    // solange der Kontext noch berechnet wird (direkt nach dem Anlegen), „ausstehend“ melden: sonst fragt die App nie wieder
+    // nach und LoD2/Lückenfüller starten erst beim nächsten Öffnen (Live-Test 28.11.2026)
+    res.json({ ...projectContext(ctx, p), treesPending: treesJobs.has(p.id) || p.context_status !== 'READY', buildingsPending: lod2Jobs.has(p.id) || p.context_status !== 'READY' });
   });
 
   r.get('/project/:projectId/image-overlays', (req, res) => {

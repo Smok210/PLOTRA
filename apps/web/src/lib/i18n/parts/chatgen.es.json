@@ -95,5 +95,10 @@
  "The assistant asks what is still open, then designs variants.": "El asistente pregunta lo que falta y luego diseña variantes.",
  "Optional – without a description you start with the generator.": "Opcional: sin descripción empieza con el generador.",
  "Suggested from your description – click other parcels to change or extend the site.": "Propuesta según su descripción: haga clic en otras parcelas para cambiar o ampliar el terreno.",
- "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "La comprobación muestra {n} fachada(s) que incumplen las distancias de retranqueo ({area} m² fuera de la parcela o superpuestos). Corrígelo con los mínimos cambios posibles y conserva la mayor superficie construida posible. Si eso cuesta mucha superficie, pregúntame antes y muéstrame las opciones."
+ "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "La comprobación muestra {n} fachada(s) que incumplen las distancias de retranqueo ({area} m² fuera de la parcela o superpuestos). Corrígelo con los mínimos cambios posibles y conserva la mayor superficie construida posible. Si eso cuesta mucha superficie, pregúntame antes y muéstrame las opciones.",
+ "Demolish existing buildings": "Demoler edificios existentes",
+ "Show existing buildings again": "Mostrar de nuevo los edificios existentes",
+ "An existing building ({height} m) stands on this zone – the generator builds around it.": "En esta zona hay un edificio existente ({height} m): el generador construye alrededor.",
+ "{n} existing buildings stand on this zone – the generator builds around them.": "En esta zona hay {n} edificios existentes: el generador construye alrededor.",
+ "Demolish": "Demoler"
 }

@@ -95,5 +95,10 @@
  "The assistant asks what is still open, then designs variants.": "Der Assistent fragt nach, was noch offen ist, und entwirft dann Varianten.",
  "Optional – without a description you start with the generator.": "Optional – ohne Beschreibung starten Sie mit dem Generator.",
  "Suggested from your description – click other parcels to change or extend the site.": "Vorschlag aus Ihrer Beschreibung – andere Flurstücke anklicken, um das Grundstück zu ändern oder zu erweitern.",
- "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Die Prüfung zeigt {n} Wand/Wände, die die Abstandsflächen verletzen ({area} m² außerhalb des Grundstücks oder überlappend). Behebe das mit möglichst wenigen Änderungen und erhalte möglichst viel Geschossfläche. Wenn das viel Fläche kostet, frag mich vorher und zeig mir die Möglichkeiten."
+ "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Die Prüfung zeigt {n} Wand/Wände, die die Abstandsflächen verletzen ({area} m² außerhalb des Grundstücks oder überlappend). Behebe das mit möglichst wenigen Änderungen und erhalte möglichst viel Geschossfläche. Wenn das viel Fläche kostet, frag mich vorher und zeig mir die Möglichkeiten.",
+ "Demolish existing buildings": "Bestand abreißen",
+ "Show existing buildings again": "Bestand wieder einblenden",
+ "An existing building ({height} m) stands on this zone – the generator builds around it.": "Auf dieser Zone steht ein Bestandsgebäude ({height} m) – der Generator baut darum herum.",
+ "{n} existing buildings stand on this zone – the generator builds around them.": "Auf dieser Zone stehen {n} Bestandsgebäude – der Generator baut darum herum.",
+ "Demolish": "Abreißen"
 }

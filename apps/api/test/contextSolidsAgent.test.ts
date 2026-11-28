@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextSolidsOf, violatingWalls } from '../src/lib/agent/tools.js';
+import { contextSolidsOf, existingOnSite, violatingWalls } from '../src/lib/agent/tools.js';
 
 describe('Chat-Generator: Nachbargebäude aus dem Projekt (Dok. 69 §10)', () => {
   const ref: [number, number] = [13.735, 51.0645];
@@ -47,3 +47,22 @@ describe('Abstandsflächen je Wand für den Assistenten (Live-Test 28.11.2026: �
     expect(w[1]).toMatchObject({ faces: 'E', position: { east: 10, north: 5 }, depth: 7.6 });
   });
 });
+
+describe('Bestand auf dem Grundstück (Nutzer 28.11.2026, Leipziger Str. 1)', () => {
+  it('erkennt Gebäude, die zur Hälfte oder mehr auf der Zone stehen; ausgeblendete und Nachbarn nicht', () => {
+    const ref: [number, number] = [13.735, 51.0645];
+    // 1e-4° ≈ 7 m (Länge) bzw. 11 m (Breite); Zone um den Bezugspunkt ±30 m
+    const zone = { id: 'z', type: 'zone', footprint: { polygon: [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: 30 }, { x: -30, y: 30 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { type: 'generative-zone' } };
+    const sq = (lon: number, lat: number, d = 0.0002) => [[[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]]];
+    const raw = [
+      { mapboxBuildingId: 1, storeysAboveGround: 5, parts: [{ footprints: [sq(13.735, 51.0645)], height: 15 }] },
+      { mapboxBuildingId: 2, parts: [{ footprints: [sq(13.7356, 51.0645)], height: 9 }] },
+      { mapboxBuildingId: 3, hidden: true, parts: [{ footprints: [sq(13.7349, 51.0644)], height: 9 }] },
+    ];
+    const r = existingOnSite([zone], raw, ref);
+    expect(r.map((b) => b.id)).toEqual(['1']);
+    expect(r[0]).toMatchObject({ height: 15, storeys: 5, share: 1 });
+    expect(r[0]!.area).toBeGreaterThan(250);
+  });
+});
+

@@ -231,6 +231,9 @@
         if (gone) void ws.load(ws.evaluationId);
         else void ws.refreshProject();
       }),
+      on('contextBuildingsUpdated', (p) => {
+        if (p?.projectId === ws.projectId) void ws.reloadContextBuildings();
+      }),
       on('projectLayersUpdated', () => client.invalidateQueries({ queryKey: qk.layers(ws.projectId) }))
     );
     setLeaveGuard(() => {

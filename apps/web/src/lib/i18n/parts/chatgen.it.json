@@ -95,5 +95,10 @@
  "The assistant asks what is still open, then designs variants.": "L’assistente chiede ciò che manca, poi progetta varianti.",
  "Optional – without a description you start with the generator.": "Facoltativo: senza descrizione si parte dal generatore.",
  "Suggested from your description – click other parcels to change or extend the site.": "Proposta dalla descrizione: fare clic su altre particelle per cambiare o ampliare il lotto.",
- "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "La verifica mostra {n} facciata/e che violano le distanze ({area} m² fuori dal lotto o sovrapposti). Correggi con il minor numero di modifiche e mantieni quanta più superficie lorda possibile. Se costa molta superficie, chiedimi prima e mostrami le opzioni."
+ "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "La verifica mostra {n} facciata/e che violano le distanze ({area} m² fuori dal lotto o sovrapposti). Correggi con il minor numero di modifiche e mantieni quanta più superficie lorda possibile. Se costa molta superficie, chiedimi prima e mostrami le opzioni.",
+ "Demolish existing buildings": "Demolire l’esistente",
+ "Show existing buildings again": "Mostrare di nuovo l’esistente",
+ "An existing building ({height} m) stands on this zone – the generator builds around it.": "Su questa zona c’è un edificio esistente ({height} m): il generatore costruisce attorno.",
+ "{n} existing buildings stand on this zone – the generator builds around them.": "Su questa zona ci sono {n} edifici esistenti: il generatore costruisce attorno.",
+ "Demolish": "Demolire"
 }

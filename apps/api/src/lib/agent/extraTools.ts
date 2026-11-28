@@ -258,6 +258,7 @@ export const setBriefTool: ToolSpec<typeof briefInput> = {
 
 const suggestInput = z
   .object({
+    report: z.string().trim().min(20).max(2000),
     suggestions: z
       .array(z.object({ label: z.string().trim().min(1).max(48), prompt: z.string().trim().min(1).max(400) }).strict())
       .min(1)
@@ -268,21 +269,22 @@ export const suggestNextStepsTool: ToolSpec<typeof suggestInput> = {
   name: 'suggest_next_steps',
   kind: 'read',
   description:
-    'Offer the user 2–4 concrete next steps as buttons under your answer (one click sends the prompt as the user\'s next message). label: a short button text (max. 48 characters, in the UI language, e.g. "Turm 2 Geschosse höher"); prompt: the full request as the user would write it (e.g. "Erhöhe den Turm an der Südostecke um 2 Geschosse und prüfe die Abstandsflächen."). Call it once, at the end of an answer in which you built or changed something or finished a report – not while you wait for answers to ask_user, not for questions back to the user.',
+    'Report the result and offer the user 2–4 concrete next steps as buttons under it (one click sends the prompt as the user\'s next message). report: your short report to the user in their language, Markdown allowed – it is shown as your answer text right above the buttons, so do not write it again as text. Two to four sentences or a short list: what was built or found, GFZ/BGF/units measured against the targets of the brief (name a missed target plainly with the reason, e.g. "55 of ~100 units: with the setback areas the site holds GFZ 1.6"), setback violations; never "see above" or a pointer to cards or buttons. label: a short button text (max. 48 characters, in the UI language, e.g. "Turm 2 Geschosse höher"); prompt: the full request as the user would write it (e.g. "Erhöhe den Turm an der Südostecke um 2 Geschosse und prüfe die Abstandsflächen."). Call it once, at the end of an answer in which you built or changed something or finished a report – not while you wait for answers to ask_user, not for questions back to the user.',
   input_schema: {
     type: 'object',
     properties: {
+      report: { type: 'string', description: 'Short report to the user (shown as your answer text above the buttons).' },
       suggestions: {
         type: 'array',
         items: { type: 'object', properties: { label: { type: 'string' }, prompt: { type: 'string' } }, required: ['label', 'prompt'], additionalProperties: false },
       },
     },
-    required: ['suggestions'],
+    required: ['report', 'suggestions'],
     additionalProperties: false,
   },
   schema: suggestInput,
   async run(i) {
-    return { ok: true, shown: i.suggestions.length, note: 'Buttons shown under your answer. If you have not reported the result to the user in this answer yet, do it now in two or three lines: what was built, GFZ/BGF/units against the targets of the brief (name a missed target plainly, with the reason, e.g. "55 of ~100 units: with the setback areas the site holds GFZ 1.6"), setback violations. Never answer only "done" or point to the cards. Otherwise end the answer.' };
+    return { ok: true, shown: i.suggestions.length, note: 'Report and buttons are shown. End the answer now without further text.' };
   },
 };
 

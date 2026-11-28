@@ -465,7 +465,7 @@ const r = build.custom({ zoneId: z.id, shape: { type: 'rectangle', length: 12, d
 return r.id;`;
     const s = scriptedLLM([
       () => tool('tu_s', 'run_script', { title: 'Ein Punkthaus', code }),
-      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
+      () => tool('tu_n', 'suggest_next_steps', { report: 'Ein Punkthaus mit 4 Geschossen steht, GFZ und Wohnungen siehe Zahlen.', suggestions: [{ label: 'Höher', prompt: 'Mach das Punkthaus 2 Geschosse höher.' }, { label: 'Wohnungen', prompt: 'Plane die Wohnungen.' }] }),
       () => done('Gebaut.'),
       () => done('Verstanden.'),
       () => done('Ok.'),
@@ -474,6 +474,8 @@ return r.id;`;
     const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Ein Punkthaus', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     const sug = events.find((e) => e.type === 'tool' && e.tool.type === 'suggestions')?.tool as Block;
     expect(sug.suggestions.map((x: Block) => x.label)).toEqual(['Höher', 'Wohnungen']);
+    // der Bericht erscheint als Antworttext vor den Knöpfen (Live-Test 28.11.2026)
+    expect(events.some((e) => e.type === 'delta' && String(e.text).includes('Ein Punkthaus mit 4 Geschossen steht'))).toBe(true);
     const it = events.find((e) => e.type === 'tool' && e.tool.type === 'iteration')?.tool as Block;
     // gespeicherter Verlauf enthält die Vorschläge (Anzeige nach dem Neuladen)
     const hist = (await request(app).get(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200)).body;
@@ -560,7 +562,7 @@ describe('leere Antworten des Modells', () => {
     const { projectId, evaluation } = await scenario(token);
     await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
     const s = scriptedLLM([
-      () => tool('tu_n', 'suggest_next_steps', { suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
+      () => tool('tu_n', 'suggest_next_steps', { report: 'Bericht: alles erledigt, nichts offen.', suggestions: [{ label: 'Weiter', prompt: 'Mach weiter.' }] }),
       (req) => {
         expect(String(toolResults(req)[0].content)).toMatch(/If you have not reported the result/);
         return { content: [], stop_reason: 'end_turn' };

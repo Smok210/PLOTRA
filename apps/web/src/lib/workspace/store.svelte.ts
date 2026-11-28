@@ -471,6 +471,57 @@ export class WorkspaceStore {
     }
   }
 
+  /**
+   * Sichtbarer Bestand, der zur Hälfte oder mehr auf der Zone steht (Nutzer 28.11.2026: an der Leipziger Str. 1 muss er vor dem
+   * Block weg). Anteil über ein Raster von höchstens 1 m; Ergebnis nach Grundfläche absteigend.
+   */
+  existingOnZone(zone: PlotraObject): { id: number; height: number; area: number }[] {
+    if (!this.referencePoint[0] || zone.type !== 'zone') return [];
+    const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
+    if (ring.length < 3) return [];
+    const zx = ring.map((p) => p.x);
+    const zy = ring.map((p) => p.y);
+    const groups = new Map<string, { polys: Point2[][]; height: number }>();
+    for (const c of normalizeContextBuildings(this.contextBuildings.entities, this.referencePoint)) {
+      if (c.hidden || c.polygon.length < 3 || !c.buildingId) continue;
+      const g = groups.get(c.buildingId) ?? { polys: [], height: 0 };
+      g.polys.push(c.polygon);
+      g.height = Math.max(g.height, c.height);
+      groups.set(c.buildingId, g);
+    }
+    const out: { id: number; height: number; area: number }[] = [];
+    for (const [bid, g] of groups) {
+      const pts = g.polys.flat();
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      if (x1 < Math.min(...zx) || x0 > Math.max(...zx) || y1 < Math.min(...zy) || y0 > Math.max(...zy)) continue;
+      const step = Math.max(0.5, Math.min(1, Math.sqrt(((x1 - x0) * (y1 - y0)) / 400)));
+      let n = 0;
+      let k = 0;
+      for (let x = x0 + step / 2; x < x1; x += step)
+        for (let y = y0 + step / 2; y < y1; y += step) {
+          const q = { x, y };
+          if (!g.polys.some((poly) => pointInPolygon(q, poly))) continue;
+          n++;
+          if (pointInPolygon(q, ring)) k++;
+        }
+      if (n && k / n >= 0.5 && Number.isFinite(Number(bid))) out.push({ id: Number(bid), height: Math.round(g.height * 10) / 10, area: Math.round(n * step * step) });
+    }
+    return out.sort((a, b) => b.area - a.area);
+  }
+
+  /** Kontextgebäude neu holen (Bestand vom Assistenten abgerissen): sonst überschriebe das nächste Speichern der Liste den Abriss */
+  async reloadContextBuildings() {
+    try {
+      const ctx: any = await projectApi.context(this.projectId);
+      const raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? [];
+      if (Array.isArray(raw) && raw.length) this.contextBuildings.load(raw);
+    } catch {
+      /* nächstes Laden holt es */
+    }
+  }
+
   applyEvaluation(evaluation: Evaluation) {
     this.evaluation = evaluation;
     this.generatorTargets = parseGeneratorTargets(evaluation.generatorTargets);

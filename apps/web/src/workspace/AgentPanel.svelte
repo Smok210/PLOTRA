@@ -104,6 +104,7 @@
     get_site_analysis: 'Read the location analysis',
     get_site_map: 'Read the site map',
     get_zoning_plan: 'Read the zoning plan',
+    remove_existing_buildings: 'Demolish existing buildings',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [

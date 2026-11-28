@@ -4798,5 +4798,10 @@ const dict: Record<string, string> = {
   "Optional – without a description you start with the generator.": "Facultatif – sans description, vous commencez avec le générateur.",
   "Suggested from your description – click other parcels to change or extend the site.": "Proposé d’après votre description – cliquez sur d’autres parcelles pour modifier ou agrandir le terrain.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Le contrôle montre {n} façade(s) qui ne respectent pas les distances de prospect ({area} m² hors parcelle ou en chevauchement). Corrige-le avec le moins de modifications possible et conserve le plus de surface de plancher possible. Si cela coûte beaucoup de surface, demande-moi d’abord et montre-moi les options.",
+  "Demolish existing buildings": "Démolir l’existant",
+  "Show existing buildings again": "Réafficher l’existant",
+  "An existing building ({height} m) stands on this zone – the generator builds around it.": "Un bâtiment existant ({height} m) se trouve sur cette zone – le générateur construit autour.",
+  "{n} existing buildings stand on this zone – the generator builds around them.": "{n} bâtiments existants se trouvent sur cette zone – le générateur construit autour.",
+  "Demolish": "Démolir",
 };
 export default dict;

@@ -4798,5 +4798,10 @@ const dict: Record<string, string> = {
   "Optional – without a description you start with the generator.": "Valfritt – utan beskrivning börjar du med generatorn.",
   "Suggested from your description – click other parcels to change or extend the site.": "Förslag utifrån din beskrivning – klicka på andra fastigheter för att ändra eller utöka tomten.",
   "The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.": "Kontrollen visar {n} vägg(ar) som bryter mot avståndsytorna ({area} m² utanför tomten eller överlappande). Åtgärda det med så få ändringar som möjligt och behåll så mycket bruttoarea som möjligt. Om det kostar mycket yta, fråga mig först och visa mig alternativen.",
+  "Demolish existing buildings": "Riv befintliga byggnader",
+  "Show existing buildings again": "Visa befintliga byggnader igen",
+  "An existing building ({height} m) stands on this zone – the generator builds around it.": "På den här zonen står en befintlig byggnad ({height} m) – generatorn bygger runt den.",
+  "{n} existing buildings stand on this zone – the generator builds around them.": "På den här zonen står {n} befintliga byggnader – generatorn bygger runt dem.",
+  "Demolish": "Riv",
 };
 export default dict;
