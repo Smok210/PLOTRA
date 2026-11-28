@@ -61,7 +61,7 @@ export const CONTRACTS = {
   },
   'privacy-policy': {
     type: 'privacy-policy',
-    version: '2026-11-11',
+    version: '2026-11-28',
     title: 'Datenschutzerklärung',
     url: 'https://app.plotra.ai/privacy-policy',
     content: PRIVACY_POLICY_DE,

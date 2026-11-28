@@ -305,9 +305,34 @@ export interface AdminSearchResult {
   projects: { id: string; name: string; city: string | null; deleted: string | null; owner: string | null }[];
 }
 
+/** Verwaltung · Newsletter (GET /admin/newsletter) */
+export interface AdminNewsletter {
+  counts: { active: number; pending: number; unsubscribed: number };
+  bySource: { source: string; n: number }[];
+  neu30: number;
+  ab30: number;
+  rows: {
+    id: string;
+    email: string;
+    userId: string | null;
+    status: 'active' | 'pending' | 'unsubscribed';
+    source: string;
+    lang: string;
+    consentAt: string | null;
+    confirmedAt: string | null;
+    unsubscribedAt: string | null;
+    created: string;
+    plan: string | null;
+  }[];
+  total: number;
+}
+
 export const adminApi = {
   status: () => http.get<{ admin: boolean }>('/admin/status'),
   overview: () => http.get<AdminOverview>('/admin/overview'),
+  newsletter: (p: { status?: string; q?: string; limit?: number; offset?: number }) => http.get<AdminNewsletter>('/admin/newsletter', { query: p }),
+  newsletterCsv: () => http.get<string>('/admin/newsletter.csv'),
+  newsletterUnsubscribe: (id: string) => http.post<{ ok: boolean }>(`/admin/newsletter/${id}/unsubscribe`),
   search: (q: string) => http.get<AdminSearchResult>('/admin/search', { query: { q } }),
   meta: () => http.get<AdminMeta>('/admin/meta'),
   users: (p: ListParams) => http.get<ListResult<AdminUserRow>>('/admin/users', { query: p }),

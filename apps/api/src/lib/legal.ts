@@ -6,7 +6,7 @@
 
 export const PRIVACY_POLICY_DE = `# Datenschutzerklärung der App PLOTRA
 
-Stand: 11. November 2026
+Stand: 28. November 2026
 
 Diese Erklärung gilt für die Anwendung PLOTRA unter app.plotra.ai (und die Testumgebung staging.plotra.ai). Für die
 Website plotra.ai gilt eine eigene Erklärung.
@@ -57,6 +57,14 @@ Bestätigungscodes, Passwort-Zurücksetzungen und Projekteinladungen versenden w
 IONOS SE, Elgendorfer Str. 57, 56410 Montabaur (Auftragsverarbeitung nach Art. 28 DSGVO). Wenn Sie uns schreiben
 oder auf eine E-Mail antworten, verarbeiten wir Ihre Nachricht, um sie zu beantworten (Art. 6 Abs. 1 lit. b bzw. f
 DSGVO).
+
+**Newsletter.** Wenn Sie bei der Registrierung oder in den Einstellungen zustimmen, schicken wir Ihnen gelegentlich
+Neuigkeiten zu PLOTRA und Fachartikel per E-Mail (Art. 6 Abs. 1 lit. a DSGVO). Wirksam wird die Anmeldung erst, wenn
+Ihre E-Mail-Adresse bestätigt ist. Zum Nachweis speichern wir, wann und wo Sie zugestimmt und wann Sie bestätigt
+haben. Sie können die Einwilligung jederzeit widerrufen: über den Abmeldelink in jeder Ausgabe, in den Einstellungen
+oder per E-Mail. Nach einer Abmeldung bewahren wir Adresse und Zeitpunkte auf, um die frühere Einwilligung belegen zu
+können (Art. 6 Abs. 1 lit. f DSGVO). Setzen wir für den Versand einen Dienstleister ein, geschieht das auf Grundlage
+eines Vertrags zur Auftragsverarbeitung (Art. 28 DSGVO); er wird dann hier genannt.
 
 ## 7. Karten, Gelände und Geodaten
 

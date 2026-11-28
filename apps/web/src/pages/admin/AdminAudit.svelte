@@ -64,6 +64,8 @@
     if (a.action === 'request.update') return `${d.status === 'done' ? 'erledigt' : 'offen'}${d.note ? ' · Notiz' : ''}`;
     if (a.action === 'user.export') return `${fmtNum(d.tables)} Tabellen`;
     if (a.action === 'system.mail-test') return d.ok ? 'zugestellt an den Mailserver' : d.configured ? 'fehlgeschlagen' : 'kein SMTP eingerichtet';
+    if (a.action === 'newsletter.export') return `${fmtNum(d.rows)} Abonnenten`;
+    if (a.action === 'newsletter.unsubscribe') return `${d.email ?? ''}`;
     if (a.action === 'errors.clear') return `${fmtNum(d.deleted)} Einträge`;
     if (a.action === 'user.note') return d.length ? `${fmtNum(d.length)} Zeichen` : 'gelöscht';
     return '';
@@ -81,6 +83,7 @@
       { value: 'project.', label: 'Projekte' },
       { value: 'notification.', label: 'Mitteilungen' },
       { value: 'request.', label: 'Anfragen' },
+      { value: 'newsletter.', label: 'Newsletter' },
       { value: 'flag.', label: 'Funktionsschalter' },
       { value: 'system.', label: 'System' },
       { value: 'errors.', label: 'Serverfehler' }

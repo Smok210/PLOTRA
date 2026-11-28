@@ -16,6 +16,8 @@ export interface AppConfig {
   refreshCookieName: string;
   cookieSecure: boolean;
   corsOrigins: string[];
+  /** Website-Adressen, die sich zum Newsletter anmelden dürfen (CORS nur für /api/newsletter, NEWSLETTER_ORIGINS) */
+  newsletterOrigins: string[];
   /** Origin of the web app – used for share-link URLs and WMS proxy URLs */
   publicBaseUrl: string;
   dbPath: string;
@@ -180,6 +182,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     refreshCookieName: 'plotra_refresh',
     cookieSecure: flag(env.COOKIE_SECURE, env.NODE_ENV === 'production'),
     corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
+    newsletterOrigins: (env.NEWSLETTER_ORIGINS ?? 'https://plotra.ai,https://www.plotra.ai').split(',').map((s) => s.trim()).filter(Boolean),
     publicBaseUrl: env.PUBLIC_BASE_URL ?? 'http://localhost:5173',
     dbPath: env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite'),
     filesDir: env.FILES_DIR ?? path.join(API_ROOT, 'data', 'files'),

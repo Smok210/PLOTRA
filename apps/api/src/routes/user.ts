@@ -8,6 +8,7 @@ import { toJson } from '../db.js';
 import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/auth.js';
 import { getCredits } from '../lib/credits.js';
 import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
+import { syncUserNewsletter } from '../lib/newsletter.js';
 import { HttpError } from '../lib/errors.js';
 import { LEARNING_MODES, applyLearningMode } from '../lib/learning.js';
 import { nowIso } from '../lib/ids.js';
@@ -141,6 +142,7 @@ export function userRouter(ctx: Ctx): Router {
     );
     const next = { ...marketingConsent(user), ...body };
     ctx.db.prepare('UPDATE users SET marketing_consent = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    if (body.newsletterOptIn !== undefined) syncUserNewsletter(ctx, user, body.newsletterOptIn, 'settings');
     res.json(next);
   });
 

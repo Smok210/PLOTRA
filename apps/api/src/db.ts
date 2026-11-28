@@ -633,6 +633,25 @@ CREATE TABLE IF NOT EXISTS contact_requests (
 );
 CREATE INDEX IF NOT EXISTS contact_requests_user ON contact_requests(user_id, created_at);
 
+-- Newsletter (lib/newsletter.ts): Abonnenten mit Nachweis der Einwilligung; Konten (Registrierung, Einstellungen) und Website
+CREATE TABLE IF NOT EXISTS newsletter (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,                 -- klein geschrieben
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,                       -- pending | active | unsubscribed
+  source TEXT NOT NULL,                       -- signup | settings | website | altbestand
+  lang TEXT NOT NULL DEFAULT 'de',
+  token TEXT NOT NULL UNIQUE,                 -- Bestätigen und Abmelden ohne Anmeldung
+  consent_at TEXT,
+  confirmed_at TEXT,
+  unsubscribed_at TEXT,
+  confirm_sent_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS newsletter_user ON newsletter(user_id);
+CREATE INDEX IF NOT EXISTS newsletter_status ON newsletter(status, updated_at);
+
 -- Abgewiesene Buchungen (keine Credits mehr, Antwort 461): Verwaltung · Credits zeigt, wer an die Grenze stößt
 CREATE TABLE IF NOT EXISTS credit_denials (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -721,6 +740,11 @@ function migrate(db: DB) {
   if (!ai.has('restored')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restored TEXT');
   if (!ai.has('restored_at')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restored_at TEXT');
   if (!ai.has('restore_reported')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restore_reported INTEGER NOT NULL DEFAULT 1');
+  // Newsletter: bestehende Einwilligungen am Konto übernehmen (Nachweis: Registrierung des Kontos, Quelle „altbestand“)
+  db.exec(`INSERT OR IGNORE INTO newsletter (id, email, user_id, status, source, lang, token, consent_at, confirmed_at, created_at, updated_at)
+    SELECT lower(hex(randomblob(12))), lower(email), id, 'active', 'altbestand', 'de', lower(hex(randomblob(24))), created_at, created_at, created_at, created_at
+    FROM users WHERE email_confirmed = 1 AND json_extract(marketing_consent, '$.newsletterOptIn') = 1
+      AND lower(email) NOT IN (SELECT email FROM newsletter)`);
   // Mitteilungen: Zielgruppe nach Tarif (Verwaltung · Mitteilungen)
   const nc = cols('notifications');
   if (!nc.has('audience')) db.exec("ALTER TABLE notifications ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'");

@@ -13,6 +13,7 @@ import { bearer, verifyJwt } from './lib/auth.js';
 import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
 import { recordServerError } from './lib/serverErrors.js';
 import { metricsMiddleware } from './lib/metrics.js';
+import { newsletterRouter } from './routes/newsletter.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
@@ -109,6 +110,8 @@ export function createApp(ctx: Ctx) {
     res.setHeader('Expect-CT', 'max-age=0');
     next();
   });
+  // Newsletter-Anmeldung von der Website (andere Adresse, ohne Cookies) – vor der allgemeinen CORS-Regel
+  app.use('/api/newsletter', cors({ origin: [...ctx.cfg.newsletterOrigins, ...ctx.cfg.corsOrigins], credentials: false, methods: ['POST'] }));
   app.use(cors({ origin: ctx.cfg.corsOrigins, credentials: true }));
   // große Bodies (Szenarien mit Geometrie) nur mit gültigem Access-Token; ohne Anmeldung höchstens 1 MB
   const jsonSmall = express.json({ limit: '1mb' });
@@ -173,6 +176,7 @@ export function createApp(ctx: Ctx) {
   api.use(suitabilityRouter(ctx));
   api.use(bplanRouter(ctx));
   api.use(planEditRouter(ctx));
+  api.use(newsletterRouter(ctx));
   api.use(adminRouter(ctx));
   api.use(learningRouter(ctx));
   api.use(computeRouter(ctx));
