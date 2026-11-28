@@ -19,6 +19,7 @@ import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuse
 import { requireProject } from '../lib/permissions.js';
 import { pdfPlanInfo } from '../lib/planInfo.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
+import { setBavarianCacheDir } from '../lib/parcelsRaster.js';
 import { parse } from '../lib/validate.js';
 import { createContactRequest } from '../lib/contactRequests.js';
 import { AUDIENCE_PLANS } from '../lib/adminSystem.js';
@@ -106,7 +107,9 @@ export function miscRouter(ctx: Ctx): Router {
   });
 
   r.get('/property-search', auth, (_req, res) => res.json([]));
-  // cadastral parcels for site selection (Saxony via GeoSN ALKIS WFS, see lib/parcels.ts)
+  // cadastral parcels for site selection (open ALKIS/INSPIRE services of the states; Bavaria derived from the open
+  // Parzellarkarte, tiles cached next to the files – see lib/parcels.ts, lib/parcelsRaster.ts)
+  setBavarianCacheDir(path.join(path.dirname(ctx.cfg.filesDir), 'parcels-by'));
   r.get('/property-search/parcels', auth, async (req, res) => {
     const bbox = String(req.query.bbox ?? '')
       .split(',')

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?><wfs:FeatureCollection xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:alkis="alkis" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" next="https://gdi.berlin.de/services/wfs/alkis?REQUEST=GetFeature&amp;BBOX=52.5190%2C13.4020%2C52.5217%2C13.4064%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;SRSNAME=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;VERSION=2.0.0&amp;TYPENAMES=alkis%3Atatsaechlichenutzungflaechen&amp;COUNT=3&amp;SERVICE=WFS&amp;STARTINDEX=3" numberMatched="34" numberReturned="3" timeStamp="2026-11-28T18:25:09.651+01:00" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd alkis https://gdi.berlin.de/services/wfs/alkis?service=WFS&amp;version=2.0.0&amp;request=DescribeFeatureType&amp;typeName=alkis%3Atatsaechlichenutzungflaechen http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd">
+  <wfs:boundedBy>
+    <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+      <gml:lowerCorner>52.52128515 13.40146817</gml:lowerCorner>
+      <gml:upperCorner>52.52275218 13.40412461</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <alkis:tatsaechlichenutzungflaechen gml:id="tatsaechlichenutzungflaechen.2691">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.52137463 13.40146817</gml:lowerCorner>
+          <gml:upperCorner>52.52194277 13.40218346</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis:objectid>2691</alkis:objectid>
+      <alkis:nam/>
+      <alkis:bezfkt/>
+      <alkis:bezzus/>
+      <alkis:bezeich>AX_Wohnbauflaeche</alkis:bezeich>
+      <alkis:uuid>DEBE01YYK0002IzX</alkis:uuid>
+      <alkis:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="tatsaechlichenutzungflaechen.2691.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="tatsaechlichenutzungflaechen.2691.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.52164264 13.40201892 52.5217319 13.4019403 52.52175809 13.40191724 52.52178321 13.40189513 52.52180929 13.40187215 52.52189836 13.40179372 52.52194277 13.40175461 52.52188366 13.40158048 52.52167453 13.40176497 52.52165465 13.40170437 52.52163366 13.4017229 52.52163022 13.4017126 52.52162448 13.40169561 52.52160251 13.40163066 52.52158241 13.40157127 52.5215834 13.40157023 52.52156858 13.4015264 52.5215675 13.4015273 52.52154771 13.40146817 52.5215339 13.40148032 52.52140489 13.40159353 52.52142703 13.40165913 52.52144176 13.40170267 52.5214554 13.40174311 52.52146055 13.40175832 52.5214704 13.40178781 52.52148748 13.40183812 52.52148642 13.40183906 52.52137463 13.40193726 52.52143058 13.40210699 52.52145579 13.40218346 52.52157871 13.40207522 52.52164264 13.40201892</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis:geom>
+    </alkis:tatsaechlichenutzungflaechen>
+  </wfs:member>
+  <wfs:member>
+    <alkis:tatsaechlichenutzungflaechen gml:id="tatsaechlichenutzungflaechen.2821">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.52128515 13.40225399</gml:lowerCorner>
+          <gml:upperCorner>52.52148817 13.40266078</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis:objectid>2821</alkis:objectid>
+      <alkis:nam/>
+      <alkis:bezfkt/>
+      <alkis:bezzus/>
+      <alkis:bezeich>AX_Wohnbauflaeche</alkis:bezeich>
+      <alkis:uuid>DEBE01YYK0002Imo</alkis:uuid>
+      <alkis:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="tatsaechlichenutzungflaechen.2821.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="tatsaechlichenutzungflaechen.2821.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.52137567 13.40225399 52.52128515 13.40233372 52.521328 13.4024568 52.52135357 13.40253027 52.521399 13.40266078 52.52148817 13.40257724 52.52146558 13.40251179 52.52146513 13.40251208 52.52144452 13.40245209 52.52146453 13.40243343 52.52145975 13.40241945 52.52146261 13.40241649 52.5214458 13.40236854 52.52144285 13.40237121 52.52143787 13.4023571 52.52141805 13.40237546 52.52139546 13.40231135 52.52139582 13.40231106 52.52137567 13.40225399</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis:geom>
+    </alkis:tatsaechlichenutzungflaechen>
+  </wfs:member>
+  <wfs:member>
+    <alkis:tatsaechlichenutzungflaechen gml:id="tatsaechlichenutzungflaechen.25517">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.52149834 13.40232026</gml:lowerCorner>
+          <gml:upperCorner>52.52275218 13.40412461</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis:objectid>25517</alkis:objectid>
+      <alkis:nam>Litfaß-Platz</alkis:nam>
+      <alkis:fkt>1400</alkis:fkt>
+      <alkis:bezfkt>Handel und Dienstleistung</alkis:bezfkt>
+      <alkis:bezzus/>
+      <alkis:bezlgt/>
+      <alkis:bezeich>AX_IndustrieUndGewerbeflaeche</alkis:bezeich>
+      <alkis:uuid>DEBE01YYK00002RS</alkis:uuid>
+      <alkis:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="tatsaechlichenutzungflaechen.25517.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="tatsaechlichenutzungflaechen.25517.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.52263306 13.40384629 52.52272626 13.40377092 52.52275218 13.40375003 52.52274403 13.40374371 52.52273601 13.4037369 52.52272816 13.40372959 52.52272049 13.4037218 52.522713 13.40371356 52.52270569 13.40370486 52.52269859 13.40369571 52.52269171 13.40368614 52.52268506 13.40367614 52.52267863 13.40366575 52.52267245 13.40365497 52.52266651 13.40364381 52.52266085 13.4036323 52.52265544 13.40362045 52.52265031 13.40360827 52.52264547 13.4035958 52.52264091 13.40358302 52.52263664 13.40356998 52.52261411 13.40358557 52.52254286 13.40330748 52.52253936 13.40330985 52.52248993 13.40311592 52.52249334 13.40311341 52.52237836 13.40266302 52.52234206 13.40252707 52.52235847 13.4025074 52.52235069 13.40248861 52.52234259 13.40247018 52.52233419 13.40245212 52.52232414 13.40243269 52.52231326 13.40241452 52.52230158 13.40239773 52.52228918 13.40238238 52.52227613 13.40236858 52.52226249 13.4023564 52.52224834 13.40234589 52.52223375 13.40233713 52.52221881 13.40233014 52.5222036 13.40232499 52.52218819 13.40232169 52.52217269 13.40232026 52.52215716 13.40232071 52.52214169 13.40232304 52.52212637 13.40232722 52.52211424 13.40233192 52.52210229 13.40233779 52.52209058 13.40234481 52.52207915 13.40235294 52.52196889 13.40245177 52.521637 13.40277581 52.52157798 13.40283489 52.52149834 13.40292016 52.52150513 13.40294251 52.52189287 13.40412461 52.52191667 13.40410381 52.52191841 13.40410229 52.52207339 13.40396547 52.52209174 13.40402136 52.52235406 13.40380914 52.52242418 13.40375243 52.52247417 13.40391864 52.52248103 13.40394146 52.52248775 13.40396382 52.52263306 13.40384629</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis:geom>
+    </alkis:tatsaechlichenutzungflaechen>
+  </wfs:member>
+</wfs:FeatureCollection>

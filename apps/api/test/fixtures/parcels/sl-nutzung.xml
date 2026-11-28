@@ -1,0 +1,108 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://inspire.ec.europa.eu/schemas/elu/4.0 https://geoportal.saarland.de/gdi-sl/inspirewfs_Existierende_Bodennutzung_ALKIS?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B+version%3D3.2&amp;TYPENAME=elu:ExistingLandUseObject&amp;NAMESPACES=xmlns(elu,http%3A%2F%2Finspire.ec.europa.eu%2Fschemas%2Felu%2F4.0)" xmlns:wfs="http://www.opengis.net/wfs/2.0" timeStamp="2026-11-28T17:26:04Z" xmlns:gml="http://www.opengis.net/gml/3.2" numberMatched="unknown" numberReturned="0">
+  <!--NOTE: numberReturned attribute should be 'unknown' as well, but this would not validate against the current version of the WFS 2.0 schema (change upcoming). See change request (CR 144): https://portal.opengeospatial.org/files?artifact_id=43925.-->
+  <wfs:member>
+    <elu:ExistingLandUseObject xmlns:elu="http://inspire.ec.europa.eu/schemas/elu/4.0" gml:id="ExistingLandUseObject_DESLALKI4T002YSW">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/ExistingLandUseObject_DESLALKI4T002YSW</gml:identifier>
+      <elu:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>ExistingLandUseObject_DESLALKI4T002YSW</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/</base:namespace>
+        </base:Identifier>
+      </elu:inspireId>
+      <elu:beginLifespanVersion>2015-04-06T12:40:18</elu:beginLifespanVersion>
+      <elu:geometry>
+        <!--Inlined geometry 'ExistingLandUseObject_DESLALKI4T002YSW_ELU_GEOMETRY'-->
+        <gml:MultiSurface gml:id="ExistingLandUseObject_DESLALKI4T002YSW_ELU_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_b498729d-d2b2-476f-a053-48ab59bc44c1" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>49.235184 6.995728 49.235225 6.995783 49.235265 6.995835 49.235312 6.995742 49.235329 6.995709 49.235426 6.995517 49.235494 6.995383 49.235406 6.995279 49.235384 6.995252 49.235310 6.995165 49.235233 6.995072 49.235212 6.995048 49.235179 6.995009 49.235178 6.995007 49.235107 6.994922 49.235105 6.994920 49.235091 6.994902 49.235002 6.994796 49.234961 6.994747 49.234953 6.994738 49.234814 6.994572 49.234708 6.994675 49.234624 6.994757 49.234647 6.994812 49.234693 6.994922 49.234792 6.995159 49.234909 6.995303 49.234910 6.995305 49.234933 6.995332 49.234983 6.995392 49.235107 6.995149 49.235145 6.995194 49.235161 6.995213 49.235013 6.995501 49.235105 6.995624 49.235146 6.995677 49.235184 6.995728</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </elu:geometry>
+      <elu:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:hilucsLandUse xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/5_1_PermanentResidentialUse"/>
+      <elu:hilucsPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:observationDate xsi:nil="true" nilReason="unknown"/>
+      <elu:dataset xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="ExistingLandUse_ALKIS.011023033043.gml#ExistingLandUseDataSet"/>
+    </elu:ExistingLandUseObject>
+  </wfs:member>
+  <wfs:member>
+    <elu:ExistingLandUseObject xmlns:elu="http://inspire.ec.europa.eu/schemas/elu/4.0" gml:id="ExistingLandUseObject_DESLALKI4T002YQC">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/ExistingLandUseObject_DESLALKI4T002YQC</gml:identifier>
+      <elu:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>ExistingLandUseObject_DESLALKI4T002YQC</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/</base:namespace>
+        </base:Identifier>
+      </elu:inspireId>
+      <elu:beginLifespanVersion>2015-08-21T10:38:16</elu:beginLifespanVersion>
+      <elu:geometry>
+        <!--Inlined geometry 'ExistingLandUseObject_DESLALKI4T002YQC_ELU_GEOMETRY'-->
+        <gml:MultiSurface gml:id="ExistingLandUseObject_DESLALKI4T002YQC_ELU_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_e8628e7d-6745-4984-85a4-b7cfdb0030c1" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>49.234968 6.996296 49.234939 6.996282 49.234912 6.996222 49.234867 6.996124 49.234862 6.996112 49.234741 6.995838 49.234630 6.995578 49.234451 6.995156 49.234382 6.995225 49.234481 6.995459 49.234452 6.995487 49.234434 6.995504 49.234436 6.995508 49.234380 6.995563 49.234308 6.995635 49.234267 6.995675 49.234257 6.995686 49.234250 6.995692 49.234264 6.995728 49.234135 6.995854 49.234077 6.995912 49.234079 6.995917 49.234089 6.995939 49.234091 6.995945 49.234085 6.995995 49.234085 6.995999 49.234083 6.996006 49.234076 6.996042 49.233959 6.996604 49.233949 6.996650 49.234080 6.996713 49.234090 6.996666 49.234290 6.996761 49.234286 6.996781 49.234435 6.996854 49.234439 6.996835 49.234489 6.996860 49.234485 6.996884 49.234549 6.996916 49.234553 6.996891 49.234710 6.996966 49.234705 6.996992 49.234693 6.997050 49.234741 6.997076 49.234754 6.997016 49.234852 6.997065 49.234927 6.996735 49.234934 6.996738 49.234939 6.996715 49.234925 6.996707 49.234923 6.996716 49.234878 6.996693 49.234968 6.996296</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+              <gml:interior>
+                <gml:LinearRing>
+                  <gml:posList>49.234479 6.995730 49.234498 6.995711 49.234516 6.995693 49.234532 6.995678 49.234561 6.995648 49.234648 6.995853 49.234477 6.996021 49.234452 6.996012 49.234406 6.995996 49.234341 6.995980 49.234320 6.995975 49.234244 6.995963 49.234270 6.995937 49.234469 6.995740 49.234479 6.995730</gml:posList>
+                </gml:LinearRing>
+              </gml:interior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </elu:geometry>
+      <elu:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:hilucsLandUse xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/3_3_1_PublicAdministrationDefenceAndSocialSecurityServices"/>
+      <elu:hilucsPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:observationDate xsi:nil="true" nilReason="unknown"/>
+      <elu:dataset xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="ExistingLandUse_ALKIS.011023033043.gml#ExistingLandUseDataSet"/>
+    </elu:ExistingLandUseObject>
+  </wfs:member>
+  <wfs:member>
+    <elu:ExistingLandUseObject xmlns:elu="http://inspire.ec.europa.eu/schemas/elu/4.0" gml:id="ExistingLandUseObject_DESLALKI4T002Ya8">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/ExistingLandUseObject_DESLALKI4T002Ya8</gml:identifier>
+      <elu:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>ExistingLandUseObject_DESLALKI4T002Ya8</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.elu/</base:namespace>
+        </base:Identifier>
+      </elu:inspireId>
+      <elu:beginLifespanVersion>2015-04-06T12:40:18</elu:beginLifespanVersion>
+      <elu:geometry>
+        <!--Inlined geometry 'ExistingLandUseObject_DESLALKI4T002Ya8_ELU_GEOMETRY'-->
+        <gml:MultiSurface gml:id="ExistingLandUseObject_DESLALKI4T002Ya8_ELU_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_7611fcb6-c546-4382-a8d5-78763cbfca28" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>49.234449 6.994975 49.234502 6.995105 49.234527 6.995080 49.234529 6.995084 49.234664 6.995399 49.234747 6.995262 49.234812 6.995206 49.234792 6.995159 49.234693 6.994922 49.234647 6.994812 49.234624 6.994757 49.234519 6.994859 49.234458 6.994919 49.234436 6.994941 49.234449 6.994975</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </elu:geometry>
+      <elu:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:hilucsLandUse xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/3_TertiaryProduction"/>
+      <elu:hilucsPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:specificPresence xsi:nil="true" nilReason="other:unpopulated"/>
+      <elu:observationDate xsi:nil="true" nilReason="unknown"/>
+      <elu:dataset xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="ExistingLandUse_ALKIS.011023033043.gml#ExistingLandUseDataSet"/>
+    </elu:ExistingLandUseObject>
+  </wfs:member>
+</wfs:FeatureCollection>

@@ -3,7 +3,7 @@
 // hovered/selected via feature-state; clicking selects adjoining parcels (a disconnected one starts over). The union
 // outline (lon/lat) is handed to the workspace, which turns it into a "Site boundary" zone.
 import type mapboxgl from 'mapbox-gl';
-import { http } from '../api/http';
+import { http, TIMEOUT } from '../api/http';
 import { localToLonLat, lonLatToLocal, pointInPolygon, polygonArea } from '../util/geo';
 import { adjoining, toLocalParcels, unionOutline, type LocalParcel } from './parcels.svelte';
 import { enclosedNeighbours, isStreetUse } from './parcelEnclosed';
@@ -116,6 +116,8 @@ export class ParcelMapLayer {
     try {
       const fc = await http.get<{ features: ParcelFeature[]; provider: string | null; attribution?: string }>('/property-search/parcels', {
         query: { bbox: bbox.map((v) => v.toFixed(6)).join(',') },
+        // Bavaria derives parcels from map tiles; the first load of an area can take up to a minute
+        timeout: TIMEOUT.long,
         signal: ctrl.signal
       });
       if (ctrl.signal.aborted) return;

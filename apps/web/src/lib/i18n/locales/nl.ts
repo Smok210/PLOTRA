@@ -4831,5 +4831,7 @@ const dict: Record<string, string> = {
   "Cannot be generated with the current surroundings": "Niet te genereren met de huidige omgeving",
   "This arrangement can no longer be generated with the current surroundings; the design stays as it is.": "Deze opstelling is met de huidige omgeving niet meer te genereren; het ontwerp blijft zoals het is.",
   "Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.": "Gerangschikt naar nabijheid tot het doel, afstandszones en footprint. Elk alternatief wordt op de achtergrond afgerond met hoogtestaffeling en plattegronden; waarden met ≈ zijn nog schattingen.",
+  "Parcels aren't available for this location (only in Germany).": "Geen percelen voor deze locatie (alleen in Duitsland).",
+  "Not available here (only in Germany).": "Hier niet beschikbaar (alleen in Duitsland).",
 };
 export default dict;

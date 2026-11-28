@@ -436,7 +436,7 @@
         {:else if parcels.status === 'loading'}
           <span class="row">{t('Loading parcels…')}</span>
         {:else if parcels.status === 'unsupported'}
-          <span class="row">{t("Parcels aren't available here yet (currently Saxony).")}</span>
+          <span class="row">{t("Parcels aren't available for this location (only in Germany).")}</span>
         {:else if parcels.status === 'error'}
           <span class="row">{t("Couldn't load parcels.")}</span>
         {:else}

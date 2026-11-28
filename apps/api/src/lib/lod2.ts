@@ -42,9 +42,12 @@ const E2 = F * (2 - F);
 const EP2 = E2 / (1 - E2);
 const LON0 = (15 * Math.PI) / 180;
 
-export function toUtm33(lon: number, lat: number): [number, number] {
+export const toUtm33 = (lon: number, lat: number): [number, number] => toUtm(lon, lat, 33);
+
+/** ETRS89 / UTM zone 32 or 33 (EPSG:25832 / 25833) */
+export function toUtm(lon: number, lat: number, zone: 32 | 33): [number, number] {
   const phi = (lat * Math.PI) / 180;
-  const lam = (lon * Math.PI) / 180 - LON0;
+  const lam = (lon * Math.PI) / 180 - (zone === 33 ? LON0 : (9 * Math.PI) / 180);
   const N = A / Math.sqrt(1 - E2 * Math.sin(phi) ** 2);
   const T = Math.tan(phi) ** 2;
   const C = EP2 * Math.cos(phi) ** 2;
@@ -60,7 +63,10 @@ export function toUtm33(lon: number, lat: number): [number, number] {
   return [x, y];
 }
 
-export function fromUtm33(x: number, y: number): [number, number] {
+export const fromUtm33 = (x: number, y: number): [number, number] => fromUtm(x, y, 33);
+
+/** ETRS89 / UTM zone 32 or 33 → lon/lat */
+export function fromUtm(x: number, y: number, zone: 32 | 33): [number, number] {
   const e1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
   const M = y / K0;
   const mu = M / (A * (1 - E2 / 4 - (3 * E2 ** 2) / 64 - (5 * E2 ** 3) / 256));
@@ -79,7 +85,7 @@ export function fromUtm33(x: number, y: number): [number, number] {
     phi1 -
     ((N1 * Math.tan(phi1)) / R1) *
       ((D * D) / 2 - ((5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * EP2) * D ** 4) / 24 + ((61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * EP2 - 3 * C1 * C1) * D ** 6) / 720);
-  const lon = LON0 + (D - ((1 + 2 * T1 + C1) * D ** 3) / 6 + ((5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * EP2 + 24 * T1 * T1) * D ** 5) / 120) / Math.cos(phi1);
+  const lon = (zone === 33 ? LON0 : (9 * Math.PI) / 180) + (D - ((1 + 2 * T1 + C1) * D ** 3) / 6 + ((5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * EP2 + 24 * T1 * T1) * D ** 5) / 120) / Math.cos(phi1);
   return [(lon * 180) / Math.PI, (lat * 180) / Math.PI];
 }
 

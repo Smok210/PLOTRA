@@ -3,7 +3,7 @@
 // disconnected parcel starts over), show count + area, then create a zone from the union – rotated so its longest
 // edge runs along the zone's x axis ("Orient site"; our generator lays buildings out in the zone frame).
 import polygonClipping from 'polygon-clipping';
-import { http } from '../api/http';
+import { http, TIMEOUT } from '../api/http';
 import { lonLatToLocal, pointInPolygon, polygonArea, rotatePoint } from '../util/geo';
 import type { Point2 } from '../types';
 
@@ -222,7 +222,9 @@ export class ParcelPicker {
     this.error = null;
     try {
       const fc = await http.get<{ features: ParcelFeatureJson[]; provider: string | null; attribution?: string }>('/property-search/parcels', {
-        query: { bbox: bounds.map((v) => v.toFixed(6)).join(',') }
+        query: { bbox: bounds.map((v) => v.toFixed(6)).join(',') },
+        // Bavaria derives parcels from map tiles; the first load of an area can take up to a minute
+        timeout: TIMEOUT.long
       });
       if (key !== this.loadedKey) return;
       if (!fc.provider) {
