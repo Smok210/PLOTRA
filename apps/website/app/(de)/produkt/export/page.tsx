@@ -59,7 +59,7 @@ export default function Export() {
           <li className="s-bl-blatt">
             <p className="s-bl-kopf"><span>03</span>Flächen und Wohnungen</p>
             <img src="/img/app-neu/blatt-flaechen.jpg" width={1400} height={990} loading="lazy" alt="Blatt Flächen und Wohnungen: BGF bis NUF, Wohnungsmix 3, 47, 39 und 11 Prozent, Stellplätze" />
-            <dl><div><dt>BGF</dt><dd>10.581 m²</dd></div><div><dt>NUF</dt><dd>8.329 m²</dd></div><div><dt>Wohnungen</dt><dd>100</dd></div></dl>
+            <dl><div><dt>BGF</dt><dd>10.581 m²</dd></div><div><dt>NUF</dt><dd>8.327 m²</dd></div><div><dt>Wohnungen</dt><dd>100</dd></div></dl>
           </li>
           <li className="s-bl-blatt">
             <p className="s-bl-kopf"><span>05</span>Grundriss</p>

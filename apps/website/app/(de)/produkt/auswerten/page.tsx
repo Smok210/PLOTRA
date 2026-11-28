@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Auswerten', description: 'Auswerten 
 export default function Auswerten() {
   return (
     <>
-      <Kopfband titel="Kennzahlen neben dem Modell." satz="Nach DIN 277: 10.581 m² BGF, 8.329 m² Nutzfläche, GFZ 2,97, GRZ 0,57. Jede Änderung am Baukörper ändert sie mit.">
+      <Kopfband titel="Kennzahlen neben dem Modell." satz="Nach DIN 277: 10.581 m² BGF, 8.327 m² Nutzfläche, GFZ 2,97, GRZ 0,57. Jede Änderung am Baukörper ändert sie mit.">
         <Fenster
           aktiv="auswerten"
           panel={
@@ -17,7 +17,7 @@ export default function Auswerten() {
               <Titel>Kennzahlen</Titel>
               <div className="s-fp-kacheln">
                 <div><span>BGF</span><b>10.581 m²</b></div>
-                <div><span>NUF</span><b>8.329 m²</b><small>79 % der BGF</small></div>
+                <div><span>NUF</span><b>8.327 m²</b><small>79 % der BGF</small></div>
                 <div><span>Wohnungen</span><b>100</b><small>Ø 67 m²</small></div>
                 <div><span>Stellplätze</span><b>59</b><small>Bedarf 48 nach Satzung</small></div>
               </div>
@@ -36,7 +36,7 @@ export default function Auswerten() {
 
       <SonneSchatten titel="Schatten zu jeder Stunde." satz="Im Bild der 21. Juni um 18 Uhr, mit der echten Nachbarbebauung. Dazu die direkten Sonnenstunden an den Fassaden." />
 
-      <Abschnitt titel="Eine Referenz, klare Abweichungen." satz="Zeilen gegen U-Form: 9 % weniger BGF, 13 Prozentpunkte mehr Einzimmerwohnungen. Hervorgehoben ist, was mehr als 5 % abweicht.">
+      <Abschnitt titel="Eine Referenz, klare Abweichungen." satz="Zeilen gegen U-Form: 9 % weniger BGF, 9 Prozentpunkte mehr Einzimmerwohnungen. Hervorgehoben ist, was mehr als 5 % abweicht.">
         <Variantenvergleich />
       </Abschnitt>
 

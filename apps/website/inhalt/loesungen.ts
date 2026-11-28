@@ -40,7 +40,7 @@ export const LOESUNGSSEITEN: Loesung[] = [
         text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, die Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.',
         bild: { art: 'flaeche', name: 'kennzahlen' },
         alt: 'PLOTRA im Schritt Auswerten: die U-Form mit gestrichelten Abstandsflächen',
-        werte: [['BGF', '10.581 m²'], ['NUF', '8.329 m²'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
+        werte: [['BGF', '10.581 m²'], ['NUF', '8.327 m²'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
       {
         titel: 'Entwurfsbeginn',
@@ -55,8 +55,8 @@ export const LOESUNGSSEITEN: Loesung[] = [
       titel: 'Was auf dem Blatt steht.',
       satz: 'Variante 1 des Beispiels, so wie sie die Blätter Grundstückspotenzial und Flächen zeigen.',
       zeilen: [
-        { name: 'Flächen', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['GRZ', '0,57'], ['BGF', '10.581 m²'], ['NUF', '8.329 m²']] },
-        { name: 'Wohnungen', zusatz: 'nach Zimmern', werte: [['1 Zimmer', '3'], ['2 Zimmer', '47'], ['3 Zimmer', '39'], ['4 Zimmer', '11']] },
+        { name: 'Flächen', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['GRZ', '0,57'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
+        { name: 'Wohnungen', zusatz: 'nach Zimmern', werte: [['1 Zimmer', '7'], ['2 Zimmer', '43'], ['3 Zimmer', '39'], ['4 Zimmer', '11']] },
       ],
     },
   },
@@ -93,9 +93,9 @@ export const LOESUNGSSEITEN: Loesung[] = [
     vertiefung: { stueck: 'vergleich', titel: 'Bauformen im Vergleich.', satz: 'Eine Variante ist Referenz, deutliche Abweichungen sind hervorgehoben.' },
     leiste: {
       titel: 'Vom Grundstück zur Nutzfläche.',
-      satz: 'Von 3.566 m² Grundstück zu 8.329 m² Nutzfläche: der Weg der Zahlen im Beispiel, ohne Planer und ohne Tabelle.',
+      satz: 'Von 3.566 m² Grundstück zu 8.327 m² Nutzfläche: der Weg der Zahlen im Beispiel, ohne Planer und ohne Tabelle.',
       zeilen: [
-        { name: 'Variante 1', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['NUF', '8.329 m²']] },
+        { name: 'Variante 1', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
       ],
     },
   },

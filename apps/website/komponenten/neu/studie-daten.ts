@@ -1,6 +1,7 @@
 /*
  * Echte Geometrie der Beispielstudie Leipziger Straße 1, Dresden (Flurstücke 848/a, 849/a, 849; 3.560 m²),
- * Variante 1 aus der lokalen App am 27.11.2026: U-Form mit Höhenstaffelung IV · V · VIII · V · V · IV, Gewerbe im EG.
+ * Variante 1 aus der lokalen App am 27.11.2026: U-Form mit Höhenstaffelung IV · V · V · VIII · V · IV (Hochpunkt seit 28.11.2026 an der
+ * Südostecke, Regel „Hochpunkt an die breite Straße“), Gewerbe im EG.
  * Umgebung (LoD2-Gebäude mit Höhe, Bäume aus dem Baumkataster) im Umkreis von 78 m, vereinfacht auf 0,8 m.
  * Meter um den Bezugspunkt 13,7358048° O / 51,0638098° N; x nach Osten, y nach Süden. Erzeugt aus der App, nicht von Hand ändern.
  */
@@ -12,8 +13,8 @@ export const PARZELLE_ROH: P[] = [[-39.7, -22.3], [-20.2, 12.6], [-8.1, 33.4], [
 export const BLOECKE_ROH: { fp: P[]; geschosse: number }[] = [
   { fp: [[-33.07, -15.51], [-20.62, 6.25], [-9.33, -0.2], [-21.79, -21.96]], geschosse: 4 },
   { fp: [[-20.62, 6.25], [-8.16, 28.02], [3.12, 21.56], [-9.33, -0.2]], geschosse: 5 },
-  { fp: [[12.66, 19.84], [5.19, 25.17], [3.12, 21.56], [-8.16, 28.02], [1.04, 44.1], [20.21, 30.42]], geschosse: 8 },
-  { fp: [[20.21, 30.42], [38.84, 17.12], [28.42, 2.61], [17.86, 10.19], [20.68, 14.12], [12.66, 19.84]], geschosse: 5 },
+  { fp: [[12.66, 19.84], [5.19, 25.17], [3.12, 21.56], [-8.16, 28.02], [1.04, 44.1], [20.21, 30.42]], geschosse: 5 },
+  { fp: [[20.21, 30.42], [38.84, 17.12], [28.42, 2.61], [17.86, 10.19], [20.68, 14.12], [12.66, 19.84]], geschosse: 8 },
   { fp: [[28.42, 2.61], [13.65, -17.97], [3.09, -10.38], [17.86, 10.19]], geschosse: 5 },
   { fp: [[13.65, -17.97], [-1.11, -38.54], [-11.68, -30.96], [3.09, -10.38]], geschosse: 4 },
 ];

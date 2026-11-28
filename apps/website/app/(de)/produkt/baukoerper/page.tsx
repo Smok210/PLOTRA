@@ -19,7 +19,7 @@ export default function Baukoerper() {
             </>
           }
         >
-          <Ausschnitt eager c={flaeche('generator')} alt="PLOTRA im Schritt Baukörper: die generierte U-Form mit Hochpunkt im Holzmodell auf dem Grundstück in Dresden, oben 100 Wohnungen, 8.329 m² NUF, 67 m² im Mittel und 59 Stellplätze" />
+          <Ausschnitt eager c={flaeche('generator')} alt="PLOTRA im Schritt Baukörper: die generierte U-Form mit Hochpunkt im Holzmodell auf dem Grundstück in Dresden, oben 100 Wohnungen, 8.327 m² NUF, 67 m² im Mittel und 59 Stellplätze" />
         </Fenster>
       </Kopfband>
 
