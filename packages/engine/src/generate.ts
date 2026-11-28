@@ -301,7 +301,8 @@ function accentHeights(
       const b = zone[(e + 1) % n];
       const ab = sub(b, a);
       const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(dot(ab, ab), 1e-9)));
-      return { e, d: dist(p, add(a, mul(ab, t))), street: streets ? streetHalfFor(a, b, streets) > 0 : false };
+      const half = streets ? streetHalfFor(a, b, streets) : 0;
+      return { e, d: dist(p, add(a, mul(ab, t))), street: half > 0, half };
     });
   l.buildings.forEach((b, i) => {
     if (b.shape === 'point') return;
@@ -317,6 +318,13 @@ function accentHeights(
       if (!b.closed && (k === 0 || k === b.blocks.length - 1)) s += 1; // head of a row
       const streetsNear = near.filter((x) => x.street).length;
       s += streetsNear >= 2 ? 2.5 : streetsNear === 1 ? 1.5 : 0;
+      // Nutzer 28.11.2026 (Leipziger 1: „Der Hochpunkt könnte im Südosten liegen, da hier eine große Straße ist“): ein
+      // Hochpunkt gehört an die breite Straße – Zuschlag nach halber Straßenbreite über einer Wohnstraße (8 m):
+      // +0,5 je Meter, bis +2 (eine 24 m breite Straße zählt so viel wie eine Ecklage)
+      // gemessen an der ganzen Mittellinie (bei Eckabschnitten liegt die Mitte zu weit von der Kante)
+      const nahAmZug = cl.flatMap((q) => edgeDist(q).filter((x) => x.street && x.d <= b.width / 2 + 8));
+      const breit = Math.max(0, ...nahAmZug.map((x) => x.half));
+      s += Math.min(2, Math.max(0, (breit - 8) / 2));
       if (near.some((x) => !x.street)) s -= 3; // neighbour plot boundary
       let tall = 0;
       for (const r of refs) {
