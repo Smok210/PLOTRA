@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { BAUTEIL, GESCHOSS, KERNE, type Raum, type Strich } from './grundriss-daten';
 import { BLOCKRAND, glatt, linie, pfad, type P } from './geometrie';
 import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
@@ -100,7 +100,7 @@ type PlanProps = {
   nische?: { ton: 'hinweis' | 'ok' | null; name: string };
 };
 
-function Strichzug({ s, bettDx, bau }: { s: Strich; bettDx: number; bau: number }) {
+const Strichzug = memo(function Strichzug({ s, bettDx, bau }: { s: Strich; bettDx: number; bau: number }) {
   if (s.s.startsWith('wall') && s.k === 'l') return null;
   let pts = zuPunkte(s.p);
   if (s.e === 'm5' && bettDx) pts = pts.map(([x, y]) => [x + bettDx, y]);
@@ -111,7 +111,7 @@ function Strichzug({ s, bettDx, bau }: { s: Strich; bettDx: number; bau: number 
   const cls = s.s.startsWith('wall') ? 'pl-wand' : `pl-${s.s}`;
   const d = s.k === 'p' ? pfad(pts) : linie(pts);
   return <path d={d} className={`${cls} ${s.k === 'l' ? 'pl-linie' : ''} ${s.e === 'm5' ? 'pl-bett' : ''}`} opacity={o} />;
-}
+});
 
 function Plan({ v, bau = 1, hervor = null, leise = false, bettDx = 0, extra, nische }: PlanProps) {
   const vb = `${v.x} ${v.y} ${v.w} ${v.w * SEITE}`;

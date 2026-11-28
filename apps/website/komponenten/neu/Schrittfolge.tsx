@@ -75,7 +75,7 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
         const i = Math.min(n - 1, Math.floor(x));
         setSchritt(i);
         // kurze Ruhe am Ende jedes Schritts: die Szene steht, bevor die nächste kommt
-        setQ(Math.round(Math.min(1, (x - i) / 0.85) * 1000) / 1000);
+        setQ(Math.round(Math.min(1, (x - i) / 0.85) * 250) / 250); // 250 Stufen je Schritt: genug für flüssige Szenen, weniger Neuzeichnen
       };
       // onRefresh: schon vor dem Anpinnen den Stand zur Scrollposition zeigen
       trigger.current = ScrollTrigger.create({
@@ -119,8 +119,8 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
           <div ref={ansicht} className={`fn-ansicht fn-ton-${schritt} ${grund === 'hell' ? 'fn-ansicht--hell' : ''}`} id={`${id}-ansicht`}>
             {grund === 'dunkel' && <div className="nh-licht" aria-hidden="true"><i /><i /></div>}
             <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div key={buehnenSchluessel ? buehnenSchluessel(schritt) : schritt} className="fn-ebene" initial={{ opacity: 0, scale: 0.97, filter: 'blur(6px)' }} animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, scale: 1.02, filter: 'blur(6px)' }} transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}>
+              <motion.div key={buehnenSchluessel ? buehnenSchluessel(schritt) : schritt} className="fn-ebene" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}>
                 <div className={`nh-szene nh-${id}-${schritt}`} aria-hidden="true">{szene(schritt, qSzene, ruhig)}</div>
               </motion.div>
             </AnimatePresence>

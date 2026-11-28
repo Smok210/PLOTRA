@@ -444,7 +444,11 @@ body { background: var(--paper); color: var(--ink); }
   .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: #33474B; }
   .hz-fenster--eg { fill: #3B5054; }
   .hz-balkon { fill: #EEF2F0; stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
-  .hz-gelaender { fill: none; stroke: #EEF2F0; stroke-width: .7; vector-effect: non-scaling-stroke; }
+  .hz-gelaender { fill: rgba(225, 233, 230, .42); stroke: #EEF2F0; stroke-width: .6; vector-effect: non-scaling-stroke; }
+  .hz-loggia { fill: #1E2527; }
+  .hz-laibung { fill: none; stroke: #DCE4E1; stroke-width: .7; vector-effect: non-scaling-stroke; }
+  .hz-bruestung { fill: rgba(225, 233, 230, .28); stroke: none; }
+  .hz-fuge { fill: rgba(26, 30, 32, .38); }
   .hz-schnitt { fill: #F5F7F6; stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
   .hz-trenn { fill: none; stroke: #fff; stroke-width: .9; vector-effect: non-scaling-stroke; }
   .hz-kern { fill: var(--graphit); }

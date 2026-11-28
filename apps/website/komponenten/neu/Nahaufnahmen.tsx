@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { FLURSTUECKE, VARIANTEN_PRUEFUNG } from './ablauf-daten';
 import { BAEUME, PARZELLE, UMGEBUNG, abschnitt, glatt, kurve, pfad, type P } from './geometrie';
@@ -68,16 +68,19 @@ const KLICK = [0.16, 0.34, 0.5];
 // Suchfeld: erst mittig, nach der Wahl oben links auf der Karte (Mitte in Prozent der Bühne)
 const SUCHE_A = { x: 50, y: 30, b: 58 }, SUCHE_B = { x: KARTE_POS.l + 2 + 19, y: KARTE_POS.t + 3, b: 38 };
 
+const LageGrund = memo(function LageGrund() { return <>{UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" />)}</>; });
+const LageBaeume = memo(function LageBaeume() { return <>{BAEUME.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={Math.max(1.4, r)} className="nh-baum" />)}</>; });
+
 function Lageplan({ wahl = [], grenze = 0 }: { wahl?: number[]; grenze?: number }) {
   return (
     <svg viewBox={FL_VB} aria-hidden="true">
-      {UMGEBUNG.map((k, i) => <path key={i} d={pfad(k.fp)} className="nh-bestand" />)}
+      <LageGrund />
       {FLURSTUECKE.map((f) => {
         const k = f.wahl ? GEWAEHLT.indexOf(f) : -1;
         const an = k >= 0 ? wahl[k] ?? 0 : 0;
         return <path key={f.nr} d={pfad(f.p)} className={`nh-flur ${f.wahl ? 'nh-flur--wahl' : ''}`} style={{ fillOpacity: an * 0.24 }} />;
       })}
-      {BAEUME.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={Math.max(1.4, r)} className="nh-baum" />)}
+      <LageBaeume />
       {grenze > 0 && <path d={pfad(PARZELLE)} className="nh-parzelle" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - grenze} />}
     </svg>
   );

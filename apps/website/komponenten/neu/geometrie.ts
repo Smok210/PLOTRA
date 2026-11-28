@@ -18,11 +18,11 @@ export const PARZELLE: P[] = PARZELLE_ROH;
 
 /** Blöcke wachsen nacheinander; der Hochpunkt (VIII) trägt die Marke. */
 export const BLOCKRAND: Koerper[] = BLOECKE_ROH.map((b, i) => ({
-  fp: b.fp, geschosse: b.geschosse, plan: true, ab: 0.5 + i * 0.025, bis: 0.74 + i * 0.03, marke: b.geschosse === Math.max(...BLOECKE_ROH.map((x) => x.geschosse)),
+  fp: b.fp, geschosse: b.geschosse, plan: true, ab: 0.3 + i * 0.03, bis: 0.6 + i * 0.035, marke: b.geschosse === Math.max(...BLOECKE_ROH.map((x) => x.geschosse)),
 }));
 
 export const UMGEBUNG: Koerper[] = UMGEBUNG_ROH.map((u, i) => ({
-  fp: u.fp, geschosse: Math.max(1, u.hoehe / GESCHOSS), ab: 0.05 + (i % 6) * 0.02, bis: 0.24 + (i % 6) * 0.02,
+  fp: u.fp, geschosse: Math.max(1, u.hoehe / GESCHOSS), ab: 0.02 + (i % 6) * 0.015, bis: 0.16 + (i % 6) * 0.015,
 }));
 
 export const BAEUME = BAEUME_ROH;

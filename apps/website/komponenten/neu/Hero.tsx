@@ -16,14 +16,6 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
  * Ruhezustand (ohne JavaScript, reduzierte Bewegung): fertige Zeichnung, alle Werte stehen als Endwert im HTML.
  */
 
-// ab: Anteil des ganzen Ablaufs (Aufbau, Fassade, Öffnen)
-const PROTOKOLL: { ab: number; text: string; wert?: string }[] = [
-  { ab: 0.18, text: 'Leipziger Straße 1 · 3 Flurstücke', wert: KENNZAHLEN.grundstueck },
-  { ab: 0.4, text: '5 Bauformen gerechnet · gewählt: U-Form, GFZ', wert: KENNZAHLEN.gfz },
-  { ab: 0.62, text: 'Fassaden aus den Grundrissen' },
-  { ab: 0.74, text: `${KENNZAHLEN.wohnungen} Wohnungen mit Grundriss` },
-  { ab: 0.9, text: 'Vorgeprüft nach SächsBO', wert: 'Abstandsflächen, Rettungswege' },
-];
 
 /** Kennzahl, die mit ihrem Rechenschritt kurz durchrollt und von links nach rechts einrastet.
  *  Vorher Striche; im Ruhezustand (p = 1) immer der Endwert. */
@@ -47,7 +39,7 @@ function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {
 }
 
 const TIPPEN = 300; // ms Ruhe, bevor gerechnet wird
-const DAUER = 7600; // Aufbau
+const DAUER = 5200; // Aufbau (Grundstück und Umgebung zügig, dann der Baukörper)
 const FASSADE = 2600; // Fenster und Balkone
 const AUF = 1500, HALTEN = 2600, ZU = 1500; // Haus öffnet sich, Grundriss 1. OG, schließt sich
 const GESAMT = TIPPEN + DAUER + FASSADE + AUF + HALTEN + ZU;
@@ -76,11 +68,13 @@ export function Hero() {
     if (!el) return;
     let frame = 0;
     let start = 0;
+    let letzt = 0;
     let lief = false;
     const tick = (zeit: number) => {
       if (!start) start = zeit;
       const vergangen = Math.min(GESAMT, zeit - start);
-      setMs(vergangen);
+      // höchstens ~30 Bilder je Sekunde neu zeichnen: die Szene hat einige tausend Elemente
+      if (vergangen >= GESAMT || zeit - letzt >= 33) { letzt = zeit; setMs(vergangen); }
       if (vergangen < GESAMT) frame = requestAnimationFrame(tick);
     };
     if (durchlauf > 0) {
@@ -125,13 +119,6 @@ export function Hero() {
               <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
               <a className="hero-knopf" href="#ablauf">So funktioniert es</a>
             </div>
-            <ol className="hero-protokoll" aria-label="Beispiel: was PLOTRA rechnet">
-              {PROTOKOLL.map((z) => (
-                <li key={z.text} className="hz-gate" data-an={ablauf >= z.ab ? '' : undefined}>
-                  <span aria-hidden="true">→</span> {z.text}{z.wert && <> <em>{z.wert}</em></>}
-                </li>
-              ))}
-            </ol>
           </div>
 
           <figure className="hero-zeichnung min-w-0 lg:col-span-6">
@@ -148,9 +135,9 @@ export function Hero() {
                 )}
               </div>
               <dl>
-                <div><dt>Grundstück</dt><dd><Rollzahl wert={KENNZAHLEN.grundstueck} ab={0.42} p={p} /></dd></div>
-                <div><dt>BGF</dt><dd><Rollzahl wert={KENNZAHLEN.bgf} ab={0.8} p={p} /></dd></div>
-                <div><dt>Wohnungen</dt><dd><Rollzahl wert={KENNZAHLEN.wohnungen} ab={0.92} p={p} /></dd></div>
+                <div><dt>Grundstück</dt><dd><Rollzahl wert={KENNZAHLEN.grundstueck} ab={0.25} p={p} /></dd></div>
+                <div><dt>BGF</dt><dd><Rollzahl wert={KENNZAHLEN.bgf} ab={0.72} p={p} /></dd></div>
+                <div><dt>Wohnungen</dt><dd><Rollzahl wert={KENNZAHLEN.wohnungen} ab={0.82} p={p} /></dd></div>
               </dl>
             </figcaption>
           </figure>

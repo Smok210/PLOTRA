@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { memo, useId, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { Schrittfolge, type Schritt } from './Schrittfolge';
 import { STANDORT as D, STECKBRIEF as SB } from './standort-daten';
@@ -37,7 +37,7 @@ const SCH_X = 640, SCH_Y0 = 598, SCH_ABSTAND = 128, SCH_K = 0.32;
 const ebeneY = (k: number) => SCH_Y0 - k * SCH_ABSTAND;
 const iso = (y: number) => `translate(${SCH_X} ${y}) scale(1 .5) rotate(-30) scale(${SCH_K})`;
 
-function EbeneInhalt({ id }: { id: (typeof EBENEN)[number]['id'] }) {
+const EbeneInhalt = memo(function EbeneInhalt({ id }: { id: (typeof EBENEN)[number]['id'] }) {
   switch (id) {
     case 'wasser': return <path d={D.wasser} fill="#BCD2D6" />;
     case 'gruen': return <>
@@ -53,7 +53,7 @@ function EbeneInhalt({ id }: { id: (typeof EBENEN)[number]['id'] }) {
     case 'nutzung': return <>{Object.entries(D.nutzung).map(([n, d]) => <path key={n} d={d} fill={NUTZFARBE[n] ?? '#ddd'} />)}</>;
     case 'recht': return <path d={ALLE_HAEUSER} fill="#E6EAE8" />;
   }
-}
+});
 
 function Schichten({ q }: { q: number }) {
   const uid = useId().replace(/:/g, '');
@@ -90,6 +90,20 @@ function Schichten({ q }: { q: number }) {
   );
 }
 
+/** Kartengrund (Grün, Wasser, Häuser, Straßen): ändert sich beim Scrollen nicht, wird nur einmal gezeichnet */
+const KartenGrund = memo(function KartenGrund({ vx, vy, w, h, k }: { vx: number; vy: number; w: number; h: number; k: number }) {
+  return (
+    <>
+      <rect x={vx} y={vy} width={w} height={h} fill="#EEF2F0" />
+      <path d={D.k_gruen} fill="#DDE9E0" />
+      <path d={D.wasser} fill="#C7DADE" />
+      <path d={D.k_haeuser} fill="#E1E6E3" />
+      <path d={D.k_neben} fill="none" stroke="#fff" strokeWidth={7 * k} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={D.k_haupt} fill="none" stroke="#fff" strokeWidth={15 * k} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+});
+
 /* ---------- 2 Erreichbarkeit: Umrisse für 5, 10 und 15 Minuten, die Ziele darin ---------- */
 
 const GRUPPE: Record<string, string> = { mobility: '#2A3134', supply: '#E8693A', green: '#5F8F78', education: '#4D6B7C', leisure: '#8E7259' };
@@ -105,12 +119,7 @@ function Erreichbarkeit({ q }: { q: number }) {
   return (
     <div className="st-karte">
       <svg viewBox={`${vx} ${vy} ${w} ${h}`} className="st-svg" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
-        <rect x={vx} y={vy} width={w} height={h} fill="#EEF2F0" />
-        <path d={D.k_gruen} fill="#DDE9E0" />
-        <path d={D.wasser} fill="#C7DADE" />
-        <path d={D.k_haeuser} fill="#E1E6E3" />
-        <path d={D.k_neben} fill="none" stroke="#fff" strokeWidth={7 * k} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={D.k_haupt} fill="none" stroke="#fff" strokeWidth={15 * k} strokeLinecap="round" strokeLinejoin="round" />
+        <KartenGrund vx={vx} vy={vy} w={w} h={h} k={k} />
         {[...ringe].reverse().map((r) => (
           <g key={r.min}>
             <path d={r.d} fill="#5F8F78" fillOpacity={0.07 * sanft(r.zug)} />
@@ -216,12 +225,7 @@ function Stellplaetze({ q }: { q: number }) {
     <div className="sp-szene">
       <div className="sp-karte">
         <svg viewBox="-460 -360 920 720" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
-          <rect x={-460} y={-360} width={920} height={720} fill="#EEF2F0" />
-          <path d={D.k_gruen} fill="#DDE9E0" />
-          <path d={D.wasser} fill="#C7DADE" />
-          <path d={D.k_haeuser} fill="#E1E6E3" />
-          <path d={D.k_neben} fill="none" stroke="#fff" strokeWidth={6} strokeLinecap="round" />
-          <path d={D.k_haupt} fill="none" stroke="#fff" strokeWidth={12} strokeLinecap="round" />
+          <KartenGrund vx={-460} vy={-360} w={920} h={720} k={0.8} />
           <path d={D.k_bahn} fill="none" stroke="#2A3134" strokeWidth={3} strokeDasharray="10 5" opacity={0.3 + 0.5 * halt} />
           {ring(300, ab(q, 0, 0.14))}
           {D.haltestellen.filter((h) => h[2] === 'tram').map((h, i) => <circle key={i} cx={h[0]} cy={h[1]} r={h === NAECHSTE ? 8 + 5 * halt : 6} className={h === NAECHSTE ? 'sp-halt sp-halt--nah' : 'sp-halt'} />)}

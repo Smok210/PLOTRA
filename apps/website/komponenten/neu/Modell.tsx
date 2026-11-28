@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
+import { useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
 import {
@@ -26,25 +26,11 @@ const UMLAUF = Math.sign(PARZELLE.reduce((s, a, i) => { const b = PARZELLE[(i + 
 const WOHNUNGSFARBEN = ['#DCE4E1', '#B9C9C4', '#8FA6A0', '#5E7772'];
 const MIX_FOLGE = [1, 2, 0, 1, 2, 1, 0, 2, 1, 3, 1, 2, 0, 1, 2, 1, 0, 2, 1, 2, 1, 0];
 
-function Schatten({ p, still, blick }: { p: number; still: boolean; blick: Blick }) {
-  // Nachmittagssonne aus Westsüdwest: Schatten nach Ostnordost (−18°), pendelt nach dem Aufbau langsam ±16°.
-  const [zeit, setZeit] = useState(0);
-  useEffect(() => {
-    if (still || p < 1) return;
-    let frame = 0;
-    let start = 0;
-    let letzte = 0;
-    const tick = (t: number) => {
-      if (!start) start = t;
-      if (t - letzte > 33) { letzte = t; setZeit((t - start) / 1000); }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [still, p]);
-  const azimut = (-18 + Math.sin(zeit / 7) * 16) * (Math.PI / 180);
+function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
+  // Nachmittagssonne aus Westsüdwest: Schatten nach Ostnordost (−18°); fest, damit die Seite nicht dauernd neu zeichnet
+  const azimut = (-18 * Math.PI) / 180;
   return (
-    <g className="hz-schatten" pointerEvents="none" opacity={glatt(abschnitt(p, 0.08, 0.3))}>
+    <g className="hz-schatten" pointerEvents="none" opacity={glatt(abschnitt(p, 0.05, 0.2))}>
       {/* Einzelne Teilflächen statt eines Pfads: gegenläufige Umläufe würden sonst Löcher stanzen. */}
       <g className="hz-schatten-umgebung">{UMGEBUNG.flatMap((k) => schattenTeile(k, hoehe(k, p), azimut, blick.iso)).map((d, i) => <path key={i} d={d} />)}</g>
       <g className="hz-schatten-haus">{BLOCKRAND.flatMap((k) => schattenTeile(k, hoehe(k, p), azimut, blick.iso)).map((d, i) => <path key={i} d={d} />)}</g>
@@ -56,8 +42,8 @@ const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
 /** Schnitt des geöffneten Hauses: 1,2 m über dem Fußboden des 1. OG */
 const SCHNITT = GESCHOSS + 1.2;
 
-type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number; oeffnen?: number };
-function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0 }: BauProps) {
+type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number; oeffnen?: number; clipId?: string };
+function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, clipId }: BauProps) {
   const { iso } = blick;
   const t = abschnitt(p, k.ab, k.bis);
   if (t <= 0) return null;
@@ -105,24 +91,47 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
           return z > z0 && z < z1 ? <path key={g} d={linie([iso(...at(0), z + dz), iso(...at(1), z + dz)])} className="hz-geschoss" /> : null;
         })}
         {k.plan && fassade > 0 && !wohnungen && Array.from({ length: geschosseSichtbar }, (_, g) => {
-          // Geschoss für Geschoss von unten: EG Schaufenster (Gewerbe), darüber Fenster, an der Sonnenseite jedes zweite mit Balkon
+          // Geschoss für Geschoss von unten. Raster 2,7 m: EG Schaufenster (Gewerbe); Sonnenseite Balkone mit Glasbrüstung vor
+          // Fenstertüren; Schattenseite Loggien als Rücksprung; alle vier Achsen eine Fuge (Vor- und Rücksprung der Fassade)
           const an = abschnitt(fassade, g / (geschosseSichtbar + 1), (g + 1.6) / (geschosseSichtbar + 1));
           if (an <= 0) return null;
-          return Array.from({ length: fenster }, (_, f) => {
-            const qm = (f + 0.5) / fenster, halb = (g === 0 ? 1.0 : 0.6) / w.l;
-            const za = g * GESCHOSS + (g === 0 ? 0.3 : 0.9), zb = g * GESCHOSS + (g === 0 ? 2.7 : 2.4);
-            if (za < z0 - 0.01 || zb > z1 + 0.01) return null;
-            const balkon = g > 0 && w.licht > 0.2 && f % 2 === 0;
-            const o: P = [w.nx * 1.4, w.ny * 1.4];
-            const ba = at(qm - 1.1 / w.l), bb = at(qm + 1.1 / w.l), zb0 = g * GESCHOSS + 0.05 + dz;
-            return (
-              <g key={`${g}-${f}`} style={{ opacity: an }}>
-                <path d={rechteck(qm - halb, qm + halb, za, zb)} className={g === 0 ? 'hz-fenster hz-fenster--eg' : 'hz-fenster'} />
-                {balkon && <path d={pfad([iso(...ba, zb0), iso(...bb, zb0), iso(bb[0] + o[0], bb[1] + o[1], zb0), iso(ba[0] + o[0], ba[1] + o[1], zb0)])} className="hz-balkon" />}
-                {balkon && <path d={linie([iso(ba[0] + o[0], ba[1] + o[1], zb0 + 1), iso(bb[0] + o[0], bb[1] + o[1], zb0 + 1)])} className="hz-gelaender" />}
-              </g>
-            );
+          const zG = g * GESCHOSS;
+          if (zG < z0 - 0.01 || zG + GESCHOSS > z1 + 0.01) return null;
+          const sonne = w.licht > 0.2;
+          const o: P = [w.nx * 1.5, w.ny * 1.5];
+          const vorn: ReactNode[] = [];
+          const teile = Array.from({ length: fenster }, (_, f) => {
+            const qm = (f + 0.5) / fenster;
+            if (g === 0) return <path key={f} d={rechteck(qm - 1.05 / w.l, qm + 1.05 / w.l, zG + 0.3, zG + 2.9)} className="hz-fenster hz-fenster--eg" />;
+            const loggia = !sonne && f % 4 === 2;
+            if (loggia) {
+              return (
+                <g key={f}>
+                  <path d={rechteck(qm - 1.15 / w.l, qm + 1.15 / w.l, zG + 0.1, zG + GESCHOSS - 0.3)} className="hz-loggia" />
+                  <path d={linie([iso(...at(qm - 1.15 / w.l), zG + GESCHOSS - 0.3 + dz), iso(...at(qm + 1.15 / w.l), zG + GESCHOSS - 0.3 + dz)])} className="hz-laibung" />
+                  <path d={rechteck(qm - 1.15 / w.l, qm + 1.15 / w.l, zG + 0.1, zG + 1.1)} className="hz-bruestung" />
+                </g>
+              );
+            }
+            const balkon = sonne && f % 2 === 0;
+            if (balkon) {
+              const ba = at(qm - 1.2 / w.l), bb = at(qm + 1.2 / w.l), zb0 = zG + 0.05 + dz;
+              const ao: P = [ba[0] + o[0], ba[1] + o[1]], bo: P = [bb[0] + o[0], bb[1] + o[1]];
+              vorn.push(
+                <g key={`b${f}`}>
+                  <path d={pfad([iso(...ba, zb0), iso(...bb, zb0), iso(...bo, zb0), iso(...ao, zb0)])} className="hz-balkon" />
+                  <path d={pfad([iso(...ao, zb0), iso(...bo, zb0), iso(...bo, zb0 + 1.05), iso(...ao, zb0 + 1.05)])} className="hz-gelaender" />
+                </g>,
+              );
+              return <path key={f} d={rechteck(qm - 0.5 / w.l, qm + 0.5 / w.l, zG + 0.1, zG + 2.45)} className="hz-fenster" />;
+            }
+            return <path key={f} d={rechteck(qm - 0.6 / w.l, qm + 0.6 / w.l, zG + 0.9, zG + 2.4)} className="hz-fenster" />;
           });
+          const fugen = Array.from({ length: Math.floor((fenster - 1) / 4) }, (_, j) => {
+            const q = (4 * (j + 1)) / fenster;
+            return <path key={`f${j}`} d={rechteck(q - 0.12 / w.l, q + 0.12 / w.l, zG, zG + GESCHOSS)} className="hz-fuge" />;
+          });
+          return <g key={g} style={{ opacity: an }}>{fugen}{teile}{vorn}</g>;
         })}
       </g>
     );
@@ -143,7 +152,7 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
           {/* Schnittfläche: Grundriss des 1. OG dieses Bauteils */}
           <path d={pfad(fp.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-schnitt" />
           {OG1.filter((u) => u.b === nr).map((u, j) => (
-            <g key={j} style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }}>
+            <g key={j} style={{ opacity: abschnitt(oeffnen, 0.25, 0.6) }} clipPath={clipId ? `url(#${clipId})` : undefined}>
               {u.r.map((r, m) => <path key={m} d={pfad(r.map(([x, y]) => iso(x, y, SCHNITT)))} fill={ZI_FARBE[u.zi]} stroke={ZI_FARBE[u.zi]} strokeWidth={0.2} />)}
               {u.k.map((kk, m) => <path key={`k${m}`} d={linie(kk.map(([x, y]) => iso(x, y, SCHNITT)))} className="hz-trenn" />)}
             </g>
@@ -245,21 +254,28 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
     setZeiger({ sx: pt.x, sy: pt.y, x, y });
   };
 
-  const raster = glatt(abschnitt(p, 0, 0.14));
-  const grenze = glatt(abschnitt(p, 0.18, 0.42));
-  const schraffur = glatt(abschnitt(p, 0.36, 0.5));
-  const mass1 = kurve(abschnitt(p, 0.34, 0.5));
-  const mass2 = kurve(abschnitt(p, 0.4, 0.56));
-  const scan = abschnitt(p, 0.42, 0.62);
+  const raster = glatt(abschnitt(p, 0, 0.08));
+  const grenze = glatt(abschnitt(p, 0.05, 0.22));
+  const schraffur = glatt(abschnitt(p, 0.18, 0.28));
+  const mass1 = kurve(abschnitt(p, 0.18, 0.3));
+  const mass2 = kurve(abschnitt(p, 0.22, 0.34));
+  const scan = abschnitt(p, 0.2, 0.34);
   const parzelleIso = PARZELLE.map(([x, y]) => iso(x, y));
   const tiefe = (k: Koerper) => k.fp.reduce((s, [x, y]) => { const [u, v] = blick.dreh(x, y); return s + u + v; }, 0) / k.fp.length;
-  const koerper = [...UMGEBUNG.map((k) => ({ k, nr: -1 })), ...BLOCKRAND.map((k, nr) => ({ k, nr }))].sort((a, b) => tiefe(a.k) - tiefe(b.k));
+  // Körper und Bäume nach Tiefe im gedrehten Blick: was vorn steht, wird zuletzt gezeichnet (Bäume vor dem Haus bleiben vorn)
+  const baumTiefe = ([x, y]: [number, number, number, number]) => { const [u, v] = blick.dreh(x, y); return u + v; };
+  const szenenfolge: { t: number; k?: Koerper; nr?: number; baum?: [number, number, number, number] }[] = [
+    ...UMGEBUNG.map((k) => ({ t: tiefe(k), k, nr: -1 })),
+    ...BLOCKRAND.map((k, nr) => ({ t: tiefe(k), k, nr })),
+    ...BAEUME.map((b) => ({ t: baumTiefe(b as [number, number, number, number]), baum: b as [number, number, number, number] })),
+  ].sort((a, b) => a.t - b.t);
+  const baumSicht = glatt(abschnitt(p, 0.06, 0.2));
   const rasterLinien: string[] = [];
   for (let x = RASTER.x0; x <= RASTER.x1; x += 10) rasterLinien.push(linie([iso(x, RASTER.y0), iso(x, RASTER.y1)]));
   for (let y = RASTER.y0; y <= RASTER.y1; y += 10) rasterLinien.push(linie([iso(RASTER.x0, y), iso(RASTER.x1, y)]));
   const scanY0 = Math.min(...parzelleIso.map((q) => q[1]));
   const scanY1 = Math.max(...parzelleIso.map((q) => q[1]));
-  const [, , , P3, P4, P5] = PARZELLE;
+  const [, , , P3, P4, , P6] = PARZELLE;
 
   return (
     <svg ref={svg} viewBox={VIEWBOX} className={className} role="img" aria-label={label}
@@ -283,6 +299,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
           <stop offset="1" stopColor="var(--salbei)" stopOpacity="0" />
         </radialGradient>
         <clipPath id={id('parzelle')}><path d={pfad(parzelleIso)} /></clipPath>
+        {BLOCKRAND.map((k, nr) => <clipPath key={nr} id={id(`k${nr}`)}><path d={pfad(k.fp.map(([x, y]) => iso(x, y, SCHNITT)))} /></clipPath>)}
       </defs>
 
       <g mask={`url(#${id('maske')})`} opacity={raster}>
@@ -300,26 +317,24 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
       )}
 
       <Schatten p={p} still={still} blick={blick} />
-      <g className="hz-baeume" pointerEvents="none" opacity={glatt(abschnitt(p, 0.1, 0.32))}>
-        {BAEUME.map(([x, y, r, h], i) => {
-          const [bx, by] = iso(x, y, 0);
-          const [kx, ky] = iso(x, y, h * 0.7);
-          return (
-            <g key={i}>
-              <line x1={bx} y1={by} x2={kx} y2={ky} className="hz-stamm" />
-              <ellipse cx={kx} cy={ky} rx={r * 0.95} ry={r * 0.8} className="hz-krone" />
-            </g>
-          );
-        })}
-      </g>
-      {koerper.map(({ k, nr }, i) => (
-        <Baukoerper key={i} k={k} nr={nr} p={p} blick={blick} modus={modus} fassade={fassade} oeffnen={oeffnen}
-          aktiv={interaktiv && nr >= 0 && aktiv} onAktiv={interaktiv && nr >= 0 ? setAktiv : undefined} />
+      {szenenfolge.map((e, i) => e.baum ? (() => {
+        const [x, y, r, h] = e.baum;
+        const [bx, by] = iso(x, y, 0);
+        const [kx, ky] = iso(x, y, h * 0.7);
+        return (
+          <g key={i} className="hz-baeume" pointerEvents="none" opacity={baumSicht}>
+            <line x1={bx} y1={by} x2={kx} y2={ky} className="hz-stamm" />
+            <ellipse cx={kx} cy={ky} rx={r * 0.95} ry={r * 0.8} className="hz-krone" />
+          </g>
+        );
+      })() : (
+        <Baukoerper key={i} k={e.k!} nr={e.nr!} p={p} blick={blick} modus={modus} fassade={fassade} oeffnen={oeffnen} clipId={id(`k${e.nr}`)}
+          aktiv={interaktiv && e.nr! >= 0 && aktiv} onAktiv={interaktiv && e.nr! >= 0 ? setAktiv : undefined} />
       ))}
       {/* verdeckte Kante: die Grenze bleibt hinter den Baukörpern gestrichelt lesbar */}
       {grenze > 0.98 && <path d={pfad(parzelleIso)} className="hz-grenze-verdeckt" pointerEvents="none" />}
       {masse && <Masskette a={P3} b={P4} abstand={6} t={mass1} blick={blick} />}
-      {masse && <Masskette a={P4} b={P5} abstand={6} t={mass2} blick={blick} />}
+      {masse && <Masskette a={P4} b={P6} abstand={6} t={mass2} blick={blick} />}
 
       {interaktiv && zeiger && !aktiv && (
         <g className="hz-fadenkreuz" pointerEvents="none">

@@ -28,7 +28,7 @@
 
 /* Korn auf dunklen Bändern: eine Regel für alle (unter dem Inhalt, damit bewegter Inhalt nicht neu gemischt wird) */
 .korn { position: relative; isolation: isolate; }
-.korn::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: var(--grain); opacity: .13; mix-blend-mode: overlay; }
+.korn::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: var(--grain); opacity: .05; } /* ohne Mischmodus: überblendete Ebenen müssten bei jeder Bewegung neu gemischt werden */
 .korn > * { position: relative; z-index: 1; }
 .korn > .hero-licht { position: absolute; z-index: 0; }
 
@@ -100,7 +100,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
     radial-gradient(70% 90% at 85% 110%, color-mix(in oklab, var(--signal) 55%, transparent), transparent 60%),
     radial-gradient(60% 70% at 0% 0%, color-mix(in oklab, var(--salbei) 28%, transparent), transparent 65%),
     #23292B; }
-.fn-ansicht::after { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: var(--grain); opacity: .22; mix-blend-mode: overlay; }
+.fn-ansicht::after { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: var(--grain); opacity: .07; }
 .fn-ebene { position: absolute; inset: 0; }
 @media (max-width: 1023px) { .fn-ansicht { aspect-ratio: 16 / 12; } .fn-buehne { min-height: 0; } .ma-buehne { min-height: 0; } }
 
@@ -376,7 +376,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .ma-deckel-vorn { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 8px; padding: clamp(18px, 3vw, 40px); display: grid; align-content: space-between;
   background: radial-gradient(80% 90% at 90% 110%, color-mix(in oklab, var(--signal) 40%, transparent), transparent 60%), #22292B; color: var(--auf-dunkel);
   box-shadow: 0 30px 60px -28px rgba(26,30,32,.7); }
-.ma-deckel-vorn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-image: var(--grain); opacity: .18; mix-blend-mode: overlay; pointer-events: none; }
+.ma-deckel-vorn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-image: var(--grain); opacity: .07; pointer-events: none; }
 .ma-deckel-titel { font: 500 clamp(24px, 2.6vw, 38px)/1 var(--font-display); letter-spacing: -.03em; }
 .ma-deckel-ort { margin-top: 10px; font-size: clamp(12px, 1vw, 15px); line-height: 1.5; color: var(--auf-dunkel-2); }
 .ma-deckel-fuss { display: flex; justify-content: space-between; font: 400 12px var(--font-mono); color: var(--auf-dunkel-2); }
