@@ -35,9 +35,11 @@ function Geschoss({ q }: { q: number }) {
     <>
       <Karte className="nh-geschoss">
         <svg viewBox={GESCHOSS_VB} aria-hidden="true">
+          <defs>{BLOCKRAND.map((b, i) => <clipPath key={i} id={`g-umriss-${i}`}><path d={pfad(b.fp)} /></clipPath>)}</defs>
           {BLOCKRAND.map((b, i) => <path key={i} d={pfad(b.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />)}
           {GESCHOSS.map((w, i) => (
-            <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }}>
+            // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck auf den Gebäudeumriss beschnitten
+            <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
               {w.r.map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
               {w.k.map((k, j) => <path key={j} d={linie(k)} className="nh-g-trenn" />)}
             </g>
