@@ -246,6 +246,12 @@ function Minikarte({ v, k, pruef }: { v: (typeof VARIANTEN_PRUEFUNG)[number]; k:
 
 const BEST = { we: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.we)), gfz: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.gfz)), grz: Math.min(...VARIANTEN_PRUEFUNG.map((v) => v.grz)) };
 const zwei = (x: number) => x.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+const ROEM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const geschosse = (v: (typeof VARIANTEN_PRUEFUNG)[number]) => {
+  const g = v.bloecke.map((b) => b.g);
+  const lo = Math.min(...g), hi = Math.max(...g);
+  return lo === hi ? ROEM[lo - 1] : `${ROEM[lo - 1]}–${ROEM[hi - 1]}`;
+};
 
 function Varianten({ q }: { q: number }) {
   const gewaehlt = q > 0.86;
@@ -266,7 +272,7 @@ function Varianten({ q }: { q: number }) {
               <dl className="nh-v-werte">
                 <div className={v.we === BEST.we ? 'ist-best' : ''}><dt>WE</dt><dd>{v.we}</dd></div>
                 <div className={v.gfz === BEST.gfz ? 'ist-best' : ''}><dt>GFZ</dt><dd>{zwei(v.gfz)}</dd></div>
-                <div className={v.grz === BEST.grz ? 'ist-best' : ''}><dt>GRZ</dt><dd>{zwei(v.grz)}</dd></div>
+                <div><dt>Geschosse</dt><dd>{geschosse(v)}</dd></div>
               </dl>
               <p className="nh-v-pruef" style={{ opacity: pruef }}><Haken />{v.flaechen - v.verstoesse} von {v.flaechen} Abstandsflächen</p>
             </Karte>

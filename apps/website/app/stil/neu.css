@@ -435,8 +435,19 @@ body { background: var(--paper); color: var(--ink); }
   .hz-punkt { fill: var(--graphit); stroke: var(--signal); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
   .hz-mass path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .85; }
   .hz-masstext { fill: var(--signal); font: 500 3.6px var(--font-mono); letter-spacing: .02em; }
-  .hz-umgebung .hz-wand, .hz-umgebung .hz-dach { fill: rgba(230, 232, 232, .035); stroke: rgba(230, 232, 232, .2); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-  .hz-umgebung .hz-dach { fill: rgba(230, 232, 232, .06); }
+  /* Nachbarhäuser als massives Arbeitsmodell in Graphittönen (28.11.2026: nicht mehr durchsichtig) */
+  .hz-umgebung .hz-wand { fill: #313A3C; stroke: #1F2527; stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-wand--licht { fill: #3D4749; }
+  .hz-umgebung .hz-dach { fill: #4A5557; stroke: #1F2527; stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-geschoss { display: none; }
+  .hz-fenster { fill: #2E3A3D; stroke: none; }
+  .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: #33474B; }
+  .hz-fenster--eg { fill: #3B5054; }
+  .hz-balkon { fill: #EEF2F0; stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
+  .hz-gelaender { fill: none; stroke: #EEF2F0; stroke-width: .7; vector-effect: non-scaling-stroke; }
+  .hz-schnitt { fill: #F5F7F6; stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-trenn { fill: none; stroke: #fff; stroke-width: .9; vector-effect: non-scaling-stroke; }
+  .hz-kern { fill: var(--graphit); }
   .hz-haus .hz-wand { fill: #8C9C98; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .hz-haus .hz-wand--licht { fill: color-mix(in oklab, var(--salbei) 78%, var(--signal)); }
   .hz-haus .hz-dach { fill: #DCE4E1; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
