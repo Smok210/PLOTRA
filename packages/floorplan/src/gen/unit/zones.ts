@@ -290,6 +290,64 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
   return m;
 }
 
+/** Depth of a room (its pieces as one area) at point t of a wall line, going away from the wall in direction dir. */
+function depthFrom(ps: readonly Rect[], h: boolean, line: number, t: number, dir: 1 | -1): number {
+  let pos = line;
+  for (let guard = 0; guard < 16; guard++) {
+    const probe = pos + dir;
+    const r = ps.find((q) => (h ? t > q.x0 && t < q.x1 && probe > q.y0 && probe < q.y1 : t > q.y0 && t < q.y1 && probe > q.x0 && probe < q.x1));
+    if (!r) break;
+    pos = h ? (dir > 0 ? r.y1 : r.y0) : (dir > 0 ? r.x1 : r.x0);
+  }
+  return Math.abs(pos - line);
+}
+
+/**
+ * Longest stretch of the walls shared by a and b where room a – all its pieces together, not the touching piece alone – is
+ * at least `depthA` deep behind the wall (sampled every GRID_MM, like gen/detail longestBackedShared). Leipziger 1
+ * (27.11.2026): in the soft tiers a Wohnküche reached the Diele only through a 0,20-m strip between the neighbour's notch
+ * and the Diele band; the strip passed DOOR_MIN_DEPTH, its door led into the wall and the Wohnküche had no access.
+ */
+function sharedBackedInto(a: readonly Rect[], b: readonly Rect[], depthA: number): number {
+  const lines = new Map<string, { h: boolean; line: number; dirA: 1 | -1; iv: [number, number][] }>();
+  for (const x of a) for (const y of b) {
+    if (!sharedLength(x, y)) continue;
+    const h = x.y1 === y.y0 || x.y0 === y.y1;
+    const line = h ? (x.y1 === y.y0 ? x.y1 : x.y0) : (x.x1 === y.x0 ? x.x1 : x.x0);
+    const lo = h ? Math.max(x.x0, y.x0) : Math.max(x.y0, y.y0);
+    const hi = h ? Math.min(x.x1, y.x1) : Math.min(x.y1, y.y1);
+    const dirA: 1 | -1 = (h ? x.y0 : x.x0) >= line ? 1 : -1;
+    const key = `${h ? 'h' : 'v'}|${line}|${dirA}`;
+    const e = lines.get(key) ?? { h, line, dirA, iv: [] };
+    e.iv.push([lo, hi]);
+    lines.set(key, e);
+  }
+  let best = 0;
+  for (const { h, line, dirA, iv } of lines.values()) {
+    iv.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const merged: [number, number][] = [];
+    for (const x of iv) {
+      const last = merged[merged.length - 1];
+      if (last && x[0] <= last[1]) last[1] = Math.max(last[1], x[1]);
+      else merged.push([x[0], x[1]]);
+    }
+    for (const [lo, hi] of merged) {
+      let run: number | null = null;
+      for (let t = lo; t < hi; t += GRID_MM) {
+        const m = Math.min(t + GRID_MM / 2, (t + hi) / 2);
+        const ok = depthFrom(a, h, line, m, dirA) >= depthA;
+        if (ok && run === null) run = t;
+        if (!ok && run !== null) {
+          best = Math.max(best, t - run);
+          run = null;
+        }
+      }
+      if (run !== null) best = Math.max(best, hi - run);
+    }
+  }
+  return best;
+}
+
 
 interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** Nachtstufe (UMW-L9, nur mit Lnight der Lärmkarte) */ noiseNight?: NoiseClass; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean; /** Werte der Sonnenrechnung (UMW-B5–B8), nur wenn gemessen */ sun?: SunLine }
 /** Sonnenstunden 21.3. (DIN 5034-1), VSC in % und Außennormale (Grad ab Nord) einer gemessenen Fassade */
@@ -1564,7 +1622,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     if (!pieces.has(i.a) || !pieces.has(String(i.b))) continue; // FREISITZ etc. (detailing)
     const need = i.kind === 'open' ? params.openMin : params.doorInt;
-    // doors need room depth on both sides (≥ 0,90 m); open passages only a shared wall
+    // doors need room depth on both sides (≥ 0,90 m); open passages a shared wall (and depth into Aufenthaltsräume, below)
     let s = i.kind === 'open' ? maxShared(rect(i.a), rect(String(i.b))) : sharedWithDepth(rect(i.a), rect(String(i.b)), DOOR_DEPTH);
     if (tier >= 2 && s < need + 100 && i.kind !== 'open') {
       // relaxed pass: a door without full swing depth is still realisable, but costly – yet never onto a sliver: both
@@ -1575,6 +1633,15 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       const storeDoor = [i.a, String(i.b)].some((t) => { const ty = it.rooms.find((x) => x.tag === t)?.type; return ty === 'ABSTELL' || ty === 'BAD' || ty === 'WC'; });
       s = sharedWithDepth(rect(i.a), rect(String(i.b)), storeDoor ? DOOR_MIN_DEPTH_STORE : DOOR_MIN_DEPTH);
       add('doorDepth', 0.8);
+    }
+    // 27.11.2026 (Leipziger 1, Wohnküche ohne Zugang): a door or open passage into an Aufenthaltsraum leads into the room – the
+    // room (its pieces together) is a full door swing deep behind the stretch, never only a thin strip of it. The Diele was
+    // „open“ to a 0,20-m strip of the Wohnküche between the neighbour's notch and the Diele band; maxShared counted the strip
+    // and gen/detail put the door into the wall. Doors in tiers 0/1 already meet this (sharedWithDepth per piece).
+    for (const [x, y] of [[i.a, String(i.b)], [String(i.b), i.a]] as const) {
+      const ty = it.rooms.find((q) => q.tag === x)?.type;
+      // (a Kochnische is a kitchen run open to its room, ~0,60 m deep – not an Aufenthaltsraum of its own)
+      if (ty && ty !== 'KOCHNISCHE' && (DAY_TYPES.has(ty) || NIGHT_TYPES.has(ty))) s = Math.min(s, sharedBackedInto(rect(x), rect(y), DOOR_DEPTH));
     }
     if (s < need + 100) return { ruleId: i.kind === 'open' ? 'D-07' : 'C-H3', message_de: `${i.kind === 'open' ? 'Öffnung' : 'Tür'} nicht erfüllbar (${i.a}–${i.b}): ${fmtM(s)}` };
   }
