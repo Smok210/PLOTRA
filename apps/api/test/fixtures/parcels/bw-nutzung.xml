@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><wfs:FeatureCollection xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:nora="http://nora-prod.lgl.bwl.de/nora" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" numberMatched="52" numberReturned="3" timeStamp="2026-11-28T17:25:24.025Z" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS/schemas/wfs/2.0/wfs.xsd http://nora-prod.lgl.bwl.de/nora https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS?service=WFS&amp;version=2.0.0&amp;request=DescribeFeatureType&amp;typeName=nora%3Av_al_tatsaechliche_nutzung http://www.opengis.net/gml/3.2 https://owsproxy.lgl-bw.de/owsproxy/wfs/WFS_LGL-BW_ALKIS/schemas/gml/3.2.1/gml.xsd">
+  <wfs:boundedBy>
+    <gml:Envelope srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+      <gml:lowerCorner>48.7742335 9.1825876</gml:lowerCorner>
+      <gml:upperCorner>48.7779898 9.1860022</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <nora:v_al_tatsaechliche_nutzung gml:id="v_al_tatsaechliche_nutzung.e01ff094-1d43-45db-8c9d-b40faa39a53c">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7754272 9.1833726</gml:lowerCorner>
+          <gml:upperCorner>48.7779898 9.1860022</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL52210004Gum</nora:gml_id>
+      <nora:objektart>41007</nora:objektart>
+      <nora:objektname>Fläche besonderer funktionaler Prägung</nora:objektname>
+      <nora:unterart_typ>FKT (Funktion)</nora:unterart_typ>
+      <nora:unterart_id>1100</nora:unterart_id>
+      <nora:unterart_kuerzel>ÖFZ</nora:unterart_kuerzel>
+      <nora:unterart_name>Öffentliche Zwecke</nora:unterart_name>
+      <nora:klasse>1</nora:klasse>
+      <nora:beginn>2020-07-15T06:12:19Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_tatsaechliche_nutzung.e01ff094-1d43-45db-8c9d-b40faa39a53c.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7766892 9.1853838 48.7767088 9.1853972 48.7768064 9.1854644 48.7775833 9.1859976 48.7775892 9.1860007 48.7775954 9.1860022 48.7776017 9.1860021 48.7776079 9.1860002 48.7776138 9.185997 48.7776192 9.1859921 48.7776239 9.1859859 48.7776279 9.1859785 48.777631 9.1859702 48.7779851 9.1847796 48.7779878 9.1847683 48.7779894 9.1847565 48.7779898 9.1847445 48.777989 9.1847325 48.7779872 9.1847208 48.7779842 9.1847097 48.7779801 9.1846994 48.7779751 9.1846901 48.7779692 9.1846819 48.7779627 9.1846752 48.7779555 9.18467 48.7775402 9.1844247 48.7773435 9.1843008 48.777192 9.1842017 48.7770751 9.1841203 48.7765421 9.1837485 48.7765297 9.1837892 48.7759301 9.1833726 48.7758137 9.1835465 48.7758249 9.1835581 48.7756161 9.1842426 48.775505 9.1843379 48.7754272 9.1845048 48.7757704 9.1847382 48.7760116 9.1849025 48.7760823 9.184667 48.7760937 9.1846749 48.7761736 9.1844086 48.7763126 9.1845039 48.7765894 9.184694 48.7765672 9.1847682 48.7766654 9.1848358 48.7765371 9.1852634 48.7765331 9.185277 48.7766892 9.1853838</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_tatsaechliche_nutzung>
+  </wfs:member>
+  <wfs:member>
+    <nora:v_al_tatsaechliche_nutzung gml:id="v_al_tatsaechliche_nutzung.62b390ef-dfc5-4c69-98fa-488030f23615">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7742335 9.1825876</gml:lowerCorner>
+          <gml:upperCorner>48.7751625 9.1852423</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL52210004HXS</nora:gml_id>
+      <nora:objektart>41002</nora:objektart>
+      <nora:objektname>Industrie- und Gewerbefläche</nora:objektname>
+      <nora:unterart_typ>FKT (Funktion)</nora:unterart_typ>
+      <nora:unterart_id>1400</nora:unterart_id>
+      <nora:unterart_kuerzel>HDL</nora:unterart_kuerzel>
+      <nora:unterart_name>Handel und Dienstleistung</nora:unterart_name>
+      <nora:klasse>2</nora:klasse>
+      <nora:beginn>2021-10-04T10:46:12Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_tatsaechliche_nutzung.62b390ef-dfc5-4c69-98fa-488030f23615.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7750462 9.1829993 48.7750586 9.1830071 48.7750871 9.1829269 48.7751408 9.1829683 48.7751625 9.1828888 48.7751137 9.1828443 48.7750421 9.182779 48.7750361 9.1827746 48.7750366 9.1827731 48.7748329 9.1825876 48.7747291 9.182863 48.7744643 9.1835657 48.7746155 9.1836525 48.7747468 9.1837235 48.7746863 9.1838935 48.7746405 9.1840229 48.7746429 9.1840251 48.7746175 9.1840928 48.7745361 9.1840491 48.7745318 9.1840469 48.7744728 9.1840142 48.7744575 9.184074 48.7744528 9.1840712 48.7744393 9.1841244 48.7744277 9.1841707 48.7744308 9.1841724 48.7744046 9.1842865 48.774402 9.1842849 48.7742477 9.1846986 48.7742943 9.1847409 48.7742638 9.1848072 48.774253 9.184796 48.7742335 9.1848384 48.7743142 9.1849233 48.774304 9.1849453 48.774339 9.1849821 48.7743356 9.1849899 48.7743301 9.1850065 48.7743344 9.1850105 48.7742784 9.1851437 48.7743808 9.1852423 48.774411 9.1851972 48.7744404 9.1851509 48.7744692 9.1851037 48.7744972 9.1850555 48.7745244 9.1850063 48.7745509 9.184956 48.7745766 9.1849049 48.7746014 9.1848529 48.7750355 9.1839212 48.7750335 9.1839196 48.7750004 9.1838909 48.7751119 9.1835955 48.7750248 9.1835203 48.7750489 9.1834562 48.7750327 9.1834422 48.7750154 9.1834273 48.7750623 9.1832589 48.7749678 9.1832003 48.7748992 9.183152 48.7749291 9.1830519 48.774947 9.1830697 48.7750045 9.1831137 48.775023 9.1830472 48.775033 9.1830532 48.7750462 9.1829993</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_tatsaechliche_nutzung>
+  </wfs:member>
+  <wfs:member>
+    <nora:v_al_tatsaechliche_nutzung gml:id="v_al_tatsaechliche_nutzung.65f6dbac-d5ab-439f-af65-a7a6f3a03595">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+          <gml:lowerCorner>48.7750004 9.1828634</gml:lowerCorner>
+          <gml:upperCorner>48.775448 9.1839212</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <nora:gml_id>DEBWL5221000602s</nora:gml_id>
+      <nora:objektart>41002</nora:objektart>
+      <nora:objektname>Industrie- und Gewerbefläche</nora:objektname>
+      <nora:unterart_typ>FKT (Funktion)</nora:unterart_typ>
+      <nora:unterart_id>1400</nora:unterart_id>
+      <nora:unterart_kuerzel>HDL</nora:unterart_kuerzel>
+      <nora:unterart_name>Handel und Dienstleistung</nora:unterart_name>
+      <nora:klasse>2</nora:klasse>
+      <nora:beginn>2021-10-04T10:46:12Z</nora:beginn>
+      <nora:geom>
+        <gml:Polygon srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2" gml:id="v_al_tatsaechliche_nutzung.65f6dbac-d5ab-439f-af65-a7a6f3a03595.geom">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>48.7754309 9.1830725 48.7754359 9.1830606 48.7754403 9.1830481 48.7754438 9.1830349 48.7754465 9.1830213 48.7754474 9.1830154 48.7754478 9.1830096 48.775448 9.1830036 48.7754479 9.1829976 48.7754463 9.1829935 48.7754397 9.1829765 48.7753089 9.1828634 48.7752468 9.1828742 48.7750327 9.1834422 48.7750489 9.1834562 48.7750248 9.1835203 48.7751119 9.1835955 48.7750004 9.1838909 48.7750335 9.1839196 48.7750355 9.1839212 48.7754309 9.1830725</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </nora:geom>
+    </nora:v_al_tatsaechliche_nutzung>
+  </wfs:member>
+</wfs:FeatureCollection>

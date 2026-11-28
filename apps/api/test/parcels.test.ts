@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { StateCode } from '../src/lib/germanStates.js';
-import { landUseText, PARCEL_PROVIDERS, parseGeosnFlurstuecke, parseNutzungFlurstueck, providerFor, providersFor, searchParcels, splitKennzeichen } from '../src/lib/parcels.js';
+import { landUseText, PARCEL_PROVIDERS, parseGeosnFlurstuecke, alkisClassName, assignLandUse, hilucsName, parseNutzungFlurstueck, providerFor, providersFor, searchParcels, splitKennzeichen } from '../src/lib/parcels.js';
 
 const gml = fs.readFileSync(path.join(__dirname, 'fixtures/geosn_flurstuecke.xml'), 'utf8');
 
@@ -147,5 +147,43 @@ describe('parcels across Germany', () => {
     const m = parseNutzungFlurstueck(sec('A', 'Wohnbaufläche', 0.0001) + sec('A', 'Straßenverkehr', 0.0003) + sec('B', 'Weg', 0.0001));
     expect(m.get('A')).toBe('Straßenverkehr, Wohnbaufläche');
     expect(m.get('B')).toBe('Weg');
+  });
+
+  it('names ALKIS classes and INSPIRE HILUCS codes in German', () => {
+    expect(alkisClassName('AX_Strassenverkehr')).toBe('Straßenverkehr');
+    expect(alkisClassName('AX_IndustrieUndGewerbeflaeche')).toBe('Industrie- und Gewerbefläche');
+    expect(hilucsName('http://inspire.ec.europa.eu/codelist/HILUCSValue/4_1_1_RoadTransport')).toBe('Straßenverkehr');
+    expect(hilucsName('http://inspire.ec.europa.eu/codelist/HILUCSValue/5_1_PermanentResidentialUse')).toBe('Wohnbaufläche');
+    expect(hilucsName('http://inspire.ec.europa.eu/codelist/HILUCSValue/3_3_1_PublicAdministrationDefenceAndSocialSecurityServices')).toBe('Öffentliche Einrichtung');
+    expect(hilucsName('http://inspire.ec.europa.eu/codelist/HILUCSValue/3_TertiaryProduction')).toBe('Handel und Dienstleistung');
+  });
+
+  it.each([
+    ['BE', 'be-nutzung.xml'],
+    ['BW', 'bw-nutzung.xml'],
+    ['NI', 'ni-nutzung.xml'],
+    ['SH', 'sh-nutzung.xml'],
+    ['SL', 'sl-nutzung.xml']
+  ])('%s: reads the land-use areas of the sample response', (state, file) => {
+    const p = PARCEL_PROVIDERS.find((x) => x.state === state)!;
+    const areas = p.useAreas!.parse(fx(file));
+    expect(areas.length).toBeGreaterThanOrEqual(2);
+    for (const a of areas) {
+      expect(a.name).toMatch(/^[A-ZÄÖÜ]/);
+      expect(a.polygons[0][0].length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('assigns the uses a parcel overlaps, largest share first', () => {
+    const sq = (x0: number, y0: number, x1: number, y1: number) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
+    const parcel = (polys: number[][][][]) => ({ type: 'Feature' as const, id: 't:1', geometry: { type: 'MultiPolygon' as const, coordinates: polys }, properties: { provider: 't', parcelId: '1', label: '1' } });
+    const a = parcel([sq(0, 0, 10, 10)]);
+    const b = parcel([sq(20, 0, 21, 10)]);
+    assignLandUse([a, b], [
+      { name: 'Wohnbaufläche', polygons: [sq(0, 0, 7, 10)] },
+      { name: 'Straßenverkehr', polygons: [sq(7, 0, 30, 10)] }
+    ]);
+    expect(a.properties).toMatchObject({ landUse: 'Wohnbaufläche, Straßenverkehr' });
+    expect(b.properties).toMatchObject({ landUse: 'Straßenverkehr' });
   });
 });
