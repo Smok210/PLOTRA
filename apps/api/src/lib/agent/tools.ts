@@ -814,7 +814,20 @@ const generateZone: ToolSpec<typeof generateInput> = {
                 .filter((e) => e.rank !== undefined || e.chosen)
                 .sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.rank ?? 0) - (b.rank ?? 0))
                 .slice(0, 4)
-                .map((e) => ({ shapes: e.shapes, buildings: (e.buildings as Obj[]).length, GFA: e.gfa, FAR: Math.round((e.gfa / Math.max(1, trace.zoneArea)) * 100) / 100, setbackViolations: Math.max(0, e.violations), chosen: !!e.chosen })),
+                // gewählt: die genauen Werte stehen in `result`; Alternativen: Werte der Suche vor Höhenstaffel und Grundrissen (die App
+                // rechnet sie fertig und zeigt die genauen in der engeren Wahl) – Staging-Test 28.11.2026: der Chat nannte GFZ 3,55, die Liste 4,08
+                .map((e) =>
+                  e.chosen
+                    ? { shapes: e.shapes, buildings: (e.buildings as Obj[]).length, chosen: true, figures: 'see result' }
+                    : {
+                        shapes: e.shapes,
+                        buildings: (e.buildings as Obj[]).length,
+                        approxGFA: e.gfa,
+                        approxFAR: Math.round((e.gfa / Math.max(1, trace.zoneArea)) * 100) / 100,
+                        ...(inputs.setbackRules?.enabled === false ? { setbacks: 'not checked (switched off)' } : { setbackViolations: Math.max(0, e.violations) }),
+                      },
+                ),
+              note: 'Alternatives: search values before height staggering and floor plans – the app completes them and shows exact figures in its shortlist. Quote them with "about" or name the alternative by its form only.',
             },
           }
         : {}),

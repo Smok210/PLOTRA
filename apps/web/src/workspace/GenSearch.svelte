@@ -21,6 +21,15 @@
     return n > 1 ? t('{names} · {n} buildings', { names, n }) : names;
   };
   const units = (e: GenTraceEntry) => (ws.genAlternatives ? Math.round(e.gfa * ws.genAlternatives.unitsPerGfa) : 0);
+  // ohne Abstandsflächen prüft die Suche sie nicht: dann nicht „eingehalten“ melden (Staging-Test 28.11.2026)
+  const checked = $derived(alt ? alt.request.inputs.setbackRules?.enabled === true : true);
+  // der eingesetzte Entwurf: seine Zahlen live aus der Szene (die Tiefgarage kommt erst danach und ändert die Wohnungen noch –
+  // Staging-Test: oben 123, in der Liste 119). Während einer Vorschau steht die Alternative in der Szene, dann die gemerkten Werte.
+  const live = $derived(alt && !ws.genPeek ? ws.stats.statisticsZones.find((z) => z.zoneId === alt.zoneId) : null);
+  const figs = (e: GenTraceEntry) =>
+    e.chosen && live?.areas.grossFloorArea
+      ? { gfa: live.areas.grossFloorArea, far: live.ratios.floorAreaRatio ?? live.areas.grossFloorArea / Math.max(1, alt!.siteArea), units: live.quantities.numberOfUnits as number | undefined }
+      : { gfa: e.gfa, far: e.gfa / Math.max(1, alt!.siteArea), units: e.units };
 
   async function apply(e: GenTraceEntry) {
     busy = e.form;
@@ -52,8 +61,12 @@
       {/if}
     </span>
     <span class="legend" aria-hidden="true">
-      <span><i class="ok"></i>{t('Setbacks kept')}</span>
-      <span><i class="bad"></i>{t('Violated')}</span>
+      {#if play.setbacksChecked}
+        <span><i class="ok"></i>{t('Setbacks kept')}</span>
+        <span><i class="bad"></i>{t('Violated')}</span>
+      {:else}
+        <span><i class="ok"></i>{t('Tested (setbacks off)')}</span>
+      {/if}
       <span><i class="skip"></i>{t('Sorted out')}</span>
     </span>
     {#if !play.done}<button type="button" class="skip-btn" onclick={() => ws.skipGenPlayback()}>{t('Skip')}</button>{/if}
@@ -67,16 +80,21 @@
     </header>
     <ol>
       {#each alt.entries as e (e.form)}
+        {@const f = figs(e)}
         <li class:chosen={e.chosen} class:peek={ws.genPeek?.form === e.form}>
           <div class="row-main">
             <span class="name">{shapesLabel(e)}</span>
             {#if e.chosen}<span class="tag">{t('Chosen')}</span>{/if}
           </div>
           <div class="figs">
-            <span>{t('FAR')} {formatNumber(e.gfa / Math.max(1, alt.siteArea), 2)}</span>
-            <span>{formatNumber(e.gfa, 0)} m²</span>
-            <span>{e.units !== undefined ? '' : '≈ '}{e.units ?? units(e)} {t('Units')}</span>
-            <span class:bad={e.violations > 0}>{e.violations > 0 ? t('{n} setback violations', { n: e.violations }) : t('Setbacks kept')}</span>
+            <span>{t('FAR')} {formatNumber(f.far, 2)}</span>
+            <span>{formatNumber(f.gfa, 0)} m²</span>
+            <span>{f.units !== undefined ? '' : '≈ '}{f.units ?? units(e)} {t('Units')}</span>
+            {#if checked}
+              <span class:bad={e.violations > 0}>{e.violations > 0 ? t('{n} setback violations', { n: e.violations }) : t('Setbacks kept')}</span>
+            {:else}
+              <span>{t('Setbacks not checked')}</span>
+            {/if}
           </div>
           {#if e.pending}
             <div class="state"><span class="spin" aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
