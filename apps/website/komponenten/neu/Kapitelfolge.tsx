@@ -14,7 +14,7 @@ const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { 
  * Ablauf und Grundriss-Kapitel der Startseite (ruhige Fassung, 29.11.2026):
  * - Ablauf ist ein Überblick in drei großen Karten (Vorbild Snaptrude „How it works“): Grundstück, Vorhaben, Varianten.
  *   Jede Szene spielt einmal ab, sobald ihre Karte sichtbar ist; reduzierte Bewegung zeigt das Endbild. Kein Anhalten beim Scrollen.
- * - Das Grundriss-Kapitel beginnt mit „Varianten vergleichen“ (vorher letzter Schritt des Ablaufs, den sonst kein Kapitel zeigt).
+ * - „Varianten vergleichen“ steht nur im Überblick (dritte Karte), nicht noch einmal im Grundriss-Kapitel.
  * Szenen in Nahaufnahmen.tsx und GrundrissSzenen.tsx, Daten aus der App (ablauf-daten.ts, grundriss-daten.ts).
  */
 
@@ -110,14 +110,10 @@ export function Ablauf() {
   );
 }
 
-/** Grundriss-Kapitel: Varianten vergleichen, dann die vier Grundriss-Schritte */
-const KAPITEL_GRUNDRISSE: Schritt[] = [ABLAUF[4], ...GRUNDRISSE];
-
 export function Grundrisse() {
   return (
     <Schrittfolge id="grundrisse" ton="hell" titel={`${KENNZAHLEN.wohnungen} Wohnungen, ${KENNZAHLEN.wohnungen} Grundrisse.`}
       lead={<p>Generiert, möbliert und nach Bauordnung geprüft. Was nicht passt, ändern Sie im Plan. <a href="/produkt/grundrisse/">Mehr zu Grundrissen</a></p>}
-      schritte={KAPITEL_GRUNDRISSE} grund="hell" weg={0.8}
-      szene={(i, q, still) => (i === 0 ? <AblaufSzene i={4} q={q} still={still} /> : <GrundrissSzene i={i - 1} q={q} still={still} />)} />
+      schritte={GRUNDRISSE} grund="hell" weg={0.8} szene={(i, q, still) => <GrundrissSzene i={i} q={q} still={still} />} />
   );
 }

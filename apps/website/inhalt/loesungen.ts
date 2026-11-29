@@ -14,7 +14,6 @@ export type Loesung = {
   beschreibung: string;
   satz: string;
   lagen: Lage[];
-  vertiefung: { stueck: 'laermregel' | 'vergleich' | 'sonne'; titel: string; satz: string };
   /** Werteleiste: ein dunkles Band mit großen Werten aus dem Beispiel */
   leiste: { titel: string; satz: string; zeilen: { name: string; zusatz?: string; werte: [string, string][] }[] };
 };
@@ -50,7 +49,6 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['Wohnungen', '100'], ['Mittlere Größe', '67 m²'], ['Landesrecht', 'SächsBO'], ['Export', 'DXF, 3DM']],
       },
     ],
-    vertiefung: { stueck: 'laermregel', titel: 'Lärm steuert den Grundriss.', satz: 'Landesrecht und Straßenlärm liest PLOTRA aus dem Standort, hier Sächsische Bauordnung und Lärmkarte. Der Grundriss folgt beidem.' },
     leiste: {
       titel: 'Was auf dem Blatt steht.',
       satz: 'Variante 1 des Beispiels, wie sie die Blätter Grundstückspotenzial und Flächen zeigen.',
@@ -90,7 +88,6 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['GFZ', '2,97'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
     ],
-    vertiefung: { stueck: 'vergleich', titel: 'Bauformen im Vergleich.', satz: 'Eine Variante ist Referenz, Abweichungen über 5 % sind hervorgehoben.' },
     leiste: {
       titel: 'Vom Grundstück zur Nutzfläche.',
       satz: '3.566 m² Grundstück, 8.327 m² Nutzfläche: der Weg der Zahlen im Beispiel.',
@@ -129,7 +126,6 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['Blätter', '7 je Variante'], ['Format', 'A3 oder A4, PDF']],
       },
     ],
-    vertiefung: { stueck: 'sonne', titel: 'Schatten im Quartier.', satz: 'Im Bild der 21. Juni, 18 Uhr. Schatten für jeden Tag und jede Stunde, auf der echten Nachbarbebauung.' },
     leiste: {
       titel: 'Zwei Dichten, ein Grundstück.',
       satz: 'U-Form und Zeilen im Beispiel, nebeneinander gemessen.',

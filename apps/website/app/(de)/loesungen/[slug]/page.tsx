@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Abschnitt, Kopfband, Leiste } from '@/komponenten/Produkt';
+import { Kopfband, Leiste } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Lagen } from '@/komponenten/seiten/Lagen';
-import { Laermregel, SonneSchatten, Variantenvergleich } from '@/komponenten/seiten/Stuecke';
-import { LOESUNGSSEITEN, type Loesung } from '@/inhalt/loesungen';
+import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 import { LOESUNGEN } from '@/inhalt/seiten';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -17,12 +16,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const l = LOESUNGSSEITEN.find((x) => x.slug === slug);
   return l ? { title: l.titel, description: l.beschreibung } : {};
-}
-
-function Vertiefung({ l }: { l: Loesung }) {
-  const v = l.vertiefung;
-  if (v.stueck === 'sonne') return <SonneSchatten titel={v.titel} satz={v.satz} />;
-  return <Abschnitt titel={v.titel} satz={v.satz}>{v.stueck === 'laermregel' ? <Laermregel /> : <Variantenvergleich />}</Abschnitt>;
 }
 
 export default async function Loesung({ params }: Props) {
@@ -39,7 +32,6 @@ export default async function Loesung({ params }: Props) {
         <Lagen lagen={l.lagen} name={l.titel} />
       </Kopfband>
       <Leiste titel={l.leiste.titel} satz={l.leiste.satz} zeilen={l.leiste.zeilen.map((z, n) => ({ name: <>{z.name}{z.zusatz ? <span>{z.zusatz}</span> : null}</>, werte: z.werte, an: n === 0 && z.name.startsWith('Variante') && l.leiste.zeilen.length > 1 }))} />
-      <Vertiefung l={l} />
       <Weiter ziel={{ name: naechste.name.replace(/^Für /, ''), href: naechste.href }} />
     </>
   );

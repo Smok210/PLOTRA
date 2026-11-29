@@ -14,7 +14,6 @@ export const flaecheUi = (name: string): Crop => ({ src: `/img/ui/${name}.jpg`, 
 
 /** Ausschnitte für Details */
 export const BLOCK_ABSTAND: Crop = { src: '/img/app/abstand.jpg', w: 1600, h: 900, x: 470, y: 150, cw: 720, ch: 520 };
-export const BLOCK_GENERATOR: Crop = { src: '/img/app/generator.jpg', w: 1600, h: 900, x: 520, y: 210, cw: 600, ch: 430 };
 /** Panel „Wohnungsteilung“ im Schritt Grundrisse: 24 Wohnungen im 1. OG nach Zimmerzahl */
 export const TYPEN_KACHELN: Crop = { src: '/img/app/grundrisse.jpg', w: 1600, h: 900, x: 0, y: 300, cw: 288, ch: 250 };
 /** Geschoss der U-Form mit Wohnungsumrissen nach Zimmerzahl */
