@@ -4,9 +4,10 @@
 // CityGML into single buildings (tiles reach 160 MB) and the conversion into the context-building format with an
 // extra `lod2` block per part: wall/roof surfaces as flat [lon, lat, z, …] rings, z relative to the building's ground.
 //
-// The state files differ only in details the parser absorbs: ground height as `BodenHoehe` (SN), `HoeheGrund` (BY) or
-// not at all (lowest point of the ground surface), envelopes per building or only per file, `lod2Solid` as xlinks to
-// the boundary surfaces (skipped: the surfaces themselves carry the geometry), `bldg:storeysAboveGround` only in some.
+// The state files differ only in details the parser absorbs: ground height as `BodenHoehe` (SN), `HoeheGrund` (BY),
+// `H_DGM` (city model Dresden) or not at all (lowest point of the ground surface), envelopes per building or only per
+// file, `lod2Solid` as xlinks to the boundary surfaces (skipped: the surfaces themselves carry the geometry),
+// `bldg:storeysAboveGround` only in some.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -30,6 +31,10 @@ export type Lod2ContextBuilding = ContextBuilding & {
   gmlId: string;
   /** state whose model the building comes from (e.g. 'SN') */
   state?: string;
+  /** city model the building comes from instead of the state's (e.g. 'DD'); missing for state models */
+  city?: string;
+  /** municipality key (AGS, `Gemeindeschluessel`) where the file records it */
+  ags?: string;
   function?: string;
   /** storeys above ground from the cadastre (ALKIS, CityGML bldg:storeysAboveGround); null = not recorded */
   storeysAboveGround: number | null;
@@ -359,7 +364,8 @@ export function tileText(file: string): AsyncIterable<string> {
 
 const SURF = /<bldg:(WallSurface|RoofSurface|GroundSurface|ClosureSurface)\b[\s\S]*?<\/bldg:\1>/g;
 const EXTERIOR_POS = /<gml:exterior>[\s\S]*?<gml:posList[^>]*>([^<]*)<\/gml:posList>/g;
-const GROUND_ATTR = /name="(?:BodenHoehe|HoeheGrund)"[^>]*>\s*<gen:value>\s*([-\d.]+)/;
+const GROUND_ATTR = /name="(?:BodenHoehe|HoeheGrund|H_DGM)"[^>]*>\s*<gen:value>\s*([-\d.]+)/;
+const AGS_ATTR = /name="Gemeindeschluessel"[^>]*>\s*<gen:value>\s*(\d+)/;
 
 function ringsOf(xml: string): number[][] {
   const out: number[][] = [];
@@ -474,6 +480,7 @@ export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2Context
     gmlId: id,
     source: 'lod2',
     function: body.match(/<bldg:function[^>]*>([^<]+)/)?.[1],
+    ags: body.match(AGS_ATTR)?.[1],
     storeysAboveGround: storeysOf(body),
     parts,
     heightDelta: 0,

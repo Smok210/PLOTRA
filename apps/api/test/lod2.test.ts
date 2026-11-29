@@ -1,7 +1,7 @@
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildingBlocks, fromUtm33, gmlFromZip, gridTiles, lod2Tiles, looksLikeCityGml, parseInspireBuilding, parseLod2Buildings, toUtm, toUtm33 } from '../src/lib/lod2.js';
-import { lod2StatesFor } from '../src/lib/lod2Providers.js';
+import { lod2Attribution, lod2CitiesFor, lod2StatesFor } from '../src/lib/lod2Providers.js';
 
 const ring = (pts: number[][]) => `<gml:exterior><gml:LinearRing><gml:posList>${[...pts, pts[0]].flat().join(' ')}</gml:posList></gml:LinearRing></gml:exterior>`;
 
@@ -126,6 +126,26 @@ describe('LoD2 (GeoSN CityGML)', () => {
     const bs = parseLod2Buildings(`<CityModel>${b}</CityModel>`, [11.57, 48.13, 11.58, 48.14], 32);
     // roof top 113 + 9 = 122 over ground 110
     expect(bs[0]!.parts[0]!.height).toBeCloseTo(12, 2);
+  });
+
+  it('Dresden city model: ground from H_DGM, municipality key, city source and licence note', () => {
+    const [x, y] = toUtm33(13.738, 51.05);
+    const b = building('DESNALK0test', x, y).replace(
+      /<gen:doubleAttribute name="BodenHoehe"><gen:value>113<\/gen:value><\/gen:doubleAttribute>/,
+      '<gen:stringAttribute name="Gemeindeschluessel"><gen:value>14612000</gen:value></gen:stringAttribute><gen:stringAttribute name="H_DGM"><gen:value>111.5</gen:value></gen:stringAttribute>',
+    );
+    const [bd] = parseLod2Buildings(`<CityModel>${b}</CityModel>`, [13.73, 51.04, 13.75, 51.06], 33);
+    expect(bd!.ags).toBe('14612000');
+    // roof top 113 + 9 = 122 over ground 111.5
+    expect(bd!.parts[0]!.height).toBeCloseTo(10.5, 2);
+    const dresden = [13.735, 51.048, 13.74, 51.051];
+    expect(lod2CitiesFor(dresden, lod2StatesFor(dresden)).map((c) => c.city)).toEqual(['DD']);
+    const leipzig = [12.37, 51.33, 12.38, 51.34];
+    expect(lod2CitiesFor(leipzig, lod2StatesFor(leipzig))).toEqual([]);
+    expect(lod2Attribution([{ source: 'lod2', state: 'SN', city: 'DD' }, { source: 'lod2', state: 'SN' }])).toEqual([
+      '3D-Stadtmodell LoD2 © Landeshauptstadt Dresden, Amt für Geodaten und Kataster, dl-de/by-2-0',
+      '3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0',
+    ]);
   });
 
   it('cuts buildings out of arbitrary chunks', async () => {

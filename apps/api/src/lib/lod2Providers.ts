@@ -8,6 +8,9 @@
 // - INSPIRE BU-core3d WFS by bbox (HE, SL): no wall/roof semantics, classified from the surface normals
 //
 // The nationwide BKG product LoD2-DE is not open (authorities only, non-commercial) and is therefore not used.
+//
+// City models (LOD2_CITY_PROVIDERS) take precedence over their state's model inside the city: Dresden keeps its own,
+// more current LoD2 (roofs photogrammetric, modelled up to 2025; GeoSN there rests on the 2016 laser scan).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -32,6 +35,8 @@ import {
 export interface Lod2Tile {
   /** cache file name (unique across states) */
   key: string;
+  /** grid cell `<zone>_<E>_<N>_<km>` the tile covers (km-grid tiles only); lets a city model replace a state tile's buildings */
+  cell?: string;
   download(): Promise<Lod2Payload | null>;
 }
 
@@ -48,6 +53,18 @@ export interface Lod2Provider {
   unverified?: boolean;
 }
 
+/** A city's own LoD2 model that replaces the state model's buildings of that municipality. */
+export interface Lod2CityProvider extends Omit<Lod2Provider, 'state'> {
+  /** short id, also the cache folder (e.g. 'DD') */
+  city: string;
+  /** state whose model it replaces */
+  state: StateCode;
+  /** municipality key (AGS); state-model buildings with this `Gemeindeschluessel` give way where the city tile loaded */
+  ags: string;
+  /** rough lon/lat box of the city area [w, s, e, n]; outside it the city source is not asked */
+  box: [number, number, number, number];
+}
+
 const pad = (v: number, n: number) => String(v).padStart(n, '0');
 
 /** km-grid provider: tile lower-left corners → URL */
@@ -58,7 +75,8 @@ function grid(
   download: (e: number, n: number, cacheDir: string) => Promise<Lod2Payload | null>,
   origin: [number, number] = [0, 0],
 ): Lod2Provider['tiles'] {
-  return (bounds, cacheDir) => gridTiles(bounds, zone, sizeKm, origin).map(([e, n]) => ({ key: key(e, n), download: () => download(e, n, cacheDir) }));
+  return (bounds, cacheDir) =>
+    gridTiles(bounds, zone, sizeKm, origin).map(([e, n]) => ({ key: key(e, n), cell: `${zone}_${e}_${n}_${sizeKm}`, download: () => download(e, n, cacheDir) }));
 }
 
 /* ---------------- index files (cached on disk) ---------------- */
@@ -411,7 +429,64 @@ export const LOD2_PROVIDERS: Lod2Provider[] = [
   },
 ];
 
+/** release date (YYYY-MM-DD) of a remote file from its Last-Modified header, asked once per process */
+const releases = new Map<string, Promise<string>>();
+function releaseOf(url: string): Promise<string> {
+  let r = releases.get(url);
+  if (!r) {
+    r = (async () => {
+      const res = await httpGet(url, { headers: { Range: 'bytes=0-0' } });
+      await res.arrayBuffer().catch(() => undefined);
+      if (res.status !== 206 && !res.ok) throw new Error(`LoD2 ${url}: HTTP ${res.status}`);
+      const d = new Date(res.headers.get('last-modified') ?? '');
+      return Number.isNaN(d.getTime()) ? 'x' : d.toISOString().slice(0, 10);
+    })();
+    releases.set(url, r);
+    r.catch(() => releases.delete(url));
+  }
+  return r;
+}
+
+const DD_ZIP = 'https://kommisdd.dresden.de/3d_stadtmodell/LOD2_citygml.zip';
+
+export const LOD2_CITY_PROVIDERS: Lod2CityProvider[] = [
+  {
+    city: 'DD',
+    state: 'SN',
+    ags: '14612000',
+    box: [13.57, 50.96, 13.97, 51.18],
+    name: '3D-Stadtmodell LoD2, Landeshauptstadt Dresden',
+    attribution: '3D-Stadtmodell LoD2 © Landeshauptstadt Dresden, Amt für Geodaten und Kataster, dl-de/by-2-0',
+    zone: 33,
+    // one citywide archive (≈ 190 MB, OpenDataPortal Dresden) with 2 km members `citygml/LoD2_33_<E>_<N>_2_SN_dd.gml`
+    // on the GeoSN grid; only the members needed are read. The release date (Last-Modified) is part of the cache key,
+    // so a new edition is fetched after the next restart.
+    tiles: async (bounds) => {
+      const release = await releaseOf(DD_ZIP);
+      let z = remoteZips.get(DD_ZIP);
+      if (!z) remoteZips.set(DD_ZIP, (z = new RemoteZip(DD_ZIP)));
+      const zip = z;
+      return gridTiles(bounds, 33, 2).map(([e, n]) => ({
+        key: `dd_${release}_${e}_${n}`,
+        cell: `33_${e}_${n}_2`,
+        download: async () => {
+          const entry = (await zip.entries()).find((x) => x.name.endsWith(`LoD2_33_${e}_${n}_2_SN_dd.gml`));
+          return entry ? { gml: [await zip.read(entry)] } : null;
+        },
+      }));
+    },
+  },
+];
+
 export const lod2Provider = (state: StateCode) => LOD2_PROVIDERS.find((p) => p.state === state);
+
+const boxesOverlap = (a: number[], b: number[]) => a[0]! <= b[2]! && a[2]! >= b[0]! && a[1]! <= b[3]! && a[3]! >= b[1]!;
+
+/** city models for the bounds (their state must be among the states asked) */
+export function lod2CitiesFor(bounds: number[], states: Lod2Provider[]): Lod2CityProvider[] {
+  if (bounds.length !== 4) return [];
+  return LOD2_CITY_PROVIDERS.filter((c) => states.some((p) => p.state === c.state) && boxesOverlap(bounds, c.box));
+}
 
 /** decompress helper for tests */
 export const gunzipText = (file: string) => zlib.gunzipSync(fs.readFileSync(file)).toString('utf8');
@@ -450,41 +525,60 @@ async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): 
  * there (or no source answered). Throws when sources failed and nothing was found, so the caller can try again later.
  */
 export async function computeLod2Buildings(bounds: number[], cacheDir: string): Promise<Lod2ContextBuilding[] | null> {
-  const providers = lod2StatesFor(bounds);
-  if (!providers.length) return null;
-  const jobs: { p: Lod2Provider; tile: Lod2Tile }[] = [];
+  const states = lod2StatesFor(bounds);
+  if (!states.length) return null;
+  const cities = lod2CitiesFor(bounds, states);
+  const sources: { p: Lod2Provider | Lod2CityProvider; dir: string; city?: Lod2CityProvider }[] = [
+    ...states.map((p) => ({ p, dir: path.join(cacheDir, p.state) })),
+    ...cities.map((c) => ({ p: c, dir: path.join(cacheDir, c.city), city: c })),
+  ];
+  const jobs: { src: (typeof sources)[number]; tile: Lod2Tile }[] = [];
   const errors: string[] = [];
-  for (const p of providers) {
+  for (const src of sources) {
     try {
-      for (const tile of await p.tiles(bounds, path.join(cacheDir, p.state))) jobs.push({ p, tile });
+      for (const tile of await src.p.tiles(bounds, src.dir)) jobs.push({ src, tile });
     } catch (e) {
-      errors.push(`${p.state}: ${(e as Error).message}`);
+      errors.push(`${src.city?.city ?? src.p.state}: ${(e as Error).message}`);
     }
   }
   const seen = new Set<string>();
-  const out: Lod2ContextBuilding[] = [];
+  const found: { b: Lod2ContextBuilding; cell?: string }[] = [];
+  /** `<city>|<cell>` of city tiles that loaded: the state model's buildings of that city give way there */
+  const cityCells = new Set<string>();
   let any = false;
-  await pool(jobs, 3, async ({ p, tile }) => {
+  await pool(jobs, 3, async ({ src, tile }) => {
+    const label = src.city?.city ?? src.p.state;
     try {
-      const file = await cachedTile(path.join(cacheDir, p.state), tile.key, tile.download);
+      const file = await cachedTile(src.dir, tile.key, tile.download);
       if (!file) return;
       any = true;
-      for (const b of await lod2BuildingsFrom(tileText(file), bounds, p.zone)) {
+      if (src.city && tile.cell) cityCells.add(`${src.city.city}|${tile.cell}`);
+      for (const b of await lod2BuildingsFrom(tileText(file), bounds, src.p.zone)) {
         if (seen.has(b.gmlId)) continue;
         seen.add(b.gmlId);
-        out.push({ ...b, state: p.state });
+        found.push({ b: { ...b, state: src.p.state, ...(src.city ? { city: src.city.city } : {}) }, cell: tile.cell });
       }
     } catch (e) {
-      errors.push(`${p.state} ${tile.key}: ${(e as Error).message}`);
+      errors.push(`${label} ${tile.key}: ${(e as Error).message}`);
     }
   });
+  // inside a city with its own model: drop the state model's buildings of that municipality where the city tile loaded
+  // (a failed or missing city tile keeps the state model as fallback)
+  const out = found
+    .filter(({ b, cell }) => b.city || !cities.some((c) => c.state === b.state && c.ags === b.ags && cell && cityCells.has(`${c.city}|${cell}`)))
+    .map(({ b }) => b);
   if (errors.length) console.warn('[api] LoD2 sources failed', errors.join('; '));
   if (!out.length && errors.length) throw new Error(errors[0]);
   return any ? out : null;
 }
 
-/** licence notes of the states the buildings come from */
-export function lod2Attribution(buildings: { source?: string; state?: string }[]): string[] {
-  const states = new Set(buildings.filter((b) => b?.source === 'lod2').map((b) => b.state ?? 'SN'));
-  return LOD2_PROVIDERS.filter((p) => states.has(p.state)).map((p) => p.attribution);
+/** licence notes of the state and city models the buildings come from */
+export function lod2Attribution(buildings: { source?: string; state?: string; city?: string }[]): string[] {
+  const lod2 = buildings.filter((b) => b?.source === 'lod2');
+  const states = new Set(lod2.filter((b) => !b.city).map((b) => b.state ?? 'SN'));
+  const cities = new Set(lod2.map((b) => b.city).filter(Boolean));
+  return [
+    ...LOD2_CITY_PROVIDERS.filter((c) => cities.has(c.city)).map((c) => c.attribution),
+    ...LOD2_PROVIDERS.filter((p) => states.has(p.state)).map((p) => p.attribution),
+  ];
 }
