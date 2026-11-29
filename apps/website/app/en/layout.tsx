@@ -6,11 +6,11 @@ import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../stil/neu.css';
 
-/* Wurzel-Layout der englischen Seiten (/en/blog, /en/glossary). */
+/* Wurzel-Layout der englischen Seiten (/en/blog, /en/glossary, /en/newsletter). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
-  title: { default: 'PLOTRA – From plot to potential.', template: '%s – PLOTRA' },
-  description: 'PLOTRA is a browser-based tool for early-stage massing and feasibility studies, starting with German building regulations.',
+  title: { default: 'PLOTRA – Generative floor plans, pre-checked against building codes', template: '%s – PLOTRA' },
+  description: 'PLOTRA links site, market and geodata, generates massing and furnished floor plans, and pre-checks them against local building codes. German codes first.',
   icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

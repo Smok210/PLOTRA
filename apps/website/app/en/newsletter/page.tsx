@@ -3,7 +3,7 @@ import { NewsletterFormular } from '@/komponenten/newsletter/NewsletterFormular'
 
 export const metadata: Metadata = {
   title: 'Newsletter',
-  description: 'New PLOTRA features and articles on feasibility studies and building regulations – at most about once a month, unsubscribe any time.',
+  description: 'New in PLOTRA, plus articles on floor plans and building codes. About once a month, unsubscribe any time.',
   alternates: { canonical: '/en/newsletter/', languages: { de: '/newsletter/' } },
 };
 
@@ -15,7 +15,7 @@ export default function Page() {
         <div className="rahmen">
           <div className="seitenkopf__text">
             <h1 className="hauptzeile">Newsletter</h1>
-            <p className="vorspann">What is new in PLOTRA and what we learn about feasibility studies, setbacks and floor plans.</p>
+            <p className="vorspann">New in PLOTRA, plus what we learn about floor plans, setbacks and building codes. About once a month.</p>
           </div>
         </div>
       </section>

@@ -227,7 +227,7 @@ export function Aufruf({ lang, cta }: { lang: Sprache; cta: AufrufDaten }) {
         <p>{cta.text}</p>
         <div className="knopfreihe">
           <a className="knopf knopf--hell knopf--gross" href={ziel}>{cta.knopf}</a>
-          {lang === 'en' ? <span className="aufruf__notiz">PLOTRA starts with German regulations.</span> : null}
+          {lang === 'en' ? <span className="aufruf__notiz">Currently checks German building codes.</span> : null}
         </div>
       </div>
     </aside>
