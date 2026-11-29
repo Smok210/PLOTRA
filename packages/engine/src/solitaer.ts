@@ -1,8 +1,18 @@
 /**
- * Solitär-Generator (Dok. 69 §4, Schritt 2): frei geformte Baukörper aus zwei Riegeln, die Bezugsrichtungen der Umgebung
- * aufnehmen – Straßenkanten der Zone und Kanten der Nachbargebäude (die nächsten zuerst).
+ * Solitär-Generator (Dok. 69 §4, Schritt 2).
  *
- * Kompositionen (Winkel δ zwischen den Riegeln):
+ * Begriff: Ein Solitär ist ein einzeln und allseitig frei stehender Baukörper, der nicht in Block, Zeile, Reihe oder Gruppe eingebunden
+ * ist – alle Seiten sind Ansichtsseiten, er wirkt als städtebaulicher Akzent bzw. Orientierungspunkt (Städtebaulehre: Bebauungsstrukturen
+ * Hof, Block, Reihe, Zeile, Solitär, Gruppe). Die Grundrissform ist dafür nicht maßgeblich: Kubus, Vieleck, Rundbau und frei geformte
+ * Baukörper sind ebenso Solitäre wie verschnittene Flügel (Nutzer 29.11.2026: ein Solitär ist nicht an zwei Flügel gebunden, Freiformen
+ * und Vielecke zählen dazu).
+ * Der Generator setzt deshalb je Zone genau EIN frei stehendes Gebäude, entweder
+ *  - als Vieleck (5, 6, 8 oder 12 Ecken, Rundbau-Näherung): kompakter Einzelbaukörper mit Fächerteilung um einen Mittelkern (fan.ts),
+ *    eine Kante an einer Bezugsrichtung ausgerichtet; oder
+ *  - als freie Form aus zwei Riegeln, die Bezugsrichtungen der Umgebung aufnehmen – Straßenkanten der Zone und Kanten der
+ *    Nachbargebäude (die nächsten zuerst).
+ *
+ * Freie Formen aus zwei Riegeln (Winkel δ zwischen den Riegeln):
  *  - Kreuz (X) und T bei 75–90°, nur bei schmalen Baukörpern bis 11 m (T-Anschlüsse sind schwer zu belichten, Nutzer 21.11.2026):
  *    die Riegel verschneiden sich; das Polygon zerlegt Schritt 1 (decompose.ts) in einen Verbund.
  *    Spitzer nicht: an der Innenecke überdeckten sich die Abstandsflächen (Befreiung erst ab 75°, MBO § 6)
@@ -13,8 +23,8 @@
  *    75°, ihre Abstandsflächen sind befreit (MBO § 6).
  * Übrige Winkel von 20–75° entfallen (nicht planbar bzw. Abstandsflächen an der Innenecke).
  *
- * Bestandsbäume (DIN 18920: Kronentraufe + 1,50 m) und Bestandsgebäude sind Hindernisse: jeder Riegel liegt nur auf freien
- * Strecken – er weicht durch Lage, Kürzung oder die Wahl der Richtung aus (keine Kerben; SD v3 zeigt Knicke, fast nie Kerben).
+ * Bestandsbäume (DIN 18920: Kronentraufe + 1,50 m) und Bestandsgebäude sind Hindernisse: jeder Riegel bzw. jedes Vieleck liegt nur auf
+ * freier Fläche – er weicht durch Lage, Kürzung oder die Wahl der Richtung aus (keine Kerben; SD v3 zeigt Knicke, fast nie Kerben).
  *
  * Alles in Zonenkoordinaten; die Prüfung mit Abstandsflächen, Geschossen und Grundrissen macht generate.ts.
  */
@@ -23,8 +33,9 @@ import { decomposePolygon } from './decompose.js';
 import { add, distToPolygonBoundary, dot, ensureCCW, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import type { Rng } from './random.js';
 import { FUGE_LEN, isKnotTurn, keilCoreDepth, keilExtension, keilHalf } from './knot.js';
+import { fanDivision, isCompactOutline } from './fan.js';
 
-export type SolitaireKind = 'X' | 'T' | 'L' | 'knick' | 'stumpf';
+export type SolitaireKind = 'X' | 'T' | 'L' | 'knick' | 'stumpf' | 'vieleck';
 
 export interface SolitaireTree {
   x: number;
@@ -63,15 +74,19 @@ export interface SolitaireInput {
 
 export interface SolitaireComposition {
   kind: SolitaireKind;
-  /** Umriss: Polygon (X, T) oder Mittellinie mit Tiefe (L, Knick) */
+  /** Umriss: Polygon (X, T, Vieleck) oder Mittellinie mit Tiefe (L, Knick) */
   footprint: { type: 'polygon'; polygon: V[] } | { type: 'polyline'; points: V[]; width: number };
-  /** Rechtecke der Riegel (für Bäume und Stellplätze) */
+  /** Rechtecke der Riegel bzw. der Umriss des Vielecks (für Bäume und Stellplätze) */
   bars: V[][];
   area: number;
   floors: number;
-  /** Bezugsrichtungen der beiden Riegel (Grad, 0…180) und ihre Herkunft */
+  /** Bezugsrichtungen der beiden Riegel (Grad, 0…180) und ihre Herkunft; beim Vieleck zweimal die Richtung seiner Bezugskante */
   dirs: [number, number];
   sources: [string, string];
+  /** Vieleck: Zahl der Ecken */
+  corners?: number;
+  /** Vieleck: Teilung mit vier Wohnungen je Geschoss (Windmühle bzw. Kreuz, Detailgrundrisse vorhanden) */
+  fan4?: boolean;
   score: number;
 }
 
@@ -291,13 +306,15 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     const raw = inp.target / c.area;
     const floors = Math.max(inp.lo, Math.min(inp.hi, Math.round(raw)));
     const err = Math.abs(floors * c.area - inp.target) / Math.max(1, inp.target);
-    const key = `${c.kind}|${c.dirs.map((x) => x.toFixed(0)).join(',')}|${Math.round(c.area / 40)}`;
+    const key = `${c.kind}${c.corners ?? ''}|${c.dirs.map((x) => x.toFixed(0)).join(',')}|${Math.round(c.area / 40)}`;
     if (seen.has(key)) return;
     seen.add(key);
     const dirScore = (wA + wB) / (2 * wMax);
-    // Kreuz und T sind der eigentliche Solitär; L und Knick nur leicht nachrangig
-    // stumpfer Knick (Knotenmodul) wie das L: belichtete Flügel, Kern im unbelichteten Keil (Nutzer 21.11.2026: besser als T)
-    const kindPen = c.kind === 'X' ? 0 : c.kind === 'T' ? 0.02 : 0.06;
+    // Die Form macht keinen Solitär aus (alle sind frei stehende Einzelbaukörper); kleine Abstufung nur nach Planbarkeit:
+    // Kreuz zuerst, T knapp dahinter, L, Knick und stumpfe Ecke leicht nachrangig (stumpfer Knick mit Knotenmodul wie das L: belichtete
+    // Flügel, Kern im unbelichteten Keil, Nutzer 21.11.2026: besser als T). Vieleck: Windmühle bzw. Kreuzteilung mit vier Wohnungen
+    // (Detailgrundrisse vorhanden) wie das T, andere Fächer (3, 5, 6 Wohnungen, noch ohne Detailgrundrisse) hinter den Flügeln
+    const kindPen = c.kind === 'X' ? 0 : c.kind === 'T' ? 0.02 : c.kind === 'vieleck' ? (c.fan4 ? 0.02 : 0.1) : 0.06;
     // verdreht: ein Flügel folgt einer Nachbarflucht, der andere der Zone bzw. Straße
     const twist = c.sources.includes('neighbour') && c.sources.some((x) => x !== 'neighbour') ? 0.08 : 0;
     const score = 3 * err + 0.6 * (1 - Math.min(1, dirScore)) + kindPen - twist + (inp.variation && inp.rng ? inp.rng.next() * inp.variation : 0);
@@ -423,15 +440,84 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
       }
     }
   }
+  // Vieleck-Solitäre (kompakte Einzelbaukörper): Richtungsgewicht der Bezugskante zweimal
+  for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
   out.sort((x, y) => x.score - y.score);
-  // Kreuz und T: nur zerlegbare Umrisse (Schritt 1); geprüft in der Reihenfolge der Bewertung, höchstens 40
+  // Kreuz und T: nur zerlegbare Umrisse (Schritt 1), Vielecke nur mit Fächerteilung; geprüft in der Reihenfolge der Bewertung,
+  // höchstens 40, davon höchstens 12 Vielecke (sie unterscheiden sich oft nur in der Lage)
   const res: SolitaireComposition[] = [];
+  let poly = 0;
   for (const c of out) {
     if (res.length >= 40) break;
-    if (c.footprint.type === 'polygon' && !decomposePolygon(c.footprint.polygon)) continue;
+    if (c.kind === 'vieleck') {
+      if (poly >= 12) continue;
+      poly++;
+    } else if (c.footprint.type === 'polygon' && !decomposePolygon(c.footprint.polygon)) continue;
     res.push(c);
   }
   return res;
+}
+
+/** Inkreisdurchmesser der Vieleck-Solitäre (m): ab 18 m bekommt jedes eine Fächerteilung (3–6 Wohnungen je Geschoss, fan.ts) */
+const POLY_DIAMETERS = [18, 21, 24, 27, 30];
+/** Eckenzahlen: Fünf-, Sechs-, Achteck und Zwölfeck als Näherung des Rundbaus */
+const POLY_CORNERS = [5, 6, 8, 12];
+
+/**
+ * Vieleck-Solitäre: regelmäßige Vielecke, eine Kante an einer der drei stärksten Bezugsrichtungen, ganz auf der freien Fläche
+ * (Fläche, Hindernisse, Schutzkreise der Bäume). Je Größe, Eckenzahl und Richtung höchstens drei Lagen, die zentralsten zuerst –
+ * ein Solitär steht frei, nicht an den Rand gedrückt.
+ */
+function polygonSolitaires(inp: SolitaireInput, dirs: Dir[]): (Omit<SolitaireComposition, 'floors' | 'score'> & { w: number })[] {
+  const A = inp.area;
+  if (A.length < 3) return [];
+  const xs = A.map((p) => p.x);
+  const ys = A.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mid = A.reduce((s, p) => add(s, mul(p, 1 / A.length)), { x: 0, y: 0 });
+  // Rasterpunkte mit ihrem freien Radius (Abstand zu Flächenrand, Hindernissen und Schutzkreisen)
+  const step = Math.max(2, Math.min(4, Math.sqrt(((x1 - x0) * (y1 - y0)) / 600)));
+  const pts: { c: V; free: number }[] = [];
+  for (let x = x0 + step / 2; x < x1; x += step)
+    for (let y = y0 + step / 2; y < y1; y += step) {
+      const c = { x, y };
+      if (!pointInPolygon(c, A)) continue;
+      let free = distToPolygonBoundary(c, A);
+      for (const q of inp.obstacles ?? []) free = Math.min(free, pointInPolygon(c, q) ? 0 : distToPolygonBoundary(c, q));
+      for (const t of inp.trees ?? []) free = Math.min(free, Math.hypot(t.x - c.x, t.y - c.y) - t.r);
+      if (free >= POLY_DIAMETERS[0] / 2) pts.push({ c, free });
+    }
+  if (!pts.length) return [];
+  pts.sort((a, b) => Math.hypot(a.c.x - mid.x, a.c.y - mid.y) - Math.hypot(b.c.x - mid.x, b.c.y - mid.y));
+  const out: (Omit<SolitaireComposition, 'floors' | 'score'> & { w: number })[] = [];
+  // Teilung mit vier Wohnungen je Geschoss (Windmühle bzw. Kreuz, mit Detailgrundrissen)? hängt nur von Größe und Eckenzahl ab
+  const memo = new Map<string, boolean>();
+  const fan4 = (dia: number, n: number): boolean => {
+    const k = `${dia}|${n}`;
+    if (!memo.has(k)) {
+      const R = dia / 2 / Math.cos(Math.PI / n);
+      const f = fanDivision(Array.from({ length: n }, (_, j) => ({ x: R * Math.cos((2 * Math.PI * j) / n), y: R * Math.sin((2 * Math.PI * j) / n) })), [{ name: '2-bed', percentage: 50 }, { name: '3-bed', percentage: 50 }]);
+      memo.set(k, !!f && f.units.length === 4 && (f.layout === 'pinwheel' || f.layout === 'cross'));
+    }
+    return memo.get(k)!;
+  };
+  for (const dia of POLY_DIAMETERS) {
+    for (const n of POLY_CORNERS) {
+      // Umkreisradius: das ganze Vieleck liegt im freien Kreis um den Mittelpunkt
+      const R = dia / 2 / Math.cos(Math.PI / n);
+      const spots = pts.filter((p) => p.free >= R).slice(0, 3);
+      for (const d of dirs.slice(0, 3)) {
+        for (const { c } of spots) {
+          // Kante 0 parallel zur Bezugsrichtung: Ecke k bei Winkel deg − 90° − 180°/n + k · 360°/n
+          const a0 = (d.deg - 90 - 180 / n) * DEG;
+          const polygon = ensureCCW(Array.from({ length: n }, (_, k) => ({ x: c.x + R * Math.cos(a0 + (2 * Math.PI * k) / n), y: c.y + R * Math.sin(a0 + (2 * Math.PI * k) / n) })));
+          if (!isCompactOutline(polygon)) continue;
+          out.push({ kind: 'vieleck', corners: n, fan4: fan4(dia, n), footprint: { type: 'polygon', polygon }, bars: [polygon], area: polygonArea(polygon), dirs: [d.deg, d.deg], sources: [d.source, d.source], w: d.weight });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** Geschützter Radius eines Bestandsbaums (DIN 18920: Kronentraufe + 1,50 m); ohne Kronendurchmesser nach der Höhe geschätzt */

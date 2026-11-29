@@ -8,15 +8,25 @@
 // - INSPIRE BU-core3d WFS by bbox (HE, SL): no wall/roof semantics, classified from the surface normals
 //
 // The nationwide BKG product LoD2-DE is not open (authorities only, non-commercial) and is therefore not used.
+//
+// City models (LOD2_CITY_PROVIDERS): a few cities keep their own open LoD2 that can be newer than the state's (survey
+// 29.11.2026, Dok. 89: Dresden, Karlsruhe). Once a month per city tile the data currency of city and state tile is
+// compared (`cityTileCheck`): the newer city tile replaces the state buildings of that municipality, an older one only
+// adds buildings the state tile doesn't have yet (newer than its footprints, not overlapping a state building).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { statesNear, type StateCode } from './germanStates.js';
 import {
   fetchGmlTile,
+  fromUtm,
   cachedTile,
+  tileDates,
+  tileMeta,
+  toUtm,
   fetchZipTile,
   gmlEntriesFromZip,
+  textEntriesFromZip,
   gridTiles,
   lod2BuildingsFrom,
   tileText,
@@ -32,6 +42,8 @@ import {
 export interface Lod2Tile {
   /** cache file name (unique across states) */
   key: string;
+  /** area the tile covers, [minE, minN, maxE, maxN] in metres of the provider's UTM zone (km-grid tiles) */
+  extent?: [number, number, number, number];
   download(): Promise<Lod2Payload | null>;
 }
 
@@ -46,7 +58,27 @@ export interface Lod2Provider {
   tiles(bounds: number[], cacheDir: string): Lod2Tile[] | Promise<Lod2Tile[]>;
   /** not verified live (service unreachable at the check) */
   unverified?: boolean;
+  /**
+   * Data currency of a cached tile (ISO date) where the building dates mislead (GeoSN: creationDate is the export
+   * date); default: `tileDates(file).data`.
+   */
+  dataDate?(file: string, tile: Lod2Tile): Promise<string | undefined>;
 }
+
+/** A city's own LoD2 model, compared monthly with the state model it competes with. */
+export interface Lod2CityProvider extends Omit<Lod2Provider, 'state'> {
+  /** short id, also the cache folder (e.g. 'DD') */
+  city: string;
+  /** state whose model it competes with */
+  state: StateCode;
+  /** municipality key (AGS); state buildings with this key give way where the city tile is the newer one */
+  ags: string;
+  /** rough lon/lat box of the city area [w, s, e, n]; outside it the city source is not asked */
+  box: [number, number, number, number];
+}
+
+/** how often city releases are looked up and city/state tiles compared (and the state tile fetched again) */
+export const LOD2_CHECK_MS = 30 * 24 * 3600 * 1000;
 
 const pad = (v: number, n: number) => String(v).padStart(n, '0');
 
@@ -58,27 +90,43 @@ function grid(
   download: (e: number, n: number, cacheDir: string) => Promise<Lod2Payload | null>,
   origin: [number, number] = [0, 0],
 ): Lod2Provider['tiles'] {
-  return (bounds, cacheDir) => gridTiles(bounds, zone, sizeKm, origin).map(([e, n]) => ({ key: key(e, n), download: () => download(e, n, cacheDir) }));
+  return (bounds, cacheDir) =>
+    gridTiles(bounds, zone, sizeKm, origin).map(([e, n]) => ({ key: key(e, n), extent: kmExtent(e, n, sizeKm), download: () => download(e, n, cacheDir) }));
+}
+
+const kmExtent = (e: number, n: number, sizeKm: number): [number, number, number, number] => [e * 1000, n * 1000, (e + sizeKm) * 1000, (n + sizeKm) * 1000];
+
+/** GeoSN: the `*_akt.csv` in each tile zip names the years of production, laser scan, DTM and DLM */
+const SN_AKT = /_akt\.csv$/i;
+function snDataDate(meta: Record<string, string> | null): string | undefined {
+  const csv = meta && Object.entries(meta).find(([k]) => SN_AKT.test(k))?.[1];
+  if (!csv) return undefined;
+  const [head, row] = csv.trim().split(/\r?\n/);
+  const cols = head?.split(';') ?? [];
+  const vals = row?.split(';') ?? [];
+  const year = Number(vals[cols.indexOf('lsc')]);
+  // roof shapes and heights come from the laser scan; end of that year
+  return year > 1990 ? `${year}-12-31` : undefined;
 }
 
 /* ---------------- index files (cached on disk) ---------------- */
 
 const INDEX_TTL_MS = 30 * 24 * 3600 * 1000;
-const memo = new Map<string, Promise<unknown>>();
+const memo = new Map<string, { at: number; job: Promise<unknown> }>();
 
-/** JSON derived from a remote index, cached on disk for 30 days (and in memory per process). */
-function cachedIndex<T>(cacheDir: string, name: string, load: () => Promise<T>): Promise<T> {
+/** JSON derived from a remote index, cached on disk for `ttlMs` (30 days) and in memory per process for the same time. */
+function cachedIndex<T>(cacheDir: string, name: string, load: () => Promise<T>, ttlMs = INDEX_TTL_MS): Promise<T> {
   const file = path.join(cacheDir, `${name}.json`);
   const hit = memo.get(file);
-  if (hit) return hit as Promise<T>;
+  if (hit && Date.now() - hit.at < ttlMs) return hit.job as Promise<T>;
   const job = (async () => {
-    if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < INDEX_TTL_MS) return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+    if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < ttlMs) return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
     const v = await load();
     fs.mkdirSync(cacheDir, { recursive: true });
     fs.writeFileSync(file, JSON.stringify(v));
     return v;
   })();
-  memo.set(file, job);
+  memo.set(file, { at: Date.now(), job });
   job.catch(() => memo.delete(file));
   return job;
 }
@@ -139,6 +187,7 @@ const remoteZips = new Map<string, RemoteZip>();
 /* ---------------- providers ---------------- */
 
 const SN_SHARE = 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/AyJqXpJAZJXomCb';
+const snUrl = (e: number, n: number) => `${SN_SHARE}/lod2_33${e}_${n}_2_sn_citygml.zip`;
 const MV_DATASET = '8397b554-5cb9-4274-8be8-c20490d9a6e8';
 const ST_PORTAL = 'https://www.geodatenportal.sachsen-anhalt.de/gfds/de';
 const SH_INDEX = 'https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/single.php?file=LOD2_SH_Massendownload.geojson&id=4';
@@ -213,9 +262,24 @@ export const LOD2_PROVIDERS: Lod2Provider[] = [
     tiles: grid(33, 2, (e, n) => `lod2_33${e}_${n}_2_sn_citygml`, (e, n, cacheDir) => {
       // zips cached by the Saxony-only version (cache root) are reused instead of downloaded again
       const old = path.join(path.dirname(cacheDir), `lod2_33${e}_${n}_2_sn_citygml.zip`);
-      if (fs.existsSync(old)) return Promise.resolve({ gml: gmlEntriesFromZip(fs.readFileSync(old)) });
-      return fetchZipTile(`${SN_SHARE}/lod2_33${e}_${n}_2_sn_citygml.zip`, { 'X-Requested-With': 'XMLHttpRequest' });
+      if (fs.existsSync(old)) {
+        const buf = fs.readFileSync(old);
+        return Promise.resolve({ gml: gmlEntriesFromZip(buf), meta: textEntriesFromZip(buf, SN_AKT) });
+      }
+      return fetchZipTile(snUrl(e, n), { 'X-Requested-With': 'XMLHttpRequest' }, SN_AKT);
     }),
+    // creationDate is the export date; the laser-scan year from `*_akt.csv` tells the currency (fetched for tiles
+    // cached before the table was kept)
+    dataDate: async (file, tile) => {
+      let meta = tileMeta(file);
+      if (!meta) {
+        const m = tile.key.match(/^lod2_33(\d+)_(\d+)_2_sn_citygml$/);
+        const p = m && (await fetchZipTile(snUrl(Number(m[1]), Number(m[2])), { 'X-Requested-With': 'XMLHttpRequest' }, SN_AKT));
+        meta = p?.meta ?? null;
+        if (meta) fs.writeFileSync(file.replace(/\.gml\.gz$/, '.meta.json'), JSON.stringify(meta));
+      }
+      return snDataDate(meta);
+    },
   },
   {
     state: 'BY',
@@ -411,7 +475,106 @@ export const LOD2_PROVIDERS: Lod2Provider[] = [
   },
 ];
 
+/** release date (YYYY-MM-DD) of a remote file from its Last-Modified header, looked up once a month */
+function releaseOf(cacheDir: string, name: string, url: string): Promise<string> {
+  return cachedIndex(
+    cacheDir,
+    name,
+    async () => {
+      const res = await httpGet(url, { headers: { Range: 'bytes=0-0' } });
+      await res.arrayBuffer().catch(() => undefined);
+      if (res.status !== 206 && !res.ok) throw new Error(`LoD2 ${url}: HTTP ${res.status}`);
+      const d = new Date(res.headers.get('last-modified') ?? '');
+      return { release: Number.isNaN(d.getTime()) ? 'x' : d.toISOString().slice(0, 10) };
+    },
+    LOD2_CHECK_MS,
+  ).then((r) => r.release);
+}
+
+/** one member per km cell of a citywide ZIP read by range requests */
+function cityZipTiles(
+  prefix: string,
+  zone: 32 | 33,
+  sizeKm: number,
+  zipUrl: (cacheDir: string) => Promise<{ url: string; release: string }>,
+  member: (e: number, n: number) => string,
+): Lod2CityProvider['tiles'] {
+  return async (bounds, cacheDir) => {
+    const { url, release } = await zipUrl(cacheDir);
+    let z = remoteZips.get(url);
+    if (!z) remoteZips.set(url, (z = new RemoteZip(url)));
+    const zip = z;
+    return gridTiles(bounds, zone, sizeKm).map(([e, n]) => ({
+      key: `${prefix}_${release}_${e}_${n}`,
+      extent: kmExtent(e, n, sizeKm),
+      download: async () => {
+        const name = member(e, n);
+        const entry = (await zip.entries()).find((x) => x.name.endsWith(name));
+        return entry ? { gml: [await zip.read(entry)] } : null;
+      },
+    }));
+  };
+}
+
+const DD_ZIP = 'https://kommisdd.dresden.de/3d_stadtmodell/LOD2_citygml.zip';
+const KA_PACKAGE = 'https://transparenz.karlsruhe.de/api/3/action/package_show?id=3d-gebaudemodell-der-stadt-karlsruhe';
+
+export const LOD2_CITY_PROVIDERS: Lod2CityProvider[] = [
+  {
+    city: 'DD',
+    state: 'SN',
+    ags: '14612000',
+    box: [13.57, 50.96, 13.97, 51.18],
+    name: '3D-Stadtmodell LoD2, Landeshauptstadt Dresden',
+    attribution: '3D-Stadtmodell LoD2 © Landeshauptstadt Dresden, Amt für Geodaten und Kataster, dl-de/by-2-0',
+    zone: 33,
+    // one citywide archive (≈ 190 MB, OpenDataPortal Dresden) with 2 km members `citygml/LoD2_33_<E>_<N>_2_SN_dd.gml`
+    // on the GeoSN grid; roofs photogrammetric, modelled up to 2025, ground height `H_DGM`
+    tiles: cityZipTiles('dd', 33, 2, async (cacheDir) => ({ url: DD_ZIP, release: await releaseOf(cacheDir, 'dd-release', DD_ZIP) }), (e, n) => `LoD2_33_${e}_${n}_2_SN_dd.gml`),
+  },
+  {
+    city: 'KA',
+    state: 'BW',
+    ags: '08212000',
+    box: [8.27, 48.94, 8.55, 49.1],
+    name: '3D-Gebäudemodell LoD2, Stadt Karlsruhe',
+    attribution: '3D-Gebäudemodell LoD2 © Stadt Karlsruhe, Liegenschaftsamt, CC BY 4.0',
+    zone: 32,
+    // transparency portal (CKAN): one archive (≈ 245 MB, file name changes per release) with 1 km members
+    // `CityGML/gebaeude_lod2_<E m>_<N m>.gml`, not clipped to the cell; footprints updated every January and July
+    // (ahead of LGL), roofs from 2024, new buildings partly flat boxes; ground `hoehe_gelaende`
+    tiles: cityZipTiles(
+      'ka',
+      32,
+      1,
+      (cacheDir) =>
+        cachedIndex(
+          cacheDir,
+          'ka-release',
+          async () => {
+            const r = await httpGet(KA_PACKAGE);
+            if (!r.ok) throw new Error(`LoD2 KA index: HTTP ${r.status}`);
+            const j = (await r.json()) as { result: { resources: { format?: string; name?: string; url: string; last_modified?: string }[] } };
+            const res = j.result.resources.find((x) => /citygml/i.test(`${x.name} ${x.url}`) && /\.zip$/i.test(x.url));
+            if (!res) throw new Error('LoD2 KA: no CityGML archive in the index');
+            return { url: res.url, release: (res.url.match(/(\d{8})_citygml/)?.[1] ?? res.last_modified?.slice(0, 10) ?? 'x').replace(/-/g, '') };
+          },
+          LOD2_CHECK_MS,
+        ),
+      (e, n) => `gebaeude_lod2_${e * 1000}_${n * 1000}.gml`,
+    ),
+  },
+];
+
 export const lod2Provider = (state: StateCode) => LOD2_PROVIDERS.find((p) => p.state === state);
+
+const boxesOverlap = (a: number[], b: number[]) => a[0]! <= b[2]! && a[2]! >= b[0]! && a[1]! <= b[3]! && a[3]! >= b[1]!;
+
+/** city models for the bounds (their state must be among the states asked) */
+export function lod2CitiesFor(bounds: number[], states: Lod2Provider[]): Lod2CityProvider[] {
+  if (bounds.length !== 4) return [];
+  return LOD2_CITY_PROVIDERS.filter((c) => states.some((p) => p.state === c.state) && boxesOverlap(bounds, c.box));
+}
 
 /** decompress helper for tests */
 export const gunzipText = (file: string) => zlib.gunzipSync(fs.readFileSync(file)).toString('utf8');
@@ -445,46 +608,159 @@ async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): 
   return out;
 }
 
+export interface Lod2CityCheck {
+  /** replace: city tile newer, state buildings of the municipality give way; supplement: only add missing buildings */
+  mode: 'replace' | 'supplement';
+  cityDate?: string;
+  stateDate?: string;
+  /** newest footprint date of the state tile: supplemented city buildings must be newer */
+  stateFootprint?: string;
+  stateTile?: string;
+  checked: string;
+}
+
 /**
- * Official LoD2 buildings for the project bounds from every state the bounds touch; null when no state has a tile
- * there (or no source answered). Throws when sources failed and nothing was found, so the caller can try again later.
+ * Monthly comparison of a city tile with the state tile at its centre. The state tile is fetched again when it is
+ * older than a month, so both sides are current; a new city release has a new tile key and is compared at once.
+ */
+export function cityTileCheck(city: Lod2CityProvider, tile: Lod2Tile, cityFile: string, cacheDir: string): Promise<Lod2CityCheck> {
+  return cachedIndex(
+    path.join(cacheDir, city.city),
+    `check_${tile.key}`,
+    async (): Promise<Lod2CityCheck> => {
+      const state = lod2Provider(city.state);
+      const ext = tile.extent;
+      const cityDate = (await tileDates(cityFile)).data;
+      const checked = new Date().toISOString().slice(0, 10);
+      if (!state || !ext) return { mode: 'replace', cityDate, checked };
+      const [lon, lat] = fromUtm((ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2, city.zone);
+      const stateDir = path.join(cacheDir, state.state);
+      const st = (await state.tiles([lon - 1e-5, lat - 1e-5, lon + 1e-5, lat + 1e-5], stateDir))[0];
+      const stateFile = st && (await cachedTile(stateDir, st.key, st.download, { maxAgeMs: LOD2_CHECK_MS }));
+      if (!st || !stateFile) return { mode: 'replace', cityDate, checked };
+      const dates = await tileDates(stateFile);
+      const stateDate = state.dataDate ? await state.dataDate(stateFile, st) : dates.data;
+      const mode = cityDate && (!stateDate || cityDate > stateDate) ? 'replace' : 'supplement';
+      return { mode, cityDate, stateDate, stateFootprint: dates.footprint ?? stateDate, stateTile: st.key, checked };
+    },
+    LOD2_CHECK_MS,
+  );
+}
+
+/** centre of a building's first footprint in UTM */
+function centreUtm(b: Lod2ContextBuilding, zone: 32 | 33): [number, number] | null {
+  const ring = b.parts[0]?.footprints[0]?.[0];
+  if (!ring?.length) return null;
+  let x = 0, y = 0;
+  for (const [lon, lat] of ring) {
+    const [e, n] = toUtm(lon!, lat!, zone);
+    x += e;
+    y += n;
+  }
+  return [x / ring.length, y / ring.length];
+}
+
+const inExtent = (c: [number, number], e: [number, number, number, number]) => c[0] >= e[0] && c[0] < e[2] && c[1] >= e[1] && c[1] < e[3];
+
+function pointInRing(lon: number, lat: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi! > lat !== yj! > lat && lon < ((xj! - xi!) * (lat - yi!)) / (yj! - yi!) + xi!) inside = !inside;
+  }
+  return inside;
+}
+
+/** true when the building's centre lies in a footprint of one of `others` */
+function overlapsAny(b: Lod2ContextBuilding, others: Lod2ContextBuilding[]): boolean {
+  const ring = b.parts[0]?.footprints[0]?.[0];
+  if (!ring?.length) return true;
+  const lon = ring.reduce((s, p) => s + p[0]!, 0) / ring.length;
+  const lat = ring.reduce((s, p) => s + p[1]!, 0) / ring.length;
+  return others.some((o) => o.parts.some((p) => p.footprints.some((f) => f[0] && pointInRing(lon, lat, f[0]))));
+}
+
+/**
+ * Official LoD2 buildings for the project bounds from every state the bounds touch, plus city models (see
+ * cityTileCheck); null when no source has a tile there (or none answered). Throws when sources failed and nothing was
+ * found, so the caller can try again later.
  */
 export async function computeLod2Buildings(bounds: number[], cacheDir: string): Promise<Lod2ContextBuilding[] | null> {
-  const providers = lod2StatesFor(bounds);
-  if (!providers.length) return null;
-  const jobs: { p: Lod2Provider; tile: Lod2Tile }[] = [];
+  const states = lod2StatesFor(bounds);
+  if (!states.length) return null;
+  const cities = lod2CitiesFor(bounds, states);
+  const sources: { p: Lod2Provider | Lod2CityProvider; dir: string; city?: Lod2CityProvider }[] = [
+    ...states.map((p) => ({ p, dir: path.join(cacheDir, p.state) })),
+    ...cities.map((c) => ({ p: c, dir: path.join(cacheDir, c.city), city: c })),
+  ];
+  const jobs: { src: (typeof sources)[number]; tile: Lod2Tile }[] = [];
   const errors: string[] = [];
-  for (const p of providers) {
+  for (const src of sources) {
     try {
-      for (const tile of await p.tiles(bounds, path.join(cacheDir, p.state))) jobs.push({ p, tile });
+      for (const tile of await src.p.tiles(bounds, src.dir)) jobs.push({ src, tile });
     } catch (e) {
-      errors.push(`${p.state}: ${(e as Error).message}`);
+      errors.push(`${src.city?.city ?? src.p.state}: ${(e as Error).message}`);
     }
   }
   const seen = new Set<string>();
-  const out: Lod2ContextBuilding[] = [];
+  const stateFound: Lod2ContextBuilding[] = [];
+  const cityFound: { b: Lod2ContextBuilding; city: Lod2CityProvider }[] = [];
+  /** city tiles that loaded, with the outcome of their monthly check */
+  const cityTiles: { city: Lod2CityProvider; extent: [number, number, number, number]; check: Lod2CityCheck }[] = [];
   let any = false;
-  await pool(jobs, 3, async ({ p, tile }) => {
+  await pool(jobs, 3, async ({ src, tile }) => {
+    const label = src.city?.city ?? src.p.state;
     try {
-      const file = await cachedTile(path.join(cacheDir, p.state), tile.key, tile.download);
+      const file = await cachedTile(src.dir, tile.key, tile.download);
       if (!file) return;
+      if (src.city) {
+        if (!tile.extent) return;
+        // without a check result the city tile is left out and the state model stays
+        cityTiles.push({ city: src.city, extent: tile.extent, check: await cityTileCheck(src.city, tile, file, cacheDir) });
+      }
       any = true;
-      for (const b of await lod2BuildingsFrom(tileText(file), bounds, p.zone)) {
+      for (const b of await lod2BuildingsFrom(tileText(file), bounds, src.p.zone)) {
         if (seen.has(b.gmlId)) continue;
         seen.add(b.gmlId);
-        out.push({ ...b, state: p.state });
+        if (src.city) cityFound.push({ b: { ...b, state: src.p.state, city: src.city.city }, city: src.city });
+        else stateFound.push({ ...b, state: src.p.state });
       }
     } catch (e) {
-      errors.push(`${p.state} ${tile.key}: ${(e as Error).message}`);
+      errors.push(`${label} ${tile.key}: ${(e as Error).message}`);
     }
   });
+  // state buildings of a municipality give way where its city tile is the newer one
+  const kept = stateFound.filter((b) => {
+    for (const t of cityTiles) {
+      if (t.check.mode !== 'replace' || t.city.state !== b.state || t.city.ags !== b.ags) continue;
+      const c = centreUtm(b, t.city.zone);
+      if (c && inExtent(c, t.extent)) return false;
+    }
+    return true;
+  });
+  const out = [...kept];
+  // city buildings: all from newer tiles; from older ones only buildings newer than the state footprints that the
+  // state model doesn't have (each building belongs to the tile its centre lies in; members may overlap)
+  for (const { b, city } of cityFound) {
+    const c = centreUtm(b, city.zone);
+    const t = c && cityTiles.find((x) => x.city === city && inExtent(c, x.extent));
+    if (!t) continue;
+    if (t.check.mode === 'replace') out.push(b);
+    else if (b.date && t.check.stateFootprint && b.date > t.check.stateFootprint && !overlapsAny(b, kept)) out.push(b);
+  }
   if (errors.length) console.warn('[api] LoD2 sources failed', errors.join('; '));
   if (!out.length && errors.length) throw new Error(errors[0]);
   return any ? out : null;
 }
 
-/** licence notes of the states the buildings come from */
-export function lod2Attribution(buildings: { source?: string; state?: string }[]): string[] {
-  const states = new Set(buildings.filter((b) => b?.source === 'lod2').map((b) => b.state ?? 'SN'));
-  return LOD2_PROVIDERS.filter((p) => states.has(p.state)).map((p) => p.attribution);
+/** licence notes of the state and city models the buildings come from */
+export function lod2Attribution(buildings: { source?: string; state?: string; city?: string }[]): string[] {
+  const lod2 = buildings.filter((b) => b?.source === 'lod2');
+  const states = new Set(lod2.filter((b) => !b.city).map((b) => b.state ?? 'SN'));
+  const cities = new Set(lod2.map((b) => b.city).filter(Boolean));
+  return [
+    ...LOD2_CITY_PROVIDERS.filter((c) => cities.has(c.city)).map((c) => c.attribution),
+    ...LOD2_PROVIDERS.filter((p) => states.has(p.state)).map((p) => p.attribution),
+  ];
 }

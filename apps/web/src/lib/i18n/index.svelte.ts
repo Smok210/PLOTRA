@@ -128,6 +128,8 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   [/^Solitaire as a T of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a T of two wings at {n}°, {f} storeys.', ['n', 'f']],
   [/^Solitaire as an L of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as an L of two wings at {n}°, {f} storeys.', ['n', 'f']],
   [/^Solitaire as a kinked block of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a kinked block of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a polygon with (\d+) corners, (\d+) storeys, units around a central core\.$/, 'Solitaire as a polygon with {n} corners, {f} storeys, units around a central core.', ['n', 'f']],
+  [/^Solitaire as a round building, (\d+) storeys, units around a central core\.$/, 'Solitaire as a round building, {f} storeys, units around a central core.', ['f']],
   [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
   [/^Existing trees protected: (\d+) \(crown \+ 1\.5 m, DIN 18920\)\.$/, 'Existing trees protected: {n} (crown + 1.5 m, DIN 18920).', ['n']],
   [/^The solitaire reaches a FAR of ([\d.]+); the target is not reached\.$/, 'The solitaire reaches a FAR of {x}; the target is not reached.', ['x']],
