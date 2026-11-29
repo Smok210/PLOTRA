@@ -416,3 +416,24 @@ button[aria-current] .fn-nr { color: var(--signal); }
 /* Schacht hinter dem Aufzug: weiß mit Kante und Kreuz, wie im Plan der App */
 .pl-shaft { fill: #fff; stroke: var(--graphite-100); stroke-width: .04; }
 .pl-shaft.pl-linie { fill: none; stroke: var(--z-linie); stroke-width: .025; }
+
+/* ---------- Ruhige Startseite (29.11.2026): Überblick in drei Karten, helle Bühnen ---------- */
+.ueberblick { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.ub-kopf { display: grid; gap: 20px 48px; align-items: end; margin-bottom: clamp(40px, 4vw, 56px); }
+@media (min-width: 1024px) { .ub-kopf { grid-template-columns: minmax(0, 1fr) auto; } }
+.ub-titel { font-family: var(--font-display); font-weight: 500; font-size: clamp(32px, 3.6vw, 52px); line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; max-width: 18ch; }
+.ub-titel span { display: block; color: var(--tx3); }
+.ub-lead { max-width: 32ch; color: var(--tx2); font-size: 16px; line-height: 1.55; }
+.ub-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .ub-karten { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ub-karte { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.ub-bild { position: relative; aspect-ratio: 16 / 11; overflow: hidden; container-type: inline-size; }
+.ub-bild .nh-szene { pointer-events: none; }
+.ub-text { padding: 4px 28px 30px; }
+.ub-name { display: flex; gap: 12px; align-items: baseline; font-size: 20px; font-weight: 500; letter-spacing: -.015em; line-height: 1.3; }
+.ub-nr { color: var(--signal); font-size: 15px; font-variant-numeric: tabular-nums; }
+.ub-satz { margin-top: 10px; color: var(--tx2); font-size: 15px; line-height: 1.55; max-width: 40ch; }
+@media (max-width: 639px) { .ub-text { padding: 2px 22px 24px; } .ub-name { font-size: 18px; } }
+
+/* Bühnen der hellen Kapitel: App-Fenster auf Frost mit Haarlinie, wie in der App; das Licht bleibt Einstieg und Abschluss vorbehalten */
+.sf--hell .fn-ansicht--hell { box-shadow: 0 0 0 1px var(--linie-neu); }
