@@ -51,7 +51,7 @@
   .brief {
     background: var(--white);
     border: 1px solid var(--linie);
-    border-left: 3px solid var(--v-300, #6c7f5d);
+    border-left: 3px solid var(--v-300);
     border-radius: var(--r-kasten);
     padding: 12px 12px 10px;
     display: flex;
@@ -137,7 +137,7 @@
     color: var(--white);
   }
   .src.site {
-    background: color-mix(in srgb, var(--v-300, #6c7f5d) 22%, var(--white));
+    background: color-mix(in srgb, var(--v-300) 22%, var(--white));
     color: var(--tinte);
   }
   .src.assumed {
