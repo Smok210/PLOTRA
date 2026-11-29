@@ -7,7 +7,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import type { BuildingObject } from '../lib/types';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
-  import { planEditor } from '../lib/workspace/planEditor.svelte';
+  import { planEditor, rectifiedBase } from '../lib/workspace/planEditor.svelte';
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import type { PlanOp } from '../lib/workspace/planEdit';
   import { absorbedByDivision } from '../lib/workspace/planDivision';
@@ -30,6 +30,19 @@
     const e = planEditor.entry(building.id, blockIndex);
     return e?.base ? absorbedByDivision(building, blockIndex, e.base, e.ops) : undefined;
   };
+  // Ausgangsfassung im rechtwinkligen Rahmen einer schiefen Ecke (Stufe 3 bis DTO 56, Nutzer 29.11.2026): auf ihr greift keine
+  // Bearbeitung, der Editor zeigte die rechtwinklige Struktur. Liefert der Dienst den Abschnitt inzwischen im Gebäuderahmen, wird die
+  // Bearbeitung ohne Rückfrage auf den neuen Plan übertragen (wie „Neu anwenden“; was dort nicht greift, entfällt)
+  const autoRebased = new Set<number>();
+  $effect(() => {
+    if (readOnly) return;
+    for (const s of stale) {
+      const e = planEditor.entry(building.id, s.blockIndex);
+      if (!s.computed || !e?.base || autoRebased.has(s.blockIndex) || !rectifiedBase(e.base) || rectifiedBase(s.computed)) continue;
+      autoRebased.add(s.blockIndex);
+      void planEditor.rebase(building.id, s.blockIndex, s.computed, absorbed(s.blockIndex));
+    }
+  });
   const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed, absorbed(target.blockIndex)) : null);
 
   const OP_TEXT: Record<string, string> = {
