@@ -1,14 +1,13 @@
 import { sprachkarte, type Sprache } from '@/inhalt/blog';
 import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 import { ANMELDEN_URL, RECHT, type Eintrag } from '@/inhalt/seiten';
-import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { Mark } from './neu/Marke';
 import { Sprachwahl } from './Sprachwahl';
 
 /*
  * Fuß der Neugestaltung (25.11.2026, Lovable-Entwurf): dunkle Fläche mit feinem Raster, Linkspalten,
  * Ort der Beispielstudie, unten Rechtliches. Seit Konzept 86 (27.11.2026) als Plankopf: Felder wie auf einem Planblatt,
- * keine große Wortmarke mehr.
+ * keine große Wortmarke mehr. Die Plankopf-Felder (Projekt, Beispiel, Lage, Blatt) sind seit 29.11.2026 weg: reine Dekoration.
  */
 const EN_RECHT: Eintrag[] = [
   { name: 'Legal notice (Impressum)', href: '/impressum/' },
@@ -35,7 +34,7 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
   return (
     <footer className="fuss-plan" data-ton="dunkel">
       <div className="site-container">
-        {/* Plankopf: Felder wie auf einem Planblatt, links Zeichen und Satz, rechts die Linkspalten */}
+        {/* Links Zeichen und Satz, rechts die Linkspalten */}
         <div className="fp-kopf">
           <div className="fp-marke">
             <Mark className="size-6" />
@@ -52,12 +51,6 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
             ))}
           </nav>
         </div>
-        <dl className="fp-felder">
-          <div><dt>{en ? 'Project' : 'Projekt'}</dt><dd>PLOTRA</dd></div>
-          <div><dt>{en ? 'Example' : 'Beispiel'}</dt><dd>Leipziger Straße 1, Dresden</dd></div>
-          <div><dt>{en ? 'Position' : 'Lage'}</dt><dd>{KENNZAHLEN.lage}</dd></div>
-          <div><dt>{en ? 'Sheet' : 'Blatt'}</dt><dd>01 / 01</dd></div>
-        </dl>
         <div className="fp-fuss">
           <span>© 2026 PLOTRA</span>
           <ul>

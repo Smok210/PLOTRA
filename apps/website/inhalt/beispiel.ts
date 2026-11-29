@@ -7,12 +7,12 @@
  * Einzige Quelle für Startseite und Exportseite; Geometrie der Zeichnung in komponenten/neu/studie-daten.ts.
  */
 
-/* Wohnungsmix (Blatt „Flächen und Wohnungen“): Zimmer, Anzahl, Anteil in Prozent, Farbe. */
+/* Wohnungsmix (Blatt „Flächen und Wohnungen“): Zimmer, Anzahl, Anteil in Prozent, Farbe (apt-1 … apt-4 aus packages/marke). */
 export const WOHNUNGSMIX: [string, number, number, string][] = [
-  ['1 Zimmer', 7, 7, '#ececec'],
-  ['2 Zimmer', 43, 43, '#d9d9d9'],
-  ['3 Zimmer', 39, 39, '#bbbbbb'],
-  ['4 Zimmer', 11, 11, '#646464'],
+  ['1 Zimmer', 7, 7, '#D3E1F4'],
+  ['2 Zimmer', 43, 43, '#B0C9EB'],
+  ['3 Zimmer', 39, 39, '#8AADDD'],
+  ['4 Zimmer', 11, 11, '#6590CC'],
 ];
 
 export const KENNZAHLEN = {

@@ -12,6 +12,7 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
  * Einstieg der Startseite, Konzept 86 (27.11.2026): Graphit mit Korn und warmem Licht wie die Login-Seite.
  * Rechts rechnet PLOTRA die Beispielstudie einmal vor: Adresse tippt sich ein, Raster, Umgebung, Grundstücksgrenze,
  * Maßketten, die U-Form wächst Geschoss für Geschoss bis zum Hochpunkt. Die Kamera fährt dabei ein Stück um das Grundstück.
+ * (Seit 29.11.2026 ohne „Neu rechnen“ und ohne rollende Zahlen: die Kennzahlen stehen von Anfang an.)
  * Danach Fadenkreuz und Marke beim Überfahren. (Die Kamerafahrt beim Herausscrollen ist seit 29.11.2026 weg: sie zeichnete
  * die ganze Szene in jedem Scrollbild neu und ließ die Seite auf schwächeren Geräten ruckeln.)
  * Ruhezustand (ohne JavaScript, reduzierte Bewegung): fertige Zeichnung, alle Werte stehen als Endwert im HTML.
@@ -20,30 +21,12 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
  */
 
 
-/** Kennzahl, die mit ihrem Rechenschritt kurz durchrollt und von links nach rechts einrastet.
- *  Vorher Striche; im Ruhezustand (p = 1) immer der Endwert. */
-function Rollzahl({ wert, ab, p }: { wert: string; ab: number; p: number }) {
-  if (p >= 1 || p >= ab + 0.06) return <>{wert}</>;
-  // Während des Rollens liest ein Vorleseprogramm den Endwert, nicht die Zwischenziffern
-  return <><span className="nur-vorlesen">{wert}</span><span aria-hidden="true"><RollZiffern wert={wert} ab={ab} p={p} /></span></>;
-}
-
-function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {
-  if (p < ab) return <span className="hz-zahl-leer">{wert.replace(/\d/g, '–')}</span>;
-  const schritt = Math.floor(p * 400);
-  const fertig = (p - ab) / 0.06;
-  let n = 0;
-  const ziffern = [...wert].map((z) => {
-    if (!/\d/.test(z)) return z;
-    n += 1;
-    return n / 4 < fertig ? z : String((schritt * 7 + n * 3) % 10);
-  });
-  return <>{ziffern.join('')}</>;
-}
-
-const TIPPEN = 300; // ms Ruhe, bevor gerechnet wird
-const DAUER = 5200; // Aufbau (Grundstück und Umgebung zügig, dann der Baukörper)
-const FASSADE = 1300; // Fenster und Balkone
+/* Seit 29.11.2026 20:15: Die Szene beginnt mit dem fertigen Grundstück (Raster, Umgebung, Grenze, Maßketten) und baut nur noch
+ * den Baukörper auf, in gut zwei Sekunden. Vorher dauerte der Aufbau rund sieben Sekunden und zeigte anfangs fast nichts. */
+const AB = 0.34; // Fortschritt, bei dem die Szene einsetzt: Grundstück mit Maßketten steht
+const TIPPEN = 150; // ms Ruhe, bevor gerechnet wird
+const DAUER = 2200; // Baukörper wächst
+const FASSADE = 900; // Fenster und Balkone
 const GESAMT = TIPPEN + DAUER + FASSADE;
 const OEFFNEN = 1400; // ms für Öffnen und Schließen
 
@@ -51,7 +34,6 @@ export function Hero() {
   const reduziert = useReducedMotion();
   const bereit = useImBrowser();
   const [ms, setMs] = useState(0);
-  const [durchlauf, setDurchlauf] = useState(0);
   const abschnittRef = useRef<HTMLElement>(null);
   const [offen, setOffen] = useState(false);
   const [oeffnen, setOeffnen] = useState(0);
@@ -59,7 +41,7 @@ export function Hero() {
 
   // Server und reduzierte Bewegung zeigen die fertige Zeichnung; im Browser beginnt sie bei 0.
   const still = !bereit || reduziert;
-  const p = still ? 1 : abschnitt(ms, TIPPEN, TIPPEN + DAUER);
+  const p = still ? 1 : AB + (1 - AB) * abschnitt(ms, TIPPEN, TIPPEN + DAUER);
   const t1 = TIPPEN + DAUER, t2 = t1 + FASSADE;
   const fassade = still ? 1 : abschnitt(ms, t1, t2);
   const ablauf = still ? 1 : ms / GESAMT;
@@ -116,17 +98,12 @@ export function Hero() {
       if (vergangen >= GESAMT || zeit - letzt >= 33) { letzt = zeit; setMs(vergangen); }
       if (vergangen < GESAMT) frame = requestAnimationFrame(tick);
     };
-    if (durchlauf > 0) {
-      // „Neu rechnen“: sofort von vorn
-      frame = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(frame);
-    }
     const beobachter = new IntersectionObserver(([e]) => {
       if (e?.isIntersecting && !lief) { lief = true; frame = requestAnimationFrame(tick); }
     }, { threshold: 0.15 });
     beobachter.observe(el);
     return () => { beobachter.disconnect(); cancelAnimationFrame(frame); };
-  }, [bereit, reduziert, durchlauf]);
+  }, [bereit, reduziert]);
 
   return (
     <section ref={abschnittRef} className={`hero-neu korn ${bereit ? 'ist-bereit' : ''}`} data-ton="dunkel" aria-labelledby="hero-titel">
@@ -136,7 +113,7 @@ export function Hero() {
           <div className="min-w-0 lg:col-span-6">
             <h1 id="hero-titel" className="hero-titel">Vom Grundstück zum Grundriss.</h1>
             <p className="hero-text">
-              Generative Architektur für Architekturbüros, Projektentwicklung und Kommunen: Baukörper, möblierte Grundrisse und Kennzahlen aus Standort- und Geodaten, geprüft nach Landesbauordnung.
+              Generative Architektur für Büros, Projektentwicklung und Kommunen: Baukörper, möblierte Grundrisse und Kennzahlen aus der Adresse, geprüft nach Landesbauordnung.
             </p>
             <div className="hero-knoepfe">
               <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
@@ -158,19 +135,13 @@ export function Hero() {
                     <button type="button" className="hero-neu-rechnen" disabled={!fertig} aria-pressed={offen} onClick={() => umschalten()}>
                       {offen ? 'Haus schließen' : 'Grundriss ansehen'}
                     </button>
-                    {!still && (
-                      <button type="button" className="hero-neu-rechnen" disabled={ablauf < 1 || offen}
-                        onClick={() => { setMs(0); setDurchlauf((d) => d + 1); }}>
-                        <span aria-hidden="true">↻</span> Neu rechnen
-                      </button>
-                    )}
                   </span>
                 )}
               </div>
               <dl>
-                <div><dt>Grundstück</dt><dd><Rollzahl wert={KENNZAHLEN.grundstueck} ab={0.25} p={p} /></dd></div>
-                <div><dt>BGF</dt><dd><Rollzahl wert={KENNZAHLEN.bgf} ab={0.72} p={p} /></dd></div>
-                <div><dt>Wohnungen</dt><dd><Rollzahl wert={KENNZAHLEN.wohnungen} ab={0.82} p={p} /></dd></div>
+                <div><dt>Grundstück</dt><dd>{KENNZAHLEN.grundstueck}</dd></div>
+                <div><dt>BGF</dt><dd>{KENNZAHLEN.bgf}</dd></div>
+                <div><dt>Wohnungen</dt><dd>{KENNZAHLEN.wohnungen}</dd></div>
               </dl>
             </figcaption>
           </figure>

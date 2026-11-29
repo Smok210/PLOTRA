@@ -494,10 +494,9 @@ body { background: var(--paper); color: var(--ink); }
   .hz-marke circle { fill: var(--signal); }
   .hz-marke text { fill: var(--auf-dunkel); font: 500 3.3px var(--font-mono); letter-spacing: .02em; }
   .hz-marke .hz-marke-wert { fill: var(--auf-dunkel-2); font-weight: 400; }
-  .hz-zahl-leer { color: var(--auf-dunkel-2); opacity: .5; }
   .hero-legende-ort { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .hero-neu-rechnen { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer;
-    font: 500 12px/1.3 var(--font-mono); color: var(--signal); transition: opacity .2s; }
+    font: 500 13px/1.3 var(--font-mono); color: var(--auf-dunkel); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 4px; transition: opacity .2s, color .2s; }
   .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
   .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
   .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
