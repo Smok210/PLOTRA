@@ -1408,7 +1408,7 @@ describe('PLOTRA Agent tools on the real engine', () => {
     let created: Block = {};
     let updated: Block = {};
     const s = scriptedLLM([
-      () => ({ content: [{ type: 'tool_use', id: 'tu_c', name: 'create_custom_building', input: { zoneId: zone.id, shape: { type: 'rectangle', length: 18, depth: 18 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }], replaceExisting: true } }], stop_reason: 'tool_use' }),
+      () => ({ content: [{ type: 'tool_use', id: 'tu_c', name: 'create_custom_building', input: { zoneId: zone.id, shape: { type: 'rectangle', length: 24, depth: 24 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }], replaceExisting: true } }], stop_reason: 'tool_use' }),
       (req) => {
         const r = toolResults(req)[0];
         expect(r.is_error, String(r.content)).toBeUndefined();
@@ -1425,7 +1425,7 @@ describe('PLOTRA Agent tools on the real engine', () => {
     ctx.llm = s.llm as never;
     await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Hochhaus, 15 Geschosse, verdreht', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
     expect(created.building).toMatchObject({ detailing: 'basic', floors: 15, footprint: 'line', stack: [{ type: 'drehung', degPerFloor: 3 }] });
-    expect(created.gfa).toBeGreaterThan(15 * 18 * 18 * 0.95);
+    expect(created.gfa).toBeGreaterThan(15 * 24 * 24 * 0.95);
     expect(created.setbacks).toBeDefined();
     expect(updated.building.stack).toHaveLength(2);
     const saved = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.plotraObjects as Block[];

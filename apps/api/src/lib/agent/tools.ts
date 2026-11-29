@@ -19,7 +19,7 @@ import { sanitizedName } from '../validate.js';
 import { toLocal } from '../geo.js';
 import { FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
 import { withAccessVariants } from '../accessVariants.js';
-import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
+import { buildCustomBuilding, CustomBuildingError, highRisePointTooSmall, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
 
@@ -577,6 +577,14 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
     }
     const inSection = (k: number) => i.section === undefined || i.section === k;
     if (d.type === 'detailed') {
+      // Nutzer 29.11.2026: ein Turm unter 24 × 24 m wird durch mehr Geschosse kein Hochhaus ohne Hochhauskern
+      const fp = b.footprint as Obj;
+      if ((i.floors || i.floorHeight) && fp?.type === 'polyline' && fp.points?.length === 2 && typeof fp.width === 'number') {
+        const len = Math.hypot(fp.points[1].x - fp.points[0].x, fp.points[1].y - fp.points[0].y);
+        const bl0 = d.blocks[0] as Obj | undefined;
+        const tooSmall = highRisePointTooSmall(len, fp.width, i.floors ?? bl0?.numberOfFloors ?? 1, bl0?.firstFloorHeight ?? 3, i.floorHeight ?? bl0?.floorHeight ?? 3);
+        if (tooSmall) throw new ToolError(tooSmall);
+      }
       d.blocks.forEach((bl: Obj, k: number) => {
         if (!inSection(k)) return;
         if (i.floors) bl.numberOfFloors = i.floors;

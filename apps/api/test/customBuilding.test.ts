@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { footprintOutline, stackParts } from '@plotra/engine';
-import { buildCustomBuilding, CustomBuildingError, customBuildingInput, insideWithMargin, zoneAlignment, type CustomBuildingInput } from '../src/lib/agent/customBuilding.js';
+import { buildCustomBuilding, CustomBuildingError, highRisePointTooSmall, customBuildingInput, insideWithMargin, zoneAlignment, type CustomBuildingInput } from '../src/lib/agent/customBuilding.js';
 
 // Zone 60 × 40 m um (100, 50), nicht gedreht
 const zone = {
@@ -15,10 +15,10 @@ let n = 0;
 const build = (i: CustomBuildingInput, objects: Record<string, any>[] = [zone]) => buildCustomBuilding(customBuildingInput.parse(i), objects, engine, () => `b${++n}`);
 
 describe('Gebäude aus dem Chat (Dok. 68 Stufe 2)', () => {
-  it('verdrehter Turm 20 × 20 m mit 15 Geschossen in der Zonenmitte', () => {
-    const r = build({ shape: { type: 'rectangle', length: 20, depth: 20 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }] });
+  it('verdrehter Turm 24 × 24 m mit 15 Geschossen in der Zonenmitte', () => {
+    const r = build({ shape: { type: 'rectangle', length: 24, depth: 24 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }] });
     const b = r.building;
-    expect(b.footprint).toMatchObject({ type: 'polyline', width: 20 });
+    expect(b.footprint).toMatchObject({ type: 'polyline', width: 24 });
     expect(b.detailing.floors).toHaveLength(15);
     expect(b.detailing.floors[0]).toMatchObject({ height: 4, functionId: 'commercial' });
     expect(b.transformation.position).toEqual({ x: 100, y: 50 });
@@ -26,6 +26,16 @@ describe('Gebäude aus dem Chat (Dok. 68 Stufe 2)', () => {
     expect(b.properties.stack).toEqual([{ type: 'drehung', degPerFloor: 3 }]);
     expect(stackParts(b)!.parts).toHaveLength(15);
     expect(r.removed).toHaveLength(0);
+  });
+
+  // Nutzer 29.11.2026: „Warum wird ein 18 × 18 m Hochhaus geplant, wenn das Haus gar keinen Hochhauskern trägt?“
+  it('Hochhaus-Turm unter 24 × 24 m wird abgelehnt (kein Hochhauskern), mit zulässiger Geschosszahl und Alternativen', () => {
+    expect(() => build({ shape: { type: 'rectangle', length: 18, depth: 18 }, floors: 12, groundFloorUse: 'apartments' })).toThrow(/high-rise.*24 × 24 m.*at most 8 floors/);
+    expect(() => build({ shape: { type: 'rectangle', length: 18, depth: 18 }, floors: 8, groundFloorUse: 'apartments' })).not.toThrow();
+    expect(() => build({ shape: { type: 'rectangle', length: 24, depth: 24 }, floors: 12, groundFloorUse: 'apartments' })).not.toThrow();
+    // Riegel im Hochhaus (Laubengang/Mittelgang) bleiben erlaubt
+    expect(highRisePointTooSmall(40, 12, 12, 3, 3)).toBeNull();
+    expect(highRisePointTooSmall(18, 18, 12, 3, 3)).toMatch(/top floor at 33 m/);
   });
 
   it('zu groß für die Zone: Fehler mit Ausdehnung von Gebäude und Zone', () => {

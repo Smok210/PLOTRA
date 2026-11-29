@@ -331,6 +331,26 @@ const worldPoly = (o: Obj): P[] =>
  * Neues Gebäude aus der Beschreibung. Wirft CustomBuildingError mit einer Meldung für das Modell (was zu ändern ist).
  * `objects` = Szenario; Ergebnis: Gebäude, zu entfernende Gebäude (replaceExisting) und Hinweise.
  */
+/** Hochhausgrenze: Fußboden eines Geschosses mit Aufenthaltsräumen über 22 m (§ 2 Abs. 4 Nr. 1 MBO, Engine HOCHHAUS_ABOVE_M) */
+const HIGH_RISE_ABOVE_M = 22;
+/** kleinstes Punkthaus mit Hochhauskern (Sicherheitstreppenraum, Vorraum, zwei Aufzüge, Flurring): 24 × 24 m (Engine pointHouse24m) */
+const HIGH_RISE_POINT_MIN_M = 24;
+
+/**
+ * Nutzer 29.11.2026 („Warum wird ein 18 × 18 m Hochhaus geplant, wenn das Haus gar keinen Hochhauskern trägt?“): ein Turm in Punkthausform,
+ * dessen oberster Fußboden über 22 m liegt, braucht mindestens 24 × 24 m – sonst plant die Engine einen gewöhnlichen Treppenkern und der
+ * Grundrissgenerator lehnt das Hochhaus ab. Gibt die Fehlermeldung für den Assistenten zurück, sonst null.
+ */
+export function highRisePointTooSmall(length: number, depth: number, floors: number, groundHeight: number, floorHeight: number): string | null {
+  if (floors < 2) return null;
+  const top = groundHeight + (floors - 2) * floorHeight;
+  const a = Math.min(length, depth);
+  const b = Math.max(length, depth);
+  if (top <= HIGH_RISE_ABOVE_M + 1e-9 || a >= HIGH_RISE_POINT_MIN_M - 1e-6 || b > 1.8 * a) return null;
+  const maxFloors = Math.floor((HIGH_RISE_ABOVE_M - groundHeight) / floorHeight + 1e-9) + 2;
+  return `A tower of ${+length.toFixed(1)} × ${+depth.toFixed(1)} m with ${floors} floors is a high-rise (top floor at ${+top.toFixed(1)} m, above 22 m), but a point house carries the high-rise core (safety stair with lobby, two lifts, corridor ring) only from ${HIGH_RISE_POINT_MIN_M} × ${HIGH_RISE_POINT_MIN_M} m – this footprint would get no floor plans. Use at least ${HIGH_RISE_POINT_MIN_M} × ${HIGH_RISE_POINT_MIN_M} m, at most ${maxFloors} floors at this size, or a slab (Laubengang 9.5–12 m or Mittelgang 15–18.5 m deep). If ${HIGH_RISE_POINT_MIN_M} × ${HIGH_RISE_POINT_MIN_M} m does not fit (setbacks, zone), tell the user that instead of shrinking the tower.`;
+}
+
 export function buildCustomBuilding(i: CustomBuildingInput, objects: Obj[], e: EngineFns, newId: () => string): { building: Obj; removed: Obj[]; notes: string[]; zone: Obj } {
   const zones = objects.filter((o) => o.type === 'zone' && o.footprint?.polygon?.length >= 3 && o.properties?.isVisible !== false);
   const zone = i.zoneId
@@ -352,6 +372,10 @@ export function buildCustomBuilding(i: CustomBuildingInput, objects: Obj[], e: E
   const groundUse = i.groundFloorUse ?? 'commercial';
   const groundHeight = i.groundFloorHeight ?? (groundUse === 'commercial' ? 4 : floorHeight);
   const floors = Array.from({ length: i.floors }, (_, k) => (k === 0 ? { height: groundHeight, functionId: groundUse } : { height: floorHeight, functionId: 'apartments' }));
+  if (i.shape.type === 'rectangle') {
+    const tooSmall = highRisePointTooSmall(i.shape.length, i.shape.depth, i.floors, groundHeight, floorHeight);
+    if (tooSmall) throw new CustomBuildingError(tooSmall);
+  }
   const rotation = i.rotation ?? zoneAlignment(zp);
   const start = i.position ? { x: centre.x + i.position.east, y: centre.y + i.position.north } : centre;
   const building: Obj = {
