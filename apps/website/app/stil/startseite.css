@@ -32,10 +32,6 @@
 .korn > * { position: relative; z-index: 1; }
 .korn > .hero-licht { position: absolute; z-index: 0; }
 
-/* Lenis */
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 
 
 /* ---------- Fuß als Plankopf (alle Seiten) ---------- */
@@ -106,7 +102,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
 
 /* ---------- Nahaufnahmen: ein Werkzeug als Objekt, Maße in Container-Einheiten ---------- */
 .nh-licht { position: absolute; inset: 0; pointer-events: none; }
-.nh-licht i { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%; filter: blur(70px); opacity: .5; transition: left 1.4s var(--kurve), top 1.4s var(--kurve); }
+.nh-licht i { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%; opacity: .5; transition: left 1.4s var(--kurve), top 1.4s var(--kurve); }
 .nh-licht i:first-child { left: 52%; top: 40%; background: radial-gradient(closest-side, var(--signal), transparent); }
 .nh-licht i:last-child { left: -18%; top: -30%; background: radial-gradient(closest-side, var(--salbei), transparent); opacity: .35; }
 .fn-ton-1 .nh-licht i:first-child { left: -14%; top: 46%; } .fn-ton-1 .nh-licht i:last-child { left: 56%; top: -34%; }

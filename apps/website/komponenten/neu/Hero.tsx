@@ -11,8 +11,9 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
 /*
  * Einstieg der Startseite, Konzept 86 (27.11.2026): Graphit mit Korn und warmem Licht wie die Login-Seite.
  * Rechts rechnet PLOTRA die Beispielstudie einmal vor: Adresse tippt sich ein, Raster, Umgebung, Grundstücksgrenze,
- * Maßketten, die U-Form wächst Geschoss für Geschoss bis zum Hochpunkt. Die Kamera fährt dabei ein Stück um das Grundstück und beim
- * Herausscrollen weiter. Danach Fadenkreuz und Marke beim Überfahren.
+ * Maßketten, die U-Form wächst Geschoss für Geschoss bis zum Hochpunkt. Die Kamera fährt dabei ein Stück um das Grundstück.
+ * Danach Fadenkreuz und Marke beim Überfahren. (Die Kamerafahrt beim Herausscrollen ist seit 29.11.2026 weg: sie zeichnete
+ * die ganze Szene in jedem Scrollbild neu und ließ die Seite auf schwächeren Geräten ruckeln.)
  * Ruhezustand (ohne JavaScript, reduzierte Bewegung): fertige Zeichnung, alle Werte stehen als Endwert im HTML.
  * Klick auf das Haus (oder der Knopf in der Legende) öffnet es: die Obergeschosse heben ab, der Blick fährt auf Bauteil 1 mit dem
  * möblierten Grundriss des 1. OG; erneuter Klick, Klick daneben oder Escape schließt.
@@ -50,7 +51,6 @@ export function Hero() {
   const reduziert = useReducedMotion();
   const bereit = useImBrowser();
   const [ms, setMs] = useState(0);
-  const [scrollAnteil, setScrollAnteil] = useState(0);
   const [durchlauf, setDurchlauf] = useState(0);
   const abschnittRef = useRef<HTMLElement>(null);
   const [offen, setOffen] = useState(false);
@@ -63,8 +63,8 @@ export function Hero() {
   const t1 = TIPPEN + DAUER, t2 = t1 + FASSADE;
   const fassade = still ? 1 : abschnitt(ms, t1, t2);
   const ablauf = still ? 1 : ms / GESAMT;
-  // Kamera: beim Aufbau von −14° auf 0°, beim Herausscrollen bis +16°
-  const winkel = still ? 0 : (-14 * (1 - kurve(abschnitt(p, 0, 0.9))) + 16 * glatt(scrollAnteil)) * (Math.PI / 180);
+  // Kamera: beim Aufbau von −14° auf 0°
+  const winkel = still ? 0 : -14 * (1 - kurve(abschnitt(p, 0, 0.9))) * (Math.PI / 180);
   const blick = useMemo(() => blickFuer(winkel), [winkel]);
   /** Öffnen/Schließen; bei reduzierter Bewegung ohne Übergang */
   const umschalten = (an?: boolean) => {
@@ -127,22 +127,6 @@ export function Hero() {
     beobachter.observe(el);
     return () => { beobachter.disconnect(); cancelAnimationFrame(frame); };
   }, [bereit, reduziert, durchlauf]);
-
-  useEffect(() => {
-    if (!bereit || reduziert) return;
-    const el = abschnittRef.current;
-    if (!el) return;
-    let frame = 0;
-    const messen = () => {
-      frame = 0;
-      const r = el.getBoundingClientRect();
-      if (r.bottom < 0) return;
-      setScrollAnteil(Math.min(1, Math.max(0, -r.top / Math.max(1, r.height))));
-    };
-    const anstossen = () => { if (!frame) frame = requestAnimationFrame(messen); };
-    window.addEventListener('scroll', anstossen, { passive: true });
-    return () => { window.removeEventListener('scroll', anstossen); cancelAnimationFrame(frame); };
-  }, [bereit, reduziert]);
 
   return (
     <section ref={abschnittRef} className={`hero-neu korn ${bereit ? 'ist-bereit' : ''}`} data-ton="dunkel" aria-labelledby="hero-titel">
