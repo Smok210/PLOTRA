@@ -4,12 +4,12 @@ import { Weiter } from '@/komponenten/Schritte';
 import { Abstandsflaechen, SonneSchatten, Variantenvergleich } from '@/komponenten/seiten/Stuecke';
 import { flaeche } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Auswerten', description: 'Auswerten in PLOTRA: Kennzahlen nach DIN 277, Abstandsflächen 0,4 H, Sonne und Schatten, Variantenvergleich mit hervorgehobenen Abweichungen.' };
+export const metadata: Metadata = { title: 'Auswerten', description: 'Auswerten in PLOTRA: BGF und NUF nach DIN 277, GFZ, GRZ, Stellplätze, Abstandsflächen 0,4 H, Sonne und Schatten, Variantenvergleich.' };
 
 export default function Auswerten() {
   return (
     <>
-      <Kopfband titel="Kennzahlen neben dem Modell." satz="Nach DIN 277: 10.581 m² BGF, 8.327 m² Nutzfläche, GFZ 2,97, GRZ 0,57. Jede Änderung am Baukörper ändert sie mit.">
+      <Kopfband titel="GFZ, BGF und Stellplätze am Modell." satz="Nach DIN 277: 10.581 m² BGF, 8.327 m² Nutzfläche, GFZ 2,97, GRZ 0,57. Jede Änderung am Baukörper rechnet PLOTRA neu.">
         <Fenster
           aktiv="auswerten"
           panel={
@@ -30,13 +30,13 @@ export default function Auswerten() {
         </Fenster>
       </Kopfband>
 
-      <Abschnitt titel="Abstandsflächen im Blick." satz="0,4 H, mindestens 3 m, nach Sächsischer Bauordnung. Im Beispiel 18 Flächen geprüft, alle eingehalten. Wo sich Flächen überschneiden, zeigt die Szene den Konflikt.">
+      <Abschnitt titel="Abstandsflächen geprüft." satz="0,4 H, mindestens 3 m nach Sächsischer Bauordnung: im Beispiel 18 Flächen, alle eingehalten. Überschneidungen zeigt die Szene als Konflikt.">
         <Abstandsflaechen />
       </Abschnitt>
 
-      <SonneSchatten titel="Schatten zu jeder Stunde." satz="Im Bild der 21. Juni um 18 Uhr, mit der echten Nachbarbebauung. Dazu die direkten Sonnenstunden an den Fassaden." />
+      <SonneSchatten titel="Schatten zu jeder Stunde." satz="Im Bild der 21. Juni, 18 Uhr, mit der echten Nachbarbebauung. Dazu die direkten Sonnenstunden je Fassade." />
 
-      <Abschnitt titel="Eine Referenz, klare Abweichungen." satz="Zeilen gegen U-Form: 9 % weniger BGF, 9 Prozentpunkte mehr Einzimmerwohnungen. Hervorgehoben ist, was mehr als 5 % abweicht.">
+      <Abschnitt titel="Varianten gegen eine Referenz." satz="Zeilen gegen U-Form: 9 % weniger BGF, 9 Prozentpunkte mehr Einzimmerwohnungen. Abweichungen über 5 % sind hervorgehoben.">
         <Variantenvergleich />
       </Abschnitt>
 

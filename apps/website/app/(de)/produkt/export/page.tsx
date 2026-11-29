@@ -3,7 +3,7 @@ import { Abschnitt, Ausschnitt, Fenster, Kopfband, Titel, Werte } from '@/kompon
 import { Weiter } from '@/komponenten/Schritte';
 import { BLATT_GRUNDRISS } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Export', description: 'Export aus PLOTRA: Grundstücksexposé je Variante in A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.' };
+export const metadata: Metadata = { title: 'Export', description: 'Export aus PLOTRA: Grundstücksexposé mit sieben Blättern je Variante, A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.' };
 
 /* Blätter des Grundstücksexposés (Variante 1, 28.11.2026), Aufnahmen in public/img/app-neu/blatt-*.jpg */
 const BLAETTER = ['Potenzial', 'Visualisierung', 'Flächen', 'Abstände', 'Grundriss', 'Fassaden', 'Dichte'];
@@ -26,7 +26,7 @@ const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
 export default function Export() {
   return (
     <>
-      <Kopfband titel="Vom Modell aufs Blatt." satz="Ein Grundstücksexposé mit sieben Blättern je Variante, als PDF in A3 oder A4. Dazu DXF, 3DM, IFC und XLSX für Ihre eigenen Programme.">
+      <Kopfband titel="Sieben Blätter je Variante." satz="Das Grundstücksexposé als PDF in A3 oder A4. Dazu DXF, 3DM, IFC und XLSX für Ihre eigenen Programme.">
         <Fenster
           leiste={<div className="wb-reiter s-fw-reiter s-fw-reiter--blatt" role="img" aria-label="Blatt 05 Grundriss geöffnet">{BLAETTER.map((b, i) => <span key={b} data-an={i === 4 ? '' : undefined}>{b}</span>)}</div>}
           panel={
@@ -44,7 +44,7 @@ export default function Export() {
       <section className="s-sr" aria-labelledby="s-sr-titel">
         <div className="s-sr-kopf">
           <h2 className="s-sr-titel" id="s-sr-titel">Blätter aus dem Modell.</h2>
-          <p className="s-ab-satz">Grundstückspotenzial, Visualisierung, Flächen und Wohnungen, Abstandsflächen, Grundriss, Fassaden, Dichte. Ändert sich der Baukörper, ändern sich die Blätter mit.</p>
+          <p className="s-ab-satz">Grundstückspotenzial, Visualisierung, Flächen und Wohnungen, Abstandsflächen, Grundriss, Fassaden, Dichte. Ändert sich der Baukörper, ändern sich die Blätter.</p>
         </div>
         <ol className="s-bl" tabIndex={0} aria-label="Vier der sieben Blätter">
           <li className="s-bl-blatt">
@@ -70,7 +70,7 @@ export default function Export() {
         </ol>
       </section>
 
-      <Abschnitt titel="Formate für Ihre Programme." satz="Alle Exporte sind ab dem Tarif Pro enthalten, 79 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.">
+      <Abschnitt titel="Formate für Ihre Programme." satz="Alle Exporte ab dem Tarif Pro, 79 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.">
         <table className="s-ft">
           <caption className="nur-vorlesen">Exportformate von PLOTRA, alle ab dem Tarif Pro enthalten</caption>
           <thead><tr><th scope="col">Ausgabe</th><th scope="col">Formate</th><th scope="col">Inhalt</th></tr></thead>

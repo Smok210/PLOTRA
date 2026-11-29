@@ -25,8 +25,8 @@ export const LOESUNGSSEITEN: Loesung[] = [
     zeichen: 'buero',
     titel: 'Für Architekturbüros',
     hauptzeile: 'Machbarkeit vor dem Erstgespräch.',
-    beschreibung: 'PLOTRA für Architekturbüros: Akquise, Machbarkeitsstudie und Grundrisse mit Wohnungsmix, geprüft nach Bauordnung (Sachsen, Bayern, sonst MBO), als Blatt für das Gespräch mit dem Bauherrn.',
-    satz: 'Adresse eingeben, Baukörper generieren, Grundrisse prüfen. Im Beispiel stehen GFZ 2,97 und 100 Wohnungen auf einem Blatt.',
+    beschreibung: 'PLOTRA für Architekturbüros: Baukörper und möblierte Grundrisse mit Wohnungsmix, vorgeprüft nach Bauordnung (Sachsen, Bayern, sonst MBO), als Machbarkeitsstudie für das Bauherrengespräch.',
+    satz: 'PLOTRA generiert Baukörper und möblierte Grundrisse und prüft sie gegen die Landesbauordnung vor. Im Beispiel stehen GFZ 2,97 und 100 Wohnungen auf einem Blatt.',
     lagen: [
       {
         titel: 'Akquise',
@@ -37,23 +37,23 @@ export const LOESUNGSSEITEN: Loesung[] = [
       },
       {
         titel: 'Machbarkeitsstudie',
-        text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, die Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.',
+        text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.',
         bild: { art: 'flaeche', name: 'kennzahlen' },
         alt: 'PLOTRA im Schritt Auswerten: die U-Form mit gestrichelten Abstandsflächen',
         werte: [['BGF', '10.581 m²'], ['NUF', '8.327 m²'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
       {
         titel: 'Entwurfsbeginn',
-        text: 'Typengrundrisse je Hausabschnitt mit Wänden, Türen und Möbeln. Die gewählte Variante geht als DXF oder 3DM ins CAD.',
+        text: 'Möblierte Typengrundrisse je Hausabschnitt. Die gewählte Variante geht als DXF oder 3DM ins CAD.',
         bild: { art: 'flaeche', name: 'grundrisse' },
         alt: 'PLOTRA im Schritt Grundrisse: Geschossgrundriss der U-Form im 1. Obergeschoss',
         werte: [['Wohnungen', '100'], ['Mittlere Größe', '67 m²'], ['Landesrecht', 'SächsBO'], ['Export', 'DXF, 3DM']],
       },
     ],
-    vertiefung: { stueck: 'laermregel', titel: 'Lärm steuert den Grundriss.', satz: 'Landesrecht aus dem Standort, im Beispiel die Sächsische Bauordnung, Straßenlärm aus der Lärmkarte. Der Grundriss folgt beidem.' },
+    vertiefung: { stueck: 'laermregel', titel: 'Lärm steuert den Grundriss.', satz: 'Landesrecht und Straßenlärm liest PLOTRA aus dem Standort, hier Sächsische Bauordnung und Lärmkarte. Der Grundriss folgt beidem.' },
     leiste: {
       titel: 'Was auf dem Blatt steht.',
-      satz: 'Variante 1 des Beispiels, so wie sie die Blätter Grundstückspotenzial und Flächen zeigen.',
+      satz: 'Variante 1 des Beispiels, wie sie die Blätter Grundstückspotenzial und Flächen zeigen.',
       zeilen: [
         { name: 'Flächen', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['GRZ', '0,57'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
         { name: 'Wohnungen', zusatz: 'nach Zimmern', werte: [['1 Zimmer', '7'], ['2 Zimmer', '43'], ['3 Zimmer', '39'], ['4 Zimmer', '11']] },
@@ -64,13 +64,13 @@ export const LOESUNGSSEITEN: Loesung[] = [
     slug: 'projektentwicklung',
     zeichen: 'entwicklung',
     titel: 'Für Projektentwicklung',
-    hauptzeile: 'Grundstücke früh einschätzen.',
-    beschreibung: 'PLOTRA für die Projektentwicklung: Grundstücke früh einschätzen, BGF und Wohnungszahl je Bauform, Varianten im Vergleich.',
-    satz: 'Vor dem Ankauf wissen, was das Grundstück trägt: BGF, Wohnungszahl und Stellplätze für mehrere Bauformen, bevor ein Planer beauftragt ist.',
+    hauptzeile: 'Wissen, was ein Grundstück trägt.',
+    beschreibung: 'PLOTRA für die Projektentwicklung: BGF, Wohnungszahl und Stellplätze je Bauform vor dem Ankauf, Varianten im Vergleich.',
+    satz: 'BGF, Wohnungszahl und Stellplätze für mehrere Bauformen, vor dem Ankauf und bevor ein Planer beauftragt ist.',
     lagen: [
       {
         titel: 'Ankaufsprüfung',
-        text: 'Adresse eingeben, Ziel-GFZ setzen: BGF und Wohnungszahl stehen, bevor ein Planer beauftragt ist.',
+        text: 'Aus Adresse und Ziel-GFZ generiert PLOTRA den Baukörper, samt BGF und Wohnungszahl.',
         bild: { art: 'flaeche', name: 'generator' },
         alt: 'PLOTRA im Schritt Baukörper: die generierte U-Form mit Hochpunkt auf dem Grundstück in Dresden',
         werte: [['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['Wohnungen', '100']],
@@ -90,10 +90,10 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['GFZ', '2,97'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
     ],
-    vertiefung: { stueck: 'vergleich', titel: 'Bauformen im Vergleich.', satz: 'Eine Variante ist Referenz, deutliche Abweichungen sind hervorgehoben.' },
+    vertiefung: { stueck: 'vergleich', titel: 'Bauformen im Vergleich.', satz: 'Eine Variante ist Referenz, Abweichungen über 5 % sind hervorgehoben.' },
     leiste: {
       titel: 'Vom Grundstück zur Nutzfläche.',
-      satz: 'Von 3.566 m² Grundstück zu 8.327 m² Nutzfläche: der Weg der Zahlen im Beispiel, ohne Planer und ohne Tabelle.',
+      satz: '3.566 m² Grundstück, 8.327 m² Nutzfläche: der Weg der Zahlen im Beispiel.',
       zeilen: [
         { name: 'Variante 1', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
       ],
@@ -105,11 +105,11 @@ export const LOESUNGSSEITEN: Loesung[] = [
     titel: 'Für Stadtplanung und Kommunen',
     hauptzeile: 'Dichte am Modell prüfen.',
     beschreibung: 'PLOTRA für Stadtplanung und Kommunen: Dichte, Abstandsflächen und Schatten im Quartier prüfen, Varianten im Gremium zeigen.',
-    satz: 'Am Modell sehen, welche Dichte ein Grundstück verträgt: Abstandsflächen, GRZ, GFZ und Schatten für mehrere Varianten, an der echten Nachbarbebauung.',
+    satz: 'Abstandsflächen, GRZ, GFZ und Schatten für mehrere Varianten, an der echten Nachbarbebauung.',
     lagen: [
       {
         titel: 'Vorschläge einschätzen',
-        text: 'Einen Vorschlag nachbauen und ablesen: Abstandsflächen, GRZ, GFZ, Geschosse.',
+        text: 'Vorschlag nachbauen und ablesen: Abstandsflächen, GRZ, GFZ, Geschosse.',
         bild: { art: 'flaeche', name: 'kennzahlen' },
         alt: 'PLOTRA im Schritt Auswerten: die U-Form mit Abstandsflächen im Quartier',
         werte: [['Abstandsflächen', '18 von 18'], ['Geschosse', 'IV–VIII'], ['GRZ', '0,57'], ['GFZ', '2,97']],
@@ -129,7 +129,7 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['Blätter', '7 je Variante'], ['Format', 'A3 oder A4, PDF']],
       },
     ],
-    vertiefung: { stueck: 'sonne', titel: 'Schatten im Quartier.', satz: 'Im Bild der 21. Juni um 18 Uhr. Schatten für jeden Tag und jede Stunde, auf die echte Nachbarbebauung.' },
+    vertiefung: { stueck: 'sonne', titel: 'Schatten im Quartier.', satz: 'Im Bild der 21. Juni, 18 Uhr. Schatten für jeden Tag und jede Stunde, auf der echten Nachbarbebauung.' },
     leiste: {
       titel: 'Zwei Dichten, ein Grundstück.',
       satz: 'U-Form und Zeilen im Beispiel, nebeneinander gemessen.',

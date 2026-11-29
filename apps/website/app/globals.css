@@ -24,7 +24,7 @@
   --linie: #e3e3e3;
 
   --schrift: var(--font-geist), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: var(--font-geist-mono), "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --mono: var(--font-geist), "Geist", system-ui, sans-serif; /* Werte: Geist mit Tabellenziffern (wie App), seit 29.11.2026 */
 
   --r-knopf: calc(6 * var(--px));
   --r-karte: calc(10 * var(--px));
@@ -908,13 +908,13 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .prosa p, .prosa li { text-wrap: pretty; }
 .prosa ul, .prosa ol { padding-left: calc(22 * var(--px)); }
 .prosa pre { max-width: 100%; overflow-x: auto; padding: calc(16 * var(--px)) calc(18 * var(--px)); border: 1px solid var(--linie, #e2e2e2); border-radius: 8px; background: #f8f8f8; font-size: calc(14 * var(--px)); line-height: 1.55; }
-.prosa pre code { font-family: var(--font-mono, ui-monospace, monospace); white-space: pre; }
+.prosa pre code { font-family: ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
 .prosa ul { list-style: disc; }
 .prosa ol { list-style: decimal; }
 .prosa li + li { margin-top: calc(6 * var(--px)); }
 .prosa li::marker { color: var(--tinte-2); }
 .prosa strong { font-weight: 600; }
-.prosa code { font-family: var(--mono); font-size: 0.88em; padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: var(--gruenblau-hellst); }
+.prosa code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88em; padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: var(--gruenblau-hellst); }
 .prosa blockquote { padding-left: calc(18 * var(--px)); border-left: calc(3 * var(--px)) solid var(--flieder); color: var(--tinte-2); }
 .prosa hr { border: 0; border-top: 1px solid var(--linie); margin-block: calc(40 * var(--px)); }
 .prosa a.begriff { text-decoration-style: dotted; }

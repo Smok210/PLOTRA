@@ -12,9 +12,9 @@ import { Abschluss, Mappe } from '@/komponenten/neu/Kapitel';
  * Mappe · KI-Assistent als Einstieg. Preise stehen auf /preise/. Kopf und Fuß kommen aus dem Layout.
  */
 export const metadata: Metadata = {
-  title: { absolute: 'PLOTRA – Machbarkeitsstudien für Wohnungsbau aus einer Adresse' },
-  description: 'Von der Adresse zur fertigen Studie mit Grundrissen, vorgeprüft nach Bauordnung (Sachsen, Bayern, sonst Musterbauordnung). Für Architekturbüros, Projektentwicklung und Kommunen.',
-  openGraph: { title: 'PLOTRA – Was passt auf dieses Grundstück?', description: 'Machbarkeitsstudien für Wohnungsbau mit Grundrissen, Kennzahlen und Bauordnungsprüfung.', type: 'website' },
+  title: { absolute: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung' },
+  description: 'PLOTRA verknüpft Standort-, Markt- und Geodaten, generiert Baukörper und möblierte Grundrisse und prüft sie gegen die Bauordnung vor (Sachsen, Bayern, sonst Musterbauordnung). Für Architektur, Projektentwicklung und Kommunen.',
+  openGraph: { title: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung', description: 'Baukörper und möblierte Grundrisse aus Standort-, Markt- und Geodaten, vorgeprüft nach Bauordnung.', type: 'website' },
 };
 
 export default function Startseite() {

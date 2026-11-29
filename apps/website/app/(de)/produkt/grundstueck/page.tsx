@@ -4,7 +4,7 @@ import { Weiter } from '@/komponenten/Schritte';
 import { Ebenen } from '@/komponenten/seiten/Ebenen';
 import { flaecheAlt } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Grundstück', description: 'Grundstück in PLOTRA: Adresse oder Flurstück wählen, Nachbarbebauung und Bäume in 3D, 13 Karten wie Straßenlärm und Hochwasser am Ort.' };
+export const metadata: Metadata = { title: 'Grundstück', description: 'Grundstück in PLOTRA: Adresse oder Flurstück wählen, Nachbarbebauung und Bäume in 3D, 13 Karten am Ort, darunter Straßenlärm und Hochwasser.' };
 
 /* Karten am Beispielgrundstück, wie sie das Panel „Kartenebenen“ der App mit Reichweite und Quelle nennt (Aufnahmen public/img/ui/laerm.jpg, hochwasser.jpg). */
 const KARTEN: [string, [string, string][]][] = [
@@ -16,7 +16,7 @@ const KARTEN: [string, [string, string][]][] = [
 export default function Grundstueck() {
   return (
     <>
-      <Kopfband titel="Das Grundstück im Kontext." satz="Leipziger Straße 1, Dresden: drei Flurstücke mit 3.566 m². Adresse oder Flurstück eingeben, Nachbargebäude, Bäume und Karten lädt PLOTRA mit.">
+      <Kopfband titel="Das Grundstück mit seinen Geodaten." satz="Leipziger Straße 1, Dresden: drei Flurstücke, 3.566 m². Zu Adresse oder Flurstück lädt PLOTRA Nachbargebäude, Bäume und 13 Karten.">
         <Fenster
           aktiv="grundstueck"
           panel={
@@ -33,7 +33,7 @@ export default function Grundstueck() {
 
       <Ebenen />
 
-      <Abschnitt titel="Jede Karte mit Quelle." satz="Eine Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.">
+      <Abschnitt titel="Jede Karte mit Quelle." satz="Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.">
         <div className="s-kt">
           {KARTEN.map(([gruppe, karten]) => (
             <div className="s-kt-gruppe" key={gruppe}>

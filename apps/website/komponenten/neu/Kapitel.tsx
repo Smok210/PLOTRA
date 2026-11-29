@@ -46,9 +46,9 @@ export function Mappe() {
     <section ref={spur} id="mappe" className="mappe-neu" data-ton="hell" aria-labelledby="ma-titel">
       <div ref={buehne} className="ma-buehne">
         <div className="site-container site-container-wide ma-kopf">
-          <Titel id="ma-titel" text="Das Exposé zum Mitnehmen." className="ab-h2" />
+          <Titel id="ma-titel" text="Fertig für den nächsten Termin." className="ab-h2" />
           <div>
-            <Einblenden><p className="ma-lead">Sieben Blätter, gerechnet aus der gewählten Variante, als PDF in A3 oder A4. Für die Weiterarbeit gibt es DXF, 3DM und eine Tabelle mit Flächen und Wohnungsmix.</p></Einblenden>
+            <Einblenden><p className="ma-lead">Sieben Blätter als PDF in A3 oder A4. Für die Weiterarbeit DXF, 3DM und eine Flächentabelle.</p></Einblenden>
           </div>
         </div>
         <div className="ma-tisch">
@@ -136,7 +136,7 @@ export function Abschluss() {
       <div className="ki-licht" aria-hidden="true" />
       <div className="site-container ki-innen">
         <Titel id="ki-titel" text="Womit fangen Sie an?" className="ki-h2" />
-        <p className="ki-lead">Eine Adresse reicht. Oder Sie beschreiben dem Assistenten Ihr Vorhaben, und er fragt nach, was er noch braucht.</p>
+        <p className="ki-lead">Mit einer Adresse. Oder mit einem Satz zu Ihrem Vorhaben.</p>
         <form className="ki-feld" action={`${APP_URL}project/new`} method="get" onSubmit={absenden}>
           <label htmlFor="ki-eingabe" className="nur-vorlesen">Adresse oder Vorhaben</label>
           <textarea id="ki-eingabe" name="adresse" rows={3} value={wert} onChange={(e) => setWert(e.target.value)} placeholder={platzhalter || ' '} spellCheck={false} />

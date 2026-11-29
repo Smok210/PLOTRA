@@ -3,7 +3,7 @@ import { Ic } from '@/komponenten/Ic';
 import { Kopfband } from '@/komponenten/Produkt';
 import { TARIFE } from '@/inhalt/tarife';
 
-export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt, Pro für 79 € im Monat mit allen Exporten, Studio für 249 € im Monat mit Grundrissen, Enterprise auf Anfrage.' };
+export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt, Pro für 79 € im Monat mit allen Exporten, Studio für 249 € im Monat mit möblierten Grundrissen, Enterprise auf Anfrage.' };
 
 /*
  * Tarife der Website (Nutzerentscheidung 18.11.2026: höhere Preise, Grundrisse erst im oberen Tarif):
@@ -21,7 +21,7 @@ const VERGLEICH: [string, Zeile[]][] = [
     ['Umweltdaten: Lärm, Besonnung, Gefahren', [false, true, true, true]],
     ['Baukörper: Generator, Bauformen', [true, true, true, true]],
     ['Auswerten: Kennzahlen, Abstandsflächen, Sonne', [true, true, true, true]],
-    ['Grundrisse generieren und anpassen', [false, false, true, true]],
+    ['Grundrisse: generiert, möbliert, vorgeprüft', [false, false, true, true]],
     ['KI-Renderings und KI-Assistent', [true, true, true, true]],
   ]],
   ['Ausgabe', [
@@ -47,7 +47,7 @@ function Zelle({ w }: { w: boolean | string }) {
 export default function Preise() {
   return (
     <>
-      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € im Monat mit allen Exporten, Studio für 249 € mit Grundrissen. Credits bezahlen die Rechenarbeit: Grundrisse, Renderings, Assistent.">
+      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € mit allen Exporten, Studio für 249 € mit möblierten, vorgeprüften Grundrissen.">
         <div className="s-tf">
           {TARIFE.map((t) => (
             <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
@@ -92,8 +92,8 @@ export default function Preise() {
             <details><summary>Was ist ein Credit?<Ic n="plus" /></summary><p>Credits bezahlen die Rechenarbeit in PLOTRA: Grundrisse berechnen kostet 2 Credits je Gebäude, ein KI-Rendering 3, eine Nachricht an den Assistenten 1, eine gespeicherte Variante 1.</p></details>
             <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free zu Beginn jedes Monats 50 neue. In Pro (1.000) und Studio (2.500) zu Beginn jedes Abrechnungszeitraums.</p></details>
             <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>In Pro und Studio: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, GLB, IFC und XLSX. Im Tarif Free gibt es keinen Export.</p></details>
-            <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Im Tarif Studio, 7 Tage testbar, wenn Sie das Jahresabo abschließen. Grundstück, Baukörper und Auswertung sind schon im Tarif Free enthalten, Umweltdaten und Exporte ab Pro.</p></details>
-            <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis: Credits, Anmeldung per SSO und Datenanbindungen richten wir nach Ihrem Büro. Schreiben Sie uns an <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>
+            <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Ab Studio, 7 Tage testbar mit Jahresabo. Grundstück, Baukörper und Auswertung enthält schon Free, Umweltdaten und Exporte gibt es ab Pro.</p></details>
+            <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis. Credits, Anmeldung per SSO und Datenanbindungen stimmen wir mit Ihnen ab: <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>
           </div>
         </div>
       </section>

@@ -134,13 +134,13 @@ export function Hero() {
       <div className="site-container site-container-wide relative z-[2]">
         <div className="grid min-w-0 items-center gap-x-10 gap-y-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-6">
-            <h1 id="hero-titel" className="hero-titel">Was passt auf dieses Grundstück?</h1>
+            <h1 id="hero-titel" className="hero-titel">Generative Grundrisse, vorgeprüft nach Bauordnung.</h1>
             <p className="hero-text">
-              PLOTRA rechnet es durch: Baukörper, Wohnungen und möblierte Grundrisse, geprüft nach Sächsischer oder Bayerischer Bauordnung, sonst nach Musterbauordnung. Rechts das Beispiel Leipziger Straße 1 in Dresden.
+              PLOTRA verknüpft Standort-, Markt- und Geodaten, generiert daraus Baukörper und möblierte Grundrisse und prüft sie gegen die lokale Bauordnung vor.
             </p>
             <div className="hero-knoepfe">
               <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
-              <a className="hero-knopf" href="#ablauf">Beispiel durchgehen</a>
+              <a className="hero-knopf" href="#ablauf">Ablauf ansehen</a>
             </div>
           </div>
 

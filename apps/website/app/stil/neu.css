@@ -77,7 +77,7 @@
 
   --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
   --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+  --font-mono: var(--font-geist), "Geist", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
 }
 
 /* Shared monochrome palette for website, workspace, drawings and dialogs. */
@@ -193,9 +193,8 @@
 }
 @utility label-mono {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.3;
-  text-transform: uppercase;
   letter-spacing: 0;
 }
 @utility tnum { font-variant-numeric: tabular-nums; }
@@ -249,7 +248,7 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 @utility t-say { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.12; letter-spacing: 0; @media (min-width: 1024px) { font-size: 40px; } }
 @utility t-chapter { font-family: var(--font-display); font-weight: 500; font-size: 28px; line-height: 1.15; }
 @utility t-body { font-size: 15px; line-height: 1.55; }
-@utility t-legend { font-family: var(--font-mono); font-size: 10px; line-height: 1.3; text-transform: uppercase; letter-spacing: 0; }
+@utility t-legend { font-family: var(--font-mono); font-size: 11px; line-height: 1.3; letter-spacing: 0; }
 @utility sky {
   background-color: var(--paper);
   background-image: linear-gradient(var(--site-grid) 1px, transparent 1px), linear-gradient(90deg, var(--site-grid) 1px, transparent 1px);
@@ -360,10 +359,10 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 :root {
   --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
   --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+  --font-mono: var(--font-geist), "Geist", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
   --dwelling-one: #f4f4f4;
 }
-html { scroll-padding-top: 72px; }
+html { scroll-padding-top: 72px; font-variant-numeric: tabular-nums; }
 body { background: var(--paper); color: var(--ink); }
 
 /* Knöpfe: Graphit = Handlung (eine je Bildschirm), Weiß mit Linie = zweitrangig */
@@ -472,7 +471,7 @@ body { background: var(--paper); color: var(--ink); }
   .hz-zahl-leer { color: var(--auf-dunkel-2); opacity: .5; }
   .hero-legende-ort { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .hero-neu-rechnen { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer;
-    font: 500 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--signal); transition: opacity .2s; }
+    font: 500 12px/1.3 var(--font-mono); color: var(--signal); transition: opacity .2s; }
   .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
   .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
   .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
@@ -485,7 +484,7 @@ body { background: var(--paper); color: var(--ink); }
   @media (max-width: 640px) { .hz-masstext, .hz-dachtext { display: none; } }
 
   .hero-legende { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--graphit-linie);
-    font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--auf-dunkel-2); }
+    font: 400 12px/1.3 var(--font-mono); color: var(--auf-dunkel-2); }
   .hero-legende dl { display: flex; flex-wrap: wrap; gap: 12px 32px; }
   .hero-legende dt { margin-bottom: 6px; }
   .hero-legende dd { font: 400 20px/1.1 var(--font-mono); letter-spacing: -.02em; text-transform: none; color: var(--auf-dunkel); font-variant-numeric: tabular-nums; }

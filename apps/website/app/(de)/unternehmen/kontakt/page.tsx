@@ -4,7 +4,7 @@ import { Kopfband } from '@/komponenten/Produkt';
 import { ANBIETER } from '@/inhalt/recht';
 import { APP_URL } from '@/inhalt/seiten';
 
-export const metadata: Metadata = { title: 'Kontakt', description: 'PLOTRA erreichen: Schreiben Sie die Adresse Ihres Grundstücks an hello@plotra.ai, wir melden uns mit einem Termin. Fragen zum Tarif Enterprise.' };
+export const metadata: Metadata = { title: 'Kontakt', description: 'PLOTRA erreichen: Adresse oder Flurstück an hello@plotra.ai, wir melden uns mit einem Demo-Termin. Auch für Fragen zum Tarif Enterprise.' };
 
 /* Vorlage für die Mail: was wir brauchen, um ein Grundstück vorzubereiten. */
 const BETREFF = 'Grundstück für PLOTRA';
@@ -21,8 +21,8 @@ export default function Kontakt() {
   return (
     <>
       <Kopfband
-        titel="Schreiben Sie uns."
-        satz="Mit der Adresse Ihres Grundstücks melden wir uns mit einem Termin. Fragen zum Tarif Enterprise gehen an dieselbe Adresse."
+        titel="Demo an Ihrem Grundstück."
+        satz="Schicken Sie uns Adresse oder Flurstück, wir melden uns mit einem Termin. Fragen zu Enterprise gehen an dieselbe Adresse."
         nachSatz={<a className="s-kn-mail" href={`mailto:${ANBIETER.email}`}>{ANBIETER.email}</a>}
       />
       <section className="s-ab">
@@ -37,7 +37,7 @@ export default function Kontakt() {
           </div>
           <div className="s-kn-seite">
             <h2 className="s-ab-titel">Selbst ausprobieren.</h2>
-            <p className="s-ab-satz">Der Tarif Free hat ein Projekt und 50 Credits im Monat, von der Adresse bis zur Auswertung. Ohne Installation.</p>
+            <p className="s-ab-satz">Free: ein Projekt und 50 Credits im Monat, von der Adresse bis zur Auswertung. Läuft im Browser.</p>
             <a className="s-kn-link" href={APP_URL}>Kostenlos testen<Ic n="pfeil" /></a>
             <address className="s-kn-anschrift">PLOTRA, {ANBIETER.name}<br />{ANBIETER.strasse}, {ANBIETER.ort}</address>
           </div>

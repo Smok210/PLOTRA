@@ -3,12 +3,12 @@ import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Leiste, Pruef, Titel, W
 import { Weiter } from '@/komponenten/Schritte';
 import { BLOCK_GENERATOR, flaeche } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Baukörper', description: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen gleich mitgerechnet, Varianten nebeneinander.' };
+export const metadata: Metadata = { title: 'Baukörper', description: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen eingerechnet, Varianten im Vergleich.' };
 
 export default function Baukoerper() {
   return (
     <>
-      <Kopfband titel="Baukörper aus dem Generator." satz="Ziel-GFZ 3,0 vorgegeben, 2,97 erreicht: Der Generator setzt U-Form, Zeilen, Winkel oder Punkthaus samt Abstandsflächen und Tiefgarage auf das Grundstück. Danach sind es normale Baukörper: verschieben, aufstocken, neu zeichnen.">
+      <Kopfband titel="Baukörper aus Parametern generiert." satz="Ziel-GFZ 3,0, erreicht 2,97: PLOTRA setzt U-Form, Zeilen, Winkel oder Punkthaus mit Abstandsflächen und Tiefgarage. Danach verschieben, stocken oder zeichnen Sie jeden Baukörper frei.">
         <Fenster
           aktiv="baukoerper"
           panel={
@@ -23,7 +23,7 @@ export default function Baukoerper() {
         </Fenster>
       </Kopfband>
 
-      <Abschnitt titel="Abstände von Anfang an." satz="0,4 H, mindestens 3 m, nach Sächsischer Bauordnung. Was der Generator setzt, hält die Abstände schon ein, bevor Sie auswerten.">
+      <Abschnitt titel="Abstandsflächen schon im Entwurf." satz="0,4 H, mindestens 3 m nach Sächsischer Bauordnung. Jeder generierte Baukörper hält sie ein, bevor Sie auswerten.">
         <Feld
           panel={
             <>
@@ -39,7 +39,7 @@ export default function Baukoerper() {
 
       <Leiste
         titel="Zweite Bauform, gleiches Grundstück."
-        satz="Zeilen statt U-Form: höher, aber 953 m² BGF weniger. Jede Variante behält ihre Baukörper und Zahlen."
+        satz="Zeilen statt U-Form: höher, aber 953 m² weniger BGF. Jede Variante behält Baukörper und Zahlen."
         zeilen={[
           { name: <>Variante 1<span>U-Form</span></>, an: true, werte: [['Geschosse', 'IV–VIII'], ['GFZ', '2,97'], ['BGF', '10.581 m²']] },
           { name: <>Variante 2<span>Zeilen</span></>, werte: [['Geschosse', 'VI–VIII'], ['GFZ', '2,70'], ['BGF', '9.628 m²']] },
