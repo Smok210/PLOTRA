@@ -64,6 +64,7 @@
   import PlanDrawLayer from './PlanDrawLayer.svelte';
   import PlanRoomHandles from './PlanRoomHandles.svelte';
   import { roomMoveOps, wallPushPlan } from '@plotra/planedit/planRoomPush';
+  import { stripAbsorbPlan, type StripAbsorbPlan } from '@plotra/planedit/planStripAbsorb';
   import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
@@ -378,6 +379,8 @@
     const base = baseOf(blockIndex);
     if (!base) return false;
     const bp = (parseFpModel(base) ?? []).find((p) => p.walls[0]?.id === part.walls[0]?.id) ?? part;
+    // Modell im rechtwinkligen Rahmen einer schiefen Ecke (ältere Stufe-3-Pläne): Griffe träfen die Struktur hinter der Zeichnung
+    if (bp.skew?.rectified) return false;
     let m = graphMemo.get(base);
     if (!m) { m = new Map(); graphMemo.set(base, m); }
     const k = bp.walls[0]?.id ?? '';
@@ -1303,7 +1306,7 @@
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
-  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number };
+  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number; absorb?: StripAbsorbPlan; absorbMemo?: { raw: number; plan: StripAbsorbPlan | null } };
   type Grab =
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
@@ -1865,6 +1868,27 @@
         const plan = Math.abs((grab.pushRaw ?? NaN) - raw) < 0.01 && grab.pre ? null : wallPushPlan(base, planEditor.entry(building.id, grab.blockIndex)?.ops ?? [], grab.id, raw, { line: grab.chain.line });
         if (plan && plan.ops.length > 1) { grab.op = plan.ops[plan.ops.length - 1]!; grab.pre = plan.ops.slice(0, -1); grab.pushRaw = raw; }
       }
+      // bis auf eine feste Wand (Treppenhaus) gezogen, dazwischen nur ein Flurstreifen (Nutzer 29.11.2026): der Raum nimmt den Streifen
+      // auf – Querwand mit Tür zum übrigen Flur, Raumwand fort (planStripAbsorb.ts); Vorschau, beim Loslassen ein Schritt
+      const hadAbsorb = !!grab.absorb;
+      grab.absorb = undefined;
+      if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
+        const m = grab.absorbMemo;
+        // neu rechnen, wenn die Richtung wechselt bzw. (ohne Plan) die Wand ein Stück weiter gezogen ist
+        const plan = m && Math.sign(m.raw) === Math.sign(raw) && (m.plan || Math.abs(raw) - Math.abs(m.raw) < 0.05) ? m.plan : (() => {
+          const g = grab;
+          const res = stripAbsorbPlan(base, planEditor.entry(building!.id, g.blockIndex)?.ops ?? [], g.id, raw, (seed) => newId(g.blockIndex, 'nw', seed));
+          return 'ops' in res ? res : null;
+        })();
+        if (!m || m.plan !== plan || Math.abs(raw) > Math.abs(m.raw)) grab.absorbMemo = { raw, plan };
+        if (plan) {
+          grab.absorb = plan;
+          grab.op = plan.ops[plan.ops.length - 1]!;
+          grab.pre = plan.ops.slice(0, -1);
+          snap = null;
+          if (!hadAbsorb) noteRoom(t('Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.', { from: plan.fromLabel, into: plan.intoLabel }));
+        }
+      }
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
@@ -1960,7 +1984,10 @@
     dragging = false;
     snapFb = null;
     if (dim && !dim.editing) dim = null;
-    if (g.moved && g.op && g.pre?.length) { editBlock = g.blockIndex; planEditor.pushGroup(building.id, g.blockIndex, [...g.pre, g.op]); }
+    if (g.moved && g.op && g.absorb) {
+      editBlock = g.blockIndex;
+      if (planEditor.pushGroup(building.id, g.blockIndex, [...(g.pre ?? []), g.op], 'absorb')) noteRoom(t('{into} now reaches the wall ({area} m²); the {from} keeps a door to it.', { into: g.absorb.intoLabel, from: g.absorb.fromLabel, area: formatNumber(g.absorb.areaM2, 1) }));
+    } else if (g.moved && g.op && g.pre?.length) { editBlock = g.blockIndex; planEditor.pushGroup(building.id, g.blockIndex, [...g.pre, g.op]); }
     else if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
     // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in

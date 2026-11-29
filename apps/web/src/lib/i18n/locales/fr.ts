@@ -4893,5 +4893,9 @@ const dict: Record<string, string> = {
   "Change the access of a building": "Modifier la desserte d'un bâtiment",
   "Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.": "Google 3D : accès refusé (403) – Google ne propose actuellement pas de tuiles 3D pour les comptes de l’EEE. Les bâtiments du contexte sont affichés à la place.",
   "Crisp edges, for competition boards": "Arêtes nettes, pour les planches de concours",
+  "Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.": "Relâchez pour intégrer {from} à {into} : un mur avec porte ferme le reste du couloir.",
+  "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} va maintenant jusqu’au mur ({area} m²) ; {from} garde une porte vers la pièce.",
+  "Extended a room to the wall ({place})": "Pièce agrandie jusqu’au mur ({place})",
+  "Extended a room to the wall": "Pièce agrandie jusqu’au mur",
 };
 export default dict;

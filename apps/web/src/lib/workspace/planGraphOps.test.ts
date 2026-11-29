@@ -23,7 +23,7 @@ const load = (name: string): FpVariant => JSON.parse(readFileSync(new URL(`./__f
 const neustadt = load('planModel-zeile-neustadt');
 const haus2 = load('planModel-zeile-haus2');
 const ecke84 = load('planModel-g3-block2-ecke-84grad');
-const FIXTURES = ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a', 'planModel-gerade', 'planModel-stufe1', 'planModel-stufe2', 'planModel-stufe4', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge'] as const;
+const FIXTURES = ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a', 'planModel-gerade', 'planModel-stufe1', 'planModel-stufe2', 'planModel-stufe3', 'planModel-stufe4', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge'] as const;
 const part = (v: FpVariant): FpModel => (v.model as FpModel[])[0]!;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
