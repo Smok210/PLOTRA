@@ -222,7 +222,10 @@
     const law = setbackLaw;
     const sr = inputs.setbackRules;
     if (!sr || locked || !isLawDefault(sr.factor, sr.minDepth)) return;
-    if (sr.factor !== law.factor || sr.minDepth !== law.minDepth) inputs.setbackRules = { ...sr, factor: law.factor, minDepth: law.minDepth };
+    if (sr.factor !== law.factor || sr.minDepth !== law.minDepth || sr.depthByGK !== law.depthByGK) {
+      const { depthByGK: _old, ...rest } = sr;
+      inputs.setbackRules = { ...rest, factor: law.factor, minDepth: law.minDepth, ...(law.depthByGK ? { depthByGK: law.depthByGK } : {}) };
+    }
   });
 
   // Abstandsflächen als eine Wahl: einhalten · an die Nachbargrenze bauen · nicht prüfen

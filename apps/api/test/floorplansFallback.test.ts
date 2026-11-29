@@ -294,14 +294,17 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     expect((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.settings).toEqual(r.body.settings);
   });
 
-  it('Landesprofil MBO (Rückfall für Länder ohne eigenes Profil) wird angenommen und an den Generator gereicht; unbekannte Kürzel nicht', async () => {
+  it('Landesprofil MBO (Rückfall ohne erkanntes Land) und Landesprofile werden angenommen und an den Generator gereicht; unbekannte Kürzel nicht', async () => {
     okKeys = new Set(['-']);
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1m', 720), state: 'MBO' }).expect(202);
     expect(r.body.settings).toMatchObject({ state: 'MBO', streetNoise: null, noiseSource: 'default' });
     expect(lastSettings['state']).toBe('MBO');
     await done(r.body.id);
-    // ein Land ohne eigenes Profil sendet die App als 'MBO'; das Länderkürzel selbst ist kein Profil des Dienstes
-    await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1n', 760), state: 'BE' }).expect(400);
+    // seit 29.11.2026 hat jedes Land ein Profil (Berlin: BauO Bln); ein unbekanntes Kürzel bleibt abgelehnt
+    const be = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1n', 760), state: 'BE' }).expect(202);
+    expect(lastSettings['state']).toBe('BE');
+    await done(be.body.id);
+    await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1o', 780), state: 'XX' }).expect(400);
   });
 
   it('ohne Angaben: SächsBO, Windrichtung aus den Stationsdaten des Standorts, Standardannahme für den Lärm', async () => {

@@ -1,8 +1,10 @@
 # Ein Landesprofil anlegen
 
-Stand 17.11.2026 (Stufe 1). Der Generator kennt drei Profile: `SN` (SächsBO), `BY` (BayBO) und `MBO` (Musterbauordnung,
-Fassung 09/2024). Ein Land ohne eigenes Profil rechnet nach `MBO` und sagt das im Bericht. Ein weiteres Land ist ein
-weiterer Block in den Daten; am Generator selbst ändert sich nichts.
+Stand 29.11.2026. Alle 16 Länder haben ein eigenes Profil: `SN` und `BY` seit Stufe 1, die übrigen 14 (`BW BE BB HB HH
+HE MV NI NW RP SL ST SH TH`) seit 29.11.2026, dazu `MBO` (Musterbauordnung, Fassung 09/2024) als Rückfall für Standorte
+ohne erkanntes Land. Ein Land ohne Block würde nach `MBO` rechnen und das im Bericht sagen. Ein Land ist ein Block in
+den Daten; am Generator selbst ändert sich nichts, solange das Landesrecht in die vorhandenen Felder passt (sonst siehe
+„Sonderformen“).
 
 ## Wo die Daten liegen
 
@@ -69,6 +71,48 @@ Gemeinsam für alle bleiben die Normen und das Bundesrecht: `stairGeometryDIN180
    es bestimmt die Schwere der Regel.
 6. Geschützte Normtexte und die Archiv-Datenbank gehören nicht ins Repo – nur Werte, Fundstellen und Links.
 
+## Sonderformen (29.11.2026)
+
+Einige Länder regeln Dinge anders, als die Felder des MBO-Blocks es vorsehen. Der Code versteht dafür diese Felder:
+
+| Feld | Bedeutung | Länder |
+|---|---|---|
+| `elevatorRequiredAboveStoreys` (eigener Eintrag) | Aufzugspflicht über so vielen oberirdischen Geschossen statt der Höhe (`core/liftObligation.ts`); `elevatorRequiredAbove` bleibt als nicht ausgewerteter Ersatzwert stehen | BE 4, MV 3, NW 3, RP 4 |
+| `barrierFreeRule.quota` `{share, maxUnits}` | Quote statt Wohnungen eines Geschosses | HE 20 %, höchstens 20 |
+| `barrierFreeRule.allUnits` | alle Wohnungen (oberhalb des Triggers) | NI (ab 5), NW |
+| `barrierFreeRule.appliesToGK` | Pflicht nur in diesen Gebäudeklassen | NW GK 3–5 |
+| `barrierFreeRule.allUnitsIfElevatorRequired` | bei Aufzugspflicht alle Wohnungen | HB, SL |
+| `barrierFreeRule.storeysIfElevatorRequired` | bei Aufzugspflicht die Wohnungen von k Geschossen | TH 2 |
+| `barrierFreeRule.quotaIfElevatorRequired` | bei Aufzugspflicht dieser Anteil | BE 50 % |
+| `barrierFreeRule.wheelchairUnits` / `wheelchairEvery` / `wheelchairFirstThenEvery` / `wheelchairOnlyIfElevatorRequired` | geforderte rollstuhlgerechte Wohnungen (Modus R) | SL, HB / NI, BE / RP / SL |
+| `din18040Adoption.corridorRelief5_2` | Flur in der Wohnung schmaler als 1,20 m zulässig | HH 1,00 m |
+| `din18040Adoption.rAppliesTo` / `rApplies` / `rRequiredFor` | „R“ gilt für die rollstuhlgerechten Wohnungen (Regel `BF-R` hart) | NI, RP, SL, HB |
+| `din18040Adoption.rOnly` + `bfValues` + `bwov` | DIN 18040-2 nur für R-Wohnungen, BF-Wohnungen nach Landesverordnung | BE (BWoV) |
+| `din18040Adoption.rExceptionsIncluded` | Teile von „R“ auch für BF-Wohnungen (Türbreite 0,90 m) | TH |
+| `din18040Adoption.excluded` mit Teilausnahme („4.3.1 S. 1 …“) | Abschnitt nur teilweise eingeführt | NW (stufenlos ohne Aufzug nicht gefordert) |
+| `setback.depthByGK` | feste Abstandstiefe je Gebäudeklasse; Klasse aus der Wandhöhe geschätzt (FFB oben = H − 3,00 m) | MV |
+| `gebaeudeklassen.*` = `null` | ausdrücklich keine Grenze (fehlt = MBO-Wert) | RP |
+| `notwendigerFlur.deadEndToSafetyStairMax` = `null` | keine Stichlängengrenze zum Sicherheitstreppenraum | RP |
+
+Nicht abgebildet (stehen als Text oder Zusatzfeld im Profil, Werte als `verified: false` oder ANNAHME):
+Dachzuschläge und Mittelwertregeln (SL, SH, NW, RP, NI, BE, BB, TH),
+Befreiung über § 34 BauGB (TH, HB, MV), Flächenquote der Barrierefreiheit (BW, Näherung: Wohnungen eines Geschosses),
+Mindestgrößen der Abstellräume (SH, NI), Aufzugshöhe ab Eingangsebene (NI).
+
+## Barrierefreiheit nach DIN 18040-2 (Regeln `BF-*`, `rules/checks/din18040.ts`)
+
+Prüft jede barrierefrei (BF) oder rollstuhlgerecht (R) geplante Wohnung und ihre Erschließung mit den Werten aus
+`common.din18040_2` (am Normtext geprüft 29.11.2026) und der Einführung des Landes (`din18040Adoption`): Wohnungseingangstür,
+Türen, Sanitärraumtür, Flur (freier Weg), Bewegungsflächen in Räumen und Bad, Freisitz, stufenlose Erreichbarkeit, Fläche
+vor dem Aufzug, Flure und Gänge des Gebäudes. Was das Land nicht eingeführt hat (meist „R“), meldet `BF-EMPFEHLUNG` als
+Warnung; was der Grundriss nicht zeigt (Schwellen, Bedienhöhen, Dusche), nennt `BF-NACHWEIS` als Hinweis. Die Zahl der
+geforderten BF-Wohnungen bleibt bei `LBO-BARRIEREFREI`.
+
+Rollstuhlgerechte Wohnungen: `LBO-BARRIEREFREI` zählt die geforderten R-Wohnungen. Mit der Projektoption
+`wheelchairUnits` („Rollstuhlgerechte Wohnungen mitplanen“) plant der Generator im Modus BF die nötige Zahl je
+Regelgeschoss in den größten Slots im Modus R (`gen/floor/context.ts` `rSlotIds`, Profil im Modus R in `gen/pipeline.ts`);
+findet er für einen R-Slot keinen Grundriss, plant er ihn im Modus BF. Ohne Option bleibt der R-Nachweis „nicht prüfbar“.
+
 ## Was außerhalb der Daten einzutragen ist
 
 | Stelle | Änderung |
@@ -113,7 +157,7 @@ Dazu `apps/api` (`npx tsc -p tsconfig.json --noEmit`, `npx vitest run`) und `app
 Generators (`generatorVersion()`) enthält die Prüfsumme der Profildatei: nach jeder Datenänderung werden gespeicherte
 Grundrisse aller Länder einmal neu gerechnet.
 
-## Quellenlage (Referenzarchiv, 17.11.2026)
+## Quellenlage (Referenzarchiv, 17.11.2026; Stand der Profile 29.11.2026 siehe `legalBasis` je Land)
 
 | Land | Bauordnung im Archiv |
 |---|---|

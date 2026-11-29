@@ -162,6 +162,8 @@ const DEFS: Record<ParamKey, Def> = {
   // Dok. 78 G1: Hochhausrichtlinie je Land (SN SächsHHBauR 2019, BY HHR 2015, sonst MHHR 2008 über das Profil MBO)
   'law.hochhaus': law([s('hochhaus')]),
   'law.elevator.requiredAbove': law([c('elevatorRequiredAbove')], { expect: 'number', strictness: 'max' }),
+  // BE § 39 Abs. 4 BauO Bln, MV § 39 Abs. 4 LBauO M-V: Geschosszahl statt Höhe; sonst 0 (core/liftObligation)
+  'law.elevator.requiredAboveStoreys': law([s('elevatorRequiredAboveStoreys'), k(0, 'keine Geschossregel – Aufzugspflicht nach Höhe')], { expect: 'number' }),
   'law.elevator.car': law([c('elevatorCar')]),
   'law.elevator.exceptions': law([s('elevatorExceptions')]),
   'law.unitEntryDoor.withElevator': law([c('unitEntryDoorWhenElevator')], { expect: 'number', strictness: 'min' }),

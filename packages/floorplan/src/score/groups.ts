@@ -62,7 +62,11 @@ export const GROUP_PENALTY_SCALE: Readonly<Record<ScoreGroupId, number>> = {
 };
 
 /** Barrier-free checks (DIN 18040-2 related) for the separate value `barrierefrei` (not part of S). */
-export const BF_RULE_IDS: ReadonlySet<string> = new Set(['LBO-BARRIEREFREI', 'FOE-BF-ALLE', 'EV-PASSAGE', 'EV-04']);
+export const BF_RULE_IDS: ReadonlySet<string> = new Set([
+  'LBO-BARRIEREFREI', 'FOE-BF-ALLE', 'EV-PASSAGE', 'EV-04',
+  // DIN 18040-2 (checks/din18040.ts); BF-NACHWEIS ist nur Hinweis
+  'BF-WOHNUNGSTUER', 'BF-TUEREN', 'BF-SANITAER-TUER', 'BF-FLUR', 'BF-BEWEGUNG', 'BF-FREISITZ', 'BF-STUFENLOS', 'BF-AUFZUG', 'BF-ERSCHLIESSUNG', 'BF-R', 'BF-EMPFEHLUNG',
+]);
 
 /** FloorMetrics.reportOnly key: facade length (m) per m² WF of the storey. */
 export const FASSADE_KEY = 'fassadeProM2WF';

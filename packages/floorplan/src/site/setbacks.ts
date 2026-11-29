@@ -12,6 +12,8 @@ import { absArea, ccw, intersect, offset, subtract, sumArea, union } from './met
 export interface SetbackRule {
   factor: number;
   minM: number;
+  /** feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V) */
+  depthByGK?: { GK3: number; GK4: number; GK5: number };
   /** Fundstelle */
   ref: string;
 }
@@ -22,7 +24,19 @@ export interface SetbackRule {
  */
 export function setbackRuleFor(state: StateId): SetbackRule {
   const law = stateLaw(state);
-  return { factor: law.setback.factor, minM: law.setback.minM, ref: law.texts.setbackDepth };
+  return { factor: law.setback.factor, minM: law.setback.minM, ref: law.texts.setbackDepth, ...(law.setback.depthByGK ? { depthByGK: law.setback.depthByGK } : {}) };
+}
+
+/** ANNAHME (wie @plotra/engine): Wandoberkante – Fußboden des obersten Geschosses 3,00 m, für die Gebäudeklasse aus H */
+const WALL_TOP_ABOVE_TOP_FFL = 3.0;
+
+/** Tiefe T der Abstandsfläche für die Wandhöhe H (m): max(f · H, min), bei fester Tiefe je Gebäudeklasse deren Wert */
+export function setbackDepthM(rule: SetbackRule, heightM: number): number {
+  if (rule.depthByGK) {
+    const ffl = heightM - WALL_TOP_ABOVE_TOP_FFL;
+    return rule.depthByGK[ffl <= 7 + 1e-9 ? 'GK3' : ffl <= 13 + 1e-9 ? 'GK4' : 'GK5'];
+  }
+  return Math.max(rule.factor * heightM, rule.minM);
 }
 
 export interface WallSetback {
@@ -40,7 +54,7 @@ export interface WallSetback {
  */
 export function wallSetbacks(footprint: readonly XY[], heightM: number, rule: SetbackRule): WallSetback[] {
   const r = ccw(footprint);
-  const depth = Math.max(rule.factor * heightM, rule.minM);
+  const depth = setbackDepthM(rule, heightM);
   const out: WallSetback[] = [];
   for (let i = 0; i < r.length; i++) {
     const a = r[i] as XY, b = r[(i + 1) % r.length] as XY;

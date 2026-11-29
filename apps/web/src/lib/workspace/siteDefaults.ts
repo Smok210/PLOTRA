@@ -11,11 +11,14 @@
  * Landesrecht-Profile des Generators (Blöcke in @plotra/floorplan state-profiles.json; Server: LEGAL_STATES): Länder mit eigenem
  * Profil und die Musterbauordnung (MBO) als Rückfall. Ein weiteres Landesprofil wird hier und in PROFILE_OF_LAND eingetragen.
  */
-export const LEGAL_STATES = ['SN', 'BY', 'MBO'] as const;
+export const LEGAL_STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH', 'MBO'] as const;
 export type LegalState = (typeof LEGAL_STATES)[number];
 export const isLegalState = (v: unknown): v is LegalState => (LEGAL_STATES as readonly unknown[]).includes(v);
 /** Kurzname des Gesetzes */
-export const LAW_NAME: Readonly<Record<LegalState, string>> = { SN: 'SächsBO', BY: 'BayBO', MBO: 'MBO' };
+export const LAW_NAME: Readonly<Record<LegalState, string>> = {
+  BW: 'LBO BW', BY: 'BayBO', BE: 'BauO Bln', BB: 'BbgBO', HB: 'BremLBO', HH: 'HBauO', HE: 'HBO', MV: 'LBauO M-V', NI: 'NBauO', NW: 'BauO NRW',
+  RP: 'LBauO RP', SL: 'LBO SL', SN: 'SächsBO', ST: 'BauO LSA', SH: 'LBO SH', TH: 'ThürBO', MBO: 'MBO',
+};
 
 /** Bundesländer nach ISO 3166-2:DE */
 export const LAND_NAMES_DE = {
@@ -40,7 +43,9 @@ export type LandCode = keyof typeof LAND_NAMES_DE;
 const isLand = (v: string): v is LandCode => v in LAND_NAMES_DE;
 
 /** Länder mit eigenem Profil im Generator */
-const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = { SN: 'SN', BY: 'BY' };
+const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = Object.fromEntries(
+  LEGAL_STATES.filter((s): s is Exclude<LegalState, 'MBO'> => s !== 'MBO').map((s) => [s, s]),
+) as Partial<Record<LandCode, LegalState>>;
 /**
  * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte: die Musterbauordnung (MBO, Fassung 09/2024) der
  * Bauministerkonferenz, an der sich die Landesbauordnungen orientieren (Nutzerentscheidung 17.11.2026; vorher die SächsBO). Das ist

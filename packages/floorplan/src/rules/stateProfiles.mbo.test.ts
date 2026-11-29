@@ -15,8 +15,8 @@ const MBO = SP['MBO']!;
 const basis = MBO['legalBasis']!.value as { assumptions: Record<string, string>; notApplicable: Record<string, string>; status: string };
 
 describe('Profil MBO in state-profiles.json', () => {
-  it('steht als Block in den Daten; SN, BY und MBO sind die ausgelieferten Profile', () => {
-    expect(stateProfileIds()).toEqual(['SN', 'BY', 'MBO']);
+  it('steht als Block in den Daten; ausgeliefert sind SN, BY, MBO und seit 29.11.2026 die übrigen 14 Länder', () => {
+    expect(stateProfileIds()).toEqual(['SN', 'BY', 'MBO', 'BW', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'ST', 'SH', 'TH']);
     expect(FALLBACK_STATE).toBe('MBO');
     expect(hasStateProfile('MBO')).toBe(true);
   });
@@ -105,21 +105,22 @@ describe('Profilauflösung nach MBO', () => {
     expect(p.params['funding.caps']?.value).toBeNull();
   });
 
-  it('ein Land ohne eigenes Profil rechnet nach der MBO und sagt es', () => {
-    const lands = LAND_IDS.filter((l) => !hasStateProfile(l));
-    expect(lands).toHaveLength(14);
-    for (const land of ['BE', 'NW', 'TH'] as StateId[]) {
-      expect(profileIdFor(land)).toBe('MBO');
-      const q = resolveProfile(D.rules, D.stateProfiles, { state: land, funding: 'free', mode: 'standard' });
-      expect(q.state).toBe('MBO');
-      expect(q.hash).toBe(p.hash);
-      expect(q.warnings_de[0]).toBe(`Für ${land} liegt kein Landesprofil vor – gerechnet wird nach der Musterbauordnung (MBO).`);
-      expect(stateLaw(land)).toMatchObject({ requested: land, profile: 'MBO', fallback: true });
-    }
+  it('alle 16 Länder haben ein eigenes Profil; ein Land ohne Block rechnet nach der MBO und sagt es', () => {
+    expect(LAND_IDS.filter((l) => !hasStateProfile(l))).toEqual([]);
+    const sp = structuredClone(D.stateProfiles) as unknown as Record<string, unknown>;
+    delete sp['BE'];
+    const file = loadStateProfiles(sp);
+    expect(profileIdFor('BE', file)).toBe('MBO');
+    const q = resolveProfile(D.rules, file, { state: 'BE', funding: 'free', mode: 'standard' });
+    expect(q.state).toBe('MBO');
+    expect(q.hash).toBe(p.hash);
+    expect(q.warnings_de[0]).toBe('Für BE liegt kein Landesprofil vor – gerechnet wird nach der Musterbauordnung (MBO).');
+    expect(stateLaw('BE', file)).toMatchObject({ requested: 'BE', profile: 'MBO', fallback: true });
   });
 
   it('ein weiteres Land ist nur ein weiterer Block in den Daten', () => {
     const sp = structuredClone(D.stateProfiles) as unknown as Record<string, Record<string, unknown>>;
+    for (const l of LAND_IDS) if (l !== 'SN' && l !== 'BY') delete sp[l];
     sp['BE'] = { ...structuredClone(sp['MBO']!), lawTexts: { value: { shortName: 'BauO Bln', escapeDistance: '§ 35 Abs. 2 BauO Bln' }, ref: '-', verified: true } };
     const file = loadStateProfiles(sp);
     expect(stateProfileIds(file)).toEqual(['SN', 'BY', 'MBO', 'BE']);

@@ -464,7 +464,7 @@ export interface GenerateOnParcelInputs {
   /** roof of the generated buildings (default flat) */
   roof?: Roof;
   /** Abstandsflächen (MBO/SächsBO § 6), on by default */
-  setbackRules?: { enabled: boolean; factor: number; minDepth: number; overlapSameBuilding?: boolean };
+  setbackRules?: { enabled: boolean; factor: number; minDepth: number; overlapSameBuilding?: boolean; /** MV: feste Tiefe je Gebäudeklasse (setbackLaw) */ depthByGK?: { GK3: number; GK4: number; GK5: number } };
   /** take up the neighbours' building lines along streets / stagger section heights after them (default on) */
   alignToContext?: boolean;
   contextHeights?: boolean;

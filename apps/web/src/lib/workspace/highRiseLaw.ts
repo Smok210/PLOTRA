@@ -15,7 +15,8 @@ import type { BuildingObject, Point2 } from '../types';
 import { blockPolygon } from '../util/geo';
 
 export interface HighRiseLaw {
-  id: 'SN' | 'BY' | 'MBO';
+  /** Land (Kürzel) oder 'MBO' */
+  id: string;
   /** Kurzname der Richtlinie für Fundstellen */
   short: string;
   /** Richtlinie des Landes belegt (sonst Muster-Richtlinie als Näherung) */
@@ -68,11 +69,28 @@ const MBO: HighRiseLaw = { ...COMMON, id: 'MBO', short: 'MHHR', exact: true, two
 export const HIGH_RISE_LAWS = { SN, BY, MBO } as const;
 
 /** Richtlinie des Landes; ohne Land die MHHR, für ein Land ohne ausgewertete Richtlinie die MHHR als Näherung */
+/**
+ * Übrige Länder (Landesprofile 29.11.2026, state-profiles.json `hochhaus`): eingeführte Richtlinie mit MHHR-Werten (BE, BB, HB,
+ * HH, SH: MHHR über die VV TB; HE: H-HHR; MV: HHRL M-V; SL: HochhVO), NW mit eigener Sonderbauverordnung (30-m-Stufe,
+ * gemeinsamer Vorraum, zwei Wohnungen am Vorraum). BW, NI, RP, ST, TH haben keine Hochhausrichtlinie eingeführt: MHHR als Näherung.
+ */
+const LAND: Record<string, HighRiseLaw> = {
+  BE: { ...MBO, id: 'BE', short: 'MHHR (VV TB Bln)' },
+  BB: { ...MBO, id: 'BB', short: 'MHHR (VV TB Bbg)' },
+  HB: { ...MBO, id: 'HB', short: 'MHHR (MVV TB)' },
+  HH: { ...MBO, id: 'HH', short: 'MHHR (VV TB HH)' },
+  SH: { ...MBO, id: 'SH', short: 'MHHR (VV TB SH)' },
+  HE: { ...MBO, id: 'HE', short: 'H-HHR' },
+  MV: { ...MBO, id: 'MV', short: 'HHRL M-V' },
+  SL: { ...MBO, id: 'SL', short: 'HochhVO' },
+  NW: { ...MBO, id: 'NW', short: 'SBauVO NRW', twoStairsUpTo: 30, sharedLobby: true, unitsAtLobby: 2 },
+};
+
 export function highRiseLawOf(land: string | null | undefined): HighRiseLaw {
   if (!land || land === 'MBO') return MBO;
   if (land === 'SN') return SN;
   if (land === 'BY') return BY;
-  return { ...MBO, exact: false };
+  return LAND[land] ?? { ...MBO, id: land, exact: false };
 }
 
 /** Höhenstufe: zwei Treppenräume möglich · ein Sicherheitstreppenraum genügt · darüber */

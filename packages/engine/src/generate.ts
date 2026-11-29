@@ -2046,7 +2046,7 @@ function solitaireZone(c: {
   const depth = inputs.slabDepth > 0 ? inputs.slabDepth : 13;
   const comps: ReturnType<typeof solitaireCompositions> = [];
   for (let f = lo; f <= hi; f++) {
-    const d0 = rules.enabled ? Math.max(rules.minDepth, rules.factor * H(f)) : 3;
+    const d0 = rules.enabled ? setbackDepth(H(f), rules) : 3;
     const area = insetPolygonVar(c.genZone, (a, b) => Math.max(1, d0 - (rules.enabled ? streetHalfFor(a, b, rules.streets) : 0)));
     if (!area || area.length < 3) continue;
     comps.push(

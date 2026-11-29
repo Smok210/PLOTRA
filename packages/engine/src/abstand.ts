@@ -75,14 +75,28 @@ export interface SetbackRules {
    * line (firewall). Per zone: `zone.properties.boundaryBuilding`; the generator passes it here.
    */
   boundaryBuilding?: boolean;
+  /**
+   * Feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V: GK 1–3 3 m, GK 4 4 m, GK 5 5 m). Die
+   * Gebäudeklasse wird aus der Wandhöhe geschätzt (gkOfWallHeight, ANNAHME: Fußboden oberstes Geschoss = H − 3,00 m).
+   */
+  depthByGK?: { GK3: number; GK4: number; GK5: number };
 }
+
+/** ANNAHME: Abstand Wandoberkante – Fußboden des obersten Geschosses (Geschoss + Attika), für die Gebäudeklasse aus H */
+export const WALL_TOP_ABOVE_TOP_FFL = 3.0;
+/** Gebäudeklasse aus der Wandhöhe (m): FFB oben ≤ 7 m → GK 1–3, ≤ 13 m → GK 4, sonst GK 5 (§ 2 Abs. 3 MBO) */
+export const gkOfWallHeight = (h: number): 'GK3' | 'GK4' | 'GK5' => {
+  const ffl = h - WALL_TOP_ABOVE_TOP_FFL;
+  return ffl <= 7 + 1e-9 ? 'GK3' : ffl <= 13 + 1e-9 ? 'GK4' : 'GK5';
+};
 
 export const DEFAULT_SETBACK_RULES: SetbackRules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
 
 /** Generator default: off; the UI switches it on per zone. */
 export const resolveSetbackRules = (r?: Partial<SetbackRules> | null): SetbackRules => ({ ...DEFAULT_SETBACK_RULES, ...(r ?? {}), enabled: r?.enabled ?? false });
 
-export const setbackDepth = (height: number, rules: SetbackRules = DEFAULT_SETBACK_RULES): number => Math.max(rules.minDepth, rules.factor * height);
+export const setbackDepth = (height: number, rules: SetbackRules = DEFAULT_SETBACK_RULES): number =>
+  rules.depthByGK ? rules.depthByGK[gkOfWallHeight(height)] : Math.max(rules.minDepth, rules.factor * height);
 
 /**
  * Pitched roof over one strip part: profile across `across` (unit vector, centred on `center`, width `span`);
@@ -305,6 +319,8 @@ export function setbackAreas(
       const dir = norm(sub(w.c, w.a));
       // depth = max(min, f·H): insert the points where f·H crosses the minimum so each piece is linear (convex)
       const pts: { s: number; H: number }[] = [];
+      // feste Tiefe je Gebäudeklasse (MV): eine Tiefe je Wand, Klasse aus ihrer höchsten Stelle (Giebel) – keine Stufen am Giebel
+      const fixed = rules.depthByGK ? rules.depthByGK[gkOfWallHeight(Math.max(...prof.map((x) => x.H)))] : null;
       for (let i = 0; i < prof.length; i++) {
         if (i > 0) {
           const p = prof[i - 1];
@@ -318,8 +334,8 @@ export function setbackAreas(
         const p = pts[i - 1];
         const q = pts[i];
         if (q.s - p.s < 0.05) continue;
-        const d0 = setbackDepth(p.H, rules);
-        const d1 = setbackDepth(q.H, rules);
+        const d0 = fixed ?? setbackDepth(p.H, rules);
+        const d1 = fixed ?? setbackDepth(q.H, rules);
         const A = add(w.a, mul(dir, p.s));
         const C = add(w.a, mul(dir, q.s));
         areas.push({

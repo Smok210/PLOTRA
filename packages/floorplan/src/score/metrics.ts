@@ -7,7 +7,7 @@ import type {
   DetailedFloor, DetailedUnit, FloorMetrics, FundingCaps, Id, KitchenRules, M2, MetricsInput, Mm, PrecheckResult, ProfileView,
   ProjectOptions, Rect, ResolvedRoomPrior, Room, RoomType, ScoreTermId, StorageRules, UnitGraphs, UnitMetrics, UnitTypeKey, Vec2,
 } from '@/model';
-import { barrierFreeCount, fundingCap, isCirculationRoom, hwrApplianceM2, mm, placementsAreaM2, resolveProjectOptions, roundScore, storageBalance, storageNicheRoomIds, unitsPerStoreyOf, type StorageBalanceM2 } from '@/core';
+import { barrierFreeCount, liftIsRequired, fundingCap, isCirculationRoom, hwrApplianceM2, mm, placementsAreaM2, resolveProjectOptions, roundScore, storageBalance, storageNicheRoomIds, unitsPerStoreyOf, type StorageBalanceM2 } from '@/core';
 import { areaMm2, aspect as rectAspect, maxRectDecomposition, minSide, polygonArea, rectsUnionArea, sharedLength } from '@/geom';
 import { kitchenChecks } from './kitchen';
 import { circWaste, DEFAULT_CIRC_WASTE_PARAMS, type CircWasteParams } from './circWaste';
@@ -82,18 +82,20 @@ export function capFor(caps: FundingCaps | null | undefined, rooms: number, pers
  * SN § 50: units of one storey · BY Art. 48 Abs. 1 S. 2: max(storey, ⌈n/3⌉) in buildings that must have lifts.
  * `unitsPerStorey` = units of every storey (core/unitsPerStoreyOf).
  */
-export function barrierFreeRequired(P: ProfileView, unitsPerStorey: readonly number[], liftIsRequired: boolean): number {
-  return barrierFreeCount(P.tryGet('law.barrierFree'), unitsPerStorey, liftIsRequired);
+export function barrierFreeRequired(P: ProfileView, unitsPerStorey: readonly number[], liftIsRequired: boolean, gk?: string): number {
+  return barrierFreeCount(P.tryGet('law.barrierFree'), unitsPerStorey, liftIsRequired, gk);
 }
 
 function gkOf(topFFL: Mm, P: ProfileView, totalUnits: number, maxUnitArea: M2): PrecheckResult['gk'] {
   const hoch = P.tryGet('law.hochhausAbove');
   if (hoch !== undefined && topFFL > mm(hoch)) return 'Hochhaus';
-  const gk = (P.tryGet('law.gk') ?? {}) as Record<string, { maxHeight?: number; maxUnits?: number; maxTotalUnitAreaBGF?: number; maxAreaPerUnitBGF?: number } | undefined>;
+  const gk = (P.tryGet('law.gk') ?? {}) as Record<string, { maxHeight?: number | null; maxUnits?: number | null; maxTotalUnitAreaBGF?: number | null; maxAreaPerUnitBGF?: number | null } | undefined>;
+  // null = keine Grenze (RP § 2 Abs. 2 LBauO), fehlt = MBO-Wert
+  const lim = (v: number | null | undefined, d: number): number => (v === null ? Infinity : v ?? d);
   const h3 = mm(gk['GK3']?.maxHeight ?? 7);
   const h4 = mm(gk['GK4']?.maxHeight ?? 13);
   if (topFFL <= h3) return totalUnits <= (gk['GK2']?.maxUnits ?? 2) ? 'GK2' : 'GK3';
-  if (topFFL <= h4 && maxUnitArea <= (gk['GK4']?.maxAreaPerUnitBGF ?? 400)) return 'GK4';
+  if (topFFL <= h4 && maxUnitArea <= lim(gk['GK4']?.maxAreaPerUnitBGF, 400)) return 'GK4';
   return 'GK5';
 }
 
@@ -562,8 +564,7 @@ export function computeMetrics(mi: MetricsInput, P: ProfileView): { floor: Floor
     return { unitId: u.id, maxDistance: d, status: (d <= maxEsc ? 'ok' : 'fail') as 'ok' | 'fail' };
   });
   const topFFL = b.topFloorFFL ?? Math.max(0, b.storeys - 1) * b.storeyHeight;
-  const liftReq = P.tryGet('law.elevator.requiredAbove');
-  const liftRequired = liftReq !== undefined && topFFL > mm(liftReq);
+  const liftRequired = liftIsRequired(P, b.storeys, topFFL);
   const n = b.unitsTotalEstimate ?? totalUnits * Math.max(1, b.storeys);
   const maxUnitArea = Math.max(0, ...list.map((m) => m.woflv));
   const facadeAreaMm2 = floor.facades.reduce((a, f) => a + Math.abs(f.seg.b.x - f.seg.a.x) + Math.abs(f.seg.b.y - f.seg.a.y), 0) * b.storeyHeight;
@@ -609,7 +610,7 @@ export function computeMetrics(mi: MetricsInput, P: ProfileView): { floor: Floor
     escape,
     liftRequired,
     gk: gkOf(topFFL, P, n, maxUnitArea),
-    barrierFreeUnitsRequired: barrierFreeRequired(P, unitsPerStoreyOf(b, totalUnits), liftRequired),
+    barrierFreeUnitsRequired: barrierFreeRequired(P, unitsPerStoreyOf(b, totalUnits), liftRequired, gkOf(topFFL, P, n, maxUnitArea)),
     reportOnly,
   };
   return { floor: floorMetrics, units };

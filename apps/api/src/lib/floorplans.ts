@@ -31,11 +31,12 @@ interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phas
 interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
 
 /**
- * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): Sachsen,
- * Bayern und die Musterbauordnung als Rückfall für alle Länder ohne eigenes Profil (Nutzerentscheidung 17.11.2026). Ein weiteres
- * Landesprofil wird hier und in der App (siteDefaults.ts PROFILE_OF_LAND) eingetragen – siehe packages/floorplan/docs/landesprofil-anlegen.md.
+ * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): alle 16
+ * Länder (Sachsen und Bayern seit 2026-11, die übrigen 14 seit 29.11.2026) und die Musterbauordnung (Rückfall für Standorte ohne
+ * erkanntes Land, Nutzerentscheidung 17.11.2026). Ein Profil wird hier und in der App (siteDefaults.ts) eingetragen – siehe
+ * packages/floorplan/docs/landesprofil-anlegen.md.
  */
-export const LEGAL_STATES = ['SN', 'BY', 'MBO'] as const;
+export const LEGAL_STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH', 'MBO'] as const;
 export type LegalState = (typeof LEGAL_STATES)[number];
 
 export interface FloorplanModule {
