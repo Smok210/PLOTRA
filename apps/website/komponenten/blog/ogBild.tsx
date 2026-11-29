@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
+import { MARKE } from '../marke.gen';
 
 /* Vorschaubild (OpenGraph/Twitter) je Sprache, 1200 × 630, wie der Einstieg der Startseite: Graphit, helle Schrift, Signal-Strich. */
-const ZEICHEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140" width="100" height="140"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke="#E6E8E8" stroke-width="16"/><circle cx="12" cy="128" r="15" fill="#FF7A45"/></svg>';
+const ZEICHEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140" width="100" height="140"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke="${MARKE.nightInk100}" stroke-width="16"/><circle cx="12" cy="128" r="15" fill="${MARKE.sunrise100}"/></svg>`;
 
 export function ogBild(zeile: string, unterzeile: string, bild?: string) {
   const src = `data:image/svg+xml;base64,${Buffer.from(ZEICHEN).toString('base64')}`;
@@ -12,7 +13,7 @@ export function ogBild(zeile: string, unterzeile: string, bild?: string) {
   const lang = zeile.length > 70;
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '64px 72px', background: '#1A1E20', color: '#E6E8E8', backgroundImage: 'radial-gradient(circle at 100% 110%, rgba(255,122,69,0.38), rgba(196,80,42,0.12) 32%, transparent 58%)' }}>
+      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '64px 72px', background: MARKE.night, color: MARKE.nightInk100, backgroundImage: 'radial-gradient(circle at 100% 110%, rgba(255,122,69,0.38), rgba(196,80,42,0.12) 32%, transparent 58%)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
           <img src={src} width={39} height={56} alt="" />
           <span style={{ fontSize: 40, fontWeight: 600, letterSpacing: 2 }}>PLOTRA</span>
@@ -24,7 +25,7 @@ export function ogBild(zeile: string, unterzeile: string, bild?: string) {
           </div>
           {titelbild ? <img src={titelbild} width={480} height={270} alt="" style={{ borderRadius: 10 }} /> : null}
         </div>
-        <div style={{ display: 'flex', height: 8, width: 240, background: '#FF7A45', borderRadius: 4 }} />
+        <div style={{ display: 'flex', height: 8, width: 240, background: MARKE.sunrise100, borderRadius: 4 }} />
       </div>
     ),
     { width: 1200, height: 630 },

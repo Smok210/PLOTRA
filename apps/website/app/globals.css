@@ -9,19 +9,19 @@
   --px: 1px;
   --px-t: 1px;
   --weiss: #FFFFFF;
-  --tinte: #2e2e2e;
-  --tinte-2: #6c6c6c;
-  --gruenblau: #6e6e6e;
-  --gruenblau-mittel: #b9b9b9;
-  --gruenblau-hell: #d6d6d6;
-  --gruenblau-hellst: #ededed;
-  --violett: #646464;
-  --flieder: #bbbbbb;
-  --flieder-hell: #ececec;
-  --flieder-hellst: #f4f4f4;
-  --gelb: #d2d2d2;
-  --akzent: #bfbfbf; /* Gelborange aus der App (Hinweisfarbe): nur für den Hauptknopf der Startseite und kleine Marken */
-  --linie: #e3e3e3;
+  --tinte: var(--graphite-100);
+  --tinte-2: var(--graphite-75);
+  --gruenblau: var(--graphite-75);
+  --gruenblau-mittel: var(--fog-100);
+  --gruenblau-hell: var(--fog-50);
+  --gruenblau-hellst: var(--fog-25);
+  --violett: var(--graphite-75);
+  --flieder: var(--fog-100);
+  --flieder-hell: var(--fog-25);
+  --flieder-hellst: var(--fog-10);
+  --gelb: var(--graphite-25);
+  --akzent: var(--fog-100); /* Gelborange aus der App (Hinweisfarbe): nur für den Hauptknopf der Startseite und kleine Marken */
+  --linie: var(--frost-100);
 
   --schrift: var(--font-geist), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: var(--font-geist), "Geist", system-ui, sans-serif; /* Werte: Geist mit Tabellenziffern (wie App), seit 29.11.2026 */
@@ -121,7 +121,7 @@ a:hover { text-decoration-thickness: calc(2 * var(--px)); }
   transition: background-color var(--dauer), border-color var(--dauer);
 }
 .knopf--haupt { background: var(--gruenblau); color: var(--weiss); }
-.knopf--haupt:hover { background: #606060; }
+.knopf--haupt:hover { background: var(--graphite-75); }
 .knopf--zweit { background: var(--weiss); color: var(--tinte); border-color: var(--linie); }
 .knopf--zweit:hover { border-color: var(--tinte-2); }
 .knopf--klein { min-height: calc(40 * var(--px)); padding: 0 calc(14 * var(--px)); font-size: calc(15 * var(--px)); }
@@ -907,7 +907,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .prosa > :first-child { margin-top: 0; }
 .prosa p, .prosa li { text-wrap: pretty; }
 .prosa ul, .prosa ol { padding-left: calc(22 * var(--px)); }
-.prosa pre { max-width: 100%; overflow-x: auto; padding: calc(16 * var(--px)) calc(18 * var(--px)); border: 1px solid var(--linie, #e2e2e2); border-radius: 8px; background: #f8f8f8; font-size: calc(14 * var(--px)); line-height: 1.55; }
+.prosa pre { max-width: 100%; overflow-x: auto; padding: calc(16 * var(--px)) calc(18 * var(--px)); border: 1px solid var(--linie); border-radius: 8px; background: var(--frost-25); font-size: calc(14 * var(--px)); line-height: 1.55; }
 .prosa pre code { font-family: ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
 .prosa ul { list-style: disc; }
 .prosa ol { list-style: decimal; }
@@ -948,7 +948,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .begriffe dt a { color: var(--tinte); font-weight: 600; font-size: calc(18 * var(--px)); text-decoration: none; }
 .begriffe dt a:hover { color: var(--violett); text-decoration: underline; }
 .begriffe dd { margin: 0; }
-.todo { padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: #f4f4f4; outline: 1px dashed var(--gelb); color: var(--tinte); font: 500 0.8em/1.5 var(--mono); }
+.todo { padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: var(--fog-10); outline: 1px dashed var(--gelb); color: var(--tinte); font: 500 0.8em/1.5 var(--mono); }
 @media (max-width: 999px) { .artikel__seite--nachher { order: 2; } }
 /* Breite Tabellen und lange Brotkrumen dürfen die Spalte nicht aufweiten */
 .artikel__haupt, .seitenkopf__text { grid-template-columns: minmax(0, 1fr); }
@@ -965,7 +965,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 /* ================= Startseite nach Entwurf H „Szene in vier Schritten“ (17.11.2026) ================= */
 
-.start { --start-grund: #f7f7f7; --start-linie: #d0d0d0; background: var(--start-grund); }
+.start { --start-grund: var(--frost-25); --start-linie: var(--graphite-25); background: var(--start-grund); }
 
 /* Einstieg: eine Szene aus der App in vier Zuständen. Schmal stehen Text, Bild, Umschalter und Karte untereinander,
    ab 1000 px liegt alles auf dem Bild. */
@@ -977,17 +977,17 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .szene__bild.ist-da { opacity: 1; }
 .szene__schleier { display: none; }
 .szene__form { display: flex; flex-wrap: wrap; gap: calc(10 * var(--px)) calc(12 * var(--px)); }
-.szene__feld { flex: 1 1 calc(250 * var(--px)); min-width: 0; display: flex; background: var(--weiss); border: 1px solid #979797; border-radius: var(--r-knopf); overflow: hidden; }
+.szene__feld { flex: 1 1 calc(250 * var(--px)); min-width: 0; display: flex; background: var(--weiss); border: 1px solid var(--graphite-50); border-radius: var(--r-knopf); overflow: hidden; }
 .szene__feld:focus-within { outline: calc(2 * var(--px)) solid var(--violett); outline-offset: calc(2 * var(--px)); }
 .szene__marke { flex: none; width: calc(48 * var(--px)); display: grid; place-items: center; background: var(--akzent); color: var(--tinte); }
 .szene__feld input { flex: 1 1 0; min-width: 0; min-height: calc(52 * var(--px)); padding: 0 calc(14 * var(--px)); border: 0; outline: 0; background: none; color: var(--tinte); font: inherit; }
 .szene__feld input::placeholder { color: var(--tinte-2); opacity: 1; }
 .knopf--tinte { background: var(--tinte); color: var(--weiss); font-weight: 600; }
-.knopf--tinte:hover { background: #434343; }
+.knopf--tinte:hover { background: var(--graphite-75); }
 @media (max-width: 479px) { .szene__form .knopf { width: 100%; } }
 
-.szene__schritte { order: 3; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #ebebeb; border-bottom: 1px solid var(--start-linie); }
-.szene__schritte button { display: flex; align-items: baseline; justify-content: center; gap: calc(10 * var(--px)); min-height: calc(52 * var(--px)); padding: calc(10 * var(--px)) calc(4 * var(--px)) calc(12 * var(--px)); border: 0; border-top: calc(4 * var(--px)) solid transparent; background: none; color: #505050; font: inherit; font-size: calc(14.5 * var(--px)); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.szene__schritte { order: 3; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--graphite-10); border-bottom: 1px solid var(--start-linie); }
+.szene__schritte button { display: flex; align-items: baseline; justify-content: center; gap: calc(10 * var(--px)); min-height: calc(52 * var(--px)); padding: calc(10 * var(--px)) calc(4 * var(--px)) calc(12 * var(--px)); border: 0; border-top: calc(4 * var(--px)) solid transparent; background: none; color: var(--graphite-75); font: inherit; font-size: calc(14.5 * var(--px)); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .szene__schritte button span { display: none; font-size: calc(14 * var(--px)); font-variant-numeric: tabular-nums; }
 .szene__schritte button:hover { color: var(--tinte); }
 .szene__schritte button[aria-pressed="true"] { background: var(--weiss); border-top-color: var(--akzent); color: var(--tinte); font-weight: 700; }
@@ -997,7 +997,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .szene__kartentitel { margin-bottom: calc(10 * var(--px)); font-size: calc(17 * var(--px)); font-weight: 700; }
 .szene__kartenbild { display: none; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0%; margin-bottom: calc(10 * var(--px)); border: 1px solid var(--linie); border-radius: calc(6 * var(--px)); }
 .szene__karte dl > div { display: flex; justify-content: space-between; gap: calc(16 * var(--px)); padding-block: calc(9 * var(--px)); border-top: 1px solid var(--linie); }
-.szene__karte dt { color: #505050; }
+.szene__karte dt { color: var(--graphite-75); }
 .szene__karte dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 @keyframes szene-ein { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .szene__bild { transition: none; } .szene__karte { animation: none; } }
@@ -1020,10 +1020,10 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 /* App-Fenster aus Entwurf D (Schrittfilm.tsx): zurzeit auf keiner Seite eingebunden */
 .appfenster { background: var(--weiss); border: 1px solid var(--start-linie); border-radius: calc(12 * var(--px)); overflow: hidden; box-shadow: 0 calc(24 * var(--px)) calc(60 * var(--px)) calc(-30 * var(--px)) rgba(46, 46, 46, 0.45); }
-.appfenster__reiter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #ebebeb; }
+.appfenster__reiter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--graphite-10); }
 .reiter { display: grid; gap: calc(4 * var(--px)); align-content: start; text-align: left; padding: calc(14 * var(--px)) calc(16 * var(--px)); border: 0; border-top: calc(4 * var(--px)) solid transparent; background: none; color: var(--tinte); font: inherit; cursor: pointer; }
 .reiter[aria-selected="true"] { background: var(--weiss); border-top-color: var(--violett); }
-.reiter:hover:not([aria-selected="true"]) { background: #f2f2f2; }
+.reiter:hover:not([aria-selected="true"]) { background: var(--frost-50); }
 .reiter:focus-visible { outline-offset: calc(-3 * var(--px)); }
 .reiter__name { display: flex; gap: calc(10 * var(--px)); font-weight: 600; font-size: calc(18 * var(--px)); letter-spacing: -0.01em; }
 .reiter__nr { color: var(--tinte-2); font-variant-numeric: tabular-nums; }
@@ -1044,7 +1044,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .start-geteilt { display: grid; gap: calc(32 * var(--px)) calc(72 * var(--px)); align-items: center; }
 .start-text { display: grid; gap: calc(16 * var(--px)); justify-items: start; align-content: start; }
 .start-text p { max-width: 32em; }
-.start-bild { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0%; border: 1px solid var(--start-linie); border-radius: calc(12 * var(--px)); background: #fafafa; }
+.start-bild { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0%; border: 1px solid var(--start-linie); border-radius: calc(12 * var(--px)); background: var(--frost-10); }
 .punkte { display: grid; width: 100%; max-width: 32em; }
 .punkte li { padding-block: calc(12 * var(--px)); border-top: 1px solid var(--start-linie); font-weight: 600; }
 .punkte li:last-child { padding-bottom: 0; }
@@ -1060,7 +1060,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 /* KI-Assistent: dunkles Band mit Chatfenster */
 .assistentband { margin-top: calc(64 * var(--px)); padding-block: calc(64 * var(--px)); background: var(--tinte); color: var(--weiss); }
 .assistentband__titel { font-size: calc(40 * var(--px-t)); line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
-.assistentband__satz { font-size: calc(19 * var(--px)); color: #e0e0e0; }
+.assistentband__satz { font-size: calc(19 * var(--px)); color: var(--frost-100); }
 @media (min-width: 900px) {
   .assistentband { margin-top: calc(96 * var(--px)); padding-block: calc(88 * var(--px)); }
   .assistentband__titel { font-size: calc(60 * var(--px-t)); }
@@ -1068,13 +1068,13 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .kichat { display: flex; flex-direction: column; min-width: 0; background: var(--weiss); color: var(--tinte); border-radius: calc(14 * var(--px)); overflow: hidden; }
 .kichat__kopf { display: flex; align-items: center; gap: calc(10 * var(--px)); padding: calc(16 * var(--px)) calc(20 * var(--px)); border-bottom: 1px solid var(--linie); }
 .kichat__titel { font-weight: 600; font-size: calc(18 * var(--px)); }
-.kichat__beta { padding: calc(3 * var(--px)) calc(9 * var(--px)); border-radius: calc(6 * var(--px)); background: var(--gruenblau-hellst); color: #595959; font-size: calc(13 * var(--px)); font-weight: 600; }
+.kichat__beta { padding: calc(3 * var(--px)) calc(9 * var(--px)); border-radius: calc(6 * var(--px)); background: var(--gruenblau-hellst); color: var(--graphite-75); font-size: calc(13 * var(--px)); font-weight: 600; }
 .kichat__verlauf { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(12 * var(--px)); height: calc(500 * var(--px)); padding: calc(20 * var(--px)); overflow: hidden; font-size: calc(16 * var(--px)); line-height: 1.45; }
 .kichat__frage { align-self: flex-end; max-width: 82%; padding: calc(10 * var(--px)) calc(14 * var(--px)); background: var(--tinte); color: var(--weiss); border-radius: calc(12 * var(--px)) calc(12 * var(--px)) calc(2 * var(--px)) calc(12 * var(--px)); }
-.kichat__antwort { align-self: flex-start; max-width: 88%; padding: calc(10 * var(--px)) calc(14 * var(--px)); background: #f0f0f0; border-radius: calc(12 * var(--px)) calc(12 * var(--px)) calc(12 * var(--px)) calc(2 * var(--px)); }
+.kichat__antwort { align-self: flex-start; max-width: 88%; padding: calc(10 * var(--px)) calc(14 * var(--px)); background: var(--frost-50); border-radius: calc(12 * var(--px)) calc(12 * var(--px)) calc(12 * var(--px)) calc(2 * var(--px)); }
 .kichat__werkzeug { align-self: flex-start; display: inline-flex; align-items: center; gap: calc(8 * var(--px)); font-size: calc(14 * var(--px)); font-weight: 600; color: var(--violett); }
 .kichat__werkzeug span { width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--violett); }
-.kichat__tabelle { align-self: flex-start; border-collapse: collapse; background: #f0f0f0; border-radius: calc(12 * var(--px)); overflow: hidden; font-size: calc(15 * var(--px)); font-variant-numeric: tabular-nums; }
+.kichat__tabelle { align-self: flex-start; border-collapse: collapse; background: var(--frost-50); border-radius: calc(12 * var(--px)); overflow: hidden; font-size: calc(15 * var(--px)); font-variant-numeric: tabular-nums; }
 .kichat__tabelle th, .kichat__tabelle td { padding: calc(8 * var(--px)) calc(14 * var(--px)); text-align: right; font-weight: 400; }
 .kichat__tabelle thead th { font-weight: 600; }
 .kichat__tabelle tbody th { text-align: left; }
@@ -1095,7 +1095,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .bogen__werte--reihe { flex: none; flex-direction: row; justify-content: flex-start; gap: 9cqw; }
 .bogen__werte div { display: grid; gap: 0.6cqw; }
 .bogen__werte dd { font-size: 7.4cqw; line-height: 1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bogen__werte dt, .bogen__mix > span { font-size: 4.6cqw; line-height: 1.25; color: #505050; }
+.bogen__werte dt, .bogen__mix > span { font-size: 4.6cqw; line-height: 1.25; color: var(--graphite-75); }
 .bogen__mix { display: grid; gap: 2cqw; }
 .bogen__mixbalken { display: flex; gap: 1cqw; height: 7.5cqw; }
 .bogen__mixbalken span { flex: 0 1 0; }
@@ -1115,9 +1115,9 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .vergleich-streifen li { display: flex; align-items: center; gap: calc(10 * var(--px)); }
 .vergleich-streifen__farbe { flex: none; width: calc(14 * var(--px)); height: calc(14 * var(--px)); }
 .vergleich-streifen__farbe--1 { background: var(--violett); }
-.vergleich-streifen__farbe--2 { background: #d9d9d9; }
+.vergleich-streifen__farbe--2 { background: var(--fog-50); }
 .vergleich-streifen__wert { display: grid; gap: calc(6 * var(--px)); min-width: 0; font-variant-numeric: tabular-nums; }
-.vergleich-streifen__name { margin-bottom: calc(4 * var(--px)); font-size: calc(15 * var(--px)); color: #505050; }
+.vergleich-streifen__name { margin-bottom: calc(4 * var(--px)); font-size: calc(15 * var(--px)); color: var(--graphite-75); }
 .vergleich-streifen__zeile { display: flex; align-items: center; gap: calc(12 * var(--px)); }
 .vergleich-streifen__zeile strong { font-weight: 600; }
 .vergleich-streifen__zeile > :last-child { flex: none; min-width: 5.4em; }
@@ -1129,13 +1129,13 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 .knopf--hell { background: var(--weiss); color: var(--tinte); }
 .knopf--hell:hover { background: var(--gruenblau-hellst); }
-.knopf--umriss { background: none; color: var(--weiss); border-color: #747474; }
+.knopf--umriss { background: none; color: var(--weiss); border-color: var(--graphite-75); }
 .knopf--umriss:hover { border-color: var(--weiss); }
 
 .einladung { display: block; padding: calc(64 * var(--px)) 0 0; border-radius: 0; background: var(--tinte); color: var(--weiss); }
 .einladung__zeile { display: grid; gap: calc(28 * var(--px)) calc(64 * var(--px)); align-items: end; }
 .einladung__titel { max-width: 16em; font-size: calc(34 * var(--px-t)); line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; text-wrap: balance; }
-.einladung__text { display: grid; gap: calc(14 * var(--px)); justify-items: start; color: #e0e0e0; }
+.einladung__text { display: grid; gap: calc(14 * var(--px)); justify-items: start; color: var(--frost-100); }
 .einladung__text .knopfreihe { margin-top: 0; }
 @media (min-width: 900px) {
   .einladung { padding-top: calc(88 * var(--px)); grid-template-columns: none; }
@@ -1146,10 +1146,10 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .fuss { background: var(--tinte); color: var(--weiss); padding-block: calc(48 * var(--px)) 0; overflow: hidden; }
 .fuss a { color: var(--weiss); }
 .fuss .logo { color: var(--weiss); }
-.fuss .klein, .fuss .beschriftung { color: #bebebe; }
-.fuss__spalten { padding-top: calc(32 * var(--px)); border-top: 1px solid #747474; }
-.fuss__unten { margin-top: 0; border-top-color: #747474; }
-.fuss .sprache { border-color: #747474; background: none; }
+.fuss .klein, .fuss .beschriftung { color: var(--fog-100); }
+.fuss__spalten { padding-top: calc(32 * var(--px)); border-top: 1px solid var(--graphite-75); }
+.fuss__unten { margin-top: 0; border-top-color: var(--graphite-75); }
+.fuss .sprache { border-color: var(--graphite-75); background: none; }
 .fuss .sprache a[aria-current="true"] { background: var(--weiss); color: var(--tinte); }
 .fuss :focus-visible { outline-color: var(--weiss); }
 .fuss__wort { margin: calc(40 * var(--px)) 0 -0.04em; font-size: 23vw; line-height: 0.74; font-weight: 700; letter-spacing: -0.045em; white-space: nowrap; color: var(--gruenblau); user-select: none; }
@@ -1159,7 +1159,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 /* ================= Akzent Gelborange: gezielt, nie flächig ================= */
 .knopf--akzent { background: var(--akzent); color: var(--tinte); font-weight: 600; }
-.knopf--akzent:hover { background: #b4b4b4; }
+.knopf--akzent:hover { background: var(--fog-100); }
 .reiter[aria-selected="true"] { border-top-color: var(--akzent); }
 .reiter[aria-selected="true"] .reiter__nr { color: var(--tinte); }
 .punkte li { display: flex; align-items: center; gap: calc(12 * var(--px)); }
@@ -1169,10 +1169,10 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 /* ================= Unterseiten im Stil der Startseite (Entwurf H, 17.11.2026) ================= */
 
-:root { --start-grund: #f7f7f7; --start-linie: #d0d0d0; }
+:root { --start-grund: var(--frost-25); --start-linie: var(--graphite-25); }
 main { background: var(--start-grund); }
 .knopf--haupt { background: var(--tinte); }
-.knopf--haupt:hover { background: #434343; }
+.knopf--haupt:hover { background: var(--graphite-75); }
 .karte { border-color: var(--start-linie); border-radius: calc(12 * var(--px)); }
 main .abschnitt--ruhig { background: none; }
 main .abschnitt--linie { border-top-color: var(--start-linie); }
@@ -1183,8 +1183,8 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 }
 
 /* Produktseiten: die Szene im Zustand des Schritts, die Schritte als Links */
-.szene__satz { max-width: 19em; font-size: calc(19 * var(--px)); line-height: 1.45; color: #505050; }
-.szene__schritte a { display: flex; align-items: baseline; justify-content: center; gap: calc(10 * var(--px)); min-height: calc(52 * var(--px)); padding: calc(10 * var(--px)) calc(4 * var(--px)) calc(12 * var(--px)); border-top: calc(4 * var(--px)) solid transparent; color: #505050; font-size: calc(14.5 * var(--px)); font-weight: 500; line-height: 1.6; text-decoration: none; white-space: nowrap; }
+.szene__satz { max-width: 19em; font-size: calc(19 * var(--px)); line-height: 1.45; color: var(--graphite-75); }
+.szene__schritte a { display: flex; align-items: baseline; justify-content: center; gap: calc(10 * var(--px)); min-height: calc(52 * var(--px)); padding: calc(10 * var(--px)) calc(4 * var(--px)) calc(12 * var(--px)); border-top: calc(4 * var(--px)) solid transparent; color: var(--graphite-75); font-size: calc(14.5 * var(--px)); font-weight: 500; line-height: 1.6; text-decoration: none; white-space: nowrap; }
 .szene__schritte a span { display: none; font-size: calc(14 * var(--px)); font-variant-numeric: tabular-nums; }
 .szene__schritte a:hover { color: var(--tinte); }
 .szene__schritte a[aria-current="page"] { background: var(--weiss); border-top-color: var(--akzent); color: var(--tinte); font-weight: 700; }
@@ -1208,7 +1208,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .datenkarte__titel { margin-bottom: calc(12 * var(--px)); font-size: calc(18 * var(--px)); font-weight: 700; }
 .datenkarte__balken { height: calc(22 * var(--px)); gap: calc(3 * var(--px)); margin-bottom: calc(12 * var(--px)); }
 .datenkarte dl > div { display: flex; justify-content: space-between; gap: calc(16 * var(--px)); padding-block: calc(11 * var(--px)); border-top: 1px solid var(--linie); }
-.datenkarte dt { color: #505050; }
+.datenkarte dt { color: var(--graphite-75); }
 .datenkarte dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) {
   .teile { padding-bottom: calc(96 * var(--px)); }
@@ -1245,7 +1245,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .vergleich th, .vergleich td { border-bottom-color: var(--start-linie); }
 .fragen, .fragen details { border-color: var(--start-linie); }
 .tarif__liste .ic, .vergleich td .ic { color: var(--tinte); }
-.vergleich td .ic--nein { color: #b2b2b2; }
+.vergleich td .ic--nein { color: var(--fog-100); }
 
 /* Kontakt */
 .kontaktseite { min-height: 50vh; }
@@ -1259,8 +1259,8 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .themen__punkt[aria-current="page"] { border-color: var(--tinte); background: var(--tinte); color: var(--weiss); }
 .seitenwahl ol a:hover { background: var(--weiss); }
 .kasten { background: var(--weiss); border: 1px solid var(--start-linie); border-radius: calc(12 * var(--px)); }
-.tabelle th { background: #ebebeb; }
-.prosa code { background: #ebebeb; }
+.tabelle th { background: var(--graphite-10); }
+.prosa code { background: var(--graphite-10); }
 .prosa pre { background: var(--weiss); border-color: var(--start-linie); }
 .nurhinweis { border-color: var(--start-linie); background: var(--weiss); }
 .verzeichnis a:hover, .begriffe dt a:hover { color: var(--tinte); }
@@ -1270,8 +1270,8 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 /* Aufruf am Artikelende: dunkles Band wie der Abschluss der übrigen Seiten, ohne Zeichnung */
 .aufruf { display: grid; gap: calc(24 * var(--px)) calc(64 * var(--px)); align-items: end; padding: calc(32 * var(--px)) calc(24 * var(--px)); border-radius: calc(12 * var(--px)); background: var(--tinte); color: var(--weiss); }
 .aufruf__titel { max-width: 16em; font-size: calc(30 * var(--px-t)); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
-.aufruf__text { display: grid; gap: calc(16 * var(--px)); justify-items: start; color: #e0e0e0; }
-.aufruf__notiz { font-size: calc(15 * var(--px)); color: #bebebe; }
+.aufruf__text { display: grid; gap: calc(16 * var(--px)); justify-items: start; color: var(--frost-100); }
+.aufruf__notiz { font-size: calc(15 * var(--px)); color: var(--fog-100); }
 @media (min-width: 900px) {
   .aufruf { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding: calc(56 * var(--px)); }
   .aufruf__titel { font-size: calc(44 * var(--px-t)); }
@@ -1280,11 +1280,11 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 /* ================= Designsystem D „Punkt, Kante, Fläche“ (17.11.2026) =================
    Baut auf dem Zeichen D (P als Flurstück mit Grenzpunkten) auf. Vier Farben: Weiß, Salbei, Dunkelgrün, Violett.
    Gelborange entfällt auf der Website; --akzent zeigt deshalb auf Violett. Punkte stehen nur an echten Ecken und Enden. */
-:root { --akzent: var(--violett); --r-knopf: calc(3 * var(--px)); --r-karte: calc(4 * var(--px)); --violett-text: #464646; }
+:root { --akzent: var(--violett); --r-knopf: calc(3 * var(--px)); --r-karte: calc(4 * var(--px)); --violett-text: var(--graphite-75); }
 
 .logo img { width: calc(111 * var(--px)); height: calc(24 * var(--px)); }
-.knopf--akzent { background: #bbbbbb; color: #2e2e2e; }
-.knopf--akzent:hover { background: #aaaaaa; }
+.knopf--akzent { background: var(--fog-100); color: var(--graphite-100); }
+.knopf--akzent:hover { background: var(--graphite-50); }
 
 /* Einstieg: Kennung in Mono, Adressfeld mit Grenzpunkt */
 .szene__kennung { color: var(--violett-text); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -1319,7 +1319,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .eckrahmen i:nth-of-type(4) { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
 
 /* Dunkle Bühne mit Punktraster; das Netz gibt es nur im KI-Abschnitt */
-.assistentband, .fuss { background-color: var(--tinte); background-image: radial-gradient(#494949 1.3px, transparent 1.5px); background-size: 22px 22px; }
+.assistentband, .fuss { background-color: var(--tinte); background-image: radial-gradient(var(--graphite-75) 1.3px, transparent 1.5px); background-size: 22px 22px; }
 .assistentband { position: relative; overflow: hidden; }
 .assistentband > .rahmen { position: relative; }
 .assistentband__netz { display: none; }
@@ -1366,7 +1366,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .eckpunkt:nth-of-type(3) { left: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
 .eckpunkt:nth-of-type(4) { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
 .tarif--betont .knopf--haupt { background: var(--tinte); }
-.tarif--betont .knopf--haupt:hover { background: #434343; }
+.tarif--betont .knopf--haupt:hover { background: var(--graphite-75); }
 .vergleich thead .spalte-betont { box-shadow: inset 0 calc(2 * var(--px)) 0 var(--violett); }
 
 /* Davor / Danach: gestrichelte Kante zum vollen Punkt des Nachbarschritts */

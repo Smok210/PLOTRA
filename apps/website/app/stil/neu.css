@@ -109,8 +109,8 @@
   --action-hover: var(--graphite-75);
   --disabled-text: var(--graphite-75);
   /* --map-settlement kommt aus der Marke */
-  --map-water: #d5d5d5;
-  --map-wood: #dedede;
+  --map-water: var(--fog-50);
+  --map-wood: var(--fog-50);
   --accent: var(--frost);
   --accent-soft: var(--clay);
   --dwelling-one: oklch(0.957 0 0);
@@ -355,14 +355,38 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 .plan-wall-ext-core { fill: none; stroke: var(--white); stroke-width: 6.6; stroke-linejoin: miter; }
 .plan-wall-party-core { fill: none; stroke: var(--white); stroke-width: 2.8; stroke-linecap: square; }
 .plan-wall-in-core { fill: none; stroke: var(--white); stroke-width: 1; stroke-linecap: square; }
-.plan-furn { stroke: #a8a8a8; stroke-width: .6; }
+.plan-furn { stroke: var(--graphite-50); stroke-width: .6; }
+
+/* Zeichnungs- und Fehlerfarben der Website (29.11.2026): keine Markenfarben, aber an einer Stelle benannt.
+   Plan- und Modellzeichnungen der Startseite, Fehlerrot in Abbildern und Formularen. */
+:root {
+  --z-linie: #6F7C79;
+  --z-linie-leise: #9AA6A3;
+  --z-modell-wand: #313A3C;
+  --z-modell-wand-licht: #3D4749;
+  --z-modell-dach: #4A5557;
+  --z-fenster: #2E3A3D;
+  --z-fenster-licht: #33474B;
+  --z-fenster-eg: #3B5054;
+  --z-tuer: #35464A;
+  --z-schatten: #0B0D0E;
+  --z-wand-seite: #4A5457;
+  --z-wand-seite-hell: #6B7679;
+  --z-abstand-flaeche: #8FB3A4;
+  --z-abstand-linie: #5F8F78;
+  --z-zone-text: #4D615B;
+  --fehler: #E5484D;
+  --fehler-tief: #C9383D;
+  --fehler-text: #B42F34;
+  --fehler-dunkel: #8A3B3B;
+}
 
 /* ---------- Ergänzungen für die Website ---------- */
 :root {
   --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
   --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
   --font-mono: var(--font-geist), "Geist", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
-  --dwelling-one: #f4f4f4;
+  --dwelling-one: var(--fog-10);
 }
 html { scroll-padding-top: 72px; font-variant-numeric: tabular-nums; }
 body { background: var(--paper); color: var(--ink); }
@@ -437,34 +461,34 @@ body { background: var(--paper); color: var(--ink); }
   .hz-mass path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .85; }
   .hz-masstext { fill: var(--signal); font: 500 3.6px var(--font-mono); letter-spacing: .02em; }
   /* Nachbarhäuser als massives Arbeitsmodell in Graphittönen (28.11.2026: nicht mehr durchsichtig) */
-  .hz-umgebung .hz-wand { fill: #313A3C; stroke: #1F2527; stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-  .hz-umgebung .hz-wand--licht { fill: #3D4749; }
-  .hz-umgebung .hz-dach { fill: #4A5557; stroke: #1F2527; stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-wand { fill: var(--z-modell-wand); stroke: var(--graphite-100); stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-wand--licht { fill: var(--z-modell-wand-licht); }
+  .hz-umgebung .hz-dach { fill: var(--z-modell-dach); stroke: var(--graphite-100); stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .hz-umgebung .hz-geschoss { display: none; }
-  .hz-fenster { fill: #2E3A3D; stroke: none; }
-  .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: #33474B; }
-  .hz-fenster--eg { fill: #3B5054; }
-  .hz-fenster--tuer { fill: #35464A; }
-  .hz-balkon { fill: #EEF2F0; stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
+  .hz-fenster { fill: var(--z-fenster); stroke: none; }
+  .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: var(--z-fenster-licht); }
+  .hz-fenster--eg { fill: var(--z-fenster-eg); }
+  .hz-fenster--tuer { fill: var(--z-tuer); }
+  .hz-balkon { fill: var(--frost-50); stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
   .hz-gelaender { fill: rgba(200, 216, 214, .38); stroke: none; }
-  .hz-balkon-stirn { fill: #B9C4C1; stroke: var(--graphit); stroke-width: .4; vector-effect: non-scaling-stroke; }
-  .hz-handlauf { fill: none; stroke: #EEF2F0; stroke-width: .8; vector-effect: non-scaling-stroke; }
-  .hz-loggia { fill: #1E2527; }
-  .hz-laibung { fill: none; stroke: #DCE4E1; stroke-width: .7; vector-effect: non-scaling-stroke; }
+  .hz-balkon-stirn { fill: var(--fog-75); stroke: var(--graphit); stroke-width: .4; vector-effect: non-scaling-stroke; }
+  .hz-handlauf { fill: none; stroke: var(--frost-50); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-loggia { fill: var(--graphite-100); }
+  .hz-laibung { fill: none; stroke: var(--frost-100); stroke-width: .7; vector-effect: non-scaling-stroke; }
   .hz-bruestung { fill: rgba(225, 233, 230, .28); stroke: none; }
   .hz-fuge { fill: rgba(26, 30, 32, .38); }
-  .hz-schnitt { fill: #F5F7F6; stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-schnitt { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
   .hz-trenn { fill: none; stroke: #fff; stroke-width: .9; vector-effect: non-scaling-stroke; }
   .hz-kern { fill: var(--graphit); }
-  .hz-haus .hz-wand { fill: #8C9C98; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-haus .hz-wand { fill: var(--graphite-50); stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .hz-haus .hz-wand--licht { fill: color-mix(in oklab, var(--salbei) 78%, var(--signal)); }
-  .hz-haus .hz-dach { fill: #DCE4E1; stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-haus .hz-dach { fill: var(--frost-100); stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .hz-geschoss { fill: none; stroke: rgba(26, 30, 32, .28); stroke-width: .8; vector-effect: non-scaling-stroke; }
   .hz-dachtext { fill: var(--graphit); font: 500 3.4px var(--font-mono); }
   .hz-dachtext--waechst { fill: var(--signal-tief); }
   .hz-haus { cursor: default; }
   .hz-haus .hz-wand, .hz-haus .hz-dach { transition: fill .25s, stroke .25s; }
-  .hz-haus.ist-aktiv .hz-dach { fill: #F1F4F3; stroke: var(--signal); }
+  .hz-haus.ist-aktiv .hz-dach { fill: var(--fog-10); stroke: var(--signal); }
   .hz-haus.ist-aktiv .hz-wand { stroke: var(--signal); }
   .hz-marke path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .hz-marke circle { fill: var(--signal); }
@@ -478,8 +502,8 @@ body { background: var(--paper); color: var(--ink); }
   .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
   .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
   .hz-schatten path { stroke: none; }
-  .hz-schatten-umgebung { opacity: .45; } .hz-schatten-umgebung path { fill: #0B0D0E; }
-  .hz-schatten-haus { opacity: .8; } .hz-schatten-haus path { fill: #0B0D0E; }
+  .hz-schatten-umgebung { opacity: .45; } .hz-schatten-umgebung path { fill: var(--z-schatten); }
+  .hz-schatten-haus { opacity: .8; } .hz-schatten-haus path { fill: var(--z-schatten); }
   .hz-fadenkreuz path { fill: none; stroke: color-mix(in oklab, var(--signal) 55%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .hz-fadenkreuz circle { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .hz-fadenkreuz text { fill: var(--signal); font: 500 3.2px var(--font-mono); }
@@ -505,8 +529,8 @@ body { background: var(--paper); color: var(--ink); }
 /* Bäume der Modellszene (Baumkataster) */
 .hz-stamm { stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .hz-krone { fill: color-mix(in oklab, var(--salbei) 55%, transparent); stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.szene-hell .hz-krone { fill: #8FA6A0; stroke: none; }
-.szene-hell .hz-stamm { stroke: #8FA6A0; }
+.szene-hell .hz-krone { fill: var(--salbei-dunkel); stroke: none; }
+.szene-hell .hz-stamm { stroke: var(--salbei-dunkel); }
 
 /* =====================================================================
    Unterseiten im Stil der Startseite (28.11.2026): Produkt, Lösungen, Preise, Kontakt, Blog, Glossar, Recht, Newsletter.
@@ -518,9 +542,9 @@ body { background: var(--paper); color: var(--ink); }
   --tx: var(--graphite-100); --tx2: var(--graphite-75); --tx3: #8A9592; /* tx3: Graphit 50 wäre für Kleintext zu hell */
   --hell: var(--frost-10); --frost-neu: var(--fog-10); --nebel: var(--fog-50); --linie-neu: var(--fog-25);
   --papier: var(--hell);
-  --s-kante: var(--linie-neu); --s-kante-2: #EAEFED; --s-flaeche: var(--frost-neu); --s-panel: var(--hell); --s-flieder: #FFF5EF;
+  --s-kante: var(--linie-neu); --s-kante-2: var(--fog-25); --s-flaeche: var(--frost-neu); --s-panel: var(--hell); --s-flieder: var(--sunrise-10);
   --tinte-2b: var(--tx2); --g-800: var(--tx); --g-600: var(--tx2);
-  --v-500: var(--signal-tief); --v-300: var(--signal-hell); --v-100: #FFF1EA;
+  --v-500: var(--signal-tief); --v-300: var(--signal-hell); --v-100: var(--sunrise-10);
   --violett: var(--tx2); --violett-text: var(--tx2);
   --linie: var(--linie-neu); --start-linie: var(--linie-neu); --tinte-2: var(--tx2);
 }
@@ -623,22 +647,22 @@ main > .artikel:first-child { border-top: 0; }
 .hz-gate[role="button"] { cursor: pointer; outline: none; }
 .hz-gate[role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; border-radius: 6px; }
 .hz-haus.ist-klickbar { cursor: pointer; }
-.g3-platte { fill: #F5F7F6; stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
-.g3-kern { fill: #DDE4E1; }
-.g3-schacht { fill: #fff; stroke: #2A3134; stroke-width: .6; vector-effect: non-scaling-stroke; }
-.g3-door, .g3-core, .g3-shaft { fill: none; stroke: #6F7C79; stroke-width: .6; vector-effect: non-scaling-stroke; }
-.g3-doorSwing { fill: none; stroke: #9AA6A3; stroke-width: .5; stroke-dasharray: 2 1.5; vector-effect: non-scaling-stroke; }
+.g3-platte { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.g3-kern { fill: var(--frost-100); }
+.g3-schacht { fill: #fff; stroke: var(--graphite-100); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-door, .g3-core, .g3-shaft { fill: none; stroke: var(--z-linie); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-doorSwing { fill: none; stroke: var(--z-linie-leise); stroke-width: .5; stroke-dasharray: 2 1.5; vector-effect: non-scaling-stroke; }
 .g3-seite { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .g3-deckel { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.g3-wand .g3-seite { fill: #4A5457; stroke: #2A3134; }
-.g3-wand .g3-seite--hell { fill: #6B7679; }
-.g3-wand .g3-deckel { fill: #2A3134; stroke: #2A3134; }
-.g3-bruestung .g3-seite { fill: #8C9895; stroke: #2A3134; }
-.g3-bruestung .g3-deckel { fill: #CFE0EA; stroke: #2A3134; }
-.g3-moebel .g3-seite { fill: #DCE3E0; stroke: #8E9A97; }
-.g3-moebel .g3-seite--hell { fill: #EAEFED; }
-.g3-moebel .g3-deckel { fill: #fff; stroke: #8E9A97; }
-.g3-moebellinie { fill: none; stroke: #8E9A97; stroke-width: .4; vector-effect: non-scaling-stroke; }
+.g3-wand .g3-seite { fill: var(--z-wand-seite); stroke: var(--graphite-100); }
+.g3-wand .g3-seite--hell { fill: var(--z-wand-seite-hell); }
+.g3-wand .g3-deckel { fill: var(--graphite-100); stroke: var(--graphite-100); }
+.g3-bruestung .g3-seite { fill: var(--graphite-50); stroke: var(--graphite-100); }
+.g3-bruestung .g3-deckel { fill: var(--apt-1); stroke: var(--graphite-100); }
+.g3-moebel .g3-seite { fill: var(--frost-100); stroke: var(--graphite-50); }
+.g3-moebel .g3-seite--hell { fill: var(--fog-25); }
+.g3-moebel .g3-deckel { fill: #fff; stroke: var(--graphite-50); }
+.g3-moebellinie { fill: none; stroke: var(--graphite-50); stroke-width: .4; vector-effect: non-scaling-stroke; }
 .g3-treffer { fill: transparent; stroke: none; pointer-events: all; cursor: default; }
 .g3-wahl-boden { fill: color-mix(in oklab, var(--signal) 30%, #fff); }
 .g3-marke path { stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -650,4 +674,4 @@ main > .artikel:first-child { border-top: 0; }
 .hero-zeichnung .hz-gate { -webkit-mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); }
 /* Einstieg: clip statt hidden, damit die herangefahrene Szene den Abschnitt nicht verschieben kann (Fokus, Scroll-Anker) */
 .hero-neu { overflow: clip; }
-.g3-schnittkante { fill: none; stroke: #2A3134; stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.g3-schnittkante { fill: none; stroke: var(--graphite-100); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }

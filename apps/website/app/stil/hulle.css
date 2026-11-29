@@ -5,28 +5,28 @@
    ===================================================================== */
 
 :root {
-  --g-900: #202020;   /* tiefster Grund der Bühne */
-  --g-800: #2e2e2e;   /* Dunkelgrün der Marke */
-  --g-700: #3d3d3d;
-  --g-600: #525252;
+  --g-900: var(--graphite-100);   /* tiefster Grund der Bühne */
+  --g-800: var(--graphite-100);   /* Dunkelgrün der Marke */
+  --g-700: var(--graphite-100);
+  --g-600: var(--graphite-75);
   --g-linie: rgba(237, 237, 237, 0.14);
   --g-linie-stark: rgba(237, 237, 237, 0.26);
-  --g-text: #ededed;
-  --g-text-2: #b2b2b2;
+  --g-text: var(--fog-25);
+  --g-text-2: var(--fog-100);
   /* 22.11.2026 Feinabstimmung: Lavendel ist das Licht auf der Bühne und die Aktion (Fläche, grüne Schrift),
      Violett 500 die Linie (Link, Fokus, Auswahlkante auf Weiß). Lavendel etwas wärmer, Grün eine Spur wärmer (Mittelweg). */
-  --v-700: #464646;
-  --v-500: #646464;
-  --v-400: #797979;
-  --v-300: #bbbbbb;
-  --aktion: #bbbbbb;
-  --aktion-hover: #aaaaaa;
-  --aktion-gedrueckt: #9a9a9a;
-  --auf-aktion: #2e2e2e;
-  --v-100: #ececec;
+  --v-700: var(--graphite-75);
+  --v-500: var(--graphite-75);
+  --v-400: var(--graphite-75);
+  --v-300: var(--fog-100);
+  --aktion: var(--fog-100);
+  --aktion-hover: var(--graphite-50);
+  --aktion-gedrueckt: var(--graphite-50);
+  --auf-aktion: var(--graphite-100);
+  --v-100: var(--fog-25);
   --papier: #FFFFFF;
-  --salbei: #ededed;
-  --tinte-2b: #5f5f5f;
+  --salbei: var(--fog-25);
+  --tinte-2b: var(--graphite-75);
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
   --rand-x: clamp(20px, 4vw, 56px);
   --innen: min(1240px, 100% - 2 * var(--rand-x));
@@ -143,14 +143,14 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 
 .wb-koerper { display: grid; grid-template-columns: 1fr; aspect-ratio: 16 / 8.4; min-height: 360px; }
 .wb-panel { display: none; }
-.wb-flaeche { position: relative; overflow: hidden; background: #f5f5f5; }
+.wb-flaeche { position: relative; overflow: hidden; background: var(--fog-10); }
 .wb-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% 50%; opacity: 0; transition: opacity 600ms var(--kurve); }
 .wb-bild[data-da] { opacity: 1; }
 .wb-bild--plan { object-fit: contain; padding: 4% 6%; background: #fff; }
 @media (min-width: 760px) {
   .wb-projekt { display: inline; }
   .wb-koerper { grid-template-columns: 252px minmax(0, 1fr); }
-  .wb-panel { display: grid; align-content: start; gap: 14px; padding: 16px 16px 18px; border-right: 1px solid #e2e2e2; background: #fcfcfc; }
+  .wb-panel { display: grid; align-content: start; gap: 14px; padding: 16px 16px 18px; border-right: 1px solid var(--frost-100); background: var(--frost-10); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wb-panel > * { animation: wb-ein 420ms var(--kurve) both; }
@@ -161,14 +161,14 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 }
 @keyframes wb-ein { from { opacity: 0; transform: translateY(6px); } }
 .wb-panel__titel { font-size: 13.5px; font-weight: 600; }
-.wb-segment { display: flex; padding: 2px; border-radius: 6px; background: #eeeeee; }
+.wb-segment { display: flex; padding: 2px; border-radius: 6px; background: var(--fog-25); }
 .wb-segment span { flex: 1; padding: 5px 4px; border-radius: 4px; text-align: center; font-size: 12px; color: var(--tinte-2b); }
 .wb-segment span[data-an] { background: #fff; color: var(--g-800); font-weight: 600; box-shadow: 0 0 0 1px var(--v-500); }
 .wb-werte { display: grid; }
-.wb-werte div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #eaeaea; }
+.wb-werte div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--graphite-10); }
 .wb-werte dt { color: var(--tinte-2b); }
 .wb-werte dd { font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; }
-.wb-kipp { display: inline-block; width: 26px; height: 15px; border-radius: 8px; background: #d4d4d4; position: relative; vertical-align: middle; }
+.wb-kipp { display: inline-block; width: 26px; height: 15px; border-radius: 8px; background: var(--fog-50); position: relative; vertical-align: middle; }
 .wb-kipp::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform 200ms var(--kurve); }
 .wb-kipp[data-an] { background: var(--v-500); }
 .wb-kipp[data-an]::after { transform: translateX(11px); }
@@ -176,7 +176,7 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 .wb-mix__balken { display: flex; gap: 2px; height: 10px; }
 .wb-mix__balken span { border-radius: 2px; background: var(--v-300); }
 .wb-mix__balken span:nth-child(1) { background: var(--v-100); }
-.wb-mix__balken span:nth-child(2) { background: #d9d9d9; }
+.wb-mix__balken span:nth-child(2) { background: var(--fog-50); }
 .wb-mix__balken span:nth-child(4) { background: var(--v-500); }
 @media (prefers-reduced-motion: no-preference) {
   .wb-mix__balken span { transform-origin: 0 50%; animation: wb-mix 700ms var(--kurve) both; animation-delay: calc(140ms + var(--i) * 70ms); }

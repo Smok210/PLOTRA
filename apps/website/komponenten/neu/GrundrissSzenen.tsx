@@ -4,6 +4,7 @@ import { memo, type ReactNode } from 'react';
 import { BAUTEIL, GESCHOSS, KERNE, type Raum, type Strich } from './grundriss-daten';
 import { BLOCKRAND, bisZurWand, glatt, imVieleck, linie, pfad, type P } from './geometrie';
 import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
+import { MARKE } from '../marke.gen';
 
 /*
  * Szenen des Grundriss-Kapitels, alle aus echten Daten der App (grundriss-daten.ts):
@@ -23,7 +24,7 @@ const mitte = (p: P[]): P => {
 
 /* ---------- 1 Geschoss mit Rettungswegen ---------- */
 
-const ZI_FARBE = ['', '#D3E1F4', '#B0C9EB', '#8AADDD', '#6590CC']; // Wohnungen nach Zimmerzahl: Blau-Rampe der App (apt1–apt4), seit 29.11.2026
+const ZI_FARBE = ['', MARKE.apt1, MARKE.apt2, MARKE.apt3, MARKE.apt4]; // Wohnungen nach Zimmerzahl: Blau-Rampe der App (apt1–apt4), seit 29.11.2026
 const GESCHOSS_VB = '-40 -46 84 96';
 // Zellen je Wohnung und Kern, bis an die Außenwand (auch die schräge Fuge zwischen zwei Abschnitten) gezogen
 const ZELLEN = GESCHOSS.map((w) => w.r.map((r) => bisZurWand(r, BLOCKRAND[w.b].fp)));

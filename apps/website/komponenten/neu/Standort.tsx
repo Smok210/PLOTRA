@@ -5,6 +5,7 @@ import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { Schrittfolge, type Schritt } from './Schrittfolge';
 import { STANDORT as D, STECKBRIEF as SB } from './standort-daten';
 import { OEPNV as OE } from './oepnv-daten';
+import { MARKE } from '../marke.gen';
 
 /*
  * Standortanalyse in vier Bildern, alles aus der Standortanalyse der App für die Leipziger Straße 1:
@@ -39,16 +40,16 @@ const iso = (y: number) => `translate(${SCH_X} ${y}) scale(1 .5) rotate(-30) sca
 
 const EbeneInhalt = memo(function EbeneInhalt({ id }: { id: (typeof EBENEN)[number]['id'] }) {
   switch (id) {
-    case 'wasser': return <path d={D.wasser} fill="#BCD2D6" />;
+    case 'wasser': return <path d={D.wasser} fill={MARKE.frenchgray100} />;
     case 'gruen': return <>
       <path d={D.gruen} fill="#D2E2D6" />
       {D.baeume.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={6} fill="#8DB59D" />)}
     </>;
     case 'netz': return <>
-      <path d={D.strasseNeben} fill="none" stroke="#AEB6B4" strokeWidth={4} strokeLinecap="round" />
-      <path d={D.strasseHaupt} fill="none" stroke="#2A3134" strokeWidth={10} strokeLinecap="round" />
-      <path d={D.bahn} fill="none" stroke="#5B6664" strokeWidth={4} strokeDasharray="14 8" />
-      {D.haltestellen.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={11} fill="#fff" stroke="#2A3134" strokeWidth={5} />)}
+      <path d={D.strasseNeben} fill="none" stroke={MARKE.steel} strokeWidth={4} strokeLinecap="round" />
+      <path d={D.strasseHaupt} fill="none" stroke={MARKE.graphite100} strokeWidth={10} strokeLinecap="round" />
+      <path d={D.bahn} fill="none" stroke={MARKE.graphite75} strokeWidth={4} strokeDasharray="14 8" />
+      {D.haltestellen.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={11} fill="#fff" stroke={MARKE.graphite100} strokeWidth={5} />)}
     </>;
     case 'nutzung': return <>{Object.entries(D.nutzung).map(([n, d]) => <path key={n} d={d} fill={NUTZFARBE[n] ?? '#ddd'} />)}</>;
     case 'recht': return <path d={ALLE_HAEUSER} fill="#E6EAE8" />;
@@ -72,9 +73,9 @@ function Schichten({ q }: { q: number }) {
             <g key={e.id} opacity={t.fall}>
               <line x1={300} x2={SCH_X - 182} y1={y} y2={y} className="st-leit" style={{ strokeDashoffset: 1 - t.fall }} pathLength={1} />
               <g transform={iso(y)}>
-                <circle r={540} fill="#FCFDFC" stroke="#C5CDCA" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+                <circle r={540} fill={MARKE.frost10} stroke={MARKE.fog75} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
                 <g clipPath={`url(#${uid}-${e.id})`}><EbeneInhalt id={e.id} /></g>
-                <path d={D.grundstueck} fill={e.id === 'recht' ? '#2F6FD0' : 'none'} stroke="#2F6FD0" strokeWidth={e.id === 'recht' ? 0 : 6} opacity={t.auf} />
+                <path d={D.grundstueck} fill={e.id === 'recht' ? MARKE.siteSelect : 'none'} stroke={MARKE.siteSelect} strokeWidth={e.id === 'recht' ? 0 : 6} opacity={t.auf} />
               </g>
             </g>
           );
@@ -94,9 +95,9 @@ function Schichten({ q }: { q: number }) {
 const KartenGrund = memo(function KartenGrund({ vx, vy, w, h, k }: { vx: number; vy: number; w: number; h: number; k: number }) {
   return (
     <>
-      <rect x={vx} y={vy} width={w} height={h} fill="#EEF2F0" />
+      <rect x={vx} y={vy} width={w} height={h} fill={MARKE.frost50} />
       <path d={D.k_gruen} fill="#DDE9E0" />
-      <path d={D.wasser} fill="#C7DADE" />
+      <path d={D.wasser} fill={MARKE.frenchgray75} />
       <path d={D.k_haeuser} fill="#E1E6E3" />
       <path d={D.k_neben} fill="none" stroke="#fff" strokeWidth={7 * k} strokeLinecap="round" strokeLinejoin="round" />
       <path d={D.k_haupt} fill="none" stroke="#fff" strokeWidth={15 * k} strokeLinecap="round" strokeLinejoin="round" />
@@ -106,7 +107,7 @@ const KartenGrund = memo(function KartenGrund({ vx, vy, w, h, k }: { vx: number;
 
 /* ---------- 2 Erreichbarkeit: Umrisse für 5, 10 und 15 Minuten, die Ziele darin ---------- */
 
-const GRUPPE: Record<string, string> = { mobility: '#2A3134', supply: '#E8693A', green: '#5F8F78', education: '#4D6B7C', leisure: '#8E7259' };
+const GRUPPE: Record<string, string> = { mobility: MARKE.themeMob, supply: MARKE.themeSup, green: MARKE.themeGrn, education: MARKE.themeEdu, leisure: MARKE.themeLei };
 const BLICK = { x: 170, y: -40, h: 2440 };
 const SEITE = 16 / 10.5;
 
@@ -122,15 +123,15 @@ function Erreichbarkeit({ q }: { q: number }) {
         <KartenGrund vx={vx} vy={vy} w={w} h={h} k={k} />
         {[...ringe].reverse().map((r) => (
           <g key={r.min}>
-            <path d={r.d} fill="#5F8F78" fillOpacity={0.07 * sanft(r.zug)} />
-            <path d={r.d} fill="none" stroke="#3E6B5B" strokeWidth={5 * k} strokeLinejoin="round" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - r.zug} />
+            <path d={r.d} fill={MARKE.reachFill} fillOpacity={0.07 * sanft(r.zug)} />
+            <path d={r.d} fill="none" stroke={MARKE.reachLine} strokeWidth={5 * k} strokeLinejoin="round" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - r.zug} />
           </g>
         ))}
         {D.punkte.map(([x, y, g, band], i) => {
           const t = ab(ringe[band].punkte, (i % 23) / 40, 0.4);
           return t > 0 ? <circle key={i} cx={x} cy={y} r={8 * k * sanft(t)} fill={GRUPPE[g] ?? '#777'} /> : null;
         })}
-        <path d={D.grundstueck} fill="#2F6FD0" stroke="#24589F" strokeWidth={2 * k} />
+        <path d={D.grundstueck} fill={MARKE.siteSelect} stroke="#24589F" strokeWidth={2 * k} />
       </svg>
       {ringe.map((r) => r.zug > 0.85 && <span key={r.min} className="st-ring-text" style={{ ...pos(r.oben[0], r.oben[1]), opacity: ab(r.zug, 0.85, 0.15) }}>{r.min} min</span>)}
       <div className="st-zahlen">
@@ -184,7 +185,7 @@ function Steckbrief({ q }: { q: number }) {
           <div className="st-sb-karte">
             <span>Bodenrichtwert {SB.bodenrichtwert.jahr}</span>
             <b>{SB.bodenrichtwert.wert} €/m²</b>
-            <svg viewBox="-2 -4 104 38" aria-hidden="true"><path d={kurve} fill="none" stroke="#3E6B5B" strokeWidth={1.6} pathLength={1} strokeDasharray="1" strokeDashoffset={1 - zug} vectorEffect="non-scaling-stroke" /></svg>
+            <svg viewBox="-2 -4 104 38" aria-hidden="true"><path d={kurve} fill="none" stroke={MARKE.reachLine} strokeWidth={1.6} pathLength={1} strokeDasharray="1" strokeDashoffset={1 - zug} vectorEffect="non-scaling-stroke" /></svg>
           </div>
           <div className="st-sb-karte">
             <span>Zensus 2022, 1 km</span>
@@ -226,11 +227,11 @@ function Stellplaetze({ q }: { q: number }) {
       <div className="sp-karte">
         <svg viewBox="-460 -360 920 720" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
           <KartenGrund vx={-460} vy={-360} w={920} h={720} k={0.8} />
-          <path d={D.k_bahn} fill="none" stroke="#2A3134" strokeWidth={3} strokeDasharray="10 5" opacity={0.3 + 0.5 * halt} />
+          <path d={D.k_bahn} fill="none" stroke={MARKE.graphite100} strokeWidth={3} strokeDasharray="10 5" opacity={0.3 + 0.5 * halt} />
           {ring(300, ab(q, 0, 0.14))}
           {D.haltestellen.filter((h) => h[2] === 'tram').map((h, i) => <circle key={i} cx={h[0]} cy={h[1]} r={h === NAECHSTE ? 8 + 5 * halt : 6} className={h === NAECHSTE ? 'sp-halt sp-halt--nah' : 'sp-halt'} />)}
           <line x1={0} y1={0} x2={NAECHSTE[0]} y2={NAECHSTE[1]} className="sp-fussweg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - halt} />
-          <path d={D.grundstueck} fill="#2F6FD0" stroke="#24589F" strokeWidth={2} />
+          <path d={D.grundstueck} fill={MARKE.siteSelect} stroke="#24589F" strokeWidth={2} />
         </svg>
         <div className="sp-tafel" style={{ opacity: halt }}>
           <p className="sp-tafel-kopf"><b>{H0.name}</b><span>{H0.m} m</span></p>

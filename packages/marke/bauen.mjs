@@ -1,8 +1,9 @@
-// Schreibt packages/marke/marke.css aus marke.json: die Markenpalette als Custom Properties,
-// hell in :root, dunkel unter [data-theme="dark"]. Die Website kopiert die Datei nach
-// apps/website/app/stil/marke.css (npm run marke); die App liest marke.json direkt (apps/web/scripts/gen-tokens.mjs).
-//   node packages/marke/bauen.mjs          schreibt marke.css
-//   node packages/marke/bauen.mjs --pruefe  bricht ab, wenn marke.css nicht zu marke.json passt
+// Schreibt aus marke.json
+//   marke.css – die Markenpalette als Custom Properties, hell in :root, dunkel unter [data-theme="dark"]
+//   marke.ts  – dieselben Werte als Hex für Stellen ohne CSS (SVG-Attribute, Canvas, OG-Bilder)
+// Die Website kopiert beide (npm run marke); die App liest marke.json direkt (apps/web/scripts/gen-tokens.mjs).
+//   node packages/marke/bauen.mjs          schreibt beide Dateien
+//   node packages/marke/bauen.mjs --pruefe  bricht ab, wenn sie nicht zu marke.json passen
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,14 +34,26 @@ const css =
   `:root {\n${hell.join('\n')}\n}\n\n` +
   `[data-theme="dark"] {\n${dunkel.join('\n')}\n}\n`;
 
-const ziel = join(here, 'marke.css');
+const ts =
+  '// AUTOGENERIERT aus packages/marke/marke.json – nicht von Hand bearbeiten (node packages/marke/bauen.mjs)\n' +
+  '// Markenpalette als Hex für SVG-Attribute, Canvas und OG-Bilder. In CSS immer die Custom Property (var(--graphite-100)).\n' +
+  'export const MARKE = {\n' +
+  keys.map((k) => `  ${k}: '${brand[k].$value}',`).join('\n') +
+  '\n} as const;\nexport type MarkenFarbe = keyof typeof MARKE;\n';
+
+const dateien = [
+  [join(here, 'marke.css'), css],
+  [join(here, 'marke.ts'), ts]
+];
 if (process.argv.includes('--pruefe')) {
-  if (!existsSync(ziel) || readFileSync(ziel, 'utf8') !== css) {
-    console.error('marke.css passt nicht zu marke.json – node packages/marke/bauen.mjs ausführen');
-    process.exit(1);
+  for (const [ziel, inhalt] of dateien) {
+    if (!existsSync(ziel) || readFileSync(ziel, 'utf8') !== inhalt) {
+      console.error(`${ziel} passt nicht zu marke.json – node packages/marke/bauen.mjs ausführen`);
+      process.exit(1);
+    }
   }
-  console.log('marke.css ist aktuell');
+  console.log('marke.css und marke.ts sind aktuell');
 } else {
-  writeFileSync(ziel, css);
-  console.log(`marke.css: ${hell.length} Farben, ${dunkel.length} im dunklen Modus`);
+  for (const [ziel, inhalt] of dateien) writeFileSync(ziel, inhalt);
+  console.log(`marke.css und marke.ts: ${hell.length} Farben, ${dunkel.length} im dunklen Modus`);
 }
