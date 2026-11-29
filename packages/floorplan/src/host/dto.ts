@@ -218,6 +218,8 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   for (const u of v.floor.units) for (const d of u.doors) if (d.kind === 'freisitz') freisitzDoors.add(d.id);
   const out: FloorPlanDrawDTO[] = [];
   const coreIds = new Set(v.floor.cores.filter((c) => !!c.hochhaus).map((c) => c.id));
+  // Nutzer 28.11.2026: der Installationsschacht jedes Kerns (hinter dem Aufzug) geht mit – Wohnungsschächte nicht
+  const coreShaftIds = new Set(v.floor.cores.filter((c) => c.shafts.length > 0).map((c) => c.id));
   for (const p of dm.primitives) {
     if (!DRAW_STYLES.has(p.style)) continue;
     const s = p.style as FloorPlanDrawStyle;
@@ -229,7 +231,8 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
     };
     if ((s === 'door' || s === 'doorSwing') && p.elementId && freisitzDoors.has(p.elementId)) continue;
     // Schächte und Beschriftung nur aus dem Hochhauskern (Wohnungsschächte und Raumnamen zeichnet die App selbst)
-    if ((s === 'shaft' || s === 'label') && !(p.elementId && coreIds.has(p.elementId.split(':').slice(0, 2).join(':')))) continue;
+    const coreOf = p.elementId?.split(':').slice(0, 2).join(':');
+    if ((s === 'shaft' || s === 'label') && !(coreOf && (coreIds.has(coreOf) || (s === 'shaft' && coreShaftIds.has(coreOf))))) continue;
     if (p.kind === 'text') {
       if (p.text && p.pts[0]) out.push({ s, k: 'text', p: [tf(p.pts[0])], t: p.text });
       continue;

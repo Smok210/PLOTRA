@@ -49,13 +49,16 @@ describe('Aufenthaltsräume ohne Schlauch neben einem Gang fester Breite', () =>
     expect(v!.report.hard.map((f) => f.ruleId)).toEqual([]);
   }, 900_000);
 
-  it('Bench zeilen g1 b2: ohne Grundriss ohne Schlauch gilt Stufe 2 – die Diele wächst nicht (12,7 → 14,4 m² in Stufe 3)', () => {
+  it('Bench zeilen g1 b2: ohne Grundriss ohne Schlauch gilt Stufe 2 – die Diele wächst nicht über 14,4 m² (Wohnküche mit Zugang)', () => {
     resetDeriveMemo();
     const res = generate({ ...load('zeilen-g1b2').input, pipeline: 'v2' }, { caches: newCaches() } as never);
     const v = res.variants[0];
     expect(v, 'ohne Plan').toBeDefined();
     const u2 = (v!.floor.units as unknown as U[])[2]!;
-    expect(circ(u2)).toBeLessThan(13.5);
+    // 28.11.2026: der Stufe-2-Grundriss mit Diele 12,7 m² hatte die Tür zur Wohnküche ganz im 0,20-m-Streifen (Wohnküche ohne
+    // Zugang, wie Leipziger 1 – gen/unit/zones sharedBackedInto). Jetzt ist die Diele über die Länge zur Wohnküche offen
+    // (14,4 m²); sie darf nicht weiter wachsen.
+    expect(circ(u2)).toBeLessThan(14.5);
     expect(v!.report.hard.map((f) => f.ruleId)).toEqual([]);
   }, 900_000);
 

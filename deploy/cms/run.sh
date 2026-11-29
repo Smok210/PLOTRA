@@ -5,6 +5,7 @@ set -e
 mkdir -p "$HOME"
 cd /work/apps/website
 npm ci --no-audit --no-fund --loglevel=error
+sha256sum package-lock.json | cut -d' ' -f1 > node_modules/.plotra-lock
 
 abgleich() {
   cd /work

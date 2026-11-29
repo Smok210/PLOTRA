@@ -85,6 +85,8 @@ const STACK_REST = 1500;
 const CORNER_MIN = 490;
 /** a door leaf needs this much room depth on both sides of the wall (swing zone, review round 1) */
 const DOOR_DEPTH = 900;
+/** Abstellraum/HWR springt über das Dielenband hinaus (Nutzer 28.11.2026): Grundkosten und je Meter Überstand */
+const STORE_STEP_COST = 1;
 /**
  * relaxed tiers: a door never lands on a sliver thinner than this on either side (a 75-mm Flur strip took the d–fl door
  * in wet-led G4 plans, round 2). 400 mm (the doorBacked sample) removed every Dreispänner end unit of G2/BY – those
@@ -288,6 +290,64 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
     if (dx >= depth && dy >= depth) m = Math.max(m, l);
   }
   return m;
+}
+
+/** Depth of a room (its pieces as one area) at point t of a wall line, going away from the wall in direction dir. */
+function depthFrom(ps: readonly Rect[], h: boolean, line: number, t: number, dir: 1 | -1): number {
+  let pos = line;
+  for (let guard = 0; guard < 16; guard++) {
+    const probe = pos + dir;
+    const r = ps.find((q) => (h ? t > q.x0 && t < q.x1 && probe > q.y0 && probe < q.y1 : t > q.y0 && t < q.y1 && probe > q.x0 && probe < q.x1));
+    if (!r) break;
+    pos = h ? (dir > 0 ? r.y1 : r.y0) : (dir > 0 ? r.x1 : r.x0);
+  }
+  return Math.abs(pos - line);
+}
+
+/**
+ * Longest stretch of the walls shared by a and b where room a – all its pieces together, not the touching piece alone – is
+ * at least `depthA` deep behind the wall (sampled every GRID_MM, like gen/detail longestBackedShared). Leipziger 1
+ * (27.11.2026): in the soft tiers a Wohnküche reached the Diele only through a 0,20-m strip between the neighbour's notch
+ * and the Diele band; the strip passed DOOR_MIN_DEPTH, its door led into the wall and the Wohnküche had no access.
+ */
+function sharedBackedInto(a: readonly Rect[], b: readonly Rect[], depthA: number): number {
+  const lines = new Map<string, { h: boolean; line: number; dirA: 1 | -1; iv: [number, number][] }>();
+  for (const x of a) for (const y of b) {
+    if (!sharedLength(x, y)) continue;
+    const h = x.y1 === y.y0 || x.y0 === y.y1;
+    const line = h ? (x.y1 === y.y0 ? x.y1 : x.y0) : (x.x1 === y.x0 ? x.x1 : x.x0);
+    const lo = h ? Math.max(x.x0, y.x0) : Math.max(x.y0, y.y0);
+    const hi = h ? Math.min(x.x1, y.x1) : Math.min(x.y1, y.y1);
+    const dirA: 1 | -1 = (h ? x.y0 : x.x0) >= line ? 1 : -1;
+    const key = `${h ? 'h' : 'v'}|${line}|${dirA}`;
+    const e = lines.get(key) ?? { h, line, dirA, iv: [] };
+    e.iv.push([lo, hi]);
+    lines.set(key, e);
+  }
+  let best = 0;
+  for (const { h, line, dirA, iv } of lines.values()) {
+    iv.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const merged: [number, number][] = [];
+    for (const x of iv) {
+      const last = merged[merged.length - 1];
+      if (last && x[0] <= last[1]) last[1] = Math.max(last[1], x[1]);
+      else merged.push([x[0], x[1]]);
+    }
+    for (const [lo, hi] of merged) {
+      let run: number | null = null;
+      for (let t = lo; t < hi; t += GRID_MM) {
+        const m = Math.min(t + GRID_MM / 2, (t + hi) / 2);
+        const ok = depthFrom(a, h, line, m, dirA) >= depthA;
+        if (ok && run === null) run = t;
+        if (!ok && run !== null) {
+          best = Math.max(best, t - run);
+          run = null;
+        }
+      }
+      if (run !== null) best = Math.max(best, hi - run);
+    }
+  }
+  return best;
 }
 
 
@@ -1268,6 +1328,16 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (r.type === 'ABSTELL') {
       const a = bboxAspect(ps);
       if (a > STORE_ASPECT_MAX) add('storeAspect', STORE_ASPECT_COST * Math.min(4, a - STORE_ASPECT_MAX));
+      // Nutzer 28.11.2026 (Leipziger 1, B1U1): ein Abstellraum/HWR neben der Diele ist so tief wie die Diele – ein Überstand
+      // über das Dielenband hinaus springt in den Nachbarraum (Versprung zur Wohnküche)
+      let step = 0;
+      for (const q of ps) for (const d of pieces.get('d') ?? []) {
+        const side = Math.abs(q.x1 - d.x0) <= 260 || Math.abs(q.x0 - d.x1) <= 260;
+        const front = Math.abs(q.y1 - d.y0) <= 260 || Math.abs(q.y0 - d.y1) <= 260;
+        if (side && Math.min(q.y1, d.y1) - Math.max(q.y0, d.y0) >= 600) step = Math.max(step, Math.max(0, d.y0 - q.y0) + Math.max(0, q.y1 - d.y1));
+        if (front && Math.min(q.x1, d.x1) - Math.max(q.x0, d.x0) >= 600) step = Math.max(step, Math.max(0, d.x0 - q.x0) + Math.max(0, q.x1 - d.x1));
+      }
+      if (step > 150) add('storeStep', STORE_STEP_COST + STORE_STEP_COST * (step / 1000));
     }
     // Fixer round 1 (Phase C): least of all on the day facade (a 1,3-m HWR strip on the south front of G2)
     if ((r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') && n.facDay > 0) add('wetDayFacade', 0.6 * (n.facDay / 1000));
@@ -1564,7 +1634,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     if (!pieces.has(i.a) || !pieces.has(String(i.b))) continue; // FREISITZ etc. (detailing)
     const need = i.kind === 'open' ? params.openMin : params.doorInt;
-    // doors need room depth on both sides (≥ 0,90 m); open passages only a shared wall
+    // doors need room depth on both sides (≥ 0,90 m); open passages a shared wall (and depth into Aufenthaltsräume, below)
     let s = i.kind === 'open' ? maxShared(rect(i.a), rect(String(i.b))) : sharedWithDepth(rect(i.a), rect(String(i.b)), DOOR_DEPTH);
     if (tier >= 2 && s < need + 100 && i.kind !== 'open') {
       // relaxed pass: a door without full swing depth is still realisable, but costly – yet never onto a sliver: both
@@ -1575,6 +1645,15 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       const storeDoor = [i.a, String(i.b)].some((t) => { const ty = it.rooms.find((x) => x.tag === t)?.type; return ty === 'ABSTELL' || ty === 'BAD' || ty === 'WC'; });
       s = sharedWithDepth(rect(i.a), rect(String(i.b)), storeDoor ? DOOR_MIN_DEPTH_STORE : DOOR_MIN_DEPTH);
       add('doorDepth', 0.8);
+    }
+    // 27.11.2026 (Leipziger 1, Wohnküche ohne Zugang): a door or open passage into an Aufenthaltsraum leads into the room – the
+    // room (its pieces together) is a full door swing deep behind the stretch, never only a thin strip of it. The Diele was
+    // „open“ to a 0,20-m strip of the Wohnküche between the neighbour's notch and the Diele band; maxShared counted the strip
+    // and gen/detail put the door into the wall. Doors in tiers 0/1 already meet this (sharedWithDepth per piece).
+    for (const [x, y] of [[i.a, String(i.b)], [String(i.b), i.a]] as const) {
+      const ty = it.rooms.find((q) => q.tag === x)?.type;
+      // (a Kochnische is a kitchen run open to its room, ~0,60 m deep – not an Aufenthaltsraum of its own)
+      if (ty && ty !== 'KOCHNISCHE' && (DAY_TYPES.has(ty) || NIGHT_TYPES.has(ty))) s = Math.min(s, sharedBackedInto(rect(x), rect(y), DOOR_DEPTH));
     }
     if (s < need + 100) return { ruleId: i.kind === 'open' ? 'D-07' : 'C-H3', message_de: `${i.kind === 'open' ? 'Öffnung' : 'Tür'} nicht erfüllbar (${i.a}–${i.b}): ${fmtM(s)}` };
   }
@@ -3347,6 +3426,60 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // separable bay and closed kitchen of the same graph (only the kitchen edge kind differs) share their geometry: one
   // of them is searched, the other one re-evaluated on the layouts found (twin – half the search work)
   const ownAll = ranked.filter((x) => autoKinds.includes(x.kitchenKind));
+  // Tür-Zwilling (Nutzer 28.11.2026, Leipziger 1 B1U1 „keine Dielennische, sondern ein Hauswirtschaftsraum“): zur Instanz mit
+  // offener Kante Diele–Abstellraum ('a', Kante d–a 'open') die zertifizierte Instanz mit demselben Graphen, deren Abstellraum
+  // ein HWR mit Tür ist ('hwr', Kante d–hwr 'door'). Die Bibliothek führt die Tür-Fassung unter dem HWR-Knoten; sie wird auf der
+  // gefundenen Geometrie bewertet (Raum 'a' → 'hwr'), die Suche selbst erreicht diese Zuteilung oft nicht im Budget
+  const graphKey = (x: Inst, swap: boolean) => {
+    const tag = (t: string) => (swap && t === 'a' ? 'hwr' : t);
+    const kind = (e: { a: string; b: string; kind: string }) => (swap && (e.a === 'a' || e.b === 'a') ? 'door' : e.kind);
+    return `${x.kitchenKind}|${x.inst.nodes.map((n) => tag(n.id)).sort().join(',')}|${x.inst.accessEdges.map((e) => `${tag(e.a)}-${tag(e.b)}:${kind(e)}`).sort().join(',')}`;
+  };
+  const doorTwins = new Map<Inst, Inst | null>();
+  const doorTwin = (x: Inst): Inst | null => {
+    if (doorTwins.has(x)) return doorTwins.get(x)!;
+    let t: Inst | null = null;
+    const open = x.inst.accessEdges.some((e) => (e.a === 'a' || e.b === 'a') && e.kind === 'open') && !x.inst.nodes.some((n) => n.id === 'hwr');
+    if (open) {
+      const k = graphKey(x, true);
+      t = ranked.find((y) => graphKey(y, false) === k) ?? null;
+    }
+    doorTwins.set(x, t);
+    return t;
+  };
+  const asHwr = (placed: readonly Placed[]): Placed[] => placed.map((p) => (p.tag === 'a' ? { ...p, tag: 'hwr' } : p));
+  // Nutzer 28.11.2026 (Leipziger 1, B1U1: HWR „genau so breit wie die Diele, ohne Versprung“): liegt die Diele neben dem HWR
+  // tiefer als das gemeinsame Band (die Nachbarwohnung schneidet das Band, die Diele beginnt erst an ihrer Grenze), rückt die
+  // Grenze HWR/Tagesraum auf die Dielenkante; der Streifen davor (und das abgeschnittene Dielenstück) gehören dem Tagesraum
+  const flushStore = (lay: Layout, ev: Eval, x: Inst): Layout | null => {
+    const h = lay.placed.find((p) => p.tag === 'hwr')?.rect;
+    const dp = [...(ev.pieces.get('d') ?? [])].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
+    const dm = dp[0];
+    if (!h || !dm || lay.placed.filter((p) => p.tag === 'hwr').length !== 1) return null;
+    const side = Math.abs(h.x1 - dm.x0) <= 260 || Math.abs(h.x0 - dm.x1) <= 260;
+    if (!side) return null;
+    const dayTag = (t: string) => x.rooms.some((r) => r.tag === t && r.day);
+    for (const top of [true, false]) {
+      const cut = top ? dm.y0 - h.y0 : h.y1 - dm.y1;
+      if (cut < 150 || cut > 1200) continue;
+      const edge = top ? h.y0 : h.y1;
+      const nb = lay.placed.find((p) => dayTag(p.tag) && (top ? Math.abs(p.rect.y1 - edge) <= 1 : Math.abs(p.rect.y0 - edge) <= 1) && p.rect.x0 <= h.x0 && p.rect.x1 >= h.x1);
+      if (!nb) continue;
+      const lineY = top ? dm.y0 : dm.y1;
+      const placed: Placed[] = [];
+      for (const p of lay.placed) {
+        if (p.tag === 'hwr') placed.push({ tag: 'hwr', rect: top ? { ...p.rect, y0: lineY } : { ...p.rect, y1: lineY } });
+        else if (p.tag === 'd' && (top ? p.rect.y0 < lineY : p.rect.y1 > lineY)) {
+          // the Diele starts at its real edge; the cut strip beside the HWR joins the day room
+          placed.push({ tag: 'd', rect: top ? { ...p.rect, y0: lineY } : { ...p.rect, y1: lineY } });
+        } else placed.push(p);
+      }
+      const x0 = h.x0, x1 = Math.max(h.x1, ...dp.filter((q) => q !== dm && (top ? q.y1 <= lineY + 1 : q.y0 >= lineY - 1)).map((q) => q.x1));
+      placed.push({ tag: nb.tag, rect: top ? { x0, y0: h.y0, x1, y1: lineY } : { x0, y0: lineY, x1, y1: h.y1 } });
+      return { ...lay, placed, key: `${lay.key}|flush` };
+    }
+    return null;
+  };
   const twinOf = new Map<Inst, Inst>();
   const byKey = new Map<string, Inst[]>();
   for (const x of ownAll) {
@@ -3431,6 +3564,29 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
             ];
             for (const c of found) {
               all.push({ it, ...c });
+              // Nutzer 28.11.2026 (Leipziger 1, B1U1): derselbe Grundriss mit Tür statt offener Nische zum Abstellraum –
+              // die Instanz mit Tür (Kante d–a 'door|open') erreicht diese Zuteilung oft nicht im Budget; die Tür-Fassung
+              // wird auf der gefundenen Geometrie geprüft und steht neben der offenen (prune verwirft dann 'openBay')
+              const dt = doorTwin(it);
+              if (dt) {
+                const lay = { ...c.lay, placed: asHwr(c.lay.placed), bands: c.lay.bands.map((b) => ({ ...b, els: b.els.map((e) => ({ ...e, ...(e.tag === 'a' ? { tag: 'hwr' } : {}), ...(e.sub ? { sub: { ...e.sub, ...(e.sub.tag === 'a' ? { tag: 'hwr' } : {}) } } : {}) })) })) };
+                const ev = evaluate(lay.placed, dt, c.wf, params, ctx.rooms, tier);
+                if (!('ruleId' in ev)) {
+                  if (tier === 3) ev.wetTier = !('ruleId' in evaluate(lay.placed, dt, c.wf, params, ctx.rooms, 2, true));
+                  applyPriors(ev, c.wf, lo);
+                  if (!hint || hint.accept(toDerivation(ctx, dt, c.wf, lay, ev, 0))) all.push({ it: dt, wf: c.wf, lay, ev });
+                  // … und bündig: der HWR so tief wie die Diele, der Überstand geht an den Tagesraum daneben
+                  const flush = flushStore(lay, ev, dt);
+                  if (flush) {
+                    const evF = evaluate(flush.placed, dt, c.wf, params, ctx.rooms, tier);
+                    if (!('ruleId' in evF)) {
+                      if (tier === 3) evF.wetTier = !('ruleId' in evaluate(flush.placed, dt, c.wf, params, ctx.rooms, 2, true));
+                      applyPriors(evF, c.wf, lo);
+                      if (!hint || hint.accept(toDerivation(ctx, dt, c.wf, flush, evF, 0))) all.push({ it: dt, wf: c.wf, lay: flush, ev: evF });
+                    }
+                  }
+                }
+              }
               if (!tw) continue;
               const ev = evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, tier);
               if ('ruleId' in ev) continue;
@@ -3514,6 +3670,12 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // 19 band layouts, none left); the floor ranking weighs its flaws (costs, Bad am Schacht in finalCmp, deviations)
   const prune = (xs: readonly (typeof all)[number][]): (typeof all)[number][] => {
     let out = [...xs];
+    // Nutzer 28.11.2026 (Leipziger 1, B1U1: „Die Dielennische sollte keine Dielennische mehr sein, sondern ein
+    // Hauswirtschaftsraum“): eine offene Dielennische (Abstellraum ohne Tür über den Nischengrenzen) fällt weg, wenn der
+    // Slot einen Grundriss ohne sie hat – vor capOver, denn dort teilt sie sich die Stufe mit Diele-/Zimmerkappen und
+    // überlebte, sobald jeder Grundriss irgendeine Kappe reißt
+    const closedStore = out.filter((c) => c.ev.terms['openBay'] === undefined);
+    if (closedStore.length && closedStore.length < out.length) out = closedStore;
     if (out.some((c) => c.ev.terms['capOver'] === undefined) && out.some((c) => c.ev.terms['capOver'] !== undefined)) out = out.filter((c) => c.ev.terms['capOver'] === undefined);
     const keep = new Set(dropFlagged(out, (c) => c.ev.terms));
     out = out.filter((c) => keep.has(c));

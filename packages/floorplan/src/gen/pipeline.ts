@@ -14,6 +14,7 @@ import type {
   Candidate, DecisionPath, DeriveResult, DetailedFloor, FloorAssembly, FloorGraph, FloorPlan, GenInput, GenResult, GenStats, Id,
   LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotPartition,
   TraceStep, Typology, Unit, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
+  UnitTypeKey,
 } from '@/model';
 import {
   InvariantError, aggregateRejections, byKey, hash64Hex, hashHex, m2, makeId, rejection, resolveBudget, resolveProjectOptions, shaftSeated,
@@ -81,6 +82,9 @@ export class BoundedMap<K, V> extends Map<K, V> {
     return this;
   }
 }
+
+/** Ausweichtyp je Wohnungstyp, wenn ein Feld der vorgegebenen Teilung keinen Grundriss findet (Nutzer 28.11.2026) */
+const TYPE_FALLBACK: Partial<Record<string, UnitTypeKey>> = { '5Zi': '4Zi', '4Zi': '3Zi' };
 
 export function newCaches(): PipelineCaches {
   return { derive: new BoundedMap<string, DeriveResult>(DERIVE_MEMO_MAX), library: new BoundedMap<string, LibraryCertification>(8) };
@@ -422,7 +426,7 @@ export function solveSkeleton(
         // plans derive every slot: their failing slots decide the retry with kept shafts (`keep` below).
         const stopOnFail = !wetInfo.has(sp.id);
         let failed = false;
-        for (const c of ctxs) {
+        for (let c of ctxs) {
           if (failed && stopOnFail) break;
           stats.unitContexts++;
           // RFC 014 U4: the key carries the reference library version when the reference mode is on
@@ -441,6 +445,25 @@ export function solveSkeleton(
             caches.derive.set(memoKey, result);
             stats.expansions += result.stats.expansions;
             stats.repairNodes += result.stats.repairNodes;
+          }
+          // Ausweichtyp (Nutzer 28.11.2026, Leipziger 1 Hochpunkt: 4-Zi-Eckfeld 12,53 × 9,15 m ohne Grundriss, das ganze Bauteil blieb
+          // leer): findet ein Feld der vorgegebenen Teilung für seinen Wohnungstyp keinen Grundriss, wird es mit einem Zimmer weniger
+          // geplant – die Teilung bleibt, das Bauteil bekommt einen vollständigen Grundriss; der Bericht nennt die Abweichung
+          const down = TYPE_FALLBACK[c.unitType];
+          if (!result.derivations.length && down && input.anchoredDivision) {
+            const sl = part.slots.find((x) => x.id === c.slotId);
+            if (sl && sl.unitType === c.unitType) {
+              const old = sl.unitType;
+              sl.unitType = down;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), lib, P, budget, options)) : null;
+              if (cx && rx && rx.derivations.length) {
+                rejections.push(...result.rejections);
+                rejections.push(rejection('assemble', `${part.id}|${sl.id}`, 'FIELD-TYPE-FALLBACK', `Wohnung ${sl.index + 1}: ${old.replace('Zi', ' Zi')} im Feld nicht planbar – als ${down.replace('Zi', ' Zi')} geplant`, { measured: sl.index + 1 }));
+                result = rx;
+                c = cx;
+              } else sl.unitType = old;
+            }
           }
           // rejections are reported on hits too, so that counts do not depend on cache warmth (worker count)
           rejections.push(...result.rejections);

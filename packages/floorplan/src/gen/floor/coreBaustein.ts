@@ -155,6 +155,8 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
   let landing: ReturnType<typeof rect>;
   let landingExt: ReturnType<typeof rect> | undefined;
   let quer: { flightWidth: Mm; shafts: ReturnType<typeof rect>[]; car: [Mm, Mm] } | undefined;
+  // Installationsschacht in der Restfläche neben der Treppe (stair2+lift, Treppe tiefer als der Aufzug)
+  const restShafts: ReturnType<typeof rect>[] = [];
   switch (kind) {
     case 'stair2': {
       const ld = landingDepth(P, mode, fw, false);
@@ -172,6 +174,9 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       stair = rect(0, d0 - st.stairD, st.stairW, d0);
       liftR = rect(st.stairW, d0 - l.d, w, d0);
       landing = rect(0, d0, w, d);
+      // Nutzer 28.11.2026 (Leipziger 1): die Restfläche hinter dem Aufzug ist der Installationsschacht des Kerns – vorher
+      // nicht modelliert und im Plan eine leere Fläche ohne Wand
+      if (st.stairD > l.d) restShafts.push(rect(st.stairW, 0, w, d0 - l.d));
       break;
     }
     case 'stair2+liftInEye': {
@@ -346,7 +351,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     flightWidth: quer ? quer.flightWidth : fw,
     risers: st.risers,
     landing,
-    shafts: quer ? quer.shafts : [],
+    shafts: quer ? quer.shafts : restShafts,
     needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside' && kind !== 'stairEck+lift',
     smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     refs: [...new Set(refs)],
