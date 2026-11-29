@@ -305,7 +305,7 @@ function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): Scen
   const t: SceneTheme =
     style === 'map'
       ? { ...(dark ? SCENE_DARK : SCENE_LIGHT), ...(dark ? {} : MAP_LIGHT) }
-      : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : {}), ...(dark ? MODEL_DARK_SKY : {}) };
+      : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : style === 'presentation' ? (trees === 'white' ? TREE_WHITE : TREE_NATURAL) : {}), ...(dark ? MODEL_DARK_SKY : {}) };
   // Auswahl ohne eigene Farbe (Nutzer 26.11.: Petrol passt nicht zu jedem Material): Kantenfarbe des Baukörpers, kräftigerer Strich
   t.lineSel = t.lineSelHov = t.lineHov = t.planLine;
   t.contextSelectedEdge = dark && style === 'map' ? 0xc8cbcc : PALN.graphite100;

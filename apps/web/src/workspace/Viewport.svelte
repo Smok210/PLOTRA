@@ -314,7 +314,7 @@
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
     const wantDem = terrainMode !== 'none' || relief3d;
     if (wantDem) untrack(() => (ws.terrainLoading = true));
-    const coarseDem = wantDem || (plate && (model === 'wood' || model === 'white')) ? loadDem(b) : Promise.resolve(null);
+    const coarseDem = wantDem || (plate && (model === 'wood' || model === 'white' || model === 'presentation')) ? loadDem(b) : Promise.resolve(null);
     // 3D-Gelände: amtliches DGM1 (Dämme, Einschnitte, Unterführungen) wo verfügbar, sonst die groben Terrain-Tiles
     const fineDem = relief3d && !ws.shareToken ? loadOfficialDem(ws.projectId) : Promise.resolve(null);
     const dem = Promise.all([coarseDem, fineDem]).then(([c, f]) => (relief3d && f ? f : c));

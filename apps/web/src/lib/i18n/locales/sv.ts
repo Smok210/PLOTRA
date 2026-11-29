@@ -4891,5 +4891,7 @@ const dict: Record<string, string> = {
   "Floor plan generator: every unit of the test section has its entrance at the stair landing": "Plangeneratorn: varje lägenhet i testavsnittet har sin entré vid trapplanet",
   "Floor plan generator: {n} of {m} units of the test section planned with an entrance": "Plangeneratorn: {n} av {m} lägenheter i avsnittet med entré",
   "Change the access of a building": "Ändra tillgängligheten för en byggnad",
+  "Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.": "Google 3D: åtkomst nekad (403) – Google erbjuder för närvarande inga 3D-rutor för konton i EES. Omgivande byggnader visas i stället.",
+  "Crisp edges, for competition boards": "Skarpa kanter, för tävlingsplanscher",
 };
 export default dict;

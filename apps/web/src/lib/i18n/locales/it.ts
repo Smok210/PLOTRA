@@ -4891,5 +4891,7 @@ const dict: Record<string, string> = {
   "Floor plan generator: every unit of the test section has its entrance at the stair landing": "Generatore di piante: ogni alloggio del tratto di prova ha l'ingresso sul pianerottolo",
   "Floor plan generator: {n} of {m} units of the test section planned with an entrance": "Generatore di piante: {n} di {m} alloggi del tratto con ingresso",
   "Change the access of a building": "Modificare la distribuzione di un edificio",
+  "Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.": "Google 3D: accesso negato (403) – al momento Google non offre tile 3D per gli account nello SEE. Vengono mostrati invece gli edifici del contesto.",
+  "Crisp edges, for competition boards": "Spigoli netti, per tavole di concorso",
 };
 export default dict;
