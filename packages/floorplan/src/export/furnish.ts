@@ -503,62 +503,118 @@ function solveSanitary(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shaft
   return solveSanitaryAt(rc, sets, shafts).pick;
 }
 
-/**
- * Langes, schmales Bad (Nutzer 26.11.2026): alle Sanitärobjekte an einer Längswand (weniger Vorwand- und Schachtfläche), von der
- * Tür aus Waschtisch, WC, Dusche bzw. Wanne; Dusche/Wanne darf am Ende quer stehen. null: kein schmales Bad bzw. keine Tür bekannt.
- */
+/** Langes, schmales Bad (Nutzer 26.11.2026): Seitenverhältnis ≥ 1,6, Breite ≤ 2,30 m */
 const NARROW_BATH_RATIO = 1.6;
 const NARROW_BATH_MAX = 2300;
-function narrowBath(rc: RoomCtx): { long: 'x' | 'y'; door: Vec2 } | null {
-  if (rc.room.type !== 'BAD' || !rc.swings.length) return null;
+
+/** Langes, schmales Bad unabhängig vom Türaufschlag (Dusche quer am Raumende, Nutzer 28.11.2026) */
+function narrowBathShape(rc: RoomCtx): { long: 'x' | 'y'; short: Mm } | null {
+  if (rc.room.type !== 'BAD') return null;
   const pts = rc.room.polygonNet.outer;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   const W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys);
-  const long = W >= H ? 'x' : 'y';
   const lo = Math.max(W, H), sh = Math.min(W, H);
-  if (sh > NARROW_BATH_MAX || lo < NARROW_BATH_RATIO * sh) return null;
-  const ring = rc.swings[0] as Vec2[];
-  return { long, door: { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length } };
+  return sh > NARROW_BATH_MAX || lo < NARROW_BATH_RATIO * sh ? null : { long: W >= H ? 'x' : 'y', short: sh };
+}
+
+/**
+ * Anordnung der Sanitärobjekte (Nutzer 28.11.2026: „Im besten Fall sind alle Sanitärobjekte entlang der längeren Wand verortet.
+ * Dusche / Badewanne bei langen, schmalen Bädern hinten.“). Planungspraxis im Wohnungsbau:
+ *  - Badformen: Schlauchbad (lang und schmal, Tür an der Schmalseite), Breit-/Querbad (Tür an der Längsseite), annähernd
+ *    quadratisches Bad. Im Schlauchbad stehen Waschtisch, WC und Dusche in einer Linie an einer Längswand, die Dusche am Kopfende
+ *    gegenüber der Tür (quer über die Raumbreite); die freie Längswand bleibt Laufzone (Baunetz Wissen, Bad-Typologien,
+ *    https://www.baunetzwissen.de/bad-und-sanitaer/fachwissen/planungsgrundlagen/bad-typologien-758543; Megabad, Schlauchbad,
+ *    https://www.megabad.com/magazin/?p=10240; Hornbach, Badezimmer-Grundriss, https://www.hornbach.de/projekte/badezimmer-grundriss/).
+ *  - Installationswand: alle Objekte an einer Vorwand, möglichst an der Wand zum Schacht – kurze Leitungen, eine Vorwand
+ *    (Megabad, Vorwandinstallation, https://www.megabad.com/magazin/?p=16873).
+ *  - Abstände und Bewegungsflächen vor den Objekten: VDI 6000-1 Tab. 4 und DIN 18022 Tab. 2 (zurückgezogen, Planungspraxis;
+ *    Stellmaße @plotra/engine STELLMASSE/CLEARANCES), barrierefrei DIN 18040-2 (1,20 × 1,20 m bzw. 1,50 × 1,50 m). Bewegungsflächen
+ *    dürfen sich überlagern, aber nicht eingeengt werden (SBZ Monteur, https://www.sbz-monteur.de/sites/default/files/sbzm_pdf/file_162488.pdf);
+ *    der Türaufschlag überdeckt höchstens die Hälfte einer Bewegungsfläche (VDI 6000-1 9.2, swingCoversHalf).
+ * Reihenfolge der Stufen (die erste lösbare gewinnt, jede Stufe über alle Ausstattungen mit Dusche/Wanne):
+ *  1. quer: Schlauchbad – Dusche quer am Ende gegenüber der Tür über die Raumbreite, Waschtisch und WC an einer Längswand davor;
+ *  2. Reihe: alle Objekte an einer Wand (Längswand bzw. bei Breitbad die Wand gegenüber der Tür, Wand zum Schacht zuerst), von der
+ *     Tür aus Waschtisch, WC, Dusche/Wanne am Ende;
+ *  3. Paar (Eckbad, annähernd quadratisch, keine Wand lang genug für alle drei): Waschtisch und WC an einer Wand, Dusche/Wanne
+ *     an der Wand daneben;
+ *  4. frei: jede zulässige Anordnung (Ausweich, z. B. Schacht in der Ecke, Tür in der Längswand mitten im Raum).
+ */
+type SanStage = 'quer' | 'reihe' | 'paar' | 'frei';
+const WET_KEYS = new Set<Fixture['key']>(['shower', 'tub']);
+const SAN_RANK = (k: Fixture['key']) => (k === 'basin' || k === 'handbasin' ? 0 : k === 'wc' ? 1 : 2);
+
+/** Mittelpunkt des Türaufschlags in den Raum (null: keine Tür bekannt) */
+function doorPoint(rc: RoomCtx): Vec2 | null {
+  const ring = rc.swings[0] as Vec2[] | undefined;
+  return ring?.length ? { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length } : null;
 }
 
 /** erste lösbare Ausstattung (Index in `sets`, sets.length = keine) */
-function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number } {
-  const nb = narrowBath(rc);
-  for (const [index, set] of sets.entries()) {
-    const cands = set.map((fx) => fixtureCandidates(rc, fx, shafts));
-    if (cands.some((cs) => cs.length === 0)) continue;
-    const solve = (cs: readonly FixPos[][], ok: (pick: readonly FixPos[]) => boolean): FixPos[] | null => {
-      const pick: FixPos[] = [];
-      let nodes = 0;
-      const rec = (i: number): boolean => {
-        if (i === cs.length) return ok(pick);
-        for (const c of cs[i] as FixPos[]) {
-          if (++nodes > 20000) return false;
-          if (!pick.every((p) => compatible(p, c))) continue;
-          pick.push(c);
-          if (rec(i + 1)) return true;
-          pick.pop();
-        }
-        return false;
-      };
-      return rec(0) ? pick : null;
+function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number; stage?: SanStage } {
+  const nq = narrowBathShape(rc);
+  const door = doorPoint(rc);
+  const pts = rc.room.polygonNet.outer;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  const W = box.x1 - box.x0, H = box.y1 - box.y0;
+  const longX = W >= H;
+  const elongated = Math.max(W, H) >= 1.25 * Math.min(W, H);
+  const along = (r: Rect) => (longX ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2);
+  const dDoor = (r: Rect) => (door ? Math.abs(along(r) - (longX ? door.x : door.y)) : 0);
+  // Wand eines Objekts: S/N verlaufen in x, W/E in y; Abstand der Wand zum nächsten Schacht und zur Tür
+  const wallLine = (side: Side): Rect => (side === 'S' ? { ...box, y1: box.y0 } : side === 'N' ? { ...box, y0: box.y1 } : side === 'W' ? { ...box, x1: box.x0 } : { ...box, x0: box.x1 });
+  const gapTo = (r: Rect, q: Rect) => Math.max(0, q.x0 - r.x1, r.x0 - q.x1) + Math.max(0, q.y0 - r.y1, r.y0 - q.y1);
+  const shaftGap = (side: Side) => (shafts.length ? Math.min(...shafts.map((sh) => gapTo(wallLine(side), sh))) : 0);
+  const doorGap = (side: Side) => (door ? gapTo(wallLine(side), { x0: door.x, x1: door.x, y0: door.y, y1: door.y }) : 0);
+  // Stirnwand gegenüber der Tür (hinten)
+  const ends: Side[] = longX ? ['W', 'E'] : ['S', 'N'];
+  const farEnd: Side[] = door ? [...ends].sort((a, b) => doorGap(b) - doorGap(a)).slice(0, 1) : ends;
+  // Wände für die Reihe: bei langem Bad die Längswände, sonst alle; die Wand ohne Tür und die zum Schacht zuerst
+  const rowWalls: Side[] = ((elongated ? (longX ? ['S', 'N'] : ['W', 'E']) : ['S', 'N', 'W', 'E']) as Side[])
+    .sort((a, b) => (doorGap(a) < 300 ? 1 : 0) - (doorGap(b) < 300 ? 1 : 0) || shaftGap(a) - shaftGap(b));
+  const ordered = (pick: readonly FixPos[]) => !door || [...pick].sort((a, b) => SAN_RANK(a.fx.key) - SAN_RANK(b.fx.key)).every((p, i, arr) => i === 0 || dDoor(arr[i - 1]!.body) <= dDoor(p.body) + 1);
+  const solve = (cs: readonly FixPos[][], ok: (pick: readonly FixPos[]) => boolean): FixPos[] | null => {
+    const pick: FixPos[] = [];
+    let nodes = 0;
+    const rec = (i: number): boolean => {
+      if (i === cs.length) return ok(pick);
+      for (const c of cs[i] as FixPos[]) {
+        if (++nodes > 20000) return false;
+        if (!pick.every((p) => compatible(p, c))) continue;
+        pick.push(c);
+        if (rec(i + 1)) return true;
+        pick.pop();
+      }
+      return false;
     };
-    if (nb) {
-      const along = (r: Rect) => (nb.long === 'x' ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2);
-      const dDoor = (r: Rect) => Math.abs(along(r) - (nb.long === 'x' ? nb.door.x : nb.door.y));
-      const longSides: Side[] = nb.long === 'x' ? ['S', 'N'] : ['W', 'E'];
-      const rankOf = (k: Fixture['key']) => (k === 'basin' || k === 'handbasin' ? 0 : k === 'wc' ? 1 : 2);
-      for (const side of longSides) {
-        const cs = cands.map((list) => list.filter((p) => p.side === side || ((p.fx.key === 'shower' || p.fx.key === 'tub') && !longSides.includes(p.side))));
-        if (cs.some((l) => !l.length)) continue;
-        // Reihenfolge von der Tür aus: Waschtisch, WC, Dusche/Wanne
-        const ordered = (pick: readonly FixPos[]) => [...pick].sort((a, b) => rankOf(a.fx.key) - rankOf(b.fx.key)).every((p, i, arr) => i === 0 || dDoor(arr[i - 1]!.body) < dDoor(p.body));
-        const pick = solve(cs, ordered);
-        if (pick) return { pick, index };
+    return rec(0) ? pick : null;
+  };
+  const bath = rc.room.type === 'BAD';
+  const stages: SanStage[] = bath ? ['quer', 'reihe', 'paar', 'frei'] : ['reihe', 'frei'];
+  for (const stage of stages) {
+    if (stage === 'quer' && !nq) continue;
+    for (const [index, set] of sets.entries()) {
+      if (bath && stage !== 'frei' && !set.some((fx) => WET_KEYS.has(fx.key))) continue;
+      const walls: (Side | null)[] = stage === 'frei' ? [null] : stage === 'paar' ? (['S', 'N', 'W', 'E'] as Side[]).sort((a, b) => shaftGap(a) - shaftGap(b)) : rowWalls;
+      for (const wall of walls) {
+        const cands = set.map((fx) => {
+          if (stage === 'quer' && fx.key === 'shower' && nq) {
+            return fixtureCandidates(rc, { ...fx, len: Math.max(fx.len, nq.short), pad: 0 }, shafts, 200).filter((p) => farEnd.includes(p.side));
+          }
+          const all = fixtureCandidates(rc, fx, shafts, 200);
+          if (stage === 'frei') return all.slice(0, 60);
+          // Paar: Waschtisch und WC an der gewählten Wand, Dusche/Wanne an einer anderen
+          if (stage === 'paar') return WET_KEYS.has(fx.key) ? all.filter((p) => p.side !== wall).slice(0, 60) : all.filter((p) => p.side === wall);
+          // Reihe: jedes Objekt an der gewählten Wand; Dusche/Wanne im Schlauchbad auch quer am hinteren Ende
+          return all.filter((p) => p.side === wall || (stage === 'quer' && WET_KEYS.has(fx.key) && farEnd.includes(p.side)));
+        });
+        if (cands.some((cs) => cs.length === 0)) continue;
+        // Reihe/quer: von der Tür aus Waschtisch, WC, Dusche/Wanne – Dusche/Wanne am weitesten hinten
+        const ok = stage === 'frei' || stage === 'paar' ? () => true : ordered;
+        const pick = solve(cands, ok);
+        if (pick) return { pick, index, stage };
       }
     }
-    const pick = solve(cands, () => true);
-    if (pick) return { pick, index };
   }
   return { pick: [], index: sets.length };
 }
@@ -574,7 +630,8 @@ function sanitarySets(rc: RoomCtx, u: Unit): Fixture[][] {
     return rc.room.type === 'WC'
       ? [[F.wc, F.handbasin], [F.wc]]
       // kleineres Becken vor dem Verzicht auf die Dusche (Waschtisch ≥ 0,55 m tief, DIN 18022)
-      : [[F.tub, F.wc, F.basin], [shower, F.wc, F.basin], [small, F.wc, F.basin], [shower, F.wc, F.handbasin], [small, F.wc, F.handbasin], [F.wc, F.basin], [F.basin]];
+      // Nutzer 28.11.2026: die Dusche vor der Wanne (Wanne nur, wo keine Dusche passt)
+      : [[shower, F.wc, F.basin], [small, F.wc, F.basin], [F.tub, F.wc, F.basin], [shower, F.wc, F.handbasin], [small, F.wc, F.handbasin], [F.wc, F.basin], [F.basin]];
   })) sets.push(...tierSets);
   // Reihenfolge: Ausstattung vor Tiefe (volle Ausstattung mit Mindesttiefe vor weniger Objekten mit empfohlener Tiefe)
   const half = sets.length / 2;

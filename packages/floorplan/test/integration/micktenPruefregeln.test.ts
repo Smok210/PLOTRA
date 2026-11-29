@@ -134,9 +134,9 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
     const { vor } = measure('b1-k3');
     expect(only(vor, 'STREIFEN'), fmt(vor)).toEqual([]);
   }, 600_000);
-  // offen: die Wohnküche liegt im Schenkel des L-Felds weit vom Eingang; ohne den Schlauch entlang des Gangs findet die Zonen-Suche nur
-  // einen Grundriss mit 2,45 m tiefer Diele von 18 m² (Kosten 15,0 gegen 11,9) – Nachbarn dürfen nicht schlechter werden
-  it.fails('Ziel Generator: B1 k2 ohne Wohnküchen-Schlauch', () => {
+  // die Wohnküche liegt im Schenkel des L-Felds weit vom Eingang; der Schlauch entlang des Gangs war ihr einziger (zu schmaler)
+  // Zugang – seit 28.11.2026 braucht eine Tür/Öffnung in einen Aufenthaltsraum die volle Raumtiefe (gen/unit/zones sharedBackedInto)
+  it('Ziel Generator: B1 k2 ohne Wohnküchen-Schlauch', () => {
     const { vor } = measure('b1-k2');
     expect(only(vor, 'STREIFEN'), fmt(vor)).toEqual([]);
   }, 600_000);

@@ -30,8 +30,21 @@ git push -q origin "HEAD:$CMS_BRANCH"
 STAND=$(git rev-parse --short HEAD)
 echo "Stand $STAND: $(git log -1 --format=%s)"
 
-schritt "Inhalte prüfen"
+schritt "Abhängigkeiten"
 cd /work/apps/website
+# run.sh installiert nur beim Start des Containers; hat sich package-lock.json seither geändert (neue Pakete wie motion, gsap,
+# lenis), fehlen sie beim Bauen. Darum hier neu installieren, sobald sich der Lockfile-Hash vom zuletzt installierten unterscheidet.
+HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+if [ "$(cat node_modules/.plotra-lock 2>/dev/null || true)" != "$HASH" ]; then
+  # npm install statt ci: node_modules bleibt stehen, die laufende Redaktion (next dev) verliert nichts unter den Füßen
+  echo "package-lock.json geändert – npm install"
+  npm install --no-audit --no-fund --loglevel=error
+  echo "$HASH" > node_modules/.plotra-lock
+else
+  echo "unverändert"
+fi
+
+schritt "Inhalte prüfen"
 env -u PLOTRA_CMS npm run --silent check-content
 
 schritt "Bauen"
