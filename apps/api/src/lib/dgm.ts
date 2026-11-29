@@ -96,14 +96,39 @@ const UA = 'plotra/0.1 (terrain model)';
 
 /* ---------------- Kacheln holen und lesen ---------------- */
 
-async function download(url: string): Promise<Buffer | null> {
+// Die GeoCloud bricht bei vielen gleichzeitigen Abrufen einzelne ab (Staging 29.11.: nur 1 von 4 DOM-Kacheln kam an):
+// höchstens zwei Downloads zugleich, jeder bis zu dreimal mit Pause
+const MAX_PARALLEL = 2;
+let running = 0;
+const queue: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= MAX_PARALLEL) await new Promise<void>((r) => queue.push(r));
+  running++;
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(300_000) });
-    if (!r.ok) return null;
-    return Buffer.from(await r.arrayBuffer());
-  } catch {
-    return null;
+    return await fn();
+  } finally {
+    running--;
+    queue.shift()?.();
   }
+}
+
+async function download(url: string): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 2000 * attempt));
+    const buf = await slot(async () => {
+      try {
+        const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(300_000) });
+        if (r.status === 404) return 'missing' as const;
+        if (!r.ok) return null;
+        return Buffer.from(await r.arrayBuffer());
+      } catch {
+        return null;
+      }
+    });
+    if (buf === 'missing') return null;
+    if (buf) return buf;
+  }
+  return null;
 }
 
 /** erstes GeoTIFF eines ZIP-Archivs (oder die Datei selbst, wenn sie schon ein TIFF ist) */
@@ -303,8 +328,11 @@ export async function projectBridges(cfg: AppConfig, b: Bounds): Promise<{ decks
   if (!dgm || !osm) return { decks: [], source: null };
   const decks = bridgeDecks(osm, dgm, dom, bb);
   const out = { decks, source: { dem: info(src), dom: dom ? src.domLabel ?? null : null, osm: '© OpenStreetMap-Mitwirkende, ODbL' } };
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, JSON.stringify(out));
+  // ohne DOM, obwohl das Land eins hat (Download gestört): ausliefern, aber nicht merken – beim nächsten Mal neu
+  if (dom || !src.domUrl) {
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, JSON.stringify(out));
+  }
   return out;
 }
 
