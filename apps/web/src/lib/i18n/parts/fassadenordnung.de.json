@@ -54,5 +54,15 @@
  "more window widths than the order allows ({n})": "mehr Fensterbreiten, als die Ordnung zulässt ({n})",
  "bays less even than the order asks ({p} %)": "Achsen ungleichmäßiger, als die Ordnung verlangt ({p} %)",
  "opening share (windows and loggias) below the target ({s} %)": "Öffnungsanteil (Fenster und Loggien) unter dem Ziel ({s} %)",
- "opening share (windows and loggias) above the target ({s} %)": "Öffnungsanteil (Fenster und Loggien) über dem Ziel ({s} %)"
+ "opening share (windows and loggias) above the target ({s} %)": "Öffnungsanteil (Fenster und Loggien) über dem Ziel ({s} %)",
+ "Pilasters and tall windows": "Lisenen und hohe Fenster",
+ "Brick pilasters run through all floors; tall windows with transoms sit recessed between them (Hamburg brick tradition).": "Klinkerlisenen laufen über alle Geschosse; hohe Fenster mit Kämpfer sitzen zurückgesetzt dazwischen (Hamburger Backsteintradition).",
+ "Balcony layer": "Balkonschicht",
+ "A continuous layer of balconies in front of every typical floor, floor-to-ceiling windows behind (Zurich cooperatives, Lacaton & Vassal).": "Eine durchgehende Schicht aus Balkonen vor jedem Regelgeschoss, dahinter bodentiefe Fenster (Zürcher Genossenschaften, Lacaton & Vassal).",
+ "Open corners": "Offene Ecken",
+ "Loggias at the building corners on every floor, a calm punched facade between them (Copenhagen courtyard blocks).": "Loggien an den Gebäudeecken in jedem Geschoss, dazwischen eine ruhige Lochfassade (Kopenhagener Blockrand).",
+ "Base and crown": "Sockel und Krone",
+ "Three parts: a ground floor in a set-apart material, calm typical floors, a top floor with its own material and loggias.": "Dreiteilung: ein Erdgeschoss in abgesetztem Material, ruhige Regelgeschosse, ein oberstes Geschoss mit eigenem Material und Loggien.",
+ "Fine floor lines": "Feine Geschosslinien",
+ "Narrow projecting bands at every floor and one window size: a calm brick facade read in lines (Hamburg, Sartoriusstraße).": "Schmale vorspringende Bänder an jedem Geschoss und eine Fenstergröße: eine ruhige Klinkerfassade, in Linien gelesen (Hamburg, Sartoriusstraße)."
 }

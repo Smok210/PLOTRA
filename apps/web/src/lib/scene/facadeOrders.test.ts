@@ -117,3 +117,46 @@ describe('Fassade ordnen (Dok. 94 Schritt 3): Feldmitten und Breiten der Familie
     expect(composeOpenings(proxy, [1.135], 2.5).openings[0]!.a.x).toBe(0.9);
   });
 });
+
+import { pitchedRoofFor } from './facadeDesign';
+import { roofFormFor } from './facadeOrders';
+
+describe('Dach passend zur Fassade', () => {
+  it('Deckung geneigter Dächer folgt der Wand, eigene Wahl geht vor', () => {
+    expect(pitchedRoofFor('brick_red')).toBe('roof_tile_red');
+    expect(pitchedRoofFor('plaster_white')).toBe('roof_tile_dark');
+    expect(pitchedRoofFor('timber')).toBe('roof_seam');
+    expect(pitchedRoofFor('plaster_warm', 'classic')).toBe('roof_slate');
+    expect(resolveDesign({ style: 'brick' }).pitchedRoof).toBe('roof_tile_red');
+    expect(resolveDesign({ style: 'brick', wall: 'timber' }).pitchedRoof).toBe('roof_seam');
+    expect(resolveDesign({ style: 'brick', pitchedRoof: 'roof_slate' }).pitchedRoof).toBe('roof_slate');
+    expect(resolveDesign({ style: 'brick', pitchedRoof: 'stroh' }).pitchedRoof).toBe('roof_tile_red');
+  });
+  it('Dachform: klassisch → Satteldach, Raster- und Rahmenordnungen → Flachdach, sonst kein Vorschlag', () => {
+    expect(roofFormFor('classic', 'render')).toBe('gable');
+    expect(roofFormFor(null, 'brick_arched')).toBe('gable');
+    expect(roofFormFor('modules', 'classic')).toBe('flat');
+    expect(roofFormFor('calm', 'brick')).toBeNull();
+    expect(roofFormFor(null, 'brick')).toBeNull();
+  });
+});
+
+describe('Ordnungen, zweite Runde', () => {
+  it('Sockel und Krone setzt Erdgeschoss und oberstes Geschoss ab, eigene Materialien gehen vor', () => {
+    const d = resolveDesign({ style: 'render', order: 'baseCrown' });
+    expect(d.scopes.base?.wall).toBe(cornerMatFor('plaster_white'));
+    expect(d.scopes.top?.wall).toBe('metal_dark');
+    expect(resolveDesign({ style: 'render', order: 'baseCrown', scopes: { base: { wall: 'stone' } } }).scopes.base?.wall).toBe('stone');
+    expect(resolveDesign({ style: 'render', order: 'calm' }).scopes.base).toBeUndefined();
+  });
+  it('Offene Ecken: Loggien an den Enden, Balkonschicht: Balkon an jeder Achse der Regelgeschosse', () => {
+    const cell = (axis: number, row: number) => ({ axis, axes: 5, row, rows: 5, line: 'x' });
+    const oc = orderOf('openCorners')!.rules;
+    expect([0, 1, 2, 3, 4].map((a) => ruleActionAt(oc, cell(a, 2)))).toEqual(['loggia', null, null, null, 'loggia']);
+    const ly = orderOf('layered')!.rules;
+    expect([0, 1, 2, 3, 4].every((a) => ruleActionAt(ly, cell(a, 2)) === 'balcony')).toBe(true);
+    expect(ruleActionAt(ly, cell(0, 0))).toBeNull();
+    expect(orderOf('pilasters')!.trims.pilaster).toBeDefined();
+    expect(FACADE_ORDERS.length).toBe(13);
+  });
+});

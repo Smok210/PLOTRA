@@ -1354,37 +1354,59 @@ export class SceneView {
    */
   twoPoint = false;
   private shiftOn = false;
+  /**
+   * Verschiebung des Bildausschnitts (Höhe des Ziels über der Kamera / waagerechter Abstand). Sie gehört zur Projektion selbst:
+   * jede Neuberechnung der Projektion (Bildaufnahme für die KI-Visualisierung, PNG-Export, Präsentationsblätter, Größenänderung)
+   * behält sie. Vorher setzte nur die Bildschleife sie; die Aufnahmen rechneten die Projektion neu und zeigten die waagerechte
+   * Kamera ohne Verschiebung – das Gebäude rutschte aus dem Bild (Nutzer 29.11.2026).
+   */
+  private shiftK = 0;
+  private shiftPatched = false;
   setTwoPoint(on: boolean) {
     this.twoPoint = on;
     this.dirty = true;
   }
+  private patchShift() {
+    if (this.shiftPatched) return;
+    this.shiftPatched = true;
+    const cam = this.perspective;
+    const base = cam.updateProjectionMatrix.bind(cam);
+    cam.updateProjectionMatrix = () => {
+      base();
+      if (!this.shiftK) return;
+      // ndc.y = f·y/d − m9: um f·k verschieben; gilt auch mit setViewOffset (f ist dann das des Ausschnitts)
+      const e = cam.projectionMatrix.elements;
+      e[9] = e[9]! + e[5]! * this.shiftK;
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    };
+  }
   private applyTwoPoint(): boolean {
     const cam = this.perspective;
-    const active = this.twoPoint && !this.walk && this.camera === cam;
-    if (!active) {
+    // Fußgängerperspektive: korrigiert immer selbst (applyWalkView)
+    if (this.walk) {
+      this.shiftOn = false;
+      return false;
+    }
+    const active = this.twoPoint && this.camera === cam;
+    const off = () => {
       if (!this.shiftOn) return false;
       this.shiftOn = false;
+      this.shiftK = 0;
       cam.lookAt(this.controls.target);
       cam.updateProjectionMatrix();
       return true;
-    }
+    };
+    if (!active) return off();
     const t = this.controls.target;
     const dx = t.x - cam.position.x, dz = t.z - cam.position.z, dy = t.y - cam.position.y;
     const d = Math.hypot(dx, dz);
-    if (d < 1e-3 || Math.atan2(-dy, d) > (50 * Math.PI) / 180) {
-      if (!this.shiftOn) return false;
-      this.shiftOn = false;
-      cam.lookAt(t);
-      cam.updateProjectionMatrix();
-      return true;
-    }
+    if (d < 1e-3 || Math.atan2(-dy, d) > (50 * Math.PI) / 180) return off();
+    this.patchShift();
     cam.lookAt(cam.position.x + dx, cam.position.y, cam.position.z + dz);
     cam.updateMatrixWorld();
+    // Ziel in der Bildmitte (Kamera waagerecht, dy = Höhe des Ziels über der Kamera)
+    this.shiftK = dy / d;
     cam.updateProjectionMatrix();
-    const e = cam.projectionMatrix.elements;
-    // ndc.y = f·y/d − m9 (Kamera waagerecht, y = Höhe des Ziels über der Kamera) → Ziel in der Bildmitte
-    e[9] = (e[5]! * dy) / d;
-    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const was = this.shiftOn;
     this.shiftOn = true;
     return !was;
@@ -1430,6 +1452,7 @@ export class SceneView {
     const cam = this.perspective;
     const { saved } = this.walk;
     this.walk = null;
+    this.shiftK = 0;
     cam.fov = saved.fov;
     cam.near = saved.near;
     cam.updateProjectionMatrix();
@@ -1444,7 +1467,8 @@ export class SceneView {
   walkLook(dx: number, dy: number) {
     if (!this.walk) return;
     this.walk.yaw += dx * 0.004;
-    this.walk.pitch = Math.max(-1.2, Math.min(1.2, this.walk.pitch + dy * 0.004));
+    // ±60°: weiter oben bzw. unten würde das verschobene Bild (stürzende Linien korrigiert) zu stark gedehnt
+    this.walk.pitch = Math.max(-1.05, Math.min(1.05, this.walk.pitch + dy * 0.004));
     this.applyWalkView();
   }
 
@@ -1490,11 +1514,20 @@ export class SceneView {
     return true;
   }
 
+  /**
+   * Fußgängerperspektive immer mit 2-Fluchtpunkt-Korrektur (Nutzer 29.11.2026): die Kamera bleibt waagerecht, der Blick nach oben
+   * oder unten verschiebt nur den Bildausschnitt wie ein Shift-Objektiv – senkrechte Kanten bleiben bei jeder Blickhöhe senkrecht,
+   * die Bildmitte zeigt in die gewählte Richtung.
+   */
   private applyWalkView() {
     const w = this.walk!;
     const cam = this.perspective;
-    const dir = new THREE.Vector3(Math.cos(w.yaw) * Math.cos(w.pitch), Math.sin(w.pitch), -Math.sin(w.yaw) * Math.cos(w.pitch));
+    this.patchShift();
+    const dir = new THREE.Vector3(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
     cam.lookAt(cam.position.clone().add(dir));
+    cam.updateMatrixWorld();
+    this.shiftK = Math.tan(w.pitch);
+    cam.updateProjectionMatrix();
     this.dirty = true;
   }
 
@@ -2697,6 +2730,9 @@ export class SceneView {
       else this.buildFlat(grp, o, sel, hov);
       this.objects.add(grp);
       this.objectGroups.set(o.id, grp);
+      // Deckung des geneigten Dachs aus der Gestaltung auch nach dem Neuaufbau des Baukörpers
+      const pt = this.pitchedTints.get(o.id);
+      if (pt) this.tintPitchedRoof(o.id, pt);
     }
     this.scenarioTreeMesh = null;
     const hiddenKey = [...(opts.hiddenTypes ?? [])].sort().join(',');
@@ -4195,6 +4231,29 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /** Dachflächen (Kategorie building-roof) eines Gebäudes in einer Deckung färben bzw. zurücksetzen; die Materialkarte liest `facadeMat` */
+  private pitchedTints = new Map<string, string>();
+  private tintPitchedRoof(id: string, mat: string | undefined) {
+    if (mat) this.pitchedTints.set(id, mat);
+    else this.pitchedTints.delete(id);
+    const og = this.objectGroups.get(id);
+    if (!og) return;
+    og.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || o.userData.category !== 'building-roof') return;
+      if (o.userData.baseRoofMat === undefined) o.userData.baseRoofMat = m.material;
+      if (mat) {
+        m.material = SceneView.facadeMaterial(mat);
+        o.userData.facadeMat = mat;
+        o.userData.pitchedTint = true;
+      } else if (o.userData.pitchedTint) {
+        m.material = o.userData.baseRoofMat as THREE.Material;
+        delete o.userData.facadeMat;
+        o.userData.pitchedTint = false;
+      }
+    });
+    this.dirty = true;
+  }
   private static facadeMats: Record<string, THREE.Material> = {};
   /** Materialien der Fassade aus der Materialliste (facadeDesign): Glas mit Glanzlicht, Brüstungsglas durchscheinend, sonst matt */
   /** Schlüssel des weißen Materials für Wand und Dach nicht gestalteter Gebäude */
@@ -4349,8 +4408,10 @@ export class SceneView {
     this.dirty = true;
   }
 
-  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean; reveal?: number }[]) {
+  setFacades(items: { id: string; key: string; position: Point2; rotation: number; meshes: FacadeMeshes | null; wall?: string; walls?: readonly string[]; designed?: boolean; reveal?: number; /** Deckung des geneigten Dachs aus der Gestaltung */ pitched?: string }[]) {
     const keep = new Set<string>();
+    // geneigte Dächer gestalteter Gebäude in der Deckung der Gestaltung (passend zur Fassade); sonst wie der Baukörper
+    for (const it of items) this.tintPitchedRoof(it.id, it.meshes ? it.pitched : undefined);
     this.facadeReveal.clear();
     for (const it of items) {
       if (it.meshes && it.reveal) this.facadeReveal.set(it.id, it.reveal);
@@ -5119,6 +5180,9 @@ export class SceneView {
         this.facades.traverse((o) => {
           if ((o as THREE.Mesh).isMesh && o.parent?.userData.designed && typeof o.userData.facadeMat === 'string') present.add(o.userData.facadeMat);
         });
+        this.objects.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh && o.userData.pitchedTint && typeof o.userData.facadeMat === 'string') present.add(o.userData.facadeMat);
+        });
         legend = maskLegend(opts.maskMaterials, present);
       }
       if (legend.length) {
@@ -5130,7 +5194,7 @@ export class SceneView {
           if (!m.material || !o.visible) return;
           if ((m.material as LineMaterial).isLineMaterial || m.isLine) return hide(o);
           if (!m.isMesh) return;
-          const fm = o.userData.category === 'facade' && o.parent?.userData.designed ? (o.userData.facadeMat as string | undefined) : undefined;
+          const fm = (o.userData.category === 'facade' && o.parent?.userData.designed) || o.userData.pitchedTint ? (o.userData.facadeMat as string | undefined) : undefined;
           // Glasbrüstungen ausblenden: die Wand dahinter behält ihr Material
           if (fm && matOf(fm).look === 'clear') return hide(o);
           swapped.push([m, m.material]);

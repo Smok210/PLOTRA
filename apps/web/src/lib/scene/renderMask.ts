@@ -11,6 +11,7 @@ export const MASK_COLOURS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00f
 export const MASK_MATERIALS: readonly string[] = [
   'plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone',
   'textile_green', 'textile_sand', 'textile_terracotta', 'roof_gravel', 'roof_green', 'roof_membrane',
+  'roof_tile_red', 'roof_tile_dark', 'roof_slate', 'roof_seam',
 ];
 
 /**
@@ -25,6 +26,7 @@ export function maskPreference(designs: readonly ResolvedDesign[]): string[] {
   for (const d of designs) wallMats(d).forEach(add);
   for (const d of designs) for (const k of TRIM_KINDS) add(d.trims[k]?.mat);
   for (const d of designs) add(d.roof);
+  for (const d of designs) add(d.pitchedRoof);
   MASK_MATERIALS.forEach(add);
   return out;
 }

@@ -4,6 +4,15 @@
   import type { Snippet } from 'svelte';
   import { onMount, tick } from 'svelte';
   import IconButton from './IconButton.svelte';
+  /**
+   * Dialog an <body> hängen: steht der Auslöser in einem Element mit Transform oder Filter (z. B. das Seitenpanel mit seiner
+   * Einblend-Animation), wäre `position: fixed` sonst auf dieses Element begrenzt – das gerenderte Bild erschien nur in der
+   * Leiste am Rand statt im Vollbild (Nutzer 29.11.2026).
+   */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
 
   interface Props {
     open: boolean;
@@ -86,7 +95,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if open}
-  <div class="modal {variant}">
+  <div class="modal {variant}" use:portal>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="backdrop" onclick={close}></div>
     <div

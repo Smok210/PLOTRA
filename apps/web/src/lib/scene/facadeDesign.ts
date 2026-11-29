@@ -9,7 +9,7 @@
 // Abweichung vom Stil (`FacadeDesign.groups`), als `properties.facadeDesign`.
 
 import { cleanRules, type FacadeRule } from './facadeRules';
-import { orderOf, orderTrims } from './facadeOrders';
+import { apartWall, orderOf, orderTrims } from './facadeOrders';
 
 export type AnchorAt = 'start' | 'end' | 'frac';
 /** Lage einer Kante: Abstand vom Anfang, vom Ende (negativ = nach innen) oder Anteil der Ausdehnung */
@@ -103,6 +103,11 @@ export const FACADE_MATS: readonly FacadeMat[] = [
   { id: 'roof_gravel', label: 'Roof, gravel', color: '#c6c8c2', look: 'opaque', prompt: 'gravel-covered flat roof' },
   { id: 'roof_green', label: 'Roof, green', color: '#8fae84', look: 'opaque', prompt: 'extensive green roof with sedum' },
   { id: 'roof_membrane', label: 'Roof, membrane', color: '#8d9291', look: 'opaque', prompt: 'grey roofing membrane' },
+  // geneigte Dächer (passend zur Fassade, Nutzer 29.11.2026)
+  { id: 'roof_tile_red', label: 'Roof, red tiles', color: '#9c4b36', look: 'opaque', prompt: 'red clay roof tiles' },
+  { id: 'roof_tile_dark', label: 'Roof, dark tiles', color: '#4d4a48', look: 'opaque', prompt: 'dark anthracite clay roof tiles' },
+  { id: 'roof_slate', label: 'Roof, slate', color: '#4a5058', look: 'opaque', prompt: 'natural slate roofing' },
+  { id: 'roof_seam', label: 'Roof, standing seam', color: '#7b8185', look: 'opaque', prompt: 'grey standing-seam zinc roofing' },
   // Dachlandschaft (Dok. 76 §21)
   { id: 'pv', label: 'Photovoltaics', color: '#2c3b52', look: 'opaque', prompt: 'rows of dark photovoltaic panels on the flat roof' },
   { id: 'deck', label: 'Timber decking', color: '#a77d52', look: 'opaque', prompt: 'timber-decked roof terrace' },
@@ -114,6 +119,18 @@ export const partMat = (mat: string, wall: string): string => (mat === WALL_REF 
 export const FRAME_MATS = ['frame', 'frame_white', 'frame_wood', 'frame_bronze'] as const;
 export const WALL_MATS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MATS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
+/** Deckung geneigter Dächer */
+export const PITCHED_ROOF_MATS = ['roof_tile_red', 'roof_tile_dark', 'roof_slate', 'roof_seam'] as const;
+/**
+ * Deckung, die zur Fassade passt: Klinker rot/sand → rote Ziegel, dunkler Klinker und Putz → dunkle Ziegel, klassische Stile und
+ * Naturstein → Schiefer, Holz, Metall, Beton → Stehfalz
+ */
+export function pitchedRoofFor(wall: string, style?: string): string {
+  if (style === 'classic' || style === 'surround' || style === 'brick_arched' || wall === 'stone') return 'roof_slate';
+  if (wall === 'brick_red' || wall === 'brick_light') return 'roof_tile_red';
+  if (wall.startsWith('timber') || wall.startsWith('metal') || wall === 'concrete') return 'roof_seam';
+  return 'roof_tile_dark';
+}
 
 const S = (d: number): Anchor => ({ at: 'start', d });
 const E = (d: number): Anchor => ({ at: 'end', d });
@@ -443,6 +460,8 @@ export interface FacadeDesign {
    * Gestaltung selbst nichts nennt (eigene Wahl vor Ordnung vor Stil); das Material bleibt beim Stil
    */
   order?: string;
+  /** Deckung geneigter Dächer; ohne Angabe passend zur Wand (pitchedRoofFor) */
+  pitchedRoof?: string;
   /** Dachlandschaft (Dok. 76 §21): Photovoltaik auf Flachdächern */
   pv?: boolean;
   /** Dachterrasse auf Flachdächern (südlicher Teil des Dachs) */
@@ -472,6 +491,8 @@ export interface ResolvedDesign {
   division: Division;
   /** gewählte Fassadenordnung; null = keine */
   order: string | null;
+  /** Deckung geneigter Dächer (eigene Wahl oder passend zur Wand) */
+  pitchedRoof: string;
   pv: boolean;
   terrace: boolean;
   /** Material der Eckbetonung; null = aus */
@@ -542,6 +563,8 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
   }
   const isMat = (m: unknown): m is string => typeof m === 'string' && FACADE_MATS.some((x) => x.id === m);
   const scopes: ResolvedDesign['scopes'] = {};
+  // Dreiteilung der Ordnung: abgesetztes Erdgeschoss bzw. oberstes Geschoss, wo die Gestaltung kein eigenes Material nennt
+  for (const sc of ord?.apart ?? []) if (!d?.scopes?.[sc]?.wall) scopes[sc] = { wall: apartWall(sc, wall0, cornerMatFor(wall0)), groups: {} };
   for (const sc of SCOPES) {
     const v = d?.scopes?.[sc];
     if (!v || typeof v !== 'object') continue;
@@ -550,7 +573,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
       const c = cleanParts(parts);
       if (c && k in groups) g[k] = c;
     }
-    const wall = isMat(v.wall) ? v.wall : undefined;
+    const wall = isMat(v.wall) ? v.wall : scopes[sc]?.wall;
     if (wall || Object.keys(g).length) scopes[sc] = { wall, groups: g };
   }
   const trims: ResolvedDesign['trims'] = {};
@@ -598,6 +621,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     format: d?.format && WINDOW_FORMATS.includes(d.format) ? d.format : ord?.format ?? st.format ?? 'plan',
     division: d?.division && DIVISIONS.includes(d.division) ? d.division : ord?.division ?? st.division ?? 'phi',
     order: ord?.id ?? null,
+    pitchedRoof: d?.pitchedRoof && (PITCHED_ROOF_MATS as readonly string[]).includes(d.pitchedRoof) ? d.pitchedRoof : pitchedRoofFor(wall0, st.id),
     pv: d?.pv === true,
     terrace: d?.terrace === true,
     corner,

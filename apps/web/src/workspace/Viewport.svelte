@@ -630,7 +630,7 @@
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
       }
-      items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, walls: wallMats(design), designed: !!o.properties?.facadeDesign, reveal: skin ? design.reveal : 0 });
+      items.push({ id: o.id, key, position: o.transformation.position, rotation: o.transformation.rotation, meshes, wall: design.wall, walls: wallMats(design), designed: !!o.properties?.facadeDesign, reveal: skin ? design.reveal : 0, ...(o.properties?.facadeDesign && skin ? { pitched: design.pitchedRoof } : {}) });
     }
     untrack(() => {
       view?.setFacades(items);

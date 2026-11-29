@@ -4,12 +4,12 @@
   // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
   // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
   import {
-    DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
+    DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, PITCHED_ROOF_MATS, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
     type Division, type FacadeDesign, type FacadeGrid, type FacadeStyle, type Railing, type WindowFormat, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import { decimalSeparator, t } from '../lib/i18n/index.svelte';
   import { TIMBER_STYLES, TIMBER_WALLS } from '../lib/workspace/highRiseFacade';
-  import { FACADE_ORDERS, ORDER_FIELDS, orderMisses, orderOf, type FacadeOrderPreset } from '../lib/scene/facadeOrders';
+  import { FACADE_ORDERS, ORDER_FIELDS, apartWall, orderMisses, orderOf, roofFormFor, type FacadeOrderPreset } from '../lib/scene/facadeOrders';
   import { ruleActionAt } from '../lib/scene/facadeRules';
   import { cornerMatFor } from '../lib/scene/facadeDesign';
 
@@ -34,6 +34,8 @@
     hasPlans = false,
     plansRunning = false,
     onRecalc,
+    roofType = 'flat',
+    onRoofForm,
   }: {
     design: ResolvedDesign;
     raw: FacadeDesign;
@@ -65,6 +67,10 @@
     hasPlans?: boolean;
     plansRunning?: boolean;
     onRecalc?: () => void;
+    /** Dachform des Gebäudes (flat, gable, hip …) */
+    roofType?: string;
+    /** Dachform des Gebäudes ändern (Vorschlag passend zur Fassade) */
+    onRoofForm?: (type: 'flat' | 'gable') => void;
   } = $props();
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
@@ -222,6 +228,8 @@
     const ww = (o.grid === 'wide' ? 1.6 : 1.135) * M;
     const rects: { x: number; y: number; w: number; h: number; fill: string; op?: number }[] = [];
     const sill = o.format === 'low' ? 0.5 : o.format === 'plan' ? 0.9 : 0;
+    // Dreiteilung: abgesetztes Erdgeschoss bzw. oberstes Geschoss
+    for (const sc of o.apart ?? []) rects.push({ x: x0, y: sc === 'base' ? zb - sh * M : zb - rows * sh * M, w: axes * bay * M, h: sh * M, fill: matOf(apartWall(sc, wall, cornerMatFor(wall))).color });
     for (let row = 0; row < rows; row++) {
       const fz = zb - row * sh * M;
       for (let axis = 0; axis < axes; axis++) {
@@ -257,6 +265,13 @@
     shareHigh: 'opening share (windows and loggias) above the target ({s} %)',
   };
   const gridAdvice = $derived(!!order && order.grid !== 'plan' && (raw.grid ?? 'plan') !== order.grid);
+  // Dach passend zur Fassade (Nutzer 29.11.2026): Deckung bei geneigtem Dach, Vorschlag der Dachform zur Ordnung bzw. zum Stil
+  const pitched = $derived(roofType !== 'flat');
+  const roofAdvice = $derived.by(() => {
+    const want = roofFormFor(design.order, design.style);
+    if (!want) return null;
+    return (want === 'flat') === !pitched ? null : want;
+  });
   const styleFrame = $derived(styleOf(design.style).groups['window:m']?.find((p) => (FRAME_MATS as readonly string[]).includes(p.mat))?.mat ?? 'frame');
 </script>
 
@@ -420,15 +435,27 @@
     <div class="line">
       <span class="k">{t('Roof')}</span>
       <div class="swatches small">
-        {#each ROOF_MATS as m (m)}
-          <button type="button" class="sw" class:on={design.roof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.roof === m} onclick={() => patch({ roof: m })}></button>
-        {/each}
+        {#if pitched}
+          {#each PITCHED_ROOF_MATS as m (m)}
+            <button type="button" class="sw" class:on={design.pitchedRoof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.pitchedRoof === m} onclick={() => patch({ pitchedRoof: m })}></button>
+          {/each}
+        {:else}
+          {#each ROOF_MATS as m (m)}
+            <button type="button" class="sw" class:on={design.roof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.roof === m} onclick={() => patch({ roof: m })}></button>
+          {/each}
+        {/if}
       </div>
     </div>
-    <div class="chips">
-      <button type="button" class:on={design.pv} disabled={readOnly} aria-pressed={design.pv} onclick={() => flag('pv', !design.pv)}>{t('Photovoltaics')}</button>
-      <button type="button" class:on={design.terrace} disabled={readOnly} aria-pressed={design.terrace} onclick={() => flag('terrace', !design.terrace)}>{t('Roof terrace')}</button>
-    </div>
+    {#if roofAdvice && onRoofForm}
+      <p class="hint">{t(roofAdvice === 'gable' ? 'A pitched roof suits this facade.' : 'A flat roof with a parapet suits this facade.')}</p>
+      {#if !readOnly}<button type="button" class="more" onclick={() => onRoofForm(roofAdvice!)}>{t(roofAdvice === 'gable' ? 'Give the building a gable roof' : 'Give the building a flat roof')}</button>{/if}
+    {/if}
+    {#if !pitched}
+      <div class="chips">
+        <button type="button" class:on={design.pv} disabled={readOnly} aria-pressed={design.pv} onclick={() => flag('pv', !design.pv)}>{t('Photovoltaics')}</button>
+        <button type="button" class:on={design.terrace} disabled={readOnly} aria-pressed={design.terrace} onclick={() => flag('terrace', !design.terrace)}>{t('Roof terrace')}</button>
+      </div>
+    {/if}
   </section>
 
   <section>

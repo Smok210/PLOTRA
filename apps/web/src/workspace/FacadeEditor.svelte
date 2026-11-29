@@ -13,6 +13,7 @@
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
+  import { defaultRoof } from '../lib/scene/roofs';
   import { RULE_ACTIONS, RULE_ACTION_LABEL, RULE_PATTERNS, RULE_PATTERN_LABEL, RULE_TARGETS, RULE_TARGET_LABEL, newRule, patternHasN, type FacadeRule } from '../lib/scene/facadeRules';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { guardLawOf } from '../lib/workspace/guardLaw';
@@ -43,6 +44,21 @@
 
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));
   /** Fassadenraster (Dok. 94): Gebäude mit Grundrissen, die nach einer Änderung des Rasters neu zu berechnen sind */
+  // Dachform passend zur Fassade (Nutzer 29.11.2026): Satteldach bzw. Flachdach für das gewählte Gebäude, auf Klick
+  const roofTypeOf = (b: BuildingObject | null): string => {
+    const d = b?.detailing as { type: string; roof?: { type: string }; blocks?: { roof?: { type: string } }[] } | undefined;
+    return (d?.type === 'detailed' ? d.blocks?.[0]?.roof?.type : d?.roof?.type) ?? 'flat';
+  };
+  function setRoofForm(type: 'flat' | 'gable') {
+    if (!building || ws.readOnly) return;
+    const next = defaultRoof(type);
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing as { type: string; roof?: unknown; blocks?: { roof?: unknown }[] };
+      if (d.type === 'detailed') d.blocks?.forEach((bl) => (bl.roof = structuredClone(next)));
+      else d.roof = next;
+      return o;
+    });
+  }
   const stalePlans = $derived(buildings.filter((b) => b.detailing.type === 'detailed' && detailedPlans.entry(b.id)?.job && !detailedPlans.isCurrent(b) && !detailedPlans.running(b.id)));
   /** Gebäude mit Grundrissen: nach der Wahl eines Rasters neu berechnen (das Raster wirkt im Generator) */
   const planned = $derived(buildings.filter((b) => b.detailing.type === 'detailed' && effectivePlans(b).length > 0));
@@ -645,7 +661,8 @@
       marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
       onStreetView={() => (ws.streetViewOf = building!.id)}
       onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }}
-      plansStale={stalePlans.length > 0} hasPlans={planned.length > 0} plansRunning={buildings.some((b) => detailedPlans.running(b.id))} onRecalc={recalcPlans} />
+      plansStale={stalePlans.length > 0} hasPlans={planned.length > 0} plansRunning={buildings.some((b) => detailedPlans.running(b.id))} onRecalc={recalcPlans}
+      roofType={roofTypeOf(building)} onRoofForm={setRoofForm} />
     {#if proposal}
       <div class="proposal" role="status">
         <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>

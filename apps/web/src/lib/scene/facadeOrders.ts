@@ -35,6 +35,8 @@ export interface FacadeOrderPreset {
   rules: FacadeRule[];
   /** Sockel, Bänder, Lisenen, Gesims (Material CONTRAST = abgesetzt von der Wand) */
   trims: Partial<Record<TrimKind, Trim>>;
+  /** Dreiteilung (Dok. 94 P6): Erdgeschoss bzw. oberstes Geschoss in einem abgesetzten Material, wo die Gestaltung keins nennt */
+  apart?: ('base' | 'top')[];
   target: OrderTarget;
 }
 
@@ -130,7 +132,71 @@ export const FACADE_ORDERS: readonly FacadeOrderPreset[] = [
     trims: {},
     target: { widths: 2, rhythm: 0.85, share: [0.3, 0.45] },
   },
+  // Zweite Runde (29.11.2026): Hamburger Backstein, Zürcher Genossenschaften, Kopenhagen, Berliner Dreiteilung
+  {
+    id: 'pilasters',
+    label: 'Pilasters and tall windows',
+    note: 'Brick pilasters run through all floors; tall windows with transoms sit recessed between them (Hamburg brick tradition).',
+    grid: 'narrow',
+    format: 'floorTransom',
+    division: 'phi',
+    rules: [],
+    trims: { pilaster: { mat: CONTRAST, size: 0.45, out: 0.06 }, plinth: { mat: CONTRAST, size: 0.9, out: 0.03 } },
+    target: { widths: 2, rhythm: 0.9, share: [0.3, 0.48] },
+  },
+  {
+    id: 'layered',
+    label: 'Balcony layer',
+    note: 'A continuous layer of balconies in front of every typical floor, floor-to-ceiling windows behind (Zurich cooperatives, Lacaton & Vassal).',
+    grid: 'narrow',
+    format: 'floor',
+    division: 'none',
+    rules: [R('layered', { action: 'balcony', target: 'typical', pattern: 'all' })],
+    trims: {},
+    target: { widths: 2, rhythm: 0.85, share: [0.35, 0.6] },
+  },
+  {
+    id: 'openCorners',
+    label: 'Open corners',
+    note: 'Loggias at the building corners on every floor, a calm punched facade between them (Copenhagen courtyard blocks).',
+    grid: 'narrow',
+    format: 'low',
+    division: 'phi',
+    rules: [R('openCorners', { action: 'loggia', target: 'ends', pattern: 'all' })],
+    trims: { plinth: { mat: CONTRAST, size: 0.6, out: 0.02 } },
+    target: { widths: 2, rhythm: 0.85, share: [0.28, 0.45] },
+  },
+  {
+    id: 'baseCrown',
+    label: 'Base and crown',
+    note: 'Three parts: a ground floor in a set-apart material, calm typical floors, a top floor with its own material and loggias.',
+    grid: 'narrow',
+    format: 'plan',
+    division: 'phi',
+    rules: [R('baseCrown-top', { action: 'loggia', target: 'top', pattern: 'everyN', n: 3, offset: 1 })],
+    trims: { band: { mat: CONTRAST, size: 0.2, out: 0.03 } },
+    apart: ['base', 'top'],
+    target: { widths: 2, rhythm: 0.9, share: [0.22, 0.36] },
+  },
+  {
+    id: 'fineBands',
+    label: 'Fine floor lines',
+    note: 'Narrow projecting bands at every floor and one window size: a calm brick facade read in lines (Hamburg, Sartoriusstraße).',
+    grid: 'narrow',
+    format: 'plan',
+    division: 'phi',
+    rules: [],
+    trims: { band: { mat: CONTRAST, size: 0.12, out: 0.04 }, plinth: { mat: CONTRAST, size: 0.6, out: 0.02 } },
+    target: { widths: 2, rhythm: 0.9, share: [0.22, 0.35] },
+  },
 ];
+
+/** Material einer abgesetzten Zone der Ordnung: Sockel dunkel bzw. hell gegen die Wand, Dachgeschoss leicht (Metall) */
+export function apartWall(sc: 'base' | 'top', wall: string, contrast: string): string {
+  if (sc === 'base') return contrast;
+  const light = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_light', 'concrete', 'metal_light', 'stone'].includes(wall);
+  return light ? 'metal_dark' : 'metal_light';
+}
 
 export const FACADE_ORDER_IDS: readonly string[] = FACADE_ORDERS.map((o) => o.id);
 export const orderOf = (id: string | null | undefined): FacadeOrderPreset | null => FACADE_ORDERS.find((o) => o.id === id) ?? null;
@@ -152,4 +218,15 @@ export function orderMisses(t: OrderTarget, m: { widths: number; rhythm: number 
   if (m.share < t.share[0]) out.push('shareLow');
   else if (m.share > t.share[1]) out.push('shareHigh');
   return out;
+}
+
+/**
+ * Dachform, die zur Fassade passt (Nutzer 29.11.2026): klassische Gliederung und Stile mit Faschen oder Bögen tragen ein Satteldach;
+ * die Raster- und Rahmenordnungen (Rahmenwerk, Module, Bänder, Loggien, Balkone) ein Flachdach mit Attika. Bei den übrigen passt
+ * beides – null = kein Vorschlag.
+ */
+export function roofFormFor(order: string | null, style: string): 'flat' | 'gable' | null {
+  if (order === 'classic' || order === 'pilasters' || (!order && (style === 'classic' || style === 'brick_arched' || style === 'surround'))) return 'gable';
+  if (order && ['framework', 'modules', 'bands', 'loggias', 'balconies', 'layered', 'baseCrown'].includes(order)) return 'flat';
+  return null;
 }

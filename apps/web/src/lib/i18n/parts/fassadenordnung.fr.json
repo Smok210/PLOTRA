@@ -54,5 +54,15 @@
  "more window widths than the order allows ({n})": "plus de largeurs de fenêtre que l’ordonnance n’en admet ({n})",
  "bays less even than the order asks ({p} %)": "axes moins réguliers que l’ordonnance ne le demande ({p} %)",
  "opening share (windows and loggias) below the target ({s} %)": "part des ouvertures (fenêtres et loggias) sous l’objectif ({s} %)",
- "opening share (windows and loggias) above the target ({s} %)": "part des ouvertures (fenêtres et loggias) au-dessus de l’objectif ({s} %)"
+ "opening share (windows and loggias) above the target ({s} %)": "part des ouvertures (fenêtres et loggias) au-dessus de l’objectif ({s} %)",
+ "Pilasters and tall windows": "Pilastres et hautes fenêtres",
+ "Brick pilasters run through all floors; tall windows with transoms sit recessed between them (Hamburg brick tradition).": "Des pilastres de brique traversent tous les étages ; de hautes fenêtres à imposte s’y logent en retrait (tradition de la brique à Hambourg).",
+ "Balcony layer": "Couche de balcons",
+ "A continuous layer of balconies in front of every typical floor, floor-to-ceiling windows behind (Zurich cooperatives, Lacaton & Vassal).": "Une couche continue de balcons devant chaque étage courant, des fenêtres toute hauteur derrière (coopératives zurichoises, Lacaton & Vassal).",
+ "Open corners": "Angles ouverts",
+ "Loggias at the building corners on every floor, a calm punched facade between them (Copenhagen courtyard blocks).": "Des loggias aux angles du bâtiment à chaque étage, entre elles une façade percée sereine (îlots de Copenhague).",
+ "Base and crown": "Socle et couronnement",
+ "Three parts: a ground floor in a set-apart material, calm typical floors, a top floor with its own material and loggias.": "Trois parties : un rez-de-chaussée dans un matériau distinct, des étages courants sereins, un dernier étage avec son propre matériau et des loggias.",
+ "Fine floor lines": "Fines lignes d’étage",
+ "Narrow projecting bands at every floor and one window size: a calm brick facade read in lines (Hamburg, Sartoriusstraße).": "Des bandeaux étroits en saillie à chaque étage et une seule taille de fenêtre : une façade de brique sereine qui se lit en lignes (Hambourg, Sartoriusstraße)."
 }
