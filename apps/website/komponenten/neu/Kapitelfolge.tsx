@@ -103,7 +103,7 @@ export function Grundrisse() {
         </div>
         <div className="kl-buehne">
           <div ref={bild} className="kl-bild" aria-hidden="true">
-            <div className="nh-szene nh-grundrisse-1"><GrundrissSzene i={1} q={q} still={still} /></div>
+            <div className="nh-szene nh-grundrisse-1"><GrundrissSzene i={1} q={0.33 + 0.67 * q} still={still} /></div>
           </div>
           <p className="nur-vorlesen">{GRUNDRISSE[1].beschreibung}</p>
         </div>

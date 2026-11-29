@@ -78,7 +78,7 @@ html.lenis, html.lenis body { height: auto; }
 /* ---------- Nahaufnahmen: ein Werkzeug als Objekt, Maße in Container-Einheiten ---------- */
 .nh-szene { position: absolute; inset: 0; color: var(--tx); font-family: var(--font-sans); }
 /* App-Fenster zeigen die App, wie sie ist: Petrol = Zustand (gewählt, angehakt), Graphit = Hauptknopf, Orange nur Grundstück */
-.startseite { --petrol: var(--petrol-100); --petrol-hell: var(--petrol-10); --inhalt: var(--site-select); --inhalt-tief: #24589F; --inhalt-hell: #5B8FDC; }
+:root { --petrol: var(--petrol-100); --petrol-hell: var(--petrol-10); --inhalt: var(--site-select); --inhalt-tief: #24589F; --inhalt-hell: #5B8FDC; }
 /* Farbrollen wie in der App (29.11.2026): Blau = Inhalt (Grundstück, Auswahl, Wohnungen), Petrol = Bedienung (gewählt, angehakt),
    Graphit = Hauptknopf. In den App-Fenstern ersetzt Blau das Orange; Orange bleibt Marke außerhalb (Glühen, Knöpfe, Fortschritt). */
 .nh-szene { --signal: var(--inhalt); --signal-tief: var(--inhalt-tief); --signal-hell: var(--inhalt-hell); }

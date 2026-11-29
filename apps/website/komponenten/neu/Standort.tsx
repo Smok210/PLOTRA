@@ -40,7 +40,7 @@ const GRUPPE: Record<string, string> = { mobility: MARKE.themeMob, supply: MARKE
 const BLICK = { x: 170, y: -40, h: 2440 };
 const SEITE = 16 / 10.5;
 
-function Erreichbarkeit({ q }: { q: number }) {
+export function Erreichbarkeit({ q }: { q: number }) {
   const h = BLICK.h, w = h * SEITE, vx = BLICK.x - w / 2, vy = BLICK.y - h / 2;
   const pos = (x: number, y: number) => ({ left: `${((x - vx) / w) * 100}%`, top: `${((y - vy) / h) * 100}%` });
   const k = h / 1560;
@@ -88,7 +88,7 @@ const ZEILEN = [
   { titel: 'Zu bauen', zusatz: `${CARSHARING.wert} Stellplätze und ${CS_PLAETZE} Carsharing-Plätze`, wert: `${ZU_BAUEN}`, summe: true },
 ];
 
-function Stellplaetze({ q }: { q: number }) {
+export function Stellplaetze({ q }: { q: number }) {
   const halt = sanft(ab(q, 0.12, 0.15));
   const ring = (r: number, t: number) => sanft(t) > 0 && (
     <g key={r}>

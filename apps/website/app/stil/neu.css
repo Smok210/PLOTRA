@@ -675,3 +675,30 @@ main > .artikel:first-child { border-top: 0; }
 /* Einstieg: clip statt hidden, damit die herangefahrene Szene den Abschnitt nicht verschieben kann (Fokus, Scroll-Anker) */
 .hero-neu { overflow: clip; }
 .g3-schnittkante { fill: none; stroke: var(--graphite-100); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+/* ---------- Unterseiten im Stil der neuen Startseite (29.11.2026): Live-Szenen statt App-Fenster, helle Bänder ---------- */
+.s-sk-titel span { display: block; color: var(--auf-dunkel-2); }
+.sb-karte { border-radius: 16px; background: var(--frost-neu); padding: clamp(14px, 3vw, 44px); box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .6); }
+.sb-bild { position: relative; max-width: 900px; margin-inline: auto; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
+.sb-bild .nh-szene { pointer-events: none; }
+.st2-bild > .sb-bild { max-width: none; width: 100%; height: 100%; aspect-ratio: auto; }
+.sb-modell { position: absolute; inset: 0; display: grid; place-items: center; background: var(--night); border-radius: 10px; }
+.sb-modell svg { width: 100%; height: 100%; }
+.sb-plan { position: absolute; inset: 0; padding: 4%; border-radius: 10px; background-color: var(--white);
+  background-image: linear-gradient(var(--fog-25) 1px, transparent 1px), linear-gradient(90deg, var(--fog-25) 1px, transparent 1px); background-size: 24px 24px; }
+.sb-tabelle { position: absolute; inset: 0; overflow: auto; border-radius: 10px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
+.sb-tabelle .ex-tabelle { min-height: 0; }
+@media (max-width: 1023px) { .sb-bild { aspect-ratio: 16 / 12; } }
+/* Werteleiste hell statt Graphit-Band mitten in der Seite */
+.s-le--hell { background: var(--frost-neu); color: var(--tx); border-block: 1px solid var(--linie-neu); }
+.s-le--hell::before { display: none; }
+.s-le--hell .s-le-titel { color: var(--tx); }
+.s-le--hell .s-le-satz { color: var(--tx2); }
+.s-le--hell .s-le-zeile { border-bottom-color: var(--linie-neu); }
+.s-le--hell .s-le-name, .s-le--hell .s-le-zeile dd { color: var(--tx); }
+.s-le--hell .s-le-name span, .s-le--hell .s-le-zeile dt { color: var(--tx2); }
+.s-le--hell :focus-visible { outline-color: var(--tx); }
+/* Kapitel und Karten auf Frost, wenn zwei helle Bänder aufeinander folgen */
+.kapitel-linear--ruhig, .standort-zwei--ruhig { background: var(--frost-neu); }
+.st2-karten--drei { }
+@media (min-width: 1024px) { .st2-karten--drei { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

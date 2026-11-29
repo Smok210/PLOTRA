@@ -1,7 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { SCHRITTE } from '@/inhalt/seiten';
 import type { Crop } from './seiten/bilder';
-import { MARKE } from './marke.gen';
 
 /*
  * Bausteine der Unterseiten (Neugestaltung 17.11.2026). Jede Produktseite öffnet „ihren“ Reiter der App:
@@ -20,11 +18,11 @@ export function Ausschnitt({ c, alt, eager, k, an }: { c: Crop; alt: string; eag
 }
 
 /** Seitenkopf in Graphit: Hauptzeile, ein Satz, darunter (optional) das App-Fenster, das in die weiße Fläche ragt. */
-export function Kopfband({ titel, satz, children, nachSatz }: { titel: ReactNode; satz: string; children?: ReactNode; nachSatz?: ReactNode }) {
+export function Kopfband({ titel, grau, satz, children, nachSatz }: { titel: ReactNode; grau?: ReactNode; satz: string; children?: ReactNode; nachSatz?: ReactNode }) {
   return (
     <section className={children ? 's-sk s-sk--buehne' : 's-sk'} data-ton="dunkel">
       <div className="s-sk-kopf">
-        <h1 className="s-sk-titel">{titel}</h1>
+        <h1 className="s-sk-titel">{titel}{grau ? <> <span>{grau}</span></> : null}</h1>
         <div className="s-sk-rechts">
           <p className="s-sk-satz">{satz}</p>
           {nachSatz}
@@ -32,39 +30,6 @@ export function Kopfband({ titel, satz, children, nachSatz }: { titel: ReactNode
       </div>
       {children ? <div className="s-sk-buehne">{children}</div> : null}
     </section>
-  );
-}
-
-function Marke() {
-  return (
-    <span className="wb-marke" aria-hidden="true">
-      <svg viewBox="0 0 100 140" width="11" height="15"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke={MARKE.fog100} strokeWidth="18" /><circle cx="12" cy="128" r="16" fill="#fff" /></svg>
-    </span>
-  );
-}
-
-/**
- * Idealisiertes App-Fenster einer Produktseite. Die Reiter zeigen nur den Zustand (welcher Schritt offen ist) und navigieren nicht;
- * Navigation gibt es im Kopf der Website und im Link „Weiter mit …“ am Seitenende.
- * `leiste` ersetzt die Reiter (Export zeigt die Blattreiter), `panel` ist das Seitenpanel links, `children` die Arbeitsfläche.
- */
-export function Fenster({ aktiv, panel, leiste, children }: { aktiv?: string; panel?: ReactNode; leiste?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="wb s-fw">
-      <div className="wb-leiste">
-        <Marke />
-        <span className="wb-projekt">Leipziger Straße 1, Dresden <i>·</i> Variante 1</span>
-        {leiste ?? (
-          <div className="wb-reiter s-fw-reiter" role="img" aria-label={`PLOTRA, Schritt ${SCHRITTE.find((s) => s.zeichen === aktiv)?.name ?? ''} geöffnet`}>
-            {SCHRITTE.map((s) => <span key={s.href} data-an={s.zeichen === aktiv ? '' : undefined}>{s.name}</span>)}
-          </div>
-        )}
-      </div>
-      <div className={panel ? 's-fw-koerper' : 's-fw-koerper s-fw-koerper--voll'}>
-        {panel ? <div className="wb-panel s-fw-panel">{panel}</div> : null}
-        <div className="s-fw-flaeche">{children}</div>
-      </div>
-    </div>
   );
 }
 
@@ -139,7 +104,7 @@ export function Buehne({ bild, alt, kopf, panel, ueber }: { bild: { src: string;
 /** Dunkles Band mit einer Werteleiste: je Zeile ein Name und große Werte nebeneinander (dritte Schriftgröße der Seite). */
 export function Leiste({ titel, satz, zeilen }: { titel: ReactNode; satz?: ReactNode; zeilen: { name: ReactNode; werte: [string, string][]; an?: boolean }[] }) {
   return (
-    <section className="s-le" data-ton="dunkel">
+    <section className="s-le s-le--hell" data-ton="hell">
       <div className="s-le-innen">
         <div className="s-le-kopf">
           <h2 className="s-le-titel">{titel}</h2>
@@ -153,6 +118,62 @@ export function Leiste({ titel, satz, zeilen }: { titel: ReactNode; satz?: React
             </div>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Bausteine im Stil der Startseite (29.11.2026) ---------- */
+
+/** Bühne im Seitenkopf: helle Karte mit einer Live-Szene (SzenenBild), ragt wie bisher das App-Fenster in die helle Fläche. */
+export function KopfBuehne({ children }: { children: ReactNode }) {
+  return <div className="sb-karte">{children}</div>;
+}
+
+export type Merkmal = { titel: string; text: ReactNode };
+
+/** Kapitel nach dem Vorbild Linear: Titel links (zweite Zeile grau), Satz und Link rechts, ein großes Bild, darunter Merkmale. */
+export function Kapitel({ titel, grau, satz, link, merkmale, children, ruhig }: { titel: ReactNode; grau?: ReactNode; satz?: ReactNode; link?: { name: string; href: string }; merkmale?: Merkmal[]; children: ReactNode; ruhig?: boolean }) {
+  return (
+    <section className={ruhig ? 'kapitel-linear kapitel-linear--ruhig' : 'kapitel-linear'} data-ton="hell">
+      <div className="site-container site-container-wide">
+        <div className="ub-kopf">
+          <h2 className="ub-titel">{titel}{grau ? <> <span>{grau}</span></> : null}</h2>
+          {(satz || link) && (
+            <div className="kl-lead">
+              {satz ? <p>{satz}</p> : null}
+              {link ? <a href={link.href} className="kl-mehr">{link.name}<span aria-hidden="true"> →</span></a> : null}
+            </div>
+          )}
+        </div>
+        <div className="kl-buehne">{children}</div>
+        {merkmale?.length ? (
+          <ul className="kl-merkmale">{merkmale.map((m) => <li key={m.titel}><h3>{m.titel}</h3><p>{m.text}</p></li>)}</ul>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+export type Karte = { titel: string; satz: ReactNode; bild: ReactNode };
+
+/** Zwei (oder drei) Karten nach dem Vorbild Snaptrude: je ein Bild, Titel und Satz, alles auf einen Blick. */
+export function Karten({ titel, grau, satz, karten, ruhig }: { titel: ReactNode; grau?: ReactNode; satz?: ReactNode; karten: Karte[]; ruhig?: boolean }) {
+  return (
+    <section className={ruhig ? 'standort-zwei standort-zwei--ruhig' : 'standort-zwei'} data-ton="hell">
+      <div className="site-container site-container-wide">
+        <div className="ub-kopf">
+          <h2 className="ub-titel">{titel}{grau ? <> <span>{grau}</span></> : null}</h2>
+          {satz ? <p className="ub-lead">{satz}</p> : null}
+        </div>
+        <ul className={karten.length === 3 ? 'st2-karten st2-karten--drei' : 'st2-karten'}>
+          {karten.map((k) => (
+            <li key={k.titel} className="st2-karte">
+              <div className="st2-bild">{k.bild}</div>
+              <div className="ub-text"><h3 className="ub-name">{k.titel}</h3><p className="ub-satz">{k.satz}</p></div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

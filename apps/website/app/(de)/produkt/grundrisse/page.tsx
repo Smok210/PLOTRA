@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
-import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Pruef, Titel, Werte } from '@/komponenten/Produkt';
+import { Abschnitt, Ausschnitt, Kapitel, Karten, Kopfband, KopfBuehne } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Laermregel } from '@/komponenten/seiten/Stuecke';
-import { RAUM_BAD_SCHLAFEN, RAUM_TREPPE, RAUM_WOHNKUECHE, RAUM_ZIMMER, TYPEN_KACHELN, TYPEN_PLAN, flaeche } from '@/komponenten/seiten/bilder';
-import { WOHNUNGSMIX } from '@/inhalt/beispiel';
+import { SzenenBild } from '@/komponenten/seiten/SzenenBild';
+import { RAUM_BAD_SCHLAFEN, RAUM_TREPPE, RAUM_WOHNKUECHE, RAUM_ZIMMER } from '@/komponenten/seiten/bilder';
+import { GESCHOSS } from '@/komponenten/neu/grundriss-daten';
 
-export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Schlafräume zur ruhigen Seite, vorgeprüft nach SächsBO, BayBO oder MBO.' };
+export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.' };
+
+const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const RAEUME = [
   { c: RAUM_WOHNKUECHE, name: 'Wohnküche', wert: '26,0 m²', alt: 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch' },
@@ -14,27 +17,28 @@ const RAEUME = [
   { c: RAUM_ZIMMER, name: 'Zwei Schlafzimmer', wert: '16,0 m² · 17,3 m²', alt: 'Grundrissausschnitt: zwei Schlafzimmer mit 16,0 m² und 17,3 m², Türen zum Flur' },
 ];
 
+/* Grundrisse im Stil der Startseite (29.11.2026): Live-Szenen statt App-Aufnahmen, jedes Bild sofort ganz zu sehen. */
 export default function Grundrisse() {
   return (
     <>
-      <Kopfband titel="Möblierte Grundrisse für jede Wohnung." satz="PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Sächsischer Bauordnung vor. Im Beispiel 100 Wohnungen, im Mittel 67 m².">
-        <Fenster
-          aktiv="grundrisse"
-          panel={
-            <>
-              <Titel>Grundrisse</Titel>
-              <Werte zeilen={[['Geschoss', '1. OG, 24 Wohnungen'], ['Landesrecht', 'SächsBO'], ['Straßenlärm', 'aus der Lärmkarte'], ['Wohnungen', '100'], ['Mittlere Größe', '67 m²']]} />
-              <div className="wb-mix" role="img" aria-label="Wohnungsmix: 22 % 1 Zimmer, 41 % 2 Zimmer, 33 % 3 Zimmer, 4 % 4 Zimmer">
-                <div className="wb-mix__balken">{WOHNUNGSMIX.map(([n, , p], i) => <span key={n} style={{ flexGrow: p, ['--i' as string]: i }}></span>)}</div>
-                <div className="wb-mix__namen">{WOHNUNGSMIX.map(([n, , p]) => <span key={n}>{n.replace(' Zimmer', ' Zi')} <b>{p} %</b></span>)}</div>
-              </div>
-              <Pruef>Rechtsprüfung bestanden</Pruef>
-            </>
-          }
-        >
-          <Ausschnitt eager k="s-as--plan" c={flaeche('grundrisse')} alt="PLOTRA im Schritt Grundrisse: das 1. Obergeschoss der U-Form mit 24 Wohnungen, eingefärbt nach Zimmerzahl, links die Wohnungsteilung" />
-        </Fenster>
+      <Kopfband titel="Möblierte Grundrisse" grau="für jede Wohnung." satz="PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel 100 Wohnungen, im Mittel 67 m².">
+        <KopfBuehne><SzenenBild art="grundriss" label="Grundriss von Bauteil 1 im 1. Obergeschoss zeichnet sich: vier Wohnungen mit zwei und drei Zimmern, möbliert und beschriftet" /></KopfBuehne>
       </Kopfband>
+
+      <Kapitel titel="Jedes Geschoss" grau="mit Rettungswegen geprüft."
+        satz="Im 1. Obergeschoss 24 Wohnungen: eine mit einem Zimmer, elf mit zwei, zehn mit drei, zwei mit vier. Für jede misst PLOTRA den Rettungsweg bis zum Treppenraum."
+        merkmale={[
+          { titel: 'Rettungswege gemessen', text: `Der längste Weg im Beispiel misst ${MAX_WEG} m bei zulässigen 35 m.` },
+          { titel: 'Wohnungsmix je Geschoss', text: 'Teilen Sie das Geschoss neu auf, folgen die Grundrisse.' },
+          { titel: 'Landesrecht vom Standort', text: 'Geprüft nach der Bauordnung des Landes, in dem das Grundstück liegt, hier der Sächsischen.' },
+        ]}>
+        <SzenenBild art="geschoss" label="1. Obergeschoss der U-Form mit 24 Wohnungen nach Zimmerzahl; die Rettungswege zeichnen sich bis zu den Treppenräumen" />
+      </Kapitel>
+
+      <Karten titel="Wählen und ändern." grau="Direkt im Plan." ruhig karten={[
+        { titel: 'Wohnung wählen', satz: 'Ein Klick zeigt Zimmer, Wohnfläche und jeden Raum.', bild: <SzenenBild art="wohnung" label="Wohnung 1 wird gewählt: 3 Zimmer, 75,5 m² Wohnfläche, Räume mit Flächen" /> },
+        { titel: 'Per Drag & Drop ändern', satz: 'Türen, Wände und Möbel verschieben. Flächen und Bewegungsflächen rechnen mit.', bild: <SzenenBild art="editor" verzoegerung={300} label="Im Editor wird eine Tür versetzt und ein Bett verschoben; die Bewegungsflächen erscheinen" /> },
+      ]} />
 
       <section className="s-rd" aria-labelledby="s-rd-titel">
         <div className="s-rd-innen">
@@ -55,12 +59,6 @@ export default function Grundrisse() {
 
       <Abschnitt titel="Schlafen auf der ruhigen Seite." satz="Landesrecht und Straßenlärm liest PLOTRA aus dem Standort, hier Sächsische Bauordnung und Lärmkarte. Schlafräume liegen zur ruhigen Seite, Wohnräume dürfen zur Straße.">
         <Laermregel />
-      </Abschnitt>
-
-      <Abschnitt titel="Wohnungsmix je Geschoss." satz="Im 1. Obergeschoss 24 Wohnungen: eine mit einem Zimmer, elf mit zwei, zehn mit drei, zwei mit vier. Teilen Sie neu auf, folgen die Grundrisse.">
-        <Feld panel={<><Titel>Wohnungsteilung</Titel><Ausschnitt c={TYPEN_KACHELN} alt="Panel aus PLOTRA: Wohnungsteilung im 1. Obergeschoss, 24 Wohnungen auf 1.588 m², nach Zimmerzahl" /></>}>
-          <Ausschnitt k="s-as--plan" c={TYPEN_PLAN} alt="Geschoss der U-Form in PLOTRA: Wohnungsumrisse nach Zimmerzahl eingefärbt, Treppenhäuser grau" />
-        </Feld>
       </Abschnitt>
 
       <Weiter hier="grundrisse" />

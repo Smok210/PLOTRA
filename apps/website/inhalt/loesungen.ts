@@ -1,11 +1,12 @@
+import type { SzenenArt } from '@/komponenten/seiten/SzenenBild';
 /*
  * Inhalte der drei Lösungsseiten. Je Seite eine Hauptzeile in der Sprache der Zielgruppe, drei Situationen
  * aus deren Arbeit (je mit echter App-Aufnahme und den Werten dazu) und ein vertiefendes Stück.
  * Zahlen aus dem Beispielprojekt Leipziger Straße 1, Dresden (inhalt/beispiel.ts, PRODUCT.md).
  */
 
-export type Bildquelle = { art: 'flaeche' | 'flaecheUi' | 'blatt' | 'szene'; name: string };
-export type Lage = { titel: string; text: string; bild: Bildquelle; alt: string; werte: [string, string][] };
+/** szene: Live-Szene der Website für diese Situation (komponenten/seiten/SzenenBild.tsx) */
+export type Lage = { titel: string; text: string; szene: SzenenArt; alt: string; werte: [string, string][] };
 export type Loesung = {
   slug: string;
   zeichen: string;
@@ -29,22 +30,19 @@ export const LOESUNGSSEITEN: Loesung[] = [
     lagen: [
       {
         titel: 'Akquise',
-        text: 'Zum Erstgespräch liegt ein Blatt auf dem Tisch: Baukörper, GFZ, Wohnungszahl. Sieben Blätter je Variante, A3 oder A4.',
-        bild: { art: 'blatt', name: 'grundriss' },
+        text: 'Zum Erstgespräch liegt ein Blatt auf dem Tisch: Baukörper, GFZ, Wohnungszahl. Sieben Blätter je Variante, A3 oder A4.', szene: 'plan',
         alt: 'PLOTRA, Blatt 05 Grundriss aus dem Grundstücksexposé: Geschoss der U-Form mit Wohnungen nach Zimmerzahl und Flächen',
         werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['Wohnungen', '100'], ['Blätter', '7 je Variante']],
       },
       {
         titel: 'Machbarkeitsstudie',
-        text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.',
-        bild: { art: 'flaeche', name: 'kennzahlen' },
+        text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.', szene: 'tabelle',
         alt: 'PLOTRA im Schritt Auswerten: die U-Form mit gestrichelten Abstandsflächen',
         werte: [['BGF', '10.581 m²'], ['NUF', '8.327 m²'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
       {
         titel: 'Entwurfsbeginn',
-        text: 'Möblierte Typengrundrisse je Hausabschnitt. Die gewählte Variante geht als DXF oder 3DM ins CAD.',
-        bild: { art: 'flaeche', name: 'grundrisse' },
+        text: 'Möblierte Typengrundrisse je Hausabschnitt. Die gewählte Variante geht als DXF oder 3DM ins CAD.', szene: 'grundriss',
         alt: 'PLOTRA im Schritt Grundrisse: Geschossgrundriss der U-Form im 1. Obergeschoss',
         werte: [['Wohnungen', '100'], ['Mittlere Größe', '67 m²'], ['Landesrecht', 'SächsBO'], ['Export', 'DXF, 3DM']],
       },
@@ -68,22 +66,19 @@ export const LOESUNGSSEITEN: Loesung[] = [
     lagen: [
       {
         titel: 'Ankaufsprüfung',
-        text: 'Aus Adresse und Ziel-GFZ generiert PLOTRA den Baukörper, samt BGF und Wohnungszahl.',
-        bild: { art: 'flaeche', name: 'generator' },
+        text: 'Aus Adresse und Ziel-GFZ generiert PLOTRA den Baukörper, samt BGF und Wohnungszahl.', szene: 'modell',
         alt: 'PLOTRA im Schritt Baukörper: die generierte U-Form mit Hochpunkt auf dem Grundstück in Dresden',
         werte: [['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['Wohnungen', '100']],
       },
       {
         titel: 'Variantenstudie',
-        text: 'Dichte, Wohnungsmix und Stellplätze in mehreren Varianten. Im Beispiel: 100 Wohnungen in der U-Form, 99 in Zeilen.',
-        bild: { art: 'szene', name: 'holz' },
+        text: 'Dichte, Wohnungsmix und Stellplätze in mehreren Varianten. Im Beispiel: 100 Wohnungen in der U-Form, 99 in Zeilen.', szene: 'varianten',
         alt: '3D-Szene aus PLOTRA: die U-Form im Holzmodell auf dem Beispielgrundstück in Dresden',
         werte: [['U-Form', '100 Wohnungen'], ['Zeilen', '99 Wohnungen'], ['Stellplätze', '59 und 51']],
       },
       {
         titel: 'Abstimmung',
-        text: 'Ein Blatt für Planer und Amt: Baukörper, Kennzahlen, Abstandsflächen.',
-        bild: { art: 'blatt', name: 'grundriss' },
+        text: 'Ein Blatt für Planer und Amt: Baukörper, Kennzahlen, Abstandsflächen.', szene: 'plan',
         alt: 'PLOTRA, Blatt 05 Grundriss aus dem Grundstücksexposé',
         werte: [['GFZ', '2,97'], ['GRZ', '0,57'], ['Abstandsflächen', '18 von 18']],
       },
@@ -106,22 +101,19 @@ export const LOESUNGSSEITEN: Loesung[] = [
     lagen: [
       {
         titel: 'Vorschläge einschätzen',
-        text: 'Vorschlag nachbauen und ablesen: Abstandsflächen, GRZ, GFZ, Geschosse.',
-        bild: { art: 'flaeche', name: 'kennzahlen' },
+        text: 'Vorschlag nachbauen und ablesen: Abstandsflächen, GRZ, GFZ, Geschosse.', szene: 'wohnungen',
         alt: 'PLOTRA im Schritt Auswerten: die U-Form mit Abstandsflächen im Quartier',
         werte: [['Abstandsflächen', '18 von 18'], ['Geschosse', 'IV–VIII'], ['GRZ', '0,57'], ['GFZ', '2,97']],
       },
       {
         titel: 'Rahmen testen',
-        text: 'Varianten mit unterschiedlicher Dichte nebeneinander, bevor Festsetzungen formuliert werden.',
-        bild: { art: 'flaeche', name: 'generator' },
+        text: 'Varianten mit unterschiedlicher Dichte nebeneinander, bevor Festsetzungen formuliert werden.', szene: 'varianten',
         alt: 'PLOTRA im Schritt Baukörper: Generator mit Ziel-GFZ, die U-Form im Quartier',
         werte: [['U-Form', 'GFZ 2,97, IV–VIII'], ['Zeilen', 'GFZ 2,70, VI–VIII'], ['Karten am Ort', '13']],
       },
       {
         titel: 'Im Gremium zeigen',
-        text: 'Sieben Blätter je Variante mit Szene, Lageplan, Abstandsflächen und Kennzahlen.',
-        bild: { art: 'szene', name: 'weiss' },
+        text: 'Sieben Blätter je Variante mit Szene, Lageplan, Abstandsflächen und Kennzahlen.', szene: 'modell',
         alt: '3D-Szene aus PLOTRA: die U-Form als Weißmodell im Quartier',
         werte: [['Blätter', '7 je Variante'], ['Format', 'A3 oder A4, PDF']],
       },

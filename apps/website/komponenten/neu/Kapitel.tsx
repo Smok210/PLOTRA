@@ -73,7 +73,7 @@ const PLAN_BOX = (() => {
 const zuPunkte = (p: number[]): [number, number][] => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
 const zug = (pts: [number, number][], zu: boolean) => 'M' + pts.map((q) => `${q[0]} ${q[1]}`).join('L') + (zu ? 'Z' : '');
 
-function GesamtPlan({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
+export function GesamtPlan({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
   return (
     <svg viewBox={`${PLAN_BOX.x0} ${PLAN_BOX.y0} ${PLAN_BOX.w} ${PLAN_BOX.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className="ex-plan">
       {OG1.map((w, i) => (bauteile && bauteile[w.b] ? null : w.r.map((r, j) => <path key={`${i}-${j}`} d={zug(r, true)} className="ex-plan-wohnung" />)))}
@@ -121,7 +121,7 @@ function Vorschau3dm() {
   );
 }
 
-function VorschauXlsx() {
+export function VorschauXlsx() {
   const spalten = ['A', 'B', 'C', 'D'];
   return (
     <div className="ex-tabelle">
@@ -143,8 +143,32 @@ function VorschauXlsx() {
   );
 }
 
-export function Mappe() {
+/** Ausgabe-Fenster: links die vier Dateien, rechts die Vorschau (Startseite und Produktseite Export) */
+export function AusgabeFenster() {
   const [datei, setDatei] = useState<DateiId>('pdf');
+  return (
+    <div className="ex-fenster">
+      <ul className="ex-dateien" role="tablist" aria-label="Exportformate">
+        {DATEIEN.map((d) => (
+          <li key={d.id} role="presentation">
+            <button type="button" role="tab" id={`ex-${d.id}`} aria-selected={datei === d.id} aria-controls="ex-vorschau" onClick={() => setDatei(d.id)}>
+              <span className={`ex-format ex-format--${d.id}`}>{d.format}</span>
+              <span className="ex-name"><b>{d.name}</b><small>{d.zeile}</small></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div id="ex-vorschau" className="ex-vorschau" role="tabpanel" aria-labelledby={`ex-${datei}`}>
+        {datei === 'pdf' && <VorschauPdf />}
+        {datei === 'dxf' && <VorschauDxf />}
+        {datei === '3dm' && <Vorschau3dm />}
+        {datei === 'xlsx' && <VorschauXlsx />}
+      </div>
+    </div>
+  );
+}
+
+export function Mappe() {
   return (
     <section id="mappe" className="dateien-ausgabe" data-ton="hell" aria-labelledby="ma-titel">
       <div className="site-container site-container-wide">
@@ -152,24 +176,7 @@ export function Mappe() {
           <h2 id="ma-titel" className="ub-titel">Fertig für den nächsten Termin. <span>Und für die Weiterarbeit.</span></h2>
           <p className="ub-lead">Ein Exposé mit sieben Blättern in A3 oder A4, dazu Pläne fürs CAD, das Modell für Rhino und die Flächentabelle.</p>
         </div>
-        <div className="ex-fenster">
-          <ul className="ex-dateien" role="tablist" aria-label="Exportformate">
-            {DATEIEN.map((d) => (
-              <li key={d.id} role="presentation">
-                <button type="button" role="tab" id={`ex-${d.id}`} aria-selected={datei === d.id} aria-controls="ex-vorschau" onClick={() => setDatei(d.id)}>
-                  <span className={`ex-format ex-format--${d.id}`}>{d.format}</span>
-                  <span className="ex-name"><b>{d.name}</b><small>{d.zeile}</small></span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div id="ex-vorschau" className="ex-vorschau" role="tabpanel" aria-labelledby={`ex-${datei}`}>
-            {datei === 'pdf' && <VorschauPdf />}
-            {datei === 'dxf' && <VorschauDxf />}
-            {datei === '3dm' && <Vorschau3dm />}
-            {datei === 'xlsx' && <VorschauXlsx />}
-          </div>
-        </div>
+        <AusgabeFenster />
       </div>
     </section>
   );
