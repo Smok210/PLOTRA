@@ -7,7 +7,7 @@
     DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
     type Division, type FacadeDesign, type FacadeGrid, type FacadeStyle, type Railing, type WindowFormat, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
-  import { t } from '../lib/i18n/index.svelte';
+  import { decimalSeparator, t } from '../lib/i18n/index.svelte';
   import { TIMBER_STYLES, TIMBER_WALLS } from '../lib/workspace/highRiseFacade';
   import { FACADE_ORDERS, ORDER_FIELDS, orderMisses, orderOf, type FacadeOrderPreset } from '../lib/scene/facadeOrders';
   import { ruleActionAt } from '../lib/scene/facadeRules';
@@ -234,7 +234,8 @@
           continue;
         }
         const s0 = row === 0 ? 0.9 : act === 'french' || act === 'balcony' ? 0 : sill;
-        rects.push({ x: cx - ww / 2, y: fz - 2.285 * M, w: ww, h: (2.285 - s0) * M, fill: glass });
+        // bodentief (Fenstertür, Balkon) dunkler: das Muster der Ordnung soll in der kleinen Ansicht lesbar sein
+        rects.push({ x: cx - ww / 2, y: fz - 2.285 * M, w: ww, h: (2.285 - s0) * M, fill: s0 < 0.05 && row > 0 && o.format !== 'floor' && o.format !== 'floorTransom' ? deep : glass });
         if (row > 0 && (o.format === 'low' || o.format === 'floorTransom') && act !== 'french' && act !== 'balcony') rects.push({ x: cx - ww / 2, y: fz - 0.95 * M, w: ww, h: 0.12 * M, fill: matOf(wall).color });
         if (act === 'balcony') rects.push({ x: cx - 1.0 * M, y: fz - 1.0 * M, w: 2.0 * M, h: 1.0 * M, fill: contrast, op: 0.9 });
       }
@@ -284,7 +285,7 @@
     {#if order}
       <p class="hint">{t(order.note)}</p>
       {#if gridAdvice}
-        <p class="hint">{t('This order places windows on bays of {m} m. The floor plans follow once the grid is set and they are recalculated.', { m: order.grid === 'wide' ? '3,75' : '2,50' })}</p>
+        <p class="hint">{t('This order places windows on bays of {m} m. The floor plans follow once the grid is set and they are recalculated.', { m: (order.grid === 'wide' ? '3.75' : '2.50').replace('.', decimalSeparator()) })}</p>
         {#if !readOnly}<button type="button" class="more" onclick={() => patch({ grid: order.grid })}>{t('Use the grid of the order')}</button>{/if}
       {/if}
     {/if}
@@ -456,7 +457,7 @@
         {#if shade === 'none' && !readOnly}<button type="button" class="more" onclick={() => setShade('blind')}>{t('Add blinds to the east, south and west')}</button>{/if}
       {/if}
       {#if unruly && insight.order && !misses.length}
-        <p class="warn">{t('Restless facade: {n} window widths, bays {p} % even.', { n: insight.order.widths, p: Math.round((insight.order.rhythm ?? 1) * 100) })}{#if insight.order.pierRatio !== null && insight.order.pierRatio < 0.6}{' '}{t('Narrowest pier {m} m.', { m: (insight.order.minPier ?? 0).toFixed(2) })}{/if}</p>
+        <p class="warn">{t('Restless facade: {n} window widths, bays {p} % even.', { n: insight.order.widths, p: Math.round((insight.order.rhythm ?? 1) * 100) })}{#if insight.order.pierRatio !== null && insight.order.pierRatio < 0.6}{' '}{t('Narrowest pier {m} m.', { m: (insight.order.minPier ?? 0).toFixed(2).replace('.', decimalSeparator()) })}{/if}</p>
         {#if (raw.grid ?? 'plan') === 'plan' && !order && !readOnly}<button type="button" class="more" onclick={() => patch({ grid: 'narrow' })}>{t('Order the windows on a 2.50 m grid')}</button>{/if}
       {/if}
       {#if misses.length && order && insight.order}

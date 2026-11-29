@@ -6,7 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import { FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SHADE_KINDS, TRIM_MAT_IDS, WALL_MAT_IDS, applyDesignPatch, type DesignPatch } from './facadeDesign.js';
+import { DIVISION_IDS, FACADE_ORDER_IDS, FACADE_STYLE_IDS, FRAME_MAT_IDS, WINDOW_FORMAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SHADE_KINDS, TRIM_MAT_IDS, WALL_MAT_IDS, applyDesignPatch, type DesignPatch } from './facadeDesign.js';
 
 export class FacadePhotoError extends Error {
   constructor(message: string, readonly status = 502) {
@@ -18,7 +18,7 @@ const wall = z.enum(WALL_MAT_IDS);
 const PHOTO_OUTPUT = z.object({
   isFacade: z.boolean().describe('true only if the image shows the facade of a building well enough to judge materials and windows'),
   style: z.enum(FACADE_STYLE_IDS).describe(
-    'closest base style: render = rendered wall with punched windows and dark frames; surround = render with projecting window surrounds and white frames; brick = brick with deep reveals; timber = timber cladding, possibly sliding shutters; awning = render with fabric awnings; concrete = fair-faced concrete with flush glazing; brick_light = sand-coloured brick with white frames; brick_dark = dark clinker with bronze frames; timber_grey = greyed timber cladding; render_sage = sage green render with white frames; stone = natural stone with deep reveals; metal = metal panels with flush glazing; classic, brick_arched, base_brick, top_metal are variants of render and brick – prefer render, surround or brick and report plinth, bands, arches and differing storeys in their own fields',
+    'closest base style: render = rendered wall with punched windows and dark frames; surround = render with projecting window surrounds and white frames; brick = brick with deep reveals; timber = timber cladding, possibly sliding shutters; awning = render with fabric awnings; concrete = fair-faced concrete with flush glazing; brick_light = sand-coloured brick with white frames; brick_dark = dark clinker with bronze frames; timber_grey = greyed timber cladding; render_sage = sage green render with white frames; stone = natural stone with deep reveals; metal = metal panels with flush glazing; brick_tall, timber_floor, brick_low and render_low are brick/render/timber with tall or low-sill windows – prefer brick, render or timber and report the window format in its own field; classic, brick_arched, base_brick, top_metal are variants of render and brick – prefer render, surround or brick and report plinth, bands, arches and differing storeys in their own fields',
   ),
   wall: wall.describe('main wall material of the regular storeys'),
   roof: z.enum(ROOF_MAT_IDS).describe('flat roof covering if visible, otherwise roof_gravel'),
@@ -32,6 +32,9 @@ const PHOTO_OUTPUT = z.object({
   cornice: z.enum(TRIM_MAT_IDS).nullable().describe('material of a projecting cornice at the roof edge, otherwise null'),
   frame: z.enum(FRAME_MAT_IDS).nullable().describe('colour of the window frames if clearly visible: frame = dark anthracite, frame_white, frame_wood = natural timber, frame_bronze; otherwise null'),
   arched: z.boolean().describe('true only if most windows have an arched (round or segmental) top'),
+  format: z.enum(WINDOW_FORMAT_IDS).describe('window format of the living rooms: plan = ordinary windows with a sill around 90 cm; low = sill about 50 cm, often with a transom and fixed glass below; floor = floor-to-ceiling with a railing or glass guard in front (French balcony); floorTransom = floor-to-ceiling with a transom at guard height and fixed glass below, no railing'),
+  division: z.enum(DIVISION_IDS).describe('window division: phi = one narrow opening sash beside a wide fixed pane (asymmetric, modern); even = equal fields; classic = two equal sashes, tall windows with a fanlight; none = undivided panes'),
+  order: z.enum(FACADE_ORDER_IDS).nullable().describe('facade order, only if the facade clearly follows one, otherwise null: calm = one window size strictly stacked, low sills; tallLow = floor-to-ceiling and low-sill windows alternating like a checkerboard; loggias = recessed loggias on every other axis over all storeys; framework = storey bands and pilasters forming a frame around tall windows; modules = room-high glazing with loggias in a checkerboard; bands = continuous horizontal bands at every floor; classic = plinth, storey band, cornice, French windows on the first floor; balconies = balconies shifting one axis per floor'),
   shade: z.enum(SHADE_KINDS).nullable().describe('visible sun protection: awning, blind (external blind box), shutters (sliding or folding), otherwise null'),
   summary: z.string().describe('one or two plain German sentences naming what was recognised (materials, window character, articulation) and what could not be matched'),
 });
@@ -61,6 +64,10 @@ export function designFromPhoto(o: PhotoOutput): Record<string, unknown> {
     {},
     {
       style: o.style,
+      // Ordnung zuerst (applyDesignPatch), Format, Teilung und Gliederung des Fotos gelten danach als eigene Werte
+      ...(o.order ? { order: o.order } : {}),
+      ...(o.format && o.format !== 'plan' ? { format: o.format } : {}),
+      ...(o.division && o.division !== 'phi' ? { division: o.division } : {}),
       wall: o.wall,
       roof: o.roof,
       railing: o.railing,

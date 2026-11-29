@@ -82,3 +82,38 @@ describe('Fassadenordnungen', () => {
     expect(list('ORDER_FIELDS')).toEqual([...ORDER_FIELDS]);
   });
 });
+
+import { composeOpenings, type FacadeLayout } from './facade3d';
+
+describe('Fassade ordnen (Dok. 94 Schritt 3): Feldmitten und Breiten der Familie, ohne Innenwände zu kreuzen', () => {
+  // Südfassade 0…10 m bei y = 0, Normale nach −y; Innenwände bei x = 3,5 und x = 6
+  const win = (x0: number, x1: number, roomType = 'WOHNEN') => ({ kind: 'window' as const, a: { x: x0, y: 0 }, b: { x: x1, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.385, roomType });
+  const base = (openings: FacadeLayout['openings']): FacadeLayout => ({
+    outline: [], openings, freisitze: [], cores: [], galleries: [], source: 'model',
+    facadeEdges: [{ a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, n: { x: 0, y: -1 } }],
+    stops: [{ p: { x: 3.5, y: 0.3 }, half: 0.06 }, { p: { x: 6, y: 0.3 }, half: 0.06 }],
+  });
+  const xs = (l: FacadeLayout) => l.openings.map((o) => [+Math.min(o.a.x, o.b.x).toFixed(3), +Math.max(o.a.x, o.b.x).toFixed(3)]);
+
+  it('rückt auf die Feldmitte und nimmt die nächstgrößere Breite', () => {
+    // Felder 2,5 m auf 10 m: Mitten 1,25 / 3,75 / 6,25 / 8,75
+    const l = composeOpenings(base([win(0.9, 1.9), win(8.2, 9.2)]), [1.135, 1.76], 2.5);
+    for (const [got, want] of xs(l).flat().map((v, i) => [v, [0.6825, 1.8175, 8.1825, 9.3175][i]!])) expect(got).toBeCloseTo(want!, 3);
+  });
+  it('wächst nicht über eine Innenwand und nie unter die Breite des Grundrisses', () => {
+    // Raum 3,5…6: das Fenster 4,0…5,4 (1,4 m) bekäme 1,76 m – an der Feldmitte 3,75 kreuzte es die Wand bei 3,5, um die eigene Mitte
+    // 4,7 (3,82…5,58) passt es
+    const l = composeOpenings(base([win(4.0, 5.4)]), [1.135, 1.76], 2.5);
+    const [[a, b]] = xs(l) as [[number, number]];
+    expect(b - a).toBeCloseTo(1.76, 3);
+    expect(a).toBeGreaterThan(3.5 + 0.06);
+    expect(b).toBeLessThan(6 - 0.06);
+    // breiter als die Familie: bleibt
+    expect(xs(composeOpenings(base([win(6.5, 9.0)]), [1.135, 1.76], 2.5))).toEqual([[6.5, 9]]);
+  });
+  it('Küche, Bad und Proxy-Fassade bleiben', () => {
+    expect(xs(composeOpenings(base([win(0.9, 1.9, 'KUECHE')]), [1.135, 1.76], 2.5))).toEqual([[0.9, 1.9]]);
+    const proxy = { ...base([win(0.9, 1.9)]), stops: undefined };
+    expect(composeOpenings(proxy, [1.135], 2.5).openings[0]!.a.x).toBe(0.9);
+  });
+});

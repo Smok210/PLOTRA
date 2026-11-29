@@ -211,7 +211,7 @@ describe('Stil aus Referenzfoto', () => {
   });
 
   it('Antwort des Modells wird zur Gestaltung: abweichende Geschosse, Gliederung, Sonnenschutz nur wenn der Stil keinen hat', () => {
-    const base = { isFacade: true, style: 'render' as const, wall: 'plaster_warm' as const, roof: 'roof_gravel' as const, railing: 'bars' as const, revealCm: 61.4, baseWall: 'brick_dark' as const, topWall: 'plaster_warm' as const, plinth: null, band: 'stone' as const, pilaster: null, cornice: null, frame: 'frame_white' as const, arched: true, shade: 'awning' as const, summary: '' };
+    const base = { isFacade: true, style: 'render' as const, wall: 'plaster_warm' as const, roof: 'roof_gravel' as const, railing: 'bars' as const, revealCm: 61.4, baseWall: 'brick_dark' as const, topWall: 'plaster_warm' as const, plinth: null, band: 'stone' as const, pilaster: null, cornice: null, frame: 'frame_white' as const, arched: true, shade: 'awning' as const, format: 'plan' as const, division: 'phi' as const, order: null, summary: '' };
     expect(designFromPhoto(base)).toEqual({
       style: 'render', wall: 'plaster_warm', roof: 'roof_gravel', railing: 'bars', reveal: 0.5, frame: 'frame_white', arched: true,
       scopes: { base: { wall: 'brick_dark' } },
@@ -221,6 +221,10 @@ describe('Stil aus Referenzfoto', () => {
     expect(designFromPhoto({ ...base, style: 'awning' }).shade).toBeUndefined();
     const plain = designFromPhoto({ ...base, frame: null, arched: false });
     expect('frame' in plain || 'arched' in plain).toBe(false);
+    // Fensterformat, Teilung und Ordnung (Dok. 94): Ordnung zuerst, Gliederung und Format des Fotos bleiben eigene Werte
+    const ordered = designFromPhoto({ ...base, order: 'classic', format: 'low', division: 'classic' });
+    expect(ordered).toMatchObject({ order: 'classic', format: 'low', division: 'classic', trims: { band: { mat: 'stone' } } });
+    expect('format' in plain || 'division' in plain || 'order' in plain).toBe(false);
   });
 });
 

@@ -23,7 +23,8 @@ import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
 import { openingAxes, ruleActionAt, type FacadeRule, type RuleAction } from './facadeRules';
-import { BALCONY, LOW_SILL, finishParts, formatTransom, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type GuardAt, type PartBox, type ResolvedDesign, type Side, type TrimKind, type WindowFormat, type Zone } from './facadeDesign';
+import { BALCONY, LOW_SILL, facadeGridOption, finishParts, formatTransom, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type GuardAt, type PartBox, type ResolvedDesign, type Side, type TrimKind, type WindowFormat, type Zone } from './facadeDesign';
+import { orderOf } from './facadeOrders';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
 export interface FacadeOpening {
@@ -73,6 +74,11 @@ export interface FacadeLayout {
   /** Fassadenkanten des Umrisses mit Öffnungen (für die Schaufensterzone eines gewerblichen EG) */
   facadeEdges: { a: PtM; b: PtM; n: PtM }[];
   source: 'model' | 'variant';
+  /**
+   * Anschlüsse der Innenwände an die Fassade (Mitte und halbe Wandstärke, gebäudelokal): ein Fenster darf beim Ordnen der Fassade
+   * (composeOpenings) nicht über sie hinauswachsen. Fehlt bei der Proxy-Fassade – dann wird nicht geordnet.
+   */
+  stops?: { p: PtM; half: number }[];
 }
 
 const sub = (p: PtM, q: PtM): PtM => ({ x: p.x - q.x, y: p.y - q.y });
@@ -128,6 +134,8 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
   const freisitze: FacadeFreisitz[] = [];
   /** Wände zwischen Wohnung und Laubengang (Außenkante) */
   const galleryWalls: [PtM, PtM][] = [];
+  /** Anschlüsse der Innenwände an die Fassade */
+  const stops: { p: PtM; half: number }[] = [];
 
   if (useModel) {
     for (const [pi, md] of parts!.entries()) {
@@ -155,6 +163,13 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         const n = perpTowards(a, b, sub(B(fpWallPoint(w, t, off + s)), B(fpWallPoint(w, t, off))));
         return { a, b, n };
       };
+      for (const w of md.walls) {
+        if (w.thickness <= 0 || w.kind === 'aussen' || w.facade === 'galerie') continue;
+        for (const e of [w.a, w.b]) {
+          const q = B(e);
+          if (ringDist(q, outline) < w.thickness / 2 + 0.6) stops.push({ p: q, half: w.thickness / 2 });
+        }
+      }
       for (const w of md.walls) {
         if (w.facade !== 'galerie' || w.thickness <= 0) continue;
         const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -189,6 +204,10 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
     // Listen der Variante: Öffnungen liegen auf der Wandachse; Stärke und Außenseite von der passenden Außenwand
     const facadeWalls = v.walls.filter((w) => FACADE_WALL_DTO.has(w.kind) && w.thicknessM > 0);
     for (const w of v.walls) if (w.kind === 'gallery') galleryWalls.push([w.a, w.b]);
+    for (const w of v.walls) {
+      if (FACADE_WALL_DTO.has(w.kind) || !(w.thicknessM > 0)) continue;
+      for (const q of [w.a, w.b]) if (ringDist(q, outline) < w.thicknessM / 2 + 0.6) stops.push({ p: q, half: w.thicknessM / 2 });
+    }
     const wallOf = (a: PtM, b: PtM) => {
       const u = unit(sub(b, a)), m = mid(a, b);
       let best: { th: number; d: number } | null = null;
@@ -293,7 +312,7 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
     if (n) facadeEdges.push({ a, b, n });
   }
 
-  return { outline, openings, freisitze, cores, galleries, facadeEdges, source: useModel ? 'model' : 'variant' };
+  return { outline, openings, freisitze, cores, galleries, facadeEdges, stops, source: useModel ? 'model' : 'variant' };
 }
 
 // ---------------- Geometrie ----------------
@@ -593,6 +612,87 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
     out.push(place('stair', add(c.a, u, mm - w / 2), add(c.a, u, mm + w / 2), c.n, fl.z + 1.0, fl.z + 1.0 + Math.min(1.5, fl.h - 1.3), false, true));
   });
   return out.filter((p): p is Placed => !!p);
+}
+
+/**
+ * Fassade ordnen (Dok. 94 §7 Schritt 3), nur in der Ansicht, der Grundriss bleibt: je Fassadenlinie (gleiche Richtung und Flucht)
+ * rücken die Fenster der Aufenthaltsräume auf die nächste Feldmitte (höchstens 0,5 m weit) und bekommen die nächstgrößere Breite der
+ * Formatfamilie – nie schmaler als im Grundriss. Jede Änderung hält Abstand zu Innenwänden (`stops`), zu den übrigen Öffnungen
+ * (0,4 m) und zu den Enden der Linie (0,5 m); passt sie nicht, bleibt das Fenster, wie es war. Das Feldraster liegt symmetrisch auf
+ * der Linie, wie im Grundrissgenerator (fieldCentres).
+ */
+export function composeOpenings(layout: FacadeLayout, widths: readonly number[], field: number): FacadeLayout {
+  if (!layout.stops) return layout;
+  const stops = layout.stops;
+  const fam = [...widths].sort((x, y) => x - y);
+  const keyOf = (n: PtM, p: PtM) => {
+    const nl = unit(n);
+    const ang = ((Math.round((Math.atan2(nl.y, nl.x) * 180) / Math.PI / 2) * 2) % 360 + 360) % 360;
+    return `${ang}@${Math.round(dot(p, nl) / 0.5)}`;
+  };
+  const lines = new Map<string, number[]>();
+  layout.openings.forEach((o, k) => {
+    const key = keyOf(o.n, mid(o.a, o.b));
+    (lines.get(key) ?? lines.set(key, []).get(key)!).push(k);
+  });
+  const out = layout.openings.slice();
+  for (const idx of lines.values()) {
+    const o0 = layout.openings[idx[0]!]!;
+    const n = unit(o0.n);
+    const u = { x: n.y, y: -n.x };
+    const off = dot(mid(o0.a, o0.b), n);
+    // Ausdehnung der Linie: Fassadenkanten derselben Richtung und Flucht
+    const edges = layout.facadeEdges.filter((e) => Math.abs(dot(unit(e.n), n)) > 0.99 && dot(unit(e.n), n) > 0 && Math.abs(dot(mid(e.a, e.b), n) - off) < 0.8);
+    if (!edges.length) continue;
+    const ss = edges.flatMap((e) => [dot(e.a, u), dot(e.b, u)]);
+    const lo = Math.min(...ss), hi = Math.max(...ss);
+    const nf = Math.floor((hi - lo) / field + 1e-6);
+    const centres = nf >= 1 ? Array.from({ length: nf }, (_, i) => lo + ((hi - lo) - nf * field) / 2 + (i + 0.5) * field) : [];
+    const wallStops = stops.filter((st) => Math.abs(dot(st.p, n) - off) < 0.8).map((st) => ({ s: dot(st.p, u), half: st.half }));
+    const span = (k: number) => {
+      const o = out[k]!;
+      const s0 = dot(o.a, u), s1 = dot(o.b, u);
+      return [Math.min(s0, s1), Math.max(s0, s1)] as const;
+    };
+    const order = [...idx].sort((x, y) => span(x)[0] - span(y)[0]);
+    for (const k of order) {
+      const o = out[k]!;
+      if (!takesFormat(o)) continue;
+      const [s0, s1] = span(k);
+      const c = (s0 + s1) / 2, w = s1 - s0;
+      const wFam = fam.find((f) => f >= w - 0.02);
+      const cField = centres.length ? centres.reduce((m, x) => (Math.abs(x - c) < Math.abs(m - c) ? x : m), centres[0]!) : c;
+      const ok = (cc: number, ww: number) => {
+        const a = cc - ww / 2, b = cc + ww / 2;
+        if (a < lo + 0.5 || b > hi - 0.5) return false;
+        // die Innenwände, zwischen denen das Fenster liegt, bleiben seine Grenzen
+        for (const st of wallStops) {
+          const inOld = st.s > s0 - 1e-3 && st.s < s1 + 1e-3;
+          if (inOld) return false;
+          const side = st.s < c ? -1 : 1;
+          if (side < 0 && st.s + st.half + 0.12 > a) return false;
+          if (side > 0 && st.s - st.half - 0.12 < b) return false;
+        }
+        for (const j of idx) {
+          if (j === k) continue;
+          const [t0, t1] = span(j);
+          if (t1 + 0.4 > a && t0 - 0.4 < b) return false;
+        }
+        return true;
+      };
+      const tries: [number, number][] = [];
+      if (wFam !== undefined) tries.push([cField, wFam], [c, wFam]);
+      tries.push([cField, w]);
+      const hit = tries.find(([cc, ww]) => Math.abs(cc - c) <= 0.5 + 1e-6 && (Math.abs(cc - c) > 1e-3 || Math.abs(ww - w) > 1e-3) && ok(cc, ww));
+      if (!hit) continue;
+      const [cc, ww] = hit;
+      const base = add(o.a, u, -dot(o.a, u));
+      // Punkte auf der Linie aus Lage s: Grundpunkt (s = 0) plus s · u; a vor b wie im Original
+      const pa = add(base, u, cc - ww / 2), pb = add(base, u, cc + ww / 2);
+      out[k] = dot(o.a, u) <= dot(o.b, u) ? { ...o, a: pa, b: pb } : { ...o, a: pb, b: pa };
+    }
+  }
+  return { ...layout, openings: out };
 }
 
 /** Vorab je Abschnitt: Absturzsicherungen, Kollisionen von Kern und Grundriss */
@@ -1302,7 +1402,10 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     emit(c, sB);
   };
 
-  blocks.forEach((b, bi) => {
+  // Fassadenordnung (Dok. 94 Schritt 3): Wohnfenster auf Feldmitten und Breiten der Familie, ohne Innenwände zu kreuzen
+  const orderGrid = facadeGridOption({ grid: orderOf(design.order)?.grid });
+  blocks.forEach((b0, bi) => {
+    const b = orderGrid && b0.layout?.stops ? { ...b0, layout: composeOpenings(b0.layout, orderGrid.widthsMm.map((w) => w / 1000), orderGrid.fieldMm / 1000) } : b0;
     const vol = vols[bi]!;
     const n = b.floors.length;
     if (!vol.faces.length || !n) return;
