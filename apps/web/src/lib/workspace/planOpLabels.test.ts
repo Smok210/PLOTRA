@@ -173,3 +173,21 @@ describe('Gruppen in der Änderungsliste (Wandzug, Rechteck)', () => {
     expect(planEditor.entry('bG', 0)!.ops).toEqual([{ op: 'room.rename', id: r4.id, label: 'Wohnen groß' }, { op: 'furniture.remove', id: f.id }]);
   });
 });
+
+describe('Flurstreifen aufnehmen (Nutzer 29.11.2026)', () => {
+  it('Wand der Wohnküche auf die Treppenhauswand gezogen: ein Eintrag „Raum bis an die Wand vergrößert“ mit Ort', async () => {
+    const { stripAbsorbPlan } = await import('@plotra/planedit/planStripAbsorb');
+    const { applyPlanOps } = await import('./planEdit');
+    const { wallChain } = await import('@plotra/planedit/planWall');
+    const v = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-neustadt-stichflur.json', import.meta.url), 'utf8')) as FpVariant;
+    const prior: PlanOp[] = [{ op: 'wall.move', id: 'w16', delta: 0.8879, line: true }, { op: 'door.rehost', id: 'd8', wallId: 'w8', t: 0.894 }];
+    const c = wallChain(applyPlanOps(v, prior).parts![0]!, 'w29', { line: true })!;
+    const plan = stripAbsorbPlan(v, prior, 'w29', -1.7 * c.n[0], (s) => `nw${s.length}`);
+    if (!('ops' in plan)) throw new Error(plan.reason);
+    const ops = [...prior, ...plan.ops.map((o) => ({ ...o, group: 'g1:absorb' }))];
+    const out = describeChanges(v, ops).map((x) => ({ count: x.count, text: renderOpText(x.text, tr) }));
+    expect(out).toHaveLength(3);
+    expect(out[2]!.count).toBe(plan.ops.length);
+    expect(out[2]!.text).toMatch(/^Extended a room to the wall \(.+\)$/);
+  });
+});
