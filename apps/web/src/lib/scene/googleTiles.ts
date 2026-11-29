@@ -126,8 +126,9 @@ export class GoogleTiles {
     tiles.addEventListener('tile-visibility-change', () => (this.busyUntil = performance.now() + FADE_MS));
     tiles.addEventListener('load-error', (e: { error?: Error }) => {
       const m = e?.error?.message ?? '';
+      // 403 seit Ende 2026 meist: Google liefert 3D-Kacheln an Konten im EWR nicht mehr aus (Map Tiles API, EEA-Regeln)
       this.error = /403/.test(m)
-        ? 'Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.'
+        ? 'Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.'
         : /401|400/.test(m)
           ? 'Google 3D: the API key is invalid.'
           : 'Google 3D tiles could not be loaded.';

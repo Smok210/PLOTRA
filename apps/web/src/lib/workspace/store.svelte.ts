@@ -63,6 +63,11 @@ import type { AnalysisMode, AnalysisSummary } from '../scene/terrainAnalysis';
 import { isStep, projectStepKey } from '../modes/startView';
 import { legacyToMigrate, parseGeneratorTargets, restoreGeneratorInputs, savedZoneInputs, type GeneratorTargets, type LegacyZoneInputs } from '../modes/generatorPresets';
 
+/** Modellarten im Menü (Karte, Holz, Konzept, Weißmodell); ältere gemerkte Werte werden aufs Weißmodell abgebildet */
+function normalizeModelStyle(v: string): ModelStyle {
+  return v === 'map' || v === 'wood' || v === 'concept' || v === 'presentation' ? v : v === 'white' || v === 'illustrative' || v === 'minimal' ? 'presentation' : 'map';
+}
+
 /** Stand der abgeleiteten Geländeanalyse für Menü und Legende */
 export interface TerrainAnalysisState {
   mode: AnalysisMode;
@@ -207,7 +212,8 @@ export class WorkspaceStore {
    * Modellart der 3D-Szene (Stufe 1, 26.11.2026): 'map' = Karte (heutiges Bild, Neubau in Ahorn), 'white' = Weißmodell,
    * 'wood' = Holzmodell (Finnpappe, Bestand Ahorn, Neubau weiß), 'concept' = Konzeptmodell (Neubau nach Nutzung). Pro Browser gemerkt.
    */
-  modelStyle = $state<ModelStyle>(storage.get<ModelStyle>('modelStyle', 'map'));
+  // Nutzer 29.11.2026: Weiß, Illustrativ und Minimal entfallen – gemerkte Werte zeigen das Weißmodell ('presentation')
+  modelStyle = $state<ModelStyle>(normalizeModelStyle(storage.get<string>('modelStyle', 'map')));
   /** Bäume im Weißmodell: Naturholz oder weiß */
   modelTrees = $state<ModelTrees>(storage.get<ModelTrees>('modelTrees', 'natural'));
   setModelStyle(v: ModelStyle) {

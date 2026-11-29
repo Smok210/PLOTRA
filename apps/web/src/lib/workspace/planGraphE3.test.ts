@@ -23,7 +23,7 @@ const ecke84 = load('planModel-g3-block2-ecke-84grad');
 
 describe('schiefe Pläne über den Wandgraphen', () => {
   // Pläne mit Wohnungen aus der Variante bzw. (ältere Fixtures ohne Variante) nachgebildet wie im Fuzz
-  const SKEWED = ['planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-stufe2', 'planModel-stufe4', 'planModel-gerade', 'planModel-staging-848a'] as const;
+  const SKEWED = ['planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-stufe2', 'planModel-stufe3', 'planModel-stufe4', 'planModel-gerade', 'planModel-staging-848a'] as const;
 
   it('jeden Wohnraum über 8 m² mit einer freien Wand teilen (quer zur längsten Kante): Flächenbilanz, Polygon = Fläche', () => {
     let done = 0;

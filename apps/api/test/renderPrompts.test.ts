@@ -139,4 +139,16 @@ describe('material map of designed buildings (Dok. 76 §15)', () => {
     expect(mixed).toContain('building 1 – keep the facade materials exactly as modelled in the input');
     expect(mixed).toContain('building 2 – standing-seam zinc');
   });
+
+  it('describes the reference image as guidance only, before the closing lock', () => {
+    const none = buildRenderPrompt({});
+    expect(none).not.toContain('The last image');
+    const sur = buildRenderPrompt({ reference: 'surroundings' });
+    expect(sur).toContain('reference photo of the real site surroundings');
+    expect(sur).toContain('Do not copy it');
+    expect(sur.split('\n').at(-1)).toMatch(/No text, labels, logos or watermarks\.$/);
+    const mood = buildRenderPrompt({ reference: 'mood', notes: 'Markt auf dem Platz' });
+    expect(mood).toContain('mood reference');
+    expect(mood.indexOf('mood reference')).toBeLessThan(mood.indexOf('Designer notes'));
+  });
 });

@@ -403,3 +403,24 @@ describe('Rückgängig-Schritt aus mehreren Operationen (E3: Wandzug)', () => {
     expect(planEditor.rejected).not.toBeNull();
   });
 });
+
+describe('Ausgangsfassung an einer schiefen Ecke im rechtwinkligen Rahmen (Nutzer 29.11.2026)', () => {
+  it('rectifiedBase erkennt sie; neu berechnete Pläne im Gebäuderahmen nicht', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { rectifiedBase } = await import('./planEditor.svelte');
+    const load = (n: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${n}.json`, import.meta.url), 'utf8')) as FpVariant;
+    expect(rectifiedBase(load('planModel-stufe1'))).toBe(true);
+    expect(rectifiedBase(load('planModel-stufe2'))).toBe(false);
+    expect(rectifiedBase(load('planModel-stufe4'))).toBe(false);
+  });
+  it('auf ihr greift keine Operation; „Neu anwenden“ auf einen Plan im Gebäuderahmen macht sie wieder bearbeitbar', async () => {
+    const { readFileSync } = await import('node:fs');
+    const load = (n: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${n}.json`, import.meta.url), 'utf8')) as FpVariant;
+    const old = load('planModel-stufe1'), next = load('planModel-stufe2');
+    planEditor.begin('bx', 0, old);
+    const w = (old.model as unknown as FpModel[])[0]!.walls[0]!;
+    expect(planEditor.push('bx', 0, { op: 'wall.move', id: w.id, delta: 0.05 })).toBe(false);
+    await planEditor.rebase('bx', 0, next);
+    expect(planEditor.entry('bx', 0)?.base?.key).toBe(next.key);
+  });
+});

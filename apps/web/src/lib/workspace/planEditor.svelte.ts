@@ -6,7 +6,7 @@
 // bearbeitete Pläne bei neuem Generatorstand einfrieren). „Zurücksetzen“ löscht die Bearbeitung, dann gilt wieder der berechnete Plan.
 
 import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
-import type { FpVariant } from './floorPlanDto';
+import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
@@ -59,6 +59,15 @@ const applyEdits = (base: FpVariant, ops: readonly PlanOp[]): PlanEditResult => 
   const res = applyPlanOps(base, ops);
   return res.parts ? { ...res, variant: withEditedMetrics(res.variant, base) } : res;
 };
+
+/**
+ * Abschnitt mit Bauteilmodell im rechtwinkligen Rahmen einer schiefen Ecke (Stufe 3 bis DTO 56): die Zeichnung ist zurückgedreht, das
+ * Modell nicht – jede Operation träfe die rechtwinklige Struktur hinter der Zeichnung (Nutzer 29.11.2026). Nicht bearbeitbar; neu
+ * berechnete Pläne liegen auch in Stufe 3 im Gebäuderahmen.
+ */
+export function rectifiedBase(v: Pick<FpVariant, 'model'>): boolean {
+  return !!parseFpModel(v)?.some((p) => p.skew?.rectified);
+}
 
 class PlanEditor {
   entries = $state<Record<string, Entry>>({});
@@ -359,6 +368,10 @@ class PlanEditor {
     const e = this.entries[key];
     if (!e || this.readOnly) return false;
     this.preview = null;
+    if (e.base && rectifiedBase(e.base)) {
+      this.rejected = { key, op: op.op, at: Date.now() };
+      return false;
+    }
     if (e.base) {
       const before = applyPlanOps(e.base, e.ops).skipped;
       if (applyPlanOps(e.base, [...e.ops, op]).skipped > before) {
@@ -383,6 +396,10 @@ class PlanEditor {
     const e = this.entries[key];
     if (!e || this.readOnly || !ops.length) return false;
     this.preview = null;
+    if (e.base && rectifiedBase(e.base)) {
+      this.rejected = { key, op: ops[0]!.op, at: Date.now() };
+      return false;
+    }
     // Gruppe an den Operationen selbst (Feld `group`): bleibt beim Speichern erhalten, nach dem Neuladen ist der Wandzug weiter ein
     // Schritt. Kennung g<n>, eindeutig in dieser Bearbeitung, mit Werkzeug (g<n>:rect) für die Änderungsliste
     const n = 1 + Math.max(0, ...[...e.ops, ...e.redo].map((o) => Number(GROUP_RE.exec(o.group ?? '')?.[1] ?? 0)));
@@ -592,9 +609,9 @@ class PlanEditor {
   }
 }
 
-/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), an der Gruppenkennung vermerkt (g3:rect) */
-export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap';
-const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon|room|roommove|roomswap))?$/;
+/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), an der Gruppenkennung vermerkt (g3:rect) */
+export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb';
+const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon|room|roommove|roomswap|absorb))?$/;
 /** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) */
 export function groupKind(group: string | undefined): GroupKind | null {
   return (GROUP_RE.exec(group ?? '')?.[2] as GroupKind | undefined) ?? null;

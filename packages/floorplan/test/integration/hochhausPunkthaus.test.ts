@@ -45,6 +45,15 @@ describe('Dok. 78 G3: Punkthaus-Hochhaus (Weg B, U-Flur)', () => {
       // Dok. 81 Phase B: Grundriss-Daten für die App tragen die Hochhausregeln mit Messwert
       const dto = resultToDTO(r, g.parts[0]!.frame as never, { buildingId: 'hh', blockIndex: 0, attribution: null });
       const hhd = dto.variants[0]!.hochhaus!;
+      // Nutzer 29.11.2026: Innenwände des Kerns aus dem Kernplan – keine Wand im lichten Schacht des Feuerwehraufzugs, Wände zwischen den
+      // Kernräumen (mehr als der Ring um den Kern), Restflächen als umschlossener Schacht
+      const dv = dto.variants[0]!;
+      const fwa = dv.cores[0]!.lift!;
+      const fb = { x0: Math.min(...fwa.map((q) => q.x)), x1: Math.max(...fwa.map((q) => q.x)), y0: Math.min(...fwa.map((q) => q.y)), y1: Math.max(...fwa.map((q) => q.y)) };
+      const coreWalls = dv.drawing.filter((x) => x.s === 'wallCore' && x.k === 'poly' && !x.e);
+      expect(coreWalls.length).toBeGreaterThan(3);
+      const centreIn = (pts: { x: number; y: number }[]) => { const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length; return cx > fb.x0 + 0.01 && cx < fb.x1 - 0.01 && cy > fb.y0 + 0.01 && cy < fb.y1 - 0.01; };
+      expect(coreWalls.filter((x) => centreIn(x.p))).toEqual([]);
       expect(hhd.route).toBe('B');
       expect(hhd.core).toBe('K2-F2');
       expect(hhd.checks.some((c) => c.id === 'HH-RW-35' && c.status === 'pass' && typeof c.measured === 'number')).toBe(true);

@@ -14,6 +14,7 @@
   import Icon from '../../components/ui/Icon.svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { renderApi } from '../../lib/api/endpoints';
   import { ApiError, Status } from '../../lib/api/http';
@@ -35,12 +36,15 @@
   // Bildgrößen mit Credits; im Gratis-Tarif nur 1K, Monatsdeckel und Wasserzeichen (Dok. 64)
   const quota = createQuery({ queryKey: qk.renderQuota(), queryFn: () => renderApi.quota() });
   let size = $state<'1K' | '2K' | '4K' | null>(null);
+  /** Referenzbild als JPEG-Data-URL (siehe pickReference) */
+  let reference = $state<string | null>(null);
   // Modell (Dok. 64 Stufe 2): „Standard“ = Qwen-Image-Edit (günstiger), „Premium“ = Gemini; Gratis-Tarif nur Gemini
   let provider = $state<'gemini' | 'qwen'>('gemini');
   const qwenAvailable = $derived(!!$quota.data?.providers?.find((p) => p.id === 'qwen' && p.available));
   // mit Google-3D-Umgebung rendert immer Premium: Standard (Qwen) gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
-  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && ws.showGoogle3d);
-  const activeProvider = $derived(provider === 'qwen' && qwenAvailable && !ws.showGoogle3d ? 'qwen' : 'gemini');
+  // ebenso mit Referenzbild (Nutzer 29.11.2026: nur Gemini)
+  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && (ws.showGoogle3d || !!reference));
+  const activeProvider = $derived(provider === 'qwen' && qwenAvailable && !ws.showGoogle3d && !reference ? 'qwen' : 'gemini');
   const providerSizes = $derived($quota.data?.providers?.find((p) => p.id === activeProvider)?.sizes ?? $quota.data?.sizes ?? []);
   const chosenSize = $derived.by(() => {
     const want = size ?? $quota.data?.defaultSize ?? '1K';
@@ -121,6 +125,41 @@
   let people = $state(true);
   let notes = $state('');
   let loading = $state(false);
+
+  // Referenzbild (Nutzer 29.11.2026): eigenes Foto als Vorlage für Bestand/Straßenraum oder für die Stimmung. Wird im Browser
+  // auf 1536 px verkleinert und als JPEG neu kodiert (entfernt dabei auch Metadaten wie GPS); geht als letztes Bild ans Modell.
+  let referenceName = $state('');
+  let referencePurpose = $state<'surroundings' | 'mood'>('surroundings');
+  let referenceInput = $state<HTMLInputElement | null>(null);
+  const REFERENCE_MAX_BYTES = 20 * 1024 * 1024;
+  async function pickReference(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return notify.error(t('Please choose a JPEG, PNG or WebP image.'));
+    if (file.size > REFERENCE_MAX_BYTES) return notify.error(t('The image is too large (max. 20 MB).'));
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1536 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * scale));
+      c.height = Math.max(1, Math.round(bmp.height * scale));
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      reference = c.toDataURL('image/jpeg', 0.88);
+      referenceName = file.name;
+    } catch {
+      notify.error(t("Couldn't read the image."));
+    }
+  }
+  function clearReference() {
+    reference = null;
+    referenceName = '';
+  }
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
 
@@ -271,7 +310,7 @@
     if (!ws.view) return;
     try {
       const { shot, ...body } = await shoot();
-      const p = await renderApi.preview(body);
+      const p = await renderApi.preview(reference ? { ...body, referencePurpose } : body);
       testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, prompt: p.prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
@@ -292,7 +331,8 @@
         backdrop: 'studio',
         capture: b64(shot.image),
         lineDrawing: b64(shot.lines),
-        ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {})
+        ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
+        ...(reference ? { referenceImage: reference, referencePurpose } : {})
       });
       spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
@@ -392,6 +432,32 @@
       {/if}
     {/if}
   {/if}
+  <div class="reference">
+    <span class="label">{t('Reference image')} <span class="optional">{t('optional')}</span></span>
+    <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={pickReference} />
+    {#if reference}
+      <div class="ref-card">
+        <img src={reference} alt={t('Reference image')} />
+        <span class="ref-name" title={referenceName}>{referenceName}</span>
+        <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={clearReference} />
+      </div>
+      <SegmentedControl
+        value={referencePurpose}
+        label={t('Use the reference for')}
+        stretch
+        options={[
+          { value: 'surroundings', label: t('Surroundings') },
+          { value: 'mood', label: t('Mood and style') }
+        ]}
+        onchange={(v) => (referencePurpose = v as 'surroundings' | 'mood')}
+      />
+      <p class="design-note">
+        {referencePurpose === 'surroundings' ? t('Guides the character of the existing buildings and the street.') : t('Guides light, colours and atmosphere.')}
+      </p>
+    {:else}
+      <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{t('Upload reference image')}</Button>
+    {/if}
+  </div>
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
     {#if style !== 'physicalModel'}
@@ -596,6 +662,45 @@
     margin: 0;
     font-size: 12px;
     color: var(--grey-500, var(--graphite-75));
+  }
+  .reference {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reference .label {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .reference .optional {
+    font-weight: 400;
+    color: var(--tinte-2);
+  }
+  .ref-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 6px;
+    border-radius: var(--r-kasten);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .ref-card img {
+    flex: none;
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: var(--r-balken);
+  }
+  .ref-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--tinte-2);
   }
   .env-note {
     margin: 0;

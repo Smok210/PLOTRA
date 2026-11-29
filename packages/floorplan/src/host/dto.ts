@@ -207,6 +207,97 @@ function arcPoints(c: Vec2, r: number, a0: number, a1: number): Vec2[] {
   return out;
 }
 
+/** Wandstärke im Hochhauskern (Kernplan Dok. 79: tragende Wände 25 cm zwischen Treppenraum, Schächten und Vorräumen) */
+const HH_CORE_WALL = 250;
+/** Restfläche im Kernblock (zusammenhängend) schmaler als das: Wand, sonst umschlossener Schacht */
+const HH_VOID_MIN = 400;
+
+/**
+ * Nutzer 29.11.2026 (Hochhauskern: „die Tür des Aufzugs wird nicht dargestellt, der Feuerwehraufzug ist um eine Wandstärke verschoben,
+ * die Fläche dazwischen ist teils toter Schacht mit Wand, teils ohne – vereinheitlichen“): Innenwände des Hochhauskerns aus seinem Plan.
+ * Räume des Kerns sind lichte Rechtecke (Treppenraum, Feuerwehraufzug, zweiter Aufzug, Vorräume, Technik, Schächte); jede Fläche im
+ * Rechteck um sie, die höchstens eine Wandstärke von einem Raum entfernt liegt, ist Wand (ohne die Türöffnungen), was weiter weg liegt,
+ * ist ein umschlossener Schacht. Kerne mit offenem Gang (Weg A) zeichnen ihre Wände wie bisher.
+ */
+export function hhCoreWalls(core: Variant['floor']['cores'][number]): { r: Rect; shaft: boolean }[] {
+  const hh = core.hochhaus;
+  if (!hh) return [];
+  const meta = core.placement.baustein.hochhaus;
+  if (meta?.lobbies.some((l) => l.open || l.passage || l.recessed)) return [];
+  const ok = (r: Rect | undefined | null): r is Rect => !!r && r.x1 > r.x0 && r.y1 > r.y0;
+  const rooms = [core.stairRect, core.liftRect, hh.lift2, ...hh.lobbies, ...hh.technik, ...core.shafts].filter(ok);
+  if (rooms.length < 2) return [];
+  const box: Rect = { x0: Math.min(...rooms.map((r) => r.x0)), y0: Math.min(...rooms.map((r) => r.y0)), x1: Math.max(...rooms.map((r) => r.x1)), y1: Math.max(...rooms.map((r) => r.y1)) };
+  const W = HH_CORE_WALL;
+  const gaps: Rect[] = hh.doors.map((d) => {
+    const horiz = d.seg.a.y === d.seg.b.y;
+    const lo = horiz ? Math.min(d.seg.a.x, d.seg.b.x) : Math.min(d.seg.a.y, d.seg.b.y);
+    const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
+    const ax = horiz ? d.seg.a.y : d.seg.a.x;
+    return horiz ? { x0: lo, y0: ax - W / 2 - 10, x1: hi, y1: ax + W / 2 + 10 } : { x0: ax - W / 2 - 10, y0: lo, x1: ax + W / 2 + 10, y1: hi };
+  });
+  const clampX = (x: number) => Math.min(box.x1, Math.max(box.x0, x));
+  const clampY = (y: number) => Math.min(box.y1, Math.max(box.y0, y));
+  const xs = [...new Set([...rooms, ...gaps].flatMap((r) => [r.x0, r.x1, r.x0 - W, r.x1 + W]).map(clampX))].sort((a, b) => a - b);
+  const ys = [...new Set([...rooms, ...gaps].flatMap((r) => [r.y0, r.y1, r.y0 - W, r.y1 + W]).map(clampY))].sort((a, b) => a - b);
+  const inside = (r: Rect, x: number, y: number, e = 0) => x > r.x0 - e && x < r.x1 + e && y > r.y0 - e && y < r.y1 + e;
+  // Zellen: 0 Raum/Öffnung, 1 Wand, 2 Restfläche
+  const cell: number[][] = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const row: number[] = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const cx = (xs[i]! + xs[i + 1]!) / 2, cy = (ys[j]! + ys[j + 1]!) / 2;
+      if (xs[i + 1]! - xs[i]! < 1 || ys[j + 1]! - ys[j]! < 1 || rooms.some((r) => inside(r, cx, cy)) || gaps.some((g) => inside(g, cx, cy))) row.push(0);
+      else row.push(rooms.some((r) => inside(r, cx, cy, W + 1)) ? 1 : 2);
+    }
+    cell.push(row);
+  }
+  // Restflächen als zusammenhängende Gebiete: schmaler als ein Schacht (Fugen, Reste neben einer Wand) werden Wand
+  const seen = cell.map((row) => row.map(() => false));
+  for (let j0 = 0; j0 < cell.length; j0++) for (let i0 = 0; i0 < cell[j0]!.length; i0++) {
+    if (cell[j0]![i0] !== 2 || seen[j0]![i0]) continue;
+    const region: [number, number][] = [];
+    const stack: [number, number][] = [[j0, i0]];
+    seen[j0]![i0] = true;
+    while (stack.length) {
+      const [j, i] = stack.pop()!;
+      region.push([j, i]);
+      for (const [dj, di] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nj = j + dj, ni = i + di;
+        if (nj < 0 || ni < 0 || nj >= cell.length || ni >= cell[nj]!.length || seen[nj]![ni] || cell[nj]![ni] !== 2) continue;
+        seen[nj]![ni] = true;
+        stack.push([nj, ni]);
+      }
+    }
+    const rx0 = Math.min(...region.map(([, i]) => xs[i]!)), rx1 = Math.max(...region.map(([, i]) => xs[i + 1]!));
+    const ry0 = Math.min(...region.map(([j]) => ys[j]!)), ry1 = Math.max(...region.map(([j]) => ys[j + 1]!));
+    if (Math.min(rx1 - rx0, ry1 - ry0) < HH_VOID_MIN) for (const [j, i] of region) cell[j]![i] = 1;
+  }
+  // je Zeile zusammenhängende Läufe, dann gleiche Läufe benachbarter Zeilen zusammenfassen
+  const out: { r: Rect; shaft: boolean }[] = [];
+  const open = new Map<string, Rect>();
+  for (let j = 0; j < cell.length; j++) {
+    const runs = new Map<string, Rect>();
+    let i = 0;
+    while (i < cell[j]!.length) {
+      const k = cell[j]![i]!;
+      let e = i;
+      while (e + 1 < cell[j]!.length && cell[j]![e + 1] === k) e++;
+      if (k) runs.set(`${k}|${xs[i]}|${xs[e + 1]}`, { x0: xs[i]!, y0: ys[j]!, x1: xs[e + 1]!, y1: ys[j + 1]! });
+      i = e + 1;
+    }
+    for (const [key, r] of open) {
+      const nx = runs.get(key);
+      if (nx) { nx.y0 = r.y0; continue; }
+      out.push({ r, shaft: key.startsWith('2|') });
+    }
+    open.clear();
+    for (const [key, r] of runs) open.set(key, r);
+  }
+  for (const [key, r] of open) out.push({ r, shaft: key.startsWith('2|') });
+  return out;
+}
+
 /**
  * Zeichnung einer Variante in gebäudelokalen Metern. Terrassen-/Balkontüren (kind 'freisitz') ohne Aufschlag: sie
  * erscheinen wie ein bodentiefes Fenster (Nutzer 11.11.2026: Aufschläge dort unnötig und viel zu groß).
@@ -250,6 +341,17 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   const LIFT_WALL = 200;
   for (const core of v.floor.cores) {
     if (core.placement.position === 'external') continue;
+    // Hochhauskern: Feuerwehraufzug und zweiter Aufzug sind lichte Schachtmaße, ihre Wände zeichnet hhCoreWalls (sonst lag die 20-cm-Wand
+    // innen im Schacht des Feuerwehraufzugs – um eine Wandstärke versetzt, ohne Tür; Nutzer 29.11.2026)
+    if (core.hochhaus) {
+      const qs = hhCoreWalls(core);
+      for (const q of qs) out.push({ s: q.shaft ? 'shaft' : 'wallCore', k: 'poly', p: rectPts(q.r).map((p) => tf(toPlan(p))) });
+      for (const q of qs.filter((x) => x.shaft)) {
+        out.push({ s: 'core', k: 'line', p: [{ x: q.r.x0, y: q.r.y0 }, { x: q.r.x1, y: q.r.y1 }].map((p) => tf(toPlan(p))) });
+        out.push({ s: 'core', k: 'line', p: [{ x: q.r.x0, y: q.r.y1 }, { x: q.r.x1, y: q.r.y0 }].map((p) => tf(toPlan(p))) });
+      }
+      continue;
+    }
     const r = core.liftRect;
     if (!r || !(r.x1 > r.x0 && r.y1 > r.y0)) continue;
     if (r.x1 - r.x0 <= 3 * LIFT_WALL || r.y1 - r.y0 <= 3 * LIFT_WALL) continue;
