@@ -3,6 +3,7 @@
 import { schemeDesign, withSchemeDesign } from './facadeScheme';
 import { designOfStyle, siteFacts, suggestStyles } from './facadeSuggest';
 import { detailedPlans } from './detailedPlans.svelte';
+import { setbackLawOf } from './setbackLaw';
 import { highRiseLawOf } from './highRiseLaw';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
@@ -381,7 +382,7 @@ export class WorkspaceStore {
       ...(this.evaluation?.config?.blockPlanConfig ?? {}),
       // Dok. 81 Phase G: Weg C (zwei Treppenräume bis 30 m) nur in Ländern, deren Hochhausrichtlinie ihn kennt – die Engine teilt dann
       // Hochhaus-Mittelgänge in lange Abschnitte mit zwei Treppenräumen
-      ...(highRiseLawOf(detailedPlans.overrides.state === 'SN' || detailedPlans.overrides.state === 'BY' ? detailedPlans.overrides.state : detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.law?.land ?? null)).twoStairsUpTo !== null ? { hochhausWegC: true } : {}),
+      ...(highRiseLawOf(detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.overrides.state ?? detailedPlans.law?.land ?? null)).twoStairsUpTo !== null ? { hochhausWegC: true } : {}),
       // Erschließungsvarianten des Büros (Nutzer 29.11.2026): freigegebene wählt die Teilung neben den eingebauten Haustypen
       ...(officeAccessVariants.active.length ? { customFamilies: [...officeAccessVariants.active] } : {})
     },
@@ -1833,11 +1834,14 @@ export class WorkspaceStore {
       }
       if (ctrl.signal.aborted) return;
       const objects = this.objects.filter((o) => o.type === 'building' || o.type === 'zone');
+      // Tiefe nach dem Landesrecht des Standorts (Faktor, Mindestmaß, MV feste Tiefe je Gebäudeklasse); ohne Land MBO
+      const law = setbackLawOf(detailedPlans.law?.land ?? null);
       const res = await computeApi.setbackCheck(
         $state.snapshot(objects) as PlotraObject[],
-        this.setbackOverlap || this.setbackProjections
-          ? { ...(this.setbackOverlap ? { overlapSameBuilding: true } : {}), ...(this.setbackProjections ? { projections: true, land: detailedPlans.law?.land ?? null } : {}) }
-          : undefined,
+        {
+          factor: law.factor, minDepth: law.minDepth, ...(law.depthByGK ? { depthByGK: law.depthByGK } : {}),
+          ...(this.setbackOverlap ? { overlapSameBuilding: true } : {}), ...(this.setbackProjections ? { projections: true, land: detailedPlans.law?.land ?? null } : {}),
+        },
         ctrl.signal,
         this.contextSolids()
       );

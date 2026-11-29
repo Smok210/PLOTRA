@@ -200,6 +200,7 @@ const PARAM_SPECS: Record<ParamKey, Spec> = {
   'law.hochhausAbove': { cat: 'law', src: [c('hochhausAbove')] },
   'law.hochhaus': { cat: 'law', src: [s('hochhaus')] },
   'law.elevator.requiredAbove': { cat: 'law', src: [c('elevatorRequiredAbove')] },
+  'law.elevator.requiredAboveStoreys': { cat: 'law', src: [s('elevatorRequiredAboveStoreys'), k(0)] },
   'law.elevator.car': { cat: 'law', src: [c('elevatorCar')] },
   'law.elevator.exceptions': { cat: 'law', src: [s('elevatorExceptions')] },
   'law.unitEntryDoor.withElevator': { cat: 'law', src: [c('unitEntryDoorWhenElevator')] },

@@ -233,8 +233,9 @@ export type Gk = PrecheckResult['gk'];
 export function gebaeudeklasse(P: ProfileView, topFFLmm: number, unitsTotal: number, totalUnitAreaM2: number, maxUnitAreaM2: number): Gk {
   const h = topFFLmm / 1000;
   if (h > P.get('law.hochhausAbove')) return 'Hochhaus';
-  const gk = P.get('law.gk') as Record<string, Record<string, number | boolean> | undefined>;
-  const num = (o: Record<string, number | boolean> | undefined, k: string): number | undefined => (typeof o?.[k] === 'number' ? (o[k] as number) : undefined);
+  const gk = P.get('law.gk') as Record<string, Record<string, number | boolean | null> | undefined>;
+  // Zahl; ausdrücklich null = keine Grenze (RP § 2 Abs. 2 LBauO: GK 2 ohne Flächengrenze, GK 4 ohne 400 m²); fehlt = MBO-Wert
+  const num = (o: Record<string, number | boolean | null> | undefined, k: string): number | undefined => (typeof o?.[k] === 'number' ? (o[k] as number) : o && k in o && o[k] === null ? Infinity : undefined);
   const g2 = gk['GK2'];
   if (h <= (num(g2, 'maxHeight') ?? 7) && unitsTotal <= (num(g2, 'maxUnits') ?? 2) && totalUnitAreaM2 <= (num(g2, 'maxTotalUnitAreaBGF') ?? 400)) return 'GK2';
   if (h <= (num(gk['GK3'], 'maxHeight') ?? 7)) return 'GK3';

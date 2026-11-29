@@ -7,20 +7,22 @@ const building = (floors: number[], first = 3, fh = 3): BuildingObject =>
   ({ detailing: { type: 'detailed', blocks: floors.map((n) => ({ numberOfFloors: n, firstFloorHeight: first, floorHeight: fh })) } }) as unknown as BuildingObject;
 
 describe('Hochhaus: Richtlinie je Land (Dok. 77 §1)', () => {
-  it('Sachsen und Bayern mit eigener Richtlinie, sonst die MHHR als Näherung', () => {
+  it('jedes Land nach seiner Richtlinie; ohne eingeführte Richtlinie die MHHR als Näherung', () => {
     expect(highRiseLawOf('SN')).toMatchObject({ id: 'SN', exact: true, twoStairsUpTo: 30, exteriorIfNoSprinkler: true, unitsAtLobby: 2 });
     expect(highRiseLawOf('BY')).toMatchObject({ id: 'BY', exact: true, sharedLobby: true });
     expect(highRiseLawOf(null)).toMatchObject({ id: 'MBO', exact: true, twoStairsUpTo: null, exteriorIfNoSprinkler: false, unitsAtLobby: 0 });
-    expect(highRiseLawOf('NW')).toMatchObject({ id: 'MBO', exact: false });
+    expect(highRiseLawOf('NW')).toMatchObject({ id: 'NW', exact: true, twoStairsUpTo: 30, sharedLobby: true, unitsAtLobby: 2 });
+    expect(highRiseLawOf('HE')).toMatchObject({ id: 'HE', short: 'H-HHR', exact: true });
+    for (const l of ['BW', 'NI', 'RP', 'ST', 'TH']) expect(highRiseLawOf(l), l).toMatchObject({ id: l, exact: false, short: 'MHHR' });
   });
   it('gleiche Werte wie das Landesprofil des Generators (state-profiles.json, hochhaus)', () => {
     const sp = JSON.parse(readFileSync(new URL('../../../../../packages/floorplan/src/data/state-profiles.json', import.meta.url), 'utf8')) as Record<string, Record<string, { value: Record<string, unknown> }>>;
-    for (const id of ['SN', 'BY', 'MBO'] as const) {
+    for (const id of ['SN', 'BY', 'MBO', 'BW', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'ST', 'SH', 'TH']) {
       const v = sp[id]!['hochhaus']!.value;
-      const law = HIGH_RISE_LAWS[id];
+      const law = id in HIGH_RISE_LAWS ? HIGH_RISE_LAWS[id as keyof typeof HIGH_RISE_LAWS] : highRiseLawOf(id);
       expect(v['tierHeights']).toEqual(law.twoStairsUpTo === null ? [law.oneSafetyStairUpTo] : [law.twoStairsUpTo, law.oneSafetyStairUpTo]);
       expect(v['twoStairwellsUpTo30m']).toBe(law.twoStairsUpTo === 30);
-      expect(v['exteriorIfNoSprinkler']).toBe(law.exteriorIfNoSprinkler);
+      expect(v['exteriorIfNoSprinkler'] ?? false).toBe(law.exteriorIfNoSprinkler);
       expect(v['sharedLobbyUpTo60m']).toBe(law.sharedLobby);
       expect(v['unitsAtLobbyWithSprinkler']).toBe(law.unitsAtLobby);
       expect(v['escapeRouteWidth']).toBe(law.escapeRouteWidth);

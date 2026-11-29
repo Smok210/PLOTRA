@@ -88,7 +88,7 @@
   const highRise = $derived.by(() => {
     if (!building) return null;
     const ov = detailedPlans.overrides.state;
-    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : land);
+    const law = highRiseLawOf(ov === 'MBO' ? null : (ov ?? land));
     const hr = highRiseBuilding(building, law);
     if (!hr) return null;
     const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];

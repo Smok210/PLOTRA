@@ -57,10 +57,10 @@ describe('Einstellungen der Berechnung: Übersteuerung vor erkanntem Wert', () =
     expect(effectiveSettings(bayern, {})).toEqual({ legalState: 'BY', streetNoise: 'auto', windFromDeg: 240 });
   });
 
-  it('Standort noch nicht bestimmt oder Land ohne Profil: Musterbauordnung (MBO); von Hand bleibt jedes Profil wählbar', () => {
+  it('Standort noch nicht bestimmt: Musterbauordnung (MBO); jedes Land nach seinem Profil; von Hand bleibt jedes Profil wählbar', () => {
     expect(effectiveSettings(null, {}).legalState).toBe('MBO');
     const hamburg = lawOfRegion({ country: 'de', land: 'HH', name: 'Hamburg' });
-    expect(effectiveSettings(hamburg, {}).legalState).toBe('MBO');
+    expect(effectiveSettings(hamburg, {}).legalState).toBe('HH');
     expect(effectiveSettings(hamburg, { state: 'SN' }).legalState).toBe('SN');
     expect(effectiveSettings(sachsen, { state: 'MBO' }).legalState).toBe('MBO');
   });
@@ -76,7 +76,8 @@ describe('Einstellungen der Berechnung: Übersteuerung vor erkanntem Wert', () =
 
   it('gespeicherte Übersteuerungen: unbekannte Werte fallen weg', () => {
     expect(validOverrides({ state: 'BY', wind: 270, streetNoise: 'quiet' })).toEqual({ state: 'BY', wind: 270, streetNoise: 'quiet' });
-    expect(validOverrides({ state: 'HH', wind: 200, streetNoise: 'auto' })).toEqual({});
+    expect(validOverrides({ state: 'XX', wind: 200, streetNoise: 'auto' })).toEqual({});
+    expect(validOverrides({ state: 'HH' })).toEqual({ state: 'HH' });
     expect(validOverrides({ state: 'MBO' })).toEqual({ state: 'MBO' });
     expect(validOverrides({ wind: null })).toEqual({ wind: null });
     expect(validOverrides('kaputt')).toEqual({});
@@ -124,9 +125,9 @@ describe('Standort des Projekts und Übersteuerungen je Projekt', () => {
     expect(detailedPlans.overrides).toEqual({});
   });
 
-  it('Land ohne Profil und Dienst ohne Antwort: Musterbauordnung, gekennzeichnet; ohne Antwort wird nichts gemerkt', async () => {
+  it('Berlin nach eigenem Profil; Dienst ohne Antwort: Musterbauordnung, gekennzeichnet; ohne Antwort wird nichts gemerkt', async () => {
     await detailedPlans.setSite('p-be', [13.4, 52.52], async () => region('BE', 'Berlin'));
-    expect(detailedPlans.law).toMatchObject({ profile: 'MBO', kind: 'nearest', landName: 'Berlin' });
+    expect(detailedPlans.law).toMatchObject({ profile: 'BE', kind: 'exact', landName: 'Berlin' });
     const failing = vi.fn(async () => null);
     await detailedPlans.setSite('p-x', [9.99, 53.55], failing);
     expect(detailedPlans.law).toMatchObject({ profile: 'MBO', kind: 'unknown' });
@@ -159,8 +160,8 @@ describe('Standort des Projekts und Übersteuerungen je Projekt', () => {
     const b = { id: 'x', footprint: { width: 12 }, transformation: { rotation: 0 }, detailing: { type: 'detailed', blocks: [] }, targets: null } as unknown as BuildingObject;
     const site: SiteWind = { revision: 1, windFromDeg: 270, source: 'station', secondaryFromDeg: 170, stations: [{ id: 1048, name: 'Dresden-Klotzsche', distanceKm: 9, from: 2020, to: 2025, weight: 1 }], attribution: 'Datenbasis: Deutscher Wetterdienst' };
     const windLookup = vi.fn(async () => site);
-    // Land ohne eigenes Profil: das Landesrecht ist vor und nach der Erkennung dasselbe (Rückfall MBO), gemessen wird nur der Wind
-    const pending = detailedPlans.setSite('p-wind', [13.74, 51.05], async () => region('BE', 'Berlin'), windLookup);
+    // Standort im Ausland: das Landesrecht ist vor und nach der Erkennung dasselbe (Rückfall MBO), gemessen wird nur der Wind
+    const pending = detailedPlans.setSite('p-wind', [13.74, 51.05], async () => ({ country: 'at', land: null, name: 'Wien' }), windLookup);
     // solange die Auskunft aussteht: Annahme für die Anzeige, an den Server geht kein Wert (er bestimmt ihn selbst)
     expect(detailedPlans.siteWind).toBeUndefined();
     expect(detailedPlans.windFromDeg).toBe(240);

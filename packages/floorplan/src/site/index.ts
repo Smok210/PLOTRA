@@ -5,7 +5,7 @@ export {
   ringArea, absArea, ccw, centroid, bbox, pointInRing, union, intersect, subtract, offset, sumArea, orientedRect, longestEdge, rotate,
 } from './metric';
 export {
-  setbackRuleFor, wallSetbacks, allowedSetbackArea, streetHalfWidths, setbackAreas, outsideArea, overlapArea, innerBuildable, neighbourSetbacks,
+  setbackRuleFor, setbackDepthM, wallSetbacks, allowedSetbackArea, streetHalfWidths, setbackAreas, outsideArea, overlapArea, innerBuildable, neighbourSetbacks,
   type SetbackRule, type WallSetback, type NeighbourSetback,
 } from './setbacks';
 export { BAUNVO17, LAND_USE_LABEL_DE, parkingKey, lawDefaults, contextFigures, frontLineM, frontSetbackDefault } from './law';

@@ -168,7 +168,7 @@ export const floorPlanApi = {
     projectId: string;
     building: unknown;
     blockIndex?: number;
-    state?: 'SN' | 'BY' | 'MBO';
+    state?: import('../workspace/siteDefaults').LegalState;
     mix?: Record<string, number>;
     effort?: 'fast' | 'normal';
     /**
@@ -257,7 +257,7 @@ export const environmentApi = {
 
 export const computeApi = {
   /** Abstandsflächen check (SächsBO § 6) */
-  setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; overlapSameBuilding?: boolean }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
+  setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; overlapSameBuilding?: boolean; projections?: boolean; land?: string | null }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
     http.post<SetbackCheckJson>('/compute/setback-check', { plotraObjects, ...(rules ? { rules } : {}), ...(context?.length ? { context } : {}) }, { signal }),
   optimizeUnitMix: (body: { projectId: string; buildings: unknown[]; targetUnitDistribution?: unknown; userProjectDefaults?: unknown; fixedCounts?: Record<string, number> }) =>
     http.post<ComputeResult & { complianceBefore: number; complianceAfter: number; changedBlocks: number }>('/compute/optimize-unit-mix', body, { timeout: TIMEOUT.long }),

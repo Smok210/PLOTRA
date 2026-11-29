@@ -18,7 +18,7 @@ import {
   type PlateContext, type Rect, type Sector8, type ShaftPlan, type Skeleton, type SkewSlotCtx, type SlotContext, type SlotPartition,
   type TrackedProfileView, type Transform2, type Typology, type Vec2,
 } from '@/model';
-import { cmpStr, deriveSeed, hashHex, makeId, stableStringify } from '@/core';
+import { cmpStr, deriveSeed, hashHex, liftIsRequired, makeId, resolveProjectOptions, stableStringify, unitsPerStoreyOf, wheelchairPerFloor } from '@/core';
 import {
   applyD4Point, applyD4Rect, applyD4Side, canonicalD4, composeT, intersection, invertT, translate,
 } from '@/geom';
@@ -319,10 +319,25 @@ function encodeContext(c: CtxCore, t: Transform2): string {
   });
 }
 
+/** Slots, die im Modus R geplant werden: die k größten (Fläche, dann Id), k nach wheelchairPerFloor; leer außer im Modus BF */
+function rSlotIds(part: SlotPartition, plate: PlateContext, P: TrackedProfileView): Set<Id> {
+  if (P.mode !== 'BF' || resolveProjectOptions(plate.input.options).wheelchairUnits !== true) return new Set();
+  const rule = P.tryGet('law.barrierFree');
+  const b = plate.input.building;
+  const topFFL = b.topFloorFFL ?? Math.max(0, b.storeys - 1) * b.storeyHeight;
+  const k = wheelchairPerFloor(rule, unitsPerStoreyOf(b, part.slots.length), liftIsRequired(P, b.storeys, topFFL));
+  if (k <= 0) return new Set();
+  const area = (s: SlotPartition['slots'][number]) => s.rects.reduce((a, r) => a + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
+  return new Set([...part.slots].sort((x, y) => area(y) - area(x) || cmpStr(x.id, y.id)).slice(0, k).map((s) => s.id));
+}
+
 /** S6: slot contexts of a partition. */
 export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPlan, plate: PlateContext, P: TrackedProfileView, globalSeed: number): SlotContext[] {
   // read every parameter first so that subsetHash() is identical for all contexts of this call
   for (const k of CONTEXT_PARAM_KEYS) P.tryGet(k);
+  // rollstuhlgerechte Wohnungen nach Landesrecht (NI, RP, SL, HB, BE): im Modus BF plant das Regelgeschoss die nötige Zahl
+  // in den größten Slots im Modus R mit (nur gelesen im Modus BF, damit Standardpläne denselben Schlüssel behalten)
+  const rSlots = rSlotIds(part, plate, P);
   const mix = plate.input.mix;
   const bands = new Map(part.slots.map((s) => [s.id, unitBand(s.unitType, P, mix)] as const));
   const half = wallHalfOf(P);
@@ -509,7 +524,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       unitType: slot.unitType,
       persons: ub.persons,
       rooms: roomsOf(slot.unitType),
-      mode: P.mode,
+      mode: rSlots.has(slot.id) ? 'R' : P.mode,
       kind: slot.kind,
       typology,
       box,

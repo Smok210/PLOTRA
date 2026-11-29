@@ -15,7 +15,7 @@
   import Badge from '../../components/ui/Badge.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
-  import { ASSUMED_WIND_DEG, LAW_NAME, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf } from '../../lib/workspace/siteDefaults';
+  import { ASSUMED_WIND_DEG, LAND_NAMES_DE, LAW_NAME, LEGAL_STATES, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, type LandCode } from '../../lib/workspace/siteDefaults';
   import { windCompassKey, windLine } from '../../lib/workspace/siteWind';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
@@ -275,8 +275,7 @@
         value={detailedPlans.overrides.state ?? null}
         options={[
           { value: null, label: law ? t('automatic: {value}', { value: LAW_NAME[law.profile] }) : t('automatic') },
-          { value: 'SN', label: 'SächsBO' },
-          { value: 'BY', label: 'BayBO' },
+          ...LEGAL_STATES.filter((s) => s !== 'MBO').map((s) => ({ value: s, label: `${LAW_NAME[s]} · ${LAND_NAMES_DE[s as LandCode]}` })),
           { value: 'MBO', label: t('Model Building Code (MBO)') }
         ]}
         onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}

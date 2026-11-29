@@ -418,6 +418,8 @@ export interface ParamValueMap {
   /** Dok. 78 G1: Hochhausrichtlinie des Landes (SächsHHBauR 2019, HHR BY 2015, MHHR 2008 als Rückfall), Profil `hochhaus`. */
   'law.hochhaus': HochhausLaw;
   'law.elevator.requiredAbove': number;
+  /** BE/MV: Aufzugspflicht über so vielen oberirdischen Geschossen; 0 = Höhenregel (law.elevator.requiredAbove) */
+  'law.elevator.requiredAboveStoreys': number;
   'law.elevator.car': { stretcher: [number, number]; wheelchair: [number, number]; doorClearWidth: number; frontAreaDIN18040: [number, number]; [k: string]: unknown };
   'law.elevator.exceptions': Record<string, unknown>;
   'law.unitEntryDoor.withElevator': number;
@@ -565,6 +567,26 @@ export interface BarrierFreeRule {
   washingMachineSpace: boolean;    // BY true (Art. 48 BayBO)
   relief?: string;
   generatorCount?: string;
+  /** HE § 54 Abs. 1 HBO: Quote statt Geschossregel – ⌈share · n⌉, höchstens maxUnits */
+  quota?: { share: number; maxUnits?: number };
+  /** TH § 53 Abs. 1 S. 1 Nr. 2 ThürBO: bei Aufzugspflicht die Wohnungen von so vielen Geschossen */
+  storeysIfElevatorRequired?: number;
+  /** SL § 50 Abs. 1 S. 2 LBO: bei Aufzugspflicht alle Wohnungen */
+  allUnitsIfElevatorRequired?: boolean;
+  /** NI § 49 Abs. 1 NBauO: alle Wohnungen (oberhalb des Triggers) */
+  allUnits?: boolean;
+  /** SL § 50 Abs. 1 S. 4 LBO, HB § 50 Abs. 1 BremLBO: rollstuhlgerechte Wohnungen (R) ab mehr als `above` Wohnungen, je Stufe `count` */
+  wheelchairUnits?: { above: number; count: number }[];
+  /** NI § 49 Abs. 1 NBauO (je 8), BE § 50 Abs. 1 S. 5 BauO Bln (je 100 ab mehr als 100): ⌊n / per⌋ rollstuhlgerecht, wenn n > above */
+  wheelchairEvery?: { per: number; above: number };
+  /** RP § 51 Abs. 1 LBauO: eine von den ersten `first` Wohnungen, je `per` weitere eine (volle Gruppen) */
+  wheelchairFirstThenEvery?: { first: number; per: number };
+  /** SL § 50 Abs. 1 S. 4 LBO: Rollstuhlquote nur bei Aufzugspflicht */
+  wheelchairOnlyIfElevatorRequired?: boolean;
+  /** BE § 50 Abs. 1 S. 4 BauO Bln: bei Aufzugspflicht dieser Anteil aller Wohnungen (⌈share · n⌉) */
+  quotaIfElevatorRequired?: { share: number };
+  /** NW § 49 Abs. 1 BauO NRW: Pflicht nur in diesen Gebäudeklassen ('GK3' …); fehlt = alle */
+  appliesToGK?: string[];
 }
 
 /** Normalised funding caps (m² WoFlV), keyed '1-1', '2-2', '3-3', ... (rooms-persons) and/or persons only. */
@@ -1084,6 +1106,9 @@ export interface ProjectOptions {
   /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
    *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
   customPatterns?: UnitPattern[];
+  /** Option „Rollstuhlgerechte Wohnungen mitplanen“ (29.11.2026): im Modus BF plant das Regelgeschoss die nach Landesrecht
+   *  geforderten R-Wohnungen in den größten Slots im Modus R (gen/floor/context.ts rSlotIds). Nur gesetzt, wenn an. */
+  wheelchairUnits?: boolean;
 }
 
 /** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
@@ -1168,6 +1193,7 @@ export interface ProjectOptionsInput {
   /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
    *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
   customPatterns?: UnitPattern[];
+  wheelchairUnits?: boolean;
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */

@@ -2,7 +2,7 @@
  * Bauordnung checks (category law, basis statute) – module-contracts §5, architektur-generator §4.16/§6.4.
  * All state differences come from the profile (SN/BY values in state-profiles.json), never from code.
  */
-import { barrierFreeCount, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisLength, resolveProjectOptions, stairAccess, stateLaw } from '@/core';
+import { barrierFreeCount, barrierFreeRuleText, liftIsRequired, liftRuleText, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisLength, resolveProjectOptions, stairAccess, stateLaw, wheelchairCount } from '@/core';
 import { pointInPolygon } from '@/geom';
 import type { CirculationSpace, CoreLayout, ProfileView, RuleInput } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
@@ -30,14 +30,13 @@ const fail = (message_de: string, extra: Partial<RuleOutcome> = {}): RuleOutcome
  * (oneThirdIfElevator; Aufzugspflicht = FFB oberstes Geschoss > law.elevator.requiredAbove). A voluntary lift does
  * not trigger the one-third rule – pass liftRequired(), not liftPresent().
  */
-export function barrierFreeUnitsRequired(P: ProfileView, unitsPerStoreyArr: number[], liftIsRequired: boolean): number {
-  return barrierFreeCount(P.get('law.barrierFree'), unitsPerStoreyArr, liftIsRequired);
+export function barrierFreeUnitsRequired(P: ProfileView, unitsPerStoreyArr: number[], liftIsRequired: boolean, gk?: string): number {
+  return barrierFreeCount(P.get('law.barrierFree'), unitsPerStoreyArr, liftIsRequired, gk);
 }
 
 /** Aufzugspflicht (§ 39 Abs. 4 SächsBO / Art. 37 Abs. 4 BayBO): FFB oberstes Geschoss > law.elevator.requiredAbove. */
 export function liftRequired(ri: RuleInput, P: ProfileView): boolean {
-  const above = P.tryGet('law.elevator.requiredAbove');
-  return above !== undefined && topFFL(ri) > mm(above);
+  return liftIsRequired(P, ri.input.building.storeys, topFFL(ri));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -475,7 +474,8 @@ const aufzug: CheckFn = (ri, P) => {
   const above = P.get('law.elevator.requiredAbove');
   const car = P.get('law.elevator.car');
   const h = topFFL(ri);
-  const required = h > mm(above);
+  const required = liftRequired(ri, P);
+  const why = liftRuleText(P, ri.input.building.storeys, h);
   // the lift tower without stair (liftOutside, RFC 024) is no Treppenraum but it is a lift (07.11.2026: it was missing here)
   const lifts = [...ri.floor.cores].filter((c) => c.liftRect !== undefined).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   // Aufzugstür 0,90 m und Bewegungsfläche Ø 1,50 m davor (Nutzer 26.11.2026, DIN 18040-2 4.3.3)
@@ -499,10 +499,10 @@ const aufzug: CheckFn = (ri, P) => {
     }];
   });
   if (!required) {
-    return [pass(`FFB oberstes Geschoss ${fm(h / 1000)} ≤ ${fm(above)}: kein Aufzug erforderlich${lifts.length ? ' (Aufzug vorhanden)' : ''}.`, { measured: toMeter(h), required: above, unit: 'm' }), ...front];
+    return [pass(`${why}: kein Aufzug erforderlich${lifts.length ? ' (Aufzug vorhanden)' : ''}.`, { measured: toMeter(h), required: above, unit: 'm' }), ...front];
   }
   if (!lifts.length) {
-    return [fail(`FFB oberstes Geschoss ${fm(h / 1000)} > ${fm(above)}: Aufzug erforderlich, keiner geplant.`, { measured: toMeter(h), required: above, unit: 'm' })];
+    return [fail(`${why}: Aufzug erforderlich, keiner geplant.`, { measured: toMeter(h), required: above, unit: 'm' })];
   }
   const [sw, sl] = [...car.stretcher].sort((a, b) => a - b) as [number, number];
   return [...lifts.map((c): RuleOutcome => {
@@ -520,11 +520,10 @@ const aufzug: CheckFn = (ri, P) => {
 
 const wohnungstuer: CheckFn = (ri, P) => {
   const minW = P.get('law.unitEntryDoor.withElevator');
-  const above = P.get('law.elevator.requiredAbove');
   // § 39 Abs. 4 / Art. 37 Abs. 4: only in buildings that MUST have lifts (a voluntary lift does not trigger it)
-  const applies = topFFL(ri) > mm(above);
+  const applies = liftRequired(ri, P);
   if (!applies) {
-    return [pass(`FFB oberstes Geschoss ${fm(topFFL(ri) / 1000)} ≤ ${fm(above)}: keine Aufzugspflicht – Mindestbreite der Wohnungstür nach Bauordnung nicht gefordert${liftPresent(ri) ? ' (freiwilliger Aufzug)' : ''}.`)];
+    return [pass(`${liftRuleText(P, ri.input.building.storeys, topFFL(ri))}: keine Aufzugspflicht – Mindestbreite der Wohnungstür nach Bauordnung nicht gefordert${liftPresent(ri) ? ' (freiwilliger Aufzug)' : ''}.`)];
   }
   return sortedUnits(ri).map((u) => {
     const door = u.doors.find((d) => d.id === u.entranceDoorId) ?? u.doors.find((d) => d.kind === 'entrance');
@@ -596,7 +595,9 @@ const notwFlur: CheckFn = (ri, P) => {
     const { length, deadEnd } = linearDeadEnd(sp, stairCores(ri));
     const safety = attachedCores(sp, stairCores(ri)).some(isSafetyStairwell);
     const probs: string[] = [];
-    if (safety && deadEnd > mm(c.deadEndToSafetyStairMax)) probs.push(`Stichflur zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} > ${fm(c.deadEndToSafetyStairMax)}`);
+    // RP § 35 LBauO kennt keine 15-m-Grenze zum Sicherheitstreppenraum: null = keine Grenze
+    const stichMax: number | null = typeof c.deadEndToSafetyStairMax === 'number' ? c.deadEndToSafetyStairMax : null;
+    if (safety && stichMax !== null && deadEnd > mm(stichMax)) probs.push(`Stichflur zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} > ${fm(c.deadEndToSafetyStairMax)}`);
     // Weg C: die Rauchschutztür zwischen den Treppenräumen teilt den Flur
     const door = smokeDoorAt(sp, ri.floor.cores);
     const r = sp.rect;
@@ -604,7 +605,7 @@ const notwFlur: CheckFn = (ri, P) => {
     const section = door === null ? length : Math.max(door - (horiz ? r.x0 : r.y0), (horiz ? r.x1 : r.y1) - door);
     if (section > mm(c.smokeCompartmentMax)) probs.push(`Rauchabschnitt ${fm(section / 1000)} > ${fm(c.smokeCompartmentMax)} (Rauchschutztür erforderlich)`);
     const stich = safety
-      ? `Stich zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} ≤ ${fm(c.deadEndToSafetyStairMax)}`
+      ? (stichMax === null ? `Stich zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} – keine Stichlängengrenze (${ref})` : `Stich zum Sicherheitstreppenraum ${fm(deadEnd / 1000)} ≤ ${fm(stichMax)}`)
       : `Stich ${fm(deadEnd / 1000)} – die 15-m-Grenze gilt nur für Flure zu einem Sicherheitstreppenraum (${ref}), maßgebend ist die Rettungsweglänge`;
     return probs.length
       ? fail(`Flur ${sp.id}: ${probs.join('; ')}.`, { elementIds: [sp.id], measured: toMeter(safety ? deadEnd : length), required: safety ? c.deadEndToSafetyStairMax : c.smokeCompartmentMax, unit: 'm', idSuffix: sp.id })
@@ -624,7 +625,7 @@ const laubengangStich: CheckFn = (ri, P) => {
     if (!attachedCores(g, stairCores(ri)).some(isSafetyStairwell)) {
       return pass(`Offener Gang ${g.id}: Stich ${fm(deadEnd / 1000)} zu einem notwendigen Treppenraum – die 15-m-Grenze gilt nur für Gänge zu einem Sicherheitstreppenraum (${P.prov('law.corridor').ref}); maßgebend ist die Rettungsweglänge.`, { elementIds: [g.id], measured: toMeter(deadEnd), unit: 'm', idSuffix: g.id });
     }
-    if (!applies) {
+    if (!applies || typeof max !== 'number') {
       return pass(`Offener Gang ${g.id}: Stich ${fm(deadEnd / 1000)} – Stichlängenbegrenzung gilt hier nicht (${ref}).`, { elementIds: [g.id], measured: toMeter(deadEnd), unit: 'm', idSuffix: g.id });
     }
     const ok = deadEnd <= mm(max);
@@ -662,14 +663,14 @@ const barrierefrei: CheckFn = (ri, P) => {
   const ups = unitsPerStorey(ri);
   const lift = liftPresent(ri);
   const liftReq = liftRequired(ri, P);
-  const n = barrierFreeUnitsRequired(P, ups, liftReq);
+  const n = barrierFreeUnitsRequired(P, ups, liftReq, gkOf(ri, P));
   const ref = P.prov('law.barrierFree').ref;
   const storeyMax = ups.length ? Math.max(...ups) : 0;
   const total = ups.reduce((a, b) => a + b, 0);
   const storeys = Math.max(1, ri.input.building.storeys);
   const bfHere = ri.floor.units.filter((u) => u.mode !== 'standard');
   const out: RuleOutcome[] = [];
-  const rule = r.oneThirdIfElevator && liftReq ? `max(WE eines Geschosses = ${storeyMax}, ⌈${total}/3⌉)` : `WE eines Geschosses = ${storeyMax}`;
+  const rule = barrierFreeRuleText(r, ups, liftReq);
   if (n === 0) {
     out.push(pass(`Höchstens ${total} Wohnungen: keine barrierefreien Wohnungen gefordert (${ref}).`, { measured: bfHere.length, required: 0, unit: 'count', idSuffix: 'anzahl' }));
   } else {
@@ -692,6 +693,14 @@ const barrierefrei: CheckFn = (ri, P) => {
     } else {
       out.push(fail(`${n} barrierefreie Wohnungen erforderlich (${rule}, ${ref}); geplant ${provided}, auch mit ${lift ? 'allen weiteren Geschossen am Aufzug' : 'dem stufenlos erreichbaren EG'} höchstens ${provided + otherCapacity} – Modus „barrierefrei“ für das Regelgeschoss wählen${lift ? '' : ' oder einen Aufzug vorsehen'}.`, { measured: provided, required: n, unit: 'count', idSuffix: 'anzahl' }));
     }
+  }
+  // SL § 50 Abs. 1 S. 4 LBO: rollstuhlgerechte Wohnungen (Modus R)
+  const nR = wheelchairCount(r, total, liftReq);
+  if (nR > 0) {
+    const rHere = ri.floor.units.filter((u) => u.mode === 'R').length * (lift ? storeys : 1);
+    out.push(rHere >= nR
+      ? pass(`${nR} rollstuhlgerechte Wohnung(en) erforderlich (${ref}); ${rHere} im Modus R geplant.`, { measured: rHere, required: nR, unit: 'count', idSuffix: 'rollstuhl' })
+      : { status: 'notCheckable', message_de: `${nR} rollstuhlgerechte Wohnung(en) erforderlich (${ref}); im Regelgeschoss ${rHere} im Modus R – in weiteren Geschossen nachzuweisen, oder Option „Rollstuhlgerechte Wohnungen mitplanen“ wählen.`, measured: rHere, required: nR, unit: 'count', idSuffix: 'rollstuhl' });
   }
   if (r.washingMachineSpace && n > 0) {
     if (!bfHere.length) {

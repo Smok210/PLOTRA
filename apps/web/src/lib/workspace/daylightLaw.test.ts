@@ -6,20 +6,19 @@ import { HABITABLE, roomDaylight } from './planOpening';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 
 describe('Belichtung je Bundesland (Dok. 76 §12)', () => {
-  it('BW ein Zehntel, die übrigen belegten Länder ein Achtel', () => {
+  it('BW und RP ein Zehntel, die übrigen Länder ein Achtel', () => {
     expect(daylightLawOf('BW')).toMatchObject({ ratio: 0.1, law: 'LBO BW § 34 Abs. 2', exact: true });
-    for (const l of ['BY', 'HH', 'NW', 'SN', 'ST', 'TH']) expect(daylightLawOf(l)).toMatchObject({ ratio: 0.125, exact: true });
+    expect(daylightLawOf('RP')).toMatchObject({ ratio: 0.1, exact: true });
+    for (const l of ['BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'SL', 'SN', 'ST', 'SH', 'TH']) expect(daylightLawOf(l)).toMatchObject({ ratio: 0.125, exact: true });
   });
-  it('Land ohne Zahl oder ohne Fassung im Archiv: MBO als Näherung', () => {
-    expect(daylightLawOf('NI')).toMatchObject({ ratio: 0.125, law: 'MBO § 47 Abs. 2', exact: false });
-    expect(daylightLawOf('HE').exact).toBe(false);
+  it('ohne Land: MBO', () => {
     expect(daylightLawOf(null)).toMatchObject({ ratio: 0.125, exact: true });
+    expect(daylightLawOf('XX')).toMatchObject({ law: 'MBO § 47 Abs. 2', exact: false });
   });
   it('gleicher Wert wie das Landesprofil des Generators (state-profiles.json, windowAreaRatio)', () => {
     const sp = JSON.parse(readFileSync(new URL('../../../../../packages/floorplan/src/data/state-profiles.json', import.meta.url), 'utf8')) as Record<string, Record<string, { value?: { ratio?: number } } | undefined>>;
     const ratio = (p: string) => sp[p]?.['windowAreaRatio']?.value?.ratio ?? sp['common']?.['windowAreaRatio']?.value?.ratio;
-    expect(daylightLawOf('SN').ratio).toBe(ratio('SN'));
-    expect(daylightLawOf('BY').ratio).toBe(ratio('BY'));
+    for (const l of ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']) expect(daylightLawOf(l).ratio, l).toBe(ratio(l));
     expect(daylightLawOf(null).ratio).toBe(ratio('MBO'));
   });
 });

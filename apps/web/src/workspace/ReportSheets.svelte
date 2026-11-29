@@ -266,7 +266,7 @@
   const FACADE_MAX = 10;
   const facadeLand = $derived.by(() => {
     const ov = detailedPlans.overrides.state;
-    return ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null);
+    return ov === 'MBO' ? null : (ov ?? detailedPlans.law?.land ?? null);
   });
   const facadeLaw = $derived(daylightLawOf(facadeLand));
   /**

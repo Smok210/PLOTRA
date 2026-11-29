@@ -7,7 +7,7 @@
  * info  : Gebäudeklasse, Aufzugspflicht, Tiefe > 18 m (A-14), Hochhaus-Nähe
  */
 import type { Arm, Finding, GenInput, HochhausAssessment, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
-import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM } from '@/core';
+import { cmpStr, fmtM, fmtM2, fmtNum, liftRuleText, mm, resolveProjectOptions, roundScore, toM } from '@/core';
 import { areaMm2, polygonArea } from '@/geom';
 import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
 import { floorFinding } from './findings';
@@ -209,7 +209,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
     info.push(
       floorFinding(P, 'LBO-AUFZUG', {
         status: 'pass',
-        message_de: `FFB oben ${fmtM(ffl)} > ${fmtM(mm(P.get('law.elevator.requiredAbove')))}: Aufzug mit Krankentragenmaß wird in jedem Kern vorgesehen.`,
+        message_de: `${liftRuleText(P, b.storeys, ffl)}: Aufzug mit Krankentragenmaß wird in jedem Kern vorgesehen.`,
         measured: toM(ffl),
         required: P.get('law.elevator.requiredAbove'),
         unit: 'm',
@@ -224,7 +224,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
     info.push(
       floorFinding(P, 'BUERO-AUFZUG', {
         status: 'pass',
-        message_de: `Aufzug nach Büroregel „ab ${liftFrom} Geschossen“ (${b.storeys} Geschosse); gesetzlich erst bei FFB oben > ${fmtM(mm(P.get('law.elevator.requiredAbove')))} (hier ${fmtM(ffl)}).`,
+        message_de: `Aufzug nach Büroregel „ab ${liftFrom} Geschossen“ (${b.storeys} Geschosse); gesetzlich nicht gefordert (${liftRuleText(P, b.storeys, ffl)}).`,
         measured: b.storeys,
         required: liftFrom ?? undefined,
         idSuffix: 'precheck',

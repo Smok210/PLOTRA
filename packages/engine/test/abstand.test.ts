@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildingLineOffset, buildingSolid, checkSetbacks, insetPolygonVar, streetFronts, generateOnParcel, partRoof, roofAddition, scenarioSetbackCheck, setbackAreas, setbackDepth } from '../src/index.js';
+import { buildingLineOffset, buildingSolid, checkSetbacks, insetPolygonVar, streetFronts, generateOnParcel, partRoof, roofAddition, scenarioSetbackCheck, setbackAreas, setbackDepth, DEFAULT_SETBACK_RULES } from '../src/index.js';
 import type { Roof } from '../src/index.js';
 import { allInside, buildingQuads, floorsOf, makeZone, rect, run, worldZone } from './helpers.js';
 import { computeStatistics } from '../src/index.js';
@@ -556,5 +556,15 @@ describe('Plastizität: Sprungwände (Nutzer 26.11.2026)', () => {
     const plot = [{ x: -30, y: -30 }, { x: 60, y: -30 }, { x: 60, y: 60 }, { x: -30, y: 60 }];
     const res = checkSetbacks([{ id: 'b', parts: [{ quad, height: 15 }] }], plot, { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 });
     expect(res.violations).toBeGreaterThan(0);
+  });
+});
+
+describe('feste Tiefe je Gebäudeklasse (MV § 6 Abs. 5 LBauO M-V)', () => {
+  const mv = { ...DEFAULT_SETBACK_RULES, depthByGK: { GK3: 3, GK4: 4, GK5: 5 } };
+  it('Tiefe hängt an der Gebäudeklasse, nicht an H', () => {
+    expect(setbackDepth(9.5, mv)).toBe(3);   // FFB oben 6,5 m → GK 1–3
+    expect(setbackDepth(15, mv)).toBe(4);    // FFB oben 12 m → GK 4
+    expect(setbackDepth(25, mv)).toBe(5);    // GK 5, nicht 0,4 · 25 = 10 m
+    expect(setbackDepth(25, DEFAULT_SETBACK_RULES)).toBe(10);
   });
 });

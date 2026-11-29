@@ -14,7 +14,8 @@ export {
   roomTargetM2, ASPECT_DEVIATION_PREFIX, roomAreaCapM2, roomTargetInputOf, wohnkuecheMinM2, roomSizeM2, hwrTargetM2, expectedNicheM2, NICHE_EXPECTED_FROM_ROOMS, ROOM_OVER_HARD_FACTOR, ROOM_OVER_HARD_FACTOR_SIDE, HARD_CAP_TYPES, HARD_CAP_SIDE_TYPES, roomHardCap, roomHardFactor, roomHardPctDe, hardCapApplies,
   type RoomTargetInput, type RoomSize, type RoomSizeOpts,
 } from './roomCaps';
-export { barrierFreeCount, unitsPerStoreyOf } from './barrierFree';
+export { liftIsRequired, liftRuleText, liftStoreyRule } from './liftObligation';
+export { barrierFreeCount, barrierFreeRuleText, unitsPerStoreyOf, wheelchairCount, wheelchairPerFloor } from './barrierFree';
 export { resolveProjectOptions, defaultProjectOptions } from './options';
 export {
   deScaleTwoStep, deScaleFromPriors, deNetM2, deCapM2, deSigmaLn, deProgrammeFromTemplate, deProgrammeMinArea, DE_INDIVIDUAL_TYPES,

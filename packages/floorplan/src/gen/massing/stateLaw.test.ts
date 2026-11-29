@@ -32,11 +32,12 @@ describe('Abstandsflächen, Spielplatz und Fahrgasse je Profil', () => {
     expect(aisleFor('MBO')).toBe(5.5);
   });
 
-  it('Land ohne eigenes Profil rechnet nach der MBO', () => {
-    for (const land of ['BE', 'HH', 'NW'] as StateId[]) {
-      expect(setbackRuleFor(land).ref).toBe('§ 6 Abs. 5 S. 1 MBO');
-      expect(aisleFor(land)).toBe(5.5);
-    }
+  it('jedes Land rechnet nach seinem Profil (seit 29.11.2026)', () => {
+    expect(setbackRuleFor('BE').ref).toMatch(/BauO Bln/);
+    expect(setbackRuleFor('HH').ref).toMatch(/HBauO/);
+    expect(setbackRuleFor('NW').ref).toMatch(/BauO NRW/);
+    for (const land of ['BE', 'HH'] as StateId[]) expect(aisleFor(land)).toBe(5.5); // § 5 GarVO wie M-GarVO
+    expect(aisleFor('NW')).toBe(6); // § 125 SBauVO NRW: 6,00 m bei 2,50 m breiten Plätzen
   });
 });
 

@@ -11,7 +11,7 @@ import {
   GRID_MM,
   type BuildingParams, type CoreBaustein, type CoreKind, type HochhausCoreParts, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
 } from '@/model';
-import { ceilTo, makeId, mm } from '@/core';
+import { ceilTo, liftIsRequired, makeId, mm } from '@/core';
 import { rect } from '@/geom';
 import { entryMin, galleryWidth } from './util';
 import { k1Gang, k1Mittel, k2Flach, k2Tief, k3Gang, k3Schere, k3Treppe } from './hochhausCore';
@@ -117,10 +117,14 @@ export const CORE_QUER = {
  * Aufzug der Büro-Kerne (Quer, Längs, Eck): Krankentragen-Maß nur, wo das Baurecht einen Aufzug fordert
  * (law.elevator.requiredAbove) und das Profil dafür das Krankentragen-Maß verlangt; sonst der barrierefreie Aufzug.
  */
+/** Fahrkorb für Rollstühle: Landesmaß, sonst Typ 2 nach DIN EN 81-70 (1,10 × 1,40 m), den DIN 18040-2 4.3.5 verlangt (HE: HBO ohne Maß) */
+const WHEELCHAIR_CAR_TYPE2: readonly [number, number] = [1.1, 1.4];
+const wheelchairCar = (car: { wheelchair?: readonly [number, number] | null }): readonly [number, number] => car.wheelchair ?? WHEELCHAIR_CAR_TYPE2;
+
 export function querLift(P: ProfileView, b: BuildingParams): { inner: readonly [Mm, Mm]; car: [Mm, Mm]; stretcher: boolean } {
   const car = P.get('law.elevator.car');
   const stretcher = liftRequiredFor(P, b) && car.mandatoryLiftUsesStretcherSize !== false;
-  const c = stretcher ? car.stretcher : car.wheelchair;
+  const c = stretcher ? car.stretcher : wheelchairCar(car);
   return { inner: stretcher ? CORE_QUER.liftInner : CORE_QUER.liftInnerSmall, car: [mm(c[0]), mm(c[1])], stretcher };
 }
 
@@ -130,7 +134,7 @@ export function topFloorFFL(b: BuildingParams): Mm {
 }
 
 export function liftRequiredFor(P: ProfileView, b: BuildingParams): boolean {
-  return topFloorFFL(b) > mm(P.get('law.elevator.requiredAbove'));
+  return liftIsRequired(P, b.storeys, topFloorFFL(b));
 }
 
 /**
@@ -391,7 +395,7 @@ function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' 
     ...(g.lift ? { lift: g.lift, liftCar: fireCar } : {}),
     landing: g.landing,
     shafts: g.shafts,
-    hochhaus: { ...g.parts, ...(g.parts.lift2 ? { lift2Car: [mm(car.wheelchair[0]), mm(car.wheelchair[1])] as [Mm, Mm] } : {}) } as HochhausCoreParts,
+    hochhaus: { ...g.parts, ...(g.parts.lift2 ? { lift2Car: [mm(wheelchairCar(car)[0]!), mm(wheelchairCar(car)[1]!)] as [Mm, Mm] } : {}) } as HochhausCoreParts,
     // innenliegender Sicherheitstreppenraum: Druckbelüftung statt Fenster und Rauchabzug; K1-G: Treppenraum am offenen Gang
     // (feste Verglasung zum Gang, Nr. 4.2.7) – kein Fenster an einer Wohnfassade nötig
     needsFacade: false,

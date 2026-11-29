@@ -43,7 +43,8 @@ export interface StateLaw {
   fallback: boolean;
   texts: LawTexts;
   /** Abstandsfläche: T = max(factor · H, minM) */
-  setback: { factor: number; minM: number };
+  /** depthByGK: feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V) */
+  setback: { factor: number; minM: number; depthByGK?: { GK3: number; GK4: number; GK5: number } };
   /** Kinderspielplatz kraft Gesetzes (sonst nur über Gemeindesatzung) */
   playgroundStatutory: boolean;
   /** Fahrgasse bei Senkrechtaufstellung und 2,50 m Stellplatzbreite (m) */
@@ -85,6 +86,16 @@ function entryOf(f: File, profile: string, key: string): { value?: unknown; ref?
 const CACHE = new Map<string, StateLaw>();
 
 /** Kurzprofil des Landesrechts aus den Profildaten (ohne Angabe: die ausgelieferte state-profiles.json). */
+/** feste Tiefen je Gebäudeklasse aus dem Profil ({GK1..GK5} oder {GK3, GK4, GK5}); GK 1–3 zusammengefasst (höchster Wert) */
+function depthByGKOf(v: unknown): { depthByGK?: { GK3: number; GK4: number; GK5: number } } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>;
+  const n = (k: string): number | undefined => (typeof o[k] === 'number' ? (o[k] as number) : undefined);
+  const g3 = Math.max(...['GK1', 'GK2', 'GK3'].map((k) => n(k) ?? 0));
+  const g4 = n('GK4'), g5 = n('GK5');
+  return g3 > 0 && g4 !== undefined && g5 !== undefined ? { depthByGK: { GK3: g3, GK4: g4, GK5: g5 } } : {};
+}
+
 export function stateLaw(state: string, sp?: StateProfilesFile): StateLaw {
   if (!sp) {
     const hit = CACHE.get(state);
@@ -107,7 +118,7 @@ export function stateLaw(state: string, sp?: StateProfilesFile): StateLaw {
   const corridor = rec(entryOf(f, profile, 'notwendigerFlur')?.value);
   const law: StateLaw = {
     requested: state, profile, fallback: profile !== state, texts,
-    setback: { factor: num(setback['factor'], 0.4), minM: num(setback['min'], 3) },
+    setback: { factor: num(setback['factor'], 0.4), minM: num(setback['min'], 3), ...depthByGKOf(setback['depthByGK']) },
     playgroundStatutory: rec(f[profile]?.['playground']?.value)['statutory'] === true,
     aisle90M: num(aisle['w2.50'], 6),
     openWalkwayDeadEndM: f[profile]?.['openWalkwayDeadEnd15mApplies']?.value === true ? num(corridor['deadEndToSafetyStairMax'], 15) : null,

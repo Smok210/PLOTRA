@@ -93,6 +93,9 @@ const fund = (id: RuleId, title_de: string, scope: RuleMeta['scope'], paramKeys:
 const des = (id: RuleId, title_de: string, scope: RuleMeta['scope'], basis: 'designFact' | 'designInference', defaultSeverity: RuleMeta['defaultSeverity'], paramKeys: ParamKey[], generationTier: RuleMeta['generationTier'], refs: string[] = [id]): M =>
   ({ id, title_de, scope, category: 'design', basis, defaultSeverity, paramKeys, refs, generationTier, allowsBaseFallback: true });
 
+/** DIN 18040-2-Regeln: Normwerte und ihre Einführung im Land (Landes-VV TB) */
+const BF_KEYS: ParamKey[] = ['law.din18040', 'law.din18040.adoption'];
+
 const DEFS: M[] = [
   // ---------- Bauordnung (law/statute) ----------
   law('LBO-FENSTER', 'Fensterfläche der Aufenthaltsräume', 'room', 'hard', ['law.window.ratio'], 'repair', ['B-01', 'C-H6']),
@@ -115,7 +118,7 @@ const DEFS: M[] = [
   law('LBO-TREPPE-STEIGUNG', 'Treppenlauf: Steigungsverhältnis (DIN 18065)', 'floor', 'warning', ['law.stair.geometry'], 'construction', ['A-16']),
   law('LBO-TREPPENRAUM-LICHT', 'Treppenraum: Belichtung und Rauchableitung', 'floor', 'hard', ['law.stairwell.lighting', 'law.stairwell.topSmokeVentAlwaysIf'], 'construction', ['A-16']),
   law('LBO-PODEST-VOR-TUER', 'Podest vor der Wohnungstür', 'unit', 'hard', ['law.landingBeforeDoor'], 'construction'),
-  law('LBO-AUFZUG', 'Aufzug mit Krankentragenmaß', 'building', 'hard', ['law.elevator.requiredAbove', 'law.elevator.car'], 'construction', ['A-17']),
+  law('LBO-AUFZUG', 'Aufzug mit Krankentragenmaß', 'building', 'hard', ['law.elevator.requiredAbove', 'law.elevator.requiredAboveStoreys', 'law.elevator.car'], 'construction', ['A-17']),
   law('LBO-WOHNUNGSTUER', 'Wohnungseingangstür bei Aufzugspflicht', 'unit', 'hard', ['law.unitEntryDoor.withElevator', 'law.elevator.requiredAbove'], 'construction'),
   law('LBO-NOTW-FLUR', 'Notwendiger Flur: Stichlänge und Rauchabschnitt', 'floor', 'hard', ['law.corridor'], 'posthoc'),
   law('LBO-LAUBENGANG-STICH', 'Offener Gang zum Sicherheitstreppenraum: Stichlänge 15 m', 'floor', 'hard', ['law.openWalkwayDeadEnd15m', 'law.corridor'], 'posthoc'),
@@ -126,6 +129,19 @@ const DEFS: M[] = [
   law('LBO-GK', 'Gebäudeklasse', 'building', 'info', ['law.gk'], 'posthoc', ['A-17']),
   law('LBO-TRENNWAND', 'Feuerwiderstand der Wohnungstrennwände', 'floor', 'info', ['law.trennwaende', 'law.gk'], 'posthoc'),
   law('LBO-RAUCHMELDER', 'Rauchwarnmelder', 'unit', 'info', ['law.smokeDetectors'], 'posthoc'),
+  // ---------- Barrierefreiheit DIN 18040-2 (checks/din18040.ts): Geometrie der BF/R-Wohnungen und ihrer Erschließung ----------
+  law('BF-WOHNUNGSTUER', 'DIN 18040-2: Wohnungseingangstür', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.3.1.1']),
+  law('BF-TUEREN', 'DIN 18040-2: Türen in der Wohnung', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.3.1.2']),
+  law('BF-SANITAER-TUER', 'DIN 18040-2: Tür des Sanitärraums schlägt nicht nach innen', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.5.1']),
+  law('BF-FLUR', 'DIN 18040-2: Flur in der Wohnung', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.2', 'EV-PASSAGE']),
+  law('BF-BEWEGUNG', 'DIN 18040-2: Bewegungsflächen in Räumen und Bad', 'room', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.4', 'DIN 18040-2 5.5.2']),
+  law('BF-FREISITZ', 'DIN 18040-2: Freisitz', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 5.6']),
+  law('BF-STUFENLOS', 'DIN 18040-2: Wohnungen stufenlos erreichbar', 'building', 'warning', BF_KEYS, 'posthoc', ['DIN 18040-2 4.3.1', 'LBO-BARRIEREFREI']),
+  law('BF-AUFZUG', 'DIN 18040-2: Fläche vor dem Aufzug', 'floor', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 4.3.5']),
+  law('BF-ERSCHLIESSUNG', 'DIN 18040-2: Flure und Gänge des Gebäudes', 'floor', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 4.3.2']),
+  law('BF-R', 'DIN 18040-2: R-Werte der rollstuhlgerechten Wohnungen (wo „R“ eingeführt ist)', 'unit', 'hard', BF_KEYS, 'posthoc', ['DIN 18040-2 R']),
+  law('BF-EMPFEHLUNG', 'DIN 18040-2: R-Werte und im Land nicht eingeführte Abschnitte', 'unit', 'warning', BF_KEYS, 'posthoc', ['DIN 18040-2']),
+  law('BF-NACHWEIS', 'DIN 18040-2: am Grundriss nicht prüfbare Anforderungen', 'building', 'info', BF_KEYS, 'posthoc', ['DIN 18040-2']),
   // ---------- Hochhaus (Dok. 78 § 5, § 6.1; SächsHHBauR 2019 / HHR BY 2015 / MHHR 2008) ----------
   ...HOCHHAUS_RULES.map((r) => law(r.id, r.title_de, r.scope, r.severity, ['law.hochhaus', 'law.hochhausAbove'], r.tier, [r.ref])),
   // ---------- Förderung ----------

@@ -8,6 +8,12 @@ import { RULE_METAS } from './catalog';
 const D = loadBundledData();
 const P = (o: Partial<ResolveOptions> & { state: StateId }) =>
   profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state as FundingId, mode: 'standard', ...o }));
+/** Profil mit einem als ungeprüft markierten Rechtswert (DIN 18040-2 ist seit 29.11.2026 am Normtext geprüft) */
+const UNVERIFIED_DIN = (() => {
+  const sp = structuredClone(D.stateProfiles);
+  (sp.common as Record<string, { verified: boolean }>).din18040_2!.verified = false;
+  return sp;
+})();
 
 const meta = (o: Partial<RuleMeta> & { paramKeys: ParamKey[] }): RuleMeta => ({
   id: 'LBO-FENSTER', title_de: 'Test', scope: 'unit', category: 'law', basis: 'statute', defaultSeverity: 'hard',
@@ -15,13 +21,13 @@ const meta = (o: Partial<RuleMeta> & { paramKeys: ParamKey[] }): RuleMeta => ({
 });
 
 describe('effectiveSeverity – the 7 cases of the severity policy', () => {
-  const cases: { name: string; m: RuleMeta; o: Partial<ResolveOptions> & { state: StateId }; drop?: string; expect: Partial<ReturnType<typeof effectiveSeverity>> }[] = [
+  const cases: { name: string; m: RuleMeta; o: Partial<ResolveOptions> & { state: StateId }; drop?: string; unverifiedDin?: boolean; expect: Partial<ReturnType<typeof effectiveSeverity>> }[] = [
     { name: '1 missing param without fallback ⇒ notCheckable/info', m: meta({ paramKeys: ['law.rescueWindow'] }), o: { state: 'BY' }, drop: 'rescueWindow', expect: { severity: 'info', notCheckable: true } },
     { name: '1b missing param with fallback ⇒ checkable', m: meta({ paramKeys: ['law.rescueWindow'], allowsBaseFallback: true }), o: { state: 'BY' }, drop: 'rescueWindow', expect: { severity: 'hard', notCheckable: false } },
     { name: '2 level warning lowers hard (BY Podest)', m: meta({ id: 'LBO-PODEST-VOR-TUER', paramKeys: ['law.landingBeforeDoor'] }), o: { state: 'BY' }, expect: { severity: 'warning', demoted: false } },
     { name: '2 level hard keeps hard (SN Podest)', m: meta({ id: 'LBO-PODEST-VOR-TUER', paramKeys: ['law.landingBeforeDoor'] }), o: { state: 'SN' }, expect: { severity: 'hard', demoted: false } },
     { name: '2 level info lowers to info', m: meta({ paramKeys: ['law.smokeDetectors'] }), o: { state: 'SN' }, expect: { severity: 'info' } },
-    { name: '3 verified=false demotes hard to warning (DIN 18040-2 ungeprüft)', m: meta({ id: 'LBO-BARRIEREFREI', paramKeys: ['law.barrierFree', 'law.din18040'] }), o: { state: 'SN' }, expect: { severity: 'warning', demoted: true } },
+    { name: '3 verified=false demotes hard to warning (DIN 18040-2 ungeprüft)', m: meta({ id: 'LBO-BARRIEREFREI', paramKeys: ['law.barrierFree', 'law.din18040'] }), o: { state: 'SN' }, unverifiedDin: true, expect: { severity: 'warning', demoted: true } },
     { name: '2+3 level warning of an unverified param: warning, not demoted', m: meta({ id: 'LBO-TREPPE-LAUF', paramKeys: ['law.stair.minFlightWidth', 'law.stair.geometry'] }), o: { state: 'BY' }, expect: { severity: 'warning', demoted: false } },
     { name: '3 design params do not demote design rules', m: meta({ id: 'C-H3', category: 'design', basis: 'designFact', paramKeys: ['design.rooms'] }), o: { state: 'SN' }, expect: { severity: 'hard', demoted: false } },
     { name: '4 justified hard_override project value ⇒ warning', m: meta({ id: 'LBO-LICHTE-HOEHE', paramKeys: ['law.clearHeight'] }), o: { state: 'SN', projectOverrides: { 'law.clearHeight': { height: 2.3 } }, overrideJustifications: { 'law.clearHeight': 'Bestand' } }, expect: { severity: 'warning' } },
@@ -32,7 +38,7 @@ describe('effectiveSeverity – the 7 cases of the severity policy', () => {
     { name: '6 lowering a design rule needs no deviation', m: meta({ id: 'C-H8', category: 'design', basis: 'designInference', defaultSeverity: 'warning', paramKeys: ['design.shaftMaxDist'] }), o: { state: 'BY', ruleOverrides: { 'C-H8': { severity: 'info' } } }, expect: { severity: 'info' } },
   ];
   it.each(cases)('$name', (c) => {
-    let view = P(c.o);
+    let view = c.unverifiedDin ? profileView(resolveProfile(D.rules, UNVERIFIED_DIN, { funding: c.o.state as FundingId, mode: 'standard', ...c.o })) : P(c.o);
     if (c.drop) {
       const sp = structuredClone(D.stateProfiles);
       const drop = c.drop;

@@ -1,7 +1,7 @@
 /**
  * Stufe 1 der Länderprofile: ein Riegel (Golden-Fall G1, 25 × 13 m) wird mit dem Landesprofil MBO gerechnet – es
  * entsteht ein regelkonformer Grundriss, der Bericht zitiert die Musterbauordnung statt SächsBO/BayBO und nennt die
- * Annahmen des Profils. Ein Land ohne eigenes Profil (hier Berlin) liefert dasselbe Ergebnis wie MBO.
+ * Annahmen des Profils. Seit 29.11.2026 hat jedes Land ein eigenes Profil (Rechenfälle in laenderProfile.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import type { Finding, GenInput, GenResult, Variant } from '@/model';
@@ -39,11 +39,4 @@ describe('Grundriss nach dem Landesprofil MBO', () => {
     expect(mbo.profile.warnings_de.some((w) => /kein geltendes Recht/.test(w))).toBe(true);
     expect(mbo.profile.warnings_de.some((w) => w.startsWith('ANNAHME im Profil MBO'))).toBe(true);
   });
-
-  it('Berlin (kein eigenes Profil) rechnet wie MBO und sagt es', () => {
-    const be = run(makeGenInput('G1-Z2-25x13', 'BE'));
-    expect(be.profile.id).toBe(mbo.profile.id);
-    expect(be.variants.map((v) => v.resultHash)).toEqual(mbo.variants.map((v) => v.resultHash));
-    expect(be.profile.warnings_de[0]).toBe('Für BE liegt kein Landesprofil vor – gerechnet wird nach der Musterbauordnung (MBO).');
-  }, GOLDEN_TIMEOUT_MS);
 });

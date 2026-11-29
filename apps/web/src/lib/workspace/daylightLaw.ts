@@ -3,8 +3,9 @@
 // Referenzen/02 Landesbaurecht/_amtlich abgerufen 2026-11-13“), gelesen am 23.11.2026. Der Wert für SN, BY und MBO steht auch in
 // @plotra/floorplan state-profiles.json (`windowAreaRatio`, gleicher Wert; daylightLaw.test.ts prüft das).
 //
-// Baden-Württemberg verlangt nur ein Zehntel der Grundfläche (LBO § 34 Abs. 2); Niedersachsen nennt keinen Anteil (NBauO § 43
-// Abs. 3: „erforderliches Tageslicht“) – dort und in Ländern ohne Fassung im Archiv gilt die Musterbauordnung als Näherung.
+// Baden-Württemberg (LBO § 34 Abs. 2) und Rheinland-Pfalz (LBauO § 43 Abs. 2) verlangen ein Zehntel der Grundfläche, die übrigen
+// Länder ein Achtel; Niedersachsen regelt den Anteil in § 20 Abs. 1 DVO-NBauO. Seit 29.11.2026 alle 16 Länder, gleiche Werte wie
+// die Landesprofile des Generators (`windowAreaRatio`, daylightLaw.test.ts prüft alle).
 
 import { parseFpModel, type FpModel, type FpVariant, type PtM } from './floorPlanDto';
 import { HABITABLE, roomDaylight } from './planOpening';
@@ -25,8 +26,17 @@ const MBO: DaylightLaw = { ratio: 1 / 8, law: 'MBO § 47 Abs. 2', exact: true };
 export const DAYLIGHT_LAW: Partial<Record<LandCode, DaylightLaw>> = {
   BW: { ratio: 1 / 10, law: 'LBO BW § 34 Abs. 2', exact: true },
   BY: { ratio: 1 / 8, law: 'BayBO Art. 45 Abs. 2', exact: true },
+  BE: { ratio: 1 / 8, law: 'BauO Bln § 47 Abs. 2', exact: true },
+  BB: { ratio: 1 / 8, law: 'BbgBO § 47 Abs. 2', exact: true },
+  HB: { ratio: 1 / 8, law: 'BremLBO § 47 Abs. 2', exact: true },
   HH: { ratio: 1 / 8, law: 'HBauO § 47 Abs. 2', exact: true },
+  HE: { ratio: 1 / 8, law: 'HBO § 50 Abs. 2', exact: true },
+  MV: { ratio: 1 / 8, law: 'LBauO M-V § 47 Abs. 2', exact: true },
+  NI: { ratio: 1 / 8, law: 'DVO-NBauO § 20 Abs. 1', exact: true },
   NW: { ratio: 1 / 8, law: 'BauO NRW § 46 Abs. 2', exact: true },
+  RP: { ratio: 1 / 10, law: 'LBauO § 43 Abs. 2', exact: true },
+  SL: { ratio: 1 / 8, law: 'LBO SL § 45 Abs. 2', exact: true },
+  SH: { ratio: 1 / 8, law: 'LBO SH § 47 Abs. 2', exact: true },
   SN: { ratio: 1 / 8, law: 'SächsBO § 47 Abs. 2', exact: true },
   ST: { ratio: 1 / 8, law: 'BauO LSA § 46 Abs. 2', exact: true },
   TH: { ratio: 1 / 8, law: 'ThürBO § 50 Abs. 2', exact: true }
