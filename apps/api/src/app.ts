@@ -33,6 +33,7 @@ import { learningRouter } from './routes/learning.js';
 import { adminRouter } from './routes/admin.js';
 import { projectRouter } from './routes/project.js';
 import { orthoRouter } from './routes/ortho.js';
+import { terrainRouter } from './routes/terrain.js';
 import { renderRouter } from './routes/render.js';
 import { facadeStylesRouter } from './routes/facadeStyles.js';
 import { shareRouter } from './routes/share.js';
@@ -168,6 +169,7 @@ export function createApp(ctx: Ctx) {
   api.use(userRouter(ctx));
   api.use(projectRouter(ctx));
   api.use(orthoRouter(ctx));
+  api.use(terrainRouter(ctx));
   api.use(evaluationRouter(ctx));
   api.use(floorplanRouter(ctx));
   api.use(environmentRouter(ctx));
