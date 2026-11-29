@@ -163,6 +163,9 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   // Sonst (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) gilt der stückweise Abgleich: ein
   // Modellstück gilt, wenn der Generator es genauso zeichnet; die übrigen gezeichneten Stücke bleiben, ein Stück nur im Modell entfällt.
   const base = baseCoverage(md0, drawing, drawnByWall);
+  // Stufe 3 im Gebäuderahmen (DTO 57): die Zeichnung des Generators ist Punkt für Punkt abgebildet (geknickte, geteilte Stücke), das
+  // Modell gerade gerichtet – Wände ganz aus dem Modell, sonst läge die Zeichnung neben den Griffen des Editors (Nutzer 29.11.2026)
+  const stage3 = md0.skew?.stage === 3 && !md0.skew.rectified;
   const match = new Map<string, { own: PtM[][]; matched: boolean[]; extra: FpDraw[] }>();
   for (const ax of axes.values()) {
     const drawn = drawnByWall.get(ax.w.id) ?? [];
@@ -183,7 +186,7 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   for (const ax of axes.values()) {
     const w = ax.w;
     const drawn = drawnByWall.get(w.id) ?? [];
-    const mode = base.fromModel.get(w.id);
+    const mode = stage3 && drawable(w, ax) ? 'joint' : base.fromModel.get(w.id);
     if (affected.has(w.id) || mode) {
       drawnByWall.delete(w.id);
       if (!(ax.len > 0)) continue;
@@ -194,7 +197,7 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
       if (!drawable(w, ax)) continue;
       for (const r of mode === 'joint' || (affected.has(w.id) && !mode) ? jointPieces(ax, w.thickness / 2) : ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring: r, kind: w.kind });
       // gezeichnete Stücke, die das Modell nicht abdeckt, bleiben (nur ohne Bearbeitung dieser Wand)
-      if (!affected.has(w.id)) out.extraWalls.push(...drawn.filter((d) => !base.covered.has(d)));
+      if (!affected.has(w.id) && !stage3) out.extraWalls.push(...drawn.filter((d) => !base.covered.has(d)));
       continue;
     }
     const m = match.get(w.id);

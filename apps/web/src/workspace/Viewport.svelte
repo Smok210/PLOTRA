@@ -20,6 +20,8 @@
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
   import { loadOrthoTexture } from '../lib/scene/orthoTexture';
+  import { loadBridgeDecks, loadOfficialDem } from '../lib/scene/officialDem';
+  import { buildBridgeDecks } from '../lib/scene/bridgeDecks';
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { computeAnalysis, drawAnalysis, isAnalysisMode, type AnalysisLayer, type AnalysisMode } from '../lib/scene/terrainAnalysis';
   import type { GeoBounds, LonLat } from '../lib/analysis/geoGrid';
@@ -312,7 +314,10 @@
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
     const wantDem = terrainMode !== 'none' || relief3d;
     if (wantDem) untrack(() => (ws.terrainLoading = true));
-    const dem = wantDem || (plate && (model === 'wood' || model === 'white')) ? loadDem(b) : Promise.resolve(null);
+    const coarseDem = wantDem || (plate && (model === 'wood' || model === 'white' || model === 'presentation')) ? loadDem(b) : Promise.resolve(null);
+    // 3D-Gelände: amtliches DGM1 (Dämme, Einschnitte, Unterführungen) wo verfügbar, sonst die groben Terrain-Tiles
+    const fineDem = relief3d && !ws.shareToken ? loadOfficialDem(ws.projectId) : Promise.resolve(null);
+    const dem = Promise.all([coarseDem, fineDem]).then(([c, f]) => (relief3d && f ? f : c));
     untrack(() => projectLoad.start('ground'));
     void Promise.allSettled([tex, dem]).then(() => projectLoad.done('ground'));
     if (import.meta.env.DEV) {
@@ -330,12 +335,25 @@
         const h0 = sample(ref[0], ref[1]);
         // h0 is the reference point's absolute elevation above sea level (NN) from the DEM: the datum for height labels
         view.setReliefDatum(h0);
+        const fine = 'resolutionM' in d;
+        view.reliefMesh = fine ? 1.5 : 4;
+        view.setBridges(null);
+        if (fine) {
+          const pid = ws.projectId;
+          void loadBridgeDecks(pid).then((decks) => {
+            if (!view || seq !== groundSeq || !decks.length) return;
+            view.setBridges(buildBridgeDecks(decks, ref, h0));
+            if (import.meta.env.DEV) console.info(`[Gelände] DGM1 ${d.width}×${d.height}, ${decks.length} Brückendecks`);
+          });
+        }
         view.setRelief((x, y) => {
           const [lon, lat] = localToLonLat({ x, y }, ref);
           return sample(lon, lat) - h0;
         });
       } else {
         view.setReliefDatum(null);
+        view.setBridges(null);
+        view.reliefMesh = 4;
         view.setRelief(null);
       }
       let ground = canvas;

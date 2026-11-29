@@ -574,10 +574,23 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
         // Stufen 1 und 2 (Dok. 53 E5): das Modell folgt dem zurückgedrehten Plan in den Gebäuderahmen – Wände, Türen und Fenster
         // sind dort eins zu eins zugeordnet. Gelingt die Zuordnung nicht (Stufe 3: geknickte, geteilte Wände), bleibt das Modell
         // im rechtwinkligen Rahmen
-        const moved = (v.skewStage === 1 || v.skewStage === 2) && bv ? rectifyModel(md, bv as unknown as SkewedVariantLike, v as unknown as SkewedVariantLike) : null;
+        // Stufe 3 (Nutzer 29.11.2026: Eckwohnungen im Editor nicht anpassbar, die rechtwinklige Struktur lag hinter der verzerrten
+        // Zeichnung): die Wandenden des Modells sind im selben Durchlauf mit abgebildet worden (MODEL_PROBE_KEY) – das Modell folgt
+        // ihnen wie in Stufe 1 und 2
+        const probe = v.skewStage === 3 ? (v as { [MODEL_PROBE_KEY]?: unknown })[MODEL_PROBE_KEY] : undefined;
+        const moved =
+          (v.skewStage === 1 || v.skewStage === 2) && bv
+            ? rectifyModel(md, bv as unknown as SkewedVariantLike, v as unknown as SkewedVariantLike)
+            : bv && Array.isArray(probe) && Array.isArray(probe[i])
+              ? rectifyModelByProbe(md, probe[i] as ProbeWall[], bv as unknown as SkewedVariantLike, v as unknown as SkewedVariantLike)
+              : null;
         return moved ? { ...moved, skew: { ...sk, rectified: false } } : { ...md, skew: sk };
       }),
     };
+  }).map((v) => {
+    if (!(MODEL_PROBE_KEY in (v as object))) return v;
+    const { [MODEL_PROBE_KEY]: _probe, ...rest } = v as Record<string, unknown>;
+    return rest as typeof v;
   }).map((v) => {
     // Vorsatzschalen der Zeichnung: Verweis auf ihr Bauteil im Modell (gleiche Reihenfolge, nur bei einem Modell je Variante)
     const lin = v.model?.length === 1 ? v.model[0]!.linings : undefined;
@@ -590,6 +603,128 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
 }
 
 type XY = { x: number; y: number };
+
+/**
+ * Stufe 3 und Knotenmodul (Zeichnung Punkt für Punkt abgebildet, Wände dabei geteilt): Schlüssel, unter dem die Wandenden des Modells
+ * (gebäudelokal, je Teilstück in der Reihenfolge von `model[i].walls`) als {x, y}-Punkte durch das Rückdrehen laufen. Die Abbildung
+ * behandelt sie wie jeden anderen Punkt der Variante (gleiche Lage A/B, Kern- und Fassadenregeln); markModelSkew entfernt den
+ * Schlüssel wieder.
+ */
+export const MODEL_PROBE_KEY = 'modelProbe';
+/**
+ * Eine Wand der Probe: Liste mit einem Stück. Kernwände tragen Stärke und Art wie die Kernwände der Zeichnung (`kind: 'core'`) – das
+ * Rückdrehen dreht sie starr mit ihrem Kern wie diese; die übrigen sind bloße Punktpaare (Punkt für Punkt abgebildet). Eine Kernwand
+ * ohne Kern teilt das Rückdrehen in Stücke: es gelten Anfang des ersten und Ende des letzten.
+ */
+export type ProbeWall = { a: XY; b: XY; thicknessM?: number; kind?: string }[] | null;
+/** Variante mit den Wandenden ihres Modells (rechtwinklig platziert) unter MODEL_PROBE_KEY; ohne Modell unverändert */
+export function withModelProbe<T>(v: T): T {
+  const mds = (v as { model?: FloorPlanModelDTO[] }).model;
+  if (!Array.isArray(mds) || !mds.length) return v;
+  const probe = mds.map((md) => md.walls.map((w): ProbeWall => {
+    const a = modelToBuilding(md.frame, w.a), b = modelToBuilding(md.frame, w.b);
+    return [w.kind === 'kern' ? { a, b, thicknessM: w.thickness, kind: 'core' } : { a, b }];
+  }));
+  return { ...(v as object), [MODEL_PROBE_KEY]: probe } as T;
+}
+
+/**
+ * Modell einer Stufe-3-Variante in den Gebäuderahmen: Wände von ihren abgebildeten Enden (`probe`, gleiche Reihenfolge wie
+ * `md.walls`), alles Übrige wie in Stufe 1 und 2 (rectifyModel: Türen und Fenster über ihre Mitte im Plan, Möbel über ihre
+ * gezeichnete Fläche, Räume über ihr Polygon). Wandenden, die im rechtwinkligen Modell an einer anderen Wand lagen (T-Stoß, Ende auf
+ * Achse oder Wandfläche), liegen danach auf derselben Linie der abgebildeten Wand – die Abbildung des Gelenks ist für verschiedene
+ * Lagen nicht stetig, ohne das bliebe der Raum offen. null wie bei rectifyModel (Zuordnung oder Lochprüfung misslungen).
+ */
+export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly ProbeWall[], before: SkewedVariantLike, after: SkewedVariantLike): FloorPlanModelDTO | null {
+  if (probe.length !== md.walls.length || probe.some((p) => !Array.isArray(p) || !p.length || !isXY(p[0]!.a) || !isXY(p[p.length - 1]!.b))) return null;
+  const old = segsOf(md);
+  const cur = probe.map((p) => ({ a: { ...p![0]!.a }, b: { ...p![p!.length - 1]!.b } }));
+  straightenLines(old, cur, md.walls.map((w) => w.kind));
+  // T-Stöße schließen (zweimal: eine Wand, die selbst an einer anderen endet, liegt danach richtig)
+  for (let pass = 0; pass < 2; pass++) {
+    old.forEach((w, i) => {
+      const od = unit2(w.a, w.b);
+      for (const end of ['a', 'b'] as const) {
+        const e = w[end];
+        let best = -1, bk = Infinity;
+        old.forEach((y, j) => {
+          if (j === i || Math.abs(cross2(od, unit2(y.a, y.b))) < 0.3) return;
+          const d = segDist2(e, y.a, y.b);
+          if (d > y.t / 2 + 0.005) return;
+          // Ende an einem Ende der anderen Wand (Ecke): beide Enden bilden denselben Punkt ab, nichts zu tun
+          if (Math.hypot(e.x - y.a.x, e.y - y.a.y) < 0.005 || Math.hypot(e.x - y.b.x, e.y - y.b.y) < 0.005) return;
+          const k = (y.virt ? 1 : 0) * 10 + Math.abs(d - y.t / 2);
+          if (k < bk) { bk = k; best = j; }
+        });
+        if (best < 0) continue;
+        const y = old[best]!, yn = cur[best]!, now = cur[i]!;
+        const yd = unit2(y.a, y.b), ynd = unit2(yn.a, yn.b), nd = unit2(now.a, now.b);
+        const off = cross2(yd, { x: e.x - y.a.x, y: e.y - y.a.y });
+        const q = lineX2(now[end], nd, { x: yn.a.x - ynd.y * off, y: yn.a.y + ynd.x * off }, ynd);
+        if (q && Math.hypot(q.x - now[end].x, q.y - now[end].y) <= SNAP_T_M) now[end] = q;
+      }
+    });
+  }
+  const keep = md.walls.map((w, i) => (w.thickness > 0 ? i : -1)).filter((i) => i >= 0);
+  const wallsBefore = keep.map((i) => ({ a: old[i]!.a, b: old[i]!.b, thicknessM: md.walls[i]!.thickness }));
+  const wallsAfter = keep.map((i) => ({ a: cur[i]!.a, b: cur[i]!.b, thicknessM: md.walls[i]!.thickness }));
+  // Trapezkern: das Rückdrehen stellt der Erschließung Keilflächen voran – zugeordnet wird das Ende der Liste
+  const circ = after.circulation.slice(Math.max(0, after.circulation.length - before.circulation.length));
+  return rectifyModel(md, { ...before, walls: wallsBefore }, { ...after, walls: wallsAfter, circulation: circ });
+}
+/**
+ * Durchlaufende Wandlinien wieder gerade (Stufe 3): fluchtende Wände, die sich im rechtwinkligen Modell einen Knoten teilen, knickt die
+ * Gelenkabbildung dort um einige Grad, wenn ihre Enden in verschiedenen Lagen liegen (Haus 2 Neustadt: Dielenwand w36/w37 um 3°). Der
+ * Editor kann eine solche Linie nicht verschieben (kein Spielraum am fast fluchtenden Anschluss). Die inneren Knoten der Linie rücken
+ * auf die Gerade durch ihre beiden äußeren Enden – nur, solange keiner weiter als STRAIGHT_MAX_M wandert (ein echter Knick zwischen
+ * Gelenk und zweitem Schenkel bleibt). Andere Wände an diesen Knoten gehen mit. Nur Innenwände.
+ */
+function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: readonly ModelWallKind[]): void {
+  const same = (p: XY, q: XY): boolean => Math.hypot(p.x - q.x, p.y - q.y) < 0.005;
+  const n = old.length;
+  const parent = old.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const x = old[i]!, y = old[j]!;
+    // nur Innenwände: Kern-, Trenn- und Außenwände gehen starr mit ihrer Lage (Kern, Fassade)
+    if (x.virt || y.virt || kinds[i] !== 'innen' || kinds[j] !== 'innen') continue;
+    const dx = unit2(x.a, x.b), dy = unit2(y.a, y.b);
+    if (Math.abs(cross2(dx, dy)) > 1e-3) continue;
+    if (!(same(x.a, y.a) || same(x.a, y.b) || same(x.b, y.a) || same(x.b, y.b))) continue;
+    if (Math.abs(cross2(dx, { x: y.a.x - x.a.x, y: y.a.y - x.a.y })) > 0.005) continue;
+    parent[find(i)] = find(j);
+  }
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) if (!old[i]!.virt) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  const moves: { from: XY; to: XY }[] = [];
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    const d = unit2(old[ids[0]!]!.a, old[ids[0]!]!.b);
+    const ends = ids.flatMap((i) => (['a', 'b'] as const).map((e) => ({ i, e, s: d.x * old[i]![e].x + d.y * old[i]![e].y })));
+    const lo = ends.reduce((m, x) => (x.s < m.s ? x : m)), hi = ends.reduce((m, x) => (x.s > m.s ? x : m));
+    const A = cur[lo.i]![lo.e], Bq = cur[hi.i]![hi.e];
+    const dn = unit2(A, Bq);
+    const inner = ends.filter((x) => x.s > lo.s + 0.005 && x.s < hi.s - 0.005);
+    const onLine = inner.map((x) => {
+      const q = cur[x.i]![x.e];
+      const t = (q.x - A.x) * dn.x + (q.y - A.y) * dn.y;
+      return { x, to: { x: A.x + dn.x * t, y: A.y + dn.y * t }, from: old[x.i]![x.e] };
+    });
+    if (onLine.some((o) => { const q = cur[o.x.i]![o.x.e]; return Math.hypot(q.x - o.to.x, q.y - o.to.y) > STRAIGHT_MAX_M; })) continue;
+    for (const o of onLine) moves.push({ from: o.from, to: o.to });
+  }
+  if (!moves.length) return;
+  for (let i = 0; i < n; i++) for (const e of ['a', 'b'] as const) {
+    const m = moves.find((x) => same(x.from, old[i]![e]));
+    if (m) cur[i]![e] = { ...m.to };
+  }
+}
+/** größte Verschiebung eines inneren Knotens beim Geraderichten einer Wandlinie (straightenLines) */
+const STRAIGHT_MAX_M = 0.25;
+/** größter Weg, um den ein T-Stoß nach dem Rückdrehen wieder an seine Wand rückt (Gelenk: bis etwa Tiefe · tan Δ) */
+const SNAP_T_M = 1.5;
+const isXY = (q: unknown): q is XY => !!q && typeof (q as XY).x === 'number' && typeof (q as XY).y === 'number';
+
 /** die Teile einer platzierten Variante, an denen das Modell dem Rückdrehen folgt */
 export interface SkewedVariantLike {
   walls: { a: XY; b: XY }[];

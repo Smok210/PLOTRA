@@ -268,7 +268,7 @@ export interface ContourInfo {
  * Höhenunterschied). Holz: dunkle Linie #C9B48D talseitig, helle Kante bergseitig; Weiß: nur eine ganz zarte Linie.
  */
 export function drawContours(ground: HTMLCanvasElement, dem: Dem, model: ModelStyle): ContourInfo | null {
-  if (model !== 'wood' && model !== 'white') return null;
+  if (model !== 'wood' && model !== 'white' && model !== 'presentation') return null;
   const g = ground.getContext('2d');
   if (!g || dem.width < 2 || dem.height < 2) return null;
   const hs = smoothHeights(dem.heights, dem.width, dem.height, 2);

@@ -4385,7 +4385,7 @@ const dict: Record<string, string> = {
   "Street view": "Straßenansicht",
   "Render like this": "So rendern",
   "Suited to the location": "Passend zum Ort",
-  "White model": "Weißes Modell",
+  "White model": "Weißmodell",
   "Commercial ground floor: shopfronts to the street, windows to the courtyard.": "Gewerbe im Erdgeschoss: Schaufenster zur Straße, Fenster zum Hof.",
   "Neighbouring buildings dashed (outline and height from the surroundings).": "Nachbargebäude gestrichelt (Umriss und Höhe aus der Umgebung).",
   "No neighbouring buildings loaded": "Keine Nachbargebäude geladen",
@@ -4891,5 +4891,11 @@ const dict: Record<string, string> = {
   "Floor plan generator: every unit of the test section has its entrance at the stair landing": "Grundrissgenerator: Jede Wohnung des Testabschnitts hat ihren Eingang am Podest",
   "Floor plan generator: {n} of {m} units of the test section planned with an entrance": "Grundrissgenerator: {n} von {m} Wohnungen des Testabschnitts mit Eingang geplant",
   "Change the access of a building": "Erschließung eines Gebäudes ändern",
+  "Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.": "Google 3D: Zugriff verweigert (403) – Google bietet 3D-Kacheln für Konten im EWR derzeit nicht an. Stattdessen werden die Kontextgebäude gezeigt.",
+  "Crisp edges, for competition boards": "Klare Kanten, für Wettbewerbspläne",
+  "Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.": "Loslassen: {into} reicht bis an die Wand, {from} wird kleiner – eine Wand mit Tür trennt den übrigen Flur ab.",
+  "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} reicht jetzt bis an die Wand ({area} m²); {from} behält eine Tür dorthin.",
+  "Extended a room to the wall ({place})": "Raum bis an die Wand vergrößert ({place})",
+  "Extended a room to the wall": "Raum bis an die Wand vergrößert",
 };
 export default dict;

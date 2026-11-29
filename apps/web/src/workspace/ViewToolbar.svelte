@@ -178,13 +178,10 @@
   /** Modellart wie Farben und Karte als Auswahlzeilen mit Farbprobe */
   const modelStyles = $derived<{ value: ModelStyle; label: string; description: string; swatch: string[] }[]>([
     { value: 'map', label: t('Map'), description: t('Buildings on the map'), swatch: [PAL.fog10, PAL.white, PAL.fog50] },
-    { value: 'white', label: t('White'), description: t('White model'), swatch: [PAL.white, PAL.white, PAL.fog10] },
     { value: 'wood', label: t('Wood'), description: t('Wooden model'), swatch: ['#d9b98c', '#c9a274', PAL.white] },
     { value: 'concept', label: t('Concept'), description: t('Concept model'), swatch: [PAL.white, PAL.fog50, PAL.graphite50] },
-    // Darstellungsarten nach Planimetric (displayStyles.ts, 27.11.2026)
-    { value: 'illustrative', label: t('Illustrative'), description: t('Soft pastel tones on paper, coloured outlines'), swatch: [...DISPLAY_SWATCHES.illustrative] },
-    { value: 'minimal', label: t('Minimal'), description: t('Massing only: thin dark lines on white'), swatch: [...DISPLAY_SWATCHES.minimal] },
-    { value: 'presentation', label: t('Presentation'), description: t('White model with crisp edges for competition boards'), swatch: [...DISPLAY_SWATCHES.presentation] }
+    // Nutzer 29.11.2026: Illustrativ und Minimal entfallen, das frühere „Weiß“ geht im Weißmodell (vormals „Präsentation“) auf
+    { value: 'presentation', label: t('White model'), description: t('Crisp edges, for competition boards'), swatch: [...DISPLAY_SWATCHES.presentation] }
   ]);
   function choose(mode: Mode) {
     ws.colorBy = mode;
@@ -234,13 +231,13 @@
           {#if ws.modelStyle === o.value}<Icon name="check" size={16} />{/if}
         </button>
       {/each}
-      {#if ws.modelStyle === 'white'}
+      {#if ws.modelStyle === 'presentation'}
         <div class="model-trees">
           <span class="note">{t('Trees')}</span>
           <SegmentedControl value={ws.modelTrees} label={t('Trees')} options={[{ value: 'natural', label: t('Natural wood') }, { value: 'white', label: t('White') }]} onchange={(v) => ws.setModelTrees(v)} />
         </div>
       {/if}
-      {#if ws.modelStyle !== 'map' && ws.modelStyle !== 'minimal'}
+      {#if ws.modelStyle !== 'map'}
         <div class="lrow model-detail" use:tooltip={{ text: t('Material texture'), description: t('Wood grain, plate texture and model trees (wooden balls, foam crowns). Off: smooth surfaces.'), placement: 'left' }}>
           <Toggle checked={ws.modelDetail} label={t('Material texture')} onchange={(v) => ws.setModelDetail(v)} />
         </div>
@@ -265,6 +262,11 @@
             </Button>
           {/if}
         </div>
+      {/if}
+      <!-- Google 3D gehört zur Darstellung, nicht zu den Prüfungen (Nutzer 29.11.2026) -->
+      {#if GOOGLE_MAPS_KEY}
+        <div class="lrow google-row"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
+        {#if ws.showGoogle3d && ws.google3dNote.startsWith('Google 3D')}<span class="note bad google-note">{t(ws.google3dNote)}</span>{/if}
       {/if}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
       <PictoPicker
@@ -394,9 +396,6 @@
           <button type="button" class="facade-edit" onclick={() => { ws.facadeEditorOpen = true; menu = null; }}>{t('Design facade')} …</button>
         {/if}
       {/if}
-      {#if GOOGLE_MAPS_KEY}
-        <div class="lrow"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
-      {/if}
       <div class="menu-sep"></div>
       <div class="facade-colours">
         <span class="note">{t('Facade colours')}</span>
@@ -511,6 +510,12 @@
   }
   .model-detail {
     margin-top: 4px;
+  }
+  .google-row {
+    padding: 4px 0.75rem 0;
+  }
+  .google-note {
+    margin: 2px 0.75rem 0;
   }
   .terrain-head {
     margin-top: 0.6rem;

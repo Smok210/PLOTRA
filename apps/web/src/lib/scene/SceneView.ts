@@ -305,7 +305,7 @@ function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): Scen
   const t: SceneTheme =
     style === 'map'
       ? { ...(dark ? SCENE_DARK : SCENE_LIGHT), ...(dark ? {} : MAP_LIGHT) }
-      : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : {}), ...(dark ? MODEL_DARK_SKY : {}) };
+      : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : style === 'presentation' ? (trees === 'white' ? TREE_WHITE : TREE_NATURAL) : {}), ...(dark ? MODEL_DARK_SKY : {}) };
   // Auswahl ohne eigene Farbe (Nutzer 26.11.: Petrol passt nicht zu jedem Material): Kantenfarbe des Baukörpers, kräftigerer Strich
   t.lineSel = t.lineSelHov = t.lineHov = t.planLine;
   t.contextSelectedEdge = dark && style === 'map' ? 0xc8cbcc : PALN.graphite100;
@@ -750,6 +750,8 @@ export class SceneView {
   /** blasse Karte außerhalb des Projektbereichs (Nutzer 11.11.2026, wie bei Spacio) */
   surround = new THREE.Group();
   context = new THREE.Group();
+  /** Brückendecks aus amtlichem DOM/DGM und OSM (nur mit Relief, absolute Höhen – kein Auflegen) */
+  bridges = new THREE.Group();
   objects = new THREE.Group();
   overlay = new THREE.Group();
   /** cadastral parcels of the parcel picker (outlines, hover and selection fills) */
@@ -968,7 +970,7 @@ export class SceneView {
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
     this.surround.userData.noAO = true; // Außenkarte: liegt unter der Platte, verdeckt nichts
-    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.facades, this.parcelGroup, this.setbackGroup);
+    this.scene.add(this.surround, this.ground, this.context, this.bridges, this.objects, this.overlay, this.analysis, this.envBands, this.facades, this.parcelGroup, this.setbackGroup);
     this.heightLabels.visible = false;
     this.scene.add(this.heightLabels);
 
@@ -1638,6 +1640,51 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /** Maschenweite des Geländenetzes in m (feiner bei amtlichem DGM1) */
+  reliefMesh = 4;
+
+  /** Brückendecks ersetzen (null = keine) */
+  setBridges(grp: THREE.Group | null) {
+    disposeObject(this.bridges);
+    this.bridges.clear();
+    if (grp) {
+      grp.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m) m.clippingPlanes = this.cutPlanes;
+      });
+      this.bridges.add(grp);
+    }
+    this.texturizeBridges();
+    this.dirty = true;
+  }
+
+  /** Bodenbild (Karte/Luftbild) für die Deckoberseiten: UV aus der Lage über dem Boden-Rechteck */
+  private groundTex: { tex: THREE.Texture; x0: number; y0: number; w: number; h: number } | null = null;
+  private texturizeBridges() {
+    const gt = this.groundTex;
+    this.bridges.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.userData.deckTop) return;
+      const old = m.material as THREE.Material;
+      if (!gt) {
+        if ((old as THREE.MeshLambertMaterial).map) {
+          m.material = new THREE.MeshLambertMaterial({ color: 0x9a9a98, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes });
+          old.dispose();
+        }
+        return;
+      }
+      const pos = m.geometry.getAttribute('position');
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = (pos.getX(i) - gt.x0) / gt.w;
+        uv[i * 2 + 1] = (-pos.getZ(i) - gt.y0) / gt.h;
+      }
+      m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      m.material = new THREE.MeshLambertMaterial({ map: gt.tex, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes });
+      old.dispose();
+    });
+  }
+
   /** terrain height (0 without relief) */
   heightAt(p: Point2): number {
     return this.relief ? this.relief(p.x, p.y) : 0;
@@ -1950,9 +1997,11 @@ export class SceneView {
       tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       mat = new THREE.MeshBasicMaterial({ map: tex });
       this.groundMaterial = null;
+      this.groundTex = { tex, x0: center.x - w / 2, y0: center.y - h / 2, w, h };
     } else {
       const lambert = new THREE.MeshLambertMaterial({ color: COLORS.terrain });
       this.groundMaterial = lambert;
+      this.groundTex = null;
       mat = lambert;
       this.updateGroundExposure();
     }
@@ -1960,8 +2009,9 @@ export class SceneView {
     const relief = this.relief;
     const groundGeo = () => {
       if (!relief) return new THREE.PlaneGeometry(w, h);
-      const sx = Math.max(2, Math.min(220, Math.round(w / 4)));
-      const sy = Math.max(2, Math.min(220, Math.round(h / 4)));
+      const cap = this.reliefMesh < 4 ? 640 : 220;
+      const sx = Math.max(2, Math.min(cap, Math.round(w / this.reliefMesh)));
+      const sy = Math.max(2, Math.min(cap, Math.round(h / this.reliefMesh)));
       const g = new THREE.PlaneGeometry(w, h, sx, sy);
       const pos = g.getAttribute('position');
       for (let i = 0; i < pos.count; i++) pos.setZ(i, relief(center.x + pos.getX(i), center.y + pos.getY(i)));
@@ -1970,6 +2020,7 @@ export class SceneView {
       return g;
     };
     const plane = new THREE.Mesh(groundGeo(), mat);
+    this.texturizeBridges();
     if (relief && texture) shadeRelief(plane.geometry, mat as THREE.MeshBasicMaterial);
     // tiefster Punkt des Geländes → Außenkarte darunter legen
     {
