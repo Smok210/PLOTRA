@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from 'motion/react';
-import { Schrittfolge, type Schritt } from './Schrittfolge';
+import { useRef } from 'react';
 import { AblaufSzene } from './Nahaufnahmen';
+import { useEinmalAbspielen } from './abspielen';
 import { GrundrissSzene } from './GrundrissSzenen';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { GESCHOSS } from './grundriss-daten';
@@ -15,9 +14,11 @@ const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { 
  * - Ablauf ist ein Überblick in drei großen Karten (Vorbild Snaptrude „How it works“): Grundstück, Vorhaben, Varianten.
  *   Jede Szene spielt einmal ab, sobald ihre Karte sichtbar ist; reduzierte Bewegung zeigt das Endbild. Kein Anhalten beim Scrollen.
  * - „Varianten vergleichen“ steht nur im Überblick (dritte Karte), nicht noch einmal im Grundriss-Kapitel.
- * - Grundrisse (wie Standort) ohne Anhalten: Reiter, die Szenen spielen ab und schalten selbst weiter, bis jemand klickt.
+ * - Grundrisse als Kapitel nach dem Vorbild Linear: ein großes Bild, das sich einmal zeichnet, darunter drei Merkmale. Kein Umschalten.
  * Szenen in Nahaufnahmen.tsx und GrundrissSzenen.tsx, Daten aus der App (ablauf-daten.ts, grundriss-daten.ts).
  */
+
+type Schritt = { name: string; satz: string; beschreibung: string };
 
 const ABLAUF: Schritt[] = [
   { name: 'Adresse eingeben', satz: 'Adresse oder Flurstück genügt. Kataster, Nachbargebäude und Baumbestand laden mit.',
@@ -52,32 +53,6 @@ const UEBERBLICK = [
   { name: 'Varianten vergleichen', szene: 4, beschreibung: ABLAUF[4].beschreibung, satz: ABLAUF[4].satz },
 ];
 
-/** Szene einmal abspielen (q 0 → 1), sobald die Karte zur Hälfte sichtbar ist; versetzt je Karte */
-function useEinmalAbspielen(ref: React.RefObject<HTMLElement | null>, verzoegerung: number, dauer = 2600) {
-  const ruhig = useReducedMotion() ?? false;
-  const [q, setQ] = useState(1);
-  useEffect(() => {
-    const el = ref.current;
-    if (ruhig || !el) return;
-    setQ(0);
-    let raf = 0, start = 0, timer = 0;
-    const lauf = (t: number) => {
-      if (!start) start = t;
-      const k = Math.min(1, (t - start) / dauer);
-      setQ(Math.round(k * 300) / 300);
-      if (k < 1) raf = requestAnimationFrame(lauf);
-    };
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      timer = window.setTimeout(() => { raf = requestAnimationFrame(lauf); }, verzoegerung);
-    }, { threshold: 0.5 });
-    io.observe(el);
-    return () => { io.disconnect(); clearTimeout(timer); cancelAnimationFrame(raf); };
-  }, [ref, verzoegerung, dauer, ruhig]);
-  return { q, still: ruhig };
-}
-
 function UeberblickKarte({ i, name, satz, beschreibung, szene }: { i: number; name: string; satz: string; beschreibung: string; szene: number }) {
   const bild = useRef<HTMLDivElement>(null);
   const { q, still } = useEinmalAbspielen(bild, i * 260);
@@ -111,10 +86,33 @@ export function Ablauf() {
   );
 }
 
+/** Grundriss-Kapitel nach dem Vorbild Linear: Titel links, Satz rechts, ein großes Bild, darunter drei Merkmale */
 export function Grundrisse() {
+  const bild = useRef<HTMLDivElement>(null);
+  const { q, still } = useEinmalAbspielen(bild, 0, 3000, 0.35);
+  const n = KENNZAHLEN.wohnungen;
   return (
-    <Schrittfolge id="grundrisse" ton="hell" titel={`${KENNZAHLEN.wohnungen} Wohnungen, ${KENNZAHLEN.wohnungen} Grundrisse.`}
-      lead={<p>Generiert, möbliert und nach Bauordnung geprüft. Was nicht passt, ändern Sie im Plan. <a href="/produkt/grundrisse/">Mehr zu Grundrissen</a></p>}
-      schritte={GRUNDRISSE} grund="hell" steuerung="klick" szene={(i, q, still) => <GrundrissSzene i={i} q={q} still={still} />} />
+    <section id="grundrisse" className="kapitel-linear" data-ton="hell" aria-labelledby="grundrisse-titel">
+      <div className="site-container site-container-wide">
+        <div className="ub-kopf">
+          <h2 id="grundrisse-titel" className="ub-titel">{n} Wohnungen, <span>{n} Grundrisse.</span></h2>
+          <div className="kl-lead">
+            <p>Generiert, möbliert und nach Bauordnung geprüft. Was nicht passt, ändern Sie im Plan.</p>
+            <a href="/produkt/grundrisse/" className="kl-mehr">Mehr zu Grundrissen<span aria-hidden="true"> →</span></a>
+          </div>
+        </div>
+        <div className="kl-buehne">
+          <div ref={bild} className="kl-bild" aria-hidden="true">
+            <div className="nh-szene nh-grundrisse-1"><GrundrissSzene i={1} q={q} still={still} /></div>
+          </div>
+          <p className="nur-vorlesen">{GRUNDRISSE[1].beschreibung}</p>
+        </div>
+        <ul className="kl-merkmale">
+          <li><h3>Rettungswege gemessen</h3><p>24 Wohnungen im 1. OG, für jede der Rettungsweg bis zum Treppenraum. Der längste misst {MAX_WEG} m bei zulässigen 35 m.</p></li>
+          <li><h3>Möbliert und geprüft</h3><p>Wände, Türen, Fenster und Möbel für jede Wohnung, geprüft nach Sächsischer Bauordnung.</p></li>
+          <li><h3>Im Plan ändern</h3><p>Türen, Wände und Möbel per Drag &amp; Drop verschieben. Flächen und Bewegungsflächen rechnen mit.</p></li>
+        </ul>
+      </div>
+    </section>
   );
 }

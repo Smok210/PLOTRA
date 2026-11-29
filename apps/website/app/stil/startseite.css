@@ -74,44 +74,8 @@ html.lenis, html.lenis body { height: auto; }
 .fp-titel { font-weight: 400; }
 
 /* ---------- Schrittfolge (Schrittfolge.tsx): Schritte links, Nahaufnahme rechts; Ablauf und Grundrisse ---------- */
-.schrittfolge { position: relative; }
-.sf--dunkel { background: var(--graphit); color: var(--auf-dunkel); --sf-linie: var(--graphit-linie); --sf-leise: var(--auf-dunkel-2); --sf-stark: var(--auf-dunkel); }
-.sf--hell { background: var(--hell); color: var(--tx); --sf-linie: var(--linie-neu); --sf-leise: var(--tx2); --sf-stark: var(--tx); }
-.sf--hell + .sf--hell { border-top: 1px solid var(--linie-neu); }
-.fn-buehne { min-height: 100vh; display: flex; align-items: center; padding-block: clamp(96px, 10vw, 140px); }
-@media (min-width: 1024px) { .fn-buehne { padding-block: 72px; } }
-.fn-raster { display: grid; gap: 40px; width: 100%; }
-@media (min-width: 1024px) { .fn-raster { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(40px, 4vw, 72px); align-items: center; } }
-.schrittfolge .ab-h2 { color: var(--sf-stark); font-size: clamp(32px, 3.4vw, 50px); max-width: 14ch; }
-.sf-lead { margin-top: 16px; max-width: 34ch; font-size: 16px; line-height: 1.55; color: var(--sf-leise); }
-.sf-lead a { color: var(--sf-stark); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 3px; }
-.fn-schritte { margin-top: 32px; display: grid; }
-.fn-schritte li { border-top: 1px solid var(--sf-linie); }
-.fn-schritte li:last-child { border-bottom: 1px solid var(--sf-linie); }
-.fn-schritte button { position: relative; display: flex; align-items: baseline; gap: 14px; width: 100%; padding: 14px 0; background: none; border: 0; text-align: left; cursor: pointer; color: var(--sf-leise); font: 500 17px/1.2 var(--font-sans); transition: color .2s; }
-.fn-schritte button:hover, .fn-schritte button[aria-current] { color: var(--sf-stark); }
-.fn-nr { font: 400 12px/1 var(--font-mono); min-width: 1.2em; }
-button[aria-current] .fn-nr { color: var(--signal); }
-.fn-fortschritt { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; }
-.fn-fortschritt i { display: block; height: 100%; background: var(--signal); transform-origin: 0 50%; }
-.fn-satz { padding: 0 0 16px 30px; font-size: 15px; line-height: 1.55; color: var(--sf-leise); max-width: 38ch; }
-.fn-ansicht { position: relative; aspect-ratio: 16 / 10.5; border-radius: 16px; overflow: hidden; container-type: inline-size;
-  background:
-    radial-gradient(70% 90% at 85% 110%, color-mix(in oklab, var(--signal) 55%, transparent), transparent 60%),
-    radial-gradient(60% 70% at 0% 0%, color-mix(in oklab, var(--salbei) 28%, transparent), transparent 65%),
-    var(--graphite-100); }
-.fn-ansicht::after { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: var(--grain); opacity: .07; }
-.fn-ebene { position: absolute; inset: 0; }
-@media (max-width: 1023px) { .fn-ansicht { aspect-ratio: 16 / 12; } .fn-buehne { min-height: 0; } .ma-buehne { min-height: 0; } }
 
 /* ---------- Nahaufnahmen: ein Werkzeug als Objekt, Maße in Container-Einheiten ---------- */
-.nh-licht { position: absolute; inset: 0; pointer-events: none; }
-.nh-licht i { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%; opacity: .5; transition: left 1.4s var(--kurve), top 1.4s var(--kurve); }
-.nh-licht i:first-child { left: 52%; top: 40%; background: radial-gradient(closest-side, var(--signal), transparent); }
-.nh-licht i:last-child { left: -18%; top: -30%; background: radial-gradient(closest-side, var(--salbei), transparent); opacity: .35; }
-.fn-ton-1 .nh-licht i:first-child { left: -14%; top: 46%; } .fn-ton-1 .nh-licht i:last-child { left: 56%; top: -34%; }
-.fn-ton-2 .nh-licht i:first-child { left: 60%; top: 52%; } .fn-ton-3 .nh-licht i:first-child { left: 20%; top: 58%; } .fn-ton-3 .nh-licht i:last-child { left: 60%; top: -40%; }
-.fn-ton-4 .nh-licht i:first-child { left: 46%; top: 60%; }
 .nh-szene { position: absolute; inset: 0; color: var(--tx); font-family: var(--font-sans); }
 /* App-Fenster zeigen die App, wie sie ist: Petrol = Zustand (gewählt, angehakt), Graphit = Hauptknopf, Orange nur Grundstück */
 .startseite { --petrol: var(--petrol-100); --petrol-hell: var(--petrol-10); --inhalt: var(--site-select); --inhalt-tief: #24589F; --inhalt-hell: #5B8FDC; }
@@ -277,10 +241,6 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .nh-aenderung u { color: var(--tx); text-decoration-color: var(--signal); margin-left: .4cqi; }
 
 /* ---------- Standort (Standort.tsx): helle Bühne in der Schrittfolge, vier Bilder ---------- */
-.fn-ansicht--hell { background: var(--frost-10); box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 40px 90px -40px rgba(0,0,0,.8); }
-.fn-ansicht--hell::after { display: none; }
-.fn-ansicht--hell .nh-szene { color: var(--tx); }
-.sf-quelle { margin-top: 28px; font-size: 10.5px; line-height: 1.45; color: var(--sf-leise); opacity: .65; max-width: 52ch; }
 .st-schichten, .st-karte { position: absolute; inset: 0; }
 .st-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
@@ -435,5 +395,32 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .ub-satz { margin-top: 10px; color: var(--tx2); font-size: 15px; line-height: 1.55; max-width: 40ch; }
 @media (max-width: 639px) { .ub-text { padding: 2px 22px 24px; } .ub-name { font-size: 18px; } }
 
-/* Bühnen der hellen Kapitel: App-Fenster auf Frost mit Haarlinie, wie in der App; das Licht bleibt Einstieg und Abschluss vorbehalten */
-.sf--hell .fn-ansicht--hell { box-shadow: 0 0 0 1px var(--linie-neu); }
+
+/* Grundriss-Kapitel nach dem Vorbild Linear: ein großes Bild auf Frost, darunter drei Merkmale */
+.kapitel-linear { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.kl-lead { max-width: 34ch; }
+.kl-lead p { color: var(--tx2); font-size: 16px; line-height: 1.55; }
+.kl-mehr { display: inline-block; margin-top: 10px; color: var(--tx); font-size: 15px; font-weight: 500; text-decoration: none; }
+.kl-mehr:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--signal); }
+.kl-buehne { border-radius: 16px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); padding: clamp(16px, 3vw, 48px); }
+.kl-bild { position: relative; max-width: 860px; margin-inline: auto; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
+.kl-merkmale { list-style: none; margin: clamp(28px, 3vw, 40px) 0 0; padding: 0; display: grid; gap: 24px 40px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .kl-merkmale { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.kl-merkmale li { padding-top: 16px; border-top: 1px solid var(--linie-neu); }
+.kl-merkmale h3 { font-size: 16px; font-weight: 500; letter-spacing: -.01em; }
+.kl-merkmale p { margin-top: 6px; color: var(--tx2); font-size: 15px; line-height: 1.55; max-width: 40ch; }
+
+/* Standort in zwei Karten nach dem Vorbild Snaptrude: beide Bilder sofort ganz zu sehen */
+.standort-zwei { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.st2-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .st2-karten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.st2-karte { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.st2-bild { position: relative; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
+.st2-bild .nh-szene { pointer-events: none; }
+.st2-karte .ub-text { padding-top: 20px; }
+.st2-quelle { margin-top: 20px; color: var(--tx3); font-size: 12px; line-height: 1.5; }
+
+/* Mappe ohne Anhalten: keine volle Bildschirmhöhe mehr nötig */
+.mappe-neu .ma-buehne { min-height: 0; padding-block: clamp(96px, 10vw, 144px) clamp(64px, 6vw, 96px); }
+/* Telefon und Tablet: höhere Bilder, damit Rechnung und Plan nicht abgeschnitten werden (wie früher die Bühnen mit 16 / 12) */
+@media (max-width: 1023px) { .st2-bild { aspect-ratio: 16 / 13; } .kl-bild { aspect-ratio: 16 / 12; } }

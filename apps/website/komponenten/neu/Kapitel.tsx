@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { APP_URL } from '@/inhalt/seiten';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
-import { Einblenden, Titel, bewegungErlaubt, ScrollTrigger, useIsoLayoutEffect } from './Bewegung';
+import { Einblenden, Titel, bewegungErlaubt } from './Bewegung';
+import { useEinmalAbspielen } from './abspielen';
 import { Mark, PfeilRechts } from './Marke';
 
 /*
@@ -29,16 +30,8 @@ const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2,
 export function Mappe() {
   const spur = useRef<HTMLElement>(null);
   const buehne = useRef<HTMLDivElement>(null);
-  const [p, setP] = useState(1);
-  useIsoLayoutEffect(() => {
-    const el = spur.current, st = buehne.current;
-    if (!el || !st || !bewegungErlaubt()) return;
-    const t = ScrollTrigger.create({
-      trigger: el, start: 'top top', end: () => `+=${window.innerHeight * 1.6}`, pin: st,
-      onUpdate: (s) => setP(Math.round(s.progress * 600) / 600), onRefresh: (s) => setP(s.progress),
-    });
-    return () => t.kill();
-  }, []);
+  // ruhige Startseite (29.11.2026): fächert einmal auf, sobald die Mappe sichtbar ist, statt beim Scrollen anzuhalten
+  const { q: p } = useEinmalAbspielen(buehne, 150, 2600, 0.35);
   const deckel = inOut(ab(p, 0.08, 0.36));
   const faecher = inOut(ab(p, 0.34, 0.82));
   const n = BLAETTER.length;

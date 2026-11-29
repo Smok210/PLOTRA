@@ -6,10 +6,9 @@ import { Standort } from '@/komponenten/neu/Standort';
 import { Abschluss, Mappe } from '@/komponenten/neu/Kapitel';
 
 /*
- * Startseite (28.11.2026), chronologisch wie die Arbeit in PLOTRA, durchgehend am Beispiel Leipziger Straße 1, Dresden:
- * Einstieg · Ablauf (Adresse, Flurstücke, Vorhaben beim KI-Assistenten, Rückfragen, Varianten mit Abstandsflächen) ·
- * Standort (was die Stellplätze mindert) · Grundrisse (Geschoss mit Rettungswegen, Generieren, Wohnung wählen, Bearbeiten) ·
- * Mappe · KI-Assistent als Einstieg. Preise stehen auf /preise/. Kopf und Fuß kommen aus dem Layout.
+ * Startseite (ruhige Fassung, 29.11.2026), durchgehend am Beispiel Leipziger Straße 1, Dresden, ohne Anhalten beim Scrollen:
+ * Einstieg · Überblick in drei Karten (Grundstück, Vorhaben, Varianten) · Grundrisse (ein großes Bild, drei Merkmale) ·
+ * Standort (zwei Karten: Stellplätze, Erreichbarkeit) · Mappe (fächert einmal auf) · KI-Assistent als Einstieg. Preise stehen auf /preise/. Kopf und Fuß kommen aus dem Layout.
  */
 export const metadata: Metadata = {
   title: { absolute: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung' },
@@ -24,8 +23,8 @@ export default function Startseite() {
       <Bewegungsrahmen>
       <Hero />
       <Ablauf />
-      <Standort />
       <Grundrisse />
+      <Standort />
       <Mappe />
       <Abschluss />
       </Bewegungsrahmen>
