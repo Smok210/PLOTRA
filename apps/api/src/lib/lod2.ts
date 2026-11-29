@@ -35,6 +35,8 @@ export type Lod2ContextBuilding = ContextBuilding & {
   city?: string;
   /** municipality key (AGS, `Gemeindeschluessel`) where the file records it */
   ags?: string;
+  /** newest date the building records (creationDate, Grundrissaktualitaet, LetzteAenderung) */
+  date?: string;
   function?: string;
   /** storeys above ground from the cadastre (ALKIS, CityGML bldg:storeysAboveGround); null = not recorded */
   storeysAboveGround: number | null;
@@ -221,10 +223,16 @@ export function looksLikeCityGml(head: Buffer | string): boolean {
 }
 
 /** What a provider hands back for a tile: CityGML documents in memory, or one CityGML document as a stream. */
-export type Lod2Payload = { gml: Buffer[] } | { stream: Readable };
+export type Lod2Payload = ({ gml: Buffer[] } | { stream: Readable }) & {
+  /** small facts about the tile kept next to it as `<key>.meta.json` (e.g. GeoSN's data-currency table) */
+  meta?: Record<string, string>;
+};
 
-/** Download a ZIP tile and pick its CityGML entries; null if the service has no such tile. */
-export async function fetchZipTile(url: string, headers?: Record<string, string>): Promise<Lod2Payload | null> {
+/**
+ * Download a ZIP tile and pick its CityGML entries; null if the service has no such tile. Entries matching `metaFiles`
+ * (small text files such as GeoSN's `*_akt.csv`) come back as `meta`.
+ */
+export async function fetchZipTile(url: string, headers?: Record<string, string>, metaFiles?: RegExp): Promise<Lod2Payload | null> {
   const r = await httpGet(url, { headers });
   if (r.status === 404 || r.status === 410) return null;
   if (!r.ok) throw new Error(`LoD2 ${url}: HTTP ${r.status}`);
@@ -234,7 +242,20 @@ export async function fetchZipTile(url: string, headers?: Record<string, string>
     throw new Error(`LoD2 ${url}: no zip (${r.headers.get('content-type') ?? '?'}, ${buf.length} B)`);
   }
   const gml = gmlEntriesFromZip(buf);
-  return gml.length ? { gml } : null;
+  if (!gml.length) return null;
+  return metaFiles ? { gml, meta: textEntriesFromZip(buf, metaFiles) } : { gml };
+}
+
+/** small text entries of an in-memory ZIP whose file name matches `pattern` (name → text) */
+export function textEntriesFromZip(buf: Buffer, pattern: RegExp): Record<string, string> {
+  const tailOffset = Math.max(0, buf.length - 66_000);
+  const { cdOffset, cdSize } = zipDirectory(buf.subarray(tailOffset), tailOffset);
+  const out: Record<string, string> = {};
+  for (const e of zipEntries(buf.subarray(cdOffset, cdOffset + cdSize))) {
+    const name = e.name.split('/').pop() ?? e.name;
+    if (pattern.test(name) && e.csize < 1_000_000) out[name] = zipEntryData(e, buf.subarray(e.local)).toString('utf8');
+  }
+  return out;
 }
 
 /** Stream a plain CityGML tile; null if the service has no such tile. */
@@ -253,19 +274,38 @@ const inflight = new Map<string, Promise<string | null>>();
 
 /**
  * Cached tile file (gzipped CityGML; several documents are simply concatenated) or null when the service has no tile.
- * Downloads once; parallel requests for the same tile share the download.
+ * Downloads once; parallel requests for the same tile share the download. With `maxAgeMs` an older file is fetched
+ * again; if that fails (or the tile is gone) the old file stays and is asked again after another `maxAgeMs`.
  */
-export function cachedTile(cacheDir: string, key: string, download: () => Promise<Lod2Payload | null>): Promise<string | null> {
+export function cachedTile(
+  cacheDir: string,
+  key: string,
+  download: () => Promise<Lod2Payload | null>,
+  opts: { maxAgeMs?: number } = {},
+): Promise<string | null> {
   const file = path.join(cacheDir, `${key}.gml.gz`);
   const none = path.join(cacheDir, `${key}.none`);
-  if (fs.existsSync(file)) return Promise.resolve(file);
-  if (fs.existsSync(none) && Date.now() - fs.statSync(none).mtimeMs < MISSING_TTL_MS) return Promise.resolve(null);
+  const have = fs.existsSync(file);
+  if (have && !(opts.maxAgeMs && Date.now() - fs.statSync(file).mtimeMs > opts.maxAgeMs)) return Promise.resolve(file);
+  if (!have && fs.existsSync(none) && Date.now() - fs.statSync(none).mtimeMs < MISSING_TTL_MS) return Promise.resolve(null);
   const running = inflight.get(file);
   if (running) return running;
+  const keepOld = () => {
+    const now = new Date();
+    fs.utimesSync(file, now, now);
+    return file;
+  };
   const job = (async () => {
-    const payload = await download();
+    let payload: Lod2Payload | null;
+    try {
+      payload = await download();
+    } catch (e) {
+      if (have) return keepOld();
+      throw e;
+    }
     fs.mkdirSync(cacheDir, { recursive: true });
     if (!payload) {
+      if (have) return keepOld();
       fs.writeFileSync(none, '');
       return null;
     }
@@ -273,10 +313,12 @@ export function cachedTile(cacheDir: string, key: string, download: () => Promis
     try {
       const ok = await writeGz(payload, tmp);
       if (!ok) {
+        if (have) return keepOld();
         fs.writeFileSync(none, '');
         return null;
       }
       fs.renameSync(tmp, file);
+      if (payload.meta) fs.writeFileSync(path.join(cacheDir, `${key}.meta.json`), JSON.stringify(payload.meta));
       return file;
     } finally {
       fs.rmSync(tmp, { force: true });
@@ -284,6 +326,39 @@ export function cachedTile(cacheDir: string, key: string, download: () => Promis
   })().finally(() => inflight.delete(file));
   inflight.set(file, job);
   return job;
+}
+
+/** facts stored with a cached tile (see Lod2Payload.meta) */
+export function tileMeta(file: string): Record<string, string> | null {
+  const f = file.replace(/\.gml\.gz$/, '.meta.json');
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, string>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Data currency of a cached tile from the dates its buildings record: `data` = 90th percentile of each building's
+ * newest date (robust against a few odd records), `footprint` = median footprint date (Grundrissaktualitaet: the
+ * cadastre snapshot most footprints come from; a few later corrections don't move it).
+ */
+export async function tileDates(file: string): Promise<{ data?: string; footprint?: string; buildings: number }> {
+  const dates: string[] = [];
+  const footprints: string[] = [];
+  let buildings = 0;
+  for await (const block of buildingBlocks(tileText(file))) {
+    buildings++;
+    const d = buildingDate(block);
+    if (d) dates.push(d);
+    let f: string | undefined;
+    for (const m of block.matchAll(FOOTPRINT_ATTR)) if (!f || m[1]! > f) f = m[1]!;
+    if (f) footprints.push(f);
+  }
+  dates.sort();
+  footprints.sort();
+  const q = (v: string[], p: number) => (v.length ? v[Math.min(v.length - 1, Math.floor(v.length * p))] : undefined);
+  return { data: q(dates, 0.9), footprint: q(footprints, 0.5), buildings };
 }
 
 /** gzip the payload into `file`; false when it isn't CityGML (nothing useful written) */
@@ -364,8 +439,17 @@ export function tileText(file: string): AsyncIterable<string> {
 
 const SURF = /<bldg:(WallSurface|RoofSurface|GroundSurface|ClosureSurface)\b[\s\S]*?<\/bldg:\1>/g;
 const EXTERIOR_POS = /<gml:exterior>[\s\S]*?<gml:posList[^>]*>([^<]*)<\/gml:posList>/g;
-const GROUND_ATTR = /name="(?:BodenHoehe|HoeheGrund|H_DGM)"[^>]*>\s*<gen:value>\s*([-\d.]+)/;
-const AGS_ATTR = /name="Gemeindeschluessel"[^>]*>\s*<gen:value>\s*(\d+)/;
+const GROUND_ATTR = /name="(?:BodenHoehe|HoeheGrund|H_DGM|hoehe_gelaende)"[^>]*>\s*<gen:value>\s*([-\d.]+)/;
+const AGS_ATTR = /name="(?:Gemeindeschluessel|amtlicher_gemeindeschluessel)"[^>]*>\s*<gen:value>\s*(\d+)/;
+const DATE_ATTR = /(?:<core:creationDate>|name="(?:Grundrissaktualitaet|LetzteAenderung)"[^>]*>\s*<gen:value>)\s*(\d{4}-\d{2}-\d{2})/g;
+const FOOTPRINT_ATTR = /name="Grundrissaktualitaet"[^>]*>\s*<gen:value>\s*(\d{4}-\d{2}-\d{2})/g;
+
+/** newest date a building block records (modelling date, footprint date, last change); undefined if none */
+export function buildingDate(body: string): string | undefined {
+  let best: string | undefined;
+  for (const m of body.matchAll(DATE_ATTR)) if (!best || m[1]! > best) best = m[1]!;
+  return best;
+}
 
 function ringsOf(xml: string): number[][] {
   const out: number[][] = [];
@@ -481,6 +565,7 @@ export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2Context
     source: 'lod2',
     function: body.match(/<bldg:function[^>]*>([^<]+)/)?.[1],
     ags: body.match(AGS_ATTR)?.[1],
+    date: buildingDate(body),
     storeysAboveGround: storeysOf(body),
     parts,
     heightDelta: 0,

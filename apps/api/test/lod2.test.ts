@@ -1,6 +1,6 @@
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildingBlocks, fromUtm33, gmlFromZip, gridTiles, lod2Tiles, looksLikeCityGml, parseInspireBuilding, parseLod2Buildings, toUtm, toUtm33 } from '../src/lib/lod2.js';
+import { buildingBlocks, buildingDate, fromUtm33, gmlFromZip, gridTiles, lod2Tiles, looksLikeCityGml, parseInspireBuilding, parseLod2Buildings, toUtm, toUtm33 } from '../src/lib/lod2.js';
 import { lod2Attribution, lod2CitiesFor, lod2StatesFor } from '../src/lib/lod2Providers.js';
 
 const ring = (pts: number[][]) => `<gml:exterior><gml:LinearRing><gml:posList>${[...pts, pts[0]].flat().join(' ')}</gml:posList></gml:LinearRing></gml:exterior>`;
@@ -146,6 +146,12 @@ describe('LoD2 (GeoSN CityGML)', () => {
       '3D-Stadtmodell LoD2 © Landeshauptstadt Dresden, Amt für Geodaten und Kataster, dl-de/by-2-0',
       '3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0',
     ]);
+  });
+
+  it('newest building date from creationDate, Grundrissaktualitaet and LetzteAenderung', () => {
+    expect(buildingDate('<core:creationDate>2024-05-24</core:creationDate><gen:stringAttribute name="Grundrissaktualitaet"><gen:value>2025-07-25</gen:value></gen:stringAttribute>')).toBe('2025-07-25');
+    expect(buildingDate('<gen:stringAttribute name="LetzteAenderung"> <gen:value>2024-06-12</gen:value></gen:stringAttribute>')).toBe('2024-06-12');
+    expect(buildingDate('<bldg:measuredHeight>3</bldg:measuredHeight>')).toBeUndefined();
   });
 
   it('cuts buildings out of arbitrary chunks', async () => {
