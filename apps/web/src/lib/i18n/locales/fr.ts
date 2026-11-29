@@ -4846,5 +4846,8 @@ const dict: Record<string, string> = {
   "The wall would cut into the stair, landing, lift or a shaft.": "Le mur couperait l’escalier, le palier, l’ascenseur ou une gaine.",
   "Moved {n} wall ends together": "{n} extrémités de mur déplacées ensemble",
   "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Les murs de gaine ne se déplacent pas en bloc (les gaines traversent tous les niveaux) ; faites glisser leurs extrémités pour les déformer.",
+  "Start the floor plans": "Lancer les plans",
+  "Read the floor plans": "Lire les plans",
+  "The assistant started the floor plans. Progress is shown in the building panel.": "L'assistant a lancé les plans. La progression s'affiche dans le panneau du bâtiment.",
 };
 export default dict;

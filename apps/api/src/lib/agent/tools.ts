@@ -40,6 +40,8 @@ export interface ToolCtx {
   /** Spur der Generator-Suche an die App (nicht ans Modell): die App zeigt die geprüften Anordnungen in 3D (Nutzer 28.11.2026) */
   /** Suche des Generators mit genau ihren Eingaben (Nachbargebäude, Bäume, Variation): die App erzeugt daraus die Alternativen nach */
   onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number; variation: number; contextBuildings: Obj[]; contextTrees: Obj[] }) => void;
+  /** Grundrisse starten (start_floor_plans): die App rechnet sie wie mit dem Knopf im Gebäudepanel */
+  onFloorPlans?: (e: { evaluationId: string; buildingIds: string[]; effort: 'fast' | 'normal' }) => void;
 }
 
 type Obj = Record<string, any>;
@@ -162,6 +164,17 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
     };
   }
   return { ...base, name: o.properties?.name, kind: o.properties?.type };
+}
+
+/**
+ * Name eines Gebäudes wie in der App (web factory objectLabel): eigener Name, sonst „Haus n“ nach der Reihenfolge der Gebäude im
+ * Szenario (Nutzer 29.11.2026: der Assistent kannte „Haus 2“ aus der Grundrissliste nicht)
+ */
+export function buildingLabel(objects: Obj[], o: Obj, lang = 'de'): string {
+  const name = String(o.properties?.name ?? '').trim();
+  if (name) return name;
+  const n = objects.filter((x) => x.type === 'building').findIndex((x) => x.id === o.id) + 1;
+  return `${lang === 'de' ? 'Haus' : 'House'} ${n}`;
 }
 
 /** Fassadengestaltung eines Gebäudes für das Modell (Dok. 76 §16), ohne die von Hand geänderten Symbole; nur wenn gesetzt */
@@ -304,7 +317,11 @@ const getScenario: ToolSpec<typeof empty> = {
     return {
       scenario: { id: ev.id, name: ev.name, updatedAt: ev.updated_at },
       positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
-      objects: objects.map((o) => summarize(o, siteCentre(objects))),
+      buildingNames: 'label = the name the app shows for the building (its own name, else "House n" / "Haus n" by its order) – use it when you talk about buildings and to resolve "Haus 2".',
+      objects: objects.map((o) => {
+        const s = summarize(o, siteCentre(objects));
+        return o.type === 'building' ? { label: buildingLabel(objects, o, t.lang), ...s } : s;
+      }),
       mainStatistics: stats.filter((s) => main.includes(s.name)).map((s) => ({ name: s.name, label: s.displayName, value: s.value, unit: s.unit })),
     };
   },

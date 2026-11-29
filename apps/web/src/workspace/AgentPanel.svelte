@@ -20,6 +20,7 @@
   import { variantName } from '../lib/workspace/variants';
   import { objectLabel } from '../lib/workspace/factory';
   import { agentAsk, type AgentAskRequest } from '../lib/workspace/agentAsk.svelte';
+  import { startAgentFloorPlans } from '../lib/workspace/agentFloorPlans';
   import { intakeFiles, isPlanFile, PLAN_ACCEPT, readPlansFor } from '../lib/workspace/intake';
   import QuestionCard from './agent/QuestionCard.svelte';
   import BriefCard from './agent/BriefCard.svelte';
@@ -114,6 +115,8 @@
     get_site_map: 'Read the site map',
     get_zoning_plan: 'Read the zoning plan',
     remove_existing_buildings: 'Demolish existing buildings',
+    start_floor_plans: 'Start the floor plans',
+    get_floor_plans: 'Read the floor plans',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [
@@ -323,6 +326,10 @@
       }
       case 'genTrace':
         if (ev.trace) void ws.playAgentTrace(ev as never);
+        break;
+      case 'floorPlans':
+        // Grundrisse starten wie mit dem Knopf im Gebäudepanel (der Assistent liest das Ergebnis danach selbst)
+        if (Array.isArray(ev.buildingIds)) void startAgentFloorPlans(ws as never, { evaluationId: String(ev.evaluationId ?? ''), buildingIds: ev.buildingIds.map(String), effort: ev.effort === 'fast' ? 'fast' : 'normal' });
         break;
       case 'navigate':
         // neue Variante: erst nach dem Ende der Antwort öffnen (der Wechsel lädt den Arbeitsbereich neu)

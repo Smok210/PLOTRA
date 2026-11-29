@@ -359,6 +359,13 @@ export class FloorplanService {
     return this.jobs.get(id);
   }
 
+  /** jüngster Auftrag eines Nutzers für ein Gebäude im Projekt (Assistent: Grundrisse lesen) */
+  latestFor(userId: string, projectId: string, buildingId: string): FloorplanJob | undefined {
+    let best: FloorplanJob | undefined;
+    for (const j of this.jobs.values()) if (j.userId === userId && j.projectId === projectId && j.buildingId === buildingId && (!best || j.createdAt >= best.createdAt)) best = j;
+    return best;
+  }
+
   openJobsOf(userId: string): number {
     return [...this.jobs.values()].filter((j) => j.userId === userId && (j.status === 'queued' || j.status === 'running')).length;
   }

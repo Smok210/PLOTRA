@@ -4846,5 +4846,8 @@ const dict: Record<string, string> = {
   "The wall would cut into the stair, landing, lift or a shaft.": "Väggen skulle skära in i trappan, vilplanet, hissen eller ett schakt.",
   "Moved {n} wall ends together": "{n} väggändar flyttade tillsammans",
   "Shaft walls cannot be moved as a whole (the shafts run through all floors); drag their ends to reshape them.": "Schaktväggar kan inte flyttas som helhet (schakten går genom alla våningar); dra i deras ändar för att forma om dem.",
+  "Start the floor plans": "Starta planlösningarna",
+  "Read the floor plans": "Läs planlösningarna",
+  "The assistant started the floor plans. Progress is shown in the building panel.": "Assistenten har startat planlösningarna. Förloppet visas i byggnadspanelen.",
 };
 export default dict;
