@@ -19,7 +19,7 @@ describe('Solitär-Generator (Dok. 69 Schritt 2)', () => {
   it('Kompositionen: tiefe Baukörper nur L, Knick und stumpfe Ecke (T-Anschlüsse schwer zu belichten); schmal bzw. ausdrücklich auch Kreuz/T', () => {
     const cs = solitaireCompositions(base);
     expect(cs.length).toBeGreaterThan(3);
-    expect(cs.every((c) => c.kind === 'L' || c.kind === 'knick' || c.kind === 'stumpf')).toBe(true);
+    expect(cs.filter((c) => c.kind !== 'vieleck').every((c) => c.kind === 'L' || c.kind === 'knick' || c.kind === 'stumpf')).toBe(true);
     const best = cs[0];
     expect(Math.abs(best.floors * best.area - base.target) / base.target).toBeLessThan(0.15);
     for (const r of best.bars) for (const p of r) expect(pointInPolygon(p, zone)).toBe(true);
@@ -172,6 +172,33 @@ describe('Solitär im Generator (generateOnParcel)', () => {
       const turn = (Math.acos((u.x * v.x + u.y * v.y) / Math.hypot(u.x, u.y) / Math.hypot(v.x, v.y)) * 180) / Math.PI;
       expect(turn).toBeGreaterThanOrEqual(30 - 1e-6);
       expect(turn).toBeLessThanOrEqual(80 + 1e-6);
+    }
+  });
+
+  it('Vieleck: ein frei stehender Einzelbaukörper ist ebenso ein Solitär (Form beliebig), mit Fächerteilung', () => {
+    // kleine Ziel-BGF: zwei Flügel wären zu kurz, ein Vieleck passt
+    const cs = solitaireCompositions({ ...base, target: 1800, lo: 3, hi: 6 });
+    const vs = cs.filter((c) => c.kind === 'vieleck');
+    expect(vs.length).toBeGreaterThan(0);
+    for (const v of vs) {
+      expect(v.footprint.type).toBe('polygon');
+      expect([5, 6, 8, 12]).toContain(v.corners);
+      // ganz in der Zone
+      if (v.footprint.type === 'polygon') for (const p of v.footprint.polygon) expect(pointInPolygon(p, zone)).toBe(true);
+    }
+    // die beste Komposition trifft die Ziel-BGF
+    const best = cs[0];
+    expect(Math.abs(best.floors * best.area - 1800) / 1800).toBeLessThan(0.2);
+    // eine Kante liegt an der Straßenrichtung (0°) oder der Nachbarflucht (80°)
+    expect(vs.some((v) => v.dirs[0] < 2 || v.dirs[0] > 178 || Math.abs(v.dirs[0] - 80) < 2)).toBe(true);
+  });
+
+  it('Vieleck weicht Bäumen aus (Schutzkreis außerhalb des Umrisses)', () => {
+    const trees = [{ x: 40, y: 30, r: 6.5 }];
+    const vs = solitaireCompositions({ ...base, target: 1800, trees }).filter((c) => c.kind === 'vieleck');
+    expect(vs.length).toBeGreaterThan(0);
+    for (const v of vs) if (v.footprint.type === 'polygon') {
+      for (const [dx, dy] of [[0, 0], [6.4, 0], [-6.4, 0], [0, 6.4], [0, -6.4]]) expect(pointInPolygon({ x: 40 + dx, y: 30 + dy }, v.footprint.polygon)).toBe(false);
     }
   });
 });

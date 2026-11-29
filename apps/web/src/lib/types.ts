@@ -478,7 +478,7 @@ export interface GenerateOnParcelInputs {
   gradientDirection?: number;
   /** „Durchgänge“ (Dok. 66 P3): Ringe und lange Bauten dürfen geöffnet werden, Zeilenstücke springen zurück; Standard an */
   openings?: boolean;
-  /** Bauform „Solitär“ (Dok. 69 Schritt 2): zwei Flügel in den Richtungen von Straßen und Nachbarn, verschnitten, als L oder mit Knick */
+  /** Bauform „Solitär“ (Dok. 69 Schritt 2): ein frei stehender Einzelbaukörper beliebiger Form – Vieleck/Rundbau oder freie Form aus zwei Flügeln */
   solitaireBuildings?: boolean;
   /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
   autoTypology?: boolean;

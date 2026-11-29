@@ -418,8 +418,9 @@ export interface GenerateOnParcelInputs {
   /** Durchgänge und Rücksprünge als Varianten (Dok. 66 P3, wie Spacios „Openness“); Standard an, wirkt nur mit Variation */
   openings?: boolean;
   /**
-   * Bauform „Solitär“ (Dok. 69 Schritt 2): ein frei geformter Baukörper aus zwei Riegeln in den Richtungen der Straßen und
-   * Nachbargebäude – verschnitten (Kreuz, T), als L oder mit Knick. Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
+   * Bauform „Solitär“ (Dok. 69 Schritt 2): ein allseitig frei stehender Einzelbaukörper beliebiger Form je Zone – Vieleck bzw. Rundbau
+   * (Fächerteilung um einen Mittelkern) oder freie Form aus zwei Riegeln in den Richtungen der Straßen und Nachbargebäude
+   * (verschnitten als Kreuz/T, als L oder mit Knick). Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
    */
   solitaireBuildings?: boolean;
   /** Bestandsbäume schützen (DIN 18920: Kronentraufe + 1,50 m frei); Standard an, wirkt mit GenerateOnParcelRequest.contextTrees */

@@ -256,8 +256,9 @@ function stackText(ops: Obj[], t: ToolCtx): string {
 }
 
 const SHAPE_NAMES = {
-  de: { tower: 'Turm', rectangle: 'Riegel', lShape: 'L-Gebäude', uShape: 'U-Gebäude', ring: 'Blockrand', regularPolygon: 'Vieleck', circle: 'Rundbau', polygon: 'freier Umriss' },
-  en: { tower: 'tower', rectangle: 'slab', lShape: 'L-shaped building', uShape: 'U-shaped building', ring: 'courtyard block', regularPolygon: 'polygonal building', circle: 'round building', polygon: 'free outline' },
+  // Vielecke, Rundbauten und freie Umrisse sind Solitäre (allseitig frei stehende Einzelbaukörper, Form beliebig; Nutzer 29.11.2026)
+  de: { tower: 'Turm', rectangle: 'Riegel', lShape: 'L-Gebäude', uShape: 'U-Gebäude', ring: 'Blockrand', regularPolygon: 'Solitär (Vieleck)', circle: 'Solitär (Rundbau)', polygon: 'Solitär (freier Umriss)' },
+  en: { tower: 'tower', rectangle: 'slab', lShape: 'L-shaped building', uShape: 'U-shaped building', ring: 'courtyard block', regularPolygon: 'solitaire (polygonal building)', circle: 'solitaire (round building)', polygon: 'solitaire (free outline)' },
 } as const;
 
 /* ---------------- shared schemas ---------------- */
@@ -718,7 +719,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
         type: 'array',
         items: { type: 'string', enum: ['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped', 'solitaire'] },
         description:
-          'Allowed building typologies; empty = all except solitaire. solitaire (Dok. 69) = one free-form building of two wings that take up the directions of the streets and neighbouring buildings: a cross or T where they intersect (75–90°, a building complex), an L, or a kinked block (8–20°); it avoids protected trees by position, length and direction. Chosen, it has priority; if none fits, the other typologies are used.',
+          'Allowed building typologies; empty = all except solitaire. solitaire (Dok. 69) = one single building per zone standing free on all sides; its shape is free: a polygon (5, 6, 8 corners) or round building with units around a central core, with one edge on a street or neighbour line, or a free form of two wings that take up the directions of the streets and neighbouring buildings: a cross or T where they intersect (75–90°, a building complex), an L, or a kinked block (8–20°); it avoids protected trees by position, size and direction. Polygonal, round and free-form custom buildings count as solitaires too. Chosen, it has priority; if none fits, the other typologies are used.',
       },
       roof: roofJson,
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },

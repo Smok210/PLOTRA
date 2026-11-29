@@ -2017,8 +2017,8 @@ function solitaireHeights(c: {
 }
 
 /**
- * Solitär einer Zone (Dok. 69 Schritt 2): Kompositionen aus solitaer.ts, je Komposition ein Gebäude (Kreuz und T als Verbund aus
- * Schritt 1), Geschosse aus der Ziel-BGF und so weit gesenkt, bis die Abstandsflächen eingehalten sind. Gewählt wird die
+ * Solitär einer Zone (Dok. 69 Schritt 2): ein allseitig frei stehender Einzelbaukörper beliebiger Form. Kompositionen aus solitaer.ts,
+ * je Komposition ein Gebäude (Vieleck mit Fächerteilung, Kreuz und T als Verbund aus Schritt 1, L/Knick als Liniengebäude), Geschosse aus der Ziel-BGF und so weit gesenkt, bis die Abstandsflächen eingehalten sind. Gewählt wird die
  * Komposition mit den wenigsten Verstößen, dann der kleinsten Abweichung vom Ziel. null = keine passt.
  */
 function solitaireZone(c: {
@@ -2069,6 +2069,12 @@ function solitaireZone(c: {
   }
   comps.sort((x, y) => x.score - y.score);
   if (!comps.length) return null;
+  // ausdrücklich gewünschter Hochpunkt bzw. Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen zuerst,
+  // das Vieleck bleibt Rückfall
+  if (inputs.accentFloors || inputs.accentDirection || inputs.accentPoint || (inputs.heightGradient ?? 0) > 0) {
+    const wings = comps.filter((x) => x.kind !== 'vieleck');
+    if (wings.length) comps.splice(0, comps.length, ...wings, ...comps.filter((x) => x.kind === 'vieleck'));
+  }
   const toWorld = toWorldFn(frame);
   const plotW = { polygon: c.zone.map(toWorld), streets: rules.streets?.map((s) => ({ a: toWorld(s.a), b: toWorld(s.b), half: s.half })) };
   const existingW = c.existing.map((e) => ({ id: e.id, parts: e.parts.map((p) => ({ ...p, quad: p.quad.map(toWorld) })) }));
@@ -2097,7 +2103,9 @@ function solitaireZone(c: {
         // bleiben wie bisher die Voreinstellung)
         ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
-      return r.success && bs.length && bs.every((b) => b.detailing.type === 'detailed') ? bs : null;
+      // Vieleck: Fächerteilung um den Mittelkern (Gebäude bleibt 'basic' mit fan); sonst nur ganz geteilte Gebäude
+      const planned = (b: Building) => b.detailing.type === 'detailed' || (comp.kind === 'vieleck' && b.detailing.type === 'basic' && !!(b.detailing as { fan?: unknown }).fan);
+      return r.success && bs.length && bs.every(planned) ? bs : null;
     } catch {
       return null;
     }
@@ -2135,21 +2143,26 @@ function solitaireZone(c: {
   }
   if (!best) return null;
   const messages: ComputeMessage[] = [];
-  // Höhen je Flügel (Hochpunkt, Höhenverlauf) – wie bei den übrigen Bauformen, mit BGF-Ausgleich und ohne neue Abstandsflächen-Verstöße
-  const heights = solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
+  // Höhen je Flügel (Hochpunkt, Höhenverlauf) – wie bei den übrigen Bauformen, mit BGF-Ausgleich und ohne neue Abstandsflächen-Verstöße;
+  // das Vieleck hat keine Flügel und behält eine Höhe
+  const heights = best.comp.kind === 'vieleck' ? null : solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
   if (heights) {
     best.bs = heights.parts;
     messages.push(...heights.messages);
   }
   const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
-  if (best.comp.kind === 'stumpf') {
+  if (best.comp.kind === 'vieleck') {
+    const n = best.comp.corners ?? 0;
+    messages.push({ message: n >= 12 ? `Solitaire as a round building, ${best.floors} storeys, units around a central core.` : `Solitaire as a polygon with ${n} corners, ${best.floors} storeys, units around a central core.` });
+    if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One edge follows the line of a neighbouring building.' });
+  } else if (best.comp.kind === 'stumpf') {
     // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
     messages.push({ message: `Solitaire as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
   } else {
     const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
     messages.push({ message: `Solitaire as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
   }
-  if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
+  if (best.comp.kind !== 'vieleck' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
   if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `The solitaire reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
