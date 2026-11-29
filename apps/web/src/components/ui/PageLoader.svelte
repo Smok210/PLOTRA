@@ -46,15 +46,15 @@
     height: 100%;
     min-height: 240px;
     padding: 24px 16px;
-    background: var(--canvas);
+    /* Laden: Verlauf „Horizon“ (Frost 10 % oben, Sunrise-Glühen vom unteren Rand), ganzseitig wie als Füllung eines
+       großen Bereichs (Szenario lädt im Arbeitsbereich). Kleine Kreisel bleiben ohne Verlauf. */
+    background: var(--horizon);
     color: var(--ink);
   }
   .loader.fixed {
     position: fixed;
     inset: 0;
     z-index: 890;
-    /* ganzseitiges Laden: Verlauf „Horizon“ (Frost 10 % oben, Sunrise-Glühen vom unteren Rand) */
-    background: var(--horizon);
   }
   .loader.delay {
     animation: zeigen 160ms ease-out 140ms both;

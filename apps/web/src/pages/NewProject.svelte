@@ -812,14 +812,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--grey-100);
-    color: var(--grey-500);
+    background: var(--horizon);
+    color: var(--ink-60);
     z-index: 6;
   }
   .waiting {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--white) 92%, transparent);
+    /* Projekt wird angelegt: Laden mit Verlauf „Horizon“ */
+    background: var(--horizon);
     z-index: 10;
     display: flex;
     align-items: center;
@@ -836,7 +837,7 @@
   .progress {
     width: 100%;
     height: 4px;
-    background: var(--green-100);
+    background: var(--zustand-flaeche);
     border-radius: var(--r-balken);
     overflow: hidden;
   }
@@ -844,7 +845,7 @@
     display: block;
     height: 100%;
     width: 40%;
-    background: var(--green-500);
+    background: var(--zustand); /* Fortschritt ist Zustand: Petrol */
     animation: progress-indeterminate 2.4s infinite ease-in-out;
   }
   @keyframes progress-indeterminate {
@@ -855,7 +856,8 @@
       transform: translateX(250%);
     }
   }
-  /* Einstieg (Dok. 88 §14): Beschreibung mittig über der abgedunkelten Karte */
+  /* Einstieg (Dok. 88 §14): Frage mittig auf dem Verlauf „Horizon“ (29.11.2026: Ankommen = leises Sunrise-Glühen vom
+     unteren Rand; deckt die Karte, die erst im nächsten Schritt gebraucht wird). Das Adressfeld bleibt weiß. */
   .describe {
     position: absolute;
     inset: 0;
@@ -864,9 +866,7 @@
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    background: color-mix(in srgb, var(--white) 72%, transparent);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: var(--horizon);
   }
   .describe-inner {
     width: min(44rem, 100%);
@@ -887,7 +887,7 @@
   .describe .lead {
     max-width: 36rem;
     text-align: center;
-    color: var(--grey-600);
+    color: var(--ink-60);
     font-size: var(--fs-sm);
     line-height: 1.5;
     text-wrap: pretty;
@@ -899,7 +899,7 @@
     font-size: var(--fs-sm);
     color: var(--grey-600);
     padding: 6px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-knopf);
     transition: background-color 140ms ease, color 140ms ease;
   }
   .skip:hover:not(:disabled),
@@ -919,15 +919,14 @@
     gap: 10px;
     margin-top: 6px;
     padding: 8px 8px 8px 16px;
-    background: var(--white);
-    border: 1px solid var(--linie, var(--grey-200));
-    border-radius: 18px;
-    box-shadow: var(--shadow-md);
+    background: var(--panel);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
     transition: box-shadow 160ms ease, border-color 160ms ease;
   }
   .address:focus-within {
-    border-color: var(--tinte, var(--grey-700));
-    box-shadow: var(--shadow-md), 0 0 0 3px color-mix(in srgb, var(--fokus, #5b7) 25%, transparent);
+    border-color: var(--zustand);
+    box-shadow: var(--focus-ring-halo);
   }
   .address > :global(svg) {
     flex-shrink: 0;

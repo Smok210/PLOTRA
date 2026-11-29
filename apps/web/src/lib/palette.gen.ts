@@ -202,7 +202,7 @@ export const PAL_DARK: Readonly<Record<PalKey, string>> = {
   graphite50: '#6E7476',
   graphite25: '#3A3F41',
   graphite10: '#24292B',
-  petrol100: '#7FB8BA',
+  petrol100: '#6FA3A5',
   petrol50: '#3E6D70',
   petrol10: '#1C2D2F',
   themeEdu: '#7FA6DB',

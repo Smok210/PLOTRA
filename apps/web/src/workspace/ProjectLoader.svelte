@@ -50,7 +50,8 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background: var(--canvas);
+    /* Ankommen: Verlauf „Horizon“ (Frost oben, leises Sunrise-Glühen vom unteren Rand) wie PageLoader */
+    background: var(--horizon);
     color: var(--ink);
     overflow: auto;
   }
