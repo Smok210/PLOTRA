@@ -10,7 +10,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { isLoud, isOutlineShape, matOf, partMat, partOutline, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
+import { finishParts, isLoud, isOutlineShape, matOf, partMat, partOutline, partsFor, resolveParts, wallFor, type ResolvedDesign } from './facadeDesign';
 import { bearingOf, compassOf, distinctOpenings, type Compass } from './facadeStats';
 
 import { PAL } from '../palette.gen';
@@ -114,7 +114,8 @@ export function elevationView(rec: FacadeRecord, design: ResolvedDesign, dir: Pt
     else ext(X(P(0, o.depth)), X(P(o.L, o.depth)));
     if (o.kind === 'loggia' || !o.group) continue;
     const wm = wallFor(design, o.zone, o.side, o.front);
-    for (const b of resolveParts(partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise)), o.L, H, o.depth, { guard: o.guard, sill: o.sill })) {
+    const sym = finishParts(partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise)), o.kind, o.L, H, design.division, o.at ?? null);
+    for (const b of resolveParts(sym, o.L, H, o.depth, { guard: !!o.at && !o.at.transom, sill: o.sill })) {
       const y = Math.max(b.y0, b.y1, b.yt0, b.yt1);
       const xa = X(P(b.x0, y)), xb = X(P(b.x1, y));
       const z0 = o.z0 + b.z0, z1 = o.z0 + b.z1;

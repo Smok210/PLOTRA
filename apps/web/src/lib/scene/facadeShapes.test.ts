@@ -190,12 +190,13 @@ describe('einfache Wahlen (Dok. 76 §18)', () => {
 });
 
 describe('weitere Stile und selbsttätige Regeln (Dok. 76 §19)', () => {
-  it('sechzehn Stile mit eindeutigen Kennungen; vier bringen eine eigene Ordnung mit, alle lassen sich auflösen und bauen', () => {
+  it('zwanzig Stile mit eindeutigen Kennungen; sechs bringen eine eigene Ordnung mit, alle lassen sich auflösen und bauen', () => {
     const { FACADE_STYLES, MAIN_STYLES } = facadeDesignModule;
-    expect(FACADE_STYLES).toHaveLength(16);
-    expect(new Set(FACADE_STYLES.map((s) => s.id)).size).toBe(16);
-    expect(MAIN_STYLES).toBe(6);
-    expect(FACADE_STYLES.filter((s) => s.preset).map((s) => s.id)).toEqual(['classic', 'brick_arched', 'base_brick', 'top_metal']);
+    // Dok. 94: vier Stile mit Fensterformat und Teilung dazu, zwei davon unter den Hauptstilen
+    expect(FACADE_STYLES).toHaveLength(20);
+    expect(new Set(FACADE_STYLES.map((s) => s.id)).size).toBe(20);
+    expect(MAIN_STYLES).toBe(8);
+    expect(FACADE_STYLES.filter((s) => s.preset).map((s) => s.id)).toEqual(['brick_low', 'render_low', 'classic', 'brick_arched', 'base_brick', 'top_metal']);
     for (const st of FACADE_STYLES) {
       // Stil samt seiner Ordnung, wie die einfache Ansicht ihn schreibt
       const { m, design } = build({ style: st.id, ...(st.preset ?? {}) });

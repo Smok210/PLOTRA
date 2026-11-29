@@ -118,6 +118,8 @@ export interface ProjectSettings {
   skewNoise?: boolean;
   /** Hauptwindrichtung (Herkunft, Grad ab Nord im Uhrzeigersinn) für die Freisitzlage (UMW-W1); ohne: keine Windregel */
   windFromDeg?: number;
+  /** Fassadenraster (Dok. 94 §7 Schritt 1): Fenster auf Feldmitten, Breiten aus der Familie (GenInput.options.facadeGrid) */
+  facadeGrid?: { fieldMm: number; widthsMm: number[] };
   /**
    * Lärmstufe der Straßenseite (Projekteinstellung der App, UMW-L*): gilt für jede Seite mit Tag 'street' (geschlossener
    * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).
@@ -542,6 +544,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   };
   const custom = validCustomPatterns(project.customPatterns);
   if (custom.length) input.options = { ...(input.options ?? {}), customPatterns: custom };
+  if (project.facadeGrid) input.options = { ...(input.options ?? {}), facadeGrid: project.facadeGrid };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
   // verankerte Teilung des Baukörpers: Kerne + Felder je Feldtyp an den Generator durchreichen (sonst freie Suche)
   if (block.teilung?.eckkern) {

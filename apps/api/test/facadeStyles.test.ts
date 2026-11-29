@@ -66,6 +66,34 @@ describe('Änderung an einer Gestaltung', () => {
     expect(design.scopes.base.wall).toBe('concrete');
   });
 
+  it('Fensterformat, Teilung und Fassadenraster (Dok. 94): Format und Teilung gehören zum Stil, das Raster bleibt beim Stilwechsel', () => {
+    const a = applyDesignPatch(design, { format: 'low', division: 'classic', grid: 'narrow' });
+    expect(a).toMatchObject({ format: 'low', division: 'classic', grid: 'narrow' });
+    const b = applyDesignPatch(a, { style: 'brick_tall' });
+    expect(b.format).toBeUndefined();
+    expect(b.division).toBeUndefined();
+    expect(b.grid).toBe('narrow');
+    const c = applyDesignPatch(b, { grid: 'plan', format: null });
+    expect(c.grid).toBeUndefined();
+    expect(designPatchSchema.safeParse({ grid: 'huge' }).success).toBe(false);
+  });
+
+  it('Fassadenordnung (Dok. 94 Schritt 5): verwirft eigene Werte der Ordnungsfelder, bleibt beim Stilwechsel, null entfernt sie', () => {
+    const own = applyDesignPatch(design, { format: 'low', division: 'classic', trims: { plinth: {} } });
+    const a = applyDesignPatch({ ...own, rules: [{ id: 'r1', action: 'balcony', target: 'typical', pattern: 'all' }] }, { order: 'loggias' });
+    expect(a.order).toBe('loggias');
+    for (const k of ['format', 'division', 'rules', 'trims']) expect(a[k], k).toBeUndefined();
+    expect(a.wall).toBe('brick_dark');
+    // in derselben Änderung genannte Werte gelten als eigene Abweichung
+    expect(applyDesignPatch(own, { order: 'calm', format: 'floor' })).toMatchObject({ order: 'calm', format: 'floor' });
+    const b = applyDesignPatch(a, { style: 'render' });
+    expect(b.order).toBe('loggias');
+    // dieselbe Ordnung noch einmal: nichts verworfen
+    expect(applyDesignPatch({ ...a, format: 'floor' }, { order: 'loggias' }).format).toBe('floor');
+    expect(applyDesignPatch(b, { order: null }).order).toBeUndefined();
+    expect(designPatchSchema.safeParse({ order: 'chaos' }).success).toBe(false);
+  });
+
   it('Stilwechsel verwirft eigene Symbole sowie Wand und Dach des alten Stils, behält Ordnung und Gliederung', () => {
     const old = { ...design, roof: 'roof_green', groups: { 'window:m': [] }, scopes: { base: { wall: 'concrete', groups: { door: [] } } } };
     const a = applyDesignPatch(old, { style: 'timber' });

@@ -7,6 +7,7 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
+  import { facadeOrder } from '../lib/scene/facadeStats';
   import {
     BALCONY, FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, archInfill, isOutlineShape, matOf, partMat, partOutline, resolveDesign, resolveParts, roundWindowParts,
     type Anchor, type AnchorAt, type FacadeDesign, type PartShape, type Railing, type Scope, type ShadeKind, type Side, type SymPart, type Trim, type TrimKind,
@@ -14,11 +15,15 @@
   import type { BuildingObject } from '../lib/types';
   import { RULE_ACTIONS, RULE_ACTION_LABEL, RULE_PATTERNS, RULE_PATTERN_LABEL, RULE_TARGETS, RULE_TARGET_LABEL, newRule, patternHasN, type FacadeRule } from '../lib/scene/facadeRules';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { guardLawOf } from '../lib/workspace/guardLaw';
   import { facadeReportOf } from '../lib/workspace/facadeReport';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
   import { sampleThumb } from '../lib/scene/styleSample';
   import { designOfStyle, siteFacts, siteNote, suggestStyles } from '../lib/workspace/facadeSuggest';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { scenarioPrismsBody } from '../lib/scene/scenarioPrisms';
+  import { floorPlansAllowed } from '../lib/stores/session';
+  import { openUpgrade } from '../lib/stores/ui';
   import { centroid, footprintPolygon as fpPoly, transformPoints } from '../lib/util/geo';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
@@ -37,6 +42,21 @@
   const DEFAULT_SIZE: Record<string, [number, number, number]> = { window: [1.26, 1.38, 0.9], french: [1.26, 2.26, 0], glassDoor: [1.01, 2.2, 0], door: [1.01, 2.1, 0], shop: [2.6, 2.8, 0.25], stair: [1.2, 1.5, 1], entrance: [1.4, 2.5, 0], balcony: [3.2, 3, 0] };
 
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties?.isVisible !== false));
+  /** Fassadenraster (Dok. 94): Gebäude mit Grundrissen, die nach einer Änderung des Rasters neu zu berechnen sind */
+  const stalePlans = $derived(buildings.filter((b) => b.detailing.type === 'detailed' && detailedPlans.entry(b.id)?.job && !detailedPlans.isCurrent(b) && !detailedPlans.running(b.id)));
+  /** Gebäude mit Grundrissen: nach der Wahl eines Rasters neu berechnen (das Raster wirkt im Generator) */
+  const planned = $derived(buildings.filter((b) => b.detailing.type === 'detailed' && effectivePlans(b).length > 0));
+  async function recalcPlans() {
+    if (!$floorPlansAllowed) return openUpgrade('floor_plans');
+    const todo = stalePlans.length ? stalePlans : planned.filter((b) => !detailedPlans.running(b.id));
+    for (const b of todo) {
+      await detailedPlans.start(ws.projectId, b, 'normal', scenarioPrismsBody(ws.objects, b.id), {
+        adopt: (nb) => ws.update(b.id, () => nb),
+        current: () => ws.objects.find((o) => o.id === b.id) as BuildingObject | undefined,
+        userProjectDefaults: ws.globalInputs
+      });
+    }
+  }
   let buildingId = $state<string | null>(null);
   const building = $derived(buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.id === ws.selectedId) ?? buildings[0] ?? null);
   const design = $derived(resolveDesign(building?.properties?.facadeDesign as FacadeDesign | undefined));
@@ -110,14 +130,15 @@
   const insight = $derived.by(() => {
     if (!building || mode !== 'simple') return null;
     const plans = building.detailing.type === 'detailed' ? effectivePlans(building) : [];
-    const fr = facadeReportOf(building, plans, daylightLawOf(land), fctx?.context);
+    const fr = facadeReportOf(building, plans, daylightLawOf(land), { ...fctx?.context, guard: guardLawOf(land) });
     if (!fr) return null;
     // Fensterflächenanteil der Süd-, Südwest- und Westseiten (sommerlicher Wärmeschutz, DIN 4108-2)
     const sw = fr.stats.sides.filter((x) => x.compass === 'S' || x.compass === 'SW' || x.compass === 'W');
     const fa = sw.reduce((a, x) => a + x.facade, 0), wa = sw.reduce((a, x) => a + x.windows, 0);
     const shops = fr.rec.openings.filter((o) => o.kind === 'shop').length;
+    // Öffnungsanteil für die Zielwerte der Ordnung: Fenster und Loggien (eine Loggia öffnet die Wand wie ein Fenster)
     const parapet = highRise?.routeA ? parapetCheck(fr.rec, highRise.law.cellParapet) : null;
-    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans, shops, parapet };
+    return { dim: fr.daylight.filter((r) => !r.ok).length, rooms: fr.daylight.length, swShare: fa > 20 ? wa / fa : 0, withPlans: fr.withPlans, shops, parapet, order: fr.withPlans ? facadeOrder(fr.rec) : null, share: fr.stats.total.facade > 0 ? (fr.stats.total.windows + (fr.stats.materials.find((m) => m.mat === 'recess')?.area ?? 0)) / fr.stats.total.facade : 0 };
   });
   const scopeOff = (sc: Scope) => (sc === 'street' || sc === 'court') && !fctx?.hasStreets;
   const wallHere = $derived((scope ? design.scopes[scope]?.wall : undefined) ?? design.wall);
@@ -206,7 +227,8 @@
   }
   const TRIM_SIZE_LABEL: Record<TrimKind, string> = { plinth: 'Height', band: 'Height', pilaster: 'Width', cornice: 'Height' };
   function setTrim(k: TrimKind, v: Trim | null) {
-    const tr = { ...(raw.trims ?? {}) };
+    // ohne eigene Gliederung gilt die der Ordnung: von ihr aus weiterändern
+    const tr = { ...(raw.trims ?? $state.snapshot(design.trims)) };
     if (v) tr[k] = v;
     else delete tr[k];
     write({ ...raw, style: design.style, trims: tr });
@@ -224,7 +246,8 @@
   const SIDE_SHORT: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
   // ---- Fassadenregeln (facadeRules.ts, Dok. 85 §3): Öffnungen nach Muster und Ziel abwandeln ----
   function setRules(next: FacadeRule[]) {
-    write({ ...raw, style: design.style, rules: next.length ? next : undefined });
+    // mit einer Ordnung heißt „keine Regeln“ ausdrücklich leer (sonst gälten wieder die Muster der Ordnung)
+    write({ ...raw, style: design.style, rules: next.length || design.order ? next : undefined });
   }
   const editRule = (id: string, p: Partial<FacadeRule>) => setRules(design.rules.map((r) => (r.id === id ? { ...r, ...p } : r)));
   /** Vorlagen wie bei Planimetric */
@@ -621,7 +644,8 @@
     <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} highRise={!!highRise} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
       marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
       onStreetView={() => (ws.streetViewOf = building!.id)}
-      onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }} />
+      onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }}
+      plansStale={stalePlans.length > 0} hasPlans={planned.length > 0} plansRunning={buildings.some((b) => detailedPlans.running(b.id))} onRecalc={recalcPlans} />
     {#if proposal}
       <div class="proposal" role="status">
         <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>

@@ -279,7 +279,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
           : trace('detail', 'FREISITZ_MISSING', 'Kein Freisitz unterzubringen: keine Tagfassade mit ausreichender Breite', ['C-S9'], { unitId }));
       }
     }
-    u.windows = placeWindows(u, unitFacades, grid, P, storeyFFL, typology);
+    u.windows = placeWindows(u, unitFacades, grid, P, storeyFFL, typology, options.facadeGrid ? { facadeGrid: options.facadeGrid } : {});
     // gallery pseudo facades: resolve the real gallery wall
     for (const w of u.windows) {
       if (w.wallId.startsWith('wall:outer:galfac')) w.wallId = wallAt(w.center, floorWalls)?.id ?? w.wallId;

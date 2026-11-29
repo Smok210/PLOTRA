@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete', 'brick_light', 'brick_dark', 'timber_grey', 'render_sage', 'stone', 'metal', 'classic', 'brick_arched', 'base_brick', 'top_metal'] as const;
+export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete', 'brick_tall', 'timber_floor', 'brick_low', 'render_low', 'brick_light', 'brick_dark', 'timber_grey', 'render_sage', 'stone', 'metal', 'classic', 'brick_arched', 'base_brick', 'top_metal'] as const;
 export const WALL_MAT_IDS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MAT_IDS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
 /** Rahmenfarben der Fenster und Türen (einfache Wahl, Dok. 76 §18) */
@@ -18,6 +18,15 @@ export const SCOPE_IDS = ['base', 'top', 'street', 'court', 'N', 'E', 'S', 'W'] 
 export const SIDE_IDS = ['N', 'E', 'S', 'W'] as const;
 export const TRIM_KINDS = ['plinth', 'band', 'pilaster', 'cornice'] as const;
 export const SHADE_KINDS = ['awning', 'blind', 'shutters'] as const;
+/** Fensterformat und Teilung (Dok. 94) */
+export const WINDOW_FORMAT_IDS = ['plan', 'low', 'floor', 'floorTransom'] as const;
+export const DIVISION_IDS = ['phi', 'even', 'classic', 'none'] as const;
+/** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1) */
+export const FACADE_GRID_IDS = ['plan', 'narrow', 'wide'] as const;
+/** Fassadenordnungen (Dok. 94 §7 Schritt 5; Inhalt in der Web-App, facadeOrders.ts) */
+export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies'] as const;
+/** Felder, die eine Ordnung bestimmt (wie ORDER_FIELDS in der Web-App): beim Wählen einer Ordnung entfallen eigene Werte */
+export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims'] as const;
 /** Voreinstellung der Gliederung in Metern (wie TRIM_DEFAULT in der Web-App) */
 export const TRIM_DEFAULT: Record<(typeof TRIM_KINDS)[number], { mat: (typeof WALL_MAT_IDS)[number]; size: number; out: number }> = {
   plinth: { mat: 'concrete', size: 0.9, out: 0.03 },
@@ -47,6 +56,13 @@ export const designPatchSchema = z
     frame: z.enum(FRAME_MAT_IDS).nullable().optional(),
     /** Fenster und Fenstertüren mit Bogen */
     arched: z.boolean().optional(),
+    /** Fensterformat der Wohn- und Schlafräume, Teilung der Fenster (Dok. 94); null = die des Stils */
+    format: z.enum(WINDOW_FORMAT_IDS).nullable().optional(),
+    division: z.enum(DIVISION_IDS).nullable().optional(),
+    /** Fassadenraster; gilt beim nächsten Berechnen der Grundrisse, bleibt bei einem Stilwechsel */
+    grid: z.enum(FACADE_GRID_IDS).optional(),
+    /** Fassadenordnung; null = keine (der Stil gilt). Format, Teilung, Regeln und Gliederung der Änderung gelten danach als eigene Abweichung */
+    order: z.enum(FACADE_ORDER_IDS).nullable().optional(),
     /** Dachlandschaft und Betonungen (Dok. 76 §21) */
     pv: z.boolean().optional(),
     terrace: z.boolean().optional(),
@@ -73,7 +89,15 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
     delete d.wall;
     delete d.roof;
     delete d.frame;
+    delete d.format;
+    delete d.division;
     for (const k of Object.keys(scopes)) if (isObj(scopes[k])) delete scopes[k]!.groups;
+  }
+  // Ordnung zuerst: ihre Felder werden frei, damit danach genannte Werte als eigene Abweichung gelten
+  if (p.order !== undefined && p.order !== d.order) {
+    for (const k of ORDER_FIELDS) delete d[k];
+    if (p.order === null) delete d.order;
+    else d.order = p.order;
   }
   if (p.wall) d.wall = p.wall;
   if (p.roof) d.roof = p.roof;
@@ -111,6 +135,12 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
   else if (p.frame) d.frame = p.frame;
   if (p.arched === true) d.arched = true;
   else if (p.arched === false) delete d.arched;
+  if (p.grid === 'plan') delete d.grid;
+  else if (p.grid) d.grid = p.grid;
+  for (const k of ['format', 'division'] as const) {
+    if (p[k] === null) delete d[k];
+    else if (p[k]) d[k] = p[k];
+  }
   for (const k of ['pv', 'terrace', 'corner', 'entrance'] as const) {
     if (p[k] === true) d[k] = true;
     else if (p[k] === false) delete d[k];

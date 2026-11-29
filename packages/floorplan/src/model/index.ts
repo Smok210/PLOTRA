@@ -1109,6 +1109,8 @@ export interface ProjectOptions {
   /** Option „Rollstuhlgerechte Wohnungen mitplanen“ (29.11.2026): im Modus BF plant das Regelgeschoss die nach Landesrecht
    *  geforderten R-Wohnungen in den größten Slots im Modus R (gen/floor/context.ts rSlotIds). Nur gesetzt, wenn an. */
   wheelchairUnits?: boolean;
+  /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
+  facadeGrid?: FacadeGridOption;
 }
 
 /** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
@@ -1173,6 +1175,9 @@ export interface HochhausAssessment {
 }
 
 /** Partial user input; missing fields fall back to DEFAULT_PROJECT_OPTIONS field by field. */
+/** Fassadenraster: Fenster auf Feldmitten je Fassadenlinie, Breiten aus der Familie (gen/detail/windows.ts) */
+export interface FacadeGridOption { fieldMm: Mm; widthsMm: Mm[] }
+
 export interface ProjectOptionsInput {
   storage?: Partial<StorageOptions>;
   avoidPassThrough?: boolean;
@@ -1194,6 +1199,8 @@ export interface ProjectOptionsInput {
    *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
   customPatterns?: UnitPattern[];
   wheelchairUnits?: boolean;
+  /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
+  facadeGrid?: FacadeGridOption;
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */
