@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from 'react';
 import type { GBauteil } from './gebaeude-daten';
+import { useSprache } from '../sprache';
 
 /** DXF: der ganze Geschossplan des 1. OG aus den Vektordaten des Generators, hell wie ein CAD-Plan.
  * Der Generator rechnet jeden Bauteil für sich; zwischen den Umrissen bleiben Fugen von 0,3 bis 1,2 m, an der Ecke zwischen
@@ -68,11 +69,12 @@ const mittelpunkt = (pts: Pt[]): Pt => {
   pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; const k = p[0] * q[1] - q[0] * p[1]; A += k; cx += (p[0] + q[0]) * k; cy += (p[1] + q[1]) * k; });
   return A ? [cx / (3 * A), cy / (3 * A)] : pts[0];
 };
-const fmtM2 = (v: number) => Math.round(v).toLocaleString('de-DE');
+const fmtM2 = (v: number, en = false) => Math.round(v).toLocaleString(en ? 'en-GB' : 'de-DE');
 
 /** Ganzer Geschossplan; mit `wohnungen` farbig nach Zimmerzahl und mit Typ und Fläche je Wohnung (Exposé-Blatt Grundriss) */
 export function GesamtPlan({ bauteile, wohnungen = false }: { bauteile: (GBauteil | null)[] | null; wohnungen?: boolean }) {
   const id = useId().replace(/:/g, '');
+  const en = useSprache() === 'en';
   const liste = useMemo(() => (bauteile ?? []).filter((b): b is GBauteil => !!b), [bauteile]);
   const bewegung = useMemo(() => ausrichten(liste.map((b) => b.umriss as Pt[])), [liste]);
   if (!liste.length) return <svg viewBox="0 0 10 10" aria-hidden="true" className="ex-plan" />;
@@ -100,8 +102,8 @@ export function GesamtPlan({ bauteile, wohnungen = false }: { bauteile: (GBautei
         const [x, y] = anwenden(bewegung[i], mittelpunkt(w.p));
         return (
           <g key={`${i}-${w.w}`} className="ex-plan-wohnung">
-            <text x={x} y={y - 0.1} textAnchor="middle">{w.zi}-Zi.</text>
-            <text x={x} y={y + 0.8} textAnchor="middle" className="ex-plan-m2">{fmtM2(w.m2)} m²</text>
+            <text x={x} y={y - 0.1} textAnchor="middle">{en ? `${w.zi}-room` : `${w.zi}-Zi.`}</text>
+            <text x={x} y={y + 0.8} textAnchor="middle" className="ex-plan-m2">{fmtM2(w.m2, en)} m²</text>
           </g>
         );
       }))}

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { ANDERE, CLUSTER_IDS, PFAD, SPRACHEN, artikel, begriffZuSchluessel, begriffe, gegenstueck, seitenzahl } from '@/inhalt/blog';
 import { LOESUNGEN, PRODUKT, RECHT, RESSOURCEN, UNTERNEHMEN, WEBSITE_URL } from '@/inhalt/seiten';
+import { SEITENPAARE } from '@/inhalt/sprache';
 
 export const dynamic = 'force-static';
 
@@ -18,7 +19,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const seiten = ['/', '/preise/', ...PRODUKT, ...LOESUNGEN, ...RESSOURCEN, ...UNTERNEHMEN, ...RECHT]
     .map((e) => (typeof e === 'string' ? e : e.href))
     .filter((h) => h.startsWith('/') && !h.startsWith('/de/') && !h.startsWith('/ressourcen/') && !h.startsWith('/unternehmen/'));
-  for (const h of [...new Set(seiten)]) liste.push({ url: url(h) });
+  const paare = new Map(SEITENPAARE);
+  for (const h of [...new Set(seiten)]) liste.push({ url: url(h), alternates: paare.has(h) ? paar(h, paare.get(h)!) : undefined });
+  // englische Seiten mit deutschem Gegenstück (29.11.2026)
+  for (const [de, en] of SEITENPAARE) liste.push({ url: url(en), alternates: paar(de, en) });
   // Newsletter-Anmeldung, beide Sprachen
   liste.push({ url: url('/newsletter/'), alternates: paar('/newsletter/', '/en/newsletter/') });
   liste.push({ url: url('/en/newsletter/'), alternates: paar('/newsletter/', '/en/newsletter/') });

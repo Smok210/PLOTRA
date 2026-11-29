@@ -751,3 +751,8 @@ main > .artikel:first-child { border-top: 0; }
   .eg-kette li { flex-direction: column; align-items: stretch; }
   .eg-pfeil { align-self: center; padding: 6px 0; transform: rotate(90deg); }
 }
+
+/* Englische Seiten (29.11.2026): Vektorstücke statt App-Aufnahmen mit deutscher Oberfläche */
+.s-lageplan { aspect-ratio: 720 / 520; background: var(--frost-25); }
+.s-lageplan > svg { display: block; width: 100%; height: 100%; }
+.s-fe-flaeche > .sb-bild.s-szene-feld { max-width: none; width: 100%; }

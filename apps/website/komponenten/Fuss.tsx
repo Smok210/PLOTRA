@@ -1,6 +1,6 @@
 import { sprachkarte, type Sprache } from '@/inhalt/blog';
 import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
-import { ANMELDEN_URL, RECHT, type Eintrag } from '@/inhalt/seiten';
+import { ANMELDEN_URL, LOESUNGEN_EN, PRODUKT_EN, RECHT, type Eintrag } from '@/inhalt/seiten';
 import { Mark } from './neu/Marke';
 import { Sprachwahl } from './Sprachwahl';
 
@@ -26,7 +26,12 @@ const SPALTEN: { titel: string; eintraege: Eintrag[] }[] = [
   { titel: 'Wissen', eintraege: [{ name: 'Blog', href: '/de/blog/' }, { name: 'Glossar', href: '/de/glossar/' }] },
   { titel: 'PLOTRA', eintraege: [{ name: 'Preise', href: '/preise/' }, { name: 'Kontakt', href: '/unternehmen/kontakt/' }, { name: 'Anmelden', href: ANMELDEN_URL }] },
 ];
-const EN_SPALTEN = [{ titel: 'PLOTRA', eintraege: [{ name: 'Blog', href: '/en/blog/' }, { name: 'Glossary', href: '/en/glossary/' }, { name: 'Product (German)', href: '/' }] }];
+const EN_SPALTEN: { titel: string; eintraege: Eintrag[] }[] = [
+  { titel: 'Product', eintraege: PRODUKT_EN.map((p) => ({ name: p.name, href: p.href })) },
+  { titel: 'Use cases', eintraege: LOESUNGEN_EN.map((l) => ({ name: l.name.replace(/^For /, '').replace(/^./, (c) => c.toUpperCase()), href: l.href })) },
+  { titel: 'Resources', eintraege: [{ name: 'Blog', href: '/en/blog/' }, { name: 'Glossary', href: '/en/glossary/' }] },
+  { titel: 'PLOTRA', eintraege: [{ name: 'Pricing', href: '/en/pricing/' }, { name: 'Contact', href: '/en/contact/' }, { name: 'Sign in', href: ANMELDEN_URL }] },
+];
 
 export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
   const en = lang === 'en';
@@ -38,7 +43,7 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
         <div className="fp-kopf">
           <div className="fp-marke">
             <Mark className="size-6" />
-            <p>{en ? 'From site to floor plan.' : 'Vom Grundstück zum Grundriss.'}</p>
+            <p>{en ? 'From plot to potential.' : 'Vom Grundstück zum Grundriss.'}</p>
           </div>
           <nav className="fp-spalten" aria-label={en ? 'Site' : 'Seiten'}>
             {(en ? EN_SPALTEN : SPALTEN).map((s) => (

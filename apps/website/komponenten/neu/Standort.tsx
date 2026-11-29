@@ -6,6 +6,7 @@ import { useEinmalAbspielen } from './abspielen';
 import { STANDORT as D } from './standort-daten';
 import { OEPNV as OE } from './oepnv-daten';
 import { MARKE } from '../marke.gen';
+import { useSprache, useT } from '../sprache';
 
 /*
  * Standortanalyse in zwei Karten (ruhige Startseite, 29.11.2026), alles aus der Standortanalyse der App für die Leipziger Straße 1:
@@ -41,6 +42,7 @@ const BLICK = { x: 170, y: -40, h: 2440 };
 const SEITE = 16 / 10.5;
 
 export function Erreichbarkeit({ q }: { q: number }) {
+  const t = useT();
   const h = BLICK.h, w = h * SEITE, vx = BLICK.x - w / 2, vy = BLICK.y - h / 2;
   const pos = (x: number, y: number) => ({ left: `${((x - vx) / w) * 100}%`, top: `${((y - vy) / h) * 100}%` });
   const k = h / 1560;
@@ -64,11 +66,11 @@ export function Erreichbarkeit({ q }: { q: number }) {
       </svg>
       {ringe.map((r) => r.zug > 0.85 && <span key={r.min} className="st-ring-text" style={{ ...pos(r.oben[0], r.oben[1]), opacity: ab(r.zug, 0.85, 0.15) }}>{r.min} min</span>)}
       <div className="st-zahlen">
-        <p>Ziele zu Fuß erreichbar</p>
-        <dl>{D.iso.map((r, i) => <div key={r.min}><dt>in {r.min} min</dt><dd>{zahlen[i]}</dd></div>)}</dl>
+        <p>{t('Ziele zu Fuß erreichbar', 'Destinations within walking distance')}</p>
+        <dl>{D.iso.map((r, i) => <div key={r.min}><dt>{t('in', 'in')} {r.min} min</dt><dd>{zahlen[i]}</dd></div>)}</dl>
       </div>
       <ul className="st-legende">
-        {[['mobility', 'Mobilität'], ['supply', 'Versorgung'], ['green', 'Grün'], ['education', 'Bildung'], ['leisure', 'Freizeit']].map(([g, n]) => <li key={g}><i style={{ background: GRUPPE[g] }} />{n}</li>)}
+        {[['mobility', t('Mobilität', 'Mobility')], ['supply', t('Versorgung', 'Shopping')], ['green', t('Grün', 'Green')], ['education', t('Bildung', 'Education')], ['leisure', t('Freizeit', 'Leisure')]].map(([g, n]) => <li key={g}><i style={{ background: GRUPPE[g] }} />{n}</li>)}
       </ul>
     </div>
   );
@@ -87,8 +89,16 @@ const ZEILEN = [
   { titel: `${CS_PLAETZE} Carsharing-Plätze ersetzen je 5`, zusatz: 'Minderung nach der Satzung', wert: `−${Math.abs(CARSHARING.delta)}` },
   { titel: 'Zu bauen', zusatz: `${CARSHARING.wert} Stellplätze und ${CS_PLAETZE} Carsharing-Plätze`, wert: `${ZU_BAUEN}`, summe: true },
 ];
+const ZEILEN_EN = [
+  { titel: `${OE.satzung.wohnungen} units × ${OE.satzung.jeWohnung}`, zusatz: 'Dresden parking bylaw', wert: `${BASIS.wert}` },
+  { titel: `Public transport reduction ${MINDERUNG.prozent} %`, zusatz: `Tram every 5 minutes, ${H0.m} m`, wert: `−${Math.abs(MINDERUNG.delta)}` },
+  { titel: `${CS_PLAETZE} car-sharing spots replace 5 each`, zusatz: 'Reduction under the bylaw', wert: `−${Math.abs(CARSHARING.delta)}` },
+  { titel: 'To build', zusatz: `${CARSHARING.wert} parking spots and ${CS_PLAETZE} car-sharing spots`, wert: `${ZU_BAUEN}`, summe: true },
+];
 
 export function Stellplaetze({ q }: { q: number }) {
+  const t = useT();
+  const zeilen = useSprache() === 'en' ? ZEILEN_EN : ZEILEN;
   const halt = sanft(ab(q, 0.12, 0.15));
   const ring = (r: number, t: number) => sanft(t) > 0 && (
     <g key={r}>
@@ -110,15 +120,15 @@ export function Stellplaetze({ q }: { q: number }) {
         <div className="sp-tafel" style={{ opacity: halt }}>
           <p className="sp-tafel-kopf"><b>{H0.name}</b><span>{H0.m} m</span></p>
           <p className="sp-linien">{H0.linien.map((l) => <i key={l.n}>{l.n}</i>)}</p>
-          <p className="sp-takt"><b>{H0.takt.tram}</b> Abfahrten je Stunde und Richtung</p>
+          <p className="sp-takt"><b>{H0.takt.tram}</b> {t('Abfahrten je Stunde und Richtung', 'departures per hour and direction')}</p>
         </div>
       </div>
       <ol className="sp-rechnung">
-        {ZEILEN.map((z, i) => {
-          const t = sanft(ab(q, 0.32 + i * 0.13, 0.12));
-          return <li key={z.titel} className={z.summe ? 'ist-summe' : ''} style={{ opacity: 0.15 + 0.85 * t }}><span><b>{z.titel}</b><small>{z.zusatz}</small></span><em>{z.wert}</em></li>;
+        {zeilen.map((z, i) => {
+          const k = sanft(ab(q, 0.32 + i * 0.13, 0.12));
+          return <li key={z.titel} className={z.summe ? 'ist-summe' : ''} style={{ opacity: 0.15 + 0.85 * k }}><span><b>{z.titel}</b><small>{z.zusatz}</small></span><em>{z.wert}</em></li>;
         })}
-        <li className="sp-tg" style={{ opacity: sanft(ab(q, 0.86, 0.1)) }}><span><b>Tiefgarage Variante 1</b><small>Reserve {Number(KENNZAHLEN.stellplaetze) - ZU_BAUEN}</small></span><em>{KENNZAHLEN.stellplaetze}</em></li>
+        <li className="sp-tg" style={{ opacity: sanft(ab(q, 0.86, 0.1)) }}><span><b>{t('Tiefgarage Variante 1', 'Underground garage, scenario 1')}</b><small>{t('Reserve', 'Reserve')} {Number(KENNZAHLEN.stellplaetze) - ZU_BAUEN}</small></span><em>{KENNZAHLEN.stellplaetze}</em></li>
       </ol>
     </div>
   );
@@ -133,6 +143,15 @@ const KARTEN = [
   { titel: 'Was zu Fuß erreichbar ist', Szene: Erreichbarkeit,
     satz: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.',
     beschreibung: `Drei Umrisse um das Grundstück: ${D.anzahl[0]} Ziele in 5 Minuten, ${D.anzahl[1]} in 10 und ${D.anzahl[2]} in 15 Minuten zu Fuß.` },
+];
+
+const KARTEN_EN = [
+  { titel: 'Fewer parking spots thanks to the location', Szene: Stellplaetze,
+    satz: `Tram ${H0.m} m away, every five minutes: under the Dresden bylaw the demand drops from ${BASIS.wert} to ${CARSHARING.wert} parking spots.`,
+    beschreibung: `Tram ${H0.m} m away with ${H0.takt.tram} departures per hour: ${BASIS.wert} parking spots, ${MINDERUNG.wert} with the public transport reduction, ${CARSHARING.wert} with car sharing; ${ZU_BAUEN} to build, the underground garage has ${KENNZAHLEN.stellplaetze}.` },
+  { titel: 'What is within walking distance', Szene: Erreichbarkeit,
+    satz: 'Walking routes to the stop, supermarket, school and park, measured on the path network.',
+    beschreibung: `Three outlines around the plot: ${D.anzahl[0]} destinations within 5 minutes, ${D.anzahl[1]} within 10 and ${D.anzahl[2]} within 15 minutes on foot.` },
 ];
 
 function StandortKarte({ i, titel, satz, beschreibung, Szene }: (typeof KARTEN)[number] & { i: number }) {
@@ -153,17 +172,19 @@ function StandortKarte({ i, titel, satz, beschreibung, Szene }: (typeof KARTEN)[
 }
 
 export function Standort() {
+  const t = useT();
+  const karten = useSprache() === 'en' ? KARTEN_EN : KARTEN;
   return (
     <section id="standort" className="standort-zwei" data-ton="hell" aria-labelledby="standort-titel">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 id="standort-titel" className="ub-titel">Der Standort rechnet mit. <span>Aus öffentlichen Daten.</span></h2>
-          <p className="ub-lead">Planungsrecht, Wege und Fahrplan fließen direkt in Baukörper und Kennzahlen ein.</p>
+          <h2 id="standort-titel" className="ub-titel">{t('Der Standort rechnet mit.', 'The location counts.')} <span>{t('Aus öffentlichen Daten.', 'From public data.')}</span></h2>
+          <p className="ub-lead">{t('Planungsrecht, Wege und Fahrplan fließen direkt in Baukörper und Kennzahlen ein.', 'Planning law, walking routes and timetables feed directly into massing and statistics.')}</p>
         </div>
         <ol className="st2-karten">
-          {KARTEN.map((k, i) => <StandortKarte key={k.titel} i={i} {...k} />)}
+          {karten.map((k, i) => <StandortKarte key={k.titel} i={i} {...k} />)}
         </ol>
-        <p className="st2-quelle">Daten: OpenStreetMap-Mitwirkende, Landeshauptstadt Dresden, BORIS Sachsen, Zensus 2022, Fahrplan gtfs.de/DELFI e.V. (CC BY 4.0).</p>
+        <p className="st2-quelle">{t('Daten', 'Data')}: {t('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}, {t('Landeshauptstadt Dresden', 'City of Dresden')}, BORIS Sachsen, {t('Zensus 2022', 'Census 2022')}, {t('Fahrplan', 'timetable')} gtfs.de/DELFI e.V. (CC BY 4.0).</p>
       </div>
     </section>
   );

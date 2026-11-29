@@ -2,14 +2,15 @@ import type { Metadata } from 'next';
 import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
+import { SpracheRahmen } from '@/komponenten/sprache';
 import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../stil/neu.css';
 
-/* Wurzel-Layout der englischen Seiten (/en/blog, /en/glossary, /en/newsletter). */
+/* Wurzel-Layout der englischen Seiten (/en/, Produkt, Lösungen, Preise, Kontakt, Blog, Glossar, Newsletter). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
-  title: { default: 'PLOTRA – Generative floor plans, pre-checked against building codes', template: '%s – PLOTRA' },
+  title: { default: 'PLOTRA – From plot to potential', template: '%s – PLOTRA' },
   description: 'PLOTRA links site, market and geodata, generates massing and furnished floor plans, and pre-checks them against local building codes. German codes first.',
   icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
@@ -20,9 +21,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="en" className={schriftKlassen}>
       <body>
         <Piktogramme />
-        <Kopf lang="en" />
-        <main>{children}</main>
-        <Fuss lang="en" />
+        <SpracheRahmen lang="en">
+          <Kopf lang="en" />
+          <main>{children}</main>
+          <Fuss lang="en" />
+        </SpracheRahmen>
       </body>
     </html>
   );

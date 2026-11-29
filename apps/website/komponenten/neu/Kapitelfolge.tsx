@@ -5,9 +5,12 @@ import { AblaufSzene } from './Nahaufnahmen';
 import { useEinmalAbspielen } from './abspielen';
 import { GrundrissSzene } from './GrundrissSzenen';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { useKennzahlen, useSprache, useT } from '../sprache';
 import { GESCHOSS } from './grundriss-daten';
 
-const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const MAX = Math.max(...GESCHOSS.map((w) => w.l));
+const MAX_WEG = MAX.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const MAX_WEG_EN = MAX.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /*
  * Ablauf und Grundriss-Kapitel der Startseite (ruhige Fassung, 29.11.2026):
@@ -53,6 +56,16 @@ const UEBERBLICK = [
   { name: 'Varianten vergleichen', szene: 4, beschreibung: ABLAUF[4].beschreibung, satz: 'Fünf Bauformen, jede gegen die Abstandsflächen geprüft. Sie wählen eine, PLOTRA rechnet weiter.' },
 ];
 
+/** Englische Fassung des Überblicks (Begriffe der App) */
+const UEBERBLICK_EN = [
+  { name: 'Choose the plot', szene: 1, beschreibung: 'Cadastral map; parcels 848/a, 849/a and 849 are selected, together 3,566 m².',
+    satz: 'Enter an address, click the parcels. Cadastre, neighbouring buildings and trees load with them; 848/a, 849/a and 849 become 3,566 m².' },
+  { name: 'Describe the project', szene: 3, beschreibung: 'Input: around 100 units, commercial on the ground floor, underground garage. The assistant reads the scenario and asks about height and density. Answer: high point up to VIII floors, FAR around 3.0. Approval, then “Build zone” for five building types and “Check setback areas”.',
+    satz: 'In your own words, such as “around 100 units, commercial on the ground floor”. The assistant asks follow-up questions and only changes things with your approval.' },
+  { name: 'Compare scenarios', szene: 4, beschreibung: 'Point houses, rows, L-shape, perimeter block and U-shape with high point appear one after another with units, FAR and setback areas; the U-shape is selected.',
+    satz: 'Five building types, each checked against the setback areas. You choose one, PLOTRA keeps calculating.' },
+];
+
 function UeberblickKarte({ i, name, satz, beschreibung, szene }: { i: number; name: string; satz: string; beschreibung: string; szene: number }) {
   const bild = useRef<HTMLDivElement>(null);
   const { q, still } = useEinmalAbspielen(bild, i * 260);
@@ -71,15 +84,17 @@ function UeberblickKarte({ i, name, satz, beschreibung, szene }: { i: number; na
 }
 
 export function Ablauf() {
+  const t = useT();
+  const karten = useSprache() === 'en' ? UEBERBLICK_EN : UEBERBLICK;
   return (
     <section id="ablauf" className="ueberblick" data-ton="hell" aria-labelledby="ablauf-titel">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 id="ablauf-titel" className="ub-titel">Drei Schritte. <span>Eine geprüfte Variante.</span></h2>
-          <p className="ub-lead">Am Beispiel Leipziger Straße 1 in Dresden, mit echten Kataster- und Planungsdaten.</p>
+          <h2 id="ablauf-titel" className="ub-titel">{t('Drei Schritte.', 'Three steps.')} <span>{t('Eine geprüfte Variante.', 'One checked scenario.')}</span></h2>
+          <p className="ub-lead">{t('Am Beispiel Leipziger Straße 1 in Dresden, mit echten Kataster- und Planungsdaten.', 'Using the example of Leipziger Straße 1 in Dresden, with real cadastral and planning data.')}</p>
         </div>
         <ol className="ub-karten">
-          {UEBERBLICK.map((k, i) => <UeberblickKarte key={k.name} i={i} {...k} />)}
+          {karten.map((k, i) => <UeberblickKarte key={k.name} i={i} {...k} />)}
         </ol>
       </div>
     </section>
@@ -90,27 +105,30 @@ export function Ablauf() {
 export function Grundrisse() {
   const bild = useRef<HTMLDivElement>(null);
   const { q, still } = useEinmalAbspielen(bild, 0, 3000, 0.35);
-  const n = KENNZAHLEN.wohnungen;
+  const t = useT();
+  const en = useSprache() === 'en';
+  const n = useKennzahlen().wohnungen;
+  const weg = en ? MAX_WEG_EN : MAX_WEG;
   return (
     <section id="grundrisse" className="kapitel-linear" data-ton="hell" aria-labelledby="grundrisse-titel">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 id="grundrisse-titel" className="ub-titel">{n} Wohnungen, <span>{n} Grundrisse.</span></h2>
+          <h2 id="grundrisse-titel" className="ub-titel">{n} {t('Wohnungen,', 'units,')} <span>{n} {t('Grundrisse.', 'floor plans.')}</span></h2>
           <div className="kl-lead">
-            <p>Jede Wohnung generiert, möbliert und nach Landesbauordnung geprüft. Was nicht passt, ändern Sie direkt im Plan.</p>
-            <a href="/produkt/grundrisse/" className="kl-mehr">Mehr zu Grundrissen<span aria-hidden="true"> →</span></a>
+            <p>{t('Jede Wohnung generiert, möbliert und nach Landesbauordnung geprüft. Was nicht passt, ändern Sie direkt im Plan.', 'Every unit generated, furnished and checked against state building law. Whatever does not fit, you change directly in the plan.')}</p>
+            <a href={en ? '/en/product/floor-plans/' : '/produkt/grundrisse/'} className="kl-mehr">{t('Mehr zu Grundrissen', 'More about floor plans')}<span aria-hidden="true"> →</span></a>
           </div>
         </div>
         <div className="kl-buehne">
           <div ref={bild} className="kl-bild" aria-hidden="true">
             <div className="nh-szene nh-grundrisse-1"><GrundrissSzene i={1} q={0.33 + 0.67 * q} still={still} /></div>
           </div>
-          <p className="nur-vorlesen">{GRUNDRISSE[1].beschreibung}</p>
+          <p className="nur-vorlesen">{t(GRUNDRISSE[1].beschreibung, 'The floor plan of section 1 is drawn: four units with two and three rooms, furnished and labelled.')}</p>
         </div>
         <ul className="kl-merkmale">
-          <li><h3>Rettungswege gemessen</h3><p>24 Wohnungen im 1. OG, für jede der Rettungsweg bis zum Treppenraum. Der längste misst {MAX_WEG} m bei zulässigen 35 m.</p></li>
-          <li><h3>Möbliert und geprüft</h3><p>Wände, Türen, Fenster und Möbel für jede Wohnung, geprüft nach Sächsischer Bauordnung.</p></li>
-          <li><h3>Im Plan ändern</h3><p>Türen, Wände und Möbel per Drag &amp; Drop verschieben. Flächen und Bewegungsflächen rechnen mit.</p></li>
+          <li><h3>{t('Rettungswege gemessen', 'Escape routes measured')}</h3><p>{t(`24 Wohnungen im 1. OG, für jede der Rettungsweg bis zum Treppenraum. Der längste misst ${weg} m bei zulässigen 35 m.`, `24 units on the first floor, each with its escape route to the staircase. The longest is ${weg} m, 35 m are permitted.`)}</p></li>
+          <li><h3>{t('Möbliert und geprüft', 'Furnished and checked')}</h3><p>{t('Wände, Türen, Fenster und Möbel für jede Wohnung, geprüft nach Sächsischer Bauordnung.', 'Walls, doors, windows and furniture for every unit, checked against the Saxon building code.')}</p></li>
+          <li><h3>{t('Im Plan ändern', 'Change it in the plan')}</h3><p>{t('Türen, Wände und Möbel per Drag & Drop verschieben. Flächen und Bewegungsflächen rechnen mit.', 'Move doors, walls and furniture by drag and drop. Areas and clearances update as you go.')}</p></li>
         </ul>
       </div>
     </section>

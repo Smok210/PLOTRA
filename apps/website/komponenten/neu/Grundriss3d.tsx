@@ -1,5 +1,6 @@
 'use client';
 
+import { useT, useZahl } from '../sprache';
 import { memo, useId, useMemo } from 'react';
 import type { GBauteil } from './gebaeude-daten';
 import { BLOCKRAND, GESCHOSS, MITTE, linie, pfad, type Blick, type P } from './geometrie';
@@ -156,6 +157,7 @@ export const mitteVon = (p: P[]): P => {
 
 /** Markierung der überfahrenen Wohnung, als oberste Ebene der Szene: Umriss am Boden und Wandoberkante, Marke mit Zimmerzahl und Fläche */
 export function WohnungsMarke({ blick, bauteil, w, fs }: { blick: Blick; bauteil: GBauteil; w: number; fs: number }) {
+  const t = useT(), zahl = useZahl();
   const u = bauteil.wohnungen[w];
   if (!u) return null;
   const { iso } = blick;
@@ -167,9 +169,9 @@ export function WohnungsMarke({ blick, bauteil, w, fs }: { blick: Blick; bauteil
       <path d={pfad(u.p.map(([x, y]) => iso(x, y, FB + WAND)))} className="g3-marke-umriss" />
       <path d={`M${mx} ${my}V${my - h}`} />
       <circle cx={mx} cy={my} r={fs * 0.3} />
-      <text x={mx} y={my - h - fs * 1.35} textAnchor="middle" style={{ fontSize: fs }}>{u.zi} Zimmer</text>
+      <text x={mx} y={my - h - fs * 1.35} textAnchor="middle" style={{ fontSize: fs }}>{u.zi} {t('Zimmer', u.zi === 1 ? 'room' : 'rooms')}</text>
       <text x={mx} y={my - h - fs * 0.2} textAnchor="middle" className="g3-marke-wert" style={{ fontSize: fs * 0.85 }}>
-        {u.m2.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m² Wohnfläche
+        {zahl(u.m2)} m² {t('Wohnfläche', 'living area')}
       </text>
     </g>
   );

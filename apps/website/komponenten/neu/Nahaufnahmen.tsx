@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, type CSSProperties, type ReactNode } from 'react';
-import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { useKennzahlen, useSprache, useT } from '../sprache';
 import { FLURSTUECKE, VARIANTEN_PRUEFUNG } from './ablauf-daten';
 import { BAEUME, PARZELLE, UMGEBUNG, abschnitt, glatt, kurve, pfad, type P } from './geometrie';
 
@@ -87,17 +87,19 @@ function Lageplan({ wahl = [], grenze = 0 }: { wahl?: number[]; grenze?: number 
 }
 
 function Suchfeld({ text, gewaehlt, k, kursor }: { text: string; gewaehlt: boolean; k: number; kursor: boolean }) {
+  const t = useT();
   const x = SUCHE_A.x + (SUCHE_B.x - SUCHE_A.x) * k, y = SUCHE_A.y + (SUCHE_B.y - SUCHE_A.y) * k, b = SUCHE_A.b + (SUCHE_B.b - SUCHE_A.b) * k;
   return (
     <Karte className="nh-suche" style={{ left: `${x}%`, top: `${y}%`, width: `${b}%`, transform: 'translateX(-50%)', fontSize: `${1.8 - 0.45 * k}cqi`, height: `${5.6 - 1.4 * k}cqi` }}>
       <svg viewBox="0 0 24 24" className="nh-lupe" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-      <span className="nh-tipp">{text}{kursor && <b className="nh-caret" />}{!text && <span className="nh-platzhalter">Adresse oder Flurstück</span>}</span>
+      <span className="nh-tipp">{text}{kursor && <b className="nh-caret" />}{!text && <span className="nh-platzhalter">{t('Adresse oder Flurstück', 'Address, coordinates or property')}</span>}</span>
       {gewaehlt && <span className="nh-suche-ok"><Haken /></span>}
     </Karte>
   );
 }
 
 function Adresse({ q }: { q: number }) {
+  const t = useT();
   const n = Math.round(seg(q, 0.04, 0.34) * ADRESSE.length);
   const liste = seg(q, 0.34, 0.4) * (1 - seg(q, 0.58, 0.64));
   const gewaehlt = q > 0.56;
@@ -107,12 +109,12 @@ function Adresse({ q }: { q: number }) {
     <>
       <Karte className="nh-kataster" style={{ left: `${KARTE_POS.l}%`, top: `${KARTE_POS.t}%`, width: `${KARTE_POS.b}%`, opacity: karte, transform: `scale(${0.97 + 0.03 * karte})` }}>
         <Lageplan />
-        <span className="nh-kataster-quelle">Kataster · ALKIS Sachsen</span>
+        <span className="nh-kataster-quelle">{t('Kataster · ALKIS Sachsen', 'Cadastre · ALKIS Saxony')}</span>
       </Karte>
       <Suchfeld text={ADRESSE.slice(0, n)} gewaehlt={gewaehlt} k={k} kursor={!gewaehlt} />
       <Karte className="nh-liste" style={{ left: `${SUCHE_A.x}%`, top: `${SUCHE_A.y + 10}%`, width: `${SUCHE_A.b}%`, transform: `translate(-50%, ${(1 - liste) * -8}px)`, opacity: liste }}>
-        <p className={q > 0.5 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, Deutschland</span></p>
-        <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, Deutschland</span></p>
+        <p className={q > 0.5 ? 'ist-gewaehlt' : ''}><b>Leipziger Straße 1</b><span>01097 Dresden, {t('Deutschland', 'Germany')}</span></p>
+        <p><b>Straße des 17. Juni 1</b><span>01257 Dresden, {t('Deutschland', 'Germany')}</span></p>
       </Karte>
       <Zeiger q={q} klicks={[0.54]} sichtbar={[0.36, 0.7]} wege={[{ t: 0.36, x: 76, y: 82 }, { t: 0.52, x: 36, y: 45 }, { t: 0.7, x: 52, y: 62 }]} />
     </>
@@ -120,6 +122,8 @@ function Adresse({ q }: { q: number }) {
 }
 
 function Flurstuecke({ q }: { q: number }) {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
   const wahl = KLICK.map((t) => ein(q, t + 0.02, t + 0.1));
   const grenze = glatt(seg(q, 0.6, 0.82));
   const summe = ein(q, 0.8, 0.92);
@@ -129,20 +133,20 @@ function Flurstuecke({ q }: { q: number }) {
     <>
       <Karte className="nh-kataster" style={{ left: `${KARTE_POS.l}%`, top: `${KARTE_POS.t}%`, width: `${KARTE_POS.b}%` }}>
         <Lageplan wahl={wahl} grenze={grenze} />
-        <span className="nh-kataster-quelle">Kataster · ALKIS Sachsen</span>
+        <span className="nh-kataster-quelle">{t('Kataster · ALKIS Sachsen', 'Cadastre · ALKIS Saxony')}</span>
       </Karte>
       <Suchfeld text={ADRESSE} gewaehlt k={1} kursor={false} />
       <Karte className="nh-auswahl" style={{ opacity: auswahl, transform: `translateX(${(1 - auswahl) * 10}px)` }}>
-        <p className="nh-klein">Auswahl</p>
+        <p className="nh-klein">{t('Auswahl', 'Selection')}</p>
         <ul>
           {GEWAEHLT.map((f, i) => (
             <li key={f.nr} style={{ opacity: wahl[i], transform: `translateY(${(1 - wahl[i]) * 6}px)` }}>
-              <i className="ist-an" />Flurstück {f.nr}<span>Neustadt</span>
+              <i className="ist-an" />{t('Flurstück', 'Parcel')} {f.nr}<span>Neustadt</span>
             </li>
           ))}
         </ul>
-        <p className="nh-auswahl-summe" style={{ opacity: summe }}>Grundstück <b>{KENNZAHLEN.grundstueck}</b></p>
-        <span className={`nh-knopf ${q > 0.9 ? 'ist-an' : ''}`} style={{ opacity: 0.3 + 0.7 * summe }}>Projekt anlegen</span>
+        <p className="nh-auswahl-summe" style={{ opacity: summe }}>{t('Grundstück', 'Plot')} <b>{KENNZAHLEN.grundstueck}</b></p>
+        <span className={`nh-knopf ${q > 0.9 ? 'ist-an' : ''}`} style={{ opacity: 0.3 + 0.7 * summe }}>{t('Projekt anlegen', 'Create project')}</span>
       </Karte>
       <Zeiger q={q} klicks={[...KLICK, 0.9]} sichtbar={[0, 0.98]}
         wege={[{ t: 0, x: 52, y: 62 }, { t: KLICK[0] - 0.02, x: ziele[0][0], y: ziele[0][1] }, { t: KLICK[1] - 0.02, x: ziele[1][0], y: ziele[1][1] },
@@ -153,11 +157,23 @@ function Flurstuecke({ q }: { q: number }) {
 
 /* ---------- 3 und 4 KI-Assistent: Vorhaben beschreiben, Rückfragen beantworten, freigeben, rechnen ---------- */
 
-const VORHABEN = 'Wohnungsbau mit rund 100 Wohnungen, Gewerbe im Erdgeschoss und Tiefgarage. Vor allem Zwei- und Dreizimmerwohnungen.';
-const ANTWORT_1 = `Das Grundstück hat ${KENNZAHLEN.grundstueck} und liegt im Innenbereich nach § 34 BauGB: das Vorhaben muss sich in die Umgebung einfügen. Zwei Fragen, bevor ich rechne:`;
-const FRAGEN = ['Darf ein Hochpunkt über die Nachbarhäuser hinausgehen?', 'Welche Dichte peilen Sie an?'];
-const ANTWORT_RF = 'Ein Hochpunkt bis VIII Geschosse ist in Ordnung, GFZ etwa 3,0.';
-const ANTWORT_2 = 'Gut. Ich rechne fünf Bauformen auf dem Grundstück und prüfe jede auf Abstandsflächen.';
+const CHAT = {
+  de: {
+    VORHABEN: 'Wohnungsbau mit rund 100 Wohnungen, Gewerbe im Erdgeschoss und Tiefgarage. Vor allem Zwei- und Dreizimmerwohnungen.',
+    ANTWORT_1: 'Das Grundstück hat 3.566 m² und liegt im Innenbereich nach § 34 BauGB: das Vorhaben muss sich in die Umgebung einfügen. Zwei Fragen, bevor ich rechne:',
+    FRAGEN: ['Darf ein Hochpunkt über die Nachbarhäuser hinausgehen?', 'Welche Dichte peilen Sie an?'],
+    ANTWORT_RF: 'Ein Hochpunkt bis VIII Geschosse ist in Ordnung, GFZ etwa 3,0.',
+    ANTWORT_2: 'Gut. Ich rechne fünf Bauformen auf dem Grundstück und prüfe jede auf Abstandsflächen.',
+  },
+  en: {
+    VORHABEN: 'Housing with around 100 units, commercial on the ground floor and an underground garage. Mostly two- and three-room units.',
+    ANTWORT_1: 'The plot has 3,566 m² and lies in a built-up area under § 34 BauGB: the project has to fit into its surroundings. Two questions before I calculate:',
+    FRAGEN: ['May a high point rise above the neighbouring buildings?', 'Which density are you aiming for?'],
+    ANTWORT_RF: 'A high point of up to VIII floors is fine, FAR around 3.0.',
+    ANTWORT_2: 'Good. I will calculate five building types on the plot and check each one for setback areas.',
+  },
+};
+const useChat = () => CHAT[useSprache()];
 
 function Werkzeug({ name, fertig, sicht, zusatz }: { name: string; fertig: boolean; sicht: boolean; zusatz?: string }) {
   if (!sicht) return null;
@@ -165,13 +181,14 @@ function Werkzeug({ name, fertig, sicht, zusatz }: { name: string; fertig: boole
 }
 
 function Chat({ kopf, verlauf, eingabe, senden }: { kopf?: ReactNode; verlauf: ReactNode; eingabe: string; senden: boolean }) {
+  const t = useT();
   return (
     <Karte className="nh-chat">
-      <p className="nh-chat-kopf"><b>KI-Assistent</b><span>Leipziger Straße 1 · Variante 1</span></p>
+      <p className="nh-chat-kopf"><b>{t('KI-Assistent', 'AI assistant')}</b><span>Leipziger Straße 1 · {t('Variante 1', 'Scenario 1')}</span></p>
       {kopf}
       <div className="nh-verlauf"><div>{verlauf}</div></div>
       <div className={`nh-eingabe ${eingabe ? 'ist-voll' : ''}`}>
-        <span>{eingabe || 'Sagen Sie PLOTRA, was Sie tun möchten…'}{eingabe && <b className="nh-caret" />}</span>
+        <span>{eingabe || t('Sagen Sie PLOTRA, was Sie tun möchten…', 'Tell PLOTRA what you want to do…')}{eingabe && <b className="nh-caret" />}</span>
         <i className={`nh-senden ${senden ? 'ist-an' : ''}`}><svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg></i>
       </div>
     </Karte>
@@ -179,6 +196,8 @@ function Chat({ kopf, verlauf, eingabe, senden }: { kopf?: ReactNode; verlauf: R
 }
 
 function Vorhaben({ q }: { q: number }) {
+  const t = useT();
+  const { VORHABEN, ANTWORT_1, FRAGEN } = useChat();
   const getippt = seg(q, 0.04, 0.4);
   const gesendet = q > 0.44;
   const lesen = q > 0.5, gelesen = q > 0.6;
@@ -188,7 +207,7 @@ function Vorhaben({ q }: { q: number }) {
     <>
       <Chat eingabe={gesendet ? '' : tippe(VORHABEN, getippt)} senden={getippt >= 1 && !gesendet} verlauf={<>
         {gesendet && <p className="nh-frage">{VORHABEN}</p>}
-        <Werkzeug name="Variante lesen" sicht={lesen} fertig={gelesen} />
+        <Werkzeug name={t('Variante lesen', 'Read scenario')} sicht={lesen} fertig={gelesen} />
         {k > 0 && <p className="nh-antwort"><Fluss text={ANTWORT_1} k={k} /></p>}
         {fragen > 0 && <ol className="nh-fragen" style={{ opacity: fragen }}>{FRAGEN.map((f) => <li key={f}>{f}</li>)}</ol>}
       </>} />
@@ -198,6 +217,8 @@ function Vorhaben({ q }: { q: number }) {
 }
 
 function Rueckfragen({ q }: { q: number }) {
+  const t = useT();
+  const { VORHABEN, ANTWORT_1, FRAGEN, ANTWORT_RF, ANTWORT_2 } = useChat();
   const getippt = seg(q, 0.04, 0.26);
   const gesendet = q > 0.29;
   const k = seg(q, 0.33, 0.48);
@@ -216,12 +237,12 @@ function Rueckfragen({ q }: { q: number }) {
         {k > 0 && <p className="nh-antwort"><Fluss text={ANTWORT_2} k={k} /></p>}
         {freigabe && (
           <div className="nh-freigabe">
-            <p>PLOTRA möchte das Projekt ändern.</p>
-            {erlaubt ? <span className="nh-klein">Erlaubt</span> : <div><span>Ablehnen</span><span className="ist-an">Erlauben</span><span className="nh-knopf-dunkel">Immer erlauben</span></div>}
+            <p>{t('PLOTRA möchte das Projekt ändern.', 'PLOTRA wants to change the project.')}</p>
+            {erlaubt ? <span className="nh-klein">{t('Erlaubt', 'Allowed')}</span> : <div><span>{t('Ablehnen', 'Deny')}</span><span className="ist-an">{t('Erlauben', 'Allow')}</span><span className="nh-knopf-dunkel">{t('Immer erlauben', 'Always allow')}</span></div>}
           </div>
         )}
-        <Werkzeug name="Zone bebauen" sicht={bebauen} fertig={n >= 5 && q > 0.86} zusatz={`${n} von 5 Bauformen`} />
-        <Werkzeug name="Abstandsflächen prüfen" sicht={prueft} fertig={geprueft} />
+        <Werkzeug name={t('Zone bebauen', 'Build zone')} sicht={bebauen} fertig={n >= 5 && q > 0.86} zusatz={t(`${n} von 5 Bauformen`, `${n} of 5 building types`)} />
+        <Werkzeug name={t('Abstandsflächen prüfen', 'Check setback areas')} sicht={prueft} fertig={geprueft} />
       </>} />
       <Zeiger q={q} klicks={[0.27, 0.6]} sichtbar={[0.18, 0.66]} greift={[]}
         wege={[{ t: 0.18, x: 70, y: 98 }, { t: 0.26, x: 75.3, y: 86 }, { t: 0.4, x: 60, y: 84 }, { t: 0.58, x: 31.5, y: 77.5 }, { t: 0.66, x: 36, y: 86 }]} />
@@ -248,7 +269,15 @@ function Minikarte({ v, k, pruef }: { v: (typeof VARIANTEN_PRUEFUNG)[number]; k:
 }
 
 const BEST = { we: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.we)), gfz: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.gfz)), grz: Math.min(...VARIANTEN_PRUEFUNG.map((v) => v.grz)) };
-const zwei = (x: number) => x.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+const zwei = (x: number, en = false) => x.toLocaleString(en ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2 });
+/* Englische Namen der Bauformen und Stärken (Begriffe der App) */
+const VAR_EN: Record<string, [string, string, string]> = {
+  'Punkthäuser': ['Point houses', 'Most open space', 'GRZ 0.19'],
+  'Zeilen': ['Rows', 'Most 1-room units', '16 units'],
+  'Winkel': ['L-shape', 'Best unit mix', '93 % of target mix'],
+  'Blockrand': ['Perimeter block', 'Most 3-room units', '41 units'],
+  'U-Form mit Hochpunkt': ['U-shape with high point', 'Best area efficiency', 'NIA 79 % of GFA'],
+};
 const ROEM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const geschosse = (v: (typeof VARIANTEN_PRUEFUNG)[number]) => {
   const g = v.bloecke.map((b) => b.g);
@@ -257,6 +286,9 @@ const geschosse = (v: (typeof VARIANTEN_PRUEFUNG)[number]) => {
 };
 
 function Varianten({ q }: { q: number }) {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
+  const en = useSprache() === 'en';
   const gewaehlt = q > 0.86;
   return (
     <>
@@ -270,20 +302,20 @@ function Varianten({ q }: { q: number }) {
           return (
             <Karte key={v.name} className={`nh-variante ${wahl ? 'ist-gewaehlt' : ''}`} style={{ opacity: sicht, transform: `translateY(${(1 - sicht) * 12}px) ${wahl ? 'scale(1.04)' : ''}` }}>
               <Minikarte v={v} k={k} pruef={pruef} />
-              <p className="nh-v-name">{v.name}</p>
-              <p className="nh-v-staerke" style={{ opacity: ein(q, t0 + 0.14, t0 + 0.22) }}><b>{v.staerke[0]}</b><span>{v.staerke[1]}</span></p>
+              <p className="nh-v-name">{en ? VAR_EN[v.name]?.[0] ?? v.name : v.name}</p>
+              <p className="nh-v-staerke" style={{ opacity: ein(q, t0 + 0.14, t0 + 0.22) }}><b>{en ? VAR_EN[v.name]?.[1] ?? v.staerke[0] : v.staerke[0]}</b><span>{en ? VAR_EN[v.name]?.[2] ?? v.staerke[1] : v.staerke[1]}</span></p>
               <dl className="nh-v-werte">
-                <div className={v.we === BEST.we ? 'ist-best' : ''}><dt>WE</dt><dd>{v.we}</dd></div>
-                <div className={v.gfz === BEST.gfz ? 'ist-best' : ''}><dt>GFZ</dt><dd>{zwei(v.gfz)}</dd></div>
-                <div><dt>Geschosse</dt><dd>{geschosse(v)}</dd></div>
+                <div className={v.we === BEST.we ? 'ist-best' : ''}><dt>{t('WE', 'Units')}</dt><dd>{v.we}</dd></div>
+                <div className={v.gfz === BEST.gfz ? 'ist-best' : ''}><dt>{t('GFZ', 'FAR')}</dt><dd>{zwei(v.gfz, en)}</dd></div>
+                <div><dt>{t('Geschosse', 'Floors')}</dt><dd>{geschosse(v)}</dd></div>
               </dl>
-              <p className="nh-v-pruef" style={{ opacity: pruef }}><Haken />{v.flaechen - v.verstoesse} von {v.flaechen} Abstandsflächen</p>
+              <p className="nh-v-pruef" style={{ opacity: pruef }}><Haken />{v.flaechen - v.verstoesse} {t('von', 'of')} {v.flaechen} {t('Abstandsflächen', 'setback areas')}</p>
             </Karte>
           );
         })}
       </div>
       <span className="nh-ergebnis" style={{ opacity: ein(q, 0.86, 0.96) }}>
-        Gewählt: <b>U-Form mit Hochpunkt</b><i /> <b>{KENNZAHLEN.wohnungen}</b> Wohnungen<i /> GFZ <b>{KENNZAHLEN.gfz}</b>
+        {t('Gewählt:', 'Selected:')} <b>{t('U-Form mit Hochpunkt', 'U-shape with high point')}</b><i /> <b>{KENNZAHLEN.wohnungen}</b> {t('Wohnungen', 'units')}<i /> {t('GFZ', 'FAR')} <b>{KENNZAHLEN.gfz}</b>
       </span>
       <Zeiger q={q} klicks={[0.84]} sichtbar={[0.7, 0.95]} wege={[{ t: 0.7, x: 70, y: 96 }, { t: 0.83, x: 87, y: 46 }, { t: 0.95, x: 84, y: 60 }]} />
     </>

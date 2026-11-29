@@ -1,5 +1,6 @@
 'use client';
 
+import { useSprache } from '../sprache';
 import { memo, useId } from 'react';
 import { STANDORT as D, STECKBRIEF as SB } from './standort-daten';
 import { OEPNV as OE } from './oepnv-daten';
@@ -22,6 +23,13 @@ const EBENEN = [
   { id: 'nutzung', titel: 'Nutzungen', wert: `Wohnen ${D.werte.wohnen} %, Gewerbe ${D.werte.gewerbe} %` },
   { id: 'recht', titel: 'Planungsrecht', wert: `§ ${SB.paragraf} BauGB, kein Bebauungsplan` },
 ] as const;
+const EBENEN_EN: Record<string, [string, string]> = {
+  wasser: ['Water', 'Water within 4 minutes on foot'],
+  gruen: ['Green and trees', `Green share ${D.werte.gruen} % within 500 m`],
+  netz: ['Access', `Tram ${OE.haltestellen[0].m} m away`],
+  nutzung: ['Uses', `Residential ${D.werte.wohnen} %, commercial ${D.werte.gewerbe} %`],
+  recht: ['Planning law', `§ ${SB.paragraf} BauGB, no development plan`],
+};
 
 const NUTZFARBE: Record<string, string> = { residential: '#A7C1B3', mixed: '#8DAA9C', commercial: '#F2A47E', public: '#9DB3C0', other: '#CBD0CD' };
 const ALLE_HAEUSER = Object.values(D.nutzung).join('');
@@ -49,6 +57,7 @@ const EbeneInhalt = memo(function EbeneInhalt({ id }: { id: (typeof EBENEN)[numb
 
 
 export function Schichten({ q }: { q: number }) {
+  const en = useSprache() === 'en';
   const uid = useId().replace(/:/g, '');
   const p = 0.2 + q * 0.8; // die unterste Ebene liegt schon beim Ankommen
   const takte = EBENEN.map((_, k) => ({ fall: sanft(ab(p, k * 0.17, 0.09)), auf: inOut(ab(p, k * 0.17 + 0.04, 0.15)) }));
@@ -76,7 +85,7 @@ export function Schichten({ q }: { q: number }) {
       </svg>
       {EBENEN.map((e, k) => (
         <div key={e.id} className="st-ebene-text" style={{ top: `${((ebeneY(k) + 8) / 700) * 100}%`, opacity: takte[k].fall, transform: `translateY(calc(-50% + ${(1 - takte[k].fall) * 10}px))` }}>
-          <b>{e.titel}</b><span>{e.wert}</span>
+          <b>{en ? EBENEN_EN[e.id][0] : e.titel}</b><span>{en ? EBENEN_EN[e.id][1] : e.wert}</span>
         </div>
       ))}
     </div>

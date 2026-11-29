@@ -1,4 +1,5 @@
-import { PRODUKT } from '@/inhalt/seiten';
+import { produkt } from '@/inhalt/seiten';
+import type { Sprache } from '@/inhalt/sprache';
 
 /*
  * Unterer Teil der Lösungsseiten (29.11.2026) statt der Werteleiste „Was auf dem Blatt steht“:
@@ -71,13 +72,14 @@ export function Ergebnis({ titel, grau, satz, zeilen }: { titel: string; grau?: 
 }
 
 /** Die passenden Produktschritte einer Zielgruppe als Link-Karten */
-export function SchrittLinks({ zeichen }: { zeichen: string[] }) {
-  const schritte = zeichen.map((z) => PRODUKT.find((p) => p.zeichen === z)).filter((p): p is (typeof PRODUKT)[number] => !!p);
+export function SchrittLinks({ zeichen, lang = 'de' }: { zeichen: string[]; lang?: Sprache }) {
+  const liste = produkt(lang);
+  const schritte = zeichen.map((z) => liste.find((p) => p.zeichen === z)).filter((p): p is (typeof liste)[number] => !!p);
   return (
     <section className="schritt-links" data-ton="hell">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 className="ub-titel">Die passenden Schritte. <span>Im Produkt ansehen.</span></h2>
+          <h2 className="ub-titel">{lang === 'en' ? <>The matching steps. <span>See them in the product.</span></> : <>Die passenden Schritte. <span>Im Produkt ansehen.</span></>}</h2>
         </div>
         <ul className="sl-karten">
           {schritte.map((s) => (

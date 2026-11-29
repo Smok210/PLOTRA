@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { KENNZAHLEN, MIX_GROESSEN } from '@/inhalt/beispiel';
+import { useKennzahlen, useMix, useSprache, useT, useZahl } from '../sprache';
 import { Szene } from './Modell';
-import { BAEUME, BLOCKRAND, GESCHOSS, PARZELLE, ROEMISCH, UMGEBUNG, blickFuer, imVieleck, zahl, type P } from './geometrie';
+import { BAEUME, BLOCKRAND, GESCHOSS, PARZELLE, ROEMISCH, UMGEBUNG, blickFuer, imVieleck, type P } from './geometrie';
 import { GesamtPlan, WOHNUNG_FARBE } from './GesamtPlan';
 import type { GBauteil } from './gebaeude-daten';
 
@@ -49,7 +49,8 @@ const ABSTAND = BLOCKRAND.flatMap((b, i) => {
 const TIEFEN = ABSTAND.map((f) => f.tiefe);
 
 /* ---------- Lageplan ---------- */
-function Lageplan({ abstand = false }: { abstand?: boolean }) {
+export function Lageplan({ abstand = false }: { abstand?: boolean }) {
+  const zahl = useZahl();
   return (
     <svg viewBox="-60 -56 120 112" preserveAspectRatio="xMidYMid slice" className="xb-lageplan" aria-hidden="true">
       <rect x="-90" y="-90" width="180" height="180" className="xb-grund" />
@@ -81,15 +82,17 @@ function Lageplan({ abstand = false }: { abstand?: boolean }) {
 
 /* ---------- Blattrahmen ---------- */
 function Blatt({ nr, titel, kopf, children }: { nr: number; titel: string; kopf?: string; children: React.ReactNode }) {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
   return (
     <article className="xb"><div className="xb-innen">
       <header className="xb-kopf">
         <span className="xb-nr">{String(nr).padStart(2, '0')}</span>
         <div className="xb-titel">{kopf && <small>{kopf}</small>}<h4>{titel}</h4></div>
-        <p>{KENNZAHLEN.gemarkung}, Flurstück {KENNZAHLEN.flurstueck}<br /><span>Variante 1</span></p>
+        <p>{KENNZAHLEN.gemarkung}, {t('Flurstück', 'parcel')} {KENNZAHLEN.flurstueck}<br /><span>{t('Variante 1', 'Scenario 1')}</span></p>
       </header>
       <div className="xb-inhalt">{children}</div>
-      <footer className="xb-fuss"><b>PLOTRA</b><span>Grundstücksexposé</span><span className="xb-datum">28.11.2026</span></footer>
+      <footer className="xb-fuss"><b>PLOTRA</b><span>{t('Grundstücksexposé', 'Site report')}</span><span className="xb-datum">{t('28.11.2026', '28 Nov 2026')}</span></footer>
     </div></article>
   );
 }
@@ -98,25 +101,30 @@ function Werte({ zeilen }: { zeilen: [string, string][] }) {
   return <dl className="xb-werte">{zeilen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
-const LEGENDE_LAGE = (
-  <ul className="xb-legende">
-    <li><i className="xb-l-parzelle" />Grundstück</li>
-    <li><i className="xb-l-bauteil" />Bauteil · Geschosse · Höhe</li>
-    <li><i className="xb-l-umgebung" />Umgebung</li>
-  </ul>
-);
+function LegendeLage() {
+  const t = useT();
+  return (
+    <ul className="xb-legende">
+      <li><i className="xb-l-parzelle" />{t('Grundstück', 'Plot')}</li>
+      <li><i className="xb-l-bauteil" />{t('Bauteil · Geschosse · Höhe', 'Section · floors · height')}</li>
+      <li><i className="xb-l-umgebung" />{t('Umgebung', 'Surroundings')}</li>
+    </ul>
+  );
+}
 
 /* ---------- Die Blätter ---------- */
 function Potenzial() {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
   return (
-    <Blatt nr={1} titel="Grundstückspotenzial">
+    <Blatt nr={1} titel={t('Grundstückspotenzial', 'Site potential')}>
       <div className="xb-zwei">
-        <figure className="xb-plan"><Lageplan />{LEGENDE_LAGE}</figure>
+        <figure className="xb-plan"><Lageplan /><LegendeLage /></figure>
         <aside className="xb-seite">
-          <p className="xb-gross"><small>Grundstücksfläche</small>{KENNZAHLEN.grundstueck}</p>
+          <p className="xb-gross"><small>{t('Grundstücksfläche', 'Plot area')}</small>{KENNZAHLEN.grundstueck}</p>
           <Werte zeilen={[
-            ['GFZ', KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], ['BGF', KENNZAHLEN.bgf], ['Wohnungen', KENNZAHLEN.wohnungen],
-            ['Gebäude', `1 · ${BLOCKRAND.length} Bauteile`], ['Geschosse', KENNZAHLEN.geschosse], ['Bebaut', KENNZAHLEN.bebaut], ['Stellplätze', KENNZAHLEN.stellplaetze],
+            [t('GFZ', 'FAR'), KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], [t('BGF', 'GFA'), KENNZAHLEN.bgf], [t('Wohnungen', 'Units'), KENNZAHLEN.wohnungen],
+            [t('Gebäude', 'Buildings'), t(`1 · ${BLOCKRAND.length} Bauteile`, `1 · ${BLOCKRAND.length} sections`)], [t('Geschosse', 'Floors'), KENNZAHLEN.geschosse], [t('Bebaut', 'Built-up'), KENNZAHLEN.bebaut], [t('Stellplätze', 'Parking spots'), KENNZAHLEN.stellplaetze],
           ]} />
         </aside>
       </div>
@@ -125,11 +133,13 @@ function Potenzial() {
 }
 
 function Visualisierung() {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
   return (
-    <Blatt nr={2} titel="Visualisierung">
+    <Blatt nr={2} titel={t('Visualisierung', 'Visualisation')}>
       <div className="xb-bild"><Szene p={1} fassade={1} blick={BLICK} still masse={false} label="" /></div>
       <dl className="xb-leiste">
-        {([['Grundstück', KENNZAHLEN.grundstueck], ['BGF', KENNZAHLEN.bgf], ['GFZ', KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], ['Wohnungen', KENNZAHLEN.wohnungen], ['Stellplätze', KENNZAHLEN.stellplaetze]] as const)
+        {([[t('Grundstück', 'Plot'), KENNZAHLEN.grundstueck], [t('BGF', 'GFA'), KENNZAHLEN.bgf], [t('GFZ', 'FAR'), KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], [t('Wohnungen', 'Units'), KENNZAHLEN.wohnungen], [t('Stellplätze', 'Parking spots'), KENNZAHLEN.stellplaetze]] as const)
           .map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
     </Blatt>
@@ -137,27 +147,28 @@ function Visualisierung() {
 }
 
 function Grundriss({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
+  const t = useT();
   const wohnungen = (bauteile ?? []).flatMap((b) => b?.wohnungen ?? []);
   const nachZi = [1, 2, 3, 4].map((zi) => wohnungen.filter((w) => w.zi === zi)).filter((l) => l.length);
   return (
-    <Blatt nr={3} titel="Grundriss 1. Obergeschoss">
+    <Blatt nr={3} titel={t('Grundriss 1. Obergeschoss', 'Floor plan, first floor')}>
       <div className="xb-zwei">
         <figure className="xb-plan xb-plan--weiss"><GesamtPlan bauteile={bauteile} wohnungen /></figure>
         <aside className="xb-seite">
-          <p className="xb-gross"><small>Wohnungen im 1. OG</small>{wohnungen.length || '–'}</p>
+          <p className="xb-gross"><small>{t('Wohnungen im 1. OG', 'Units on the first floor')}</small>{wohnungen.length || '–'}</p>
           <ul className="xb-mix">
             {nachZi.map((l) => {
               const zi = l[0].zi;
               return (
                 <li key={zi}>
                   <i style={{ background: WOHNUNG_FARBE[zi - 1] }} />
-                  <span>{zi}-Zi.</span><b>{l.length}</b>
-                  <small>Ø {Math.round(l.reduce((s, w) => s + w.m2, 0) / l.length)} m²</small>
+                  <span>{t(`${zi}-Zi.`, `${zi}-room`)}</span><b>{l.length}</b>
+                  <small>{t('Ø', 'avg.')} {Math.round(l.reduce((s, w) => s + w.m2, 0) / l.length)} m²</small>
                 </li>
               );
             })}
           </ul>
-          <p className="xb-notiz">Generierter Grundriss aller {BLOCKRAND.length} Bauteile mit Wänden, Türen, Fenstern und Kernen. Jede Wohnung mit Typ und Wohnfläche.</p>
+          <p className="xb-notiz">{t(`Generierter Grundriss aller ${BLOCKRAND.length} Bauteile mit Wänden, Türen, Fenstern und Kernen. Jede Wohnung mit Typ und Wohnfläche.`, `Generated floor plan of all ${BLOCKRAND.length} sections with walls, doors, windows and cores. Every unit with type and living area.`)}</p>
         </aside>
       </div>
     </Blatt>
@@ -165,23 +176,28 @@ function Grundriss({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
 }
 
 function Flaechen() {
-  const bgf = 10581, stufen: [string, number][] = [['BGF', bgf], ['ohne Außenwand', 9543], ['NUF', 8329]];
+  const t = useT();
+  const en = useSprache() === 'en';
+  const KENNZAHLEN = useKennzahlen();
+  const MIX_GROESSEN = useMix();
+  const loc = en ? 'en-GB' : 'de-DE';
+  const bgf = 10581, stufen: [string, number][] = [[t('BGF', 'GFA'), bgf], [t('ohne Außenwand', 'without exterior walls'), 9543], [t('NUF', 'NIA'), 8329]];
   return (
-    <Blatt nr={4} titel="Flächen und Wohnungen">
+    <Blatt nr={4} titel={t('Flächen und Wohnungen', 'Areas and apartments')}>
       <div className="xb-zwei xb-zwei--gleich">
         <section className="xb-block">
-          <h5>Von der Brutto- zur Nutzungsfläche</h5>
+          <h5>{t('Von der Brutto- zur Nutzungsfläche', 'From gross to usable floor area')}</h5>
           <ul className="xb-balken">
             {stufen.map(([k, v]) => (
-              <li key={k}><span>{k}</span><i><b style={{ width: `${(v / bgf) * 100}%` }} /></i><em>{v.toLocaleString('de-DE')} m²</em></li>
+              <li key={k}><span>{k}</span><i><b style={{ width: `${(v / bgf) * 100}%` }} /></i><em>{v.toLocaleString(loc)} m²</em></li>
             ))}
           </ul>
-          <Werte zeilen={[['GFZ', KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], ['NUF / BGF', KENNZAHLEN.nufAnteil], ['Mittlere Wohnungsgröße', KENNZAHLEN.wohnungMittel], ['Stellplätze', `${KENNZAHLEN.stellplaetze} · Bedarf ${KENNZAHLEN.stellplatzBedarf}`]]} />
+          <Werte zeilen={[[t('GFZ', 'FAR'), KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], [t('NUF / BGF', 'NIA / GFA'), KENNZAHLEN.nufAnteil], [t('Mittlere Wohnungsgröße', 'Average apartment size'), KENNZAHLEN.wohnungMittel], [t('Stellplätze', 'Parking spots'), `${KENNZAHLEN.stellplaetze} · ${t('Bedarf', 'demand')} ${KENNZAHLEN.stellplatzBedarf}`]]} />
         </section>
         <section className="xb-block">
-          <h5>Wohnungsmix</h5>
+          <h5>{t('Wohnungsmix', 'Unit mix')}</h5>
           <table className="xb-tabelle">
-            <thead><tr><th>Typ</th><th /><th>Anzahl</th><th>Anteil</th><th>Ø m²</th></tr></thead>
+            <thead><tr><th>{t('Typ', 'Type')}</th><th /><th>{t('Anzahl', 'Count')}</th><th>{t('Anteil', 'Share')}</th><th>{t('Ø m²', 'avg. m²')}</th></tr></thead>
             <tbody>
               {MIX_GROESSEN.map(([typ, anzahl, anteil, groesse], i) => (
                 <tr key={typ}>
@@ -190,7 +206,7 @@ function Flaechen() {
                   <td>{anzahl}</td><td>{anteil} %</td><td>{groesse}</td>
                 </tr>
               ))}
-              <tr className="xb-summe"><td>Summe</td><td /><td>{KENNZAHLEN.wohnungen}</td><td>100 %</td><td>{KENNZAHLEN.wohnungMittel.replace(' m²', '')}</td></tr>
+              <tr className="xb-summe"><td>{t('Summe', 'Total')}</td><td /><td>{KENNZAHLEN.wohnungen}</td><td>100 %</td><td>{KENNZAHLEN.wohnungMittel.replace(' m²', '')}</td></tr>
             </tbody>
           </table>
         </section>
@@ -200,24 +216,26 @@ function Flaechen() {
 }
 
 function Abstand() {
+  const t = useT();
+  const zahl = useZahl();
   return (
-    <Blatt nr={5} kopf="Abstandsflächen" titel={`Alle ${ABSTAND.length} Abstandsflächen eingehalten`}>
+    <Blatt nr={5} kopf={t('Abstandsflächen', 'Setback areas')} titel={t(`Alle ${ABSTAND.length} Abstandsflächen eingehalten`, `All ${ABSTAND.length} setback areas met`)}>
       <div className="xb-zwei">
         <figure className="xb-plan">
           <Lageplan abstand />
           <ul className="xb-legende">
-            <li><i className="xb-l-abstand" />Abstandsfläche</li>
-            <li><i className="xb-l-bauteil" />Bauteil · Geschosse · Höhe</li>
-            <li><i className="xb-l-parzelle" />Grundstück</li>
+            <li><i className="xb-l-abstand" />{t('Abstandsfläche', 'Setback area')}</li>
+            <li><i className="xb-l-bauteil" />{t('Bauteil · Geschosse · Höhe', 'Section · floors · height')}</li>
+            <li><i className="xb-l-parzelle" />{t('Grundstück', 'Plot')}</li>
           </ul>
         </figure>
         <aside className="xb-seite">
-          <p className="xb-gross"><small>Wände mit Verstoß</small><span>0 <span className="xb-von">/ {ABSTAND.length}</span></span></p>
+          <p className="xb-gross"><small>{t('Wände mit Verstoß', 'Walls with violation')}</small><span>0 <span className="xb-von">/ {ABSTAND.length}</span></span></p>
           <Werte zeilen={[
-            ['Regel', '0,4 H, mindestens 3 m'],
-            ['Tiefe der Flächen', `${zahl(Math.min(...TIEFEN))}–${zahl(Math.max(...TIEFEN))} m`],
-            ['Höhen', BLOCKRAND.map((b) => ROEMISCH[b.geschosse - 1]).join(' · ')],
-            ['Konfliktfläche', '0 m²'],
+            [t('Regel', 'Rule'), t('0,4 H, mindestens 3 m', '0.4 H, at least 3 m')],
+            [t('Tiefe der Flächen', 'Depth of the areas'), `${zahl(Math.min(...TIEFEN))}–${zahl(Math.max(...TIEFEN))} m`],
+            [t('Höhen', 'Heights'), BLOCKRAND.map((b) => ROEMISCH[b.geschosse - 1]).join(' · ')],
+            [t('Konfliktfläche', 'Conflict area'), '0 m²'],
           ]} />
         </aside>
       </div>
@@ -226,6 +244,8 @@ function Abstand() {
 }
 
 export const BLATT_TITEL = ['Grundstückspotenzial', 'Visualisierung', 'Grundriss', 'Flächen und Wohnungen', 'Abstandsflächen'];
+const BLATT_TITEL_EN = ['Site potential', 'Visualisation', 'Floor plan', 'Areas and apartments', 'Setback areas'];
+export const useBlattTitel = () => (useSprache() === 'en' ? BLATT_TITEL_EN : BLATT_TITEL);
 
 /** Ein Exposé-Blatt; der Grundriss lädt die Vektordaten des Generators beim ersten Zeigen nach */
 export function ExposeBlaetter({ blatt }: { blatt: number }) {

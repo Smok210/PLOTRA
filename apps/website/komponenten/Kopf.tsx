@@ -29,9 +29,21 @@ const DE_MOBIL: Punkt[] = [
   { name: 'Kontakt', href: '/unternehmen/kontakt/' },
 ];
 const EN: Punkt[] = [
+  { name: 'Workflow', href: '/en/#ablauf' },
+  { name: 'Floor plans', href: '/en/#grundrisse' },
+  { name: 'Location', href: '/en/#standort' },
+  { name: 'Pricing', href: '/en/pricing/' },
   { name: 'Blog', href: '/en/blog/' },
-  { name: 'Glossary', href: '/en/glossary/' },
-  { name: 'Product (German)', href: '/', hrefLang: 'de' },
+];
+const EN_MOBIL: Punkt[] = [
+  { name: 'Plot', href: '/en/product/plot/' },
+  { name: 'Massing', href: '/en/product/massing/' },
+  { name: 'Floor plans', href: '/en/product/floor-plans/' },
+  { name: 'Review', href: '/en/product/review/' },
+  { name: 'Export', href: '/en/product/export/' },
+  { name: 'Pricing', href: '/en/pricing/' },
+  { name: 'Blog', href: '/en/blog/' },
+  { name: 'Contact', href: '/en/contact/' },
 ];
 
 export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
@@ -65,14 +77,14 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   }, [offen]);
 
   const punkte = en ? EN : DE;
-  const aktiv = (href: string) => (href.startsWith('/#') ? undefined : pfad.startsWith(href) && href !== '/' ? ('page' as const) : undefined);
+  const aktiv = (href: string) => (href.includes('/#') ? undefined : pfad.startsWith(href) && href !== '/' && href !== '/en/' ? ('page' as const) : undefined);
   const solid = hinterlegt || offen;
   const dunkel = ueberDunkel && !offen;
 
   return (
     <header className={`kopf-neu fixed inset-x-0 top-0 z-50 text-ink transition-colors duration-300 ${solid && !dunkel ? 'border-b border-hairline bg-paper/95 backdrop-blur-sm' : ''} ${solid && dunkel ? 'border-b border-white/10 bg-graphit/90 backdrop-blur-sm' : ''} ${dunkel ? 'kopf-neu--dunkel' : ''}`}>
       <div className="site-container site-container-wide grid h-14 grid-cols-[1fr_auto] items-center md:grid-cols-[1fr_auto_1fr]">
-        <a href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'} className="flex items-center gap-2.5 justify-self-start">
+        <a href={en ? '/en/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'} className="flex items-center gap-2.5 justify-self-start">
           <Mark className="size-6" />
           <span className="text-[15px] font-medium tracking-[0.08em]">PLOTRA</span>
         </a>
@@ -95,7 +107,7 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
       </div>
       {offen && (
         <nav id="kopf-mobil" aria-label={en ? 'Mobile navigation' : 'Mobile Navigation'} className="site-container border-t border-hairline bg-paper pb-6 text-ink md:hidden">
-          {[...(en ? EN : DE_MOBIL), { name: en ? 'Sign in' : 'Anmelden', href: ANMELDEN_URL }].map((p) => (
+          {[...(en ? EN_MOBIL : DE_MOBIL), { name: en ? 'Sign in' : 'Anmelden', href: ANMELDEN_URL }].map((p) => (
             <a key={p.href + p.name} href={p.href} onClick={() => setOffen(false)} className="block border-b border-hairline py-4 text-[17px]">{p.name}</a>
           ))}
         </nav>

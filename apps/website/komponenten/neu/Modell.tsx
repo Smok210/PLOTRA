@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
-import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { useKennzahlen, useT, useZahl } from '../sprache';
 import { FASSADE as FASSADEN } from './fassade-daten';
 import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
 import { Geschoss3d, WohnungsMarke, ausschnittHaus } from './Grundriss3d';
 import type { GBauteil } from './gebaeude-daten';
 import {
   BAEUME, BLOCKRAND, GESCHOSS, MITTE, PARZELLE, RASTER, ROEMISCH, UMGEBUNG, VB, VIEWBOX,
-  abschnitt, bisZurWand, glatt, hoehe, innenKante, kurve, licht, linie, pfad, schattenTeile, zahl,
+  abschnitt, bisZurWand, glatt, hoehe, innenKante, kurve, licht, linie, pfad, schattenTeile,
   type Blick, type Koerper, type P,
 } from './geometrie';
 
@@ -50,6 +50,8 @@ function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
 type BauProps = { k: Koerper; nr: number; p: number; blick: Blick; modus: Modus; aktiv?: boolean; onAktiv?: (an: boolean) => void; fassade?: number;
   oeffnen?: number; onKlick?: () => void; clipId?: string; plan?: GBauteil | null; wahl?: number | null; onWahl?: (w: number | null) => void };
 function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 0, oeffnen = 0, onKlick, clipId, plan = null, wahl = null, onWahl }: BauProps) {
+  const tr = useT();
+  const KENNZAHLEN = useKennzahlen();
   const { iso } = blick;
   const t = abschnitt(p, k.ab, k.bis);
   if (t <= 0) return null;
@@ -258,8 +260,8 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
           <g className="hz-marke" pointerEvents="none">
             <path d={`M${x0} ${y0 - 3}V${y1}H${x0 + 6}`} />
             <circle cx={x0} cy={y0 - 3} r={0.8} />
-            <text x={x0 + 7.5} y={y1 - 1.2}>Hochpunkt · VIII Geschosse</text>
-            <text x={x0 + 7.5} y={y1 + 3.6} className="hz-marke-wert">{KENNZAHLEN.wohnungen} Wohnungen · Gewerbe im EG</text>
+            <text x={x0 + 7.5} y={y1 - 1.2}>{tr('Hochpunkt · VIII Geschosse', 'High point · VIII floors')}</text>
+            <text x={x0 + 7.5} y={y1 + 3.6} className="hz-marke-wert">{KENNZAHLEN.wohnungen} {tr('Wohnungen · Gewerbe im EG', 'units · commercial on the ground floor')}</text>
           </g>
         );
       })()}
@@ -268,6 +270,7 @@ function Baukoerper({ k, nr, p, blick, modus, aktiv = false, onAktiv, fassade = 
 }
 
 function Masskette({ a, b, abstand, t, blick }: { a: P; b: P; abstand: number; t: number; blick: Blick }) {
+  const zahl = useZahl();
   if (t <= 0) return null;
   const { iso } = blick;
   const dx = b[0] - a[0];
@@ -320,6 +323,7 @@ type SzeneProps = {
 };
 
 export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0, oeffnen = 0, onHaus }: SzeneProps) {
+  const zahl = useZahl();
   const roh = useId().replace(/:/g, '');
   const id = (n: string) => `${roh}-${n}`;
   const svg = useRef<SVGSVGElement>(null);

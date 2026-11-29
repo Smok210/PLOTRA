@@ -1,5 +1,8 @@
 import { Ausschnitt, Buehne, Feld, Pruef, Titel, Werte } from '../Produkt';
 import { BLOCK_ABSTAND, PLAN_DETAIL } from './bilder';
+import { Lageplan } from '../neu/ExposeBlaetter';
+import { SzenenBild } from './SzenenBild';
+import { w, type Sprache } from '@/inhalt/sprache';
 
 /*
  * Wiederkehrende Stücke der App-Oberfläche für Produkt- und Lösungsseiten. Alle Werte aus dem Beispielprojekt
@@ -21,20 +24,35 @@ const VERGLEICH: { name: string; v1: string; v2: string; d: string; hervor?: boo
   { name: 'Stellplätze', v1: '59', v2: '51', d: '−8', hervor: true },
 ];
 
-export function Variantenvergleich() {
+const VERGLEICH_EN: Record<string, [string, string, string, string]> = {
+  'Geschosse': ['Floors', 'IV–VIII', 'VI–VIII', 'higher'],
+  'GFZ': ['FAR', '2.97', '2.70', '−9 %'],
+  'BGF': ['GFA', '10,581 m²', '9,628 m²', '−9 %'],
+  'Wohnungen': ['Units', '100', '99', '−1'],
+  'Ø Wohnungsgröße': ['Avg. unit size', '67 m²', '61 m²', '−6 m²'],
+  '1 Zimmer': ['1 room', '7 · 7 %', '16 · 16 %', '+9 pts'],
+  '2 Zimmer': ['2 rooms', '43 · 43 %', '40 · 40 %', '−3 pts'],
+  '3 Zimmer': ['3 rooms', '39 · 39 %', '38 · 38 %', '−1 pts'],
+  '4 Zimmer': ['4 rooms', '11 · 11 %', '5 · 5 %', '−6 pts'],
+  'Stellplätze': ['Parking spots', '59', '51', '−8'],
+};
+
+export function Variantenvergleich({ lang = 'de' }: { lang?: Sprache }) {
+  const t = w(lang), en = lang === 'en';
+  const zeilen = VERGLEICH.map((z) => (en ? { ...z, name: VERGLEICH_EN[z.name][0], v1: VERGLEICH_EN[z.name][1], v2: VERGLEICH_EN[z.name][2], d: VERGLEICH_EN[z.name][3] } : z));
   return (
     <div className="s-vv">
       <table className="s-vv-tabelle">
-        <caption className="nur-vorlesen">Variantenvergleich Leipziger Straße 1: Variante 1 U-Form als Referenz gegen Variante 2 Zeilen</caption>
+        <caption className="nur-vorlesen">{t('Variantenvergleich Leipziger Straße 1: Variante 1 U-Form als Referenz gegen Variante 2 Zeilen', 'Scenario comparison Leipziger Straße 1: scenario 1 U-shape as reference against scenario 2 rows')}</caption>
         <thead>
           <tr>
-            <th scope="col"><span className="nur-vorlesen">Kennwert</span></th>
-            <th scope="col"><span className="s-vv-name">Variante 1</span><span className="s-vv-form">U-Form</span><span className="s-vv-ref">Referenz</span></th>
-            <th scope="col"><span className="s-vv-name">Variante 2</span><span className="s-vv-form">Zeilen</span></th>
+            <th scope="col"><span className="nur-vorlesen">{t('Kennwert', 'Figure')}</span></th>
+            <th scope="col"><span className="s-vv-name">{t('Variante 1', 'Scenario 1')}</span><span className="s-vv-form">{t('U-Form', 'U-shape')}</span><span className="s-vv-ref">{t('Referenz', 'Reference')}</span></th>
+            <th scope="col"><span className="s-vv-name">{t('Variante 2', 'Scenario 2')}</span><span className="s-vv-form">{t('Zeilen', 'Rows')}</span></th>
           </tr>
         </thead>
         <tbody>
-          {VERGLEICH.map((z) => (
+          {zeilen.map((z) => (
             <tr key={z.name}>
               <th scope="row">{z.name}</th>
               <td>{z.v1}</td>
@@ -43,13 +61,29 @@ export function Variantenvergleich() {
           ))}
         </tbody>
       </table>
-      <p className="s-vv-fuss">Abweichungen von mehr als 5 % gegenüber der Referenz sind hervorgehoben, beim Wohnungsmix ab 5 Prozentpunkten.</p>
+      <p className="s-vv-fuss">{t('Abweichungen von mehr als 5 % gegenüber der Referenz sind hervorgehoben, beim Wohnungsmix ab 5 Prozentpunkten.', 'Differences of more than 5 % from the reference are highlighted, for the unit mix from 5 percentage points.')}</p>
     </div>
   );
 }
 
 /** Abstandsflächen: Ausschnitt der Szene mit den Flächen, daneben das Prüfergebnis. */
-export function Abstandsflaechen() {
+export function Abstandsflaechen({ lang = 'de' }: { lang?: Sprache }) {
+  if (lang === 'en') {
+    // Englisch: Lageplan als Vektor statt der Aufnahme mit deutscher Oberfläche
+    return (
+      <Feld
+        panel={
+          <>
+            <Titel>Setback areas</Titel>
+            <Werte zeilen={[['Depth', '0.4 H'], ['Minimum', '3.0 m'], ['State law', 'SächsBO'], ['Checked', '18 areas'], ['Conflict area', '0 m²']]} />
+            <Pruef>All 18 areas met</Pruef>
+          </>
+        }
+      >
+        <div className="s-lageplan" role="img" aria-label="Site plan: the U-shape with six sections from IV to VIII floors, around it the setback areas on the plot"><Lageplan abstand /></div>
+      </Feld>
+    );
+  }
   return (
     <Feld
       panel={
@@ -78,7 +112,27 @@ export function SonneSchatten({ titel, satz }: { titel: string; satz: string }) 
 }
 
 /** Lärmregel der Grundrisse mit Planausschnitt: Schlafräume zur ruhigen Seite. */
-export function Laermregel() {
+export function Laermregel({ lang = 'de' }: { lang?: Sprache }) {
+  if (lang === 'en') {
+    return (
+      <Feld
+        breit
+        panel={
+          <>
+            <Titel>Detailed floor plans</Titel>
+            <div className="s-fp-erkannt">
+              <p>Detected</p>
+              <Werte zeilen={[['State law', 'SächsBO, from the location'], ['Road noise', 'from the noise map'], ['Prevailing wind', 'from the DWD wind rose']]} />
+            </div>
+            <p className="s-fp-zitat">Road noise hits the outside of the U-shape: bedrooms face the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.</p>
+            <Pruef>Legal check passed</Pruef>
+          </>
+        }
+      >
+        <SzenenBild art="grundriss" label="Floor plan of section 1 on the first floor: four units with two and three rooms, furnished and labelled" klasse="s-szene-feld" />
+      </Feld>
+    );
+  }
   return (
     <Feld
       breit

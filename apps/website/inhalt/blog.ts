@@ -4,6 +4,7 @@
  * Dateiname = Slug. Kopfdaten (Frontmatter) in YAML, siehe inhalt/blog/README.md.
  * Nur auf dem Server verwenden (liest Dateien beim Build).
  */
+import { SEITENPAARE } from './sprache';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ComponentType } from 'react';
@@ -339,6 +340,7 @@ export function sprachkarte(lang: Sprache): Record<string, string> {
   const karte: Record<string, string> = {};
   const ohne = (pfad: string, typ: 'artikel' | 'seite') => `${PFAD.blog(andere)}?nur=${lang}&typ=${typ}&von=${encodeURIComponent(pfad)}`;
 
+  for (const [de, en] of SEITENPAARE) karte[lang === 'de' ? de : en] = lang === 'de' ? en : de;
   karte[PFAD.blog(lang)] = PFAD.blog(andere);
   karte[PFAD.glossar(lang)] = PFAD.glossar(andere);
   for (let n = 2; n <= seitenzahl(artikel(lang).length); n++) karte[PFAD.seite(lang, n)] = PFAD.blog(andere);

@@ -137,3 +137,120 @@ export const LOESUNGSSEITEN: Loesung[] = [
     schritte: ['baukoerper', 'grundstueck', 'auswerten'],
   },
 ];
+
+/* Englische Lösungsseiten (29.11.2026), Begriffe wie in der App: plot, massing, scenario, FAR, GFA, NIA, setback areas. */
+export const LOESUNGSSEITEN_EN: Loesung[] = [
+  {
+    slug: 'architects',
+    zeichen: 'buero',
+    titel: 'For architects',
+    hauptzeile: 'Feasibility before the first meeting.',
+    beschreibung: 'PLOTRA for architects: massing and furnished floor plans with unit mix, pre-checked against the state building code, as a feasibility study for the client meeting.',
+    satz: 'PLOTRA generates massing and furnished floor plans and pre-checks them against the state building code. In the example, FAR 2.97 and 100 units fit on one sheet.',
+    lagen: [
+      {
+        titel: 'Acquisition',
+        text: 'One sheet on the table at the first meeting: massing, FAR, number of units. A site report per scenario in A3 or A4.', szene: 'plan',
+        alt: 'PLOTRA floor plan: the U-shaped storey with units by number of rooms and their areas',
+        werte: [['Plot', '3,566 m²'], ['FAR', '2.97'], ['Units', '100'], ['Format', 'A3 or A4']],
+      },
+      {
+        titel: 'Feasibility study',
+        text: 'FAR, GRZ, GFA, unit mix and parking from one model, setback areas checked. The figures go to the client as XLSX.', szene: 'tabelle',
+        alt: 'Spreadsheet with unit mix, GFA, NIA, FAR, GRZ and parking spots',
+        werte: [['GFA', '10,581 m²'], ['NIA', '8,327 m²'], ['GRZ', '0.57'], ['Setback areas', '18 of 18']],
+      },
+      {
+        titel: 'Start of design',
+        text: 'Furnished typical floor plans per building section. The chosen scenario goes into CAD as DXF or 3DM.', szene: 'grundriss',
+        alt: 'PLOTRA floor plan of the U-shape on the first floor',
+        werte: [['Units', '100'], ['Average size', '67 m²'], ['State law', 'SächsBO'], ['Export', 'DXF, 3DM']],
+      },
+    ],
+    leiste: {
+      titel: 'The example in figures.',
+      grau: 'Scenario 1, U-shape.',
+      satz: 'As it appears in the site report: areas and units of Leipziger Straße 1.',
+      zeilen: [
+        { name: 'Areas', zusatz: 'U-shape', werte: [['Plot', '3,566 m²'], ['FAR', '2.97'], ['GRZ', '0.57'], ['GFA', '10,581 m²'], ['NIA', '8,327 m²']] },
+        { name: 'Units', zusatz: 'by rooms', werte: [['1 room', '7'], ['2 rooms', '43'], ['3 rooms', '39'], ['4 rooms', '11']] },
+      ],
+    },
+    schritte: ['grundrisse', 'auswerten', 'export'],
+  },
+  {
+    slug: 'developers',
+    zeichen: 'entwicklung',
+    titel: 'For developers',
+    hauptzeile: 'Know what a plot can carry.',
+    beschreibung: 'PLOTRA for developers: GFA, number of units and parking per building type before the purchase, scenarios side by side.',
+    satz: 'GFA, number of units and parking for several building types, before the purchase and before a planner is commissioned.',
+    lagen: [
+      {
+        titel: 'Purchase check',
+        text: 'From the address and a target FAR, PLOTRA generates the massing, including GFA and number of units.', szene: 'modell',
+        alt: 'The generated U-shape with high point on the plot in Dresden',
+        werte: [['Target FAR', '3.0'], ['Achieved', '2.97'], ['GFA', '10,581 m²'], ['Units', '100']],
+      },
+      {
+        titel: 'Scenario study',
+        text: 'Density, unit mix and parking in several scenarios. In the example: 100 units in the U-shape, 99 in rows.', szene: 'varianten',
+        alt: 'Point houses, rows, L-shape, perimeter block and U-shape appear one after another with units, FAR and setback areas',
+        werte: [['U-shape', '100 units'], ['Rows', '99 units'], ['Parking spots', '59 and 51']],
+      },
+      {
+        titel: 'Coordination',
+        text: 'One sheet for planners and the authority: massing, statistics, setback areas.', szene: 'plan',
+        alt: 'PLOTRA floor plan of the whole storey',
+        werte: [['FAR', '2.97'], ['GRZ', '0.57'], ['Setback areas', '18 of 18']],
+      },
+    ],
+    leiste: {
+      titel: 'From plot to usable area.',
+      grau: 'How the figures add up.',
+      satz: 'Leipziger Straße 1, scenario 1 as a U-shape: from the plot area through density to the net internal area.',
+      zeilen: [
+        { name: 'Scenario 1', zusatz: 'U-shape', werte: [['Plot', '3,566 m²'], ['Target FAR', '3.0'], ['Achieved', '2.97'], ['GFA', '10,581 m²'], ['NIA', '8,327 m²']] },
+      ],
+    },
+    schritte: ['baukoerper', 'auswerten', 'grundstueck'],
+  },
+  {
+    slug: 'municipalities',
+    zeichen: 'stadt',
+    titel: 'For urban planning and municipalities',
+    hauptzeile: 'Test density on the model.',
+    beschreibung: 'PLOTRA for urban planning and municipalities: check density, setback areas and shadows in the neighbourhood and show scenarios to committees.',
+    satz: 'Setback areas, GRZ, FAR and shadows for several scenarios, against the real neighbouring buildings.',
+    lagen: [
+      {
+        titel: 'Assess proposals',
+        text: 'Rebuild a proposal and read off setback areas, GRZ, FAR and floors.', szene: 'wohnungen',
+        alt: 'The U-shape in the neighbourhood, facades coloured by unit size',
+        werte: [['Setback areas', '18 of 18'], ['Floors', 'IV–VIII'], ['GRZ', '0.57'], ['FAR', '2.97']],
+      },
+      {
+        titel: 'Test a framework',
+        text: 'Scenarios with different densities side by side, before regulations are drafted.', szene: 'varianten',
+        alt: 'Building types with target FAR appear one after another in the neighbourhood',
+        werte: [['U-shape', 'FAR 2.97, IV–VIII'], ['Rows', 'FAR 2.70, VI–VIII'], ['Maps on site', '13']],
+      },
+      {
+        titel: 'Present to the committee',
+        text: 'The site report per scenario with 3D view, site plan, setback areas and statistics.', szene: 'modell',
+        alt: 'The U-shape as a white model in the neighbourhood',
+        werte: [['Format', 'A3 or A4, PDF']],
+      },
+    ],
+    leiste: {
+      titel: 'Two densities, one plot.',
+      grau: 'Measured side by side.',
+      satz: 'U-shape and rows on the same plot. Differences from the U-shape are highlighted.',
+      zeilen: [
+        { name: 'Scenario 1', zusatz: 'U-shape', werte: [['Floors', 'IV–VIII'], ['FAR', '2.97'], ['GRZ', '0.57'], ['GFA', '10,581 m²']] },
+        { name: 'Scenario 2', zusatz: 'Rows', werte: [['Floors', 'VI–VIII'], ['FAR', '2.70'], ['GRZ', '0.42'], ['GFA', '9,628 m²']] },
+      ],
+    },
+    schritte: ['baukoerper', 'grundstueck', 'auswerten'],
+  },
+];

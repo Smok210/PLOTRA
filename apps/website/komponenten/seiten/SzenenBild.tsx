@@ -10,6 +10,7 @@ import { GesamtPlan, VorschauXlsx } from '../neu/Kapitel';
 import { blickFuer } from '../neu/geometrie';
 import { useEinmalAbspielen } from '../neu/abspielen';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { useT } from '../sprache';
 import type { GBauteil } from '../neu/gebaeude-daten';
 
 /*
@@ -39,6 +40,7 @@ function GanzerPlan() {
 }
 
 export function SzenenBild({ art, label, verzoegerung = 0, dauer = 3000, klasse = '' }: { art: SzenenArt; label: string; verzoegerung?: number; dauer?: number; klasse?: string }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const { q, still } = useEinmalAbspielen(ref, verzoegerung, dauer, 0.35);
   const ruhigesBild = art === 'plan' || art === 'tabelle';
@@ -53,7 +55,7 @@ export function SzenenBild({ art, label, verzoegerung = 0, dauer = 3000, klasse 
     inhalt = (
       <div className="sb-modell">
         <Szene p={still ? 1 : Math.max(0.05, q)} fassade={still ? 1 : q} blick={BLICK} still masse={false} modus={art === 'wohnungen' ? 'wohnungen' : 'modell'}
-          label={`Modell der Variante 1: U-Form mit Hochpunkt, ${KENNZAHLEN.geschosse} Geschosse`} />
+          label={t(`Modell der Variante 1: U-Form mit Hochpunkt, ${KENNZAHLEN.geschosse} Geschosse`, `Model of scenario 1: U-shape with high point, ${KENNZAHLEN.geschosse} floors`)} />
       </div>
     );
   } else if (art === 'plan') inhalt = <GanzerPlan />;

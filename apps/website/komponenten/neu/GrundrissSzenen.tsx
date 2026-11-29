@@ -5,6 +5,7 @@ import { BAUTEIL, GESCHOSS, KERNE, type Raum, type Strich } from './grundriss-da
 import { BLOCKRAND, bisZurWand, glatt, imVieleck, linie, pfad, type P } from './geometrie';
 import { Haken, Karte, Zeiger, ein, seg } from './Nahaufnahmen';
 import { MARKE } from '../marke.gen';
+import { useRaum, useT, useZahl } from '../sprache';
 
 /*
  * Szenen des Grundriss-Kapitels, alle aus echten Daten der App (grundriss-daten.ts):
@@ -16,7 +17,6 @@ import { MARKE } from '../marke.gen';
  * Plan um 180° gedreht (startdaten.py DREHEN=1): Norden oben, Balkone nach Süden unten.
  */
 
-const fmt = (v: number, n = 1) => v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n });
 const mitte = (p: P[]): P => {
   const xs = p.map((a) => a[0]), ys = p.map((a) => a[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -101,6 +101,8 @@ const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l));
 const MIX = [1, 2, 3, 4].map((zi) => GESCHOSS.filter((w) => w.zi === zi).length);
 
 function Geschoss({ q }: { q: number }) {
+  const fmt = useZahl();
+  const t = useT();
   const wege = glatt(seg(q, 0.42, 0.78));
   const fazit = ein(q, 0.84, 0.95);
   return (
@@ -144,12 +146,12 @@ function Geschoss({ q }: { q: number }) {
         </svg>
       </Karte>
       <Karte className="nh-legende">
-        <p className="nh-klein">1. Obergeschoss · 24 Wohnungen</p>
-        <ul>{MIX.map((n, i) => <li key={i}><i style={{ background: ZI_FARBE[i + 1] }} />{i + 1} Zimmer<b>{n}</b></li>)}</ul>
-        <p className="nh-legende-weg" style={{ opacity: ein(q, 0.42, 0.55) }}><i />Rettungsweg bis zum Treppenraum</p>
+        <p className="nh-klein">{t('1. Obergeschoss · 24 Wohnungen', 'First floor · 24 units')}</p>
+        <ul>{MIX.map((n, i) => <li key={i}><i style={{ background: ZI_FARBE[i + 1] }} />{i + 1} {t('Zimmer', i === 0 ? 'room' : 'rooms')}<b>{n}</b></li>)}</ul>
+        <p className="nh-legende-weg" style={{ opacity: ein(q, 0.42, 0.55) }}><i />{t('Rettungsweg bis zum Treppenraum', 'Escape route to the staircase')}</p>
       </Karte>
       <span className="nh-pruefung" style={{ opacity: fazit, transform: `translateY(${(1 - fazit) * 10}px)` }}>
-        <Haken />Längster Rettungsweg {fmt(MAX_WEG)} m · zulässig 35 m (SächsBO)
+        <Haken />{t('Längster Rettungsweg', 'Longest escape route')} {fmt(MAX_WEG)} m · {t('zulässig', 'permitted')} 35 m (SächsBO)
       </span>
     </>
   );
@@ -195,6 +197,8 @@ const Strichzug = memo(function Strichzug({ s, bau, bettDx = 0 }: { s: Strich; b
 });
 
 function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne, bettDx = 0 }: PlanProps) {
+  const fmt = useZahl();
+  const raum = useRaum();
   const vb = `${v.x} ${v.y} ${v.w} ${v.w * SEITE}`;
   const raumO = (r: Raum) => (bau >= 1 ? 1 : ein(bau, 0.2 + (mitte(r.p)[0] / 26) * 0.14, 0.32 + (mitte(r.p)[0] / 26) * 0.14));
   const textO = bau >= 1 ? 1 : ein(bau, 0.82, 0.96);
@@ -216,7 +220,7 @@ function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne, bettDx = 
           const aus = leise && hervor !== null && r.w !== hervor;
           return (
             <text key={i} x={cx} y={cy} className="pl-text" textAnchor="middle" style={{ fontSize: fs, opacity: aus ? 0.3 : 1 }}>
-              {r.n}<tspan x={cx} dy={fs * 1.25} className="pl-m2">{fmt(m2)} m²</tspan>
+              {raum(r.n)}<tspan x={cx} dy={fs * 1.25} className="pl-m2">{fmt(m2)} m²</tspan>
             </text>
           );
         })}
@@ -228,6 +232,8 @@ function Plan({ v, bau = 1, hervor = null, leise = false, extra, ohne, bettDx = 
 /* ---------- 2 Grundrisse rechnen ---------- */
 
 function Generieren({ q }: { q: number }) {
+  const fmt = useZahl();
+  const t = useT();
   const bau = seg(q, 0.02, 0.86);
   const scan = seg(q, 0.02, 0.6);
   const fazit = ein(q, 0.86, 0.96);
@@ -238,15 +244,15 @@ function Generieren({ q }: { q: number }) {
         {scan > 0 && scan < 1 && <i className="nh-scan nh-scan--x" style={{ left: `${scan * 100}%` }} />}
       </Karte>
       <Karte className="nh-legende nh-legende--plan">
-        <p className="nh-klein">Bauteil 1 · 1. Obergeschoss</p>
+        <p className="nh-klein">{t('Bauteil 1 · 1. Obergeschoss', 'Section 1 · first floor')}</p>
         <ul>
           {BAUTEIL.wohnungen.map((w, i) => (
-            <li key={w.w} style={{ opacity: ein(q, 0.3 + i * 0.1, 0.4 + i * 0.1) }}><i style={{ background: ZI_FARBE[Math.min(4, w.zi)] }} />{w.zi} Zimmer<b>{fmt(w.m2)} m²</b></li>
+            <li key={w.w} style={{ opacity: ein(q, 0.3 + i * 0.1, 0.4 + i * 0.1) }}><i style={{ background: ZI_FARBE[Math.min(4, w.zi)] }} />{w.zi} {t('Zimmer', w.zi === 1 ? 'room' : 'rooms')}<b>{fmt(w.m2)} m²</b></li>
           ))}
         </ul>
       </Karte>
       <span className="nh-pruefung" style={{ opacity: fazit, transform: `translateY(${(1 - fazit) * 10}px)` }}>
-        <Haken />Möbliert und geprüft nach SächsBO
+        <Haken />{t('Möbliert und geprüft nach SächsBO', 'Furnished and checked against SächsBO')}
       </span>
     </>
   );
@@ -256,6 +262,9 @@ function Generieren({ q }: { q: number }) {
 
 const W1 = BAUTEIL.wohnungen.find((w) => w.w === 1)!;
 function Wohnung({ q }: { q: number }) {
+  const fmt = useZahl();
+  const t = useT();
+  const raum = useRaum();
   const ueber = q > 0.2;
   const gewaehlt = q > 0.34;
   const karte = ein(q, 0.36, 0.5);
@@ -268,14 +277,14 @@ function Wohnung({ q }: { q: number }) {
         <Plan v={VOLL} hervor={ueber ? 1 : null} leise={gewaehlt} />
       </Karte>
       <Karte className="nh-wohnkarte" style={{ opacity: karte, transform: `translateY(${(1 - karte) * 12}px)` }}>
-        <p className="nh-klein">Wohnung 1 · Bauteil 1 · 1. OG</p>
-        <p className="nh-wk-typ">{W1.zi} Zimmer</p>
-        <p className="nh-wk-groesse"><b>{fmt(W1.m2)} m²</b> Wohnfläche · {W1.pers} Personen</p>
+        <p className="nh-klein">{t('Wohnung 1 · Bauteil 1 · 1. OG', 'Unit 1 · section 1 · first floor')}</p>
+        <p className="nh-wk-typ">{W1.zi} {t('Zimmer', 'rooms')}</p>
+        <p className="nh-wk-groesse"><b>{fmt(W1.m2)} m²</b> {t('Wohnfläche', 'living area')} · {W1.pers} {t('Personen', 'persons')}</p>
         <ul>
-          {BAUTEIL.raeume.filter((r) => r.w === 1).map((r) => <li key={r.n}>{r.n}<span>{fmt(r.m2)} m²</span></li>)}
+          {BAUTEIL.raeume.filter((r) => r.w === 1).map((r) => <li key={r.n}>{raum(r.n)}<span>{fmt(r.m2)} m²</span></li>)}
         </ul>
         <span className={`nh-knopf ${klick ? 'ist-an' : ''}`}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z" /></svg>Bearbeiten
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z" /></svg>{t('Bearbeiten', 'Edit')}
         </span>
       </Karte>
       <Zeiger q={q} klicks={[0.32, 0.8]} sichtbar={[0, 0.95]}
@@ -338,6 +347,8 @@ const NAH_BETT: VB = { x: 19.6, y: -0.4, w: 7.4 };
 
 /** Bewegungsflächen am Bett (Regeln der App: an den Seiten und am Fußende mind. 0,70 m); rot, wo es fehlt */
 function Bewegungsflaechen({ bdx, an }: { bdx: number; an: number }) {
+  const fmt = useZahl();
+  const t = useT();
   if (an <= 0) return null;
   const x0 = BETT.x0 + bdx, x1 = BETT.x1 + bdx;
   const rechts = BETT.wandRechts - x1;
@@ -351,16 +362,19 @@ function Bewegungsflaechen({ bdx, an }: { bdx: number; an: number }) {
       {zone(x0, BETT.y0 - 0.7, x1, BETT.y0, 'pl-zone')}
       {zone(x0 - 0.7, BETT.y0, x0, BETT.y1, 'pl-zone')}
       {zone(x1, BETT.y0, Math.min(x1 + 0.7, BETT.wandRechts), BETT.y1, rot ? 'pl-zone pl-zone--rot' : 'pl-zone')}
-      <text x={(x0 + x1) / 2} y={BETT.y0 - 0.3} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }}>0,70 m</text>
-      <text x={x0 - 0.35} y={ym} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }} transform={`rotate(-90 ${x0 - 0.35} ${ym})`}>0,70 m</text>
+      <text x={(x0 + x1) / 2} y={BETT.y0 - 0.3} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }}>{fmt(0.7, 2)} m</text>
+      <text x={x0 - 0.35} y={ym} className="pl-zone-text" textAnchor="middle" style={{ fontSize: fs }} transform={`rotate(-90 ${x0 - 0.35} ${ym})`}>{fmt(0.7, 2)} m</text>
       <text x={x1 + Math.min(0.35, rechts / 2)} y={ym} className={`pl-zone-text ${rot ? 'ist-rot' : ''}`} textAnchor="middle" style={{ fontSize: fs }} transform={`rotate(-90 ${x1 + Math.min(0.35, rechts / 2)} ${ym})`}>
-        {rot ? `fehlen ${Math.round(fehlt * 100)} cm` : `${fmt(rechts, 2)} m`}
+        {rot ? t(`fehlen ${Math.round(fehlt * 100)} cm`, `${Math.round(fehlt * 100)} cm missing`) : `${fmt(rechts, 2)} m`}
       </text>
     </g>
   );
 }
 
 function Bearbeiten({ q }: { q: number }) {
+  const fmt = useZahl();
+  const t = useT();
+  const raum = useRaum();
   const zoom = glatt(seg(q, 0, 0.12));
   const schwenk = glatt(seg(q, 0.56, 0.64));
   const v = misch(misch(VOLL, NAH, zoom), NAH_BETT, schwenk);
@@ -394,20 +408,20 @@ function Bearbeiten({ q }: { q: number }) {
         <div className="nh-werkzeugleiste" aria-hidden="true"><i className={q > 0.14 && q < 0.5 ? 'ist-an' : ''} /><i /><i /><i /></div>
       </Karte>
       <Karte className={`nh-hinweise ${verschoben ? 'ist-ok' : ''}`} style={{ opacity: ein(q, 0.1, 0.18) }}>
-        <p className="nh-klein">Wohnung 1 · Bearbeiten</p>
+        <p className="nh-klein">{t('Wohnung 1 · Bearbeiten', 'Unit 1 · edit')}</p>
         <p className="nh-hinweis-zeile">
           <Haken />
-          <span>HWR <b>{fmt(HWR.m2, 2)} m²</b> · Tür zur {verschoben ? 'Wohnküche' : 'Diele'}</span>
+          <span>{raum('HWR')} <b>{fmt(HWR.m2, 2)} m²</b> · {t('Tür zur', 'door to the')} {raum(verschoben ? 'Wohnküche' : 'Diele')}</span>
         </p>
         <p className="nh-hinweis-zeile" style={{ opacity: verschoben ? 1 : 0.4 }}>
           <Haken />
-          <span>Wohnküche <b>{fmt(KUECHE.m2, 2)} m²</b> · Diele <b>{fmt(DIELE.m2, 2)} m²</b></span>
+          <span>{raum('Wohnküche')} <b>{fmt(KUECHE.m2, 2)} m²</b> · {raum('Diele')} <b>{fmt(DIELE.m2, 2)} m²</b></span>
         </p>
         <p className="nh-hinweis-zeile" style={{ opacity: bettWahl ? 1 : 0.35 }}>
           {bettWahl && bdx > 0.1 ? <i className="nh-warn nh-warn--rot" /> : <Haken />}
-          <span>Bett: Bewegungsfläche an jeder Seite mind. 0,70 m</span>
+          <span>{t('Bett: Bewegungsfläche an jeder Seite mind. 0,70 m', 'Bed: clearance of at least 0.70 m on each side')}</span>
         </p>
-        <p className="nh-aenderung" style={{ opacity: ein(q, 0.94, 0.99) }}>1 Änderung · Tür verschoben <u>Rückgängig</u></p>
+        <p className="nh-aenderung" style={{ opacity: ein(q, 0.94, 0.99) }}>{t('1 Änderung · Tür verschoben', '1 change · door moved')} <u>{t('Rückgängig', 'Undo')}</u></p>
       </Karte>
       <Zeiger q={q} klicks={[0.17, 0.66]} sichtbar={[0.12, 0.97]} greift={[[0.2, 0.46], [0.74, 0.92]]}
         wege={[{ t: 0.12, x: 52, y: 92 }, { t: 0.17, x: greif[0], y: greif[1] }, { t: 0.2, x: greif[0], y: greif[1] },

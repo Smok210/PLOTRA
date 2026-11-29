@@ -40,6 +40,39 @@ const GRUPPEN: Gruppe[] = [
 ];
 
 /** Dateisymbol: Blatt mit Eselsohr, unten das Format */
+const GRUPPEN_EN: Gruppe[] = [
+  {
+    titel: 'Present',
+    satz: 'For meetings, clients and committees.',
+    ausgaben: [
+      { name: 'Presentation sheets', formate: ['PDF'], inhalt: 'Site report per scenario, A3 or A4' },
+      { name: 'Short report', formate: ['PDF'], inhalt: 'One page with 3D view and statistics' },
+      { name: 'Image', formate: ['PNG'], inhalt: 'The 3D view as on screen' },
+    ],
+  },
+  {
+    titel: 'Keep drawing',
+    satz: 'For CAD and graphics.',
+    ausgaben: [
+      { name: 'Site plan', formate: ['DXF', 'SVG'], inhalt: 'Plot, zones, buildings, parking spots, trees' },
+      { name: 'Floor plans', formate: ['DXF'], inhalt: 'Units, rooms and cores of all floors' },
+    ],
+  },
+  {
+    titel: 'Model',
+    satz: 'For Rhino, 3D and BIM.',
+    ausgaben: [
+      { name: 'Rhino and 3D', formate: ['3DM', 'OBJ', 'GLB'], inhalt: 'Buildings on layers, georeferenced; GLB with the colours of the view' },
+      { name: 'BIM model', formate: ['IFC'], inhalt: 'IFC4 with buildings, storeys, units as spaces and roofs, georeferenced' },
+    ],
+  },
+  {
+    titel: 'Calculate',
+    satz: 'For spreadsheets and cost planning.',
+    ausgaben: [{ name: 'Spreadsheet', formate: ['XLSX'], inhalt: 'Three sheets: statistics, buildings and units' }],
+  },
+];
+
 function Datei({ format }: { format: string }) {
   return (
     <svg className="fk-datei" viewBox="0 0 40 50" aria-hidden="true">
@@ -50,10 +83,10 @@ function Datei({ format }: { format: string }) {
   );
 }
 
-export function FormatKarten() {
+export function FormatKarten({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   return (
     <div className="fk-gruppen">
-      {GRUPPEN.map((g) => (
+      {(lang === 'en' ? GRUPPEN_EN : GRUPPEN).map((g) => (
         <section key={g.titel} className="fk-gruppe" aria-label={g.titel}>
           <h3 className="fk-titel">{g.titel}</h3>
           <p className="fk-satz">{g.satz}</p>

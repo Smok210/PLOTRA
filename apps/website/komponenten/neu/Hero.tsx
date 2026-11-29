@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KENNZAHLEN } from '@/inhalt/beispiel';
+import { useKennzahlen, useT } from '../sprache';
 import { useImBrowser, useReducedMotion } from './scroll';
 import { APP_URL } from '@/inhalt/seiten';
 import { PfeilRechts } from './Marke';
@@ -31,6 +31,8 @@ const GESAMT = TIPPEN + DAUER + FASSADE;
 const OEFFNEN = 1400; // ms für Öffnen und Schließen
 
 export function Hero() {
+  const t = useT();
+  const KENNZAHLEN = useKennzahlen();
   const reduziert = useReducedMotion();
   const bereit = useImBrowser();
   const [ms, setMs] = useState(0);
@@ -111,13 +113,14 @@ export function Hero() {
       <div className="site-container site-container-wide relative z-[2]">
         <div className="grid min-w-0 items-center gap-x-10 gap-y-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-6">
-            <h1 id="hero-titel" className="hero-titel">Vom Grundstück zum Grundriss.</h1>
+            <h1 id="hero-titel" className="hero-titel">{t('Vom Grundstück zum Grundriss.', 'From plot to potential.')}</h1>
             <p className="hero-text">
-              Generative Architektur für Büros, Projektentwicklung und Kommunen: Baukörper, möblierte Grundrisse und Kennzahlen aus der Adresse, geprüft nach Landesbauordnung.
+              {t('Generative Architektur für Büros, Projektentwicklung und Kommunen: Baukörper, möblierte Grundrisse und Kennzahlen aus der Adresse, geprüft nach Landesbauordnung.',
+                'Generative architecture for practices, developers and municipalities: massing, furnished floor plans and statistics from an address, checked against state building law.')}
             </p>
             <div className="hero-knoepfe">
-              <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
-              <a className="hero-knopf" href="#ablauf">Am Beispiel ansehen</a>
+              <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>{t('Kostenlos starten', 'Start for free')}<PfeilRechts className="size-4" /></a>
+              <a className="hero-knopf" href="#ablauf">{t('Am Beispiel ansehen', 'See the example')}</a>
             </div>
           </div>
 
@@ -125,23 +128,23 @@ export function Hero() {
             <Szene p={p} fassade={fassade} blick={blick} still={still} interaktiv className="hz-gate"
               oeffnen={oeffnen} onHaus={bereit && fertig ? () => umschalten() : undefined}
               label={offen
-                ? 'Geöffnetes Haus: Bauteil 1 im 1. Obergeschoss mit vier Wohnungen, Wänden, Türen und Möbeln als aufgeschnittenes Modell. Klicken oder Escape schließt.'
-                : 'Beispielstudie Leipziger Straße 1, Dresden: Grundstück mit echter Umgebung und Bäumen, Maßketten und U-förmigem Neubau mit vier bis acht Geschossen in Isometrie; Fenster, Balkone und die Vorsprünge der Fassade. Klicken öffnet das Haus und zeigt den möblierten Grundriss.'} />
+                ? t('Geöffnetes Haus: Bauteil 1 im 1. Obergeschoss mit vier Wohnungen, Wänden, Türen und Möbeln als aufgeschnittenes Modell. Klicken oder Escape schließt.', 'Opened building: section 1 on the first floor with four units, walls, doors and furniture as a cut-away model. Click or Escape closes it.')
+                : t('Beispielstudie Leipziger Straße 1, Dresden: Grundstück mit echter Umgebung und Bäumen, Maßketten und U-förmigem Neubau mit vier bis acht Geschossen in Isometrie; Fenster, Balkone und die Vorsprünge der Fassade. Klicken öffnet das Haus und zeigt den möblierten Grundriss.', 'Example study Leipziger Straße 1, Dresden: plot with real surroundings and trees, dimension lines and a U-shaped new building with four to eight floors in isometric view; windows, balconies and facade projections. Click to open the building and see the furnished floor plan.')} />
             <figcaption className="hero-legende">
               <div className="hero-legende-ort">
                 <span>{KENNZAHLEN.lage}</span>
                 {bereit && (
                   <span className="hero-legende-knoepfe">
                     <button type="button" className="hero-neu-rechnen" disabled={!fertig} aria-pressed={offen} onClick={() => umschalten()}>
-                      {offen ? 'Haus schließen' : 'Grundriss ansehen'}
+                      {offen ? t('Haus schließen', 'Close building') : t('Grundriss ansehen', 'View floor plan')}
                     </button>
                   </span>
                 )}
               </div>
               <dl>
-                <div><dt>Grundstück</dt><dd>{KENNZAHLEN.grundstueck}</dd></div>
-                <div><dt>BGF</dt><dd>{KENNZAHLEN.bgf}</dd></div>
-                <div><dt>Wohnungen</dt><dd>{KENNZAHLEN.wohnungen}</dd></div>
+                <div><dt>{t('Grundstück', 'Plot')}</dt><dd>{KENNZAHLEN.grundstueck}</dd></div>
+                <div><dt>{t('BGF', 'GFA')}</dt><dd>{KENNZAHLEN.bgf}</dd></div>
+                <div><dt>{t('Wohnungen', 'Units')}</dt><dd>{KENNZAHLEN.wohnungen}</dd></div>
               </dl>
             </figcaption>
           </figure>
