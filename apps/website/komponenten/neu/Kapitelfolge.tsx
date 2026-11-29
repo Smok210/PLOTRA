@@ -47,10 +47,10 @@ const GRUNDRISSE: Schritt[] = [
 /** Überblick: drei Karten aus den fünf Schritten des Ablaufs, Texte aus deren Sätzen */
 const UEBERBLICK = [
   { name: 'Grundstück wählen', szene: 1, beschreibung: ABLAUF[1].beschreibung,
-    satz: `Adresse oder Flurstück genügt. Drei Klicks in der Karte: Aus 848/a, 849/a und 849 wird ein Grundstück mit ${KENNZAHLEN.grundstueck}.` },
+    satz: `Adresse eingeben, Flurstücke anklicken. Kataster, Nachbargebäude und Bäume laden mit; aus 848/a, 849/a und 849 werden ${KENNZAHLEN.grundstueck}.` },
   { name: 'Vorhaben beschreiben', szene: 3, beschreibung: `${ABLAUF[2].beschreibung} ${ABLAUF[3].beschreibung}`,
-    satz: 'In eigenen Worten. Was offen ist, fragt der Assistent nach; geändert wird nur mit Ihrer Freigabe.' },
-  { name: 'Varianten vergleichen', szene: 4, beschreibung: ABLAUF[4].beschreibung, satz: ABLAUF[4].satz },
+    satz: 'In eigenen Worten, etwa „rund 100 Wohnungen, Gewerbe im Erdgeschoss“. Der Assistent fragt nach und ändert nur mit Ihrer Freigabe.' },
+  { name: 'Varianten vergleichen', szene: 4, beschreibung: ABLAUF[4].beschreibung, satz: 'Fünf Bauformen, jede gegen die Abstandsflächen geprüft. Sie wählen eine, PLOTRA rechnet weiter.' },
 ];
 
 function UeberblickKarte({ i, name, satz, beschreibung, szene }: { i: number; name: string; satz: string; beschreibung: string; szene: number }) {
@@ -75,7 +75,7 @@ export function Ablauf() {
     <section id="ablauf" className="ueberblick" data-ton="hell" aria-labelledby="ablauf-titel">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 id="ablauf-titel" className="ub-titel">Von der Adresse <span>zur geprüften Variante.</span></h2>
+          <h2 id="ablauf-titel" className="ub-titel">Drei Schritte. <span>Eine geprüfte Variante.</span></h2>
           <p className="ub-lead">Am Beispiel Leipziger Straße 1 in Dresden, mit echten Kataster- und Planungsdaten.</p>
         </div>
         <ol className="ub-karten">
@@ -97,7 +97,7 @@ export function Grundrisse() {
         <div className="ub-kopf">
           <h2 id="grundrisse-titel" className="ub-titel">{n} Wohnungen, <span>{n} Grundrisse.</span></h2>
           <div className="kl-lead">
-            <p>Generiert, möbliert und nach Bauordnung geprüft. Was nicht passt, ändern Sie im Plan.</p>
+            <p>Jede Wohnung generiert, möbliert und nach Landesbauordnung geprüft. Was nicht passt, ändern Sie direkt im Plan.</p>
             <a href="/produkt/grundrisse/" className="kl-mehr">Mehr zu Grundrissen<span aria-hidden="true"> →</span></a>
           </div>
         </div>

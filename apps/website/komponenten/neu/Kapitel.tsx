@@ -150,7 +150,7 @@ export function Mappe() {
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
           <h2 id="ma-titel" className="ub-titel">Fertig für den nächsten Termin. <span>Und für die Weiterarbeit.</span></h2>
-          <p className="ub-lead">Sieben Blätter als PDF in A3 oder A4. Für die Weiterarbeit DXF, 3DM und eine Flächentabelle.</p>
+          <p className="ub-lead">Ein Exposé mit sieben Blättern in A3 oder A4, dazu Pläne fürs CAD, das Modell für Rhino und die Flächentabelle.</p>
         </div>
         <div className="ex-fenster">
           <ul className="ex-dateien" role="tablist" aria-label="Exportformate">

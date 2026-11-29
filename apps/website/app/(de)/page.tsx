@@ -11,9 +11,9 @@ import { Abschluss, Mappe } from '@/komponenten/neu/Kapitel';
  * Standort (zwei Karten: Stellplätze, Erreichbarkeit) · Mappe (fächert einmal auf) · KI-Assistent als Einstieg. Preise stehen auf /preise/. Kopf und Fuß kommen aus dem Layout.
  */
 export const metadata: Metadata = {
-  title: { absolute: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung' },
-  description: 'PLOTRA verknüpft Standort-, Markt- und Geodaten, generiert Baukörper und möblierte Grundrisse und prüft sie gegen die Bauordnung vor (Sachsen, Bayern, sonst Musterbauordnung). Für Architektur, Projektentwicklung und Kommunen.',
-  openGraph: { title: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung', description: 'Baukörper und möblierte Grundrisse aus Standort-, Markt- und Geodaten, vorgeprüft nach Bauordnung.', type: 'website' },
+  title: { absolute: 'PLOTRA – Vom Grundstück zum Grundriss' },
+  description: 'Generative Architektur vom Grundstück zum Grundriss: Baukörper, möblierte Grundrisse und Kennzahlen aus Standort- und Geodaten, geprüft nach Landesbauordnung. Für Architekturbüros, Projektentwicklung und Kommunen.',
+  openGraph: { title: 'PLOTRA – Vom Grundstück zum Grundriss', description: 'Generative Architektur: Baukörper, möblierte Grundrisse und Kennzahlen, geprüft nach Landesbauordnung.', type: 'website' },
 };
 
 export default function Startseite() {

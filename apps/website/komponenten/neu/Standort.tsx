@@ -127,10 +127,10 @@ function Stellplaetze({ q }: { q: number }) {
 /* ---------- Abschnitt: zwei Karten nach dem Vorbild Snaptrude, beide sofort ganz zu sehen ---------- */
 
 const KARTEN = [
-  { titel: 'Stellplätze aus der Lage', Szene: Stellplaetze,
+  { titel: 'Weniger Stellplätze durch die Lage', Szene: Stellplaetze,
     satz: `Straßenbahn in ${H0.m} m, alle fünf Minuten: Nach Dresdner Satzung sinkt der Bedarf von ${BASIS.wert} auf ${CARSHARING.wert} Stellplätze.`,
     beschreibung: `Straßenbahn in ${H0.m} m mit ${H0.takt.tram} Abfahrten je Stunde: ${BASIS.wert} Stellplätze, mit ÖPNV-Minderung ${MINDERUNG.wert}, mit Carsharing ${CARSHARING.wert}; zu bauen ${ZU_BAUEN}, die Tiefgarage hat ${KENNZAHLEN.stellplaetze}.` },
-  { titel: 'Erreichbarkeit', Szene: Erreichbarkeit,
+  { titel: 'Was zu Fuß erreichbar ist', Szene: Erreichbarkeit,
     satz: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.',
     beschreibung: `Drei Umrisse um das Grundstück: ${D.anzahl[0]} Ziele in 5 Minuten, ${D.anzahl[1]} in 10 und ${D.anzahl[2]} in 15 Minuten zu Fuß.` },
 ];
@@ -157,8 +157,8 @@ export function Standort() {
     <section id="standort" className="standort-zwei" data-ton="hell" aria-labelledby="standort-titel">
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
-          <h2 id="standort-titel" className="ub-titel">Was am Grundstück gilt. <span>Aus öffentlichen Daten.</span></h2>
-          <p className="ub-lead">Planungsrecht, Lage, Wege und Markt. Was die Planung betrifft, fließt direkt ein.</p>
+          <h2 id="standort-titel" className="ub-titel">Der Standort rechnet mit. <span>Aus öffentlichen Daten.</span></h2>
+          <p className="ub-lead">Planungsrecht, Wege und Fahrplan fließen direkt in Baukörper und Kennzahlen ein.</p>
         </div>
         <ol className="st2-karten">
           {KARTEN.map((k, i) => <StandortKarte key={k.titel} i={i} {...k} />)}

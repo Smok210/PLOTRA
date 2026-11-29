@@ -134,13 +134,13 @@ export function Hero() {
       <div className="site-container site-container-wide relative z-[2]">
         <div className="grid min-w-0 items-center gap-x-10 gap-y-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-6">
-            <h1 id="hero-titel" className="hero-titel">Generative Grundrisse, vorgeprüft nach Bauordnung.</h1>
+            <h1 id="hero-titel" className="hero-titel">Vom Grundstück zum Grundriss.</h1>
             <p className="hero-text">
-              PLOTRA verknüpft Standort-, Markt- und Geodaten, generiert daraus Baukörper und möblierte Grundrisse und prüft sie gegen die lokale Bauordnung vor.
+              Generative Architektur für Architekturbüros, Projektentwicklung und Kommunen: Baukörper, möblierte Grundrisse und Kennzahlen aus Standort- und Geodaten, geprüft nach Landesbauordnung.
             </p>
             <div className="hero-knoepfe">
               <a className="hero-knopf hero-knopf--haupt" href={APP_URL}>Kostenlos starten<PfeilRechts className="size-4" /></a>
-              <a className="hero-knopf" href="#ablauf">Ablauf ansehen</a>
+              <a className="hero-knopf" href="#ablauf">Am Beispiel ansehen</a>
             </div>
           </div>
 

@@ -39,7 +39,7 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
         <div className="fp-kopf">
           <div className="fp-marke">
             <Mark className="size-6" />
-            <p>{en ? 'See what a site can hold.' : 'Sehen, was ein Grundstück kann.'}</p>
+            <p>{en ? 'From site to floor plan.' : 'Vom Grundstück zum Grundriss.'}</p>
           </div>
           <nav className="fp-spalten" aria-label={en ? 'Site' : 'Seiten'}>
             {(en ? EN_SPALTEN : SPALTEN).map((s) => (

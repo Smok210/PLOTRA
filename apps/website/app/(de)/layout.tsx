@@ -9,7 +9,7 @@ import '../stil/neu.css';
 /* Wurzel-Layout der deutschen Seiten (alle bisherigen Seiten sowie /de/blog und /de/glossar). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
-  title: { default: 'PLOTRA – Generative Grundrisse, vorgeprüft nach Bauordnung', template: '%s – PLOTRA' },
+  title: { default: 'PLOTRA – Vom Grundstück zum Grundriss', template: '%s – PLOTRA' },
   description: 'PLOTRA verknüpft Standort-, Markt- und Geodaten, generiert Baukörper und möblierte Grundrisse und prüft sie gegen die Bauordnung vor.',
   icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
