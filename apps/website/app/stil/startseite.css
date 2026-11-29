@@ -416,7 +416,7 @@ html.lenis, html.lenis body { height: auto; }
 @media (max-width: 639px) { .ex-format { width: 36px; height: 44px; } .ex-name small { display: none; } .ex-dateien button { padding: 10px 12px; gap: 10px; } }
 .ex-vorschau { --ex-hoehe: clamp(300px, 44vw, 640px); position: relative; overflow: hidden; border-radius: 16px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .ex-fuss { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linie-neu); font-size: 13px; color: var(--tx2); }
-.ex-fuss b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ex-fuss b { flex: none; white-space: nowrap; color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; }
 .ex-fuss span { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* PDF: Blatt groß, darunter alle sieben als Leiste */
 .ex-blatt { margin: 0; padding: clamp(16px, 2.5vw, 32px) clamp(16px, 2.5vw, 32px) 0; background: var(--frost-10); }
@@ -426,16 +426,16 @@ html.lenis, html.lenis body { height: auto; }
 .ex-seiten button:hover { opacity: .85; }
 .ex-seiten button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--tx); }
 .ex-seiten img { display: block; width: 100%; height: auto; border-radius: 3px; }
-/* DXF: der Plan als helle Linien auf dunklem Grund wie im CAD */
-.ex-cad { background: var(--night); }
-.ex-cad img { display: block; width: 100%; height: var(--ex-hoehe); object-fit: contain; padding: clamp(12px, 2vw, 28px); filter: grayscale(1) invert(1) contrast(1.35) brightness(.92); mix-blend-mode: screen; }
-.ex-fuss--dunkel { border-top-color: var(--graphit-linie); color: var(--auf-dunkel-2); }
-.ex-fuss--dunkel b { color: var(--auf-dunkel); }
-/* 3DM: Ausschnitt des weißen Modells (ohne die Bedienleisten der App) */
-.ex-modell { background: #F2F2F0; }
-.ex-modell img { display: block; width: 100%; height: var(--ex-hoehe); object-fit: cover; object-position: 51% 52%; transform: scale(1.9); transform-origin: 51% 54%; }
-.ex-modell { overflow: hidden; }
-.ex-modell .ex-fuss { position: relative; background: var(--white); }
+/* DXF: der ganze Geschossplan hell, schwarze Linien wie ein CAD-Plan */
+.ex-cad { background: var(--white); }
+.ex-cad-blatt { height: var(--ex-hoehe); padding: clamp(12px, 2vw, 28px); background-color: var(--white);
+  background-image: linear-gradient(var(--fog-25) 1px, transparent 1px), linear-gradient(90deg, var(--fog-25) 1px, transparent 1px); background-size: 24px 24px; }
+.ex-plan { display: block; width: 100%; height: 100%; }
+.ex-plan-wohnung { fill: var(--white); stroke: var(--graphite-100); stroke-width: .12; }
+/* 3DM: das Modell aus dem Einstieg mit plastischer Fassade, auf dunklem Grund wie dort */
+.ex-modell { background: var(--night); overflow: hidden; }
+.ex-modell-szene { height: var(--ex-hoehe); display: grid; place-items: center; padding: clamp(8px, 1.5vw, 20px); }
+.ex-modell-szene svg { width: 100%; height: 100%; }
 /* XLSX: Tabellenblatt mit Spaltenköpfen und Zeilennummern */
 .ex-tabelle { overflow-x: auto; background: var(--white); min-height: calc(var(--ex-hoehe) + 45px); }
 .ex-tabelle table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -446,3 +446,5 @@ html.lenis, html.lenis body { height: auto; }
 .ex-summe td { font-weight: 600; border-top: 2px solid var(--tx); }
 
 .ex-pdf { background: var(--frost-10); }
+.ex-fuss--dunkel { border-top-color: var(--graphit-linie); color: var(--auf-dunkel-2); }
+.ex-fuss--dunkel b { color: var(--auf-dunkel); }

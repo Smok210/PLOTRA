@@ -5,6 +5,10 @@ import { APP_URL } from '@/inhalt/seiten';
 import { KENNZAHLEN, MIX_GROESSEN } from '@/inhalt/beispiel';
 import { Titel, bewegungErlaubt } from './Bewegung';
 import { PfeilRechts } from './Marke';
+import { Szene } from './Modell';
+import { blickFuer } from './geometrie';
+import { GESCHOSS as OG1, KERNE } from './grundriss-daten';
+import type { GBauteil } from './gebaeude-daten';
 
 /*
  * Schluss der Startseite: die Ausgabe als Dateien mit Vorschau und der KI-Assistent als Einstieg
@@ -13,8 +17,8 @@ import { PfeilRechts } from './Marke';
 
 /* ---------- Ausgabe: die Dateien mit Vorschau (ruhige Startseite, 29.11.2026) ----------
  * Links die vier Formate, rechts die Vorschau der gewählten Datei. Nichts läuft von selbst; ein Klick wechselt.
- * PDF: die sieben Blätter (public/img/app-neu/blatt-*.jpg). DXF: der Geschossplan aus der App als Linienzeichnung auf dunklem
- * Grund wie im CAD (grundriss-plan.jpg, umgefärbt). 3DM: das weiße Modell aus der App (darstellung-weiss.jpg, Ausschnitt).
+ * PDF: die sieben Blätter (public/img/app-neu/blatt-*.jpg). DXF: der ganze Geschossplan des 1. OG aus den Vektordaten, hell.
+ * 3DM: das Modell aus dem Einstieg mit plastischer Fassade (Modell.tsx, ruhig, ohne Maßketten).
  * XLSX: Wohnungsmix und Kennzahlen aus inhalt/beispiel.ts. */
 
 const BLAETTER = [
@@ -56,20 +60,63 @@ function VorschauPdf() {
   );
 }
 
+/** DXF: der ganze Geschossplan des 1. OG aus den Vektordaten des Generators, hell mit schwarzen Linien wie ein CAD-Plan.
+ * Bauteile mit Detailgrundriss zeigen Wände, Fenster, Türen und Möbel (gebaeude-daten.ts, beim ersten Öffnen nachgeladen),
+ * die übrigen ihre Wohnungsteilung (grundriss-daten.ts). */
+const PLAN_RAND = 2;
+const PLAN_BOX = (() => {
+  const pts = [...OG1.flatMap((w) => w.r.flat()), ...KERNE.flat()];
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const x0 = Math.min(...xs) - PLAN_RAND, y0 = Math.min(...ys) - PLAN_RAND;
+  return { x0, y0, w: Math.max(...xs) + PLAN_RAND - x0, h: Math.max(...ys) + PLAN_RAND - y0 };
+})();
+const zuPunkte = (p: number[]): [number, number][] => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
+const zug = (pts: [number, number][], zu: boolean) => 'M' + pts.map((q) => `${q[0]} ${q[1]}`).join('L') + (zu ? 'Z' : '');
+
+function GesamtPlan({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
+  return (
+    <svg viewBox={`${PLAN_BOX.x0} ${PLAN_BOX.y0} ${PLAN_BOX.w} ${PLAN_BOX.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className="ex-plan">
+      {OG1.map((w, i) => (bauteile && bauteile[w.b] ? null : w.r.map((r, j) => <path key={`${i}-${j}`} d={zug(r, true)} className="ex-plan-wohnung" />)))}
+      {KERNE.map((k, i) => <path key={i} d={zug(k, true)} className="pl-core" />)}
+      {bauteile?.map((bt, i) => bt && (
+        <g key={bt.key ?? i}>
+          {bt.zeichnung.map((st, j) => {
+            if (st.s.startsWith('wall') && st.k === 'l') return null;
+            const cls = st.s.startsWith('wall') ? 'pl-wand' : `pl-${st.s}`;
+            return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''}`} />;
+          })}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function VorschauDxf() {
+  const [bauteile, setBauteile] = useState<(GBauteil | null)[] | null>(null);
+  useEffect(() => {
+    let aus = false;
+    import('./gebaeude-daten').then((m) => { if (!aus) setBauteile(m.BAUTEILE); });
+    return () => { aus = true; };
+  }, []);
   return (
     <div className="ex-cad">
-      <img src="/img/app-neu/grundriss-plan.jpg" width={1220} height={1340} loading="lazy" alt="Geschossplan 1. Obergeschoss, Westflügel, als Linienzeichnung wie im CAD: Wände, Türen, Möbel und Raumflächen" />
-      <p className="ex-fuss ex-fuss--dunkel"><b>1. OG</b> Westflügel · Wände, Türen, Fenster, Möbel</p>
+      <div className="ex-cad-blatt" role="img" aria-label="Geschossplan 1. Obergeschoss, alle Bauteile der U-Form: Wände, Fenster, Türen und Möbel als Linienzeichnung">
+        <GesamtPlan bauteile={bauteile} />
+      </div>
+      <p className="ex-fuss"><b>1. OG</b> alle Bauteile · Wände, Türen, Fenster, Möbel</p>
     </div>
   );
 }
 
+const BLICK_MODELL = blickFuer(0);
+
 function Vorschau3dm() {
   return (
     <div className="ex-modell">
-      <img src="/img/app-neu/darstellung-weiss.jpg" width={1600} height={824} loading="lazy" alt="Baukörper der Variante 1 als weißes Modell mit der Nachbarbebauung" />
-      <p className="ex-fuss"><b>Variante 1</b> U-Form mit Hochpunkt · {KENNZAHLEN.geschosse} Geschosse</p>
+      <div className="ex-modell-szene">
+        <Szene p={1} fassade={1} blick={BLICK_MODELL} still masse={false} label={`Modell der Variante 1: U-Form mit Hochpunkt, ${KENNZAHLEN.geschosse} Geschosse, Fenster, Schaufenster im Erdgeschoss und Balkone, mit der Nachbarbebauung`} />
+      </div>
+      <p className="ex-fuss ex-fuss--dunkel"><b>Variante 1</b> U-Form mit Hochpunkt · {KENNZAHLEN.geschosse} Geschosse · Fassade mit Fenstern und Balkonen</p>
     </div>
   );
 }
