@@ -8,6 +8,8 @@ import { Titel, bewegungErlaubt, gsap, ScrollTrigger, scrollZu, useIsoLayoutEffe
  * Schrittfolge mit Nahaufnahmen (Vorbilder Synaps, Framer, Linear): links die Schritte, rechts eine Bühne, auf der die Szene des
  * Schritts abläuft. Desktop: der Abschnitt hält an, Scrollen schaltet die Schritte und spult die Szene ab (q = 0 … 1 je Schritt).
  * Telefon: Reiter, die Szene spielt einmal ab, sobald sie sichtbar ist. Reduzierte Bewegung: Endbild.
+ * steuerung="klick" (ruhige Startseite, 29.11.2026): kein Anhalten, auch auf dem Desktop Reiter wie auf dem Telefon. Ist der
+ * Abschnitt sichtbar, spielt die Szene ab und der nächste Schritt folgt nach einer Pause; ein Klick auf einen Schritt beendet das.
  * Genutzt vom Ablauf (Adresse bis Varianten) und vom Grundriss-Kapitel.
  */
 
@@ -49,9 +51,15 @@ type Props = {
   grund?: 'dunkel' | 'hell';
   /** Schritte mit gleichem Schlüssel teilen die Bühne und werden nicht übergeblendet */
   buehnenSchluessel?: (i: number) => string;
+  /** scroll: Abschnitt hält an, Scrollen schaltet (Desktop). klick: Reiter mit selbständigem Weiterschalten, kein Anhalten */
+  steuerung?: 'scroll' | 'klick';
 };
 
-export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel', weg = 1.15, dauer = 3800, fuss, grund = 'dunkel', buehnenSchluessel }: Props) {
+/** Pause nach einer fertigen Szene, bevor der nächste Schritt folgt (ms) */
+const PAUSE = 1800;
+
+export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel', weg = 1.15, dauer = 3800, fuss, grund = 'dunkel', buehnenSchluessel, steuerung = 'scroll' }: Props) {
+  const klick = steuerung === 'klick';
   const [schritt, setSchritt] = useState(0);
   const [q, setQ] = useState(1);
   const [gepinnt, setGepinnt] = useState(false);
@@ -62,11 +70,26 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
   const trigger = useRef<ScrollTrigger | null>(null);
   const qTelefon = useAbspielen(schritt, !gepinnt && !ruhig, ansicht, dauer);
   const n = schritte.length;
+  // Klick-Steuerung: weiterschalten, solange der Abschnitt sichtbar ist und niemand selbst gewählt hat
+  const [angefasst, setAngefasst] = useState(false);
+  const [sichtbar, setSichtbar] = useState(false);
+  useEffect(() => {
+    const el = spur.current;
+    if (!klick || !el) return;
+    const io = new IntersectionObserver(([e]) => setSichtbar(e.isIntersecting), { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [klick]);
+  useEffect(() => {
+    if (!klick || ruhig || angefasst || !sichtbar || qTelefon < 1) return;
+    const t = window.setTimeout(() => setSchritt((x) => (x + 1) % n), PAUSE);
+    return () => clearTimeout(t);
+  }, [klick, ruhig, angefasst, sichtbar, qTelefon, n]);
 
   useIsoLayoutEffect(() => {
     const el = spur.current;
     const st = buehne.current;
-    if (!el || !st || !bewegungErlaubt()) return;
+    if (klick || !el || !st || !bewegungErlaubt()) return;
     const mm = gsap.matchMedia();
     mm.add('(min-width: 1024px)', () => {
       setGepinnt(true);
@@ -85,9 +108,10 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
       return () => { trigger.current?.kill(); trigger.current = null; setGepinnt(false); };
     });
     return () => mm.revert();
-  }, [n, weg]);
+  }, [n, weg, klick]);
 
   const waehle = (i: number) => {
+    setAngefasst(true);
     const t = trigger.current;
     if (t) { scrollZu(t.start + ((t.end - t.start) * (i + 0.9)) / n); return; }
     setSchritt(i);
@@ -108,7 +132,7 @@ export function Schrittfolge({ id, titel, lead, schritte, szene, ton = 'dunkel',
                   <button type="button" aria-current={i === schritt ? 'step' : undefined} aria-controls={`${id}-ansicht`} onClick={() => waehle(i)}>
                     <span className="fn-nr">{i + 1}</span>
                     <span className="fn-name">{x.name}</span>
-                    {gepinnt && i === schritt && <span className="fn-fortschritt" aria-hidden="true"><i style={{ transform: `scaleX(${q})` }} /></span>}
+                    {(gepinnt || (klick && !ruhig)) && i === schritt && <span className="fn-fortschritt" aria-hidden="true"><i style={{ transform: `scaleX(${gepinnt ? q : qTelefon})` }} /></span>}
                   </button>
                   {i === schritt && <p className="fn-satz">{x.satz}</p>}
                 </li>

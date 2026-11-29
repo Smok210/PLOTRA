@@ -266,7 +266,7 @@ const SZENEN: ((p: { q: number }) => ReactNode)[] = [Schichten, Erreichbarkeit, 
 
 export function Standort() {
   return (
-    <Schrittfolge id="standort" ton="hell" grund="hell" weg={0.8} titel="Was am Grundstück gilt."
+    <Schrittfolge id="standort" ton="hell" grund="hell" steuerung="klick" titel="Was am Grundstück gilt."
       lead={<p>Planungsrecht, Lage, Wege und Markt aus öffentlichen Daten. Was die Planung betrifft, fließt direkt ein.</p>}
       schritte={SCHRITTE} szene={(i, q) => { const S = SZENEN[i] ?? Schichten; return <S q={q} />; }}
       fuss={<p className="sf-quelle">Daten: OpenStreetMap-Mitwirkende, Landeshauptstadt Dresden, BORIS Sachsen, Zensus 2022, Fahrplan gtfs.de/DELFI e.V. (CC BY 4.0).</p>} />

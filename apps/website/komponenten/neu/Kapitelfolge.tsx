@@ -15,6 +15,7 @@ const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { 
  * - Ablauf ist ein Überblick in drei großen Karten (Vorbild Snaptrude „How it works“): Grundstück, Vorhaben, Varianten.
  *   Jede Szene spielt einmal ab, sobald ihre Karte sichtbar ist; reduzierte Bewegung zeigt das Endbild. Kein Anhalten beim Scrollen.
  * - „Varianten vergleichen“ steht nur im Überblick (dritte Karte), nicht noch einmal im Grundriss-Kapitel.
+ * - Grundrisse (wie Standort) ohne Anhalten: Reiter, die Szenen spielen ab und schalten selbst weiter, bis jemand klickt.
  * Szenen in Nahaufnahmen.tsx und GrundrissSzenen.tsx, Daten aus der App (ablauf-daten.ts, grundriss-daten.ts).
  */
 
@@ -114,6 +115,6 @@ export function Grundrisse() {
   return (
     <Schrittfolge id="grundrisse" ton="hell" titel={`${KENNZAHLEN.wohnungen} Wohnungen, ${KENNZAHLEN.wohnungen} Grundrisse.`}
       lead={<p>Generiert, möbliert und nach Bauordnung geprüft. Was nicht passt, ändern Sie im Plan. <a href="/produkt/grundrisse/">Mehr zu Grundrissen</a></p>}
-      schritte={GRUNDRISSE} grund="hell" weg={0.8} szene={(i, q, still) => <GrundrissSzene i={i} q={q} still={still} />} />
+      schritte={GRUNDRISSE} grund="hell" steuerung="klick" szene={(i, q, still) => <GrundrissSzene i={i} q={q} still={still} />} />
   );
 }
