@@ -378,6 +378,8 @@
     const base = baseOf(blockIndex);
     if (!base) return false;
     const bp = (parseFpModel(base) ?? []).find((p) => p.walls[0]?.id === part.walls[0]?.id) ?? part;
+    // Modell im rechtwinkligen Rahmen einer schiefen Ecke (ältere Stufe-3-Pläne): Griffe träfen die Struktur hinter der Zeichnung
+    if (bp.skew?.rectified) return false;
     let m = graphMemo.get(base);
     if (!m) { m = new Map(); graphMemo.set(base, m); }
     const k = bp.walls[0]?.id ?? '';
