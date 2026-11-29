@@ -88,6 +88,11 @@ export const projectApi = {
   /** amtliche Luftbilder (DOP) für das Projektgebiet: Kandidaten ohne Netzabruf */
   orthoServices: (id: string) => http.get<{ services: AnyObj[] }>(`/project/${id}/ortho`),
   /** Luftbild für das Projektgebiet (site) oder die Umgebung (surround), von der API geholt und abgelegt */
+  /** amtliches Geländemodell (DGM1) für den Projektausschnitt: Float32-Raster unter /api/files; 404 ohne Quelle */
+  terrainDgm: (id: string) =>
+    http.get<{ url: string; width: number; height: number; bounds: number[]; min: number; max: number; resolutionM: number; source: AnyObj }>(`/project/${id}/terrain/dgm`, { timeout: TIMEOUT.long }),
+  /** Brückendecks (OSM-Lage, Höhe aus DOM1/DGM1), absolute Höhen */
+  terrainBridges: (id: string) => http.get<{ decks: AnyObj[]; source: AnyObj }>(`/project/${id}/terrain/bridges`, { timeout: TIMEOUT.long }),
   orthoImage: (id: string, scope: 'site' | 'surround') =>
     http.get<{ url: string; width: number; height: number; bounds: number[]; service: AnyObj }>(`/project/${id}/ortho/image?scope=${scope}`, { timeout: TIMEOUT.long }),
   /** Bäume aus dem Luftbild neu erkennen (Empfindlichkeit 0…1); Antwort: alle Kontextbäume */
