@@ -174,6 +174,15 @@
   --ws-panel-w: 288px;
 }
 
+/* Verläufe im dunklen Modus (29.11.2026): Sunrise ist eine Datenfarbe und kippt nicht, Graphit und Frost kippen. Hell
+   gerechnet ergäben Horizon ein grelles Rosa auf Fast-Schwarz und Glow eine helle Fläche. Dunkel deshalb: Grund Frost 10
+   (dunkel), Sunrise nur mit geringer Deckkraft vom unteren Rand – dieselbe Geste, leiser. */
+:root[data-theme='dark'],
+[data-theme='dark'] {
+  --horizon: radial-gradient(120% 70% at 50% 120%, color-mix(in srgb, var(--sunrise-100) 34%, transparent) 0%, color-mix(in srgb, var(--sunrise-100) 10%, transparent) 40%, transparent 72%), var(--frost-10);
+  --glow: radial-gradient(90% 75% at 100% 110%, color-mix(in srgb, var(--sunrise-100) 55%, var(--frost-10)) 0%, color-mix(in srgb, var(--sunrise-100) 18%, var(--frost-10)) 32%, var(--frost-10) 70%), var(--frost-10);
+}
+
 /* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, eckig, Nebel-Kante */
 .hk-float {
   background: var(--ui-surface);

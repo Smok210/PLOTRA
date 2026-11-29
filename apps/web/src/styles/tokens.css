@@ -403,7 +403,6 @@
   --font-family-brand: "Geist Variable", Geist, Helvetica, Arial, sans-serif;
   --font-family-sans: "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-sans: "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  /* Werte in Geist mit Tabellenziffern statt Geist Mono (Nutzer 27.11.2026: keine durchgestrichene Null) */
   --font-family-mono: "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-family-system: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
@@ -674,8 +673,8 @@
   --graphite-25: #3A3F41;
   --color-brand-graphite10: #24292B;
   --graphite-10: #24292B;
-  --color-brand-petrol100: #7FB8BA;
-  --petrol-100: #7FB8BA;
+  --color-brand-petrol100: #6FA3A5;
+  --petrol-100: #6FA3A5;
   --color-brand-petrol50: #3E6D70;
   --petrol-50: #3E6D70;
   --color-brand-petrol10: #1C2D2F;
@@ -839,8 +838,8 @@
   --color-semantic-statistics-tag-fg: #E6E8E8;
   --color-semantic-shadow-ink: #000000;
   --shadow-ink: #000000;
-  --color-semantic-state: #7FB8BA;
-  --state: #7FB8BA;
+  --color-semantic-state: #6FA3A5;
+  --state: #6FA3A5;
   --color-semantic-state-soft: #1C2D2F;
   --state-soft: #1C2D2F;
   --color-semantic-state-line: #3E6D70;
