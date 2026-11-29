@@ -322,31 +322,6 @@ html.lenis, html.lenis body { height: auto; }
 @media (max-width: 640px) { .sp-szene { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } .sp-tafel { display: none; } .st-legende { display: none; } }
 
 /* ---------- Mappe: der Deckel klappt auf, die Blätter fächern sich (Kapitel.tsx) ---------- */
-.mappe-neu { background: var(--frost-neu); color: var(--tx); }
-.ma-buehne { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: clamp(28px, 4vw, 56px); padding-block: clamp(96px, 9vw, 120px) 48px; overflow: hidden; }
-.ma-kopf { display: grid; gap: 24px; }
-@media (min-width: 1024px) { .ma-kopf { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: end; } }
-.mappe-neu .ab-h2 { font-size: clamp(32px, 3.4vw, 50px); }
-.ma-lead { max-width: 44ch; font-size: 16px; line-height: 1.55; color: var(--tx2); }
-.ma-formate { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; padding-inline: 16px; transition: opacity .2s; }
-.ma-formate li { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--nebel); }
-.ma-formate b { font: 500 13px var(--font-mono); color: var(--tx); }
-.ma-formate span { font-size: 14px; color: var(--tx2); }
-.ma-tisch { display: grid; place-items: center; }
-.ma-stapel { position: relative; width: min(36vw, 500px); aspect-ratio: 1400 / 990; margin-bottom: 4vh; }
-@media (max-width: 1023px) { .ma-stapel { width: 74vw; } }
-.ma-fblatt { position: absolute; inset: 0; margin: 0; transform-origin: 50% 300%; }
-.ma-fblatt img { display: block; width: 100%; height: 100%; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(34,41,43,.06), 0 24px 50px -24px rgba(26,30,32,.45); }
-.ma-fblatt figcaption { position: absolute; left: 6%; top: -12px; display: flex; gap: 6px; padding: 3px 8px; border-radius: 6px; background: var(--graphit); color: var(--auf-dunkel); font-size: 11px; white-space: nowrap; }
-.ma-fblatt figcaption b { font: 500 10px var(--font-mono); color: var(--signal); }
-.ma-deckel { position: absolute; inset: -2% -1.5%; z-index: 20; transform-origin: 50% 0; transform-style: preserve-3d; }
-.ma-deckel-vorn { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 8px; padding: clamp(18px, 3vw, 40px); display: grid; align-content: space-between;
-  background: radial-gradient(80% 90% at 90% 110%, color-mix(in oklab, var(--signal) 40%, transparent), transparent 60%), var(--graphite-100); color: var(--auf-dunkel);
-  box-shadow: 0 30px 60px -28px rgba(26,30,32,.7); }
-.ma-deckel-vorn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-image: var(--grain); opacity: .07; pointer-events: none; }
-.ma-deckel-titel { font: 500 clamp(24px, 2.6vw, 38px)/1 var(--font-display); letter-spacing: -.03em; }
-.ma-deckel-ort { margin-top: 10px; font-size: clamp(12px, 1vw, 15px); line-height: 1.5; color: var(--auf-dunkel-2); }
-.ma-deckel-fuss { display: flex; justify-content: space-between; font: 400 12px var(--font-mono); color: var(--auf-dunkel-2); }
 
 /* ---------- KI-Assistent als Abschluss (Vorbild framer.com) ---------- */
 .ki-schluss { position: relative; overflow: hidden; background: var(--hell); color: var(--tx); padding-block: clamp(112px, 12vw, 184px); border-top: 1px solid var(--linie-neu); }
@@ -420,7 +395,54 @@ html.lenis, html.lenis body { height: auto; }
 .st2-karte .ub-text { padding-top: 20px; }
 .st2-quelle { margin-top: 20px; color: var(--tx3); font-size: 12px; line-height: 1.5; }
 
-/* Mappe ohne Anhalten: keine volle Bildschirmhöhe mehr nötig */
-.mappe-neu .ma-buehne { min-height: 0; padding-block: clamp(96px, 10vw, 144px) clamp(64px, 6vw, 96px); }
 /* Telefon und Tablet: höhere Bilder, damit Rechnung und Plan nicht abgeschnitten werden (wie früher die Bühnen mit 16 / 12) */
 @media (max-width: 1023px) { .st2-bild { aspect-ratio: 16 / 13; } .kl-bild { aspect-ratio: 16 / 12; } }
+
+/* Ausgabe: die Dateien mit Vorschau – links die Formate, rechts die Vorschau; ein Klick wechselt, nichts läuft von selbst */
+.dateien-ausgabe { background: var(--frost-neu); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.ex-fenster { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .ex-fenster { grid-template-columns: minmax(240px, 3fr) minmax(0, 9fr); gap: 20px; align-items: start; } }
+.ex-dateien { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1024px) { .ex-dateien { grid-template-columns: 1fr; } }
+.ex-dateien button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; border-radius: 12px; background: transparent; color: var(--tx); text-align: left; cursor: pointer; box-shadow: 0 0 0 1px transparent; transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve); }
+.ex-dateien button:hover { background: color-mix(in oklab, var(--white) 60%, transparent); }
+.ex-dateien button:active { transform: scale(.99); }
+.ex-dateien button[aria-selected="true"] { background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
+.ex-format { flex: none; display: grid; place-items: center; width: 44px; height: 52px; border-radius: 6px; background: var(--white); box-shadow: inset 0 0 0 1px var(--linie-neu); font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--tx2); }
+.ex-dateien button[aria-selected="true"] .ex-format { background: var(--tx); color: var(--white); box-shadow: none; }
+.ex-name { display: grid; gap: 2px; min-width: 0; }
+.ex-name b { font-size: 16px; font-weight: 500; letter-spacing: -.01em; }
+.ex-name small { font-size: 13px; color: var(--tx2); line-height: 1.35; }
+@media (max-width: 639px) { .ex-format { width: 36px; height: 44px; } .ex-name small { display: none; } .ex-dateien button { padding: 10px 12px; gap: 10px; } }
+.ex-vorschau { --ex-hoehe: clamp(300px, 44vw, 640px); position: relative; overflow: hidden; border-radius: 16px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
+.ex-fuss { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linie-neu); font-size: 13px; color: var(--tx2); }
+.ex-fuss b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ex-fuss span { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* PDF: Blatt groß, darunter alle sieben als Leiste */
+.ex-blatt { margin: 0; padding: clamp(16px, 2.5vw, 32px) clamp(16px, 2.5vw, 32px) 0; background: var(--frost-10); }
+.ex-blatt img { display: block; width: 100%; max-width: min(760px, calc((var(--ex-hoehe) - 120px) * 1.414)); margin-inline: auto; height: auto; aspect-ratio: 1400 / 990; border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 32px -16px rgba(0,0,0,.25); }
+.ex-seiten { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; max-width: calc(760px + 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; padding: 14px clamp(16px, 2.5vw, 32px) 16px; background: var(--frost-10); }
+.ex-seiten button { padding: 0; border: 0; border-radius: 3px; background: none; cursor: pointer; opacity: .55; box-shadow: 0 0 0 1px var(--linie-neu); transition: opacity 160ms var(--kurve), box-shadow 160ms var(--kurve); }
+.ex-seiten button:hover { opacity: .85; }
+.ex-seiten button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--tx); }
+.ex-seiten img { display: block; width: 100%; height: auto; border-radius: 3px; }
+/* DXF: der Plan als helle Linien auf dunklem Grund wie im CAD */
+.ex-cad { background: var(--night); }
+.ex-cad img { display: block; width: 100%; height: var(--ex-hoehe); object-fit: contain; padding: clamp(12px, 2vw, 28px); filter: grayscale(1) invert(1) contrast(1.35) brightness(.92); mix-blend-mode: screen; }
+.ex-fuss--dunkel { border-top-color: var(--graphit-linie); color: var(--auf-dunkel-2); }
+.ex-fuss--dunkel b { color: var(--auf-dunkel); }
+/* 3DM: Ausschnitt des weißen Modells (ohne die Bedienleisten der App) */
+.ex-modell { background: #F2F2F0; }
+.ex-modell img { display: block; width: 100%; height: var(--ex-hoehe); object-fit: cover; object-position: 51% 52%; transform: scale(1.9); transform-origin: 51% 54%; }
+.ex-modell { overflow: hidden; }
+.ex-modell .ex-fuss { position: relative; background: var(--white); }
+/* XLSX: Tabellenblatt mit Spaltenköpfen und Zeilennummern */
+.ex-tabelle { overflow-x: auto; background: var(--white); min-height: calc(var(--ex-hoehe) + 45px); }
+.ex-tabelle table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ex-tabelle th, .ex-tabelle td { height: 38px; padding: 0 14px; border: 1px solid var(--linie-neu); text-align: left; white-space: nowrap; }
+.ex-tabelle thead th, .ex-tabelle tbody th { background: var(--frost-10); color: var(--tx3); font-size: 12px; font-weight: 500; text-align: center; width: 40px; }
+.ex-tabelle td:nth-child(n+3) { text-align: right; }
+.ex-kopfzeile td { font-weight: 500; color: var(--tx2); }
+.ex-summe td { font-weight: 600; border-top: 2px solid var(--tx); }
+
+.ex-pdf { background: var(--frost-10); }

@@ -2,17 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { APP_URL } from '@/inhalt/seiten';
-import { KENNZAHLEN } from '@/inhalt/beispiel';
-import { Einblenden, Titel, bewegungErlaubt } from './Bewegung';
-import { useEinmalAbspielen } from './abspielen';
-import { Mark, PfeilRechts } from './Marke';
+import { KENNZAHLEN, MIX_GROESSEN } from '@/inhalt/beispiel';
+import { Titel, bewegungErlaubt } from './Bewegung';
+import { PfeilRechts } from './Marke';
 
 /*
- * Schluss der Startseite: die Mappe für den nächsten Termin (fächert sich auf) und der KI-Assistent als Einstieg
+ * Schluss der Startseite: die Ausgabe als Dateien mit Vorschau und der KI-Assistent als Einstieg
  * (Vorbild framer.com: ein großes Eingabefeld, darunter Beispielanfragen). Werte aus inhalt/beispiel.ts.
  */
 
-/* ---------- Mappe: geschlossen, der Deckel klappt auf, die sieben Blätter fächern sich ---------- */
+/* ---------- Ausgabe: die Dateien mit Vorschau (ruhige Startseite, 29.11.2026) ----------
+ * Links die vier Formate, rechts die Vorschau der gewählten Datei. Nichts läuft von selbst; ein Klick wechselt.
+ * PDF: die sieben Blätter (public/img/app-neu/blatt-*.jpg). DXF: der Geschossplan aus der App als Linienzeichnung auf dunklem
+ * Grund wie im CAD (grundriss-plan.jpg, umgefärbt). 3DM: das weiße Modell aus der App (darstellung-weiss.jpg, Ausschnitt).
+ * XLSX: Wohnungsmix und Kennzahlen aus inhalt/beispiel.ts. */
 
 const BLAETTER = [
   { datei: 'blatt-potenzial', titel: 'Grundstückspotenzial' },
@@ -23,53 +26,103 @@ const BLAETTER = [
   { datei: 'blatt-fassaden', titel: 'Fassadenansichten' },
   { datei: 'blatt-dichte', titel: 'Dichte und Freiraum' },
 ];
-const klemm = (v: number) => Math.min(1, Math.max(0, v));
-const ab = (q: number, a: number, b: number) => klemm((q - a) / (b - a));
-const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+const DATEIEN = [
+  { id: 'pdf', format: 'PDF', name: 'Exposé', zeile: 'Sieben Blätter in A3 oder A4' },
+  { id: 'dxf', format: 'DXF', name: 'Pläne', zeile: 'Grundrisse fürs CAD' },
+  { id: '3dm', format: '3DM', name: 'Modell', zeile: 'Baukörper für Rhino' },
+  { id: 'xlsx', format: 'XLSX', name: 'Flächen', zeile: 'Flächen und Wohnungsmix' },
+] as const;
+type DateiId = (typeof DATEIEN)[number]['id'];
+
+function VorschauPdf() {
+  const [blatt, setBlatt] = useState(0);
+  const b = BLAETTER[blatt];
+  return (
+    <div className="ex-pdf">
+      <figure className="ex-blatt">
+        <img src={`/img/app-neu/${b.datei}.jpg`} width={1400} height={990} alt={`Blatt ${blatt + 1} von ${BLAETTER.length} des Exposés: ${b.titel}`} />
+      </figure>
+      <div className="ex-seiten" role="group" aria-label="Blätter des Exposés">
+        {BLAETTER.map((x, i) => (
+          <button key={x.datei} type="button" aria-pressed={i === blatt} onClick={() => setBlatt(i)} title={x.titel}>
+            <img src={`/img/app-neu/${x.datei}.jpg`} width={140} height={99} alt="" loading="lazy" />
+            <span className="nur-vorlesen">Blatt {i + 1}: {x.titel}</span>
+          </button>
+        ))}
+      </div>
+      <p className="ex-fuss"><b>{String(blatt + 1).padStart(2, '0')}</b> {b.titel}<span>{blatt + 1} / {BLAETTER.length}</span></p>
+    </div>
+  );
+}
+
+function VorschauDxf() {
+  return (
+    <div className="ex-cad">
+      <img src="/img/app-neu/grundriss-plan.jpg" width={1220} height={1340} loading="lazy" alt="Geschossplan 1. Obergeschoss, Westflügel, als Linienzeichnung wie im CAD: Wände, Türen, Möbel und Raumflächen" />
+      <p className="ex-fuss ex-fuss--dunkel"><b>1. OG</b> Westflügel · Wände, Türen, Fenster, Möbel</p>
+    </div>
+  );
+}
+
+function Vorschau3dm() {
+  return (
+    <div className="ex-modell">
+      <img src="/img/app-neu/darstellung-weiss.jpg" width={1600} height={824} loading="lazy" alt="Baukörper der Variante 1 als weißes Modell mit der Nachbarbebauung" />
+      <p className="ex-fuss"><b>Variante 1</b> U-Form mit Hochpunkt · {KENNZAHLEN.geschosse} Geschosse</p>
+    </div>
+  );
+}
+
+function VorschauXlsx() {
+  const spalten = ['A', 'B', 'C', 'D'];
+  return (
+    <div className="ex-tabelle">
+      <table>
+        <thead><tr><th aria-hidden="true" />{spalten.map((c) => <th key={c} scope="col" aria-hidden="true">{c}</th>)}</tr></thead>
+        <tbody>
+          <tr className="ex-kopfzeile"><th scope="row">1</th><td>Wohnungstyp</td><td>Anzahl</td><td>Anteil</td><td>Ø Größe</td></tr>
+          {MIX_GROESSEN.map(([typ, anzahl, anteil, groesse], i) => (
+            <tr key={typ}><th scope="row">{i + 2}</th><td>{typ}</td><td>{anzahl}</td><td>{anteil} %</td><td>{groesse} m²</td></tr>
+          ))}
+          <tr className="ex-summe"><th scope="row">{MIX_GROESSEN.length + 2}</th><td>Summe</td><td>{KENNZAHLEN.wohnungen}</td><td>100 %</td><td>{KENNZAHLEN.wohnungMittel}</td></tr>
+          <tr><th scope="row">{MIX_GROESSEN.length + 3}</th><td /><td /><td /><td /></tr>
+          {[['BGF', KENNZAHLEN.bgf], ['NUF', KENNZAHLEN.nuf], ['GFZ', KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], ['Stellplätze', KENNZAHLEN.stellplaetze]].map(([k, v], i) => (
+            <tr key={k}><th scope="row">{MIX_GROESSEN.length + 4 + i}</th><td>{k}</td><td>{v}</td><td /><td /></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function Mappe() {
-  const spur = useRef<HTMLElement>(null);
-  const buehne = useRef<HTMLDivElement>(null);
-  // ruhige Startseite (29.11.2026): fächert einmal auf, sobald die Mappe sichtbar ist, statt beim Scrollen anzuhalten
-  const { q: p } = useEinmalAbspielen(buehne, 150, 2600, 0.35);
-  const deckel = inOut(ab(p, 0.08, 0.36));
-  const faecher = inOut(ab(p, 0.34, 0.82));
-  const n = BLAETTER.length;
+  const [datei, setDatei] = useState<DateiId>('pdf');
   return (
-    <section ref={spur} id="mappe" className="mappe-neu" data-ton="hell" aria-labelledby="ma-titel">
-      <div ref={buehne} className="ma-buehne">
-        <div className="site-container site-container-wide ma-kopf">
-          <Titel id="ma-titel" text="Fertig für den nächsten Termin." className="ab-h2" />
-          <div>
-            <Einblenden><p className="ma-lead">Sieben Blätter als PDF in A3 oder A4. Für die Weiterarbeit DXF, 3DM und eine Flächentabelle.</p></Einblenden>
+    <section id="mappe" className="dateien-ausgabe" data-ton="hell" aria-labelledby="ma-titel">
+      <div className="site-container site-container-wide">
+        <div className="ub-kopf">
+          <h2 id="ma-titel" className="ub-titel">Fertig für den nächsten Termin. <span>Und für die Weiterarbeit.</span></h2>
+          <p className="ub-lead">Sieben Blätter als PDF in A3 oder A4. Für die Weiterarbeit DXF, 3DM und eine Flächentabelle.</p>
+        </div>
+        <div className="ex-fenster">
+          <ul className="ex-dateien" role="tablist" aria-label="Exportformate">
+            {DATEIEN.map((d) => (
+              <li key={d.id} role="presentation">
+                <button type="button" role="tab" id={`ex-${d.id}`} aria-selected={datei === d.id} aria-controls="ex-vorschau" onClick={() => setDatei(d.id)}>
+                  <span className={`ex-format ex-format--${d.id}`}>{d.format}</span>
+                  <span className="ex-name"><b>{d.name}</b><small>{d.zeile}</small></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div id="ex-vorschau" className="ex-vorschau" role="tabpanel" aria-labelledby={`ex-${datei}`}>
+            {datei === 'pdf' && <VorschauPdf />}
+            {datei === 'dxf' && <VorschauDxf />}
+            {datei === '3dm' && <Vorschau3dm />}
+            {datei === 'xlsx' && <VorschauXlsx />}
           </div>
         </div>
-        <div className="ma-tisch">
-          <div className="ma-stapel">
-            {BLAETTER.map((b, i) => {
-              const m = i - (n - 1) / 2;
-              const w = m * 6.5 * faecher;
-              const hub = 0;
-              const sicht = i === 0 ? 1 : ab(deckel, 0.6, 1);
-              return (
-                <figure key={b.datei} className="ma-fblatt" style={{ transform: `rotate(${w}deg) translateY(${hub - 6 * faecher}%)`, zIndex: i, opacity: sicht }}>
-                  <img src={`/img/app-neu/${b.datei}.jpg`} width={1400} height={990} loading="lazy" alt={`Blatt ${i + 1} des Grundstücksexposés: ${b.titel}`} />
-                  <figcaption style={{ opacity: ab(faecher, 0.7, 1) }}><b>{String(i + 1).padStart(2, '0')}</b>{b.titel}</figcaption>
-                </figure>
-              );
-            })}
-            <div className="ma-deckel" style={{ transform: `perspective(2200px) rotateX(${deckel * 172}deg)`, opacity: deckel > 0.97 ? 0 : 1 }} aria-hidden="true">
-              <div className="ma-deckel-vorn">
-                <Mark className="size-7" />
-                <p className="ma-deckel-titel">Grundstücksexposé</p>
-                <p className="ma-deckel-ort">{KENNZAHLEN.adresse}<br />Variante 1 · U-Form mit Hochpunkt</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <ul className="ma-formate" aria-label="Exportformate" style={{ opacity: 0.25 + 0.75 * ab(faecher, 0.6, 1) }}>
-          {[['PDF', 'Exposé in A3 und A4'], ['DXF', 'Pläne fürs CAD'], ['3DM', 'Modell für Rhino'], ['XLSX', 'Flächen und Wohnungsmix']].map(([f, z]) => <li key={f}><b>{f}</b><span>{z}</span></li>)}
-        </ul>
       </div>
     </section>
   );
