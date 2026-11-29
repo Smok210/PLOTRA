@@ -32,6 +32,10 @@
 .korn > * { position: relative; z-index: 1; }
 .korn > .hero-licht { position: absolute; z-index: 0; }
 
+/* Lenis */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 
 
 /* ---------- Fuß als Plankopf (alle Seiten) ---------- */

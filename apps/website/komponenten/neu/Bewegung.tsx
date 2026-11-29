@@ -3,12 +3,13 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
 import { MotionConfig } from 'motion/react';
 
 /*
- * Bewegungssystem der Website (Konzept 86): GSAP + ScrollTrigger für alles, was am Scrollen hängt.
- * Gescrollt wird nativ (29.11.2026: Lenis entfernt – es band das Scrollen an den Hauptthread, auf schwächeren Geräten
- * hing und ruckelte die Seite). Bei reduzierter Bewegung startet nichts; die Seite zeigt dann sofort alle Endzustände.
+ * Bewegungssystem der Website (Konzept 86): GSAP + ScrollTrigger für alles, was am Scrollen hängt,
+ * Lenis als einzige Glättung des Scrollens. Bei reduzierter Bewegung startet keins von beiden;
+ * die Seite zeigt dann sofort alle Endzustände.
  */
 
 if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
@@ -16,16 +17,24 @@ if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 export const bewegungErlaubt = () => typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Scrollt weich (nativ). Für Sprungmarken und die Schritte im App-Fenster. */
+let lenisAktiv: Lenis | null = null;
+/** Scrollt über Lenis, falls aktiv (sonst nativ). Für Sprungmarken und die Schritte im App-Fenster. */
 export function scrollZu(ziel: number | HTMLElement, offset = 0) {
+  if (lenisAktiv) { lenisAktiv.scrollTo(ziel, { offset }); return; }
   const y = typeof ziel === 'number' ? ziel : ziel.getBoundingClientRect().top + window.scrollY + offset;
   window.scrollTo({ top: y, behavior: bewegungErlaubt() ? 'smooth' : 'auto' });
 }
 
-/** Sprungmarken mit Abstand zum Kopf und Messungen nach dem Laden der Schriften. Einmal je Seite einbinden. */
+/** Startet Lenis und verbindet es mit ScrollTrigger. Einmal je Seite einbinden. */
 export function Bewegung() {
   useEffect(() => {
     if (!bewegungErlaubt()) return;
+    const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1 });
+    lenisAktiv = lenis;
+    lenis.on('scroll', ScrollTrigger.update);
+    const takt = (t: number) => lenis.raf(t * 1000);
+    gsap.ticker.add(takt);
+    gsap.ticker.lagSmoothing(0);
     // Sprungmarken (#ablauf …) weich anfahren; Hash und Fokus wie beim normalen Link
     const klick = (ev: MouseEvent) => {
       if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -36,7 +45,7 @@ export function Bewegung() {
       if (!ziel) return;
       ev.preventDefault();
       history.pushState(null, '', hash);
-      scrollZu(ziel, -64);
+      lenis.scrollTo(ziel, { offset: -64 });
       if (!ziel.hasAttribute('tabindex')) ziel.setAttribute('tabindex', '-1');
       ziel.focus({ preventScroll: true });
     };
@@ -44,6 +53,9 @@ export function Bewegung() {
     document.fonts?.ready.then(() => ScrollTrigger.refresh());
     return () => {
       document.removeEventListener('click', klick);
+      gsap.ticker.remove(takt);
+      lenis.destroy();
+      lenisAktiv = null;
     };
   }, []);
   return null;
