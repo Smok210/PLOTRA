@@ -210,9 +210,10 @@
   .ranking {
     position: absolute;
     top: 122px;
-    right: 64px;
+    /* neben Werkzeugleiste und – falls offen – Inspector-Spalte (--ws-right), nicht darunter */
+    right: calc(var(--ws-right, 0px) + 64px);
     z-index: 19;
-    width: min(300px, calc(100% - 96px));
+    width: min(300px, calc(100% - var(--ws-right, 0px) - var(--ws-left, 0px) - 96px));
     max-height: calc(100% - 230px);
     overflow: auto;
     background: var(--white);
