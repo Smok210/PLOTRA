@@ -4,12 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/marke.mjs --pruefe",
     "build": "next build",
     "postbuild": "node scripts/aufraeumen.mjs",
     "start": "npx serve out",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check-content": "node scripts/pruefe-inhalte.mjs",
+    "marke": "node scripts/marke.mjs",
     "report-content": "node scripts/pruefe-inhalte.mjs --bericht",
     "check": "npm run lint && npm run typecheck && npm run check-content",
     "cms": "PLOTRA_CMS=1 next dev"

@@ -6,14 +6,14 @@
  */
 
 .startseite {
-  --tx: #22292B;
-  --tx2: #5B6664;
-  --tx3: #8A9592;
-  --hell: #FBFCFC;
-  --frost-neu: #F3F6F5;
-  --nebel: #D5DEDB;
-  --linie-neu: #E2E8E6;
-  --aus-leise: #B4BEBB;
+  --tx: var(--graphite-100);
+  --tx2: var(--graphite-75);
+  --tx3: #8A9592; /* Graphit 50 wäre für Kleintext zu hell */
+  --hell: var(--frost-10);
+  --frost-neu: var(--fog-10);
+  --nebel: var(--fog-50);
+  --linie-neu: var(--fog-25);
+  --aus-leise: var(--fog-75);
   --kurve: cubic-bezier(.16, 1, .3, 1);
   color: var(--tx);
   background: var(--hell);
@@ -114,7 +114,7 @@ button[aria-current] .fn-nr { color: var(--signal); }
 .fn-ton-4 .nh-licht i:first-child { left: 46%; top: 60%; }
 .nh-szene { position: absolute; inset: 0; color: var(--tx); font-family: var(--font-sans); }
 /* App-Fenster zeigen die App, wie sie ist: Petrol = Zustand (gewählt, angehakt), Graphit = Hauptknopf, Orange nur Grundstück */
-.startseite { --petrol: #3E7C80; --petrol-hell: #E3EFEF; --inhalt: #2F6FD0; --inhalt-tief: #24589F; --inhalt-hell: #5B8FDC; }
+.startseite { --petrol: var(--petrol-100); --petrol-hell: var(--petrol-10); --inhalt: var(--site-select); --inhalt-tief: #24589F; --inhalt-hell: #5B8FDC; }
 /* Farbrollen wie in der App (29.11.2026): Blau = Inhalt (Grundstück, Auswahl, Wohnungen), Petrol = Bedienung (gewählt, angehakt),
    Graphit = Hauptknopf. In den App-Fenstern ersetzt Blau das Orange; Orange bleibt Marke außerhalb (Glühen, Knöpfe, Fortschritt). */
 .nh-szene { --signal: var(--inhalt); --signal-tief: var(--inhalt-tief); --signal-hell: var(--inhalt-hell); }
