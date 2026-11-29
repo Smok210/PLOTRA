@@ -6,7 +6,7 @@
 
 export const PRIVACY_POLICY_DE = `# Datenschutzerklärung der App PLOTRA
 
-Stand: 28. November 2026
+Stand: 29. November 2026
 
 Diese Erklärung gilt für die Anwendung PLOTRA unter app.plotra.ai (und die Testumgebung staging.plotra.ai). Für die
 Website plotra.ai gilt eine eigene Erklärung.
@@ -96,13 +96,23 @@ EU-Kommission. Den Verlauf des Assistenten speichern wir in Ihrem Projekt. Recht
 DSGVO. Wenn Sie den Assistenten nicht nutzen, werden keine Daten an Anthropic übermittelt. Bitte geben Sie im
 Assistenten keine sensiblen personenbezogenen Daten ein.
 
-## 9. Cookies und lokaler Speicher
+## 9. KI-Visualisierung
+
+Wenn Sie eine KI-Visualisierung erzeugen, senden wir die gewählte Ansicht Ihres Projekts, die Einstellungen und – falls
+Sie eines hochladen – Ihr Referenzbild an den Anbieter des Bildmodells: Google (Gemini) für „Premium“, fal.ai (USA)
+für „Standard“. Referenzbilder gehen nur an Google. Wir verkleinern Referenzbilder vor dem Versand und entfernen dabei
+eingebettete Metadaten (z. B. GPS-Position). Ansicht, Referenzbild und Ergebnis speichern wir in Ihrem Projekt, bis Sie
+die Visualisierung löschen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Für Übermittlungen in die USA stützen
+sich die Anbieter auf das EU-US Data Privacy Framework bzw. auf Standardvertragsklauseln der EU-Kommission. Bitte laden
+Sie keine Bilder hoch, auf denen Personen erkennbar sind.
+
+## 10. Cookies und lokaler Speicher
 
 Wir setzen nur ein technisch notwendiges Cookie: ein sicheres Sitzungs-Cookie (httpOnly), das Sie angemeldet hält.
 Im lokalen Speicher Ihres Browsers legen wir Einstellungen der Oberfläche ab (z. B. Sprache, Ansicht). Dafür ist
 keine Einwilligung nötig (§ 25 Abs. 2 Nr. 2 TDDDG).
 
-## 10. Ihre Rechte
+## 11. Ihre Rechte
 
 Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der
 Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen Verarbeitungen auf Grundlage von
@@ -111,13 +121,13 @@ Art. 6 Abs. 1 lit. f DSGVO (Art. 21). Schreiben Sie dazu an hello@plotra.ai.
 Sie können sich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel bei der Sächsischen
 Datenschutz- und Transparenzbeauftragten, Devrientstraße 5, 01067 Dresden.
 
-## 11. Sicherheit
+## 12. Sicherheit
 
 Alle Verbindungen sind verschlüsselt (HTTPS). Passwörter speichern wir nur als Hash, Bestätigungscodes sind kurz
 gültig und gegen Durchprobieren geschützt, hochgeladene Dateien werden geprüft und ohne ausführbare Inhalte
 ausgeliefert.
 
-## 12. Änderungen
+## 13. Änderungen
 
 Wir passen diese Erklärung an, wenn sich die App oder die Rechtslage ändert. Die jeweils aktuelle Fassung finden
 Sie in der App unter „Datenschutz“.
@@ -125,7 +135,7 @@ Sie in der App unter „Datenschutz“.
 
 export const TERMS_OF_USE_DE = `# Nutzungsbedingungen für PLOTRA (geschlossene Beta)
 
-Stand: 11. November 2026
+Stand: 29. November 2026
 
 Anbieter: Nicolai Scheinhardt, Sebnitzer Str. 35, 01099 Dresden, hello@plotra.ai
 
@@ -156,22 +166,33 @@ Ihre Projekte und Dateien gehören Ihnen. Sie räumen uns nur die Rechte ein, di
 verarbeiten und Ihnen sowie den von Ihnen eingeladenen Personen anzuzeigen. Laden Sie nur Inhalte hoch, zu deren
 Nutzung Sie berechtigt sind.
 
-## 6. Haftung
+## 6. KI-Visualisierung und Referenzbilder
+
+Für KI-Visualisierungen können Sie ein eigenes Referenzbild hochladen. Es dient dem Bildmodell nur als Vorlage, etwa
+für den Charakter der Umgebung oder die Stimmung, und wird dafür an Google (Gemini) übermittelt. Sie sind dafür
+verantwortlich, dass Sie das Bild für diesen Zweck verwenden dürfen. Laden Sie insbesondere keine Bildschirmfotos,
+Exporte oder Ausschnitte aus Karten- und Geodiensten (z. B. Google Maps, Google Earth, Apple Karten) und keine
+fremden Bilder hoch, deren Nutzungsbedingungen eine solche Verwendung nicht erlauben. Werden wir wegen eines von Ihnen
+hochgeladenen Bildes von Dritten in Anspruch genommen, stellen Sie uns von berechtigten Ansprüchen frei, soweit Sie
+die Rechtsverletzung zu vertreten haben. Wir können Referenzbilder und darauf beruhende Visualisierungen entfernen,
+wenn uns ein Rechtsverstoß bekannt wird.
+
+## 7. Haftung
 
 Wir haften unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder
 Gesundheit. Im Übrigen ist die Haftung während der unentgeltlichen Testphase ausgeschlossen, soweit gesetzlich
 zulässig.
 
-## 7. Kündigung
+## 8. Kündigung
 
 Sie können Ihr Konto jederzeit in den Einstellungen löschen. Wir können den Testzugang mit angemessener Frist beenden,
 bei Missbrauch auch sofort.
 
-## 8. Datenschutz
+## 9. Datenschutz
 
 Es gilt die Datenschutzerklärung der App.
 
-## 9. Schlussbestimmungen
+## 10. Schlussbestimmungen
 
 Es gilt deutsches Recht. Für kostenpflichtige Tarife nach der Testphase gelten gesonderte Bedingungen, denen Sie
 dann gesondert zustimmen.

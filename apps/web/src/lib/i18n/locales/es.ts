@@ -4897,5 +4897,16 @@ const dict: Record<string, string> = {
   "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} llega ahora hasta el muro ({area} m²); {from} conserva una puerta hacia él.",
   "Extended a room to the wall ({place})": "Habitación ampliada hasta el muro ({place})",
   "Extended a room to the wall": "Habitación ampliada hasta el muro",
+  "Please choose a JPEG, PNG or WebP image.": "Elige una imagen JPEG, PNG o WebP.",
+  "The image is too large (max. 20 MB).": "La imagen es demasiado grande (máx. 20 MB).",
+  "Couldn't read the image.": "No se pudo leer la imagen.",
+  "Reference image": "Imagen de referencia",
+  "Remove reference image": "Quitar imagen de referencia",
+  "Use the reference for": "Usar la referencia para",
+  "Mood and style": "Ambiente y estilo",
+  "Upload reference image": "Subir imagen de referencia",
+  "The reference image must be a JPEG or PNG image.": "La imagen de referencia debe ser JPEG o PNG.",
+  "Guides the character of the existing buildings and the street.": "Orienta el carácter de los edificios existentes y de la calle.",
+  "Guides light, colours and atmosphere.": "Orienta la luz, los colores y la atmósfera.",
 };
 export default dict;

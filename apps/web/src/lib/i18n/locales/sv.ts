@@ -4897,5 +4897,16 @@ const dict: Record<string, string> = {
   "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} når nu fram till väggen ({area} m²); {from} behåller en dörr dit.",
   "Extended a room to the wall ({place})": "Rum utvidgat till väggen ({place})",
   "Extended a room to the wall": "Rum utvidgat till väggen",
+  "Please choose a JPEG, PNG or WebP image.": "Välj en JPEG-, PNG- eller WebP-bild.",
+  "The image is too large (max. 20 MB).": "Bilden är för stor (max. 20 MB).",
+  "Couldn't read the image.": "Bilden kunde inte läsas.",
+  "Reference image": "Referensbild",
+  "Remove reference image": "Ta bort referensbild",
+  "Use the reference for": "Använd referensen för",
+  "Mood and style": "Stämning och stil",
+  "Upload reference image": "Ladda upp referensbild",
+  "The reference image must be a JPEG or PNG image.": "Referensbilden måste vara en JPEG- eller PNG-bild.",
+  "Guides the character of the existing buildings and the street.": "Styr karaktären på befintliga byggnader och gatan.",
+  "Guides light, colours and atmosphere.": "Styr ljus, färger och atmosfär.",
 };
 export default dict;

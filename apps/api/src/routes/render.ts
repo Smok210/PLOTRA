@@ -20,6 +20,7 @@ import {
   BACKGROUNDS,
   FACADE_MATERIALS,
   MASK_MATERIAL_IDS,
+  REFERENCE_PURPOSES,
   GROUND_FLOORS,
   LIGHTS,
   MOODS,
@@ -38,6 +39,8 @@ import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
 const png64 = z.string().max(40_000_000);
+/** JPEG an der SOI-Markierung erkennen (Referenzbild; der Client schickt es als JPEG) */
+const isJpeg = (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 /** Modelle: Gemini 3 Pro Image („Premium“) und Qwen-Image-Edit-2511 über fal.ai („Standard“, Dok. 64 Stufe 2) */
 export const RENDER_PROVIDERS = ['gemini', 'qwen'] as const;
 type RenderProvider = (typeof RENDER_PROVIDERS)[number];
@@ -86,6 +89,12 @@ const renderFields = z
     contextPhoto: z.string().max(20_000_000).optional(),
     /** Capture enthält die Google-3D-Umgebung (Photogrammetrie) – eigener Baustein für den Hintergrund */
     googleBackdrop: z.boolean().optional(),
+    /**
+     * Referenzbild des Nutzers (JPEG/PNG, base64, Nutzer 29.11.2026): geht als letztes Bild an Gemini, nur als Vorlage.
+     * Rechte am Bild regeln die Nutzungsbedingungen (§ 6), kein Hinweis in der App.
+     */
+    referenceImage: z.string().max(14_000_000).optional(),
+    referencePurpose: z.enum(REFERENCE_PURPOSES).optional(),
     /** Fassade aus dem Grundriss im Bild (Fenster, Türen, Balkone) */
     hasFacades: z.boolean().optional(),
     locationName: z.string().max(80).optional(),
@@ -160,6 +169,8 @@ export function renderRouter(ctx: Ctx): Router {
     allowRetry: boolean;
     /** fotorealistischer Stil (Qwen bekommt dann Foto-Vorsatz und Negativ-Prompt) */
     photoStyle?: boolean;
+    /** Referenzbild des Nutzers: nur Gemini, immer als letztes Bild (der Prompt nennt es „the last image“) */
+    reference?: Buffer;
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
@@ -183,7 +194,7 @@ export function renderRouter(ctx: Ctx): Router {
         temperature: ctx.cfg.renderTemperature,
         topP: ctx.cfg.renderTopP,
       };
-      const images = o.mask ? [o.image, o.mask] : [o.image];
+      const images = [o.image, ...(o.mask ? [o.mask] : []), ...(o.reference ? [o.reference] : [])];
       call = (s) => generateRenderImage(opts, { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
       model = ctx.cfg.geminiImageModel;
       unitUsd = ctx.cfg.renderCostUsd[o.size];
@@ -214,7 +225,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; reference?: Buffer };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -244,6 +255,7 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.photo) fs.writeFileSync(path.join(abs, 'context.png'), o.inputs.photo);
     if (o.inputs.lines) fs.writeFileSync(path.join(abs, 'lines.png'), o.inputs.lines);
     if (o.inputs.mask) fs.writeFileSync(path.join(abs, 'mask.png'), o.inputs.mask);
+    if (o.inputs.reference) fs.writeFileSync(path.join(abs, isPng(o.inputs.reference) ? 'reference.png' : 'reference.jpg'), o.inputs.reference);
     const row: RenderRow = {
       id,
       evaluation_id: o.ev.id,
@@ -300,10 +312,13 @@ export function renderRouter(ctx: Ctx): Router {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
       if (!isPng(photo)) throw new HttpError(400, 'contextPhoto must be a base64 encoded PNG image');
     }
-    // Gratis-Tarif immer Gemini; mit Google-3D-Umgebung ebenfalls: Qwen gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
+    const reference = body.referenceImage ? decode(body.referenceImage) : undefined;
+    if (reference && !isPng(reference) && !isJpeg(reference)) throw new HttpError(400, 'The reference image must be a JPEG or PNG image.');
+    // Gratis-Tarif immer Gemini; mit Google-3D-Umgebung ebenfalls: Qwen gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.).
+    // Referenzbild nur mit Gemini (Nutzer 29.11.2026)
     const googleScene = !!photo || body.googleBackdrop === true;
     const requested: RenderProvider = body.provider ?? 'gemini';
-    const provider: RenderProvider = user.plan_type === 'FREE' || googleScene ? 'gemini' : requested;
+    const provider: RenderProvider = user.plan_type === 'FREE' || googleScene || !!reference ? 'gemini' : requested;
     requireProvider(provider);
 
     const hourAgo = new Date(Date.now() - 3600_000).toISOString();
@@ -327,7 +342,8 @@ export function renderRouter(ctx: Ctx): Router {
     try {
       // Materialkarte nur an Gemini (Qwen bekommt als zweites Bild die Linienzeichnung) und nur, wenn eingeschaltet
       const useMask = !!mask && provider === 'gemini' && ctx.cfg.renderMaterialMask;
-      const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask });
+      const referencePurpose = reference ? (body.referencePurpose ?? 'surroundings') : undefined;
+      const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask, reference: referencePurpose });
       const aspectRatio = body.aspectRatio ?? '4:3';
       const result = await runModel({
         provider,
@@ -339,16 +355,17 @@ export function renderRouter(ctx: Ctx): Router {
         aspectRatio,
         allowRetry: !free,
         photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
+        reference,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, referenceImage, referencePurpose: _rp, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
         result,
         watermark: free,
-        inputs: { png, photo, lines, mask },
-        params: { ...params, provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
+        inputs: { png, photo, lines, mask, reference },
+        params: { ...params, ...(referencePurpose ? { referencePurpose } : {}), provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
         charge: { credits: cost, free },
         size,
         net,
@@ -383,13 +400,20 @@ export function renderRouter(ctx: Ctx): Router {
     const photo = read('context.png');
     const lines = read('lines.png');
     const mask = read('mask.png');
+    const reference = read('reference.jpg') ?? read('reference.png');
+    if (reference && provider !== 'gemini') throw new HttpError(409, 'Renders with a reference image use Premium (Gemini) only.');
     if (materialMap !== undefined && (!mask || provider !== 'gemini')) throw new HttpError(409, 'This render has no material map to compare with.');
     // mit Karte: wie gespeichert bzw. gewünscht; der Prompt wird dann aus den gespeicherten Einstellungen neu gebaut
     const useMask = !!mask && provider === 'gemini' && (materialMap ?? old.materialMap === true);
     const prompt =
       materialMap === undefined && (old.materialMap === true) === useMask
         ? (old.prompt as string)
-        : buildRenderPrompt({ ...(old as RenderPromptInput), withPhoto: !!photo || old.googleBackdrop === true, withMaterialMap: useMask });
+        : buildRenderPrompt({
+            ...(old as RenderPromptInput),
+            withPhoto: !!photo || old.googleBackdrop === true,
+            withMaterialMap: useMask,
+            reference: reference ? ((old.referencePurpose as RenderPromptInput['reference']) ?? 'surroundings') : undefined,
+          });
     const size = (old.outputSize === '4K' && provider === 'qwen' ? '2K' : (old.outputSize as RenderSize | undefined)) ?? '2K';
     const aspectRatio = typeof old.aspectRatio === 'string' ? old.aspectRatio : '4:3';
     const result = await runModel({
@@ -402,13 +426,14 @@ export function renderRouter(ctx: Ctx): Router {
       aspectRatio,
       allowRetry: false,
       photoStyle: (old.style ?? 'photorealistic') === 'photorealistic',
+      reference,
     });
     const row = await storeRender({
       ev,
       userId: user.id,
       result,
       watermark: false,
-      inputs: { png, photo, lines, mask },
+      inputs: { png, photo, lines, mask, reference },
       params: { ...old, provider, outputSize: size, prompt, comparedTo: src.id, ...(mask ? { materialMap: useMask } : {}) },
       charge: null,
       size,
@@ -422,11 +447,16 @@ export function renderRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     if (!isLearningAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can preview render prompts.');
     const body = parse(
-      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true }).partial(),
+      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true, referenceImage: true }).partial(),
       req.body,
     );
     res.json({
-      prompt: buildRenderPrompt({ ...body, withPhoto: !!body.contextPhoto || body.googleBackdrop === true, withMaterialMap: !!body.materialLegend?.length && ctx.cfg.renderMaterialMask }),
+      prompt: buildRenderPrompt({
+        ...body,
+        withPhoto: !!body.contextPhoto || body.googleBackdrop === true,
+        withMaterialMap: !!body.materialLegend?.length && ctx.cfg.renderMaterialMask,
+        reference: body.referencePurpose,
+      }),
       model: ctx.cfg.geminiImageModel,
     });
   });

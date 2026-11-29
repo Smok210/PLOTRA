@@ -761,6 +761,21 @@ describe('render, chat, misc', () => {
       await request(app).post('/api/render/preview').set(bearer(token)).send({ buildingMaterials: [{ material: 'gold', x: 0, y: 0 }] }).expect(400);
       // ohne Capture: 400
       await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id }).expect(400);
+
+      // Referenzbild des Nutzers: nur Gemini (auch wenn Standard gewählt), als letztes Bild, Baustein im Prompt, Zweck im Protokoll
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]).toString('base64');
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), referenceImage: 'bm90IGEgcG5n' }).expect(400);
+      const withRef = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, colorCoded: tinyPng(), referenceImage: jpeg, referencePurpose: 'mood', provider: 'qwen' })
+        .expect(200);
+      expect(bodies.at(-1).contents[0].parts).toHaveLength(3);
+      expect(bodies.at(-1).contents[0].parts[0].text).toContain('mood reference');
+      expect(bodies.at(-1).contents[0].parts[2].inlineData.mimeType).toBe('image/jpeg');
+      expect(withRef.body.referencePurpose).toBe('mood');
+      expect(withRef.body.provider).toBe('gemini');
+      expect(withRef.body.referenceImage).toBeUndefined();
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);
