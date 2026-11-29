@@ -9,6 +9,7 @@
 // Abweichung vom Stil (`FacadeDesign.groups`), als `properties.facadeDesign`.
 
 import { cleanRules, type FacadeRule } from './facadeRules';
+import { orderOf, orderTrims } from './facadeOrders';
 
 export type AnchorAt = 'start' | 'end' | 'frac';
 /** Lage einer Kante: Abstand vom Anfang, vom Ende (negativ = nach innen) oder Anteil der Ausdehnung */
@@ -137,7 +138,9 @@ function baseParts(kind: OpeningKind, o: Opt): SymPart[] {
   if (kind === 'window' || kind === 'stair' || kind === 'shop') {
     if (o.sillMat) out.push(part('Sill', o.sillMat, [S(-0.04), E(0.04)], [S(-0.04), S(0)], [S(g0 + 0.02), E(o.sillOut)], { when: 'sill' }));
   }
-  if (kind === 'french') {
+  // Absturzsicherung: Fenstertüren ohne Balkon und Fenster mit niedriger Brüstung (Format „Brüstung 50“, Dok. 94 §4). Die Bauteile
+  // sind für eine Oberkante 1,0 m über der Öffnung gezeichnet; `finishParts` legt sie auf die Höhe aus dem Landesrecht.
+  if (kind === 'french' || kind === 'window') {
     if (o.guard === 'glass') {
       out.push(part('Guard glass', 'railGlass', [S(0.02), E(-0.02)], [S(0.08), S(0.96)], [E(-0.04), E(-0.025)], { when: 'guard' }));
       out.push(part('Handrail', 'rail', [S(-0.02), E(0.02)], [S(0.96), S(1.0)], [E(-0.06), E(-0.01)], { when: 'guard' }));
@@ -261,6 +264,60 @@ export interface FacadeStyle {
    * in die Gestaltung geschrieben und lässt sich dort wie jede andere Wahl ändern.
    */
   preset?: Pick<FacadeDesign, 'scopes' | 'trims' | 'arched'>;
+  /** Fensterformat des Stils (Dok. 94 §4); ohne Angabe wie im Grundriss */
+  format?: WindowFormat;
+  /** Teilung der Fenster (Dok. 94 §5); ohne Angabe Goldener Schnitt */
+  division?: Division;
+}
+
+/**
+ * Fensterformat (Dok. 94 §4) – wirkt auf die Fenster der Aufenthaltsräume (Wohnen, Essen, Schlafen, Zimmer), nicht auf Küche, Bad
+ * und Laubengang; die Oberkante (Sturz) bleibt, nur die Brüstung ändert sich:
+ *  - `plan`: wie im Grundriss (Brüstung 0,90 m)
+ *  - `low`: Brüstung 0,50 m, Kämpfer auf der Höhe der Absturzsicherung, darunter Festverglasung (F-50)
+ *  - `floor`: bodentief mit Geländer bzw. Glasbrüstung vor dem Fenster („französischer Balkon“, F-0)
+ *  - `floorTransom`: bodentief, Kämpfer auf der Höhe der Absturzsicherung, darunter Festverglasung, kein Geländer (F-0K)
+ */
+export type WindowFormat = 'plan' | 'low' | 'floor' | 'floorTransom';
+export const WINDOW_FORMATS: readonly WindowFormat[] = ['plan', 'low', 'floor', 'floorTransom'];
+export const WINDOW_FORMAT_LABEL: Readonly<Record<WindowFormat, string>> = { plan: 'As in the floor plan', low: 'Low sill 50 cm', floor: 'Floor-to-ceiling with railing', floorTransom: 'Floor-to-ceiling with transom' };
+/** Brüstung des Formats „Brüstung 50“ (m) */
+export const LOW_SILL = 0.5;
+/** Format mit Kämpfer statt Geländer als Absturzsicherung */
+export const formatTransom = (f: WindowFormat): boolean => f === 'low' || f === 'floorTransom';
+
+/**
+ * Teilung der Fenster (Dok. 94 §5), aus Breite und Höhe abgeleitet statt je Fenster gewählt:
+ *  - `phi`: bis 1,05 m ungeteilt, bis 1,7 m ein Pfosten bei 0,382 · B (schmaler Flügel, breite Festverglasung), darüber zwei
+ *    Pfosten bei 0,236 und 0,764 · B (schmale Flügel außen)
+ *  - `even`: gleichmäßig, ab 1,4 m Breite Felder bis 1,1 m (bisheriges Verhalten)
+ *  - `classic`: ab 1,0 m zweiflüglig in der Mitte; ab 2,0 m Höhe Oberlicht, Kämpfer bei 0,618 · H
+ *  - `none`: ungeteilt
+ */
+export type Division = 'phi' | 'even' | 'classic' | 'none';
+export const DIVISIONS: readonly Division[] = ['phi', 'even', 'classic', 'none'];
+export const DIVISION_LABEL: Readonly<Record<Division, string>> = { phi: 'Golden section', even: 'Even', classic: 'Classic', none: 'Undivided' };
+export const PHI_MINOR = 0.382;
+
+/**
+ * Fassadenraster (Dok. 94 §7 Schritt 1): wirkt im Grundrissgenerator – Fenster sitzen auf Feldmitten je Fassadenlinie, Breiten nur
+ * aus einer Familie von zwei Formaten; braucht ein Raum mehr Licht, bekommt er ein zweites Fenster im nächsten Feld. Gilt erst beim
+ * nächsten Berechnen der Grundrisse. Kein Stil setzt es von selbst (ein Stilwechsel soll die Grundrisse nicht veralten lassen).
+ *  - `plan`: wie bisher (Achse nächst der Raummitte, Breite nach Bedarf)
+ *  - `narrow`: Feld 2,50 m, Fenster 1,135 / 1,76 m
+ *  - `wide`: Feld 3,75 m, Fenster 1,51 / 2,51 m
+ */
+export type FacadeGrid = 'plan' | 'narrow' | 'wide';
+export const FACADE_GRIDS: readonly FacadeGrid[] = ['plan', 'narrow', 'wide'];
+export const FACADE_GRID_LABEL: Readonly<Record<FacadeGrid, string>> = { plan: 'As in the floor plan', narrow: 'Bays 2.50 m', wide: 'Bays 3.75 m' };
+const GRID_SPEC: Readonly<Record<Exclude<FacadeGrid, 'plan'>, { fieldMm: number; widthsMm: number[] }>> = {
+  narrow: { fieldMm: 2500, widthsMm: [1135, 1760] },
+  wide: { fieldMm: 3750, widthsMm: [1510, 2510] },
+};
+/** Vorgabe an den Grundrissgenerator (ProjectOptions.facadeGrid); null = wie bisher */
+export function facadeGridOption(d: { grid?: FacadeGrid } | null | undefined): { fieldMm: number; widthsMm: number[] } | null {
+  const g = d?.grid;
+  return g && g !== 'plan' && g in GRID_SPEC ? { ...GRID_SPEC[g], widthsMm: [...GRID_SPEC[g].widthsMm] } : null;
 }
 
 export type Railing = 'glass' | 'bars' | 'solid';
@@ -304,25 +361,30 @@ export function balconyParts(railing: Railing): SymPart[] {
   return out;
 }
 
-function makeStyle(id: string, label: string, wall: string, roof: string, reveal: number, o: Opt, extra?: ((kind: OpeningKind, g: string) => SymPart[]) | null, preset?: FacadeStyle['preset']): FacadeStyle {
+function makeStyle(id: string, label: string, wall: string, roof: string, reveal: number, o: Opt, extra?: ((kind: OpeningKind, g: string) => SymPart[]) | null, preset?: FacadeStyle['preset'], win?: { format?: WindowFormat; division?: Division }): FacadeStyle {
   const groups: Record<string, SymPart[]> = {};
   for (const g of ALL_GROUPS) {
     const kind = kindOfGroup(g);
     groups[g] = [...baseParts(kind, o), ...(extra?.(kind, g) ?? [])];
   }
-  return { id, label, wall, roof, reveal, parapet: 0.4, railing: o.guard === 'bars' ? 'bars' : id === 'concrete' || id === 'stone' ? 'solid' : 'glass', groups, ...(preset ? { preset } : {}) };
+  return { id, label, wall, roof, reveal, parapet: 0.4, railing: o.guard === 'bars' ? 'bars' : id === 'concrete' || id === 'stone' ? 'solid' : 'glass', groups, ...(preset ? { preset } : {}), ...(win?.format ? { format: win.format } : {}), ...(win?.division ? { division: win.division } : {}) };
 }
 
 const living = (k: OpeningKind) => k === 'window' || k === 'french' || k === 'glassDoor';
 
 export const FACADE_STYLES: readonly FacadeStyle[] = [
   makeStyle('render', 'Render, punched windows', 'plaster_white', 'roof_gravel', 0.16, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }),
-  makeStyle('surround', 'Render with surrounds', 'plaster_warm', 'roof_gravel', 0.18, { frame: 'frame_white', frameW: 0.07, frameD: 0.07, glassAt: 0.03, sillMat: 'sill', sillOut: 0.05, mullion: true, surround: { mat: 'plaster_white', w: 0.12, out: 0.03 }, guard: 'bars' }),
+  makeStyle('surround', 'Render with surrounds', 'plaster_warm', 'roof_gravel', 0.18, { frame: 'frame_white', frameW: 0.07, frameD: 0.07, glassAt: 0.03, sillMat: 'sill', sillOut: 0.05, mullion: true, surround: { mat: 'plaster_white', w: 0.12, out: 0.03 }, guard: 'bars' }, null, undefined, { division: 'classic' }),
   makeStyle('brick', 'Brick, deep reveals', 'brick_red', 'roof_green', 0.3, { frame: 'frame', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'bars' }, (k) => (living(k) ? blindBox('metal_dark') : [])),
   makeStyle('timber', 'Timber with sliding shutters', 'timber', 'roof_green', 0.2, { frame: 'frame_wood', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, (k, g) => (k === 'window' && g !== 'window:l' ? shutters('timber_grey') : [])),
   makeStyle('awning', 'Render with awnings', 'plaster_white', 'roof_gravel', 0.16, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, (k) => (living(k) || k === 'shop' ? awning('textile_green') : [])),
   makeStyle('concrete', 'Concrete, flush glazing', 'concrete', 'roof_membrane', 0.12, { frame: 'frame_bronze', frameW: 0.05, frameD: 0.06, glassAt: 0.05, sillOut: 0, mullion: true, guard: 'glass' }),
+  // Fensterformate und Teilungen (Dok. 94): hohe Fenster mit Kämpfer, niedrige Brüstungen, bodentief
+  makeStyle('brick_tall', 'Brick, tall windows with transom', 'brick_red', 'roof_green', 0.3, { frame: 'frame', frameW: 0.06, frameD: 0.08, glassAt: 0.04, sillMat: 'metal_dark', sillOut: 0.02, mullion: true, guard: 'glass' }, null, undefined, { format: 'floorTransom', division: 'phi' }),
+  makeStyle('timber_floor', 'Timber, floor-to-ceiling windows', 'timber', 'roof_green', 0.22, { frame: 'frame_wood', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'sill', sillOut: 0.03, mullion: true, guard: 'glass' }, null, undefined, { format: 'floor', division: 'phi' }),
   // weitere Stile (Dok. 76 §19): in der einfachen Ansicht unter „Weitere Stile“
+  makeStyle('brick_low', 'Calm brick, low sills', 'brick_dark', 'roof_gravel', 0.28, { frame: 'frame_bronze', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.02, mullion: true, guard: 'glass' }, null, { trims: { plinth: { mat: 'concrete', size: 0.6, out: 0.02 } } }, { format: 'low', division: 'phi' }),
+  makeStyle('render_low', 'Render, low sills and transoms', 'plaster_warm', 'roof_gravel', 0.18, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.03, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, null, { scopes: { base: { wall: 'plaster_white' } } }, { format: 'low', division: 'phi' }),
   makeStyle('brick_light', 'Sand brick, white frames', 'brick_light', 'roof_gravel', 0.26, { frame: 'frame_white', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'sill', sillOut: 0.03, mullion: true, guard: 'bars' }),
   makeStyle('brick_dark', 'Dark clinker, bronze frames', 'brick_dark', 'roof_green', 0.3, { frame: 'frame_bronze', frameW: 0.06, frameD: 0.08, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'glass' }, (k) => (living(k) ? blindBox('metal_dark') : [])),
   makeStyle('timber_grey', 'Greyed timber, calm', 'timber_grey', 'roof_green', 0.18, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.03, sillMat: 'metal_dark', sillOut: 0.03, mullion: true, guard: 'bars' }),
@@ -331,11 +393,11 @@ export const FACADE_STYLES: readonly FacadeStyle[] = [
   makeStyle('metal', 'Metal panels, flush glazing', 'metal_light', 'roof_membrane', 0.1, { frame: 'frame', frameW: 0.05, frameD: 0.06, glassAt: 0.04, sillOut: 0, mullion: true, guard: 'glass' }),
   makeStyle('classic', 'Classic render with plinth and cornice', 'plaster_warm', 'roof_gravel', 0.2, { frame: 'frame_white', frameW: 0.07, frameD: 0.07, glassAt: 0.03, sillMat: 'sill', sillOut: 0.05, mullion: true, surround: { mat: 'plaster_white', w: 0.12, out: 0.03 }, guard: 'bars' }, null, {
     trims: { plinth: { mat: 'stone', size: 0.9, out: 0.03 }, band: { mat: 'plaster_white', size: 0.25, out: 0.03 }, cornice: { mat: 'plaster_white', size: 0.3, out: 0.12 } },
-  }),
+  }, { division: 'classic' }),
   makeStyle('brick_arched', 'Brick with arched windows', 'brick_red', 'roof_gravel', 0.3, { frame: 'frame_white', frameW: 0.07, frameD: 0.08, glassAt: 0.03, sillMat: 'stone', sillOut: 0.04, mullion: true, guard: 'bars' }, null, {
     arched: true,
     trims: { plinth: { mat: 'concrete', size: 0.9, out: 0.03 } },
-  }),
+  }, { division: 'classic' }),
   makeStyle('base_brick', 'Render above a brick ground floor', 'plaster_white', 'roof_gravel', 0.18, { frame: 'frame', frameW: 0.06, frameD: 0.07, glassAt: 0.02, sillMat: 'sill', sillOut: 0.04, mullion: true, guard: 'glass' }, null, {
     scopes: { base: { wall: 'brick_dark' } },
     trims: { band: { mat: 'plaster_warm', size: 0.25, out: 0.03 } },
@@ -345,7 +407,7 @@ export const FACADE_STYLES: readonly FacadeStyle[] = [
   }),
 ];
 /** Zahl der Stile, die die einfache Ansicht sofort zeigt; die übrigen stehen unter „Weitere Stile“ */
-export const MAIN_STYLES = 6;
+export const MAIN_STYLES = 8;
 export const styleOf = (id: string | undefined): FacadeStyle => FACADE_STYLES.find((s) => s.id === id) ?? FACADE_STYLES[0]!;
 
 /** Gestaltung eines Gebäudes: Stil plus eigene Änderungen */
@@ -370,6 +432,17 @@ export interface FacadeDesign {
   frame?: string;
   /** einfache Wahl: Fenster und Fenstertüren mit Bogen */
   arched?: boolean;
+  /** Fensterformat (Dok. 94 §4); ohne Angabe das des Stils, sonst wie im Grundriss */
+  format?: WindowFormat;
+  /** Teilung der Fenster (Dok. 94 §5); ohne Angabe die des Stils, sonst Goldener Schnitt */
+  division?: Division;
+  /** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1); ohne Angabe wie bisher */
+  grid?: FacadeGrid;
+  /**
+   * Fassadenordnung (Dok. 94 §7 Schritt 5, facadeOrders.ts): Format, Teilung, Muster und Gliederung der Ordnung gelten, wo die
+   * Gestaltung selbst nichts nennt (eigene Wahl vor Ordnung vor Stil); das Material bleibt beim Stil
+   */
+  order?: string;
   /** Dachlandschaft (Dok. 76 §21): Photovoltaik auf Flachdächern */
   pv?: boolean;
   /** Dachterrasse auf Flachdächern (südlicher Teil des Dachs) */
@@ -395,6 +468,10 @@ export interface ResolvedDesign {
   ownNoise: boolean;
   frame: string | null;
   arched: boolean;
+  format: WindowFormat;
+  division: Division;
+  /** gewählte Fassadenordnung; null = keine */
+  order: string | null;
   pv: boolean;
   terrace: boolean;
   /** Material der Eckbetonung; null = aus */
@@ -450,6 +527,8 @@ export function cleanParts(v: unknown): SymPart[] | null {
 
 export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesign {
   const st = styleOf(d?.style);
+  const ord = orderOf(d?.order);
+  const wall0 = d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall;
   const railing: Railing = d?.railing && RAILINGS.includes(d.railing) ? d.railing : st.railing;
   // Balkon: ohne eigene Bearbeitung das Symbol zum gewählten Geländer
   const groups: Record<string, SymPart[]> = { ...st.groups, [BALCONY]: balconyParts(railing) };
@@ -475,8 +554,10 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     if (wall || Object.keys(g).length) scopes[sc] = { wall, groups: g };
   }
   const trims: ResolvedDesign['trims'] = {};
+  // Gliederung: eigene, sonst die der Ordnung (abgesetzt von der Wand)
+  const trimSrc = d?.trims ?? (ord ? orderTrims(ord, cornerMatFor(wall0)) : undefined);
   for (const k of TRIM_KINDS) {
-    const v = d?.trims?.[k];
+    const v = trimSrc?.[k];
     if (!v || typeof v !== 'object') continue;
     const def = TRIM_DEFAULT[k];
     trims[k] = { mat: isMat(v.mat) ? v.mat : def.mat, size: clamp(v.size, TRIM_SIZE[k][0], TRIM_SIZE[k][1], def.size), out: clamp(v.out, 0.005, 0.6, def.out) };
@@ -493,7 +574,6 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
   const frame = typeof d?.frame === 'string' && (FRAME_MATS as readonly string[]).includes(d.frame) ? d.frame : null;
   const arched = d?.arched === true;
   const entrance = d?.entrance === true;
-  const wall0 = d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall;
   const corner = d?.corner ? (typeof d.corner === 'object' && isMat(d.corner.mat) ? d.corner.mat : cornerMatFor(wall0)) : null;
   if (entrance && groups.entrance) groups.entrance = [...groups.entrance.filter((p) => p.name !== 'Canopy'), ...entranceParts(corner ?? cornerMatFor(wall0))];
   if (frame || arched) {
@@ -515,11 +595,14 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     ownNoise,
     frame,
     arched,
+    format: d?.format && WINDOW_FORMATS.includes(d.format) ? d.format : ord?.format ?? st.format ?? 'plan',
+    division: d?.division && DIVISIONS.includes(d.division) ? d.division : ord?.division ?? st.division ?? 'phi',
+    order: ord?.id ?? null,
     pv: d?.pv === true,
     terrace: d?.terrace === true,
     corner,
     entrance,
-    rules: cleanRules(d?.rules),
+    rules: d?.rules !== undefined ? cleanRules(d.rules) : (ord?.rules.map((r) => ({ ...r })) ?? []),
     style: st.id,
     wall: wall0,
     roof: d?.roof && FACADE_MATS.some((m) => m.id === d.roof) ? d.roof : st.roof,
@@ -635,6 +718,55 @@ export function resolveParts(parts: readonly SymPart[], W: number, H: number, T:
     out.push({ part: p, x0: anchorAt(p.x[0], W), x1: anchorAt(p.x[1], W), z0, z1, y0, y1, yt0, yt1 });
   }
   return out.filter((b) => b.x1 - b.x0 > 1e-3 && b.z1 - b.z0 > 1e-3 && (Math.abs(b.y1 - b.y0) > 1e-3 || Math.abs(b.yt1 - b.yt0) > 1e-3));
+}
+
+/** Lage einer Absturzsicherung in einer Öffnung: Oberkante über der Unterkante der Öffnung (m), als Kämpfer statt Geländer */
+export interface GuardAt { top: number; transom: boolean }
+
+const finishCache = new WeakMap<readonly SymPart[], Map<string, SymPart[]>>();
+/**
+ * Symbol einer Öffnung fertigstellen (Dok. 94): Teilung aus Breite und Höhe, Absturzsicherung auf der Höhe aus dem Landesrecht.
+ *  - Teilung nur an Fenstern, Fenstertüren und Balkontüren: die Pfosten des Stils (`Mullion` mit Wiederholung) weichen der Regel,
+ *    außer bei `even`. Material, Breite und Tiefe der Pfosten kommen vom linken Rahmen.
+ *  - Absturzsicherung: Bauteile `when: 'guard'` sind für eine Oberkante 1,0 m gezeichnet; Kanten über 0,5 m wandern mit der
+ *    Oberkante (Handlauf bleibt so stark wie gezeichnet). Mit Kämpfer entfallen sie, ein Querriegel sitzt mit der Oberkante auf
+ *    der Höhe der Absturzsicherung (darunter Festverglasung).
+ * Dasselbe Feld zurück, wenn sich nichts ändert.
+ */
+export function finishParts(parts: readonly SymPart[], kind: OpeningKind | 'loggia', W: number, H: number, division: Division, guard: GuardAt | null): SymPart[] {
+  const living = kind === 'window' || kind === 'french' || kind === 'glassDoor';
+  const divide = living && division !== 'even' && !parts.some((p) => p.shape === 'roundHole');
+  if (!divide && !guard) return parts as SymPart[];
+  const key = `${Math.round(W * 1000)}|${Math.round(H * 1000)}|${kind}|${division}|${guard ? `${Math.round(guard.top * 1000)}${guard.transom ? 't' : 'r'}` : ''}`;
+  let c = finishCache.get(parts);
+  if (!c) finishCache.set(parts, (c = new Map()));
+  const hit = c.get(key);
+  if (hit) return hit;
+  const fr = parts.find((p) => p.name === 'Frame left');
+  const fMat = fr?.mat ?? 'frame', fw = fr ? Math.max(0.03, Math.abs(fr.x[1].d - fr.x[0].d)) : 0.06, fy: [Anchor, Anchor] = fr ? fr.y : [S(0.02), S(0.09)];
+  let out: SymPart[] = parts.filter((p) => !(divide && p.name === 'Mullion' && p.repeat) && !(guard?.transom && p.when === 'guard'));
+  if (guard && !guard.transom) {
+    const lift = (a: Anchor): Anchor => (a.at === 'start' && a.d > 0.5 ? S(guard.top - (1 - a.d)) : a);
+    out = out.map((p) => (p.when === 'guard' ? { ...p, z: [lift(p.z[0]), lift(p.z[1])] as [Anchor, Anchor] } : p));
+  }
+  let tz: number | null = null;
+  if (guard?.transom && guard.top > 0.15 && guard.top < H - 0.3) {
+    tz = guard.top;
+    out.push({ id: 'transom', name: 'Transom', mat: fMat, x: FULL, z: [S(tz - fw), S(tz)], y: fy });
+  }
+  if (divide) {
+    const post = (x: number, z0 = 0, z1?: number): SymPart => ({ id: `post${Math.round(x * 100)}`, name: 'Mullion', mat: fMat, x: [S(x - fw / 2), S(x + fw / 2)], z: [S(z0), z1 === undefined ? E(0) : S(z1)], y: fy });
+    if (division === 'phi') {
+      if (W > 1.7) out.push(post(W * 0.236), post(W * 0.764));
+      else if (W > 1.05) out.push(post(W * PHI_MINOR));
+    } else if (division === 'classic') {
+      const top = H >= 2.0 && tz === null ? H * 0.618 : null;
+      if (top !== null) out.push({ id: 'fanlight', name: 'Transom', mat: fMat, x: FULL, z: [S(top - fw / 2), S(top + fw / 2)], y: fy });
+      if (W >= 1.0) out.push(post(W / 2, 0, top ?? undefined));
+    }
+  }
+  c.set(key, out);
+  return out;
 }
 
 /** Rundfenster in der rechteckigen Öffnung: Wandfüllung mit rundem Ausschnitt, Glas und Rahmenring */

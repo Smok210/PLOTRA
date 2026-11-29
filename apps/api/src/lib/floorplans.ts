@@ -311,7 +311,7 @@ export interface JobRequest {
    * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
    * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
    */
-  project: { state: LegalState; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
+  project: { state: LegalState; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud'; facadeGrid?: { fieldMm: number; widthsMm: number[] } };
   /**
    * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
    * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)
@@ -397,6 +397,8 @@ export class FloorplanService {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
+      // Fassadenraster (Dok. 94): Fenster auf Feldmitten, Breiten aus der Formatfamilie; steckt im Eingang des Generators und damit im Cache-Schlüssel
+      ...(req.project.facadeGrid ? { facadeGrid: req.project.facadeGrid } : {}),
       ...(req.learned ? { learned: req.learned.settings } : {}),
       ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.patterns } : {}),
     };

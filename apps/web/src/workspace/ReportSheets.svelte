@@ -59,6 +59,7 @@
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
+  import { guardLawOf } from '../lib/workspace/guardLaw';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
   import { highRiseBuilding, highRiseHeadline, highRiseLawOf, strictestTier, type HighRiseBuilding } from '../lib/workspace/highRiseLaw';
   import { highRisePlanSummary, withFacadeRows } from '../lib/workspace/highRiseChecks';
@@ -310,7 +311,7 @@
     for (const o of ws.objects) {
       if (o.type !== 'building' || o.properties?.isVisible === false) continue;
       const b = o as BuildingObject;
-      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, facadeContextOf(b, ws.objects, environmentData.of(b)).context, solids);
+      const fr = facadeReportOf(b, b.detailing.type === 'detailed' ? effectivePlans(b) : [], facadeLaw, { ...facadeContextOf(b, ws.objects, environmentData.of(b)).context, guard: guardLawOf(facadeLand) }, solids);
       if (fr) out.push(fr);
     }
     return out.sort((a, c) => Number(c.withPlans) - Number(a.withPlans)).slice(0, FACADE_MAX);

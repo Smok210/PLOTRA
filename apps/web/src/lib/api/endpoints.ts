@@ -187,6 +187,8 @@ export const floorPlanApi = {
     scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
     /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
     userProjectDefaults?: unknown;
+    /** Fassadenraster aus der Fassadengestaltung (Dok. 94 §7 Schritt 1) */
+    facadeGrid?: { fieldMm: number; widthsMm: number[] };
   }) =>
     http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }).then(jobWithModelAreas),
   // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell

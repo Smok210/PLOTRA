@@ -105,7 +105,23 @@ export interface RenderPromptInput {
   materialLegend?: (keyof typeof MASK_MATERIALS)[];
   /** die Materialkarte geht als zweites Bild ans Modell (sonst nennt der Prompt die Materialien nur als Text) */
   withMaterialMap?: boolean;
+  /**
+   * Referenzbild des Nutzers als letztes Bild (Nutzer 29.11.2026): 'surroundings' = Anhalt für Bestand und Straßenraum,
+   * 'mood' = Anhalt für Licht, Farben und Bildstimmung. Nur Vorlage, wird nie kopiert.
+   */
+  reference?: Of<typeof REFERENCE_PURPOSES>;
 }
+
+/** Zweck des Referenzbilds */
+export const REFERENCE_PURPOSES = ['surroundings', 'mood'] as const;
+const REFERENCE: Record<Of<typeof REFERENCE_PURPOSES>, string> = {
+  surroundings:
+    'The last image is a reference photo of the real site surroundings supplied by the designer. Use it only as guidance for the character of the existing neighbouring buildings and the street space – facade materials, colours, window rhythm, roof forms, trees. ' +
+    'Do not copy it or its composition: the camera, perspective, framing and all building volumes come from the first image. The proposed new buildings keep the materials given here.',
+  mood:
+    'The last image is a mood reference supplied by the designer. Use it only for light, colour palette, atmosphere and rendering character. ' +
+    'Do not copy its content, buildings or composition: the camera, perspective, framing and all volumes come from the first image.',
+};
 
 const LOCK =
   'Keep the camera, perspective and framing of the input image exactly – same zoom, no closer crop, no reframing, no change of viewpoint: the four image edges must show the same content as the input. Change only surfaces, light and surroundings.';
@@ -375,6 +391,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     lines.push(p.showPeopleAndCars === false ? 'No people and no cars.' : 'A few people on the paths and some parked or passing cars, to scale.');
   }
 
+  if (p.reference) lines.push(REFERENCE[p.reference]);
   if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);
   lines.push(LOCK_END);
   return lines.join('\n');

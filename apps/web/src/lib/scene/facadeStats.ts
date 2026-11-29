@@ -11,7 +11,7 @@
 
 import type { PtM } from '../workspace/floorPlanDto';
 import type { FacadeRecord } from './facade3d';
-import { bearingOf, inOutline, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
+import { bearingOf, finishParts, inOutline, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveParts, wallFor, type PartBox, type ResolvedDesign } from './facadeDesign';
 export { bearingOf };
 
 export const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -175,8 +175,8 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     const f = formats.get(fk);
     if (f) { f.count++; f.area += o.L * H; }
     else formats.set(fk, { group: o.group, w: fw, h: fh, count: 1, area: o.L * H });
-    const sym = partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise));
-    const parts = resolveParts(sym, o.L, H, o.depth, { guard: o.guard, sill: o.sill });
+    const sym = finishParts(partsFor(design, o.group, o.zone, o.side, o.front, isLoud(design.noise, o.noise)), o.kind, o.L, H, design.division, o.at ?? null);
+    const parts = resolveParts(sym, o.L, H, o.depth, { guard: !!o.at && !o.at.transom, sill: o.sill });
     let sk = symKey.get(sym);
     if (!sk) symKey.set(sym, (sk = JSON.stringify(sym)));
     const key = `${sk}|${wm}|${o.L.toFixed(2)}|${H.toFixed(2)}|${o.depth.toFixed(3)}|${o.guard}|${o.sill}`;
@@ -222,3 +222,55 @@ export function facadeStats(rec: FacadeRecord, design: ResolvedDesign, rotationD
     formats: [...formats.values()].sort((a, b) => a.group.localeCompare(b.group) || b.count - a.count),
   };
 }
+
+/**
+ * Ordnung der Fassade (Dok. 94 §7 Schritt 6, Prinzipien P1, P2, P5): an den Wohnöffnungen (Fenster, Fenstertüren, Balkontüren)
+ *  - `widths`: Zahl der verschiedenen Breiten (auf ganze Zentimeter)
+ *  - `minPier`: schmalster Pfeiler zwischen zwei benachbarten Öffnungen derselben Fläche im selben Geschoss (m); null ohne Nachbarn
+ *  - `pierRatio`: schmalster Pfeiler im Verhältnis zur Breite der breiteren der beiden Öffnungen (P5: ≥ 0,6)
+ *  - `rhythm`: Gleichmaß der Achsabstände je Fläche, 1 = alle gleich, 0 = sehr ungleich (1 − Variationskoeffizient, nach Zahl
+ *    der Abstände gewichtet); null mit weniger als zwei Abständen
+ */
+export interface FacadeOrder { widths: number; minPier: number | null; pierRatio: number | null; rhythm: number | null; openings: number }
+const ORDER_KINDS: ReadonlySet<string> = new Set(['window', 'french', 'glassDoor']);
+export function facadeOrder(rec: FacadeRecord): FacadeOrder {
+  const ops = distinctOpenings(rec).filter((o) => ORDER_KINDS.has(o.kind) && o.face);
+  const widths = new Set(ops.map((o) => Math.round((o.L + 1e-4) * 100)));
+  const along = (o: (typeof ops)[number]) => {
+    const f = o.face!;
+    const s = (o.a.x - f.a.x) * f.u.x + (o.a.y - f.a.y) * f.u.y;
+    const dir = o.u.x * f.u.x + o.u.y * f.u.y >= 0 ? 1 : -1;
+    return dir > 0 ? [s, s + o.L] as const : [s - o.L, s] as const;
+  };
+  // je Fläche und Geschoss nach Lage sortiert
+  const rows = new Map<string, { s0: number; s1: number; L: number }[]>();
+  const faceIds = new Map<object, number>();
+  for (const o of ops) {
+    if (!faceIds.has(o.face!)) faceIds.set(o.face!, faceIds.size);
+    const k = `${faceIds.get(o.face!)}|${o.floorZ.toFixed(2)}`;
+    const [s0, s1] = along(o);
+    (rows.get(k) ?? rows.set(k, []).get(k)!).push({ s0, s1, L: o.L });
+  }
+  let minPier: number | null = null, pierRatio: number | null = null;
+  let wSum = 0, rSum = 0;
+  for (const r of rows.values()) {
+    r.sort((a, b) => a.s0 - b.s0);
+    const gaps: number[] = [];
+    for (let i = 1; i < r.length; i++) {
+      const p = r[i]!.s0 - r[i - 1]!.s1;
+      if (p < 0.05) continue; // überlappende Öffnungen (Fenstertür und Balkontür an derselben Stelle)
+      if (minPier === null || p < minPier) minPier = p;
+      const q = p / Math.max(r[i]!.L, r[i - 1]!.L);
+      if (pierRatio === null || q < pierRatio) pierRatio = q;
+      gaps.push((r[i]!.s0 + r[i]!.s1) / 2 - (r[i - 1]!.s0 + r[i - 1]!.s1) / 2);
+    }
+    if (gaps.length >= 2) {
+      const m = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+      const sd = Math.sqrt(gaps.reduce((a, b) => a + (b - m) ** 2, 0) / gaps.length);
+      rSum += Math.max(0, 1 - sd / m) * gaps.length;
+      wSum += gaps.length;
+    }
+  }
+  return { widths: widths.size, minPier, pierRatio, rhythm: wSum ? rSum / wSum : null, openings: ops.length };
+}
+

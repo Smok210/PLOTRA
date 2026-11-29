@@ -4,11 +4,14 @@
   // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
   // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
   import {
-    FACADE_STYLES, FRAME_MATS, MAIN_STYLES, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
-    type FacadeDesign, type FacadeStyle, type Railing, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
+    DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
+    type Division, type FacadeDesign, type FacadeGrid, type FacadeStyle, type Railing, type WindowFormat, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
-  import { t } from '../lib/i18n/index.svelte';
+  import { decimalSeparator, t } from '../lib/i18n/index.svelte';
   import { TIMBER_STYLES, TIMBER_WALLS } from '../lib/workspace/highRiseFacade';
+  import { FACADE_ORDERS, ORDER_FIELDS, orderMisses, orderOf, type FacadeOrderPreset } from '../lib/scene/facadeOrders';
+  import { ruleActionAt } from '../lib/scene/facadeRules';
+  import { cornerMatFor } from '../lib/scene/facadeDesign';
 
   let {
     design,
@@ -27,6 +30,10 @@
     onMarks,
     onStreetView,
     onRender,
+    plansStale = false,
+    hasPlans = false,
+    plansRunning = false,
+    onRecalc,
   }: {
     design: ResolvedDesign;
     raw: FacadeDesign;
@@ -45,13 +52,19 @@
     /** was der Vorschlag über den Ort weiß */
     note?: string;
     /** was die Fassade über den Entwurf sagt: Räume unter dem Mindestwert, Fensteranteil nach Süden und Westen */
-    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean; shops: number; parapet?: { short: number; pairs: number; min: number | null } | null } | null;
+    insight?: { dim: number; rooms: number; swShare: number; withPlans: boolean; shops: number; parapet?: { short: number; pairs: number; min: number | null } | null; order?: { widths: number; minPier: number | null; pierRatio: number | null; rhythm: number | null; openings: number } | null; share?: number } | null;
     /** Hochhaus (Dok. 81 Phase E): Außenwände nichtbrennbar – Holzstile und Holzwände werden nicht angeboten */
     highRise?: boolean;
     marks?: boolean;
     onMarks?: (v: boolean) => void;
     onStreetView?: () => void;
     onRender?: () => void;
+    /** Grundrisse passen nicht mehr zur Gestaltung (Fassadenraster geändert) */
+    plansStale?: boolean;
+    /** es gibt Grundrisse, die sich neu berechnen lassen */
+    hasPlans?: boolean;
+    plansRunning?: boolean;
+    onRecalc?: () => void;
   } = $props();
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
@@ -66,14 +79,38 @@
     const order: FacadeDesign = st.preset
       ? structuredClone(st.preset)
       : { ...(Object.keys(scopes).length ? { scopes } : {}), ...(raw.trims ? { trims: $state.snapshot(raw.trims) } : {}), ...(raw.arched ? { arched: true } : {}) };
-    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
+    // mit einer Fassadenordnung bleibt deren Gliederung (der Stil liefert dann nur Material), eigene Gliederung bleibt eigen
+    if (raw.order && !raw.trims) delete order.trims;
+    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance', 'grid', 'order', 'rules'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
     write({ style: id, ...order, ...keep });
   }
   /** zurück auf den reinen Stil: eigene Wand, Rahmen, abgesetzte Flächen, Gliederung und Bauteile entfallen; die Schalter bleiben */
   function resetStyle() {
-    const st = styleOf(design.style);
-    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
-    write({ style: st.id, ...(st.preset ? structuredClone(st.preset) : {}), ...keep });
+    write(styleBase(design.style, raw.order));
+  }
+  /** reiner Stil (mit Ordnung: ohne die Gliederung des Stils, die der Ordnung gilt) samt den Schaltern */
+  function styleBase(id: string, order: string | undefined): FacadeDesign {
+    const st = styleOf(id);
+    const pre: FacadeDesign = st.preset ? structuredClone(st.preset) : {};
+    if (order) delete pre.trims;
+    const keep = Object.fromEntries((['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance', 'grid', 'order'] as const).flatMap((k) => (raw[k] ? [[k, $state.snapshot(raw[k])]] : [])));
+    return { style: st.id, ...pre, ...keep };
+  }
+  /**
+   * Fassadenordnung wählen (Dok. 94 §7 Schritt 5): Format, Teilung, Muster und Gliederung der Ordnung gelten (eigene Werte dieser
+   * Felder entfallen); Material und Stil bleiben. Ohne Ordnung gilt wieder der Stil. Das Raster übernimmt die Ordnung nicht
+   * selbsttätig – es verändert die Grundrisse.
+   */
+  function pickOrder(id: string | null) {
+    const next: FacadeDesign = { ...$state.snapshot(raw), style: design.style };
+    for (const k of ORDER_FIELDS) delete next[k];
+    if (id) next.order = id;
+    else {
+      delete next.order;
+      const pre = styleOf(design.style).preset;
+      if (pre?.trims) next.trims = structuredClone(pre.trims);
+    }
+    write(next);
   }
   // Stile als Bilder (Dok. 76 §23): die Vorschläge zum Ort vorn, dann die Hauptstile; die übrigen auf Wunsch
   let more = $state(false);
@@ -87,7 +124,7 @@
   function thumb(st: FacadeStyle) {
     const W = 1.26, H = 1.38;
     const x0 = 32 - (W * PX) / 2, zb = 36;
-    return resolveParts(st.groups['window:m'] ?? [], W, H, st.reveal, { guard: false, sill: true })
+    return resolveParts(finishParts(st.groups['window:m'] ?? [], 'window', W, H, st.division ?? 'phi', null), W, H, st.reveal, { guard: false, sill: true })
       .filter((b) => !b.part.shape)
       .sort((a, b) => Math.max(a.y1, a.yt1) - Math.max(b.y1, b.yt1))
       .map((b) => ({ x: x0 + b.x0 * PX, y: zb - b.z1 * PX, w: (b.x1 - b.x0) * PX, h: (b.z1 - b.z0) * PX, fill: matOf(partMat(b.part.mat, st.wall)).color }));
@@ -128,7 +165,7 @@
 
   /** Gliederung ein- und ausschalten; das Material hebt sich von der Wand ab */
   function toggleTrim(k: TrimKind) {
-    const trims = { ...(raw.trims ?? {}) };
+    const trims = { ...(raw.trims ?? $state.snapshot(design.trims)) };
     if (trims[k]) delete trims[k];
     else {
       const def = TRIM_DEFAULT[k];
@@ -136,6 +173,20 @@
     }
     patch({ trims });
   }
+  /** Fensterformat und Teilung (Dok. 94): der Wert des Stils wird nicht gespeichert */
+  function setWin<K extends 'format' | 'division'>(k: K, v: K extends 'format' ? WindowFormat : Division) {
+    const st = styleOf(design.style);
+    const ord = orderOf(raw.order);
+    const own = k === 'format' ? (ord?.format ?? st.format ?? 'plan') : (ord?.division ?? st.division ?? 'phi');
+    const { [k]: _drop, ...rest } = raw;
+    write(v === own ? { ...rest, style: design.style } : { ...rest, style: design.style, [k]: v });
+  }
+  const FORMAT_HINT: Readonly<Record<WindowFormat, string>> = {
+    plan: '',
+    low: 'Living and bedroom windows get a 50 cm sill; a transom at 90 cm (or the higher guard height of the state) with fixed glazing below.',
+    floor: 'Living and bedroom windows reach the floor; a railing in front where the fall height requires it.',
+    floorTransom: 'Living and bedroom windows reach the floor; a transom at the guard height with fixed glazing below, no railing.',
+  };
   function setFrame(m: string) {
     if (m) return patch({ frame: m });
     const { frame: _drop, ...rest } = raw;
@@ -149,19 +200,97 @@
     write(next);
   }
   /** eigene Änderungen gegenüber dem reinen Stil (ohne die Schalter für Ort, Dach, Ecken, Eingänge) */
+  /** Fassade ohne Ordnung (Dok. 94 P1/P2): mehr als drei Fensterbreiten oder Achsabstände unter 70 % gleichmäßig */
+  const unruly = $derived(!!insight?.order && insight.order.openings >= 6 && (insight.order.widths > 3 || (insight.order.rhythm ?? 1) < 0.7));
   const customised = $derived.by(() => {
     const st = styleOf(design.style);
     const base: Record<string, unknown> = { style: st.id, ...(st.preset ? structuredClone(st.preset) : {}) };
-    const own: Record<string, unknown> = Object.fromEntries(Object.entries($state.snapshot(raw) as Record<string, unknown>).filter(([k, v]) => v !== undefined && !['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance'].includes(k)));
+    if (raw.order) delete base.trims;
+    const own: Record<string, unknown> = Object.fromEntries(Object.entries($state.snapshot(raw) as Record<string, unknown>).filter(([k, v]) => v !== undefined && !['shade', 'noise', 'pv', 'terrace', 'corner', 'entrance', 'grid', 'order'].includes(k)));
     own.style = st.id;
     const norm = (o: Record<string, unknown>) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
     return norm(own) !== norm(base);
   });
+  // ---- Fassadenordnung (Dok. 94 §6): Karten mit einer kleinen Ansicht, Zielwerte, empfohlenes Raster ----
+  const order = $derived(orderOf(design.order));
+  /** Ansicht 4 Geschosse × 5 Achsen: Fenster nach Format und Muster der Ordnung, Loggien, Balkone, Gliederung */
+  function orderThumb(o: FacadeOrderPreset, wall: string) {
+    const M = 3.4, bay = 2.5, sh = 3, rows = 4, axes = 5;
+    const x0 = (64 - axes * bay * M) / 2, zb = 43;
+    const glass = PAL.graphite75, deep = PAL.graphite100;
+    const contrast = matOf(cornerMatFor(wall)).color;
+    const ww = (o.grid === 'wide' ? 1.6 : 1.135) * M;
+    const rects: { x: number; y: number; w: number; h: number; fill: string; op?: number }[] = [];
+    const sill = o.format === 'low' ? 0.5 : o.format === 'plan' ? 0.9 : 0;
+    for (let row = 0; row < rows; row++) {
+      const fz = zb - row * sh * M;
+      for (let axis = 0; axis < axes; axis++) {
+        const cx = x0 + (axis + 0.5) * bay * M;
+        const act = ruleActionAt(o.rules, { axis, axes, row, rows, line: 't' });
+        if (act === 'none') continue;
+        if (act === 'loggia') {
+          rects.push({ x: cx - 1.05 * M, y: fz - 2.6 * M, w: 2.1 * M, h: 2.6 * M, fill: deep, op: 0.85 });
+          rects.push({ x: cx - 1.05 * M, y: fz - 1.0 * M, w: 2.1 * M, h: 1.0 * M, fill: matOf(wall).color });
+          continue;
+        }
+        const s0 = row === 0 ? 0.9 : act === 'french' || act === 'balcony' ? 0 : sill;
+        // bodentief (Fenstertür, Balkon) dunkler: das Muster der Ordnung soll in der kleinen Ansicht lesbar sein
+        rects.push({ x: cx - ww / 2, y: fz - 2.285 * M, w: ww, h: (2.285 - s0) * M, fill: s0 < 0.05 && row > 0 && o.format !== 'floor' && o.format !== 'floorTransom' ? deep : glass });
+        if (row > 0 && (o.format === 'low' || o.format === 'floorTransom') && act !== 'french' && act !== 'balcony') rects.push({ x: cx - ww / 2, y: fz - 0.95 * M, w: ww, h: 0.12 * M, fill: matOf(wall).color });
+        if (act === 'balcony') rects.push({ x: cx - 1.0 * M, y: fz - 1.0 * M, w: 2.0 * M, h: 1.0 * M, fill: contrast, op: 0.9 });
+      }
+    }
+    const tr = o.trims;
+    const W = axes * bay * M;
+    if (tr.band) for (let row = 1; row < rows; row++) rects.push({ x: x0, y: zb - row * sh * M - tr.band.size * M, w: W, h: Math.max(1, tr.band.size * M), fill: contrast });
+    if (tr.pilaster) for (let a = 0; a <= axes; a++) rects.push({ x: x0 + a * bay * M - (tr.pilaster.size * M) / 2, y: zb - rows * sh * M, w: Math.max(1, tr.pilaster.size * M), h: rows * sh * M, fill: contrast });
+    if (tr.plinth) rects.push({ x: x0, y: zb - tr.plinth.size * M, w: W, h: tr.plinth.size * M, fill: contrast });
+    if (tr.cornice) rects.push({ x: x0 - 1, y: zb - rows * sh * M - 1.2, w: W + 2, h: 1.6, fill: contrast });
+    return { rects, x0, w: W, top: zb - rows * sh * M };
+  }
+  /** verfehlte Zielwerte der Ordnung an der Fassade (nur mit Grundrissen) */
+  const misses = $derived(order && insight?.order && insight.share !== undefined ? orderMisses(order.target, { ...insight.order, share: insight.share }) : []);
+  const MISS_TEXT: Record<string, string> = {
+    widths: 'more window widths than the order allows ({n})',
+    rhythm: 'bays less even than the order asks ({p} %)',
+    shareLow: 'opening share (windows and loggias) below the target ({s} %)',
+    shareHigh: 'opening share (windows and loggias) above the target ({s} %)',
+  };
+  const gridAdvice = $derived(!!order && order.grid !== 'plan' && (raw.grid ?? 'plan') !== order.grid);
   const styleFrame = $derived(styleOf(design.style).groups['window:m']?.find((p) => (FRAME_MATS as readonly string[]).includes(p.mat))?.mat ?? 'frame');
 </script>
 
 <div class="fq">
   {#if noPlans}<p class="info">{t('No floor plans yet: windows and balconies appear after the “Floor plans” step. Style and materials already apply.')}</p>{/if}
+  <section>
+    <h3>{t('Facade order')}</h3>
+    <p class="hint">{t('The order sets window format, division, the pattern of loggias and balconies, plinth and bands; the style below sets the material.')}</p>
+    <div class="cards">
+      <button type="button" class="card" class:on={!design.order} disabled={readOnly} onclick={() => pickOrder(null)} title={t('As in the style')}>
+        <svg viewBox="0 0 64 44" aria-hidden="true"><rect width="64" height="44" fill={matOf(design.wall).color} opacity="0.55" /></svg>
+        <span>{t('As in the style')}</span>
+      </button>
+      {#each FACADE_ORDERS as o (o.id)}
+        {@const th = orderThumb(o, design.wall)}
+        <button type="button" class="card" class:on={design.order === o.id} disabled={readOnly} onclick={() => pickOrder(o.id)} title={t(o.note)}>
+          <svg viewBox="0 0 64 44" aria-hidden="true">
+            <rect width="64" height="44" fill={PAL.fog10} />
+            <rect x={th.x0} y={th.top} width={th.w} height={43 - th.top} fill={matOf(design.wall).color} />
+            {#each th.rects as r, i (i)}<rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} opacity={r.op ?? 1} />{/each}
+          </svg>
+          <span>{t(o.label)}</span>
+        </button>
+      {/each}
+    </div>
+    {#if order}
+      <p class="hint">{t(order.note)}</p>
+      {#if gridAdvice}
+        <p class="hint">{t('This order places windows on bays of {m} m. The floor plans follow once the grid is set and they are recalculated.', { m: (order.grid === 'wide' ? '3.75' : '2.50').replace('.', decimalSeparator()) })}</p>
+        {#if !readOnly}<button type="button" class="more" onclick={() => patch({ grid: order.grid })}>{t('Use the grid of the order')}</button>{/if}
+      {/if}
+    {/if}
+  </section>
+
   <section>
     <h3>{t('Style')}</h3>
     {#if suggested.length && note}<p class="hint">{note}</p>{/if}
@@ -240,6 +369,32 @@
       </div>
     </div>
     <div class="line">
+      <span class="k">{t('Format')}</span>
+      <select class="in" value={design.format} disabled={readOnly} onchange={(e) => setWin('format', e.currentTarget.value as WindowFormat)}>
+        {#each WINDOW_FORMATS as f (f)}<option value={f}>{t(WINDOW_FORMAT_LABEL[f])}</option>{/each}
+      </select>
+    </div>
+    {#if FORMAT_HINT[design.format]}<p class="hint">{t(FORMAT_HINT[design.format])}</p>{/if}
+    <div class="line">
+      <span class="k">{t('Grid')}</span>
+      <select class="in" value={raw.grid ?? 'plan'} disabled={readOnly} onchange={(e) => { const v = e.currentTarget.value as FacadeGrid; const { grid: _g, ...rest } = raw; write(v === 'plan' ? { ...rest, style: design.style } : { ...rest, style: design.style, grid: v }); }}>
+        {#each FACADE_GRIDS as g (g)}<option value={g}>{t(FACADE_GRID_LABEL[g])}</option>{/each}
+      </select>
+    </div>
+    {#if (raw.grid ?? 'plan') !== 'plan'}<p class="hint">{t('Windows sit on the centres of equal bays and come in two widths; a room that needs more light gets a second window. Takes effect when the floor plans are calculated.')}</p>{/if}
+    {#if plansStale}
+      <p class="hint warn-line">{t('The floor plans no longer match the building or its facade grid.')}</p>
+    {/if}
+    {#if (plansStale || (hasPlans && (raw.grid ?? 'plan') !== 'plan') || plansRunning) && !readOnly && onRecalc}
+      <button type="button" class="more" disabled={plansRunning} onclick={onRecalc}>{plansRunning ? t('Calculating …') : t('Recalculate floor plans')}</button>
+    {/if}
+    <div class="line">
+      <span class="k">{t('Division')}</span>
+      <select class="in" value={design.division} disabled={readOnly} onchange={(e) => setWin('division', e.currentTarget.value as Division)}>
+        {#each DIVISIONS as d (d)}<option value={d}>{t(DIVISION_LABEL[d])}</option>{/each}
+      </select>
+    </div>
+    <div class="line">
       <span class="k">{t('Sun protection')}</span>
       <select class="in" value={shade} disabled={readOnly} onchange={(e) => setShade(e.currentTarget.value as Shade)}>
         <option value="style">{t(SHADE_SHORT.style)}</option>
@@ -287,7 +442,7 @@
     </div>
   </section>
 
-  {#if insight && (insight.dim > 0 || insight.swShare > 0.35 || !!insight.parapet?.short)}
+  {#if insight && (insight.dim > 0 || insight.swShare > 0.35 || !!insight.parapet?.short || unruly || misses.length > 0)}
     <section class="notes">
       <h3>{t('What the facade says')}</h3>
       {#if insight.parapet?.short}
@@ -300,6 +455,14 @@
       {#if insight.swShare > 0.35}
         <p class="warn">{t('High window share to the south and west ({p} %): check summer heat protection (DIN 4108-2).', { p: Math.round(insight.swShare * 100) })}{#if shade === 'none'}{' '}{t('No sun protection chosen.')}{/if}</p>
         {#if shade === 'none' && !readOnly}<button type="button" class="more" onclick={() => setShade('blind')}>{t('Add blinds to the east, south and west')}</button>{/if}
+      {/if}
+      {#if unruly && insight.order && !misses.length}
+        <p class="warn">{t('Restless facade: {n} window widths, bays {p} % even.', { n: insight.order.widths, p: Math.round((insight.order.rhythm ?? 1) * 100) })}{#if insight.order.pierRatio !== null && insight.order.pierRatio < 0.6}{' '}{t('Narrowest pier {m} m.', { m: (insight.order.minPier ?? 0).toFixed(2).replace('.', decimalSeparator()) })}{/if}</p>
+        {#if (raw.grid ?? 'plan') === 'plan' && !order && !readOnly}<button type="button" class="more" onclick={() => patch({ grid: 'narrow' })}>{t('Order the windows on a 2.50 m grid')}</button>{/if}
+      {/if}
+      {#if misses.length && order && insight.order}
+        <p class="warn">{t('Misses the targets of “{order}”:', { order: t(order.label) })} {misses.map((k) => t(MISS_TEXT[k]!, { n: order.target.widths, p: Math.round(order.target.rhythm * 100), s: Math.round((insight.share ?? 0) * 100) })).join('; ')}.</p>
+        {#if gridAdvice && !readOnly}<button type="button" class="more" onclick={() => patch({ grid: order.grid })}>{t('Use the grid of the order')}</button>{/if}
       {/if}
     </section>
   {/if}
