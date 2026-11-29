@@ -1,4 +1,5 @@
-// Erzeugt src/styles/tokens.css aus src/styles/tokens.json (W3C Design Tokens).
+// Erzeugt src/styles/tokens.css aus src/styles/tokens.json (W3C Design Tokens) und der Markenpalette
+// packages/marke/marke.json (gemeinsam mit der Website; color.brand und deren dunkle Werte stehen nur dort).
 // Jeder Token wird als CSS-Custom-Property ausgegeben: bevorzugt der CSS-Name
 // ($extensions.plotra.cssVar), zusätzlich ein systematischer Name (--color-semantic-primary …).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +10,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '../src/styles/tokens.json');
 const out = join(here, '../src/styles/tokens.css');
 const tokens = JSON.parse(readFileSync(src, 'utf8'));
+const marke = JSON.parse(readFileSync(join(here, '../../../packages/marke/marke.json'), 'utf8'));
+// Markenpalette vorn in color einsetzen, ihre dunklen Werte vorn in dark
+if (tokens.color?.brand) throw new Error('tokens.json: color.brand gehört nach packages/marke/marke.json');
+tokens.color = { brand: marke.color.brand, ...tokens.color };
+const { $description: _markeDarkInfo, ...markeDark } = marke.dark ?? {};
+tokens.dark = { ...markeDark, ...tokens.dark };
 
 const flat = new Map(); // path -> token
 function walk(node, path) {
@@ -121,7 +128,7 @@ const brand = tokens.color?.brand ?? {};
 const keys = Object.keys(brand).filter((k) => !k.startsWith('$'));
 const tsOut = join(here, '../src/lib/palette.gen.ts');
 const ts = [
-  '// AUTOGENERIERT aus src/styles/tokens.json (color.brand) – nicht von Hand bearbeiten (npm run gen:tokens)',
+  '// AUTOGENERIERT aus packages/marke/marke.json (color.brand) – nicht von Hand bearbeiten (npm run gen:tokens)',
   '// Die einzigen Farbwerte der App. CSS nutzt die gleichnamigen Custom Properties (z. B. --frost-50).',
   'const HEX = {',
   ...keys.map((k) => `  ${k}: '${brand[k].$value}',`),
