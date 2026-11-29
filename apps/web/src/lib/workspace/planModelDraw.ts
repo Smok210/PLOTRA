@@ -803,6 +803,22 @@ function coreShift(parts: readonly FpModel[], edit: PlanModelEdit | undefined): 
 }
 
 /**
+ * Nutzer 29.11.2026 (Hochhauskern: „die Tür des Aufzugs wird nicht dargestellt“): Türen ohne Bauteil im Modell – Fahrschacht-Schiebetüren,
+ * Treppenraumtür im Kern, Rauchschutztüren im Flur. Sie tragen keinen Verweis `e`; Wohnungstüren tragen ihn, seit die Zeichnung Verweise
+ * hat. Ältere Zeichnungen ohne jeden Türverweis geben keine Kerntüren her (sonst doppelt zu den Türen aus dem Modell).
+ */
+const DOOR_REFS = new WeakMap<readonly FpDraw[], boolean>();
+function isCoreDoor(d: FpDraw, drawing: readonly FpDraw[]): boolean {
+  if ((d.s !== 'door' && d.s !== 'doorSwing') || d.e) return false;
+  let refs = DOOR_REFS.get(drawing);
+  if (refs === undefined) {
+    refs = drawing.some((x) => (x.s === 'door' || x.s === 'doorSwing') && !!x.e);
+    DOOR_REFS.set(drawing, refs);
+  }
+  return refs;
+}
+
+/**
  * Zeichnung einer Variante aus dem Bauteilmodell; null ohne Modell, ohne `drawing` (Treppe und Symbole kommen von dort)
  * oder wenn ein Teilstück im rechtwinkligen Rahmen einer schiefen Ecke liegt (Stufen 1–3).
  */
@@ -817,7 +833,7 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
   // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
   const shift = coreShift(parts, edit);
-  out.core = drawing.filter((d) => CORE_STYLES.has(d.s)).map((d) => shift(d) ?? d);
+  out.core = drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d);
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
   // überstrichenen Band einer geänderten Wand liegen
   for (const d of drawing) {

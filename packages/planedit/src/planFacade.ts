@@ -17,21 +17,38 @@ import type { FpModel, FpModelWall, FpModelWindow } from './floorPlanDto.js';
 import type { PlanOp } from './planEditTypes.js';
 import { HABITABLE } from './planOpening.js';
 
-/** Brüstung der Fenster zur Galerie (law.laubengang.singleDirectionWindowSillMin, gleich in allen Landesprofilen) */
+/** Brüstung der Fenster zur Galerie (law.laubengang.singleDirectionWindowSillMin): Regelwert der Landesprofile */
 export const GALLERY_SILL_M = 0.9;
+/** Länder mit anderer Galeriebrüstung (Landesprofile 29.11.2026); ohne Land im Editor der Regelwert – die Prüfung des Generators gilt */
+export const GALLERY_SILL_BY_STATE: Readonly<Record<string, number>> = { BW: 1.2 };
+export const gallerySill = (state?: string | null): number => (state && GALLERY_SILL_BY_STATE[state]) || GALLERY_SILL_M;
 /** Schlafräume: nie ein Fenster zur Galerie (gen/detail/util.ts BEDROOM_TYPES) */
 export const SLEEP_ROOMS: ReadonlySet<string> = new Set(['SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
 /** Abzug Rohbaumaß → lichtes Maß je Richtung (windows.ts WINDOW_FRAME_DEDUCTION, 150 mm) */
 export const WINDOW_FRAME_DEDUCTION_M = 0.15;
 /** Rettungsfenster nach Landesprofil (state-profiles.json rescueWindow): lichte Breite und Höhe, größte Brüstung (m) */
 export interface RescueWindowLaw { minClearWidth: number; minClearHeight: number; maxSillAboveFloor: number }
-export const RESCUE_WINDOW: Readonly<Record<'SN' | 'BY' | 'MBO', RescueWindowLaw>> = {
-  SN: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+export const RESCUE_WINDOW: Readonly<Record<string, RescueWindowLaw>> = {
+  BB: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  BE: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  BW: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
   BY: { minClearWidth: 0.6, minClearHeight: 1.0, maxSillAboveFloor: 1.2 },
-  MBO: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 }
+  HB: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  HE: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  HH: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  MBO: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  MV: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  NI: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  NW: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  RP: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  SH: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  SL: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  SN: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  ST: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 },
+  TH: { minClearWidth: 0.9, minClearHeight: 1.2, maxSillAboveFloor: 1.2 }
 };
 /** Rettungsfenster des Landes; unbekannt bzw. ohne Angabe die MBO (wie der Generator für Länder ohne eigenes Profil) */
-export const rescueLaw = (state?: string | null): RescueWindowLaw => (state && state in RESCUE_WINDOW ? RESCUE_WINDOW[state as keyof typeof RESCUE_WINDOW] : RESCUE_WINDOW.MBO);
+export const rescueLaw = (state?: string | null): RescueWindowLaw => (state && RESCUE_WINDOW[state]) || RESCUE_WINDOW.MBO!;
 
 export type FacadeIssueCode = 'FENSTER-GALERIE' | 'RAUM-RETTUNGSFENSTER';
 export interface FacadeIssue { id: string; code: FacadeIssueCode; message_de: string }
@@ -51,9 +68,9 @@ const typeOf = (part: FpModel, roomId: string | null | undefined): string | null
 export const windowAllowed = (part: FpModel, w: FpModelWall, roomId: string | null | undefined): boolean =>
   windowWall(w) && !(isGalleryWall(w) && SLEEP_ROOMS.has(typeOf(part, roomId) ?? ''));
 /** Brüstung auf der Wand: an der Galerie mindestens GALLERY_SILL_M */
-export const facadeSill = (w: Pick<FpModelWall, 'facade'>, sill: number): number => (isGalleryWall(w) ? Math.max(sill, GALLERY_SILL_M) : sill);
+export const facadeSill = (w: Pick<FpModelWall, 'facade'>, sill: number, state?: string | null): number => (isGalleryWall(w) ? Math.max(sill, gallerySill(state)) : sill);
 /** Fenstereinstellung auf der Wand zulässig: an der Galerie keine Fenstertür und keine Brüstung unter GALLERY_SILL_M */
-export const sillAllowed = (w: Pick<FpModelWall, 'facade'>, sill: number, frenchDoor: boolean): boolean => !isGalleryWall(w) || (!frenchDoor && sill >= GALLERY_SILL_M - EPS);
+export const sillAllowed = (w: Pick<FpModelWall, 'facade'>, sill: number, frenchDoor: boolean, state?: string | null): boolean => !isGalleryWall(w) || (!frenchDoor && sill >= gallerySill(state) - EPS);
 
 /** Fenster erfüllt die Rettungsmaße (Rohbaumaß, Brüstung) */
 export const isRescueWindow = (f: Pick<FpModelWindow, 'width' | 'height' | 'sill'>, law: RescueWindowLaw): boolean =>

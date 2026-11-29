@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FRENCH_DOOR_MIN_M, WINDOWS_PER_STRETCH, WINDOW_AXIS_M, WINDOW_CORNER_M, WINDOW_FINE_M, WINDOW_HEAD_M, WINDOW_PIER_M, WINDOW_RATIO, WINDOW_SILL_M, WINDOW_TARGET, WINDOW_WIDTHS, gridCenter, pickWindowWidth, windowGridOrigin } from '../src/planOpening.js';
-import { GALLERY_SILL_M, RESCUE_WINDOW, SLEEP_ROOMS, WINDOW_FRAME_DEDUCTION_M } from '../src/planFacade.js';
+import { GALLERY_SILL_M, RESCUE_WINDOW, SLEEP_ROOMS, WINDOW_FRAME_DEDUCTION_M, gallerySill } from '../src/planFacade.js';
 import type { FpModel } from '../src/floorPlanDto.js';
 
 const src = (path: string): string => readFileSync(new URL(`../../floorplan/src/${path}`, import.meta.url), 'utf8');
@@ -44,9 +44,11 @@ describe('Fassaden wie im Generator (planFacade.ts)', () => {
     }
   });
   it('Galeriebrüstung (law.laubengang) in allen Profilen gleich, Schlafräume wie BEDROOM_TYPES', () => {
-    const sills = Object.values(profiles).map((p) => p?.['laubengang']?.value?.['singleDirectionWindowSillMin']).filter((x) => x !== undefined);
+    // Landesprofile 29.11.2026: Regelwert 0,90 m, einzelne Länder abweichend (BW 1,20 m)
+    const sills = Object.entries(profiles).filter(([k]) => k !== 'common').map(([k, p]) => [k, p?.['laubengang']?.value?.['singleDirectionWindowSillMin']] as const).filter(([, x]) => x !== undefined);
     expect(sills.length).toBeGreaterThan(0);
-    for (const x of sills) expect(x).toBe(GALLERY_SILL_M);
+    for (const [k, x] of sills) expect(gallerySill(k), k).toBe(x);
+    expect(profiles['common']?.['laubengang']?.value?.['singleDirectionWindowSillMin'] ?? GALLERY_SILL_M).toBe(GALLERY_SILL_M);
     const bed = /BEDROOM_TYPES[^=]*= new Set\(\[([^\]]*)\]\)/.exec(util)![1]!;
     expect([...SLEEP_ROOMS].sort()).toEqual(bed.split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean).sort());
   });

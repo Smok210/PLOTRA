@@ -124,6 +124,18 @@ export function isRemovableWall(part: FpModel, wallId: string): boolean {
   return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
 }
 
+/**
+ * Nutzer 29.11.2026 (Kochnische offen zum Wohnen, beim Löschen wuchs das Bad): offene Grenze zweier Räume einer Wohnung (virtuelle Wand,
+ * Wohnen | Kochnische, Wohnen | Essen). Beim Raum löschen bzw. Zusammenlegen fällt sie weg – die Räume werden ein Raum. Keine Wand im
+ * Sinn von isRemovableWall (nicht anwählbar, nicht verschiebbar).
+ */
+export function isOpenBoundary(part: FpModel, wallId: string): boolean {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w || w.kind !== 'virtuell' || !w.roomLeft || !w.roomRight || w.roomLeft === w.roomRight) return false;
+  const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
+  return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
+}
+
 /** Wandrest: Innenwand mit demselben Raum (einer Wohnung) auf beiden Seiten */
 export function isWallRest(part: FpModel, wallId: string): boolean {
   const w = part.walls.find((x) => x.id === wallId);
@@ -191,7 +203,7 @@ export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: Reado
   const whole = new Set<string>();
   for (const w of part.walls) {
     const other = w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null;
-    if (!other || other === roomId || !isRemovableWall(part, w.id)) continue;
+    if (!other || other === roomId || !(isRemovableWall(part, w.id) || isOpenBoundary(part, w.id))) continue;
     if (part.rooms.find((x) => x.id === other)?.unitId !== r.unitId) continue;
     if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
     by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
@@ -258,6 +270,14 @@ export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: Reado
     const trims = [...ps].sort((a, b) => b.len - a.len).filter((p) => { const id = (p.ops[0] as { id: string }).id; if (seen.has(id)) return false; seen.add(id); return true; });
     options.push({ into, walls, ops: [...trims.flatMap((p) => p.ops), ...walls.map((id): PlanOpBody => ({ op: 'wall.remove', id, clean: true }))], len: Math.max(...lens), avoided, sum: lens.reduce((s, x) => s + x, 0) } as RoomRemovalOption & { sum: number });
   }
+  // Nutzer 29.11.2026: Kochnische bzw. Küche und Wohnen werden zusammen eine Wohnküche (der größere Raum behielte sonst „Wohnen“)
+  const KITCHEN = new Set(['KOCHNISCHE', 'KUECHE']);
+  const LIVING = new Set(['WOHNEN', 'ESSEN']);
+  for (const o of options) {
+    const t = part.rooms.find((x) => x.id === o.into)?.type ?? '';
+    // beide vorher umbenennen: welcher Raum bleibt (der größere), ist dann gleich – und die Gruppe endet wie bisher mit dem Löschen
+    if ((KITCHEN.has(r.type) && LIVING.has(t)) || (LIVING.has(r.type) && KITCHEN.has(t))) o.ops = [{ op: 'room.rename', id: roomId, type: 'WOHNKUECHE', label: 'Wohnküche' }, { op: 'room.rename', id: o.into, type: 'WOHNKUECHE', label: 'Wohnküche' }, ...o.ops];
+  }
   const sumOf = (o: RoomRemovalOption) => (o as RoomRemovalOption & { sum: number }).sum;
   options.sort((a, b) => (a.avoided !== b.avoided ? (a.avoided ? 1 : -1) : Math.abs(a.len - b.len) > 1e-6 ? b.len - a.len : Math.abs(sumOf(a) - sumOf(b)) > 1e-6 ? sumOf(b) - sumOf(a) : 0));
   for (const o of options) delete (o as Partial<RoomRemovalOption & { sum: number }>).sum;
@@ -269,7 +289,7 @@ export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: Reado
 
 /** Wand löschen: angrenzende Räume verschmelzen (der größere bleibt) */
 export function graphRemoveWall(part: FpModel, units: FpUnit[], wallId: string): (GraphOpOut & { keptRoom: string | null; removedRoom: string | null }) | null {
-  if (!isRemovableWall(part, wallId)) return setGraphFailure('not-removable');
+  if (!isRemovableWall(part, wallId) && !isOpenBoundary(part, wallId)) return setGraphFailure('not-removable');
   const res = applyGraphEdit(part, units, (g) => gRemoveWall(g, wallId), { newRoomId: `${wallId}~r` });
   if (!res) return null;
   if (res.split.length) return setGraphFailure('topology');

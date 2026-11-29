@@ -42,6 +42,7 @@
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
+  import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
@@ -239,7 +240,8 @@
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
     // Raum löschen: mit dem Nachbarn derselben Wohnung verschmelzen, mit dem er die längste löschbare Wand teilt
     // auch mit Nachbarn, mit denen er nur ein Stück einer Wand teilt (Wand am Anschluss kürzen); mehrere Nachbarn: Auswahl
-    const removal = part && hit ? roomRemoval(part, s.id, { partial: true }) : null;
+    // Nutzer 29.11.2026: nicht ins Bad, solange ein anderer Nachbar in Frage kommt (Kochnische löschen → Wohnen wird größer, nicht das Bad)
+    const removal = part && hit ? roomRemoval(part, s.id, { partial: true, avoid: WET_TYPES }) : null;
     const nameOf = (id: string) => dtoRoomOf(it.variant, part!, id)?.room.label ?? '';
     const into = removal && 'into' in removal ? nameOf(removal.into) : null;
     const intoOptions = removal && 'options' in removal && removal.options && removal.options.length > 1 ? removal.options.map((o) => ({ into: o.into, label: nameOf(o.into), ops: o.ops })) : [];

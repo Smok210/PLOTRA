@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, furnitureRect, type PlanOp } from './planEdit';
 import { NEW_DOOR, NEW_WALL_M, canAddWall, isRemovableWall, snapWallInsert } from './planRoomEdit';
+import { isOpenBoundary } from './planGraphOps';
 import { WALL_GRID_M, polyArea, snapWallDelta, toLocal, wallChain, wallMoveRange } from './planWall';
 import { FURNITURE_CATALOG, addPlacement, editId, furnitureShapes, modelIds, swapOptions, swapPlacement } from './planFurniture';
 import { drawFromModel } from './planModelDraw';
@@ -72,7 +73,17 @@ describe('wall.remove (E2b)', () => {
   it('gesperrt: Außen-, Trenn-, Kern- und offene Wände sowie Wände zwischen verschiedenen Wohnungen', () => {
     for (const w of part().walls.filter((x) => x.kind !== 'innen')) {
       expect(isRemovableWall(part(), w.id), w.id).toBe(false);
+      // Nutzer 29.11.2026: die offene Grenze zweier Räume einer Wohnung (Wohnen | Kochnische) fällt beim Zusammenlegen weg
+      if (isOpenBoundary(part(), w.id)) continue;
       expect(applyPlanOps(base, [{ op: 'wall.remove', id: w.id }]).skipped, w.id).toBe(1);
+    }
+  });
+  it('offene Grenze zweier Räume einer Wohnung: wall.remove legt sie zu einem Raum zusammen', () => {
+    const open = part().walls.filter((w) => isOpenBoundary(part(), w.id));
+    for (const w of open) {
+      const res = applyPlanOps(base, [{ op: 'wall.remove', id: w.id }]);
+      expect(res.skipped, w.id).toBe(0);
+      expect(roomCount(res.variant), w.id).toBe(roomCount(base) - 1);
     }
   });
   it('alle Innenwände der Zeile: nichts übersprungen, ein Raum weniger, Fläche = Summe + Wandband', () => {

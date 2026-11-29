@@ -29,6 +29,21 @@ describe('wallPieces', () => {
   });
 });
 
+// Nutzer 29.11.2026: Fahrschacht-Schiebetüren und Treppenraumtür des Hochhauskerns sind nicht im Modell – sie kommen aus `drawing`
+describe('drawFromModel: Kerntüren ohne Bauteil', () => {
+  const unitDoor: FpDraw = { s: 'door', k: 'line', e: 'd1', p: [{ x: 5, y: 5 }, { x: 5, y: 6 }] };
+  const liftDoor: FpDraw = { s: 'door', k: 'line', p: [{ x: 1, y: 2 }, { x: 2, y: 2 }] };
+  it('mit Türverweisen in der Zeichnung: Tür ohne Verweis gehört zum Kern', () => {
+    const out = drawFromModel({ model: [model({})], drawing: [CORE, unitDoor, liftDoor] })!;
+    expect(out.core).toContainEqual(liftDoor);
+    expect(out.core).not.toContainEqual(unitDoor);
+  });
+  it('ältere Zeichnung ohne jeden Türverweis: keine Kerntüren (sonst doppelt zum Modell)', () => {
+    const out = drawFromModel({ model: [model({})], drawing: [CORE, liftDoor] })!;
+    expect(out.core).not.toContainEqual(liftDoor);
+  });
+});
+
 describe('drawFromModel: Geometrie am kleinen Modell', () => {
   // Wand längs x von (0,0) nach (4,0), 0,2 m stark; Raum r1 links (y > 0), r2 rechts
   const wall = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.2, kind: 'innen' as const, tragend: false, roomLeft: 'r1', roomRight: 'r2' };
