@@ -4891,5 +4891,9 @@ const dict: Record<string, string> = {
   "Floor plan generator: every unit of the test section has its entrance at the stair landing": "Generador de plantas: cada vivienda del tramo de prueba tiene su entrada en el rellano",
   "Floor plan generator: {n} of {m} units of the test section planned with an entrance": "Generador de plantas: {n} de {m} viviendas del tramo con entrada",
   "Change the access of a building": "Cambiar el acceso de un edificio",
+  "Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.": "Suelta para añadir {from} a {into}: un muro con puerta cierra el resto del pasillo.",
+  "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} llega ahora hasta el muro ({area} m²); {from} conserva una puerta hacia él.",
+  "Extended a room to the wall ({place})": "Habitación ampliada hasta el muro ({place})",
+  "Extended a room to the wall": "Habitación ampliada hasta el muro",
 };
 export default dict;
