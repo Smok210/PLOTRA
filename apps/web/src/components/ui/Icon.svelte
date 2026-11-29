@@ -107,8 +107,8 @@
     lshape: '<path d="M5 4h5v10h9v5H5z"/>',
     ushape: '<path d="M4 5h5v9h6V5h5v14H4z"/>',
     oshape: '<path d="M4 4h16v16H4z"/><path d="M9 9h6v6H9z"/>',
-    // Solitär: ein frei geformter Einzelbaukörper (Vieleck), allseitig frei stehend (gestrichelter Freiraum ringsum)
-    solitaire: '<path d="M9.6 6.8h4.9l3 3.9-1.6 5.6H8.4L6.3 11z"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="2 2.6"/>',
+    // Solitär: ein frei geformter Einzelbaukörper (unregelmäßiges Vieleck), im Stil der übrigen Bauform-Symbole nur der Umriss
+    solitaire: '<path d="M8.5 4.5h7l4.5 6-2.5 9H8L4 11z"/>',
     flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
     camera: '<path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     walk: '<path transform="translate(2 2)" d="M10 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM5 9l5-3 5 3M10 6v6m0 0-4 6m4-6 4 6"/>',
