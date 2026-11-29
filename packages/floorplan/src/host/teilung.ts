@@ -33,6 +33,8 @@ export interface TeilungField {
   unitType: string;
   rects: PtM[][];
   nominalAreaM2: number;
+  /** größerer Engine-Typ, den ein eigenes Wohnungsmuster des Büros hier tragen darf (Engine TeilungField.upType; flache Endfelder am Flurring) */
+  upType?: string;
 }
 /** Laubengang (Galerie) der Teilung, gebäude-lokale Meter (Engine ab Revision 3). */
 export interface TeilungGallery {
@@ -194,7 +196,8 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     const rectsPlan = f.rects.map((r) => r.map((p) => buildingToPlan(p, frame)));
     if (!rectsPlan.some((r) => r.length)) continue;
     const user = teilung.user?.fields.includes(f.id) ? { user: true as const } : {};
-    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user });
+    const upType = f.upType ? ENGINE_UNIT_TO_ZI[f.upType] : undefined;
+    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user, ...(upType ? { upType } : {}) });
   }
   // Dok. 78 G3: Punkthaus-Hochhaus – Flurstreifen neben dem Hochhauskern
   const flur = teilung.access === 'flur' && teilung.corridors?.length

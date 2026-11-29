@@ -21,7 +21,7 @@ import { profileView, resolveProfile } from '@/rules';
 import { activeLibrary, HAND_LIBRARY } from '@/gen/unit';
 import * as CONTRACTS from '@/gen/unit/library/contracts';
 import { unitPatternSchema } from '@/gen/unit/library/dataSchemas';
-import { BENCH_SHAFT_LABEL_DE, BENCH_VARIANT_LABEL_DE, benchContext, derivability, derivationQuality, derivePatternOnly, forPattern, type DerivabilityResult } from '@/gen/unit/library/derivability';
+import { BENCH_SHAFT_LABEL_DE, BENCH_VARIANT_LABEL_DE, benchContext, benchVariantsOf, derivability, derivationQuality, derivePatternOnly, forPattern, type DerivabilityResult } from '@/gen/unit/library/derivability';
 import { minExtents, patternErrors } from '@/gen/unit/engine/extents';
 import { frameOf, type FCtx } from '@/gen/unit/engine/frame';
 import { compileGuard } from '@/gen/unit/engine/guards';
@@ -138,6 +138,11 @@ export interface CustomPatternBench {
   /** häufigste Gründe, wo es nicht ging */
   reasons_de: string[];
   /**
+   * Feldgrößen je Feldart (Nutzer 29.11.2026: der Assistent las aus der Spannweite nicht, ob sein Zielfeld dabei ist): „9,375 × 5,375“
+   * gelingt, wenn es in einer der Schachtlagen gelingt; Gründe des ersten Fehlschlags je Größe
+   */
+  sizes: { variant: string; ok: string[]; failed: { size: string; reason_de: string }[] }[];
+  /**
    * Hilfe zum Nachbessern: kleinste Ausdehnung des Musters (entlang × quer, m, mit Wänden) und je Feldart, wie ein Testfeld im
    * Musterrahmen liegt (Fassaden, Eingang, Schacht) – mit der kleinsten und größten Feldgröße
    */
@@ -173,9 +178,9 @@ export function benchCustomPattern(pattern: UnitPattern, state: string = FALLBAC
   const opts = { ...defaultProjectOptions(), customPatterns: [pattern] };
   const cert = certifyLibrary(activeLibrary(opts), init.rules, P);
   const b = cert.bindings.find((x) => x.patternId === pattern.id);
-  const empty: CustomPatternBench = { bound: false, binding_de: b?.mismatch_de ?? 'Muster nicht zertifiziert', passes: false, applicable: 0, derived: 0, share: 0, byVariant: [], widths: null, depths: null, reasons_de: [], diagnosis: null, preview: null, rooms: [] };
+  const empty: CustomPatternBench = { bound: false, binding_de: b?.mismatch_de ?? 'Muster nicht zertifiziert', passes: false, applicable: 0, derived: 0, share: 0, byVariant: [], widths: null, depths: null, reasons_de: [], sizes: [], diagnosis: null, preview: null, rooms: [] };
   if (!b?.ok) return empty;
-  const r: DerivabilityResult = derivability(pattern, cert, P, BUDGETS.fast, opts);
+  const r: DerivabilityResult = derivability(pattern, cert, P, BUDGETS.fast, opts, benchVariantsOf(pattern, true));
   const ok = r.cells.filter((c) => c.derived);
   const range = (xs: number[]): [number, number] | null => (xs.length ? [m(Math.min(...xs)), m(Math.max(...xs))] : null);
   const reasons = new Map<string, number>();
@@ -208,9 +213,30 @@ export function benchCustomPattern(pattern: UnitPattern, state: string = FALLBAC
     widths: range(ok.map((c) => c.W)),
     depths: range(ok.map((c) => c.D)),
     reasons_de: [...reasons.entries()].sort((a, c) => c[1] - a[1]).slice(0, 5).map(([x, n]) => `${x} (${n}×)`),
+    sizes: sizesOf(r),
     preview,
     rooms,
   };
+}
+
+/** Feldgrößen je Feldart: gelungen (in einer Schachtlage) oder mit dem ersten Grund des Fehlschlags */
+function sizesOf(r: DerivabilityResult): CustomPatternBench['sizes'] {
+  const by = new Map<string, Map<string, { ok: boolean; reason: string }>>();
+  for (const c of r.cells) {
+    if (!c.applicable) continue;
+    const m3 = (v: number): string => String(Math.round(v) / 1000).replace('.', ',');
+    const size = `${m3(c.W)} × ${m3(c.D)}`;
+    const m0 = by.get(c.variant) ?? new Map<string, { ok: boolean; reason: string }>();
+    by.set(c.variant, m0);
+    const cur = m0.get(size);
+    if (c.derived) m0.set(size, { ok: true, reason: '' });
+    else if (!cur) m0.set(size, { ok: false, reason: (c.reasons_de[0] ?? '').replace(/^\S+ verworfen: /, '') });
+  }
+  return [...by.entries()].map(([variant, m0]) => ({
+    variant,
+    ok: [...m0.entries()].filter(([, v]) => v.ok).map(([k]) => k),
+    failed: [...m0.entries()].filter(([, v]) => !v.ok).map(([size, v]) => ({ size, reason_de: v.reason })),
+  }));
 }
 
 const fmt = (mmv: number) => (Math.round(mmv / 10) / 100).toFixed(2).replace(/0$/, '').replace('.', ',');

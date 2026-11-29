@@ -91,8 +91,8 @@ const designPattern: ToolSpec<typeof designInput> = {
       const b = bench as Record<string, unknown>;
       return {
         saved: false,
-        bench: { works: false, derivedFields: 0, testedFields: bench.applicable, failReasons: b['reasons_de'] ?? [], diagnosis: b['diagnosis'] ?? null },
-        note: 'Not saved: it derives in no test field. Read diagnosis: minAlongM × minAcrossM is the smallest size the grammar needs (compare with the field sizes; tooSmall = fields below it), frame_de says where facades, entry and shaft lie in each field kind – the Diele must reach the entry, living rooms the facades, the bath the shaft. failReasons name the violated sizes and doors. Adjust and call design_unit_pattern again.',
+        bench: { works: false, derivedFields: 0, testedFields: bench.applicable, failReasons: b['reasons_de'] ?? [], sizes: b['sizes'] ?? [], diagnosis: b['diagnosis'] ?? null },
+        note: 'Not saved: it derives in no test field. sizes lists every tested field size per field kind with the first failure reason. Read diagnosis: minAlongM × minAcrossM is the smallest size the grammar needs (compare with the field sizes; tooSmall = fields below it), frame_de says where facades, entry and shaft lie in each field kind – the Diele must reach the entry, living rooms the facades, the bath the shaft. failReasons name the violated sizes and doors. Adjust and call design_unit_pattern again.',
       };
     }
     let row;
@@ -115,6 +115,8 @@ const designPattern: ToolSpec<typeof designInput> = {
         widthRangeM: v.bench.widths,
         depthRangeM: v.bench.depths,
         failReasons: v.bench.reasons,
+        // je Feldart: welche Feldgrößen gelingen, welche nicht (mit Grund) – der Assistent sieht, ob sein Zielfeld dabei ist
+        sizes: (bench as Record<string, unknown>)['sizes'] ?? [],
         diagnosis: v.bench.diagnosis,
         exampleRooms: v.bench.rooms,
       },

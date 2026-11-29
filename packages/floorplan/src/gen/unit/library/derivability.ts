@@ -57,12 +57,21 @@ export const BENCH_WIDTHS: Readonly<Record<UnitTypeKey, readonly number[]>> = {
 export const BENCH_DEPTHS: readonly number[] = [6.5, 7.5, 8.5, 10.0, 11.5, 13.0];
 
 /** Slot-kind variants of the bench. 'L' slots carry the notch at the core (four facade configurations). */
-export type BenchVariant = 'dual' | 'laubengang' | 'single' | 'single-rand' | 'corner' | 'head' | 'L-dual' | 'L-head' | 'L-corner' | 'L-single';
+export type BenchVariant = 'dual' | 'laubengang' | 'single' | 'single-rand' | 'single-flur' | 'corner' | 'head' | 'L-dual' | 'L-head' | 'L-corner' | 'L-single';
 export type BenchShaft = 'schacht' | 'paar';
 /** Notch of the L slots: 'schmal' 1,375 × 5,0 m (core notch as in the G1 fixture U1), 'breit' 2,5 × 3,5 m. */
 export type BenchNotch = 'schmal' | 'breit';
 
 export const BENCH_VARIANTS: readonly BenchVariant[] = ['dual', 'laubengang', 'single', 'single-rand', 'corner', 'head', 'L-dual', 'L-head', 'L-corner', 'L-single'];
+/**
+ * Zusatzfelder nur für eigene Muster des Büros (Prüfstand des Assistenten, Nutzer 29.11.2026): 'single-flur' = flaches Endfeld am
+ * Flurring des Punkthochhauses (rund 9,4 × 5,4 m, eine Fassade, Eingang über die ganze Länge am Flur, Paarschacht an der Trennwand
+ * neben dem Flur). Die Handbibliothek und die Machbarkeitstabelle rechnen ohne sie (unverändert).
+ */
+export const BENCH_EXTRA_VARIANTS: readonly BenchVariant[] = ['single-flur'];
+/** Breiten und Tiefen des Felds 'single-flur' (m): Ringtiefe 9,375 m des Kerns K2-F2, Feldtiefe ab 4,9 m (HH_POINT_MIN_DEPTH_M) */
+const FLUR_WIDTHS: readonly number[] = [8.5, 9.375, 10.5];
+const FLUR_DEPTHS: readonly number[] = [5.0, 5.375, 5.5, 6.0, 6.5];
 const NOTCH: Readonly<Record<BenchNotch, { w: number; d: number }>> = { schmal: { w: 1375, d: 5000 }, breit: { w: 2500, d: 3500 } };
 export const BENCH_NOTCH_LABEL_DE: Readonly<Record<BenchNotch, string>> = { schmal: 'Kerbe 1,375 × 5,0 m', breit: 'Kerbe 2,5 × 3,5 m' };
 export const BENCH_VARIANT_LABEL_DE: Readonly<Record<BenchVariant, string>> = {
@@ -70,6 +79,7 @@ export const BENCH_VARIANT_LABEL_DE: Readonly<Record<BenchVariant, string>> = {
   laubengang: 'durchgesteckt am Laubengang',
   single: 'einseitig (Mittelgang/Dreispänner), Eingang mittig',
   'single-rand': 'einseitig (Mittelgang/Dreispänner), Eingang am Rand',
+  'single-flur': 'einseitig flach am Flurring (Punkthochhaus; Typologie Vierspaenner/Dreispaenner), Eingang über die ganze Länge',
   corner: 'Eckwohnung',
   head: 'Kopfwohnung (3 Fassaden)',
   'L-dual': 'L-Feld durchgesteckt, Kerbe am Kern',
@@ -83,7 +93,7 @@ export const BENCH_SHAFT_LABEL_DE: Readonly<Record<BenchShaft, string>> = {
 };
 
 const KIND_OF: Readonly<Record<BenchVariant, SlotKind>> = {
-  dual: 'dual', laubengang: 'dual', single: 'single', 'single-rand': 'single', corner: 'corner', head: 'head', 'L-dual': 'L', 'L-head': 'L', 'L-corner': 'L', 'L-single': 'L',
+  dual: 'dual', laubengang: 'dual', single: 'single', 'single-rand': 'single', 'single-flur': 'single', corner: 'corner', head: 'head', 'L-dual': 'L', 'L-head': 'L', 'L-corner': 'L', 'L-single': 'L',
 };
 /** typologies a variant stands for (the context takes the first one the pattern lists) */
 const TYPOLOGIES_OF: Readonly<Record<BenchVariant, readonly Typology[]>> = {
@@ -91,6 +101,8 @@ const TYPOLOGIES_OF: Readonly<Record<BenchVariant, readonly Typology[]>> = {
   laubengang: ['Laubengang'],
   single: ['Mittelgang', 'Dreispaenner', 'Vierspaenner'],
   'single-rand': ['Mittelgang', 'Dreispaenner', 'Vierspaenner', 'Laubengang'],
+  // Felder der Teilung als Slots: Typologie nach Wohnungen je Kern (segmentDP), am Flurring vier und mehr bzw. drei bei Weg C
+  'single-flur': ['Vierspaenner', 'Dreispaenner'],
   corner: ['Punkthaus', 'Dreispaenner', 'Vierspaenner', 'Zweispaenner'],
   head: ['Zweispaenner', 'Dreispaenner', 'Einspaenner', 'Punkthaus'],
   'L-dual': ['Zweispaenner', 'Dreispaenner', 'Vierspaenner'],
@@ -184,6 +196,16 @@ function specOf(variant: BenchVariant, shaft: BenchShaft, W: number, D: number, 
         shafts: [shaft === 'schacht' ? { x0: e0 + 1375, y0: D - 500, x1: e0 + 2625, y1: D } : pairAt('W', D - 1250)],
       };
     }
+    case 'single-flur':
+      // Endfeld am Flurring: Flur über die ganze Länge (N), Wohnungen links und rechts, Paarschacht an einer Trennwand 0,25 m hinter dem Flur
+      return {
+        W, D, nightSide: 'N', voids,
+        facades: [{ side: 'S' }],
+        entry: { side: 'N', lo: 0, hi: W },
+        party: [{ side: 'W', lo: 0, hi: D }, { side: 'E', lo: 0, hi: D }],
+        core: [],
+        shafts: [shaft === 'schacht' ? pairAt('W', D - 1500) : pairAt('E', D - 1500)],
+      };
     case 'corner':
       return {
         W, D, nightSide: 'W', voids,
@@ -305,7 +327,8 @@ export function benchContext(unitType: UnitTypeKey, variant: BenchVariant, shaft
 export function benchMatrix(unitType: UnitTypeKey, variant: BenchVariant): BenchContext[] {
   const out: BenchContext[] = [];
   const notches: (BenchNotch | null)[] = variant.startsWith('L-') ? ['schmal', 'breit'] : [null];
-  for (const W of BENCH_WIDTHS[unitType]) for (const D of BENCH_DEPTHS) for (const sh of ['schacht', 'paar'] as const) for (const n of notches) {
+  const flur = variant === 'single-flur';
+  for (const W of flur ? FLUR_WIDTHS : BENCH_WIDTHS[unitType]) for (const D of flur ? FLUR_DEPTHS : BENCH_DEPTHS) for (const sh of ['schacht', 'paar'] as const) for (const n of notches) {
     const c = benchContext(unitType, variant, sh, W, D, n);
     if (c) out.push(c);
   }
@@ -313,11 +336,12 @@ export function benchMatrix(unitType: UnitTypeKey, variant: BenchVariant): Bench
 }
 
 /** Bench variants for a pattern (its slot kinds; all variants if it lists none). */
-export function benchVariantsOf(p: Pick<UnitPattern, 'slotKinds'>): BenchVariant[] {
+export function benchVariantsOf(p: Pick<UnitPattern, 'slotKinds'>, extra = false): BenchVariant[] {
   const kinds = p.slotKinds.length ? p.slotKinds : (['dual', 'single', 'corner', 'head', 'L'] as SlotKind[]);
   const set = new Set<BenchVariant>();
   for (const k of kinds) for (const v of VARIANTS_OF_KIND[k]) set.add(v);
-  return BENCH_VARIANTS.filter((v) => set.has(v));
+  if (extra && kinds.includes('single')) set.add('single-flur');
+  return [...BENCH_VARIANTS, ...(extra ? BENCH_EXTRA_VARIANTS : [])].filter((v) => set.has(v));
 }
 
 /** The bench context with the typology the pattern accepts for that variant (first match, else the default). */
@@ -526,11 +550,11 @@ export interface DerivabilityResult {
 }
 
 /** Runs the bench of a pattern (all contexts of its Zi and slot kinds). Deterministic. */
-export function derivability(p: UnitPattern, cert: LibraryCertification, P: ProfileView, budget: GenBudget = BUDGETS.normal, options?: ProjectOptions): DerivabilityResult {
+export function derivability(p: UnitPattern, cert: LibraryCertification, P: ProfileView, budget: GenBudget = BUDGETS.normal, options?: ProjectOptions, variants?: readonly BenchVariant[]): DerivabilityResult {
   const unitType = p.contract.template;
   const cells: DerivabilityCell[] = [];
   const byVariant: DerivabilityResult['byVariant'] = {};
-  for (const v of benchVariantsOf(p)) {
+  for (const v of variants ?? benchVariantsOf(p)) {
     for (const bc of benchMatrix(unitType, v)) {
       const ctx = forPattern(bc, p);
       const run = derivePatternOnly(ctx, p, cert, P, budget, options);

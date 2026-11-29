@@ -880,6 +880,17 @@ export interface AnchoredField {
   rects?: Polygon[];
   unitType: UnitTypeKey; // fixer Typ dieses Feldes
   /**
+   * größerer Typ, den ein eigenes Wohnungsmuster des Büros hier tragen darf (Teilung der Engine, Nutzer 29.11.2026: flache Endfelder
+   * am Flurring des Punkthochhauses). Der Adapter hebt das Feld an (unitType = upType, fallbackType = alter Typ), wenn das Büro ein
+   * freigegebenes Muster dieses Typs hat
+   */
+  upType?: UnitTypeKey;
+  /**
+   * Feld angehoben (siehe {@link upType}): der Generator nimmt hier nur Grundrisse aus eigenen Mustern des Büros – ohne einen solchen
+   * plant er das Feld als fallbackType (eingebaute Muster und Zonenplan des größeren Typs passen nicht in das Feld)
+   */
+  fallbackType?: UnitTypeKey;
+  /**
    * Feldgrenzen vom Nutzer gesetzt (Grundriss-Editor, Dok. 52 E5: verschobene Wohnungstrennwand): die Kanten rasten nicht auf
    * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
    */
@@ -1446,6 +1457,8 @@ export interface Slot {
   index: number;                      // order along arm
   armId: Id | null;
   unitType: UnitTypeKey;
+  /** angehobenes Feld der Teilung (AnchoredField.fallbackType): nur Grundrisse aus eigenen Mustern, sonst dieser Typ */
+  fallbackType?: UnitTypeKey;
   kind: SlotKind;
   /** LOCAL rects whose union is the unit area (wall-axis); first = main rect, second = annex (behind core) */
   rects: Rect[];
