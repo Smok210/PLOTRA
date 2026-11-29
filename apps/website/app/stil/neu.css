@@ -684,8 +684,7 @@ main > .artikel:first-child { border-top: 0; }
 .st2-bild > .sb-bild { max-width: none; width: 100%; height: 100%; aspect-ratio: auto; }
 .sb-modell { position: absolute; inset: 0; display: grid; place-items: center; background: var(--night); border-radius: 10px; }
 .sb-modell svg { width: 100%; height: 100%; }
-.sb-plan { position: absolute; inset: 0; padding: 4%; border-radius: 10px; background-color: var(--white);
-  background-image: linear-gradient(var(--fog-25) 1px, transparent 1px), linear-gradient(90deg, var(--fog-25) 1px, transparent 1px); background-size: 24px 24px; }
+.sb-plan { position: absolute; inset: 0; padding: 4%; border-radius: 10px; background: var(--white); }
 .sb-tabelle { position: absolute; inset: 0; overflow: auto; border-radius: 10px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .sb-tabelle .ex-tabelle { min-height: 0; }
 @media (max-width: 1023px) { .sb-bild { aspect-ratio: 16 / 12; } }
