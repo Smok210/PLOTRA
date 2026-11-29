@@ -18,6 +18,7 @@ import {
   emptyCounter,
   estimateFloorNia,
   FAMILIES,
+  customFamiliesOf,
   familyFits,
   familyNia,
   feasibleFamilies,
@@ -549,9 +550,10 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         // 11 m Tiefe ist mitunter nur mit drei Wohnungen planbar, LG3 ist aber auf 19–28 m gemessen
         // (Laubengang-Ecke: nur die Laubengang-Eckfamilien)
         const lgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: !!bs.corner, laubengang: true };
-        const otherLg = fam.laubengang
+        // (Eckkern mit Laubengängen: die Familie folgt der Länge des Winkels – keine Ersatzfamilien)
+        const otherLg = fam.laubengang && !fam.eckkern
           // Weg C am Laubengang (Dok. 81 §18): nur die Familien mit zwei Treppenräumen untereinander, sonst nur die übrigen
-          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && f.id !== v.typologyId
+          ? [...FAMILIES, ...customFamiliesOf(spec.cfg)].filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && !!f.eckkern === !!fam.eckkern && f.id !== v.typologyId
             // Dok. 81 §24: Weg C mit drei Kernen (über 44 m) nur in der Länge der Familie – breitere Wohnungen überschreiten die 50 m zum
             // Feuerwehraufzug; bis 44 m (zwei Kerne) nur die Familien mit zwei Kernen (LGC6_a/LGC7_a). §25: Abschnitte an einer
             // Haustrennwand (70–88 m) dürfen auf die Familien nur mit 1 und 2 Zi ausweichen – sonst bleibt am Kern K1-G ein zu
@@ -571,12 +573,12 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         // Dreispänner plant)
         const spCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: false };
         const otherSp = altStraight && !fam.laubengang
-          ? feasibleFamilies(spCtx).filter((f) => f.id !== v.typologyId && !f.laubengang).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 12))
+          ? feasibleFamilies(spCtx, spec.cfg).filter((f) => f.id !== v.typologyId && !f.laubengang).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 12))
           : [];
         // Mittelgang (Dok. 63): auch die anderen Mittelgang-Familien dieser Länge (mehr oder weniger Wohnungen am Flur)
         const mgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, mittelgang: true };
         const otherMg = fam.mittelgang
-          ? FAMILIES.filter((f) => f.mittelgang && f.id !== v.typologyId && familyFits(f, mgCtx)).flatMap((f) => rankVariants(f.id, familyNia(f, mgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 16))
+          ? [...FAMILIES, ...customFamiliesOf(spec.cfg)].filter((f) => f.mittelgang && f.id !== v.typologyId && familyFits(f, mgCtx)).flatMap((f) => rankVariants(f.id, familyNia(f, mgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 16))
           : [];
         const own = [v, ...ranked.filter((c) => c.variantId !== v.variantId)];
         // Laubengang: bis 120 Kandidaten (Zweig Laubengang), Eckmodule 80, gerade Spänner-Abschnitte 40 (Zweig Tiefe je Schenkel)
@@ -838,7 +840,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // letzte Rückfallebene jeder Laubengang-Teilung (Regel LG-6): dieselbe Galerie ohne Kerne und Felder – der Generator sucht dann
     // frei an der markierten Galerieseite (Kerne im Umriss); so bleibt kein Laubengang-Abschnitt ohne Grundriss (Prüfung 15.11.2026:
     // Riegel 30 × 11 m mit 6 Geschossen, L-Winkel 11,5 m, schiefer Blockrand – die verankerten Teilungen planten dort nicht)
-    if (plan.teilung?.access === 'laubengang' && plan.teilung.galleries?.length) {
+    // (Eckkern mit Laubengängen: die Teilung ist Vorschau, der Generator plant den Winkel ohnehin frei mit seinen Eckkern-Skeletten)
+    if (plan.teilung?.access === 'laubengang' && plan.teilung.galleries?.length && !plan.teilung.eckkern) {
       // hat keine Laubengang-Teilung lauter planbare Felder (Ampel), rechnet der Server zuerst die freie Suche an der Galerie und
       // erst danach die verankerte Teilung: deren aussichtsloser Versuch kostete 4–6 min je Block (Prüfung 15.11.2026, kurze Riegel
       // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.

@@ -2,6 +2,7 @@
  * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
  * createDetailedBuilding, createStreetNetwork.
  */
+import { isEckkernLgId } from './typologies.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -2375,6 +2376,10 @@ function isClosed(pts: V[]): boolean {
   return pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.05;
 }
 
+/** Eckkern mit Laubengängen: Schenkellänge (Mittellinie) – über 33 m wird der Rettungsweg vom Galerieende zum Kern zu lang */
+export const ECKKERN_LEG_MAX = 33;
+export const ECKKERN_LEG_MIN = 14;
+
 function resegment(
   pts: V[],
   width: number,
@@ -2392,6 +2397,8 @@ function resegment(
   galleryCourt?: readonly (boolean | null | undefined)[],
   /** Mittelgang je Seite (Dok. 63; nur gerade Gebäude aus zwei Punkten) */
   mgSides?: readonly (boolean | null | undefined)[],
+  /** Eckkern mit Laubengängen (Winkel aus zwei Schenkeln, PolylineFootprint.eckkern) */
+  eckkern?: boolean,
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
@@ -2415,6 +2422,23 @@ function resegment(
     const segs = segmentMittelgang(ring, wOf(0), global.blockPlanConfig, gables, hochhaus, wegC);
     if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
     // keine Mittelgang-Teilung für diese Länge: wie ohne Mittelgang teilen (regenerateBuilding meldet es)
+  }
+  // Eckkern mit Laubengängen (Nutzer 29.11.2026): ein Winkel aus zwei Schenkeln bei Laubengang-Tiefe wird ein einziger Eckabschnitt,
+  // Kern in der Innenecke, Galerien an beiden Innenseiten (Schenkel bis 33 m: Rettungsweg 35 m vom Galerieende zum Kern)
+  if (eckkern && !closed && ring.length === 3 && laubengangFor(wOf(0), true) && laubengangFor(wOf(1), true)) {
+    const la = dist(ring[0]!, ring[1]!);
+    const lb = dist(ring[1]!, ring[2]!);
+    const d0 = norm(sub(ring[1]!, ring[0]!));
+    const d1 = norm(sub(ring[2]!, ring[1]!));
+    const right = Math.abs(d0.x * d1.x + d0.y * d1.y) < 0.2;
+    if (right && la <= ECKKERN_LEG_MAX && lb <= ECKKERN_LEG_MAX && la >= ECKKERN_LEG_MIN && lb >= ECKKERN_LEG_MIN) {
+      const length = la + lb;
+      const typologyId = chooseFamily({ width: wOf(0), length, startGable: gables.start, endGable: gables.end, corner: true, laubengang: true, eckkern: true }, global.blockPlanConfig);
+      if (typologyId !== GENERIC_ID) {
+        const seg: SegBlock = { centerline: [ring[0]!, ring[1]!, ring[2]!], widths: [wOf(0), wOf(1)], corner: true, startGable: gables.start, endGable: gables.end, typologyId, length };
+        return segBlocksToSpecs([seg], floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+      }
+    }
   }
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
@@ -2892,6 +2916,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     cp === 'reference_line' ||
     cp === 'orientation' ||
     blocks.length === 0 ||
+    // Eckkern mit Laubengängen ein- oder ausgeschaltet (Umriss `eckkern` passt nicht zur Familie der Abschnitte)
+    !!(fp as PolylineFootprint).eckkern !== blocks.some((bl) => isEckkernLgId(bl.typologyId)) ||
     // Tiefen je Seite, mit denen die Abschnitte nicht zugeschnitten sind (Prüfbefund 15.11.2026: sonst footprint.widths
     // [12, 14, 12, 14] neben 13 m tiefen Abschnitten)
     !blocksMatchSideWidths(centerline, blocks, widths, width, oldFp?.width ?? width);
@@ -2913,7 +2939,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       roof: first?.roof,
       // Höhen für die Einstufung als Hochhaus und die 30-m-Grenze des Wegs C (vorher die Voreinstellung 3,5/3 m)
       ...({ firstFloorHeight: heights.first, floorHeight: heights.floor } as Partial<BlockSpec>),
-    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides);
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides, !!(fp as PolylineFootprint).eckkern);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
@@ -3037,6 +3063,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   else delete ofp.laubengang;
   if (mgSides?.some((v) => v === true)) ofp.mittelgang = mgSides.slice();
   else delete ofp.mittelgang;
+  if ((fp as PolylineFootprint).eckkern) ofp.eckkern = true;
+  else delete ofp.eckkern;
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
   // Mittelgang gewählt, aber nicht möglich (Länge außerhalb 21–56 m, Ecken): Hinweis, die Teilung ist die ohne Mittelgang
   const mgBlocks = (out.detailing as DetailedDetailing).blocks?.filter((bl) => isMittelgangId(bl.typologyId)).length ?? 0;
@@ -3046,7 +3074,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative). Nur auf Anfrage
   // (Server vor den Grundrissen, environment/teilung.ts): die zweite Neuberechnung kostet mehrere Sekunden und gehört nicht in jede
   // Änderung am Baukörper oder die Vorschau im Browser (Prüfung 16.11.2026: Leipziger 1 kalt 5,7–6,8 s statt 2,1 s)
-  if (req.noiseAlternative === true) {
+  // (Eckkern mit Laubengängen: die Erschließung ist gewählt – keine Laubengang-Fassung nach Lärm, die den Winkel neu teilte)
+  if (req.noiseAlternative === true && !(ofp as PolylineFootprint).eckkern) {
     const alt = laubengangNoiseAlternative(req, out, (r) => regenerateBuilding({ ...r, noiseAlternative: false }));
     if (alt) {
       result.messages.push({ message: alt.summary_de });
@@ -3122,7 +3151,7 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
   const specs = resegment(pts, width, floors, global, { start: spec.startIsGable, end: spec.endIsGable }, {
     floorFunctionIds: spec.floorFunctionIds,
     roof: spec.roof,
-  }, undefined, widths, lgSides, req.transformation.rotation ?? 0);
+  }, undefined, widths, lgSides, req.transformation.rotation ?? 0, undefined, undefined, req.footprint.type === 'polyline' && !!req.footprint.eckkern);
   if (!specs) return { plotraObjects: [], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
   const rng = createRng(req.seed ?? hashString(JSON.stringify(req.footprint)));
   const res = assembleBuilding({
@@ -3144,6 +3173,7 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
     fp.points = req.footprint.points.map((p) => ({ ...p }));
     fp.alignment = req.footprint.alignment;
     if (lgSides?.some((v) => v !== null && v !== undefined)) fp.laubengang = lgSides.slice();
+    if (req.footprint.eckkern) fp.eckkern = true;
   }
   return { plotraObjects: [res], messages: [], success: true };
 }

@@ -27,7 +27,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
+import { activeLibrary, customPatternsKey, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
@@ -101,7 +101,9 @@ export function libraryFor(init: WorkerInitData, profile: ResolvedProfileData, c
   const preview = options?.dataPatternsPreview === true;
   // RFC 013: the option „Vorlagenvarianten“ adds the instances of the enabled template variants ('aus' ≡ absent)
   const tv = options?.templateVariants !== undefined && options.templateVariants !== 'aus' ? options.templateVariants : undefined;
-  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}`;
+  // eigene Muster des Büros (Nutzer 29.11.2026): andere Bibliothek, andere Zertifizierung
+  const cp = customPatternsKey(options?.customPatterns);
+  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}${cp ? `|cp:${cp}` : ''}`;
   const hit = caches.library.get(key);
   if (hit) return hit;
   const lib = certifyLibrary(activeLibrary(options), init.rules, profileView(profile), {
@@ -855,7 +857,17 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
   }
   const selOpts = selectOptionsFor(prep.input);
   const filtered = prep.precheck.ok && o.accept ? acceptedCandidates(cands, o.accept, selOpts.exploration === true) : { pool: cands, rejected: [] as Rejection[] };
-  const variants: Variant[] = prep.precheck.ok && filtered.pool.length > 0 ? selectVariants(filtered.pool, selOpts) : [];
+  // Eckkern mit Laubengängen (Nutzer 29.11.2026: „die letzte Wohnung geht über die volle Tiefe und der Laubengang ist nur halb so
+  // lang“): unter den regelkonformen Plänen die mit den meisten verkürzten Galerien (Skelett „|Ende …“) – kein Gang am Giebel, den
+  // niemand braucht; ohne solche Pläne wie bisher
+  let pool = filtered.pool;
+  if (prep.input.accessPreference === 'eckkernLaubengang') {
+    const ends = (c: Candidate): number => (c.variant.decisionPath?.skeletonKey ?? '').split('|Ende').length - 1;
+    const conform = pool.filter((c) => c.variant.score.G === 1);
+    const most = Math.max(0, ...conform.map(ends));
+    if (most > 0) pool = conform.filter((c) => ends(c) === most);
+  }
+  const variants: Variant[] = prep.precheck.ok && pool.length > 0 ? selectVariants(pool, selOpts) : [];
   const stats: GenStats = {
     elapsedMs: o.elapsedMs ?? 0,
     skeletons: prep.skeletons.length,

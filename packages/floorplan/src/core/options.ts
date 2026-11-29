@@ -57,6 +57,8 @@ export function resolveProjectOptions(input?: ProjectOptionsInput | null): Proje
     // Dok. 78 G1: Brandschutzweg und Hochhaus-Vorschau, nur gesetzt, wenn vom Standard abweichend (Hashes stabil)
     ...(input?.fireRoute !== undefined && input.fireRoute !== 'auto' && FIRE_ROUTES.includes(input.fireRoute) ? { fireRoute: input.fireRoute } : {}),
     ...(input?.highRisePreview === true ? { highRisePreview: true } : {}),
+    // eigene Muster des Büros (Nutzer 29.11.2026): nur gesetzt, wenn vorhanden
+    ...(Array.isArray(input?.customPatterns) && input.customPatterns.length ? { customPatterns: input.customPatterns } : {}),
     ...(typeof input?.skewRoomMinScale === 'number' && input.skewRoomMinScale > 1.0001 ? { skewRoomMinScale: Math.min(1.15, input.skewRoomMinScale) } : {}),
   };
 }

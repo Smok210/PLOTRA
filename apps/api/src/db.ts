@@ -575,6 +575,37 @@ CREATE TABLE IF NOT EXISTS learning_notices (
   read_at TEXT
 );
 
+-- Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026: vom Assistenten entworfen, auf dem Prüfstand geprüft, vom Büro freigegeben)
+CREATE TABLE IF NOT EXISTS unit_patterns (
+  office_key TEXT NOT NULL,                  -- Büro-Schlüssel (learning.ts officeOf), ohne Büro 'user:<id>'
+  id TEXT NOT NULL,                          -- KI-<Typ>-<Inhalt>
+  label_de TEXT NOT NULL,
+  unit_type TEXT NOT NULL,
+  pattern TEXT NOT NULL,                     -- JSON UnitPattern (@plotra/floorplan)
+  bench TEXT NOT NULL DEFAULT '{}',          -- JSON Prüfstand (Ableitung, Beispielgrundriss)
+  status TEXT NOT NULL CHECK (status IN ('draft','active','off')),
+  project_id TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (office_key, id)
+);
+
+-- Erschließungsvarianten des Büros (Nutzer 29.11.2026): Familien der Baukörper-Teilung (engine typologies.ts KX-…), vom Assistenten
+-- entworfen und auf dem Prüfstand geteilt; freigegebene wählt jede Generierung des Büros neben den eingebauten
+CREATE TABLE IF NOT EXISTS access_variants (
+  office_key TEXT NOT NULL,
+  id TEXT NOT NULL,                          -- KX-<Art><n>-<Typen>-<Tiefe>-<Länge>
+  label_de TEXT NOT NULL,
+  bench TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL CHECK (status IN ('draft','active','off')),
+  project_id TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (office_key, id)
+);
+
 CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL

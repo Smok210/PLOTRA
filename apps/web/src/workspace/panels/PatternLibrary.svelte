@@ -7,9 +7,14 @@
   import Modal from '../../components/ui/Modal.svelte';
   import SearchInput from '../../components/ui/SearchInput.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
-  import { floorPlanApi } from '../../lib/api/endpoints';
+  import { accessVariantApi, floorPlanApi, unitPatternApi } from '../../lib/api/endpoints';
+  import AccessVariantCard from '../agent/AccessVariantCard.svelte';
+  import { officeAccessVariants } from '../../lib/workspace/accessVariants.svelte';
+  import type { AccessVariant } from '../../lib/workspace/accessVariants';
+  import Badge from '../../components/ui/Badge.svelte';
+  import Button from '../../components/ui/Button.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, previewBounds, roomArea, roomGroup, type CatalogPattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -29,6 +34,52 @@
   let slotKind = $state<string | null>(null);
   let onlyPreview = $state(false);
   let openId = $state<string | null>(null);
+
+  /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
+  let office = $state<OfficePattern[]>([]);
+  let officeBusy = $state<string | null>(null);
+  $effect(() => {
+    if (!open) return;
+    unitPatternApi
+      .list()
+      .then((r) => (office = r.patterns))
+      .catch(() => (office = []));
+  });
+  async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
+    officeBusy = p.id;
+    try {
+      if (s === 'delete') {
+        await unitPatternApi.remove(p.id);
+        office = office.filter((x) => x.id !== p.id);
+      } else {
+        const n = await unitPatternApi.setStatus(p.id, s);
+        office = office.map((x) => (x.id === p.id ? n : x));
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Erschließungsvarianten des Büros */
+  let access = $state<AccessVariant[]>([]);
+  $effect(() => {
+    if (!open) return;
+    accessVariantApi
+      .list()
+      .then((r) => (access = r.variants))
+      .catch(() => (access = []));
+  });
+  async function removeAccess(v: AccessVariant) {
+    try {
+      await accessVariantApi.remove(v.id);
+      access = access.filter((x) => x.id !== v.id);
+      await officeAccessVariants.load(true);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const officeList = $derived(filterPatterns(office.map(officeAsCatalog), { query, unitType, slotKind }).map((c) => office.find((o) => o.id === c.id)!));
 
   $effect(() => {
     if (!open || catalog || loading) return;
@@ -141,6 +192,52 @@
       <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
     {/if}
 
+    {#if access.length}
+      <h3 class="sec">{t('Access variants of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant: own numbers of units per section, unit types, depths and lengths on the access types of the generator. Active variants are used by every generation of your office where they fit.')}</p>
+      <ul class="grid">
+        {#each access as v (v.id)}
+          <li class="acard">
+            <AccessVariantCard variant={v} />
+            <Button size="small" variant="ghost" onclick={() => removeAccess(v)}>{t('Delete')}</Button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if officeList.length}
+      <h3 class="sec">{t('Patterns of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant and checked on the test bench of the generator. Active patterns are used by every floor plan calculation of your office next to the built-in ones.')}</p>
+      <ul class="grid">
+        {#each officeList as o (o.id)}
+          {@const p = officeAsCatalog(o)}
+          <li class="card">
+            <div class="fig" class:none={!p.preview}>
+              {#if p.preview}{@render plan(p)}{:else}<div class="nofig">{t('No example plan')}</div>{/if}
+            </div>
+            <div class="body">
+              <div class="head">
+                <span class="tags">
+                  {#if o.status === 'active'}<Badge tone="green">{t('active for the office')}</Badge>{:else if o.status === 'off'}<Badge tone="grey">{t('switched off')}</Badge>{:else}<Badge tone="grey">{t('draft')}</Badge>{/if}
+                  <span class="tag">{zi(o.unitType)}</span>
+                  {#each o.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
+                </span>
+              </div>
+              <p class="label">{o.label}</p>
+              <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              <div class="oact">
+                {#if o.status === 'active'}
+                  <Button size="small" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'off')}>{t('Switch off')}</Button>
+                {:else if o.bench.passes}
+                  <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
+                {/if}
+                <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'delete')}>{t('Delete')}</Button>
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+      <h3 class="sec">{t('Built-in patterns')}</h3>
+    {/if}
     <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
     <ul class="grid">
       {#each list as p (p.id)}
@@ -186,6 +283,24 @@
 </div>
 
 <style>
+  .sec {
+    margin: 12px 0 4px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .acard {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .oact {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
   .center {
     display: grid;
     place-items: center;

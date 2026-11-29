@@ -31,6 +31,37 @@ export interface PatternCatalog {
   patterns: CatalogPattern[];
 }
 
+/** Eigenes Wohnungsmuster des Büros (API /unit-patterns, Assistent design_unit_pattern) */
+export interface OfficePattern {
+  id: string;
+  label: string;
+  unitType: string;
+  status: 'draft' | 'active' | 'off';
+  slotKinds: string[];
+  typologies: string[];
+  family: string | null;
+  projectId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  bench: {
+    passes: boolean;
+    derived: number;
+    applicable: number;
+    widths: [number, number] | null;
+    depths: [number, number] | null;
+    byVariant: { variant: string; label_de: string; applicable: number; derived: number }[];
+    reasons: string[];
+    rooms: { type: string; tag: string; areaM2: number }[];
+    diagnosis?: unknown;
+  };
+  preview: PatternPreview | null;
+}
+
+/** Eigenes Muster als Eintrag des Verzeichnisses (gleiche Darstellung wie die Muster des Generators) */
+export function officeAsCatalog(p: OfficePattern): CatalogPattern {
+  return { id: p.id, label_de: p.label, family: p.family ?? 'GENERIC', unitTypes: [p.unitType], slotKinds: p.slotKinds, typologies: p.typologies, modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [], preview: p.preview };
+}
+
 export interface PatternFilter {
   query: string;
   /** '1Zi' … '5Zi' oder null = alle */

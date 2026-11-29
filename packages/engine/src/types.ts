@@ -50,6 +50,11 @@ export interface PolylineFootprint {
   /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
   mittelgang?: (boolean | null)[];
   /**
+   * Eckkern mit Laubengängen (Nutzer 29.11.2026): ein Winkel aus zwei Schenkeln wird EIN Eckabschnitt mit dem Kern in der Innenecke und
+   * Galerien an beiden Innenseiten (Familien LGE*_corner). Nur bei Laubengang-Tiefe (9,5–12 m) und Schenkeln bis 33 m; sonst wie ohne.
+   */
+  eckkern?: boolean;
+  /**
    * Fugen an den Enden (Dok. 69): das Ende stößt an ein anderes Teil eines Verbunds – kein Giebel; Wert = Gehrungswinkel (Grad,
    * 0 = rechtwinklig, Vorzeichen wie mitre.ts)
    */
@@ -329,6 +334,13 @@ export interface BlockPlanConfig {
   hochhausWegC?: boolean;
   areaSpansStraight?: AreaSpan[];
   areaSpansCorner?: AreaSpan[];
+  /**
+   * Erschließungsvarianten des Büros (Nutzer 29.11.2026, typologies.ts KX-…): freigegebene Familien, die die Teilung neben den
+   * eingebauten wählen kann. Fehlt = nur die eingebauten.
+   */
+  customFamilies?: string[];
+  /** nur die Erschließungsvarianten des Büros, wo eine passt (Assistent: „mit dieser Erschließung generieren“) */
+  onlyCustomFamilies?: boolean;
 }
 
 export interface ParkingConfig {

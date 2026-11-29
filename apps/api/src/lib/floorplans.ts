@@ -60,6 +60,11 @@ export interface FloorplanModule {
   narrowStrips?: PlanCheckModule['narrowStrips'];
   initData?: PlanCheckModule['initData'];
   stateLaw?: PlanCheckModule['stateLaw'];
+  /** eigene Wohnungsmuster (Assistent, Nutzer 29.11.2026); optional (ältere Pakete) */
+  customPatternFromSpec?(spec: unknown, author?: string): { ok: boolean; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; errors: string[] };
+  benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
+  customPatternGuide?(unitType?: string): unknown;
+  validCustomPatterns?(list: unknown): { id: string }[];
 }
 
 /**
@@ -272,6 +277,8 @@ export interface JobSettings {
    * ohne (Standard, oder der Nutzer hat das Lernen abgeschaltet)
    */
   learned?: LearnedInfo;
+  /** eigene Wohnungsmuster des Büros, mit denen gerechnet wurde (Bezeichnungen); fehlt = ohne */
+  customPatterns?: string[];
 }
 
 /**
@@ -323,6 +330,8 @@ export interface JobRequest {
   wind?: JobWind;
   /** wirksame gelernte Präferenzen des Nutzers (lib/learning.ts effectiveLearned); gehen als ProjectSettings.learned an den Generator */
   learned?: { settings: LearnedPrefs; info: LearnedInfo } | null;
+  /** freigegebene eigene Wohnungsmuster des Büros (lib/unitPatterns.ts); gehen als ProjectSettings.customPatterns an den Generator */
+  customPatterns?: { patterns: unknown[]; labels: string[] } | null;
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -388,6 +397,7 @@ export class FloorplanService {
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
       ...(req.learned ? { learned: req.learned.settings } : {}),
+      ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.patterns } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
       const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}), ...mitreOf(req.building, blockIndex) };
@@ -421,6 +431,7 @@ export class FloorplanService {
         noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
         ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),
         ...(req.learned ? { learned: req.learned.info } : {}),
+        ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.labels } : {}),
       },
       ...(req.noise ? { noise: req.noise } : {}),
       ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),
@@ -439,14 +450,17 @@ export class FloorplanService {
    * Interner Generatorlauf außerhalb der Warteschlange (Benchmark-Gate des Lernens): ein Block, Ergebnis als DTO; rechnet im
    * selben Pool wie die Aufträge, ohne Cache, ohne Kosten.
    */
-  async runInternal(block: unknown, settings: Record<string, unknown>): Promise<{ variants: { grade?: string; conform?: boolean; findings?: unknown[] }[] } | null> {
+  async runInternal(block: unknown, settings: Record<string, unknown>): Promise<{ variants: { grade?: string; conform?: boolean; findings?: unknown[] }[]; meta?: { skeletonKey: string | null; accessPreferenceMissed: boolean } } | null> {
     const mod = await loadFloorplan();
     if (!mod) return null;
     const a = mod.blockToGenInputs(block as never, settings as never) as { parts?: { input: unknown }[] } | null;
     const part = a?.parts?.[0];
     if (!part) return null;
     const r = await this.generator(mod).generate(part.input).result;
-    return mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: 'learning-gate', blockIndex: 0, attribution: null, maxVariants: 5 }) as never;
+    const dto = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: 'learning-gate', blockIndex: 0, attribution: null, maxVariants: 5 }) as unknown as Record<string, unknown>;
+    // für Prüfungen des Assistenten (nicht für die App): gewähltes Skelett und ob ein Erschließungswunsch nicht erfüllbar war
+    const rr = r as unknown as { variants?: { decisionPath?: { skeletonKey?: string } }[]; rejections?: { ruleId?: string; key?: string }[] };
+    return { ...dto, meta: { skeletonKey: rr.variants?.[0]?.decisionPath?.skeletonKey ?? null, accessPreferenceMissed: (rr.rejections ?? []).some((x) => x.ruleId === 'ACCESS-PREF' && x.key === 'accessPreference') } } as never;
   }
 
   cancel(id: string): FloorplanJob | undefined {

@@ -430,6 +430,9 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
       // Eckkern: the piece of the joint on the stair side of the core joins the first unit at the joint end
       const su = ek?.strip ? rectInArm(f, ek.strip) : null;
       const stripLo = !!su && su.u1 === f.u0 && su.v0 >= f.v0 && su.v1 <= f.v1;
+      // Nutzer 29.11.2026 („ein Stück hinter dem Kern ohne Grundriss“): das Stück liegt am Ende des Arms (Eckkern mit zwei Laubengängen,
+      // Podest an der Innenecke) – die letzte Wohnung des Arms nimmt es auf
+      const stripHi = !stripLo && !!su && su.u0 === f.u1 && su.v0 >= f.v0 && su.v1 <= f.v1;
       // Nutzer 03.11.2026: the unit with the strip under the core is entered from the Eckkern landing (one more unit on the
       // core, the gallery serves the next ones)
       const withStrip: SlotSpec = {
@@ -472,7 +475,16 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
       const stripOnly = stripLo && endLo === null && !forced.length && galEnd - f.u0 < 2 * minW;
       if (stripOnly) steps.push({ type: 'one', spec: withStrip, walls: [galEnd], start: f.u0 });
       else if (stripLo) steps.push({ type: 'one', spec: withStrip, walls: gridRange(f.u0 + minW, Math.min(f.u0 + LG_STRIP_UNIT_MAX_MM, galEnd - minW), LG_WALL_GRID_MM), start: f.u0 });
-      const ends = stripOnly ? [] : [...forced, galEnd];
+      // Stück am Armende: die Reihe endet vor der letzten Wohnung, die das Stück mitnimmt (Breite wie die Wohnung mit dem Stück am Anfang)
+      // Nutzer 29.11.2026 („der Laubengang sollte nicht ins Leere laufen“): Gegenstück zu stripOnly – das Stück liegt am Armende (Gelenk),
+      // die Galerie endet am anderen Ende vor der Wohnung über die volle Tiefe; reicht der Rest nicht für zwei Wohnungen, nimmt die
+      // Wohnung am Stück ihn allein (sonst fand die Teilung keine Wohnung zwischen Endwohnung und Stück, A-04)
+      const stripOnlyHi = !stripOnly && stripHi && endHi === null && !forced.length && galEnd - (endLo ?? f.u0) < 2 * minW;
+      if (stripOnlyHi) steps.push({ type: 'one', spec: withStrip, walls: [galEnd], ...(endLo === null ? { start: f.u0 } : {}) });
+      const hiWall = stripHi && endHi === null && !stripOnly && !stripOnlyHi
+        ? (gridRange(Math.max(f.u0 + minW, galEnd - LG_STRIP_UNIT_MAX_MM), galEnd - minW, LG_WALL_GRID_MM).at(-1) ?? null)
+        : null;
+      const ends = stripOnly || stripOnlyHi ? [] : [...forced, hiWall ?? galEnd];
       const lead = steps[steps.length - 1];
       let start = endLo ?? f.u0;
       if (endLo === null && stripLo && lead?.type === 'one') start = Math.min(...lead.walls);
@@ -483,6 +495,7 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
         start = end;
       }
       if (endHi !== null) steps.push({ type: 'one', spec: full, walls: [f.u1] });
+      else if (hiWall !== null) steps.push({ type: 'one', spec: withStrip, walls: [galEnd] });
     }
     if (typology !== 'Laubengang') {
       const ac = cores.filter((c) => c.armId === f.id && c.a >= f.u0 && c.b <= f.u1).sort((x, y) => x.a - y.a);

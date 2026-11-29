@@ -22,6 +22,8 @@ import { projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
+import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
+import { activeUnitPatterns, deleteUnitPattern, getUnitPattern, listUnitPatterns, patternView, setUnitPatternStatus } from '../lib/unitPatterns.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { FLOORPLAN_PLANS } from '../lib/catalog.js';
 import { createLimiter } from '../lib/rateLimit.js';
@@ -175,6 +177,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
       // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
       learned: effectiveLearned(ctx, user),
+      // eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): freigegebene gehen in die Bibliothek dieser Berechnung
+      customPatterns: await activeUnitPatterns(ctx, user),
       ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
@@ -193,6 +197,42 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.json(fp.patternCatalog());
+  });
+
+  // Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): Liste, Freigabe/Ausschalten, Löschen – angemeldet, je Büro
+  r.get('/unit-patterns', requireAuth(ctx), (req, res) => {
+    res.json({ patterns: listUnitPatterns(ctx, authOf(req).user).map(patternView) });
+  });
+  r.patch('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['draft', 'active', 'off']) }), req.body);
+    const user = authOf(req).user;
+    if (!getUnitPattern(ctx, user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
+    if (status === 'active' && !FLOORPLAN_PLANS.has(user.plan_type)) throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    res.json(patternView(setUnitPatternStatus(ctx, user, String(req.params.id), status)!));
+  });
+  r.delete('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
+    if (!deleteUnitPattern(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
+    res.json({ ok: true });
+  });
+
+  // Erschließungsvarianten des Büros (Nutzer 29.11.2026): Liste (mit den Kennungen der freigegebenen für die Generierung in der App),
+  // Freigabe/Ausschalten, Löschen
+  r.get('/access-variants', requireAuth(ctx), (req, res) => {
+    const user = authOf(req).user;
+    const list = listAccessVariants(ctx, user).map(accessVariantView);
+    res.json({ variants: list, active: list.filter((v) => v.status === 'active').map((v) => v.id) });
+  });
+  r.patch('/access-variants/:id', requireAuth(ctx), (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['draft', 'active', 'off']) }), req.body);
+    const user = authOf(req).user;
+    const id = String(req.params.id);
+    if (!getAccessVariant(ctx, user, id)) throw new HttpError(404, 'Access variant not found');
+    if (status === 'active' && !FLOORPLAN_PLANS.has(user.plan_type)) throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    res.json(accessVariantView(setAccessVariantStatus(ctx, user, id, status)!));
+  });
+  r.delete('/access-variants/:id', requireAuth(ctx), (req, res) => {
+    if (!deleteAccessVariant(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Access variant not found');
+    res.json({ ok: true });
   });
 
   r.get('/compute/floor-plans/:jobId', async (req, res) => {

@@ -191,6 +191,20 @@ export const floorPlanApi = {
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
 
+/** Erschließungsvarianten des Büros (vom Assistenten entworfen): Liste mit den freigegebenen Kennungen, Freigabe/Ausschalten, Löschen */
+export const accessVariantApi = {
+  list: () => http.get<{ variants: import('../workspace/accessVariants').AccessVariant[]; active: string[] }>('/access-variants'),
+  setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/accessVariants').AccessVariant>(`/access-variants/${encodeURIComponent(id)}`, { status }),
+  remove: (id: string) => http.del(`/access-variants/${encodeURIComponent(id)}`)
+};
+
+/** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Liste, Freigabe/Ausschalten, Löschen */
+export const unitPatternApi = {
+  list: () => http.get<{ patterns: import('../workspace/patternLibrary').OfficePattern[] }>('/unit-patterns'),
+  setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/patternLibrary').OfficePattern>(`/unit-patterns/${encodeURIComponent(id)}`, { status }),
+  remove: (id: string) => http.del(`/unit-patterns/${encodeURIComponent(id)}`)
+};
+
 type PlanEdit = import('../workspace/planEditTypes').PlanEdit;
 type PlanOp = import('../workspace/planEditTypes').PlanOp;
 

@@ -9,6 +9,7 @@ import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads, streetNamesFromRoads } from './parcels.svelte';
 import { mergeStreetEdges } from './streetEdges';
 import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
+import { officeAccessVariants } from './accessVariants.svelte';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
 import type { AdoptBlock } from './adoptPlan';
@@ -380,7 +381,9 @@ export class WorkspaceStore {
       ...(this.evaluation?.config?.blockPlanConfig ?? {}),
       // Dok. 81 Phase G: Weg C (zwei Treppenräume bis 30 m) nur in Ländern, deren Hochhausrichtlinie ihn kennt – die Engine teilt dann
       // Hochhaus-Mittelgänge in lange Abschnitte mit zwei Treppenräumen
-      ...(highRiseLawOf(detailedPlans.overrides.state === 'SN' || detailedPlans.overrides.state === 'BY' ? detailedPlans.overrides.state : detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.law?.land ?? null)).twoStairsUpTo !== null ? { hochhausWegC: true } : {})
+      ...(highRiseLawOf(detailedPlans.overrides.state === 'SN' || detailedPlans.overrides.state === 'BY' ? detailedPlans.overrides.state : detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.law?.land ?? null)).twoStairsUpTo !== null ? { hochhausWegC: true } : {}),
+      // Erschließungsvarianten des Büros (Nutzer 29.11.2026): freigegebene wählt die Teilung neben den eingebauten Haustypen
+      ...(officeAccessVariants.active.length ? { customFamilies: [...officeAccessVariants.active] } : {})
     },
     parkingConfig: { ...DEFAULT_GLOBAL_INPUTS.parkingConfig, ...(this.evaluation?.config?.parkingConfig ?? {}) }
   });
@@ -443,6 +446,7 @@ export class WorkspaceStore {
     this.evaluationId = evaluationId;
     try {
       // Ladebild (projectLoad): Projekt und Variante melden sich einzeln fertig
+      void officeAccessVariants.load();
       const [project, evaluation] = await Promise.all([
         (this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId)).then((p) => (projectLoad.done('project'), p)),
         evaluationApi.get(evaluationId).then((e) => (projectLoad.done('scenario'), e))

@@ -46,7 +46,7 @@ const sizeSpec = z.strictObject({
 });
 
 const rhs = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('split'), axis: z.enum(['along', 'across']), order: z.enum(['fixed', 'mirrorable']), children: z.array(z.strictObject({ sym, size: sizeSpec })).min(2) }),
+  z.strictObject({ kind: z.literal('split'), axis: z.enum(['along', 'across']), order: z.enum(['fixed', 'mirrorable']), children: z.array(z.strictObject({ sym, size: sizeSpec })).min(1) }),
   z.strictObject({
     kind: z.literal('anchor'),
     to: z.enum(['entry', 'shaft', 'core', 'facadeDay', 'facadeNight', 'party']),

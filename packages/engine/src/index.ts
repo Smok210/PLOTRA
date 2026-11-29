@@ -34,6 +34,8 @@ export {
   fieldFacades,
   variantInfeasibleFields,
 } from './typologies.js';
+export { CUSTOM_FAMILY_PREFIX, CUSTOM_FAMILY_LIMITS, customFamilyErrors, customFamilyId, parseCustomFamilyId, familyOf, type CustomFamilySpec, type CustomFamilyKind } from './typologies.js';
+export { benchCustomFamily, type CustomFamilyBench, type CustomFamilyCase } from './customFamily.js';
 export type { SectionVariant, SectionVariantsOptions, Loaded } from './typologies.js';
 export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEILUNG_REVISION } from './floorplan.js';
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';

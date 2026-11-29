@@ -126,6 +126,9 @@ export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, en
   if (!engine.regenerateBuilding) return null;
   const props = building['properties'] as { isLocked?: boolean } | undefined;
   if (props?.isLocked) return null;
+  // Eckkern mit Laubengängen (Umriss `eckkern`, Nutzer 29.11.2026): die Erschließung ist gewählt; der Generator plant den Winkel selbst
+  // mit den Lärmwerten je Fassade – keine Neuteilung nach Lärm (die Laubengang-Fassung teilte den Winkel in übliche Abschnitte)
+  if ((building['footprint'] as { eckkern?: boolean } | undefined)?.eckkern) return null;
   // übernommener Grundriss (Block.floorplanKey): die Wohnungen folgen dem Grundriss, nicht der Teilung – nicht neu teilen
   const blocks = (building['detailing'] as { blocks?: Rec[] } | undefined)?.blocks;
   if (blocks?.some((bl) => bl['floorplanKey'])) return null;

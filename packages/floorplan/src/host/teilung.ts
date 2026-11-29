@@ -56,6 +56,8 @@ export interface Teilung {
   corridors?: TeilungGallery[];
   /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */
   galleries?: TeilungGallery[];
+  /** Eckkern mit Laubengängen (Engine LGE*_corner): Vorschau – der Generator plant den Winkel mit seinen Eckkern-Skeletten (GenInput.accessPreference) */
+  eckkern?: boolean;
   /** Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster), wenn diese Teilung keinen Grundriss bekommt */
   alt?: Teilung;
   /** Vorgabe des Nutzers (Engine userTeilung.ts, Dok. 52 E5): Felder mit vom Nutzer gesetzten Grenzen */

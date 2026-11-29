@@ -10,7 +10,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isEckkernLgId, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
 import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
@@ -112,6 +112,12 @@ export interface Teilung {
   hochhausRoute?: 'A' | 'B' | 'C';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
+  /**
+   * Eckkern mit Laubengängen (Nutzer 29.11.2026, Familien LGE*_corner): ein Kern in der Innenecke, Galerien an beiden Innenseiten. Der
+   * Grundrissgenerator plant den Winkel dann als Ganzes mit seinen Eckkern-Skeletten („Laubengang ab Eckkern“, Außentreppe am Ende einer
+   * Galerie als zweiter Rettungsweg) statt verankert – Kerne und Felder dieser Teilung sind die Vorschau.
+   */
+  eckkern?: boolean;
   /** Mittelgang: Flur(e) in der Tiefenmitte (ohne den Anschluss vom Kern, den legt der Generator selbst an); 'flur' (Dok. 78 G3,
    *  Punkthaus-Hochhaus): die beiden Flurstreifen neben dem Hochhauskern (sein eigener Flurstreifen gehört zum Kern) */
   corridors?: TeilungGallery[];
@@ -861,6 +867,46 @@ function layoutGalleryC3(st: Strip, shares: number[], types: UnitType[], y0: num
     }
   }
   return best ?? { cores: [], tiles: shares.map(() => []), score: Infinity };
+}
+
+/**
+ * Eckkern mit Laubengängen (Nutzer 29.11.2026): zwei Strips wie die Laubengang-Ecke (der erste läuft bis an die Außenecke, der zweite
+ * beginnt an seiner Innenseite). Im ungespiegelten Rahmen (Rechtsdrehung) ist y0 bei beiden Armen die Innenseite. Der Kern steht im
+ * Eckquadrat des ersten Arms an der Innenecke; die Galerie des ersten Arms endet an ihm, die des zweiten beginnt an seiner Stirnseite.
+ * Die Eckwohnung nimmt das übrige Eckquadrat (vom Podest erschlossen), die Wohnungen der Arme liegen hinter den Galerien – je Arm nach
+ * der Länge verteilt (Anteile wie in der Variante).
+ */
+function layoutEckkernGallery(strips: Strip[], shares: number[], geo: (st: Strip) => LgStripGeo, coreW: number): BlockLayout {
+  const [a, b] = strips as [Strip, Strip];
+  const ga = geo(a);
+  const gb = geo(b);
+  const xEndA = a.len - a.endFace;
+  // Innenfassade des zweiten Arms im Rahmen des ersten (rechtwinklig: Tiefe des zweiten vor dem Ende)
+  const xJ = Math.max(a.startFace + 2, a.len - b.w);
+  const k = shares.length;
+  const tiles: Piece[][] = shares.map(() => []);
+  const cores: Core[] = [{ strip: a, x0: xJ, x1: Math.min(xEndA - 1.5, xJ + coreW), y0: ga.y0, y1: ga.coreEnd }];
+  const core = cores[0]!;
+  if (k < 3) return { cores, tiles };
+  // Eckwohnung: übriges Eckquadrat
+  const corner = Math.min(k - 2, Math.max(1, Math.round((k - 1) * ((xJ - a.startFace) / Math.max(1, xJ - a.startFace + (b.len - b.endFace - b.startFace))))));
+  tiles[corner] = [
+    { strip: a, x0: core.x1, x1: xEndA, y0: ga.y0, y1: ga.y1 },
+    { strip: a, x0: core.x0, x1: core.x1, y0: core.y1, y1: ga.y1 },
+  ];
+  const row = (st: Strip, g: LgStripGeo, x0: number, x1: number, idx: number[]) => {
+    const sum = idx.reduce((s2, i) => s2 + (shares[i] ?? 1), 0) || 1;
+    let x = x0;
+    idx.forEach((i, j) => {
+      const xe = j === idx.length - 1 ? x1 : x + ((x1 - x0) * (shares[i] ?? 1)) / sum;
+      tiles[i] = [{ strip: st, x0: x, x1: xe, y0: g.gEnd, y1: g.y1 }];
+      x = xe;
+    });
+  };
+  // erster Arm: Wohnungen 0 … corner−1 vom Giebel bis an den Kern; zweiter Arm: corner+1 … k−1 von der Innenfassade bis zum Giebel
+  row(a, ga, a.startFace, xJ, Array.from({ length: corner }, (_, i) => i));
+  row(b, gb, b.startFace, b.len - b.endFace, Array.from({ length: k - corner - 1 }, (_, i) => corner + 1 + i));
+  return { cores, tiles };
 }
 
 /**
@@ -2449,6 +2495,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
   const lgCorner = !generic && isLaubengangId(input.typologyId) && strips.length === 2 && !!s0;
+  // Eckkern mit Laubengängen (Familien LGE*_corner): ein Kern in der Innenecke, Galerien an beiden Innenseiten
+  const eckLg = lgCorner && isEckkernLgId(input.typologyId);
   const lg = !generic && isLaubengangId(input.typologyId) && (strips.length === 1 || lgCorner) && !!s0;
   // Mittelgang (Dok. 63): nur gerade Abschnitte (Giebelspänner je Abschnitt)
   const mgBlock = !generic && isMittelgangId(input.typologyId) && strips.length === 1 && !!s0;
@@ -2462,7 +2510,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   })();
   // Regel LG-7a: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (sein Flügel hat die Galerie an der
   // Straße bzw. an der Hofseite einer zur Straße drehenden Ecke); der erste Arm läuft bis an die Außenecke, Galerie innen
-  const lgMirrorB = lgCorner && lgCornerMirror !== !!input.flipped;
+  const lgMirrorB = lgCorner && (eckLg ? lgCornerMirror : lgCornerMirror !== !!input.flipped);
   // rechtwinkliger Schnitt des zweiten Arms durch die Innenecke (Strip-x), wie der Host-Adapter ihn plant (Regel LG-2c)
   // (Tiefe je Schenkel: die Innenecke liegt an der Fassade des zweiten Strips, halbe Tiefe dieses Strips)
   const lgCutB = lgCorner && strips[1] ? strips[1].startFace + (lgCornerMirror ? 1 : -1) * (strips[1].w / 2) * (strips[1].k0 ?? 0) : undefined;
@@ -2610,7 +2658,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const lgW = hhGang ? hhGang.w : coreW;
     const lgEnd = hhGang ? Math.min(y1 - 2, y0 + hhGang.d - AXIS_TO_INNER_M) : lgCoreEnd;
     const layGallery = (): BlockLayout =>
-      lgCorner
+      eckLg
+        ? layoutEckkernGallery(strips, shares, lgGeo, coreW)
+        : lgCorner
         ? layoutGalleryCorner(strips, shares, unitTypes, lgGeo, coreW, !!input.startGable, !!input.endGable, lgCutB)
         : hhGangT && s0.len - s0.startFace - s0.endFace > LG_C2_MAX_M - 0.4
           // Dok. 81 §24: über 44 m Abschnittslänge drei Kerne (K3-GT, K1-G, K3-GT); innen gemessen (ohne Giebelwände) ab 43,6 m
@@ -2677,9 +2727,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
   // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
-  const galleryRects: Piece[] = lg ? strips.map((st) => fl({ strip: st, x0: st.startFace, x1: st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
+  // (Eckkern mit Laubengängen: die Galerie des ersten Arms endet am Eckkern)
+  const galleryRects: Piece[] = lg ? strips.map((st, si) => fl({ strip: st, x0: st.startFace, x1: eckLg && si === 0 ? Math.max(st.startFace, st.len - strips[1]!.w) : st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
   if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
+    if (eckLg) teilung.eckkern = true;
     if (lgC && teilung.cores.length >= 2) {
       teilung.hochhausRoute = 'C';
       markWegCCores(teilung);
@@ -2705,6 +2757,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const ok = !hhL && min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
       f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(bg.y1 - bg.gEnd), range: lgRange(unitTypes[i], pos, bw) };
     });
+    // Eckkern mit Laubengängen: keine Messung für diese Erschließung (Eckwohnung am Podest, Wohnungen am Laubengang ab Eckkern) – die
+    // Felder sind Vorschau, der Generator plant den Winkel selbst; keine Ampel statt einer irreführenden
+    if (eckLg) for (const f of teilung.fields) delete f.fit;
   }
   if (teilung && hhPoint) {
     teilung.access = 'flur';

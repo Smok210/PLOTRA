@@ -46,6 +46,8 @@ export { stateLaw, stateProfileIds, hasStateProfile, profileIdFor, type StateLaw
 export { FALLBACK_STATE, LAND_IDS, type StateId, type LandId } from '@/model';
 /** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
 export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
+/** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Prüfung, Prüfstand, Anleitung */
+export { customPatternFromSpec, validCustomPatterns, benchCustomPattern, customPatternGuide, CUSTOM_PATTERN_PREFIX, NAMED_CONTRACTS, type CustomPatternSpec, type CustomPatternCheck, type CustomPatternBench } from './customPatterns';
 
 let INIT: WorkerInitData | null = null;
 

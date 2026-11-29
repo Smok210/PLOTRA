@@ -942,6 +942,12 @@ export interface GenInput {
    */
   noFreeFallback?: boolean;
   /**
+   * Erschließung auf Wunsch (Nutzer 29.11.2026, Engine-Teilung mit `eckkern`): 'eckkernLaubengang' = ein Winkel mit dem Kern in der
+   * Innenecke und Laubengängen an den Innenseiten (Skelette „Laubengang ab Eckkern“, mit Außentreppe am Ende einer Galerie bei zwei
+   * Laubengängen). Die Skelettsuche nimmt dann nur diese Skelette – zwei Laubengänge vor einem; ohne passendes Skelett wie ohne Wunsch.
+   */
+  accessPreference?: 'eckkernLaubengang';
+  /**
    * Laubengang (14.11.2026): Kerne nur innerhalb des Umrisses – der Umriss ist der Baukörper der Engine (Blockrand,
    * Riegel), ein Aufzugs- oder Treppenturm vor der Galerie stünde im Straßenraum bzw. Hof und fehlte in 3D und Kennzahlen.
    * Der Laubengang nimmt dann den Laubengangkern mit innenliegendem Aufzug ('stairLaubengang+lift') statt des Turms.
@@ -1075,6 +1081,9 @@ export interface ProjectOptions {
   /** Dok. 78 G1: Hochhaus-Vorschau – LBO-HOCHHAUS bricht nicht ab, der Generator plant mit den heutigen Kernen und meldet die
    *  Hochhausregeln (noch ohne Hochhauskern). Nur gesetzt, wenn true. */
   highRisePreview?: boolean;
+  /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
+   *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
+  customPatterns?: UnitPattern[];
 }
 
 /** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
@@ -1156,6 +1165,9 @@ export interface ProjectOptionsInput {
   galleryAttitude?: GalleryAttitude;
   fireRoute?: FireRoute;
   highRisePreview?: boolean;
+  /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
+   *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
+  customPatterns?: UnitPattern[];
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */

@@ -98,6 +98,9 @@
   const busy = $derived(ws.computing === 'building');
 
   function spanOf(typologyId: string) {
+    // Erschließungsvariante des Büros (KX-LG7-…): Wohnungen je Abschnitt aus der Kennung
+    const k = typologyId.match(/^KX-[A-Z]+(\d+)-/);
+    if (k) return `${k[1]}-span`;
     const m = typologyId.match(/^[A-Z]+(\d)/);
     return m ? `${m[1]}-span` : typologyId === 'Generic_straight' ? 'generic' : typologyId;
   }

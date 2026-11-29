@@ -8,6 +8,7 @@
  * - create_variant: neue Variante (Szenario) anlegen und für den Rest der Antwort öffnen
  * - get_zoning_plan: Bebauungsplan-Steckbrief des Projekts (Dok. 75), z. B. aus dem Chat hochgeladen und bestätigt (Dok. 88 §14)
  */
+import { withAccessVariants } from '../accessVariants.js';
 import type { Ctx } from '../../context.js';
 import type { BplanRecord, BplanZone } from '../site/bplanTypes.js';
 import { recordScriptError } from './script/scriptLog.js';
@@ -402,7 +403,7 @@ export const planUnitsTool: ToolSpec<typeof planInput> = {
           projectId: t.access.project.id,
           building: b,
           blockPlanGenerationParamsList: blocks.map((_: unknown, k: number) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
-          userProjectDefaults: fromJson(ev.config, {}),
+          userProjectDefaults: withAccessVariants(t.ctx, t.user, fromJson(ev.config, {})),
           options: { changedParameter: 'unit_mix', targetUnitDistribution: { targetDistribution } },
         })) as Obj;
       } catch (err) {

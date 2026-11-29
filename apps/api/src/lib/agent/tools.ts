@@ -18,6 +18,7 @@ import { hasPerm, type ProjectAccess } from '../permissions.js';
 import { sanitizedName } from '../validate.js';
 import { toLocal } from '../geo.js';
 import { FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
+import { withAccessVariants } from '../accessVariants.js';
 import { buildCustomBuilding, CustomBuildingError, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
@@ -42,6 +43,8 @@ export interface ToolCtx {
   onGenTrace?: (e: { evaluationId: string; trace: Obj; inputs: Obj; seed: number; variation: number; contextBuildings: Obj[]; contextTrees: Obj[] }) => void;
   /** Grundrisse starten (start_floor_plans): die App rechnet sie wie mit dem Knopf im Gebäudepanel */
   onFloorPlans?: (e: { evaluationId: string; buildingIds: string[]; effort: 'fast' | 'normal' }) => void;
+  /** Wohnungsmuster entworfen oder freigegeben (design_unit_pattern, set_unit_pattern_status): Karte mit Beispielgrundriss */
+  onPattern?: (view: Record<string, unknown>) => void;
 }
 
 type Obj = Record<string, any>;
@@ -135,7 +138,7 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
         sections: blocks.map((b, k) => {
           const cl = (b.centerline ?? []) as { x: number; y: number }[];
           const c = cl.length ? toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })) : objectCentre(o);
-          return { index: k, floors: b.numberOfFloors, groundFloorHeight: b.firstFloorHeight, floorHeight: b.floorHeight, roof: roofOf(b.roof), length: r1(length(cl)), position: positionOf(c, ref) };
+          return { index: k, floors: b.numberOfFloors, groundFloorHeight: b.firstFloorHeight, floorHeight: b.floorHeight, roof: roofOf(b.roof), length: r1(length(cl)), position: positionOf(c, ref), ...(String(b.typologyId ?? '').startsWith('KX-') ? { accessVariant: b.typologyId } : {}) };
         }),
       };
     }
@@ -590,7 +593,7 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
           projectId: t.access.project.id,
           building: b,
           blockPlanGenerationParamsList: blocks.map((_: unknown, k: number) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
-          userProjectDefaults: fromJson(ev.config, {}),
+          userProjectDefaults: withAccessVariants(t.ctx, t.user, fromJson(ev.config, {})),
           options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: i.floors ? 'floors' : i.floorHeight ? 'height' : 'plasticity' },
         })) as Obj;
         const nb = (res?.plotraObjects as Obj[] | undefined)?.find((o) => o.type === 'building');
@@ -699,6 +702,8 @@ const generateInput = z
       .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
       .strict(),
     plasticity: z.enum(['off', 'light', 'strong']).optional(),
+    access: z.enum(['auto', 'gallery', 'corridor']).optional(),
+    accessVariant: z.string().regex(/^KX-/).optional(),
   })
   .strict();
 const generateZone: ToolSpec<typeof generateInput> = {
@@ -737,6 +742,8 @@ const generateZone: ToolSpec<typeof generateInput> = {
         required: ['floors'],
         additionalProperties: false,
       },
+      access: { type: 'string', enum: ['auto', 'gallery', 'corridor'], description: 'Access (Erschließung) of straight sections: auto (default: Spänner, gallery only at 9.5–11 m depth), gallery = Laubengang (depth 9.5–12 m), corridor = Mittelgang (straight slabs, depth 15–18.5 m).' },
+      accessVariant: { type: 'string', description: "An access variant of the office (KX-… from design_access_variant / get_floor_plan_patterns, also a draft): sections where it fits are divided with it, the others as usual. Sets the access type of the variant." },
       parking: {
         type: 'object',
         description: 'Parking planned for the units: undergroundGarage (sized to the demand, may exceed the buildings within the zone), surface, surfaceAndGarage, courtyardDeck (courtyard deck), none.',
@@ -804,6 +811,9 @@ const generateZone: ToolSpec<typeof generateInput> = {
       ...(i.protectTrees === false ? { protectTrees: false } : {}),
       ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction && !aim ? { accentDirection: i.highPoint.direction } : {}), ...(aim ? { accentPoint: aim } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),
+      // Erschließung (Laubengang / Mittelgang); eine Erschließungsvariante des Büros bringt ihre Art mit
+      ...((i.accessVariant?.startsWith('KX-LG') || i.access === 'gallery') ? { laubengang: true } : {}),
+      ...((i.accessVariant?.startsWith('KX-MG') || i.access === 'corridor') ? { mittelgang: true } : {}),
     };
     // Bestandsbäume des Projekts (Dok. 69 Schritt 2): ausgeblendete gelten als gefällt; die Engine schützt die nahe der Zone
     const refPt = fromJson<[number, number]>(ev.reference_point, [0, 0]);
@@ -824,7 +834,8 @@ const generateZone: ToolSpec<typeof generateInput> = {
       contextTrees,
       contextBuildings,
       plotraObjects: objects,
-      globalInputs: fromJson(ev.config, {}),
+      // freigegebene Erschließungsvarianten des Büros (bzw. nur die gewählte)
+      globalInputs: withAccessVariants(t.ctx, t.user, fromJson(ev.config, {}), i.accessVariant),
       evaluationId: ev.id,
       projectId: ev.project_id,
       referencePoint: fromJson(ev.reference_point, [0, 0]),

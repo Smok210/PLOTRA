@@ -26,10 +26,14 @@
   import BriefCard from './agent/BriefCard.svelte';
   import IterationCard from './agent/IterationCard.svelte';
   import PlanSketch from './agent/PlanSketch.svelte';
+  import PatternCard from './agent/PatternCard.svelte';
+  import AccessVariantCard from './agent/AccessVariantCard.svelte';
   import type { Answers, Brief, IterationInfo, Preview, Question } from './agent/types';
 
   interface Part extends Partial<IterationInfo> {
-    type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions';
+    type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions' | 'pattern';
+    /** Wohnungsmuster des Büros (design_unit_pattern) */
+    pattern?: import('../lib/workspace/patternLibrary').OfficePattern;
     text?: string;
     id?: string;
     name?: string;
@@ -52,7 +56,7 @@
     suggestions?: { label: string; prompt: string }[];
   }
   /** Teile, die der Server vollständig schickt (Karten der Chat-gesteuerten Generierung) */
-  const CARD_TYPES = new Set(['question', 'brief', 'variant', 'iteration', 'suggestions']);
+  const CARD_TYPES = new Set(['question', 'brief', 'variant', 'iteration', 'suggestions', 'pattern']);
   interface Msg {
     _id?: string;
     role: 'user' | 'assistant';
@@ -117,6 +121,12 @@
     remove_existing_buildings: 'Demolish existing buildings',
     start_floor_plans: 'Start the floor plans',
     get_floor_plans: 'Read the floor plans',
+    get_floor_plan_patterns: 'Read the floor plan patterns',
+    design_unit_pattern: 'Design and test a unit pattern',
+    set_unit_pattern_status: 'Change a unit pattern',
+    design_access_variant: 'Design and test an access variant',
+    set_access_variant_status: 'Change an access variant',
+    set_building_access: 'Change the access of a building',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [
@@ -595,6 +605,10 @@
               <span class="vtext"><span class="kicker">{t('New variant')}</span><b>{variantName(p.name)}</b></span>
               {#if p.evaluationId !== ws.evaluationId}<Button size="small" onclick={() => openVariant(p.evaluationId!)}>{t('Open')}</Button>{:else}<span class="muted">{t('open')}</span>{/if}
             </div>
+          {:else if p.type === 'pattern' && p.pattern && (p.pattern as { kind?: string }).kind === 'access'}
+            <AccessVariantCard variant={p.pattern as never} readOnly={ws.readOnly} />
+          {:else if p.type === 'pattern' && p.pattern}
+            <PatternCard pattern={p.pattern} readOnly={ws.readOnly} />
           {:else if p.type === 'iteration' && p.plan}
             <IterationCard it={p as IterationInfo} current={p.evaluationId === ws.evaluationId} readOnly={ws.readOnly} onOpen={openVariant} onRestore={restore} />
           {:else if p.type === 'tool' && p.name !== 'suggest_next_steps'}

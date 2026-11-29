@@ -161,6 +161,12 @@ export interface Family {
   mittelgang?: boolean;
   /** Dok. 81 §18: Laubengang-Abschnitt mit Weg C (zwei Treppenräume, Hochhaus bis 30 m) – nur, wenn die Abschnittsbildung ihn verlangt */
   hochhausC?: boolean;
+  /**
+   * Eckkern mit Laubengängen (Nutzer 29.11.2026: „Spänner-Treppenhaus in der Innenecke, von dem zwei Laubengänge von der Innenseite
+   * abgehen“): ein Winkel als EIN Eckabschnitt, Kern in der Innenecke, Galerien an beiden Innenseiten, keine Kerne in den Armen. Nur auf
+   * Wunsch (Gebäude-Umriss `eckkern`), nie von der automatischen Wahl.
+   */
+  eckkern?: boolean;
   /** Small preference penalty (0 = most common family). */
   prior: number;
 }
@@ -250,6 +256,9 @@ export const FAMILIES: Family[] = [
   // Dok. 81 Phase G: Mittelgang im Hochhaus mit Weg C (zwei Treppenräume, generate.ts MG_BLOCK_HH_C 38–56 m) – die Typen je Feld setzt
   // planBlock nach Fläche (layoutMittelgangC)
   { id: 'MG12_a', spans: 12, units: [S, B1, B2, B3], variantCount: 24, ranges: [{ w: MG_W, L: [34, 56] }], mittelgang: true, prior: 0.01 },
+  // Eckkern mit Laubengängen (Nutzer 29.11.2026): Winkel mit zwei Schenkeln bis je rund 33 m (Rettungsweg 35 m vom Galerieende zum
+  // Eckkern), Tiefe wie der Laubengang; Wohnungen nach der Gesamtlänge der Mittellinie (Eckwohnung im Gelenk eingeschlossen)
+  ...[4, 5, 6, 7, 8, 9].map((n): Family => ({ id: `LGE${n}_corner`, spans: n, units: [S, B1, B2], variantCount: 24, ranges: [{ w: LG_W, L: [4 + 6.5 * n, 10 + 8.5 * n] }], corner: true, laubengang: true, eckkern: true, prior: 0 })),
   // corner modules (22.7 m legs)
   { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
   { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
@@ -262,7 +271,111 @@ export interface Variant {
 }
 
 const familyById = new Map(FAMILIES.map((f) => [f.id, f]));
-export const getFamily = (id: string): Family | undefined => familyById.get(id);
+export const getFamily = (id: string): Family | undefined => familyOf(id);
+
+// ---------------------------------------------------------------------------
+// Erschließungsvarianten des Büros (Nutzer 29.11.2026: „Lass den Assistenten neue Grundrisstypologien entwickeln können – auch
+// Erschließungstypen“). Die Geometrie von Kern, Galerie und Mittelgang bleibt die der Engine (Spänner, Laubengang, Mittelgang); neu
+// sind Familien mit eigener Wohnungszahl je Abschnitt, eigenen Wohnungstypen und eigenem Tiefen- und Längenbereich. Die Kennung
+// beschreibt die Familie vollständig – ein Gebäude mit einer solchen Familie bleibt überall lesbar (App, Server, Statistik) ohne
+// Register; nur die Auswahl beim Generieren braucht die Liste (BlockPlanConfig.customFamilies).
+//   KX-<Art><Wohnungen>-<Typen>-<Tiefe von>-<Tiefe bis>-<Länge von>-<Länge bis>[-v<Vorrang>]
+//   Art SP (Spänner) | LG (Laubengang) | MG (Mittelgang); Typen aus S (Studio) 1 2 3 4 (1-bed … 4-bed); Maße in cm; Vorrang 0–50
+//   (Abzug in Tausendsteln auf die Wahl der Familie: > 0 vor den eingebauten Familien gleicher Eignung)
+// ---------------------------------------------------------------------------
+
+export const CUSTOM_FAMILY_PREFIX = 'KX-';
+export type CustomFamilyKind = 'SP' | 'LG' | 'MG';
+/** zulässige Bereiche je Art: Tiefe und Länge wie die eingebauten Familien (Rettungsweg, Messungen), Wohnungen je Abschnitt */
+export const CUSTOM_FAMILY_LIMITS: Record<CustomFamilyKind, { w: [number, number]; L: [number, number]; spans: [number, number] }> = {
+  SP: { w: [THROUGH_MIN_DEPTH, 18.5], L: [12, 34], spans: [2, 8] },
+  LG: { w: LG_W, L: [14, 40], spans: [2, 8] },
+  MG: { w: MG_W, L: [23, 34], spans: [6, 8] },
+};
+const UNIT_CODE: Record<string, UnitType> = { S: 'Studio', '1': '1-bed', '2': '2-bed', '3': '3-bed', '4': '4-bed' };
+const CODE_OF: Record<UnitType, string> = { Studio: 'S', '1-bed': '1', '2-bed': '2', '3-bed': '3', '4-bed': '4' };
+const CUSTOM_RE = /^KX-(SP|LG|MG)(\d{1,2})-([S1234]{1,5})-(\d{3,4})-(\d{3,4})-(\d{3,4})-(\d{3,4})(?:-v(\d{1,2}))?$/;
+
+export interface CustomFamilySpec {
+  kind: CustomFamilyKind;
+  /** Wohnungen je Abschnitt (je Geschoss) */
+  spans: number;
+  units: UnitType[];
+  /** Gebäudetiefe (m) */
+  width: [number, number];
+  /** Abschnittslänge (m) */
+  length: [number, number];
+  /** Vorrang 0–50 vor eingebauten Familien gleicher Eignung */
+  priority?: number;
+}
+
+/** Fehler einer Angabe (leer = gültig) */
+export function customFamilyErrors(s: CustomFamilySpec): string[] {
+  const e: string[] = [];
+  const lim = CUSTOM_FAMILY_LIMITS[s.kind];
+  if (!lim) return [`Art ${String(s.kind)} unbekannt (SP, LG, MG)`];
+  if (!Number.isInteger(s.spans) || s.spans < lim.spans[0] || s.spans > lim.spans[1]) e.push(`Wohnungen je Abschnitt ${s.spans}: erlaubt ${lim.spans[0]}–${lim.spans[1]}`);
+  if (!s.units.length || s.units.some((u) => !CODE_OF[u])) e.push('Wohnungstypen: mindestens einer aus Studio, 1-bed, 2-bed, 3-bed, 4-bed');
+  const inside = (r: [number, number], l: [number, number]) => r[0] >= l[0] - 1e-6 && r[1] <= l[1] + 1e-6 && r[0] <= r[1];
+  if (!inside(s.width, lim.w)) e.push(`Tiefe ${s.width[0]}–${s.width[1]} m: erlaubt ${lim.w[0]}–${lim.w[1]} m`);
+  if (!inside(s.length, lim.L)) e.push(`Länge ${s.length[0]}–${s.length[1]} m: erlaubt ${lim.L[0]}–${lim.L[1]} m${s.kind === 'LG' ? ' (ein Kern je Abschnitt, Rettungsweg)' : ''}`);
+  if (s.priority !== undefined && (!Number.isInteger(s.priority) || s.priority < 0 || s.priority > 50)) e.push('Vorrang: ganze Zahl 0–50');
+  return e;
+}
+
+/** Kennung einer Erschließungsvariante (Maße auf 5 cm gerundet, Typen sortiert) */
+export function customFamilyId(s: CustomFamilySpec): string {
+  const cm = (m: number) => String(Math.round((m * 100) / 5) * 5).padStart(3, '0');
+  const codes = [...new Set(s.units.map((u) => CODE_OF[u]))].sort((a, b) => 'S1234'.indexOf(a) - 'S1234'.indexOf(b)).join('');
+  return `${CUSTOM_FAMILY_PREFIX}${s.kind}${s.spans}-${codes}-${cm(s.width[0])}-${cm(s.width[1])}-${cm(s.length[0])}-${cm(s.length[1])}${s.priority ? `-v${s.priority}` : ''}`;
+}
+
+/** Angabe aus der Kennung (null = keine gültige Erschließungsvariante) */
+export function parseCustomFamilyId(id: string): CustomFamilySpec | null {
+  const m = CUSTOM_RE.exec(id);
+  if (!m) return null;
+  const s: CustomFamilySpec = {
+    kind: m[1] as CustomFamilyKind,
+    spans: Number(m[2]),
+    units: [...new Set(m[3]!.split(''))].map((c) => UNIT_CODE[c]!),
+    width: [Number(m[4]) / 100, Number(m[5]) / 100],
+    length: [Number(m[6]) / 100, Number(m[7]) / 100],
+    ...(m[8] ? { priority: Number(m[8]) } : {}),
+  };
+  return customFamilyErrors(s).length ? null : s;
+}
+
+const customCache = new Map<string, Family | null>();
+function customFamily(id: string): Family | null {
+  if (!id.startsWith(CUSTOM_FAMILY_PREFIX)) return null;
+  if (customCache.has(id)) return customCache.get(id)!;
+  const s = parseCustomFamilyId(id);
+  const variants = s ? Math.min(40, multisets(s.units, s.spans).length) : 0;
+  const f: Family | null = s
+    ? {
+        id,
+        spans: s.spans,
+        units: s.units,
+        variantCount: Math.max(1, variants),
+        ranges: [{ w: s.width, L: s.length }],
+        ...(s.kind === 'LG' ? { laubengang: true } : {}),
+        ...(s.kind === 'MG' ? { mittelgang: true } : {}),
+        prior: -(s.priority ?? 0) / 1000,
+      }
+    : null;
+  customCache.set(id, f);
+  return f;
+}
+
+/** Familie zu einer Kennung: eingebaut oder Erschließungsvariante des Büros */
+export function familyOf(id: string): Family | undefined {
+  return familyById.get(id) ?? customFamily(id) ?? undefined;
+}
+
+/** Erschließungsvarianten aus den Einstellungen (ungültige Kennungen fallen weg) */
+export function customFamiliesOf(cfg: Pick<BlockPlanConfig, 'customFamilies'> | undefined): Family[] {
+  return (cfg?.customFamilies ?? []).map(customFamily).filter((f): f is Family => !!f);
+}
 
 function multisets(units: UnitType[], k: number): UnitType[][] {
   const out: UnitType[][] = [];
@@ -288,7 +401,7 @@ export function getVariants(typologyId: string): Variant[] {
   const cached = variantCache.get(typologyId);
   if (cached) return cached;
   let list: Variant[];
-  const fam = familyById.get(typologyId);
+  const fam = familyOf(typologyId);
   if (!fam) {
     list = [{ typologyId, variantId: '1', units: [] }];
   } else {
@@ -423,6 +536,8 @@ export interface BlockContext {
   mittelgang?: boolean;
   /** nur die Familien für Weg C am Laubengang (true) bzw. keine (sonst) */
   hochhausC?: boolean;
+  /** nur die Eckkern-Laubengang-Familien (true) bzw. keine (sonst) */
+  eckkern?: boolean;
 }
 
 /** Geschätzte Wohnfläche eines Geschosses für eine Familie in einem Abschnitt */
@@ -431,7 +546,7 @@ export function familyNia(f: Family, ctx: BlockContext, cfg: BlockPlanConfig): n
 }
 
 /** Mittelgang-Familie? */
-export const isMittelgangId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.mittelgang;
+export const isMittelgangId = (id: string | undefined): boolean => !!id && !!familyOf(id)?.mittelgang;
 
 /** Mittelgang nur auf Wunsch und nur in seinem Tiefenbereich (MG_W) */
 export function mittelgangFor(width: number, requested?: boolean | null): boolean {
@@ -439,9 +554,11 @@ export function mittelgangFor(width: number, requested?: boolean | null): boolea
 }
 
 /** Laubengang-Familie? */
-export const isLaubengangId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.laubengang;
+export const isLaubengangId = (id: string | undefined): boolean => !!id && !!familyOf(id)?.laubengang;
 /** Dok. 81 §18: Laubengang-Familie für Weg C (zwei Treppenräume) */
-export const isLaubengangCId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.hochhausC;
+export const isLaubengangCId = (id: string | undefined): boolean => !!id && !!familyOf(id)?.hochhausC;
+/** Eckkern mit Laubengängen (Familien LGE*_corner) */
+export const isEckkernLgId = (id: string | undefined): boolean => !!id && !!familyOf(id)?.eckkern;
 
 /**
  * Laubengang für eine Gebäudetiefe: gewählt (`requested` true) bei 9,5–12 m; ohne Wahl (undefined) automatisch bei 9,5 bis
@@ -458,6 +575,7 @@ export function familyFits(f: Family, ctx: BlockContext): boolean {
   if (!!f.laubengang !== !!ctx.laubengang) return false;
   if (!!f.mittelgang !== !!ctx.mittelgang) return false;
   if (!!f.hochhausC !== !!ctx.hochhausC) return false;
+  if (!!f.eckkern !== !!ctx.eckkern) return false;
   const gable = ctx.startGable || ctx.endGable;
   return f.ranges.some((r) => {
     const minL = gable && f.gableMinLength !== undefined ? f.gableMinLength : r.L[0];
@@ -465,8 +583,11 @@ export function familyFits(f: Family, ctx: BlockContext): boolean {
   });
 }
 
-export function feasibleFamilies(ctx: BlockContext): Family[] {
-  return FAMILIES.filter((f) => familyFits(f, ctx));
+export function feasibleFamilies(ctx: BlockContext, cfg?: Pick<BlockPlanConfig, 'customFamilies' | 'onlyCustomFamilies'>): Family[] {
+  const custom = customFamiliesOf(cfg).filter((f) => familyFits(f, ctx));
+  // nur die Varianten des Büros, wo eine passt (sonst wie bisher die eingebauten)
+  if (cfg?.onlyCustomFamilies && custom.length) return custom;
+  return [...FAMILIES.filter((f) => familyFits(f, ctx)), ...custom];
 }
 
 /** Generic fallback (no unit layout) is used for depths outside the catalogue (e.g. 10 m). */
@@ -479,12 +600,12 @@ const familyChoiceCache = new Map<string, string>();
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
   if (usesGeneric(ctx.width) && !ctx.laubengang && !ctx.mittelgang) return GENERIC_ID;
-  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${!!ctx.hochhausC}|${cfg.outerWallThickness}`;
+  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${!!ctx.hochhausC}|${!!ctx.eckkern}|${cfg.outerWallThickness}|${(cfg.customFamilies ?? []).join(',')}|${cfg.onlyCustomFamilies ? 1 : 0}`;
   const hit = familyChoiceCache.get(key);
   if (hit) return hit;
   let best = GENERIC_ID;
   let bestScore = Infinity;
-  for (const f of feasibleFamilies(ctx)) {
+  for (const f of feasibleFamilies(ctx, cfg)) {
     const avail = familyNia(f, ctx, cfg);
     let fs = Infinity;
     for (const v of getVariants(f.id)) fs = Math.min(fs, fitScore(v.units, avail));
@@ -611,7 +732,7 @@ export function chooseTypologyForMix(
   let best: Variant | null = null;
   let bestScore = Infinity;
   const geom: VariantGeom = { length: ctx.length, width: ctx.width, cfg };
-  for (const f of feasibleFamilies(ctx)) {
+  for (const f of feasibleFamilies(ctx, cfg)) {
     const avail = familyNia(f, ctx, cfg);
     const v = chooseVariant(f.id, avail, floors, counter, shares, geom);
     const trial = { ...counter };
@@ -805,7 +926,7 @@ export function getBlockPlanTypologies(req: BlockPlanTypologiesRequest): BlockPl
   const ctx: BlockContext = { width, length, startGable: !!req.isStartGable, endGable: !!req.isEndGable, corner };
   const options: TypologyOption[] = [];
   if (length < PLAN.minBlock - 1e-6 && !corner) return { blockPlanTypologies: [], success: true };
-  for (const f of feasibleFamilies(ctx)) {
+  for (const f of feasibleFamilies(ctx, cfg)) {
     const avail = familyNia(f, ctx, cfg);
     const seen = new Set<string>();
     const scored = getVariants(f.id)
@@ -909,7 +1030,7 @@ export function sectionVariants(
     if (sl > 0) wEff = sw / sl;
   }
   const niaCtx: BlockContext = { ...ctx, width: wEff };
-  for (const f of feasibleFamilies(ctx)) {
+  for (const f of feasibleFamilies(ctx, cfg)) {
     const avail = familyNia(f, niaCtx, cfg);
     const localSeen = new Set<string>();
     for (const v of getVariants(f.id)) {

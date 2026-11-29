@@ -368,6 +368,10 @@
   {/if}
   <!-- Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen dieser Berechnung -->
   <LearnedHint learned={served?.learned} />
+  <!-- eigene Wohnungsmuster des Büros (vom Assistenten entworfen), mit denen gerechnet wurde -->
+  {#if served?.customPatterns?.length}
+    <p class="own-patterns" title={served.customPatterns.join('\n')}><Icon name="layout" size={13} /><span>{t('Own unit patterns of the office: {n}', { n: served.customPatterns.length })}</span></p>
+  {/if}
 
   <!-- Regel UMW-L12: Teilung nach Lärm und Laubengang-Fassung an der Lärmseite (Bewertung des Servers) -->
   {#if noiseFindings.length}
@@ -500,6 +504,15 @@
 </section>
 
 <style>
+  .own-patterns {
+    display: flex;
+    gap: 0.35rem;
+    align-items: flex-start;
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    margin: 0.25rem 0 0;
+    line-height: 1.4;
+  }
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
      Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {

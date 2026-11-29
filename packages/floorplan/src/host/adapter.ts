@@ -6,6 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
+import { validCustomPatterns } from './customPatterns';
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, PartyWallSpanInput, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
@@ -142,6 +143,11 @@ export interface ProjectSettings {
    * (oder leer) ist die Eingabe des Generators unverändert – gleicher Cache-Schlüssel wie ohne Lernen.
    */
   learned?: LearnedSettings;
+  /**
+   * Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026, vom Assistenten entworfen und freigegeben): werden geprüft
+   * (validCustomPatterns) und der Bibliothek angehängt (GenInput.options.customPatterns). Ohne Angabe unverändert.
+   */
+  customPatterns?: unknown[];
 }
 
 /** Gelernte Präferenzen je Anfrage (ProjectSettings.learned) */
@@ -445,7 +451,8 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     if (tags?.length) facadeTags.push({ edgeIndex, tags: [...tags] });
   };
   // Laubengang der Teilung: die Längsseite mit der Galerie bekommt den Tag 'gallery' (Galerie im Umriss, Generator RFC 023)
-  const gallerySide = galleryFacadeSide(block, cl[0]!, ey);
+  // (Eckkern mit Laubengängen: die Galerien legt der Generator selbst an der Innenseite an – keine Galerie-Fassade vorgeben)
+  const gallerySide = block.teilung?.eckkern ? null : galleryFacadeSide(block, cl[0]!, ey);
   const withGallery = (tags: FacadeTag[] | undefined, side: 'left' | 'right'): FacadeTag[] | undefined =>
     gallerySide === side ? [...new Set([...(tags ?? []), 'gallery' as FacadeTag])] : tags;
   for (let i = 0; i < m; i++) push(i, withGallery(block.sideTags?.right, 'right'));
@@ -533,9 +540,14 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
     ...learnedGenFields(project.learned),
   };
+  const custom = validCustomPatterns(project.customPatterns);
+  if (custom.length) input.options = { ...(input.options ?? {}), customPatterns: custom };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
   // verankerte Teilung des Baukörpers: Kerne + Felder je Feldtyp an den Generator durchreichen (sonst freie Suche)
-  if (block.teilung) {
+  if (block.teilung?.eckkern) {
+    // Eckkern mit Laubengängen (Nutzer 29.11.2026): der Generator plant den Winkel mit seinen Eckkern-Skeletten statt verankert
+    input.accessPreference = 'eckkernLaubengang';
+  } else if (block.teilung) {
     const { fixedCores, anchoredDivision } = teilungToAnchored(block.teilung, frame);
     if (fixedCores.length) input.fixedCores = fixedCores;
     if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;
@@ -1004,6 +1016,8 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
  */
 export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeometry[]; bends: SkewBend[] } | null {
   if (block.teilung?.access !== 'laubengang') return null;
+  // Eckkern mit Laubengängen: der Winkel bleibt ganz (ein Kern für beide Arme)
+  if (block.teilung.eckkern) return null;
   const { pts: cl0, ws: depth0 } = simplifyW(block.centerline, blockDepths(block));
   if (cl0.length !== 3) return null;
   const dA0 = unit(sub(cl0[1]!, cl0[0]!));

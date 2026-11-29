@@ -794,7 +794,10 @@ function galleryFromCorner(env: ArmEnv, arm: Arm, K: { x: Mm; y: Mm }, gw: Mm, e
   // as an alternative
   const e = jointEdge(arm, joint);
   const out: ArmOption[] = [];
-  for (const lastW of [0, ...LAST_UNIT_WIDTHS]) {
+  // Eckkern mit Laubengängen auf Wunsch (Nutzer 29.11.2026): auch an kurzen Armen (zwei Wohnungen) endet die Galerie vor der letzten
+  // Wohnung, die dann über die volle Tiefe geht – dafür auch schmalere Endwohnungen
+  const lastWidths = input.accessPreference === 'eckkernLaubengang' ? [...LAST_UNIT_WIDTHS_SHORT, ...LAST_UNIT_WIDTHS] : LAST_UNIT_WIDTHS;
+  for (const lastW of [0, ...lastWidths]) {
     if (lastW > 0 && f.u1 - f.u0 - lastW < 2 * MIN_PIECE_MM + 4000) continue;
     const range: [Mm, Mm] = lastW === 0 ? [f.u0, f.u1] : e.dir === 1 ? [f.u0, f.u1 - lastW] : [f.u0 + lastW, f.u1];
     out.push({
@@ -809,6 +812,8 @@ function galleryFromCorner(env: ArmEnv, arm: Arm, K: { x: Mm; y: Mm }, gw: Mm, e
 
 /** Widths of the full-depth last unit at the end of a Laubengang ab Eckkern [ANNAHME BKG-H]. */
 const LAST_UNIT_WIDTHS: readonly Mm[] = [7500, 9000, 10500];
+/** Eckkern mit Laubengängen an kurzen Armen: schmalere Endwohnungen über die volle Tiefe [ANNAHME BKG-H] */
+const LAST_UNIT_WIDTHS_SHORT: readonly Mm[] = [6500];
 /** RFC 023: widths of the gable column of a Laubengang-tief end unit (reaches into the gallery strip; LG-4Zi-TIEF-ENDE-b). */
 /** RFC 024 § 6 Nr. 2 / § 4a: detour of the escape route from a middle unit to an end core – with the entrance at the
  *  stair end of its wall (doors.ts) 48 × 14 m measured ≤ 32,8 m against 34,6 m estimated without detour (06.11.2026). */
@@ -856,6 +861,8 @@ function outsideStair(env: ArmEnv, arm: Arm, joint: JointCell, side: ArmSide): O
 
 /** Arm length kept free at the joint end for the first unit of an arm beside the Eckkern (arm cores stand beyond it). */
 const CORNER_RESERVE_MM = 5000;
+/** Skelette „Laubengang ab Eckkern“ bei gewünschter Erschließung Eckkern mit Laubengängen (Laufzeit je Skelett) [ANNAHME BKG-H]. */
+const ECKKERN_LG_SKELETONS = 4;
 /** Eckkern skeletons kept on top of the skeleton budget [ANNAHME BKG-H]. */
 const CORNER_EXTRA_MAX = 4;
 /** Upper-bound bonus of Eckkern skeletons (job order; RFC 018 §4 Schritt 2) [ANNAHME BKG-H]. */
@@ -904,12 +911,23 @@ function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
       seen.add(k);
       pick.push(o);
     }
-    if (!pick.length) return [];
+    // Eckkern mit Laubengängen auf Wunsch: ein Arm ohne eigenen Spänner (zu kurz neben dem Gelenk) bekommt seinen Laubengang ab Eckkern
+    // weiter unten – nicht abbrechen (Prüfung 29.11.2026: L 24 × 24 m, 11 m tief, fand sonst kein Eckkern-Skelett)
+    if (!pick.length && input.accessPreference !== 'eckkernLaubengang') return [];
     perArm.push(pick);
   }
   const out: Skeleton[] = [];
   const gw = galleryWidth(P);
   const escapeMax = mm(P.get('law.escape.maxDistance'));
+  // zwei Laubengänge an einem Eckkern brauchen eine zweite Treppe (Außentreppe am Galerieende) nur, wenn der Winkel eine innere
+  // Brandwand braucht (Länge der Mittellinie über dem Brandwandabstand des Landes, je Brandabschnitt eine Treppe) oder der zweite
+  // Rettungsweg baulich sein muss (Option secondEscape 'baulich')
+  const bw = (P.get('law.brandwand') ?? {}) as { innerFirewallMaxSpacing?: number };
+  const spacing = mm(typeof bw.innerFirewallMaxSpacing === 'number' ? bw.innerFirewallMaxSpacing : 40);
+  const Jw = l.joint.rect.x1 - l.joint.rect.x0;
+  const Jh = l.joint.rect.y1 - l.joint.rect.y0;
+  const lAll = l.ax.length + l.ay.length + (Jw + Jh) / 2;
+  const twoLgStair = resolveProjectOptions(input.options).secondEscape === 'baulich' || lAll > spacing;
   const opposite = { N: 'S', S: 'N', E: 'W', W: 'E' } as const;
   for (const kind of kinds) {
     const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
@@ -967,22 +985,40 @@ function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
         (lists[k] as ArmOption[]).unshift(...galleryFromCorner(env, arm, K, gw, escapeMax, l.joint));
         // Nutzer 03.11.2026 („Variante mit zwei Laubengängen“): with the gallery piece over the core ('gang'), the other arm
         // can take a Laubengang along its inner-corner side as well – the Eckkern then serves the whole floor
-        if (gang) {
+        // Nutzer 29.11.2026 („mehr als eine Wohnung direkt vom Treppenhaus“): mit dem Podest an der Innenecke ('innen', 'gangi') auch
+        // ein zweiter Laubengang – beide Galerien beginnen am Podest, die ersten Wohnungen beider Arme und die Eckwohnung liegen an ihm
+        if (gang || (atK && input.accessPreference === 'eckkernLaubengang')) {
           const other = k === 0 ? l.ay : l.ax;
-          (lists[1 - k] as ArmOption[]).unshift(...galleryFromCorner(env, other, K, gw, escapeMax, l.joint).filter((o) => !o.keyPart.includes('|Ende')).slice(0, 1));
+          // ohne Außentreppe (nicht nötig, s. u.) darf auch dieser Laubengang vor der letzten Wohnung enden (volle Tiefe, Nutzer 29.11.2026)
+          const og = galleryFromCorner(env, other, K, gw, escapeMax, l.joint);
+          (lists[1 - k] as ArmOption[]).unshift(...(twoLgStair ? og.filter((o) => !o.keyPart.includes('|Ende')).slice(0, 1) : og.slice(0, 4)));
         }
       }
       for (const a of lists[0] as ArmOption[]) for (const b of lists[1] as ArmOption[]) {
         // a joint gallery only with the Laubengang it feeds
         if (gang && !a.keyPart.includes('ab Eckkern') && !b.keyPart.includes('ab Eckkern')) continue;
         const twoLG = a.keyPart.includes('ab Eckkern') && b.keyPart.includes('ab Eckkern');
+        if (twoLG && !twoLgStair) {
+          // Nutzer 29.11.2026 („warum ist dort eine zusätzliche Außentreppe?“): keine innere Brandwand nötig (Winkel kürzer als der
+          // Brandwandabstand) und zweiter Rettungsweg über die Feuerwehr – der Eckkern erschließt beide Laubengänge allein; die
+          // Galerien dürfen vor der letzten Wohnung enden (volle Tiefe, Eingang an der Stirnseite der Galerie)
+          out.push(buildSkeleton(plate, P, [a, b], [], corner));
+          if (mode === 'gang') out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, units: 4, keyPart: `${corner.keyPart}/sued` }));
+          continue;
+        }
         if (twoLG) {
           // Nutzer 03.11.2026 („Außentreppe am Ende“): two Laubengänge on one Eckkern need a second stair (Brandwand: each
           // section its own) – an open Außentreppe beyond the gable at the end of the gallery that runs to the gable
+          // (29.11.2026: nur, wenn der Winkel eine innere Brandwand braucht oder der zweite Rettungsweg baulich sein muss)
           const full = [a, b].find((o) => !o.keyPart.includes('|Ende'));
           const arm = full ? [l.ax, l.ay].find((x) => x.id === full.armId) : undefined;
           const ext = full && arm ? outsideStair(env, arm, l.joint, full.side) : null;
-          if (ext) out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, keyPart: `${corner.keyPart}+aussentreppe`, extra: [{ placement: ext }] }));
+          if (ext) {
+            out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, keyPart: `${corner.keyPart}+aussentreppe`, extra: [{ placement: ext }] }));
+            // Nutzer 29.11.2026 („mehr als eine Wohnung direkt vom Treppenhaus oder die Treppe drehen – sonst nicht flächeneffizient“):
+            // auch mit zwei Laubengängen der größere gedrehte Kern, an dessen Podest eine Wohnung mehr liegt
+            if (mode === 'gang') out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, units: 4, keyPart: `${corner.keyPart}/sued+aussentreppe`, extra: [{ placement: ext }] }));
+          }
           continue;
         }
         out.push(buildSkeleton(plate, P, [a, b], [], corner));
@@ -1746,6 +1782,24 @@ function enumerateSkeletonsAll(plate: PlateContext, pre: PrecheckResult, P: Prof
     if (!chosen.includes(s)) rejections.push(rejection('skeleton', s.key, 'BUDGET', 'Skelett wegen Budget (maxSkeletons) nicht weiter verfolgt', { measured: s.upperBound }));
   }
   chosen.sort((a, b) => b.upperBound - a.upperBound || cmpStr(a.key, b.key));
+  // Eckkern mit Laubengängen auf Wunsch (GenInput.accessPreference): nur die Skelette „Laubengang ab Eckkern“ – zwei Laubengänge (mit
+  // Außentreppe), sonst einer; sie lagen sonst wegen ihrer niedrigeren Schranke außerhalb des Budgets (Prüfung 29.11.2026, L 30 × 11 m)
+  if (input.accessPreference === 'eckkernLaubengang') {
+    const lgCount = (s: Skeleton) => s.key.split('ab Eckkern').length - 1;
+    // verkürzte Galerien zuerst (letzte Wohnung über die volle Tiefe, Nutzer 29.11.2026), dann nach Schranke; dazu die durchgehende
+    // Fassung als Rückfall (die Auswahl in finalizeResult nimmt die verkürzte, wenn sie regelkonform plant)
+    const endsOf = (s: Skeleton) => s.key.split('|Ende').length - 1;
+    const twoAll = sorted.filter((s) => lgCount(s) >= 2);
+    const twoEnd = [...twoAll].filter((s) => endsOf(s) > 0).sort((x, y) => endsOf(y) - endsOf(x) || y.upperBound - x.upperBound);
+    const two = [...twoEnd.slice(0, ECKKERN_LG_SKELETONS), ...twoAll.filter((s) => endsOf(s) === 0).slice(0, ECKKERN_LG_SKELETONS)];
+    // ein Laubengang (der andere Arm als Spänner) nur, wo zwei nicht gehen (Rettungsweg, Wohnseite nach Norden, Außentreppe)
+    const pick = two.length ? two : sorted.filter((s) => lgCount(s) === 1).slice(0, ECKKERN_LG_SKELETONS);
+    if (pick.length) {
+      for (const s of sorted) if (!pick.includes(s)) rejections.push(rejection('skeleton', s.key, 'ACCESS-PREF', 'Skelett ohne Laubengang ab Eckkern (Erschließung Eckkern mit Laubengängen gewählt) nicht verfolgt'));
+      return { skeletons: pick, rejections };
+    }
+    rejections.push(rejection('skeleton', 'accessPreference', 'ACCESS-PREF', 'Eckkern mit Laubengängen: kein passendes Skelett (Gelenk, Tiefe, Rettungsweg 35 m oder Wohnseite nach Norden) – geplant wie ohne Wunsch'));
+  }
   return { skeletons: chosen, rejections };
 }
 

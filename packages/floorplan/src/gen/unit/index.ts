@@ -21,7 +21,7 @@ import { wohnflurVariant } from './wohnflur';
 import { strategyDerive } from './strategies';
 
 export {
-  activeLibrary, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
+  activeLibrary, customPatternsKey, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
   type DataPatternSet, type PatternCandidate,
 } from './library';
 export { compileGuard, type CompiledGuard, type GuardEnv } from './engine/guards';
