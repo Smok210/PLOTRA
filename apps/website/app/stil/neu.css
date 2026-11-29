@@ -689,16 +689,67 @@ main > .artikel:first-child { border-top: 0; }
 .sb-tabelle { position: absolute; inset: 0; overflow: auto; border-radius: 10px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .sb-tabelle .ex-tabelle { min-height: 0; }
 @media (max-width: 1023px) { .sb-bild { aspect-ratio: 16 / 12; } }
-/* Werteleiste hell statt Graphit-Band mitten in der Seite */
-.s-le--hell { background: var(--frost-neu); color: var(--tx); border-block: 1px solid var(--linie-neu); }
-.s-le--hell::before { display: none; }
-.s-le--hell .s-le-titel { color: var(--tx); }
-.s-le--hell .s-le-satz { color: var(--tx2); }
-.s-le--hell .s-le-zeile { border-bottom-color: var(--linie-neu); }
-.s-le--hell .s-le-name, .s-le--hell .s-le-zeile dd { color: var(--tx); }
-.s-le--hell .s-le-name span, .s-le--hell .s-le-zeile dt { color: var(--tx2); }
-.s-le--hell :focus-visible { outline-color: var(--tx); }
 /* Kapitel und Karten auf Frost, wenn zwei helle Bänder aufeinander folgen */
 .kapitel-linear--ruhig, .standort-zwei--ruhig { background: var(--frost-neu); }
 .st2-karten--drei { }
 @media (min-width: 1024px) { .st2-karten--drei { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Raumausschnitte (Grundrisse): gleicher Maßstab, gleich hohe Ausschnitte, Breite nach Ausschnitt */
+.ra-reihe { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; align-items: flex-start; }
+.ra-reihe li { min-width: 0; }
+.ra-bild { overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--linie-neu); }
+.ra-plan { display: block; width: 100%; height: 100%; }
+.ra-reihe p { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--tx2); }
+.ra-reihe p b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 899px) { .ra-reihe { flex-wrap: wrap; } .ra-reihe li { flex: 1 1 calc(50% - 8px) !important; } }
+/* Exportformate als Dateikarten */
+.fk-gruppen { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .fk-gruppen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .fk-gruppen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fk-gruppe { padding: 22px 22px 8px; border-radius: 16px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.fk-titel { font-size: 18px; font-weight: 500; letter-spacing: -.015em; color: var(--tx); }
+.fk-satz { margin-top: 4px; font-size: 14px; color: var(--tx2); }
+.fk-ausgaben { list-style: none; margin: 18px 0 0; padding: 0; }
+.fk-ausgabe { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--linie-neu); }
+.fk-dateien { flex: none; display: flex; }
+.fk-dateien { gap: 4px; }
+.fk-datei { width: 30px; height: 38px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.06)); }
+.fk-blatt { fill: var(--white); stroke: var(--fog-100); stroke-width: 1.2; }
+.fk-ohr { fill: var(--fog-25); stroke: var(--fog-100); stroke-width: 1.2; stroke-linejoin: round; }
+.fk-format { font: 600 9px var(--font-sans); letter-spacing: .02em; fill: var(--tx); }
+.fk-text { display: grid; gap: 3px; min-width: 0; }
+.fk-text b { font-size: 15px; font-weight: 500; color: var(--tx); }
+.fk-text small { font-size: 13px; line-height: 1.45; color: var(--tx2); }
+/* Lösungsseiten unten: Zahlen des Beispiels, passende Schritte */
+.ergebnis, .schritt-links { background: var(--hell); color: var(--tx); padding-block: clamp(80px, 9vw, 128px); border-top: 1px solid var(--linie-neu); }
+.schritt-links { background: var(--frost-neu); }
+.eg-kette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 0; align-items: stretch; }
+.eg-kette li { display: flex; align-items: center; }
+.eg-pfeil { padding-inline: clamp(10px, 1.6vw, 22px); color: var(--tx3); font-size: 20px; }
+.eg-wert, .eg-kacheln dl > div { display: grid; gap: 6px; padding: 18px 22px; border-radius: 14px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.eg-wert small, .eg-kacheln dt, .eg-karte dt { font-size: 13px; color: var(--tx2); }
+.eg-wert b, .eg-kacheln dd { font-size: clamp(24px, 2.4vw, 34px); font-weight: 500; letter-spacing: -.02em; color: var(--tx); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eg-kacheln { display: grid; gap: 28px; }
+.eg-gruppe-name, .eg-karte-kopf { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; font-size: 15px; }
+.eg-gruppe-name b, .eg-karte-kopf b { font-weight: 500; color: var(--tx); }
+.eg-gruppe-name span, .eg-karte-kopf span { color: var(--tx2); font-size: 14px; }
+.eg-kacheln dl { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.eg-kacheln dd { margin: 0; }
+.eg-vergleich { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 800px) { .eg-vergleich { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.eg-karte { padding: 22px 24px 10px; border-radius: 16px; background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.eg-karte dl > div { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--linie-neu); }
+.eg-karte dd { margin: 0; font-size: clamp(20px, 2vw, 28px); font-weight: 500; letter-spacing: -.02em; color: var(--tx); font-variant-numeric: tabular-nums; }
+.eg-karte .eg-anders dd { color: var(--petrol-100); }
+.sl-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .sl-karten { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sl-karte { position: relative; display: grid; gap: 6px; padding: 22px 56px 22px 24px; border-radius: 16px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); color: var(--tx); text-decoration: none; transition: box-shadow 160ms var(--kurve), transform 160ms var(--kurve); }
+.sl-karte:hover { box-shadow: 0 0 0 1px var(--tx); }
+.sl-karte:active { transform: scale(.99); }
+.sl-karte b { font-size: 18px; font-weight: 500; letter-spacing: -.015em; }
+.sl-karte span { font-size: 14px; color: var(--tx2); }
+.sl-karte i { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--tx2); }
+@media (max-width: 699px) {
+  .eg-kette { flex-direction: column; align-items: stretch; gap: 0; }
+  .eg-kette li { flex-direction: column; align-items: stretch; }
+  .eg-pfeil { align-self: center; padding: 6px 0; transform: rotate(90deg); }
+}

@@ -1,21 +1,15 @@
 import type { Metadata } from 'next';
-import { Abschnitt, Ausschnitt, Kapitel, Karten, Kopfband, KopfBuehne } from '@/komponenten/Produkt';
+import { Abschnitt, Kapitel, Karten, Kopfband, KopfBuehne } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Laermregel } from '@/komponenten/seiten/Stuecke';
 import { SzenenBild } from '@/komponenten/seiten/SzenenBild';
-import { RAUM_BAD_SCHLAFEN, RAUM_TREPPE, RAUM_WOHNKUECHE, RAUM_ZIMMER } from '@/komponenten/seiten/bilder';
+import { RaumAusschnitte } from '@/komponenten/seiten/RaumAusschnitte';
 import { GESCHOSS } from '@/komponenten/neu/grundriss-daten';
 
 export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.' };
 
 const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const RAEUME = [
-  { c: RAUM_WOHNKUECHE, name: 'Wohnküche', wert: '26,0 m²', alt: 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch' },
-  { c: RAUM_BAD_SCHLAFEN, name: 'Bad und Zimmer', wert: '5,4 m² · 10,4 m²', alt: 'Grundrissausschnitt: Bad mit 5,4 m² und Zimmer mit 10,4 m², daneben die Diele' },
-  { c: RAUM_TREPPE, name: 'Treppenhaus', wert: 'mit Aufzug', alt: 'Grundrissausschnitt: Treppenhaus mit Treppe und Aufzug' },
-  { c: RAUM_ZIMMER, name: 'Zwei Schlafzimmer', wert: '16,0 m² · 17,3 m²', alt: 'Grundrissausschnitt: zwei Schlafzimmer mit 16,0 m² und 17,3 m², Türen zum Flur' },
-];
 
 /* Grundrisse im Stil der Startseite (29.11.2026): Live-Szenen statt App-Aufnahmen, jedes Bild sofort ganz zu sehen. */
 export default function Grundrisse() {
@@ -44,16 +38,9 @@ export default function Grundrisse() {
         <div className="s-rd-innen">
           <div className="s-rd-kopf">
             <h2 className="s-rd-titel" id="s-rd-titel">Jeder Raum mit Fläche.</h2>
-            <p className="s-ab-satz">Wohnküche 26,0 m², Bad 5,4 m², Schlafen 16,0 m², Treppenhaus mit Aufzug. Ausschnitte aus dem 1. Obergeschoss, Westflügel.</p>
+            <p className="s-ab-satz">Ausschnitte aus Bauteil 1 im 1. Obergeschoss, alle im gleichen Maßstab: Wohnküche, Bad und Zimmer, Treppenhaus mit Aufzug, zwei Schlafzimmer.</p>
           </div>
-          <ul className="s-rd-reihe">
-            {RAEUME.map((r) => (
-              <li key={r.name} style={{ flexGrow: r.c.cw / r.c.ch }}>
-                <Ausschnitt k="s-as--plan" c={r.c} alt={r.alt} />
-                <p><span>{r.name}</span><b>{r.wert}</b></p>
-              </li>
-            ))}
-          </ul>
+          <RaumAusschnitte />
         </div>
       </section>
 

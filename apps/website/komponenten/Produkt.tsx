@@ -101,28 +101,6 @@ export function Buehne({ bild, alt, kopf, panel, ueber }: { bild: { src: string;
   );
 }
 
-/** Dunkles Band mit einer Werteleiste: je Zeile ein Name und große Werte nebeneinander (dritte Schriftgröße der Seite). */
-export function Leiste({ titel, satz, zeilen }: { titel: ReactNode; satz?: ReactNode; zeilen: { name: ReactNode; werte: [string, string][]; an?: boolean }[] }) {
-  return (
-    <section className="s-le s-le--hell" data-ton="hell">
-      <div className="s-le-innen">
-        <div className="s-le-kopf">
-          <h2 className="s-le-titel">{titel}</h2>
-          {satz ? <p className="s-le-satz">{satz}</p> : null}
-        </div>
-        <div className="s-le-zeilen">
-          {zeilen.map((z, i) => (
-            <div className={z.an ? 's-le-zeile s-le-zeile--an' : 's-le-zeile'} key={i}>
-              <p className="s-le-name">{z.name}</p>
-              <dl>{z.werte.map(([n, w]) => <div key={n}><dt>{n}</dt><dd>{w}</dd></div>)}</dl>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ---------- Bausteine im Stil der Startseite (29.11.2026) ---------- */
 
 /** Bühne im Seitenkopf: helle Karte mit einer Live-Szene (SzenenBild), ragt wie bisher das App-Fenster in die helle Fläche. */

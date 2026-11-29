@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { APP_URL } from '@/inhalt/seiten';
 import { KENNZAHLEN, MIX_GROESSEN } from '@/inhalt/beispiel';
 import { Titel, bewegungErlaubt } from './Bewegung';
@@ -17,7 +17,7 @@ import type { GBauteil } from './gebaeude-daten';
 
 /* ---------- Ausgabe: die Dateien mit Vorschau (ruhige Startseite, 29.11.2026) ----------
  * Links die vier Formate, rechts die Vorschau der gewählten Datei. Nichts läuft von selbst; ein Klick wechselt.
- * PDF: die sieben Blätter (public/img/app-neu/blatt-*.jpg). DXF: der ganze Geschossplan des 1. OG aus den Vektordaten, hell.
+ * PDF: die Blätter des Beispiels (public/img/app-neu/blatt-*.jpg; die Zahl der Blätter ist variabel). DXF: der ganze Geschossplan des 1. OG aus den Vektordaten, hell.
  * 3DM: das Modell aus dem Einstieg mit plastischer Fassade (Modell.tsx, ruhig, ohne Maßketten).
  * XLSX: Wohnungsmix und Kennzahlen aus inhalt/beispiel.ts. */
 
@@ -32,7 +32,7 @@ const BLAETTER = [
 ];
 
 const DATEIEN = [
-  { id: 'pdf', format: 'PDF', name: 'Exposé', zeile: 'Sieben Blätter in A3 oder A4' },
+  { id: 'pdf', format: 'PDF', name: 'Exposé', zeile: 'Präsentationsblätter in A3 oder A4' },
   { id: 'dxf', format: 'DXF', name: 'Pläne', zeile: 'Grundrisse fürs CAD' },
   { id: '3dm', format: '3DM', name: 'Modell', zeile: 'Baukörper für Rhino' },
   { id: 'xlsx', format: 'XLSX', name: 'Flächen', zeile: 'Flächen und Wohnungsmix' },
@@ -45,7 +45,7 @@ function VorschauPdf() {
   return (
     <div className="ex-pdf">
       <figure className="ex-blatt">
-        <img src={`/img/app-neu/${b.datei}.jpg`} width={1400} height={990} alt={`Blatt ${blatt + 1} von ${BLAETTER.length} des Exposés: ${b.titel}`} />
+        <img src={`/img/app-neu/${b.datei}.jpg`} width={1400} height={990} alt={`Blatt ${b.titel} des Exposés`} />
       </figure>
       <div className="ex-seiten" role="group" aria-label="Blätter des Exposés">
         {BLAETTER.map((x, i) => (
@@ -55,7 +55,7 @@ function VorschauPdf() {
           </button>
         ))}
       </div>
-      <p className="ex-fuss"><b>{String(blatt + 1).padStart(2, '0')}</b> {b.titel}<span>{blatt + 1} / {BLAETTER.length}</span></p>
+      <p className="ex-fuss"><b>{String(blatt + 1).padStart(2, '0')}</b> {b.titel}</p>
     </div>
   );
 }
@@ -73,18 +73,61 @@ const PLAN_BOX = (() => {
 const zuPunkte = (p: number[]): [number, number][] => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
 const zug = (pts: [number, number][], zu: boolean) => 'M' + pts.map((q) => `${q[0]} ${q[1]}`).join('L') + (zu ? 'Z' : '');
 
+/** Fugen zwischen benachbarten Bauteilen (der Generator rechnet sie getrennt, Abstand bis etwa 1 m): je Paar die zugewandten
+ * Kanten zu einem Viereck verbinden, damit der Plan als geschlossenes Gebäude liest. */
+type Pt = [number, number];
+const segAbstand = (q: Pt, a: Pt, b: Pt) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+};
+const polyAbstand = (q: Pt, P: Pt[]) => Math.min(...P.map((a, i) => segAbstand(q, a, P[(i + 1) % P.length])));
+function zugewandteKante(P: Pt[], Q: Pt[]): [Pt, Pt] {
+  let beste: [Pt, Pt] = [P[0], P[1]], d = Infinity;
+  P.forEach((a, i) => {
+    const b = P[(i + 1) % P.length];
+    const m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const dm = polyAbstand(m, Q);
+    if (dm < d) { d = dm; beste = [a, b]; }
+  });
+  return beste;
+}
+function fugen(umrisse: Pt[][]): Pt[][] {
+  const aus: Pt[][] = [];
+  for (let i = 0; i < umrisse.length; i++) for (let j = i + 1; j < umrisse.length; j++) {
+    const A = umrisse[i], B = umrisse[j];
+    const d = Math.min(...A.map((q) => polyAbstand(q, B)), ...B.map((q) => polyAbstand(q, A)));
+    if (d < 0.05 || d > 1.5) continue;
+    const [a1, a2] = zugewandteKante(A, B), [b1, b2] = zugewandteKante(B, A);
+    const nah = Math.hypot(a2[0] - b1[0], a2[1] - b1[1]) < Math.hypot(a2[0] - b2[0], a2[1] - b2[1]);
+    aus.push(nah ? [a1, a2, b1, b2] : [a1, a2, b2, b1]);
+  }
+  return aus;
+}
+
 export function GesamtPlan({ bauteile }: { bauteile: (GBauteil | null)[] | null }) {
+  // Die Pläne des Generators sind rechtwinklig gerechnet; wie in der App werden sie auf den echten Umriss des Bauteils
+  // zugeschnitten (Clip), und der Umriss selbst wird als durchgehende Außenkante gezeichnet. So bleiben an schrägen Stößen keine Fugen.
+  const id = useId().replace(/:/g, '');
   return (
     <svg viewBox={`${PLAN_BOX.x0} ${PLAN_BOX.y0} ${PLAN_BOX.w} ${PLAN_BOX.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className="ex-plan">
+      <defs>
+        {bauteile?.map((bt, i) => bt && <clipPath key={i} id={`${id}-bt${i}`}><path d={zug(bt.umriss, true)} /></clipPath>)}
+      </defs>
       {OG1.map((w, i) => (bauteile && bauteile[w.b] ? null : w.r.map((r, j) => <path key={`${i}-${j}`} d={zug(r, true)} className="ex-plan-wohnung" />)))}
       {KERNE.map((k, i) => <path key={i} d={zug(k, true)} className="pl-core" />)}
+      {bauteile && fugen(bauteile.filter((b): b is GBauteil => !!b).map((b) => b.umriss as Pt[])).map((f, i) => <path key={`f${i}`} d={zug(f, true)} className="ex-plan-fuge" />)}
       {bauteile?.map((bt, i) => bt && (
         <g key={bt.key ?? i}>
-          {bt.zeichnung.map((st, j) => {
-            if (st.s.startsWith('wall') && st.k === 'l') return null;
-            const cls = st.s.startsWith('wall') ? 'pl-wand' : `pl-${st.s}`;
-            return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''}`} />;
-          })}
+          <path d={zug(bt.umriss, true)} className="ex-plan-grund" />
+          <g clipPath={`url(#${id}-bt${i})`}>
+            {bt.zeichnung.map((st, j) => {
+              if (st.s.startsWith('wall') && st.k === 'l') return null;
+              const cls = st.s.startsWith('wall') ? 'pl-wand' : `pl-${st.s}`;
+              return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''}`} />;
+            })}
+          </g>
+          <path d={zug(bt.umriss, true)} className="ex-plan-umriss" />
         </g>
       ))}
     </svg>
@@ -174,7 +217,7 @@ export function Mappe() {
       <div className="site-container site-container-wide">
         <div className="ub-kopf">
           <h2 id="ma-titel" className="ub-titel">Fertig für den nächsten Termin. <span>Und für die Weiterarbeit.</span></h2>
-          <p className="ub-lead">Ein Exposé mit sieben Blättern in A3 oder A4, dazu Pläne fürs CAD, das Modell für Rhino und die Flächentabelle.</p>
+          <p className="ub-lead">Ein Exposé in A3 oder A4, dazu Pläne fürs CAD, das Modell für Rhino und die Flächentabelle.</p>
         </div>
         <AusgabeFenster />
       </div>

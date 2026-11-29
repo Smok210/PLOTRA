@@ -16,7 +16,10 @@ export type Loesung = {
   satz: string;
   lagen: Lage[];
   /** Werteleiste: ein dunkles Band mit großen Werten aus dem Beispiel */
-  leiste: { titel: string; satz: string; zeilen: { name: string; zusatz?: string; werte: [string, string][] }[] };
+  /** Zahlen des Beispiels: eine Zeile = Kette, gleiche Größen = Vergleich, sonst Kacheln */
+  leiste: { titel: string; grau?: string; satz: string; zeilen: { name: string; zusatz?: string; werte: [string, string][] }[] };
+  /** passende Produktschritte (zeichen aus PRODUKT) */
+  schritte: string[];
 };
 
 export const LOESUNGSSEITEN: Loesung[] = [
@@ -30,9 +33,9 @@ export const LOESUNGSSEITEN: Loesung[] = [
     lagen: [
       {
         titel: 'Akquise',
-        text: 'Zum Erstgespräch liegt ein Blatt auf dem Tisch: Baukörper, GFZ, Wohnungszahl. Sieben Blätter je Variante, A3 oder A4.', szene: 'plan',
+        text: 'Zum Erstgespräch liegt ein Blatt auf dem Tisch: Baukörper, GFZ, Wohnungszahl. Das Exposé je Variante in A3 oder A4.', szene: 'plan',
         alt: 'PLOTRA, Blatt 05 Grundriss aus dem Grundstücksexposé: Geschoss der U-Form mit Wohnungen nach Zimmerzahl und Flächen',
-        werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['Wohnungen', '100'], ['Blätter', '7 je Variante']],
+        werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['Wohnungen', '100'], ['Format', 'A3 oder A4']],
       },
       {
         titel: 'Machbarkeitsstudie',
@@ -48,13 +51,15 @@ export const LOESUNGSSEITEN: Loesung[] = [
       },
     ],
     leiste: {
-      titel: 'Was auf dem Blatt steht.',
-      satz: 'Variante 1 des Beispiels, wie sie die Blätter Grundstückspotenzial und Flächen zeigen.',
+      titel: 'Das Beispiel in Zahlen.',
+      grau: 'Variante 1, U-Form.',
+      satz: 'Wie sie im Exposé steht: Flächen und Wohnungen der Leipziger Straße 1.',
       zeilen: [
         { name: 'Flächen', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['GFZ', '2,97'], ['GRZ', '0,57'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
         { name: 'Wohnungen', zusatz: 'nach Zimmern', werte: [['1 Zimmer', '7'], ['2 Zimmer', '43'], ['3 Zimmer', '39'], ['4 Zimmer', '11']] },
       ],
     },
+    schritte: ['grundrisse', 'auswerten', 'export'],
   },
   {
     slug: 'projektentwicklung',
@@ -85,11 +90,13 @@ export const LOESUNGSSEITEN: Loesung[] = [
     ],
     leiste: {
       titel: 'Vom Grundstück zur Nutzfläche.',
-      satz: '3.566 m² Grundstück, 8.327 m² Nutzfläche: der Weg der Zahlen im Beispiel.',
+      grau: 'Der Weg der Zahlen.',
+      satz: 'Leipziger Straße 1, Variante 1 als U-Form: von der Grundstücksfläche über die Dichte bis zur Nutzfläche.',
       zeilen: [
         { name: 'Variante 1', zusatz: 'U-Form', werte: [['Grundstück', '3.566 m²'], ['Ziel-GFZ', '3,0'], ['Erreicht', '2,97'], ['BGF', '10.581 m²'], ['NUF', '8.327 m²']] },
       ],
     },
+    schritte: ['baukoerper', 'auswerten', 'grundstueck'],
   },
   {
     slug: 'stadtplanung-kommunen',
@@ -113,18 +120,20 @@ export const LOESUNGSSEITEN: Loesung[] = [
       },
       {
         titel: 'Im Gremium zeigen',
-        text: 'Sieben Blätter je Variante mit Szene, Lageplan, Abstandsflächen und Kennzahlen.', szene: 'modell',
+        text: 'Das Exposé je Variante mit Szene, Lageplan, Abstandsflächen und Kennzahlen.', szene: 'modell',
         alt: '3D-Szene aus PLOTRA: die U-Form als Weißmodell im Quartier',
-        werte: [['Blätter', '7 je Variante'], ['Format', 'A3 oder A4, PDF']],
+        werte: [['Format', 'A3 oder A4, PDF']],
       },
     ],
     leiste: {
       titel: 'Zwei Dichten, ein Grundstück.',
-      satz: 'U-Form und Zeilen im Beispiel, nebeneinander gemessen.',
+      grau: 'Nebeneinander gemessen.',
+      satz: 'U-Form und Zeilen auf demselben Grundstück. Abweichungen zur U-Form sind hervorgehoben.',
       zeilen: [
         { name: 'Variante 1', zusatz: 'U-Form', werte: [['Geschosse', 'IV–VIII'], ['GFZ', '2,97'], ['GRZ', '0,57'], ['BGF', '10.581 m²']] },
         { name: 'Variante 2', zusatz: 'Zeilen', werte: [['Geschosse', 'VI–VIII'], ['GFZ', '2,70'], ['GRZ', '0,42'], ['BGF', '9.628 m²']] },
       ],
     },
+    schritte: ['baukoerper', 'grundstueck', 'auswerten'],
   },
 ];

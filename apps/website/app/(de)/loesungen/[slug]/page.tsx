@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Karten, Kopfband, Leiste } from '@/komponenten/Produkt';
+import { Karten, Kopfband } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { SzenenBild } from '@/komponenten/seiten/SzenenBild';
+import { Ergebnis, SchrittLinks } from '@/komponenten/seiten/Ergebnis';
+import { Abschluss } from '@/komponenten/neu/Kapitel';
 import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 import { LOESUNGEN } from '@/inhalt/seiten';
 
@@ -21,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /* Lösungsseiten im Stil der Startseite (29.11.2026): die drei Situationen als Karten mit Live-Szene statt Reitern im App-Fenster,
- * danach die Werte des Beispiels als helles Band. */
+ * danach die Zahlen des Beispiels (Kette, Vergleich oder Kacheln), die passenden Produktschritte und der Assistent als Einstieg. */
 export default async function Loesung({ params }: Props) {
   const { slug } = await params;
   const l = LOESUNGSSEITEN.find((x) => x.slug === slug);
@@ -37,7 +39,9 @@ export default async function Loesung({ params }: Props) {
         satz: x.text,
         bild: <SzenenBild art={x.szene} verzoegerung={n * 250} label={x.alt} />,
       }))} />
-      <Leiste titel={l.leiste.titel} satz={l.leiste.satz} zeilen={l.leiste.zeilen.map((z, n) => ({ name: <>{z.name}{z.zusatz ? <span>{z.zusatz}</span> : null}</>, werte: z.werte, an: n === 0 && z.name.startsWith('Variante') && l.leiste.zeilen.length > 1 }))} />
+      <Ergebnis titel={l.leiste.titel} grau={l.leiste.grau} satz={l.leiste.satz} zeilen={l.leiste.zeilen} />
+      <SchrittLinks zeichen={l.schritte} />
+      <Abschluss />
       <Weiter ziel={{ name: naechste.name.replace(/^Für /, ''), href: naechste.href }} />
     </>
   );
