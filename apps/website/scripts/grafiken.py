@@ -5,26 +5,28 @@ Zeichnungen für Blog und Glossar (SVG) im PLOTRA-Bildstil.
   python3 scripts/grafiken.py      → public/img/blog/*.svg
 
 Regeln (Startseite, Konzept 86): weiße Fläche, Graphit-Tinte #22292B, geplante Gebäude weiß mit dunkler Kante,
-Bestand hellgrau #EBEFEE, Signal-Orange nur für Grundstücksgrenze, Auswahl und Prüfungen (z. B. Abstandsflächen),
-sonst Salbei. Signal als Punkt mit Ring. Unterscheidung über Schraffuren und Helligkeit, nicht über weitere Farben.
+Bestand hellgrau #EAEEED, Signal-Orange nur für Grundstücksgrenze, Auswahl und Prüfungen (z. B. Abstandsflächen),
+sonst Petrol. Seit 29.11.2026 Farben aus packages/marke: gewählte Baukörper Frost mit Graphitkante statt Orange,
+Wohnungstypen in apt-1 … apt-4 (Blau wie in der App), kein Rasterhintergrund. Signal als Punkt mit Ring. Unterscheidung über Schraffuren und Helligkeit, nicht über weitere Farben.
 Beschriftete Zeichnungen gibt es je Sprache (-de/-en), Titelbilder ohne Text für beide Sprachen.
 """
 import math
 import os
+import re
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'img', 'blog')
 
 TINTE = '#22292B'        # Graphit-Tinte der Startseite
-TINTE2 = '#5B6664'
-LINIE = '#E2E8E6'
-RASTER = '#E2E8E6'
-GB_HELL = '#C8D4CE'      # Salbei hell
-GB = '#5E7A73'           # Salbei dunkel
-VIOLETT = '#E2602C'      # Signal: Grundstücksgrenze, Auswahl, Prüfungen (Name bleibt für die Paket-Skripte)
-FLIEDER = '#FFB792'
-FLIEDER_HELL = '#FBDDCD'
-FLIEDER_HELLST = '#FFF2EB'
-BESTAND = '#EBEFEE'
+TINTE2 = '#5F6669'      # graphite-75
+LINIE = '#E8EAEA'
+RASTER = '#E8EAEA'
+GB_HELL = '#9FC4C6'      # petrol-50
+GB = '#3E7C80'           # petrol-100
+VIOLETT = '#FF7A45'      # Signal: Grundstücksgrenze, Auswahl, Prüfungen (Name bleibt für die Paket-Skripte)
+FLIEDER = '#FFBDA2'
+FLIEDER_HELL = '#FFDED1'
+FLIEDER_HELLST = '#FFF2EC'
+BESTAND = '#EAEEED'
 GELB = '#FF7A45'
 SCHRIFT = "Geist, system-ui, -apple-system, 'Segoe UI', sans-serif"
 MONO = "Geist Mono, ui-monospace, Menlo, monospace"
@@ -44,7 +46,8 @@ DEFS = f'''<defs>
 
 
 def svg(w, h, inhalt, titel, raster=False):
-    hg = f'<rect width="{w}" height="{h}" fill="#fff"/>' + (f'<rect width="{w}" height="{h}" fill="url(#raster)"/>' if raster else '')
+    # Kein Rasterhintergrund mehr (29.11.2026, wie Startseite und Pläne); das Argument bleibt für die Paket-Skripte
+    hg = f'<rect width="{w}" height="{h}" fill="#fff"/>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img">'
             f'<title>{esc(titel)}</title>{DEFS}{hg}{inhalt}</svg>\n')
 
@@ -79,6 +82,8 @@ def signal(x, y):
 
 
 def schreibe(name, inhalt):
+    # Schrift in Signal-Orange ist auf Weiß zu hell: für <text> das dunkle Signal verwenden
+    inhalt = re.sub(r'(<text[^>]*?fill=")' + VIOLETT + '"', lambda m: m.group(1) + '#C4502A"', inhalt)
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, name), 'w', encoding='utf-8') as f:
         f.write(inhalt)
@@ -97,11 +102,11 @@ def quader(x, y, w, d, h, s, ox, oy, bestand=False, gewaehlt=False):
     """Quader mit Dach (oben), Front- und Seitenfläche. Geplant weiß mit dunkler Kante, Bestand hellgrau."""
     P = lambda a, b, c: iso(a, b, c, s, ox, oy)
     if gewaehlt:
-        oben, seite1, seite2, kante = FLIEDER_HELLST, FLIEDER_HELL, '#F6CDB8', VIOLETT
+        oben, seite1, seite2, kante = '#F5F8F8', '#E1EBE9', '#BFCDC9', TINTE
     elif bestand:
-        oben, seite1, seite2, kante = BESTAND, '#E1E4E3', '#D6DAD8', '#9AA6A2'
+        oben, seite1, seite2, kante = BESTAND, '#DFE5E3', '#D5DEDB', '#AABCB7'
     else:
-        oben, seite1, seite2, kante = '#FFFFFF', '#F3F5F4', '#E7EBE9', TINTE
+        oben, seite1, seite2, kante = '#FFFFFF', '#EBF2F0', '#D7E4E1', TINTE
     teile = []
     teile.append(poly([P(x, y + d, 0), P(x + w, y + d, 0), P(x + w, y + d, h), P(x, y + d, h)], seite1, kante, 1.2))
     teile.append(poly([P(x + w, y, 0), P(x + w, y + d, 0), P(x + w, y + d, h), P(x + w, y, h)], seite2, kante, 1.2))
@@ -164,7 +169,7 @@ def titel_abstand():
     return svg(1200, 675, ''.join(t), 'Abstandsflächen: Gebäude mit schraffierten Abstandsflächen vor jeder Außenwand auf seinem Grundstück', raster=True)
 
 
-TYP_FILL = {'1': '#FFFFFF', '2': FLIEDER_HELLST, '3': FLIEDER_HELL, '4': 'url(#schraffur)'}
+TYP_FILL = {'1': '#D3E1F4', '2': '#B0C9EB', '3': '#8AADDD', '4': '#6590CC'}  # apt-1 … apt-4 aus packages/marke
 
 
 GROESSE = {'1': 35, '2': 50, '3': 70, '4': 90}

@@ -134,7 +134,7 @@ def umgebung_34_lageplan():
     lage = {'A': (110, 130, 140, 150), 'B': (720, 140, 120, 140), 'C': (130, 380, 170, 140), 'D': (380, 380, 140, 130), 'E': (620, 380, 120, 120), 'F': (330, 90, 90, 60)}
     for (n, g, h, bt) in NACHBARN:
         x, y, w, d = lage[n]
-        o.append(rect(x, y, w, d, BESTAND, '#9AA6A2', 1.2))
+        o.append(rect(x, y, w, d, BESTAND, '#AABCB7', 1.2))
         o.append(text(x + w / 2, y + d / 2 - 6, n, 18, TINTE, 'middle', 700, True))
         o.append(text(x + w / 2, y + d / 2 + 16, f'{ROEM[g]} · {h:.1f} m'.replace('.', ','), 13, TINTE, 'middle', 500, True))
     # Baulücke mit Variante A

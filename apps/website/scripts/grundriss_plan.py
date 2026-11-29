@@ -535,8 +535,8 @@ def main():
 
 # ---------- Wohnungsumrisse im Stil der App-Vorschau ----------
 
-ZI_FILL = {1: '#FFFFFF', 2: '#F3F1FA', 3: '#E7E3F4', 4: '#D9D2EE'}
-KERN_FILL = '#DDE5E1'
+ZI_FILL = {1: '#D3E1F4', 2: '#B0C9EB', 3: '#8AADDD', 4: '#6590CC'}  # apt-1 … apt-4
+KERN_FILL = '#E8EAEA'
 
 UMRISSE = {
     'zwei': {
@@ -570,7 +570,7 @@ def umriss_svg(key, L):
     titel, unter = t[key]
     o = [text(40, 48, titel, 30, TINTE, 'start', 600), text(40, 80, unter, 20, TINTE2)]
     o.append('<pattern id="kernschraffur" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-             f'<rect width="12" height="12" fill="{KERN_FILL}"/><line x1="0" y1="0" x2="0" y2="12" stroke="#8FA39D" stroke-width="1.2"/></pattern>')
+             f'<rect width="12" height="12" fill="{KERN_FILL}"/><line x1="0" y1="0" x2="0" y2="12" stroke="#93989A" stroke-width="1.2"/></pattern>')
     wohnungen = list(d['wohnungen'])
     if d.get('spiegel'):
         n = d.get('nur_links', len(wohnungen))
@@ -612,7 +612,7 @@ def main_umrisse():
 # ---------- Reale Teilungen aus der PLOTRA-Engine (scripts/daten/teilungen-riegel.json) ----------
 
 TYP_ZI = {'Studio': 1, '1-bed': 2, '2-bed': 3, '3-bed': 4, '4-bed': 5}
-ZI_FILL[5] = '#CBC1E8'
+ZI_FILL[5] = '#4372B8'
 GALERIE_FILL = '#EEF1EF'
 
 
@@ -622,7 +622,7 @@ def app_svg(t_, L):
     ox, oy = B / 2, T / 2   # gebäude-lokal → Zeichnung
     o = [text(40, 48, tit, 30, TINTE, 'start', 600)]
     o.append('<pattern id="kernschraffur" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-             f'<rect width="12" height="12" fill="{KERN_FILL}"/><line x1="0" y1="0" x2="0" y2="12" stroke="#8FA39D" stroke-width="1.2"/></pattern>')
+             f'<rect width="12" height="12" fill="{KERN_FILL}"/><line x1="0" y1="0" x2="0" y2="12" stroke="#93989A" stroke-width="1.2"/></pattern>')
     o.append(R(0, 0, B, T, '#FFFFFF', TINTE, 2.4))
 
     def rr(r):

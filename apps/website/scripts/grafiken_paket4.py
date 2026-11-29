@@ -14,7 +14,7 @@ def titel_ki():
         for j in range(12):
             wand = j in (0, 11) or i in (0, 17) or (i in (6, 12) and j > 2) or (j == 6 and i < 15)
             if wand or rnd.random() < 0.08:
-                g = rnd.choice(('#C9D1CE', '#AEB8B4', TINTE2)) if not wand else rnd.choice((TINTE2, '#7F8E8A', TINTE))
+                g = rnd.choice(('#C9D1CE', '#AEB8B4', TINTE2)) if not wand else rnd.choice((TINTE2, '#93989A', TINTE))
                 o.append(rect(x0 + i * px, y0 + j * px, px - 1, px - 1, g, 'none', 0))
             elif rnd.random() < 0.3:
                 o.append(rect(x0 + i * px, y0 + j * px, px - 1, px - 1, FLIEDER_HELLST, 'none', 0))
@@ -335,7 +335,7 @@ def abschnitt(x0, y0, einheiten, L, s=16, tiefe=13, hervor=False, kern=True):
             else:
                 xs += b * s
     if kern:
-        o.append(rect(x0 - 18, y0 + H / 2 - 30, 18, 60, '#ECEEED', TINTE, 1.2) + rect(x0 + W, y0 + H / 2 - 30, 18, 60, '#ECEEED', TINTE, 1.2))
+        o.append(rect(x0 - 18, y0 + H / 2 - 30, 18, 60, '#EAEEED', TINTE, 1.2) + rect(x0 + W, y0 + H / 2 - 30, 18, 60, '#EAEEED', TINTE, 1.2))
     o.append(rect(x0, y0, W, H, 'none', VIOLETT if hervor else TINTE, 2.6 if hervor else 1.8))
     return ''.join(o)
 
@@ -392,7 +392,7 @@ def geo_schichten():
         inhalt = [rect(0, 0, W, H, '#fff', TINTE, 2)]
         if n.startswith('Orthofoto'):
             inhalt.append(rect(0, 0, W, H, 'url(#punkte)', 'none', 0))
-            inhalt.append(rect(60, 70, 120, 70, '#ECEEED', TINTE2, 1) + rect(300, 60, 110, 90, '#ECEEED', TINTE2, 1))
+            inhalt.append(rect(60, 70, 120, 70, '#EAEEED', TINTE2, 1) + rect(300, 60, 110, 90, '#EAEEED', TINTE2, 1))
         elif n == 'DGM1':
             for k in range(7):
                 inhalt.append(f'<path d="M0 {30 + k * 45} C160 {10 + k * 45} 320 {60 + k * 45} {W} {35 + k * 45}" fill="none" stroke="{TINTE2}" stroke-width="1"/>')
@@ -400,10 +400,10 @@ def geo_schichten():
             for xx in (120, 210, 300, 390):
                 inhalt.append(linie(xx, 0, xx, H, TINTE, 1))
             inhalt.append(linie(0, 160, W, 160, TINTE, 1))
-            inhalt.append(rect(30, 40, 70, 60, '#ECEEED', TINTE, 1.2) + rect(320, 200, 60, 80, '#ECEEED', TINTE, 1.2))
+            inhalt.append(rect(30, 40, 70, 60, '#EAEEED', TINTE, 1.2) + rect(320, 200, 60, 80, '#EAEEED', TINTE, 1.2))
         elif n.startswith('LoD2'):
-            inhalt.append(rect(30, 40, 70, 60, '#ECEEED', TINTE, 1.4) + linie(30, 70, 100, 70, TINTE, 1.2))
-            inhalt.append(rect(320, 200, 60, 80, '#ECEEED', TINTE, 1.4) + rect(400, 40, 60, 90, '#ECEEED', TINTE, 1.4))
+            inhalt.append(rect(30, 40, 70, 60, '#EAEEED', TINTE, 1.4) + linie(30, 70, 100, 70, TINTE, 1.2))
+            inhalt.append(rect(320, 200, 60, 80, '#EAEEED', TINTE, 1.4) + rect(400, 40, 60, 90, '#EAEEED', TINTE, 1.4))
         else:
             inhalt.append(poly([(0, 0), (W, 0), (W, 120), (260, 200), (0, 180)], 'url(#schraffur)', VIOLETT, 1))
         inhalt.append(rect(210, 160, 90, 160 if n != 'Bodenrichtwertzone' else 160, FLIEDER_HELLST if i == 2 else 'none', VIOLETT, 2.4))
@@ -436,9 +436,9 @@ def geo_schnitt():
             o.append(text(x + breite / 2, yb - 10, 'Variante B 19,0 m', 12, VIOLETT, 'middle', 600))
             o.append(text(x + breite / 2, yh(g) + 22, 'Baulücke', 12, TINTE2, 'middle'))
         else:
-            o.append(rect(x + 4, ytr, breite - 8, yh(g) - ytr, '#ECEEED', TINTE, 1.6))
+            o.append(rect(x + 4, ytr, breite - 8, yh(g) - ytr, '#EAEEED', TINTE, 1.6))
             if dach in 'SW':
-                o.append(poly([(x + 4, ytr), (x + breite / 2, ytr - (40 if dach == 'S' else 28)), (x + breite - 4, ytr)], '#ECEEED', TINTE, 1.6))
+                o.append(poly([(x + 4, ytr), (x + breite / 2, ytr - (40 if dach == 'S' else 28)), (x + breite - 4, ytr)], '#EAEEED', TINTE, 1.6))
             o.append(text(x + breite / 2, yh(g) + 22, n, 14, TINTE, 'middle', 700))
             o.append(text(x + breite / 2, (ytr + yh(g)) / 2 + 5, f'{h:.1f} m'.replace('.', ','), 13, TINTE, 'middle', 600, True))
             o.append(text(x + breite / 2, ytr + 16, ('Traufe ' + f'{g + h:.1f}').replace('.', ','), 11, TINTE2, 'middle', 400, True))

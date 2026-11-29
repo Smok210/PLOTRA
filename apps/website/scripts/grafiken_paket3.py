@@ -27,7 +27,7 @@ def titel_aufstockung():
     o = [quader(-24, 2, 12, 14, 15, s, ox, oy, bestand=True), quader(0, 0, 26, 13, 12.5, s, ox, oy, bestand=True)]
     for z0 in (12.5, 15.5):
         o.append(poly([P(0, 13, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(0, 13, z0 + 3)], FLIEDER_HELL, VIOLETT, 1.4))
-        o.append(poly([P(26, 0, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(26, 0, z0 + 3)], '#D8CFEE', VIOLETT, 1.4))
+        o.append(poly([P(26, 0, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(26, 0, z0 + 3)], '#FFDED1', VIOLETT, 1.4))
     o.append(poly([P(0, 0, 18.5), P(26, 0, 18.5), P(26, 13, 18.5), P(0, 13, 18.5)], FLIEDER_HELLST, VIOLETT, 1.6))
     o.append(quader(30, 3, 12, 12, 9, s, ox, oy, bestand=True))
     x, y = P(26, 0, 18.5)
@@ -478,10 +478,10 @@ def aufst_schnitt(L):
         bx = 230 + k * 350
         o.append(text(bx, 96, t['var'][k], 15, TINTE, 'start', 700))
         o.append(linie(bx - 170, gy, bx + 170, gy, TINTE, 1.4))
-        o.append(rect(bx, gy - 0.5 * s, 150, 0.5 * s, BESTAND, '#9AA6A2', 1))
+        o.append(rect(bx, gy - 0.5 * s, 150, 0.5 * s, BESTAND, '#AABCB7', 1))
         for i in range(g):
             neu = i >= 4
-            o.append(rect(bx, gy - 0.5 * s - (i + 1) * 3 * s, 150, 3 * s, FLIEDER_HELL if neu else BESTAND, VIOLETT if neu else '#9AA6A2', 1.6 if neu else 1.1))
+            o.append(rect(bx, gy - 0.5 * s - (i + 1) * 3 * s, 150, 3 * s, FLIEDER_HELL if neu else BESTAND, VIOLETT if neu else '#AABCB7', 1.6 if neu else 1.1))
         o.append(f'<circle cx="{bx + 150}" cy="{gy - fok * s:.1f}" r="4.5" fill="{VIOLETT}"/>')
         o.append(text(bx + 160, gy - fok * s + 5, (f'{fok:.1f} m'.replace('.', ',') if L == 'de' else f'{fok:.1f} m'), 12, VIOLETT, 'start', 600, True))
         o.append(rect(bx - ab * s, gy, ab * s, 10, 'url(#schraffur)', FLIEDER, 1))

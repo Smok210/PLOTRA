@@ -46,7 +46,7 @@ def fs_ablauf(L):
     o.append(text(30 + 3 * 166 + 74, 216, t['pruef'], 12, VIOLETT, 'middle', 600, True))
     o.append(f'<path d="M{30 + 4 * 166 + 74} 128 C{30 + 4 * 166 + 74} 80 {30 + 2 * 166 + 74} 80 {30 + 2 * 166 + 74} 126" fill="none" stroke="{VIOLETT}" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#pfeil)"/>')
     o.append(text(30 + 3 * 166 + 74, 82, t['schleife'], 13, VIOLETT, 'middle', 600))
-    o.append(rect(30, 260, 1140, 44, '#ECEEED', TINTE2, 1.2, 'rx="8"') + text(600, 287, t['aussen'], 13, TINTE, 'middle', 500))
+    o.append(rect(30, 260, 1140, 44, '#EAEEED', TINTE2, 1.2, 'rx="8"') + text(600, 287, t['aussen'], 13, TINTE, 'middle', 500))
     return svg(1200, 330, ''.join(o), t['a_titel'])
 
 
@@ -61,8 +61,8 @@ def fs_lageplan(L):
     for k, (n, teile) in enumerate(formen.items()):
         x0, y0 = 40 + k * 385, 130
         o.append(text(x0, y0 - 10, n, 18, TINTE, 'start', 700))
-        o.append(rect(x0, y0 + 300, 360, 30, '#ECEEED', 'none', 0) + text(x0 + 180, y0 + 320, t['strasse'], 12, TINTE2, 'middle'))
-        o.append(rect(x0, y0, 30, 300, '#ECEEED', TINTE2, 1) + rect(x0 + 330, y0, 30, 300, '#ECEEED', TINTE2, 1))
+        o.append(rect(x0, y0 + 300, 360, 30, '#EAEEED', 'none', 0) + text(x0 + 180, y0 + 320, t['strasse'], 12, TINTE2, 'middle'))
+        o.append(rect(x0, y0, 30, 300, '#EAEEED', TINTE2, 1) + rect(x0 + 330, y0, 30, 300, '#EAEEED', TINTE2, 1))
         o.append(rect(x0 + 40, y0 + 20, 280, 270, '#fff', VIOLETT, 2, 'stroke-dasharray="8 4"'))
         for (x, y, w, h) in teile:
             o.append(rect(x0 + x - 12, y0 + y - 12, w + 24, h + 24, 'url(#schraffur)', FLIEDER, 0.8))

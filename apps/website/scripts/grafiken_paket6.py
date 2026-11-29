@@ -40,7 +40,7 @@ def titel_vs(variante):
         for r in range(4):
             for c in range(9):
                 o.append(rect(150 + c * 36, 210 + r * 70, 30, 52, '#fff', TINTE2, 1.1))
-        o.append(rect(150, 420, 320, 50, '#ECEEED', TINTE, 1.4))
+        o.append(rect(150, 420, 320, 50, '#EAEEED', TINTE, 1.4))
     elif variante == 'forma':
         for k, r_ in enumerate((140, 105, 70, 35)):
             o.append(f'<circle cx="310" cy="335" r="{r_}" fill="{"#fff" if k % 2 else "#F1F3F2"}" stroke="{TINTE2}" stroke-width="1.2"/>')
@@ -171,7 +171,7 @@ def hk_ebenen(L):
             elif j == 1 and i == 3:
                 o.append(rect(x, y, 280, 56, 'url(#schraffur)', VIOLETT, 1.6, 'rx="6"') + rect(x + 50, y + 16, 180, 24, '#fff', 'none', 0, 'rx="4"') + text(x + 140, y + 33, t['schem'], 13, TINTE, 'middle', 600))
             else:
-                o.append(rect(x, y, 280, 56, FLIEDER_HELLST if j else '#ECEEED', VIOLETT if j else TINTE, 1.6, 'rx="6"'))
+                o.append(rect(x, y, 280, 56, FLIEDER_HELLST if j else '#EAEEED', VIOLETT if j else TINTE, 1.6, 'rx="6"'))
     o.append(linie(60, 470, 1140, 470, '#E3E7E6', 1) + text(60, 495, t['fuss'], 13, TINTE2))
     return svg(1200, 520, ''.join(o), t['e_titel'])
 
@@ -180,7 +180,7 @@ def hk_baum(L):
     t = HK[L]
     o = [kopfzeile(1200, t['b_titel'])]
     def k(cx, y, w, s_, art='frage'):
-        f, st = {'frage': ('#fff', TINTE), 'hk': ('#ECEEED', TINTE), 'pl': (FLIEDER_HELLST, VIOLETT), 'neutral': ('#fff', TINTE2)}[art]
+        f, st = {'frage': ('#fff', TINTE), 'hk': ('#EAEEED', TINTE), 'pl': (FLIEDER_HELLST, VIOLETT), 'neutral': ('#fff', TINTE2)}[art]
         return rect(cx - w / 2, y, w, 54, f, st, 1.6, 'rx="10"') + text(cx, y + 32, s_, 14, TINTE, 'middle', 700 if art != 'neutral' else 500)
     def p(x1, y1, x2, y2, lab=''):
         r = f'<path d="M{x1} {y1} L{x1} {(y1 + y2) / 2} L{x2} {(y1 + y2) / 2} L{x2} {y2}" fill="none" stroke="{TINTE2}" stroke-width="1.4" marker-end="url(#pfeil)"/>'
@@ -232,7 +232,7 @@ TF = {
 def zelle(x, y, w, h, stufe, lab, pl):
     st = VIOLETT if pl else TINTE
     if stufe == 2:
-        r = rect(x, y, w, h, FLIEDER_HELLST if pl else '#ECEEED', st, 1.6, 'rx="8"')
+        r = rect(x, y, w, h, FLIEDER_HELLST if pl else '#EAEEED', st, 1.6, 'rx="8"')
     elif stufe == 1:
         r = rect(x, y, w, h, 'url(#schraffur)', st, 1.6, 'rx="8"')
     else:
@@ -308,7 +308,7 @@ def fo_phasen(L):
         o.append(rect(x0 + j * w + 5, 90, w - 10, 44, '#fff', TINTE, 1.4, 'rx="22"') + text(x0 + j * w + w / 2, 117, p, 14, TINTE, 'middle', 700))
     y = 165
     o.append(text(40, y + 26, 'Forma', 15, TINTE, 'start', 700))
-    o.append(rect(x0 + 5, y, 2 * w - 10, 40, '#ECEEED', TINTE, 1.4, 'rx="8"') + text(x0 + w, y + 25, t['fsd'], 13, TINTE, 'middle', 600))
+    o.append(rect(x0 + 5, y, 2 * w - 10, 40, '#EAEEED', TINTE, 1.4, 'rx="8"') + text(x0 + w, y + 25, t['fsd'], 13, TINTE, 'middle', 600))
     o.append(rect(x0 + w + 5, y + 48, 2 * w - 10, 40, 'url(#schraffur)', TINTE, 1.4, 'rx="8"') + rect(x0 + 2 * w - 90, y + 57, 180, 22, '#fff', 'none', 0, 'rx="4"') + text(x0 + 2 * w, y + 73, t['fbd'], 13, TINTE, 'middle', 600))
     o.append(linie(x0 + 3 * w - 5, y + 68, x0 + 3 * w + 40, y + 68, TINTE, 1.4, 'marker-end="url(#pfeil)"') + rect(x0 + 3 * w + 44, y + 48, 150, 40, '#fff', TINTE, 1.4, 'rx="8"') + text(x0 + 3 * w + 119, y + 73, t['revit'], 13, TINTE, 'middle', 600))
     o.append(text(x0 + 3 * w + 119, y + 108, t['nativ'], 11, TINTE2, 'middle'))

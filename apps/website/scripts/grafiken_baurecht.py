@@ -122,10 +122,10 @@ def umgebung34(L):
     nachbarn = [(170, 160, 120, 100, 'III'), (320, 175, 90, 85, 'II'), (560, 155, 140, 105, 'IV'), (720, 180, 80, 80, 'III'),
                 (170, 360, 100, 110, 'II'), (560, 370, 130, 100, 'III'), (720, 360, 90, 90, 'IV')]
     for x, y, w, h, g in nachbarn:
-        o.append(rect(x, y, w, h, BESTAND, '#9AA6A2', 1.2) + text(x + w / 2, y + h / 2 + 7, g, 18, TINTE, 'middle', 600, True))
+        o.append(rect(x, y, w, h, BESTAND, '#AABCB7', 1.2) + text(x + w / 2, y + h / 2 + 7, g, 18, TINTE, 'middle', 600, True))
     o.append(rect(310, 350, 210, 130, 'none', VIOLETT, 2.2, 'stroke-dasharray="8 4"'))
     o.append(rect(345, 375, 140, 80, FLIEDER_HELLST, VIOLETT, 2) + text(415, 422, '?', 24, VIOLETT, 'middle', 600, True))
-    o.append(rect(900, 150, 30, 22, BESTAND, '#9AA6A2', 1.2) + text(942, 167, t['bestand'], 15))
+    o.append(rect(900, 150, 30, 22, BESTAND, '#AABCB7', 1.2) + text(942, 167, t['bestand'], 15))
     o.append(rect(900, 200, 30, 22, FLIEDER_HELLST, VIOLETT, 1.6) + text(942, 217, t['umg_vorhaben'], 15))
     o.append(linie(900, 262, 930, 262, TINTE2, 1.4, 'stroke-dasharray="10 6"') + text(942, 267, t['umg_bereich'], 15))
     o.append(text(900, 330, t['umg_rahmen'], 16, VIOLETT, 'start', 600))

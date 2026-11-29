@@ -222,7 +222,7 @@ def xp_modell():
     o.append(bemassung(x0 + 47.5 * s, y0 + 12 * s, x0 + 47.5 * s, y0 + 28 * s, '16 m', 13, -16))
     o.append(text(x0 + 25 * s, y0 + 8 * s, 'BP_BaugebietsTeilFlaeche', 12, VIOLETT, 'middle', 600, True))
     o.append(text(x0 + 25 * s, y0 + 20 * s + 5, 'BP_BauGrenze', 12, TINTE, 'middle', 600, True))
-    o.append(rect(x0 - 30, y0 + 40 * s + 34, 50 * s + 60, 24, '#ECEEED', 'none', 0) + text(x0 + 25 * s, y0 + 40 * s + 51, 'Straße', 12, TINTE2, 'middle'))
+    o.append(rect(x0 - 30, y0 + 40 * s + 34, 50 * s + 60, 24, '#EAEEED', 'none', 0) + text(x0 + 25 * s, y0 + 40 * s + 51, 'Straße', 12, TINTE2, 'middle'))
     bx = 640
     def kasten(x, y, w, kopf, zeilen, hv=False):
         h = 34 + 20 * len(zeilen)
@@ -256,7 +256,7 @@ def xp_stufen():
         o.append(text(x + 175, 92, titel[i], 15, TINTE, 'middle', 700))
         g = []
         if i < 2:
-            g.append(rect(0, 0, 300, 200, '#ECEEED', TINTE2, 1))
+            g.append(rect(0, 0, 300, 200, '#EAEEED', TINTE2, 1))
             g.append(rect(60, 50, 180, 100, 'none', TINTE2, 1.4, 'stroke-dasharray="8 4"'))
             g.append(rect(110, 80, 80, 40, '#fff', TINTE2, 1) + linie(150, 80, 150, 120, TINTE2, 0.8) + linie(110, 100, 190, 100, TINTE2, 0.8))
             g.append(text(130, 96, 'WA', 10, TINTE2, 'middle') + text(170, 96, '0,4', 10, TINTE2, 'middle') + text(130, 115, '1,2', 10, TINTE2, 'middle') + text(170, 115, 'IV', 10, TINTE2, 'middle'))
@@ -268,7 +268,7 @@ def xp_stufen():
         else:
             o.append(rect(x + 25, 115, 300, 200, FLIEDER_HELLST, VIOLETT, 1.6))
             o.append(rect(x + 85, 165, 180, 100, 'none', TINTE, 1.8, 'stroke-dasharray="8 4"'))
-            o.append(rect(x + 25, 290, 300, 25, '#ECEEED', 'none', 0))
+            o.append(rect(x + 25, 290, 300, 25, '#EAEEED', 'none', 0))
             for k, lab in enumerate(('GRZ 0.4', 'GFZ 1.2', 'Z 4')):
                 o.append(rect(x + 40 + k * 95, 126, 84, 24, '#fff', VIOLETT, 1.2, 'rx="12"') + text(x + 82 + k * 95, 143, lab, 12, TINTE, 'middle', 600, True))
         o.append(text(x + 175, 372, lesbar[i], 13, VIOLETT if i else TINTE2, 'middle', 600))
@@ -280,7 +280,7 @@ def xp_stufen():
 def xp_ablauf():
     o = [kopfzeile(1200, 'XPlanung in der Machbarkeitsstudie: vom Flurstück zu GRZ, GFZ und Baufenster')]
     def k(x, y, w, h, zeilen, auto=True, hv=False):
-        r = rect(x, y, w, h, FLIEDER_HELLST if hv else ('#fff' if auto else '#ECEEED'), VIOLETT if auto else TINTE2, 1.6, 'rx="10"')
+        r = rect(x, y, w, h, FLIEDER_HELLST if hv else ('#fff' if auto else '#EAEEED'), VIOLETT if auto else TINTE2, 1.6, 'rx="10"')
         for i, z in enumerate(zeilen):
             r += text(x + w / 2, y + h / 2 + 5 + (i - (len(zeilen) - 1) / 2) * 20, z, 13, TINTE, 'middle', 600 if i == 0 else 400)
         return r
@@ -295,9 +295,9 @@ def xp_ablauf():
     o.append(k(900, 150, 270, 110, ['GR 800 m² · GF 2.400 m²', 'Baufenster 720 m²', 'Ø 600 m² je Geschoss'], hv=True))
     o.append(f'<path d="M852 120 L875 120 L875 190 L898 190" fill="none" stroke="{TINTE}" stroke-width="1.4" marker-end="url(#pfeil)"/>')
     o.append(f'<path d="M852 290 L875 290 L875 220 L898 220" fill="none" stroke="{TINTE}" stroke-width="1.4" marker-end="url(#pfeil)"/>')
-    o.append(rect(30, 350, 1140, 50, '#ECEEED', TINTE2, 1.2, 'rx="8"'))
+    o.append(rect(30, 350, 1140, 50, '#EAEEED', TINTE2, 1.2, 'rx="8"'))
     o.append(text(600, 381, 'bleibt Bewertung: textliche Festsetzungen, Ausnahmen, § 19 Abs. 4 BauNVO, Vollgeschoss nach Landesrecht, Änderungspläne', 13, TINTE, 'middle', 600))
-    o.append(rect(30, 418, 22, 14, '#fff', VIOLETT, 1.4) + text(60, 430, 'automatisierbar', 12, TINTE2) + rect(190, 418, 22, 14, '#ECEEED', TINTE2, 1.2) + text(220, 430, 'Handarbeit', 12, TINTE2))
+    o.append(rect(30, 418, 22, 14, '#fff', VIOLETT, 1.4) + text(60, 430, 'automatisierbar', 12, TINTE2) + rect(190, 418, 22, 14, '#EAEEED', TINTE2, 1.2) + text(220, 430, 'Handarbeit', 12, TINTE2))
     return svg(1200, 450, ''.join(o), 'XPlanung in der Machbarkeitsstudie: Ablauf vom Flurstück zu GRZ, GFZ und Baufenster')
 
 
