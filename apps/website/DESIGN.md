@@ -1,6 +1,6 @@
 ---
 name: PLOTRA Website
-description: Sehen, was ein Grundstück kann. Graphit und Frost im Wechsel, Licht wie auf der Login-Seite, die Beispielstudie als roter Faden.
+description: Generative Grundrisse, vorgeprüft nach Bauordnung. Graphit und Frost im Wechsel, Orange als Marke, Blau als Inhalt wie in der App, die Beispielstudie als roter Faden.
 colors:
   graphit: "#1A1E20"
   tinte: "#22292B"
@@ -23,7 +23,15 @@ colors:
   signal: "#FF7A45"
   signal-hover: "#FF8F63"
   signal-tief: "#C4502A"
-  app-reiter: "#2F6B66"
+  petrol: "#3E7C80"
+  petrol-hell: "#E3EFEF"
+  inhalt: "#2F6FD0"
+  inhalt-tief: "#24589F"
+  inhalt-hell: "#5B8FDC"
+  wohnung-1: "#D3E1F4"
+  wohnung-2: "#B0C9EB"
+  wohnung-3: "#8AADDD"
+  wohnung-4: "#6590CC"
   modell-wand: "#8C9C98"
   modell-dach: "#DCE4E1"
   modell-hell-wand: "#D7DFDC"
@@ -96,20 +104,20 @@ typography:
     fontWeight: 400
     lineHeight: 1.3
   wert:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.3
     fontFeature: "\"tnum\" 1"
   wert-gross:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "clamp(24px, 2.6vw, 36px)"
     fontWeight: 400
     lineHeight: 1.15
     letterSpacing: "-0.03em"
     fontFeature: "\"tnum\" 1"
   wert-mittel:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 400
     lineHeight: 1.1
@@ -161,7 +169,7 @@ components:
     typography: "{typography.fenster}"
     rounded: "{rounded.fenster}"
   app-reiter-aktiv:
-    backgroundColor: "{colors.app-reiter}"
+    backgroundColor: "{colors.petrol}"
     textColor: "{colors.weiss}"
     rounded: "{rounded.reiter}"
   schalter:
@@ -186,35 +194,45 @@ components:
 
 # Design System: PLOTRA Website
 
-Stand 27.11.2026, Konzept 86 (`../../../86_konzept_website_redesign.html`). Ersetzt „Die App auf der Bühne“ (Dunkelgrün/Violett, DM Sans).
+Stand 29.11.2026 (Farbrollen und Schrift an die App angeglichen), Grundlage Konzept 86 (`../../../86_konzept_website_redesign.html`). Ersetzt „Die App auf der Bühne“ (Dunkelgrün/Violett, DM Sans). Gegenstück für die App: `apps/web/DESIGN.md` im App-Repo, Abschnitt „Verhältnis zur Website“.
 
 ## Overview
 
 **Creative North Star: „Plan, Maß, Licht“**
 
-Die Website sieht aus wie die App und ihre Login-Seite: überwiegend farblos, Graphit und Frost im Wechsel, ein einzelnes Orange als Signal und als Licht. Dunkle Bänder stehen dort, wo PLOTRA rechnet (Einstieg, Ablauf, Baurecht, Preise, Abschluss, Fuß); helle Bänder dort, wo man Ergebnisse liest (Aussage, Grundriss, Varianten, Mappe, Für wen).
+Eine Palette, zwei Lautstärken: Die Website teilt Schrift und Farben mit der App, spricht aber lauter. Überwiegend farblos, Graphit und Frost im Wechsel; Orange ist die Marke (Knopf, Licht), Blau zeigt das Produkt so, wie es in der App aussieht. Dunkle Bänder stehen dort, wo PLOTRA rechnet (Einstieg, Ablauf, Baurecht, Preise, Abschluss, Fuß); helle Bänder dort, wo man Ergebnisse liest (Aussage, Grundriss, Varianten, Mappe, Für wen).
 
-Durch alle Kapitel zieht sich eine Studie: Leipziger Straße 1, Dresden, Variante 1 Blockrand. Jede Zahl auf der Startseite kommt aus `inhalt/beispiel.ts` (Blatt 01/02 vom 17.11.2026).
+Durch alle Kapitel zieht sich eine Studie: Leipziger Straße 1, Dresden, Variante 1 U-Form mit Hochpunkt. Jede Zahl auf der Startseite kommt aus `inhalt/beispiel.ts` (Blätter vom 27./28.11.2026).
 
 **Key Characteristics:**
 - Graphit #1A1E20 und Frost/Hell im Wechsel, harte Kanten zwischen den Bändern
 - Korn (SVG-Rauschen, 12–14 % Overlay) auf allen dunklen Bändern, höchstens drei Lichtmomente: Einstieg, Abschluss, Login
-- Orange #FF7A45 nur für Grundstücksgrenze, Maßketten, Hauptknopf, Licht, Fokus; höchstens ~3 % der Fläche
-- Geist 500 mit −0,035em für Überschriften, Geist Mono nur für Werte, Maße, Koordinaten
+- Orange #FF7A45 als Marke: Hauptknopf, Licht, Fokus, Schrittfortschritt und die Hero-Zeichnung; höchstens ~3 % der Fläche
+- Blau #2F6FD0 als Inhalt in allen App-Abbildern: Grundstück, Auswahl, Wohnungen
+- Geist für alles, auch Werte, Maße und Koordinaten – mit Tabellenziffern (`font-variant-numeric: tabular-nums` am html), kein Geist Mono
 - Haarlinien und Plankopf-Felder statt Karten
 - Signatur: die isometrische Modellszene (Raster, Grenze, Maßketten, Blockrand wächst geschossweise, Schatten aus Westsüdwest)
 
 ## Colors
 
 - **Graphit** dunkle Bänder; **Tinte** Text und Knöpfe auf Hell; **Tinte 2/3** Nebentext (Tinte 3 nur ab 12 px auf Hell).
-- **Salbei-Stufen** für Baukörper und Wohnungsgrößen (hell = klein, dunkel = groß), nie als Flächenfarbe hinter Text.
-- **Signal** ist das einzige Buntfarben-Signal. Auf Graphit erlaubt als Knopf, Linie, Licht; auf Hell nur als Punkt oder Linie.
-- **App-Reiter #2F6B66** nur innerhalb des nachgebauten App-Fensters, weil die App ihn so zeigt.
+Farbrollen wie in der App – jede Buntfarbe hat genau eine Bedeutung:
+
+| Farbe | Rolle | Website | App |
+|---|---|---|---|
+| **Orange** (Signal #FF7A45) | Marke und Ankommen | Hauptknopf, Licht/Glühen, Fokus, Schrittfortschritt, Hero-Zeichnung (Grenze, Maßketten) | nur Stimmung: Verlauf auf Einstieg, Ladebildern, großen Leerzuständen |
+| **Blau** (Inhalt #2F6FD0, Wohnungen #D3E1F4 → #6590CC) | Inhalt: was geplant wird | in den App-Abbildern: Grundstück, Flurstücksauswahl, Auswahlrahmen, Wohnungen nach Zimmerzahl | Grundstück, Auswahl, Wohnungen in Szene und Plan |
+| **Petrol** (#3E7C80, Fläche #E3EFEF) | Bedienung: gewählt, aktiv | nur in Bedienelementen der App-Abbilder (gewählte Variante, Haken, Reiter) | Reiter, Segmente, Fokus, Haken, gewählte Zeile |
+| **Graphit** | Handlung | Text, dunkle Bänder, Hauptknopf in App-Abbildern, Rettungswege | Hauptknopf |
+
+- Orange und Blau stehen fast nie zusammen im Bild: Orange lebt in den dunklen Marken-Bändern und am Knopf, Blau in den hellen App-Fenstern. Im App-Fenster ersetzt Blau das Orange (`.nh-szene` setzt `--signal` auf `--inhalt`); das Glühen hinter dem Fenster bleibt orange.
+- Kennzahlen bleiben neutral (Tinte), auch Summen.
+- **Salbei-Stufen** nur noch für Räume im Grundriss und Grün in Karten, nicht mehr für Wohnungen.
 - Die echte Lärmkarte behält ihre Farben (echte Produktdaten); alle anderen Rasterbilder werden graustufig gezeigt.
 
 ## Typography
 
-Geist für alles Sprachliche, Geist Mono für alles Gemessene (m², GFZ, Koordinaten, Preise). Keine Dachzeilen über Überschriften. Kapitelüberschriften erscheinen Wort für Wort (GSAP, einmal), der volle Text steht als `aria-label` am Element und ohne JavaScript ganz normal da.
+Geist für alles – Sprache wie Gemessenes (m², GFZ, Koordinaten, Preise). Werte stehen in Tabellenziffern, damit Spalten und rollende Zahlen ruhig stehen; seit 29.11.2026 kein Geist Mono mehr (wie in der App). Legenden und Beschriftungen in normaler Schreibung, keine Versalien. Quellenangaben klein (10,5 px) und abgeblendet. Keine Dachzeilen über Überschriften. Kapitelüberschriften erscheinen Wort für Wort (GSAP, einmal), der volle Text steht als `aria-label` am Element und ohne JavaScript ganz normal da.
 
 ## Layout
 
@@ -233,7 +251,7 @@ Radien nach Rolle: 2 px Balken, 4 px Blatt, 5–7 px Reiter/Knöpfe, 8 px Felder
 - **Adressfeld** (Einstieg, Abschluss): dunkles Feld mit Signal-Knopf „Studie erzeugen“, Beschriftung „Adresse rein. Studie raus.“
 - **Modellszene** (`komponenten/neu/Modell.tsx`, Geometrie `geometrie.ts`): dunkel im Einstieg, hell (`.szene-hell`) im App-Fenster; Modus „wohnungen“ färbt Fassaden nach Wohnungsgröße.
 - **Funktionen** (`Funktionen.tsx`): fünf Schritte als Nahaufnahmen echter App-Aufnahmen (public/img/app-neu) auf körnigem Verlauf; Zoom-in beim Scrollen, Zeiger mit Klickring, Zeitraffer der Grundrissberechnung als Bildfolge. Vorbilder synaps.app, framer.com, snaptrude.com.
-- **Plankopfzeile**: sechs Felder mit Haarlinien, Wert in Mono.
+- **Plankopfzeile**: sechs Felder mit Haarlinien, Wert in Geist mit Tabellenziffern.
 - **Blatt 02**: Nachbau des echten Präsentationsblatts mit Containerabfrage-Einheiten.
 - **Fuß als Plankopf** auf allen Seiten.
 
@@ -246,12 +264,14 @@ GSAP + ScrollTrigger für alles am Scrollen, Lenis als einzige Glättung, Motion
 ### Do:
 - **Do** nimm jede Zahl aus `inhalt/beispiel.ts`; neue Werte nur aus Blatt, App oder Nutzerangabe.
 - **Do** zeige echte App-Aufnahmen oder Nachbauten mit echten Werten, nie Fantasiezahlen.
-- **Do** halte Orange selten: eine Grenze, ein Knopf, ein Licht je Bildschirm.
+- **Do** halte Orange selten: ein Knopf, ein Licht je Bildschirm; in App-Abbildern kein Orange.
+- **Do** zeige Produktinhalte in den App-Farben: Blau für Grundstück, Auswahl und Wohnungen, Petrol für gewählte Bedienelemente.
 - **Do** gib jeder Bewegung einen Ruhezustand, der ohne JavaScript vollständig ist.
 
 ### Don't:
 - **Don't** setze Dachzeilen, Versalien-Kategorien oder Schmucknummern über Titel.
 - **Don't** verwende Violett oder Dunkelgrün aus dem alten Entwurf.
+- **Don't** setze Geist Mono oder Versalien-Legenden ein.
 - **Don't** erfinde Kundenstimmen, Logos, Zeitersparnis oder Vertragsdetails.
 - **Don't** nenne den Namen „Hektar“.
 - **Don't** setze die große Wortmarke in den Fuß.

@@ -25,7 +25,7 @@ import { abschnitt, blickFuer, glatt, kurve } from './geometrie';
 function Rollzahl({ wert, ab, p }: { wert: string; ab: number; p: number }) {
   if (p >= 1 || p >= ab + 0.06) return <>{wert}</>;
   // Während des Rollens liest ein Vorleseprogramm den Endwert, nicht die Zwischenziffern
-  return <><span className="nur-vorlesen-neu">{wert}</span><span aria-hidden="true"><RollZiffern wert={wert} ab={ab} p={p} /></span></>;
+  return <><span className="nur-vorlesen">{wert}</span><span aria-hidden="true"><RollZiffern wert={wert} ab={ab} p={p} /></span></>;
 }
 
 function RollZiffern({ wert, ab, p }: { wert: string; ab: number; p: number }) {

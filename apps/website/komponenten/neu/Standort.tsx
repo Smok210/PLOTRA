@@ -74,7 +74,7 @@ function Schichten({ q }: { q: number }) {
               <g transform={iso(y)}>
                 <circle r={540} fill="#FCFDFC" stroke="#C5CDCA" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
                 <g clipPath={`url(#${uid}-${e.id})`}><EbeneInhalt id={e.id} /></g>
-                <path d={D.grundstueck} fill={e.id === 'recht' ? '#FF7A45' : 'none'} stroke="#FF7A45" strokeWidth={e.id === 'recht' ? 0 : 6} opacity={t.auf} />
+                <path d={D.grundstueck} fill={e.id === 'recht' ? '#2F6FD0' : 'none'} stroke="#2F6FD0" strokeWidth={e.id === 'recht' ? 0 : 6} opacity={t.auf} />
               </g>
             </g>
           );
@@ -130,7 +130,7 @@ function Erreichbarkeit({ q }: { q: number }) {
           const t = ab(ringe[band].punkte, (i % 23) / 40, 0.4);
           return t > 0 ? <circle key={i} cx={x} cy={y} r={8 * k * sanft(t)} fill={GRUPPE[g] ?? '#777'} /> : null;
         })}
-        <path d={D.grundstueck} fill="#FF7A45" stroke="#C4502A" strokeWidth={2 * k} />
+        <path d={D.grundstueck} fill="#2F6FD0" stroke="#24589F" strokeWidth={2 * k} />
       </svg>
       {ringe.map((r) => r.zug > 0.85 && <span key={r.min} className="st-ring-text" style={{ ...pos(r.oben[0], r.oben[1]), opacity: ab(r.zug, 0.85, 0.15) }}>{r.min} min</span>)}
       <div className="st-zahlen">
@@ -230,7 +230,7 @@ function Stellplaetze({ q }: { q: number }) {
           {ring(300, ab(q, 0, 0.14))}
           {D.haltestellen.filter((h) => h[2] === 'tram').map((h, i) => <circle key={i} cx={h[0]} cy={h[1]} r={h === NAECHSTE ? 8 + 5 * halt : 6} className={h === NAECHSTE ? 'sp-halt sp-halt--nah' : 'sp-halt'} />)}
           <line x1={0} y1={0} x2={NAECHSTE[0]} y2={NAECHSTE[1]} className="sp-fussweg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - halt} />
-          <path d={D.grundstueck} fill="#FF7A45" stroke="#C4502A" strokeWidth={2} />
+          <path d={D.grundstueck} fill="#2F6FD0" stroke="#24589F" strokeWidth={2} />
         </svg>
         <div className="sp-tafel" style={{ opacity: halt }}>
           <p className="sp-tafel-kopf"><b>{H0.name}</b><span>{H0.m} m</span></p>

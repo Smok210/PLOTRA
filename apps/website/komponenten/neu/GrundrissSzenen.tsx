@@ -23,7 +23,7 @@ const mitte = (p: P[]): P => {
 
 /* ---------- 1 Geschoss mit Rettungswegen ---------- */
 
-const ZI_FARBE = ['', '#E6EDEA', '#C6D7D0', '#9DBAAE', '#6E9A86'];
+const ZI_FARBE = ['', '#D3E1F4', '#B0C9EB', '#8AADDD', '#6590CC']; // Wohnungen nach Zimmerzahl: Blau-Rampe der App (apt1–apt4), seit 29.11.2026
 const GESCHOSS_VB = '-40 -46 84 96';
 // Zellen je Wohnung und Kern, bis an die Außenwand (auch die schräge Fuge zwischen zwei Abschnitten) gezogen
 const ZELLEN = GESCHOSS.map((w) => w.r.map((r) => bisZurWand(r, BLOCKRAND[w.b].fp)));
