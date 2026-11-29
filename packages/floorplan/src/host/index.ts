@@ -17,7 +17,7 @@ import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } f
 import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
-import { clipModelAtParty, clipWallAtParty, markModelSkew, type FloorPlanModelDTO } from './model';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, withModelProbe, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { knotDTOAll } from './knot';
@@ -265,7 +265,12 @@ const PACKAGE_VERSION = '0.1.0';
  *    Türen unmittelbar am Flurring), zwei Rauchschutztüren im Ring, zwei Ausgänge im Erdgeschoss, Hinweis HH-W-SCHERE; Flurraster mit
  *    Rand; Ersatzteilung Weg B.
  */
-const DTO_REVISION = 56;
+/* 57 (Nutzer 29.11.2026, Zweig wt/eck-schief) = Bauteilmodell auch in Stufe 3 und am Knotenmodul im Gebäuderahmen (skew.rectified
+ *    false): die Wandenden des Modells laufen durch dieselbe Abbildung wie die Zeichnung (MODEL_PROBE_KEY), T-Stöße werden wieder an
+ *    ihre Wand gelegt, Türen/Fenster/Möbel/Räume wie in Stufe 1 und 2 (rectifyModel). Vorher lag hinter der verzerrten Eckwohnung die
+ *    rechtwinklige Struktur, der Editor griff an ihr. Bleibt das Modell offen, bleibt es wie bisher rechtwinklig (nicht bearbeitbar).
+ */
+const DTO_REVISION = 57;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -355,6 +360,10 @@ const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH', 'PFEILER'];
 function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
   // Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): eigene Abbildung um die Außenecke (knot.ts), keine Lagenwahl
   if (skew.some((b) => b.knot)) return skewTryKnot(v, skew, rules);
+  if (SKEW_FORCE_STAGE3) {
+    const s = skewTryLegacy(v, skew, rules);
+    return 'after' in s ? mark(s.after, 3) : s;
+  }
   const s1 = skewTryStage(v, skew, rules, 1);
   if ('after' in s1) return mark(s1.after, 1);
   // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
@@ -403,7 +412,7 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
  */
 function skewTryKnot(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
   if (!skew.every((b) => b.knot)) return { violations: ['Knotenmodul mit leicht schiefer Ecke im selben Teilstück'] };
-  const after = (knotDTOAll({ variants: [v] }, skew) as { variants: unknown[] }).variants[0]!;
+  const after = (knotDTOAll({ variants: [withModelProbe(v)] }, skew) as { variants: unknown[] }).variants[0]!;
   const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
   const violations = [...c.violations];
   const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
@@ -431,6 +440,8 @@ function skewTryKnot(v: unknown, skew: readonly SkewBend[], rules: SkewRules | u
 
 /** Schalter für Vergleichsläufe (Eck-Matrix vorher/nachher): SKEW_MODEL_OFF=1 überspringt Stufe 4 */
 const SKEW_MODEL_OFF = typeof process !== 'undefined' && process.env?.['SKEW_MODEL_OFF'] === '1';
+/** Schalter für Tests (Stufe 3 im Gebäuderahmen): SKEW_FORCE_STAGE3=1 rechnet jede schiefe Ecke nur im Übergang (skewLegacy) */
+const SKEW_FORCE_STAGE3 = typeof process !== 'undefined' && process.env?.['SKEW_FORCE_STAGE3'] === '1';
 /** Flächenverlust je Aufenthaltsraum im Bauteilmodell (Dok. 53 E3: höchstens 15 %) */
 export const SKEW_MODEL_MAX_ROOM_LOSS = 0.15;
 
@@ -483,12 +494,14 @@ function mark(after: unknown, stage: SkewStage): { after: unknown; stage: SkewSt
 /** Stufe 3: das Rückdrehen des Hauptstands vor E1 (umbau/pipeline-v2 9d803c0) unverändert */
 function skewTryLegacy(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
   const o = skewOptionsOf(rules);
-  const after = (skewDTOAllLegacy({ variants: [v] }, skew, o) as { variants: unknown[] }).variants[0]!;
+  // Wandenden des Modells laufen mit (markModelSkew legt das Modell danach in den Gebäuderahmen)
+  const vp = withModelProbe(v);
+  const after = (skewDTOAllLegacy({ variants: [vp] }, skew, o) as { variants: unknown[] }).variants[0]!;
   const c = checkSkewVariantLegacy(v, after, skew, rules);
   if (c.ok) return { after };
-  const afterG = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  const afterG = (skewDTOAllLegacy({ variants: [vp] }, skew, { ...o, solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
   if (checkSkewVariantLegacy(v, afterG, skew, rules).ok) return { after: afterG };
-  const after2 = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, rigid: false }) as { variants: unknown[] }).variants[0]!;
+  const after2 = (skewDTOAllLegacy({ variants: [vp] }, skew, { ...o, rigid: false }) as { variants: unknown[] }).variants[0]!;
   const c2 = checkSkewVariantLegacy(v, after2, skew, rules);
   return c2.ok ? { after: after2 } : { violations: c.violations };
 }
