@@ -14,7 +14,7 @@ Leitsatz: **eine Palette, zwei Lautstärken.** Die Website ist laut, die App ist
 - **Ruhe vor Vollständigkeit:** sichtbar ist, was der aktuelle Schritt braucht; der Rest liegt einen Klick entfernt.
 - **Bild vor Wort:** Werkzeuge, Formen, Dächer, Parkarten über Piktogramme, Text im Tooltip.
 - **Eckig und architektonisch** (Formsprache Stufe 3): Flächen ohne Radius, Bedienelemente kaum gerundet, rund nur, wo die Form Bedeutung hat.
-- **Neutral** (Farbkonzept B): Weiß, Grau, Graphit. Farbe trägt Bedeutung – Petrol heißt Zustand, Sunrise heißt Grundstück und Ankommen.
+- **Neutral** (Farbkonzept B): Weiß, Grau, Graphit. Farbe trägt Bedeutung – Blau heißt Inhalt (was geplant wird), Petrol heißt Bedienung (gewählt, aktiv), Sunrise heißt Ankommen.
 - **Keine Deko:** kein Glas, kein Glow auf Bedienelementen, keine Emoji, kein Funkeln-Symbol, keine Dachzeilen/Eyebrows über Titeln, keine Versalien-Zeilen, keine Icon-Kachel-Raster, keine Kästen in Kästen. Verläufe nur als Stimmung (siehe Farbe).
 - **Haarlinien statt Karten:** Gruppen trennen Abstand und eine 1-px-Linie.
 
@@ -44,8 +44,9 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | Frost | 100 `#D7E4E1` … 10 `#F9FBFB` | Arbeitsfläche (10), Segmentschiene und Hover (50) |
 | Fog | 100 `#AABCB7` … 10 `#F3F6F5` | Haarlinien (50, 25), Zweitknopfkante (100), Listen-Hover (10) |
 | Graphit | 100 `#22292B`, 75 `#5F6669`, 50 `#93989A` | Text, Icons, **Hauptknopf**, Auswahl in der Szene |
-| Petrol | 100 `#3E7C80`, 50 `#9FC4C6`, 10 `#E3EFEF` | **nur Zustand** |
-| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur Stimmung und Grundstück** |
+| Blau (Inhalt) | Auswahl `#2F6FD0` (`--site-select`), Wohnungen `apt1–5` `#D3E1F4` `#B0C9EB` `#8AADDD` `#6590CC` `#4372B8` | **Inhalt:** Grundstück, Auswahl, Wohnungen in Szene und Plan |
+| Petrol | 100 `#3E7C80`, 50 `#9FC4C6`, 10 `#E3EFEF` | **nur Zustand der Bedienung** |
+| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur Stimmung**, Hinweis/Verstoß (10) |
 | French Gray, Steel, Mist | `#C1CDD5`, `#ADB7BC`, `#EAEEF1` | Karte (Wasser), leise Hilfsflächen |
 
 **Graphit heißt „hier handeln“.** Hauptknopf `--aktion` = Graphit 100, Hover Graphit 75, Schrift `--auf-aktion` hell. Pro Ansicht genau ein Hauptknopf. Auch destruktive Aktionen sind Graphit. Text und Icons sind Graphit (100 für Inhalt, 75 für Namen, Einheiten, Sätze, 50 für Platzhalter und Deaktiviertes).
@@ -57,16 +58,22 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 - gewählte Zeile/Karte: Petrol 10 als Grund (`--zustand-flaeche`) + 1-px-Petrolkante
 - Fortschritt und Laden (Ladekreis, Fortschrittsbalken)
 
-**Sunrise heißt Grundstück und Ankommen** – nie auf Knöpfen, Reitern, Reglern, Kennzahlen, nie als Text auf Hell:
+**Blau heißt Inhalt** – was geplant wird, nie Bedienung:
+- Grundstück und angewählte Flurstücke (`--site-select` `#2F6FD0`, `parcelMap.svelte.ts`)
+- Wohnungen nach Zimmerzahl, hell = klein, kräftig = groß (`UNIT_TYPE_COLORS` = `apt1–5`, `SceneView.ts`); Schrift darauf immer Graphit
+- Auswahlrahmen auf Plan und Karte
+- Blau hebt sich vom grünlichen Kartengrund ab; Petrol täte das nicht und bleibt deshalb der Bedienung vorbehalten.
+- *Stand Code 29.11.:* die Grundstücksgrenze in der Szene (`--parcel-100`, `SceneView.siteBoundary`, `sitePlan.ts`) ist noch Petrol `#3E7C80` (dunkel `#7FB8BA`). Ob sie auf Blau wechselt, ist offen – erst an einer Szene prüfen.
+
+**Sunrise heißt Ankommen** – nie auf Knöpfen, Reitern, Reglern, Kennzahlen, nie für Inhalte in Szene oder Plan, nie als Text auf Hell:
 - **Stimmung:** die Verläufe `--horizon` und `--glow` (ui.css). `--horizon` = Frost 10 mit leisem Sunrise-Glühen vom unteren Rand. Eingesetzt nur für Ankommen und Warten:
   - Einstieg „Wo möchten Sie bauen?“ (`pages/NewProject.svelte`, `.describe`; das Adressfeld bleibt weiß)
   - Ladebilder: `components/ui/PageLoader.svelte` (ganzseitig und als Füllung großer Bereiche), `workspace/ProjectLoader.svelte` (Projekt öffnen), in `NewProject.svelte` „Projekt wird angelegt“ (`.waiting`) und „Karte wird vorbereitet“ (`.map-loading-overlay`)
   - Anmeldung und große Leerzustände
   - nie für kleine Kreisel (`Spinner`) oder Knöpfe im Ladezustand
-- **Grundstück:** Grenze und Auswahl auf der Karte. *Stand Code 29.11.:* `--parcel-100` steht noch auf Petrol `#3E7C80` (Szene `SceneView.siteBoundary`, `sitePlan.ts`), angewählte Flurstücke in Blau `--site-select` `#2F6FD0` (`parcelMap.svelte.ts`). Die Umstellung auf Sunrise ist offen.
 - **Hinweis/Verstoß:** Symbol, Balken oder Fläche in Sunrise 10 (`--ui-warn-soft`), der Text bleibt Graphit.
 
-**Daten- und Themenfarben** (Nutzungen, Wohnungsgrößen `apt1–5`, Raumarten, Sonne, Lärm, Karte, Standort-Themen) sind Projektdaten, keine UI-Farben; sie stehen nur auf Marken in Szene, Plan und Grafik.
+**Weitere Daten- und Themenfarben** (Nutzungen, Raumarten, Sonne, Lärm, Karte, Standort-Themen) sind Projektdaten, keine UI-Farben; sie stehen nur auf Marken in Szene, Plan und Grafik.
 
 **Szene:** Gebäude neutral weiß, Umgebung weiß mit dunklerer Kontur, Auswahl Graphit (`--auswahl`). Ringgriffe an den Grundstücksecken nur bei Auswahl.
 
@@ -134,12 +141,13 @@ Dieselbe Palette, dieselbe Schrift – andere Lautstärke. Die Website wirbt und
 
 | | Website plotra.ai | App |
 |---|---|---|
-| **Orange** (Sunrise `#FF7A45`) | Hauptknopf, Akzente, dunkle Flächen mit Glühen | nur Stimmung (Verlauf) und Grundstück |
-| **Graphit** (`#22292B`) | Text, dunkle Abschnitte | Hauptknopf |
-| **Petrol** | nur in nachgebauten App-Fenstern | Zustand |
+| **Orange** (Sunrise `#FF7A45`) | Marke: Hauptknopf, Licht/Glühen, Fokus, Schrittfortschritt, Hero-Zeichnung | nur Stimmung (Verlauf beim Einstieg und Laden) |
+| **Blau** (`#2F6FD0`, Wohnungen `apt1–4`) | in den App-Abbildern: Grundstück, Auswahl, Wohnungen | Inhalt: Grundstück, Auswahl, Wohnungen |
+| **Petrol** (`#3E7C80`) | nur in Bedienelementen der App-Abbilder | Zustand der Bedienung |
+| **Graphit** (`#22292B`) | Text, dunkle Abschnitte, Hauptknopf in App-Abbildern | Hauptknopf |
 | **Zahlen** | Geist mit Tabellenziffern | Geist mit Tabellenziffern |
 
-**Orange heißt bei PLOTRA Grundstück und Ankommen, nicht „klick hier“.** Wer von der Website in die App wechselt, erkennt das Orange im Verlauf des Einstiegs und der Ladebilder wieder – handeln heißt in der App Graphit.
+**Orange ist die Marke und heißt in der App Ankommen, Blau ist das Produkt.** Wer von der Website in die App wechselt, erkennt das Orange im Verlauf des Einstiegs und der Ladebilder wieder und das Blau der Wohnungen und Grundstücke aus den App-Abbildern der Website. Handeln heißt in der App Graphit. Orange und Blau stehen fast nie zusammen im Bild: auf der Website lebt Orange in den dunklen Bändern, Blau in den hellen App-Fenstern. Website-Gegenstück: `apps/website/DESIGN.md` im Website-Repo.
 
 ## Grafiken
 - Eigene SVG/HTML-Bausteine, keine Diagramm-Bibliothek.

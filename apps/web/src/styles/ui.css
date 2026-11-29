@@ -2,9 +2,10 @@
    Flächen (Panels, Karten, Leisten, Kacheln, Fenster) Radius 0; Bedienelemente (Knöpfe, Felder, Segmente, Chips) 3 px;
    rund nur, wo die Form Bedeutung hat (Avatar, Reglergriff, Grenzpunkt). Keine Schatten außer echten Overlays.
    Farbe Stufe 4 (25.11.2026): NUR die Markenpalette aus tokens.json (color.brand) – Frost, Fog, Graphite, Sunrise je mit
-   75/50/25/10 %, French Gray, Steel, Mist, Weiß. Graphite heißt „hier handeln“ (Hauptknopf, Gewähltes). Sunrise heißt
-   Grundstück: Grenze, aktuelle Auswahl, Tastaturfokus, Hinweis mit Handlung, Verstoß (Icon/Fläche) – nie auf Knöpfen,
-   Reitern, Reglern, Kennzahlen und nie als Text auf Hell. Verläufe (Horizon, Glow) nur Login, Laden, große Leerzustände.
+   75/50/25/10 %, French Gray, Steel, Mist, Weiß. Graphite heißt „hier handeln“ (Hauptknopf). Rollen seit 29.11.2026 (DESIGN.md):
+   Blau = Inhalt (Grundstück, Auswahl, Wohnungen apt1–5), Petrol = Zustand der Bedienung (Fokus, aktiv, angehakt, gewählt),
+   Sunrise = Ankommen: nur die Verläufe Horizon/Glow (Einstieg, Laden, große Leerzustände) und Hinweisflächen (10 %) –
+   nie auf Knöpfen, Reitern, Reglern, Kennzahlen, nie für Inhalte in Szene oder Plan.
    Alte Rollennamen (--g-*, --v-*, --aktion …) bleiben als Aliase, damit die Bauteile unverändert lesen.
    Form-Entscheidungen und Schrift: plotra.css. */
 :root,
