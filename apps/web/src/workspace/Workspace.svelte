@@ -52,6 +52,8 @@
   import { basementPlan } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
+  import GroundFloorSheet from './GroundFloorSheet.svelte';
+  import { hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
@@ -62,7 +64,7 @@
   import { qk } from '../lib/query';
   import { variantName } from '../lib/workspace/variants';
   import { uid, deepClone } from '../lib/util/math';
-  import type { ContextBuildingNormalized, PlotraObject } from '../lib/types';
+  import type { BuildingObject, ContextBuildingNormalized, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
   let { params }: { params: Record<string, string> } = $props();
@@ -127,6 +129,11 @@
   setFloorPlanDetail((b) => effectivePlans(b));
   // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
   setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
+  // Dok. 96: Erdgeschoss mit Gewerbe – eigenes Blatt, sobald ein Gewerbe-Abschnitt einen Detailgrundriss hat
+  const groundSheet = $derived.by(() => {
+    const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
+    return !!b && hasGroundFloorPlan(b, effectivePlans(b));
+  });
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
   // (properties.cellarUnits), damit Garage, Statistik und UG-Plan – auch auf dem Server – dasselbe rechnen. Ohne Eintrag in
@@ -609,7 +616,7 @@
         {/if}
         {#if ws.step === 'plans' && plan.sheet}
           <!-- Untergeschosse (negative Geschossnummern): eigenes, vereinfachtes Blatt ohne Editor -->
-          {#if plan.floor < 0}<BasementSheet />{:else}<PlanSheet />{/if}
+          {#if plan.floor < 0}<BasementSheet />{:else if plan.floor === 0 && groundSheet}<GroundFloorSheet />{:else}<PlanSheet />{/if}
         {/if}
         {#if ws.step === 'location'}
           <LocationSheet />

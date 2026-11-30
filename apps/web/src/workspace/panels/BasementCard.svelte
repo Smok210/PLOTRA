@@ -55,7 +55,7 @@
     {#if level === 1 && bp.cellars.placed < bp.cellars.needed}
       <p class="hint warn">{t('{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.', { n: bp.cellars.needed - bp.cellars.placed })}</p>
     {/if}
-    {#if level === 1 && bp.bikes.spaces > 0 && !bp.bikes.placed}
+    {#if level === 1 && bp.bikes.spaces > 0 && !bp.bikes.placed && lv.garages.length}
       <p class="hint">{t('No room left for the bicycle room in the basement – plan it at ground level.')}</p>
     {/if}
     {#if removed}

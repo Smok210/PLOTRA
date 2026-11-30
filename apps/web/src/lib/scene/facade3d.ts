@@ -589,6 +589,33 @@ function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: num
   return { kind, a: p, u, n, L, z0, z1, guard, sill };
 }
 
+/** Stützenraster des Gewerbe-EG (Dok. 96): Achsmaß und Feld, am Gebäude verankert wie die Engine-Teilung (AXIS_GRID_M) */
+export const SHOP_AXIS_M = 7.5;
+const SHOP_FIELD_M = SHOP_AXIS_M / 2;
+/**
+ * Schaufensterfelder einer Fassadenkante im Raster des Gebäudes (Dok. 96 Stufe 2): Grenzen auf den Feldlinien (Vielfache von
+ * 3,75 m ab dem Gebäudeursprung, längs der Kante gemessen); auf den Achsen (7,50 m) ein Pfeiler vor der Stütze (je 0,30 m), auf
+ * den Feldlinien dazwischen ein Pfosten (je 0,08 m). Felder unter 1,2 m an den Enden gehen im Nachbarfeld auf.
+ */
+export function shopBays(a: PtM, u: PtM, L: number): { s0: number; s1: number }[] {
+  const off = dot(a, u);
+  const mod = (x: number, m: number) => ((x % m) + m) % m;
+  const lines: number[] = [];
+  for (let s = mod(-off, SHOP_FIELD_M); s < L - 1e-6; s += SHOP_FIELD_M) if (s > 1e-6) lines.push(s);
+  let cuts = [0, ...lines, L];
+  // zu kleine Endfelder zusammenlegen
+  if (cuts.length > 2 && cuts[1]! - cuts[0]! < 1.2) cuts.splice(1, 1);
+  if (cuts.length > 2 && cuts[cuts.length - 1]! - cuts[cuts.length - 2]! < 1.2) cuts.splice(cuts.length - 2, 1);
+  const isAxis = (s: number) => { const m = mod(s + off, SHOP_AXIS_M); return Math.min(m, SHOP_AXIS_M - m) < 0.05; };
+  const half = (s: number, end: boolean) => (end ? 0.3 : isAxis(s) ? 0.3 : 0.08);
+  const out: { s0: number; s1: number }[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const c0 = cuts[i]!, c1 = cuts[i + 1]!;
+    out.push({ s0: c0 + half(c0, i === 0), s1: c1 - half(c1, i + 1 === cuts.length - 1) });
+  }
+  return out;
+}
+
 /** Öffnungen eines Geschosses: Grundriss (Wohnen), Schaufenster (Gewerbe), Hauseingang und Treppenhausfenster, Loggien */
 function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; fronted: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }, frontAt?: FacadeContext['frontAt'], formatOf: WindowFormat | ((o: FacadeOpening) => WindowFormat) = 'plan', baseLarge = false): Placed[] {
   const out: (Placed | null)[] = [];
@@ -597,8 +624,7 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
     for (const e of layout.facadeEdges) {
       const L = len(sub(e.b, e.a));
       const u = unit(sub(e.b, e.a));
-      const k = Math.max(1, Math.round(L / 3.2));
-      const bay = L / k;
+      const bays = shopBays(e.a, u, L);
       const busy = (ground ? layout.cores : [])
         .filter((c) => Math.abs(dot(unit(sub(c.b, c.a)), u)) > 0.99 && segDist(mid(c.a, c.b), e.a, e.b) < 0.3)
         .map((c) => {
@@ -607,8 +633,8 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
         });
       // Erdgeschoss nach Nutzung (Dok. 76 §21): Schaufenster zur Straße; zum Hof Fenster, wenn die Lage bekannt ist
       const court = frontAt?.(mid(e.a, e.b), e.n) === 'court';
-      for (let i = 0; i < k; i++) {
-        const s0 = i * bay + 0.3, s1 = (i + 1) * bay - 0.3;
+      for (const bay of bays) {
+        const s0 = bay.s0, s1 = bay.s1;
         if (s1 - s0 < 0.8 || busy.some(([b0, b1]) => s1 > b0 && s0 < b1)) continue;
         if (court) {
           const c = (s0 + s1) / 2, w = Math.min(1.51, s1 - s0);

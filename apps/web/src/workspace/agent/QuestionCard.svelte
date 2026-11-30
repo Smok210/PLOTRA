@@ -225,7 +225,7 @@
     font-size: 10.5px;
     font-weight: 600;
     color: var(--white);
-    background: var(--v-300, #6c7f5d);
+    background: var(--v-300);
     border-radius: var(--r-marke);
     padding: 0 5px;
   }
