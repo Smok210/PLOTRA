@@ -513,7 +513,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
     // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
-    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}) };
+    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
     let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
