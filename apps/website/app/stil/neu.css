@@ -685,7 +685,7 @@ main > .artikel:first-child { border-top: 0; }
 .sb-modell svg { width: 100%; height: 100%; }
 .sb-plan { position: absolute; inset: 0; padding: 4%; border-radius: 10px; background: var(--white); }
 .sb-tabelle { position: absolute; inset: 0; overflow: auto; border-radius: 10px; background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
-.sb-tabelle .ex-tabelle { min-height: 0; }
+.sb-tabelle .ex-tabelle { height: 100%; }
 @media (max-width: 1023px) { .sb-bild { aspect-ratio: 16 / 12; } }
 /* Kapitel und Karten auf Frost, wenn zwei helle Bänder aufeinander folgen */
 .kapitel-linear--ruhig, .standort-zwei--ruhig { background: var(--frost-neu); }

@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { APP_URL } from '@/inhalt/seiten';
-import { useKennzahlen, useMix, useSprache, useT } from '../sprache';
+import { useKennzahlen, useMix, useSprache, useT, useZahl } from '../sprache';
 import { Titel, bewegungErlaubt } from './Bewegung';
 import { PfeilRechts } from './Marke';
 import { Szene } from './Modell';
 import { blickFuer } from './geometrie';
 import type { GBauteil } from './gebaeude-daten';
-import { GesamtPlan } from './GesamtPlan';
+import { GesamtPlan, WOHNUNG_FARBE } from './GesamtPlan';
 import { ExposeBlaetter, useBlattTitel } from './ExposeBlaetter';
 
 export { GesamtPlan };
@@ -86,27 +86,82 @@ function Vorschau3dm() {
   );
 }
 
+/* XLSX (30.11.2026): Abbild der Excel-Datei aus der App – Titel und Unterzeile, Graphit-Kopfzeile, feine Linien,
+ * Wohnungstyp mit Farbquadrat, Summenzeile; unten die Blattreiter (Kennzahlen, Wohnungsmix, Wohnungen). */
+type Blatt = 'kennzahlen' | 'mix' | 'wohnungen';
+const BLAETTER: { id: Blatt; de: string; en: string }[] = [
+  { id: 'kennzahlen', de: 'Kennzahlen', en: 'Key figures' },
+  { id: 'mix', de: 'Wohnungsmix', en: 'Unit mix' },
+  { id: 'wohnungen', de: 'Wohnungen', en: 'Units' },
+];
+const ROEMISCH = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+/** Wohnungstyp mit kleinem Farbquadrat in der Wohnungsfarbe */
+const Typ = ({ zi, children }: { zi: number; children: string }) => (
+  <span className="ex-typ"><i style={{ background: WOHNUNG_FARBE[Math.min(4, Math.max(0, zi - 1))] }} aria-hidden="true" />{children}</span>
+);
+
 export function VorschauXlsx() {
   const t = useT();
+  const [bauteile, setBauteile] = useState<(GBauteil | null)[] | null>(null);
+  useEffect(() => {
+    let aus = false;
+    import('./gebaeude-daten').then((m) => { if (!aus) setBauteile(m.BAUTEILE); });
+    return () => { aus = true; };
+  }, []);
+  const en = useSprache() === 'en';
+  const fmt = useZahl();
   const KENNZAHLEN = useKennzahlen();
   const MIX_GROESSEN = useMix();
-  const spalten = ['A', 'B', 'C', 'D'];
+  const [blatt, setBlatt] = useState<Blatt>('mix');
+  const titel = BLAETTER.find((b) => b.id === blatt)!;
+  const wohnungen = (bauteile ?? []).flatMap((b, i) => (b ? b.wohnungen.map((w) => ({ teil: i, ...w })) : []));
+  const zi = (typ: string) => parseInt(typ, 10) || 1;
   return (
     <div className="ex-tabelle">
-      <table>
-        <thead><tr><th aria-hidden="true" />{spalten.map((c) => <th key={c} scope="col" aria-hidden="true">{c}</th>)}</tr></thead>
-        <tbody>
-          <tr className="ex-kopfzeile"><th scope="row">1</th><td>{t('Wohnungstyp', 'Unit type')}</td><td>{t('Anzahl', 'Count')}</td><td>{t('Anteil', 'Share')}</td><td>{t('Ø Größe', 'Avg. size')}</td></tr>
-          {MIX_GROESSEN.map(([typ, anzahl, anteil, groesse], i) => (
-            <tr key={typ}><th scope="row">{i + 2}</th><td>{typ}</td><td>{anzahl}</td><td>{anteil} %</td><td>{groesse} m²</td></tr>
-          ))}
-          <tr className="ex-summe"><th scope="row">{MIX_GROESSEN.length + 2}</th><td>{t('Summe', 'Total')}</td><td>{KENNZAHLEN.wohnungen}</td><td>100 %</td><td>{KENNZAHLEN.wohnungMittel}</td></tr>
-          <tr><th scope="row">{MIX_GROESSEN.length + 3}</th><td /><td /><td /><td /></tr>
-          {[[t('BGF', 'GFA'), KENNZAHLEN.bgf], [t('NUF', 'NIA'), KENNZAHLEN.nuf], [t('GFZ', 'FAR'), KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], [t('Stellplätze', 'Parking spots'), KENNZAHLEN.stellplaetze]].map(([k, v], i) => (
-            <tr key={k}><th scope="row">{MIX_GROESSEN.length + 4 + i}</th><td>{k}</td><td>{v}</td><td /><td /></tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="ex-blattflaeche">
+        <p className="ex-xl-titel">Leipziger Straße 1 – {t('Variante A', 'Scenario A')}</p>
+        <p className="ex-xl-unter">{en ? titel.en : titel.de} · PLOTRA · {t('28. Nov. 2026', '28 Nov 2026')}</p>
+        {blatt === 'mix' && (
+          <table>
+            <thead><tr><th scope="col">{t('Typ', 'Type')}</th><th scope="col">{t('Anzahl', 'Count')}</th><th scope="col">{t('Anteil', 'Share')}</th><th scope="col">{t('Ø Größe [m²]', 'Avg. size [m²]')}</th></tr></thead>
+            <tbody>
+              {MIX_GROESSEN.map(([typ, anzahl, anteil, groesse]) => (
+                <tr key={typ}><td><Typ zi={zi(typ)}>{typ}</Typ></td><td>{anzahl}</td><td>{fmt(anteil, 1)} %</td><td>{groesse}</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td>{t('Summe', 'Total')}</td><td>{KENNZAHLEN.wohnungen}</td><td>100 %</td><td>{KENNZAHLEN.wohnungMittel.replace(/\s*m²/, '')}</td></tr></tfoot>
+          </table>
+        )}
+        {blatt === 'kennzahlen' && (
+          <table className="ex-xl-kennzahlen">
+            <thead><tr><th scope="col">{t('Kennzahl', 'Metric')}</th><th scope="col">{t('Wert', 'Value')}</th></tr></thead>
+            <tbody>
+              <tr className="ex-xl-abschnitt"><td colSpan={2}>{t('Flächen', 'Areas')}</td></tr>
+              {[[t('Grundstück', 'Plot'), KENNZAHLEN.grundstueck], [t('BGF', 'GFA'), KENNZAHLEN.bgf], [t('NUF', 'NIA'), KENNZAHLEN.nuf], [t('Bebaute Fläche', 'Footprint area'), KENNZAHLEN.bebaut]].map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+              <tr className="ex-xl-abschnitt"><td colSpan={2}>{t('Kennwerte', 'Ratios')}</td></tr>
+              {[[t('GFZ', 'FAR'), KENNZAHLEN.gfz], ['GRZ', KENNZAHLEN.grz], [t('NUF / BGF', 'NIA / GFA'), KENNZAHLEN.nufAnteil]].map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+              <tr className="ex-xl-abschnitt"><td colSpan={2}>{t('Mengen', 'Quantities')}</td></tr>
+              {[[t('Wohnungen', 'Units'), KENNZAHLEN.wohnungen], [t('Stellplätze', 'Parking spots'), KENNZAHLEN.stellplaetze]].map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+            </tbody>
+          </table>
+        )}
+        {blatt === 'wohnungen' && (
+          <table>
+            <thead><tr><th scope="col">{t('Bauteil', 'Section')}</th><th scope="col">{t('Geschoss', 'Floor')}</th><th scope="col">{t('Wohnung', 'Unit')}</th><th scope="col">{t('Typ', 'Type')}</th><th scope="col">{t('NUF [m²]', 'NIA [m²]')}</th></tr></thead>
+            <tbody>
+              {wohnungen.map((w) => (
+                <tr key={`${w.teil}-${w.w}`}><td>{ROEMISCH[w.teil]}</td><td>{t('1. OG', '1st floor')}</td><td>{w.w}</td><td><Typ zi={w.zi}>{en ? `${w.zi}-room` : `${w.zi}-Zi.`}</Typ></td><td>{fmt(w.m2, 1)}</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td>{t('Summe', 'Total')}</td><td /><td>{wohnungen.length}</td><td /><td>{fmt(wohnungen.reduce((a, w) => a + w.m2, 0), 1)}</td></tr></tfoot>
+          </table>
+        )}
+      </div>
+      <div className="ex-reiter" role="tablist" aria-label={t('Tabellenblätter', 'Sheets')}>
+        {BLAETTER.filter((b) => b.id !== 'wohnungen' || wohnungen.length).map((b) => (
+          <button key={b.id} type="button" role="tab" aria-selected={blatt === b.id} onClick={() => setBlatt(b.id)}>{en ? b.en : b.de}</button>
+        ))}
+      </div>
     </div>
   );
 }

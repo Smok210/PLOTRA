@@ -91,8 +91,12 @@ html.lenis, html.lenis body { height: auto; }
 .nh-ergebnis { background: rgba(26,30,32,.9); color: var(--auf-dunkel-2); backdrop-filter: blur(6px); }
 .nh-ergebnis b { color: #fff; font-weight: 500; }
 .nh-ergebnis i { width: 1px; height: 1.3cqi; background: rgba(255,255,255,.2); }
-.nh-scan { position: absolute; left: 0; right: 0; height: 2px; background: var(--signal); box-shadow: 0 0 1.4cqi .2cqi rgba(255,122,69,.45); }
-.nh-scan--x { top: 0; bottom: 0; left: auto; right: auto; width: 2px; height: auto; }
+/* Scanner beim Grundrissrechnen (30.11.2026): feine Graphitlinie, dahinter ein weicher Petrol-Streifen über dem schon
+ * gerechneten Teil – kein Glühen, keine Signalfarbe. */
+.nh-scan { position: absolute; left: 0; right: 0; height: 1px; background: var(--graphite-100); opacity: .7; pointer-events: none; }
+.nh-scan::before { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 5cqi; background: linear-gradient(to top, color-mix(in srgb, var(--petrol-100) 16%, transparent), transparent); }
+.nh-scan--x { top: 0; bottom: 0; left: auto; right: auto; width: 1px; height: auto; }
+.nh-scan--x::before { left: auto; right: 1px; top: 0; bottom: 0; width: 5cqi; height: auto; background: linear-gradient(to left, color-mix(in srgb, var(--petrol-100) 16%, transparent), transparent); }
 
 /* 1 Adresse */
 .nh-suche { z-index: 4; height: 5.6cqi; display: flex; align-items: center; gap: 1.2cqi; padding: 0 1.8cqi; font-size: 1.8cqi; }
@@ -427,14 +431,27 @@ html.lenis, html.lenis body { height: auto; }
 .ex-modell { background: var(--night); overflow: hidden; }
 .ex-modell-szene { height: var(--ex-hoehe); display: grid; place-items: center; padding: clamp(8px, 1.5vw, 20px); }
 .ex-modell-szene svg { width: 100%; height: 100%; }
-/* XLSX: Tabellenblatt mit Spaltenköpfen und Zeilennummern */
-.ex-tabelle { overflow-x: auto; background: var(--white); min-height: calc(var(--ex-hoehe) + 45px); }
-.ex-tabelle table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-.ex-tabelle th, .ex-tabelle td { height: 38px; padding: 0 14px; border: 1px solid var(--linie-neu); text-align: left; white-space: nowrap; }
-.ex-tabelle thead th, .ex-tabelle tbody th { background: var(--frost-10); color: var(--tx3); font-size: 12px; font-weight: 500; text-align: center; width: 40px; }
-.ex-tabelle td:nth-child(n+3) { text-align: right; }
-.ex-kopfzeile td { font-weight: 500; color: var(--tx2); }
-.ex-summe td { font-weight: 600; border-top: 2px solid var(--tx); }
+/* XLSX (30.11.2026): Abbild der Excel-Datei – ruhig und klar: kein Gitter, keine Flächen, nur eine Haarlinie unter dem Kopf
+ * und über der Summe; Zahlen rechtsbündig in gleich breiten Spalten (verborgenes Raster); Wohnungstyp mit kleinem
+ * Farbquadrat. Unten die Blattreiter. */
+.ex-tabelle { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: calc(var(--ex-hoehe) + 45px); background: var(--white); }
+.ex-blattflaeche { min-height: 0; overflow: auto; padding: clamp(22px, 3.4vw, 44px) clamp(20px, 3.6vw, 48px) 28px; overscroll-behavior: contain; }
+.ex-xl-titel { margin: 0; font-size: clamp(17px, 1.6vw, 20px); font-weight: 500; letter-spacing: -.015em; color: var(--graphite-100); }
+.ex-xl-unter { margin: 4px 0 clamp(20px, 2.6vw, 32px); font-size: 12px; color: var(--graphite-75); }
+.ex-tabelle table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--graphite-100); }
+.ex-tabelle th, .ex-tabelle td { height: 32px; padding: 0 0 0 16px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-tabelle th:first-child, .ex-tabelle td:first-child { padding-left: 0; text-align: left; width: 34%; }
+.ex-tabelle thead th { position: sticky; top: calc(-1 * clamp(22px, 3.4vw, 44px)); z-index: 1; height: 30px; background: var(--white); color: var(--graphite-75); font-size: 11.5px; font-weight: 500; box-shadow: inset 0 -1px 0 var(--graphite-100); }
+.ex-tabelle tfoot td { font-weight: 600; border-top: 1px solid var(--graphite-100); }
+.ex-typ { display: inline-flex; align-items: center; gap: 10px; }
+.ex-typ i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.ex-xl-kennzahlen td:first-child { padding-left: 14px; color: var(--graphite-75); }
+.ex-xl-kennzahlen tr.ex-xl-abschnitt td { padding: 14px 0 0; height: 40px; color: var(--graphite-100); font-weight: 600; }
+.ex-xl-kennzahlen tbody tr.ex-xl-abschnitt:first-child td { padding-top: 0; height: 32px; }
+.ex-reiter { display: flex; gap: 4px; padding: 0 clamp(14px, 2.4vw, 36px); border-top: 1px solid var(--linie-neu); overflow-x: auto; }
+.ex-reiter button { flex: none; padding: 12px 12px 11px; border: 0; background: transparent; color: var(--graphite-75); font-size: 13px; cursor: pointer; box-shadow: inset 0 0 0 transparent; transition: color 160ms var(--kurve), box-shadow 160ms var(--kurve); }
+.ex-reiter button:hover { color: var(--graphite-100); }
+.ex-reiter button[aria-selected="true"] { color: var(--graphite-100); box-shadow: inset 0 2px 0 var(--graphite-100); }
 
 .ex-pdf { background: var(--frost-10); }
 .ex-fuss--dunkel { border-top-color: var(--graphit-linie); color: var(--auf-dunkel-2); }
