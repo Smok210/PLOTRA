@@ -122,7 +122,8 @@
     <span class="spacer"></span>
     <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
-  {#if site}
+  <!-- Grundstückszeile nur mit eigener Angabe: anderer Name als das Projekt, Fläche oder Ort (sonst stünde nur „Grundstück“ da) -->
+  {#if site && ((site.name && site.name !== ws.project?.name) || site.area != null || ws.project?.city)}
     <div class="parcel">
       <Icon name="parcel" size={18} />
       <!-- gleicher Name wie das Projekt in der Kopfzeile: hier nur „Grundstück“ (Nutzer 30.11.: keine Dopplung) -->
