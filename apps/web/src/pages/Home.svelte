@@ -557,7 +557,8 @@
   /* zuletzt geöffnet: kompakt, kein Leerraum zwischen Zahlen und Knopf */
   .latest {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* Bildfeld genau 4:3 zur Höhe (plus Haarlinie links) */
+    grid-template-columns: minmax(0, 1fr) calc(266px * 4 / 3 + 1px);
     height: 268px;
     background: var(--white);
     border: 1px solid var(--hairline);
@@ -576,7 +577,7 @@
   .latest-figures dt { font-size: 11px; color: var(--ink-60); }
   .latest-copy :global(.btn) { margin-top: auto; }
   /* Bildfeld im Format der Aufnahme (4:3): Isometrie ganz und randscharf, ohne Verlauf (Nutzer 30.11.) */
-  .latest-thumb { position: relative; display: block; height: 100%; aspect-ratio: 4 / 3; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
+  .latest-thumb { position: relative; display: block; height: 100%; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
   .latest-thumb:focus-visible { outline: 2px solid var(--fokus); outline-offset: -2px; }
   .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms var(--kurve); }
   .latest-thumb:hover img { transform: scale(1.015); }
