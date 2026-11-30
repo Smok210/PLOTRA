@@ -70,6 +70,11 @@ export interface SolitaireInput {
   minKnotDeg?: number;
   /** Kreuz und T zulassen; Standard nur bei Tiefen bis CROSS_MAX_DEPTH (T-Anschlüsse sind schwer zu belichten) */
   allowCross?: boolean;
+  /**
+   * welche Formen (Nutzer 30.11.2026): 'polygon' = nur Vielecke (Bauform Solitär), 'wings' = nur Flügelformen – L, Knick, stumpfe
+   * Ecke, T, Kreuz (frei stehende Winkelbauten der Bauform L-Winkel); Standard beide
+   */
+  forms?: 'polygon' | 'wings' | 'all';
 }
 
 export interface SolitaireComposition {
@@ -321,7 +326,8 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     out.push({ ...c, floors, score });
   };
 
-  for (let i = 0; i < dirs.length; i++) {
+  const forms = inp.forms ?? 'all';
+  for (let i = 0; i < (forms === 'polygon' ? 0 : dirs.length); i++) {
     for (let j = 0; j < dirs.length; j++) {
       if (i === j) continue;
       const A = dirs[i];
@@ -441,7 +447,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     }
   }
   // Vieleck-Solitäre (kompakte Einzelbaukörper): Richtungsgewicht der Bezugskante zweimal
-  for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
+  if (forms !== 'wings') for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
   out.sort((x, y) => x.score - y.score);
   // Kreuz und T: nur zerlegbare Umrisse (Schritt 1), Vielecke nur mit Fächerteilung; geprüft in der Reihenfolge der Bewertung,
   // höchstens 40, davon höchstens 12 Vielecke (sie unterscheiden sich oft nur in der Lage)
