@@ -50,6 +50,10 @@ export const MASK_MATERIALS = {
   roof_gravel: 'gravel-covered flat roof',
   roof_green: 'extensive green roof with sedum',
   roof_membrane: 'grey roofing membrane',
+  roof_tile_red: 'red clay roof tiles',
+  roof_tile_dark: 'dark anthracite clay roof tiles',
+  roof_slate: 'natural slate roofing',
+  roof_seam: 'grey standing-seam zinc roofing',
 } as const;
 export const MASK_MATERIAL_IDS = Object.keys(MASK_MATERIALS) as [keyof typeof MASK_MATERIALS, ...(keyof typeof MASK_MATERIALS)[]];
 export const ROOFS = ['auto', 'gravel', 'green', 'solar', 'clayTile', 'standingSeam'] as const;

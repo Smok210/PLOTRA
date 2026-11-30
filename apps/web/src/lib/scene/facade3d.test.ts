@@ -361,4 +361,15 @@ describe('Umriss aus dem Volumen-Mesh', () => {
     const m = composeFacade([{ layout: null, floors: [{ z: 0, h: 3, commercial: false }], edges: cleanOutline(edges), flatRoof: true }], design);
     expect(volume(m[design.roof]!)).toBeCloseTo((18.49 * 13 + 13 * 4.85) * 0.06, 3);
   });
+
+  it('Innenecke 0,1 mm neben der Diagonale zweier Außenecken: Dach ohne Dreieck darüber', () => {
+    // Staging 30.11., Blockrand, Eckabschnitt AF3_cm_corner (7 Geschosse): die Innenecke liegt knapp außerhalb der Linie
+    // (9,617|−16,541)–(28,521|−3,046); das alte Ohrenschneiden deckte die Innenecke mit 60 m² Dach zu
+    const ring: PtM[] = [[9.617, -16.541], [17.94021720527448, -10.599304264431915], [14.455, -5.83], [24.951, 1.84], [28.521, -3.046], [36.192, -13.543], [17.171, -27.121]].map(([x, y]) => ({ x: x!, y: y! }));
+    const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as [PtM, PtM]);
+    const area = Math.abs(ring.reduce((s, p, i) => s + p.x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * p.y, 0)) / 2;
+    const design = resolveDesign({ style: 'render', parapet: 0.4 });
+    const m = composeFacade([{ layout: null, floors: [{ z: 0, h: 3, commercial: false }], edges, flatRoof: true }], design);
+    expect(volume(m[design.roof]!)).toBeCloseTo(area * 0.06, 3);
+  });
 });

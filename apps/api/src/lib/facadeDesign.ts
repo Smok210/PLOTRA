@@ -9,6 +9,8 @@ import { z } from 'zod';
 export const FACADE_STYLE_IDS = ['render', 'surround', 'brick', 'timber', 'awning', 'concrete', 'brick_tall', 'timber_floor', 'brick_low', 'render_low', 'brick_light', 'brick_dark', 'timber_grey', 'render_sage', 'stone', 'metal', 'classic', 'brick_arched', 'base_brick', 'top_metal'] as const;
 export const WALL_MAT_IDS = ['plaster_white', 'plaster_warm', 'plaster_sage', 'brick_red', 'brick_light', 'brick_dark', 'concrete', 'timber', 'timber_grey', 'metal_dark', 'metal_light', 'stone'] as const;
 export const ROOF_MAT_IDS = ['roof_gravel', 'roof_green', 'roof_membrane'] as const;
+/** Deckung geneigter Dächer (wie PITCHED_ROOF_MATS in der Web-App) */
+export const PITCHED_ROOF_MAT_IDS = ['roof_tile_red', 'roof_tile_dark', 'roof_slate', 'roof_seam'] as const;
 /** Rahmenfarben der Fenster und Türen (einfache Wahl, Dok. 76 §18) */
 export const FRAME_MAT_IDS = ['frame', 'frame_white', 'frame_wood', 'frame_bronze'] as const;
 /** Materialien der Gliederung (Sockel, Band, Lisene, Gesims): die Wandmaterialien */
@@ -24,7 +26,7 @@ export const DIVISION_IDS = ['phi', 'even', 'classic', 'none'] as const;
 /** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1) */
 export const FACADE_GRID_IDS = ['plan', 'narrow', 'wide'] as const;
 /** Fassadenordnungen (Dok. 94 §7 Schritt 5; Inhalt in der Web-App, facadeOrders.ts) */
-export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies'] as const;
+export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies', 'pilasters', 'layered', 'openCorners', 'baseCrown', 'fineBands'] as const;
 /** Felder, die eine Ordnung bestimmt (wie ORDER_FIELDS in der Web-App): beim Wählen einer Ordnung entfallen eigene Werte */
 export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims'] as const;
 /** Voreinstellung der Gliederung in Metern (wie TRIM_DEFAULT in der Web-App) */
@@ -44,6 +46,8 @@ export const designPatchSchema = z
     style: z.enum(FACADE_STYLE_IDS).optional(),
     wall: wall.optional(),
     roof: z.enum(ROOF_MAT_IDS).optional(),
+    /** Deckung geneigter Dächer; null = passend zur Wand */
+    pitchedRoof: z.enum(PITCHED_ROOF_MAT_IDS).nullable().optional(),
     railing: z.enum(RAILING_IDS).optional(),
     revealCm: z.number().min(4).max(50).optional(),
     parapetCm: z.number().min(0).max(120).optional(),
@@ -101,6 +105,8 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
   }
   if (p.wall) d.wall = p.wall;
   if (p.roof) d.roof = p.roof;
+  if (p.pitchedRoof === null) delete d.pitchedRoof;
+  else if (p.pitchedRoof) d.pitchedRoof = p.pitchedRoof;
   if (p.railing) d.railing = p.railing;
   if (p.revealCm !== undefined) d.reveal = p.revealCm / 100;
   if (p.parapetCm !== undefined) d.parapet = p.parapetCm / 100;

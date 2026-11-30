@@ -616,7 +616,7 @@
   {/if}
 </div>
 
-<Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="min(1100px, 94vw)" padded={false}>
+<Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="96vw" padded={false}>
   {#if lightbox}
     <div class="result-frame">
       <img src={lightbox.imageUrl} alt={t('AI render of the scenario')} />
@@ -766,8 +766,19 @@
   .result-frame {
     position: relative;
   }
+  /* Vollbild: so groß, wie das Fenster erlaubt, ohne Beschnitt und ohne Rollen */
+  .result-frame {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+  }
   .result-frame img {
-    width: 100%;
+    display: block;
+    max-width: 100%;
+    max-height: 88vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
     border-radius: var(--r-kasten);
   }
   .test-shots {

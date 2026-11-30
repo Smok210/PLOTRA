@@ -54,5 +54,15 @@
  "more window widths than the order allows ({n})": "więcej szerokości okien, niż dopuszcza porządek ({n})",
  "bays less even than the order asks ({p} %)": "osie mniej regularne, niż wymaga porządek ({p} %)",
  "opening share (windows and loggias) below the target ({s} %)": "udział otworów (okna i loggie) poniżej celu ({s} %)",
- "opening share (windows and loggias) above the target ({s} %)": "udział otworów (okna i loggie) powyżej celu ({s} %)"
+ "opening share (windows and loggias) above the target ({s} %)": "udział otworów (okna i loggie) powyżej celu ({s} %)",
+ "Pilasters and tall windows": "Lizeny i wysokie okna",
+ "Brick pilasters run through all floors; tall windows with transoms sit recessed between them (Hamburg brick tradition).": "Ceglane lizeny biegną przez wszystkie kondygnacje; pomiędzy nimi, cofnięte, wysokie okna ze ślemieniem (hamburska tradycja ceglana).",
+ "Balcony layer": "Warstwa balkonów",
+ "A continuous layer of balconies in front of every typical floor, floor-to-ceiling windows behind (Zurich cooperatives, Lacaton & Vassal).": "Ciągła warstwa balkonów przed każdą kondygnacją typową, za nią okna do podłogi (spółdzielnie zuryskie, Lacaton & Vassal).",
+ "Open corners": "Otwarte narożniki",
+ "Loggias at the building corners on every floor, a calm punched facade between them (Copenhagen courtyard blocks).": "Loggie w narożnikach budynku na każdej kondygnacji, między nimi spokojna elewacja otworowa (kopenhaskie kwartały).",
+ "Base and crown": "Cokół i zwieńczenie",
+ "Three parts: a ground floor in a set-apart material, calm typical floors, a top floor with its own material and loggias.": "Trójpodział: parter z odmiennego materiału, spokojne kondygnacje typowe, najwyższa kondygnacja z własnym materiałem i loggiami.",
+ "Fine floor lines": "Cienkie linie kondygnacji",
+ "Narrow projecting bands at every floor and one window size: a calm brick facade read in lines (Hamburg, Sartoriusstraße).": "Wąskie wystające pasy na każdej kondygnacji i jeden rozmiar okna: spokojna ceglana elewacja czytana w liniach (Hamburg, Sartoriusstraße)."
 }

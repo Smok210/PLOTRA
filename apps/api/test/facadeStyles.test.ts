@@ -92,6 +92,10 @@ describe('Änderung an einer Gestaltung', () => {
     expect(applyDesignPatch({ ...a, format: 'floor' }, { order: 'loggias' }).format).toBe('floor');
     expect(applyDesignPatch(b, { order: null }).order).toBeUndefined();
     expect(designPatchSchema.safeParse({ order: 'chaos' }).success).toBe(false);
+    // Deckung geneigter Dächer: eigene Wahl, null = passend zur Wand
+    expect(applyDesignPatch(b, { pitchedRoof: 'roof_slate' }).pitchedRoof).toBe('roof_slate');
+    expect(applyDesignPatch({ ...b, pitchedRoof: 'roof_slate' }, { pitchedRoof: null }).pitchedRoof).toBeUndefined();
+    expect(designPatchSchema.safeParse({ pitchedRoof: 'roof_gravel' }).success).toBe(false);
   });
 
   it('Stilwechsel verwirft eigene Symbole sowie Wand und Dach des alten Stils, behält Ordnung und Gliederung', () => {

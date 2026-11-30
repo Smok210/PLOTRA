@@ -54,5 +54,15 @@
  "more window widths than the order allows ({n})": "más anchos de ventana de los que permite el orden ({n})",
  "bays less even than the order asks ({p} %)": "ejes menos regulares de lo que pide el orden ({p} %)",
  "opening share (windows and loggias) below the target ({s} %)": "proporción de huecos (ventanas y logias) por debajo del objetivo ({s} %)",
- "opening share (windows and loggias) above the target ({s} %)": "proporción de huecos (ventanas y logias) por encima del objetivo ({s} %)"
+ "opening share (windows and loggias) above the target ({s} %)": "proporción de huecos (ventanas y logias) por encima del objetivo ({s} %)",
+ "Pilasters and tall windows": "Pilastras y ventanas altas",
+ "Brick pilasters run through all floors; tall windows with transoms sit recessed between them (Hamburg brick tradition).": "Pilastras de ladrillo recorren todas las plantas; entre ellas, ventanas altas con travesaño, retranqueadas (tradición del ladrillo de Hamburgo).",
+ "Balcony layer": "Capa de balcones",
+ "A continuous layer of balconies in front of every typical floor, floor-to-ceiling windows behind (Zurich cooperatives, Lacaton & Vassal).": "Una capa continua de balcones delante de cada planta tipo, detrás ventanas hasta el suelo (cooperativas de Zúrich, Lacaton & Vassal).",
+ "Open corners": "Esquinas abiertas",
+ "Loggias at the building corners on every floor, a calm punched facade between them (Copenhagen courtyard blocks).": "Logias en las esquinas del edificio en cada planta y entre ellas una fachada de huecos serena (manzanas de Copenhague).",
+ "Base and crown": "Basamento y coronación",
+ "Three parts: a ground floor in a set-apart material, calm typical floors, a top floor with its own material and loggias.": "Tres partes: planta baja en un material distinto, plantas tipo serenas, una última planta con material propio y logias.",
+ "Fine floor lines": "Líneas finas de forjado",
+ "Narrow projecting bands at every floor and one window size: a calm brick facade read in lines (Hamburg, Sartoriusstraße).": "Bandas estrechas salientes en cada planta y un solo tamaño de ventana: una fachada de ladrillo serena que se lee en líneas (Hamburgo, Sartoriusstraße)."
 }
