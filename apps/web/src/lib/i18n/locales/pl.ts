@@ -5041,6 +5041,20 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Ten obrys ma ponad 18,5 m głębokości i jest za duży na punktowiec wokół jednego trzonu; nie można go jeszcze podzielić i pozostaje bryłą.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Ten obrys ma ponad 18,5 m głębokości i jest zbyt wydłużony na punktowiec; nie można go jeszcze podzielić i pozostaje bryłą. Zwęż go lub uczyń bardziej zwartym.",
   "Depth {f} H, at least {m} m": "Głębokość {f} H, co najmniej {m} m",
-  "Calculate all houses": "Oblicz wszystkie domy"
+  "Calculate all houses": "Oblicz wszystkie domy",
+  "The ends of this building touch. Close it into a ring?": "Końce tego budynku stykają się. Zamknąć w pierścień?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Styka się z {name}. Połączyć oba w zespół z nowym podziałem mieszkań?",
+  "Closes the block with {name}. Join into one ring?": "Zamyka kwartał z {name}. Połączyć w jeden pierścień?",
+  "Touches {name}. Join both into one building?": "Styka się z {name}. Połączyć oba w jeden budynek?",
+  "Join buildings": "Połącz budynki",
+  "Join": "Połącz",
+  "Keep separate": "Zostaw osobno",
+  "Close into a ring": "Zamknij w pierścień",
+  "Join with {name}": "Połącz z {name}",
+  "Touching buildings become one; the units are divided anew.": "Stykające się budynki stają się jednym; mieszkania są dzielone na nowo.",
+  "The buildings were joined into a building complex.": "Budynki połączono w zespół.",
+  "The buildings were joined into one.": "Budynki połączono w jeden.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Te budynki otoczyłyby dziedziniec, którego nie da się utworzyć z ich obrysów; pozostają osobno.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Te budynki stykają się pod zbyt ostrym kątem, by je połączyć; pozostają osobno."
 };
 export default dict;

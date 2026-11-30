@@ -5041,6 +5041,20 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Questo contorno è profondo più di 18,5 m e troppo grande per una palazzina attorno a un nucleo; non può ancora essere suddiviso e resta un volume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Questo contorno è profondo più di 18,5 m e troppo allungato per una palazzina; non può ancora essere suddiviso e resta un volume. Rendilo più stretto o più compatto.",
   "Depth {f} H, at least {m} m": "Profondità {f} H, almeno {m} m",
-  "Calculate all houses": "Calcola tutte le case"
+  "Calculate all houses": "Calcola tutte le case",
+  "The ends of this building touch. Close it into a ring?": "Le estremità di questo edificio si toccano. Chiuderlo ad anello?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Tocca {name}. Unire entrambi in un complesso con nuova divisione degli alloggi?",
+  "Closes the block with {name}. Join into one ring?": "Chiude il blocco con {name}. Unire in un anello?",
+  "Touches {name}. Join both into one building?": "Tocca {name}. Unire entrambi in un edificio?",
+  "Join buildings": "Unire edifici",
+  "Join": "Unisci",
+  "Keep separate": "Lascia separati",
+  "Close into a ring": "Chiudi ad anello",
+  "Join with {name}": "Unisci con {name}",
+  "Touching buildings become one; the units are divided anew.": "Gli edifici a contatto diventano uno; gli alloggi vengono ridivisi.",
+  "The buildings were joined into a building complex.": "Gli edifici sono stati uniti in un complesso.",
+  "The buildings were joined into one.": "Gli edifici sono stati uniti in uno.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Questi edifici racchiuderebbero una corte non ricavabile dai loro contorni; restano separati.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Questi edifici si incontrano con un angolo troppo acuto per essere uniti; restano separati."
 };
 export default dict;

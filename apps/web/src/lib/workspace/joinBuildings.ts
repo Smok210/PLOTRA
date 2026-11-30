@@ -33,13 +33,13 @@ export function centreline(points: P[], width: number | readonly number[], align
 }
 
 /** Werte je Seite (Tiefe je Schenkel, Erschließung) */
-interface Side {
+export interface Side {
   w: number;
   lg: boolean | null;
 }
 
 /** Werte je Seite eines Linien-Footprints (fehlende Einträge: Standardtiefe, automatische Erschließung) */
-function footprintSides(fp: { points: P[]; width: number; widths?: number[]; laubengang?: (boolean | null)[] }): Side[] {
+export function footprintSides(fp: { points: P[]; width: number; widths?: number[]; laubengang?: (boolean | null)[] }): Side[] {
   return fp.points.slice(1).map((_, i) => ({ w: fp.widths?.[i] && fp.widths[i] > 0 ? fp.widths[i] : fp.width, lg: fp.laubengang?.[i] ?? null }));
 }
 
@@ -61,7 +61,7 @@ interface End {
  * Werte je Seite nach joinLines: gerade Fortsetzung (beide Endpunkte entfallen, a.length + b.length − 2 Punkte) → die beiden
  * Endseiten werden eine (Werte der Seite von `a`); sonst bleiben alle Seiten.
  */
-function joinSides(a: P[], b: P[], joined: P[], sa: Side[], sb: Side[]): Side[] {
+export function joinSides(a: P[], b: P[], joined: P[], sa: Side[], sb: Side[]): Side[] {
   return joined.length === a.length + b.length - 2 ? [...sa, ...sb.slice(1)] : [...sa, ...sb];
 }
 
@@ -138,7 +138,7 @@ export function closeRing(line: P[], w: number): P[] | null {
 }
 
 /** Werte je Seite nach closeRing (gleiche Fallunterscheidung wie dort) */
-function closeRingSides(line: P[], ring: P[], s: Side[]): Side[] {
+export function closeRingSides(line: P[], ring: P[], s: Side[]): Side[] {
   const n = line.length;
   // gerade: Ring über line[1 … n−2] zurück zu line[1] – erste und letzte Seite werden eine (Werte der letzten)
   if (ring.length === n - 1) return s.slice(1);

@@ -5041,6 +5041,20 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Deze omtrek is dieper dan 18,5 m en te groot voor een punthuis rond één kern; hij kan nog niet worden verdeeld en blijft een bouwvolume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Deze omtrek is dieper dan 18,5 m en te langgerekt voor een punthuis; hij kan nog niet worden verdeeld en blijft een bouwvolume. Maak hem smaller of compacter.",
   "Depth {f} H, at least {m} m": "Diepte {f} H, minstens {m} m",
-  "Calculate all houses": "Alle huizen berekenen"
+  "Calculate all houses": "Alle huizen berekenen",
+  "The ends of this building touch. Close it into a ring?": "De uiteinden van dit gebouw raken elkaar. Tot een ring sluiten?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Raakt {name}. Beide tot een gebouwcomplex met nieuwe woningindeling verbinden?",
+  "Closes the block with {name}. Join into one ring?": "Sluit het bouwblok met {name}. Tot één ring verbinden?",
+  "Touches {name}. Join both into one building?": "Raakt {name}. Beide tot één gebouw verbinden?",
+  "Join buildings": "Gebouwen verbinden",
+  "Join": "Verbinden",
+  "Keep separate": "Gescheiden laten",
+  "Close into a ring": "Tot ring sluiten",
+  "Join with {name}": "Met {name} verbinden",
+  "Touching buildings become one; the units are divided anew.": "Rakende gebouwen worden één; de woningen worden opnieuw ingedeeld.",
+  "The buildings were joined into a building complex.": "De gebouwen zijn tot een gebouwcomplex verbonden.",
+  "The buildings were joined into one.": "De gebouwen zijn tot één verbonden.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Deze gebouwen zouden een binnenplaats insluiten die uit hun omtrekken niet te vormen is; ze blijven gescheiden.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Deze gebouwen raken elkaar onder een te scherpe hoek; ze blijven gescheiden."
 };
 export default dict;

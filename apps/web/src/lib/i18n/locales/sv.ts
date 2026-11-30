@@ -5041,6 +5041,20 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Den här konturen är djupare än 18,5 m och för stor för ett punkthus kring en kärna; den kan ännu inte delas in och förblir en volym.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Den här konturen är djupare än 18,5 m och för utdragen för ett punkthus; den kan ännu inte delas in och förblir en volym. Gör den smalare eller mer kompakt.",
   "Depth {f} H, at least {m} m": "Djup {f} H, minst {m} m",
-  "Calculate all houses": "Beräkna alla hus"
+  "Calculate all houses": "Beräkna alla hus",
+  "The ends of this building touch. Close it into a ring?": "Byggnadens ändar möts. Sluta den till en ring?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Rör {name}. Förena båda till ett byggnadskomplex med ny lägenhetsindelning?",
+  "Closes the block with {name}. Join into one ring?": "Sluter kvarteret med {name}. Förena till en ring?",
+  "Touches {name}. Join both into one building?": "Rör {name}. Förena båda till en byggnad?",
+  "Join buildings": "Förena byggnader",
+  "Join": "Förena",
+  "Keep separate": "Behåll åtskilda",
+  "Close into a ring": "Slut till ring",
+  "Join with {name}": "Förena med {name}",
+  "Touching buildings become one; the units are divided anew.": "Byggnader som rör varandra blir en; lägenheterna delas in på nytt.",
+  "The buildings were joined into a building complex.": "Byggnaderna förenades till ett byggnadskomplex.",
+  "The buildings were joined into one.": "Byggnaderna förenades till en.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Byggnaderna skulle omsluta en gård som inte kan bildas av deras konturer; de förblir åtskilda.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Byggnaderna möts i för spetsig vinkel för att förenas; de förblir åtskilda."
 };
 export default dict;
