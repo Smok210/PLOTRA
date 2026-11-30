@@ -30,7 +30,7 @@
   import { t, tServer } from '../lib/i18n/index.svelte';
 
   type Filter = 'all' | 'mine' | 'shared';
-  type Sort = 'createdDate' | 'az' | 'numberOfEvaluations';
+  type Sort = 'opened' | 'createdDate' | 'az' | 'numberOfEvaluations';
 
   const client = useQueryClient();
   // Eignung im Hintergrund (Dok. 61 Stufe 2): fertige Läufe melden sich per Socket ('projectFiguresUpdated'); ohne Socket alle 20 s nachsehen
@@ -62,8 +62,11 @@
     if (colSort && !preset.columns.includes(colSort)) colSort = null;
   });
   let search = $state('');
-  let sort = $state<Sort>('createdDate');
+  // Standard: zuletzt geöffnet zuerst (Nutzer 30.11.: ersetzt den großen Block über der Liste)
+  let sort = $state<Sort>('opened');
   let ascending = $state(false);
+  /** Öffnungszeitpunkt je Projekt (recentProjects, in diesem Browser) für die Sortierung „Zuletzt geöffnet“ */
+  const openedAt = $derived(new Map((Array.isArray($recentProjects) ? $recentProjects : []).map((e) => [e.id, new Date(e.at).getTime()] as const)));
   const view = persisted<'grid' | 'table'>('homeView', 'grid');
   let inviteOpen = $state(false);
   let toDelete = $state<Project | null>(null);
@@ -124,6 +127,11 @@
     l.sort((a, b) => {
       if (sort === 'az') return dir * (a.name ?? '').localeCompare(b.name ?? '');
       if (sort === 'numberOfEvaluations') return dir * ((a.numberOfEvaluations ?? 0) - (b.numberOfEvaluations ?? 0));
+      if (sort === 'opened') {
+        // nie geöffnete Projekte (in diesem Browser) nach dem Anlagedatum dahinter
+        const oa = openedAt.get(a._id) ?? 0, ob = openedAt.get(b._id) ?? 0;
+        if (oa !== ob) return dir * (oa - ob);
+      }
       return dir * (new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
     });
     if (colSort) l = sortByColumn(l, OVERVIEW_COLUMNS[colSort], (p) => p.figures, colAsc);
@@ -145,20 +153,11 @@
   });
   const distinction = (p: Project) => ((nameCount.get(displayName(p)) ?? 0) > 1 && p.createdAt ? t('Created {date}', { date: formatDateTime(p.createdAt) }) : null);
 
-  // „Zuletzt geöffnet“ (in diesem Browser gemerkt, siehe recentProjects); ohne Eintrag das neueste Projekt
+  // „Zuletzt geöffnet“ (in diesem Browser gemerkt, siehe recentProjects): Seitenleiste und Sortierung
   const opened = $derived(
     (Array.isArray($recentProjects) ? $recentProjects : []).map((e) => all.find((p) => p._id === e.id)).filter((p): p is Project => !!p)
   );
-  const newest = $derived(all.reduce<Project | null>((a, p) => (!a || new Date(p.createdAt ?? 0) > new Date(a.createdAt ?? 0) ? p : a), null));
-  const latest = $derived(opened[0] ?? newest);
-  const showLatest = $derived(!!latest && filter === 'all' && modeFilter === 'all' && !search.trim() && $view === 'grid');
-  // das Projekt im großen Block steht nicht noch einmal als Kachel darunter
-  const gridList = $derived(showLatest && latest ? list.filter((p) => p._id !== latest._id) : list);
   const recent = $derived(opened.slice(0, 3));
-  // Lageplan im breiten Bildfeld des großen Blocks: im Seitenverhältnis des Felds zeichnen, sonst wird das Grundstück angeschnitten
-  let thumbW = $state(0);
-  let thumbH = $state(0);
-  const thumbAspect = $derived(thumbW > 0 && thumbH > 0 ? thumbW / thumbH : 2.3);
   // Mitglieder-Spalte nur, wenn überhaupt ein Projekt mit anderen geteilt ist
   const anyShared = $derived(all.some((p) => (p.members?.length ?? 0) > 1 || !isMine(p)));
 
@@ -254,31 +253,6 @@
           <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
         </div>
       {:else}
-        {#if showLatest && latest}
-          {@const d = distinction(latest)}
-          <!-- zuletzt geöffnetes (sonst neuestes) Projekt: kompakt, Zahlen links, Isometrie rechts; steht unten nicht noch einmal -->
-          <section class="latest" aria-label={opened.length ? t('Recently opened') : t('Latest project')}>
-            <div class="latest-copy">
-              <span class="latest-label"><span class="latest-dot" aria-hidden="true"></span>{opened.length ? t('Recently opened') : t('Latest project')}</span>
-              <h2>{displayName(latest)}</h2>
-              {#if d || latest.city || latest.district}<p>{d ?? [latest.city, latest.district].filter(Boolean).join(' · ')}</p>{/if}
-              <dl class="latest-figures">
-                {#each cardColumns as col (col.id)}
-                  {@const c = col.cell(latest.figures, colCtx)}
-                  <div title={col.id === 'unitsMix' ? mixText(unitsByType(latest)) || c.title : c.title}>
-                    <dd class:muted={c.muted}>{c.text}{#if col.id === 'unitsMix' && mixParts(latest.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(latest.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
-                    <dt>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
-                  </div>
-                {/each}
-              </dl>
-              <Button href="/project/{latest._id}" size="small" iconRight="arrow-right">{t('Continue working')}</Button>
-            </div>
-            <a class="latest-thumb" bind:clientWidth={thumbW} bind:clientHeight={thumbH} href="/project/{latest._id}" aria-label={t('Open project {name}', { name: displayName(latest) })}>
-              {#if latest.isoImage}<img src={latest.isoImage} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} aspect={thumbAspect} />{/if}
-            </a>
-          </section>
-        {/if}
-
         <div class="library-toolbar">
           <div class="filters" role="tablist" aria-label={t('Project filters')}>
             {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label], i (k)}
@@ -294,6 +268,7 @@
                 onchange={() => (colSort = null)}
                 ariaLabel={t('Sort projects by')}
                 options={[
+                  { value: 'opened', label: t('Recently opened') },
                   { value: 'createdDate', label: t('Created at') },
                   { value: 'az', label: 'A-Z' },
                   { value: 'numberOfEvaluations', label: t('Scenarios') }
@@ -326,7 +301,7 @@
 
         {#if $view === 'grid'}
           <div class="grid">
-            {#each gridList as p (p._id)}
+            {#each list as p (p._id)}
               {@const d = distinction(p)}
               <article class="card project">
                 <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: displayName(p) })}>
@@ -554,42 +529,9 @@
   .mobile-filter { display: none; }
   .page-body { padding: 20px 24px 0; max-width: 1600px; width: 100%; flex: 1; display: flex; flex-direction: column; }
 
-  /* zuletzt geöffnet: kompakt, kein Leerraum zwischen Zahlen und Knopf */
-  .latest {
-    display: grid;
-    /* Bildfeld genau 4:3 zur Höhe (plus Haarlinie links) */
-    grid-template-columns: minmax(0, 1fr) calc(266px * 4 / 3 + 1px);
-    height: 268px;
-    background: var(--white);
-    border: 1px solid var(--hairline);
-    margin-bottom: 32px;
-    animation: latest-in 320ms var(--kurve) both;
-  }
-  .latest-copy { padding: 22px 24px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-  .latest-label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-60); }
-  .latest-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
-  .latest h2 { font-size: 22px; font-weight: 500; line-height: 1.2; margin: 14px 0 0; letter-spacing: -0.01em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .latest-copy > p { font-size: 12px; color: var(--ink-60); margin: 6px 0 0; }
-  .latest-figures { display: flex; gap: 40px; margin: 22px 0 0; }
-  .latest-figures div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .latest-figures dd { margin: 0; font-size: 26px; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-  .latest-figures dd.muted { color: var(--fog); }
-  .latest-figures dt { font-size: 11px; color: var(--ink-60); }
-  .latest-copy :global(.btn) { margin-top: auto; }
-  /* Bildfeld im Format der Aufnahme (4:3): Isometrie ganz und randscharf, ohne Verlauf (Nutzer 30.11.) */
-  .latest-thumb { position: relative; display: block; height: 100%; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
-  .latest-thumb:focus-visible { outline: 2px solid var(--fokus); outline-offset: -2px; }
-  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms var(--kurve); }
-  .latest-thumb:hover img { transform: scale(1.015); }
-  .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
-  @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
-
   /* Mix-Balken: Anteile je Zimmerzahl in den Wohnungsfarben, 1-px-Fugen */
   .mix { display: flex; gap: 1px; width: 100%; max-width: 120px; height: 4px; margin-top: 6px; }
   .mix i { display: block; min-width: 2px; height: 100%; }
-  /* im großen Block unter der Zahl schwebend, damit die Beschriftungen auf einer Linie bleiben */
-  .latest-figures dd { position: relative; }
-  .latest-figures .mix { position: absolute; left: 0; top: calc(100% + 3px); width: 100%; max-width: 140px; margin: 0; }
 
   /* Filterreiter + Werkzeuge */
   .library-toolbar {
@@ -708,10 +650,6 @@
   .empty h2 { margin: 4px 0 0; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
   .empty p { margin: 0 0 8px; font-size: 13px; color: var(--ink-60); }
 
-  @media (prefers-reduced-motion: reduce) {
-    .latest { animation: none; }
-    .latest-thumb img { transition: none; }
-  }
   @media (max-width: 1200px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -719,9 +657,6 @@
     .workspace { grid-template-columns: minmax(0, 1fr); }
     .rail { display: none; }
     .mobile-filter { display: block; margin-left: auto; }
-    .latest { grid-template-columns: 1fr; height: auto; }
-    .latest-thumb { display: none; }
-    .latest-copy :global(.btn) { margin-top: 22px; }
     .search-wrap { width: auto; flex: 1; }
     .controls { width: 100%; }
     .filters { display: none; }
@@ -731,6 +666,5 @@
     .page-body { padding: 16px 16px 0; }
     .list-topbar { padding: 0 16px; }
     .mode-filter, .view-toggle { display: none; }
-    .latest-figures { gap: 24px; }
   }
 </style>
