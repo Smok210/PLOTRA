@@ -793,7 +793,7 @@ export class SceneView {
 
   // ---------------- Farbmodus (hell/dunkel) ----------------
   private themeDark = false;
-  /** helles Kartenbild des Projektbodens für die Isometrie, wenn der Boden gerade dunkel gezeichnet ist (null: Boden wie er ist) */
+  /** helles Kartenbild (Kartenmodell) für die Isometrie, wenn der Boden gerade anders gezeichnet ist – dunkel, Luftbild, Straßenkarte, Modellplatte (null: Boden wie er ist) */
   private isoGround: HTMLCanvasElement | null = null;
 
   /**
@@ -5267,9 +5267,30 @@ export class SceneView {
    * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
    */
   captureIso(width = 1200, height = 900): string | null {
-    if (!this.themeDark) return this.captureIsoScene(width, height);
-    // Übersichtsbilder immer hell (einheitlich in der Projektübersicht): Szene vorübergehend im hellen Farbmodus, Boden mit dem
-    // hellen Kartenbild (isoGround; fehlt es, das helle Ersatzgelände), blasse Außenkarte aus
+    // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Gebäude immer in den Nutzungsfarben (nicht in der gerade gewählten
+    // Färbung des Arbeitsbereichs), ohne Auswahl und ohne Fassadenstruktur (Ziegel, Putz …). Danach alles wie vorher.
+    // Stil geändert → ISO_STYLE im Server (routes/project.ts) erhöhen, dann zeigt die Übersicht ältere Bilder nicht mehr.
+    const prev = this.lastObjects;
+    const facadesVisible = this.facades.visible;
+    const recolor = !!prev && (prev.opts.colorBy !== 'function' || !!prev.opts.selectedId || !!prev.opts.selectedIds?.size || !!prev.opts.hoverId);
+    if (prev && recolor) this.setObjects(prev.objects, { ...prev.opts, colorBy: 'function', selectedId: null, selectedIds: undefined, hoverId: null, unitSun: undefined });
+    this.facades.visible = false;
+    try {
+      return this.captureIsoUniform(width, height);
+    } finally {
+      if (prev && recolor) this.setObjects(prev.objects, prev.opts);
+      this.facades.visible = facadesVisible;
+    }
+  }
+
+  private captureIsoUniform(width: number, height: number): string | null {
+    // Karte hell im Kartenmodell: so wird direkt aufgenommen; sonst (Dunkelmodus, andere Modellart, Luftbild/Straßenkarte –
+    // dann liefert der Arbeitsbereich isoGround) vorübergehend umstellen
+    if (!this.themeDark && modelState.style === 'map' && !this.isoGround) return this.captureIsoScene(width, height);
+    // Übersichtsbilder immer hell im Kartenmodell (einheitlich in der Projektübersicht): Boden mit dem hellen Kartenbild
+    // (isoGround; fehlt es, das helle Ersatzgelände), blasse Außenkarte aus
+    const prevStyle = modelState.style;
+    modelState.style = 'map';
     applySceneTheme(false);
     this.refreshTheme();
     const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
@@ -5299,7 +5320,8 @@ export class SceneView {
         mat.needsUpdate = true;
       }
       isoTex?.dispose();
-      applySceneTheme(true);
+      modelState.style = prevStyle;
+      applySceneTheme(this.themeDark);
       this.refreshTheme();
       this.renderFrame(this.camera);
     }
