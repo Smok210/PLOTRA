@@ -332,7 +332,8 @@
                   </div>
                   <div class="meta">
                     <span class="project-name">{displayName(p)}</span>
-                    {#if d || p.city || p.district}<span class="project-sub">{d ?? [p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
+                    <!-- Zusatzzeile immer mit fester Höhe: Kacheln einer Reihe bleiben bündig -->
+                    <span class="project-sub">{d ?? [p.city, p.district].filter(Boolean).join(' · ')}</span>
                     <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
                     {#if cardColumns.every((col) => { const c = col.cell(p.figures, colCtx); return c.muted || !c.text || c.text === '–'; })}
                       <span class="next-step">{t('No design yet')}<Icon name="chevron-right" size={12} /></span>
@@ -582,7 +583,9 @@
   /* Mix-Balken: Anteile je Zimmerzahl in den Wohnungsfarben, 1-px-Fugen */
   .mix { display: flex; gap: 1px; width: 100%; max-width: 120px; height: 4px; margin-top: 6px; }
   .mix i { display: block; min-width: 2px; height: 100%; }
-  .latest-figures .mix { max-width: 140px; margin-top: 10px; }
+  /* im großen Block unter der Zahl schwebend, damit die Beschriftungen auf einer Linie bleiben */
+  .latest-figures dd { position: relative; }
+  .latest-figures .mix { position: absolute; left: 0; top: calc(100% + 3px); width: 100%; max-width: 140px; margin: 0; }
 
   /* Filterreiter + Werkzeuge */
   .library-toolbar {
@@ -622,7 +625,7 @@
   .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: 12px; color: var(--ink-60); }
   .meta { padding: 16px 16px 14px; display: flex; flex-direction: column; min-width: 0; }
   .project-name { font-size: 13px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .project-sub { margin-top: 2px; font-size: 11px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .project-sub { min-height: 16px; margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .next-step { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--hairline); margin-top: 14px; padding-top: 12px; font-size: 12px; font-weight: 500; color: var(--ink); }
   /* Kennwerte: drei Spalten über einer Haarlinie, Werte in Mono */
   .figures { display: grid; grid-template-columns: 1fr 1.15fr 0.8fr; gap: 8px; border-top: 1px solid var(--hairline); margin: 14px 0 0; padding-top: 12px; }
