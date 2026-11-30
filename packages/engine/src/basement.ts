@@ -4,7 +4,7 @@
  * Kellerzone dort nur im Plan verdrängt wurde; Nutzerentscheidung: angleichen).
  *
  * - Ein Gebäude hat Untergeschosse, wenn eine geplante Tiefgarage (Parkobjekt „underground-parking“ bzw. Parkhaus unter
- *   Gelände) unter ihm liegt; Zahl der UG = Geschosse der Tiefgarage. Ohne Tiefgarage kennt das Modell kein UG.
+ *   Gelände) unter ihm liegt; Zahl der UG = Geschosse der Tiefgarage. Ohne Tiefgarage hat es ein UG, wenn der Keller an ist (`hasCellar`, Dok. 96).
  * - Nebenräume im 1. UG an den Kernen: Kellergang 1,20 m aus dem Kern entlang der Gebäudeachse, beidseits Räume über die
  *   halbe Gebäudetiefe – Hausanschlussraum, Technikraum, Fahrradraum, Kellerabteile 2,0 × 2,0 m an 1,0 m breiten
  *   Stichgängen (`cellarZone`, gebäudelokal aus den meshDatas).
@@ -500,7 +500,7 @@ function corridors(f: CoreFrame): BasementRoom[] {
  * zuletzt der Fahrradraum (kann auch ebenerdig liegen).
  * @param blocked Flächen, die frei bleiben (Kerne, Kerne anderer Gebäude, Rampe mit ihren Zonen)
  */
-export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units, highRise: { route: 'A' | 'B' | 'C' } | null = null): CellarZone {
+export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocked: Ring[], startAt?: number, cellarUnits: number = units, highRise: { route: 'A' | 'B' | 'C' } | null = null, opts: { bikes?: boolean } = {}): CellarZone {
   const frames = cores.map((c) => coreFrame(c, outline)).filter((f): f is CoreFrame => !!f);
   const rooms: BasementRoom[] = [];
   const needed = cellarUnits;
@@ -530,7 +530,8 @@ export function cellarZone(outline: Ring[], cores: Ring[], units: number, blocke
       if (share(i) > 0) rest.push(...placeAt(f, [{ kind: 'cellars', n: share(i) }], outline, blocked, rooms, no));
     });
   rest = placeAll(rest);
-  if (bikes > 0) placeAll([{ kind: 'bike', area: bikes * BIKE_M2, label: 'Bicycle room' }], start ? 0 : frames.length - 1);
+  // Fahrradraum nur mit Zufahrt (Tiefgarage); im reinen Keller ohne Rampe liegt er im Erdgeschoss (Dok. 96 §3)
+  if (bikes > 0 && opts.bikes !== false) placeAll([{ kind: 'bike', area: bikes * BIKE_M2, label: 'Bicycle room' }], start ? 0 : frames.length - 1);
   for (const f of frames) rooms.push(...corridors(f));
   return {
     rooms,
@@ -642,7 +643,13 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
   const base = basementBase(meshesOf(b));
   if (!base) return null;
   const garages = garagesUnder(b, base.outline, objects);
-  if (!garages.length) return null;
+  if (!garages.length) {
+    // Keller ohne Tiefgarage (Dok. 96 §3): ein UG unter dem Gebäude mit Hausanschluss, Technik und Kellerabteilen nach Bedarf;
+    // der Fahrradraum bleibt im Erdgeschoss (keine Rampe). „Keller aus“: kein Untergeschoss.
+    if (!hasCellar(b)) return null;
+    const zone = cellarZone(base.outline, base.cores, base.units, base.cores, undefined, cellarUnitsOf(b, base.units), null, { bikes: false });
+    return { ...base, garages: [], otherCores: [], rampBlock: [], zone };
+  }
   const loc = localOf(b);
   const toLoc = (o: Parking) => {
     const w = worldOf(o);
@@ -676,11 +683,21 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
 export const zoneObstacles = (z: CellarZone): BasementRoom[] => z.rooms.filter((r) => r.kind !== 'cellar');
 
 /**
+ * Keller am Gebäude (Dok. 96 §3, Nutzer 30.11.2026: „i. d. R. mit Keller und Tiefgarage … an/ausschalten“): `properties.cellar`;
+ * ohne Angabe an. Aus: keine Kellerabteile; ohne Tiefgarage dann kein Untergeschoss – Hausanschluss, Technik, Fahrrad- und
+ * Abstellräume plant das Erdgeschoss.
+ */
+export function hasCellar(b: { properties?: unknown }): boolean {
+  return (b.properties as { cellar?: unknown } | undefined)?.cellar !== false;
+}
+
+/**
  * Wohnungen des Gebäudes, die ein Kellerabteil brauchen (Nutzer 20.11.2026): nur Wohnungen ohne Abstellraum im Grundriss.
  * Die Zahl steht am Gebäude (`properties.cellarUnits`, von der App aus den Detailgrundrissen gesetzt). Ohne Angabe gilt 0 –
  * der Grundrissgenerator plant den Abstellraum in der Wohnung; ob er überall gelingt, zeigt erst die Grundrissberechnung.
  */
 export function cellarUnitsOf(b: { properties?: unknown }, units: number): number {
+  if (!hasCellar(b)) return 0;
   const n = Number((b.properties as { cellarUnits?: unknown } | undefined)?.cellarUnits);
   return Number.isFinite(n) ? Math.max(0, Math.min(units, Math.round(n))) : 0;
 }

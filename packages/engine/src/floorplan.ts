@@ -15,6 +15,7 @@ import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCore
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
+import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
 interface Strip {
@@ -101,6 +102,11 @@ export interface TeilungGallery {
   rect: TeilungPt[];
 }
 export interface Teilung {
+  /**
+   * Dok. 96 Stufe 2: Stützenraster bei Gewerbe im EG – Wohnungstrennwände (ohne Kernwände) des geraden Abschnitts und wie viele
+   * davon auf einer Achse bzw. Feldlinie liegen, `moved` = vom Raster verschoben. Fehlt ohne Gewerbe-EG oder ohne freie Trennwand.
+   */
+  axisGrid?: { axisM: number; walls: number; onAxis: number; onField: number; moved: number };
   schema: typeof TEILUNG_SCHEMA;
   /** bei jeder inhaltlichen Änderung der Teilung-Ableitung erhöhen (fließt in den Cache-Schlüssel) */
   revision: number;
@@ -145,6 +151,9 @@ export interface Teilung {
   knot?: { kind: 'keil' | 'fuge' } & Record<string, unknown>;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
+/** Stützenraster bei Gewerbe im EG (Dok. 96 §5): Achsmaß und größte Verschiebung einer Wohnungstrennwand dorthin (m) */
+export const AXIS_GRID_M = 7.5;
+export const AXIS_SNAP_MAX_M = 1.5;
 /**
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
@@ -262,6 +271,8 @@ export interface PlanBlockInput {
    * Kernfassade (`flipped` wählt die Seite). Nur gerade Spänner-Abschnitte; der Kern rückt so weit wie möglich dorthin.
    */
   coreAt?: number;
+  /** Achsmaß des Stützenrasters bei Gewerbe im EG (m, Dok. 96); Vorgabe AXIS_GRID_M = 7,50 m, NRW 8,00 m */
+  axisGridM?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
@@ -2721,6 +2732,32 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // mit überzogenen Räumen füllen kann (Fall d-O-90-70x70-t14).
     unitTypes = upgradeByArea(unitTypes, shrinkTiles(straight.tiles, cfg.unitSeparatingWallThickness, straight.cores, cfg.shaftWallThickness));
   }
+  let axisStats: Teilung['axisGrid'];
+  // Dok. 96 Stufe 2: Gewerbe im Erdgeschoss – Wohnungstrennwände auf das Stützenraster (Achsen 7,50 m, sonst Feldlinien 3,75 m),
+  // damit Stützen im EG und in der Tiefgarage unter den tragenden Wänden stehen. Nicht im Hochhaus (Kernplan) und nicht an Ecken.
+  // Laubengang (planbare Spannen je Feldart, Ersatzteilungen) und Ecken mit mehreren Strips folgen in einer späteren Stufe.
+  if (straight && !point && !corner?.layout && !lg && strips.length === 1 && !hochhaus && floors >= 2 && (input.floorFunctionIds[0] ?? 'commercial') === 'commercial') {
+    const snap = snapToAxes(straight.tiles, straight.cores, {
+      axis: input.axisGridM ?? AXIS_GRID_M,
+      maxShift: AXIS_SNAP_MAX_M,
+      minWidth: 2.6,
+      // Raster am Gebäude verankert: Achsen bei Vielfachen des Achsmaßes ab dem Gebäudeursprung, längs des Strips gemessen –
+      // so läuft es über alle geraden Abschnitte einer Flucht durch (Tiefgarage darunter, EG-Stützen)
+      phaseOf: (st) => -dot((st as Strip).origin, (st as Strip).dir),
+      // im Flächenband des Typs (Toleranz 7 % wie die Variantenwahl) – oder wenigstens nicht weiter davon entfernt als vorher
+      areaOk: (u, ts, before) => {
+        const r = UNIT_SIZES[unitTypes[u]!];
+        if (!r) return true;
+        const off = (ps: readonly { x0: number; x1: number; y0: number; y1: number }[]) => {
+          const a = ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0) * 0.95;
+          return Math.max(0, r.min * 0.93 - a, a - r.max * 1.07);
+        };
+        return off(ts) <= Math.max(0, off(before)) + 1e-9;
+      },
+    });
+    if (snap.moved) straight = { ...straight, tiles: snap.tiles };
+    if (snap.total) axisStats = { axisM: input.axisGridM ?? AXIS_GRID_M, walls: snap.total, onAxis: snap.onAxis, onField: snap.onField, moved: snap.moved };
+  }
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
   const mirror = point ? false : corner ? corner.mirror : lgCorner ? lgCornerMirror : !!input.flipped;
@@ -2734,6 +2771,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
+  if (teilung && axisStats) teilung.axisGrid = axisStats;
   // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
   // (Eckkern mit Laubengängen: die Galerie des ersten Arms endet am Eckkern)
   const galleryRects: Piece[] = lg ? strips.map((st, si) => fl({ strip: st, x0: st.startFace, x1: eckLg && si === 0 ? Math.max(st.startFace, st.len - strips[1]!.w) : st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];

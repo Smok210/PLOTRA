@@ -107,11 +107,19 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
 });
 
 describe('ohne Tiefgarage unverändert', () => {
-  it('ebenerdige Stellplätze zählen wie bisher; Gebäude haben kein UG', () => {
+  it('ebenerdige Stellplätze zählen wie bisher; UG nur als Keller (ohne Stellplätze, ohne Fahrradraum), „Keller aus“ ohne UG', () => {
     const r = run(rect(120, 80), { plannedParking: true, parkingSolution: ['groundParking'], targetParkingRatio: 0.5, targetFloorAreaRatio: 1.2, setbackRules: { enabled: false } } as never);
     const objs = r.result.plotraObjects;
     expect(objs.some((o) => o.type === 'parking' && (o as Parking).properties.garage)).toBe(false);
-    for (const b of objs.filter((o): o is Building => o.type === 'building')) expect(buildingBasement(b, objs)).toBeNull();
+    for (const b of objs.filter((o): o is Building => o.type === 'building')) {
+      // Dok. 96: Keller ist Vorgabe – UG unter dem Gebäude ohne Garage, Hausanschluss und Technik unten, Fahrradraum im EG
+      const bb = buildingBasement(b, objs);
+      expect(bb).not.toBeNull();
+      expect(bb!.garages).toEqual([]);
+      expect(bb!.zone.technical).toBe(true);
+      expect(bb!.zone.bikes.placed).toBe(0);
+      expect(buildingBasement({ ...b, properties: { ...b.properties, cellar: false } } as Building, objs)).toBeNull();
+    }
     const [, got] = r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/(\d+) of (\d+)/)!.map(Number);
     expect(r.stat('GROUND_PARKING_SPOTS')).toBe(got);
     expect(r.result.messages.some((m) => /cellar zone/.test(m.message))).toBe(false);

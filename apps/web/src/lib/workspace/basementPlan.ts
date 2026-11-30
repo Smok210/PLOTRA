@@ -2,7 +2,8 @@
 // darstellen lassen.“). Vereinfachter, regelbasierter UG-Plan – nur Anzeige, kein Generatorergebnis:
 //
 // - Ein Gebäude hat Untergeschosse, wenn eine geplante Tiefgarage (Parkobjekt „underground-parking“ bzw. Parkhaus unter
-//   Gelände) unter ihm liegt; Zahl der UG = Geschosse der Tiefgarage. Ohne Tiefgarage kennt das Modell kein UG.
+//   Gelände) unter ihm liegt; Zahl der UG = Geschosse der Tiefgarage. Ohne Tiefgarage ein UG, solange der Keller an ist
+//   (Gebäudeschalter `properties.cellar`, Vorgabe an – Dok. 96).
 // - Umriss je UG: 1. UG = Gebäudeumriss ∪ Tiefgarage(n), tiefere UG = die Tiefgaragen mit so vielen Ebenen.
 // - Kerne (Treppenhaus/Aufzug aus den meshDatas, Treppe/Aufzug/Schächte aus dem detaillierten Grundriss) laufen an derselben
 //   Lage durch; in tieferen UG nur, soweit sie in der Tiefgarage stehen.
@@ -109,7 +110,7 @@ export function basementFrameRings(b: BuildingObject, objects: readonly PlotraOb
 /** Zahl der Untergeschosse eines Gebäudes (0 = keins) */
 export function basementLevels(b: BuildingObject, objects: readonly PlotraObject[]): number {
   const bb = basementOf(b, objects);
-  return bb ? Math.max(0, ...bb.garages.map((g) => g.levels)) : 0;
+  return bb ? Math.max(1, ...bb.garages.map((g) => g.levels)) : 0;
 }
 
 const boundsOf = (rings: Ring[]) => {
@@ -130,7 +131,8 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
   const bb = basementOf(b, objects);
   if (!bb) return null;
   const gs = bb.garages;
-  const nLevels = Math.max(...gs.map((g) => g.levels));
+  // Keller ohne Tiefgarage (Dok. 96): ein UG unter dem Gebäude
+  const nLevels = Math.max(1, ...gs.map((g) => g.levels));
   const loc = localOf(b);
   const units = bb.units;
   const inGarage = (p: P, lvl: number) => gs.some((g) => g.levels >= lvl && pointInRing(p, g.outline));
