@@ -1,9 +1,9 @@
 import { PAL } from '../palette.gen';
 
 /**
- * Raumarten im Grundriss (Stufe 5, 25.11.2026, Schimmer-Pastelle + Weave-Warmgrau): Wohnen/Essen Mint, Küche Kupfer hell
- * (einziger warmer Raum), Schlafen Lavendel hell, Bad/WC Graublau hell, Flur/Diele Spring Wood, Abstellraum Eggshell,
- * Balkon/Loggia/Terrasse Grün hell. Kern Graphite 25 % (schraffiert Graphite 50 %), Wände Graphite.
+ * Raumarten im Grundriss (30.11.2026): Tagräume warm (Wohnen/Essen Sand, Küche Aprikose), Nachträume und Nassräume kühl
+ * (Schlafen Flieder, Bad/WC Wasserblau), Erschließung und Nebenräume neutral (Flur/Diele fast weiß, Abstellraum/HWR Stein),
+ * Balkon/Loggia/Terrasse Blattgrün. Geprüft auf Abstand auch bei Rot-Grün-Schwäche. Kern Graphite 10 %, Wände Graphite.
  * Gilt für detaillierte Grundrisse (Raumtyp-Codes) und Vorschau-Grundrisse.
  */
 export const ROOM_FILL: Record<string, string> = {

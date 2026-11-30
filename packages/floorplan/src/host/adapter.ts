@@ -7,6 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { validCustomPatterns } from './customPatterns';
+import { UPGRADE_PATTERNS } from './upgradePatterns';
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, PartyWallSpanInput, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
@@ -554,13 +555,24 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     const { fixedCores, anchoredDivision } = teilungToAnchored(block.teilung, frame);
     // Nutzer 29.11.2026: Felder mit größerem Typ für eigene Muster (flache Endfelder am Flurring) – nur anheben, wenn das Büro ein
     // freigegebenes Muster dieses Typs hat; der Generator plant sie ohne Grundriss aus einem eigenen Muster wieder mit dem alten Typ
+    // Nutzer 30.11.2026: dazu eingebaute Muster für alle Büros (host/upgradePatterns.ts), nur in den angehobenen Feldern
+    const builtin = validCustomPatterns(UPGRADE_PATTERNS).filter((p) => !custom.some((c) => c.id === p.id));
+    const used = new Set<string>();
     for (const f of anchoredDivision.fields) {
       const up = f.upType;
       delete f.upType;
-      if (up && up !== f.unitType && custom.some((p) => p.unitTypes.includes(up))) {
+      if (!up || up === f.unitType) continue;
+      const mine = custom.some((p) => p.unitTypes.includes(up));
+      const ours = builtin.filter((p) => p.unitTypes.includes(up));
+      if (mine || ours.length) {
         f.fallbackType = f.unitType;
         f.unitType = up;
+        for (const p of ours) used.add(p.id);
       }
+    }
+    if (used.size) {
+      const add = builtin.filter((p) => used.has(p.id));
+      input.options = { ...(input.options ?? {}), customPatterns: [...(input.options?.customPatterns ?? []), ...add], upgradeOnlyPatterns: add.map((p) => p.id) };
     }
     if (fixedCores.length) input.fixedCores = fixedCores;
     if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;

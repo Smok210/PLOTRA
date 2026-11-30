@@ -40,13 +40,19 @@ describe('Punkthochhaus: 2 Zi im flachen Endfeld mit eigenem Muster', () => {
     expect(flur.failed.map((f) => f.size)).toContain('9,375 × 5,375');
   });
 
-  it('ohne eigenes Muster: Endfelder 1 Zi wie bisher', () => {
+  it('ohne eigenes Muster (Nutzer 30.11.2026: eingebaut für alle Büros): das 5,5 m tiefe Endfeld wird 2 Zi, das 5,4 m tiefe bleibt 1 Zi', () => {
     const { bl, input, v } = plan([]);
     const ends = (bl as any).teilung.fields.filter((f: any) => f.upType === '1-bed');
     expect(ends.length).toBe(2);
-    expect(input.anchoredDivision!.fields.some((f) => f.fallbackType || f.upType)).toBe(false);
-    expect(v).toBeTruthy();
-    expect(v!.floor.units.filter((u) => u.unitType === '1Zi').length).toBe(2);
+    expect(input.anchoredDivision!.fields.filter((f) => f.fallbackType === '1Zi').length).toBe(2);
+    expect(input.options?.upgradeOnlyPatterns).toEqual(['KI-2Zi-HH-ENDFELD']);
+    expect(v, 'regelkonforme Variante').toBeTruthy();
+    const two = v!.floor.units.filter((u) => u.unitType === '2Zi');
+    expect(two.filter((u: any) => String(u.patternId ?? u.derivation?.patternId) === 'KI-2Zi-HH-ENDFELD').length).toBe(1);
+    expect(v!.floor.units.filter((u) => u.unitType === '1Zi').length).toBe(1);
+    // das eingebaute Muster nur im angehobenen Feld
+    const builtinUnits = v!.floor.units.filter((u: any) => String(u.patternId ?? u.derivation?.patternId) === 'KI-2Zi-HH-ENDFELD');
+    expect(builtinUnits.length).toBe(1);
   });
 
   it('mit dem Muster des Assistenten: das 5,5 m tiefe Endfeld wird 2 Zi, das 5,4 m tiefe fällt auf 1 Zi zurück', () => {

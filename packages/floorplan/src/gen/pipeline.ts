@@ -425,6 +425,7 @@ export function solveSkeleton(
       let freed = 0;
       const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number; own?: true }>();
       const customIds = new Set((options.customPatterns ?? []).map((p) => p.id));
+      const upgradeOnly = new Set(options.upgradeOnlyPatterns ?? []);
       for (let pi = 0; pi < plans.length; pi++) {
         // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
         if (pi > 0 && brake.hit()) {
@@ -463,6 +464,13 @@ export function solveSkeleton(
           // Ausweichtyp (Nutzer 28.11.2026, Leipziger 1 Hochpunkt: 4-Zi-Eckfeld 12,53 × 9,15 m ohne Grundriss, das ganze Bauteil blieb
           // leer): findet ein Feld der vorgegebenen Teilung für seinen Wohnungstyp keinen Grundriss, wird es mit einem Zimmer weniger
           // geplant – die Teilung bleibt, das Bauteil bekommt einen vollständigen Grundriss; der Bericht nennt die Abweichung
+          // eingebaute Muster für angehobene Felder (Nutzer 30.11.2026) nur dort – in allen anderen Slots verworfen
+          const notRaised = (r: DeriveResult): DeriveResult => {
+            if (!upgradeOnly.size || !r.derivations.some((d) => upgradeOnly.has(d.patternId))) return r;
+            const s0 = part.slots.find((x) => x.id === c.slotId);
+            return s0?.fallbackType && s0.unitType !== s0.fallbackType ? r : { ...r, derivations: r.derivations.filter((d) => !upgradeOnly.has(d.patternId)) };
+          };
+          result = notRaised(result);
           const down = TYPE_FALLBACK[c.unitType];
           if (!result.derivations.length && down && input.anchoredDivision) {
             const sl = part.slots.find((x) => x.id === c.slotId);
@@ -506,9 +514,10 @@ export function solveSkeleton(
             const hitB = caches.derive.get(keyB);
             const rb = hitB ?? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cb), activeLibrary(options), lib, P, budget, options));
             if (!hitB) caches.derive.set(keyB, rb);
-            if (rb.derivations.length) {
+            const rbx = notRaised(rb);
+            if (rbx.derivations.length) {
               rejections.push(...result.rejections);
-              result = rb;
+              result = rbx;
               c = cb;
             }
           }

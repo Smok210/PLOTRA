@@ -517,7 +517,7 @@
   .alt input {
     width: 4.5rem;
     padding: 3px 6px;
-    border: 1px solid var(--linie-knopf, #ddd);
+    border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
     font: inherit;
     color: var(--tinte);

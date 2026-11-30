@@ -5034,5 +5034,8 @@ const dict: Record<string, string> = {
   "{n} levels · {s} spaces": "{n} poziomy · {s} miejsc",
   "Ground floor and basement": "Parter i piwnica",
   "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} miejsc postojowych dotyka słupa parteru usługowego – wyrównaj rzędy garażu do siatki {a} m.",
+  "Count": "Liczba",
+  "Avg. size [m²]": "Śr. wielkość [m²]",
+  "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Cztery arkusze: wskaźniki, struktura mieszkań, jeden wiersz na budynek, jeden wiersz na mieszkanie.",
 };
 export default dict;

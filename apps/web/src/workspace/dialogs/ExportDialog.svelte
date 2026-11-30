@@ -18,10 +18,13 @@
   import { exportRhino } from '../../lib/export/rhino';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
-  import { buildingsTable, unitsTable, type TableLabels } from '../../lib/export/tables';
+  import { unitRows } from '../../lib/export/tables';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
+  import { scenarioSheets } from '../../lib/export/workbook';
+  import { statRows, UNIT_TYPES } from '../../lib/workspace/statistics';
+  import { unitTypeColor } from '../../lib/scene/SceneView';
+  import { formatDate } from '../../lib/util/math';
   import { makeZip } from '../../lib/export/zip';
-  import { statisticsTable } from '../../lib/scene/exporters';
   import { hasPlanDivision, unitFloors } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -69,7 +72,7 @@
       formats: [
         { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
-        { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Three sheets: key figures, one row per building, one row per apartment.', icon: 'table' }
+        { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Four sheets: key figures, unit mix, one row per building, one row per apartment.', icon: 'table' }
       ]
     }
   ];
@@ -99,18 +102,6 @@
     (e.currentTarget as HTMLElement).closest('.groups')?.querySelector<HTMLElement>(`[data-format="${next.id}"]`)?.focus();
   }
 
-  const labels = (): TableLabels => ({
-    building: t('Building'),
-    floors: t('Floors'),
-    gfa: t('GFA'),
-    nia: t('NIA'),
-    units: t('Apartments'),
-    floor: t('Floor'),
-    unit: t('Apartment'),
-    type: t('Type'),
-    groundFloor: t('Ground floor'),
-    unitType: (n) => t(n)
-  });
   const text = (s: string, type: string) => new Blob([s], { type });
   const planModel = () => sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: includeContext ? contextBuildings : undefined });
 
@@ -157,12 +148,46 @@
         if (!planBuilding) throw new Error(t('Needs a building with apartments.'));
         downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
       } else if (format === 'excel') {
-        // im Browser erzeugt (der Server-Export liefert noch keine XLSX): drei Blätter
-        const book = xlsxWorkbook([
-          { name: t('Key figures'), rows: statisticsTable(variantName(ws.evaluation?.name) || t('Scenario'), ws.stats) },
-          { name: t('Buildings'), rows: buildingsTable(ws.stats, labels()) },
-          { name: t('Apartments'), rows: unitsTable(ws.objects, labels()) }
-        ]);
+        // im Browser erzeugt (der Server-Export liefert keine XLSX): vier gestaltete Blätter (30.11.2026)
+        const title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`;
+        const book = xlsxWorkbook(
+          scenarioSheets({
+            stats: ws.stats,
+            rows: statRows(ws.stats),
+            units: unitRows(ws.objects),
+            unitTypes: UNIT_TYPES,
+            unitColor: (type) => unitTypeColor(type),
+            text: {
+              title,
+              date: formatDate(Date.now()),
+              keyFigures: t('Key figures'),
+              mix: t('Unit mix'),
+              buildings: t('Buildings'),
+              apartments: t('Apartments'),
+              metric: t('Metric'),
+              value: t('Value'),
+              sections: { areas: t('Areas'), ratios: t('Ratios'), quantities: t('Quantities') },
+              zones: t('Statistics zone'),
+              zoneType: t('Type'),
+              area: t('Area [m²]'),
+              building: t('Building'),
+              floors: t('Floors'),
+              floor: t('Floor'),
+              unit: t('Apartment'),
+              type: t('Type'),
+              count: t('Count'),
+              share: t('Share'),
+              avgSize: t('Avg. size [m²]'),
+              gfa: t('GFA'),
+              nia: t('NIA'),
+              units: t('Apartments'),
+              total: t('Total'),
+              groundFloor: t('Ground floor'),
+              unitType: (n) => t(n)
+            }
+          }),
+          { title }
+        );
         downloadBlob(new Blob([book as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${base}.xlsx`);
       } else if (format === 'pdf') {
         const image = view?.capturePNG(1600, 1000);

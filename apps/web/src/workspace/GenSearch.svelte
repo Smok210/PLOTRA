@@ -147,12 +147,12 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #5f9e7a;
+    background: var(--zustand);
     animation: pulse 0.9s ease-in-out infinite;
   }
   .pulse.done {
     animation: none;
-    background: #3f7d5c;
+    background: var(--zustand);
   }
   @keyframes pulse {
     50% {
@@ -188,13 +188,13 @@
     border-radius: 2px;
   }
   .legend i.ok {
-    background: #5f9e7a;
+    background: var(--zustand);
   }
   .legend i.bad {
-    background: #c0533f;
+    background: var(--sunrise-100);
   }
   .legend i.skip {
-    background: #9aa1a8;
+    background: var(--graphite-50);
   }
   .skip-btn {
     font-size: var(--ui-fs-1, 12px);
@@ -257,8 +257,8 @@
     padding: 6px 8px;
   }
   li.chosen {
-    border-color: #3f7d5c;
-    background: color-mix(in srgb, #3f7d5c 6%, transparent);
+    border-color: var(--zustand);
+    background: var(--zustand-flaeche);
   }
   li.peek {
     border-color: var(--tinte);
@@ -274,8 +274,8 @@
   .tag {
     font-size: 10px;
     font-weight: 600;
-    color: #3f7d5c;
-    background: color-mix(in srgb, #3f7d5c 14%, transparent);
+    color: var(--zustand);
+    background: var(--zustand-flaeche);
     border-radius: 999px;
     padding: 1px 7px;
   }
@@ -288,7 +288,9 @@
     font-variant-numeric: tabular-nums;
   }
   .figs .bad {
-    color: #c0533f;
+    /* Verstoß: Text bleibt Graphit (DESIGN.md), hervorgehoben durch Gewicht */
+    color: var(--graphite-100);
+    font-weight: 600;
   }
   .acts {
     display: flex;
@@ -324,7 +326,7 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    border: 1.5px solid var(--grey-300, #c8ccd0);
+    border: 1.5px solid var(--grey-300);
     border-top-color: var(--tinte);
     animation: spin 0.8s linear infinite;
   }
