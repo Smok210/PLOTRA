@@ -5335,10 +5335,9 @@ export class SceneView {
   }
 
   private captureIsoScene(width: number, height: number): string | null {
+    // Rahmen über die ganzen Gebäudegruppen (Wände, Dächer, Staffel- und Aufbauten) – nur die Wandflächen schnitten hohe Teile oben ab
     const box = new THREE.Box3();
-    this.objects.traverse((o) => {
-      if (o.userData.category === 'building' && (o as THREE.Mesh).isMesh && o.visible) box.expandByObject(o);
-    });
+    for (const g of this.objectGroups.values()) if (g.userData.isBuilding && g.visible) box.expandByObject(g);
     if (box.isEmpty()) return null;
     // Kamera: Blickrichtung aus Südosten (+x = Osten, +z = Süden), Abstand groß genug für jedes Gelände
     const el = (35 * Math.PI) / 180;
