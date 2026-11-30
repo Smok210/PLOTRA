@@ -71,9 +71,9 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
   }
 ];
 
-/** Nutzungsarten (30.11.2026): Wohnen Aprikose, Büro Taubenblau, Handel/Gewerbe Ocker, Gemeinbedarf Salbeigrün, Sonderbau Malve,
- * Technik/Garage Kieselgrau – gleiche Helligkeit, sechs klar getrennte Farbtöne. Ältere gespeicherte Farben ordnet
- * normalizeFunctionColors nach Namen neu zu. */
+/** Nutzungsarten (30.11.2026, aus dem Farbkonzept): Wohnen Sunrise 50, Büro Indigo 50, Handel/Gewerbe Petrol 100,
+ * Gemeinbedarf Kartengrün, Sonderbau Indigo 25, Technik/Garage Graphit 50. Wohnen und Gewerbe unterscheiden sich in Farbton
+ * und Helligkeit. Ältere gespeicherte Farben ordnet normalizeFunctionColors nach Namen neu zu. */
 export const USE_COLORS = {
   residential: PAL.useResidential,
   office: PAL.useOffice,

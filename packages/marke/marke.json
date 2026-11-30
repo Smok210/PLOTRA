@@ -459,7 +459,7 @@
         }
       },
       "useResidential": {
-        "$value": "#F2B996",
+        "$value": "#FFBDA2",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -468,7 +468,7 @@
         }
       },
       "useOffice": {
-        "$value": "#9DB3DA",
+        "$value": "#99A3D0",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -477,7 +477,7 @@
         }
       },
       "useRetail": {
-        "$value": "#E8C66C",
+        "$value": "#3E7C80",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -486,7 +486,7 @@
         }
       },
       "useCivic": {
-        "$value": "#97C7A4",
+        "$value": "#C8D7CC",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -495,7 +495,7 @@
         }
       },
       "useSpecial": {
-        "$value": "#CDA7CB",
+        "$value": "#CCD1E7",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -504,7 +504,7 @@
         }
       },
       "useTechnical": {
-        "$value": "#B7BEC1",
+        "$value": "#93989A",
         "$type": "color",
         "$extensions": {
           "plotra": {
