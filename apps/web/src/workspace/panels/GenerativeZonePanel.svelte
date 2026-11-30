@@ -394,7 +394,10 @@
       disabled={locked}
       ontoggle={toggleShape}
     />
-    <p class="hint">{shapeName ? shapeName : autoTypology ? typologyReason(inputs.targetFloorAreaRatio, t) : TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
+    <!-- gewählte Bauformen stehen schon markiert in den Kacheln: keine Wiederholung als Text (Nutzer 30.11.) -->
+    {#if shapeName || autoTypology || !TYPES.some(([k]) => !!inputs[k])}
+      <p class="hint">{shapeName ? shapeName : autoTypology ? typologyReason(inputs.targetFloorAreaRatio, t) : t('None selected lets PLOTRA mix shapes.')}</p>
+    {/if}
   </div>
 
   <!-- 2 · Ziel: GFZ eingeben, BGF als Ergebnis; Geschosse als ein Bereich (GRZ ist Ergebnis) -->

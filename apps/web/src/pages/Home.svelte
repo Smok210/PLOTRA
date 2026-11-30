@@ -330,7 +330,8 @@
                   </div>
                 </a>
                 <div class="card-footer">
-                  <span class="mono">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
+                  <!-- Variantenzahl erst ab zwei: bei allen gleich „1“ sagt sie nichts (Nutzer 30.11.) -->
+                  {#if (p.numberOfEvaluations ?? 0) > 1}<span class="mono">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>{/if}
                   <span class="mono datum">{formatDate(p.createdAt)}</span>
                   <span class="card-actions">
                     {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: displayName(p) })} size="small" onclick={() => startRename(p)} />{/if}

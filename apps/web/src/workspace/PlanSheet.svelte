@@ -2746,18 +2746,19 @@
     .pulse { animation: none; }
     .trial line { animation: none; stroke-dashoffset: 0; opacity: 0.35; }
   }
+  /* Blatt füllt die Szene ganz (Nutzer 30.11.: vorher schien die 3D-Szene links und unten durch); Szenen-Werkzeuge sind dann aus */
   .sheet {
     position: absolute;
-    top: 52px;
-    right: 14px;
-    bottom: 64px;
-    left: 14px;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 19;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     background: var(--white);
-    border: 1px solid var(--fog);
+    border-left: 1px solid var(--hairline);
   }
   @media (prefers-reduced-motion: no-preference) {
     .sheet {
@@ -2771,10 +2772,10 @@
   }
   /* Panel ist angedockt: das Blatt beginnt rechts daneben */
   .sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
+    left: var(--ws-left, var(--ws-panel-w));
   }
   .sheet.with-inspector {
-    right: calc(272px + 14px);
+    right: 272px;
   }
   .bar {
     display: flex;

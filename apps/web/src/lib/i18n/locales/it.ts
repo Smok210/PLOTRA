@@ -5040,5 +5040,7 @@ const dict: Record<string, string> = {
   "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Quattro fogli: indicatori, mix di alloggi, una riga per edificio, una riga per alloggio.",
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Questo contorno è profondo più di 18,5 m e troppo grande per una palazzina attorno a un nucleo; non può ancora essere suddiviso e resta un volume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Questo contorno è profondo più di 18,5 m e troppo allungato per una palazzina; non può ancora essere suddiviso e resta un volume. Rendilo più stretto o più compatto.",
+  "Depth {f} H, at least {m} m": "Profondità {f} H, almeno {m} m",
+  "Calculate all houses": "Calcola tutte le case"
 };
 export default dict;
