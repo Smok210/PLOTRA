@@ -5270,6 +5270,11 @@ export class SceneView {
     // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Gebäude immer weiß im Weißmodell auf heller Karte (nicht in der gerade gewählten
     // Färbung des Arbeitsbereichs), ohne Auswahl und ohne Fassadenstruktur (Ziegel, Putz …). Danach alles wie vorher.
     // Stil geändert → ISO_STYLE im Server (routes/project.ts) erhöhen, dann zeigt die Übersicht ältere Bilder nicht mehr.
+    // Gelände flach (Nutzer 30.11.: in der Übersicht ohne Relief): Boden, Gebäude und Umgebung ohne Höhenmodell, Brückendecks aus
+    const relief = this.relief;
+    const bridgesVisible = this.bridges.visible;
+    if (relief) this.setRelief(null);
+    this.bridges.visible = false;
     const prev = this.lastObjects;
     const facadesVisible = this.facades.visible;
     const recolor = !!prev && (prev.opts.colorBy !== 'none' || !!prev.opts.selectedId || !!prev.opts.selectedIds?.size || !!prev.opts.hoverId);
@@ -5280,6 +5285,8 @@ export class SceneView {
     } finally {
       if (prev && recolor) this.setObjects(prev.objects, prev.opts);
       this.facades.visible = facadesVisible;
+      this.bridges.visible = bridgesVisible;
+      if (relief) this.setRelief(relief);
     }
   }
 

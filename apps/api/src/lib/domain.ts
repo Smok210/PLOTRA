@@ -24,8 +24,9 @@ import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets
  * v4 (30.11.2026): Weißmodell auf heller Karte, Gebäude weiß (Nutzer).
  * v5 (30.11.2026): dazu Bäume weiß, ohne Holzmaserung (Nutzer).
  * v6 (30.11.2026): Rahmen über die ganzen Gebäude (hohe Teile wurden oben angeschnitten).
+ * v7 (30.11.2026): Gelände flach, ohne Relief (Nutzer).
  */
-export const ISO_STYLE = 'v6';
+export const ISO_STYLE = 'v7';
 export const isCurrentIsoStyle = (rel: string) => rel.split('/').pop()?.startsWith(`iso-${ISO_STYLE}-`) ?? false;
 
 /* ---------------- users ---------------- */
