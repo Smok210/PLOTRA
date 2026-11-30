@@ -250,6 +250,11 @@ export interface GarageLayout {
   deadEndSpots?: number;
   /** Kerne in Fahr- oder Quergassen (nur, wenn kein Muster ohne geht) */
   coresInAisles?: number;
+  /**
+   * Rampe mündet in eine Fahrgasse (Nutzer 30.11.2026): die Verlängerung der Rampe um eine Gassenbreite hinter der Mündung trifft
+   * eine Fahrfläche. false = die Mündung führt in einen Restraum oder eine Engstelle; fehlt ohne Rampe bzw. beim Ringlayout.
+   */
+  rampLinked?: boolean;
   /** Mittellinien der Fahrgassen mit Stellplätzen (Sackgassenprüfung) */
   lines?: AisleLine[];
 }
@@ -452,7 +457,11 @@ interface Reach {
    * Sackgassen (Nutzer 20.11.2026: „bestenfalls ohne Sackgassen“): Abschnitte einer Fahrgasse, die nur an einem Ende (oder gar
    * nicht) an eine andere Fahrfläche oder die Rampe anschließen; dazu die Stellplätze an ihnen
    */
-  deadEnds: (spots: V[][], lines: AisleLine[], drives: V[][]) => { aisles: number; spots: number };
+  /**
+   * `spots`/`far`: Plätze an Sackgassen weiter als DEAD_END_MAX_M vom Anschluss (bzw. an Gassen ohne Anschluss); `longest`: längste
+   * Sackgasse (m)
+   */
+  deadEnds: (spots: V[][], lines: AisleLine[], drives: V[][]) => { aisles: number; spots: number; links: V[][]; far: Set<number>; longest: number };
 }
 
 /**
@@ -478,9 +487,22 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   const fixed = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!pointIn(at(i, j), P)) fixed[j * nx + i] = 1;
   for (const c of solids) mark(fixed, c, 1);
-  // Rampe mit ihren Zonen: immer befahrbar (sie beginnt an der Wand), Ausgangspunkt der Erreichbarkeit
+  // Rampe: ihre Spur (Rampenkörper mit Verlängerung um die Gassenbreite) ist immer befahrbar und Ausgangspunkt der Erreichbarkeit.
+  // Die Manövrierzonen nicht pauschal (Nutzer 30.11.2026, Prüfstand): sonst galt eine Mündung in einen 2,7 m schmalen Streifen
+  // zwischen Schrägreihe und Wand als Anschluss – von der Spur muss eine Durchfahrt voller Breite in die Fahrgasse führen
+  // Den Rampenkörper verlässt man nur an der Mündung (Prüfstand 30.11.2026: seitlich aus der Rampe galt eine abgeschnittene Reihe
+  // an der Straßenwand als erreichbar): er ist Hindernis; befahrbar ist die Spur hinter der Mündung (ramp[2]–ramp[3]), eine
+  // Gassenbreite lang
   const rampCells = new Uint8Array(nx * ny);
-  if (zones) for (const z of [zones.occupied, ...zones.maneuvering]) mark(rampCells, z, 1);
+  if (zones) {
+    const r = zones.body;
+    mark(fixed, r, 1);
+    const a = mul(add(r[0]!, r[1]!), 0.5), b = mul(add(r[2]!, r[3]!), 0.5);
+    const u = norm(sub(b, a));
+    const ext = dist(zones.occupied[0]!, zones.occupied[1]!) - dist(a, b);
+    const len = Math.max(CELL * 2, ext / 2);
+    mark(rampCells, [r[3]!, r[2]!, add(r[2]!, mul(u, len)), add(r[3]!, mul(u, len))], 1);
+  }
   for (const z of access) if (z.length >= 3) mark(rampCells, z, 1);
   const R = laneHalf / CELL;
 
@@ -565,7 +587,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   };
 
   const deadEnds = (spots: V[][], lines: AisleLine[], drives: V[][]) => {
-    if (!lines.length) return { aisles: 0, spots: 0 };
+    if (!lines.length) return { aisles: 0, spots: 0, links: [], far: new Set<number>(), longest: 0 };
     const { comp, main } = build(spots);
     // nur über Fahrflächen (Gassen, Quergassen, Rampe): freie Restflächen werden Nebenräume und sind keine Durchfahrt
     const lane = Uint8Array.from(rampCells);
@@ -573,6 +595,9 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     const ok = (k: number) => k >= 0 && main >= 0 && comp[k] === main && lane[k] === 1;
     let aisles = 0;
     const deadSpots = new Set<number>();
+    const links: V[][] = [];
+    const far = new Set<number>();
+    let longest = 0;
     const fronts = spots.map((s) => add(mul(add(s[0], s[1]), 0.5), mul(aisleDir(s), 0.3)));
     const geo = lines.map((l) => {
       const u = norm(sub(l.b, l.a));
@@ -598,21 +623,44 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
       const open = (e: V, uo: V) => {
         const k0 = idx(e);
         if (k0 < 0) return false;
-        const seen = new Set<number>([k0]);
-        const st = [k0];
-        while (st.length && seen.size < 20000) {
-          const k = st.pop()!;
-          if (rampCells[k]) return true;
+        // Breitensuche über Fahrflächen; über freie Fläche (voller Breite, im Hauptbereich) höchstens LINK_MAX weit – ein kurzer
+        // Anschluss schließt die Schleife (Nutzer 30.11.2026: „möglichst als Rundweg … zurück zur Rampe“) und wird Fahrfläche
+        const free = new Map<number, number>([[k0, 0]]);
+        const parent = new Map<number, number>();
+        const q0 = [k0];
+        for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
+          const k = q0[qi]!;
           const c = at(k % nx, Math.floor(k / nx));
-          if (inOther(c)) return true;
+          if (rampCells[k] || inOther(c)) {
+            // Weg über freie Fläche als Anschluss merken
+            const cells: number[] = [];
+            for (let x: number | undefined = k; x !== undefined; x = parent.get(x)) if (!lane[x]) cells.push(x);
+            if (cells.length) {
+              // Mittellinie des Weges ± halbe Spur (+ halbe Zelle): die ganze Durchfahrt bleibt frei von Nebenräumen
+              const ps = cells.map((x) => at(x % nx, Math.floor(x / nx)));
+              const pad = laneHalf + CELL / 2;
+              const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+              const link = [{ x: Math.min(...xs) - pad, y: Math.min(...ys) - pad }, { x: Math.max(...xs) + pad, y: Math.min(...ys) - pad }, { x: Math.max(...xs) + pad, y: Math.max(...ys) + pad }, { x: Math.min(...xs) - pad, y: Math.max(...ys) + pad }];
+              // kein Anschluss über den Rampenkörper (er wäre eine Gasse, die die Rampe quert)
+              if (zones && convexOverlap(link, zones.body, 0.05)) return false;
+              links.push(link);
+            }
+            return true;
+          }
           const i = k % nx;
           for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
-            if (q < 0 || q >= comp.length || seen.has(q) || !ok(q)) continue;
+            if (q < 0 || q >= comp.length || free.has(q)) continue;
+            const inLane = ok(q);
+            const viaFree = !inLane && main >= 0 && comp[q] === main;
+            if (!inLane && !viaFree) continue;
+            const f = free.get(k)! + (viaFree ? 1 : 0);
+            if (f > LINK_MAX / CELL) continue;
             const cq = at(q % nx, Math.floor(q / nx));
             // nicht zurück in die eigene Gasse
             if (dot(sub(cq, e), uo) < -1 && Math.abs(dot(sub(cq, e), n)) <= h + 0.5) continue;
-            seen.add(q);
-            st.push(q);
+            free.set(q, f);
+            parent.set(q, k);
+            q0.push(q);
           }
         }
         return false;
@@ -623,20 +671,29 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         while (t1 + 1 <= steps && on[t1 + 1]) t1++;
         const s0 = t * CELL, s1 = t1 * CELL;
         if (s1 - s0 >= 2) {
-          const ends = Number(open(add(a, mul(u, s0)), mul(u, -1))) + Number(open(add(a, mul(u, s1)), u));
+          const o0 = open(add(a, mul(u, s0)), mul(u, -1)), o1 = open(add(a, mul(u, s1)), u);
+          const ends = Number(o0) + Number(o1);
           if (ends < 2) {
+            // Sackgasse: bis DEAD_END_MAX_M ab dem Anschluss zulässig (Nutzer 30.11.2026); Plätze weiter hinten zählen als
+            // Sackgassenplätze und werden aus dem Layout genommen (`far`). Ohne jeden Anschluss: alle Plätze
+            const from = ends === 0 ? null : o0 ? s0 : s1;
             let any = false;
             fronts.forEach((f, i) => {
               const al = dot(sub(f, a), u), pe = Math.abs(dot(sub(f, a), n));
-              if (al >= s0 - 1.5 && al <= s1 + 1.5 && pe <= h + 0.5) { deadSpots.add(i); any = true; }
+              if (!(al >= s0 - 1.5 && al <= s1 + 1.5 && pe <= h + 0.5)) return;
+              any = true;
+              if (from === null || Math.abs(al - from) > DEAD_END_MAX_M) { deadSpots.add(i); far.add(i); }
             });
-            if (any) aisles++;
+            if (any) {
+              aisles++;
+              longest = Math.max(longest, s1 - s0);
+            }
           }
         }
         t = t1 + 1;
       }
     }
-    return { aisles, spots: deadSpots.size };
+    return { aisles, spots: deadSpots.size, links, far, longest };
   };
   return { filter, deadEnds };
 }
@@ -651,6 +708,20 @@ export function reachableWith(outline: V[], cores: V[][], ramp: V[] | null, prop
   const zones = ramp && ramp.length === 4 ? rampZones(ramp, g.a) : null;
   const solids = [...cores.map((c) => grow(ensureCCW(c), 0.3)), ...extra.map((o) => ensureCCW(o))];
   return makeReach(P, solids, zones, (oneWay ? g.oneWay : g.twoWay) / 2).filter(spots, aisleDepth(props));
+}
+
+/**
+ * Sackgassen eines fertigen Layouts (Prüfung, Nutzer 30.11.2026): Zahl der Sackgassen, längste (m) und Plätze, die weiter als
+ * DEAD_END_MAX_M hinter dem letzten Anschluss liegen (müssen 0 sein).
+ */
+export function garageDeadEnds(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, l: GarageLayout, obstacles: V[][] = []): { aisles: number; longest: number; far: number } {
+  const g = gp(props);
+  const P = ensureCCW(outline);
+  const zones = ramp && ramp.length === 4 ? rampZones(ramp, g.a) : null;
+  const solids = [...cores.map((c) => grow(ensureCCW(c), 0.3)), ...obstacles.map((o) => ensureCCW(o))];
+  const oneWay = !!l.arrangement && l.arrangement !== 'ring' && !l.arrangement.startsWith('90');
+  const d = makeReach(P, solids, zones, (oneWay ? g.oneWay : g.twoWay) / 2).deadEnds(l.spots, l.lines ?? [], l.drives ?? []);
+  return { aisles: d.aisles, longest: d.longest, far: d.far.size };
 }
 
 /** nötige Fahrgassentiefe je Stellplatz nach der Garagenverordnung: aus seiner Form (senkrecht: Mindestmaß zur Breite; schräg: nach Winkel) */
@@ -696,7 +767,8 @@ function computeGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   const want = props.arrangement ? GARAGE_ARRANGEMENTS.find((x) => x.key === props.arrangement) : undefined;
   if (want) {
     const r = arrangementBest(ctx, want);
-    return { spots: r.spots, perimeterLines: [], rampZones: ctx.zones, arrangement: want.key, frame: r.frame, drives: r.drives, lines: r.lines, deadEnds: r.dead.aisles, deadEndSpots: r.dead.spots, coresInAisles: r.coreHits };
+    const linkedW = rampLinked(ctx.zones, r.drives, ctx.a);
+    return { spots: trimFar(r.spots, r.dead.far), perimeterLines: [], rampZones: ctx.zones, arrangement: want.key, frame: r.frame, drives: [...r.drives, ...(r.dead.links ?? [])], lines: r.lines, deadEnds: r.dead.aisles, deadEndSpots: 0, coresInAisles: r.coreHits, ...(linkedW !== undefined ? { rampLinked: linkedW } : {}) };
   }
   // Automatisch: jede Aufstellung grob, die drei besten fein (Quergassen, Endreihen, Reihen an Kernen); das Ringlayout als
   // Rückfall für verwinkelte Umrisse. Bei fast gleicher Zahl gelten längs vor quer und senkrecht vor schräg (durchgehende
@@ -709,23 +781,61 @@ function computeGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   const pool = ranked.filter((x, i) => i < 4 || x.k.key === props.hint).map((x) => x.k);
   const coarse = pool.map((k) => ({ k, r: arrangementCoarse(ctx, k) })).sort((x, y) => weight(y.k, scoreOf(y.r)) - weight(x.k, scoreOf(x.r)));
   let best: { k: GarageArrangement; r: RowResult } | null = null;
+  // Anschluss der Rampe an eine Fahrgasse wiegt wie ein Kern in der Gasse (Nutzer 30.11.2026)
+  const linkPen = (r: RowResult) => (rampLinked(ctx.zones, r.drives, ctx.a) === false ? CORE_IN_AISLE : 0);
   for (const c of coarse.slice(0, 3)) {
     if (!c.r.spots.length) continue;
     const r = arrangementFine(ctx, c.r);
-    if (!best || weight(c.k, scoreOf(r)) > weight(best.k, scoreOf(best.r))) best = { k: c.k, r };
+    if (!best || weight(c.k, scoreOf(r) - linkPen(r)) > weight(best.k, scoreOf(best.r) - linkPen(best.r))) best = { k: c.k, r };
   }
   // das Ringlayout führt Fahrringe um die Kerne – Kerne stünden in Fahrgassen; nur als Rückfall ohne jedes Reihenmuster
   if (!best) {
     const ring = garageLayoutRing(outline, cores, ramp, props, obstacles);
     return { spots: ctx.reach.filter(ring.spots, ctx.depthOf), perimeterLines: ring.perimeterLines, rampZones: ctx.zones, arrangement: 'ring' };
   }
-  const single: GarageLayout = { spots: best.r.spots, perimeterLines: [], rampZones: ctx.zones, arrangement: best.k.key, frame: best.r.frame, drives: best.r.drives, lines: best.r.lines, deadEnds: best.r.dead.aisles, deadEndSpots: best.r.dead.spots, coresInAisles: best.r.coreHits };
-  if (props.noSplit) return single;
-  return splitLayout(outline, cores, ramp, props, obstacles, ctx, single);
+  const linked = rampLinked(ctx.zones, best.r.drives, ctx.a);
+  const single: GarageLayout = { spots: trimFar(best.r.spots, best.r.dead.far), perimeterLines: [], rampZones: ctx.zones, arrangement: best.k.key, frame: best.r.frame, drives: [...best.r.drives, ...(best.r.dead.links ?? [])], lines: best.r.lines, deadEnds: best.r.dead.aisles, deadEndSpots: 0, coresInAisles: best.r.coreHits, ...(linked !== undefined ? { rampLinked: linked } : {}) };
+  if (props.noSplit) return settleDeadEnds(ctx, single);
+  return settleDeadEnds(ctx, splitLayout(outline, cores, ramp, props, obstacles, ctx, single));
+}
+
+/** Plätze an Sackgassen hinter DEAD_END_MAX_M (bzw. an Gassen ohne Anschluss) entfallen – die Sackgasse endet dort */
+const trimFar = (spots: V[][], far: ReadonlySet<number> | undefined): V[][] => (far?.size ? spots.filter((_, i) => !far.has(i)) : spots);
+/** nachkürzen, bis kein Platz mehr hinter DEAD_END_MAX_M liegt (nach dem Kürzen kann sich die Lage der Anschlüsse verschieben) */
+function settleDeadEnds(ctx: RowContext, l: GarageLayout): GarageLayout {
+  if (!l.lines?.length) return l;
+  const oneWay = !!l.arrangement && l.arrangement !== 'ring' && !l.arrangement.startsWith('90');
+  const reach = oneWay ? ctx.reach1 : ctx.reach;
+  let spots = l.spots;
+  for (let i = 0; i < 3; i++) {
+    const d = reach.deadEnds(spots, l.lines, l.drives ?? []);
+    if (!d.far.size) break;
+    spots = trimFar(spots, d.far);
+  }
+  return spots === l.spots ? l : { ...l, spots };
 }
 
 /** Bewertung eines fertigen Layouts wie bei der Wahl der Aufstellung */
-const layoutScore = (l: GarageLayout) => l.spots.length - DEAD_END_WEIGHT * (l.deadEndSpots ?? 0) - CORE_IN_AISLE * (l.coresInAisles ?? 0);
+const layoutScore = (l: GarageLayout) => l.spots.length - DEAD_END_WEIGHT * (l.deadEndSpots ?? 0) - CORE_IN_AISLE * (l.coresInAisles ?? 0) - (l.rampLinked === false ? CORE_IN_AISLE : 0);
+/** Gesamtwertung eines Layouts (Plätze, Sackgassen, Kerne in Gassen, Anschluss der Rampe) – für die Rampensuche */
+export const garageLayoutScore = layoutScore;
+
+/** Mündet die Rampe in eine Fahrfläche? Streifen von der Mündung (ramp[2]–ramp[3]) eine Gassenbreite weit in Fahrtrichtung */
+export function rampLinked(zones: RampZones | null, drives: readonly V[][], aisle: number): boolean | undefined {
+  if (!zones) return undefined;
+  const strip = mouthStrip(zones, aisle);
+  return drives.some((d) => convexOverlap(strip, d, 0.3));
+}
+/** Streifen hinter der Mündung (ramp[2]–ramp[3]) eine Gassenbreite lang, etwas schmaler als die Rampe */
+export function mouthStrip(zones: RampZones, aisle: number): V[] {
+  const r = zones.body;
+  const a = mul(add(r[0]!, r[1]!), 0.5), b = mul(add(r[2]!, r[3]!), 0.5);
+  const u = norm(sub(b, a));
+  const half = mul(norm(sub(r[3]!, r[2]!)), dist(r[2]!, r[3]!) / 2 - 0.2);
+  const m = add(b, mul(u, 0.2));
+  const e = add(b, mul(u, aisle));
+  return [sub(m, half), add(m, half), add(e, half), sub(e, half)];
+}
 
 /**
  * Zwei Bereiche mit eigener Aufstellung (Nutzerbefund 20.11.2026: Süden ohne Stellplätze, weil durchgehende Reihen die Kerne
@@ -789,15 +899,16 @@ function splitLayout(outline: V[], cores: V[][], ramp: V[] | null, props: Garage
     const lines = [...(la.lines ?? []), ...(lb.lines ?? [])];
     const dead = reach.deadEnds(kept, lines, drives);
     const cand: GarageLayout = {
-      spots: kept,
+      spots: trimFar(kept, dead.far),
       perimeterLines: [],
       rampZones: ctx.zones,
       arrangement: `${la.arrangement}+${lb.arrangement}`,
       frame: Math.abs(polygonArea(A)) >= Math.abs(polygonArea(B)) ? la.frame : lb.frame,
-      drives,
+      drives: [...drives, ...dead.links],
       lines,
       deadEnds: dead.aisles,
-      deadEndSpots: dead.spots,
+      deadEndSpots: 0,
+      ...(ctx.zones ? { rampLinked: rampLinked(ctx.zones, drives, ctx.a)! } : {}),
       coresInAisles: (la.coresInAisles ?? 0) + (lb.coresInAisles ?? 0),
     };
     // gilt, sobald es mehr bringt als eine Aufstellung (verteilt die Plätze auf die ganze Garage)
@@ -909,7 +1020,7 @@ interface RowContext {
   access: V[][];
   /** Kerne (Treppenhäuser, Aufzüge) – die ersten `coreCount` der Sperrflächen */
   coreCount: number;
-  local: Map<number, { PL: V[]; rowB: LB[]; aisleB: LB[]; coreB: LB[] }>;
+  local: Map<number, { PL: V[]; rowB: LB[]; aisleB: LB[]; coreB: LB[]; rampB: (LB & { parallel: boolean }) | null; mouthB: LB | null }>;
   bands: Map<number, Map<number, Iv[]>>;
   patterns: Map<string, { value: number; opt: PatternOpt } | null>;
 }
@@ -943,7 +1054,14 @@ function frameLocal(ctx: RowContext, ang: number) {
   if (!l) {
     const r = (q: V[]) => q.map((p) => rotate(p, -ang));
     const ramp = [...(ctx.zones ? [ctx.zones.occupied, ...ctx.zones.maneuvering, ctx.zones.body] : []), ...ctx.access];
-    l = { PL: r(ctx.P), rowB: [...ctx.solids, ...ramp].map((q) => lbOf(r(q))), aisleB: [...ctx.solids, ...(ctx.zones ? [ctx.zones.body] : [])].map((q) => lbOf(r(q))), coreB: ctx.solids.slice(0, ctx.coreCount).map((q) => lbOf(r(q))) };
+    // Rampenkörper im Rahmen: eine Fahrgasse darf ihn nicht queren (Nutzer 30.11.2026); liegt die Rampe in Verlängerung der Gasse
+    // (parallel, nicht breiter als die Gasse), endet die Gasse an ihr
+    const body = ctx.zones ? r(ctx.zones.body) : null;
+    const rampB = body ? { ...lbOf(body), parallel: Math.abs(norm(sub(add(body[2]!, body[3]!), add(body[0]!, body[1]!))).x) > 0.9 } : null;
+    // Spur hinter der Mündung (eine Gassenbreite): eine Gasse, die sie trifft, schließt die Rampe an (Nutzer 30.11.2026)
+    const ms = ctx.zones ? mouthStrip(ctx.zones, ctx.a) : null;
+    const mouthB = ms ? lbOf(r(ms)) : null;
+    l = { PL: r(ctx.P), rowB: [...ctx.solids, ...ramp].map((q) => lbOf(r(q))), aisleB: [...ctx.solids, ...(ctx.zones ? [ctx.zones.body] : [])].map((q) => lbOf(r(q))), coreB: ctx.solids.slice(0, ctx.coreCount).map((q) => lbOf(r(q))), rampB, mouthB };
     ctx.local.set(ang, l);
   }
   return l;
@@ -969,12 +1087,46 @@ interface PatternOpt {
 }
 const rectL = (xa: number, xb: number, ya: number, yb: number): V[] => [{ x: xa, y: ya }, { x: xb, y: ya }, { x: xb, y: yb }, { x: xa, y: yb }];
 
+/** Gasse, die die Spur hinter der Rampenmündung trifft: Bonus in der Musterwahl (einmal je Gasse; wiegt wie ein Kern in der Gasse) */
+const MOUTH_LINK_BONUS = 25;
+/** Kennung der Rampe in den Treffern einer Gasse (wiegt wie ein Kern in der Gasse) */
+const RAMP_HIT = -1;
+type RampLB = LB & { parallel: boolean };
+/** Rampe in Verlängerung einer Gasse (ya…yb): parallel und quer ganz in der Gasse – die Gasse endet an ihr, statt sie zu queren */
+const rampEndsAisle = (rb: RampLB, ya: number, yb: number) => rb.parallel && rb.y0 >= ya - 0.3 && rb.y1 <= yb + 0.3;
+/** Rampe am Ende des Gassenabschnitts xa…xb (zur Wand hin): die Gasse endet an ihr wie an einer Wand */
+const rampAtEnd = (rb: RampLB, xa: number, xb: number) => rb.x0 <= xa + 0.5 || rb.x1 >= xb - 0.5;
+const rampTouches = (rb: RampLB | null, xa: number, xb: number, ya: number, yb: number): rb is RampLB =>
+  !!rb && rb.x1 > xa + 0.05 && rb.x0 < xb - 0.05 && rb.y1 > ya + 0.05 && rb.y0 < yb - 0.05 && convexOverlap(rb.poly, rectL(xa, xb, ya, yb), 0.05);
+/**
+ * Gasse ya…yb über xa…xb quert den Rampenkörper (Nutzer 30.11.2026: „Die Fahrgasse darf nicht von einer Rampe gequert / blockiert
+ * werden“). `aisleEnds` (Gassen längs des Musters): liegt die Rampe am Ende des Abschnitts oder in seiner Verlängerung, endet die
+ * Gasse an ihr (wird gekürzt) – das ist kein Queren.
+ */
+function rampIn(rb: RampLB | null, xa: number, xb: number, ya: number, yb: number, into: Set<number>, aisleEnds = false): void {
+  if (!rampTouches(rb, xa, xb, ya, yb)) return;
+  if (aisleEnds && (rampEndsAisle(rb, ya, yb) || rampAtEnd(rb, xa, xb))) return;
+  into.add(RAMP_HIT);
+}
+
 /** Kerne, die das lokale Rechteck berühren */
-function coresIn(coreB: LB[], xa: number, xb: number, ya: number, yb: number, into: Set<number>): void {
+function coresIn(coreB: LB[], xa: number, xb: number, ya: number, yb: number, into: Set<number>, aisleEnds = false): void {
   // genau (schräg stehende Kerne): erst Hüllrechteck, dann Trennachsen
   coreB.forEach((c, i) => {
-    if (c.x1 > xa + 0.05 && c.x0 < xb - 0.05 && c.y1 > ya + 0.05 && c.y0 < yb - 0.05 && convexOverlap(c.poly, rectL(xa, xb, ya, yb), 0.05)) into.add(i);
+    if (!(c.x1 > xa + 0.05 && c.x0 < xb - 0.05 && c.y1 > ya + 0.05 && c.y0 < yb - 0.05 && convexOverlap(c.poly, rectL(xa, xb, ya, yb), 0.05))) return;
+    // Gasse längs des Musters: ein Kern am Ende des Abschnitts (zur Wand hin) beendet die Gasse wie eine Wand (Nutzerskizze 30.11.2026)
+    if (aisleEnds && (c.x0 <= xa + 0.5 || c.x1 >= xb - 0.5)) return;
+    into.add(i);
   });
+}
+/** Stücke einer Gasse xa…xb (Band ya…yb) ohne die Kerne und die Rampe an ihren Enden */
+function aisleParts(coreB: LB[], rampB: RampLB | null, xa: number, xb: number, ya: number, yb: number): [number, number][] {
+  const cuts: [number, number][] = [];
+  for (const c of coreB) if (c.x1 > xa + 0.05 && c.x0 < xb - 0.05 && c.y1 > ya + 0.05 && c.y0 < yb - 0.05 && (c.x0 <= xa + 0.5 || c.x1 >= xb - 0.5) && convexOverlap(c.poly, rectL(xa, xb, ya, yb), 0.05)) cuts.push([c.x0, c.x1]);
+  if (rampTouches(rampB, xa, xb, ya, yb) && (rampEndsAisle(rampB, ya, yb) || rampAtEnd(rampB, xa, xb))) cuts.push([rampB.x0, rampB.x1]);
+  let parts: [number, number][] = [[xa, xb]];
+  for (const [c0, c1] of cuts) parts = parts.flatMap(([p0, p1]) => [[p0, Math.min(p1, c0)], [Math.max(p0, c1), p1]] as [number, number][]).filter(([p0, p1]) => p1 - p0 >= 0.5);
+  return parts;
 }
 
 /**
@@ -982,7 +1134,7 @@ function coresIn(coreB: LB[], xa: number, xb: number, ya: number, yb: number, in
  * Quergasse), Stellplätze und Quergassen. `sign` gibt bei Schrägaufstellung die Fahrtrichtung der Gasse an.
  */
 function rowFill(ctx: RowContext, ang: number, sp: RowSpec, ya: number, yb: number, up: boolean, ab: Iv, wall: boolean, trimLo: number, trimHi: number, sign: number, out: { spots: V[][]; drives: V[][] } | null, hits: Set<number>): number {
-  const { PL, rowB, aisleB, coreB } = frameLocal(ctx, ang);
+  const { PL, rowB, aisleB, coreB, rampB } = frameLocal(ctx, ang);
   const blocks = (list: LB[], y0: number, y1: number): Iv[] => list.filter((b) => b.y1 > y0 + 0.05 && b.y0 < y1 - 0.05).map((b) => [b.x0, b.x1] as Iv);
   const pieces = cutPieces(ivIntersect(bandOf(ctx, ang, PL, ya, yb), bandOf(ctx, ang, PL, ab[0], ab[1])), [...blocks(rowB, ya, yb), ...blocks(aisleB, ab[0], ab[1])].sort((p, q) => p[0] - q[0]));
   const ai = ab[1] - ab[0];
@@ -992,8 +1144,8 @@ function rowFill(ctx: RowContext, ang: number, sp: RowSpec, ya: number, yb: numb
     const p = { ...p0 };
     if (!wall) {
       // innere Reihe: an der Wand eine Quergasse (und ggf. Platz für eine Endreihe) frei lassen; kein Kern in der Quergasse
-      if (p.wa) { p.a += trimLo; coresIn(coreB, p.a - ctx.a, p.a, ya - ai, yb + ai, hits); out?.drives.push(rectL(p.a - ctx.a, p.a, ya - ai, yb + ai)); }
-      if (p.wb) { p.b -= trimHi; coresIn(coreB, p.b, p.b + ctx.a, ya - ai, yb + ai, hits); out?.drives.push(rectL(p.b, p.b + ctx.a, ya - ai, yb + ai)); }
+      if (p.wa) { p.a += trimLo; coresIn(coreB, p.a - ctx.a, p.a, ya - ai, yb + ai, hits); rampIn(rampB, p.a - ctx.a, p.a, ya - ai, yb + ai, hits); out?.drives.push(rectL(p.a - ctx.a, p.a, ya - ai, yb + ai)); }
+      if (p.wb) { p.b -= trimHi; coresIn(coreB, p.b, p.b + ctx.a, ya - ai, yb + ai, hits); rampIn(rampB, p.b, p.b + ctx.a, ya - ai, yb + ai, hits); out?.drives.push(rectL(p.b, p.b + ctx.a, ya - ai, yb + ai)); }
     }
     const L = p.b - p.a;
     const m = Math.floor((L - sp.slant) / sp.pitch + 1e-6);
@@ -1012,7 +1164,7 @@ function rowFill(ctx: RowContext, ang: number, sp: RowSpec, ya: number, yb: numb
 
 /** ein Reihenmuster im Rahmen `ang`: Stellplätze, Fahrflächen, Gassenmittellinien (Welt) und Kerne in Gassen */
 function rowPattern(ctx: RowContext, ang: number, sp: RowSpec, o: PatternOpt, countOnly: boolean): { n: number; spots: V[][]; drives: V[][]; lines: AisleLine[]; coreHits: number } {
-  const { PL, coreB } = frameLocal(ctx, ang);
+  const { PL, coreB, rampB } = frameLocal(ctx, ang);
   const hits = new Set<number>();
   const out = countOnly ? null : { spots: [] as V[][], drives: [] as V[][] };
   const aisleIdx = new Map<Elem, number>();
@@ -1028,11 +1180,15 @@ function rowPattern(ctx: RowContext, ang: number, sp: RowSpec, o: PatternOpt, co
   const lines: AisleLine[] = [];
   for (const e of o.elems) {
     if (e.t !== 'A') continue;
-    for (const [xa, xb] of scanline(PL, (e.y0 + e.y1) / 2)) {
-      coresIn(coreB, xa, xb, e.y0, e.y1, hits);
+    for (const [xa0, xb0] of scanline(PL, (e.y0 + e.y1) / 2)) {
+      coresIn(coreB, xa0, xb0, e.y0, e.y1, hits, true);
+      rampIn(rampB, xa0, xb0, e.y0, e.y1, hits, true);
       if (countOnly) continue;
-      out!.drives.push(rectL(xa, xb, e.y0, e.y1));
-      lines.push({ a: rotate({ x: xa, y: (e.y0 + e.y1) / 2 }, ang), b: rotate({ x: xb, y: (e.y0 + e.y1) / 2 }, ang), h: (e.y1 - e.y0) / 2 });
+      // Rampe bzw. Kern am Ende des Abschnitts oder Rampe in Verlängerung der Gasse: die Gasse endet dort wie an einer Wand
+      for (const [xa, xb] of aisleParts(coreB, rampB, xa0, xb0, e.y0, e.y1)) {
+        out!.drives.push(rectL(xa, xb, e.y0, e.y1));
+        lines.push({ a: rotate({ x: xa, y: (e.y0 + e.y1) / 2 }, ang), b: rotate({ x: xb, y: (e.y0 + e.y1) / 2 }, ang), h: (e.y1 - e.y0) / 2 });
+      }
     }
   }
   const toW = (q: V[]) => q.map((p) => rotate(p, ang));
@@ -1053,7 +1209,7 @@ function bestPattern(ctx: RowContext, ang: number, sp: RowSpec): { value: number
   return r;
 }
 function bestPattern0(ctx: RowContext, ang: number, sp: RowSpec): { value: number; opt: PatternOpt } | null {
-  const { PL, coreB } = frameLocal(ctx, ang);
+  const { PL, coreB, rampB, mouthB } = frameLocal(ctx, ang);
   const step = 0.25;
   const y0 = Math.min(...PL.map((p) => p.y));
   const N = Math.floor((Math.max(...PL.map((p) => p.y)) - y0) / step + 1e-6);
@@ -1076,8 +1232,13 @@ function bestPattern0(ctx: RowContext, ang: number, sp: RowSpec): { value: numbe
   };
   const aisleVal = (p: number, k: number) => {
     const hits = new Set<number>();
-    for (const [xa, xb] of scanline(PL, Y(p + k / 2))) coresIn(coreB, xa, xb, Y(p), Y(p + k), hits);
-    return -CORE_IN_AISLE * hits.size;
+    let link = 0;
+    for (const [xa, xb] of scanline(PL, Y(p + k / 2))) {
+      coresIn(coreB, xa, xb, Y(p), Y(p + k), hits, true);
+      rampIn(rampB, xa, xb, Y(p), Y(p + k), hits, true);
+      if (mouthB && mouthB.x1 > xa + 0.3 && mouthB.x0 < xb - 0.3 && mouthB.y1 > Y(p) + 0.3 && mouthB.y0 < Y(p + k) - 0.3 && convexOverlap(mouthB.poly, rectL(xa, xb, Y(p), Y(p + k)), 0.3)) link = MOUTH_LINK_BONUS;
+    }
+    return -CORE_IN_AISLE * hits.size + link;
   };
   // Zustände: 0 vor der ersten Gasse, 1 nach Randreihe (Gasse muss folgen), 2 nach Gasse, 3 Rücken frei (nach innerer D-Reihe
   // oder Streifen nach Gasse), 4 nach innerer U-Reihe (Gasse muss folgen), 5 abgeschlossen (nach Randreihe D)
@@ -1113,8 +1274,15 @@ function bestPattern0(ctx: RowContext, ang: number, sp: RowSpec): { value: numbe
   return { value: val[bestK], opt: { elems, trimLo: ctx.a, trimHi: ctx.a } };
 }
 
+/**
+ * größte Länge einer Sackgasse ab dem Anschluss (m). Keine Garagenverordnung der Länder begrenzt sie; die EAR 05 (FGSV) empfiehlt
+ * höchstens 15 m, wo Sackgassen nicht vermeidbar sind (Nutzer 30.11.2026: „Sackgassen … nur in einer gewissen Länge“)
+ */
+export const DEAD_END_MAX_M = 15;
+/** größte Länge eines Anschlusses über freie Fläche, der eine Gasse zum Rundweg schließt (m) */
+const LINK_MAX = 10;
 /** Gewicht eines Stellplatzes an einer Sackgasse: Layouts ohne Sackgassen gehen vor, solange sie nicht deutlich weniger Plätze bringen */
-const DEAD_END_WEIGHT = 0.75;
+const DEAD_END_WEIGHT = 1;
 /** ein Kern in einer Fahrgasse wiegt schwerer als jede Platzzahl: solche Muster gelten nur, wenn es kein anderes gibt */
 const CORE_IN_AISLE = 1000;
 // Einbahngassen (Schrägaufstellung) können nicht gewendet werden: ein Platz an einer solchen Sackgasse zählt nicht
@@ -1130,8 +1298,8 @@ interface RowResult {
   spots: V[][];
   drives: V[][];
   lines: AisleLine[];
-  /** Fahrgassen, die nur an einem Ende anschließen, und die Stellplätze daran */
-  dead: { aisles: number; spots: number };
+  /** Fahrgassen, die nur an einem Ende anschließen, und die Stellplätze daran; `links`: kurze Anschlüsse über freie Fläche */
+  dead: { aisles: number; spots: number; links?: V[][]; far?: Set<number>; longest?: number };
   /** Kerne in Fahr- oder Quergassen */
   coreHits: number;
 }
@@ -1403,7 +1571,8 @@ export interface GaragePlan {
 export function rampOnStreet(ramp: V[], streetEdges: StreetEdge[]): boolean {
   if (!streetEdges.length) return true;
   const m = mul(add(ramp[0], ramp[1]), 0.5);
-  return streetEdges.some((e) => distSeg(m, e[0], e[1]) < 1.5);
+  // Längsrampe: das Portal steht quer zur Straßenwand, ein Ende liegt auf ihr
+  return streetEdges.some((e) => distSeg(m, e[0], e[1]) < 1.5 || distSeg(ramp[0], e[0], e[1]) < 0.3 || distSeg(ramp[1], e[0], e[1]) < 0.3);
 }
 
 /** the ramp at position t (0…1) along edge i of the CCW outline: aisle-wide, RAMP_LENGTH long, inwards */
@@ -1438,13 +1607,14 @@ export function rampNear(outline: V[], p: V, width: number): V[] | null {
 }
 
 /** why a ramp is not possible here (null = valid): inside the garage, 1 m clear of the cores, its zones clear of them */
-export function rampProblem(outline: V[], cores: V[][], ramp: V[], width: number, clearance = 1): 'outside' | 'core' | null {
+export function rampProblem(outline: V[], cores: V[][], ramp: V[], width: number, clearance = 1, parallel = false): 'outside' | 'core' | null {
   const P = ensureCCW(outline);
   if (!polygonInside(ramp, P, 0.05)) return 'outside';
   if (cores.some((c) => convexOverlap(ramp, grow(ensureCCW(c), clearance)))) return 'core';
-  // the ramp must not end at (or start next to) a core: its occupied and manoeuvring zones stay clear of them
+  // the ramp must not end at (or start next to) a core: its occupied and manoeuvring zones stay clear of them. Längsrampe an der Wand:
+  // vor dem Portal wird auf Straßenniveau rangiert, hinter der Mündung liegt die Quergasse – nur Körper und Spur zählen
   const z = rampZones(ramp, width);
-  if (cores.some((c) => [z.occupied, ...z.maneuvering].some((q) => convexOverlap(q, c)))) return 'core';
+  if (cores.some((c) => (parallel ? [z.occupied] : [z.occupied, ...z.maneuvering]).some((q) => convexOverlap(q, c)))) return 'core';
   return null;
 }
 
@@ -1452,7 +1622,7 @@ export function rampProblem(outline: V[], cores: V[][], ramp: V[], width: number
 /** Straßenkante: Strecke a–b, optional mit halber Straßenbreite (schmal = Nebenstraße) */
 export type StreetEdge = [V, V] | [V, V, number];
 
-function rampCandidates(P: V[], cores: V[][], streetEdges: StreetEdge[], width: number, maxPerEdge = 8): { ramp: V[]; street: boolean; half: number; t: number; corner: boolean; along: boolean }[] {
+function rampCandidates(P: V[], cores: V[][], streetEdges: StreetEdge[], width: number, maxPerEdge = 8): { ramp: V[]; street: boolean; half: number; t: number; corner: boolean; along: boolean; parallel?: boolean }[] {
   const n = P.length;
   /** halbe Breite der Straße an der Garagenkante a–b (0 = keine Straße, z. B. Nachbargrundstück) */
   const streetHalf = (a: V, b: V): number => {
@@ -1466,7 +1636,7 @@ function rampCandidates(P: V[], cores: V[][], streetEdges: StreetEdge[], width: 
     }
     return h;
   };
-  const out: { ramp: V[]; street: boolean; half: number; t: number; corner: boolean; along: boolean }[] = [];
+  const out: { ramp: V[]; street: boolean; half: number; t: number; corner: boolean; along: boolean; parallel?: boolean }[] = [];
   const mainRad = (mainAngle(P) * Math.PI) / 180;
   const mainDir = { x: Math.cos(mainRad), y: Math.sin(mainRad) };
   for (let i = 0; i < n; i++) {
@@ -1498,8 +1668,44 @@ function rampCandidates(P: V[], cores: V[][], streetEdges: StreetEdge[], width: 
       if (rampProblem(P, cores, ramp, width)) continue;
       out.push({ ramp, street, half, t, corner: false, along });
     }
+    // Längsrampe an der Straßenwand (Nutzerskizze 30.11.2026): parallel zur Wand im Randstreifen, Portal an der Straße, Mündung
+    // längs der Wand eine Gassenbreite vor der Ecke – die Spur dahinter führt in die Quergasse an der Nachbarwand (Ecke des Rings).
+    // Einspurig (RAMP_ONE_LANE) bleibt sie im Streifen der Wandreihe und schneidet die Gasse daneben nicht an
+    if (street) {
+      for (const wd of [RAMP_ONE_LANE, width]) {
+        for (const dir of [1, -1] as const) {
+          const ramp = rampAlong(P, i, dir, wd, width);
+          if (!ramp || rampProblem(P, cores, ramp, width, 0.3, true)) continue;
+          out.push({ ramp, street, half, t: dir > 0 ? 1 : 0, corner: false, along, parallel: true });
+        }
+      }
+    }
   }
   return out;
+}
+
+/** einspurige Rampe (mit Ampelregelung): Fahrbahn 2,75 m (GarVO) mit Borden, m */
+export const RAMP_ONE_LANE = 3.5;
+
+/**
+ * Längsrampe an der Kante i (Nutzerskizze 30.11.2026): Rechteck längs der Wand, `wd` breit, RAMP_LENGTH lang; die Mündung (ramp[2]–
+ * ramp[3]) liegt eine Gassenbreite (`aisle`) vor der Ecke in Richtung `dir` (+1 zum Kantenende), das Portal (ramp[0]–ramp[1], quer zur
+ * Wand) am anderen Ende. null, wenn die Kante zu kurz ist.
+ */
+export function rampAlong(outline: V[], i: number, dir: 1 | -1, wd: number, aisle: number): V[] | null {
+  const P = ensureCCW(outline);
+  const a = P[i % P.length]!, b = P[(i + 1) % P.length]!;
+  const len = dist(a, b);
+  if (len < RAMP_LENGTH + aisle + 1) return null;
+  const u = norm(sub(b, a));
+  const inward = { x: -u.y, y: u.x };
+  const d = mul(u, dir);
+  // Mündung bei s1, Portal bei s0 (längs der Kante ab a)
+  const s1 = dir > 0 ? len - aisle : aisle;
+  const s0 = s1 - dir * RAMP_LENGTH;
+  const p0 = add(a, mul(u, s0));
+  const r0 = p0, r1 = add(p0, mul(inward, wd));
+  return [r0, r1, add(r1, mul(d, RAMP_LENGTH)), add(r0, mul(d, RAMP_LENGTH))];
 }
 
 /** the ramp position with the most spots per level (street edges first); null if there is none */
@@ -1533,21 +1739,31 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   // je Gruppe: Ecklagen (Randbereich) vor Lagen längs der Fahrgassen vor den übrigen – eine Rampe quer von der langen Wand
   // zerschneidet die Gassen (Nutzer 20.11.2026)
   const pick = (group: Cand[]): { ramp: V[] | null; spots: number } => {
-    const pool = group.some((c) => c.corner) ? group.filter((c) => c.corner) : group.some((c) => c.along) ? group.filter((c) => c.along) : group;
+    // Ecklagen und Längsrampen an der Wand (Nutzerskizze 30.11.2026) vor Lagen längs der Fahrgassen vor den übrigen
+    const pool = group.some((c) => c.corner || c.parallel) ? group.filter((c) => c.corner || c.parallel) : group.some((c) => c.along) ? group.filter((c) => c.along) : group;
     const ranked = pool.map((c) => ({ c, ...estimate(c), dt: Math.abs(c.t - 0.5) })).sort((x, y) => Number(y.linked) - Number(x.linked) || y.n - x.n || x.dt - y.dt);
     if (!ranked.length) return { ramp: null, spots: 0 };
     if (fast) return { ramp: ranked[0].c.ramp, spots: Math.max(0, ranked[0].n) };
     let ramp: V[] | null = null;
     let spots = 0;
     let bestT = Infinity;
-    for (const { c, dt } of ranked.slice(0, 2)) {
-      const n = garageLayout(P, cores, c.ramp, { ...props, noSplit: true }).spots.length;
-      if (n > spots || (n === spots && dt < bestT)) {
-        spots = n;
+    // Gesamtwertung statt reiner Platzzahl (Nutzer 30.11.2026): Rampe ohne Anschluss an eine Fahrgasse, Kerne in Gassen und
+    // Sackgassen zählen wie bei der Wahl der Aufstellung; vier Lagen statt zwei
+    let bestScore = -Infinity;
+    // die vier besten nach der Schätzung und immer die zwei besten Längsrampen (die Schätzung kennt deren Wirkung auf die Gassen nicht)
+    const full = [...ranked.filter((x) => !x.c.parallel).slice(0, 4), ...ranked.filter((x) => x.c.parallel).slice(0, 2)];
+    for (const { c, dt } of full) {
+      const l = garageLayout(P, cores, c.ramp, { ...props, noSplit: true });
+      const sc = layoutScore(l);
+      if (sc > bestScore + 1e-9 || (Math.abs(sc - bestScore) <= 1e-9 && dt < bestT)) {
+        bestScore = sc;
+        spots = l.spots.length;
         ramp = c.ramp;
         bestT = dt;
       }
     }
+    // Platzzahl aus dem endgültigen Layout (mit Teilung in zwei Bereiche und Sackgassenkürzung) – wie Statistik und Plan
+    if (ramp) spots = garageLayout(P, cores, ramp, props).spots.length;
     return { ramp, spots };
   };
   if (!onStreet.length) {
