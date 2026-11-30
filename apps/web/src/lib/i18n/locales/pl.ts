@@ -5006,5 +5006,8 @@ const dict: Record<string, string> = {
   "Offset per floor": "Przesunięcie na kondygnację",
   "Deep reveals south/west": "Głębokie ościeża płd./zach.",
   "Glazed ground floor": "Przeszklony parter",
+  "Count": "Liczba",
+  "Avg. size [m²]": "Śr. wielkość [m²]",
+  "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Cztery arkusze: wskaźniki, struktura mieszkań, jeden wiersz na budynek, jeden wiersz na mieszkanie.",
 };
 export default dict;
