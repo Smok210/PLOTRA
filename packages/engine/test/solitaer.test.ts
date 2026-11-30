@@ -101,6 +101,17 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     expect(r.messages.some((m: any) => /violate/.test(m.message))).toBe(false);
   });
 
+  it('Höhenbild „gemischt“ (schwacher Verlauf 0,2, Vorgabe der Zone): Vieleck bleibt wählbar; „ansteigend“ (0,7) bevorzugt Flügel', () => {
+    // Nutzer 30.11.2026: mit der Vorgabe entstanden nur Winkelbauten
+    const z = { ...zoneObj(), footprint: { type: 'polygon', polygon: [{ x: -30, y: -25 }, { x: 30, y: -25 }, { x: 30, y: 25 }, { x: -30, y: 25 }] } };
+    const kind = (g: number) => {
+      const r: any = generateOnParcel({ generativeZone: z as any, inputs: { ...inputs, averageNumberOfFloorsMax: 7, heightGradient: g, heightAccent: 0.3 }, seed: 7 } as any);
+      return r.messages.map((m: any) => m.message).find((m: string) => /Solitaire as /.test(m)) ?? '';
+    };
+    expect(kind(0.2)).toMatch(/polygon|round building/);
+    expect(kind(0.7)).not.toMatch(/polygon|round building/);
+  });
+
   it('Stellplätze: Tiefgarage nach Bedarf bzw. Oberflächenstellplätze wie bei den übrigen Bauformen', () => {
     const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 0.5 }, seed: 5 } as any);
     expect(g.success).toBe(true);

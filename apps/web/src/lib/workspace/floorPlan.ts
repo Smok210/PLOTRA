@@ -5,6 +5,7 @@
 //    Aufenthaltsräume an der Fassade, Nasszone/Flur an der Kernseite, Raumprogramm nach Wohnungstyp,
 //    Prüfung von Mindestbreiten und -flächen. Ohne Möblierung, ohne Fenster-Geometrie.
 import type { BuildingObject } from '../types';
+import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
 import { fanMatches } from '@plotra/engine/fan';
 
@@ -52,6 +53,25 @@ interface MD {
  * Beschriftungspunkt einer Fläche: der Innenpunkt mit dem größten Abstand zum Rand (Rastersuche, dann verfeinert) –
  * bei L-Formen nicht der Schwerpunkt, der nahe an einer Wand oder außerhalb liegen kann (Nutzer 11.11.2026).
  */
+/**
+ * Teile eines Kerns zu einer Form vereinigen (Nutzer 30.11.2026): an schiefen Ecken (Knotenmodul, ab 12°) besteht der Eckkern aus
+ * Rechteck und Keil, deren Ecken nicht genau auf einander liegen – die Ränder wurden einzeln gezeichnet, mit Teilungslinie.
+ * Koordinaten auf 1 mm gerundet; Ringe, die sich nicht berühren, bleiben getrennt.
+ */
+export function mergeTouching(rs: Ring[]): Ring[] {
+  if (rs.length < 2) return rs;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const polys: Polygon[] = rs.map((r) => [r.map(([x, y]) => [r3(x), r3(y)] as [number, number])]);
+  try {
+    const u = polygonClipping.union(polys[0]!, ...polys.slice(1));
+    if (u.length >= rs.length) return rs;
+    // Außenring ohne den wiederholten Schlusspunkt
+    return u.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => [x, y] as P) as Ring);
+  } catch {
+    return rs;
+  }
+}
+
 export function labelPoint(r: Ring): P {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of r) {
@@ -185,6 +205,14 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
     } else if (p.type === 'block-volume') {
       blockTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
     }
+  }
+  // Kernteile eines Abschnitts zu einer Form (Eckkern aus Rechteck und Keil, siehe mergeTouching)
+  if (new Set(coreBlocks).size < coreBlocks.length) {
+    const byBlock = new Map<number, Ring[]>();
+    cores.forEach((r, i) => byBlock.set(coreBlocks[i]!, [...(byBlock.get(coreBlocks[i]!) ?? []), r]));
+    cores.length = 0;
+    coreBlocks.length = 0;
+    for (const [k, rs] of byBlock) for (const r of mergeTouching(rs)) { cores.push(r); coreBlocks.push(k); }
   }
   // one outline for all sections: shared end faces (Haustrennwand) are inner edges and drop out (Nutzer 11.11.2026)
   outline.push(...boundaryRings(blockTris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x))));

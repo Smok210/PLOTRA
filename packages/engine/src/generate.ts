@@ -204,6 +204,8 @@ export const maxStoreysBelowHighRise = (first: number, fh: number) => Math.max(1
 export const AUTO_GRADIENT_PROBABILITY = 0.35;
 /** Stärke des automatischen Verlaufs: ±0,75 Geschosse um die Basis, also 1–2 Geschosse Anstieg über die Zone */
 export const AUTO_GRADIENT_STRENGTH = 0.5;
+/** Höhenverlauf, ab dem der Solitär Flügel statt Vieleck bevorzugt (das Vieleck hat eine Höhe) */
+const SOLITAIRE_WINGS_GRADIENT = 0.5;
 /** größter Anstieg (Geschosse) über die Zone bei Stärke 1 */
 const GRADIENT_MAX_SPAN = 3;
 
@@ -2074,9 +2076,10 @@ function solitaireZone(c: {
   }
   comps.sort((x, y) => x.score - y.score);
   if (!comps.length) return null;
-  // ausdrücklich gewünschter Hochpunkt bzw. Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen zuerst,
-  // das Vieleck bleibt Rückfall
-  if (inputs.accentFloors || inputs.accentDirection || inputs.accentPoint || (inputs.heightGradient ?? 0) > 0) {
+  // ausdrücklich gewünschter Hochpunkt bzw. deutlicher Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen
+  // zuerst, das Vieleck bleibt Rückfall. Der schwache Verlauf des Höhenbilds „gemischt“ (0,2, Vorgabe in der Zone) zählt nicht – sonst
+  // entstanden mit der Vorgabe nur Winkelbauten (Nutzer 30.11.2026); ab „ansteigend“ (0,7) bzw. 0,5 schon
+  if (inputs.accentFloors || inputs.accentDirection || inputs.accentPoint || (inputs.heightGradient ?? 0) >= SOLITAIRE_WINGS_GRADIENT) {
     const wings = comps.filter((x) => x.kind !== 'vieleck');
     if (wings.length) comps.splice(0, comps.length, ...wings, ...comps.filter((x) => x.kind === 'vieleck'));
   }
