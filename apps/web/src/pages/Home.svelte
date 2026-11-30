@@ -557,7 +557,8 @@
   /* zuletzt geöffnet: kompakt, kein Leerraum zwischen Zahlen und Knopf */
   .latest {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 46%;
+    /* Bildfeld genau 4:3 zur Höhe (plus Haarlinie links) */
+    grid-template-columns: minmax(0, 1fr) calc(266px * 4 / 3 + 1px);
     height: 268px;
     background: var(--white);
     border: 1px solid var(--hairline);
@@ -575,13 +576,11 @@
   .latest-figures dd.muted { color: var(--fog); }
   .latest-figures dt { font-size: 11px; color: var(--ink-60); }
   .latest-copy :global(.btn) { margin-top: auto; }
-  .latest-thumb { position: relative; display: block; border-left: 1px solid var(--hairline); background: var(--white); overflow: hidden; }
+  /* Bildfeld im Format der Aufnahme (4:3): Isometrie ganz und randscharf, ohne Verlauf (Nutzer 30.11.) */
+  .latest-thumb { position: relative; display: block; height: 100%; border-left: 1px solid var(--hairline); background: var(--paper); overflow: hidden; }
   .latest-thumb:focus-visible { outline: 2px solid var(--fokus); outline-offset: -2px; }
-  /* Isometrie läuft zu den Rändern ins Weiß der Karte aus (Nutzer 26.11.) */
-  /* Isometrie (4:3) ganz zeigen: volle Höhe, mittig, ihre Ränder laufen über die Maske ins Weiß der Karte */
-  .latest-thumb img { height: 100%; width: auto; max-width: 100%; aspect-ratio: 4 / 3; margin: 0 auto; object-fit: cover; display: block; transition: transform 400ms var(--kurve); -webkit-mask-image: radial-gradient(ellipse 58% 60% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 58% 60% at 50% 50%, #000 62%, transparent 100%); }
+  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms var(--kurve); }
   .latest-thumb:hover img { transform: scale(1.015); }
-  :global([data-theme='dark']) .latest-thumb img { -webkit-mask-image: none; mask-image: none; }
   .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }
   @keyframes latest-in { from { opacity: 0; transform: translateY(6px); } }
 

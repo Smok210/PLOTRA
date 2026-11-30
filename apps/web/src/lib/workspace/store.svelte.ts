@@ -1119,9 +1119,11 @@ export class WorkspaceStore {
     // frei gezeichnetes Polygon (Nutzer 30.11.2026: bekam keine Wohnungsteilung): die Engine macht aus riegelartigen Umrissen ein
     // Liniengebäude, aus kompakten eine Fächerteilung um einen Mittelkern und zerlegt verzweigte in Teile eines Verbunds
     if (b.footprint.type === 'polygon') {
-      const ok = await this.regenerateBuilding(b, { changedParameter: 'reference_line', editedFootprint: b.footprint, targetUnitDistribution: b.targets?.targetUnitDistribution }, { quiet: true });
+      let why = '';
+      const ok = await this.regenerateBuilding(b, { changedParameter: 'reference_line', editedFootprint: b.footprint, targetUnitDistribution: b.targets?.targetUnitDistribution }, { quiet: true, onRejected: (res) => (why = res.messages?.[0]?.message ?? '') });
+      // Grund der Engine, wenn sie ihn nennt (zu tief und zu langgestreckt für ein Punkthaus, Nutzer 30.11.2026), sonst allgemein
       if (!ok && this.objects.some((o) => o.id === b.id))
-        notify.info(t('This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.'), t('No unit division'));
+        notify.info(/18\.5 m/.test(why) ? tServer(why) : t('This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.'), t('No unit division'));
       return ok;
     }
     if (b.footprint.type !== 'polyline') return false;
@@ -1763,8 +1765,10 @@ export class WorkspaceStore {
    * Classify the zone's edges as street / neighbour plot from the cadastral parcels (Saxony) and store the half street
    * widths on the zone (`streetHalfWidths`). Abstandsflächen may reach the street middle, not a neighbour plot.
    * Returns the (possibly updated) zone; unchanged when no parcel data is available.
+   * Abgeleitete Daten: ohne `persist` nur im Arbeitsstand, gespeichert erst mit der nächsten echten Änderung – sonst löste schon
+   * das Öffnen eines Projekts (Abstandsflächen rechnen neu) eine Speicherung aus, die einen Credit kostet (Nutzer 30.11.2026).
    */
-  async ensureStreetEdges(zone: ZoneObject): Promise<ZoneObject> {
+  async ensureStreetEdges(zone: ZoneObject, opts: { persist?: boolean } = {}): Promise<ZoneObject> {
     const b = this.project?.contextBounds;
     const ref = this.referencePoint;
     const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
@@ -1784,7 +1788,7 @@ export class WorkspaceStore {
     const same = (x: number[] | undefined, y: number[] | undefined) => (!x && !y) || (!!x && !!y && x.length === y.length && x.every((h, i) => Math.abs(h - y[i]) < 0.05));
     const sameNames = JSON.stringify(pr.streetNames ?? null) === JSON.stringify(names ?? null);
     if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto) && sameNames) return zone;
-    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false });
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false, save: !!opts.persist });
     return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
   }
 
@@ -1817,7 +1821,8 @@ export class WorkspaceStore {
       for (const z of this.objects) {
         if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
         try {
-          await this.ensureStreetEdges(z as ZoneObject);
+          // der Agent auf dem Server liest die gespeicherten Straßennamen: hier bewusst speichern
+          await this.ensureStreetEdges(z as ZoneObject, { persist: true });
         } catch {
           /* ohne Kartendaten */
         }

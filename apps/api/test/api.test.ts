@@ -411,15 +411,33 @@ describe('evaluations', () => {
     expect(reloaded.body.checksum).toBe(saved.body.checksum);
   });
 
+  it('Speichern ohne Änderung kostet nichts und legt keinen neuen Stand an (Nutzer 30.11.2026)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const credits = async () => (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free as number;
+    const version = () => (ctx.db.prepare('SELECT version FROM evaluations WHERE id = ?').get(evaluation._id) as { version: number }).version;
+    const c0 = await credits();
+    const v0 = version();
+    const r = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .expect(200);
+    expect(r.body.checksum).toBe(evaluation.checksum);
+    expect(await credits()).toBe(c0);
+    expect(version()).toBe(v0);
+  });
+
   it('461 when out of credits', async () => {
     const { token, res } = await loginAs(DEMO_EMAIL);
     const userId = decodeJwt(res.body.accessToken).sub;
     const { evaluation } = await demoScenario(token);
     ctx.db.prepare('UPDATE users SET credits_free = 0 WHERE id = ?').run(userId);
+    const changed = [...evaluation.plotraObjects, { id: 'tree-461', type: 'tree', transformation: { position: { x: 3, y: 3 }, rotation: 0 }, properties: { isLocked: false, isVisible: true } }];
     const r = await request(app)
       .patch(`/api/evaluation/${evaluation._id}`)
       .set(bearer(token))
-      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .send({ plotraObjects: changed, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
       .expect(461);
     expect(r.body.name).toBe('RequiresPlanUpgrade');
     expect(r.body.message).toMatch(/^You've used this month's free credits/);
@@ -1255,7 +1273,7 @@ describe('socket.io', () => {
       await request(server)
         .patch(`/api/evaluation/${evaluation._id}`)
         .set(bearer(token))
-        .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+        .send({ plotraObjects: [...evaluation.plotraObjects, { id: 'tree-socket', type: 'tree', transformation: { position: { x: 4, y: 4 }, rotation: 0 }, properties: { isLocked: false, isVisible: true } }], globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
         .expect(200);
       expect((await updated).evaluationId).toBe(evaluation._id);
       expect(typeof (await credits).free).toBe('number');

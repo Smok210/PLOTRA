@@ -4,7 +4,7 @@
  */
 import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, signedArea, sub, type V } from './geometry.js';
-import { CORNER_IDS, GENERIC_ID, chooseFamily, isLaubengangId, usesGeneric } from './typologies.js';
+import { CORNER_IDS, GENERIC_ID, chooseFamily, isDeepPointBlock, isLaubengangId, usesGeneric } from './typologies.js';
 import { lgSectionPlannable } from './laubengang.js';
 import { lgSectionGreen } from './lgGreen.js';
 import type { BlockPlanConfig } from './types.js';
@@ -529,7 +529,9 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
 function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }, lgButtDeep: boolean): SegBlock[] | null {
-  const generic = usesGeneric(width);
+  // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
+  const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && isDeepPointBlock(width, dist(pts[0]!, pts[1]!));
+  const generic = usesGeneric(width) && !deepPoint;
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
   // Hof und Kern, Regel LG-2)
@@ -788,7 +790,7 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     const lgShort = lg && generic && r < LG_BLOCK.min - 1e-6 && r >= PLAN.minBlockRelaxed - 1e-6 ? 1 : null;
     // (Regel LG-5: Laubengang auch bei 12 m Tiefe zwischen zwei Ecken – der Nutzer hat ihn gewählt; was die verankerte Teilung
     // dort nicht plant, fängt die Rückfallebene der freien Suche an derselben Galerie auf)
-    let cnt = (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
+    let cnt = deepPoint ? 1 : (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
     if (cnt === null) return null;
     // Regel LG-8 (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m: 43,8 m zwischen zwei Spänner-Ecken als zwei Abschnitte von 21,9 m –
     // keine Wohnungsfolge mit lauter planbaren Feldern, die freie Suche setzte zwei Kerne je Abschnitt, 3D zeigte einen): trägt die

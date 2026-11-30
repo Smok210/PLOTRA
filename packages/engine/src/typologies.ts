@@ -590,6 +590,22 @@ export function feasibleFamilies(ctx: BlockContext, cfg?: Pick<BlockPlanConfig, 
   return [...FAMILIES.filter((f) => familyFits(f, ctx)), ...custom];
 }
 
+/**
+ * Tiefes Punkthaus (Nutzer 30.11.2026: gezeichnete 22 × 22 m ohne Wohnungen; Punktgrundrisse hängen vom Seitenverhältnis ab): ein gerader
+ * Abschnitt mit zwei Giebeln, tiefer als jeder Spänner (18,5 m), wird als Punkthaus mit vier Rechteckfeldern (Windmühle) um den
+ * Mittelkern geplant (Familie POINT_DEEP_FAMILY, Typ je Feld nach Fläche bis 4 Zi). Grenzen gemessen 30.11.2026 mit dem Generator
+ * (84 Rechtecke, Tiefe 19–24,5 m in 0,5-m-Schritten, Länge in 1-m-Schritten bis 1,8 × Tiefe): bis 20,5 m Tiefe planen alle vier Felder
+ * bis 27,5 m Länge (28 m nicht), darüber nur bis Länge + Tiefe = 44 m (21 × 23, 21,5 × 22,5, 22 × 22 m); ab 22,5 m Tiefe keine Größe.
+ */
+export const POINT_DEEP_MAX = 22;
+export const POINT_DEEP_FAMILY = 'AO4_a';
+export function pointDeepMaxLength(width: number): number {
+  return width <= 20.5 + 1e-6 ? 27.5 : 44 - width;
+}
+export function isDeepPointBlock(width: number, length: number): boolean {
+  return width > 18.5 + 1e-6 && width <= POINT_DEEP_MAX + 1e-6 && length <= pointDeepMaxLength(width) + 1e-6;
+}
+
 /** Generic fallback (no unit layout) is used for depths outside the catalogue (e.g. 10 m). */
 export function usesGeneric(width: number): boolean {
   return width < THROUGH_MIN_DEPTH - 1e-6 || width > 18.5 + 1e-6;
@@ -599,6 +615,8 @@ const familyChoiceCache = new Map<string, string>();
 
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
+  // tiefes Punkthaus: eigene Teilung (vier Rechteckfelder um den Kern), die Spänner-Familie liefert nur die Wohnungsfolge
+  if (ctx.startGable && ctx.endGable && !ctx.corner && !ctx.laubengang && !ctx.mittelgang && isDeepPointBlock(ctx.width, ctx.length)) return POINT_DEEP_FAMILY;
   if (usesGeneric(ctx.width) && !ctx.laubengang && !ctx.mittelgang) return GENERIC_ID;
   const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${!!ctx.hochhausC}|${!!ctx.eckkern}|${cfg.outerWallThickness}|${(cfg.customFamilies ?? []).join(',')}|${cfg.onlyCustomFamilies ? 1 : 0}`;
   const hit = familyChoiceCache.get(key);
