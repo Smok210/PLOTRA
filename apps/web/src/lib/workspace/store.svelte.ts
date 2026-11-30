@@ -1763,8 +1763,10 @@ export class WorkspaceStore {
    * Classify the zone's edges as street / neighbour plot from the cadastral parcels (Saxony) and store the half street
    * widths on the zone (`streetHalfWidths`). Abstandsflächen may reach the street middle, not a neighbour plot.
    * Returns the (possibly updated) zone; unchanged when no parcel data is available.
+   * Abgeleitete Daten: ohne `persist` nur im Arbeitsstand, gespeichert erst mit der nächsten echten Änderung – sonst löste schon
+   * das Öffnen eines Projekts (Abstandsflächen rechnen neu) eine Speicherung aus, die einen Credit kostet (Nutzer 30.11.2026).
    */
-  async ensureStreetEdges(zone: ZoneObject): Promise<ZoneObject> {
+  async ensureStreetEdges(zone: ZoneObject, opts: { persist?: boolean } = {}): Promise<ZoneObject> {
     const b = this.project?.contextBounds;
     const ref = this.referencePoint;
     const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
@@ -1784,7 +1786,7 @@ export class WorkspaceStore {
     const same = (x: number[] | undefined, y: number[] | undefined) => (!x && !y) || (!!x && !!y && x.length === y.length && x.every((h, i) => Math.abs(h - y[i]) < 0.05));
     const sameNames = JSON.stringify(pr.streetNames ?? null) === JSON.stringify(names ?? null);
     if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto) && sameNames) return zone;
-    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false });
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false, save: !!opts.persist });
     return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
   }
 
@@ -1817,7 +1819,8 @@ export class WorkspaceStore {
       for (const z of this.objects) {
         if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
         try {
-          await this.ensureStreetEdges(z as ZoneObject);
+          // der Agent auf dem Server liest die gespeicherten Straßennamen: hier bewusst speichern
+          await this.ensureStreetEdges(z as ZoneObject, { persist: true });
         } catch {
           /* ohne Kartendaten */
         }

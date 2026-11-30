@@ -270,7 +270,7 @@ export function evaluationRouter(ctx: Ctx): Router {
       return;
     }
 
-    const saved = ctx.db.transaction(() => {
+    const written = ctx.db.transaction(() => {
       // re-read inside the transaction: the check-and-write is atomic
       const current = loadEval(ev.id);
       if (body.expectedChecksum !== undefined && body.expectedChecksum !== current.checksum) {
@@ -278,6 +278,9 @@ export function evaluationRouter(ctx: Ctx): Router {
           checksum: current.checksum,
         });
       }
+      // nichts geändert (gleiche Prüfsumme über Objekte und Einstellungen): kein Credit, kein neuer Stand (Nutzer 30.11.2026 –
+      // automatische Speicherungen ohne Änderung kosteten je einen Credit)
+      if (current.checksum && checksum === current.checksum) return null;
       if (chargeOnSaveEnabled(ctx)) chargeCredits(ctx, user.id, ctx.cfg.saveCost, 'evaluation-save', ev.id);
       ctx.db
         .prepare(
@@ -288,6 +291,11 @@ export function evaluationRouter(ctx: Ctx): Router {
       touchProject(ctx, ev.project_id);
       return loadEval(ev.id);
     })();
+    if (!written) {
+      res.json(evaluationSummary(ctx, loadEval(ev.id), user.id));
+      return;
+    }
+    const saved = written;
     ctx.rt.toProject(ev.project_id, 'evaluationUpdated', {
       projectId: ev.project_id,
       evaluationId: ev.id,
