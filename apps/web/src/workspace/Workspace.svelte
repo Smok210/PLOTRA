@@ -61,6 +61,7 @@
   import { miscApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { variantName } from '../lib/workspace/variants';
+  import { markProjectOpened } from '../lib/stores/recentProjects';
   import { uid, deepClone } from '../lib/util/math';
   import type { ContextBuildingNormalized, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
@@ -68,6 +69,8 @@
   let { params }: { params: Record<string, string> } = $props();
   const ws = new WorkspaceStore(params.projectId, params.evaluationId);
   setWorkspace(ws);
+  // Projektübersicht „Zuletzt geöffnet“ (geteilte Ansichten zählen nicht)
+  if (!ws.shareToken) markProjectOpened(params.projectId);
   const client = useQueryClient();
 
   // redesign 2026-11-09: the agent starts closed (new key, so existing layouts do not reopen it)

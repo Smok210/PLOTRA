@@ -8,8 +8,10 @@
     map?: string | null;
     /** Grenzpunkte zeichnen */
     points?: boolean;
+    /** Nordpfeil (in kleinen Vorschaubildern aus: dort würde er angeschnitten) */
+    nord?: boolean;
   }
-  let { geometry, map = null, points = true }: Props = $props();
+  let { geometry, map = null, points = true, nord = true }: Props = $props();
   const W = 400;
   const H = 300;
 
@@ -46,16 +48,18 @@
 <svg class="plotplan" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
   <defs><pattern id="pp-raster" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" class="raster" /></pattern></defs>
   <rect width={W} height={H} class="papier" />
-  {#if shapes.length}<rect width={W} height={H} fill="url(#pp-raster)" />{/if}
+  {#if shapes.length || !map}<rect width={W} height={H} fill="url(#pp-raster)" />{/if}
   {#if map && !shapes.length}<image href={map} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice" class="karte" />{/if}
   {#each shapes as s, i (i)}
     <path d={s.d} class="grenze" />
     {#if points}{#each s.pts as p, j (j)}<circle cx={p[0]} cy={p[1]} r="2.6" class="punkt" />{/each}{/if}
   {/each}
-  <g class="nord" transform="translate({W - 22} 18)">
-    <path d="M0 0 5 13 0 10 -5 13Z" />
-    <text x="0" y="24" text-anchor="middle">N</text>
-  </g>
+  {#if nord}
+    <g class="nord" transform="translate({W - 22} 18)">
+      <path d="M0 0 5 13 0 10 -5 13Z" />
+      <text x="0" y="24" text-anchor="middle">N</text>
+    </g>
+  {/if}
 </svg>
 
 <style>

@@ -369,11 +369,10 @@
         ground = withAnalysis(ground);
       }
       if (ground) view.setGround(w, h, ground, center);
-      // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
+      // Isometrie der Projektübersicht ist immer die helle Karte im Kartenmodell (eine Bildsprache für alle Projekte, Nutzer 30.11.):
+      // weicht der Boden davon ab (dunkel, Luftbild, Straßenkarte, Modellplatte), das helle Kartenbild zusätzlich bereithalten
       view.setIsoGround(null);
-      // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
-      if (dark && plate && ground) view.setIsoGround(ground);
-      else if (dark && !aerial && style !== 'streets')
+      if (dark || aerial || style === 'streets' || model !== 'map')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
         });
