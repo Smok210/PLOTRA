@@ -70,7 +70,7 @@
 <style>
   .sketch {
     margin: 0;
-    background: var(--salbei-2, #f3f5f1);
+    background: var(--salbei-2);
     border-radius: var(--r-kasten);
     display: flex;
     justify-content: center;
@@ -92,7 +92,7 @@
     stroke: color-mix(in srgb, var(--tinte) 45%, transparent);
   }
   .zone.generative-zone {
-    fill: color-mix(in srgb, var(--v-300, #7a8f6a) 6%, var(--white));
+    fill: color-mix(in srgb, var(--v-300) 6%, var(--white));
   }
   .b {
     stroke: var(--tinte);
@@ -103,14 +103,14 @@
     stroke: color-mix(in srgb, var(--tinte) 55%, transparent);
   }
   .b.new {
-    fill: var(--v-300, #7a8f6a);
+    fill: var(--v-300);
   }
   .b.changed {
-    fill: color-mix(in srgb, var(--v-300, #7a8f6a) 55%, var(--white));
+    fill: color-mix(in srgb, var(--v-300) 55%, var(--white));
   }
   .removed {
     fill: none;
-    stroke: var(--ui-danger, #b3261e);
+    stroke: var(--ui-danger);
   }
   .fl {
     fill: var(--tinte);

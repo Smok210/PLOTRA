@@ -144,7 +144,7 @@
     margin: 0;
     font-size: var(--ui-fs-1);
     font-weight: 600;
-    color: var(--ui-danger, #b3261e);
+    color: var(--ui-danger);
   }
   .sb.ok {
     color: var(--tinte-2);

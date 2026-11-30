@@ -3,7 +3,8 @@
 Stand 2026-11-29. Gilt für die App (`apps/web`): Arbeitsbereich (`src/workspace`), alle Seiten und neuen Bausteine. Produktregeln in `PRODUCT.md`.
 
 Die Werte stehen im Code, dieses Dokument beschreibt sie:
-- `src/styles/tokens.json` – einzige Quelle der Farben (`color.brand`), Schrift, Maße und des dunklen Modus (`dark`). Daraus erzeugt `npm run gen:tokens` (`scripts/gen-tokens.mjs`) `tokens.css` und `src/lib/palette.gen.ts` (Szene, Karte, SVG). `tokens.css` und `palette.gen.ts` nie von Hand bearbeiten.
+- `packages/marke/marke.json` – einzige Quelle der Markenfarben (`color.brand`) und ihrer dunklen Werte, gemeinsam mit der Website (Regeln: `packages/marke/DESIGN.md`).
+- `src/styles/tokens.json` – Schrift, Maße, Aliase und übrige dunkle Werte (`dark`). Aus beiden erzeugt `npm run gen:tokens` (`scripts/gen-tokens.mjs`) `tokens.css` und `src/lib/palette.gen.ts` (Szene, Karte, SVG). `tokens.css` und `palette.gen.ts` nie von Hand bearbeiten.
 - `src/styles/ui.css` – Rollen (`--aktion`, `--zustand`, `--linie` …), Radien, Verläufe, Typo-Stufen, Maße des Arbeitsbereichs.
 - `src/styles/plotra.css` – Fokus, Schrift, Griffe.
 

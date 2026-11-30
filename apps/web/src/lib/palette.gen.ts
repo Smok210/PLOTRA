@@ -1,4 +1,4 @@
-// AUTOGENERIERT aus src/styles/tokens.json (color.brand) – nicht von Hand bearbeiten (npm run gen:tokens)
+// AUTOGENERIERT aus packages/marke/marke.json (color.brand) – nicht von Hand bearbeiten (npm run gen:tokens)
 // Die einzigen Farbwerte der App. CSS nutzt die gleichnamigen Custom Properties (z. B. --frost-50).
 const HEX = {
   white: '#FFFFFF',
@@ -87,6 +87,9 @@ const HEX = {
   ash: '#AEB3A9',
   springWood: '#F7F7F0',
   moonMist: '#DCDCC2',
+  night: '#1A1E20',
+  nightInk100: '#E6E8E8',
+  nightInk75: '#9A9FA1',
 } as const;
 export type PalKey = keyof typeof HEX;
 export const PAL: Readonly<Record<PalKey, string>> = HEX;
@@ -178,6 +181,9 @@ export const PALN: Readonly<Record<PalKey, number>> = {
   ash: 0xaeb3a9,
   springWood: 0xf7f7f0,
   moonMist: 0xdcdcc2,
+  night: 0x1a1e20,
+  nightInk100: 0xe6e8e8,
+  nightInk75: 0x9a9fa1,
 };
 /** Markenfarben im dunklen Modus (aus tokens.json `dark`); nicht überschriebene Farben wie hell */
 export const PAL_DARK: Readonly<Record<PalKey, string>> = {

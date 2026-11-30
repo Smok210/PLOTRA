@@ -1,0 +1,862 @@
+{
+  "$description": "PLOTRA – Marke. Einzige Quelle der Markenfarben für App (apps/web) und Website (apps/website). App: apps/web/scripts/gen-tokens.mjs liest diese Datei. Website: packages/marke/bauen.mjs schreibt marke.css, die Website kopiert sie nach app/stil/marke.css (npm run marke). Regeln: DESIGN.md hier im Ordner.",
+  "color": {
+    "brand": {
+      "$description": "Markenpalette PLOTRA: Frost, Fog, Graphite (Farbkonzept B, 26.11.2026: ganz neutral, leicht kühles Graphit statt Petrol hell), Petrol (NUR Zustand: Fokus, gewählt, aktiv, angehakt, Fortschritt), Sunrise je mit 75/50/25/10 %, dazu French Gray, Steel, Mist (Weave-Blautöne) und Weiß. Die EINZIGEN Farbwerte der App – alles andere verweist hierher. Dunkle Werte derselben Namen stehen in `dark`.",
+      "white": {
+        "$value": "#FFFFFF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--white"
+          }
+        }
+      },
+      "frost100": {
+        "$value": "#D7E4E1",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--frost-100"
+          }
+        }
+      },
+      "frost75": {
+        "$value": "#E1EBE9",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--frost-75"
+          }
+        }
+      },
+      "frost50": {
+        "$value": "#EBF2F0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--frost-50"
+          }
+        }
+      },
+      "frost25": {
+        "$value": "#F5F8F8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--frost-25"
+          }
+        }
+      },
+      "frost10": {
+        "$value": "#F9FBFB",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--frost-10"
+          }
+        }
+      },
+      "fog100": {
+        "$value": "#AABCB7",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-100"
+          }
+        }
+      },
+      "fog75": {
+        "$value": "#BFCDC9",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-75"
+          }
+        }
+      },
+      "fog50": {
+        "$value": "#D5DEDB",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-50"
+          }
+        }
+      },
+      "fog25": {
+        "$value": "#EAEEED",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-25"
+          }
+        }
+      },
+      "fog10": {
+        "$value": "#F3F6F5",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-10"
+          }
+        }
+      },
+      "graphite100": {
+        "$value": "#22292B",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--graphite-100"
+          }
+        }
+      },
+      "graphite75": {
+        "$value": "#5F6669",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--graphite-75"
+          }
+        }
+      },
+      "graphite50": {
+        "$value": "#93989A",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--graphite-50"
+          }
+        }
+      },
+      "graphite25": {
+        "$value": "#C8CBCC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--graphite-25"
+          }
+        }
+      },
+      "graphite10": {
+        "$value": "#E8EAEA",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--graphite-10"
+          }
+        }
+      },
+      "petrol100": {
+        "$value": "#3E7C80",
+        "$type": "color",
+        "$description": "Zustandsfarbe: Fokusring, aktiver Schritt, gewählter Reiter, angehakt, Fortschritt, Markierung gewählter Zeilen. Nie Knopf, Text oder Icon.",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--petrol-100"
+          }
+        }
+      },
+      "petrol50": {
+        "$value": "#9FC4C6",
+        "$type": "color",
+        "$description": "Zustand abgeschwächt (Halo, Kante gewählter Karten).",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--petrol-50"
+          }
+        }
+      },
+      "petrol10": {
+        "$value": "#E3EFEF",
+        "$type": "color",
+        "$description": "Grund gewählter Zeilen und Karten.",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--petrol-10"
+          }
+        }
+      },
+      "sunrise100": {
+        "$value": "#FF7A45",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sunrise-100"
+          }
+        }
+      },
+      "sunrise75": {
+        "$value": "#FF9B74",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sunrise-75"
+          }
+        }
+      },
+      "sunrise50": {
+        "$value": "#FFBDA2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sunrise-50"
+          }
+        }
+      },
+      "sunrise25": {
+        "$value": "#FFDED1",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sunrise-25"
+          }
+        }
+      },
+      "sunrise10": {
+        "$value": "#FFF2EC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sunrise-10"
+          }
+        }
+      },
+      "frenchgray100": {
+        "$value": "#C1CDD5",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--french-gray-100"
+          }
+        }
+      },
+      "frenchgray75": {
+        "$value": "#D1DAE0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--french-gray-75"
+          }
+        }
+      },
+      "frenchgray50": {
+        "$value": "#E0E6EA",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--french-gray-50"
+          }
+        }
+      },
+      "frenchgray25": {
+        "$value": "#F0F3F5",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--french-gray-25"
+          }
+        }
+      },
+      "frenchgray10": {
+        "$value": "#F9FAFB",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--french-gray-10"
+          }
+        }
+      },
+      "steel": {
+        "$value": "#ADB7BC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--steel"
+          }
+        }
+      },
+      "mist": {
+        "$value": "#EAEEF1",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--mist"
+          }
+        }
+      },
+      "indigo100": {
+        "$value": "#3346A0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--indigo-100"
+          }
+        }
+      },
+      "indigo50": {
+        "$value": "#99A3D0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--indigo-50"
+          }
+        }
+      },
+      "indigo25": {
+        "$value": "#CCD1E7",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--indigo-25"
+          }
+        }
+      },
+      "siteSelect": {
+        "$value": "#2F6FD0",
+        "$type": "color",
+        "$description": "Angewähltes Grundstück, angewählte Flurstücke und Zonen (Nutzer 26.11.2026: angewählt Blau, sonst Petrol)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--site-select"
+          }
+        }
+      },
+      "themeEdu": {
+        "$value": "#3E6FB0",
+        "$type": "color",
+        "$description": "Standort: Bildung (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--theme-edu"
+          }
+        }
+      },
+      "themeSup": {
+        "$value": "#C8641E",
+        "$type": "color",
+        "$description": "Standort: Versorgung (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--theme-sup"
+          }
+        }
+      },
+      "themeMob": {
+        "$value": "#22292B",
+        "$type": "color",
+        "$description": "Standort: Mobilität (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--theme-mob"
+          }
+        }
+      },
+      "themeLei": {
+        "$value": "#7A5BB0",
+        "$type": "color",
+        "$description": "Standort: Freizeit (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--theme-lei"
+          }
+        }
+      },
+      "themeGrn": {
+        "$value": "#2F7D4F",
+        "$type": "color",
+        "$description": "Standort: Grün (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--theme-grn"
+          }
+        }
+      },
+      "reachLine": {
+        "$value": "#2F6B6F",
+        "$type": "color",
+        "$description": "Standort: Kante der Erreichbarkeitsflächen (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--reach-line"
+          }
+        }
+      },
+      "reachFill": {
+        "$value": "#3E7C80",
+        "$type": "color",
+        "$description": "Standort: Erreichbarkeitsflächen (gestapelt mit 10 % Deckkraft) (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--reach-fill"
+          }
+        }
+      },
+      "network": {
+        "$value": "#3346A0",
+        "$type": "color",
+        "$description": "Standort, Netz & Struktur: Achsen, Knoten, Pfeile (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--network"
+          }
+        }
+      },
+      "networkSoft": {
+        "$value": "#E6E9F6",
+        "$type": "color",
+        "$description": "Standort, Netz & Struktur: Auswahlhof einer Achse (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--network-soft"
+          }
+        }
+      },
+      "networkMinor": {
+        "$value": "#A9B2DC",
+        "$type": "color",
+        "$description": "Standort, Netz & Struktur: Nebenachsen (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--network-minor"
+          }
+        }
+      },
+      "parcel100": {
+        "$value": "#3E7C80",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--parcel-100"
+          }
+        }
+      },
+      "parcel25": {
+        "$value": "#C9DEDF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--parcel-25"
+          }
+        }
+      },
+      "parcel10": {
+        "$value": "#E3EFEF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--parcel-10"
+          }
+        }
+      },
+      "indigo10": {
+        "$value": "#E6E9F6",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--indigo-10"
+          }
+        }
+      },
+      "useResidential": {
+        "$value": "#FFBDA2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-residential"
+          }
+        }
+      },
+      "useOffice": {
+        "$value": "#8E98C8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-office"
+          }
+        }
+      },
+      "useRetail": {
+        "$value": "#E2C4A5",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-retail"
+          }
+        }
+      },
+      "useCivic": {
+        "$value": "#9DC1A3",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-civic"
+          }
+        }
+      },
+      "useSpecial": {
+        "$value": "#DCDCC2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-special"
+          }
+        }
+      },
+      "useTechnical": {
+        "$value": "#AEB3A9",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-technical"
+          }
+        }
+      },
+      "apt1": {
+        "$value": "#D3E1F4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--apt-1"
+          }
+        }
+      },
+      "apt2": {
+        "$value": "#B0C9EB",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--apt-2"
+          }
+        }
+      },
+      "apt3": {
+        "$value": "#8AADDD",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--apt-3"
+          }
+        }
+      },
+      "apt4": {
+        "$value": "#6590CC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--apt-4"
+          }
+        }
+      },
+      "apt5": {
+        "$value": "#4372B8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--apt-5"
+          }
+        }
+      },
+      "roomLiving": {
+        "$value": "#E4EEE8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-living"
+          }
+        }
+      },
+      "roomKitchen": {
+        "$value": "#EEDFCF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-kitchen"
+          }
+        }
+      },
+      "roomSleeping": {
+        "$value": "#E2DDEE",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-sleeping"
+          }
+        }
+      },
+      "roomBath": {
+        "$value": "#D3DDEC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-bath"
+          }
+        }
+      },
+      "roomHall": {
+        "$value": "#F7F7F0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-hall"
+          }
+        }
+      },
+      "roomStorage": {
+        "$value": "#EAEADA",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-storage"
+          }
+        }
+      },
+      "roomOutdoor": {
+        "$value": "#DCE7DD",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--room-outdoor"
+          }
+        }
+      },
+      "sun1": {
+        "$value": "#8F8678",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sun-1"
+          }
+        }
+      },
+      "sun2": {
+        "$value": "#A89E8E",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sun-2"
+          }
+        }
+      },
+      "sun3": {
+        "$value": "#C7B98F",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sun-3"
+          }
+        }
+      },
+      "sun4": {
+        "$value": "#E3D58C",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sun-4"
+          }
+        }
+      },
+      "sun5": {
+        "$value": "#F1E9B8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sun-5"
+          }
+        }
+      },
+      "noise1": {
+        "$value": "#C9D6CF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--noise-1"
+          }
+        }
+      },
+      "noise2": {
+        "$value": "#A9C2BC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--noise-2"
+          }
+        }
+      },
+      "noise3": {
+        "$value": "#8E9DB8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--noise-3"
+          }
+        }
+      },
+      "noise4": {
+        "$value": "#6E5E9A",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--noise-4"
+          }
+        }
+      },
+      "noise5": {
+        "$value": "#4E6FA8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--noise-5"
+          }
+        }
+      },
+      "mapLand": {
+        "$value": "#F3F3EE",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-land"
+          }
+        }
+      },
+      "mapSettlement": {
+        "$value": "#E3E3E7",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-settlement"
+          }
+        }
+      },
+      "mapGreen": {
+        "$value": "#C8D7CC",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-green"
+          }
+        }
+      },
+      "mapGreen75": {
+        "$value": "#D6E1D9",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-green-75"
+          }
+        }
+      },
+      "mapGreen50": {
+        "$value": "#E4EBE6",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-green-50"
+          }
+        }
+      },
+      "mapGreen25": {
+        "$value": "#F1F5F2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--map-green-25"
+          }
+        }
+      },
+      "ash": {
+        "$value": "#AEB3A9",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--ash"
+          }
+        }
+      },
+      "springWood": {
+        "$value": "#F7F7F0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--spring-wood"
+          }
+        }
+      },
+      "moonMist": {
+        "$value": "#DCDCC2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--moon-mist"
+          }
+        }
+      },
+      "night": {
+        "$value": "#1A1E20",
+        "$type": "color",
+        "$description": "Dunkler Grund: dunkle Bänder der Website; entspricht Weiß im dunklen Modus der App.",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--night"
+          }
+        }
+      },
+      "nightInk100": {
+        "$value": "#E6E8E8",
+        "$type": "color",
+        "$description": "Text auf dunklem Grund; entspricht Graphit 100 im dunklen Modus der App.",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--night-ink-100"
+          }
+        }
+      },
+      "nightInk75": {
+        "$value": "#9A9FA1",
+        "$type": "color",
+        "$description": "Zweittext auf dunklem Grund; entspricht Graphit 75 im dunklen Modus der App.",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--night-ink-75"
+          }
+        }
+      }
+    }
+  },
+  "dark": {
+    "$description": "Dunkler Modus: Markenfarben, die im dunklen Modus andere Werte haben (gleiche Pfade). Datenfarben bleiben gleich.",
+    "color.brand.frost10": "#121516",
+    "color.brand.parcel100": "#7FB8BA",
+    "color.brand.siteSelect": "#6EA0E8",
+    "color.brand.parcel25": "#2A4346",
+    "color.brand.parcel10": "#1C2D2F",
+    "color.brand.frost25": "#16191A",
+    "color.brand.frost50": "#1D2224",
+    "color.brand.frost75": "#22282A",
+    "color.brand.frost100": "#283032",
+    "color.brand.white": "#1A1E20",
+    "color.brand.fog10": "#1A1F21",
+    "color.brand.fog25": "#22272A",
+    "color.brand.fog50": "#2C3133",
+    "color.brand.fog75": "#3A4043",
+    "color.brand.fog100": "#4A5154",
+    "color.brand.graphite100": "#E6E8E8",
+    "color.brand.graphite75": "#9A9FA1",
+    "color.brand.graphite50": "#6E7476",
+    "color.brand.graphite25": "#3A3F41",
+    "color.brand.graphite10": "#24292B",
+    "color.brand.petrol100": "#6FA3A5",
+    "color.brand.petrol50": "#3E6D70",
+    "color.brand.petrol10": "#1C2D2F",
+    "color.brand.themeEdu": "#7FA6DB",
+    "color.brand.themeSup": "#E08A4C",
+    "color.brand.themeMob": "#E6E8E8",
+    "color.brand.themeLei": "#A88BD8",
+    "color.brand.themeGrn": "#5FB07F",
+    "color.brand.reachLine": "#7FB8BA",
+    "color.brand.reachFill": "#5FA3A6",
+    "color.brand.network": "#8F9EE0",
+    "color.brand.networkSoft": "#262C4A",
+    "color.brand.networkMinor": "#3C4570"
+  }
+}
