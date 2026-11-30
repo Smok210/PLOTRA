@@ -14,6 +14,7 @@
   } from '../lib/scene/facadeDesign';
   import type { BuildingObject } from '../lib/types';
   import { defaultRoof } from '../lib/scene/roofs';
+  import { stackOps } from '@plotra/engine/stack';
   import { RULE_ACTIONS, RULE_ACTION_LABEL, RULE_PATTERNS, RULE_PATTERN_LABEL, RULE_TARGETS, RULE_TARGET_LABEL, newRule, patternHasN, type FacadeRule } from '../lib/scene/facadeRules';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { guardLawOf } from '../lib/workspace/guardLaw';
@@ -49,6 +50,36 @@
     const d = b?.detailing as { type: string; roof?: { type: string }; blocks?: { roof?: { type: string } }[] } | undefined;
     return (d?.type === 'detailed' ? d.blocks?.[0]?.roof?.type : d?.roof?.type) ?? 'flat';
   };
+  /** Höhe des Erdgeschosses: detailliert die erste Geschosshöhe der Abschnitte, einfach das erste Geschoss; Volumen ohne Geschosse = null */
+  const groundHeightOf = (b: BuildingObject | null): number | null => {
+    const d = b?.detailing as { type: string; blocks?: { firstFloorHeight?: number }[]; floors?: { height: number }[] } | undefined;
+    if (d?.type === 'detailed') return d.blocks?.[0]?.firstFloorHeight ?? null;
+    if (d?.type === 'basic') return d.floors?.[0]?.height ?? null;
+    return null;
+  };
+  /** Vorschlag der Ordnung: Staffelgeschoss (1 Geschoss, 2 m Rücksprung) als Operation des Geschossstapels, wie im Stapel-Panel */
+  function addStaffel() {
+    if (!building || ws.readOnly) return;
+    ws.update(building.id, (o) => {
+      const p = (o as BuildingObject).properties as Record<string, unknown>;
+      const ops = (Array.isArray(p.stack) ? p.stack : []) as { type: string }[];
+      if (ops.some((x) => x.type === 'staffel')) return o;
+      const order = ['auskragung', 'ruecksprung', 'staffel', 'drehung'];
+      const next = [...ops.filter((x) => x.type !== 'polygon'), { type: 'staffel', floors: 1, depth: 2 }].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+      p.stack = [...next, ...ops.filter((x) => x.type === 'polygon')];
+      return o;
+    });
+  }
+  /** Vorschlag der Ordnung: Erdgeschoss 4,50 m hoch (Sockelzone); detaillierte Grundrisse rechnen dann neu */
+  function raiseGround() {
+    if (!building || ws.readOnly) return;
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing as { type: string; blocks?: { firstFloorHeight?: number }[]; floors?: { height: number }[] };
+      if (d.type === 'detailed') d.blocks?.forEach((bl) => (bl.firstFloorHeight = 4.5));
+      else if (d.type === 'basic' && d.floors?.[0]) d.floors[0].height = 4.5;
+      return o;
+    });
+  }
   function setRoofForm(type: 'flat' | 'gable') {
     if (!building || ws.readOnly) return;
     const next = defaultRoof(type);
@@ -662,7 +693,8 @@
       onStreetView={() => (ws.streetViewOf = building!.id)}
       onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }}
       plansStale={stalePlans.length > 0} hasPlans={planned.length > 0} plansRunning={buildings.some((b) => detailedPlans.running(b.id))} onRecalc={recalcPlans}
-      roofType={roofTypeOf(building)} onRoofForm={setRoofForm} />
+      roofType={roofTypeOf(building)} onRoofForm={setRoofForm}
+      hasStaffel={!!building && stackOps(building as never).some((o) => o.type === 'staffel')} groundHeight={groundHeightOf(building)} onStaffel={addStaffel} onTallBase={raiseGround} />
     {#if proposal}
       <div class="proposal" role="status">
         <p><b>{t('Suggestion from the photo')}</b> {proposal.summary}</p>

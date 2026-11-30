@@ -6,7 +6,7 @@
 // selbst nichts nennt (eigene Wahl vor Ordnung vor Stil). So kennt der Server nur die Kennungen, und eine spätere Feinjustierung
 // einer Ordnung wirkt auf alle Gebäude, die sie gewählt haben. Das Raster wird nicht selbsttätig übernommen: es verändert die
 // Grundrisse und braucht eine Neuberechnung; die einfache Ansicht bietet es an.
-import type { Division, FacadeGrid, Trim, TrimKind, WindowFormat } from './facadeDesign';
+import type { Division, FacadeGrid, ShadeKind, Side, Trim, TrimKind, WindowFormat } from './facadeDesign';
 import { cleanRules, type FacadeRule } from './facadeRules';
 
 /** Material, das sich von der Wand abhebt (wie die Eckbetonung) – erst beim Auflösen bestimmt */
@@ -35,6 +35,18 @@ export interface FacadeOrderPreset {
   rules: FacadeRule[];
   /** Sockel, Bänder, Lisenen, Gesims (Material CONTRAST = abgesetzt von der Wand) */
   trims: Partial<Record<TrimKind, Trim>>;
+  /** Fensterbänder (F-Band): benachbarte Fenster gleicher Höhe verbinden */
+  ribbon?: boolean;
+  /** Fenster je Geschoss versetzt, Eckfenster, Patchwork, tiefe Laibungen nach Süd/West, großes Erdgeschoss */
+  stagger?: boolean;
+  cornerWindows?: boolean;
+  patchwork?: boolean;
+  deepReveals?: boolean;
+  baseLarge?: boolean;
+  /** Sonnenschutz der Ordnung, wo die Gestaltung keinen nennt */
+  shade?: { sides: Side[]; add: ShadeKind };
+  /** Vorschläge für den Baukörper (per Klick): Staffelgeschoss, hohes Erdgeschoss als Sockelzone */
+  suggest?: ('staffel' | 'tallBase')[];
   /** Dreiteilung (Dok. 94 P6): Erdgeschoss bzw. oberstes Geschoss in einem abgesetzten Material, wo die Gestaltung keins nennt */
   apart?: ('base' | 'top')[];
   target: OrderTarget;
@@ -108,6 +120,8 @@ export const FACADE_ORDERS: readonly FacadeOrderPreset[] = [
     division: 'phi',
     rules: [],
     trims: { band: { mat: CONTRAST, size: 0.6, out: 0.03 }, cornice: { mat: CONTRAST, size: 0.3, out: 0.06 } },
+    ribbon: true,
+    suggest: ['staffel'],
     target: { widths: 2, rhythm: 0.85, share: [0.3, 0.45] },
   },
   {
@@ -176,7 +190,81 @@ export const FACADE_ORDERS: readonly FacadeOrderPreset[] = [
     rules: [R('baseCrown-top', { action: 'loggia', target: 'top', pattern: 'everyN', n: 3, offset: 1 })],
     trims: { band: { mat: CONTRAST, size: 0.2, out: 0.03 } },
     apart: ['base', 'top'],
+    baseLarge: true,
+    suggest: ['staffel', 'tallBase'],
     target: { widths: 2, rhythm: 0.9, share: [0.22, 0.36] },
+  },
+  {
+    id: 'bays',
+    label: 'Bay windows and loggias',
+    note: 'Glazed bay windows and loggias alternate along the facade, every other axis stays a calm window (Vestersøhus, Copenhagen).',
+    grid: 'narrow',
+    format: 'low',
+    division: 'phi',
+    rules: [R('bays-loggia', { action: 'loggia', target: 'typical', pattern: 'everyN', n: 4, offset: 0 }), R('bays-bay', { action: 'bay', target: 'typical', pattern: 'everyN', n: 4, offset: 2 })],
+    trims: { plinth: { mat: CONTRAST, size: 0.6, out: 0.02 } },
+    target: { widths: 2, rhythm: 0.85, share: [0.3, 0.5] },
+  },
+  // Dritte Runde (30.11.2026): Versatz, Wintergarten, Patchwork, Eckfenster, bewegliche Schicht (Dok. 94 §6)
+  {
+    id: 'offset',
+    label: 'Tall windows, offset',
+    note: 'One tall window size with transoms; from floor to floor the windows shift sideways by a quarter bay (Krøyers Plads).',
+    grid: 'narrow',
+    format: 'floorTransom',
+    division: 'none',
+    rules: [],
+    trims: {},
+    stagger: true,
+    deepReveals: true,
+    target: { widths: 2, rhythm: 0.75, share: [0.28, 0.42] },
+  },
+  {
+    id: 'winterGarden',
+    label: 'Winter garden layer',
+    note: 'A glazed winter garden in front of every typical floor, floor-to-ceiling windows behind: a second climate layer (Lacaton & Vassal).',
+    grid: 'narrow',
+    format: 'floor',
+    division: 'none',
+    rules: [R('winterGarden', { action: 'winterGarden', target: 'typical', pattern: 'all' })],
+    trims: {},
+    target: { widths: 2, rhythm: 0.85, share: [0.4, 0.7] },
+  },
+  {
+    id: 'patchwork',
+    label: 'Patchwork',
+    note: 'A calm punched facade whose wall fields change between two or three tones of the same material (Resource Rows).',
+    grid: 'narrow',
+    format: 'low',
+    division: 'none',
+    rules: [],
+    trims: {},
+    patchwork: true,
+    target: { widths: 2, rhythm: 0.9, share: [0.25, 0.38] },
+  },
+  {
+    id: 'cornerWindows',
+    label: 'Corner windows',
+    note: 'Living rooms at the free corners get windows wrapping round the corner, a calm punched facade between them (Vestersøhus).',
+    grid: 'narrow',
+    format: 'low',
+    division: 'phi',
+    rules: [],
+    trims: { plinth: { mat: CONTRAST, size: 0.6, out: 0.02 } },
+    cornerWindows: true,
+    target: { widths: 3, rhythm: 0.8, share: [0.28, 0.45] },
+  },
+  {
+    id: 'shutters',
+    label: 'Movable layer',
+    note: 'Floor-to-ceiling windows behind timber sliding shutters on the east, south and west sides; the facade changes during the day (Zurich cooperatives).',
+    grid: 'narrow',
+    format: 'floor',
+    division: 'none',
+    rules: [],
+    trims: {},
+    shade: { sides: ['E', 'S', 'W'], add: 'shutters' },
+    target: { widths: 2, rhythm: 0.85, share: [0.3, 0.48] },
   },
   {
     id: 'fineBands',
@@ -207,7 +295,7 @@ export function orderTrims(o: FacadeOrderPreset, contrast: string): Partial<Reco
 }
 
 /** Felder, die eine Ordnung bestimmt: beim Wählen einer Ordnung entfallen die eigenen Werte dieser Felder */
-export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims'] as const;
+export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims', 'ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge'] as const;
 
 /** Verfehlte Zielwerte einer Fassade (leer = alles im Ziel) */
 export function orderMisses(t: OrderTarget, m: { widths: number; rhythm: number | null; share: number; openings: number }): ('widths' | 'rhythm' | 'shareLow' | 'shareHigh')[] {
@@ -227,6 +315,6 @@ export function orderMisses(t: OrderTarget, m: { widths: number; rhythm: number 
  */
 export function roofFormFor(order: string | null, style: string): 'flat' | 'gable' | null {
   if (order === 'classic' || order === 'pilasters' || (!order && (style === 'classic' || style === 'brick_arched' || style === 'surround'))) return 'gable';
-  if (order && ['framework', 'modules', 'bands', 'loggias', 'balconies', 'layered', 'baseCrown'].includes(order)) return 'flat';
+  if (order && ['framework', 'modules', 'bands', 'loggias', 'balconies', 'layered', 'baseCrown', 'winterGarden'].includes(order)) return 'flat';
   return null;
 }

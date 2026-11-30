@@ -36,6 +36,10 @@
     onRecalc,
     roofType = 'flat',
     onRoofForm,
+    hasStaffel = false,
+    groundHeight = null,
+    onStaffel,
+    onTallBase,
   }: {
     design: ResolvedDesign;
     raw: FacadeDesign;
@@ -71,6 +75,12 @@
     roofType?: string;
     /** Dachform des Gebäudes ändern (Vorschlag passend zur Fassade) */
     onRoofForm?: (type: 'flat' | 'gable') => void;
+    /** das Gebäude hat schon ein Staffelgeschoss */
+    hasStaffel?: boolean;
+    /** Höhe des Erdgeschosses (m); null = unbekannt */
+    groundHeight?: number | null;
+    onStaffel?: () => void;
+    onTallBase?: () => void;
   } = $props();
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
@@ -158,7 +168,7 @@
   // Sonnenschutz: wie im Stil, keiner, oder eine Art – dann an Ost-, Süd- und Westseite
   type Shade = 'style' | 'none' | ShadeKind;
   const shade = $derived<Shade>(!design.shade.sides.length ? 'none' : (design.shade.add ?? 'style'));
-  const SHADE_SHORT: Record<Shade, string> = { style: 'As in the style', none: 'None', awning: 'Awnings', blind: 'Blinds', shutters: 'Shutters' };
+  const SHADE_SHORT: Record<Shade, string> = { style: 'As in the style', none: 'None', awning: 'Awnings', blind: 'Blinds', shutters: 'Shutters', fins: 'Vertical fins' };
   function setShade(v: Shade) {
     if (v === 'style') {
       const { shade: _drop, ...rest } = raw;
@@ -186,6 +196,20 @@
     const own = k === 'format' ? (ord?.format ?? st.format ?? 'plan') : (ord?.division ?? st.division ?? 'phi');
     const { [k]: _drop, ...rest } = raw;
     write(v === own ? { ...rest, style: design.style } : { ...rest, style: design.style, [k]: v });
+  }
+  // Besonderheiten (Dok. 94 §15 Ideen): der Wert der Ordnung wird nicht gespeichert, nur die Abweichung
+  type Feature = 'stagger' | 'cornerWindows' | 'patchwork' | 'deepReveals' | 'baseLarge';
+  const FEATURES: [Feature, string][] = [['stagger', 'Offset per floor'], ['cornerWindows', 'Corner windows'], ['deepReveals', 'Deep reveals south/west'], ['baseLarge', 'Glazed ground floor'], ['patchwork', 'Patchwork']];
+  function setFeature(k: Feature, v: boolean) {
+    const own = !!orderOf(raw.order)?.[k];
+    const { [k]: _drop, ...rest } = raw;
+    write(v === own ? { ...rest, style: design.style } : { ...rest, style: design.style, [k]: v });
+  }
+  /** Fensterbänder: der Wert der Ordnung wird nicht gespeichert */
+  function setRibbon(v: boolean) {
+    const own = !!orderOf(raw.order)?.ribbon;
+    const { ribbon: _drop, ...rest } = raw;
+    write(v === own ? { ...rest, style: design.style } : { ...rest, style: design.style, ribbon: v });
   }
   const FORMAT_HINT: Readonly<Record<WindowFormat, string>> = {
     plan: '',
@@ -230,12 +254,36 @@
     const sill = o.format === 'low' ? 0.5 : o.format === 'plan' ? 0.9 : 0;
     // Dreiteilung: abgesetztes Erdgeschoss bzw. oberstes Geschoss
     for (const sc of o.apart ?? []) rects.push({ x: x0, y: sc === 'base' ? zb - sh * M : zb - rows * sh * M, w: axes * bay * M, h: sh * M, fill: matOf(apartWall(sc, wall, cornerMatFor(wall))).color });
+    // Patchwork: Wandfelder in zwei weiteren Tönen (feste Streuung wie in der Fassade)
+    if (o.patchwork) {
+      const tones = [matOf(cornerMatFor(wall)).color, contrast];
+      for (let row = 1; row < rows; row++)
+        for (let c = 0; c < axes * 2; c++)
+          for (let r = 0; r < 2; r++) {
+            const q = ((c * 7 + row * 13 + r * 5) % 10) / 10;
+            if (q < 0.5) continue;
+            rects.push({ x: x0 + c * bay * M * 0.5, y: zb - row * sh * M - (r + 1) * sh * M * 0.5, w: bay * M * 0.5, h: sh * M * 0.5, fill: tones[q < 0.8 ? 0 : 1]!, op: 0.55 });
+          }
+    }
     for (let row = 0; row < rows; row++) {
       const fz = zb - row * sh * M;
       for (let axis = 0; axis < axes; axis++) {
-        const cx = x0 + (axis + 0.5) * bay * M;
+        // Versatz je Geschoss: abwechselnd ein Achtelfeld nach links bzw. rechts
+        const cx = x0 + (axis + 0.5) * bay * M + (o.stagger && row > 0 ? (row % 2 ? 0.32 : -0.32) * M : 0);
         const act = ruleActionAt(o.rules, { axis, axes, row, rows, line: 't' });
         if (act === 'none') continue;
+        if (act === 'winterGarden') {
+          // Wintergarten: Glasschicht über die ganze Feldbreite, Platte unten
+          rects.push({ x: cx - 1.2 * M, y: fz - (sh - 0.2) * M, w: 2.4 * M, h: (sh - 0.2) * M, fill: PAL.fog75, op: 0.9 });
+          rects.push({ x: cx - 1.2 * M, y: fz - 0.2 * M, w: 2.4 * M, h: 0.2 * M, fill: contrast });
+          continue;
+        }
+        if (act === 'bay') {
+          // Erker: heller Vorbau, Brüstung unten, Glas
+          rects.push({ x: cx - 1.0 * M, y: fz - sh * M, w: 2.0 * M, h: sh * M, fill: contrast });
+          rects.push({ x: cx - 0.8 * M, y: fz - (sh - 0.35) * M, w: 1.6 * M, h: (sh - 0.85) * M, fill: glass });
+          continue;
+        }
         if (act === 'loggia') {
           rects.push({ x: cx - 1.05 * M, y: fz - 2.6 * M, w: 2.1 * M, h: 2.6 * M, fill: deep, op: 0.85 });
           rects.push({ x: cx - 1.05 * M, y: fz - 1.0 * M, w: 2.1 * M, h: 1.0 * M, fill: matOf(wall).color });
@@ -246,6 +294,10 @@
         rects.push({ x: cx - ww / 2, y: fz - 2.285 * M, w: ww, h: (2.285 - s0) * M, fill: s0 < 0.05 && row > 0 && o.format !== 'floor' && o.format !== 'floorTransom' ? deep : glass });
         if (row > 0 && (o.format === 'low' || o.format === 'floorTransom') && act !== 'french' && act !== 'balcony') rects.push({ x: cx - ww / 2, y: fz - 0.95 * M, w: ww, h: 0.12 * M, fill: matOf(wall).color });
         if (act === 'balcony') rects.push({ x: cx - 1.0 * M, y: fz - 1.0 * M, w: 2.0 * M, h: 1.0 * M, fill: contrast, op: 0.9 });
+        // Eckfenster: an den Enden bis an die Ecke
+        if (o.cornerWindows && row > 0 && (axis === 0 || axis === axes - 1)) rects.push({ x: axis === 0 ? x0 : cx, y: fz - 2.285 * M, w: (axis === 0 ? cx - x0 : x0 + axes * bay * M - cx), h: (2.285 - s0) * M, fill: glass });
+        // Schiebeläden neben den Fenstern
+        if (o.shade?.add === 'shutters' && row > 0 && act === null) rects.push({ x: cx + ww / 2, y: fz - 2.285 * M, w: ww * 0.5, h: (2.285 - s0) * M, fill: matOf('timber').color });
       }
     }
     const tr = o.trims;
@@ -299,6 +351,23 @@
     </div>
     {#if order}
       <p class="hint">{t(order.note)}</p>
+      {#if order.suggest?.includes('staffel') && !hasStaffel && onStaffel && !readOnly}
+        <p class="hint">{t('A set-back top floor completes this order.')}</p>
+        <button type="button" class="more" onclick={onStaffel}>{t('Add a set-back top floor')}</button>
+      {/if}
+      {#if order.suggest?.includes('tallBase') && groundHeight !== null && groundHeight < 4 && onTallBase && !readOnly}
+        <p class="hint">{t('A taller ground floor (4.50 m) makes the base read as its own zone, e.g. for shops.')}</p>
+        <button type="button" class="more" onclick={onTallBase}>{t('Raise the ground floor to 4.50 m')}</button>
+      {/if}
+      {#if hasStreets}
+        <div class="line">
+          <span class="k">{t('Courtyard side')}</span>
+          <select class="in" value={raw.orderCourt ?? ''} disabled={readOnly} onchange={(e) => { const v = e.currentTarget.value; const { orderCourt: _c, ...rest } = raw; write(v ? { ...rest, style: design.style, orderCourt: v } : { ...rest, style: design.style }); }}>
+            <option value="">{t('Like the street side')}</option>
+            {#each FACADE_ORDERS as o (o.id)}<option value={o.id}>{t(o.label)}</option>{/each}
+          </select>
+        </div>
+      {/if}
       {#if gridAdvice}
         <p class="hint">{t('This order places windows on bays of {m} m. The floor plans follow once the grid is set and they are recalculated.', { m: (order.grid === 'wide' ? '3.75' : '2.50').replace('.', decimalSeparator()) })}</p>
         {#if !readOnly}<button type="button" class="more" onclick={() => patch({ grid: order.grid })}>{t('Use the grid of the order')}</button>{/if}
@@ -403,6 +472,20 @@
     {#if (plansStale || (hasPlans && (raw.grid ?? 'plan') !== 'plan') || plansRunning) && !readOnly && onRecalc}
       <button type="button" class="more" disabled={plansRunning} onclick={onRecalc}>{plansRunning ? t('Calculating …') : t('Recalculate floor plans')}</button>
     {/if}
+    <p class="k sub">{t('Special features')}</p>
+    <div class="chips">
+      {#each FEATURES as [k, label] (k)}
+        <button type="button" class:on={design[k]} disabled={readOnly} aria-pressed={design[k]} onclick={() => setFeature(k, !design[k])}>{t(label)}</button>
+      {/each}
+    </div>
+    <div class="line">
+      <span class="k">{t('Ribbon windows')}</span>
+      <div class="seg">
+        <button type="button" class:on={!design.ribbon} disabled={readOnly} onclick={() => setRibbon(false)}>{t('Single')}</button>
+        <button type="button" class:on={design.ribbon} disabled={readOnly} onclick={() => setRibbon(true)}>{t('As bands')}</button>
+      </div>
+    </div>
+    {#if design.ribbon}<p class="hint">{t('Neighbouring windows of the same height join into bands of up to 9 m, with mullions at even spacing.')}</p>{/if}
     <div class="line">
       <span class="k">{t('Division')}</span>
       <select class="in" value={design.division} disabled={readOnly} onchange={(e) => setWin('division', e.currentTarget.value as Division)}>

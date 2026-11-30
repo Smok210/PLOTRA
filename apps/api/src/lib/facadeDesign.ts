@@ -19,16 +19,16 @@ export const RAILING_IDS = ['glass', 'bars', 'solid'] as const;
 export const SCOPE_IDS = ['base', 'top', 'street', 'court', 'N', 'E', 'S', 'W'] as const;
 export const SIDE_IDS = ['N', 'E', 'S', 'W'] as const;
 export const TRIM_KINDS = ['plinth', 'band', 'pilaster', 'cornice'] as const;
-export const SHADE_KINDS = ['awning', 'blind', 'shutters'] as const;
+export const SHADE_KINDS = ['awning', 'blind', 'shutters', 'fins'] as const;
 /** Fensterformat und Teilung (Dok. 94) */
 export const WINDOW_FORMAT_IDS = ['plan', 'low', 'floor', 'floorTransom'] as const;
 export const DIVISION_IDS = ['phi', 'even', 'classic', 'none'] as const;
 /** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1) */
 export const FACADE_GRID_IDS = ['plan', 'narrow', 'wide'] as const;
 /** Fassadenordnungen (Dok. 94 §7 Schritt 5; Inhalt in der Web-App, facadeOrders.ts) */
-export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies', 'pilasters', 'layered', 'openCorners', 'baseCrown', 'fineBands'] as const;
+export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies', 'pilasters', 'layered', 'openCorners', 'baseCrown', 'bays', 'offset', 'winterGarden', 'patchwork', 'cornerWindows', 'shutters', 'fineBands'] as const;
 /** Felder, die eine Ordnung bestimmt (wie ORDER_FIELDS in der Web-App): beim Wählen einer Ordnung entfallen eigene Werte */
-export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims'] as const;
+export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims', 'ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge'] as const;
 /** Voreinstellung der Gliederung in Metern (wie TRIM_DEFAULT in der Web-App) */
 export const TRIM_DEFAULT: Record<(typeof TRIM_KINDS)[number], { mat: (typeof WALL_MAT_IDS)[number]; size: number; out: number }> = {
   plinth: { mat: 'concrete', size: 0.9, out: 0.03 },
@@ -67,6 +67,16 @@ export const designPatchSchema = z
     grid: z.enum(FACADE_GRID_IDS).optional(),
     /** Fassadenordnung; null = keine (der Stil gilt). Format, Teilung, Regeln und Gliederung der Änderung gelten danach als eigene Abweichung */
     order: z.enum(FACADE_ORDER_IDS).nullable().optional(),
+    /** Fensterbänder; null = wie die Ordnung */
+    ribbon: z.boolean().nullable().optional(),
+    /** Besonderheiten (Dok. 94 §16); null = wie die Ordnung */
+    stagger: z.boolean().nullable().optional(),
+    cornerWindows: z.boolean().nullable().optional(),
+    patchwork: z.boolean().nullable().optional(),
+    deepReveals: z.boolean().nullable().optional(),
+    baseLarge: z.boolean().nullable().optional(),
+    /** eigene Ordnung der Hofseite; null = wie die Straßenseite */
+    orderCourt: z.enum(FACADE_ORDER_IDS).nullable().optional(),
     /** Dachlandschaft und Betonungen (Dok. 76 §21) */
     pv: z.boolean().optional(),
     terrace: z.boolean().optional(),
@@ -141,6 +151,12 @@ export function applyDesignPatch(old: unknown, p: DesignPatch): Obj {
   else if (p.frame) d.frame = p.frame;
   if (p.arched === true) d.arched = true;
   else if (p.arched === false) delete d.arched;
+  for (const k of ['ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge'] as const) {
+    if (p[k] === null) delete d[k];
+    else if (typeof p[k] === 'boolean') d[k] = p[k];
+  }
+  if (p.orderCourt === null) delete d.orderCourt;
+  else if (p.orderCourt) d.orderCourt = p.orderCourt;
   if (p.grid === 'plan') delete d.grid;
   else if (p.grid) d.grid = p.grid;
   for (const k of ['format', 'division'] as const) {

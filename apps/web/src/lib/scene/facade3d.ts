@@ -22,8 +22,8 @@
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
-import { openingAxes, ruleActionAt, type FacadeRule, type RuleAction } from './facadeRules';
-import { BALCONY, LOW_SILL, facadeGridOption, finishParts, formatTransom, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type GuardAt, type PartBox, type ResolvedDesign, type Side, type TrimKind, type WindowFormat, type Zone } from './facadeDesign';
+import { openingAxes, ruleActionAt, ruleHash, type FacadeRule, type RuleAction } from './facadeRules';
+import { BALCONY, LOW_SILL, WALL_REF, cornerMatFor, facadeGridOption, finishParts, formatTransom, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type GuardAt, type PartBox, type ResolvedDesign, type SymPart, type Side, type TrimKind, type WindowFormat, type Zone } from './facadeDesign';
 import { orderOf } from './facadeOrders';
 
 /** Öffnung in der Außenwandfläche: a–b auf der Außenkante, n = Normale nach außen (gebäudelokal) */
@@ -40,6 +40,10 @@ export interface FacadeOpening {
   roomType?: string;
   /** Öffnung zum Laubengang (bleibt beim Fensterformat wie im Grundriss) */
   gallery?: boolean;
+  /** Fensterband aus mehreren Fenstern (ribbonOpenings) */
+  ribbon?: boolean;
+  /** geschlossene Paneele im Fensterband (von, bis ab Anfang der Öffnung, m): die Lücken zwischen den früheren Fenstern */
+  panels?: [number, number][];
 }
 
 /** Raumtypen, deren Fenster das Fensterformat (Dok. 94 §4) annehmen: Aufenthaltsräume ohne Arbeitsfläche unter dem Fenster */
@@ -52,7 +56,9 @@ export const takesFormat = (o: Pick<FacadeOpening, 'kind' | 'sill' | 'roomType' 
   o.kind === 'window' && !o.gallery && o.sill >= 0.6 && o.sill <= 1.05 && (!o.roomType || FORMAT_ROOMS.has(o.roomType));
 /** Balkon (kragt aus) bzw. Loggia (in den Baukörper eingeschnitten): Kante an der Fassade a–b, Tiefe nach außen bzw. innen */
 export interface FacadeFreisitz {
-  kind: 'balcony' | 'loggia';
+  /** `bay`: Erker – verglaster Vorbau vor der Wand (Fassadenregel, Dok. 94 F-Erker) */
+  /** `winterGarden`: verglaster Freiraum vor der Wand (Wintergartenschicht) */
+  kind: 'balcony' | 'loggia' | 'bay' | 'winterGarden';
   /** Balkon: Rückkante an der Wand; Loggia: offene Vorderkante in der Fassadenebene */
   a: PtM;
   b: PtM;
@@ -441,6 +447,57 @@ function emitPart(tri: number[], a: PtM, u: PtM, n: PtM, zBase: number, bx: Part
 }
 
 /** Geländer längs a–b: Glas mit Handlauf, Stäbe mit Ober- und Untergurt oder geschlossene Brüstung im Wandmaterial */
+/**
+ * Erker (Dok. 94 F-Erker): verglaster Vorbau BAY_DEPTH vor der Wandschicht, je Geschoss Brüstung 0,5 m und Abdeckung 0,35 m in
+ * einem von der Wand abgesetzten Material, dazwischen Glas vorn und an den Seiten mit Eckpfosten und Mittelpfosten. Übereinander
+ * liegende Erker schließen aneinander an (Brüstung des oberen auf der Abdeckung des unteren) und lesen sich als durchgehender Vorbau.
+ */
+function bay(m: FacadeMeshes, fz: FacadeFreisitz, fl: FacadeFloor, T: number, d: ResolvedDesign, wall: string) {
+  const L = len(sub(fz.b, fz.a));
+  if (L < 0.8) return;
+  const u = unit(sub(fz.b, fz.a));
+  const F = T + fz.depth;
+  const R = (s0: number, s1: number, t0: number, t1: number): PtM[] => [add(add(fz.a, u, s0), fz.n, t0), add(add(fz.a, u, s1), fz.n, t0), add(add(fz.a, u, s1), fz.n, t1), add(add(fz.a, u, s0), fz.n, t1)];
+  const clad = d.corner ?? cornerMatFor(wall);
+  const frame = d.frame ?? 'frame';
+  const zb = fl.z + 0.5, zt = fl.z + fl.h - 0.35, P = 0.08;
+  const bucketOf = (k: string) => (m[k] ??= []);
+  prism(bucketOf(clad), R(0, L, T, F), fl.z, zb);
+  prism(bucketOf(clad), R(0, L, T, F), zt, fl.z + fl.h);
+  prism(bucketOf(frame), R(0, P, F - P, F), zb, zt);
+  prism(bucketOf(frame), R(L - P, L, F - P, F), zb, zt);
+  prism(bucketOf(frame), R(L / 2 - 0.03, L / 2 + 0.03, F - 0.06, F - 0.01), zb, zt);
+  prism(bucketOf('glass'), R(P, L - P, F - 0.045, F - 0.025), zb, zt);
+  prism(bucketOf('glass'), R(0.005, 0.025, T, F - P), zb, zt);
+  prism(bucketOf('glass'), R(L - 0.025, L - 0.005, T, F - P), zb, zt);
+}
+
+/**
+ * Wintergarten (Dok. 94 F-WG): Platte wie ein Balkon, davor und seitlich raumhohe Verglasung mit Pfosten im Abstand um 1,2 m,
+ * Brüstung als Glas (die Absturzsicherung übernimmt die Verglasung), oben ein schmaler Rahmen unter der nächsten Platte.
+ */
+function winterGarden(m: FacadeMeshes, fz: FacadeFreisitz, fl: FacadeFloor, T: number, d: ResolvedDesign) {
+  const L = len(sub(fz.b, fz.a));
+  if (L < 1) return;
+  const u = unit(sub(fz.b, fz.a));
+  const F = T + fz.depth;
+  const R = (s0: number, s1: number, t0: number, t1: number): PtM[] => [add(add(fz.a, u, s0), fz.n, t0), add(add(fz.a, u, s1), fz.n, t0), add(add(fz.a, u, s1), fz.n, t1), add(add(fz.a, u, s0), fz.n, t1)];
+  const frame = d.frame ?? 'frame';
+  const b = (k: string) => (m[k] ??= []);
+  const z0 = fl.z + 0.02, z1 = fl.z + fl.h - 0.22, P = 0.06;
+  prism(b('slab'), R(0, L, 0, F), fl.z - 0.2, fl.z + 0.02);
+  prism(b('glass'), R(P, L - P, F - 0.03, F - 0.015), z0, z1);
+  prism(b('glass'), R(0.005, 0.02, T, F - P), z0, z1);
+  prism(b('glass'), R(L - 0.02, L - 0.005, T, F - P), z0, z1);
+  const k = Math.max(1, Math.round(L / 1.2));
+  for (let i = 0; i <= k; i++) {
+    const s = Math.min(L - P, Math.max(0, (L * i) / k - P / 2));
+    prism(b(frame), R(s, s + P, F - P, F), z0, z1);
+  }
+  prism(b(frame), R(0, L, F - P, F), z1, z1 + 0.06);
+  prism(b(frame), R(0, L, F - P, F), z0, z0 + 0.06);
+}
+
 function railing(m: FacadeMeshes, a: PtM, b: PtM, inward: PtM, z: number, d: Pick<ResolvedDesign, 'railing' | 'wall'> = { railing: 'glass', wall: 'slab' }) {
   const L = len(sub(b, a));
   if (L < 0.1) return;
@@ -514,6 +571,8 @@ export interface Placed {
   room?: string;
   /** Index in `layout.openings` (Fassadenregeln) */
   src?: number;
+  /** geschlossene Paneele im Fensterband (FacadeOpening.panels) */
+  panels?: [number, number][];
   /** Absturzsicherung als Kämpfer mit Festverglasung statt Geländer (Fensterformat, Dok. 94 §4) */
   transom?: boolean;
 }
@@ -531,7 +590,7 @@ function place(kind: Placed['kind'], a: PtM, b: PtM, n: PtM, z0: number, z1: num
 }
 
 /** Öffnungen eines Geschosses: Grundriss (Wohnen), Schaufenster (Gewerbe), Hauseingang und Treppenhausfenster, Loggien */
-function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; fronted: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }, frontAt?: FacadeContext['frontAt'], format: WindowFormat = 'plan'): Placed[] {
+function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, pre: { guarded: boolean[]; fronted: boolean[]; coreFree: boolean[]; blockedOnGround: boolean[] }, frontAt?: FacadeContext['frontAt'], formatOf: WindowFormat | ((o: FacadeOpening) => WindowFormat) = 'plan', baseLarge = false): Placed[] {
   const out: (Placed | null)[] = [];
   const top = fl.z + fl.h - 0.12;
   if (fl.commercial) {
@@ -567,7 +626,11 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
       // Fensterformat (Dok. 94 §4): neue Brüstung, Sturz bleibt („ein Horizont“). Ob eine Absturzsicherung nötig ist und wie hoch,
       // entscheidet composeFacade aus der Absturzhöhe und dem Landesrecht.
       let pl: Placed | null;
-      if (format !== 'plan' && takesFormat(o)) {
+      const format = typeof formatOf === 'function' ? formatOf(o) : formatOf;
+      if (ground && baseLarge && takesFormat(o)) {
+        // Sockelzone (Dok. 94 P6): Erdgeschoss großzügig verglast, Brüstung 0,3 m, Sturz knapp unter der Decke
+        pl = place('window', o.a, o.b, o.n, fl.z + 0.3, Math.max(z1, fl.z + fl.h - 0.3), pre.guarded[k]!, true);
+      } else if (format !== 'plan' && takesFormat(o)) {
         const floor = format === 'floor' || format === 'floorTransom';
         const nz0 = floor ? fl.z : fl.z + LOW_SILL;
         pl = place(floor ? 'french' : 'window', o.a, o.b, o.n, nz0, Math.max(z1, nz0 + 0.6), !pre.fronted[k], !floor);
@@ -577,6 +640,7 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
         if (pl && format === 'floorTransom' && o.kind === 'french') pl.transom = true;
       }
       if (pl && o.room) pl.room = o.room;
+      if (pl && o.panels) pl.panels = o.panels;
       if (pl) pl.src = k;
       out.push(pl);
     });
@@ -695,6 +759,167 @@ export function composeOpenings(layout: FacadeLayout, widths: readonly number[],
   return { ...layout, openings: out };
 }
 
+/**
+ * Fensterbänder (Dok. 94 F-Band): je Fassadenlinie benachbarte Fenster mit üblicher Brüstung, gleicher Brüstungs- und Sturzhöhe
+ * (±5 cm) und höchstens 2,6 m Abstand zu einem Band verbinden, höchstens 9 m lang. Das Band läuft über Innenwände hinweg (dort
+ * steht ein Pfosten); Fenstertüren, Türen und Laubengangfenster unterbrechen es.
+ */
+export function ribbonOpenings(layout: FacadeLayout, use: (o: FacadeOpening) => boolean = () => true): FacadeLayout {
+  // 2,6 m: Fenster im Feld 3,75 m (1,51 m breit) liegen gut 2,2 m auseinander
+  const MAX = 9, GAP = 2.6;
+  const ok = (o: FacadeOpening) => o.kind === 'window' && !o.gallery && o.sill >= 0.6 && o.sill <= 1.05 && use(o);
+  const keyOf = (o: FacadeOpening) => {
+    const nl = unit(o.n);
+    const ang = ((Math.round((Math.atan2(nl.y, nl.x) * 180) / Math.PI / 2) * 2) % 360 + 360) % 360;
+    return `${ang}@${Math.round(dot(mid(o.a, o.b), nl) / 0.5)}`;
+  };
+  const lines = new Map<string, number[]>();
+  layout.openings.forEach((o, k) => {
+    const key = keyOf(o);
+    (lines.get(key) ?? lines.set(key, []).get(key)!).push(k);
+  });
+  const drop = new Set<number>();
+  const out = layout.openings.slice();
+  for (const idx of lines.values()) {
+    const o0 = layout.openings[idx[0]!]!;
+    const n = unit(o0.n);
+    const u = { x: n.y, y: -n.x };
+    const span = (k: number) => {
+      const o = layout.openings[k]!;
+      const s0 = dot(o.a, u), s1 = dot(o.b, u);
+      return [Math.min(s0, s1), Math.max(s0, s1)] as const;
+    };
+    const sorted = [...idx].sort((x, y) => span(x)[0] - span(y)[0]);
+    let run: number[] = [];
+    const flush = () => {
+      if (run.length >= 2) {
+        const first = layout.openings[run[0]!]!;
+        const [s0] = span(run[0]!), [, s1] = span(run[run.length - 1]!);
+        const base = add(first.a, u, -dot(first.a, u));
+        const pa = add(base, u, s0), pb = add(base, u, s1);
+        // Paneele: die Lücken zwischen den früheren Fenstern (von außen gesehen links → rechts wie die Symbole)
+        const L = s1 - s0, along = dot(first.a, u) <= dot(first.b, u);
+        const gaps: [number, number][] = [];
+        for (let q = 0; q + 1 < run.length; q++) gaps.push([span(run[q]!)[1] - s0, span(run[q + 1]!)[0] - s0]);
+        const panels = gaps.filter(([g0, g1]) => g1 - g0 > 0.25).map(([g0, g1]): [number, number] => (along ? [g0, g1] : [L - g1, L - g0]));
+        out[run[0]!] = { ...first, ...(along ? { a: pa, b: pb } : { a: pb, b: pa }), ribbon: true, ...(panels.length ? { panels } : {}) };
+        for (const k of run.slice(1)) drop.add(k);
+      }
+      run = [];
+    };
+    for (const k of sorted) {
+      const o = layout.openings[k]!;
+      if (!ok(o)) {
+        flush();
+        continue;
+      }
+      if (run.length) {
+        const p = layout.openings[run[run.length - 1]!]!;
+        const gap = span(k)[0] - span(run[run.length - 1]!)[1];
+        const same = Math.abs(p.sill - o.sill) <= 0.05 && Math.abs(p.sill + p.height - (o.sill + o.height)) <= 0.05;
+        if (!same || gap > GAP || gap < 0 || span(k)[1] - span(run[0]!)[0] > MAX) flush();
+      }
+      run.push(k);
+    }
+    flush();
+  }
+  // verbundene Fenster fallen weg; alles, was an den Indizes hängt (prepare, Regelachsen), wird aus dem neuen Layout berechnet
+  return { ...layout, openings: out.filter((_, k) => !drop.has(k)) };
+}
+
+/** Linien und Grenzen einer Fassade: je Öffnung Richtung u, Lage s0/s1, Linienenden und Anschlüsse der Innenwände */
+function lineInfo(layout: FacadeLayout) {
+  const keyOf = (o: { n: PtM; a: PtM; b: PtM }) => {
+    const nl = unit(o.n);
+    const ang = ((Math.round((Math.atan2(nl.y, nl.x) * 180) / Math.PI / 2) * 2) % 360 + 360) % 360;
+    return `${ang}@${Math.round(dot(mid(o.a, o.b), nl) / 0.5)}`;
+  };
+  const lines = new Map<string, number[]>();
+  layout.openings.forEach((o, k) => {
+    const key = keyOf(o);
+    (lines.get(key) ?? lines.set(key, []).get(key)!).push(k);
+  });
+  return [...lines.values()].map((idx) => {
+    const o0 = layout.openings[idx[0]!]!;
+    const n = unit(o0.n);
+    const u = { x: n.y, y: -n.x };
+    const off = dot(mid(o0.a, o0.b), n);
+    const edges = layout.facadeEdges.filter((e) => dot(unit(e.n), n) > 0.99 && Math.abs(dot(mid(e.a, e.b), n) - off) < 0.8);
+    const ss = edges.flatMap((e) => [dot(e.a, u), dot(e.b, u)]);
+    const span = (o: FacadeOpening) => {
+      const s0 = dot(o.a, u), s1 = dot(o.b, u);
+      return [Math.min(s0, s1), Math.max(s0, s1)] as const;
+    };
+    const stops = (layout.stops ?? []).filter((st) => Math.abs(dot(st.p, n) - off) < 0.8).map((st) => ({ s: dot(st.p, u), half: st.half }));
+    // Ecke am Linienende: eine Fassadenkante quer dazu, die dort anschließt
+    const cornerAt = (s: number) => layout.facadeEdges.some((e) => Math.abs(dot(unit(e.n), n)) < 0.3 && [e.a, e.b].some((p) => Math.abs(dot(p, u) - s) < 0.6 && Math.abs(dot(p, n) - off) < 0.8));
+    return { idx, n, u, off, lo: ss.length ? Math.min(...ss) : -Infinity, hi: ss.length ? Math.max(...ss) : Infinity, span, stops, cornerAt };
+  });
+}
+
+/** Öffnung auf der Linie neu legen (Lage s0 … s1), Richtung a → b wie im Original */
+function respan(o: FacadeOpening, u: PtM, s0: number, s1: number): FacadeOpening {
+  const base = add(o.a, u, -dot(o.a, u));
+  const pa = add(base, u, s0), pb = add(base, u, s1);
+  return dot(o.a, u) <= dot(o.b, u) ? { ...o, a: pa, b: pb } : { ...o, a: pb, b: pa };
+}
+
+/** frei für die Öffnung k im Bereich a … b: keine Innenwand dazwischen (gegenüber der alten Lage), Abstand zu den übrigen Öffnungen */
+function freeFor(layout: FacadeLayout, li: ReturnType<typeof lineInfo>[number], k: number, a: number, b: number, others: readonly FacadeOpening[], edge = 0.5): boolean {
+  const [s0, s1] = li.span(layout.openings[k]!);
+  if (a < li.lo + edge - 1e-6 || b > li.hi - edge + 1e-6) return false;
+  for (const st of li.stops) {
+    if (st.s > s0 - 1e-3 && st.s < s1 + 1e-3) return false;
+    const c = (s0 + s1) / 2;
+    if (st.s < c && st.s + st.half + 0.12 > a) return false;
+    if (st.s > c && st.s - st.half - 0.12 < b) return false;
+  }
+  for (const j of li.idx) {
+    if (j === k) continue;
+    const [t0, t1] = li.span(others[j]!);
+    if (t1 + 0.4 > a && t0 - 0.4 < b) return false;
+  }
+  return true;
+}
+
+/**
+ * Versatz je Geschoss (Krøyers Plads, Dok. 94 §6 „Hochformat im Versatz“): die Fenster der Aufenthaltsräume rücken um `shift`
+ * seitlich, wo Innenwände, Nachbaröffnungen und Linienenden es zulassen; sonst bleiben sie. Indizes bleiben (gleiche Zahl).
+ */
+export function staggerOpenings(layout: FacadeLayout, shift: number, use: (o: FacadeOpening) => boolean = () => true): FacadeLayout {
+  if (!layout.stops || !shift) return layout;
+  const out = layout.openings.slice();
+  for (const li of lineInfo(layout)) {
+    for (const k of li.idx) {
+      const o = layout.openings[k]!;
+      if (!takesFormat(o) || !use(o)) continue;
+      const [s0, s1] = li.span(o);
+      if (freeFor(layout, li, k, s0 + shift, s1 + shift, out)) out[k] = respan(o, li.u, s0 + shift, s1 + shift);
+    }
+  }
+  return { ...layout, openings: out };
+}
+
+/**
+ * Eckfenster (F-Eck): liegt ein Fenster eines Aufenthaltsraums höchstens 1,6 m vor einer freien Gebäudeecke, wächst es bis an die
+ * Ecke (ohne Innenwand dazwischen). Treffen sich an der Ecke zwei solche Fenster, liest sich das als Fenster um die Ecke.
+ */
+export function cornerOpenings(layout: FacadeLayout, use: (o: FacadeOpening) => boolean = () => true): FacadeLayout {
+  if (!layout.stops) return layout;
+  const out = layout.openings.slice();
+  for (const li of lineInfo(layout)) {
+    if (!Number.isFinite(li.lo)) continue;
+    for (const k of li.idx) {
+      const o = layout.openings[k]!;
+      if (!takesFormat(o) || !use(o)) continue;
+      const [s0, s1] = li.span(o);
+      if (s0 - li.lo < 1.6 && li.cornerAt(li.lo) && freeFor(layout, li, k, li.lo, s1, out, 0)) out[k] = respan(o, li.u, li.lo, s1);
+      else if (li.hi - s1 < 1.6 && li.cornerAt(li.hi) && freeFor(layout, li, k, s0, li.hi, out, 0)) out[k] = respan(o, li.u, s0, li.hi);
+    }
+  }
+  return { ...layout, openings: out };
+}
+
 /** Vorab je Abschnitt: Absturzsicherungen, Kollisionen von Kern und Grundriss */
 function prepare(layout: FacadeLayout) {
   // bodentiefe Fenster mit Balkon davor brauchen keine eigene Absturzsicherung
@@ -726,6 +951,17 @@ function prepare(layout: FacadeLayout) {
 const RULE_KINDS: ReadonlySet<string> = new Set(['window', 'french', 'glassDoor']);
 /** Tiefe eines Balkons aus einer Regel (m) */
 export const RULE_BALCONY_DEPTH = 1.5;
+/** Auskragung eines Erkers (m): kleine Vorbauten bis etwa 1,5 m dürfen vor die Baugrenze; 0,6 m liest sich als Erker, nicht als Anbau */
+export const BAY_DEPTH = 0.6;
+/** Patchwork: zwei weitere Töne je Wandmaterial (dieselbe Materialfamilie) */
+const PATCH_TONES: Readonly<Record<string, readonly string[]>> = {
+  brick_red: ['brick_dark', 'brick_light'], brick_light: ['brick_red', 'brick_dark'], brick_dark: ['brick_red', 'brick_light'],
+  plaster_white: ['plaster_warm', 'plaster_sage'], plaster_warm: ['plaster_white', 'plaster_sage'], plaster_sage: ['plaster_white', 'plaster_warm'],
+  timber: ['timber_grey', 'timber_grey'], timber_grey: ['timber', 'timber'], concrete: ['stone', 'metal_light'], stone: ['concrete', 'plaster_warm'],
+  metal_light: ['metal_dark', 'concrete'], metal_dark: ['metal_light', 'brick_dark'],
+};
+/** Tiefe der Wintergartenschicht (m): nutzbarer Freiraum, wie ein Balkon */
+export const WINTER_GARDEN_DEPTH = 1.6;
 
 /** Balkone des Grundrisses vor einer Öffnung (gleiche Richtung, Spanne überlappt, Rückkante an der Wand) */
 function balconiesAt(layout: FacadeLayout, o: { a: PtM; b: PtM; n: PtM }): number[] {
@@ -750,7 +986,7 @@ export function applyFacadeRules(
   placed: readonly Placed[],
   layout: FacadeLayout,
   axes: readonly { line: string; axis: number; axes: number; gap: number }[],
-  rules: readonly FacadeRule[],
+  rules: readonly FacadeRule[] | ((p: Placed) => readonly FacadeRule[]),
   row: number,
   rows: number,
   fl: FacadeFloor,
@@ -763,7 +999,8 @@ export function applyFacadeRules(
   for (const p of placed) {
     const k = p.src;
     const ax = k === undefined ? undefined : axes[k];
-    const act: RuleAction | null = ax && RULE_KINDS.has(p.kind) ? ruleActionAt(rules, { axis: ax.axis, axes: ax.axes, row, rows, line: ax.line }) : null;
+    const rs = typeof rules === 'function' ? rules(p) : rules;
+    const act: RuleAction | null = ax && RULE_KINDS.has(p.kind) ? ruleActionAt(rs, { axis: ax.axis, axes: ax.axes, row, rows, line: ax.line }) : null;
     if (!act || k === undefined || !ax) {
       out.push(p);
       continue;
@@ -792,6 +1029,38 @@ export function applyFacadeRules(
           const [a, b] = span(w);
           extra.push({ kind: 'balcony', a, b, n: p.n, depth: RULE_BALCONY_DEPTH });
         }
+        break;
+      }
+      case 'winterGarden': {
+        // Wintergarten (Lacaton & Vassal): verglaster Freiraum vor der Wand, dahinter raumhoch; nicht im EG
+        if (ground) {
+          out.push(p);
+          break;
+        }
+        front.forEach((i) => drop.add(i));
+        const w = Math.max(p.L, Math.min(Math.max(p.L + 1.4, 2.6), Math.min(4.0, ax.gap - 0.2)));
+        const [a, b] = span(w);
+        extra.push({ kind: 'winterGarden', a, b, n: p.n, depth: WINTER_GARDEN_DEPTH });
+        out.push({ ...p, kind: 'french', z0: fl.z, z1: Math.max(p.z1, Math.min(top, fl.z + 2.25)), sill: false, guard: false });
+        break;
+      }
+      case 'bay': {
+        // Erker: nicht im EG (Gehweg, Eingänge); Öffnung dahinter raumhoch, davor der verglaste Vorbau
+        if (ground) {
+          out.push(p);
+          break;
+        }
+        front.forEach((i) => drop.add(i));
+        const w = Math.max(Math.min(p.L + 0.8, 3.2), Math.min(Math.max(p.L + 0.8, 1.8), ax.gap - 0.6));
+        if (w < p.L + 0.3) {
+          out.push(p);
+          break;
+        }
+        const [a, b] = span(w);
+        extra.push({ kind: 'bay', a, b, n: p.n, depth: BAY_DEPTH });
+        const wi = w - 0.3;
+        const [ia] = span(wi);
+        out.push({ ...p, kind: 'french', a: ia, L: wi, z0: fl.z, z1: Math.max(p.z1, fl.z + fl.h - 0.4), sill: false, guard: false });
         break;
       }
       case 'loggia': {
@@ -1206,7 +1475,7 @@ export interface FacadeRecord {
   /** Attika über dem Dachrand einer Fläche, z0 = Dachoberkante */
   parapets: { face: VolFace; e0: number; e1: number; z0: number; z1: number; mat: string }[];
   /** Gliederung der Wand (Sockel, Geschossband, Lisene, Gesims): Feld auf der Fläche, `out` vor der Wandschicht, `over` = Wandmaterial darunter */
-  trims: { kind: TrimKind | 'corner'; face: VolFace; s0: number; s1: number; z0: number; z1: number; out: number; mat: string; over: string }[];
+  trims: { kind: TrimKind | 'corner' | 'patch'; face: VolFace; s0: number; s1: number; z0: number; z1: number; out: number; mat: string; over: string }[];
   /** Balkonplatten und außen liegende Laubengänge: Ring, Oberkante der Platte, Geländer (Strecken) */
   slabs: { ring: PtM[]; z: number; rails: [PtM, PtM][] }[];
   /** Geschosse je Abschnitt (Höhenkoten) und Dachoberkante */
@@ -1221,11 +1490,6 @@ export const emptyRecord = (d: ResolvedDesign): FacadeRecord => ({ reveal: d.rev
 
 /** Eckbetonung nur an Flächen ab dieser Länge (m) */
 const CORNER_MIN = 4;
-/** stößt an das Ende der Fläche eine Fläche desselben Volumens mit mindestens CORNER_MIN Länge, um mindestens 45° gedreht? */
-function longNeighbour(vol: Vol, f: VolFace, atStart: boolean): boolean {
-  const p = atStart ? f.a : add(f.a, f.u, f.L);
-  return vol.faces.some((g) => g !== f && g.L >= CORNER_MIN && Math.abs(dot(g.u, f.u)) < 0.7 && (len(sub(g.a, p)) < 0.05 || len(sub(add(g.a, g.u, g.L), p)) < 0.05));
-}
 
 /** Leistung je m² Modulfläche (kWp), übliche monokristalline Module */
 export const PV_KWP_PER_M2 = 0.21;
@@ -1386,7 +1650,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     return v;
   };
   /** waagerechtes Bauteil der Gliederung auf einer Fläche von sA bis sB, um die Öffnungen herum */
-  const strip = (kind: TrimKind | 'corner', f: VolFace, sA: number, sB: number, z0: number, z1: number, out: number, mat: string, over: string) => {
+  const strip = (kind: TrimKind | 'corner' | 'patch', f: VolFace, sA: number, sB: number, z0: number, z1: number, out: number, mat: string, over: string) => {
     if (z1 - z0 < 0.01 || sB - sA < 0.01) return;
     const hs = (holes.get(f) ?? []).filter((h) => h.z1 > z0 + 1e-3 && h.z0 < z1 - 1e-3 && h.s1 > sA && h.s0 < sB).sort((x, y) => x.s0 - y.s0);
     const emit = (a: number, b: number) => {
@@ -1404,23 +1668,39 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
 
   // Fassadenordnung (Dok. 94 Schritt 3): Wohnfenster auf Feldmitten und Breiten der Familie, ohne Innenwände zu kreuzen
   const orderGrid = facadeGridOption({ grid: orderOf(design.order)?.grid });
+  // Ordnung je Seite (Dok. 94 P10): Hofseite mit eigener Ordnung – Format, Teilung, Muster, Bänder, Versatz, Eckfenster
+  const court = orderOf(design.orderCourt);
+  const courtOf = (o: { a: PtM; b: PtM; n: PtM }) => !!court && ctx.frontAt?.(mid(o.a, o.b), o.n) === 'court';
+  const pick = <T,>(o: { a: PtM; b: PtM; n: PtM }, street: T, hof: T | undefined): T => (hof !== undefined && courtOf(o) ? hof : street);
+  const ribbonOf = (o: FacadeOpening) => pick(o, design.ribbon, court ? !!court.ribbon : undefined);
+  const staggerOf = (o: FacadeOpening) => pick(o, design.stagger, court ? !!court.stagger : undefined);
+  const cornerOf = (o: FacadeOpening) => pick(o, design.cornerWindows, court ? !!court.cornerWindows : undefined);
+  const formatOf = (o: FacadeOpening) => pick(o, design.format, court?.format);
+  const rulesOf = (p: Placed) => (court && ctx.frontAt?.(add(p.a, p.u, p.L / 2), p.n) === 'court' ? court.rules : design.rules);
   blocks.forEach((b0, bi) => {
-    const b = orderGrid && b0.layout?.stops ? { ...b0, layout: composeOpenings(b0.layout, orderGrid.widthsMm.map((w) => w / 1000), orderGrid.fieldMm / 1000) } : b0;
+    let lay = b0.layout;
+    if (lay && orderGrid && lay.stops) lay = composeOpenings(lay, orderGrid.widthsMm.map((w) => w / 1000), orderGrid.fieldMm / 1000);
+    if (lay && (design.cornerWindows || court?.cornerWindows)) lay = cornerOpenings(lay, cornerOf);
+    if (lay && (design.ribbon || court?.ribbon)) lay = ribbonOpenings(lay, ribbonOf);
+    const b = lay !== b0.layout ? { ...b0, layout: lay } : b0;
+    // Versatz je Geschoss: Regelgeschosse abwechselnd um ±⅛ Feld (je 0,31 m bei Feldern von 2,5 m) verschoben
+    const shifted = b.layout && (design.stagger || court?.stagger) ? [staggerOpenings(b.layout, 0.32, staggerOf), staggerOpenings(b.layout, -0.32, staggerOf)] : null;
     const vol = vols[bi]!;
     const n = b.floors.length;
     if (!vol.faces.length || !n) return;
     const pre = b.layout ? prepare(b.layout) : null;
     // Fassadenregeln: Achsen der Öffnungen je Fassadenlinie (Grundriss wie Achsraster)
-    const ruleAxes = b.layout && design.rules.length ? openingAxes(b.layout.openings) : null;
+    const ruleAxes = b.layout && (design.rules.length || court?.rules.length) ? openingAxes(b.layout.openings) : null;
     // Dachgeschoss: Achsen der Wohnöffnungen des obersten Geschosses je Fläche (Gauben, Dachflächenfenster)
     const topAxes = new Map<VolFace, { s: number; w: number }[]>();
     for (let i = 0; i < n; i++) {
       const fl = b.floors[i]!;
       const ground = i === 0;
-      let placed = b.layout && pre ? floorOpenings(b.layout, fl, ground, pre, ctx.frontAt, design.format) : [];
+      const flLayout = shifted && !ground && i < n ? shifted[i % 2]! : b.layout;
+      let placed = flLayout && pre ? floorOpenings(flLayout, fl, ground, pre, ctx.frontAt, court ? formatOf : design.format, design.baseLarge) : [];
       let floorFz = b.layout?.freisitze ?? [];
       if (ruleAxes && b.layout && !fl.commercial) {
-        const r = applyFacadeRules(placed, b.layout, ruleAxes, design.rules, i, n, fl, ground);
+        const r = applyFacadeRules(placed, b.layout, ruleAxes, court ? rulesOf : design.rules, i, n, fl, ground);
         placed = r.placed;
         floorFz = r.freisitze;
       }
@@ -1483,7 +1763,20 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           continue;
         }
         const g = groupKey(p.kind, L);
-        const sym = finishParts(partsFor(design, g, zone, side, front, isLoud(design.noise, noise)), p.kind, L, H, design.division, at), wm = wallFor(design, zone, side, front);
+        const division = court && front === 'court' ? court.division : design.division;
+        let sym = finishParts(partsFor(design, g, zone, side, front, isLoud(design.noise, noise)), p.kind, L, H, division, at);
+        const wm = wallFor(design, zone, side, front);
+        // Fensterband: geschlossene Paneele in den Lücken zwischen den früheren Fenstern (Dok. 94 F-Band)
+        if (p.panels?.length) sym = [...sym, ...p.panels.map(([x0, x1], q): SymPart => ({ id: `panel${q}`, name: 'Panel', mat: design.frame ?? 'metal_dark', x: [{ at: 'start', d: x0 }, { at: 'start', d: x1 }], z: [{ at: 'start', d: 0.04 }, { at: 'end', d: -0.04 }], y: [{ at: 'start', d: 0.085 }, { at: 'start', d: 0.1 }] }))];
+        // tiefe Laibung nach Süden und Westen (Dok. 94 P10): vorgesetzte Rahmung in der Wandfarbe, 18 cm tief
+        if (design.deepReveals && (side === 'S' || side === 'W') && (p.kind === 'window' || p.kind === 'french' || p.kind === 'glassDoor')) {
+          const D = 0.18, w = 0.09;
+          sym = [...sym,
+            { id: 'rv-l', name: 'Reveal left', mat: WALL_REF, x: [{ at: 'start', d: -w }, { at: 'start', d: 0 }], z: [{ at: 'start', d: 0 }, { at: 'end', d: w }], y: [{ at: 'end', d: 0 }, { at: 'end', d: D }] },
+            { id: 'rv-r', name: 'Reveal right', mat: WALL_REF, x: [{ at: 'end', d: 0 }, { at: 'end', d: w }], z: [{ at: 'start', d: 0 }, { at: 'end', d: w }], y: [{ at: 'end', d: 0 }, { at: 'end', d: D }] },
+            { id: 'rv-t', name: 'Reveal top', mat: WALL_REF, x: [{ at: 'start', d: -w }, { at: 'end', d: w }], z: [{ at: 'end', d: 0 }, { at: 'end', d: w }], y: [{ at: 'end', d: 0 }, { at: 'end', d: D }] },
+          ];
+        }
         if (cutOutline) {
           // Kante der Aussparung in der Außenebene: Rechteck, beim Rundfenster die Ellipse
           const o0 = add(a, nrm, T);
@@ -1529,6 +1822,14 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       // Balkone und außen liegende Laubengänge
       if (b.layout && !fl.commercial) {
         for (const fz of floorFz) {
+          if (fz.kind === 'bay') {
+            if (!ground) bay(m, fz, fl, T, design, wallFor(design, zoneOf(bi, i), sideOf(fz.n, rotation), ctx.frontAt?.(mid(fz.a, fz.b), fz.n) ?? null));
+            continue;
+          }
+          if (fz.kind === 'winterGarden') {
+            if (!ground) winterGarden(m, fz, fl, T, design);
+            continue;
+          }
           if (fz.kind !== 'balcony') continue;
           const L = len(sub(fz.b, fz.a));
           if (L < 0.3) continue;
@@ -1669,6 +1970,23 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     }
     return v;
   };
+  /** freie Wand an einem Ende der Fläche bis zur ersten Öffnung aller Geschosse */
+  const freeAt = (f: VolFace, atStart: boolean): number => {
+    const ax = axesOf(f);
+    if (!ax.length) return f.L;
+    return atStart ? ax[0]!.s0 : f.L - ax[ax.length - 1]!.s1;
+  };
+  /** Breite des Eckpfeilers an einem Ende der Fläche (0 = keiner): gleich auf beiden Flächen der Ecke, 0,2 … 1,2 m */
+  const cornerPier = (f: VolFace, atStart: boolean): number => {
+    const vol = vols.find((v) => v.faces.includes(f));
+    if (!vol) return 0;
+    const p = atStart ? f.a : add(f.a, f.u, f.L);
+    const g = vol.faces.find((h) => h !== f && h.L >= CORNER_MIN && Math.abs(dot(h.u, f.u)) < 0.7 && (len(sub(h.a, p)) < 0.05 || len(sub(add(h.a, h.u, h.L), p)) < 0.05));
+    if (!g) return 0;
+    const gAtStart = len(sub(g.a, p)) < 0.05;
+    const W = Math.min(1.2, freeAt(f, atStart) - 0.1, freeAt(g, gAtStart) - 0.1);
+    return W >= 0.2 ? W : 0;
+  };
   if (skin) {
     blocks.forEach((b, bi) => {
       const vol = vols[bi]!;
@@ -1739,6 +2057,19 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
               s = h.s1;
             }
             fbox(wall, f.a, f.u, f.n, s, eb, 0, T, fl.z, fl.z + fl.h);
+            // Patchwork (Resource Rows): Wandfelder 1,25 m × halbe Geschosshöhe in zwei weiteren Tönen des Materials, fest gestreut
+            if (design.patchwork && zone !== 'base') {
+              const tones = PATCH_TONES[wm] ?? [];
+              const fk = vol.faces.indexOf(f);
+              const W = 1.25, hz = fl.h / 2;
+              for (let c0 = Math.floor(sa / W) * W; c0 < sb - 0.05; c0 += W) {
+                for (let r = 0; r < 2; r++) {
+                  const q = ruleHash(`${bi}|${fk}|${Math.round(c0 / W)}|${i}|${r}`);
+                  const tone = q < 0.5 ? null : q < 0.8 ? tones[0] : tones[1];
+                  if (tone) strip('patch', f, Math.max(sa, c0), Math.min(sb, c0 + W), fl.z + r * hz, fl.z + (r + 1) * hz, 0.006, tone, wm);
+                }
+              }
+            }
             // Gliederung: Sockel, Geschossband, Lisenen, Gesims
             const tr = design.trims;
             const cornerA = ea < sa, cornerB = eb > sb;
@@ -1765,10 +2096,19 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
             }
             // Eckbetonung (Dok. 76 §21): an freien Ecken ein Feld über die ganze Geschosshöhe im abgesetzten Material
             // nur an Gebäudeecken: beide anstoßenden Flächen mindestens 4 m lang (keine Fassadensprünge der Plastizität)
+            // Eckpfeiler (Nutzer 29.11.2026): auf beiden Seiten der Ecke gleich breit, über alle Geschosse durchlaufend und nur in der
+            // Wand zwischen Ecke und erster Öffnung (aller Geschosse) – vorher ein Feld bis 2,4 m, aus dem die Fenster geschnitten
+            // wurden: unterbrochene, je Seite und Geschoss verschieden breite Reste
             if (design.corner && skin && f.L >= CORNER_MIN) {
-              const W = Math.min(2.4, f.L / 3);
-              if (cornerA && sa < 1e-3 && longNeighbour(vol, f, true)) strip('corner', f, ea - 0.02, Math.min(sb, sa + W), fl.z, fl.z + fl.h, 0.02, design.corner, wm);
-              if (cornerB && sb > f.L - 1e-3 && longNeighbour(vol, f, false)) strip('corner', f, Math.max(sa, sb - W), eb + 0.02, fl.z, fl.z + fl.h, 0.02, design.corner, wm);
+              const O = 0.04;
+              if (cornerA && sa < 1e-3) {
+                const W = cornerPier(f, true);
+                if (W) strip('corner', f, ea - O, sa + W, fl.z, fl.z + fl.h, O, design.corner, wm);
+              }
+              if (cornerB && sb > f.L - 1e-3) {
+                const W = cornerPier(f, false);
+                if (W) strip('corner', f, sb - W, eb + O, fl.z, fl.z + fl.h, O, design.corner, wm);
+              }
             }
           }
         }
