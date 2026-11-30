@@ -63,9 +63,10 @@ const S = {
 };
 const num = (v: number | undefined, f: NumFormat, extra: CellStyle = {}): Cell => ({ v: v === undefined || !Number.isFinite(v) ? null : v, s: { num: f, ...extra } });
 const r2 = (v: number) => Math.round(v * 100) / 100;
-/** Wohnungstyp: schmale Farbspalte in der Wohnungsfarbe, daneben der Text (wirkt wie ein Farbstreifen am Zeilenanfang) */
-const swatch = (color: string): Cell => ({ v: null, s: { fill: color } });
-const SW = 1.4;
+/** Wohnungstyp: kleines Quadrat (■) in der Wohnungsfarbe als eigene schmale Spalte, daneben der Text. Die Farbe steckt in der
+ * Zellschrift, nicht in farbigem Text innerhalb der Zelle – so zeigen Excel, Numbers und LibreOffice sie gleich. */
+const swatch = (color: string): Cell => ({ v: '■', s: { color, size: 11, align: 'left' } });
+const SW = 3;
 /** gleiche Breite für alle Zahlenspalten: das verborgene Raster */
 const NUMW = 14;
 /** Dezimalstellen der Kennzahl (statistics.ts: -1 = gerundet auf ganze m²) → Zahlenformat */
