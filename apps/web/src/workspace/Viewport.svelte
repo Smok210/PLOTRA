@@ -369,11 +369,10 @@
         ground = withAnalysis(ground);
       }
       if (ground) view.setGround(w, h, ground, center);
-      // Isometrie der Projektübersicht ist immer hell: im Dunkelmodus zusätzlich das helle Kartenbild bereithalten
+      // Isometrie der Projektübersicht ist immer die helle Karte im Kartenmodell (eine Bildsprache für alle Projekte, Nutzer 30.11.):
+      // weicht der Boden davon ab (dunkel, Luftbild, Straßenkarte, Modellplatte), das helle Kartenbild zusätzlich bereithalten
       view.setIsoGround(null);
-      // Modelle: die Platte ist hell wie dunkel dieselbe – das Kartenbild selbst dient der Isometrie
-      if (dark && plate && ground) view.setIsoGround(ground);
-      else if (dark && !aerial && style !== 'streets')
+      if (dark || aerial || style === 'streets' || model !== 'map')
         void renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm), false).then((c) => {
           if (view && seq === groundSeq) view.setIsoGround(c);
         });
@@ -993,7 +992,8 @@
     ws.setTool('select');
     ws.selectedId = obj.id;
     // Dok. 63: ein gezeichnetes Liniengebäude bekommt sofort Abschnitte, Kerne und Wohnungen (wie Hektars „Detailed building“)
-    if (obj.type === 'building' && obj.footprint.type === 'polyline') void ws.divideDrawn(obj as BuildingObject);
+    // Nutzer 30.11.2026: auch ein frei gezeichnetes Polygon (Taste P) wird geteilt
+    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) void ws.divideDrawn(obj as BuildingObject);
   }
 
   /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
@@ -1372,6 +1372,9 @@
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
         ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, polygon: poly } }) as typeof x);
+        // Polygon-Gebäude nach dem Verschieben einer Ecke neu teilen (Fächerteilung passte sonst nicht mehr zum Umriss)
+        const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
+        if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume && !ws.outlineEdit) await ws.divideDrawn(nb);
       }
       return;
     }

@@ -5006,6 +5006,7 @@ const dict: Record<string, string> = {
   "Offset per floor": "Versatz je Geschoss",
   "Deep reveals south/west": "Tiefe Laibung Süd/West",
   "Glazed ground floor": "Verglastes Erdgeschoss",
+  "This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.": "Dieser Umriss lässt sich noch nicht in Wohnungen teilen und bleibt ein Baukörper. Vereinfachen oder verbreitern Sie ihn, um ihn zu teilen.",
   "An underground garage comes from the parking solution of the generator or a parking object “underground garage”.": "Eine Tiefgarage entsteht aus der Stellplatzlösung des Generators oder als Parkobjekt „Tiefgarage“.",
   "Ancillary rooms": "Nebenräume",
   "Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.": "Kellerabteile nur für Wohnungen ohne Abstellraum; Technik und Fahrradraum im Untergeschoss.",

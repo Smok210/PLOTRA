@@ -5006,6 +5006,7 @@ const dict: Record<string, string> = {
   "Offset per floor": "Förskjutning per våning",
   "Deep reveals south/west": "Djupa smygar syd/väst",
   "Glazed ground floor": "Inglasad bottenvåning",
+  "This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.": "Den här konturen kan ännu inte delas in i bostäder och förblir en volym. Förenkla eller bredda den för att dela in den.",
   "An underground garage comes from the parking solution of the generator or a parking object “underground garage”.": "Ett underjordiskt garage kommer från generatorns parkeringslösning eller ett parkeringsobjekt ”underjordiskt garage”.",
   "Ancillary rooms": "Biutrymmen",
   "Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.": "Källarförråd bara för lägenheter utan förråd; teknik och cykelrum i källaren.",

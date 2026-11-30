@@ -99,6 +99,8 @@ export interface Cell {
   sub?: string;
   muted?: boolean;
   title?: string;
+  /** Prüfergebnis als Statuspunkt vor dem Wert: ok eingehalten, warn Verstoß */
+  tone?: 'ok' | 'warn';
 }
 
 /** Zusammenhang über alle Zeilen (Eignung nur bei gleichem Profil und Standardgewichtung vergleichbar) */
@@ -153,6 +155,13 @@ const noMassing = (): Cell => ({ text: DASH, muted: true, title: t('No buildings
 const notYet = (f: ProjectFigures | null | undefined): Cell =>
   f?.suitabilityPending ? { text: t('calculating…'), muted: true, title: t('The suitability is being calculated in the background.') } : { text: DASH, muted: true, title: t('Not calculated yet: needs a plot; opening the suitability tab in the Location step calculates it.') };
 const PENDING: Cell = { text: '', muted: true };
+
+/** Wohnungsmix der Variante als Anteile je Zimmerzahl (1–5) für den Mix-Balken der Übersicht; leer ohne Wohnungen */
+export function mixParts(f: ProjectFigures | null | undefined): { rooms: 1 | 2 | 3 | 4 | 5; n: number }[] {
+  const by = massing(f)?.unitsByType ?? {};
+  const order = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+  return order.map((k, i) => ({ rooms: (i + 1) as 1 | 2 | 3 | 4 | 5, n: by[k] ?? 0 })).filter((x) => x.n > 0);
+}
 
 /** Mix als Anteile 1/2/3/4/5 Zimmer (Studio = 1 Zi., n-bed = n+1 Zi.) */
 export function mixText(byType: Record<string, number>): string {
@@ -296,8 +305,8 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
       const s = massing(f);
       if (!s) return noMassing();
       if (s.setbackViolations === null) return { text: DASH, muted: true, title: t('Not checked') };
-      if (s.setbackViolations === 0) return { text: t('complied with') };
-      return { text: s.setbackViolations === 1 ? t('1 violation') : t('{n} violations', { n: s.setbackViolations }) };
+      if (s.setbackViolations === 0) return { text: t('complied with'), tone: 'ok' };
+      return { text: s.setbackViolations === 1 ? t('1 violation') : t('{n} violations', { n: s.setbackViolations }), tone: 'warn' };
     },
   },
   parkingPerUnit: {

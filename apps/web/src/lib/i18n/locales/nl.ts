@@ -5006,6 +5006,7 @@ const dict: Record<string, string> = {
   "Offset per floor": "Verspringing per verdieping",
   "Deep reveals south/west": "Diepe neggen zuid/west",
   "Glazed ground floor": "Beglaasde begane grond",
+  "This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.": "Deze omtrek kan nog niet in woningen worden verdeeld en blijft een bouwvolume. Vereenvoudig of verbreed hem om hem te verdelen.",
   "An underground garage comes from the parking solution of the generator or a parking object “underground garage”.": "Een parkeerkelder ontstaat uit de parkeeroplossing van de generator of als parkeerobject „parkeerkelder”.",
   "Ancillary rooms": "Bijruimten",
   "Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.": "Bergingen alleen voor woningen zonder berging; technische ruimten en fietsenstalling in de kelder.",

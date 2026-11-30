@@ -63,6 +63,14 @@ export function formatDate(iso?: string | number): string {
   return d.toLocaleDateString(locale.current === 'en' ? 'en-US' : intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Datum mit Uhrzeit, kurz (28. Nov. 2026, 14:32) */
+export function formatDateTime(iso?: string | number): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(locale.current === 'en' ? 'en-US' : intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 export function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
