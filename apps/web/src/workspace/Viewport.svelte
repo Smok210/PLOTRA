@@ -993,7 +993,11 @@
     ws.selectedId = obj.id;
     // Dok. 63: ein gezeichnetes Liniengebäude bekommt sofort Abschnitte, Kerne und Wohnungen (wie Hektars „Detailed building“)
     // Nutzer 30.11.2026: auch ein frei gezeichnetes Polygon (Taste P) wird geteilt
-    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) void ws.divideDrawn(obj as BuildingObject);
+    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) {
+      // gezeichnet an/in ein bestehendes Gebäude (Riegel in einer O-Form, Anbau an eine Fassade): Rückfrage „verbinden?“
+      ws.offerMerge(obj.id);
+      void ws.divideDrawn(obj as BuildingObject);
+    }
   }
 
   /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
