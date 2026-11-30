@@ -19,7 +19,7 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { convexOverlap, garageLayout, garageRest, mainAngle, rampZones, type GarageLayout } from './garage.js';
+import { convexOverlap, garageLayout, garageRest, mainAngle, rampZones, trimDeadEnds, type GarageLayout } from './garage.js';
 import type { Block, Building, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 
@@ -1090,8 +1090,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     const e = byBuilding.get(h.id);
     if (e && h.hr) e.highRise = highRiseSummary(h.hr.route, e.rooms, h.cores.length);
   }
-  const first: GarageLayout = removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest;
-  return done({ rest, first, rooms, obstacles: rooms.map((r) => r.ring.map(toV)), displaced: removed.size, byBuilding });
+  const obstacles = rooms.map((r) => r.ring.map(toV));
+  // Nebenräume können eine Schleife schließen: Plätze, die dann hinter einer zu langen Sackgasse liegen, entfallen auch
+  const first: GarageLayout = obstacles.length ? trimDeadEnds(outline, cores, ramp, props, removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest, obstacles) : rest;
+  return done({ rest, first, rooms, obstacles, displaced: rest.spots.length - first.spots.length, byBuilding });
 }
 
 function segDist(p: V, a: V, b: V): number {
