@@ -5286,9 +5286,14 @@ export class SceneView {
   private captureIsoUniform(width: number, height: number): string | null {
     // Baukörper weiß: nur das Weißmodell zeichnet geplante Gebäude weiß (Kartenmodell: Ahorn). Boden immer die helle Karte – liegt sie
     // nicht schon im Boden (Dunkelmodus, Luftbild, Straßenkarte, Modellplatte), liefert der Arbeitsbereich sie als isoGround.
-    if (!this.themeDark && modelState.style === 'white' && !this.isoGround) return this.captureIsoScene(width, height);
+    if (!this.themeDark && modelState.style === 'white' && modelState.trees === 'white' && !modelState.detail && !this.isoGround) return this.captureIsoScene(width, height);
+    // Bäume weiß, ohne Materialstruktur (Holzmaserung) – das ganze Modell in einem Weiß (Nutzer 30.11.)
     const prevStyle = modelState.style;
+    const prevTrees = modelState.trees;
+    const prevDetail = modelState.detail;
     modelState.style = 'white';
+    modelState.trees = 'white';
+    modelState.detail = false;
     applySceneTheme(false);
     this.refreshTheme();
     const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
@@ -5321,6 +5326,8 @@ export class SceneView {
       }
       isoTex?.dispose();
       modelState.style = prevStyle;
+      modelState.trees = prevTrees;
+      modelState.detail = prevDetail;
       applySceneTheme(this.themeDark);
       this.refreshTheme();
       this.renderFrame(this.camera);

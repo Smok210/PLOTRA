@@ -22,8 +22,9 @@ import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets
  * v2 (30.11.2026): helle Karte im Kartenmodell, Nutzungsfarben, ohne Fassadenstruktur und Auswahl.
  * v3 (30.11.2026): wie v2 ohne Nutzungsfarben – zeichnete im Kartenmodell Ahorn statt weiß.
  * v4 (30.11.2026): Weißmodell auf heller Karte, Gebäude weiß (Nutzer).
+ * v5 (30.11.2026): dazu Bäume weiß, ohne Holzmaserung (Nutzer).
  */
-export const ISO_STYLE = 'v4';
+export const ISO_STYLE = 'v5';
 export const isCurrentIsoStyle = (rel: string) => rel.split('/').pop()?.startsWith(`iso-${ISO_STYLE}-`) ?? false;
 
 /* ---------------- users ---------------- */
