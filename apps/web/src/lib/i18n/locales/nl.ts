@@ -5006,5 +5006,6 @@ const dict: Record<string, string> = {
   "Offset per floor": "Verspringing per verdieping",
   "Deep reveals south/west": "Diepe neggen zuid/west",
   "Glazed ground floor": "Beglaasde begane grond",
+  "This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.": "Deze omtrek kan nog niet in woningen worden verdeeld en blijft een bouwvolume. Vereenvoudig of verbreed hem om hem te verdelen.",
 };
 export default dict;
