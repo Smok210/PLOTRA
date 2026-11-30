@@ -20,9 +20,10 @@ import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets
  * Stil-Fassung der Übersichtsbilder (Isometrie, captureIso im Browser). Steht im Dateinamen (iso-<Fassung>-…jpg); die Übersicht
  * zeigt nur Bilder der aktuellen Fassung, ältere erst wieder nach einer neuen Aufnahme (Projekt öffnen). Bei geändertem Bildstil erhöhen.
  * v2 (30.11.2026): helle Karte im Kartenmodell, Nutzungsfarben, ohne Fassadenstruktur und Auswahl.
- * v3 (30.11.2026): wie v2, Gebäude weiß statt in Nutzungsfarben (Nutzer).
+ * v3 (30.11.2026): wie v2 ohne Nutzungsfarben – zeichnete im Kartenmodell Ahorn statt weiß.
+ * v4 (30.11.2026): Weißmodell auf heller Karte, Gebäude weiß (Nutzer).
  */
-export const ISO_STYLE = 'v3';
+export const ISO_STYLE = 'v4';
 export const isCurrentIsoStyle = (rel: string) => rel.split('/').pop()?.startsWith(`iso-${ISO_STYLE}-`) ?? false;
 
 /* ---------------- users ---------------- */
