@@ -8,9 +8,9 @@
 // nahe beieinander liegende Mitten (< 0,3 m) bilden eine Achse. Geschoss 0 = Erdgeschoss.
 import type { PtM } from '../workspace/floorPlanDto';
 
-export type RuleAction = 'balcony' | 'loggia' | 'french' | 'window' | 'none';
-export const RULE_ACTIONS: readonly RuleAction[] = ['balcony', 'loggia', 'french', 'window', 'none'];
-export const RULE_ACTION_LABEL: Readonly<Record<RuleAction, string>> = { balcony: 'Balcony', loggia: 'Loggia', french: 'French window', window: 'Window', none: 'No opening' };
+export type RuleAction = 'balcony' | 'loggia' | 'bay' | 'winterGarden' | 'french' | 'window' | 'none';
+export const RULE_ACTIONS: readonly RuleAction[] = ['balcony', 'loggia', 'bay', 'winterGarden', 'french', 'window', 'none'];
+export const RULE_ACTION_LABEL: Readonly<Record<RuleAction, string>> = { balcony: 'Balcony', loggia: 'Loggia', bay: 'Bay window', winterGarden: 'Winter garden', french: 'French window', window: 'Window', none: 'No opening' };
 
 export type RuleTarget = 'all' | 'ground' | 'typical' | 'top' | 'ends';
 export const RULE_TARGETS: readonly RuleTarget[] = ['all', 'ground', 'typical', 'top', 'ends'];

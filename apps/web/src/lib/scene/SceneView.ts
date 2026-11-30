@@ -1739,9 +1739,10 @@ export class SceneView {
         any = true;
         const solidId = c.userData.isBuilding ? c.userData.objectId : c.userData.contextId ?? c.userData.solidOf;
         if (c.userData.isBuilding || c.userData.contextId) {
-          const base = baseHeight(c, h);
+          const base = baseHeight(c, h, c.userData.isBuilding ? 'max' : 'min');
           c.position.y += base;
           this.reliefBase.set(String(solidId), base);
+          if (c.userData.isBuilding) this.addPlinthSkirt(c, h, base);
           // Kontaktschatten und Bodenkontur folgen dem Gelände Punkt für Punkt statt der Gebäudebasis (wie Hektar):
           // sonst lagen sie am Hang unter dem Boden
           const follow: THREE.Object3D[] = [];
@@ -1760,6 +1761,51 @@ export class SceneView {
     if (any) this.dirty = true;
   }
 
+  /**
+   * Sockel eines geplanten Gebäudes am Hang (Nutzer 30.11.2026): die Gebäudebasis liegt auf dem höchsten Geländepunkt; wo das
+   * Gelände tiefer liegt, läuft eine Wand vom Erdgeschoss bis zum Gelände (Sichtbeton) – das Gebäude schwebt nicht.
+   */
+  private addPlinthSkirt(c: THREE.Object3D, h: HeightFn, base: number) {
+    const b = this.lastObjects?.objects.find((o) => o.id === c.userData.objectId);
+    if (!b || b.type !== 'building') return;
+    const ring = footprintPolygon((b as BuildingObject).footprint);
+    if (ring.length < 3) return;
+    c.updateWorldMatrix(true, false);
+    const w = new THREE.Vector3();
+    const depthAt = (p: { x: number; y: number }) => {
+      w.set(p.x, 0, -p.y);
+      c.localToWorld(w);
+      return h(w.x, -w.z) - base;
+    };
+    const pos: number[] = [];
+    let any = false;
+    const STEP = 1.0;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      const k = Math.max(1, Math.ceil(L / STEP));
+      for (let j = 0; j < k; j++) {
+        const a = { x: p.x + ((q.x - p.x) * j) / k, y: p.y + ((q.y - p.y) * j) / k };
+        const e = { x: p.x + ((q.x - p.x) * (j + 1)) / k, y: p.y + ((q.y - p.y) * (j + 1)) / k };
+        const da = Math.min(0, depthAt(a)) - 0.05, de = Math.min(0, depthAt(e)) - 0.05;
+        if (da > -0.1 && de > -0.1) continue;
+        any = true;
+        // Viereck von der Geländelinie bis zur Basis (y = 0), etwas hinter die Wandflucht, damit keine Fuge flackert
+        pos.push(a.x, da, -a.y, e.x, de, -e.y, e.x, 0, -e.y, a.x, da, -a.y, e.x, 0, -e.y, a.x, 0, -a.y);
+      }
+    }
+    if (!any) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: matOf('concrete').color, side: THREE.DoubleSide }));
+    m.userData.category = 'building-plinth';
+    m.userData.noBase = true;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    c.add(m);
+  }
+
   /** absolute elevation of the reference point above sea level (NN); null = no datum (heights shown relative) */
   setReliefDatum(nn: number | null) {
     if (nn === this.reliefDatum) return;
@@ -1774,7 +1820,7 @@ export class SceneView {
   private buildingBase(id: string, grp: THREE.Object3D): number {
     if (!this.relief) return 0;
     const cached = this.reliefBase.get(id);
-    return cached ?? baseHeight(grp, this.relief);
+    return cached ?? baseHeight(grp, this.relief, 'max');
   }
 
   /**
@@ -4058,7 +4104,7 @@ export class SceneView {
     g.rotation.y = rotationToRad(rotationDeg);
     // relief: solids follow the terrain while they are moved (otherwise they float or sink until the drop)
     if (this.relief && g.userData.isBuilding) {
-      const base = baseHeight(g, this.relief);
+      const base = baseHeight(g, this.relief, 'max');
       g.position.y = base;
       this.reliefBase.set(id, base);
     } else if (this.relief) g.position.y = 0;

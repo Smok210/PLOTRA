@@ -38,7 +38,7 @@ const inv = new THREE.Matrix4();
  * origin (for context buildings: the scene origin). Contact shadows and sprites are skipped as well.
  * Besides the base vertices, points along the base edges are sampled (terrain can dip between two corners).
  */
-export function baseHeight(obj: THREE.Object3D, h: HeightFn): number {
+export function baseHeight(obj: THREE.Object3D, h: HeightFn, mode: 'min' | 'max' = 'min'): number {
   obj.updateWorldMatrix(true, true);
   let minY = Infinity;
   const pts: number[] = [];
@@ -65,6 +65,13 @@ export function baseHeight(obj: THREE.Object3D, h: HeightFn): number {
     if (seen.has(key)) continue;
     seen.add(key);
     base.push([pts[i], pts[i + 2]]);
+  }
+  // geplante Gebäude (`max`, Nutzer 30.11.2026): Erdgeschoss auf dem höchsten Geländepunkt an den Ecken der Grundfläche, darunter
+  // ein Sockel bis zum Gelände – sonst steckte am Hang das Erdgeschoss samt Fenstern im Boden
+  if (mode === 'max') {
+    let top = -Infinity;
+    for (const [x, z] of base) top = Math.max(top, h(x, -z));
+    return Number.isFinite(top) ? top : 0;
   }
   let best = Infinity;
   for (const [x, z] of base) best = Math.min(best, h(x, -z));

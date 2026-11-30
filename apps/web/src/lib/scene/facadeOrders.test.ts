@@ -46,7 +46,7 @@ describe('Fassadenordnungen', () => {
     // „keine Regeln“ und „keine Gliederung“ ausdrücklich: die der Ordnung entfallen
     expect(resolveDesign({ style: 'brick', order: 'loggias', rules: [] }).rules).toEqual([]);
     expect(resolveDesign({ style: 'brick', order: 'classic', trims: {} }).trims).toEqual({});
-    expect(ORDER_FIELDS).toEqual(['format', 'division', 'rules', 'trims']);
+    expect(ORDER_FIELDS).toEqual(['format', 'division', 'rules', 'trims', 'ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge']);
   });
 
   it('Muster der Ordnungen treffen die gemeinten Zellen', () => {
@@ -157,6 +157,128 @@ describe('Ordnungen, zweite Runde', () => {
     expect([0, 1, 2, 3, 4].every((a) => ruleActionAt(ly, cell(a, 2)) === 'balcony')).toBe(true);
     expect(ruleActionAt(ly, cell(0, 0))).toBeNull();
     expect(orderOf('pilasters')!.trims.pilaster).toBeDefined();
-    expect(FACADE_ORDERS.length).toBe(13);
+    expect(FACADE_ORDERS.length).toBe(19);
+  });
+});
+
+import { emptyRecord, simpleFacade } from './facade3d';
+
+describe('Eckbetonung als Eckpfeiler', () => {
+  it('gleich breit auf beiden Seiten der Ecke, über alle Geschosse, ohne Öffnungen zu schneiden', () => {
+    const design = resolveDesign({ style: 'render', corner: true });
+    const rec = emptyRecord(design);
+    simpleFacade([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }], [3, 3, 3], true, { design, record: rec, seed: 'ecke' });
+    const piers = rec.trims.filter((t) => t.kind === 'corner');
+    expect(piers.length).toBeGreaterThan(0);
+    // je Fläche und Ecke dieselbe Breite in allen Geschossen; beide Flächen einer Ecke gleich breit (ohne den Überstand O an der Ecke)
+    const widths = new Set(piers.map((t) => Math.round((t.s1 - t.s0 - 0.04) * 100)));
+    expect(widths.size).toBe(1);
+    // kein Pfeiler überdeckt eine Öffnung
+    for (const t of piers) for (const c of rec.cuts.filter((c) => c.face === t.face)) expect(c.s1 <= t.s0 + 1e-6 || c.s0 >= t.s1 - 1e-6 || c.z1 <= t.z0 + 1e-6 || c.z0 >= t.z1 - 1e-6).toBe(true);
+    // ganze Geschosshöhe: drei Geschosse je Pfeiler
+    expect(piers.length % 3).toBe(0);
+  });
+});
+
+import { ribbonOpenings } from './facade3d';
+
+describe('Fensterbänder und Erker (neue Bauteile)', () => {
+  const win = (x0: number, x1: number, sill = 0.9, kind: 'window' | 'french' = 'window') => ({ kind, a: { x: x0, y: 0 }, b: { x: x1, y: 0 }, n: { x: 0, y: -1 }, sill, height: 1.385 });
+  const lay = (openings: FacadeLayout['openings']): FacadeLayout => ({ outline: [], openings, freisitze: [], cores: [], galleries: [], source: 'model', facadeEdges: [{ a: { x: 0, y: 0 }, b: { x: 20, y: 0 }, n: { x: 0, y: -1 } }] });
+  it('verbindet benachbarte Fenster gleicher Höhe zu Bändern bis 9 m; Fenstertüren und andere Brüstungen unterbrechen', () => {
+    const r = ribbonOpenings(lay([win(1, 2.2), win(3, 4.2), win(5, 6.2), win(7, 8.2, 0, 'french'), win(9, 10.2), win(11, 12.2, 1.4), win(15.5, 16.7)]));
+    const xs = r.openings.map((o) => [o.a.x, o.b.x, !!o.ribbon]);
+    expect(xs).toEqual([[1, 6.2, true], [7, 8.2, false], [9, 10.2, false], [11, 12.2, false], [15.5, 16.7, false]]);
+    // höchstens 9 m: sieben Fenster im Raster 2 m werden zwei Bänder
+    const many = ribbonOpenings(lay(Array.from({ length: 7 }, (_, i) => win(i * 2, i * 2 + 1.2))));
+    expect(many.openings.length).toBe(2);
+    expect(Math.max(...many.openings.map((o) => o.b.x - o.a.x))).toBeLessThanOrEqual(9);
+  });
+  it('Band und Brüstung schaltet Bänder ein, eigene Wahl geht vor', () => {
+    expect(resolveDesign({ style: 'render', order: 'bands' }).ribbon).toBe(true);
+    expect(resolveDesign({ style: 'render', order: 'bands', ribbon: false }).ribbon).toBe(false);
+    expect(resolveDesign({ style: 'render' }).ribbon).toBe(false);
+  });
+  it('Erker kragt vor die Wand, nur in den Obergeschossen; Erker und Loggien wechseln in der Ordnung', () => {
+    const design = resolveDesign({ style: 'render', rules: [{ id: 'b', action: 'bay', target: 'all', pattern: 'all' }] });
+    const rec = emptyRecord(design);
+    const m = simpleFacade([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }], [3, 3, 3], true, { design, record: rec, seed: 'erker' })!;
+    // Glas vor der Südwand (Wand bei y = 0, außen y < 0): Erkerverglasung liegt mindestens 0,5 m davor
+    const glass = m.glass ?? [];
+    let minY = Infinity, minZ = Infinity;
+    for (let i = 0; i + 2 < glass.length; i += 3) {
+      // Szenenkoordinaten: x, Höhe, −y
+      if (-glass[i + 2]! < minY) { minY = -glass[i + 2]!; minZ = glass[i + 1]!; }
+    }
+    expect(minY).toBeLessThan(-0.5);
+    expect(minZ).toBeGreaterThan(2.9);
+    const rules = orderOf('bays')!.rules;
+    const acts = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => ruleActionAt(rules, { axis: a, axes: 8, row: 2, rows: 4, line: 'x' }));
+    expect(acts).toEqual(['loggia', null, 'bay', null, 'loggia', null, 'bay', null]);
+  });
+});
+
+import { cornerOpenings, staggerOpenings } from './facade3d';
+import { baseHeight } from './relief';
+import * as THREE from 'three';
+
+describe('Ideen umgesetzt (Dok. 94 §16)', () => {
+  const win = (x0: number, x1: number, roomType = 'WOHNEN') => ({ kind: 'window' as const, a: { x: x0, y: 0 }, b: { x: x1, y: 0 }, n: { x: 0, y: -1 }, sill: 0.9, height: 1.385, roomType });
+  const lay = (openings: FacadeLayout['openings'], stops = [{ p: { x: 5, y: 0.3 }, half: 0.06 }]): FacadeLayout => ({
+    outline: [], openings, freisitze: [], cores: [], galleries: [], source: 'model', stops,
+    facadeEdges: [{ a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, n: { x: 0, y: -1 } }, { a: { x: 10, y: 0 }, b: { x: 10, y: 8 }, n: { x: 1, y: 0 } }, { a: { x: 0, y: 8 }, b: { x: 0, y: 0 }, n: { x: -1, y: 0 } }],
+  });
+  it('Versatz: Fenster rücken seitlich, aber nicht über eine Innenwand', () => {
+    // Verschiebung längs der Fassade von außen gesehen nach rechts; an der Südseite (Normale −y) heißt das nach −x
+    const l = staggerOpenings(lay([win(2, 3.2), win(5.3, 6.5)]), 0.32);
+    expect(l.openings[0]!.a.x).toBeCloseTo(1.68, 6);
+    // das zweite Fenster steht 0,24 m neben der Wand bei x = 5: Richtung Wand verboten, weg von ihr frei
+    expect(staggerOpenings(lay([win(5.3, 6.5)]), 0.32).openings[0]!.a.x).toBe(5.3);
+    expect(staggerOpenings(lay([win(5.3, 6.5)]), -0.32).openings[0]!.a.x).toBeCloseTo(5.62, 6);
+  });
+  it('Eckfenster: Fenster nahe der freien Ecke wächst bis an die Ecke', () => {
+    const l = cornerOpenings(lay([win(0.9, 2.1), win(7.5, 8.7)]));
+    expect([l.openings[0]!.a.x, l.openings[0]!.b.x]).toEqual([0, 2.1]);
+    expect([l.openings[1]!.a.x, l.openings[1]!.b.x]).toEqual([7.5, 10]);
+    // Küche bleibt
+    expect(cornerOpenings(lay([win(0.9, 2.1, 'KUECHE')])).openings[0]!.a.x).toBe(0.9);
+  });
+  it('Fensterband trägt Paneele in den Lücken', () => {
+    const r = ribbonOpenings(lay([win(1, 2.2), win(3, 4.2)], []));
+    const [[p0, p1]] = r.openings[0]!.panels! as [[number, number]];
+    expect(p0).toBeCloseTo(1.2, 6);
+    expect(p1).toBeCloseTo(2, 6);
+  });
+  it('Ordnungen der dritten Runde und Hofseite lösen sich auf', () => {
+    expect(resolveDesign({ style: 'brick', order: 'offset' })).toMatchObject({ stagger: true, deepReveals: true, format: 'floorTransom' });
+    expect(resolveDesign({ style: 'brick', order: 'patchwork' }).patchwork).toBe(true);
+    expect(resolveDesign({ style: 'brick', order: 'cornerWindows' }).cornerWindows).toBe(true);
+    expect(resolveDesign({ style: 'brick', order: 'shutters' }).shade).toEqual({ sides: ['E', 'S', 'W'], add: 'shutters' });
+    expect(resolveDesign({ style: 'brick', order: 'baseCrown' }).baseLarge).toBe(true);
+    expect(resolveDesign({ style: 'brick', order: 'calm', orderCourt: 'layered' }).orderCourt).toBe('layered');
+    expect(resolveDesign({ style: 'brick', orderCourt: 'gibtsnicht' }).orderCourt).toBeNull();
+    expect(resolveDesign({ style: 'brick', order: 'offset', stagger: false }).stagger).toBe(false);
+    const wg = orderOf('winterGarden')!.rules;
+    expect(ruleActionAt(wg, { axis: 1, axes: 3, row: 1, rows: 3, line: 'x' })).toBe('winterGarden');
+  });
+  it('Patchwork und Wintergarten erzeugen Geometrie', () => {
+    const outline = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 12 }, { x: 0, y: 12 }];
+    const pw = resolveDesign({ style: 'brick', order: 'patchwork' });
+    const rec = emptyRecord(pw);
+    simpleFacade(outline, [3, 3, 3], true, { design: pw, record: rec, seed: 'p' });
+    expect(rec.trims.filter((t) => t.kind === 'patch').length).toBeGreaterThan(5);
+    const wgd = resolveDesign({ style: 'render', order: 'winterGarden' });
+    const m = simpleFacade(outline, [3, 3, 3], true, { design: wgd, seed: 'w' })!;
+    // Glas der Wintergärten 1,5 m vor der Südwand
+    let minY = Infinity;
+    const g = m.glass ?? [];
+    for (let i = 0; i + 2 < g.length; i += 3) minY = Math.min(minY, -g[i + 2]!);
+    expect(minY).toBeLessThan(-1.4);
+  });
+  it('Gebäude am Hang: Basis auf dem höchsten Geländepunkt der Ecken (Gebäude), Umgebung auf dem tiefsten', () => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(10, 3, 10).translate(0, 1.5, 0));
+    const slope = (x: number) => x * 0.1; // 1 m Gefälle auf 10 m
+    expect(baseHeight(box, slope, 'max')).toBeCloseTo(0.5, 6);
+    expect(baseHeight(box, slope, 'min')).toBeCloseTo(-0.5, 6);
   });
 });

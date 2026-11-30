@@ -233,15 +233,17 @@ export const TRIM_DEFAULT: Readonly<Record<TrimKind, Trim>> = {
 const TRIM_SIZE: Readonly<Record<TrimKind, [number, number]>> = { plinth: [0.2, 3], band: [0.05, 1], pilaster: [0.08, 1.5], cornice: [0.05, 1] };
 
 /** Sonnenschutz-Regel: Sonnenschutz nur auf diesen Seiten; `add` ergänzt ihn dort, wo das Symbol keinen hat */
-export type ShadeKind = 'awning' | 'blind' | 'shutters';
-export const SHADE_KINDS: readonly ShadeKind[] = ['awning', 'blind', 'shutters'];
-export const SHADE_LABEL: Readonly<Record<ShadeKind, string>> = { awning: 'Awning', blind: 'Blind box', shutters: 'Sliding shutters' };
+export type ShadeKind = 'awning' | 'blind' | 'shutters' | 'fins';
+export const SHADE_KINDS: readonly ShadeKind[] = ['awning', 'blind', 'shutters', 'fins'];
+export const SHADE_LABEL: Readonly<Record<ShadeKind, string>> = { awning: 'Awning', blind: 'Blind box', shutters: 'Sliding shutters', fins: 'Vertical fins' };
 export interface ShadeRule { sides: Side[]; add?: ShadeKind; mat?: string }
-const SHADE_MAT: Readonly<Record<ShadeKind, string>> = { awning: 'textile_sand', blind: 'metal_dark', shutters: 'timber_grey' };
+const SHADE_MAT: Readonly<Record<ShadeKind, string>> = { awning: 'textile_sand', blind: 'metal_dark', shutters: 'timber_grey', fins: 'timber' };
+/** senkrechte Lamellen vor dem Fenster (Holz oder Metall), etwa alle 30 cm, 20 cm tief – Sonnenschutz für Ost und West */
+const fins = (mat: string): SymPart[] => [part('Fin', mat, [S(0), S(0.04)], [S(-0.1), E(0.1)], [E(0.06), E(0.26)], { ...SHADE, repeat: { pitch: 0.3, min: 0 } })];
 /** Bauteile eines Sonnenschutzes (für die Regel und den Editor) */
 export function shadeParts(kind: ShadeKind, mat?: string): SymPart[] {
   const m = mat && FACADE_MATS.some((x) => x.id === mat) ? mat : SHADE_MAT[kind];
-  return kind === 'awning' ? awning(m) : kind === 'blind' ? blindBox(m) : shutters(m);
+  return kind === 'awning' ? awning(m) : kind === 'blind' ? blindBox(m) : kind === 'fins' ? fins(m) : shutters(m);
 }
 
 /** Schallschutz-Regel: Fenster an Fassaden ab dieser Lärmklasse bekommen eine Prallscheibe vor der Öffnung */
@@ -462,6 +464,20 @@ export interface FacadeDesign {
   order?: string;
   /** Deckung geneigter Dächer; ohne Angabe passend zur Wand (pitchedRoofFor) */
   pitchedRoof?: string;
+  /** Fensterbänder (Dok. 94 F-Band): benachbarte Fenster gleicher Höhe zu Bändern verbinden; ohne Angabe die der Ordnung */
+  ribbon?: boolean;
+  /** Fenster je Geschoss seitlich versetzt (Krøyers Plads); ohne Angabe die der Ordnung */
+  stagger?: boolean;
+  /** Eckfenster an freien Gebäudeecken (F-Eck) */
+  cornerWindows?: boolean;
+  /** Wandfelder in zwei bis drei Tönen des Materials (Resource Rows) */
+  patchwork?: boolean;
+  /** tiefe Laibungen (vorgesetzte Rahmung) nach Süden und Westen (P10) */
+  deepReveals?: boolean;
+  /** Erdgeschoss großzügig verglast (Sockelzone) */
+  baseLarge?: boolean;
+  /** eigene Ordnung für die Hofseite (Straße streng, Hof frei); ohne Angabe gilt die Ordnung überall */
+  orderCourt?: string;
   /** Dachlandschaft (Dok. 76 §21): Photovoltaik auf Flachdächern */
   pv?: boolean;
   /** Dachterrasse auf Flachdächern (südlicher Teil des Dachs) */
@@ -493,6 +509,15 @@ export interface ResolvedDesign {
   order: string | null;
   /** Deckung geneigter Dächer (eigene Wahl oder passend zur Wand) */
   pitchedRoof: string;
+  /** Fensterbänder */
+  ribbon: boolean;
+  stagger: boolean;
+  cornerWindows: boolean;
+  patchwork: boolean;
+  deepReveals: boolean;
+  baseLarge: boolean;
+  /** Ordnung der Hofseite; null = wie die Straßenseite */
+  orderCourt: string | null;
   pv: boolean;
   terrace: boolean;
   /** Material der Eckbetonung; null = aus */
@@ -587,9 +612,10 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
   }
   const sh = d?.shade;
   const ownShade = !!sh && Array.isArray(sh.sides);
+  // ohne eigene Regel: der Sonnenschutz der Ordnung (z. B. Schiebeläden), sonst selbsttätig an Ost, Süd, West
   const shade: ShadeRule = ownShade
     ? { sides: SIDES.filter((x) => sh!.sides.includes(x)), add: sh!.add && SHADE_KINDS.includes(sh!.add) ? sh!.add : undefined, mat: isMat(sh!.mat) ? sh!.mat : undefined }
-    : { sides: [...SHADE_AUTO] };
+    : ord?.shade ? { sides: [...ord.shade.sides], add: ord.shade.add } : { sides: [...SHADE_AUTO] };
   const nf = d?.noise?.from;
   const ownNoise = nf === 'loud' || nf === 'very_loud' || nf === 'off';
   const noise: NoiseRule | null = nf === 'loud' || nf === 'very_loud' ? { from: nf } : nf === 'off' ? null : { from: NOISE_AUTO };
@@ -621,6 +647,13 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     format: d?.format && WINDOW_FORMATS.includes(d.format) ? d.format : ord?.format ?? st.format ?? 'plan',
     division: d?.division && DIVISIONS.includes(d.division) ? d.division : ord?.division ?? st.division ?? 'phi',
     order: ord?.id ?? null,
+    ribbon: typeof d?.ribbon === 'boolean' ? d.ribbon : !!ord?.ribbon,
+    stagger: typeof d?.stagger === 'boolean' ? d.stagger : !!ord?.stagger,
+    cornerWindows: typeof d?.cornerWindows === 'boolean' ? d.cornerWindows : !!ord?.cornerWindows,
+    patchwork: typeof d?.patchwork === 'boolean' ? d.patchwork : !!ord?.patchwork,
+    deepReveals: typeof d?.deepReveals === 'boolean' ? d.deepReveals : !!ord?.deepReveals,
+    baseLarge: typeof d?.baseLarge === 'boolean' ? d.baseLarge : !!ord?.baseLarge,
+    orderCourt: orderOf(d?.orderCourt)?.id ?? null,
     pitchedRoof: d?.pitchedRoof && (PITCHED_ROOF_MATS as readonly string[]).includes(d.pitchedRoof) ? d.pitchedRoof : pitchedRoofFor(wall0, st.id),
     pv: d?.pv === true,
     terrace: d?.terrace === true,
@@ -780,7 +813,11 @@ export function finishParts(parts: readonly SymPart[], kind: OpeningKind | 'logg
   }
   if (divide) {
     const post = (x: number, z0 = 0, z1?: number): SymPart => ({ id: `post${Math.round(x * 100)}`, name: 'Mullion', mat: fMat, x: [S(x - fw / 2), S(x + fw / 2)], z: [S(z0), z1 === undefined ? E(0) : S(z1)], y: fy });
-    if (division === 'phi') {
+    if (W > 3.0 && division !== 'none') {
+      // Fensterband (über 3 m): Pfosten in gleichem Abstand um 1,25 m (Dok. 94 F-Band)
+      const k = Math.max(2, Math.round(W / 1.25));
+      for (let i = 1; i < k; i++) out.push(post((W * i) / k));
+    } else if (division === 'phi') {
       if (W > 1.7) out.push(post(W * 0.236), post(W * 0.764));
       else if (W > 1.05) out.push(post(W * PHI_MINOR));
     } else if (division === 'classic') {
