@@ -993,7 +993,11 @@
     ws.selectedId = obj.id;
     // Dok. 63: ein gezeichnetes Liniengebäude bekommt sofort Abschnitte, Kerne und Wohnungen (wie Hektars „Detailed building“)
     // Nutzer 30.11.2026: auch ein frei gezeichnetes Polygon (Taste P) wird geteilt
-    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) void ws.divideDrawn(obj as BuildingObject);
+    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) {
+      // gezeichnet an/in ein bestehendes Gebäude (Riegel in einer O-Form, Anbau an eine Fassade): Rückfrage „verbinden?“
+      ws.offerMerge(obj.id);
+      void ws.divideDrawn(obj as BuildingObject);
+    }
   }
 
   /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
@@ -1366,8 +1370,11 @@
         if (closed && h.index === 0) pts[pts.length - 1] = { ...loc };
         const fp = { ...o.footprint, points: pts };
         // Dok. 63: detaillierte Gebäude über die ganze Länge neu teilen (zu kurz → einfaches Volumen), einfache danach teilen
-        if (o.type === 'building') await ws.resizeLine(o as BuildingObject, fp as BuildingObject['footprint']);
-        else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
+        if (o.type === 'building') {
+          await ws.resizeLine(o as BuildingObject, fp as BuildingObject['footprint']);
+          // berührt das Gebäude jetzt ein anderes (Block weitergezogen, Ecke angesetzt): Rückfrage „verbinden?“
+          ws.offerMerge(o.id);
+        } else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
       } else {
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
@@ -1375,6 +1382,7 @@
         // Polygon-Gebäude nach dem Verschieben einer Ecke neu teilen (Fächerteilung passte sonst nicht mehr zum Umriss)
         const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
         if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume && !ws.outlineEdit) await ws.divideDrawn(nb);
+        if (nb?.type === 'building') ws.offerMerge(nb.id);
       }
       return;
     }
@@ -1534,12 +1542,14 @@
     xf = null;
     view?.previewOutline(null);
     ws.moveSelection(pos.x - x.pos.x, pos.y - x.pos.y);
+    if (!ws.selectedComplex.length) ws.offerMerge(ws.selectedId);
     ws.transformMode = 'none';
   }
   function xfApplyRotate(x: Xf, pivot: Point2, deg: number) {
     xf = null;
     view?.previewOutline(null);
     ws.rotateSelection(pivot, deg);
+    if (!ws.selectedComplex.length) ws.offerMerge(ws.selectedId);
     ws.transformMode = 'none';
   }
   /** Tasten im Verschieben/Drehen: Ziffern → Eingabepuffer, Enter bestätigt; true = verbraucht */

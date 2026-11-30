@@ -5050,5 +5050,19 @@ const dict: Record<string, string> = {
   "Corner building: high point with {n} storeys on one wing.": "Hoekgebouw: hoogteaccent met {n} bouwlagen op één vleugel.",
   "Corner building: storeys rise from {a} to {b} across the wings.": "Hoekgebouw: de bouwlagen stijgen over de vleugels van {a} naar {b}.",
   "The corner building reaches a FAR of {x}; the target is not reached.": "Het hoekgebouw haalt een FSI van {x}; het doel wordt niet gehaald.",
+  "The ends of this building touch. Close it into a ring?": "De uiteinden van dit gebouw raken elkaar. Tot een ring sluiten?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Raakt {name}. Beide tot een gebouwcomplex met nieuwe woningindeling verbinden?",
+  "Closes the block with {name}. Join into one ring?": "Sluit het bouwblok met {name}. Tot één ring verbinden?",
+  "Touches {name}. Join both into one building?": "Raakt {name}. Beide tot één gebouw verbinden?",
+  "Join buildings": "Gebouwen verbinden",
+  "Join": "Verbinden",
+  "Keep separate": "Gescheiden laten",
+  "Close into a ring": "Tot ring sluiten",
+  "Join with {name}": "Met {name} verbinden",
+  "Touching buildings become one; the units are divided anew.": "Rakende gebouwen worden één; de woningen worden opnieuw ingedeeld.",
+  "The buildings were joined into a building complex.": "De gebouwen zijn tot een gebouwcomplex verbonden.",
+  "The buildings were joined into one.": "De gebouwen zijn tot één verbonden.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Deze gebouwen zouden een binnenplaats insluiten die uit hun omtrekken niet te vormen is; ze blijven gescheiden.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Deze gebouwen raken elkaar onder een te scherpe hoek; ze blijven gescheiden."
 };
 export default dict;

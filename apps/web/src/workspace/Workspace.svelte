@@ -17,6 +17,7 @@
   import GenSearch from './GenSearch.svelte';
   import SceneFigures from './SceneFigures.svelte';
   import { objectLabel } from '../lib/workspace/factory';
+  import MergePrompt from './MergePrompt.svelte';
   import { formatNumber } from '../lib/util/math';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
@@ -681,6 +682,7 @@
             {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
+        {#if ws.mergeAsk && !ws.computing}<MergePrompt />{/if}
         {#if ws.computing === 'generate'}
           <div class="computing" role="status"><Spinner size={20} /> {t('Generating buildings…')}</div>
         {:else if Object.keys(ws.garagePending).length}

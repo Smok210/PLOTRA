@@ -5050,5 +5050,19 @@ const dict: Record<string, string> = {
   "Corner building: high point with {n} storeys on one wing.": "Budynek narożny: dominanta o {n} kondygnacjach na jednym skrzydle.",
   "Corner building: storeys rise from {a} to {b} across the wings.": "Budynek narożny: liczba kondygnacji rośnie wzdłuż skrzydeł od {a} do {b}.",
   "The corner building reaches a FAR of {x}; the target is not reached.": "Budynek narożny osiąga wskaźnik intensywności {x}; cel nie został osiągnięty.",
+  "The ends of this building touch. Close it into a ring?": "Końce tego budynku stykają się. Zamknąć w pierścień?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Styka się z {name}. Połączyć oba w zespół z nowym podziałem mieszkań?",
+  "Closes the block with {name}. Join into one ring?": "Zamyka kwartał z {name}. Połączyć w jeden pierścień?",
+  "Touches {name}. Join both into one building?": "Styka się z {name}. Połączyć oba w jeden budynek?",
+  "Join buildings": "Połącz budynki",
+  "Join": "Połącz",
+  "Keep separate": "Zostaw osobno",
+  "Close into a ring": "Zamknij w pierścień",
+  "Join with {name}": "Połącz z {name}",
+  "Touching buildings become one; the units are divided anew.": "Stykające się budynki stają się jednym; mieszkania są dzielone na nowo.",
+  "The buildings were joined into a building complex.": "Budynki połączono w zespół.",
+  "The buildings were joined into one.": "Budynki połączono w jeden.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Te budynki otoczyłyby dziedziniec, którego nie da się utworzyć z ich obrysów; pozostają osobno.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Te budynki stykają się pod zbyt ostrym kątem, by je połączyć; pozostają osobno."
 };
 export default dict;

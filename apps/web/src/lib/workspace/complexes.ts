@@ -132,7 +132,7 @@ export function unionOfParts(parts: BuildingObject[]): UnionResult {
 }
 
 /** Ring um `d` nach außen versetzt (Gehrung an den Ecken; für kleine d bei Gebäudeumrissen ausreichend) */
-function grow(ring: Point2[], d: number): Point2[] {
+export function grow(ring: Point2[], d: number): Point2[] {
   const ccw = ringArea(ring) > 0;
   const s = ccw ? 1 : -1;
   const n = ring.length;

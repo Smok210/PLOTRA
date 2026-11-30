@@ -5050,5 +5050,19 @@ const dict: Record<string, string> = {
   "Corner building: high point with {n} storeys on one wing.": "Vinkelbyggnad: höjdpunkt med {n} våningar på en flygel.",
   "Corner building: storeys rise from {a} to {b} across the wings.": "Vinkelbyggnad: våningarna stiger över flyglarna från {a} till {b}.",
   "The corner building reaches a FAR of {x}; the target is not reached.": "Vinkelbyggnaden når ett exploateringstal på {x}; målet nås inte.",
+  "The ends of this building touch. Close it into a ring?": "Byggnadens ändar möts. Sluta den till en ring?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Rör {name}. Förena båda till ett byggnadskomplex med ny lägenhetsindelning?",
+  "Closes the block with {name}. Join into one ring?": "Sluter kvarteret med {name}. Förena till en ring?",
+  "Touches {name}. Join both into one building?": "Rör {name}. Förena båda till en byggnad?",
+  "Join buildings": "Förena byggnader",
+  "Join": "Förena",
+  "Keep separate": "Behåll åtskilda",
+  "Close into a ring": "Slut till ring",
+  "Join with {name}": "Förena med {name}",
+  "Touching buildings become one; the units are divided anew.": "Byggnader som rör varandra blir en; lägenheterna delas in på nytt.",
+  "The buildings were joined into a building complex.": "Byggnaderna förenades till ett byggnadskomplex.",
+  "The buildings were joined into one.": "Byggnaderna förenades till en.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Byggnaderna skulle omsluta en gård som inte kan bildas av deras konturer; de förblir åtskilda.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Byggnaderna möts i för spetsig vinkel för att förenas; de förblir åtskilda."
 };
 export default dict;

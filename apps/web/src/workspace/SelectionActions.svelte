@@ -11,6 +11,8 @@
   const canTransform = $derived(!!ws.selected && !ws.selectionLocked && !ws.readOnly);
   const inComplex = $derived(ws.selectedComplexParts.length > 1);
   const wholeComplex = $derived(ws.selectedComplex.length > 1);
+  // verbindbares Nachbargebäude (berührt das gewählte), sonst null
+  const merge = $derived(ws.selected?.type === 'building' ? ws.mergeCandidate : null);
   const canDelete = $derived(!ws.readOnly && ((!!ws.selected && !ws.selected.properties?.isLocked) || ws.contextBuildings.selectedId !== null || ws.contextTrees.selectedId !== null));
 
   function transform(m: 'move' | 'rotate') {
@@ -36,6 +38,17 @@
       selected={wholeComplex}
       pressed={wholeComplex}
       onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex())}
+    />
+  {/if}
+  {#if merge && !ws.readOnly}
+    <!-- Nutzer 30.11.2026: berührt das gewählte Gebäude ein anderes, lassen sich beide hier verbinden (auch nach „Getrennt lassen“) -->
+    <IconButton
+      size="small"
+      icon="overlap"
+      label={merge.otherId === null ? t('Close into a ring') : t('Join with {name}', { name: merge.name })}
+      description={t('Touching buildings become one; the units are divided anew.')}
+      placement="bottom"
+      onclick={() => ws.selectedId && ws.mergeWith(ws.selectedId, merge!.otherId)}
     />
   {/if}
   {#if ws.selected}

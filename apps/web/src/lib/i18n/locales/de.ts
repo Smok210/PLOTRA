@@ -5050,5 +5050,19 @@ const dict: Record<string, string> = {
   "Corner building: high point with {n} storeys on one wing.": "Winkelbau: Hochpunkt mit {n} Geschossen auf einem Flügel.",
   "Corner building: storeys rise from {a} to {b} across the wings.": "Winkelbau: Die Geschosse steigen über die Flügel von {a} auf {b}.",
   "The corner building reaches a FAR of {x}; the target is not reached.": "Der Winkelbau erreicht eine GFZ von {x}; das Ziel wird nicht erreicht.",
+  "The ends of this building touch. Close it into a ring?": "Die Enden dieses Gebäudes berühren sich. Zum Ring schließen?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Berührt {name}. Beide zu einem Gebäudeverbund mit neuer Wohnungsteilung verbinden?",
+  "Closes the block with {name}. Join into one ring?": "Schließt den Block mit {name}. Zu einem Ring verbinden?",
+  "Touches {name}. Join both into one building?": "Berührt {name}. Beide zu einem Gebäude verbinden?",
+  "Join buildings": "Gebäude verbinden",
+  "Join": "Verbinden",
+  "Keep separate": "Getrennt lassen",
+  "Close into a ring": "Zum Ring schließen",
+  "Join with {name}": "Mit {name} verbinden",
+  "Touching buildings become one; the units are divided anew.": "Berührende Gebäude werden eins; die Wohnungen werden neu geteilt.",
+  "The buildings were joined into a building complex.": "Die Gebäude wurden zu einem Gebäudeverbund verbunden.",
+  "The buildings were joined into one.": "Die Gebäude wurden zu einem verbunden.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Diese Gebäude würden einen Hof umschließen, der sich aus ihren Umrissen nicht bilden lässt; sie bleiben getrennt.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Diese Gebäude treffen in zu spitzem Winkel aufeinander; sie bleiben getrennt."
 };
 export default dict;

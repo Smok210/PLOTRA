@@ -5050,5 +5050,19 @@ const dict: Record<string, string> = {
   "Corner building: high point with {n} storeys on one wing.": "Edificio d’angolo: punto alto di {n} piani su un’ala.",
   "Corner building: storeys rise from {a} to {b} across the wings.": "Edificio d’angolo: i piani salgono da {a} a {b} lungo le ali.",
   "The corner building reaches a FAR of {x}; the target is not reached.": "L’edificio d’angolo raggiunge un indice di {x}; l’obiettivo non è raggiunto.",
+  "The ends of this building touch. Close it into a ring?": "Le estremità di questo edificio si toccano. Chiuderlo ad anello?",
+  "Touches {name}. Join both into a building complex with new unit divisions?": "Tocca {name}. Unire entrambi in un complesso con nuova divisione degli alloggi?",
+  "Closes the block with {name}. Join into one ring?": "Chiude il blocco con {name}. Unire in un anello?",
+  "Touches {name}. Join both into one building?": "Tocca {name}. Unire entrambi in un edificio?",
+  "Join buildings": "Unire edifici",
+  "Join": "Unisci",
+  "Keep separate": "Lascia separati",
+  "Close into a ring": "Chiudi ad anello",
+  "Join with {name}": "Unisci con {name}",
+  "Touching buildings become one; the units are divided anew.": "Gli edifici a contatto diventano uno; gli alloggi vengono ridivisi.",
+  "The buildings were joined into a building complex.": "Gli edifici sono stati uniti in un complesso.",
+  "The buildings were joined into one.": "Gli edifici sono stati uniti in uno.",
+  "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Questi edifici racchiuderebbero una corte non ricavabile dai loro contorni; restano separati.",
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Questi edifici si incontrano con un angolo troppo acuto per essere uniti; restano separati."
 };
 export default dict;
