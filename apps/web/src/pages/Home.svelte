@@ -155,6 +155,10 @@
   // das Projekt im großen Block steht nicht noch einmal als Kachel darunter
   const gridList = $derived(showLatest && latest ? list.filter((p) => p._id !== latest._id) : list);
   const recent = $derived(opened.slice(0, 3));
+  // Lageplan im breiten Bildfeld des großen Blocks: im Seitenverhältnis des Felds zeichnen, sonst wird das Grundstück angeschnitten
+  let thumbW = $state(0);
+  let thumbH = $state(0);
+  const thumbAspect = $derived(thumbW > 0 && thumbH > 0 ? thumbW / thumbH : 2.3);
   // Mitglieder-Spalte nur, wenn überhaupt ein Projekt mit anderen geteilt ist
   const anyShared = $derived(all.some((p) => (p.members?.length ?? 0) > 1 || !isMine(p)));
 
@@ -269,8 +273,8 @@
               </dl>
               <Button href="/project/{latest._id}" size="small" iconRight="arrow-right">{t('Continue working')}</Button>
             </div>
-            <a class="latest-thumb" href="/project/{latest._id}" aria-label={t('Open project {name}', { name: displayName(latest) })}>
-              {#if latest.isoImage}<img src={latest.isoImage} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} />{/if}
+            <a class="latest-thumb" bind:clientWidth={thumbW} bind:clientHeight={thumbH} href="/project/{latest._id}" aria-label={t('Open project {name}', { name: displayName(latest) })}>
+              {#if latest.isoImage}<img src={latest.isoImage} alt="" />{:else}<PlotPlan geometry={plotGeometry(latest)} aspect={thumbAspect} />{/if}
             </a>
           </section>
         {/if}
@@ -574,7 +578,8 @@
   .latest-thumb { position: relative; display: block; border-left: 1px solid var(--hairline); background: var(--white); overflow: hidden; }
   .latest-thumb:focus-visible { outline: 2px solid var(--fokus); outline-offset: -2px; }
   /* Isometrie läuft zu den Rändern ins Weiß der Karte aus (Nutzer 26.11.) */
-  .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms var(--kurve); -webkit-mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); mask-image: radial-gradient(ellipse 62% 66% at 54% 52%, #000 58%, transparent 100%); }
+  /* Isometrie (4:3) ganz zeigen: volle Höhe, mittig, ihre Ränder laufen über die Maske ins Weiß der Karte */
+  .latest-thumb img { height: 100%; width: auto; max-width: 100%; aspect-ratio: 4 / 3; margin: 0 auto; object-fit: cover; display: block; transition: transform 400ms var(--kurve); -webkit-mask-image: radial-gradient(ellipse 58% 60% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 58% 60% at 50% 50%, #000 62%, transparent 100%); }
   .latest-thumb:hover img { transform: scale(1.015); }
   :global([data-theme='dark']) .latest-thumb img { -webkit-mask-image: none; mask-image: none; }
   .latest-thumb :global(.plotplan) { position: absolute; inset: 0; }

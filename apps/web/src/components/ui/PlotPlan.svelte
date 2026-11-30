@@ -10,10 +10,12 @@
     points?: boolean;
     /** Nordpfeil (in kleinen Vorschaubildern aus: dort würde er angeschnitten) */
     nord?: boolean;
+    /** Seitenverhältnis der Fläche (Breite/Höhe): das Grundstück wird darin gerahmt statt angeschnitten */
+    aspect?: number;
   }
-  let { geometry, map = null, points = true, nord = true }: Props = $props();
-  const W = 400;
+  let { geometry, map = null, points = true, nord = true, aspect = 4 / 3 }: Props = $props();
   const H = 300;
+  const W = $derived(Math.round(H * Math.max(0.5, Math.min(4, aspect))));
 
   type Ring = [number, number][];
   const rings = $derived.by<Ring[]>(() => {
