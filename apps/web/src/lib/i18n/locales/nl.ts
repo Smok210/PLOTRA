@@ -5038,5 +5038,7 @@ const dict: Record<string, string> = {
   "Count": "Aantal",
   "Avg. size [m²]": "Gem. grootte [m²]",
   "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Vier bladen: kengetallen, woningmix, één rij per gebouw, één rij per woning.",
+  "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Deze omtrek is dieper dan 18,5 m en te groot voor een punthuis rond één kern; hij kan nog niet worden verdeeld en blijft een bouwvolume.",
+  "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Deze omtrek is dieper dan 18,5 m en te langgerekt voor een punthuis; hij kan nog niet worden verdeeld en blijft een bouwvolume. Maak hem smaller of compacter.",
 };
 export default dict;
