@@ -57,8 +57,11 @@ describe('underground garage layout', () => {
   it('no spot overlaps a core, the ramp zones or another spot', () => {
     const plan = planGarage(zone, cores, [[{ x: 0, y: 0 }, { x: 80, y: 0 }]], 500, 3, props)!;
     expect(plan.ramp).toHaveLength(4);
-    // ramp starts at the street edge (y = 0)
-    expect(Math.abs(plan.ramp![0].y) + Math.abs(plan.ramp![1].y)).toBeLessThan(1e-6);
+    // ramp starts at the street edge (y = 0): quer mit dem Portal auf der Kante, oder längs an der Straßenwand (Nutzerskizze
+    // 30.11.2026, 2 cm Abstand)
+    const ys = plan.ramp!.map((p) => p.y).sort((a, b) => a - b);
+    const along = Math.abs(ys[0]!) < 0.05 && Math.abs(ys[1]!) < 0.05 && plan.ramp!.some((p) => p.y > 3);
+    expect(along || Math.abs(plan.ramp![0].y) + Math.abs(plan.ramp![1].y) < 1e-6).toBe(true);
     const l = garageLayout(zone, cores, plan.ramp, props);
     expect(l.spots.length).toBe(plan.spotsPerLevel);
     expect(l.spots.length).toBeGreaterThan(100);
