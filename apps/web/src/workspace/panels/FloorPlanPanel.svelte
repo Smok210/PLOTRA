@@ -16,6 +16,8 @@
   import { hasEdits } from '../../lib/workspace/effectivePlans.svelte';
   import EnvironmentCard from './EnvironmentCard.svelte';
   import BasementCard from './BasementCard.svelte';
+  import CellarSwitch from './CellarSwitch.svelte';
+  import GroundFloorCard from './GroundFloorCard.svelte';
   import { basementLevels } from '../../lib/workspace/basementPlan';
   import { floorName } from '../../lib/workspace/floorName';
   import PatternLibrary from './PatternLibrary.svelte';
@@ -214,7 +216,10 @@
   </div>
   {:else if basement}
   <BasementCard {building} level={-plan.floor} />
+  {#if building}<CellarSwitch {building} />{/if}
   {:else}
+  {#if building && plan.floor === 0}<GroundFloorCard {building} />{/if}
+  {#if building && plan.floor === 0}<CellarSwitch {building} />{/if}
   <!-- Ablauf von oben nach unten (Dok. 74 Stufe 5): Wohnungsteilung → Grundrisse berechnen → Bearbeiten; Umwelt als Gruppe -->
   <!-- unit division of this floor -->
   <div class="group">

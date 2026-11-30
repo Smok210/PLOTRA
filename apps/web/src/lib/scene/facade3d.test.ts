@@ -373,3 +373,21 @@ describe('Umriss aus dem Volumen-Mesh', () => {
     expect(volume(m[design.roof]!)).toBeCloseTo(area * 0.06, 3);
   });
 });
+
+describe('Schaufenster im Raster des Gebäudes (Dok. 96 Stufe 2)', () => {
+  it('Felder zwischen den Feldlinien à 3,75 m ab dem Gebäudeursprung, Pfeiler auf den Achsen, Pfosten dazwischen', async () => {
+    const { shopBays, SHOP_AXIS_M } = await import('./facade3d');
+    // Kante von x = 2 bis 22 (L = 20) längs +x: Feldlinien bei 3,75 / 7,5 / 11,25 / 15 / 18,75 (global) → s = 1,75 … 16,75
+    const bays = shopBays({ x: 2, y: 0 }, { x: 1, y: 0 }, 20);
+    const edges = bays.flatMap((b) => [b.s0, b.s1]);
+    // Pfeiler an der Achse 7,5 (s = 5,5): 0,30 je Seite; Pfosten an 3,75 (s = 1,75): 0,08 je Seite
+    expect(edges.some((x) => Math.abs(x - (5.5 - 0.3)) < 1e-9)).toBe(true);
+    expect(edges.some((x) => Math.abs(x - (5.5 + 0.3)) < 1e-9)).toBe(true);
+    expect(edges.some((x) => Math.abs(x - (1.75 + 0.08)) < 1e-9)).toBe(true);
+    expect(SHOP_AXIS_M).toBe(7.5);
+    // gegenläufige Kante: dieselben Weltlagen
+    const back = shopBays({ x: 22, y: 5 }, { x: -1, y: 0 }, 20);
+    const world = (b: { s0: number; s1: number }[], a: number, d: number) => b.flatMap((q) => [a + d * q.s0, a + d * q.s1]).map((x) => Math.round(x * 100) / 100).sort((p, q) => p - q);
+    expect(world(back, 22, -1)).toEqual(world(bays, 2, 1));
+  });
+});

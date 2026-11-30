@@ -10,6 +10,7 @@
   import { plan } from '../lib/workspace/planState.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { basementOverview, basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
+  import { garageColumnClashes, groundFloorOf } from '../lib/workspace/groundFloorOf';
   import { floorName } from '../lib/workspace/floorName';
   import type { Ring } from '../lib/workspace/floorPlan';
   import { sheetAngle } from '../lib/workspace/planOrientation';
@@ -95,6 +96,9 @@
   const cellars = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'cellar'));
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
+  // Dok. 96 Stufe 2: Stützen des Gewerbe-EG laufen durch die Tiefgarage; Stellplätze, die eine Stütze berühren
+  const egColumns = $derived(building && !overview && lv?.garages.length ? (groundFloorOf(building, ws.objects, effectivePlans(building))?.blocks.flatMap((b) => b.columns) ?? []) : []);
+  const clashes = $derived(egColumns.length ? garageColumnClashes(egColumns, (lv?.garages ?? []).flatMap((g) => g.spots)) : 0);
   /** Rampenpfeil: von der Mitte der Einfahrtskante (Punkte 0–1) zur Gegenkante */
   const rampArrow = (r: Ring) => {
     if (r.length !== 4) return null;
@@ -193,6 +197,10 @@
             <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{name}</title>{area}</text>
           {/if}
         {/each}
+        <!-- Stützen des Gewerbe-EG (Dok. 96) -->
+        {#each egColumns as c, i (i)}
+          <path d={d(c)} fill={PAL.graphite100} stroke="none"><title>{t('Column')}</title></path>
+        {/each}
         <!-- Gebäude darüber -->
         <path d={rp(lv.above)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
         <!-- Kerne aus den Obergeschossen (gleiche Lage), Treppe/Aufzug/Schächte aus dem detaillierten Grundriss -->
@@ -233,6 +241,7 @@
     </div>
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
+      {#if clashes}<span class="warn">{t('{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.', { n: clashes, a: '7,50' })}</span>{/if}
       {#if removed}<span class="warn">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: removed })}</span>{/if}
     </footer>
   </section>

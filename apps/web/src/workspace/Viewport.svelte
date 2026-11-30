@@ -992,7 +992,8 @@
     ws.setTool('select');
     ws.selectedId = obj.id;
     // Dok. 63: ein gezeichnetes Liniengebäude bekommt sofort Abschnitte, Kerne und Wohnungen (wie Hektars „Detailed building“)
-    if (obj.type === 'building' && obj.footprint.type === 'polyline') void ws.divideDrawn(obj as BuildingObject);
+    // Nutzer 30.11.2026: auch ein frei gezeichnetes Polygon (Taste P) wird geteilt
+    if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) void ws.divideDrawn(obj as BuildingObject);
   }
 
   /** „Als Grundstücksgrenze übernehmen“: geschlossener Linienzug der Zeichnung unter dem Klick → neue Grundstücksgrenze */
@@ -1371,6 +1372,9 @@
         const poly = o.footprint.polygon.map((p) => ({ ...p }));
         poly[h.index!] = loc;
         ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, polygon: poly } }) as typeof x);
+        // Polygon-Gebäude nach dem Verschieben einer Ecke neu teilen (Fächerteilung passte sonst nicht mehr zum Umriss)
+        const nb = ws.objects.find((x) => x.id === o.id) as BuildingObject | undefined;
+        if (nb?.type === 'building' && nb.detailing.type === 'basic' && !(nb.properties as Record<string, unknown>)?.plainVolume && !ws.outlineEdit) await ws.divideDrawn(nb);
       }
       return;
     }

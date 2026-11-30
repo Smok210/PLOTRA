@@ -92,13 +92,19 @@ describe('basementPlan', () => {
     expect(plain).not.toContain('_UG1');
   });
 
-  it('ohne Tiefgarage kein Untergeschoss', async () => {
+  it('ohne Tiefgarage: ein Keller-UG (Vorgabe, Dok. 96), mit „Keller aus“ kein Untergeschoss', async () => {
     const objs = await generate(['groundParking']);
     const buildings = objs.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed');
     expect(buildings.length).toBeGreaterThan(0);
     for (const b of buildings) {
-      expect(basementLevels(b, objs)).toBe(0);
-      expect(basementPlan(b, objs)).toBeNull();
+      expect(basementLevels(b, objs)).toBe(1);
+      const bp = basementPlan(b, objs)!;
+      expect(bp.levels[0]!.garages).toEqual([]);
+      expect(bp.levels[0]!.spots).toBe(0);
+      expect(bp.bikes.placed).toBe(0);
+      const off = { ...b, properties: { ...b.properties, cellar: false } } as BuildingObject;
+      expect(basementLevels(off, objs)).toBe(0);
+      expect(basementPlan(off, objs)).toBeNull();
     }
   });
 });

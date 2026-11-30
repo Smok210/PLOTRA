@@ -1115,7 +1115,16 @@ export class WorkspaceStore {
    * basicAsBlockTemplate). Zu kurze oder zu flache Linien bleiben ein einfaches Volumen, mit Hinweis statt Fehlermeldung.
    */
   async divideDrawn(b: BuildingObject): Promise<boolean> {
-    if (this.readOnly || b.footprint.type !== 'polyline' || b.detailing.type !== 'basic') return false;
+    if (this.readOnly || b.detailing.type !== 'basic') return false;
+    // frei gezeichnetes Polygon (Nutzer 30.11.2026: bekam keine Wohnungsteilung): die Engine macht aus riegelartigen Umrissen ein
+    // Liniengebäude, aus kompakten eine Fächerteilung um einen Mittelkern und zerlegt verzweigte in Teile eines Verbunds
+    if (b.footprint.type === 'polygon') {
+      const ok = await this.regenerateBuilding(b, { changedParameter: 'reference_line', editedFootprint: b.footprint, targetUnitDistribution: b.targets?.targetUnitDistribution }, { quiet: true });
+      if (!ok && this.objects.some((o) => o.id === b.id))
+        notify.info(t('This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.'), t('No unit division'));
+      return ok;
+    }
+    if (b.footprint.type !== 'polyline') return false;
     const ok = await this.regenerateBuilding(b, { changedParameter: 'unit_mix', targetUnitDistribution: b.targets?.targetUnitDistribution }, { quiet: true });
     if (!ok && this.objects.some((o) => o.id === b.id))
       notify.info(t('The building is too short or too shallow for a unit division and stays a plain volume. Lengthen it to divide it.'), t('No unit division'));
