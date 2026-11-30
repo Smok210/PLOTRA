@@ -1117,6 +1117,9 @@ export interface ProjectOptions {
   /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
    *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
   customPatterns?: UnitPattern[];
+  /** Eingebaute Muster nur für angehobene Felder der Teilung (Slot.fallbackType; host/upgradePatterns.ts): in anderen Slots verworfen.
+   *  Nur gesetzt, wenn ein Feld angehoben wurde. */
+  upgradeOnlyPatterns?: string[];
   /** Option „Rollstuhlgerechte Wohnungen mitplanen“ (29.11.2026): im Modus BF plant das Regelgeschoss die nach Landesrecht
    *  geforderten R-Wohnungen in den größten Slots im Modus R (gen/floor/context.ts rSlotIds). Nur gesetzt, wenn an. */
   wheelchairUnits?: boolean;
@@ -1209,6 +1212,9 @@ export interface ProjectOptionsInput {
   /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
    *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
   customPatterns?: UnitPattern[];
+  /** Eingebaute Muster nur für angehobene Felder der Teilung (Slot.fallbackType; host/upgradePatterns.ts): in anderen Slots verworfen.
+   *  Nur gesetzt, wenn ein Feld angehoben wurde. */
+  upgradeOnlyPatterns?: string[];
   wheelchairUnits?: boolean;
   /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
   facadeGrid?: FacadeGridOption;
