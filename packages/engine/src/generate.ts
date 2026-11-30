@@ -2,11 +2,15 @@
  * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
  * createDetailedBuilding, createStreetNetwork.
  */
-import { isEckkernLgId } from './typologies.js';
+import { isDeepPointBlock, isEckkernLgId } from './typologies.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
-import { fanDivision } from './fan.js';
+import { fanDivision, type FanDivision } from './fan.js';
+/** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
+const DEEP_LINE_MAX = 18.5;
+/** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
+const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
@@ -2840,16 +2844,41 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (fpIn?.type === 'polygon') {
     // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)
     const conv = polygonToLine(fpIn.polygon);
+    const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
+    const mixIn = (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution;
+    const fanResult = (fan: FanDivision): ComputeResult => {
+      const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
+      const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
+      const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
+      const message =
+        fan.layout === 'pinwheel'
+          ? `Point house as a pinwheel: ${fan.units.length} units per floor, each along one side of the central core (floor plans available).`
+          : fan.layout === 'cross'
+            ? `Point house with a cross division: ${fan.units.length} units per floor, each around one corner of the central core (floor plans available).`
+            : `Point house with a fan division: ${fan.units.length} units per floor around a central core (floor plans only for pinwheel divisions with four units).`;
+      return { plotraObjects: [nb], messages: [{ message }], success: true };
+    };
+    // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
+    // Riegel aus Platzhalter-Abschnitten ohne Wohnungen. Ob ein Punkthaus passt, entscheidet das Seitenverhältnis wie beim Punkthaus aus
+    // der Linie (isPointBlock, Länge ≤ 1,8 × Tiefe): kompakt → Mittelkern mit bevorzugt vier Wohnungen (Kreuz/Windmühle mit Grundrissen)
+    // (Nutzer 30.11.2026, „Rechteckfelder ausbauen“): bis 24,5 m Tiefe und 28 m Länge das Punkthaus aus der Linie mit vier Rechteckfeldern
+    // um den Kern (typologies.isDeepPointBlock, weiter unten im Linienzweig); sonst der Mittelkern der Fächerteilung
+    const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
+    if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
+      const len = dist(deepConv.points[0]!, deepConv.points[1]!);
+      const w = deepConv.width;
+      const ratio = Math.max(len, w) / Math.min(len, w);
+      if (ratio <= POINT_MAX_RATIO + 1e-6) {
+        const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+        if (fan) return fanResult(fan);
+        return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
+      }
+      return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
+    }
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
-      const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
-      const fan = fanDivision(fpIn.polygon, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution, basicFl);
-      if (fan) {
-        const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
-        const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 6 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
-        const nb: Building = { ...b, footprint: fpIn, detailing: { type: 'basic', floors, niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}), fan } };
-        return { plotraObjects: [nb], messages: [{ message: fan.layout === 'pinwheel' ? `Point house as a pinwheel: ${fan.units.length} units per floor, each along one side of the central core (floor plans available).` : `Point house with a fan division: ${fan.units.length} units per floor around a central core (floor plans only for pinwheel divisions with four units).` }], success: true };
-      }
+      const fan = fanDivision(fpIn.polygon, mixIn, basicFl);
+      if (fan) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = decomposePolygon(fpIn.polygon);
       if (dec && dec.parts.length > 1) {

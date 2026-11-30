@@ -5038,5 +5038,7 @@ const dict: Record<string, string> = {
   "Count": "Anzahl",
   "Avg. size [m²]": "Ø Größe [m²]",
   "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Vier Blätter: Kennzahlen, Wohnungsmix, eine Zeile je Gebäude, eine Zeile je Wohnung.",
+  "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Dieser Umriss ist tiefer als 18,5 m und zu groß für ein Punkthaus um einen Kern; er lässt sich noch nicht teilen und bleibt ein Baukörper.",
+  "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Dieser Umriss ist tiefer als 18,5 m und zu langgestreckt für ein Punkthaus; er lässt sich noch nicht teilen und bleibt ein Baukörper. Machen Sie ihn schmaler oder kompakter.",
 };
 export default dict;

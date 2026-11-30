@@ -160,7 +160,7 @@ const angBetween = (a: number, lo: number, hi: number) => {
  * Fächerteilung eines kompakten Umrisses (lokale Koordinaten), oder null, wenn der Umriss nicht passt (zu flach, Kern passt nicht,
  * Fassade je Wohnung zu kurz).
  */
-export function fanDivision(poly: V[], mix: { name: string; percentage: number }[], floorHeights?: number[]): FanDivision | null {
+export function fanDivision(poly: V[], mix: { name: string; percentage: number }[], floorHeights?: number[], opts: { preferFour?: boolean } = {}): FanDivision | null {
   const P = ensureCCW(poly);
   if (P.length < 3 || !isCompactOutline(P)) return null;
   const { p: c } = poleOfInaccessibility(P);
@@ -197,7 +197,8 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
   // Windmühle (Dok. 69 §13): bei vier Wohnungen bevorzugt (rechtwinklige Wohnungen, Grundrisse planbar), wenn vier Wohnungen die
   // Ringfläche nicht deutlich schlechter füllen als die beste Zahl
   const g4 = pickTypes(mix, 4).reduce((s, t) => s + UNIT_SIZES[t].nominal / FAN_NET_RATIO, 0);
-  if (bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK) {
+  // preferFour (Nutzer 30.11.2026, tiefe Punkthäuser aus gezeichneten Umrissen): Kreuz/Windmühle zuerst, denn nur sie haben Grundrisse
+  if (opts.preferFour || bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK) {
     // Kreuzteilung (Dok. 69 §15, Referenzen SD v3: Trennwände senkrecht zur Fassade, Ausgleich innen) vor der Windmühle
     const cx = crossDivision(P, c, mix, floorHeights);
     if (cx) return cx;

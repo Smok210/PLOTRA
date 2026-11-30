@@ -2599,7 +2599,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     ts = ts.map((t, i) => capT(t, l.endTiles.includes(i) ? '1-bed' : '2-bed'));
     return ts;
   };
-  let unitTypes: UnitType[] = hhPoint ? hhPointTypes(hhPoint) : point ? pointTypes(point) : corner ? corner.types : input.units;
+  // tiefes Punkthaus (Nutzer 30.11.2026, typologies.isDeepPointBlock): Felder bis rund 15 × 9 m – Typ nach Fläche statt der
+  // Wohnungsfolge des Spänners (sonst 1 Zi in 110-m²-Feldern)
+  // höchstens 4 Zi: 5-Zi-Felder (22 × 22 m) fand der Generator nicht (Räume zu groß bzw. zu schmal, Messung 30.11.2026)
+  const deepPointTypes = (l: BlockLayout): UnitType[] => upgradeByArea(pointTypes(l), shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness), 0.95).map((t) => (UNIT_SIZES[t].nominal > UNIT_SIZES['3-bed'].nominal ? '3-bed' : t));
+  let unitTypes: UnitType[] = hhPoint ? hhPointTypes(hhPoint) : point ? (w > 18.5 + 1e-6 ? deepPointTypes(point) : pointTypes(point)) : corner ? corner.types : input.units;
   // Dok. 81 §21: Ersatz zur Teilung mit Weg C – die Teilung mit Weg B (K2-F2 im Ring), falls der Generator Weg C nicht plant
   const hhPointB = hhPointC && s0 ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
   // Dok. 81 §23: Ersatz mit Weg C und nur Eckwohnungen in den Bändern – eine Mittelwohnung mit nur einer Fassade nach Norden plant der
