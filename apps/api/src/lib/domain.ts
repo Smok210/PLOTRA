@@ -16,6 +16,14 @@ import { accessFor, type ProjectRow } from './permissions.js';
 import { effectiveProjectMode, modeFromRole } from './modes.js';
 import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets.js';
 
+/**
+ * Stil-Fassung der Übersichtsbilder (Isometrie, captureIso im Browser). Steht im Dateinamen (iso-<Fassung>-…jpg); die Übersicht
+ * zeigt nur Bilder der aktuellen Fassung, ältere erst wieder nach einer neuen Aufnahme (Projekt öffnen). Bei geändertem Bildstil erhöhen.
+ * v2 (30.11.2026): helle Karte im Kartenmodell, Nutzungsfarben, ohne Fassadenstruktur und Auswahl.
+ */
+export const ISO_STYLE = 'v2';
+export const isCurrentIsoStyle = (rel: string) => rel.split('/').pop()?.startsWith(`iso-${ISO_STYLE}-`) ?? false;
+
 /* ---------------- users ---------------- */
 
 export function getUser(ctx: Ctx, id: string): UserRow | undefined {
@@ -164,7 +172,8 @@ export function projectToJson(ctx: Ctx, p: ProjectRow, userId: string | null, op
     thumbnail: p.thumbnail ?? null,
     zoomedThumbnail: p.zoomed_thumbnail ?? null,
     /** Isometrie der geplanten Gebäude (Projektübersicht); null = noch keine */
-    isoImage: p.iso_image ? `/api/files/${p.iso_image}` : null,
+    // nur Bilder der aktuellen Stil-Fassung (ISO_STYLE): ältere zeigt die Übersicht nicht, bis das Projekt neu aufgenommen ist
+    isoImage: p.iso_image && isCurrentIsoStyle(p.iso_image) ? `/api/files/${p.iso_image}` : null,
     imageOverlays: fromJson(p.image_overlays, [] as unknown[]),
     /** Arbeitsmodus am Projekt (Dok. 61 §4); null = Modus des Erstellers */
     mode: p.mode ?? null,

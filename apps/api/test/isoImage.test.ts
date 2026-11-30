@@ -11,6 +11,7 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { ROLE_IDS } from '../src/db.js';
 import { DEMO_EMAIL } from '../src/seed.js';
+import { ISO_STYLE } from '../src/lib/domain.js';
 
 const PASSWORD = 'demo-password-123';
 let ctx: Ctx;
@@ -63,6 +64,14 @@ describe('Isometrie am Projekt', () => {
     expect(fs.existsSync(path.join(filesDir, a.body.isoImage.replace('/api/files/', '')))).toBe(false);
     const after = (ctx.db.prepare('SELECT updated_at FROM projects WHERE id = ?').get(projectId) as { updated_at: string }).updated_at;
     expect(after).toBe(before);
+  });
+
+  it('zeigt nur Bilder der aktuellen Stil-Fassung (ältere bis zur nächsten Aufnahme nicht)', async () => {
+    const a = await request(app).put(`/api/project/${projectId}/iso-image`).set(auth).send({ image: await jpegDataUrl('#ffffff') }).expect(200);
+    expect(a.body.isoImage).toContain(`/iso-${ISO_STYLE}-`);
+    ctx.db.prepare('UPDATE projects SET iso_image = ? WHERE id = ?').run(`${projectId}/iso/iso-alterstil.jpg`, projectId);
+    const list = await request(app).get('/api/project').set(auth).expect(200);
+    expect(list.body.find((p: { _id: string }) => p._id === projectId).isoImage).toBeNull();
   });
 
   it('lehnt Nicht-Bilder ab', async () => {

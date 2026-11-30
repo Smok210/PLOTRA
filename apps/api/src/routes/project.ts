@@ -26,6 +26,7 @@ import {
   projectMembers,
   projectToJson,
   userSettings,
+  ISO_STYLE,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
@@ -657,7 +658,7 @@ export function projectRouter(ctx: Ctx): Router {
       throw new HttpError(400, 'Invalid image');
     }
     const id = access.project.id;
-    const rel = path.posix.join(id, 'iso', `iso-${randomToken(18)}.jpg`);
+    const rel = path.posix.join(id, 'iso', `iso-${ISO_STYLE}-${randomToken(18)}.jpg`);
     const abs = path.join(ctx.cfg.filesDir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, jpeg);

@@ -5267,13 +5267,18 @@ export class SceneView {
    * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
    */
   captureIso(width = 1200, height = 900): string | null {
-    // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Fassadenstruktur (Ziegel, Putz …) aus, damit kein Projekt fotorealistisch
-    // neben weißen Modellen steht
+    // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Gebäude immer in den Nutzungsfarben (nicht in der gerade gewählten
+    // Färbung des Arbeitsbereichs), ohne Auswahl und ohne Fassadenstruktur (Ziegel, Putz …). Danach alles wie vorher.
+    // Stil geändert → ISO_STYLE im Server (routes/project.ts) erhöhen, dann zeigt die Übersicht ältere Bilder nicht mehr.
+    const prev = this.lastObjects;
     const facadesVisible = this.facades.visible;
+    const recolor = !!prev && (prev.opts.colorBy !== 'function' || !!prev.opts.selectedId || !!prev.opts.selectedIds?.size || !!prev.opts.hoverId);
+    if (prev && recolor) this.setObjects(prev.objects, { ...prev.opts, colorBy: 'function', selectedId: null, selectedIds: undefined, hoverId: null, unitSun: undefined });
     this.facades.visible = false;
     try {
       return this.captureIsoUniform(width, height);
     } finally {
+      if (prev && recolor) this.setObjects(prev.objects, prev.opts);
       this.facades.visible = facadesVisible;
     }
   }
