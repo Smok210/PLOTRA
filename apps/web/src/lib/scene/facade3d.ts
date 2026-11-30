@@ -1406,21 +1406,30 @@ function earclip(ring: readonly PtM[]): [PtM, PtM, PtM][] {
   }
   if (pts.length < 3) return [];
   const out: [PtM, PtM, PtM][] = [];
+  const same = (p: PtM, q: PtM) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+  // q links der Kante p→r oder höchstens `tol` Meter rechts davon
+  const leftOf = (p: PtM, r: PtM, q: PtM, tol: number) => cross(p, r, q) > -tol * len(sub(r, p));
+  // Ohr a-b-c: kein anderer Punkt darin. Erst streng (Nutzer 30.11.: Dreiecksfläche über der Innenecke eines Eckabschnitts) – ein
+  // Punkt auf der Kante oder bis 1 mm daneben sperrt das Ohr; die Innenecke lag 0,1 mm neben der Diagonale zweier Außenecken und
+  // galt als draußen, das Ohr überdeckte sie. Nur wenn so kein Ohr bleibt (kollineare Punkte), die alte Prüfung ohne Rand.
+  const isEar = (i: number, strict: boolean) => {
+    const a = pts[(i + pts.length - 1) % pts.length]!, b = pts[i]!, c = pts[(i + 1) % pts.length]!;
+    if (cross(a, b, c) <= 1e-9) return false;
+    const tol = strict ? 1e-3 : -1e-12;
+    return !pts.some((q) => q !== a && q !== b && q !== c && !same(q, a) && !same(q, b) && !same(q, c) && leftOf(a, b, q, tol) && leftOf(b, c, q, tol) && leftOf(c, a, q, tol));
+  };
   let guard = pts.length * pts.length + 8;
   while (pts.length > 3 && guard-- > 0) {
-    let cut = false;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[(i + pts.length - 1) % pts.length]!, b = pts[i]!, c = pts[(i + 1) % pts.length]!;
-      if (cross(a, b, c) <= 1e-9) continue;
-      if (pts.some((q) => q !== a && q !== b && q !== c && cross(a, b, q) > 0 && cross(b, c, q) > 0 && cross(c, a, q) > 0)) continue;
-      out.push([a, b, c]);
-      pts.splice(i, 1);
-      cut = true;
-      break;
+    let i = pts.findIndex((_, k) => isEar(k, true));
+    if (i < 0) i = pts.findIndex((_, k) => isEar(k, false));
+    if (i < 0) {
+      pts.splice(0, 1); // entartet (kollineare Punkte): Punkt fallen lassen
+      continue;
     }
-    if (!cut) pts.splice(0, 1); // entartet (kollineare Punkte): Punkt fallen lassen
+    out.push([pts[(i + pts.length - 1) % pts.length]!, pts[i]!, pts[(i + 1) % pts.length]!]);
+    pts.splice(i, 1);
   }
-  if (pts.length === 3) out.push([pts[0]!, pts[1]!, pts[2]!]);
+  if (pts.length === 3 && cross(pts[0]!, pts[1]!, pts[2]!) > 1e-9) out.push([pts[0]!, pts[1]!, pts[2]!]);
   return out;
 }
 

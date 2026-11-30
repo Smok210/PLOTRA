@@ -552,6 +552,16 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     input.accessPreference = 'eckkernLaubengang';
   } else if (block.teilung) {
     const { fixedCores, anchoredDivision } = teilungToAnchored(block.teilung, frame);
+    // Nutzer 29.11.2026: Felder mit größerem Typ für eigene Muster (flache Endfelder am Flurring) – nur anheben, wenn das Büro ein
+    // freigegebenes Muster dieses Typs hat; der Generator plant sie ohne Grundriss aus einem eigenen Muster wieder mit dem alten Typ
+    for (const f of anchoredDivision.fields) {
+      const up = f.upType;
+      delete f.upType;
+      if (up && up !== f.unitType && custom.some((p) => p.unitTypes.includes(up))) {
+        f.fallbackType = f.unitType;
+        f.unitType = up;
+      }
+    }
     if (fixedCores.length) input.fixedCores = fixedCores;
     if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;
     // Mittelgang der Teilung (Dok. 63): Giebelspänner-Gerüst verlangen

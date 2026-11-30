@@ -424,6 +424,7 @@ export function solveSkeleton(
       const basePlans = plans.length;
       let freed = 0;
       const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number; own?: true }>();
+      const customIds = new Set((options.customPatterns ?? []).map((p) => p.id));
       for (let pi = 0; pi < plans.length; pi++) {
         // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
         if (pi > 0 && brake.hit()) {
@@ -476,6 +477,25 @@ export function solveSkeleton(
                 result = rx;
                 c = cx;
               } else sl.unitType = old;
+            }
+          }
+          // angehobenes Feld der Teilung (Nutzer 29.11.2026: flaches Endfeld am Flurring, 2 Zi nur mit einem eigenen Muster des Büros):
+          // nur Grundrisse aus eigenen Mustern – ohne einen solchen der alte Typ (eingebaute Muster und Zonenplan des größeren Typs
+          // passen nicht ins Feld)
+          const slUp = part.slots.find((x) => x.id === c.slotId);
+          if (slUp?.fallbackType && slUp.unitType !== slUp.fallbackType && slUp.unitType === c.unitType) {
+            const own = result.derivations.filter((d) => customIds.has(d.patternId));
+            if (own.length) result = { ...result, derivations: own };
+            else {
+              const old = slUp.unitType;
+              slUp.unitType = slUp.fallbackType;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options)) : null;
+              if (cx && rx) {
+                rejections.push(...result.rejections);
+                result = rx;
+                c = cx;
+              } else slUp.unitType = old;
             }
           }
           // rollstuhlgerechter Slot (Modus R) ohne Grundriss: im Modus des Geschosses planen – die Variante bleibt erhalten,

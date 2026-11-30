@@ -87,6 +87,12 @@ export interface TeilungField {
   nominalAreaM2: number;
   /** Machbarkeit nach Messung (Ampel); fehlt = keine Messung */
   fit?: TeilungFit;
+  /**
+   * größerer Typ, den ein eigenes Wohnungsmuster des Büros hier tragen darf (Nutzer 29.11.2026: flache Endfelder am Flurring des
+   * Punkthochhauses – eingebaut nur 1 Zi): der Grundriss-Adapter hebt das Feld an, wenn das Büro ein freigegebenes Muster dieses Typs
+   * hat; ohne Grundriss aus einem eigenen Muster plant der Generator wieder `unitType`
+   */
+  upType?: UnitType;
 }
 /** Laubengang (Galerie) eines Abschnitts: Erschließungsfläche an der Kernfassade, gebäude-lokale Meter */
 export interface TeilungGallery {
@@ -2566,7 +2572,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     return out;
   };
   // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)
-  // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026)
+  // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026). Nutzer 29.11.2026: 2 Zi mit einem eigenen Muster des Büros
+  // (TeilungField.upType, markHHEndUp) – das Muster des Assistenten trägt 9,375 × 5,525 m, bei 5,375 m Tiefe passen Wohnküche
+  // (≥ 20,3 m²) und Schlafen (≥ 14 m²) nicht nebeneinander
   const hhPointTypes = (l: NonNullable<typeof hhPoint>, base?: UnitType[]): UnitType[] => {
     // Typ nach Fläche (wie Mittelgang und Eckteilung): größere Felder bekommen größere Typen, Toleranz 7 %
     const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);
@@ -2761,8 +2769,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // Felder sind Vorschau, der Generator plant den Winkel selbst; keine Ampel statt einer irreführenden
     if (eckLg) for (const f of teilung.fields) delete f.fit;
   }
+  // flache Endfelder am Flurring: 1 Zi eingebaut, 2 Zi mit einem eigenen Muster des Büros (TeilungField.upType)
+  const markHHEndUp = (t: Teilung, l: { endTiles: number[] }): void => {
+    for (const i of l.endTiles) {
+      const f = t.fields[i];
+      if (f?.unitType === 'Studio') f.upType = '1-bed';
+    }
+  };
   if (teilung && hhPoint) {
     teilung.access = 'flur';
+    markHHEndUp(teilung, hhPoint);
     if (hhPointC) {
       teilung.hochhausRoute = 'C';
       // Ersatzteilung (Kette alt): Weg B wie bisher, wenn der Generator die Teilung mit Weg C nicht plant
@@ -2770,6 +2786,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const tb = hhPointB ? buildTeilung(hhPointB, hhPointTypes(hhPointB, hhPointB.tiles.map(() => '1-bed' as UnitType)), input.typologyId, input.variantId ?? '1') : null;
       if (tb && hhPointB) {
         tb.access = 'flur';
+        markHHEndUp(tb, hhPointB);
         tb.corridors = hhPointB.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
         teilung.alt = tb;
       }
@@ -2777,6 +2794,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       if (t2 && hhPointC2 && t2.fields.length !== teilung.fields.length) {
         t2.access = 'flur';
         t2.hochhausRoute = 'C';
+        markHHEndUp(t2, hhPointC2);
         t2.corridors = hhPointC2.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
         t2.alt = teilung.alt;
         teilung.alt = t2;

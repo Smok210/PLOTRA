@@ -886,7 +886,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     return fi;
   };
 
-  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number }
+  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number; fallbackType?: UnitTypeKey }
   const built: Built[] = [];
   for (let i = 0; i < division.fields.length; i++) {
     const field = division.fields[i] as AnchoredDivision['fields'][number];
@@ -905,7 +905,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
     const sorted = sortRects(rects);
     const bbox = bboxOf(sorted);
-    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox) });
+    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox), ...(field.fallbackType ? { fallbackType: field.fallbackType } : {}) });
   }
   // Schiefe Abschnitte (Messung 12.11.2026, schief g1 b2): die Engine schneidet die Felder an schrägen Kanten – ihre
   // Bounding-Boxen überlappen sich dann um einen dünnen Streifen (≤ 0,25 m). Ein Streifen bis FIELD_OVERLAP_TOL_MM geht
@@ -981,6 +981,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       index: i,
       armId: frame.id,
       unitType: b.type,
+      ...(b.fallbackType ? { fallbackType: b.fallbackType } : {}),
       kind,
       rects: b.rects,
       bbox: b.bbox,
