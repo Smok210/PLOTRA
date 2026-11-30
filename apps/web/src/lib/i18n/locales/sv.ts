@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Den här konturen är djupare än 18,5 m och för stor för ett punkthus kring en kärna; den kan ännu inte delas in och förblir en volym.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Den här konturen är djupare än 18,5 m och för utdragen för ett punkthus; den kan ännu inte delas in och förblir en volym. Gör den smalare eller mer kompakt.",
   "Depth {f} H, at least {m} m": "Djup {f} H, minst {m} m",
-  "Calculate all houses": "Beräkna alla hus"
+  "Calculate all houses": "Beräkna alla hus",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Fristående vinkelbyggnad som kors av två flyglar i {n}°, {f} våningar.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Fristående vinkelbyggnad som T av två flyglar i {n}°, {f} våningar.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Fristående vinkelbyggnad som L av två flyglar i {n}°, {f} våningar.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Fristående vinkelbyggnad som bruten lamell av två flyglar i {n}°, {f} våningar.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Fristående vinkelbyggnad som trubbigt hörn av två flyglar i {n}°, {f} våningar, kärna i kilen.",
+  "Corner building: high point with {n} storeys on one wing.": "Vinkelbyggnad: höjdpunkt med {n} våningar på en flygel.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Vinkelbyggnad: våningarna stiger över flyglarna från {a} till {b}.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "Vinkelbyggnaden når ett exploateringstal på {x}; målet nås inte.",
 };
 export default dict;

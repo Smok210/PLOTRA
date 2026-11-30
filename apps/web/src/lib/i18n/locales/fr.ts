@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Ce contour fait plus de 18,5 m de profondeur et est trop grand pour un plot autour d’un noyau ; il ne peut pas encore être divisé et reste un volume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Ce contour fait plus de 18,5 m de profondeur et est trop allongé pour un plot ; il ne peut pas encore être divisé et reste un volume. Rendez-le plus étroit ou plus compact.",
   "Depth {f} H, at least {m} m": "Profondeur {f} H, au moins {m} m",
-  "Calculate all houses": "Calculer toutes les maisons"
+  "Calculate all houses": "Calculer toutes les maisons",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en croix de deux ailes à {n}°, {f} niveaux.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en T de deux ailes à {n}°, {f} niveaux.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en L de deux ailes à {n}°, {f} niveaux.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en barre coudée de deux ailes à {n}°, {f} niveaux.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Bâtiment d’angle isolé en angle obtus de deux ailes à {n}°, {f} niveaux, noyau dans le coin.",
+  "Corner building: high point with {n} storeys on one wing.": "Bâtiment d’angle : point haut de {n} niveaux sur une aile.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Bâtiment d’angle : les niveaux montent de {a} à {b} d’une aile à l’autre.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "Le bâtiment d’angle atteint un COS de {x} ; l’objectif n’est pas atteint.",
 };
 export default dict;

@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Ten obrys ma ponad 18,5 m głębokości i jest za duży na punktowiec wokół jednego trzonu; nie można go jeszcze podzielić i pozostaje bryłą.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Ten obrys ma ponad 18,5 m głębokości i jest zbyt wydłużony na punktowiec; nie można go jeszcze podzielić i pozostaje bryłą. Zwęż go lub uczyń bardziej zwartym.",
   "Depth {f} H, at least {m} m": "Głębokość {f} H, co najmniej {m} m",
-  "Calculate all houses": "Oblicz wszystkie domy"
+  "Calculate all houses": "Oblicz wszystkie domy",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie krzyża z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie litery T z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie litery L z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny jako załamana bryła z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Wolnostojący budynek narożny z kątem rozwartym z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji, trzon w klinie.",
+  "Corner building: high point with {n} storeys on one wing.": "Budynek narożny: dominanta o {n} kondygnacjach na jednym skrzydle.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Budynek narożny: liczba kondygnacji rośnie wzdłuż skrzydeł od {a} do {b}.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "Budynek narożny osiąga wskaźnik intensywności {x}; cel nie został osiągnięty.",
 };
 export default dict;

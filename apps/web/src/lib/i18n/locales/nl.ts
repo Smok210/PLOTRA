@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Deze omtrek is dieper dan 18,5 m en te groot voor een punthuis rond één kern; hij kan nog niet worden verdeeld en blijft een bouwvolume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Deze omtrek is dieper dan 18,5 m en te langgerekt voor een punthuis; hij kan nog niet worden verdeeld en blijft een bouwvolume. Maak hem smaller of compacter.",
   "Depth {f} H, at least {m} m": "Diepte {f} H, minstens {m} m",
-  "Calculate all houses": "Alle huizen berekenen"
+  "Calculate all houses": "Alle huizen berekenen",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Vrijstaand hoekgebouw als kruis van twee vleugels onder {n}°, {f} bouwlagen.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Vrijstaand hoekgebouw als T van twee vleugels onder {n}°, {f} bouwlagen.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Vrijstaand hoekgebouw als L van twee vleugels onder {n}°, {f} bouwlagen.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Vrijstaand hoekgebouw als geknikte strook van twee vleugels onder {n}°, {f} bouwlagen.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Vrijstaand hoekgebouw als stompe hoek van twee vleugels onder {n}°, {f} bouwlagen, kern in de wig.",
+  "Corner building: high point with {n} storeys on one wing.": "Hoekgebouw: hoogteaccent met {n} bouwlagen op één vleugel.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Hoekgebouw: de bouwlagen stijgen over de vleugels van {a} naar {b}.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "Het hoekgebouw haalt een FSI van {x}; het doel wordt niet gehaald.",
 };
 export default dict;

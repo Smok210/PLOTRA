@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Este contorno tiene más de 18,5 m de profundidad y es demasiado grande para una torre con un núcleo; aún no se puede dividir y queda como volumen.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Este contorno tiene más de 18,5 m de profundidad y es demasiado alargado para una torre; aún no se puede dividir y queda como volumen. Hágalo más estrecho o más compacto.",
   "Depth {f} H, at least {m} m": "Profundidad {f} H, mínimo {m} m",
-  "Calculate all houses": "Calcular todas las casas"
+  "Calculate all houses": "Calcular todas las casas",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Edificio en ángulo exento en cruz de dos alas a {n}°, {f} plantas.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Edificio en ángulo exento en T de dos alas a {n}°, {f} plantas.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Edificio en ángulo exento en L de dos alas a {n}°, {f} plantas.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Edificio en ángulo exento como volumen quebrado de dos alas a {n}°, {f} plantas.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Edificio en ángulo exento en ángulo obtuso de dos alas a {n}°, {f} plantas, núcleo en la cuña.",
+  "Corner building: high point with {n} storeys on one wing.": "Edificio en ángulo: punto alto de {n} plantas en un ala.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Edificio en ángulo: las plantas suben de {a} a {b} a lo largo de las alas.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "El edificio en ángulo alcanza un índice de edificabilidad de {x}; no se alcanza el objetivo.",
 };
 export default dict;

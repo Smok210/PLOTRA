@@ -1,0 +1,10 @@
+{
+ "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en croix de deux ailes à {n}°, {f} niveaux.",
+ "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en T de deux ailes à {n}°, {f} niveaux.",
+ "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en L de deux ailes à {n}°, {f} niveaux.",
+ "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en barre coudée de deux ailes à {n}°, {f} niveaux.",
+ "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Bâtiment d’angle isolé en angle obtus de deux ailes à {n}°, {f} niveaux, noyau dans le coin.",
+ "Corner building: high point with {n} storeys on one wing.": "Bâtiment d’angle : point haut de {n} niveaux sur une aile.",
+ "Corner building: storeys rise from {a} to {b} across the wings.": "Bâtiment d’angle : les niveaux montent de {a} à {b} d’une aile à l’autre.",
+ "The corner building reaches a FAR of {x}; the target is not reached.": "Le bâtiment d’angle atteint un COS de {x} ; l’objectif n’est pas atteint."
+}

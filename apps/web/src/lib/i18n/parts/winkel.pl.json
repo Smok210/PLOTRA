@@ -1,0 +1,10 @@
+{
+ "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie krzyża z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie litery T z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny w kształcie litery L z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Wolnostojący budynek narożny jako załamana bryła z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji.",
+ "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Wolnostojący budynek narożny z kątem rozwartym z dwóch skrzydeł pod kątem {n}°, {f} kondygnacji, trzon w klinie.",
+ "Corner building: high point with {n} storeys on one wing.": "Budynek narożny: dominanta o {n} kondygnacjach na jednym skrzydle.",
+ "Corner building: storeys rise from {a} to {b} across the wings.": "Budynek narożny: liczba kondygnacji rośnie wzdłuż skrzydeł od {a} do {b}.",
+ "The corner building reaches a FAR of {x}; the target is not reached.": "Budynek narożny osiąga wskaźnik intensywności {x}; cel nie został osiągnięty."
+}

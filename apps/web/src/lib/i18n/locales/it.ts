@@ -5041,6 +5041,14 @@ const dict: Record<string, string> = {
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Questo contorno è profondo più di 18,5 m e troppo grande per una palazzina attorno a un nucleo; non può ancora essere suddiviso e resta un volume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Questo contorno è profondo più di 18,5 m e troppo allungato per una palazzina; non può ancora essere suddiviso e resta un volume. Rendilo più stretto o più compatto.",
   "Depth {f} H, at least {m} m": "Profondità {f} H, almeno {m} m",
-  "Calculate all houses": "Calcola tutte le case"
+  "Calculate all houses": "Calcola tutte le case",
+  "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Edificio d’angolo isolato a croce di due ali a {n}°, {f} piani.",
+  "Free-standing corner building as a T of two wings at {n}°, {f} storeys.": "Edificio d’angolo isolato a T di due ali a {n}°, {f} piani.",
+  "Free-standing corner building as an L of two wings at {n}°, {f} storeys.": "Edificio d’angolo isolato a L di due ali a {n}°, {f} piani.",
+  "Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.": "Edificio d’angolo isolato come stecca piegata di due ali a {n}°, {f} piani.",
+  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.": "Edificio d’angolo isolato ad angolo ottuso di due ali a {n}°, {f} piani, nucleo nel cuneo.",
+  "Corner building: high point with {n} storeys on one wing.": "Edificio d’angolo: punto alto di {n} piani su un’ala.",
+  "Corner building: storeys rise from {a} to {b} across the wings.": "Edificio d’angolo: i piani salgono da {a} a {b} lungo le ali.",
+  "The corner building reaches a FAR of {x}; the target is not reached.": "L’edificio d’angolo raggiunge un indice di {x}; l’obiettivo non è raggiunto.",
 };
 export default dict;
