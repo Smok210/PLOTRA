@@ -219,7 +219,7 @@
     </ul>
     <!-- Nutzer 27.11.2026: Grundrisse auch für alle Häuser auf einmal berechnen -->
     <Button variant={allCurrent ? 'secondary' : 'primary'} icon={$floorPlansAllowed ? 'refresh' : 'lock'} stretch disabled={ws.readOnly || anyRunning || !buildings.length} onclick={calcAll}>
-      {allCurrent ? t('Calculate all again') : t('Calculate floor plans of all houses')}
+      {allCurrent ? t('Calculate all again') : t('Calculate all houses')}
     </Button>
     <p class="cost">{$floorPlansAllowed ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   </div>

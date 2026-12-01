@@ -77,10 +77,12 @@
       data-step={s.key}
       aria-current={on ? 'step' : undefined}
       aria-expanded={ws.step === s.key ? panelOpen : undefined}
-      use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom' }}
+      use:tooltip={{ text: s.label, description: ws.step === s.key ? undefined : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom', delay: 700 }}
       onclick={() => pick(s.key)}
     >
-      <span class="nr" aria-hidden="true">{#if reached[s.key] && !on}<Icon name="check" size={13} />{:else}{i + 1}{/if}</span>
+      <!-- einheitlich nummeriert; erreichte Schritte mit kleinem Punkt (vorher Haken neben Zahlen – unklar, was offen ist) -->
+      <span class="nr" aria-hidden="true">{i + 1}</span>
+      {#if reached[s.key] && !on}<span class="done-dot" aria-hidden="true"></span>{/if}
       <span class="name">{s.label}</span>
     </button>
     {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
@@ -154,6 +156,15 @@
   .step:hover:not(.active) {
     background: var(--frost);
     color: var(--ink);
+  }
+  .done-dot {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--zustand);
   }
   .step.active {
     background: var(--zustand);

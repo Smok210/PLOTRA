@@ -204,6 +204,8 @@ export const maxStoreysBelowHighRise = (first: number, fh: number) => Math.max(1
 export const AUTO_GRADIENT_PROBABILITY = 0.35;
 /** Stärke des automatischen Verlaufs: ±0,75 Geschosse um die Basis, also 1–2 Geschosse Anstieg über die Zone */
 export const AUTO_GRADIENT_STRENGTH = 0.5;
+/** Höhenverlauf, ab dem der Solitär Flügel statt Vieleck bevorzugt (das Vieleck hat eine Höhe) */
+const SOLITAIRE_WINGS_GRADIENT = 0.5;
 /** größter Anstieg (Geschosse) über die Zone bei Stärke 1 */
 const GRADIENT_MAX_SPAN = 3;
 
@@ -1083,7 +1085,47 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
   return { zoneArea: Math.round(zoneArea), tested: all.length, entries };
 }
 
+/**
+ * Zone planen. Bei der Bauform L-Winkel zusätzlich der frei stehende Winkelbau (solitaireZone 'wings'): er gilt, wenn die Winkel an
+ * den Zonenkanten keine Bebauung ergeben, mehr Abstandsflächen-Verstöße haben oder das Ziel deutlich schlechter treffen.
+ */
 function generateZone(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[] = [],
+  alignPolys: V[][] = [],
+  heightRefs: { polygon: V[]; height: number }[] = [],
+  variation = 0,
+  gradRng?: Rng,
+  trees: SolitaireTree[] = [],
+): ZoneResult {
+  const base = generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  if (!inputs.lShapedBuildings) return base;
+  // erst nach der Planung an den Zonenkanten (ihr Zufallsstrom bleibt unverändert): der frei stehende Winkelbau
+  const side: ZoneSide = { mode: 'wings' };
+  generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, side);
+  const alt = side.wings;
+  if (!alt || !side.T) return base;
+  const gfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+  const viol = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+  if (!base.ok || !base.objects.some((o) => o.type === 'building')) return alt;
+  const eb = Math.abs(gfa(base) - side.T) / side.T, ea = Math.abs(gfa(alt) - side.T) / side.T;
+  if (viol(alt) < viol(base) || (viol(alt) === viol(base) && ea < eb - 0.03)) return alt;
+  // gleichwertig (Ziel bis 3 % schlechter, nicht mehr Verstöße): beim Durchklicken der Varianten jede zweite frei stehend
+  if (variation > 0 && viol(alt) === viol(base) && ea <= eb + 0.03 && rng.next() < 0.5) return alt;
+  return base;
+}
+interface ZoneSide {
+  /** 'wings': nur den frei stehenden Winkelbau rechnen (nach `wings`) und abbrechen */
+  mode?: 'wings';
+  wings?: ZoneResult | null;
+  T?: number;
+}
+
+function generateZoneCore(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
   global: GlobalInputs,
@@ -1096,6 +1138,7 @@ function generateZone(
   gradRng?: Rng,
   /** geschützte Bestandsbäume (Zonenkoordinaten, Radius = Krone + 1,5 m) */
   trees: SolitaireTree[] = [],
+  side?: ZoneSide,
 ): ZoneResult {
   const messages: ComputeMessage[] = [];
   const zone = cleanPolygon(ensureCCW(polyLocal));
@@ -1164,10 +1207,17 @@ function generateZone(
   // Nordrichtung im Zonenrahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   const north = rotate({ x: 0, y: 1 }, -frame.rotation);
   // Solitär (Dok. 69 Schritt 2): gewählt hat er Vorrang
-  if (inputs.solitaireBuildings) {
-    const sol = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T, gradRng });
+  if (inputs.solitaireBuildings && side?.mode !== 'wings') {
+    const sol = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T, gradRng, forms: 'polygon' });
     if (sol) return sol;
     messages.push({ message: 'No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.' });
+  }
+  // L-Winkel (Nutzer 30.11.2026): die frei stehenden Winkelbauten (L, Knick, stumpfe Ecke, T, Kreuz – früher beim Solitär) treten
+  // gegen die Winkel an den Zonenkanten an; generateZone vergleicht beide
+  if (side?.mode === 'wings') {
+    side.wings = solitaireZone({ zone, genZone, inputs, global, frame, rng, variation, rules, existing, alignPolys, obstacles: obstacles.filter((q) => !treeObstacles.includes(q)), trees, T, gradRng, forms: 'wings' });
+    side.T = T;
+    return { objects: [], messages: [], ok: false };
   }
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (traceSink) traceSink = { pool: [], ranked: [] };
@@ -1673,8 +1723,14 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
   const cores: V[][] = [];
   for (const b of c.buildings) {
     const d = b.detailing;
-    if (d.type !== 'detailed') continue;
     const pos = b.transformation.position;
+    // Vieleck mit Fächerteilung (basic mit fan): Mittelkern aus der Teilung (Gebäudekoordinaten relativ zur Lage)
+    const fan = (d as { fan?: { core?: V[] } }).fan;
+    if (d.type !== 'detailed' && fan?.core && fan.core.length >= 3) {
+      cores.push(fan.core.map((p) => toLocal({ x: p.x + pos.x, y: p.y + pos.y })));
+      continue;
+    }
+    if (d.type !== 'detailed') continue;
     for (const m of d.meshDatas ?? []) {
       if (m.properties?.type !== 'staircase') continue;
       const q = m.mesh.positions;
@@ -1993,7 +2049,7 @@ function solitaireHeights(c: {
         }
       }
       const bs = apply(fl);
-      if (bs && c.violations(bs) <= v0) return { parts: bs, messages: [{ message: `Solitaire: high point with ${top} storeys on one wing.` }] };
+      if (bs && c.violations(bs) <= v0) return { parts: bs, messages: [{ message: `Corner building: high point with ${top} storeys on one wing.` }] };
     }
     if (explicit) return { parts, messages: [{ message: 'No section could take the high point without breaking the Abstandsflächen; the buildings keep their storeys.' }] };
     return null;
@@ -2018,7 +2074,7 @@ function solitaireHeights(c: {
   if (fl.every((f) => f === fl[0])) return null;
   const bs = apply(fl);
   if (!bs || c.violations(bs) > v0) return null;
-  return { parts: bs, messages: [{ message: `Solitaire: storeys rise from ${Math.min(...fl)} to ${Math.max(...fl)} across the wings.` }] };
+  return { parts: bs, messages: [{ message: `Corner building: storeys rise from ${Math.min(...fl)} to ${Math.max(...fl)} across the wings.` }] };
 }
 
 /**
@@ -2041,6 +2097,8 @@ function solitaireZone(c: {
   trees: SolitaireTree[];
   T: number;
   gradRng?: Rng;
+  /** 'polygon' = Bauform Solitär (nur Vielecke), 'wings' = frei stehender Winkelbau der Bauform L-Winkel (Nutzer 30.11.2026) */
+  forms: 'polygon' | 'wings';
 }): ZoneResult | null {
   const { inputs, rules, frame } = c;
   const { lo, hi } = floorBounds(inputs);
@@ -2069,14 +2127,16 @@ function solitaireZone(c: {
         rng: c.rng,
         variation: c.variation,
         minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
+        forms: c.forms,
       }),
     );
   }
   comps.sort((x, y) => x.score - y.score);
   if (!comps.length) return null;
-  // ausdrücklich gewünschter Hochpunkt bzw. Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen zuerst,
-  // das Vieleck bleibt Rückfall
-  if (inputs.accentFloors || inputs.accentDirection || inputs.accentPoint || (inputs.heightGradient ?? 0) > 0) {
+  // ausdrücklich gewünschter Hochpunkt bzw. deutlicher Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen
+  // zuerst, das Vieleck bleibt Rückfall. Der schwache Verlauf des Höhenbilds „gemischt“ (0,2, Vorgabe in der Zone) zählt nicht – sonst
+  // entstanden mit der Vorgabe nur Winkelbauten (Nutzer 30.11.2026); ab „ansteigend“ (0,7) bzw. 0,5 schon
+  if (inputs.accentFloors || inputs.accentDirection || inputs.accentPoint || (inputs.heightGradient ?? 0) >= SOLITAIRE_WINGS_GRADIENT) {
     const wings = comps.filter((x) => x.kind !== 'vieleck');
     if (wings.length) comps.splice(0, comps.length, ...wings, ...comps.filter((x) => x.kind === 'vieleck'));
   }
@@ -2167,20 +2227,25 @@ function solitaireZone(c: {
     if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One edge follows the line of a neighbouring building.' });
   } else if (best.comp.kind === 'stumpf') {
     // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
-    messages.push({ message: `Solitaire as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
+    messages.push({ message: `Free-standing corner building as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
   } else {
     const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
-    messages.push({ message: `Solitaire as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
+    messages.push({ message: `Free-standing corner building as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
   }
   if (best.comp.kind !== 'vieleck' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
-  if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `The solitaire reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
+  if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `${c.forms === 'wings' ? 'The corner building' : 'The solitaire'} reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
   const objects: PlotraObject[] = [...best.bs];
   // Stellplätze wie bei den übrigen Bauformen (Bedarf aus den Wohnungen: je Wohnung und Geschoss ein Wohnungs-Mesh)
-  const unitAreas = best.bs.flatMap((b) =>
-    b.detailing.type === 'detailed' ? (b.detailing.meshDatas ?? []).filter((m) => m.properties?.type === 'apartment').map((m) => m.properties.netInternalArea ?? 0) : [],
-  );
+  // Vieleck: Fächerteilung (basic mit fan) – je Wohngeschoss die Wohnungen des Fächers (sonst gab es keinen Stellplatzbedarf)
+  const unitAreas = best.bs.flatMap((b) => {
+    if (b.detailing.type === 'detailed') return (b.detailing.meshDatas ?? []).filter((m) => m.properties?.type === 'apartment').map((m) => m.properties.netInternalArea ?? 0);
+    const fan = (b.detailing as { fan?: { units: { netArea: number }[] } }).fan;
+    const floors = (b.detailing as { floors?: { functionId?: string }[] }).floors ?? [];
+    const living = floors.filter((f) => !f.functionId || f.functionId === 'apartments').length;
+    return fan ? Array.from({ length: living }, () => fan.units.map((u) => u.netArea)).flat() : [];
+  });
   const parkBlocked = planZoneParking({
     zone: c.zone,
     zoneArea: polygonArea(c.zone),

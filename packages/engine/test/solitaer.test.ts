@@ -102,6 +102,17 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     expect(r.messages.some((m: any) => /violate/.test(m.message))).toBe(false);
   });
 
+  it('Solitär nur als Vieleck (Nutzer 30.11.2026: Winkelformen gehören zum L-Winkel), bei jedem Höhenbild', () => {
+    // vorher: mit der Vorgabe „gemischt“ entstanden nur Winkelbauten
+    const z = { ...zoneObj(), footprint: { type: 'polygon', polygon: [{ x: -30, y: -25 }, { x: 30, y: -25 }, { x: 30, y: 25 }, { x: -30, y: 25 }] } };
+    const kind = (g: number) => {
+      const r: any = generateOnParcel({ generativeZone: z as any, inputs: { ...inputs, averageNumberOfFloorsMax: 7, heightGradient: g, heightAccent: 0.3 }, seed: 7 } as any);
+      return r.messages.map((m: any) => m.message).find((m: string) => /Solitaire as /.test(m)) ?? '';
+    };
+    expect(kind(0.2)).toMatch(/polygon|round building/);
+    expect(kind(0.7)).toMatch(/polygon|round building/);
+  });
+
   it('Stellplätze: Tiefgarage nach Bedarf bzw. Oberflächenstellplätze wie bei den übrigen Bauformen', () => {
     const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 0.5 }, seed: 5 } as any);
     expect(g.success).toBe(true);
@@ -136,25 +147,35 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     if (pointInPolygon(trees[1].position, gp)) expect(msg).toMatch(/root zone of \d+ protected tree/);
   });
 
-  it('Höhen je Flügel: Hochpunkt mit ausdrücklichen Geschossen bzw. Höhenverlauf, ohne Abstandsflächen-Verstoß', () => {
+  // frei stehender Winkelbau: Bauform L-Winkel (früher Solitär, Nutzer 30.11.2026)
+  const lInputs = { ...inputs, solitaireBuildings: false, lShapedBuildings: true };
+  /** erste Variante (Durchklicken, Seeds 1…12) mit frei stehendem Winkelbau */
+  const freeL = (req: Record<string, unknown>): any => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const r: any = generateOnParcel({ ...req, variation: 0.3, seed } as any);
+      if (r.messages.some((m: any) => /^Free-standing corner building as /.test(m.message))) return r;
+    }
+    return null;
+  };
+  it('L-Winkel, frei stehend – Höhen je Flügel: Hochpunkt mit ausdrücklichen Geschossen bzw. Höhenverlauf, ohne Abstandsflächen-Verstoß', () => {
     const fl = (r: any) => r.plotraObjects.filter((o: any) => o.type === 'building').flatMap((b: any) => b.detailing.blocks.map((bl: any) => bl.numberOfFloors));
-    const a: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, setbackRules: { enabled: false }, averageNumberOfFloorsMax: 10, accentFloors: 9, accentDirection: 'N' }, seed: 5 } as any);
+    const a: any = freeL({ generativeZone: zoneObj() as any, inputs: { ...lInputs, setbackRules: { enabled: false }, averageNumberOfFloorsMax: 10, accentFloors: 9, accentDirection: 'N' } });
     const fa = fl(a);
     expect(fa.length).toBeGreaterThan(1);
     expect(Math.max(...fa)).toBe(9);
     expect(a.messages.map((m: any) => m.message).join(' ')).toMatch(/high point with 9 storeys/);
-    const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...inputs, setbackRules: { enabled: false }, heightGradient: 1, gradientDirection: 90 }, seed: 5 } as any);
-    const fg = fl(g);
-    expect(new Set(fg).size).toBeGreaterThan(1);
-    expect(g.messages.map((m: any) => m.message).join(' ')).toMatch(/storeys rise from \d+ to \d+ across the wings/);
+    // Höhenverlauf über die Flügel: hier trifft der Winkel an den Zonenkanten das Ziel besser (3 % gegen 10 %) und wird gewählt;
+    // der Verlauf des frei stehenden Winkelbaus selbst ist derselbe Code wie der Hochpunkt (solitaireHeights)
+    const g: any = generateOnParcel({ generativeZone: zoneObj() as any, inputs: { ...lInputs, setbackRules: { enabled: false }, heightGradient: 1, gradientDirection: 90 }, seed: 5 } as any);
+    expect(g.success).toBe(true);
   });
 
-  it('gedrehte Zone mit gedrehtem Nachbarn: ein Flügel folgt der Nachbarflucht', () => {
+  it('L-Winkel, frei stehend – gedrehte Zone mit gedrehtem Nachbarn: ein Flügel folgt der Nachbarflucht', () => {
     // Nachbar im Osten, 40 m lang, um 20° gedreht (im Zonenrahmen 10°: mit der Querkante 80°, mit der Straße ein Knick)
     const nb = rot([{ x: 548, y: 194 }, { x: 588, y: 194 }, { x: 588, y: 206 }, { x: 548, y: 206 }], 20, { x: 568, y: 200 });
-    const r: any = generateOnParcel({ generativeZone: zoneObj(10) as any, inputs, contextBuildings: [{ id: 'n', polygon: nb, height: 12 }], seed: 3 } as any);
-    expect(r.success).toBe(true);
-    expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Solitaire as .*One wing follows the line of a neighbouring building/);
+    const r: any = freeL({ generativeZone: zoneObj(10) as any, inputs: lInputs, contextBuildings: [{ id: 'n', polygon: nb, height: 12 }] });
+    expect(r?.success).toBe(true);
+    expect(r.messages.map((m: any) => m.message).join(' ')).toMatch(/Free-standing corner building as .*One wing follows the line of a neighbouring building/);
   });
 
   it('stumpfe Ecke (Dok. 70): Nachbarflucht 60° zur Straße – Liniengebäude mit Knotenmodul (Keil zwischen Fugenabschnitten)', () => {

@@ -9,10 +9,11 @@ import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads, streetNamesFromRoads } from './parcels.svelte';
 import { mergeStreetEdges } from './streetEdges';
-import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
+import { basicFloors, createFromDraw, objectLabel, registerBuildingNumbering } from './factory';
 import { officeAccessVariants } from './accessVariants.svelte';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
+import { planMerge, planSelfClose, touchingBuildings, type MergePlan } from './mergeBuildings';
 import type { AdoptBlock } from './adoptPlan';
 import { DIVISION_MESH_TYPES } from './floorPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
@@ -789,6 +790,91 @@ export class WorkspaceStore {
     this.complexSelectionId = null;
     this.transformMode = 'none';
     this.selectedId = m.building.id;
+    return true;
+  }
+
+  // ---------------- Baukörper verschmelzen (Nutzer 30.11.2026, mergeBuildings.ts) ----------------
+  /** offene Rückfrage nach einer Bearbeitung: bearbeitetes Gebäude berührt `otherId` (null: es schließt sich selbst zum Ring) */
+  mergeAsk = $state.raw<{ id: string; otherId: string | null; name: string; kind: MergePlan['kind']; closed: boolean } | null>(null);
+
+  /** Verschmelzen von `id` mit dem berührten Gebäude planen (erstes, das sich verbinden lässt); null = nichts zu tun */
+  private mergePlanFor(id: string, otherId?: string | null): { plan: MergePlan; other: BuildingObject | null } | null {
+    const a = this.objects.find((o) => o.id === id);
+    if (!a || a.type !== 'building' || a.properties?.isLocked) return null;
+    if (otherId === null) {
+      const self = planSelfClose(a);
+      return self ? { plan: self, other: null } : null;
+    }
+    const others = touchingBuildings(this.objects, id).filter((b) => otherId === undefined || b.id === otherId);
+    for (const b of others) {
+      const plan = planMerge(a, b);
+      if (plan.kind !== 'none') return { plan, other: b };
+    }
+    if (otherId === undefined) {
+      const self = planSelfClose(a);
+      if (self) return { plan: self, other: null };
+    }
+    return null;
+  }
+
+  /**
+   * Nach einer Bearbeitung (Ecke, Länge, Verschieben, Drehen): berührt das Gebäude ein anderes, fragt eine Leiste in der Szene, ob
+   * beide eins werden sollen. Nicht verbindbare Berührungen (Hof ohne Linienform, zu spitzer Stoß) melden sich einmal.
+   */
+  offerMerge(id: string | null) {
+    if (!id || this.readOnly || this.outlineEdit) return;
+    const found = this.mergePlanFor(id);
+    if (found) {
+      this.mergeAsk = { id, otherId: found.other?.id ?? null, name: found.other ? objectLabel(found.other) : '', kind: found.plan.kind, closed: !!found.plan.closed };
+      return;
+    }
+    this.mergeAsk = null;
+    const a = this.objects.find((o) => o.id === id);
+    const b = touchingBuildings(this.objects, id)[0];
+    if (a?.type === 'building' && b) {
+      const why = planMerge(a, b);
+      if (why.kind === 'none' && (why.reason === 'hole' || why.reason === 'angle'))
+        notify.info(why.reason === 'hole' ? t('These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.') : t('These buildings meet at too sharp an angle to be joined; they stay separate.'));
+    }
+  }
+
+  /** verbindbares Nachbargebäude des gewählten (für den Knopf „Verbinden“ in den Eigenschaften) */
+  get mergeCandidate(): { otherId: string | null; name: string } | null {
+    const id = this.selectedId;
+    if (!id || this.readOnly || this.outlineEdit) return null;
+    const found = this.mergePlanFor(id);
+    return found ? { otherId: found.other?.id ?? null, name: found.other ? objectLabel(found.other) : '' } : null;
+  }
+
+  async answerMerge(yes: boolean) {
+    const ask = this.mergeAsk;
+    this.mergeAsk = null;
+    if (yes && ask) await this.mergeWith(ask.id, ask.otherId);
+  }
+
+  /**
+   * `id` mit `otherId` verschmelzen (Plan neu gegen den aktuellen Stand) und die Ergebnisse neu teilen – ein Undo-Schritt.
+   * Linie: ein Liniengebäude (Ring); Stoß: Verbund mit Fugen; sonst ein Polygon-Gebäude, das die Engine teilt oder zerlegt.
+   */
+  async mergeWith(id: string, otherId: string | null): Promise<boolean> {
+    if (this.readOnly) return false;
+    const found = this.mergePlanFor(id, otherId);
+    if (!found) return false;
+    const { plan } = found;
+    const before = this.objects;
+    const upd = new Map(plan.update.map((b) => [b.id, b]));
+    const rm = new Set(plan.removeIds);
+    this.commit(this.objects.filter((o) => !rm.has(o.id)).map((o) => upd.get(o.id) ?? o));
+    for (const u of plan.update) {
+      const cur = this.objects.find((o) => o.id === u.id) as BuildingObject | undefined;
+      if (!cur) continue;
+      if (cur.detailing.type === 'detailed')
+        await this.regenerateBuilding(cur, { changedParameter: 'reference_line', editedFootprint: cur.footprint, targetUnitDistribution: cur.targets?.targetUnitDistribution }, { quiet: true });
+      else await this.divideDrawn(cur);
+    }
+    this.squashSince(before, true);
+    this.selectedId = plan.update[0]?.id ?? id;
+    notify.success(plan.kind === 'joint' ? t('The buildings were joined into a building complex.') : plan.closed ? t('The building was closed into a ring.') : t('The buildings were joined into one.'));
     return true;
   }
 
@@ -1765,8 +1851,10 @@ export class WorkspaceStore {
    * Classify the zone's edges as street / neighbour plot from the cadastral parcels (Saxony) and store the half street
    * widths on the zone (`streetHalfWidths`). Abstandsflächen may reach the street middle, not a neighbour plot.
    * Returns the (possibly updated) zone; unchanged when no parcel data is available.
+   * Abgeleitete Daten: ohne `persist` nur im Arbeitsstand, gespeichert erst mit der nächsten echten Änderung – sonst löste schon
+   * das Öffnen eines Projekts (Abstandsflächen rechnen neu) eine Speicherung aus, die einen Credit kostet (Nutzer 30.11.2026).
    */
-  async ensureStreetEdges(zone: ZoneObject): Promise<ZoneObject> {
+  async ensureStreetEdges(zone: ZoneObject, opts: { persist?: boolean } = {}): Promise<ZoneObject> {
     const b = this.project?.contextBounds;
     const ref = this.referencePoint;
     const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
@@ -1786,7 +1874,7 @@ export class WorkspaceStore {
     const same = (x: number[] | undefined, y: number[] | undefined) => (!x && !y) || (!!x && !!y && x.length === y.length && x.every((h, i) => Math.abs(h - y[i]) < 0.05));
     const sameNames = JSON.stringify(pr.streetNames ?? null) === JSON.stringify(names ?? null);
     if (same(pr.streetHalfWidths, halves) && same(pr.streetHalfWidthsAuto, auto) && sameNames) return zone;
-    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false });
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves, ...(auto ? { streetHalfWidthsAuto: auto } : {}), ...(names ? { streetNames: names } : {}) } }) as PlotraObject, { record: false, save: !!opts.persist });
     return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
   }
 
@@ -1819,7 +1907,8 @@ export class WorkspaceStore {
       for (const z of this.objects) {
         if (z.type !== 'zone' || (z.properties?.type !== 'site-boundary' && z.properties?.type !== 'generative-zone')) continue;
         try {
-          await this.ensureStreetEdges(z as ZoneObject);
+          // der Agent auf dem Server liest die gespeicherten Straßennamen: hier bewusst speichern
+          await this.ensureStreetEdges(z as ZoneObject, { persist: true });
         } catch {
           /* ohne Kartendaten */
         }

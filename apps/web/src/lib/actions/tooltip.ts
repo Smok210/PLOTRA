@@ -6,6 +6,8 @@ export interface TooltipOpts {
   shortcut?: string;
   placement?: 'top' | 'bottom' | 'left' | 'right';
   disabled?: boolean;
+  /** Verzögerung bis zum Erscheinen in ms (Standard 250; Hauptnavigation länger, damit der Hinweis beim Überstreichen nicht aufspringt) */
+  delay?: number;
 }
 
 let el: HTMLDivElement | null = null;
@@ -63,7 +65,7 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       y = Math.max(6, Math.min(window.innerHeight - tr.height - 6, y));
       t.style.left = `${x}px`;
       t.style.top = `${y}px`;
-    }, 250);
+    }, opts.delay ?? 250);
   }
   function hide() {
     if (timer) clearTimeout(timer);

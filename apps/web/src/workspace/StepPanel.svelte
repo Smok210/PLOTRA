@@ -122,10 +122,12 @@
     <span class="spacer"></span>
     <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
-  {#if site}
+  <!-- Grundstückszeile nur mit eigener Angabe: anderer Name als das Projekt, Fläche oder Ort (sonst stünde nur „Grundstück“ da) -->
+  {#if site && ((site.name && site.name !== ws.project?.name) || site.area != null || ws.project?.city)}
     <div class="parcel">
       <Icon name="parcel" size={18} />
-      <div><strong>{site.name}</strong><span>{#if site.area != null}<span class="wert">{formatNumber(site.area, 0)} m²</span>{#if ws.project?.city} · {/if}{/if}{[ws.project?.city, ws.project?.district].filter(Boolean).join(' · ')}</span></div>
+      <!-- gleicher Name wie das Projekt in der Kopfzeile: hier nur „Grundstück“ (Nutzer 30.11.: keine Dopplung) -->
+      <div><strong>{site.name && site.name !== ws.project?.name ? site.name : t('Plot')}</strong><span>{#if site.area != null}<span class="wert">{formatNumber(site.area, 0)} m²</span>{#if ws.project?.city} · {/if}{/if}{[ws.project?.city, ws.project?.district].filter(Boolean).join(' · ')}</span></div>
     </div>
   {/if}
   {#if subs.length > 1}
@@ -147,7 +149,7 @@
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(ws.setbacks.rules?.factor ?? 0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(ws.setbacks.rules?.minDepth ?? 3, 1)} m</span></span>{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{t('Depth {f} H, at least {m} m', { f: formatNumber(ws.setbacks.rules?.factor ?? 0.4, 1), m: formatNumber(ws.setbacks.rules?.minDepth ?? 3, 0) })}</span>{/if}
           {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
         </span>
         {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
@@ -379,7 +381,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 18px;
+    padding: 18px 18px 28px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {

@@ -17,6 +17,7 @@
   import GenSearch from './GenSearch.svelte';
   import SceneFigures from './SceneFigures.svelte';
   import { objectLabel } from '../lib/workspace/factory';
+  import MergePrompt from './MergePrompt.svelte';
   import { formatNumber } from '../lib/util/math';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
@@ -501,6 +502,8 @@
     if (!lon && !lat) return '';
     return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
   });
+  /** Grundrissblatt deckt die Szene ganz ab: Szenen-Werkzeuge ausblenden */
+  const planSheetOpen = $derived(ws.step === 'plans' && !!plan.sheet);
   const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
 
   /**
@@ -602,14 +605,13 @@
           />
         {/if}
         {#if ws.step !== 'location'}
-          <!-- Kopfzeile der Szene wie im Lovable-Mockup: Assistent, eingeklapptes Panel, Pfad „Variante / Schritt“ -->
+          <!-- Kopfzeile der Szene: eingeklapptes Panel. Kein Pfad „Variante / Schritt“ mehr – beides steht schon in der Kopfzeile (Nutzer 30.11.) -->
           <div class="scene-top">
             {#if !ws.panelOpen}
               <button class="scene-btn wide" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'bottom' }} onclick={() => ws.setPanelOpen(true)}>
                 <Icon name="panel" size={16} /><span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
               </button>
             {/if}
-            <span class="pfad">{variantName(ws.evaluation?.name)} / {stepLabel(ws.step)}</span>
           </div>
         {:else if !ws.panelOpen}
           <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
@@ -641,16 +643,20 @@
         {#if !ws.readOnly && ws.step !== 'location'}
           <ToolPrompt />
           <ParcelBar />
-          <BottomToolbar />
+          <!-- Grundrissblatt offen: es füllt die Fläche, die Szenen-Werkzeuge gelten dort nicht (Nutzer 30.11.) -->
+          {#if !planSheetOpen}<BottomToolbar />{/if}
         {/if}
         {#if ws.facadeEditorOpen && ws.step !== 'location'}
           <FacadeEditor />
         {/if}
         {#if ws.step !== 'location'}
-          <SceneFigures shifted={!ws.panelOpen} />
+          <!-- in „Auswerten“ stehen dieselben Kennzahlen im Panel: dort keine zweite Box in der Szene (Nutzer 30.11.) -->
+          {#if !(ws.step === 'review' && ws.panelOpen)}<SceneFigures shifted={!ws.panelOpen} />{/if}
           <GenSearch />
-          <ViewToolbar />
-          <SceneLegend />
+          {#if !planSheetOpen}
+            <ViewToolbar />
+            <SceneLegend />
+          {/if}
         {/if}
 
         {#if floatingOpen}
@@ -676,6 +682,7 @@
             {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
+        {#if ws.mergeAsk && !ws.computing}<MergePrompt />{/if}
         {#if ws.computing === 'generate'}
           <div class="computing" role="status"><Spinner size={20} /> {t('Generating buildings…')}</div>
         {:else if Object.keys(ws.garagePending).length}
@@ -683,10 +690,11 @@
         {/if}
       </main>
     </div>
+    <!-- Statusleiste nur mit der Auswahl; Koordinaten nur beim Messen, die Variante steht schon in der Kopfzeile (Nutzer 30.11.) -->
     <footer class="status-line" aria-label={t('Status')}>
-      <span class="mono">{coords}</span>
+      <span class="mono">{ws.tool === 'measure' ? coords : ''}</span>
       <span>{ws.tool === 'measure' ? t('Measure') : selectionText}</span>
-      <span>{variantName(ws.evaluation?.name)}</span>
+      <span></span>
     </footer>
   {/if}
 </div>
@@ -818,7 +826,6 @@
   }
   .scene-btn:hover { background: var(--frost); }
   .scene-btn.wide { padding: 0 10px 0 8px; }
-  .pfad { white-space: nowrap; }
   .panel-reopen {
     position: absolute;
     top: var(--ws-gap);

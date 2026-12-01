@@ -248,24 +248,28 @@
 {/if}
 
 <style>
+  /* Blatt füllt die Szene ganz wie PlanSheet (Nutzer 30.11.) */
   .sheet {
     position: absolute;
-    top: 52px;
-    right: 14px;
-    bottom: 64px;
-    left: 14px;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 19;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     background: var(--white);
-    border: 1px solid var(--fog);
+    border-left: 1px solid var(--hairline);
+  }
+  .sheet:not(.with-panel) {
+    top: 52px;
   }
   .sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
+    left: var(--ws-left, var(--ws-panel-w));
   }
   .sheet.with-inspector {
-    right: calc(272px + 14px);
+    right: 272px;
   }
   .bar {
     display: flex;

@@ -793,7 +793,7 @@ export class SceneView {
 
   // ---------------- Farbmodus (hell/dunkel) ----------------
   private themeDark = false;
-  /** helles Kartenbild (Kartenmodell) für die Isometrie, wenn der Boden gerade anders gezeichnet ist – dunkel, Luftbild, Straßenkarte, Modellplatte (null: Boden wie er ist) */
+  /** helles Kartenbild (Kartenmodell) für die Isometrie, wenn der Boden gerade anders gezeichnet ist – dunkel, Luftbild, Straßenkarte, Modellplatte (null: Boden ist schon die helle Karte) */
   private isoGround: HTMLCanvasElement | null = null;
 
   /**
@@ -5267,37 +5267,51 @@ export class SceneView {
    * Ohne geplante Gebäude null. Rückgabe: JPEG-Data-URL.
    */
   captureIso(width = 1200, height = 900): string | null {
-    // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Gebäude immer in den Nutzungsfarben (nicht in der gerade gewählten
+    // Übersichtsbilder in einer Bildsprache (Nutzer 30.11.): Gebäude immer weiß im Weißmodell auf heller Karte (nicht in der gerade gewählten
     // Färbung des Arbeitsbereichs), ohne Auswahl und ohne Fassadenstruktur (Ziegel, Putz …). Danach alles wie vorher.
     // Stil geändert → ISO_STYLE im Server (routes/project.ts) erhöhen, dann zeigt die Übersicht ältere Bilder nicht mehr.
+    // Gelände flach (Nutzer 30.11.: in der Übersicht ohne Relief): Boden, Gebäude und Umgebung ohne Höhenmodell, Brückendecks aus
+    const relief = this.relief;
+    const bridgesVisible = this.bridges.visible;
+    if (relief) this.setRelief(null);
+    this.bridges.visible = false;
     const prev = this.lastObjects;
     const facadesVisible = this.facades.visible;
-    const recolor = !!prev && (prev.opts.colorBy !== 'function' || !!prev.opts.selectedId || !!prev.opts.selectedIds?.size || !!prev.opts.hoverId);
-    if (prev && recolor) this.setObjects(prev.objects, { ...prev.opts, colorBy: 'function', selectedId: null, selectedIds: undefined, hoverId: null, unitSun: undefined });
+    const recolor = !!prev && (prev.opts.colorBy !== 'none' || !!prev.opts.selectedId || !!prev.opts.selectedIds?.size || !!prev.opts.hoverId);
+    if (prev && recolor) this.setObjects(prev.objects, { ...prev.opts, colorBy: 'none', selectedId: null, selectedIds: undefined, hoverId: null, unitSun: undefined });
     this.facades.visible = false;
     try {
       return this.captureIsoUniform(width, height);
     } finally {
       if (prev && recolor) this.setObjects(prev.objects, prev.opts);
       this.facades.visible = facadesVisible;
+      this.bridges.visible = bridgesVisible;
+      if (relief) this.setRelief(relief);
     }
   }
 
   private captureIsoUniform(width: number, height: number): string | null {
-    // Karte hell im Kartenmodell: so wird direkt aufgenommen; sonst (Dunkelmodus, andere Modellart, Luftbild/Straßenkarte –
-    // dann liefert der Arbeitsbereich isoGround) vorübergehend umstellen
-    if (!this.themeDark && modelState.style === 'map' && !this.isoGround) return this.captureIsoScene(width, height);
-    // Übersichtsbilder immer hell im Kartenmodell (einheitlich in der Projektübersicht): Boden mit dem hellen Kartenbild
-    // (isoGround; fehlt es, das helle Ersatzgelände), blasse Außenkarte aus
+    // Baukörper weiß: nur das Weißmodell zeichnet geplante Gebäude weiß (Kartenmodell: Ahorn). Boden immer die helle Karte – liegt sie
+    // nicht schon im Boden (Dunkelmodus, Luftbild, Straßenkarte, Modellplatte), liefert der Arbeitsbereich sie als isoGround.
+    // (immer über den Umweg: die Kanten der Aufnahme weichen vom Weißmodell des Arbeitsbereichs ab)
+    // Bäume weiß, ohne Materialstruktur (Holzmaserung) – das ganze Modell in einem Weiß (Nutzer 30.11.)
     const prevStyle = modelState.style;
-    modelState.style = 'map';
+    const prevTrees = modelState.trees;
+    const prevDetail = modelState.detail;
+    modelState.style = 'white';
+    modelState.trees = 'white';
+    modelState.detail = false;
     applySceneTheme(false);
+    // Weiß auf heller Karte war zu blass (Nutzer 30.11.): Kanten der geplanten Baukörper in voller Stärke, Umgebung mit leisen Kanten
+    Object.assign(sceneTheme, { planEdgeScale: 1, contextEdgeOpacity: 0.45 });
     this.refreshTheme();
     const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
     const mat = plane?.material as THREE.MeshBasicMaterial | undefined;
     const prevMap = mat?.map ?? null;
     let isoTex: THREE.CanvasTexture | null = null;
-    if (mat) {
+    // ohne isoGround ist der Boden schon die helle Karte (hell, Kartenmodell); im Dunkelmodus ohne Bild das helle Ersatzgelände
+    const swap = !!mat && (!!this.isoGround || this.themeDark);
+    if (mat && swap) {
       if (this.isoGround) {
         isoTex = new THREE.CanvasTexture(this.isoGround);
         isoTex.colorSpace = THREE.SRGBColorSpace;
@@ -5314,13 +5328,15 @@ export class SceneView {
       return this.captureIsoScene(width, height);
     } finally {
       this.surround.visible = surroundVisible;
-      if (mat) {
+      if (mat && swap) {
         mat.map = prevMap;
         mat.color.setHex(0xffffff);
         mat.needsUpdate = true;
       }
       isoTex?.dispose();
       modelState.style = prevStyle;
+      modelState.trees = prevTrees;
+      modelState.detail = prevDetail;
       applySceneTheme(this.themeDark);
       this.refreshTheme();
       this.renderFrame(this.camera);
@@ -5328,10 +5344,9 @@ export class SceneView {
   }
 
   private captureIsoScene(width: number, height: number): string | null {
+    // Rahmen über die ganzen Gebäudegruppen (Wände, Dächer, Staffel- und Aufbauten) – nur die Wandflächen schnitten hohe Teile oben ab
     const box = new THREE.Box3();
-    this.objects.traverse((o) => {
-      if (o.userData.category === 'building' && (o as THREE.Mesh).isMesh && o.visible) box.expandByObject(o);
-    });
+    for (const g of this.objectGroups.values()) if (g.userData.isBuilding && g.visible) box.expandByObject(g);
     if (box.isEmpty()) return null;
     // Kamera: Blickrichtung aus Südosten (+x = Osten, +z = Süden), Abstand groß genug für jedes Gelände
     const el = (35 * Math.PI) / 180;
