@@ -37,6 +37,10 @@
   const ws = getWorkspace();
   let libraryOpen = $state(false);
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
+  /** Punkthäuser mit Fächer aus 3, 5 oder 6 Wohnungen: geteilt, aber ohne Grundrisse (nur Kreuz/Windmühle mit vier Wohnungen) */
+  const fanOnly = $derived(
+    ws.objects.some((o) => o.type === 'building' && !hasPlanDivision(o as BuildingObject) && (o as BuildingObject).detailing.type === 'basic' && !!((o as BuildingObject).detailing as { fan?: { units?: unknown[] } }).fan?.units?.length)
+  );
   const building = $derived.by(() => {
     const s = ws.selected;
     if (s && s.type === 'building' && hasPlanDivision(s as BuildingObject)) return s as BuildingObject;
@@ -159,8 +163,13 @@
 
 {#if !buildings.length}
   <div class="empty">
-    <p class="empty-title">{t('No unit division yet')}</p>
-    <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
+    {#if fanOnly}
+      <p class="empty-title">{t('No floor plans for this division yet')}</p>
+      <p class="empty-text">{t('Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.')}</p>
+    {:else}
+      <p class="empty-title">{t('No unit division yet')}</p>
+      <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
+    {/if}
     <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
   </div>
 {:else}

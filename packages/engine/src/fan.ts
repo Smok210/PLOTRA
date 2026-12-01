@@ -198,7 +198,10 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
   // Ringfläche nicht deutlich schlechter füllen als die beste Zahl
   const g4 = pickTypes(mix, 4).reduce((s, t) => s + UNIT_SIZES[t].nominal / FAN_NET_RATIO, 0);
   // preferFour (Nutzer 30.11.2026, tiefe Punkthäuser aus gezeichneten Umrissen): Kreuz/Windmühle zuerst, denn nur sie haben Grundrisse
-  if (opts.preferFour || bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK) {
+  // Obergrenze: vier Arme mit höchstens PINWHEEL_MAX_NET (10 % Spielraum) – darüber scheitern Kreuz und Windmühle sicher, die Suche
+  // kostete bei großen Umrissen Sekunden
+  const fourFits = ringArea <= (4 * PINWHEEL_MAX_NET * 1.1) / FAN_NET_RATIO;
+  if (fourFits && (opts.preferFour || bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK)) {
     // Kreuzteilung (Dok. 69 §15, Referenzen SD v3: Trennwände senkrecht zur Fassade, Ausgleich innen) vor der Windmühle
     const cx = crossDivision(P, c, mix, floorHeights);
     if (cx) return cx;

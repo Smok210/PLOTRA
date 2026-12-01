@@ -5040,6 +5040,8 @@ const dict: Record<string, string> = {
   "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Fyra blad: nyckeltal, lägenhetsfördelning, en rad per byggnad, en rad per lägenhet.",
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Den här konturen är djupare än 18,5 m och för stor för ett punkthus kring en kärna; den kan ännu inte delas in och förblir en volym.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Den här konturen är djupare än 18,5 m och för utdragen för ett punkthus; den kan ännu inte delas in och förblir en volym. Gör den smalare eller mer kompakt.",
+  "No floor plans for this division yet": "Inga planlösningar för den här indelningen ännu",
+  "Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.": "Punkthus med fler än fyra lägenheter per våning får ännu inga planlösningar. Gör konturen mindre (högst cirka 600 m²) eller generera byggnaden igen i steget Volym.",
   "Depth {f} H, at least {m} m": "Djup {f} H, minst {m} m",
   "Calculate all houses": "Beräkna alla hus",
   "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Fristående vinkelbyggnad som kors av två flyglar i {n}°, {f} våningar.",

@@ -5040,6 +5040,8 @@ const dict: Record<string, string> = {
   "Four sheets: key figures, unit mix, one row per building, one row per apartment.": "Quatre feuilles : indicateurs, typologie des logements, une ligne par bâtiment, une ligne par logement.",
   "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Ce contour fait plus de 18,5 m de profondeur et est trop grand pour un plot autour d’un noyau ; il ne peut pas encore être divisé et reste un volume.",
   "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Ce contour fait plus de 18,5 m de profondeur et est trop allongé pour un plot ; il ne peut pas encore être divisé et reste un volume. Rendez-le plus étroit ou plus compact.",
+  "No floor plans for this division yet": "Pas encore de plans pour cette division",
+  "Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.": "Les plots de plus de quatre logements par étage n’ont pas encore de plans. Réduisez le contour (environ 600 m² au maximum) ou générez à nouveau le bâtiment à l’étape Volumétrie.",
   "Depth {f} H, at least {m} m": "Profondeur {f} H, au moins {m} m",
   "Calculate all houses": "Calculer toutes les maisons",
   "Free-standing corner building as a cross of two wings at {n}°, {f} storeys.": "Bâtiment d’angle isolé en croix de deux ailes à {n}°, {f} niveaux.",
