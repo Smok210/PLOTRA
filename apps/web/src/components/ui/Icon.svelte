@@ -68,6 +68,8 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     chat: '<path d="M4.5 5.5h15v10.5h-8.5l-4.5 3.5v-3.5h-2z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>',
+    /* Zeichen der Marke „Farbfeld“ (01.12.2026): vier Baufeld-Ecken als Achskreuz, gefüllt; zugleich Symbol des KI-Assistenten */
+    plotra: '<g fill="currentColor" stroke="none" transform="scale(0.75)"><path d="M17.2 14.8V1L20.4 11.6L31 14.8Z"/><path d="M17.2 14.8V1L20.4 11.6L31 14.8Z" transform="rotate(90 16 16)"/><path d="M17.2 14.8V1L20.4 11.6L31 14.8Z" transform="rotate(180 16 16)"/><path d="M17.2 14.8V1L20.4 11.6L31 14.8Z" transform="rotate(270 16 16)"/></g>',
     bot: '<path transform="translate(2 2)" d="M3 3h14v11H8l-5 4V3Z"/>',
     swap: '<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',

@@ -147,7 +147,7 @@
   .lightbox .backdrop {
     background: color-mix(in srgb, var(--shadow-ink) 90%, transparent);
   }
-  /* Dialog: Haarlinie, Radius 12, Feldschatten */
+  /* Dialog: Haarlinie, Radius 0, ruhiger Feldschatten (Marke „Farbfeld“ 01.12.: leichter, nicht schwer) */
   .content {
     position: relative;
     background: var(--white);
@@ -156,9 +156,7 @@
     width: min(var(--w), 100%);
     max-height: 92vh;
     overflow: auto;
-    box-shadow:
-      0 28px 56px -40px color-mix(in srgb, var(--shadow-ink) 45%, transparent),
-      0 50px 90px -50px color-mix(in srgb, var(--shadow-ink) 50%, transparent);
+    box-shadow: 0 32px 72px -48px color-mix(in srgb, var(--shadow-ink) 34%, transparent);
     outline: none;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;

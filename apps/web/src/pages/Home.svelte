@@ -586,8 +586,9 @@
   .card-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 160ms var(--kurve); }
   .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
   @media (hover: none) { .card-actions { opacity: 1; } }
-  .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; border-style: dashed; border-color: var(--fog); background: transparent; color: var(--ink); }
-  .empty-card:hover { background: var(--white); }
+  /* Platz für das nächste Projekt (01.12.): ruhige weiße Karte mit Haarlinie wie die Projektkarten, ohne Verlauf (Nutzer) */
+  .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; background: var(--white); color: var(--ink); cursor: pointer; }
+  .empty-card:hover { border-color: var(--fog); }
   .empty-card strong { font-size: 13px; font-weight: 500; }
   .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
   .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: var(--r-marke); }
@@ -640,16 +641,18 @@
   /* Prüfergebnis: Punkt vor dem Wert */
   .tone { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .tone.ok { background: var(--petrol-100); }
-  .tone.warn { background: var(--error-color); }
+  .tone.warn { background: var(--sunrise-100); }
   .mode-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--r-marke); font-size: 11px; }
   .stack { display: inline-flex; }
   .stack :global(.itemCircle + .itemCircle) { margin-left: -6px; }
   .stack :global(.itemCircle) { box-shadow: 0 0 0 1px var(--white); }
 
-  .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 48px 0; max-width: 30rem; }
-  .empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-knopf); background: var(--frost); color: var(--ink); }
-  .empty h2 { margin: 4px 0 0; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
-  .empty p { margin: 0 0 8px; font-size: 13px; color: var(--ink-60); }
+  /* leere Startseite (Marke „Farbfeld“ 01.12.): große Leerfläche als Farbfeld mit Korn und feinem Raster, Text unten links */
+  .empty { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 8px; min-height: min(64vh, 560px); padding: 48px; background: var(--horizon); }
+  .empty::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--raster); mask-image: linear-gradient(180deg, #000 0%, transparent 80%); pointer-events: none; }
+  .empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-knopf); background: var(--white); color: var(--ink); }
+  .empty h2 { margin: 8px 0 0; max-width: 30rem; font-size: 28px; font-weight: 500; letter-spacing: -0.015em; line-height: 1.15; color: var(--ink); text-wrap: balance; }
+  .empty p { margin: 0 0 12px; max-width: 30rem; font-size: 15px; color: var(--ink-60); }
 
   @media (max-width: 1200px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
