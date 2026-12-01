@@ -29,6 +29,8 @@ services:
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
         VITE_MAPBOX_TERRAIN_STYLE: ${VITE_MAPBOX_TERRAIN_STYLE:-}
         VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
+        VITE_CESIUM_ION_TOKEN: ${VITE_CESIUM_ION_TOKEN:-}
+        VITE_CESIUM_ION_ASSET_ID: ${VITE_CESIUM_ION_ASSET_ID:-}
     restart: unless-stopped
     logging: *logging
     depends_on:
