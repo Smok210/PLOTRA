@@ -319,6 +319,140 @@ function courtTrees(green: OutdoorPoly[], plot: Point2[], buildings: Point2[][],
   return out;
 }
 
+// ---------------- Eingänge ohne Ringweg („Hof ganz grün“) ----------------
+
+const distToStreets = (p: Point2, streets: [Point2, Point2][]) => Math.min(...streets.map(([a, b]) => dist(p, closestOnSegment(p, a, b))));
+
+/** Strecke a→b läuft durch ein Gebäude (Prüfpunkte alle 0,5 m, die ersten 0,5 m ab a – die Tür – ausgenommen) */
+function crossesBuilding(a: Point2, b: Point2, rings: Point2[][]): boolean {
+  const L = dist(a, b);
+  const n = Math.ceil(L / 0.5);
+  for (let k = 1; k <= n; k++) {
+    const q = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+    if (rings.some((r) => pointInPolygon(q, r) && distToRing(q, r) > 0.05)) return true;
+  }
+  return false;
+}
+
+/** geschlossenen Ring in Punkte ≤ step m teilen, mit Lauflänge */
+function densify(r: Point2[], step: number): { p: Point2; s: number }[] {
+  const out: { p: Point2; s: number }[] = [];
+  let acc = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i];
+    const b = r[(i + 1) % r.length];
+    const L = dist(a, b);
+    const n = Math.max(1, Math.ceil(L / step));
+    for (let k = 0; k < n; k++) out.push({ p: { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }, s: acc + (L * k) / n });
+    acc += L;
+  }
+  return out;
+}
+
+/**
+ * Ohne Ringweg enden Eingangswege, die nicht geradeaus zur Straße kommen (Kern am Hof, Haus dazwischen), im Grünen. Sie
+ * laufen dann auf der Mittellinie des früheren Ringwegs um das Haus herum: zum nächsten Eingangsweg, der die Straße
+ * erreicht, oder zur Stelle dieser Linie, die der Straße am nächsten liegt, und von dort gerade zur Straße. Je Eingang die
+ * kürzere Richtung, und nur soweit die Linie auf dem Grundstück liegt. In einem geschlossenen Hof (Linie ist ein Loch) gibt es keinen Weg außen herum: der Weg bleibt der
+ * Stich vor der Tür, der Hof wird über das Haus erschlossen (Durchgang).
+ */
+function entranceDetours(lines: Point2[][], B: PathsD, rings: Point2[][], streets: [Point2, Point2][], s: OutdoorSettings, plot: Point2[]): Point2[][] {
+  const inPlot = (p: Point2) => pointInPolygon(p, plot) || distToRing(p, plot) < 0.2;
+  if (!streets.length) return [];
+  const reaches = (l: Point2[]) => distToStreets(l[l.length - 1], streets) < 0.6;
+  const dead = lines.filter((l) => !reaches(l));
+  if (!dead.length) return [];
+  // gerade Stücke zur Straße nicht durch Häuser und nicht an der Fassade entlang: Häuser samt Grünstreifen sind Hindernis
+  const buildings = grow(B, Math.max(0.5, s.fringe - 0.1))
+    .filter((p) => p.length >= 3 && Clipper.areaD(p) > 0)
+    .map((p) => p.map((q) => ({ x: q.x, y: q.y })));
+  const loops = grow(B, s.fringe + s.ring / 2)
+    .filter((p) => p.length >= 3 && Clipper.areaD(p) > 0)
+    .map((p) => densify(p.map((q) => ({ x: q.x, y: q.y })), 1));
+  const nearest = (pts: { p: Point2 }[], q: Point2) => {
+    let bi = 0, bd = Infinity;
+    pts.forEach((x, i) => {
+      const d = dist(x.p, q);
+      if (d < bd) {
+        bd = d;
+        bi = i;
+      }
+    });
+    return { i: bi, d: bd };
+  };
+  const out: Point2[][] = [];
+  for (const l of dead) {
+    // Einstieg: die Stelle der Linie nahe dem Stichende, die von der Tür aus gerade und frei erreichbar ist (steht der Kern
+    // in einer Innenecke, läuft der Stich in den Nachbarflügel)
+    const door = l[0];
+    const stub = l[l.length - 1];
+    const reachR = s.fringe + s.ring / 2 + 3;
+    let entry: { loop: { p: Point2; s: number }[]; i: number; d: number } | null = null;
+    for (const pts of loops)
+      for (let i = 0; i < pts.length; i++) {
+        const d = dist(pts[i].p, stub);
+        if ((entry && d >= entry.d) || dist(pts[i].p, door) > reachR || crossesBuilding(door, pts[i].p, rings)) continue;
+        entry = { loop: pts, i, d };
+      }
+    // Tür liegt nicht an der Außenlinie (geschlossener Hof): bleibt beim Stich
+    if (!entry) continue;
+    const { loop, i: i0 } = entry;
+    const from = door;
+    const total = loop[loop.length - 1].s + dist(loop[loop.length - 1].p, loop[0].p);
+    // von der Tür aus in beide Richtungen, nur solange die Linie auf dem Grundstück bleibt: Länge und Richtung je Stelle
+    const N = loop.length;
+    const reach = new Map<number, { len: number; dir: 1 | -1 }>([[i0, { len: 0, dir: 1 }]]);
+    for (const dir of [1, -1] as const)
+      for (let k = 1; k < N; k++) {
+        const i = (i0 + dir * k + N * 2) % N;
+        if (!inPlot(loop[i].p)) break;
+        const len = dir === 1 ? (loop[i].s - loop[i0].s + total) % total : (loop[i0].s - loop[i].s + total) % total;
+        const was = reach.get(i);
+        if (!was || len < was.len) reach.set(i, { len, dir });
+      }
+    // Ziel auf der Linie: ein Eingangsweg zur Straße, der sie kreuzt, sonst die Stelle mit dem kürzesten Gesamtweg (um das
+    // Haus herum plus gerade zur Straße, ohne durch ein Gebäude)
+    let target: { i: number; tail: Point2[]; cost: number } | null = null;
+    for (const r of lines) {
+      if (!reaches(r) || r.length < 2) continue;
+      const n = nearest(loop, r[1]);
+      const via = reach.get(n.i);
+      if (n.d < 1.5 && via && (!target || via.len < target.cost)) target = { i: n.i, tail: [], cost: via.len };
+    }
+    if (!target)
+      for (const [i, via] of reach) {
+        const x = loop[i];
+        let end = x.p, ed = Infinity;
+        for (const [a, b] of streets) {
+          const q = closestOnSegment(x.p, a, b);
+          const d = dist(q, x.p);
+          if (d < ed) {
+            ed = d;
+            end = q;
+          }
+        }
+        const cost = via.len + ed;
+        if (target && cost >= target.cost - 1e-6) continue;
+        const v = { x: end.x - x.p.x, y: end.y - x.p.y };
+        const L = Math.hypot(v.x, v.y);
+        const past = L > 0.01 ? { x: end.x + (v.x / L) * 0.5, y: end.y + (v.y / L) * 0.5 } : end;
+        if (blockedBy([x.p, past], buildings)) continue;
+        target = { i, tail: [past], cost };
+      }
+    if (!target) continue;
+    const t: { i: number; tail: Point2[] } = target;
+    const step = reach.get(t.i)!.dir;
+    const pts: Point2[] = [from];
+    for (let i = i0; ; i = (i + step + N) % N) {
+      pts.push(loop[i].p);
+      if (i === t.i) break;
+    }
+    const route = [...pts, ...t.tail];
+    if (route && route.length >= 2) out.push(route);
+  }
+  return out;
+}
+
 // ---------------- Plan je Grundstück ----------------
 
 function buildingOutline(b: BuildingObject): Point2[] {
@@ -366,18 +500,23 @@ export function outdoorPlan(plot: ZoneObject, objects: PlotraObject[]): OutdoorP
       if (l) lines.push(l);
     }
   }
+  // „Hof ganz grün“ (Nutzer 01.12.2026): kein umlaufender Weg, keine Hofwege. Ein Eingang, der nicht direkt zur Straße
+  // kommt (Treppenhaus am Hof), wird auf der Linie des früheren Ringwegs um das Haus herum zur Straße geführt – der
+  // Hauseingang muss erreichbar bleiben (auch für die Feuerwehr); sonst ist alles Grün.
+  const noPaths = s.courtyard === 'green';
+  if (noPaths) lines.push(...entranceDetours(lines, B, own.map((x) => x.ring), streets, s, P0));
   const E = lines.length ? diff(inter(union(lines.flatMap((l) => strip(l, s.entrance))), plotPath), B) : [];
   fringe = diff(fringe, E);
   // 3 umlaufender Weg
-  const A2 = union(grow(A1, s.ring));
-  const ring = inter(diff(A2, A1), plotPath);
+  const A2 = noPaths ? A1 : union(grow(A1, s.ring));
+  const ring = noPaths ? [] : inter(diff(A2, A1), plotPath);
   // 4 Rest: Höfe und Außengrün
   const rest = clean(diff(diff(diff(diff(plotPath, A2), E), H), parks));
   const green: OutdoorPoly[] = [];
   const pavedPaths: PathsD[] = [ring, E, H];
   for (const piece of polys(rest)) {
     const touches = piece.outer.some((p) => distToRing(p, P0) < 0.15);
-    if (touches || s.courtyard === 'green') {
+    if (touches || noPaths) {
       green.push(piece);
       continue;
     }

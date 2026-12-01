@@ -44,7 +44,9 @@
       onchange={(v) => set({ courtyard: v as OutdoorSettings['courtyard'] })}
     />
     <Slider label={t('Green strip at the facade')} unit="m" value={s.fringe} min={0.4} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ fringe: v })} />
-    <Slider label={t('Path around the buildings')} unit="m" value={s.ring} min={1} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ ring: v })} />
+    {#if s.courtyard === 'paths'}
+      <Slider label={t('Path around the buildings')} unit="m" value={s.ring} min={1} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ ring: v })} />
+    {/if}
     <Slider label={t('Entrance paths')} unit="m" value={s.entrance} min={1.2} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ entrance: v })} />
     {#if s.courtyard === 'paths'}
       <Slider label={t('Courtyard paths')} unit="m" value={s.courtyardPath} min={1} max={4} step={0.1} decimals={1} {disabled} onchange={(v) => set({ courtyardPath: v })} />

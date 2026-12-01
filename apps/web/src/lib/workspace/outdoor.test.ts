@@ -97,10 +97,64 @@ describe('Außenanlagen', () => {
     const green = outdoorPlan(plot({ courtyard: 'green' }), [plot({ courtyard: 'green' }), ...bars])!;
     // Hof: 22+1,8+2,5 = 26,3 … 73,7 × 26,3 … 53,7
     const hofGreenPaths = withPaths.green.filter((q) => q.outer.every((p) => p.x > 25 && p.x < 75 && p.y > 25 && p.y < 55));
-    const hofGreenAll = green.green.filter((q) => q.outer.every((p) => p.x > 25 && p.x < 75 && p.y > 25 && p.y < 55));
+    // „ganz grün“: kein Ringweg, der Hof ist ab dem Grünstreifen (22 + 1,8 = 23,8 m) eine Fläche
+    const hofGreenAll = green.green.filter((q) => q.outer.every((p) => p.x > 23 && p.x < 77 && p.y > 23 && p.y < 57));
     expect(hofGreenAll.length).toBe(1);
+    expect(inAny({ x: 50, y: 45 }, green.green)).toBe(true);
+    expect(inAny({ x: 40, y: 25 }, green.green)).toBe(true);
     expect(hofGreenPaths.length).toBeGreaterThanOrEqual(2);
     expect(withPaths.stats.pavedArea).toBeGreaterThan(green.stats.pavedArea);
+  });
+
+  it('„Hof ganz grün“ bei offener Bebauung: kein Ringweg, Eingang zur Straße bleibt (Nutzer 01.12.2026)', () => {
+    // vorher identisch zu „mit Wegen“: Die Hofteilung greift nur in geschlossenen Höfen, der Ringweg lag immer
+    const objs = (o: Record<string, unknown>) => [plot(o), house('h', rect(20, 30, 80, 42), [{ x: 35, y: 36 }, { x: 65, y: 36 }])];
+    const a = objs({});
+    const g = objs({ courtyard: 'green' });
+    const withPaths = outdoorPlan(a[0] as ZoneObject, a)!;
+    const green = outdoorPlan(g[0] as ZoneObject, g)!;
+    // Ringweg (3 m vor der Fassade) nur bei „mit Wegen“
+    expect(inAny({ x: 50, y: 45 }, withPaths.paved)).toBe(true);
+    expect(inAny({ x: 50, y: 45 }, green.paved)).toBe(false);
+    expect(inAny({ x: 50, y: 45 }, green.green)).toBe(true);
+    expect(inAny({ x: 17, y: 36 }, green.green)).toBe(true);
+    // Eingangswege bis zur Straße bleiben
+    for (const y of [29.2, 20, 5, 0.5]) expect(inAny({ x: 35, y }, green.paved)).toBe(true);
+    expect(green.stats.pavedArea).toBeLessThan(withPaths.stats.pavedArea * 0.5);
+    expect(green.stats.greenArea).toBeGreaterThan(withPaths.stats.greenArea);
+    expect(green.trees.length).toBeGreaterThanOrEqual(withPaths.trees.length);
+    const sum = green.stats.greenArea + green.stats.pavedArea + green.stats.buildingArea;
+    expect(Math.abs(sum - 8000)).toBeLessThan(80);
+  });
+
+  it('„Hof ganz grün“, Kern am Hof: Weg führt um das Haus herum zur Straße, sonst kein Ringweg', () => {
+    const h = house('h', rect(20, 30, 80, 42), []);
+    (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'k', rect: rect(58.5, 36.2, 61.5, 41.8) }] } }] };
+    const objs = [plot({ courtyard: 'green' }), h];
+    const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
+    // Tür an der Nordfassade bei x = 60
+    expect(inAny({ x: 60, y: 42.9 }, p.paved)).toBe(true);
+    // ein zusammenhängender Weg von der Tür bis zur Straße
+    const door = p.paved.find((q) => pointInPolygon({ x: 60, y: 42.9 }, q.outer));
+    expect(door).toBeTruthy();
+    expect(door!.outer.some((q) => q.y < 0.6)).toBe(true);
+    // kürzere Richtung: um die Ostseite herum; Westseite und Nordwesten bleiben grün
+    expect(inAny({ x: 83.05, y: 36 }, p.paved)).toBe(true);
+    expect(inAny({ x: 16.95, y: 36 }, p.green)).toBe(true);
+    expect(inAny({ x: 30, y: 45 }, p.green)).toBe(true);
+  });
+
+  it('„Hof ganz grün“, Kern in der Innenecke eines Winkels: Weg von der Tür bis zur Straße', () => {
+    const L: Point2[] = [{ x: 20, y: 30 }, { x: 60, y: 30 }, { x: 60, y: 42 }, { x: 32, y: 42 }, { x: 32, y: 66 }, { x: 20, y: 66 }];
+    const h = house('h', L, []);
+    (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'k', rect: rect(32.2, 36.2, 35.2, 41.8) }] } }] };
+    const objs = [plot({ courtyard: 'green' }), h];
+    const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
+    const door = p.paved.find((q) => q.outer.some((v) => Math.hypot(v.x - 32, v.y - 42) < 3));
+    expect(door).toBeTruthy();
+    expect(door!.outer.some((q) => q.y < 0.6)).toBe(true);
+    // kein Ringweg
+    expect(inAny({ x: 17, y: 50 }, p.green)).toBe(true);
   });
 
   it('Gebäude verschieben: Bäume fern davon bleiben stehen', () => {
